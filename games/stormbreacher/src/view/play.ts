@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { clamp, distXZ } from '@engine/core/index.ts';
 import { burst, camera, cullChunks, scene } from '@engine/render/index.ts';
 import { BLAST_LIFT, boomShakeAt, landBlastHeight, type BoomKind } from '../data/boom.ts';
-import { ALLY_FIRE_TUNE, COVER_TUNE } from '../data/allies.ts';
+import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE } from '../data/allies.ts';
 import {
+  FEEDBACK_COLOR,
   MELEE_SPARK_COLOR,
   PILLBOX_DEFLECT_COLOR,
   PILLBOX_SMOKE_COLOR,
@@ -21,7 +22,7 @@ import { lookOf } from '../data/looks.ts';
 import { M1 } from '../data/missions/m1.ts';
 import { PAYOFFS } from '../data/payoff.ts';
 import { PILLBOX_TUNE } from '../data/pillbox.ts';
-import { FADE_TUNE, FEEL_TUNE, FOV_TUNE, HUD_RING_TUNE, MECH_TUNE, QUARTER_TUNE } from '../data/tune.ts';
+import { FADE_TUNE, FEEDBACK_TUNE, FEEL_TUNE, FOV_TUNE, HUD_RING_TUNE, MECH_TUNE, QUARTER_TUNE } from '../data/tune.ts';
 import type { QuarterTune } from '../data/tuneTypes.ts';
 import { WARDEN_TUNE } from '../data/warden.ts';
 import type { WeaponId } from '../data/weapons.ts';
@@ -598,6 +599,29 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
         view.battle.tracer(
           { x: event.from.x + px * off, y: event.from.y, z: event.from.z + pz * off },
           { x: dx * k, y: dy * k, z: dz * k },
+        );
+      }
+    } else if (event.kind === 'allyTargeted') {
+      // An enemy shot at an ally (SB-2302): the tracer leaves the enemy's chest for the ally's body at the speed the
+      // look-only ones used, from the event so it is the shot that tells. A hit throws the same small spark the
+      // infantry's hits do, at the ally's body.
+      const dx = event.to.x - event.from.x;
+      const dy = event.to.y - event.from.y;
+      const dz = event.to.z - event.from.z;
+      const length = Math.hypot(dx, dy, dz) || 1;
+      const k = ALLY_TUNE.tracerSpeed / length;
+      view.battle.tracer(event.from, { x: dx * k, y: dy * k, z: dz * k });
+      if (event.hit) {
+        burst(
+          event.to.x,
+          event.to.y,
+          event.to.z,
+          FEEDBACK_COLOR.spark,
+          FEEDBACK_TUNE.sparkCount,
+          FEEDBACK_TUNE.sparkSpeed,
+          FEEDBACK_TUNE.sparkLife,
+          FEEDBACK_TUNE.sparkGravity,
+          FEEDBACK_TUNE.sparkSize,
         );
       }
     } else if (event.kind === 'battleFell') {

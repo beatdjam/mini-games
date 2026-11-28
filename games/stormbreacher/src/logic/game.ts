@@ -17,9 +17,18 @@
 // when the mech steps on it or the mech's shot breaks it, and both take armour from a mech inside the blast. The boss
 // (SB-200, logic/battery.ts): once the `battery` wave is out, each main gun still standing shoots the mech with a machine
 // gun, and the magazine takes no harm while its shutter is shut, until both main guns are down. An `ally` (a friend,
-// logic/allies.ts) runs its way with no hit box and falls at the place its fate names (SB-170).
+// logic/allies.ts) runs its way with no hit box, fires at the enemy, and falls when the enemy's fire brings its health
+// down (SB-170, 2302, 2303).
 import { distXZ } from '@engine/core/index.ts';
-import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE, allyKitOf, type AllyKit } from '../data/allies.ts';
+import {
+  ALLY_CALL_LINES,
+  ALLY_FIRE_TUNE,
+  ALLY_HP_TUNE,
+  ALLY_TUNE,
+  COVER_TUNE,
+  allyKitOf,
+  type AllyKit,
+} from '../data/allies.ts';
 import { CUTSCENES } from '../data/cutscenes.ts';
 import { LINE2_FLAG } from '../data/front.ts';
 import { DEFENDER_POSTS, defenderPostOf } from '../data/defenders.ts';
@@ -58,7 +67,7 @@ import {
 } from '../data/tune.ts';
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
 import type { FcsTune } from '../data/tuneTypes.ts';
-import type { AllyFateBy, Area, GroundSpot, MapDef, MissionDef, TargetKind, TargetPlace } from '../data/types.ts';
+import type { AllyDownBy, Area, GroundSpot, MapDef, MissionDef, TargetKind, TargetPlace } from '../data/types.ts';
 import { WARDEN_TUNE } from '../data/warden.ts';
 import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { newBattle, stepBattle, type BattleState } from './battle.ts';
@@ -75,7 +84,7 @@ import {
   type BatteryState,
   type ShutterState,
 } from './battery.ts';
-import { moveAlly, newAlly, stepAlly, type AllyFate, type AllyState } from './allies.ts';
+import { moveAlly, newAlly, stepAlly, healthCall, type AllyState } from './allies.ts';
 import { stepAllyFire as stepAllyFireState } from './allyFire.ts';
 import { newAssist, stepAssist as stepAssistState, type AssistState } from './assist.ts';
 import {
@@ -105,6 +114,7 @@ import {
 } from './fcs.ts';
 import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
+import { fireAtAlly, targetsAlly } from './allyHit.ts';
 import { newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
 import { stepSupport as stepSupportState, supportDamage, type SupportWorld } from './support.ts';
 import { newTrickle, stepTrickle, type TrickleState } from './trickle.ts';
@@ -204,6 +214,15 @@ export type GameEvent =
   | { kind: 'infantryTargeted'; x: number; z: number }
   // A shot hit a soldier (SB-2271): the health it has left. Ticket 2272 draws the mark and the pop.
   | { kind: 'infantryHit'; x: number; z: number; hp: number }
+  // An enemy shot at an ally (SB-2302): who was aimed at, the two ends of the tracer and whether it hit. The view draws the
+  // tracer, and a hit throws a small spark at the ally's body.
+  | {
+      kind: 'allyTargeted';
+      id: string;
+      from: { x: number; y: number; z: number };
+      to: { x: number; y: number; z: number };
+      hit: boolean;
+    }
   | { kind: 'battleShell'; x: number; z: number; shake: number } // a shell of the battle layer landed; the view draws it and shakes the camera
   | { kind: 'sectorCleared'; sector: SectorId } // a sector's enemies are all down; the infantry moves up to it (SB-2210)
   | { kind: 'sectorSecured'; sector: SectorId } // enough infantry has reached the sector's hold line; it is secured (SB-2210)
@@ -213,8 +232,8 @@ export type GameEvent =
   | { kind: 'planted'; id: string; x: number; z: number } // a charge was planted on this blast point
   | { kind: 'blast'; id: string; x: number; z: number; hit: boolean } // a charge blew up; `hit` is whether the mech was inside the blast
   | { kind: 'pillboxWarn'; target: string; x: number; y: number; z: number } // a pillbox will fire a burst from this muzzle; the view reads the countdown, so this is for the tests and a future sound or effect
-  | { kind: 'allyDown'; id: string; x: number; z: number; by: AllyFateBy } // an ally fell where it stood; `by` is how (the script's fate)
-  | { kind: 'allyCall'; id: string; line: string } // an ally called on the radio before its fate
+  | { kind: 'allyDown'; id: string; x: number; z: number; by: AllyDownBy } // an ally fell where it stood; `by` is the enemy fire's 'gun' or the script's allyFall
+  | { kind: 'allyCall'; id: string; line: string } // an ally called on the radio about its health (SB-2303): it was hit, or it fell
   | { kind: 'assistFire'; fromX: number; fromZ: number; toX: number; toZ: number } // the scripted allies shot an enemy from (fromX, fromZ) at (toX, toZ); a look only
   // one of the infantry at the hold line shot an enemy (SB-2240): from the soldier at (from.x, from.z) to the enemy's
   // chest at (to.x, to.y, to.z); the view draws the tracer, and the same frame's shot takes the enemy's health
@@ -1255,17 +1274,11 @@ function checkWaves(game: GameModel): void {
   }
 }
 
-// Puts out the ally a script's `ally` event names, on the way and with the fate the mission writes down.
+// Puts out the ally a script's `ally` event names, on the way the mission writes down.
 function spawnAlly(game: GameModel, event: Extract<ScriptOut, { kind: 'ally' }>): void {
   const way = game.mission.paths[event.path];
   if (way === undefined) throw new Error(`no path "${event.path}" in the mission`);
-  let fate: AllyFate | null = null;
-  if (event.fate) {
-    const place = game.mission.places[event.fate.at];
-    if (place === undefined) throw new Error(`no place "${event.fate.at}" in the mission`);
-    fate = { place, by: event.fate.by, call: event.fate.call ?? null };
-  }
-  const ally = newAlly(event.id, way, fate);
+  const ally = newAlly(event.id, way);
   // Each mech starts its wait somewhere within its kit's interval, so the five do not fire on the same frame (SB-2301).
   ally.fireT = stream('allyFire').rand(0, ALLY_FIRE_TUNE[allyKitOf(event.id)].every);
   game.allies.push(ally);
@@ -1545,6 +1558,29 @@ function inArea(area: Area, x: number, z: number): boolean {
   return Math.abs(x - area.x) <= area.w / 2 && Math.abs(z - area.z) <= area.d / 2;
 }
 
+// The enemy's fire at an ally (SB-2302, 2303): a hit takes the ally's health, and the ally calls on the radio the first
+// time its health falls below ALLY_TUNE.callAt of its full health, and again when it falls. The line is shared by the
+// kit, not kept per mech. A hit that brings the ally down owes only the fall's call. Gives the call back, so the caller
+// can report the fall.
+function allyHealthCall(game: GameModel, ally: AllyState): 'hurt' | 'down' | null {
+  const kit = allyKitOf(ally.id);
+  const call = healthCall(ally, ALLY_HP_TUNE[kit]);
+  if (call === 'hurt') {
+    queueRadio(game, ALLY_CALL_LINES[kit].hurt);
+    game.events.push({ kind: 'allyCall', id: ally.id, line: ALLY_CALL_LINES[kit].hurt });
+  }
+  return call;
+}
+
+// One call for the frame's falls, however many allies went down together (SB-2303): the first one names it.
+function allyDownCall(game: GameModel, fallen: readonly AllyState[]): void {
+  const first = fallen[0];
+  if (first === undefined) return;
+  const line = ALLY_CALL_LINES[allyKitOf(first.id)].down;
+  queueRadio(game, line);
+  game.events.push({ kind: 'allyCall', id: first.id, line });
+}
+
 // Moves every enemy on by `dt`; the shots they fire become bullets. A cutscene holds them where they stand, as it holds the
 // pillboxes and the allies: the seawall's drop comes out in the same frame as the wave 2 cutscene, and walking and shooting
 // through it would put the reinforcements somewhere else by the time the camera comes back.
@@ -1559,6 +1595,7 @@ function stepEnemies(game: GameModel, dt: number): void {
   const nav = alive ? stepNav(game.nav, game.rects, game.map.bounds, NAV_RADIUS, mech, dt) : null;
   const world = { rects: game.rects, propBoxes: blockers, bounds: game.map.bounds, nav, others: game.enemies };
   let addWave = false;
+  const fallen: AllyState[] = [];
   for (const enemy of game.enemies) {
     // the mid boss runs its own phases rather than the walk, stop and shoot of stepEnemy
     if (enemy.kind === 'warden') {
@@ -1601,9 +1638,40 @@ function stepEnemies(game: GameModel, dt: number): void {
           continue;
         }
       }
+      // The rest of the shots may go at the allies (SB-2302): another share, drawn from its own stream so the infantry's
+      // draws stay where they were, and the nearest standing ally in reach and in the open takes it if any is there. A
+      // standing target blocks the line as it does the enemy's line to the mech, so `blockers`, not the props alone.
+      const allyRng = stream('allyHit');
+      if (targetsAlly(allyRng)) {
+        const shots = fireAtAlly(game.allies, enemy, blockers, allyRng);
+        // with no ally in reach the shot goes at the mech as before
+        if (shots.length > 0) {
+          for (const shot of shots) {
+            game.events.push({
+              kind: 'allyTargeted',
+              id: shot.ally.id,
+              from: shot.from,
+              to: shot.to,
+              hit: shot.hit,
+            });
+            if (shot.hit && allyHealthCall(game, shot.ally) === 'down') {
+              game.events.push({
+                kind: 'allyDown',
+                id: shot.ally.id,
+                x: shot.ally.x,
+                z: shot.ally.z,
+                by: 'gun',
+              });
+              fallen.push(shot.ally);
+            }
+          }
+          continue;
+        }
+      }
     }
     game.bullets.push({ enemy: enemy.kind, ...shot, left: ENEMIES[enemy.kind].fireRange });
   }
+  allyDownCall(game, fallen);
   if (addWave) spawnWave(game, 'warden-adds');
 }
 
@@ -1721,29 +1789,19 @@ function stepHazards(game: GameModel, dt: number): void {
   for (const mine of [...game.mines]) if (mineStepped(mine, game.mech)) blowUp(game, mine);
 }
 
-// Runs every ally on by `dt`; one that reaches its fate's place falls there. A cutscene holds them where they stand, as it
-// holds the barrages: the landing puts them aboard the crafts beside the player's, and they should run once the mech can.
-// Their feet follow the ground under them (the deck, a ramp up the seawall), and an ally that steps off a drop falls at
-// ALLY_TUNE.fallSpeed rather than dropping in one frame. They step off their ramps the moment the landing hands over the
-// controls (SB-1967), not when the player's mech leaves its craft; the mech still walks down its own ramp by the player's
-// hand. The feet are set even while they are held, so the five are drawn standing on their decks through the landing.
+// Runs every ally on by `dt`. A cutscene holds them where they stand, as it holds the barrages: the landing puts them
+// aboard the crafts beside the player's, and they should run once the mech can. Their feet follow the ground under them
+// (the deck, a ramp up the seawall), and an ally that steps off a drop falls at ALLY_TUNE.fallSpeed rather than dropping
+// in one frame. They step off their ramps the moment the landing hands over the controls (SB-1967), not when the player's
+// mech leaves its craft; the mech still walks down its own ramp by the player's hand. The feet are set even while they are
+// held, so the five are drawn standing on their decks through the landing.
 function stepAllies(game: GameModel, dt: number): void {
   const running = game.script.cutscene === null;
   for (const ally of game.allies) {
-    const fell = running ? stepAlly(ally, dt, game.mech) : false;
+    if (running) stepAlly(ally, dt, game.mech);
     const ground = groundAt(ally.x, ally.z, ALLY_TUNE.groundRadius, game.rects, ALLY_TUNE.maxGround);
     if (ground > ally.y) ally.y = ground;
     else ally.y = Math.max(ground, ally.y - ALLY_TUNE.fallSpeed * dt);
-    if (!running) continue;
-    const fate = ally.fate;
-    if (fate === null) continue;
-    // The call comes a few seconds before the fate's place, so it is out before the ally falls, never after.
-    if (!ally.called && fate.call !== null && distXZ(ally, fate.place) <= ALLY_TUNE.callLead * ALLY_TUNE.speed) {
-      ally.called = true;
-      queueRadio(game, fate.call);
-      game.events.push({ kind: 'allyCall', id: ally.id, line: fate.call });
-    }
-    if (fell) game.events.push({ kind: 'allyDown', id: ally.id, x: ally.x, z: ally.z, by: fate.by });
   }
 }
 

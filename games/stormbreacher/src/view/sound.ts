@@ -105,6 +105,10 @@ export function planSounds(input: SoundInput): SoundCue[] {
         // the survivors' shot at an enemy of the yard: the machine gun's note, from the gate it came from
         ask('enemyGun', { x: event.fromX, z: event.fromZ });
         break;
+      case 'allyTargeted':
+        // an enemy shot at an ally (SB-2302): the same note, from where the shot left
+        ask('enemyGun', event.from);
+        break;
       case 'supportFire':
       case 'allyFire':
         // the infantry's support rifle (SB-2262), from the soldier that fired; an ally's shot (SB-2301) reuses the note, from

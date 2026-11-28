@@ -8,7 +8,7 @@ import { ENEMIES, ENEMY_CHEST } from '../../src/data/enemies.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import { fireRayHit } from '../../src/logic/fire.ts';
 import { isEnemyBullet, newGame, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
-import { clearInfantry, newPlayGame } from './playGame.ts';
+import { clearInfantry, holdAlliesFire, newPlayGame } from './playGame.ts';
 
 const DT = 1 / 60;
 const idle: GameInput = {
@@ -56,6 +56,8 @@ test('the ally’s support fire silences the nests for the mission’s seconds a
   const game = newPlayGame(M1B_HAND);
   // this test reads the ally mech's support fire alone: the infantry's would weaken the nests it watches (SB-2240)
   clearInfantry(game);
+  // and the allies' own fire (SB-2301) would bring a nest down before the window opens (SB-2302); the cover fire stays
+  holdAlliesFire(game);
   game.armor = 1e9;
   game.mech.x = 0;
   game.mech.z = 106; // just short of line 2’s approach area (z 82 to 100), in sight of its nests

@@ -152,6 +152,8 @@ test(
       enterYard(game);
       // this test reads where the survivors stand: their new fire would clear the yard and send them on to its middle (SB-2301)
       holdAlliesFire(game);
+      // The enemies' fire can bring a cover mech down now (SB-2302), but this test reads the way, not the health: leave that out.
+      for (const ally of game.allies) ally.hp = Number.MAX_SAFE_INTEGER;
       run(game, Math.round(60 * 35));
       const survivors = game.allies.filter(ally => ally.id.startsWith('cover-') && !ally.down);
       expect(survivors.map(ally => ally.id).sort()).toEqual(['cover-b1', 'cover-b2', 'cover-b3']);

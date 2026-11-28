@@ -36,7 +36,6 @@ const MISSION: MissionDef = {
   marks: [],
   allies: [],
   paths: {},
-  places: {},
 };
 
 const slope = Math.atan2(PROP_SIZE.ramp.h, PROP_SIZE.ramp.d);

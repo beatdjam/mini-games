@@ -12,14 +12,10 @@ const DT = 1 / 60;
 
 // An ally of the kit its id names (cover-b1 is a sniper, cover-b3 a scout), standing at the origin.
 function allyOf(id: string): AllyState {
-  return newAlly(
-    id,
-    [
-      { x: 0, z: 0 },
-      { x: 0, z: 1 },
-    ],
-    null,
-  );
+  return newAlly(id, [
+    { x: 0, z: 0 },
+    { x: 0, z: 1 },
+  ]);
 }
 
 function foeAt(id: string, kind: EnemyKind, z: number): EnemyState {

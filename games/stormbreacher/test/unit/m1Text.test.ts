@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { LANG } from '@engine/core/index.ts';
+import { ALLY_CALL_LINES } from '../../src/data/allies.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import '../../src/i18n/ja.ts';
 import '../../src/i18n/en.ts';
@@ -12,8 +13,12 @@ test('every M1 radio line and objective has text in ja and en', () => {
     for (const action of cue.actions) {
       if (action.kind === 'radio') keys.add(action.line);
       else if (action.kind === 'objective') keys.add(`obj.${action.id}`);
-      else if (action.kind === 'ally' && action.fate?.call) keys.add(action.fate.call);
     }
+  }
+  // the allies' calls about their health (SB-2303) are game events, not script lines
+  for (const lines of Object.values(ALLY_CALL_LINES)) {
+    keys.add(lines.hurt);
+    keys.add(lines.down);
   }
   expect(keys.size).toBeGreaterThan(0);
   for (const code of ['ja', 'en']) {

@@ -178,7 +178,6 @@ test('a start cue with when waits for its flag and then fires once; a plain star
     marks: [],
     allies: [],
     paths: {},
-    places: {},
   };
   validateMission(def);
   const s = newScript(def);
@@ -218,7 +217,6 @@ const CUTSCENE_MISSION: MissionDef = {
   flags: ['b'], // the flag cue `b` raises
   allies: [],
   paths: {},
-  places: {},
 };
 
 test('a cutscene ends after CUTSCENE_SEC', () => {
@@ -282,7 +280,6 @@ const CONDITIONS_MISSION: MissionDef = {
   flags: ['one', 'two'],
   allies: [],
   paths: {},
-  places: {},
 };
 
 test('a when cue waits for every flag and fires in the frame the last one stands', () => {

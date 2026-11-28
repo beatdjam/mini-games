@@ -120,7 +120,7 @@ function enemyTracerFlight(): { from: Spot; to: Spot } | null {
       const dy = to.y - from.y;
       const dz = to.z - from.z;
       const dist = Math.hypot(dx, dy, dz) || 1;
-      if (dist > ALLY_TUNE.enemyTracerRange) continue;
+      if (dist > ENEMIES[enemy.kind].fireRange) continue;
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix);
         matrix.decompose(position, rotation, scale);

@@ -22,7 +22,8 @@ export type StreamName =
   | 'trickle'
   | 'support'
   | 'allyFire'
-  | 'infantryFire';
+  | 'infantryFire'
+  | 'allyHit';
 
 // The value mixed into the seed for a stream (a 32-bit constant). Each stream needs its own.
 const STREAM_SALT: Record<StreamName, number> = {
@@ -44,6 +45,7 @@ const STREAM_SALT: Record<StreamName, number> = {
   support: 0x1f83d9ab,
   allyFire: 0xafb4d2c1,
   infantryFire: 0x2545f491,
+  allyHit: 0xc2b2ae36,
 };
 
 // A generator on Math.random, for the runs that are not seeded (the published game and the dev views).
