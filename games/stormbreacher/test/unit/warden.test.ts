@@ -15,6 +15,7 @@ const OPEN: EnemyWorld = {
   bounds: { minX: -500, maxX: 500, minZ: -500, maxZ: 500 },
   nav: null,
   others: [],
+  allies: [],
 };
 
 // Within a frame of `want` seconds (a count of whole frames cannot be nearer than that).

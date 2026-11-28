@@ -509,6 +509,7 @@ export function showBreach(_hash: string) {
         bounds: game.map.bounds,
         nav: null,
         others: game.enemies,
+        allies: game.allies,
       };
       for (const enemy of game.enemies) {
         const rng = ENEMIES[enemy.kind].burst ? stream('emplacements') : stream('enemies');

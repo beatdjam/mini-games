@@ -114,7 +114,7 @@ import {
 } from './fcs.ts';
 import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
-import { fireAtAlly, targetsAlly } from './allyHit.ts';
+import { fireAtAlly, targetsAlly, type AllyShot } from './allyHit.ts';
 import { newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
 import { stepSupport as stepSupportState, supportDamage, type SupportWorld } from './support.ts';
 import { newTrickle, stepTrickle, type TrickleState } from './trickle.ts';
@@ -1598,6 +1598,18 @@ function allyHealthCall(game: GameModel, ally: AllyState): 'hurt' | 'down' | nul
   return call;
 }
 
+// Puts out the events of one frame's shots at the allies (SB-2302, 2308): the tracer and the mark of the hit, the health
+// call and the fall. The fallen are kept for the frame's one down call.
+function reportAllyShots(game: GameModel, shots: readonly AllyShot<AllyState>[], fallen: AllyState[]): void {
+  for (const shot of shots) {
+    game.events.push({ kind: 'allyTargeted', id: shot.ally.id, from: shot.from, to: shot.to, hit: shot.hit });
+    if (shot.hit && allyHealthCall(game, shot.ally) === 'down') {
+      game.events.push({ kind: 'allyDown', id: shot.ally.id, x: shot.ally.x, z: shot.ally.z, by: 'gun' });
+      fallen.push(shot.ally);
+    }
+  }
+}
+
 // One call for the frame's falls, however many allies went down together (SB-2303): the first one names it.
 function allyDownCall(game: GameModel, fallen: readonly AllyState[]): void {
   const first = fallen[0];
@@ -1619,7 +1631,15 @@ function stepEnemies(game: GameModel, dt: number): void {
   const alive = game.enemies.some(enemy => enemy.hp > 0 && ENEMIES[enemy.kind].speed > 0);
   // the way round the walls is made only while there is an enemy to use it
   const nav = alive ? stepNav(game.nav, game.rects, game.map.bounds, NAV_RADIUS, mech, dt) : null;
-  const world = { rects: game.rects, propBoxes: blockers, bounds: game.map.bounds, nav, others: game.enemies };
+  // The arena keeps every shot on the mech: only a sortie with sectors gives the enemy the allies to fire at (SB-2302, 2308).
+  const world = {
+    rects: game.rects,
+    propBoxes: blockers,
+    bounds: game.map.bounds,
+    nav,
+    others: game.enemies,
+    allies: game.sectors !== null ? game.allies : [],
+  };
   let addWave = false;
   const fallen: AllyState[] = [];
   for (const enemy of game.enemies) {
@@ -1659,6 +1679,12 @@ function stepEnemies(game: GameModel, dt: number): void {
     // A share of the enemies' shots go at the infantry rather than the mech (SB-2271): those do not become bullets; the
     // pure fire in infantryFire.ts picks a soldier and takes its health. The arena keeps every shot on the mech.
     if (game.sectors !== null) {
+      // An enemy that could not see the mech fired at an ally it saw (SB-2308): that shot is not a bullet either; it goes
+      // through allyHit.ts as the share's shots do, and no share is drawn for it.
+      if (shot.at === 'ally') {
+        reportAllyShots(game, fireAtAlly(game.allies, enemy, blockers, stream('allyHit')), fallen);
+        continue;
+      }
       const infantryRng = stream('infantryFire');
       if (targetsInfantry(infantryRng)) {
         const hits = fireAtInfantry(game.battle.crowd, enemy, game.propBoxes, infantryRng);
@@ -1680,25 +1706,7 @@ function stepEnemies(game: GameModel, dt: number): void {
         const shots = fireAtAlly(game.allies, enemy, blockers, allyRng);
         // with no ally in reach the shot goes at the mech as before
         if (shots.length > 0) {
-          for (const shot of shots) {
-            game.events.push({
-              kind: 'allyTargeted',
-              id: shot.ally.id,
-              from: shot.from,
-              to: shot.to,
-              hit: shot.hit,
-            });
-            if (shot.hit && allyHealthCall(game, shot.ally) === 'down') {
-              game.events.push({
-                kind: 'allyDown',
-                id: shot.ally.id,
-                x: shot.ally.x,
-                z: shot.ally.z,
-                by: 'gun',
-              });
-              fallen.push(shot.ally);
-            }
-          }
+          reportAllyShots(game, shots, fallen);
           continue;
         }
       }

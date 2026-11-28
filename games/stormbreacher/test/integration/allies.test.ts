@@ -7,6 +7,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import type { AllyState } from '../../src/logic/allies.ts';
+import { rectBox, type GroundRect } from '../../src/logic/collide.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import {
   newGame,
@@ -656,6 +657,49 @@ test(
       ALLY_HIT_TUNE.allyShare = kept.share;
       ALLY_HIT_TUNE.allyHitChance = kept.chance;
     }
+  },
+  LONG,
+);
+
+// SB-2308: an enemy that cannot see the mech fires at the ally it can see. The wall is too long for the grunt to go round
+// inside the test, so its line to the mech stays shut while the sniper stands in the open beside it.
+test(
+  'an enemy with no line to the mech fires at the ally it sees',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.barrages = [];
+    game.shells = [];
+    game.aimed = null;
+    game.battery.on = false;
+    game.targets = [];
+    const wall: GroundRect = { x: 0, z: -10, halfW: 80, halfD: 1, yaw: 0, top: 10 };
+    game.rects = [wall];
+    game.propBoxes = [rectBox(wall)];
+    game.mech.x = 0;
+    game.mech.y = 0;
+    game.mech.z = -20;
+    game.mech.grounded = true;
+    const sniper = allyById(game.allies, 'cover-b1');
+    game.allies = [sniper];
+    sniper.x = 20;
+    sniper.y = 0;
+    sniper.z = 0;
+    sniper.next = sniper.way.length;
+    sniper.down = false;
+    sniper.fireT = Number.MAX_SAFE_INTEGER; // its own fire must not take the grunt down first
+    const target = newEnemy('ally-blind-target', 'ally-blind', 'grunt', 0, 0);
+    target.awake = true;
+    game.enemies = [target];
+
+    const events = run(game, IDLE, 60 * 12);
+    const targeted = events.filter(event => event.kind === 'allyTargeted');
+    expect(targeted.length).toBeGreaterThan(0);
+    expect(targeted.every(event => event.kind === 'allyTargeted' && event.id === 'cover-b1')).toBe(true);
+    expect(targeted.some(event => event.kind === 'allyTargeted' && event.hit)).toBe(true);
+    expect(sniper.hp).toBeLessThan(ALLY_HP_TUNE.sniper);
   },
   LONG,
 );

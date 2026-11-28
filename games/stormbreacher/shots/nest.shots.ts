@@ -157,6 +157,7 @@ function placeNests(
     bounds: M1B_HAND.bounds,
     nav: null,
     others: stage.game.enemies,
+    allies: [],
   };
   const shots: EnemyShot[] = [];
   for (let i = 0; i < Math.round(BURST_SECONDS / DT); i++) {

@@ -307,6 +307,7 @@ export function showWarden(_hash: string) {
           bounds: game.map.bounds,
           nav: null,
           others: game.enemies,
+          allies: game.allies,
         };
         const out = stepWarden(enemy.warden, enemy, game.mech, worldForStep, dt, stream('enemies'));
         for (const shot of out.shots) {
