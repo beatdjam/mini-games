@@ -84,7 +84,7 @@ import {
   type BatteryState,
   type ShutterState,
 } from './battery.ts';
-import { moveAlly, newAlly, stepAlly, healthCall, type AllyState } from './allies.ts';
+import { moveAlly, newAlly, stepAlly, healthCall, type AllyFollow, type AllyState } from './allies.ts';
 import { stepAllyFire as stepAllyFireState } from './allyFire.ts';
 import { newAssist, stepAssist as stepAssistState, type AssistState } from './assist.ts';
 import {
@@ -1840,16 +1840,31 @@ function stepHazards(game: GameModel, dt: number): void {
   for (const mine of [...game.mines]) if (mineStepped(mine, game.mech)) blowUp(game, mine);
 }
 
+// What an ally that has run out its way follows (SB-2305): the infantry's waiting line, the fortress walls to keep clear
+// of and the front sector's post range. Null in the arena, where there is no line to join.
+function allyFollow(game: GameModel): AllyFollow | undefined {
+  if (game.sectors === null) return undefined;
+  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  let postRange: AllyFollow['postRange'];
+  for (let i = 0; i < M1_SECTORS.length; i++) {
+    if (game.sectors.phase[i] === 'idle') continue;
+    postRange = M1_SECTORS[i].postRange;
+  }
+  return { holdZ: hold.holdZ, bounds: game.map.bounds, walls: crowdWalls(game), postRange };
+}
+
 // Runs every ally on by `dt`. A cutscene holds them where they stand, as it holds the barrages: the landing puts them
 // aboard the crafts beside the player's, and they should run once the mech can. Their feet follow the ground under them
 // (the deck, a ramp up the seawall), and an ally that steps off a drop falls at ALLY_TUNE.fallSpeed rather than dropping
 // in one frame. They step off their ramps the moment the landing hands over the controls (SB-1967), not when the player's
 // mech leaves its craft; the mech still walks down its own ramp by the player's hand. The feet are set even while they are
-// held, so the five are drawn standing on their decks through the landing.
+// held, so the five are drawn standing on their decks through the landing. An ally that has run out its way follows the
+// infantry's waiting line where there is one (SB-2305).
 function stepAllies(game: GameModel, dt: number): void {
   const running = game.script.cutscene === null;
+  const follow = running ? allyFollow(game) : undefined;
   for (const ally of game.allies) {
-    if (running) stepAlly(ally, dt, game.mech);
+    if (running) stepAlly(ally, dt, game.mech, follow);
     const ground = groundAt(ally.x, ally.z, ALLY_TUNE.groundRadius, game.rects, ALLY_TUNE.maxGround);
     if (ground > ally.y) ally.y = ground;
     else ally.y = Math.max(ground, ally.y - ALLY_TUNE.fallSpeed * dt);

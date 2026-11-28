@@ -11,6 +11,18 @@ export const ALLY_TUNE = {
   catchGap: 40, // it starts to hurry when it is this far from the mech and behind it (m)
   catchRamp: 20, // and runs at the full catchMul this much farther out (m)
   catchMul: 2, // how many times `speed` it runs at the full catch-up
+  // SB-2305 (仮): an ally that has run out its way walks on to the infantry's waiting line while the line is landward of
+  // it. It stops just seaward of the line, each ally at its own x, and goes on again when the line moves on.
+  followGap: 12, // how far landward of the ally the waiting line has to be for it to walk on (m)
+  followBack: 6, // how far seaward of the waiting line it stops (m)
+  followSlots: {
+    // the cover mechs hold the middle of the line, the others step out by 7 m (m; 仮)
+    'cover-b1': -14,
+    'cover-b2': 0,
+    'cover-b3': 14,
+    buddy: -21,
+    gunner: 21,
+  } as Readonly<Record<string, number>>,
   height: 3.4, // its height (m); the player's mech is MECH_TUNE.height
   fireEvery: 0.35, // seconds between two of its tracers (s)
   fireHeight: 2.2, // the height a tracer leaves from above the feet (m)

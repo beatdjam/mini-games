@@ -1,10 +1,15 @@
 import { expect, test } from 'vitest';
 import { ALLY_HP_TUNE, ALLY_TUNE } from '../../src/data/allies.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
-import { catchUp, healthCall, moveAlly, newAlly, stepAlly } from '../../src/logic/allies.ts';
+import { catchUp, healthCall, moveAlly, newAlly, stepAlly, type AllyFollow } from '../../src/logic/allies.ts';
 
 const DT = 1 / 60;
 const WAY = M1.paths['beach-run'];
+const FOLLOW: AllyFollow = {
+  holdZ: -85,
+  bounds: { minX: -100, maxX: 100, minZ: -300, maxZ: 200 },
+  walls: [],
+};
 
 test('the ally starts at the first point of its way, facing the second, on the ground and not yet called', () => {
   const ally = newAlly('buddy', WAY);
@@ -44,6 +49,53 @@ test('the ally runs to the end of its way and stays there', () => {
   const last = WAY[WAY.length - 1];
   expect([ally.x, ally.z]).toEqual([last.x, last.z]);
   expect(ally.down).toBe(false);
+});
+
+// SB-2305: an ally that has run out its way walks on to the infantry's waiting line, at its own x, `followBack` seaward
+// of it, and stops there.
+test('an ally that has run out its way walks to its slot seaward of the waiting line and stops', () => {
+  const ally = newAlly('cover-b1', [
+    { x: 0, z: -60 },
+    { x: 0, z: -70 },
+  ]);
+  ally.next = ally.way.length;
+  for (let i = 0; i < 60 * 10; i++) stepAlly(ally, DT, undefined, FOLLOW);
+  expect(ally.x).toBeCloseTo(ALLY_TUNE.followSlots['cover-b1'], 6);
+  expect(ally.z).toBeCloseTo(FOLLOW.holdZ + ALLY_TUNE.followBack, 6);
+  expect(ally.next).toBe(ally.way.length);
+});
+
+test('a waiting line seaward of the ally, or less than followGap landward, leaves it where it stands', () => {
+  const ally = newAlly('cover-b2', [
+    { x: 0, z: -60 },
+    { x: 0, z: -70 },
+  ]);
+  ally.next = ally.way.length;
+  for (const holdZ of [-50, -70 + ALLY_TUNE.followGap - 1]) {
+    const was = { x: ally.x, z: ally.z };
+    for (let i = 0; i < 60; i++) stepAlly(ally, DT, undefined, { ...FOLLOW, holdZ });
+    expect([ally.x, ally.z]).toEqual([was.x, was.z]);
+  }
+});
+
+test('an allyMove puts an ally following the line back on the script’s way', () => {
+  const ally = newAlly('cover-b1', [
+    { x: 0, z: -60 },
+    { x: 0, z: -70 },
+  ]);
+  ally.next = ally.way.length;
+  for (let i = 0; i < 60 * 5; i++) stepAlly(ally, DT, undefined, FOLLOW);
+  const lineZ = FOLLOW.holdZ + ALLY_TUNE.followBack;
+  expect(ally.z).toBeCloseTo(lineZ, 6);
+
+  const next = [
+    { x: ally.x, z: ally.z },
+    { x: 0, z: -120 },
+  ];
+  moveAlly(ally, next);
+  stepAlly(ally, DT, undefined, FOLLOW);
+  expect(ally.next).toBe(1);
+  expect(ally.z).toBeLessThan(lineZ);
 });
 
 // SB-2303: the allies call on the radio for their health, not for a fate. The first time the health falls below
