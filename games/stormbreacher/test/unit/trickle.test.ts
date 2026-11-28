@@ -399,3 +399,23 @@ test('the front is the first sector that is not yet secured', () => {
 test('the trickle’s wave is not one the map or mission waves name', () => {
   expect(TRICKLE_WAVE).toBe('trickle');
 });
+
+test('a pressure shortens the magazine’s interval and adds to its budget (SB-2306)', () => {
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  const phases: SectorPhase[] = M1_SECTORS.map((_, i) => (i < index ? 'stable' : 'advancing'));
+  const sector = M1_SECTORS[index];
+  const pressure = { sector: index, intervalMul: 0.5, extraBudget: 4 };
+  const w = world({ sectors: stateWith(phases), enemies: [], pressure });
+  const { rng } = recordingRng();
+  const state = newTrickle(M1_SECTORS.length);
+  state.t = 0;
+  expect(stepTrickle(state, w, rng, DT)?.sector).toBe(index);
+  expect(state.t).toBeCloseTo(((TRICKLE_TUNE.intervalMin + TRICKLE_TUNE.intervalMax) / 2) * 0.5, 6);
+  // the budget runs past the sector's own while the pressure stands, and stops at the extra budget
+  state.spent[index] = sector.budget;
+  state.t = 0;
+  expect(stepTrickle(state, w, rng, DT)).not.toBeNull();
+  state.spent[index] = sector.budget + pressure.extraBudget;
+  state.t = 0;
+  expect(stepTrickle(state, w, rng, DT)).toBeNull();
+});

@@ -13,6 +13,8 @@ export interface BlastState {
   x: number;
   z: number;
   fuse: number; // seconds from planting to the blast (SB-1860; CHARGE_TUNE.fuse when the place leaves it out)
+  holdSec?: number; // seconds of use this point needs (SB-2306; CHARGE_TUNE.holdSec when the place leaves it out)
+  keepHold?: boolean; // whether the hold survives leaving the point (SB-2306)
   blasted: boolean;
 }
 
@@ -41,6 +43,7 @@ export interface ChargeWorld extends BlastTargetWorld {
   blasts: readonly BlastState[];
   charges: ChargeState[];
   plant: PlantState | null;
+  plantHolds: Record<string, number>; // the use held on each keepHold point, kept while the mech is away (SB-2306)
   mech: { x: number; y: number; z: number; grounded: boolean };
 }
 
@@ -75,8 +78,15 @@ export function newBlasts(map: MapDef): BlastState[] {
     x: place.x,
     z: place.z,
     fuse: place.fuse ?? CHARGE_TUNE.fuse,
+    holdSec: place.holdSec ?? CHARGE_TUNE.holdSec,
+    keepHold: place.keepHold === true,
     blasted: false,
   }));
+}
+
+// The use a point needs, with the line's own length when the map leaves it out.
+export function blastHoldSec(blast: BlastState): number {
+  return blast.holdSec ?? CHARGE_TUNE.holdSec;
 }
 
 // The place in map.props of every hedgehog a blast at `blast` opens out of the line: the rectangle of half width
@@ -131,9 +141,18 @@ export function nearBlast(
   return best;
 }
 
-// Counts a hold on by `dt` while use is held on the ground in reach of a point. A hold that reaches CHARGE_TUNE.holdSec
+// Keeps the hold of a point that lets the mech leave it, so coming back carries on from there (SB-2306).
+function keepHold(world: ChargeWorld): void {
+  const plant = world.plant;
+  if (plant === null) return;
+  const blast = world.blasts.find(entry => entry.id === plant.blast);
+  if (blast?.keepHold === true) world.plantHolds[plant.blast] = plant.hold;
+}
+
+// Counts a hold on by `dt` while use is held on the ground in reach of a point. A hold that reaches the point's holdSec
 // puts a charge on the point and returns it as `planted`; any other frame keeps the hold in `plant`. Letting use go, going
-// into the air or leaving reach drops the hold; being hit does not, so the caller has no damage input.
+// into the air or leaving reach drops the hold, but a point with `keepHold` keeps its progress in `plantHolds` and the
+// next hold on it starts from there; being hit does not drop a hold, so the caller has no damage input.
 export function stepCharge(
   world: ChargeWorld,
   use: boolean,
@@ -142,11 +161,16 @@ export function stepCharge(
   const near =
     use && world.mech.grounded && world.mech.y === 0 ? nearBlast(world.blasts, world.charges, world.mech, world) : null;
   if (near === null) {
+    keepHold(world);
     world.plant = null;
     return { plant: null, planted: null };
   }
-  const hold = world.plant !== null && world.plant.blast === near.id ? world.plant.hold + dt : dt;
-  if (hold >= CHARGE_TUNE.holdSec) {
+  // a hold under way on another point is put away before this one starts
+  if (world.plant !== null && world.plant.blast !== near.id) keepHold(world);
+  const kept = near.keepHold === true ? (world.plantHolds[near.id] ?? 0) : 0;
+  const hold = (world.plant !== null && world.plant.blast === near.id ? world.plant.hold : kept) + dt;
+  if (hold >= blastHoldSec(near)) {
+    delete world.plantHolds[near.id];
     world.charges.push({ blast: near.id, left: near.fuse, total: near.fuse });
     world.plant = null;
     return { plant: null, planted: near };

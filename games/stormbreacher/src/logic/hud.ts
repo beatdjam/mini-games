@@ -1,7 +1,6 @@
 // The values the HUD shows, built from the GameModel. Nothing here reads three or the DOM, so a node test can run it.
 // view/hud.ts draws them. There is no heat.
 import { ENEMIES, type EnemyKind } from '../data/enemies.ts';
-import { CHARGE_TUNE } from '../data/charge.ts';
 import { PAYOFFS, PAYOFF_TUNE } from '../data/payoff.ts';
 import { CALLOUT_TUNE, RADIO_TUNE, OBJECTIVE_COUNT } from '../data/script.ts';
 import { TARGET_CHARGE_ONLY, TARGET_HP } from '../data/props.ts';
@@ -9,7 +8,7 @@ import { M1_SECTORS, SECURE_TUNE, type SectorId } from '../data/sectors.ts';
 import { GAUGE_TUNE, HUD_TUNE, MECH_TUNE } from '../data/tune.ts';
 import type { TargetKind } from '../data/types.ts';
 import { WEAPONS, type WeaponId } from '../data/weapons.ts';
-import { blastTarget, nearBlast, targetStands } from './blasts.ts';
+import { blastHoldSec, blastTarget, nearBlast, targetStands } from './blasts.ts';
 import { pillboxShot } from './blastMarks.ts';
 import type { Aabb } from './fire.ts';
 import { armoured } from './battery.ts';
@@ -246,16 +245,14 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     optional = { key: 'hud.optional.depot', distance: Math.hypot(x - game.mech.x, z - game.mech.z) };
   }
   const near = nearBlast(game.blasts, game.charges, game.mech, game);
-  const use =
+  // a point that keeps its hold shows the progress it had when the mech comes back (SB-2306)
+  const nearHold =
     near === null
-      ? null
-      : {
-          key: 'hud.use' as const,
-          progress:
-            game.plant !== null && game.plant.blast === near.id
-              ? Math.min(1, game.plant.hold / CHARGE_TUNE.holdSec)
-              : 0,
-        };
+      ? 0
+      : game.plant !== null && game.plant.blast === near.id
+        ? game.plant.hold
+        : (game.plantHolds[near.id] ?? 0);
+  const use = near === null ? null : { key: 'hud.use' as const, progress: Math.min(1, nearHold / blastHoldSec(near)) };
   const planted = game.charges[0];
   // A milestone's payoff is the stronger moment: when both it and a securing are up, its heading wins (SB-2310).
   const payoffHeadline = headlineOf(game);

@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { AIMED_MORTAR } from '../../src/data/hazards.ts';
+import { TARGET_CHARGE_ONLY } from '../../src/data/props.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import { armoured } from '../../src/logic/battery.ts';
 import { fireRayHit, type Aabb } from '../../src/logic/fire.ts';
@@ -44,7 +45,8 @@ interface Waypoint {
 // through the hole the charge opens: line 1 at x 40, line 2 at its near point x -10 (SB-2020; the ally's support fire
 // keeps the nests quiet while it plants). C's rows (z -55..-35) still have their breakthrough at x 35; past them the way
 // turns to the fortress's sea gate (x 0, z -68), crosses the yard and the land gate (x 0, z -128) to the battery. The
-// guns are held first, then the magazine, so the bot leaves the shut shutter alone until both guns are down.
+// guns are held first, then the charge is worked on at the magazine's point, so the counterattack it brings is as weak
+// as the bot can make it (SB-2306).
 const TO_PILLBOXES: readonly Waypoint[] = [
   { x: 0, z: 170, why: 'down the ramp, off the craft' },
   { x: 26, z: 166, why: 'along the sea edge, clear of the mines at x 14 and x 34' },
@@ -145,7 +147,9 @@ const TO_BATTERY: readonly Waypoint[] = [
     why: 'in front of the main guns, which it holds for',
     hold: ['main-gun-1', 'main-gun-2'],
   },
-  { x: 0, z: -230, why: 'in front of the magazine, which it holds for', hold: ['magazine'] },
+  // the magazine is not shot: the mech stands at its charge point and holds use, then steps back for the fuse (SB-2306)
+  { x: 0, z: -241, why: 'at the magazine’s charge point, and stands to plant', plant: 'magazine-charge' },
+  { x: 0, z: -230, why: 'clear of the blast while the fuse burns', wait: 'magazine-charge' },
 ];
 
 const ROUTE: readonly Waypoint[] = [...TO_PILLBOXES, ...TO_FORTRESS, ...TO_BATTERY];
@@ -186,7 +190,7 @@ function foesInSight(game: GameModel, only: readonly string[] | null): Foe[] {
   const standing = game.targets.filter(
     target =>
       target.hp > 0 &&
-      target.kind !== 'pillbox' &&
+      !TARGET_CHARGE_ONLY[target.kind] &&
       !armoured(game.shutters, target.id) &&
       (only === null ? target.id !== 'depot' : true),
   );
@@ -406,6 +410,8 @@ const STORY = [
   'fortress-out',
   'gun1',
   'shutter',
+  'magazine-planting',
+  'magazine-armed',
   'win',
 ];
 
@@ -434,6 +440,8 @@ const STORY_DEPOT = [
   'fortress-out',
   'gun1',
   'shutter',
+  'magazine-planting',
+  'magazine-armed',
   'win',
 ];
 
@@ -455,7 +463,9 @@ test(
     expect(result.fired['depot-ask']).toBeUndefined();
     expect(result.fired['fortress-go']).toBeUndefined();
     // seed 7 took about 131 s of game time and left 174 armour (of 200) and 65 of 400 autocannon shots and 1 of 12 heavy
-    // gun shots. The limits below keep room for a retune of the values, and fail if the sortie turns out hardly possible
+    // gun shots before the magazine's charge (SB-2306). The charge takes about 9 s more, and the bot waits out the
+    // barrage at its point: the run is now about 251 s and leaves 61 armour, 161 shots and 5 heavy gun shots. The limits
+    // below keep room for a retune of the values, and fail if the sortie turns out hardly possible
     expect(result.time).toBeLessThan(LIMIT_SECONDS);
     expect(result.armor).toBeGreaterThan(0);
     expect(result.main).toBeGreaterThan(0);
@@ -623,13 +633,19 @@ test(
         }
       }
       // from the pillbox line on, the three cover mechs are ahead of the mech or within 30 m of it for a good part of each
-      // section, and never 40 m behind it for long (before this ticket they idled 90 to 130 m back from line 2 to the yard,
-      // and stayed in the yard while the mech went out to the battery)
+      // section, and never 40 m behind it for long (before SB-2305 they idled 90 to 130 m back from line 2 to the yard,
+      // and stayed in the yard while the mech went out to the battery). At the battery front the mech now works the
+      // magazine's charge at its point, beyond the cover mechs' ways: before SB-2306 they were ahead or within 30 m
+      // 100% of the section (median 16 m); with the charge they are so for about 29% (median 42 m), so that section alone
+      // keeps a looser bound.
       for (const section of SECTIONS.slice(3)) {
         const mechs = table[section.name].mechs;
+        const atMagazine = section.name === 'battery front';
         expect(mechs.dists.length, `${section.name} has mech samples`).toBeGreaterThan(0);
-        expect(mechs.keeping / mechs.dists.length, `${section.name} keeping (${depot})`).toBeGreaterThanOrEqual(0.35);
-        expect(median(mechs), `${section.name} median distance (${depot})`).toBeLessThanOrEqual(40);
+        expect(mechs.keeping / mechs.dists.length, `${section.name} keeping (${depot})`).toBeGreaterThanOrEqual(
+          atMagazine ? 0.25 : 0.35,
+        );
+        expect(median(mechs), `${section.name} median distance (${depot})`).toBeLessThanOrEqual(atMagazine ? 45 : 40);
       }
       // the ten infantry nearest the mech come on behind it: within 80 m for half the time from C to the battery
       for (const section of SECTIONS.slice(4)) {

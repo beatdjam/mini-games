@@ -14,6 +14,9 @@ export interface ScriptState {
   blasts: string[]; // the blast points the game has blown, in the order they blew, so a cue can wait for a line's hole
   ashore: boolean; // the mech has left the landing craft
   entered: string[];
+  fronts: string[]; // the sectors that have become the front, in the order they did (SB-2306)
+  planting: string[]; // the blast points a hold has started on (SB-2306)
+  planted: string[]; // the blast points a charge has been planted on (SB-2306)
   cleared: string[];
   spawned: string[]; // the waves sent so far, so a restored checkpoint can send the ones not cleared again
   wardenDown: boolean; // the mid boss blew (SB-1850), so the fortress's magazine may be charged (SB-1860)
@@ -52,6 +55,9 @@ export type ScriptInput =
   | { kind: 'blast'; id: string } // a blast point blew and opened its line
   | { kind: 'ashore' } // the mech stepped off the landing craft onto the beach
   | { kind: 'cleared'; wave: string }
+  | { kind: 'front'; sector: string } // a sector has become the front of the line (SB-2306)
+  | { kind: 'plant'; id: string } // a hold has started on a blast point (SB-2306)
+  | { kind: 'planted'; id: string } // a charge has been planted on a blast point (SB-2306)
   | { kind: 'wardenDown' } // the mid boss's smoke ended and it blew (SB-1860)
   | { kind: 'fortressDown' } // the fortress's charge blew (SB-1860)
   | { kind: 'skip' };
@@ -69,6 +75,9 @@ export function newScript(def: MissionDef): ScriptState {
     blasts: [],
     ashore: false,
     entered: [],
+    fronts: [],
+    planting: [],
+    planted: [],
     cleared: [],
     spawned: [],
     wardenDown: false,
@@ -118,6 +127,11 @@ function checkTrigger(def: MissionDef, cueId: string, trigger: Trigger, ids: Rea
       return;
     case 'cleared':
       requireIn(def.waves, trigger.wave, 'wave');
+      return;
+    case 'front':
+    case 'plant':
+    case 'planted':
+      // sectors and blast points belong to the map or the front, which the mission does not hold
       return;
     case 'after':
       if (!ids.has(trigger.cue)) throw new Error(`cue "${cueId}": no cue "${trigger.cue}" to wait for`);
@@ -244,6 +258,10 @@ function checkInput(def: MissionDef, input: ScriptInput): void {
     case 'cleared':
       requireIn(def.waves, input.wave, 'wave');
       return;
+    case 'front':
+    case 'plant':
+    case 'planted':
+      return;
     case 'wardenDown':
     case 'fortressDown':
       return;
@@ -286,6 +304,12 @@ function isDue(s: ScriptState, cue: Cue, allowStart: boolean): boolean {
     }
     case 'flag':
       return s.flags.includes(trigger.name);
+    case 'front':
+      return s.fronts.includes(trigger.sector);
+    case 'plant':
+      return trigger.ids.some(id => s.planting.includes(id));
+    case 'planted':
+      return trigger.ids.some(id => s.planted.includes(id));
     case 'wardenDown':
       return s.wardenDown;
     case 'fortressDown':
@@ -414,6 +438,9 @@ function snapshotOf(s: ScriptState): ScriptState {
     blasts: [...s.blasts],
     ashore: s.ashore,
     entered: [...s.entered],
+    fronts: [...s.fronts],
+    planting: [...s.planting],
+    planted: [...s.planted],
     cleared: [...s.cleared],
     spawned: [...s.spawned],
     wardenDown: s.wardenDown,
@@ -463,6 +490,15 @@ export function scriptInput(s: ScriptState, def: MissionDef, input: ScriptInput)
       break;
     case 'cleared':
       if (!s.cleared.includes(input.wave)) s.cleared.push(input.wave);
+      break;
+    case 'front':
+      if (!s.fronts.includes(input.sector)) s.fronts.push(input.sector);
+      break;
+    case 'plant':
+      if (!s.planting.includes(input.id)) s.planting.push(input.id);
+      break;
+    case 'planted':
+      if (!s.planted.includes(input.id)) s.planted.push(input.id);
       break;
     case 'wardenDown':
       s.wardenDown = true;

@@ -31,6 +31,9 @@ export type Trigger =
   | { kind: 'cleared'; wave: string }
   | { kind: 'after'; cue: string; sec: number } // sec 0 fires in the same frame as the cue it follows
   | { kind: 'flag'; name: string }
+  | { kind: 'front'; sector: string } // the sector has become the front of the line (SB-2306)
+  | { kind: 'plant'; ids: readonly string[] } // the mech started holding use on one of these blast points (SB-2306)
+  | { kind: 'planted'; ids: readonly string[] } // a charge was planted on one of these blast points (SB-2306)
   | { kind: 'wardenDown' } // the mid boss's smoke ended and it blew (SB-1860)
   | { kind: 'fortressDown' }; // the fortress's charge blew (SB-1860)
 
@@ -175,6 +178,8 @@ export interface BlastPlace {
   z: number;
   target?: string;
   fuse?: number; // seconds from planting to the blast (SB-1860); left out means CHARGE_TUNE.fuse
+  holdSec?: number; // seconds of use this point needs (SB-2306); left out means CHARGE_TUNE.holdSec
+  keepHold?: boolean; // whether the hold survives leaving the point (SB-2306)
   after?: 'wardenDown'; // the point can be charged only once the script has heard this (the mid boss is down)
 }
 
