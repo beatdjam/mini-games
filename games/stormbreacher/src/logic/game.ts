@@ -105,6 +105,7 @@ import {
 } from './fcs.ts';
 import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
+import { fireAtAlly, targetsAlly } from './allyHit.ts';
 import { newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
 import { stepSupport as stepSupportState, supportDamage, type SupportWorld } from './support.ts';
 import { newTrickle, stepTrickle, type TrickleState } from './trickle.ts';
@@ -204,6 +205,15 @@ export type GameEvent =
   | { kind: 'infantryTargeted'; x: number; z: number }
   // A shot hit a soldier (SB-2271): the health it has left. Ticket 2272 draws the mark and the pop.
   | { kind: 'infantryHit'; x: number; z: number; hp: number }
+  // An enemy shot at an ally (SB-2302): who was aimed at, the two ends of the tracer and whether it hit. The view draws the
+  // tracer, and a hit throws a small spark at the ally's body.
+  | {
+      kind: 'allyTargeted';
+      id: string;
+      from: { x: number; y: number; z: number };
+      to: { x: number; y: number; z: number };
+      hit: boolean;
+    }
   | { kind: 'battleShell'; x: number; z: number; shake: number } // a shell of the battle layer landed; the view draws it and shakes the camera
   | { kind: 'sectorCleared'; sector: SectorId } // a sector's enemies are all down; the infantry moves up to it (SB-2210)
   | { kind: 'sectorSecured'; sector: SectorId } // enough infantry has reached the sector's hold line; it is secured (SB-2210)
@@ -1601,6 +1611,35 @@ function stepEnemies(game: GameModel, dt: number): void {
           continue;
         }
       }
+      // The rest of the shots may go at the allies (SB-2302): another share, drawn from its own stream so the infantry's
+      // draws stay where they were, and the nearest standing ally in reach and in the open takes it if any is there. A
+      // standing target blocks the line as it does the enemy's line to the mech, so `blockers`, not the props alone.
+      const allyRng = stream('allyHit');
+      if (targetsAlly(allyRng)) {
+        const shots = fireAtAlly(game.allies, enemy, blockers, allyRng);
+        // with no ally in reach the shot goes at the mech as before
+        if (shots.length > 0) {
+          for (const shot of shots) {
+            game.events.push({
+              kind: 'allyTargeted',
+              id: shot.ally.id,
+              from: shot.from,
+              to: shot.to,
+              hit: shot.hit,
+            });
+            if (shot.downed) {
+              game.events.push({
+                kind: 'allyDown',
+                id: shot.ally.id,
+                x: shot.ally.x,
+                z: shot.ally.z,
+                by: 'gun',
+              });
+            }
+          }
+          continue;
+        }
+      }
     }
     game.bullets.push({ enemy: enemy.kind, ...shot, left: ENEMIES[enemy.kind].fireRange });
   }
@@ -1737,6 +1776,9 @@ function stepAllies(game: GameModel, dt: number): void {
     if (!running) continue;
     const fate = ally.fate;
     if (fate === null) continue;
+    // An ally the enemy's fire brought down does not go on to its fate, so its radio call never comes (SB-2302). The one
+    // that fell at its fate's place this frame still gets the call it was due on the same frame.
+    if (ally.down && !fell) continue;
     // The call comes a few seconds before the fate's place, so it is out before the ally falls, never after.
     if (!ally.called && fate.call !== null && distXZ(ally, fate.place) <= ALLY_TUNE.callLead * ALLY_TUNE.speed) {
       ally.called = true;

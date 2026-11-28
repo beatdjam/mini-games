@@ -8,12 +8,9 @@ import * as THREE from 'three';
 import { type Rng } from '@engine/core/index.ts';
 import { scene } from '@engine/render/index.ts';
 import { ALLY_FIRE_TUNE, ALLY_TUNE, allyKitOf, type AllyKit, type AllyShape } from '../data/allies.ts';
-import { ENEMIES, ENEMY_CHEST } from '../data/enemies.ts';
 import { type ProtoAllyKitId } from '../data/mechProto.ts';
 import { CUTSCENE_SEC } from '../data/script.ts';
-import { enemyTracerTarget } from '../logic/allies.ts';
 import { cutsceneSail } from '../logic/cutscene.ts';
-import { spreadDir } from '../logic/fcs.ts';
 import type { GameModel } from '../logic/game.ts';
 import { nearestFoe } from '../logic/support.ts';
 import type { Battle } from './battle/index.ts';
@@ -29,11 +26,10 @@ interface AllyModel {
 
 export interface AllyView {
   models: Map<string, AllyModel>; // by the ally's id
-  enemyFireT: Map<string, number>; // by the enemy's id: seconds until its next tracer at an ally (s)
 }
 
 export function buildAllyView(): AllyView {
-  return { models: new Map(), enemyFireT: new Map() };
+  return { models: new Map() };
 }
 
 // The two kits' names in the table of data/mechProto.ts.
@@ -73,8 +69,8 @@ function modelOf(view: AllyView, id: string): AllyModel {
 
 // Puts each ally at its place, or its wreck once it is down, and has the ones on their feet face the nearest enemy within
 // its kit's range, or show a tracer ahead when none is near (that one is only a look). The shot at an enemy is drawn
-// from the game's `allyFire` event instead, so what is seen is what takes health (SB-2301). The enemies answer with
-// tracers of their own; those are only a look, with no hit. One that has reached the end of its way keeps facing its post.
+// from the game's `allyFire` event instead, so what is seen is what takes health (SB-2301), and the enemies' shot at an
+// ally is drawn from its `allyTargeted` event (SB-2302). One that has reached the end of its way keeps facing its post.
 export function drawAllies(view: AllyView, game: GameModel, battle: Battle, rng: Rng, dt: number): void {
   const cutscene = game.script.cutscene;
   const aboard = cutscene !== null && cutscene.id === 'landing';
@@ -121,38 +117,6 @@ export function drawAllies(view: AllyView, game: GameModel, battle: Battle, rng:
       },
     );
   }
-  drawEnemyTracers(view, game, battle, rng, dt);
-}
-
-// Gives the living enemies a tracer at the nearest ally now and then. No hit: it is only a look, and the enemy's real
-// shots are EnemyBullet. The enemies show these at their own intervals, not at the ones of their real fire.
-function drawEnemyTracers(view: AllyView, game: GameModel, battle: Battle, rng: Rng, dt: number): void {
-  if (game.script.cutscene !== null) return;
-  const allies = game.allies.filter(ally => !ally.down);
-  if (allies.length === 0) return;
-  const speed = ALLY_TUNE.tracerSpeed;
-  for (const enemy of game.enemies) {
-    if (enemy.hp <= 0 || !enemy.awake) continue;
-    let wait = view.enemyFireT.get(enemy.id);
-    if (wait === undefined) wait = rng.rand(0, ALLY_TUNE.enemyTracerEvery);
-    wait -= dt;
-    if (wait > 0) {
-      view.enemyFireT.set(enemy.id, wait);
-      continue;
-    }
-    view.enemyFireT.set(enemy.id, ALLY_TUNE.enemyTracerEvery);
-    // the pick is made only on the frame the tracer is due, not for every awake enemy every frame
-    const ally = enemyTracerTarget(enemy, allies, ALLY_TUNE.enemyTracerRange, false);
-    if (ally === null) continue;
-    const from = { x: enemy.x, y: enemy.y + ENEMIES[enemy.kind].height * ENEMY_CHEST, z: enemy.z };
-    const to = { x: ally.x, y: ally.y + ALLY_TUNE.fireHeight, z: ally.z };
-    const aimed = spreadDir(
-      { dx: to.x - from.x, dy: to.y - from.y, dz: to.z - from.z },
-      ALLY_TUNE.enemyTracerSpreadDeg,
-      rng,
-    );
-    battle.tracer(from, { x: aimed.dx * speed, y: aimed.dy * speed, z: aimed.dz * speed });
-  }
 }
 
 // Takes the models out of the scene.
@@ -164,5 +128,4 @@ export function removeAllyView(view: AllyView): void {
     }
   }
   view.models.clear();
-  view.enemyFireT.clear();
 }

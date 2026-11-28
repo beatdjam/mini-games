@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ALLY_FIRE_TUNE, ALLY_TUNE } from '../../src/data/allies.ts';
+import { ALLY_FIRE_TUNE, ALLY_HP_TUNE, ALLY_TUNE } from '../../src/data/allies.ts';
 import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { CRAFT_TUNE } from '../../src/data/craft.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
@@ -516,3 +516,82 @@ test('the allies hold their fire during the landing cutscene', () => {
   expect(game.events.some(event => event.kind === 'allyFire')).toBe(false);
   expect(target.hp).toBe(ENEMIES.grunt.hp);
 });
+
+// SB-2302: the enemies' fire at the allies. A grunt within reach of both the mech and the sniper puts a share of its
+// shots at the sniper, and its health can run out before its fate.
+test(
+  'an enemy’s shot at an ally takes its health and brings it down by the gun',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    game.mech.x = 0;
+    game.mech.z = 110;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.barrages = [];
+    game.shells = [];
+    game.aimed = null;
+    game.battery.on = false;
+    const sniper = allyById(game.allies, 'cover-b1');
+    game.allies = [sniper];
+    sniper.x = 0;
+    sniper.y = 0;
+    sniper.z = 100;
+    sniper.next = sniper.way.length;
+    sniper.down = false;
+    sniper.fireT = Number.MAX_SAFE_INTEGER; // its own fire must not take the grunt down first
+    sniper.hp = ALLY_HP_TUNE.sniper - 1;
+    const target = newEnemy('ally-hit-target', 'ally-hit', 'grunt', 0, 60);
+    target.awake = true;
+    game.enemies = [target];
+
+    const events = run(game, IDLE, 60 * 45);
+    const targeted = events.filter(event => event.kind === 'allyTargeted');
+    expect(targeted.length).toBeGreaterThan(0);
+    expect(targeted.every(event => event.kind === 'allyTargeted' && event.id === 'cover-b1')).toBe(true);
+    expect(targeted.some(event => event.kind === 'allyTargeted' && event.hit)).toBe(true);
+    expect(sniper.hp).toBeLessThan(ALLY_HP_TUNE.sniper - 1);
+    expect(sniper.down).toBe(true);
+    expect(events.find(event => event.kind === 'allyDown')).toMatchObject({
+      kind: 'allyDown',
+      id: 'cover-b1',
+      by: 'gun',
+    });
+  },
+  LONG,
+);
+
+test(
+  'in the arena every shot still goes at the mech, so an ally is never hit',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    game.sectors = null;
+    game.trickle = null;
+    game.mech.x = 0;
+    game.mech.z = 110;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.barrages = [];
+    game.shells = [];
+    game.aimed = null;
+    game.battery.on = false;
+    const sniper = allyById(game.allies, 'cover-b1');
+    game.allies = [sniper];
+    sniper.x = 0;
+    sniper.y = 0;
+    sniper.z = 100;
+    sniper.next = sniper.way.length;
+    sniper.down = false;
+    sniper.fireT = Number.MAX_SAFE_INTEGER;
+    const target = newEnemy('ally-hit-target', 'ally-hit', 'grunt', 0, 60);
+    target.awake = true;
+    game.enemies = [target];
+
+    const events = run(game, IDLE, 60 * 45);
+    expect(events.some(event => event.kind === 'allyTargeted')).toBe(false);
+    expect(events.some(event => event.kind === 'allyDown')).toBe(false);
+    expect(sniper.hp).toBe(ALLY_HP_TUNE.sniper);
+  },
+  LONG,
+);

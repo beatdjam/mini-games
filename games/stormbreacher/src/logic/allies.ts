@@ -2,7 +2,7 @@
 // shots pass through it), and falls where its fate says. Pure functions over one ally's state, so a node test can run
 // them and a checkpoint can copy them; no three and no DOM. +z is the sea.
 import { distXZ } from '@engine/core/index.ts';
-import { ALLY_TUNE } from '../data/allies.ts';
+import { ALLY_HP_TUNE, ALLY_TUNE, allyKitOf } from '../data/allies.ts';
 import type { AllyFateBy, GroundSpot } from '../data/types.ts';
 
 // The ally's fate once it reaches the place: it falls by `by` there, after a radio call if the mission writes one.
@@ -23,6 +23,7 @@ export interface AllyState {
   fate: AllyFate | null; // null for an ally that lives on
   called: boolean; // true once it has called on the radio before its fate
   down: boolean; // true once it has fallen; it does not move again
+  hp: number; // the health left (SB-2302); at 0 it has fallen
   fireT: number; // the seconds until its next shot (SB-2301; kept in the suspend with the allies)
 }
 
@@ -40,6 +41,7 @@ export function newAlly(id: string, way: readonly GroundSpot[], fate: AllyFate |
     fate,
     called: false,
     down: false,
+    hp: ALLY_HP_TUNE[allyKitOf(id)],
     fireT: 0,
   };
   if (way.length > 1) ally.yaw = faceTo(way[0], way[1]);
