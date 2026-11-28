@@ -1,7 +1,7 @@
 // The five allied mechs as the sortie runs them (#view-allies, SB-1590): the entry starts the real sortie and passes over
 // the landing cutscene, and its buttons put the mech in front of B, before C and at the fortress gate, fire the cue of
-// the place, and let the five take their posts, the gunner fall and the three cover mechs go on to C and the fortress. The panel
-// turns ALLY_TUNE and RADIO_TUNE; nothing is saved.
+// the place, and let the five take their posts, the gunner run through line 1 and the three cover mechs go on to C and
+// the fortress. The panel turns ALLY_TUNE and RADIO_TUNE; nothing is saved.
 import { addSystem, systems } from '@engine/core/index.ts';
 import { currentGame, startSortie } from '../../app/play.ts';
 import { ALLY_TUNE } from '../../data/allies.ts';
@@ -35,16 +35,12 @@ const ALLY_RANGES: Record<string, TuneRange> = {
   catchGap: { min: 10, max: 150, step: 5 },
   catchRamp: { min: 0, max: 100, step: 5 },
   catchMul: { min: 1, max: 4, step: 0.1 },
-  arrive: { min: 0, max: 5, step: 0.1 },
-  callLead: { min: 0, max: 10, step: 0.5 },
+  callAt: { min: 0, max: 1, step: 0.05 },
   groundRadius: { min: 0, max: 2, step: 0.1 },
   maxGround: { min: 0, max: 10, step: 0.5 },
   fallSpeed: { min: 1, max: 60, step: 1 },
   engageRange: { min: 10, max: 120, step: 5 },
   aimSpreadDeg: { min: 0, max: 8, step: 0.1 },
-  enemyTracerEvery: { min: 0.2, max: 8, step: 0.1 },
-  enemyTracerRange: { min: 10, max: 120, step: 5 },
-  enemyTracerSpreadDeg: { min: 0, max: 8, step: 0.1 },
 };
 
 const ALLY_LABELS: Record<string, string> = {
@@ -52,16 +48,12 @@ const ALLY_LABELS: Record<string, string> = {
   catchGap: '遅れて急ぎ出す距離(m)',
   catchRamp: '全力で急ぐまでの距離(m)',
   catchMul: '急ぐときの倍率',
-  arrive: '着いたと見る距離(m)',
-  callLead: '倒れる前に叫ぶ秒(s)',
+  callAt: '被弾の無線を出す体力の割合',
   groundRadius: '足元の半径(m)',
   maxGround: '上がれる高さ(m)',
   fallSpeed: '落ちる速さ(m/s)',
   engageRange: '撃つ敵を探す距離(m)',
   aimSpreadDeg: '味方機の散らし(deg)',
-  enemyTracerEvery: '敵の曳光の間隔(s)',
-  enemyTracerRange: '敵が探す距離(m)',
-  enemyTracerSpreadDeg: '敵の散らし(deg)',
 };
 
 const RADIO_RANGES: Record<string, TuneRange> = {
@@ -186,7 +178,7 @@ export function showAlly(_hash: string) {
   const note = document.createElement('div');
   note.style.cssText = 'margin-top:6px;color:#9fb3c0;white-space:pre-wrap';
   note.textContent =
-    'B の手前: 線1を爆破して、艇を降りた5機のうち覆いの3機と gunner が穴を抜ける。gunner は B の手前で倒れる。\n' +
+    'B の手前: 線1を爆破して、艇を降りた5機のうち覆いの3機と gunner が穴を抜ける。倒れるのは敵の弾に当たったときだけ。\n' +
     'C の手前: 線2・3を開け、トーチカ2基を壊して cp1 を起こし、3機が C へ動く。\n' +
     '要塞の門: 3機が海側の門から中庭へ動く。\n' +
     'B/C の手前に敵: 味方機の曳光が敵へ、敵の曳光が味方機へ向く（当たりは無い）。\n' +

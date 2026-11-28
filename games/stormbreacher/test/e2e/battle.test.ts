@@ -206,10 +206,11 @@ test('the landing shows the five allies on their decks, and the handover starts 
   const [run, wreck] = buddyGroups;
   expect(run.visible).toBe(true);
   expect(wreck.visible).toBe(false);
-  // Run the page's own frame by hand until the mortar takes it. A frame moves the ally 9 * dt metres: the page's frames
-  // are capped at LOOP.maxDt (0.05 s, under 0.5 m), but a 1 s step moves it 9 m, enough to pass over the place it falls
-  // at and end farther than ALLY_TUNE.arrive from it, so the fall is never seen.
-  for (let i = 0; i < 600 && buddy()?.down !== true; i++) runSystems(1 / 60);
+  // The fate is gone (SB-2303): the buddy runs on and falls only to the enemy's fire. Stand it down by hand, so this
+  // still checks that the view swaps the running model for the wreck.
+  const down = buddy();
+  if (!down) throw new Error('the sortie has no buddy');
+  down.down = true;
   steps(2);
   expect(buddy()?.down).toBe(true);
   expect(run.visible).toBe(false);

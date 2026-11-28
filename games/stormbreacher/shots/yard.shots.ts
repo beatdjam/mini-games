@@ -100,7 +100,7 @@ test('yard', async () => {
 
   // the survivors at their post just inside the sea gate, facing into the yard
   game.allies = COVERS.map((id, i) => {
-    const ally = newAlly(id, M1.paths['yard-cover'], null);
+    const ally = newAlly(id, M1.paths['yard-cover']);
     ally.x = -4 + i * 4;
     ally.z = -75;
     ally.y = 0;

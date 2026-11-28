@@ -43,7 +43,6 @@ const MISSION: MissionDef = {
   marks: [],
   allies: [],
   paths: {},
-  places: {},
 };
 
 test('the map’s walking check is empty (it stops at the seawall’s foot, so it says nothing of the gates)', () => {

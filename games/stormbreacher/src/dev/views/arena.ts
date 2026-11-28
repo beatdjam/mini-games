@@ -62,7 +62,6 @@ const ARENA_MISSION: MissionDef = {
   marks: [],
   allies: [],
   paths: {},
-  places: {},
 };
 
 // The battle layer is the beach's own (infantry, shells, planes, smoke); the arena is empty sand, so it asks for none.

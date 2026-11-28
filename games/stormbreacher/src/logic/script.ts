@@ -1,10 +1,10 @@
 // The mission script (SB-050): triggers go in, events come out. The script keeps only its state; the mission's
 // write-up (data/missions/m1.ts) is passed in on every call. No three and no DOM, so a node test can run it. Time is
 // the script's own seconds, advanced by stepScript, never the wall clock.
-import { ALLY_FATES } from '../data/allies.ts';
+import { ALLY_DOWN_BYS } from '../data/allies.ts';
 import { PAYOFFS } from '../data/payoff.ts';
 import { CUTSCENE_SEC } from '../data/script.ts';
-import type { Action, AllyFateBy, Cue, CutsceneId, HolePaths, MissionDef, Trigger } from '../data/types.ts';
+import type { Action, AllyDownBy, Cue, CutsceneId, HolePaths, MissionDef, Trigger } from '../data/types.ts';
 
 export interface ScriptState {
   time: number; // seconds since the mission started
@@ -32,10 +32,10 @@ export type ScriptOut =
   | { kind: 'spawn'; wave: string; dormant?: boolean; time: number }
   | { kind: 'wake'; wave: string; time: number }
   | { kind: 'wake'; enemy: string; time: number }
-  | { kind: 'ally'; id: string; path: string; fate?: { at: string; by: AllyFateBy; call?: string }; time: number }
+  | { kind: 'ally'; id: string; path: string; time: number }
   | { kind: 'allyMove'; id: string; path: string; time: number }
   | { kind: 'suppress'; id: string; wave: string; sec: number; time: number } // an ally's support fire on a wave (SB-2020)
-  | { kind: 'allyFall'; id: string; by: AllyFateBy; time: number }
+  | { kind: 'allyFall'; id: string; by: AllyDownBy; time: number }
   | { kind: 'assist'; waves: readonly string[]; time: number }
   | { kind: 'cutscene'; id: CutsceneId; time: number }
   | { kind: 'cutsceneEnd'; id: CutsceneId; time: number }
@@ -154,10 +154,6 @@ function checkAction(def: MissionDef, cueId: string, action: Action): void {
     case 'ally':
       requireIn(def.allies, action.id, 'ally');
       checkWay(def, action.path);
-      if (action.fate) {
-        requireIn(Object.keys(def.places), action.fate.at, 'place');
-        requireIn(ALLY_FATES, action.fate.by, 'fate');
-      }
       return;
     case 'allyMove':
       requireIn(def.allies, action.id, 'ally');
@@ -169,7 +165,7 @@ function checkAction(def: MissionDef, cueId: string, action: Action): void {
       return;
     case 'allyFall':
       requireIn(def.allies, action.id, 'ally');
-      requireIn(ALLY_FATES, action.by, 'fate');
+      requireIn(ALLY_DOWN_BYS, action.by, 'by');
       return;
     case 'assist':
       // the waves the allies shoot at are the mission's own, as a `spawn` names one
@@ -356,11 +352,7 @@ function applyAction(s: ScriptState, action: Action, out: ScriptOut[]): void {
       return;
     case 'ally': {
       const path = wayPath(s, action.path);
-      out.push(
-        action.fate
-          ? { kind: 'ally', id: action.id, path, fate: action.fate, time }
-          : { kind: 'ally', id: action.id, path, time },
-      );
+      out.push({ kind: 'ally', id: action.id, path, time });
       return;
     }
     case 'allyMove':

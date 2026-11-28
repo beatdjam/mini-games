@@ -130,8 +130,10 @@ LANG.en = {
     'm1.callout.line2-ammo': 'Cover ending, hurry',
     'm1.callout.line2-hold': 'Hold them at the cover',
     'm1.callout.pillbox-charge': 'Charge from the side or back',
-    'm1.buddy-call': 'Mortar fire. Spread out',
-    'm1.gunner-call': 'Machine gun. Stay behind cover',
+    'm1.ally-hurt.sniper': 'Sniper hit!',
+    'm1.ally-hurt.scout': 'Scout hit! Can’t fall back!',
+    'm1.ally-down.sniper': 'Sniper’s down!',
+    'm1.ally-down.scout': 'Scout’s down!',
   },
   data: {},
 };

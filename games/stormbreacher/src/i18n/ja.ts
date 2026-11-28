@@ -129,8 +129,10 @@ LANG.ja = {
     'm1.callout.line2-ammo': '援護が切れる、急げ',
     'm1.callout.line2-hold': '手前で迎え撃て',
     'm1.callout.pillbox-charge': '横か後ろから爆薬を',
-    'm1.buddy-call': '迫撃砲だ。散れ',
-    'm1.gunner-call': '機銃だ。遮蔽から出るな',
+    'm1.ally-hurt.sniper': '狙撃機、被弾した！',
+    'm1.ally-hurt.scout': '偵察機、被弾！下がれない！',
+    'm1.ally-down.sniper': '狙撃機がやられた！',
+    'm1.ally-down.scout': '偵察機がやられた！',
   },
   data: {},
 };

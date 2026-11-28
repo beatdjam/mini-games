@@ -14,7 +14,7 @@ const WAY = [
 ];
 
 function allyOf(id: string, x: number, z: number, changes: Partial<AllyState> = {}): AllyState {
-  const ally = newAlly(id, WAY, null);
+  const ally = newAlly(id, WAY);
   ally.x = x;
   ally.z = z;
   Object.assign(ally, changes);

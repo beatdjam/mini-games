@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ALLY_FIRE_TUNE, ALLY_HP_TUNE, ALLY_TUNE } from '../../src/data/allies.ts';
+import { ALLY_CALL_LINES, ALLY_FIRE_TUNE, ALLY_HIT_TUNE, ALLY_HP_TUNE, ALLY_TUNE } from '../../src/data/allies.ts';
 import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { CRAFT_TUNE } from '../../src/data/craft.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
@@ -33,7 +33,7 @@ const IDLE: GameInput = {
   fire: false,
   sub: false,
 };
-const PLACE = M1.places['beach-mid'];
+const PLACE = M1.paths['beach-run'][M1.paths['beach-run'].length - 1]; // where beach-mid was before the fate went
 const COVERS = ['cover-b1', 'cover-b2', 'cover-b3'] as const;
 const LONG = 15000; // these tests run many hundreds of frames; the default 5 s is short on a busy CI machine
 
@@ -129,26 +129,24 @@ test('the five allies step off their craft when the landing hands over, while th
 });
 
 test(
-  'the buddy runs landward, calls, and falls to the mortar at beach-mid once',
+  'the buddy runs to beach-mid, past where it used to fall, and lives on unless the enemy’s fire brings it down',
   () => {
     const game = newPlayGame(M1B_HAND);
     const buddy = allyById(game.allies, 'buddy');
     const start = buddy.z;
-    const events = run(game, IDLE, 60);
+    const events = runQuiet(game, 60);
     expect(buddy.z).toBeLessThan(start - ALLY_TUNE.speed / 2);
     expect(downs(events)).toHaveLength(0);
-    events.push(...run(game, IDLE, 60 * 20));
-    expect(buddy.down).toBe(true);
-    expect(downs(events)).toEqual([{ kind: 'allyDown', id: 'buddy', x: buddy.x, z: buddy.z, by: 'mortar' }]);
-    expect(Math.hypot(buddy.x - PLACE.x, buddy.z - PLACE.z)).toBeLessThanOrEqual(ALLY_TUNE.arrive);
-    // the call comes once, before the fall
-    const called = calls(events).filter(event => event.kind === 'allyCall' && event.id === 'buddy');
-    expect(called).toEqual([{ kind: 'allyCall', id: 'buddy', line: 'm1.buddy-call' }]);
-    expect(events.indexOf(called[0])).toBeLessThan(events.findIndex(event => event.kind === 'allyDown'));
-    // fallen, it stays where it is and reports nothing more
-    const at = { x: buddy.x, z: buddy.z };
-    expect(downs(run(game, IDLE, 120))).toHaveLength(0);
-    expect({ x: buddy.x, z: buddy.z }).toEqual(at);
+    events.push(...runQuiet(game, 60 * 20));
+    expect(buddy.down).toBe(false);
+    expect(downs(events)).toHaveLength(0);
+    expect([buddy.x, buddy.z]).toEqual([PLACE.x, PLACE.z]);
+    expect(buddy.next).toBe(buddy.way.length);
+    // no fate, so no call about one
+    expect(calls(events)).toHaveLength(0);
+    // it stays where the way ends and reports nothing more
+    expect(downs(runQuiet(game, 120))).toHaveLength(0);
+    expect([buddy.x, buddy.z]).toEqual([PLACE.x, PLACE.z]);
   },
   LONG,
 );
@@ -169,7 +167,7 @@ test(
     };
     const a = play(true);
     const b = play(false);
-    expect(allyById(a.game.allies, 'buddy').down).toBe(true);
+    expect(allyById(a.game.allies, 'buddy').down).toBe(false);
     expect(a.game.mech).toEqual(b.game.mech);
     expect(a.game.armor).toBe(b.game.armor);
     expect(a.game.bullets).toEqual(b.game.bullets);
@@ -396,7 +394,7 @@ test(
 );
 
 test(
-  'the gunner comes out with the beach and falls to the machine gun once line 1 is blown',
+  'the gunner comes out with the beach and runs line 1’s hole without falling',
   () => {
     const game = newPlayGame(M1B_HAND);
     expect(game.allies).toHaveLength(5);
@@ -409,18 +407,17 @@ test(
     sendToScript(game, { kind: 'blast', id: 'l1-b' });
     const gunner = allyById(game.allies, 'gunner');
     expect(gunner.way).toEqual(M1.paths['gunner-run-l1b']);
+    // with nothing shooting at it, the gunner runs the way out and lives
     const events = runQuiet(game, 60 * 20);
-    expect(gunner.down).toBe(true);
-    const called = events.filter(event => event.kind === 'allyCall' && event.id === 'gunner');
-    expect(called).toEqual([{ kind: 'allyCall', id: 'gunner', line: 'm1.gunner-call' }]);
-    const down = events.find(event => event.kind === 'allyDown' && event.id === 'gunner');
-    expect(down).toEqual({ kind: 'allyDown', id: 'gunner', x: gunner.x, z: gunner.z, by: 'gun' });
-    expect(events.indexOf(called[0])).toBeLessThan(events.indexOf(down ?? called[0]));
+    expect(gunner.down).toBe(false);
+    expect(gunner.next).toBe(gunner.way.length);
+    expect(downs(events)).toHaveLength(0);
+    expect(events.filter(event => event.kind === 'allyCall' && event.id === 'gunner')).toHaveLength(0);
   },
   LONG,
 );
 
-test('a checkpoint keeps all five allies with their height, call and way, and coming back matches it', () => {
+test('a checkpoint keeps all five allies with their height, health call and way, and coming back matches it', () => {
   const game = newPlayGame(M1B_HAND);
   game.mech.x = 0;
   game.mech.z = 140;
@@ -433,7 +430,7 @@ test('a checkpoint keeps all five allies with their height, call and way, and co
   expect(game.checkpoint?.allies).toEqual(game.allies);
   for (const ally of kept) {
     expect(ally.y).toBeTypeOf('number');
-    expect(ally.called).toBeTypeOf('boolean');
+    expect(ally.hurtCalled).toBeTypeOf('boolean');
     expect(ally.way.length).toBeGreaterThan(1);
   }
 
@@ -446,22 +443,22 @@ test(
   'going back to the checkpoint brings the buddy back as the checkpoint kept it',
   () => {
     const game = newPlayGame(M1B_HAND);
-    run(game, IDLE, 60);
+    runQuiet(game, 60);
     // cp1 is taken while the buddy is still running
     breakPillboxes(game);
     const kept = structuredClone(allyById(game.allies, 'buddy'));
     expect(kept.down).toBe(false);
     expect(allyById(game.checkpoint?.allies ?? [], 'buddy')).toEqual(kept);
-    run(game, IDLE, 60 * 20);
-    expect(allyById(game.allies, 'buddy').down).toBe(true);
+    runQuiet(game, 60 * 20);
+    expect(allyById(game.allies, 'buddy').down).toBe(false); // no fate brings it down any more
 
     const again = retryFromCheckpoint(game);
     const keptAgain = allyById(again.allies, 'buddy');
     expect(keptAgain).toEqual(kept);
     expect(keptAgain).not.toBe(game.checkpoint?.allies.find(ally => ally.id === 'buddy'));
     expect(again.allies.map(ally => ally.id)).toEqual(['buddy', 'cover-b1', 'cover-b2', 'cover-b3', 'gunner']);
-    // it runs on from there and falls once more
-    expect(downs(run(again, IDLE, 60 * 20))).toHaveLength(1);
+    // it runs on from there and still lives
+    expect(downs(runQuiet(again, 60 * 20))).toHaveLength(0);
     // and the checkpoint itself still holds the buddy running
     expect(allyById(game.checkpoint?.allies ?? [], 'buddy')).toEqual(kept);
   },
@@ -518,7 +515,7 @@ test('the allies hold their fire during the landing cutscene', () => {
 });
 
 // SB-2302: the enemies' fire at the allies. A grunt within reach of both the mech and the sniper puts a share of its
-// shots at the sniper, and its health can run out before its fate.
+// shots at the sniper, and its health can run out.
 test(
   'an enemy’s shot at an ally takes its health and brings it down by the gun',
   () => {
@@ -557,6 +554,108 @@ test(
       id: 'cover-b1',
       by: 'gun',
     });
+  },
+  LONG,
+);
+
+test(
+  'a scout’s health calls once when it falls below half, and calls again when it falls',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    game.mech.x = 0;
+    game.mech.z = 110;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.barrages = [];
+    game.shells = [];
+    game.aimed = null;
+    game.battery.on = false;
+    const buddy = allyById(game.allies, 'buddy');
+    game.allies = [buddy];
+    buddy.x = 0;
+    buddy.y = 0;
+    buddy.z = 100;
+    buddy.next = buddy.way.length;
+    buddy.down = false;
+    buddy.fireT = Number.MAX_SAFE_INTEGER; // its own fire must not take the grunt down first
+    buddy.hp = ALLY_HP_TUNE.scout * ALLY_TUNE.callAt + 1; // one hit takes it below half
+    const target = newEnemy('ally-hit-target', 'ally-hit', 'grunt', 0, 60);
+    target.awake = true;
+    game.enemies = [target];
+
+    const events = run(game, IDLE, 60 * 45);
+    const hurt = events.filter(event => event.kind === 'allyCall' && event.line === ALLY_CALL_LINES.scout.hurt);
+    expect(hurt).toEqual([{ kind: 'allyCall', id: 'buddy', line: 'm1.ally-hurt.scout' }]);
+    expect(buddy.down).toBe(true);
+    expect(events.find(event => event.kind === 'allyDown')).toMatchObject({
+      kind: 'allyDown',
+      id: 'buddy',
+      by: 'gun',
+    });
+    const down = events.filter(event => event.kind === 'allyCall' && event.line === ALLY_CALL_LINES.scout.down);
+    expect(down).toEqual([{ kind: 'allyCall', id: 'buddy', line: 'm1.ally-down.scout' }]);
+    expect(events.indexOf(hurt[0])).toBeLessThan(events.indexOf(down[0]));
+  },
+  LONG,
+);
+
+test(
+  'two allies that fall in the same frame call it once, in the first one’s kit',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    game.mech.x = 0;
+    game.mech.z = 110;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.barrages = [];
+    game.shells = [];
+    game.aimed = null;
+    game.battery.on = false;
+    const left = allyById(game.allies, 'buddy');
+    const right = allyById(game.allies, 'cover-b3');
+    game.trickle = null;
+    game.propBoxes = []; // an open field, so every grunt has its line to the mech and to its ally
+    game.targets = [];
+    game.allies = [left, right];
+    for (const [ally, x] of [
+      [left, -20],
+      [right, 0],
+    ] as const) {
+      ally.x = x;
+      ally.y = 0;
+      ally.z = 100;
+      ally.next = ally.way.length;
+      ally.down = false;
+      ally.fireT = Number.MAX_SAFE_INTEGER; // their own fire must not take the grunts down first
+      ally.hp = 1;
+    }
+    // one grunt in front of each ally
+    game.enemies = [-20, 0].map(x => {
+      const grunt = newEnemy(`pair-${x}`, 'pair', 'grunt', x, 60);
+      grunt.awake = true;
+      return grunt;
+    });
+    // every shot that is not the infantry's goes at an ally, and every one of them hits
+    const kept = { share: ALLY_HIT_TUNE.allyShare, chance: ALLY_HIT_TUNE.allyHitChance };
+    ALLY_HIT_TUNE.allyShare = 1;
+    ALLY_HIT_TUNE.allyHitChance = 1;
+    try {
+      let frame: GameEvent[] = [];
+      for (let i = 0; i < 60 * 10 && !frame.some(event => event.kind === 'allyDown'); i++) {
+        for (const grunt of game.enemies) grunt.wait = 0; // both ready on every frame, so they shoot on the same one
+        step(game, IDLE, DT);
+        frame = [...game.events];
+      }
+      expect(frame.filter(event => event.kind === 'allyDown').map(event => event.id)).toEqual(['buddy', 'cover-b3']);
+      expect(frame.filter(event => event.kind === 'allyCall')).toEqual([
+        { kind: 'allyCall', id: 'buddy', line: ALLY_CALL_LINES.scout.down },
+      ]);
+    } finally {
+      ALLY_HIT_TUNE.allyShare = kept.share;
+      ALLY_HIT_TUNE.allyHitChance = kept.chance;
+    }
   },
   LONG,
 );

@@ -1,5 +1,6 @@
-// An ally's health survives a suspend and a checkpoint (SB-2302): a mech the enemy has worn down must come back worn down,
-// not at full health, whether the player resumes the sortie or retries from a checkpoint.
+// An ally's health, and whether it has called that it is hit, survive a suspend and a checkpoint (SB-2302, 2303): a mech the
+// enemy has worn down must come back worn down, and must not call "hit" a second time, whether the player resumes the
+// sortie or retries from a checkpoint.
 import { expect, test } from 'vitest';
 import { ALLY_HP_TUNE } from '../../src/data/allies.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
@@ -36,9 +37,12 @@ test('a suspend keeps each ally’s health, the worn-down one and the whole one'
   const worn = game.allies.find(ally => ally.id === 'cover-b1');
   if (!worn) throw new Error('the sortie has no cover-b1');
   worn.hp = WORN;
+  worn.hurtCalled = true;
   const back = restoreSuspend(JSON.parse(JSON.stringify(suspendOf(game))));
   if (!back) throw new Error('the suspend did not read back');
   expect(back.allies.find(ally => ally.id === 'cover-b1')?.hp).toBe(WORN);
+  expect(back.allies.find(ally => ally.id === 'cover-b1')?.hurtCalled).toBe(true);
+  expect(back.allies.find(ally => ally.id === 'cover-b3')?.hurtCalled).toBe(false);
   expect(back.allies.find(ally => ally.id === 'cover-b3')?.hp).toBe(ALLY_HP_TUNE.scout);
 });
 
@@ -48,10 +52,13 @@ test('a checkpoint keeps each ally’s health as it was when taken, and retrying
   const worn = game.allies.find(ally => ally.id === 'cover-b2');
   if (!worn) throw new Error('the sortie has no cover-b2');
   worn.hp = WORN;
+  worn.hurtCalled = true;
   breakPillboxes(game);
   // health lost after the checkpoint does not reach the checkpoint's copy
   worn.hp = 1;
+  worn.hurtCalled = false;
   expect(game.checkpoint?.allies.find(ally => ally.id === 'cover-b2')?.hp).toBe(WORN);
   const again = retryFromCheckpoint(game);
   expect(again.allies.find(ally => ally.id === 'cover-b2')?.hp).toBe(WORN);
+  expect(again.allies.find(ally => ally.id === 'cover-b2')?.hurtCalled).toBe(true);
 });

@@ -43,9 +43,9 @@ export interface HolePaths {
   paths: Readonly<Record<string, string>>;
 }
 
-// How an ally falls (`fate.by` of a script's `ally` action): a mortar shell on the beach, a machine gun on the
-// bunker line, or a shell before the fortress. ALLY_FATES in data/allies.ts lists them for validateMission.
-export type AllyFateBy = 'mortar' | 'gun' | 'shell';
+// How an ally falls (the enemy's fire, or the `by` of a script's `allyFall` action): a mortar shell, a machine gun, or a
+// shell. ALLY_DOWN_BYS in data/allies.ts lists them for validateMission.
+export type AllyDownBy = 'mortar' | 'gun' | 'shell';
 
 // What a cue does, in order. The script only reports these as events; the screen and the map carry them out.
 export type Action =
@@ -54,10 +54,10 @@ export type Action =
   | { kind: 'spawn'; wave: string; dormant?: boolean } // `dormant`: put out asleep, held until a `wake`
   | { kind: 'wake'; wave: string } // wake every living enemy of the wave
   | { kind: 'wake'; enemy: string } // wake one enemy by id
-  | { kind: 'ally'; id: string; path: string | HolePaths; fate?: { at: string; by: AllyFateBy; call?: string } }
+  | { kind: 'ally'; id: string; path: string | HolePaths }
   | { kind: 'allyMove'; id: string; path: string | HolePaths } // an ally already out takes the next way
   | { kind: 'suppress'; id: string; wave: string; sec: number } // an ally's support fire silences a wave of nests for sec (SB-2020); `id` names the ally mech for the script check only, a tracer leaves from whichever ally is nearest the nest
-  | { kind: 'allyFall'; id: string; by: AllyFateBy } // an ally already out falls where it stands
+  | { kind: 'allyFall'; id: string; by: AllyDownBy } // an ally already out falls where it stands
   | { kind: 'assist'; waves: readonly string[] } // the scripted allies shoot one enemy of these waves every interval; no hit box
   | { kind: 'cutscene'; id: CutsceneId }
   | { kind: 'checkpoint'; id: string }
@@ -95,7 +95,6 @@ export interface MissionDef {
   flags?: readonly string[]; // the flags the cues may raise and test; left out means the mission has none
   allies: readonly string[];
   paths: Readonly<Record<string, readonly GroundSpot[]>>; // the ways an ally runs, by name; a way is the points it passes in order
-  places: Readonly<Record<string, GroundSpot>>; // the places a fate happens at, by name
 }
 
 // The map (SB-055): what stands where on M1's B line and the front of C, written by hand, made from a seed, or put

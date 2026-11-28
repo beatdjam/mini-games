@@ -343,11 +343,6 @@ const C3_WAYS = {
   paths: { 'l2-a': 'c3-run-l2a', 'l2-b': 'c3-run-l2b' },
 } as const satisfies HolePaths;
 
-const PLACES = {
-  'beach-mid': { x: 44, z: 151 },
-  'b-mid': { x: 45, z: 112 }, // where the gunner falls, at the cover behind line 1
-} as const satisfies Record<string, GroundSpot>;
-
 const AREAS = {
   'b-line': { x: 0, z: 135, w: 200, d: 30 }, // the band just before B (z 120..150)
   // the ground before line 2's near point (z 82..100): the ally's support fire opens here (SB-2020)
@@ -369,13 +364,13 @@ const CUES = [
     // from the first frame.
     actions: [
       { kind: 'cutscene', id: 'landing' },
-      { kind: 'ally', id: 'buddy', path: 'beach-run', fate: { at: 'beach-mid', by: 'mortar', call: 'm1.buddy-call' } },
+      { kind: 'ally', id: 'buddy', path: 'beach-run' },
       { kind: 'ally', id: 'cover-b1', path: 'b1-wait' },
       { kind: 'ally', id: 'cover-b2', path: 'b2-wait' },
       { kind: 'ally', id: 'cover-b3', path: 'b3-wait' },
       // the gunner waits with them and runs once a charge opens line 1 (line1-open): it must not take a way before
       // the hole is picked, for a way read before the blast would fall back to line 1's first id
-      { kind: 'ally', id: 'gunner', path: 'gunner-wait', fate: { at: 'b-mid', by: 'gun', call: 'm1.gunner-call' } },
+      { kind: 'ally', id: 'gunner', path: 'gunner-wait' },
     ],
   },
   {
@@ -692,5 +687,4 @@ export const M1: MissionDef = {
   ],
   allies: ['buddy', 'cover-b1', 'cover-b2', 'cover-b3', 'gunner'],
   paths: PATHS,
-  places: PLACES,
 };
