@@ -5,7 +5,7 @@ import { CHARGE_TUNE } from '../data/charge.ts';
 import { PAYOFFS, PAYOFF_TUNE } from '../data/payoff.ts';
 import { CALLOUT_TUNE, RADIO_TUNE, OBJECTIVE_COUNT } from '../data/script.ts';
 import { TARGET_CHARGE_ONLY, TARGET_HP } from '../data/props.ts';
-import { M1_SECTORS } from '../data/sectors.ts';
+import { M1_SECTORS, SECURE_TUNE, type SectorId } from '../data/sectors.ts';
 import { GAUGE_TUNE, HUD_TUNE, MECH_TUNE } from '../data/tune.ts';
 import type { TargetKind } from '../data/types.ts';
 import { WEAPONS, type WeaponId } from '../data/weapons.ts';
@@ -70,7 +70,9 @@ export interface HudModel {
   radar: HudRadarMark[]; // the living targets and enemies within HUD_TUNE.radarRange, and the pillboxes' blast points
   front: HudFront; // the line the allies hold, as two points across the map (SB-2010)
   gauge: HudGauge | null; // the whole front as one line with the mech's and the front's places (SB-2270); null in the plaza
-  headline: string | null; // the short heading a milestone puts up (`m1.breach`), or null
+  headline: string | null; // the short heading a milestone or a secured sector puts up (`m1.breach`), or null
+  headlineSector: SectorId | null; // the sector a secured heading names; null for a milestone's
+  headlineSub: string | null; // the small second line of a secured heading (the time to secure, `0:42`), or null
   warning: 'shell' | null; // 'shell' while the mech stands inside a warned shell's blast, else null
   use: { key: 'hud.use'; progress: number } | null; // the use prompt near a blast point; progress is the hold, 0-1
   charge: { left: number; total: number } | null; // the first planted charge's fuse left and its full length (s)
@@ -101,14 +103,41 @@ function hudAmmo(weapon: WeaponState): HudAmmo {
 
 // The short heading a milestone put up, while it is within PAYOFF_TUNE.headlineSec of its cue. The cue's time is the
 // script's own clock, so a checkpoint or a suspend that brings the cue back brings the heading with it.
-function headlineOf(game: GameModel): string | null {
+// `at` is the moment asked about (the game's time by default); a cue fired after it does not count.
+function headlineOf(game: GameModel, at: number = game.time): string | null {
   for (const def of Object.values(PAYOFFS)) {
     if (def.headline === null || def.flag === null) continue;
     if (!game.script.flags.includes(def.flag)) continue;
     const fired = game.script.fired[def.cue];
-    if (fired !== undefined && game.time - fired <= PAYOFF_TUNE.headlineSec) return def.headline;
+    if (fired !== undefined && fired <= at && at - fired <= PAYOFF_TUNE.headlineSec) return def.headline;
   }
   return null;
+}
+
+// The heading a just-secured sector puts up (SB-2310): its name and the time from when it became the front to when the
+// infantry dug in. The most recent securing wins; the heading stays for the same PAYOFF_TUNE.headlineSec as a milestone's.
+// A securing that came while a milestone's heading was up gave way to it (as its slowdown does), so it puts up none.
+function secureHeadlineOf(game: GameModel): { key: string; sector: SectorId; sub: string } | null {
+  if (game.sectors === null) return null;
+  let latest = -1;
+  for (let i = 0; i < M1_SECTORS.length; i++) {
+    const at = game.sectors.securedAt[i];
+    if (at < 0 || game.time - at > PAYOFF_TUNE.headlineSec || headlineOf(game, at) !== null) continue;
+    if (latest < 0 || at > game.sectors.securedAt[latest]) latest = i;
+  }
+  if (latest < 0) return null;
+  const front = Math.max(0, game.sectors.frontAt[latest]);
+  return {
+    key: 'm1.sector-secured-heading',
+    sector: M1_SECTORS[latest].id,
+    sub: clock(game.sectors.securedAt[latest] - front),
+  };
+}
+
+// Seconds as the heading's small clock (`0:42`), rounded down to the second.
+function clock(sec: number): string {
+  const whole = Math.max(0, Math.floor(sec));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 // The front line as two points on the radar: the ends of the line across the map's width. The view clips the stretch to
@@ -130,7 +159,8 @@ function gaugeOf(game: GameModel): HudGauge | null {
   if (game.sectors === null) return null;
   const { fromZ, toZ } = gaugeSpan(M1_SECTORS);
   const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
-  const fills = sectorFills(game.sectors.phase, M1_SECTORS);
+  const flash = game.sectors.securedAt.map(at => at >= 0 && game.time - at <= SECURE_TUNE.flashSec);
+  const fills = sectorFills(game.sectors.phase, M1_SECTORS, flash);
   return {
     mech: gaugeRatio(game.mech.z, fromZ, toZ),
     front: gaugeRatio(hold.holdZ, fromZ, toZ),
@@ -227,6 +257,9 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
               : 0,
         };
   const planted = game.charges[0];
+  // A milestone's payoff is the stronger moment: when both it and a securing are up, its heading wins (SB-2310).
+  const payoffHeadline = headlineOf(game);
+  const secured = payoffHeadline === null ? secureHeadlineOf(game) : null;
 
   return {
     boost: game.mech.gauge,
@@ -241,7 +274,9 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     radar,
     front: radarFront(game, yaw),
     gauge: gaugeOf(game),
-    headline: headlineOf(game),
+    headline: payoffHeadline ?? secured?.key ?? null,
+    headlineSector: secured?.sector ?? null,
+    headlineSub: secured?.sub ?? null,
     warning,
     callout,
     use,
