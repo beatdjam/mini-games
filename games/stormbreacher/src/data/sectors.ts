@@ -92,6 +92,15 @@ export const SECTOR_TUNE = {
   postStayShare: 0.5, // the posted soldiers that keep their ground when the line moves on (share; SB-2262)
 };
 
+// The knock of securing a sector (SB-2310): shorter and softer than a milestone's payoff, so the push reads as one step
+// while the line's blast keeps the big moment. The front's trickle holds while the infantry digs in. 仮。遊んで直す.
+export const SECURE_TUNE = {
+  slowSec: 0.15, // how long the world runs slowly when a sector is secured (s, real time)
+  slowScale: 0.5, // the share of time the world keeps while it does (0-1)
+  calmSec: 3, // how long the front's trickle is held after a sector is secured (s)
+  flashSec: 0.8, // how long the secured sector's band glows on the front gauge (s)
+} as const;
+
 // The infantry's support fire (SB-2240): the soldiers at a sector's hold line shoot the nearest enemy in range. The
 // factor grows with the number of soldiers who have arrived, and the shooters are capped so a crowd of hundreds does not
 // outgun the mech. A hit takes a share of the target's health and suppresses its fire and walk for a moment. Provisional.

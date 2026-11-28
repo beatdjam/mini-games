@@ -13,6 +13,7 @@ export interface SectorFill {
   from: number; // 0 at the sea's edge, 1 at the last sector's land side
   to: number;
   fill: GaugeFill;
+  flash: boolean; // whether the sector has just been secured and its band glows (SB-2310)
 }
 
 export interface IsolationTune {
@@ -45,12 +46,18 @@ function fillOf(phase: SectorPhase): GaugeFill {
 
 // One fill a sector, front to back, each with its sea-side and land-side places on the gauge. The sectors' own ends give
 // the gauge's span, so the widths keep their share of the whole front (the eleven sectors' own widths over 425 m in M1).
-export function sectorFills(phases: readonly SectorPhase[], sectors: readonly Sector[]): SectorFill[] {
+// `flash` marks the sectors whose securing is still bright (SB-2310); a sector left out does not glow.
+export function sectorFills(
+  phases: readonly SectorPhase[],
+  sectors: readonly Sector[],
+  flash: readonly boolean[] = [],
+): SectorFill[] {
   const { fromZ, toZ } = gaugeSpan(sectors);
   return sectors.map((sector, i) => ({
     from: gaugeRatio(sector.seaZ, fromZ, toZ),
     to: gaugeRatio(sector.landZ, fromZ, toZ),
     fill: fillOf(phases[i]),
+    flash: flash[i] === true,
   }));
 }
 

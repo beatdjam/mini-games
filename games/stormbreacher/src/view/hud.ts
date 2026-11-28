@@ -64,7 +64,7 @@ const PLAY_HUD_TEXT = {
   optional: { label: 13, value: 13 }, // px
   radio: { label: 16, value: 16 }, // px
   enemy: { name: 14, bar: 10 }, // px
-  headline: { text: 34 }, // px
+  headline: { text: 34, sub: 16 }, // px
   warning: { text: 18 }, // px
   callout: { text: 26 }, // px
   use: { text: 13, bar: 6 }, // px; the charge's fuse uses the same sizes
@@ -89,6 +89,9 @@ const RADAR_MARK: Record<TargetKind | EnemyKind, RadarMarkKind> = {
 
 // The radar's size (px): the mock's D plan.
 const RADAR_SIZE = 150; // px
+
+// The glow of a just-secured sector's band (SB-2310), drawn inside the band: the fills' box clips whatever is outside it.
+const GAUGE_FLASH_GLOW_PX = 6;
 
 // The fills and the mech's shades: the three fills read apart in brightness as well as hue (dark, amber, cyan), and the
 // mech's mark turns amber at the warning gap and red when isolated, never blinking. The marks' px sizes come from
@@ -127,6 +130,7 @@ interface HudLast {
   enemyRatio: number | null;
   enemyHidden: boolean | null;
   headline: string | null;
+  headlineSub: string | null;
   callout: string | null;
   warning: HudModel['warning'] | undefined; // undefined means "not written yet" (null is a written "none")
   use: number | null; // the hold's progress (0-1), or null when the prompt is not up
@@ -162,6 +166,7 @@ export interface PlayHud {
   enemyFill: HTMLElement;
   headline: HTMLElement;
   headlineText: HTMLSpanElement;
+  headlineSub: HTMLSpanElement;
   warning: HTMLElement;
   warningText: HTMLSpanElement;
   callout: HTMLElement;
@@ -239,6 +244,7 @@ function freshLast(): HudLast {
     enemyRatio: null,
     enemyHidden: null,
     headline: null,
+    headlineSub: null,
     callout: null,
     warning: undefined,
     use: null,
@@ -292,10 +298,13 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
   enemy.append(enemyName, enemyBar.box);
   enemy.hidden = true;
 
-  // The short heading a milestone puts up for a moment (SB-2010), above the aim circle and below the enemy's health.
+  // The short heading a milestone puts up for a moment (SB-2010), above the aim circle and below the enemy's health. A
+  // secured sector adds a small second line under it with the time the push took (SB-2310).
   const headline = place(root, spec.headline.css, 'headline');
   const headlineText = span('', PLAY_HUD_TEXT.headline.text, HUD_COLOR.amber);
-  headline.appendChild(headlineText);
+  const headlineSub = span('', PLAY_HUD_TEXT.headline.sub, HUD_COLOR.text);
+  headlineSub.style.display = 'none';
+  headline.append(headlineText, headlineSub);
   headline.hidden = true;
 
   const warning = place(root, spec.warning.css, 'warning');
@@ -387,6 +396,7 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     enemyFill: enemyBar.fill,
     headline,
     headlineText,
+    headlineSub,
     warning,
     warningText,
     callout,
@@ -516,11 +526,20 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
     }
   }
 
-  const headline = model.headline === null ? '' : t(model.headline);
+  const headline =
+    model.headline === null
+      ? ''
+      : t(model.headline, model.headlineSector === null ? undefined : { sector: t(`sector.${model.headlineSector}`) });
   if (last.headline !== headline) {
     hud.headline.hidden = model.headline === null;
     hud.headlineText.textContent = headline;
     last.headline = headline;
+  }
+  const headlineSub = model.headlineSub ?? '';
+  if (last.headlineSub !== headlineSub) {
+    hud.headlineSub.textContent = headlineSub;
+    hud.headlineSub.style.display = headlineSub === '' ? 'none' : 'block';
+    last.headlineSub = headlineSub;
   }
 
   if (last.callout !== model.callout) {
@@ -594,7 +613,9 @@ function drawFrontGauge(hud: PlayHud, gauge: HudModel['gauge']): void {
   }
   if (gauge === null) return;
 
-  const fillsKey = gauge.fills.map(fill => `${fill.from.toFixed(4)}:${fill.to.toFixed(4)}:${fill.fill}`).join('|');
+  const fillsKey = gauge.fills
+    .map(fill => `${fill.from.toFixed(4)}:${fill.to.toFixed(4)}:${fill.fill}:${fill.flash ? 1 : 0}`)
+    .join('|');
   if (last.gaugeFills !== fillsKey) {
     last.gaugeFills = fillsKey;
     hud.gauge.fills.replaceChildren();
@@ -602,7 +623,8 @@ function drawFrontGauge(hud: PlayHud, gauge: HudModel['gauge']): void {
       const node = document.createElement('div');
       node.style.cssText =
         `position:absolute;left:0;right:0;bottom:${fill.from * 100}%;` +
-        `height:${(fill.to - fill.from) * 100}%;background:${GAUGE_FILL_COLOR[fill.fill]};`;
+        `height:${(fill.to - fill.from) * 100}%;background:${GAUGE_FILL_COLOR[fill.fill]};` +
+        (fill.flash ? `box-shadow:inset 0 0 ${GAUGE_FLASH_GLOW_PX}px ${HUD_COLOR.text};` : '');
       hud.gauge.fills.appendChild(node);
     }
     hud.gauge.boundaries.replaceChildren();

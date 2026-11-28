@@ -21,6 +21,8 @@ export interface SectorsState {
   counterIds: string[][]; // the counterattack enemies put out, by id
   arrived: number[]; // the soldiers at the hold line when the sector was secured
   weak: boolean[]; // whether the hold was weak when it became stable
+  frontAt: number[]; // the game time the sector became the front, as the one before it was secured (s); -1 before (SB-2310)
+  securedAt: number[]; // the game time the sector was secured (s); -1 before (SB-2310)
 }
 
 // What the sectors need to know of one enemy or one target.
@@ -84,6 +86,9 @@ export function newSectors(): SectorsState {
     counterIds: M1_SECTORS.map(() => []),
     arrived: none(),
     weak: M1_SECTORS.map(() => false),
+    // the beach is the front from the start; the others wait until the sector before them is secured
+    frontAt: M1_SECTORS.map((_sector, i) => (i === 0 ? 0 : -1)),
+    securedAt: M1_SECTORS.map(() => -1),
   };
 }
 

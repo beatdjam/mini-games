@@ -5,8 +5,9 @@ import { describe, expect, test } from 'vitest';
 import { FORTRESS_TUNE } from '../../src/data/fortress.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
+import { PAYOFF_TUNE } from '../../src/data/payoff.ts';
 import { PROP_SIZE } from '../../src/data/props.ts';
-import { M1_SECTORS, SECTOR_TUNE, type SectorId } from '../../src/data/sectors.ts';
+import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, type SectorId } from '../../src/data/sectors.ts';
 import {
   fortressBlast,
   newGame,
@@ -18,6 +19,7 @@ import {
 } from '../../src/logic/game.ts';
 import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
+import { hudModel } from '../../src/logic/hud.ts';
 import { seed } from '../../src/logic/rng.ts';
 import { arrivedSoldiers, sectorHold } from '../../src/logic/sectors.ts';
 import { restoreSuspend, suspendOf } from '../../src/logic/suspend.ts';
@@ -542,5 +544,81 @@ describe('the sectors past the pillbox line', () => {
     expect(game.rects.length).toBeLessThan(before);
     for (let frame = 0; frame < 60 * 10; frame++) step(game, idle, DT);
     expect(soldier.z).toBeLessThan(-131);
+  });
+});
+
+// SB-2310: securing a sector is a step of its own, with a heading, a soft knock and a glow on the front gauge.
+describe('securing a sector', () => {
+  // Puts every living soldier at the hold line, walking (no post), so the sector is secured on the next frame.
+  function lineAtHold(game: GameModel, holdZ: number): void {
+    for (const soldier of game.battle.crowd.soldiers) {
+      soldier.alive = true;
+      soldier.post = null;
+      soldier.z = holdZ;
+    }
+  }
+
+  test('puts up the sector’s name and time, slows the world and holds the trickle', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    const beach = M1_SECTORS[0];
+    game.sectors!.phase.fill('stable');
+    game.sectors!.phase[0] = 'advancing';
+    lineAtHold(game, beach.holdZ);
+    step(game, idle, DT);
+
+    expect(game.events.some(event => event.kind === 'sectorSecured' && event.sector === 'beach')).toBe(true);
+    expect(game.slow).toEqual({ left: SECURE_TUNE.slowSec, scale: SECURE_TUNE.slowScale });
+    expect(game.secureCalmT).toBeGreaterThan(0);
+    const hud = hudModel(game);
+    expect(hud.headline).toBe('m1.sector-secured-heading');
+    expect(hud.headlineSector).toBe('beach');
+    expect(hud.headlineSub).toBe('0:00');
+    // the secured sector's band glows for flashSec
+    expect(hud.gauge?.fills[0].flash).toBe(true);
+
+    // the next sector is the front now; the trickle would come out of it, but the securing holds it
+    game.sectors!.phase[1] = 'advancing';
+    const spent = (): number => game.trickle!.spent.reduce((sum, count) => sum + count, 0);
+    const before = spent();
+    for (let frame = 0; frame < Math.round((SECURE_TUNE.calmSec - 0.1) / DT); frame++) step(game, idle, DT);
+    expect(game.secureCalmT).toBeGreaterThan(0);
+    expect(spent()).toBe(before);
+  });
+
+  test('a milestone’s payoff in the same frame keeps its slowdown and lull', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    const beach = M1_SECTORS[0];
+    game.sectors!.phase.fill('stable');
+    game.sectors!.phase[0] = 'advancing';
+    lineAtHold(game, beach.holdZ);
+    // a charge about to blow opens line 1 in this frame, with the milestone's payoff
+    game.charges.push({ blast: 'l1-b', left: 1e-6, total: 0.01 });
+    step(game, idle, DT);
+
+    expect(game.events.some(event => event.kind === 'payoff' && event.id === 'breach')).toBe(true);
+    expect(game.events.some(event => event.kind === 'sectorSecured' && event.sector === 'beach')).toBe(true);
+    expect(game.slow?.scale).toBe(PAYOFF_TUNE.slowScale);
+    expect(game.secureCalmT).toBe(0);
+    // the stronger heading is the payoff's; the securing does not add its small clock under it
+    const hud = hudModel(game);
+    expect(hud.headline).toBe('m1.breach');
+    expect(hud.headlineSub).toBeNull();
+  });
+
+  test('a stronger slowdown still running is not replaced, and the next sector becomes the front', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    game.sectors!.phase.fill('stable');
+    game.sectors!.phase[0] = 'advancing';
+    lineAtHold(game, M1_SECTORS[0].holdZ);
+    game.slow = { left: PAYOFF_TUNE.slowSec, scale: PAYOFF_TUNE.slowScale };
+    step(game, idle, DT);
+
+    expect(game.events.some(event => event.kind === 'sectorSecured')).toBe(true);
+    expect(game.slow?.scale).toBe(PAYOFF_TUNE.slowScale);
+    // the sector after the secured one is the front from that moment (as the trickle's frontSector reads it)
+    expect(game.sectors!.frontAt[1]).toBe(game.sectors!.securedAt[0]);
   });
 });

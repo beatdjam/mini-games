@@ -51,7 +51,7 @@ import { MELEE_DAMAGE_MUL, MELEE_TUNE } from '../data/melee.ts';
 import { M1_MECH } from '../data/mech.ts';
 import { FORTRESS_GUN_FLAG, M1 } from '../data/missions/m1.ts';
 import { PAYOFFS, PAYOFF_TUNE } from '../data/payoff.ts';
-import { M1_SECTORS, SECTOR_TUNE, SUPPORT_TUNE, WALL_SPAWN_TUNE, type SectorId } from '../data/sectors.ts';
+import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, SUPPORT_TUNE, WALL_SPAWN_TUNE, type SectorId } from '../data/sectors.ts';
 import { PILLBOX_BLAST, PILLBOX_TUNE } from '../data/pillbox.ts';
 import { PROP_HP, TARGET_CHARGE_ONLY, TARGET_HP, TARGET_SIZE, WRECK_SCALE_Y } from '../data/props.ts';
 import { RADIO_TUNE } from '../data/script.ts';
@@ -383,6 +383,7 @@ export interface GameModel {
   allies: AllyState[]; // the allies the script has put out, the fallen too (down: they do not move); no hit box
   slow: { left: number; scale: number } | null; // the milestone's short slowdown: real seconds left and the time's share
   calm: { left: number; mul: number } | null; // the milestone's lull in the enemy mortar: seconds left and its interval share
+  secureCalmT: number; // the seconds the front's trickle is held after a sector is secured (s; SB-2310)
   // the allies' support fire under way (SB-2024): the wave it holds quiet, the seconds left, the wait to the next tracer, the nest to fire at next, and whether the radio line about the rounds running short has gone out; null when none
   cover: { wave: string; left: number; wait: number; next: number; warned: boolean } | null;
   assist: AssistState | null; // the script's assist once a cue has started it (SB-1840); null before one
@@ -1135,6 +1136,7 @@ export function newGame(
     allies: [],
     slow: null,
     calm: null,
+    secureCalmT: 0,
     cover: null,
     assist: null,
     supportT: 0,
@@ -1424,6 +1426,26 @@ function payoffSpot(game: GameModel, id: string): { x: number; z: number } {
     }
   }
   return { x: game.mech.x, z: game.mech.z };
+}
+
+// Carries out a sector's securing (SB-2310): remembers when it happened for the heading and the gauge's glow, and marks
+// the sector after it as the front (the trickle's `frontSector` moves on at the same moment; the beach is the front from
+// the start, see newSectors), then gives the short, soft knock. A milestone's payoff in the same frame is the stronger
+// moment, so then only the payoff's lull stays; a slowdown still running that is stronger than the securing's is kept
+// too. The securing still marks the sector and its band.
+function applySecure(game: GameModel, id: SectorId): void {
+  if (game.sectors !== null) {
+    const index = M1_SECTORS.findIndex(sector => sector.id === id);
+    if (index >= 0) {
+      game.sectors.securedAt[index] = game.time;
+      if (index + 1 < M1_SECTORS.length) game.sectors.frontAt[index + 1] = game.time;
+    }
+  }
+  if (game.events.some(event => event.kind === 'payoff')) return;
+  if (game.slow === null || game.slow.scale >= SECURE_TUNE.slowScale) {
+    game.slow = { left: SECURE_TUNE.slowSec, scale: SECURE_TUNE.slowScale };
+  }
+  game.secureCalmT = SECURE_TUNE.calmSec;
 }
 
 // Keeps every event the script reported. The game itself takes six: a radio line (the lines queue up, one on screen), a
@@ -2017,6 +2039,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           const lineHold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
           if (sector !== undefined && lineHold.holdZ > sector.holdZ) queueRadio(game, 'm1.sector-line-closed');
         } else if (event.kind === 'sectorSecured') {
+          applySecure(game, event.sector);
           queueRadio(game, 'm1.sector-secured');
         } else if (event.kind === 'sectorCounter') {
           // A sector whose counter is 0 has the script's waves in place of a counterattack, so it says nothing (SB-2280)
@@ -2041,7 +2064,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
             sectors: game.sectors,
             flags: game.script.flags,
             wardenDown: game.script.wardenDown,
-            paused: game.script.cutscene !== null || game.cleared,
+            paused: game.script.cutscene !== null || game.cleared || game.secureCalmT > 0,
           },
           stream('trickle'),
           dt,
@@ -2067,6 +2090,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
       game.battle.crowd.holdT = 0;
     }
   }
+  game.secureCalmT = Math.max(0, game.secureCalmT - dt);
   const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
   // The arena (sectors off) has no fortress front, so its infantry sees no walls and walks as the old one did (SB-2284).
   const walls = game.sectors !== null ? crowdWalls(game) : [];
