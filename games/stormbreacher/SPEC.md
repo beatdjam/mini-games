@@ -14,12 +14,12 @@
 
 ソースは4層に分ける。`logic/` と `data/` は three も DOM も読まず、ページなしの node で動く。
 
-| フォルダ | 中身 | 読んでよいもの |
-|----------|------|----------------|
-| `src/data/` | 表と定義（型・状態・調整の値） | `data/` と engine の core |
-| `src/logic/` | 状態と1フレームの更新 | `data/`・`logic/`・engine の core |
-| `src/view/` | 状態を読んで描く | `data/`・`logic/`・engine・three |
-| `src/app/` | 入力・画面・起動 | すべて |
+| フォルダ     | 中身                           | 読んでよいもの                    |
+| ------------ | ------------------------------ | --------------------------------- |
+| `src/data/`  | 表と定義（型・状態・調整の値） | `data/` と engine の core         |
+| `src/logic/` | 状態と1フレームの更新          | `data/`・`logic/`・engine の core |
+| `src/view/`  | 状態を読んで描く               | `data/`・`logic/`・engine・three  |
+| `src/app/`   | 入力・画面・起動               | すべて                            |
 
 `logic/`・`data/` は three・DOM・`view/`・`app/`・`dev/`・`i18n/` を読まない。`data/` は `logic/` も読まない。`view/` は `app/` と `dev/` を読まない。`app/` は `dev/` を読まない（本体のページに開発用の入口が入らないため）。この向きは dependency-cruiser の規則（`sb-logic-data-no-render`・`sb-logic-data-inward`・`sb-data-is-data`・`sb-view-reads-only`・`sb-app-no-dev`・`sb-portable-no-game`）で止めてある。
 
@@ -73,7 +73,7 @@
 - `src/logic/viewGround.ts`: 見下ろしのカメラが地面に映す四角形の純粋な計算（`viewGround`・`insideQuad`。three も DOM も読まない）
 - `src/data/payoff.ts`: 節目の表（`PAYOFFS` の契機・旗・見出し・下がる敵の次の線・爆発の種類と、`PAYOFF_TUNE` の溜め・砲撃の凪・下がり方・増援の数）
 - `src/logic/front.ts`: 台本の旗から前線を読む純粋な関数 `frontOf`
-- `src/data/script.ts`: カットシーンの秒・カットシーンを飛ばせない最初の秒 `CUTSCENE_SKIP_GUARD_SEC`・無線の表示の表 `RADIO_TUNE`（1行を出す最低の秒 `minSec`・待たせる行の上限 `maxPending`）
+- `src/data/script.ts`: カットシーンの秒・カットシーンを飛ばせない最初の秒 `CUTSCENE_SKIP_GUARD_SEC`・無線の表示の表 `RADIO_TUNE`（1行を出す最低の秒 `minSec`・待たせる行の上限 `maxPending`・待ちすぎた行を捨てる秒 `staleSec`（`normal` と `low`。仮））・無線の重さの表 `RADIO_WEIGHT`（`high`・`normal`・`low`。表に無いキーは `normal`。仮）
 - `src/logic/mapCheck.ts`: マップが台本と機体の大きさに合うかを調べる純粋な関数
 - `src/logic/mapgen.ts`: 種と規則から物を並べる純粋な関数
 - `src/data/maps/m1b-hand.ts`: M1 の B の手書きのマップ
@@ -85,7 +85,7 @@
   - `GameModel` の項目: 機体・機体の装甲 `armor` と倒れた印 `downed`・マップ・目標の体力と向き（`yaw`）・トーチカの状態 `pillboxes`（制圧の残り `suppress` と一度撃たれたか `shot` を含む）・浜の脅威の予告を言ったか `threatMortarCalled`・`threatGunCalled`・壊せる物の体力（`breakables`）・敵 `enemies`（持ち場 `post` と逃げる先 `fallbackPost` を含む）・メインとサブの武器・殴りの待ち・振り・踏み込み `melee`・FCS の状態 `fcs`・ソフトロックが狙いを寄せている目標か敵の id `aimTarget`・飛んでいる弾 `bullets`・始まった砲撃 `barrages`・落ちる前の着弾予告 `shells`・残っている地雷 `mines`・爆破点 `blasts`（爆破済みの印）・仕掛けた爆薬 `charges`・長押しの途中 `plant`・味方の機体 `allies`（足元の高さ `y` と、倒れる前に無線で叫んだか `called`、次の一撃までの待ち `fireT` を含む）・台本の状態 `script`・戦場の層 `battle`（歩兵ドロイド `crowd` と次の砲撃までの秒 `shellT`）・区画の状態 `sectors`（区画ごとの `idle`・`advancing`・`secured`・`counter`・`stable` と、反撃の残り・着いた兵・弱い支配。区画を回さない広場は null）・湧き続け `trickle`（次の敵までの秒 `t` と区画ごとに出した数 `spent`。広場は null）・層の値 `battleTune`・今出している無線 `radio`・その次に出す無線の列 `radioQueue`・味方機の援護射撃の途中 `cover`（制圧する波・残り秒・次の曳光弾までの待ち・次に撃つ機銃座・「弾が切れる」の無線を出したか）・そのフレームの出来事
   - 1フレーム: 機体が歩き、FCS（`soft`）が吸着の円錐（`cone`）の中の生きている目標と敵へ狙いを寄せ、メインとサブの武器が撃ち（`data/weapons.ts` の表の威力・射程・弾速・間隔・弾数）、殴りが待ちの明けたときに振りかぶって、振り抜きのフレームに前の扇のものを打って踏み込み、敵が起きて歩いて撃ち（6章「敵」）、トーチカが見える機体へ予兆のあとに連射し（6章「トーチカ」）、弾が飛んで目標や敵に当たると体力が減って0で壊れる・倒れる（トーチカは弾では壊れず、制圧されるだけ。6章「トーチカ」）
   - 台本: `step` は壊れた目標（`destroyed`）と入った場所（`enter`）を台本に渡し、波の敵が全部倒れたら `cleared` を台本に渡し、台本の時間を進め、台本の出来事を `script` の出来事として残す。台本の `spawn`（敵の波）は敵を出し、`ally`（味方）は味方の機体 `allies` を出す（6章「台本の味方の機体」）
-  - 無線: `queueRadio` が列に積み、`stepRadio` が1フレームに1行だけ `RADIO_TUNE.minSec`（秒）の間ずつ出す
+  - 無線: `queueRadio` が列に積み、`stepRadio` が1フレームに1行だけ `RADIO_TUNE.minSec`（秒）の間ずつ出す。重さ（`RADIO_WEIGHT`）と捨てる決まりは「HUD の無線」に書く
   - 終わり: 出撃が終わる（`cleared`）のは台本の `end` が来たときだけ。`cleared` になったときカットシーンが流れていれば（M1 の `win`）、そのカットシーンが終わる（飛ばしも）まで `step` は動き続け（台本の時間も進む）、結果の画面は閉じのカットシーンのあとに出す（`step` in `src/logic/game.ts`、`update` in `src/app/play.ts`）。機体の装甲が 0 になる（`downed`）と `step` は何もしない（`cleared` のあと、閉じのカットシーンが終わってからも同じ）
   - 壊れる物: `breakable` の物は撃つと体力が減って0で壊れ、機体の当たりと弾の箱から外れて通れるようになる。壊れた物は戻らない。壊れた物は出来事 `propDestroyed`（`prop` は `map.props` の添字）で知らせる
   - 入力: `GameInput` は `MechInput` に、サブ射撃 `sub`・画面の狙いの線 `aim`・指した地面の点 `aimAt`・爆薬 `use`・殴り `melee` を足したもの。`aimAt`（世界の座標、m）があると、`step` は機体からその点への yaw を `MechInput.face` に入れ（機体から `AIM_MIN_DIST` 0.9m より近いときは入れない）、`stepMech` は `face` があれば `turn` を使わず、近い回りで `MOVE_TUNE.faceRate × dt` まで向き直る。`MechInput.frame`（yaw）があると、`moveX`・`moveZ` は機体の向きではなくその yaw を基準に回す（画面の上を基準に動く）。照準の線 `aim` が無く `aimAt` があるときは、胸から `aimAt` へ水平（`dy: 0`）の線を照準に使う。`aimPointOf` が点を返さないときは、`cursorAim` が `face` に直前の `mech.yaw` を入れて向きを保つ（矢印キーの `turn` には戻さない）
@@ -101,11 +101,11 @@
 
 ### テストの層
 
-| 層 | 何を確かめるか | 動く場所 | project の名前 | 流し方 |
-|----|----------------|----------|----------------|--------|
-| unit | 純粋な関数1つ | node | `stormbreacher-unit` | `npx vitest run --project stormbreacher-unit` |
-| integration | `logic/` を何フレームも回す | node | `stormbreacher-integration` | `npx vitest run --project stormbreacher-integration` |
-| e2e | ページを起動する | Chromium | `stormbreacher-e2e` | `npx vitest run --project stormbreacher-e2e` |
+| 層          | 何を確かめるか              | 動く場所 | project の名前              | 流し方                                               |
+| ----------- | --------------------------- | -------- | --------------------------- | ---------------------------------------------------- |
+| unit        | 純粋な関数1つ               | node     | `stormbreacher-unit`        | `npx vitest run --project stormbreacher-unit`        |
+| integration | `logic/` を何フレームも回す | node     | `stormbreacher-integration` | `npx vitest run --project stormbreacher-integration` |
+| e2e         | ページを起動する            | Chromium | `stormbreacher-e2e`         | `npx vitest run --project stormbreacher-e2e`         |
 
 E2E に書いてよいのは、画面か入力が無いと確かめられないものだけ。
 
@@ -116,13 +116,13 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
 - 画面の状態は `src/app/screen.ts` の `GameState` と `src/data/states.ts` の `STATES` で持つ。`title`（タイトル）・`briefing`（ブリーフィング）・`play`（出撃中）・`paused`（一時停止）・`result`（結果）の5つで、`playing` は `play` のときだけ true
 - 状態は `setState` でだけ書き換え、遊んでいるかは `isPlaying()` で見る。状態の名前を直に比べない
 
-| 状態 | playing | 意味 |
-|------|---------|------|
-| `title` | false | タイトル画面 |
-| `briefing` | false | 出撃の前のブリーフィング（下の「ブリーフィング」） |
-| `play` | true | 出撃中 |
-| `paused` | false | 出撃の一時停止（メニューが出ている。`step` は進まない） |
-| `result` | false | 結果の画面 |
+| 状態       | playing | 意味                                                    |
+| ---------- | ------- | ------------------------------------------------------- |
+| `title`    | false   | タイトル画面                                            |
+| `briefing` | false   | 出撃の前のブリーフィング（下の「ブリーフィング」）      |
+| `play`     | true    | 出撃中                                                  |
+| `paused`   | false   | 出撃の一時停止（メニューが出ている。`step` は進まない） |
+| `result`   | false   | 結果の画面                                              |
 
 画面はタイトル → ブリーフィング → 出撃 → 結果と進む。タイトルの「出撃」（`#sbStart` のクリックか Enter）でブリーフィングが出て、そこを抜けると `play` になり、M1 の B のマップで機体を歩かせて撃ち、目標を全部壊すと `result` の画面（所要時間・報酬の内訳・所持金と「タイトルへ」）になる。内訳は「報酬と所持金」（5章）。「タイトルへ」は `location.reload()` で戻る。出撃の見た目は `src/data/looks.ts` の `LOOKS` から決まる。
 
@@ -134,12 +134,12 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
 
 - 枠の位置は、相手の箱の8隅をカメラで画面に投影した外接四角（`screenRect` in `src/view/camera.ts`。四角は画面の内側に切る。箱の隅がカメラの後ろにあるとき、または四角が画面の外にあるときは null で、枠を出さない）に、4px の余白を足したもの。枠は HTML で HUD と同じ層（`#sbPlayHud` の中、`data-hud="lock"`）に描く（`lockFrame` in `src/view/hudParts.ts`）
 - HUD の配置（SB-2159）: 画面に固定する部品は `PLAY_HUD_PLACES` in `src/view/hud.ts` が持ち、照準のマークはカーソルの点（`placeReticle` が残す点。カーソルが無いときは画面の真ん中）に置く。マークは中心の点と小さな円で、ロック中は色が変わる。左右の弧と上下の横バーにゲージを振り分ける（`HUD_RETICLE_MARK`）: 左の弧＝メインの弾（残りの割合）、右の弧＝サブの弾（こま）、上の横バー＝装甲、下の横バー＝ブースト。弾の少ないときの色・弾切れの赤い点滅・装甲の色の段・ブーストの薄さは、置き場所ではなくゲージの種類に付いて回る（`gaugeReading` in `src/view/hudRing.ts`）。弧も横バーも太さ（`HUD_RING_TUNE.reticle.stroke`）と間隔（`HUD_RING_TUNE.reticle.gap`）を揃え、線の端を丸め、明るい地面でも読めるよう細い暗い縁（`shadow`）を付ける。弧の満タンの長さとバーの幅も揃える。減る向きも揃える: 弧は水位のように、残りが画面で下の端に溜まって上から減る（左右とも。`arcLowEndIsStart` in `src/view/hudRing.ts`）。横バーは左に寄せて右から減る。こま割りも同じ向き。メイン・サブとも残りが1/4（`HUD_RING_TUNE.reticle.ammo.warnShare`）以下で色が変わり、弾切れはゲージが赤くゆっくり明滅する（`HUD_RING_TUNE.reticle.ammo.blinkHz` の速さで、`blinkMin` の明るさまで暗くなるだけで消えない。リロードは無く、弾切れだけ）。カーソルが画面の端に近いときは、弧とバーがはみ出さないようマーク全体を内側に寄せる（`setPosition` in `src/view/hudParts.ts`）。目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・殴る・レーダー・戦線ゲージ・ロック枠は `PLAY_HUD_PLACES` の固定の位置に出す。使う・殴る・警告・指示は画面の中央から `--ring` だけ上下にずらした位置に置く（輪は無いが、位置の基準として `--ring` は残す）
-- 値: `hudModel` in `src/logic/hud.ts`（純粋）が、HUD に出す値（ブースト・装甲・メインとサブの弾数・台本の今の目標と数えている数 `objective`・今出している1行の無線 `radio`・ソフトロックが狙いを寄せている目標か敵の体力 `enemy` とその箱 `lock`・レーダーの点・着弾予告の警告 `warning`）を `GameModel` から作る。装甲は `armor / MECH_TUNE.armor`。熱は持たない。レーダーの角度は、呼び元が画面の向き `viewYaw` を渡したときは画面の上（本体と広場は `QUARTER_TUNE.azimuth`）を 0 度にし、渡さないときは機体の正面を 0 度にする
+- 値: `hudModel` in `src/logic/hud.ts`（純粋）が、HUD に出す値（ブースト・装甲・メインとサブの弾数・台本の今の目標と数えている数 `objective`・今出している1行の無線 `radio`（区画の行は `radioSector`）・ソフトロックが狙いを寄せている目標か敵の体力 `enemy` とその箱 `lock`・レーダーの点・着弾予告の警告 `warning`）を `GameModel` から作る。装甲は `armor / MECH_TUNE.armor`。熱は持たない。レーダーの角度は、呼び元が画面の向き `viewYaw` を渡したときは画面の上（本体と広場は `QUARTER_TUNE.azimuth`）を 0 度にし、渡さないときは機体の正面を 0 度にする
 - HUD の目標: `objective` は台本の今の目標 `game.script.objective` の言語キー `obj.<id>`。台本がまだ目標を出していないときは null で、何も出さない。数える目標だけ `count: { done, total }` を持ち、画面は「目標 トーチカを2基破壊 1/2」のように数を足して書く。どの目標が何を数えるかは `OBJECTIVE_COUNT` in `src/data/script.ts`（目標 id → 数える目標 id の列。`break-pillboxes` は `pillbox-1`・`pillbox-2`、`silence-battery` は `main-gun-1`・`main-gun-2`）。表に無い目標（`reach-pillboxes`・`stop-fortress-gun`・`bomb-fortress`・`plant-magazine`）は数を出さない。`total` はマップにある目標だけ、`done` はその中で体力 0 のもの。数える目標がマップに1つも無いときも数を出さない
 - HUD の爆薬: `use` は爆破点の近くで `hud.use`（「使う」）と長押しの割合を出し、`charge` は仕掛けた爆薬の `hud.charge`（「爆破まで」）と残り秒・棒を出す。棒の割合は `left / total` で、`total` はその爆薬を仕掛けたときの導火線（`ChargeState.total`。線の爆薬は `CHARGE_TUNE.fuse` の 3 秒、要塞の爆薬は `FORT_BLAST_TUNE.fuseSec` の 3 秒）。新しい行やキーは足さない（SB-1860、SB-2307）
 - HUD の敵の体力: ソフトロックが寄せている目標か敵の `hp / TARGET_HP[kind]` か `hp / ENEMIES[kind].hp`。トーチカは爆薬でしか壊れず（6章「トーチカ」）ソフトロックの候補にならない（SB-2043）ので、体力のバーも制圧の残りも出さない。`hudModel` は、`aimTarget` に `TARGET_CHARGE_ONLY` の目標の id が入っていても、`enemy` と `lock` を null にする（旗で開くシャッターの奥の目標、起動の前の要塞の機関砲も同じ。SB-2051）。制圧が効いていることは、銃眼の予兆の光が止まることと、銃眼の灰色の煙（`sb-pillbox-smoke`）で見える
 - HUD の任意の印: `optional` は目標とは別の項目。砲撃の始まり（cue `shelling-start`）が発火済みで、`depot` が生きていて、旗 `depot-down` が無い間だけ `{ key: 'hud.optional.depot', distance: 水平距離 }` を返す。画面は目標の下に「任意 敵の弾薬庫 72m」の1行を出す（`hud.optional` の文字と距離）。壊しても通り過ぎても、目標の文言は変えない。レーダーは今の `depot` の印（`RADAR_MARK.depot`）をそのまま使う
-- HUD の無線: `radio` は今出している1行 `game.radio` の言語キーで、HUD が出ている間の経過（`game.time - game.radio.time`）が `RADIO_TUNE.minSec`（3 秒）に届くまで。その後は null。同時に来た行は列で待ち、1フレームに1行だけ出す（`stepRadio`）。カットシーンの間は HUD を隠すので、`stepRadio` は表示中の行の経過を数えず、列の次の行も上げない。終わってから残りの秒を出し、次の行へ進む。待たせる行は出してよい時刻 `at` を持てて、その時刻まで列の先頭に留まる（`queueRadio` の遅れ）
+- HUD の無線: `radio` は今出している1行 `game.radio` の言語キーで、HUD が出ている間の経過（`game.time - game.radio.time`）が `RADIO_TUNE.minSec`（3 秒）に届くまで。その後は null。同時に来た行は列で待ち、1フレームに1行だけ出す（`stepRadio`）。カットシーンの間は HUD を隠すので、`stepRadio` は表示中の行の経過を数えず、列の次の行も上げない。終わってから残りの秒を出し、次の行へ進む。待たせる行は出してよい時刻 `at` を持てて、その時刻までは列の先頭でも、その後ろで出せる行を先に出す（`queueRadio` の遅れ）。区画の行は、文に区画の名前を差し込めるよう `radio.sector`（`HudModel.radioSector`）を持つ。重さ・捨てる決まり・割り込み・区画の行（SB-2314）: 行の重さは `RADIO_WEIGHT` の `high`・`normal`・`low` で、表に無いキーは `normal`。中ボス・要塞の機関砲・門・爆破（`m1.bomb-armed`・`m1.magazine-planting`・`m1.magazine-armed`）・脅威の予告と、`callout` を持つ指示は `high`、味方の損耗と歓声は `low`、ほかは `normal`（仮）。`high` は待ちの列の `high` の後ろ、ほかの行より前に入る。列が `RADIO_TUNE.maxPending` まで埋まったら、新しい行を捨てるのではなく、待っている中でいちばん軽くていちばん古い行を捨てる（`high` は捨てず、全部が `high` のときだけ新しい `normal`・`low` を捨てる）。待っている行は、出してよい時刻（`at` があれば `at`、なければ積んだ時刻）から `RADIO_TUNE.staleSec`（`normal` 4 秒・`low` 3 秒。仮）を過ぎたら捨て、`high` は時間では捨てない。区画の行は積んだときの前線の区画（`frontAt` が最後に立った区画）を覚え、前線がその先へ進んだら（次に区画が確保されて `frontAt` が進んだら）捨てる。確保は次の区画をその場で前線にするので、確保の行はすぐには古くならず、次の区画を確保するまで残る（時間で捨てる `staleSec` は効く）。区画の掃討（`m1.sector-cleared`）と安定（`m1.sector-stable`）は無線を出さず、確保（`m1.sector-secured`「{sector}を確保」）と反撃（`m1.sector-counter`「{sector}に反撃が来るぞ」）は区画の名前を入れ、閉じた線（`m1.sector-line-closed`）と弱い支配（`m1.sector-weak`）は残す
 - HUD の指示（SB-2028）: 戦闘中は視線が照準のまわりから動かず、下の無線の帯は読めない。そこで、プレイヤーに動いてほしい無線の行（台本の `radio` の `callout`。ゲーム本体が出す行は `queueRadio` の第4引数）には短い指示（12文字前後。`m1.callout.line2-support` 今だ、爆薬を仕掛けろ／`m1.callout.line2-ammo` 援護が切れる、急げ／`m1.callout.line2-hold` 手前で迎え撃て／`m1.callout.pillbox-charge` 横か後ろから爆薬を）を付け、その行が帯に上がってから `CALLOUT_TUNE.sec`（2.5 秒。`RADIO_TUNE.minSec` より短い）の間、`HudModel.callout`（言語キー。なければ null）として画面の中央から `--ring` だけ上に大きめ（`PLAY_HUD_TEXT.callout`、26px。琥珀色）の1行で出す。位置は `PLAY_HUD_PLACES.callout`（`top: calc(50% - var(--ring) - 120px)`。着弾予告の警告 `-40px` のさらに上で重ならない）。着弾予告の警告が出ている間（`warning` が `shell`）は `callout` は null で警告が優先し、警告が消えれば指示の残りの秒だけ戻る。無線の帯には、指示のある行も今までどおり出る。カットシーンの間は HUD ごと出ない。雰囲気の会話（歓声・損害の報告）には付けない。`radio` 項目（`game.radio`・`radioQueue`）に任意の `callout` が増えるが、無いものは今までと同じなので `SUSPEND_VERSION` は上げない
 - ロック枠: `lock` は `enemy` と同じ相手の箱（目標は `box`、敵は `enemyBox` in `src/logic/game.ts`）。`enemy` が null のときは null
 - 照準: 本体と広場では、マークをマウスカーソルの位置（`PlayRead.cursor` の正規化座標。動かすまでは画面の真ん中）に描く。タッチでは画面の真ん中に出す（右のドラッグの狙う向きには動かさない）。位置は正規化座標を画面の px に直して書き（`ndcToScreen` in `src/view/hudPlace.ts`）、画面の端に近いときはマーク全体を内側に寄せる。HUD を作り直しても最後の位置に戻す（`placeReticle` in `src/view/hud.ts`）。キャンバスの外のボタンの上でも追う（`mousemove` は `window` で受け、`#gl` の矩形で正規化する）
@@ -183,12 +183,12 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
 - 操作: タップ・クリック（ボタン以外）・Enter・Space で次の行がすぐ出る（時計がその行の `at` になる）。全部出たあとの同じ操作か「出撃」で出撃へ進む。Esc か「飛ばす」はいつでも出撃へ進む。開いたときの押下（タイトルの「出撃」のクリックと Enter）は数えない（`event.timeStamp` が開いた時刻より前のものは捨てる）。キーは capture 段階で受けて止める（同じ Esc が出撃を一時停止にしないため）。ボタンにフォーカスがあるときの Enter・Space はボタンのクリックとして1回だけ数える
 - 行の表（`M1_BRIEFING`）: 一巡は約 13 秒（最後の行の `at` 10 + `holdSec` 3）。`at` は 0 から増えていく
 
-| キー | `at`（秒） | 出す記号 | 文（ja） |
-|------|-----------|----------|----------|
-| `briefing.goal` | 0 | `battery` | 要塞の機関砲を黙らせろ |
-| `briefing.enemy` | 4 | `pillboxes`・`squad` | 浜にトーチカと迫撃砲陣地がある |
-| `briefing.wave1` | 7 | `wave1` | 第1波の機体と共に上陸する |
-| `briefing.depot` | 10 | `depot` | 右手に敵の弾薬集積所がある。潰すと砲撃が弱まる |
+| キー             | `at`（秒） | 出す記号             | 文（ja）                                       |
+| ---------------- | ---------- | -------------------- | ---------------------------------------------- |
+| `briefing.goal`  | 0          | `battery`            | 要塞の機関砲を黙らせろ                         |
+| `briefing.enemy` | 4          | `pillboxes`・`squad` | 浜にトーチカと迫撃砲陣地がある                 |
+| `briefing.wave1` | 7          | `wave1`              | 第1波の機体と共に上陸する                      |
+| `briefing.depot` | 10         | `depot`              | 右手に敵の弾薬集積所がある。潰すと砲撃が弱まる |
 
 - 地図: 手書きマップ（`M1B_HAND`）の範囲を canvas に上から描く。上が陸（−z）、下が海（+z。前の縁から `seaMargin` m 分の海も描く）。`briefingMap(map, path)` が `MapDef` から次を作る（座標を手で写さない）
   - 地面の点: 防風杭・防波堤・崖の props（`BRIEFING_TERRAIN_KINDS`）
@@ -229,7 +229,7 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
 - `SAVE_VERSION = 2`。形を変えたら版を上げ、`MIGRATIONS` に `[to, migrate]` を足す。1 → 2 は `funds` を `ECONOMY.startFunds` で作る
 - `SaveData` は `v`・所持金 `funds`（cr）と `records.missions` を持つ。`MissionRecord` は `cleared` と `bestSec`（秒、無ければ null）
 - 古いセーブは `v`（無ければ 0）から今の版まで `MIGRATIONS` を順に流す。読むのは `initSave()`（起動時）で、モジュールの読み込み時には読まない
-- 中断のスナップショット: 一時停止の「中断」で `SUSPEND_KEY = 'stormbreacher-suspend'` に1つだけ書く（キャンペーンの進みとは別のキー）。形は `SuspendData`（`v`・`map` と `mission` の id・`game`・`checkpoint`）で、`SUSPEND_VERSION = 43`（43: 要塞の爆破の導火線を 3 秒にし、中にいる機体の傷をやめた（SB-2307）。42: 弾薬庫の爆破点に残した仕掛けの進み `plantHolds` を保存する（SB-2306）。41: 道を走り終えた味方機が戦線へ歩いている途中か `following` を保存する（SB-2305）。40: 浜の脅威の予告を言ったか `threatMortarCalled`・`threatGunCalled` を保存する（SB-2311）。39: 区画が確保された時刻 `securedAt`・前線になった時刻 `frontAt`・確保後の湧きの凪 `secureCalmT` を保存する（SB-2310）。38: fate をやめ、味方機の「被弾」の無線を言ったか `hurtCalled` を保存する（SB-2303）。37: 味方機の体力 `hp` を保存する（SB-2302）。36: 敵が壁の上で飛び降りるまで待つ `perchT` を保存する（SB-2304）。35: 味方機の次の一撃までの待ち `fireT` を保存する（SB-2301）。34: 区画が弾薬庫まで伸び、`sectors` と `trickle` が11区画分になった（SB-2280）。33: 歩兵の援護の残り時間 `supportT` と敵の制圧 `suppressT` を保存する（SB-2240）。32: 湧き続けの残りの時間と、区画ごとの湧いた数 `trickle`（`t`・`spent`）を保存する（SB-2230）。31: 区画の反撃 `counterLeft`・`counterT`・`counterIds`・`arrived`・`weak` を保存する（SB-2220）。30: 区画 `sectors` を保存する（SB-2210）。29: 集積所の寄り道の損耗 `losses` をやめた（SB-2046）。28: 要塞の爆破で崩れた物 `brokenProps` と、爆薬の秒読みの長さ `total` を保存する（SB-1860）。27: 中ボスの段階・タイマー・露出 `warden` を保存する（SB-1850）。26: 中庭の援護 `assist`（`waves`・`left`）を保存する（SB-1840）。25: 要塞の機関砲の掃射の途中 `fortressGun`（`wait`・`burstLeft`）を保存する（SB-1830）。24: 寄り道で失った味方機と分隊の数 `losses` を保存した（SB-1820。29 でやめた）。23: 台本の cue が旗の条件 `when`・`unless` を持てる（SB-1810）。22: マップが z −300 まで奥へ広がり、要塞が目標を動かしたので、古い `rects`・目標は合わない（SB-1800）。21: 殴りの待ち `wait`・踏み込み `lunge`・途中の一撃 `blow` を保存する（SB-1750、SB-1755）。20: トーチカが一度撃たれたかの `shot` を保存する（SB-2022）。19: 味方機の援護射撃の途中 `cover` を保存する（SB-2024）。17: 守備の敵の持ち場 `post`・逃げる先 `fallbackPost`・隠れ/身を出す残り、トーチカの制圧 `suppress` を保存する（SB-2015）。16: 節目の溜め `slow` と砲撃の凪 `calm` を保存する（SB-2010）。15: 3隻の艇の間が船体の幅＋5m に広がり、味方機は導入が操作を渡した所で甲板を降りる（古い中断は味方機を古い甲板の点に置いたまま）。14: 敵を眠ったまま置いて台本の `wake` まで起こさない `dormant` を持つ。13: 五機の味方機が導入からプレイヤーの艇の両隣の艇に乗っている。12: 台本が、機体が艇を降りたことを覚える（浜の味方機が走り出す合図）。11: 台本が、線を開けた爆破点を覚える（覆いの味方機が進む合図）。10: 艇の四角が `rects` に入り、機体が甲板から始まり、導入が 12 秒になったので古い中断の `script.cutscene.left` の意味が変わる。9: 味方機の足元の高さと叫んだかを保存する。8: 無線の列も保存する。7: 狙う迫撃砲が、機体がどこに立っていたかを覚えている。6: 機銃座の掃射の途中を保存する。5: 爆破した線は開いたまま。4: 仕掛けた爆薬と導火線、長押しの途中を保存する。3: トーチカの待ちと予兆を保存する）。定義場所は `suspendOf`・`restoreSuspend` in src/logic/suspend.ts、読み書きは `loadSuspend`・`writeSuspend`・`clearSuspend` in src/app/storage.ts
+- 中断のスナップショット: 一時停止の「中断」で `SUSPEND_KEY = 'stormbreacher-suspend'` に1つだけ書く（キャンペーンの進みとは別のキー）。形は `SuspendData`（`v`・`map` と `mission` の id・`game`・`checkpoint`）で、`SUSPEND_VERSION = 44`（44: 無線の列に積んだ時刻 `queuedAt` と、積んだときの前線の区画 `front` を保存する（SB-2314）。43: 要塞の爆破の導火線を 3 秒にし、中にいる機体の傷をやめた（SB-2307）。42: 弾薬庫の爆破点に残した仕掛けの進み `plantHolds` を保存する（SB-2306）。41: 道を走り終えた味方機が戦線へ歩いている途中か `following` を保存する（SB-2305）。40: 浜の脅威の予告を言ったか `threatMortarCalled`・`threatGunCalled` を保存する（SB-2311）。39: 区画が確保された時刻 `securedAt`・前線になった時刻 `frontAt`・確保後の湧きの凪 `secureCalmT` を保存する（SB-2310）。38: fate をやめ、味方機の「被弾」の無線を言ったか `hurtCalled` を保存する（SB-2303）。37: 味方機の体力 `hp` を保存する（SB-2302）。36: 敵が壁の上で飛び降りるまで待つ `perchT` を保存する（SB-2304）。35: 味方機の次の一撃までの待ち `fireT` を保存する（SB-2301）。34: 区画が弾薬庫まで伸び、`sectors` と `trickle` が11区画分になった（SB-2280）。33: 歩兵の援護の残り時間 `supportT` と敵の制圧 `suppressT` を保存する（SB-2240）。32: 湧き続けの残りの時間と、区画ごとの湧いた数 `trickle`（`t`・`spent`）を保存する（SB-2230）。31: 区画の反撃 `counterLeft`・`counterT`・`counterIds`・`arrived`・`weak` を保存する（SB-2220）。30: 区画 `sectors` を保存する（SB-2210）。29: 集積所の寄り道の損耗 `losses` をやめた（SB-2046）。28: 要塞の爆破で崩れた物 `brokenProps` と、爆薬の秒読みの長さ `total` を保存する（SB-1860）。27: 中ボスの段階・タイマー・露出 `warden` を保存する（SB-1850）。26: 中庭の援護 `assist`（`waves`・`left`）を保存する（SB-1840）。25: 要塞の機関砲の掃射の途中 `fortressGun`（`wait`・`burstLeft`）を保存する（SB-1830）。24: 寄り道で失った味方機と分隊の数 `losses` を保存した（SB-1820。29 でやめた）。23: 台本の cue が旗の条件 `when`・`unless` を持てる（SB-1810）。22: マップが z −300 まで奥へ広がり、要塞が目標を動かしたので、古い `rects`・目標は合わない（SB-1800）。21: 殴りの待ち `wait`・踏み込み `lunge`・途中の一撃 `blow` を保存する（SB-1750、SB-1755）。20: トーチカが一度撃たれたかの `shot` を保存する（SB-2022）。19: 味方機の援護射撃の途中 `cover` を保存する（SB-2024）。17: 守備の敵の持ち場 `post`・逃げる先 `fallbackPost`・隠れ/身を出す残り、トーチカの制圧 `suppress` を保存する（SB-2015）。16: 節目の溜め `slow` と砲撃の凪 `calm` を保存する（SB-2010）。15: 3隻の艇の間が船体の幅＋5m に広がり、味方機は導入が操作を渡した所で甲板を降りる（古い中断は味方機を古い甲板の点に置いたまま）。14: 敵を眠ったまま置いて台本の `wake` まで起こさない `dormant` を持つ。13: 五機の味方機が導入からプレイヤーの艇の両隣の艇に乗っている。12: 台本が、機体が艇を降りたことを覚える（浜の味方機が走り出す合図）。11: 台本が、線を開けた爆破点を覚える（覆いの味方機が進む合図）。10: 艇の四角が `rects` に入り、機体が甲板から始まり、導入が 12 秒になったので古い中断の `script.cutscene.left` の意味が変わる。9: 味方機の足元の高さと叫んだかを保存する。8: 無線の列も保存する。7: 狙う迫撃砲が、機体がどこに立っていたかを覚えている。6: 機銃座の掃射の途中を保存する。5: 爆破した線は開いたまま。4: 仕掛けた爆薬と導火線、長押しの途中を保存する。3: トーチカの待ちと予兆を保存する）。定義場所は `suspendOf`・`restoreSuspend` in src/logic/suspend.ts、読み書きは `loadSuspend`・`writeSuspend`・`clearSuspend` in src/app/storage.ts
   - 深いコピー（`structuredClone`）で、保存しない項目を名前で並べる形: `events`（そのフレームの出来事）・`bullets`（飛んでいる弾）・`shells`（落ちる前の着弾予告。チェックポイントと同じく持ち越さず、再開で消える）・`battle`・`battleTune`（戦場の層。復帰のときに区画の待ち線で作り直す）。`map` と `mission` は id で持ち、読むときに `MAPS`・`MISSIONS` の表から引き直す。`checkpoint` は `map`・`mission` を除いた形で一緒に保存し、再開したあとにやられてもそこからやり直せる。`GameModel` に項目を足すと、保存しない項目に書かない限り保存される（読み込みの検査表 `GAME_SHAPE` が項目の抜けを型で知らせる）。区画 `sectors` は保存し、再開したときの歩兵の待ち線を決める。湧き続け `trickle`（次の敵までの秒 `t` と区画ごとに出した数 `spent`）も保存する。トーチカの状態 `pillboxes`（待ち・予兆・連射・制圧の残り）と、敵の持ち場 `post` と逃げる先 `fallbackPost`・隠れ/身を出す残り、爆破点 `blasts`（爆破済みの印を含む）・仕掛けた爆薬 `charges`（導火線の残りと、仕掛けたときの長さ `total`）・長押しの途中 `plant`、狙う迫撃砲 `aimed`（`anchor`・`still`）、殴りの待ち `wait`・踏み込み `lunge`・途中の一撃 `blow` も保存する。トーチカの爆破点も `blasts` の点として同じに保存し、壊す目標の id は `map.blasts` の `target` から引く（`BlastState` の形は変えないので版は上げない。SB-1540）
   - 読み込み: 版が違う・JSON として壊れている・map や mission の id が表に無い・項目の型が違うときは捨てて（キーを消す）、「続きから」を出さない。例外では落ちない
   - 再開すると中断のキーを消す。報酬を判定する粒度（クリア1回）より前に保存し、再開した出撃のクリアで1回だけ書くので、同じ中断から報酬を二重に取れない。やり直しの回数 `retries` も保存するので、再開しても費用と戦果は中断しなかったときと同じ
@@ -255,115 +255,115 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
 
 `src/data/tune.ts` の `FIELD_TUNE`。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `groundSize` | 400 | m。地面の一辺 |
-| `fogNear` | 60 | m。霧の始まり |
-| `fogFar` | 160 | m。霧の終わり |
-| `viewFar` | 200 | m。カメラの描画距離（霧の終わりより遠い） |
-| `camDist` | 8.5 | m。箱からの水平距離（起動時と `#view-field` のカメラ） |
-| `camHeight` | 3 | m。箱の中ほどからの高さ |
-| `touchMaxFps` | 60 | コマ/秒。スマホで描く上限 |
+| 名前          | 値  | 単位・意味                                             |
+| ------------- | --- | ------------------------------------------------------ |
+| `groundSize`  | 400 | m。地面の一辺                                          |
+| `fogNear`     | 60  | m。霧の始まり                                          |
+| `fogFar`      | 160 | m。霧の終わり                                          |
+| `viewFar`     | 200 | m。カメラの描画距離（霧の終わりより遠い）              |
+| `camDist`     | 8.5 | m。箱からの水平距離（起動時と `#view-field` のカメラ） |
+| `camHeight`   | 3   | m。箱の中ほどからの高さ                                |
+| `touchMaxFps` | 60  | コマ/秒。スマホで描く上限                              |
 
 `src/data/looks.ts` の `BASE_LIGHTS` はシーンの光の元の強さ。`hemi` 1.9（半球の強さ）・`sun` 1.25（太陽の強さ）・`sky` 0xe6f7ff・`ground` 0x4c4942（半球の上の色と下の色）・`sunAt` [42, 30, 22]（太陽の位置。横から当てて箱の面ごとに陰影を付ける）。合計の元は engine の半球 1.0・太陽 0.45 と `src/view/field.ts` の半球 0.9・太陽 0.8。上を向いた面の光は 1 を超えるため、`src/data/looks.ts` の `TONE.exposure`（0.85）を露出にして `ACESFilmicToneMapping` を掛け、砂や白波が白に飛ばないようにする（`applyToneBase` in `src/view/look.ts`。engine のレンダラーは共有なので STORMBREACHER の側で設定する）。
 
 機体そのものの大きさは `MECH_TUNE`（D-24: 高さ 4m）。下の `MOVE_TUNE`・`QUARTER_TUNE` はこの高さを基準に書く。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `height` | 4 | m。機体の高さ |
-| `radius` | 1 | m。地面での当たり半径。機体と物の当たりと通り道の検査が使う |
-| `chestHeight` | 2.5 | m。撃つ弾が出る、足元からの高さ。FCS の「胸」もこの高さ。敵が狙う機体の胸もこの高さ |
-| `muzzleSide` | 0.9 | m。弾の出る所（武器を持つ右腕の先）の、機体の中心から右への距離。見た目の右腕（`data/mech.ts` の腕の `mount`）と大きくずれず、半径（`radius`）の内に収める |
-| `muzzleForward` | 0.4 | m。弾の出る所の、機体の中心から前への距離 |
-| `armor` | 200 | 機体が倒れるまでに受けるダメージ（仮）。0 になると `downed` |
-| `fadeDist` | 3.5 | m。カメラと機体の胸（足元から `chestHeight`）の距離がこれより近いとき、機体を半透明にする |
-| `fadeOpacity` | 0.35 | 半透明のときの不透明度。遠ざかると 1 に戻る |
+| 名前            | 値   | 単位・意味                                                                                                                                                 |
+| --------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `height`        | 4    | m。機体の高さ                                                                                                                                              |
+| `radius`        | 1    | m。地面での当たり半径。機体と物の当たりと通り道の検査が使う                                                                                                |
+| `chestHeight`   | 2.5  | m。撃つ弾が出る、足元からの高さ。FCS の「胸」もこの高さ。敵が狙う機体の胸もこの高さ                                                                        |
+| `muzzleSide`    | 0.9  | m。弾の出る所（武器を持つ右腕の先）の、機体の中心から右への距離。見た目の右腕（`data/mech.ts` の腕の `mount`）と大きくずれず、半径（`radius`）の内に収める |
+| `muzzleForward` | 0.4  | m。弾の出る所の、機体の中心から前への距離                                                                                                                  |
+| `armor`         | 200  | 機体が倒れるまでに受けるダメージ（仮）。0 になると `downed`                                                                                                |
+| `fadeDist`      | 3.5  | m。カメラと機体の胸（足元から `chestHeight`）の距離がこれより近いとき、機体を半透明にする                                                                  |
+| `fadeOpacity`   | 0.35 | 半透明のときの不透明度。遠ざかると 1 に戻る                                                                                                                |
 
 半透明は、壁で寄ったカメラに画面を埋められないための決まり。`setProtoOpacity`（`src/view/mechProtoModel.ts`。炎の材質は自分の不透明度に同じ割合をかける）が機体の材質の `transparent` と `opacity` を切り替えるだけなので、描く回数は変わらない。毎フレーム、カメラを置いたあとに距離を測る（`drawPlay`）。
 
 出撃・導入のカットシーン・艇の甲板の自機は、試作の模型（`buildProtoMech` in `src/view/mechProtoModel.ts`、表は `src/data/mechProto.ts`、SB-1473）で描く。骨と `SkinnedMesh` で、材質ごとに1回描く。動きは `src/view/mechDrive.ts` が `animateProtoMech` に渡す（入力と数は `mechMotion.ts` のまま）。敵の歩兵と味方機も同じ試作の部品から作る: 敵は `bakeProtoMech` で焼いた形（6章「敵」）、味方は `buildAllyMech` in `src/view/allies.ts` が `allySniper`・`allyScout` を着せた形（6章「台本の味方の機体」）。`#view-mech` は既定で今までの箱の案を出し、`?kit=<名前>`（または `?proto`・`?compare`）で試作を出す。キットは `PROTO_KITS` の名前（`player`・`ally`・`sniper`・`scout`・`enemy`・`enemyRifle`・`enemyGunner`・`enemyHeavy`・`boss`）で、`ProtoKit.scale` はボスのように高さを掛けて大きくする口、`handL` は空いた手を爪に替える口（SB-2084）。色は `PROTO_PALETTES` の行で、自機は白＋黄・青緑、狙撃は暗いオリーブ＋紺＋橙、偵察は暗い青灰＋白＋黄、敵は暗い灰＋赤。味方の印は型の色ではなく、肩の帯と番号の青緑 `PROTO_MARK_COLOR` で表す（SB-2082）。立ちの姿勢は `PROTO_TUNE.pose` の `hip` 0.5・`knee` 0.85（1471 では 0.48・1.05。仮）。影と環境の光は既定で入れない。`?shadow=1`・`?env=1` を付けたときだけ `src/view/protoStage.ts`（太陽・縁の光・環境）を自機に追わせて入れる。
 出撃の値は `LANDING_TUNE`（SB-120）。艇の寸法は `CRAFT_TUNE`（`src/data/craft.ts`）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `startDepth` | 2 | m。機体が甲板に立つ位置の、ランプの蝶番からの奥行き。艇の船尾の壁がカメラに当たらない上限は 2.5 |
+| 名前         | 値  | 単位・意味                                                                                      |
+| ------------ | --- | ----------------------------------------------------------------------------------------------- |
+| `startDepth` | 2   | m。機体が甲板に立つ位置の、ランプの蝶番からの奥行き。艇の船尾の壁がカメラに当たらない上限は 2.5 |
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `gap` | 5 | m。艇の船体が始まる位置の、マップの手前の端からの距離 |
-| `width` | 7 | m。船体の幅 |
-| `length` | 12 | m。船体の長さ（z 方向） |
-| `hullTop` | 1.7 | m。船体の上面。ランプの蝶番の高さ |
-| `deckTop` | 1.8 | m。甲板の歩ける面の高さ |
-| `deckWidth` | 5.8 | m。甲板の幅 |
-| `wallHeight` | 1.6 | m。船体の上の両脇の壁の高さ |
-| `wallThickness` | 0.5 | m。両脇の壁と船尾の壁の厚さ |
-| `sternHeightExtra` | 1.4 | m。船尾の壁の、両脇の壁からの高さ |
-| `wheelhouse` | `{ w: 3, h: 2.6, d: 3, fromStern: 3 }` | m。操舵室の幅・高さ・奥行きと、船尾からの距離 |
-| `sideGap` | 5 | m。プレイヤーの艇と両隣の艇の船体の間の水面。中心の間は `width + sideGap` = 12m（SB-1967） |
-| `rampLength` | 5 | m。ランプの板の長さ |
-| `rampTilt` | 0.35 | rad。ランプの先を蝶番から下ろす角度 |
+| 名前               | 値                                     | 単位・意味                                                                                 |
+| ------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `gap`              | 5                                      | m。艇の船体が始まる位置の、マップの手前の端からの距離                                      |
+| `width`            | 7                                      | m。船体の幅                                                                                |
+| `length`           | 12                                     | m。船体の長さ（z 方向）                                                                    |
+| `hullTop`          | 1.7                                    | m。船体の上面。ランプの蝶番の高さ                                                          |
+| `deckTop`          | 1.8                                    | m。甲板の歩ける面の高さ                                                                    |
+| `deckWidth`        | 5.8                                    | m。甲板の幅                                                                                |
+| `wallHeight`       | 1.6                                    | m。船体の上の両脇の壁の高さ                                                                |
+| `wallThickness`    | 0.5                                    | m。両脇の壁と船尾の壁の厚さ                                                                |
+| `sternHeightExtra` | 1.4                                    | m。船尾の壁の、両脇の壁からの高さ                                                          |
+| `wheelhouse`       | `{ w: 3, h: 2.6, d: 3, fromStern: 3 }` | m。操舵室の幅・高さ・奥行きと、船尾からの距離                                              |
+| `sideGap`          | 5                                      | m。プレイヤーの艇と両隣の艇の船体の間の水面。中心の間は `width + sideGap` = 12m（SB-1967） |
+| `rampLength`       | 5                                      | m。ランプの板の長さ                                                                        |
+| `rampTilt`         | 0.35                                   | rad。ランプの先を蝶番から下ろす角度                                                        |
 
 HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `radarRange` | 200 | m。レーダーの見える距離。これより遠い目標は描かない |
-| `PLAY_HUD_PLACES` | — | `src/view/hud.ts` の HUD の固定の部品（目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・殴る・レーダー・ロック枠）の位置。寸法は 1280x720 向けの px で仮 |
-| `HUD_RING_TUNE` | 下表 | 照準のマークの寸法（SB-2155・2157・2158・2159）。`reticle` はカーソルの照準のマーク、弧とバー（px） |
-| `HUD_RING_TUNE.reticle.radius` | 12 | px。照準の中心の点のまわりの小さな円の半径 |
-| `HUD_RING_TUNE.reticle.thickness` | 1.4 | px。円の線の太さ |
-| `HUD_RING_TUNE.reticle.dotRadius` | 2.2 | px。中心の点の半径 |
-| `HUD_RING_TUNE.reticle.gap` | 12 | px。照準の円から弧まで、弧からバーまでの同じ距離 |
-| `HUD_RING_TUNE.reticle.stroke` | 3 | px。弧とバーに共通の線の太さ |
-| `HUD_RING_TUNE.reticle.shadow` | 1 | px。弧とバーの両側に付ける暗い縁の太さ |
-| `HUD_RING_TUNE.reticle.arc.radius` | 26 | px。左右の弧の中心線の半径（円の半径＋gap＋stroke/2） |
-| `HUD_RING_TUNE.reticle.arc.openDeg` | 96 | 度。満タンのときに弧が開く角度（弧の長さは約44px） |
-| `HUD_RING_TUNE.reticle.arc.armorOpacity` | 0.7 | 装甲のゲージの普段の不透明度（0-1） |
-| `HUD_RING_TUNE.reticle.arc.boostFullOpacity` | 0.22 | ブーストが満タンの間の不透明度（0-1） |
-| `HUD_RING_TUNE.reticle.arc.boostLowOpacity` | 0.85 | ブーストが減っている間の不透明度（0-1） |
-| `HUD_RING_TUNE.reticle.bar.width` | 44 | px。横バーの幅（満タンの弧の長さに揃える） |
-| `HUD_RING_TUNE.reticle.bar.segmentGap` | 1 | px。サブのこまとこまの間（バーも弧も） |
-| `HUD_RING_TUNE.reticle.bar.maxSegments` | 16 | こま。満タンの弾がこれより多いときは、こまではなく割合の長さにする |
-| `HUD_RING_TUNE.reticle.armorMid` | 0.6 | 装甲の色が high から mid に変わる境目（この値は mid） |
-| `HUD_RING_TUNE.reticle.armorLow` | 0.28 | 装甲の色が mid から low に変わる境目（この値は low） |
-| `HUD_RING_TUNE.reticle.glowSec` | 0.35 | s。被弾のあと装甲のゲージが光っている長さ |
-| `HUD_RING_TUNE.reticle.ammo.warnShare` | 0.25 | 残りの割合がこれ以下ならゲージの色を変える（ちょうども含む） |
-| `HUD_RING_TUNE.reticle.ammo.blinkHz` | 1 | 回/s。弾切れのゲージが赤く明滅する速さ |
-| `HUD_RING_TUNE.reticle.ammo.blinkMin` | 0.5 | 0〜1。明滅で一番暗くなるときの明るさ（消えない） |
+| 名前                                         | 値   | 単位・意味                                                                                                                                                        |
+| -------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `radarRange`                                 | 200  | m。レーダーの見える距離。これより遠い目標は描かない                                                                                                               |
+| `PLAY_HUD_PLACES`                            | —    | `src/view/hud.ts` の HUD の固定の部品（目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・殴る・レーダー・ロック枠）の位置。寸法は 1280x720 向けの px で仮 |
+| `HUD_RING_TUNE`                              | 下表 | 照準のマークの寸法（SB-2155・2157・2158・2159）。`reticle` はカーソルの照準のマーク、弧とバー（px）                                                               |
+| `HUD_RING_TUNE.reticle.radius`               | 12   | px。照準の中心の点のまわりの小さな円の半径                                                                                                                        |
+| `HUD_RING_TUNE.reticle.thickness`            | 1.4  | px。円の線の太さ                                                                                                                                                  |
+| `HUD_RING_TUNE.reticle.dotRadius`            | 2.2  | px。中心の点の半径                                                                                                                                                |
+| `HUD_RING_TUNE.reticle.gap`                  | 12   | px。照準の円から弧まで、弧からバーまでの同じ距離                                                                                                                  |
+| `HUD_RING_TUNE.reticle.stroke`               | 3    | px。弧とバーに共通の線の太さ                                                                                                                                      |
+| `HUD_RING_TUNE.reticle.shadow`               | 1    | px。弧とバーの両側に付ける暗い縁の太さ                                                                                                                            |
+| `HUD_RING_TUNE.reticle.arc.radius`           | 26   | px。左右の弧の中心線の半径（円の半径＋gap＋stroke/2）                                                                                                             |
+| `HUD_RING_TUNE.reticle.arc.openDeg`          | 96   | 度。満タンのときに弧が開く角度（弧の長さは約44px）                                                                                                                |
+| `HUD_RING_TUNE.reticle.arc.armorOpacity`     | 0.7  | 装甲のゲージの普段の不透明度（0-1）                                                                                                                               |
+| `HUD_RING_TUNE.reticle.arc.boostFullOpacity` | 0.22 | ブーストが満タンの間の不透明度（0-1）                                                                                                                             |
+| `HUD_RING_TUNE.reticle.arc.boostLowOpacity`  | 0.85 | ブーストが減っている間の不透明度（0-1）                                                                                                                           |
+| `HUD_RING_TUNE.reticle.bar.width`            | 44   | px。横バーの幅（満タンの弧の長さに揃える）                                                                                                                        |
+| `HUD_RING_TUNE.reticle.bar.segmentGap`       | 1    | px。サブのこまとこまの間（バーも弧も）                                                                                                                            |
+| `HUD_RING_TUNE.reticle.bar.maxSegments`      | 16   | こま。満タンの弾がこれより多いときは、こまではなく割合の長さにする                                                                                                |
+| `HUD_RING_TUNE.reticle.armorMid`             | 0.6  | 装甲の色が high から mid に変わる境目（この値は mid）                                                                                                             |
+| `HUD_RING_TUNE.reticle.armorLow`             | 0.28 | 装甲の色が mid から low に変わる境目（この値は low）                                                                                                              |
+| `HUD_RING_TUNE.reticle.glowSec`              | 0.35 | s。被弾のあと装甲のゲージが光っている長さ                                                                                                                         |
+| `HUD_RING_TUNE.reticle.ammo.warnShare`       | 0.25 | 残りの割合がこれ以下ならゲージの色を変える（ちょうども含む）                                                                                                      |
+| `HUD_RING_TUNE.reticle.ammo.blinkHz`         | 1    | 回/s。弾切れのゲージが赤く明滅する速さ                                                                                                                            |
+| `HUD_RING_TUNE.reticle.ammo.blinkMin`        | 0.5  | 0〜1。明滅で一番暗くなるときの明るさ（消えない）                                                                                                                  |
 
 `GAUGE_TUNE`（SB-2270、SB-2281、仮）は戦線ゲージの値。色は `HUD_COLOR.gaugeEnemy`・`gaugeSecured`・`gaugeStable`（暗い赤灰・琥珀・明るいシアン。明るさでも区別できる）と、区画の境目の `gaugeBoundary`（塗りより少し明るい）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `GAUGE_TUNE.height` | 150 | px。戦線ゲージの高さ（`baseHeight` のとき）。タッチのブーストボタン（1280x720 で y 378〜）の上で、下のポップも収まる高さ |
-| `GAUGE_TUNE.baseHeight` | 720 | px。上の高さを書いた画面の高さ。ゲージの高さは `window.innerHeight` に比例させる |
-| `GAUGE_TUNE.warnGap` | 30 | m。戦線からこれだけ内陸へ出ると自機の印の色が変わり始める |
-| `GAUGE_TUNE.isolatedGap` | 57 | m。戦線からこれだけ内陸へ出ると孤立（援護射撃の `SUPPORT_TUNE.range`。色が赤） |
-| `GAUGE_TUNE.edgeOverhang` | 4 | px。戦線の横線と区画の境目が、ゲージの左右からはみ出す長さ |
-| `GAUGE_TUNE.frontThickness` | 3 | px。戦線の横線の太さ（縮尺によらず一定） |
-| `GAUGE_TUNE.boundaryThickness` | 1 | px。区画の境目の横線の太さ |
-| `GAUGE_TUNE.mechSize` | 6 | px。自機の菱形の一辺（縮尺によらず一定） |
+| 名前                           | 値  | 単位・意味                                                                                                               |
+| ------------------------------ | --- | ------------------------------------------------------------------------------------------------------------------------ |
+| `GAUGE_TUNE.height`            | 150 | px。戦線ゲージの高さ（`baseHeight` のとき）。タッチのブーストボタン（1280x720 で y 378〜）の上で、下のポップも収まる高さ |
+| `GAUGE_TUNE.baseHeight`        | 720 | px。上の高さを書いた画面の高さ。ゲージの高さは `window.innerHeight` に比例させる                                         |
+| `GAUGE_TUNE.warnGap`           | 30  | m。戦線からこれだけ内陸へ出ると自機の印の色が変わり始める                                                                |
+| `GAUGE_TUNE.isolatedGap`       | 57  | m。戦線からこれだけ内陸へ出ると孤立（援護射撃の `SUPPORT_TUNE.range`。色が赤）                                           |
+| `GAUGE_TUNE.edgeOverhang`      | 4   | px。戦線の横線と区画の境目が、ゲージの左右からはみ出す長さ                                                               |
+| `GAUGE_TUNE.frontThickness`    | 3   | px。戦線の横線の太さ（縮尺によらず一定）                                                                                 |
+| `GAUGE_TUNE.boundaryThickness` | 1   | px。区画の境目の横線の太さ                                                                                               |
+| `GAUGE_TUNE.mechSize`          | 6   | px。自機の菱形の一辺（縮尺によらず一定）                                                                                 |
 
 `FEEDBACK_TUNE`（SB-2272、仮）は歩兵の被弾・戦死の知らせの値。色は `FEEDBACK_COLOR.mark`（琥珀）・`markHit`（赤）・`spark`（橙）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `maxMarks` | 24 | 個。一度に出す印の上限（カメラに近い順） |
-| `markSize` | 1.2 | m。印（下向きの三角）の幅と高さ。既定の見下ろしカメラで約24px |
-| `markLift` | 0.4 | m。印の先を歩兵の頭の上に置く高さ |
-| `markRedShare` | 0.5 | 体力の割合。これ以下で印が赤、満タンで琥珀 |
-| `sparkHeight` | 1.6 | m。被弾の火花を出す高さ（足元から。兵の頭の高さ） |
-| `sparkSize` | 2.5 | 火花の粒の大きさ（エンジンの既定の粒に掛ける。`burst` の最後の引数） |
-| `sparkGap` | 0.4 | s。同じ兵の火花を続けて出さない間隔 |
-| `sparkCount` | 3 | 個。1回の被弾の火花の数 |
-| `sparkSpeed` | 4 | m/s。火花が飛ぶ速さ |
-| `sparkLife` | 0.35 | s。火花の寿命 |
-| `sparkGravity` | 6 | m/s²。火花が落ちる速さ |
-| `downRadioGap` | 15 | s。同じ区画で歩兵の戦死の無線を続けて出さない間隔 |
-| `popSec` | 2.5 | s。戦死のポップが消えるまでの秒（続けて死ぬたびに延びる） |
-| `popGap` | 6 | px。戦線ゲージの下端からポップまでの距離 |
+| 名前           | 値   | 単位・意味                                                           |
+| -------------- | ---- | -------------------------------------------------------------------- |
+| `maxMarks`     | 24   | 個。一度に出す印の上限（カメラに近い順）                             |
+| `markSize`     | 1.2  | m。印（下向きの三角）の幅と高さ。既定の見下ろしカメラで約24px        |
+| `markLift`     | 0.4  | m。印の先を歩兵の頭の上に置く高さ                                    |
+| `markRedShare` | 0.5  | 体力の割合。これ以下で印が赤、満タンで琥珀                           |
+| `sparkHeight`  | 1.6  | m。被弾の火花を出す高さ（足元から。兵の頭の高さ）                    |
+| `sparkSize`    | 2.5  | 火花の粒の大きさ（エンジンの既定の粒に掛ける。`burst` の最後の引数） |
+| `sparkGap`     | 0.4  | s。同じ兵の火花を続けて出さない間隔                                  |
+| `sparkCount`   | 3    | 個。1回の被弾の火花の数                                              |
+| `sparkSpeed`   | 4    | m/s。火花が飛ぶ速さ                                                  |
+| `sparkLife`    | 0.35 | s。火花の寿命                                                        |
+| `sparkGravity` | 6    | m/s²。火花が落ちる速さ                                               |
+| `downRadioGap` | 15   | s。同じ区画で歩兵の戦死の無線を続けて出さない間隔                    |
+| `popSec`       | 2.5  | s。戦死のポップが消えるまでの秒（続けて死ぬたびに延びる）            |
+| `popGap`       | 6    | px。戦線ゲージの下端からポップまでの距離                             |
 
 `use`（「使う」。`hud.use`）は爆破点の `CHARGE_TUNE.reach` 以内にいるとき、画面の中央から `--ring` だけ上の真ん中（`top: calc(50% - var(--ring) - 80px)`。着弾予告の警告の上）に1つだけ出し、長押しの進み（`plant.hold / CHARGE_TUNE.holdSec`）を細い棒で表す。仕掛けたあとは同じ場所に導火線（`charge`。`hud.charge` と残り秒）と棒を出す。弾数の2段（`50% + ring + 36px`）とは重ねない。値は `HudModel.use`・`HudModel.charge`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。
 
@@ -373,14 +373,15 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 
 武器は表 `data/weapons.ts` の `WEAPONS`（`Record<WeaponId, WeaponDef>`）に置く。値はどれも仮で、SB-140 の2枚目と遊んで詰める。熱は持たない（2026-11-12 の決定）。
 
-| 武器 | `damage` | `range` | `speed` | `interval` | `ammo` |
-|------|----------|---------|---------|------------|--------|
-| メイン `autocannon`（連射の機関砲） | 10 | 120 m | 400 m/s | 0.125 s | 400 |
-| サブ `heavyGun`（単発で重い砲） | 60 | 180 m | 250 m/s | 1.2 s | 12 |
+| 武器                                | `damage` | `range` | `speed` | `interval` | `ammo` |
+| ----------------------------------- | -------- | ------- | ------- | ---------- | ------ |
+| メイン `autocannon`（連射の機関砲） | 10       | 120 m   | 400 m/s | 0.125 s    | 400    |
+| サブ `heavyGun`（単発で重い砲）     | 60       | 180 m   | 250 m/s | 1.2 s      | 12     |
 
 M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` の弾を積み、撃ち切ると撃てない。撃つ間隔は `logic/weapons.ts` の `stepWeapon` が決め、`wait` の残りを次のフレームへ持ち越すので、フレームの長さで連射の速さは変わらない。
 
 本体の射撃は、速さのある弾を飛ばす（`shoot`・`flyBullet` in `src/logic/game.ts`）。
+
 - 撃つ: 1発ごとに、弾の出る所（`muzzleOf` in `src/logic/game.ts`。機体の中心から右へ `muzzleSide`・前へ `muzzleForward`、高さは足元から `chestHeight`）から `spreadDir(fcs.shotDir, spreadFor(fcs.shotDist, FCS_QUARTER), stream('shots'))` の向きへ弾 `Bullet`（`weapon`・位置・向き `dx dy dz`（長さ1）・射程の残り `left`）を出す（`frame` も `aimAt` も無い入力は、散らしも `FCS_TUNE.soft` で測る）。散らしは照準の点までの距離で小さくなる（`spreadFor`）。出来事 `shot`（位置・向き・`weapon`）を残す
 - 狙い: `step` は、入力の `aim`（画面の狙いの線。無いときは胸から `aimAt` へ、無ければ機体の向きへ水平な線）と、生きている目標（`fcsTargets`。id は `game.targets` の番号、中心は箱の真ん中）で `stepFcs(game.fcs, 'soft', FCS_QUARTER, …)` を回す（`frame` も `aimAt` も無い入力は `FCS_TUNE.soft`）。吸着の円錐（`FCS_QUARTER.cone`）の中の目標へ狙いが寄り、その目標の id が `game.aimTarget` になる（無ければ null）。爆薬でしか壊せない目標（`TARGET_CHARGE_ONLY` in `src/data/props.ts` が true の `pillbox`）は `fcsTargets` が `lockable: false` で渡し、`circleTargets` が候補にも円の中の目標（`inCone`）にも入れない（SB-2043）。そのため、トーチカだけが円の中にいても `aimTarget` は null で、ロック枠も体力のバーも出ない。旗で開くシャッターの奥にいる目標（起動の前の要塞の機関砲。`armoured`）も同じく `lockable: false` で、シャッターが開くと候補に戻る（SB-2051）。弾はそのまま当たる（手で照準を合わせて撃てば制圧は効く）。照準の点（`manualDir`）と、陰になる相手を隠す壁には、これまでどおりトーチカも数える。本体と広場は、線ではなくカーソルが指す地面の点 `aimAt`（`aimPointOf` in `src/view/play.ts`。画面の座標から、揺れを足す前の `view.quarter.pose` と、最後に描いた画角（`view.quarter.fov`。ブースト中は `feel` の分だけ広い）・画面の縦横比で、機体の足元の高さ `mech.y` の水平面との交点として出す）を渡す。`step` はそこから胸への水平な線を作り、機体もその点へ向く
 - 近距離の狙い: `soft` が寄せている相手が `FCS_QUARTER.nearRange`（12m）以内なら、`FCS_QUARTER.pull`（720度/秒）の寄せを待たず、弾の出る所から相手の箱へ入る点（弾の出る所から見た箱の一番近い点から、中心へ 1/4 進んだ所。`insideAim` in `src/logic/fcs.ts`）へ直接向ける。近くで機体を回しながら撃っても、銃口が的を置いていかない。散らしも距離で小さくなり、`spreadFor` が 0m で `nearSpread` 倍、`nearRange` で `spread` そのものにする
@@ -398,58 +399,58 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 
 射撃の見た目の値は `src/data/gunfire.ts` の `GUNFIRE_TUNE`（仮）と、上限の `GUNFIRE_CAP`、火花を散らす種の `GUNFIRE_SEED`。色は `src/data/colors.ts` の `GUNFIRE_COLOR`。同じ種類は1つの `InstancedMesh` にまとめ、毎フレーム新しい mesh・geometry・material は作らない。あふれた粒は一番古い所を使い回す。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `tracer.length` | 8 | m。帯の長さ |
-| `tracer.width` | 0.4 | m。帯の頭の太さ |
-| `tracer.tail` | 0.35 | 頭を1とした尾の明るさ |
-| `flash.autocannon.size` / `life` | 1 / 0.08 | m / s。機関砲の銃口炎 |
-| `flash.heavyGun.size` / `life` | 1.6 / 0.1 | m / s。重い砲の銃口炎 |
-| `flash.enemy.size` / `life` | 2 / 0.16 | m / s。敵・トーチカ・砲台の銃口炎 |
-| `impact.surfaceSparks` / `metalSparks` | 16 / 22 | 個。地面・物 / 目標・敵・機体に当たったときの火花 |
-| `impact.sparkSpeed` / `sparkLife` / `sparkSize` | 9 / 0.35 / 0.25 | m/s / s / m。火花 |
-| `impact.smokeSize` / `smokeLife` | 1.5 / 1.2 | m / s。着弾の煙 |
-| `GUNFIRE_CAP.tracers` / `flashes` / `sparks` / `smoke` | 128 / 24 / 160 / 48 | 同時に描く上限 |
+| 名前                                                   | 値                  | 単位・意味                                        |
+| ------------------------------------------------------ | ------------------- | ------------------------------------------------- |
+| `tracer.length`                                        | 8                   | m。帯の長さ                                       |
+| `tracer.width`                                         | 0.4                 | m。帯の頭の太さ                                   |
+| `tracer.tail`                                          | 0.35                | 頭を1とした尾の明るさ                             |
+| `flash.autocannon.size` / `life`                       | 1 / 0.08            | m / s。機関砲の銃口炎                             |
+| `flash.heavyGun.size` / `life`                         | 1.6 / 0.1           | m / s。重い砲の銃口炎                             |
+| `flash.enemy.size` / `life`                            | 2 / 0.16            | m / s。敵・トーチカ・砲台の銃口炎                 |
+| `impact.surfaceSparks` / `metalSparks`                 | 16 / 22             | 個。地面・物 / 目標・敵・機体に当たったときの火花 |
+| `impact.sparkSpeed` / `sparkLife` / `sparkSize`        | 9 / 0.35 / 0.25     | m/s / s / m。火花                                 |
+| `impact.smokeSize` / `smokeLife`                       | 1.5 / 1.2           | m / s。着弾の煙                                   |
+| `GUNFIRE_CAP.tracers` / `flashes` / `sparks` / `smoke` | 128 / 24 / 160 / 48 | 同時に描く上限                                    |
 
 ### 殴り
 
 弾を使わない近接の一撃（2026-11-13 の決定: M1 では弾を補給しないので、撃ち切っても詰まないように）。値は `MELEE_TUNE`（`src/data/melee.ts`。すべて仮）に置き、`#view-map` の調整パネルで触れる。当たる種類ごとの倍率は同じファイルの `MELEE_DAMAGE_MUL`。定義と当たりを取るのは `logic/melee.ts`、ゲームへの組み込みは `src/logic/game.ts` の `step`・`meleeStrike`。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `damage` | 40 | 1発の威力。種類ごとの倍率を掛ける |
-| `range` | 6 | m。扇の半径。物と目標は中心ではなく当たりの箱の最近点から測る |
-| `halfArcDeg` | 40 | 度。機体の前から左右へこの角度までが扇 |
-| `interval` | 0.8 | s。次の一撃までの待ち |
-| `windupSec` | 0.12 | s。腕を振りかぶる時間 |
-| `swingSec` | 0.2 | s。腕を振り抜く時間 |
-| `returnSec` | 0.18 | s。振り抜いたあと腕が戻る時間 |
-| `hitShare` | 0.45 | 振り抜きのどこで当たるか（0 が振り抜きの始め、1 が終わり） |
-| `lungeSec` | 0.25 | s。踏み込みにかける時間 |
-| `lungeDistance` | 5 | m。何かに当たったときの踏み込み（最大） |
-| `missDistance` | 1.5 | m。空振りの短い踏み込み |
-| `hitStop` | 0.08 | s。当たったときのヒットストップ |
-| `hitShake` | 0.35 | m。当たったときのカメラの揺れ |
-| `contactGap` | 0.05 | m。当たりの点を相手の面から機体側へずらす量（火花が面の中に埋もれないように） |
-| `sparkCount` | 8 | 個。当たったときの火花 |
-| `sparkSpeed` | 5 | m/s。火花の速さ |
-| `sparkLife` | 0.18 | s。火花の寿命 |
-| `sparkGravity` | -4 | m/s²。火花の落下 |
+| 名前            | 値   | 単位・意味                                                                    |
+| --------------- | ---- | ----------------------------------------------------------------------------- |
+| `damage`        | 40   | 1発の威力。種類ごとの倍率を掛ける                                             |
+| `range`         | 6    | m。扇の半径。物と目標は中心ではなく当たりの箱の最近点から測る                 |
+| `halfArcDeg`    | 40   | 度。機体の前から左右へこの角度までが扇                                        |
+| `interval`      | 0.8  | s。次の一撃までの待ち                                                         |
+| `windupSec`     | 0.12 | s。腕を振りかぶる時間                                                         |
+| `swingSec`      | 0.2  | s。腕を振り抜く時間                                                           |
+| `returnSec`     | 0.18 | s。振り抜いたあと腕が戻る時間                                                 |
+| `hitShare`      | 0.45 | 振り抜きのどこで当たるか（0 が振り抜きの始め、1 が終わり）                    |
+| `lungeSec`      | 0.25 | s。踏み込みにかける時間                                                       |
+| `lungeDistance` | 5    | m。何かに当たったときの踏み込み（最大）                                       |
+| `missDistance`  | 1.5  | m。空振りの短い踏み込み                                                       |
+| `hitStop`       | 0.08 | s。当たったときのヒットストップ                                               |
+| `hitShake`      | 0.35 | m。当たったときのカメラの揺れ                                                 |
+| `contactGap`    | 0.05 | m。当たりの点を相手の面から機体側へずらす量（火花が面の中に埋もれないように） |
+| `sparkCount`    | 8    | 個。当たったときの火花                                                        |
+| `sparkSpeed`    | 5    | m/s。火花の速さ                                                               |
+| `sparkLife`     | 0.18 | s。火花の寿命                                                                 |
+| `sparkGravity`  | -4   | m/s²。火花の落下                                                              |
 
-| 当たる種類 | `MELEE_DAMAGE_MUL` | 体力 | 一撃の数（仮） |
-|------------|-------------------|------|----------------|
-| 突撃 `assault` | 1 | 20 | 1 |
-| 射撃 `grunt` | 1 | 40 | 1 |
-| 重装 `heavy` | 0.6 | 120 | 5 |
-| 機銃座 `emplacement` | 0.375 | 140 | 10 |
-| 中ボス `warden` | 0.0625 | 400 | 160 |
-| トーチカ `pillbox` | 0 | 100 | 壊せない（制圧だけ。壊せるのは爆薬） |
-| 集積所 `depot` | 0.15625 | 60 | 10 |
-| 砲台の主砲 `gun` | 0.0625 | 200 | 80 |
-| 要塞の機関砲 `fortressGun` | 0.0625 | 300 | 120 |
-| 火薬庫 `magazine` | 0 | 80 | 壊せない（壊せるのは爆薬。SB-2306） |
-| 地雷 `mine` | 0.625 | 10 | 1（殴った機体はその爆風を受けない） |
-| 壊せる物 `prop` | 0.15625 | 物の `PROP_HP` | 物による |
+| 当たる種類                 | `MELEE_DAMAGE_MUL` | 体力           | 一撃の数（仮）                       |
+| -------------------------- | ------------------ | -------------- | ------------------------------------ |
+| 突撃 `assault`             | 1                  | 20             | 1                                    |
+| 射撃 `grunt`               | 1                  | 40             | 1                                    |
+| 重装 `heavy`               | 0.6                | 120            | 5                                    |
+| 機銃座 `emplacement`       | 0.375              | 140            | 10                                   |
+| 中ボス `warden`            | 0.0625             | 400            | 160                                  |
+| トーチカ `pillbox`         | 0                  | 100            | 壊せない（制圧だけ。壊せるのは爆薬） |
+| 集積所 `depot`             | 0.15625            | 60             | 10                                   |
+| 砲台の主砲 `gun`           | 0.0625             | 200            | 80                                   |
+| 要塞の機関砲 `fortressGun` | 0.0625             | 300            | 120                                  |
+| 火薬庫 `magazine`          | 0                  | 80             | 壊せない（壊せるのは爆薬。SB-2306）  |
+| 地雷 `mine`                | 0.625              | 10             | 1（殴った機体はその爆風を受けない）  |
+| 壊せる物 `prop`            | 0.15625            | 物の `PROP_HP` | 物による                             |
 
 - 入力と時刻: `GameInput.melee`（キー Q。タッチは `#btnMelee`）。押している間、`game.melee.wait` を毎フレーム `span`（節目の溜めの間は `dt × slow.scale`）だけ減らし、0 以下で `beginMelee` が一撃を始める。一撃は振りかぶり（`windupSec`）→ 振り抜き（`swingSec`）→ 戻り（`returnSec`）の順に進み、当たりは振り抜きの途中、`windupSec + swingSec * hitShare`（`meleeHitSec()`）のフレーム。押しっぱなしでも `interval` より速くは出ない。F の長押しで爆薬を仕掛けている間は殴らない（`step` が `held` から `melee` も外す）
 - 当たる相手: 機体の前の扇（`range` 以内、`halfArcDeg` 以内）にいて、生きている敵（量産機の3種・機銃座・中ボス）・生きている目標（`pillbox`・`depot`・`gun`・`magazine`）・残っている地雷・壊せる物のうち一番近いもの。距離と扇の向きは、物と目標では中心ではなく当たりの箱の最近点（機体に近い面）で見るので、大きな目標にも面の前から届く。機体の胸から当たりの点までの線が物か立っている目標に遮られている相手には当たらず、隠れている守備兵（`post` があり `holdOut` でない敵）は候補から外れる。`MELEE_DAMAGE_MUL` の倍率を掛けたダメージを、弾と同じ関数（`damageEnemy`・`damageTarget`・`damageMine`・`damageProp`）で与えるので、0 になったときの `enemyDown`・`destroyed`・`mineBlast`・`propDestroyed` と台本への知らせは弾と同じ流れ。トーチカは弾と同じで体力を減らさず、砲口を `suppressPillbox` で制圧するだけ（初めて当たったときの無線も弾と同じ。壊せるのは爆薬だけ、SB-2015）。弾薬庫も弾と同じで体力を減らさない（壊せるのは爆破点の爆薬だけ、SB-2306）。中ボスは殴りの倍率が `MELEE_DAMAGE_MUL.warden`（0.0625、仮）で、正面・背中の装甲の倍率は殴りには掛けない。目標の正面の決まりはこのとおり
@@ -463,34 +464,34 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 
 機体の動きの出発点は `MOVE_TUNE`（SB-025）。速さは m/s、加速は m/s²。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `walk` | 8 | m/s。歩く速さ |
-| `stepHeight` | 0.75 | m。跳ばずに歩いて乗れる段差の高さ（仮。SB-120 の低い障害物で決め直す） |
-| `accel` | 40 | m/s²。歩きの加速 |
-| `decel` | 90 | m/s²。入力が無いときの減速 |
-| `jump` | 10 | m/s。ジャンプの初速（最高点は約 2.5m）。本体の操作からは出せない（D-50）。ロジックにだけ残す |
-| `gravity` | 20 | m/s²。空中の落下 |
-| `airControl` | 0.4 | 空中で歩きの加速が効く割合（0〜1） |
-| `boost` | 25 | m/s。ブーストの速さ |
-| `boostAccel` | 80 | m/s²。ブーストの加速 |
-| `boostDrain` | 0.3 | ゲージ/秒。ブーストで減るゲージ |
-| `boostRegen` | 0.35 | ゲージ/秒。地上でキーを離したときに戻るゲージ |
-| `boostLift` | 0 | m/s²。空中でブーストしたときの上向きの加速（0 なら落ちながら進む） |
-| `hoverFall` | 1.5 | m/s。滞空中に落ちる速さの上限。入力には滞空も無い（D-50） |
-| `hoverDrain` | 0.3 | ゲージ/秒。滞空で減るゲージ。入力には滞空も無い（D-50） |
-| `landStop` | 0.12 | s。着地の硬直。この間は歩けない |
-| `turn` | 2.6 | rad/s。キーで向きを変える速さ |
-| `faceRate` | 30 | rad/s。指した点の方へ向き直る速さ（60fps で1コマ 0.5 rad、真後ろへ約6コマ） |
-| `maxStep` | 1/120 | s。1フレームを分ける刻みの最大 |
+| 名前         | 値    | 単位・意味                                                                                   |
+| ------------ | ----- | -------------------------------------------------------------------------------------------- |
+| `walk`       | 8     | m/s。歩く速さ                                                                                |
+| `stepHeight` | 0.75  | m。跳ばずに歩いて乗れる段差の高さ（仮。SB-120 の低い障害物で決め直す）                       |
+| `accel`      | 40    | m/s²。歩きの加速                                                                             |
+| `decel`      | 90    | m/s²。入力が無いときの減速                                                                   |
+| `jump`       | 10    | m/s。ジャンプの初速（最高点は約 2.5m）。本体の操作からは出せない（D-50）。ロジックにだけ残す |
+| `gravity`    | 20    | m/s²。空中の落下                                                                             |
+| `airControl` | 0.4   | 空中で歩きの加速が効く割合（0〜1）                                                           |
+| `boost`      | 25    | m/s。ブーストの速さ                                                                          |
+| `boostAccel` | 80    | m/s²。ブーストの加速                                                                         |
+| `boostDrain` | 0.3   | ゲージ/秒。ブーストで減るゲージ                                                              |
+| `boostRegen` | 0.35  | ゲージ/秒。地上でキーを離したときに戻るゲージ                                                |
+| `boostLift`  | 0     | m/s²。空中でブーストしたときの上向きの加速（0 なら落ちながら進む）                           |
+| `hoverFall`  | 1.5   | m/s。滞空中に落ちる速さの上限。入力には滞空も無い（D-50）                                    |
+| `hoverDrain` | 0.3   | ゲージ/秒。滞空で減るゲージ。入力には滞空も無い（D-50）                                      |
+| `landStop`   | 0.12  | s。着地の硬直。この間は歩けない                                                              |
+| `turn`       | 2.6   | rad/s。キーで向きを変える速さ                                                                |
+| `faceRate`   | 30    | rad/s。指した点の方へ向き直る速さ（60fps で1コマ 0.5 rad、真後ろへ約6コマ）                  |
+| `maxStep`    | 1/120 | s。1フレームを分ける刻みの最大                                                               |
 
 脚の種類ごとの動きの値（SB-130 の3枚目。値は全部仮）。脚の部品は動きの種類 `gait`（`GaitKind` = `biped`・`reverse`・`multi`）を持ち、種類ごとに `MOVE_TUNE` の変える項目だけを `LEG_MOVE_TUNE` の上書きで持つ。機体の組から実際の値を作るのは `moveTuneOf`（`MOVE_TUNE` に脚の上書きを重ねる。純粋）で、`step` in `src/logic/game.ts` が `M1_MECH` から作った値を `stepMech` に渡す。定義場所は `GaitKind`・`PartDef.gait` in `src/data/mech.ts`、`LEG_MOVE_TUNE` in `src/data/tune.ts`、`moveTuneOf` in `src/logic/mechTune.ts`。
 
-| 種類 | 脚の部品 | 上書き |
-|------|----------|--------|
-| `biped` | `stoutLegs`・`midLegs`・`longLegs` | なし（`MOVE_TUNE` のまま） |
-| `reverse` | `reverseLegs` | `walk` 8.5・`accel` 44・`jump` 10.4・`boostDrain` 0.25・`stepHeight` 0.6 |
-| `multi` | `quadLegs` | `walk` 6.2・`jump` 7.05・`stepHeight` 0.6 |
+| 種類      | 脚の部品                           | 上書き                                                                   |
+| --------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| `biped`   | `stoutLegs`・`midLegs`・`longLegs` | なし（`MOVE_TUNE` のまま）                                               |
+| `reverse` | `reverseLegs`                      | `walk` 8.5・`accel` 44・`jump` 10.4・`boostDrain` 0.25・`stepHeight` 0.6 |
+| `multi`   | `quadLegs`                         | `walk` 6.2・`jump` 7.05・`stepHeight` 0.6                                |
 
 - `biped` は重ための2脚で標準。M1 の機体はこれ
 - `reverse` は軽量の逆関節で、速く、高く跳び、ブーストが長い。段差には弱い
@@ -505,39 +506,39 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 - 射撃: 主武器が撃つたびに、腕と主武器が `recoilBack` だけ後ろへ引かれ、`recoilTime` で戻る。サブ武器は引かない
 - 脚の動き方は `GAIT_LOOK`（`stride`・`swing`・`bend`。値は仮）が種類ごとに持つ。体と脚の動きの数は `MOTION_TUNE`
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `walkSpeed` | 6 | m/s。脚の振りが最大になる速さ |
-| `idleSpeed` | 0.3 | m/s。これ以下では脚は止まる |
-| `walkRate` | 6 | 1/s。振りが増減する速さ |
-| `airRate` | 12 | 1/s。脚が曲がる・戻る速さ |
-| `boostRate` | 8 | 1/s。傾きと噴射が出入りする速さ |
-| `lean` | 0.2 | rad。ブーストで前に傾く角度 |
-| `flameLength` | 0.22 | 噴射の長さ（機体の高さの割合） |
-| `flameSize` | 0.035 | 噴射の太さ（同） |
-| `flameShow` | 0.02 | ブーストの割合がこれを超えると噴射を描く |
-| `recoilBack` | 0.06 | 撃った腕が引かれる距離（同） |
-| `recoilTime` | 0.16 | s。腕が戻る時間 |
-| `landDip` | 0.05 | 着地で沈む深さ（同） |
-| `landSpeed` | 10 | m/s。この落ちる速さで最大に沈む |
-| `landTime` | 0.2 | s。沈んだ体が戻る時間 |
+| 名前          | 値    | 単位・意味                               |
+| ------------- | ----- | ---------------------------------------- |
+| `walkSpeed`   | 6     | m/s。脚の振りが最大になる速さ            |
+| `idleSpeed`   | 0.3   | m/s。これ以下では脚は止まる              |
+| `walkRate`    | 6     | 1/s。振りが増減する速さ                  |
+| `airRate`     | 12    | 1/s。脚が曲がる・戻る速さ                |
+| `boostRate`   | 8     | 1/s。傾きと噴射が出入りする速さ          |
+| `lean`        | 0.2   | rad。ブーストで前に傾く角度              |
+| `flameLength` | 0.22  | 噴射の長さ（機体の高さの割合）           |
+| `flameSize`   | 0.035 | 噴射の太さ（同）                         |
+| `flameShow`   | 0.02  | ブーストの割合がこれを超えると噴射を描く |
+| `recoilBack`  | 0.06  | 撃った腕が引かれる距離（同）             |
+| `recoilTime`  | 0.16  | s。腕が戻る時間                          |
+| `landDip`     | 0.05  | 着地で沈む深さ（同）                     |
+| `landSpeed`   | 10    | m/s。この落ちる速さで最大に沈む          |
+| `landTime`    | 0.2   | s。沈んだ体が戻る時間                    |
 
 ### カメラ・手応え・FCS
 
 本体（`src/view/play.ts`）と広場（`#view-arena`）のカメラは、固定方位の見下ろし（クォータービュー）で、`QUARTER_TUNE`（D-50）を使う。本体の値は `?q.<項目>=<値>`（例 `?q.height=30`）で URL から上書きできる（数値でない値、範囲外の値、知らない項目は無視する。`fov` は 1〜179、`height`・`back`・`lag`・`zoomRange`・`zoomLag` は 0 以上、`zoomScale` は 1 以上だけを使う）。高さ 6m 以上の物（防波堤・要塞の壁・バンカー）は透かさないので、画面の下側にある高い壁の裏で機体が隠れることがある（既知の制限。屋内のカットアウェイと一緒にあとで直す）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `azimuth` | π/4 | rad。画面の上が指す向き（機体の yaw と同じ約束。前進方向の -z が画面の右上に来る） |
-| `height` | 25 | m。注視点からカメラまでの高さ（俯角は約 51 度） |
-| `back` | 20 | m。注視点からカメラまでの水平距離（画面の下の方向へ） |
-| `lead` | 3.75 | m。注視点を機体から画面の上の方向へずらす距離 |
-| `lookHeight` | 1.2 | m。注視点の、機体の足元からの高さ |
-| `fov` | 58 | 度。縦の画角 |
-| `lag` | 0.23 | s。追従の時定数（フレーム数ではなく秒で書くので、fps で速さが変わらない） |
-| `zoomScale` | 1.4 | 倍。大きい敵が近い間、`height` と `back` をこの比まで伸ばす（注視点は変えない） |
-| `zoomRange` | 90 | m。大きい敵が機体からこの距離以内に生きていれば引く |
-| `zoomLag` | 0.6 | s。引く・戻すの時定数。0 で遅れなし |
+| 名前         | 値   | 単位・意味                                                                         |
+| ------------ | ---- | ---------------------------------------------------------------------------------- |
+| `azimuth`    | π/4  | rad。画面の上が指す向き（機体の yaw と同じ約束。前進方向の -z が画面の右上に来る） |
+| `height`     | 25   | m。注視点からカメラまでの高さ（俯角は約 51 度）                                    |
+| `back`       | 20   | m。注視点からカメラまでの水平距離（画面の下の方向へ）                              |
+| `lead`       | 3.75 | m。注視点を機体から画面の上の方向へずらす距離                                      |
+| `lookHeight` | 1.2  | m。注視点の、機体の足元からの高さ                                                  |
+| `fov`        | 58   | 度。縦の画角                                                                       |
+| `lag`        | 0.23 | s。追従の時定数（フレーム数ではなく秒で書くので、fps で速さが変わらない）          |
+| `zoomScale`  | 1.4  | 倍。大きい敵が近い間、`height` と `back` をこの比まで伸ばす（注視点は変えない）    |
+| `zoomRange`  | 90   | m。大きい敵が機体からこの距離以内に生きていれば引く                                |
+| `zoomLag`    | 0.6  | s。引く・戻すの時定数。0 で遅れなし                                                |
 
 大きい敵で引く（SB-2160）: 中ボス（`warden`）、沿岸砲台の主砲（`gun`）と要塞の機関砲（`fortressGun`）が `zoomRange` 以内に生きている間、`src/logic/quarterZoom.ts` の `wantsWide` が引き、`stepZoom` が `zoomScale` へ `zoomLag` で寄せる（倒れた敵・目標は数えない。眠っている敵も距離が近ければ数える）。距離は、敵は中心の水平距離、目標は箱（`Aabb`）の地面での最近点までの水平距離で測る。引くのは `height` と `back` を同じ比で伸ばすだけで（`zoomedTune`）、`fov`・`lead`・`lookHeight` は変えないので、注視点はそのままでカメラだけが遠ざかる。現在の比は `view.quarter.zoom`（1〜`zoomScale`）に見た目として持ち、`GameModel` には入れない。カットシーン中は引かない（`zoom` を 1 に戻し、カットシーンの姿勢をそのまま使う）。カットシーンが終わると 1 から `zoomLag` で寄せる。照準（`aimPointOf`）は描いた姿勢 `view.quarter.pose` から地面の点を出すので、引いた姿勢でもカーソルと地面は合う。広場（`#view-arena`）も `drawPlay` を通るので同じく引くが、広場の敵は量産機だけなので、ふだんは引かない。浜の機銃座（`emplacement`）は数えない（上陸から6基が立っていて、前半ずっと引いたままになるため）。
 
@@ -548,168 +549,167 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 
 手応えの基準・照準の円・カットシーンの画角は `FOV_TUNE`（SB-2196）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `feel` | 72 | 度。手応えの基準の画角 |
-| `ring` | 72 | 度。照準の円の大きさを決める画角 |
-| `cutscene` | 72 | 度。カットシーンの画角 |
+| 名前       | 値  | 単位・意味                       |
+| ---------- | --- | -------------------------------- |
+| `feel`     | 72  | 度。手応えの基準の画角           |
+| `ring`     | 72  | 度。照準の円の大きさを決める画角 |
+| `cutscene` | 72  | 度。カットシーンの画角           |
 
 低い物の透かしは `FADE_TUNE`（SB-2196）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `wallHeight` | 6 | m。この高さ以上の物を壁にする。未満は壁にせず、カメラと機体の間に入ると透かす。0 で全部が壁（SB-2048） |
-| `fadeOpacity` | 0.35 | 0〜1。透かした物の不透明度 |
-| `fadeIn` | 0.12 | s。物が間に入ってから `fadeOpacity` まで透けるまでの時間 |
-| `fadeOut` | 0.25 | s。間から外れてから元の濃さに戻るまでの時間 |
-| `fadePad` | 0.5 | m。カメラから機体への線が、物の箱の横をこれだけ外れて通っても透かす（x・z） |
+| 名前          | 値   | 単位・意味                                                                                             |
+| ------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| `wallHeight`  | 6    | m。この高さ以上の物を壁にする。未満は壁にせず、カメラと機体の間に入ると透かす。0 で全部が壁（SB-2048） |
+| `fadeOpacity` | 0.35 | 0〜1。透かした物の不透明度                                                                             |
+| `fadeIn`      | 0.12 | s。物が間に入ってから `fadeOpacity` まで透けるまでの時間                                               |
+| `fadeOut`     | 0.25 | s。間から外れてから元の濃さに戻るまでの時間                                                            |
+| `fadePad`     | 0.5  | m。カメラから機体への線が、物の箱の横をこれだけ外れて通っても透かす（x・z）                            |
 
 手応えの演出の出発点は `FEEL_TUNE`（SB-025）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `boostFov` | 10 | 度。ブースト中に広げる画角 |
-| `fovRate` | 8 | 1/s。画角が目標に寄る速さ |
-| `landShake` | 0.35 | m。落ちる速さ 10m/s の着地の揺れ |
-| `fireShake` | 0.06 | m。撃ったときの揺れ |
-| `damageShake` | 0.2 | m。機体が弾を受けたときの揺れ |
-| `shakeDecay` | 10 | 1/s。揺れが収まる速さ |
-| `hitStop` | 0.025 | s。敵を倒したときに機体を止める時間（連射の命中では止めない） |
-| `dust` | 1 | 砂煙の量の倍率（0 で出さない） |
-| `fireRate` | 8 | 発/秒。撃ち続けたときの1秒の数 |
+| 名前          | 値    | 単位・意味                                                    |
+| ------------- | ----- | ------------------------------------------------------------- |
+| `boostFov`    | 10    | 度。ブースト中に広げる画角                                    |
+| `fovRate`     | 8     | 1/s。画角が目標に寄る速さ                                     |
+| `landShake`   | 0.35  | m。落ちる速さ 10m/s の着地の揺れ                              |
+| `fireShake`   | 0.06  | m。撃ったときの揺れ                                           |
+| `damageShake` | 0.2   | m。機体が弾を受けたときの揺れ                                 |
+| `shakeDecay`  | 10    | 1/s。揺れが収まる速さ                                         |
+| `hitStop`     | 0.025 | s。敵を倒したときに機体を止める時間（連射の命中では止めない） |
+| `dust`        | 1     | 砂煙の量の倍率（0 で出さない）                                |
+| `fireRate`    | 8     | 発/秒。撃ち続けたときの1秒の数                                |
 
 照準装置（FCS）の出発点は `FCS_TUNE`（SB-060）。角度は度、距離は m、速さは度/秒、時間は秒。
 
-| 名前 | manual | soft | hard | 単位・意味 |
-|------|--------|------|------|------------|
-| `cone` | 0 | 10 | 12 | 度。吸着の円錐の半径（半角）。`soft`・`hard` が使い、`manual` は使わない |
-| `range` | 200 | 200 | 180 | m。的の中心が胸からこの距離までのものを狙える |
-| `spread` | 0.5 | 0.8 | 1.5 | 度。撃った弾が向きからずれる円錐の半径 |
-| `nearRange` | 15 | 20 | 15 | m。この距離より近い的は、寄せを待たず直接狙い、散らしも `nearSpread` から `spread` へ戻す |
-| `nearSpread` | 0.25 | 0.25 | 0.5 | 倍。0m での散らしの `spread` に対する割合（`nearRange` で 1 倍） |
-| `pull` | 0 | 25 | 0 | 度/秒。`soft` が的へ狙いを引き寄せる速さ。ほかの型は 0 |
-| `lockTime` | 0 | 0 | 0.35 | 秒。`hard` が円の中の的を捕まえるまで入れ続ける時間。ほかの型は 0 |
-| `trackRate` | 0 | 0 | 90 | 度/秒。`hard` が捕まえた的へ銃口を向ける速さ。ほかの型は 0 |
-| `breakCone` | 0 | 0 | 20 | 度。`hard` が捕まえた的を外す、照準の線からの角度。ほかの型は 0 |
-| `flat` | — | — | — | true のとき、円錐の角度と届く距離を水平（x・z）だけで測る（SB-2120）。`FCS_TUNE` のどれも使わない |
-| `FCS_QUARTER` | — | — | — | 本体と広場が PC の `aimAt`・タッチの入力で使う値の組。`flat: true`・`cone` 20・`range` 45・`spread` 0.8・`nearRange` 12・`nearSpread` 0.25・`pull` 720・`lockTime` 0・`trackRate` 0・`breakCone` 0 |
+| 名前          | manual | soft | hard | 単位・意味                                                                                                                                                                                         |
+| ------------- | ------ | ---- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cone`        | 0      | 10   | 12   | 度。吸着の円錐の半径（半角）。`soft`・`hard` が使い、`manual` は使わない                                                                                                                           |
+| `range`       | 200    | 200  | 180  | m。的の中心が胸からこの距離までのものを狙える                                                                                                                                                      |
+| `spread`      | 0.5    | 0.8  | 1.5  | 度。撃った弾が向きからずれる円錐の半径                                                                                                                                                             |
+| `nearRange`   | 15     | 20   | 15   | m。この距離より近い的は、寄せを待たず直接狙い、散らしも `nearSpread` から `spread` へ戻す                                                                                                          |
+| `nearSpread`  | 0.25   | 0.25 | 0.5  | 倍。0m での散らしの `spread` に対する割合（`nearRange` で 1 倍）                                                                                                                                   |
+| `pull`        | 0      | 25   | 0    | 度/秒。`soft` が的へ狙いを引き寄せる速さ。ほかの型は 0                                                                                                                                             |
+| `lockTime`    | 0      | 0    | 0.35 | 秒。`hard` が円の中の的を捕まえるまで入れ続ける時間。ほかの型は 0                                                                                                                                  |
+| `trackRate`   | 0      | 0    | 90   | 度/秒。`hard` が捕まえた的へ銃口を向ける速さ。ほかの型は 0                                                                                                                                         |
+| `breakCone`   | 0      | 0    | 20   | 度。`hard` が捕まえた的を外す、照準の線からの角度。ほかの型は 0                                                                                                                                    |
+| `flat`        | —      | —    | —    | true のとき、円錐の角度と届く距離を水平（x・z）だけで測る（SB-2120）。`FCS_TUNE` のどれも使わない                                                                                                  |
+| `FCS_QUARTER` | —      | —    | —    | 本体と広場が PC の `aimAt`・タッチの入力で使う値の組。`flat: true`・`cone` 20・`range` 45・`spread` 0.8・`nearRange` 12・`nearSpread` 0.25・`pull` 720・`lockTime` 0・`trackRate` 0・`breakCone` 0 |
 
 本体と広場（`#view-arena`）は見下ろしの入力のとき `FCS_QUARTER` を `soft` として使う。見下ろしの入力は、移動の基準の向き `frame` か、指した地面の点 `aimAt` のどちらかを持つもの（PC の `aimAt`、タッチの `frame` と `aimAt`）。`FCS_QUARTER` は `FCS_TUNE` に入れない（`FcsKind` を広げないため）。`frame` も `aimAt` も無い入力（ボット・テスト・開発用の入口）は `FCS_TUNE.soft` を使う。
 
 タッチの右のドラッグの狙いは `src/data/touch.ts` の `TOUCH_TUNE`（仮）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `aimReach` | 20 | m。右のドラッグの狙う点を、機体の足元からドラッグの画面の向きへ置く距離。`FCS_QUARTER.range`（45）の中、`FCS_QUARTER.nearRange`（12）の外 |
-| `aimDeadzone` | 16 | px。これ以下のドラッグは右を触っていない扱いにする |
+| 名前          | 値  | 単位・意味                                                                                                                                |
+| ------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `aimReach`    | 20  | m。右のドラッグの狙う点を、機体の足元からドラッグの画面の向きへ置く距離。`FCS_QUARTER.range`（45）の中、`FCS_QUARTER.nearRange`（12）の外 |
+| `aimDeadzone` | 16  | px。これ以下のドラッグは右を触っていない扱いにする                                                                                        |
 
 - テスト: `test/unit/touchAim.test.ts`（画面の向きと地面の向きの変換・死域・`aimReach` の距離・右を触っていない間は向きを保つこと・スティックだけで歩いても照準が回らないこと）、`test/integration/touchTwinStick.test.ts`（スティックの上の移動・`aimAt` と `frame` の `FCS_QUARTER`・`frame` も `aimAt` も無い `FCS_TUNE.soft`）、`test/unit/input.test.ts`（スティックの閾値）、`test/e2e/touch.test.ts`（右のドラッグの始点からの差・スティックは出ない・視点のドラッグ）
 
 動く的の出発点は `DUMMY_TUNE`（SB-060）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `hp` | 10 | 発。倒すのに要る命中の数 |
-| `speed` | 8 | m/s。動く的の速さ |
+| 名前      | 値  | 単位・意味                          |
+| --------- | --- | ----------------------------------- |
+| `hp`      | 10  | 発。倒すのに要る命中の数            |
+| `speed`   | 8   | m/s。動く的の速さ                   |
 | `respawn` | 1.5 | s。倒されてから最初の場所に戻るまで |
 
 ### 上陸戦の迫力（FX）
 
 上陸戦の迫力の出発点は `FX_TUNE`（SB-045）。段階 2（中）の値で、`FX_STAGES` が段階 0（切る）・1（弱）・3（強）の上書きを持つ。色は `0xRRGGBB`。本体の出撃は `LOOKS` の M1 の行（`FX_TUNE`）で、`pixel`・`saturate`・`contrast`・`sepia`・`haze`・`fogColor`・`skyColor`・`light`・`sun`・`groundColor` の10項目を使う。戦場の層（歩兵ドロイド・砲撃・煙・曳光弾・飛行機・砲弾穴）は本体にも `FX_TUNE` の値（段階 2）で出る（下の「戦場の層」）。`#view-fx` は `FX_TUNE`（歩兵ドロイド 300・5 秒・分隊なし）を使う。本体の歩兵ドロイドの波は `PLAY_BATTLE_TUNE` を使う（下の「戦場の層」）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `pixel` | 0.4 | 描く解像度の倍率（1 で等倍、0.25 で 1/4。引き伸ばしは `image-rendering: pixelated`） |
-| `saturate` | 0.61 | canvas に掛ける CSS の `saturate` |
-| `contrast` | 1.01 | 同じ `contrast` |
-| `sepia` | 0.16 | 同じ `sepia` |
-| `haze` | 0.25 | 霧の近い側を手前に寄せる割合（0 で `#view-map` と同じ見た目） |
-| `fogColor` | 0x9aa9b0 | 霧の色 |
-| `skyColor` | 0x93a3ac | 空（背景）の色 |
-| `light` | 0.6 | シーンの全部の光の強さに掛ける倍率（1 で今のまま） |
-| `sun` | 1 | 太陽（`DirectionalLight`）だけにさらに掛ける倍率（1 で今のまま） |
-| `groundColor` | 0x7a6a4f | 地面の色（`0xRRGGBB`。海沿いは濡れて暗い） |
-| `shellEvery` | 10 | s。何秒に1発落ちるか（0 で無し） |
-| `shellNear` | 17 | m。機体からこの距離より内側には落とさない |
-| `shellFar` | 70 | m。機体からこの距離までの輪の中に落とす |
-| `shellShake` | 0.14 | m。10m で落ちたときの揺れ（距離で減らす）。機体の近くの爆発の揺れと合わせて `FEEL_TUNE.shakeMax` を超えない |
-| `smokeLife` | 5.5 | s。砲撃の煙が残る時間 |
-| `smokeCubes` | 10 | 個。1発で出る煙の塊の数 |
-| `smokeMax` | 270 | 個。同時に出せる煙の塊の上限 |
-| `wreckSmoke` | 3 | 本。マップの残骸から立ち続ける煙の柱の数（出撃の `PLAY_BATTLE_TUNE` は 0。残骸の柱は 1440 の空気が立てる） |
-| `smokeColor` | 0xb0aaa0 | 出たばかりの煙の色 |
-| `smokeDark` | 0x3f3d3a | 消える直前の煙の色 |
-| `craters` | 90 | 個。最初からマップに散らす砲弾穴の数（0 で無し） |
-| `craterMin` | 2.5 | m。砲弾穴の半径の最小 |
-| `craterMax` | 8 | m。砲弾穴の半径の最大 |
-| `craterWater` | 0.2 | 水が溜まっている穴の割合（0〜1） |
-| `shellCrater` | 1 | 砲撃が落ちた所に新しい穴を残すか（0 か 1） |
-| `craterCap` | 50 | 個。砲撃で増やす穴の上限。超えたら古いものから消す |
-| `tracers` | 15 | 本/秒。画面を横切る曳光弾の数（0 で無し） |
-| `tracerSpeed` | 80 | m/s。曳光弾の速さ |
-| `allies` | 300 | 体。1波に出す味方の体数（0 で無し）。`#view-fx` の既定 |
-| `allyWaves` | 5 | s。何秒ごとに次の波を出すか（0 で次の波を出さない） |
-| `allySpeed` | 2 | m/s。味方の進む速さ |
-| `allyDeathRate` | 0.1 | 1体が1秒に倒れる確率（0 で1体も倒れない） |
-| `allyCatchGap` | 40 | m。機体の後ろ（海側）にこれより離れた味方が歩く速さを上げ始める距離（SB-2044。本体は `BATTLE_TUNE` が同じ 40） |
-| `allyCatchMul` | 1 | 倍。`allyCatchGap` の2倍離れたときの歩く速さの倍率（1 で速めない。`#view-fx` は追う機体が無いので 1。本体は 2.5） |
-| `allySpawnBehind` | 0 | m。機体がこの線の先へ進んだあと、新しい波を海の縁ではなく機体のこれだけ後ろに出す（0 で海の縁。本体は 60） |
-| `squads` | 0 | 隊。1波のうち機銃座へ歩く分隊の数（0 で分隊にしない） |
-| `squad` | 0 | 体。1分隊の体数（0 で分隊にしない） |
-| `squadFallShare` | 0 | 分隊のうち、機銃座から `squadFallRadius` 以内で倒れる割合（0〜1、0 で1体も倒れない） |
-| `squadFallRadius` | 0 | m。機銃座からこの距離に入った分隊が倒れる（0 で1体も倒れない） |
-| `shellFallRadius` | 0 | m。着弾からこの距離にいる歩兵ドロイドが倒れうる（0 で1体も倒れない） |
-| `shellFallShare` | 0 | 半径 `shellFallRadius` の中の歩兵ドロイドが倒れる確率（0〜1、0 で1体も倒れない） |
-| `planes` | 8 | 機。同時に飛ぶ飛行機の数（0 で無し） |
-| `planeHeight` | 80 | m。飛行機の高さ |
-| `planeSpeed` | 30 | m/s。飛行機の速さ |
+| 名前              | 値       | 単位・意味                                                                                                        |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `pixel`           | 0.4      | 描く解像度の倍率（1 で等倍、0.25 で 1/4。引き伸ばしは `image-rendering: pixelated`）                              |
+| `saturate`        | 0.61     | canvas に掛ける CSS の `saturate`                                                                                 |
+| `contrast`        | 1.01     | 同じ `contrast`                                                                                                   |
+| `sepia`           | 0.16     | 同じ `sepia`                                                                                                      |
+| `haze`            | 0.25     | 霧の近い側を手前に寄せる割合（0 で `#view-map` と同じ見た目）                                                     |
+| `fogColor`        | 0x9aa9b0 | 霧の色                                                                                                            |
+| `skyColor`        | 0x93a3ac | 空（背景）の色                                                                                                    |
+| `light`           | 0.6      | シーンの全部の光の強さに掛ける倍率（1 で今のまま）                                                                |
+| `sun`             | 1        | 太陽（`DirectionalLight`）だけにさらに掛ける倍率（1 で今のまま）                                                  |
+| `groundColor`     | 0x7a6a4f | 地面の色（`0xRRGGBB`。海沿いは濡れて暗い）                                                                        |
+| `shellEvery`      | 10       | s。何秒に1発落ちるか（0 で無し）                                                                                  |
+| `shellNear`       | 17       | m。機体からこの距離より内側には落とさない                                                                         |
+| `shellFar`        | 70       | m。機体からこの距離までの輪の中に落とす                                                                           |
+| `shellShake`      | 0.14     | m。10m で落ちたときの揺れ（距離で減らす）。機体の近くの爆発の揺れと合わせて `FEEL_TUNE.shakeMax` を超えない       |
+| `smokeLife`       | 5.5      | s。砲撃の煙が残る時間                                                                                             |
+| `smokeCubes`      | 10       | 個。1発で出る煙の塊の数                                                                                           |
+| `smokeMax`        | 270      | 個。同時に出せる煙の塊の上限                                                                                      |
+| `wreckSmoke`      | 3        | 本。マップの残骸から立ち続ける煙の柱の数（出撃の `PLAY_BATTLE_TUNE` は 0。残骸の柱は 1440 の空気が立てる）        |
+| `smokeColor`      | 0xb0aaa0 | 出たばかりの煙の色                                                                                                |
+| `smokeDark`       | 0x3f3d3a | 消える直前の煙の色                                                                                                |
+| `craters`         | 90       | 個。最初からマップに散らす砲弾穴の数（0 で無し）                                                                  |
+| `craterMin`       | 2.5      | m。砲弾穴の半径の最小                                                                                             |
+| `craterMax`       | 8        | m。砲弾穴の半径の最大                                                                                             |
+| `craterWater`     | 0.2      | 水が溜まっている穴の割合（0〜1）                                                                                  |
+| `shellCrater`     | 1        | 砲撃が落ちた所に新しい穴を残すか（0 か 1）                                                                        |
+| `craterCap`       | 50       | 個。砲撃で増やす穴の上限。超えたら古いものから消す                                                                |
+| `tracers`         | 15       | 本/秒。画面を横切る曳光弾の数（0 で無し）                                                                         |
+| `tracerSpeed`     | 80       | m/s。曳光弾の速さ                                                                                                 |
+| `allies`          | 300      | 体。1波に出す味方の体数（0 で無し）。`#view-fx` の既定                                                            |
+| `allyWaves`       | 5        | s。何秒ごとに次の波を出すか（0 で次の波を出さない）                                                               |
+| `allySpeed`       | 2        | m/s。味方の進む速さ                                                                                               |
+| `allyDeathRate`   | 0.1      | 1体が1秒に倒れる確率（0 で1体も倒れない）                                                                         |
+| `allyCatchGap`    | 40       | m。機体の後ろ（海側）にこれより離れた味方が歩く速さを上げ始める距離（SB-2044。本体は `BATTLE_TUNE` が同じ 40）    |
+| `allyCatchMul`    | 1        | 倍。`allyCatchGap` の2倍離れたときの歩く速さの倍率（1 で速めない。`#view-fx` は追う機体が無いので 1。本体は 2.5） |
+| `allySpawnBehind` | 0        | m。機体がこの線の先へ進んだあと、新しい波を海の縁ではなく機体のこれだけ後ろに出す（0 で海の縁。本体は 60）        |
+| `squads`          | 0        | 隊。1波のうち機銃座へ歩く分隊の数（0 で分隊にしない）                                                             |
+| `squad`           | 0        | 体。1分隊の体数（0 で分隊にしない）                                                                               |
+| `squadFallShare`  | 0        | 分隊のうち、機銃座から `squadFallRadius` 以内で倒れる割合（0〜1、0 で1体も倒れない）                              |
+| `squadFallRadius` | 0        | m。機銃座からこの距離に入った分隊が倒れる（0 で1体も倒れない）                                                    |
+| `shellFallRadius` | 0        | m。着弾からこの距離にいる歩兵ドロイドが倒れうる（0 で1体も倒れない）                                              |
+| `shellFallShare`  | 0        | 半径 `shellFallRadius` の中の歩兵ドロイドが倒れる確率（0〜1、0 で1体も倒れない）                                  |
+| `planes`          | 8        | 機。同時に飛ぶ飛行機の数（0 で無し）                                                                              |
+| `planeHeight`     | 80       | m。飛行機の高さ                                                                                                   |
+| `planeSpeed`      | 30       | m/s。飛行機の速さ                                                                                                 |
 
 本体の出撃の戦場の層は `PLAY_BATTLE_TUNE`（`FX_TUNE` に `BATTLE_TUNE` の戦場の値だけを重ねたもの）。`BATTLE_TUNE.allyDeathRate` と `BATTLE_TUNE.squadFallShare` は 0 で、本体では理由のない死と分隊の台本の死は起きない（SB-2271。分隊は機銃座へ歩き、機銃座の射撃が倒す）。`#view-fx` は `FX_TUNE` のまま。
 
 歩兵の体力と、敵が歩兵を狙う値は `INFANTRY_TUNE`（SB-2271、仮）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `hp` | 28 | 歩兵1体の体力（仮） |
-| `targetShare` | 0.6 | 敵の1発が機体ではなく歩兵へ行く割合（仮） |
-| `postedMul` | 0.2 | 陣取った・待ち線で待つ兵が受けるダメージの倍率（仮） |
-| `shellDamage` | 34 | 歩いている兵が砲撃で受けるダメージ（仮。1発で倒れる） |
-| `shellDamageProne` | 17 | 陣取った・待ち線で待つ兵が砲撃で受けるダメージ（仮。2発で倒れる） |
-| `hitChance` | 0.5 | 歩兵へ向けた1発が当たる確率（仮） |
-| `sweepRadius` | 3 | m。機銃座の1発が、選んだ兵のまわりで薙ぐ半径（仮） |
-| `shotDamage.grunt` | 7 | 仮。歩いている兵を4発で倒す |
-| `shotDamage.assault` | 5 | 仮 |
-| `shotDamage.heavy` | 28 | 仮。歩いている兵を1発で倒す |
-| `shotDamage.emplacement` | 5 | 仮 |
-| `targetedSec` | 1.5 | s。最後に狙われてから「狙われている」と見る長さ（仮。票2272の印が読む） |
+| 名前                     | 値  | 単位・意味                                                              |
+| ------------------------ | --- | ----------------------------------------------------------------------- |
+| `hp`                     | 28  | 歩兵1体の体力（仮）                                                     |
+| `targetShare`            | 0.6 | 敵の1発が機体ではなく歩兵へ行く割合（仮）                               |
+| `postedMul`              | 0.2 | 陣取った・待ち線で待つ兵が受けるダメージの倍率（仮）                    |
+| `shellDamage`            | 34  | 歩いている兵が砲撃で受けるダメージ（仮。1発で倒れる）                   |
+| `shellDamageProne`       | 17  | 陣取った・待ち線で待つ兵が砲撃で受けるダメージ（仮。2発で倒れる）       |
+| `hitChance`              | 0.5 | 歩兵へ向けた1発が当たる確率（仮）                                       |
+| `sweepRadius`            | 3   | m。機銃座の1発が、選んだ兵のまわりで薙ぐ半径（仮）                      |
+| `shotDamage.grunt`       | 7   | 仮。歩いている兵を4発で倒す                                             |
+| `shotDamage.assault`     | 5   | 仮                                                                      |
+| `shotDamage.heavy`       | 28  | 仮。歩いている兵を1発で倒す                                             |
+| `shotDamage.emplacement` | 5   | 仮                                                                      |
+| `targetedSec`            | 1.5 | s。最後に狙われてから「狙われている」と見る長さ（仮。票2272の印が読む） |
 
 要塞の壁と門の値は `CROWD_WALL_TUNE`（SB-2284、仮）。門は `CROWD_GATES`（`FORTRESS_TUNE.seaWallZ` の z に、`FORTRESS_TUNE.seaGate` の幅の海の門1つ）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `gateMargin` | 2 | m。門の海側の面から、門に並ぶ点までの海側の距離（仮） |
-| `wallRadius` | 0.6 | m。歩兵が要塞の壁に寄れる最短の距離（仮） |
-
+| 名前         | 値  | 単位・意味                                            |
+| ------------ | --- | ----------------------------------------------------- |
+| `gateMargin` | 2   | m。門の海側の面から、門に並ぶ点までの海側の距離（仮） |
+| `wallRadius` | 0.6 | m。歩兵が要塞の壁に寄れる最短の距離（仮）             |
 
 ### 敵
 
 敵は `src/data/enemies.ts` の表 `ENEMIES`（`Record<EnemyKind, EnemyDef>`）に置く。値はどれも仮。種類は4つ: `grunt`（射撃。量産機）、`assault`（突撃。速くて柔く、近くまで詰めて撃つ）、`heavy`（重装。遅くて硬く、遠くから間隔の長い重い1発）、`emplacement`（機銃座。動かず、機体への向きを扇に掃射する）。
 
-| 項目 | `grunt`（射撃） | `assault`（突撃） | `heavy`（重装） | `emplacement`（機銃座） | 単位・意味 |
-|------|-----------------|-------------------|-----------------|--------------------------|------------|
-| `hp` | 40 | 20 | 120 | 140 | 体力 |
-| `height` | 3 | 2.4 | 3.5 | 2.2 | m。高さ。重装は射撃より高く自機 4m より低い |
-| `radius` | 0.75 | 0.6 | 0.75 | 1.4 | m。当たりの半径（箱は `radius` の2倍四方で、高さは `height`） |
-| `speed` | 3.5 | 6.5 | 2.2 | 0 | m/s。歩く速さ。突撃は自機の歩き 8 に近い。機銃座は動かない |
-| `notice` | 120 | 120 | 120 | Infinity | m。この距離に機体が入ると起きる。機銃座は `notice` では起きず、台本の `wake` で起きる（置いた時は眠っている） |
-| `stopDist` | 25 | 4 | 35 | 0 | m。ここまで近づき、機体への線が通っていれば歩くのをやめる（線が通らない間は止まらない） |
-| `fireRange` | 80 | 30 | 100 | 180 | m。機体がこの中にいると撃つ。弾の射程もこれ |
-| `fireInterval` | 1.5 | 1 | 3.5 | 2.4 | s。撃つ間隔。掃射を持つ種類では最初の掃射までの待ち |
-| `damage` | 4 | 3 | 12 | 3 | 1発が減らす機体の装甲 |
-| `bulletSpeed` | 150 | 150 | 130 | 170 | m/s。弾の速さ |
-| `spread` | 3 | 5 | 2 | 3 | 度。撃つ向きのずれ |
-| `static` | — | — | — | true | 省略できる。真なら歩かず、落ちず、ほかの敵に押されない。それでも撃つ |
-| `burst` | — | — | — | あり | 省略できる。持つと1発ではなく掃射 |
+| 項目           | `grunt`（射撃） | `assault`（突撃） | `heavy`（重装） | `emplacement`（機銃座） | 単位・意味                                                                                                    |
+| -------------- | --------------- | ----------------- | --------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `hp`           | 40              | 20                | 120             | 140                     | 体力                                                                                                          |
+| `height`       | 3               | 2.4               | 3.5             | 2.2                     | m。高さ。重装は射撃より高く自機 4m より低い                                                                   |
+| `radius`       | 0.75            | 0.6               | 0.75            | 1.4                     | m。当たりの半径（箱は `radius` の2倍四方で、高さは `height`）                                                 |
+| `speed`        | 3.5             | 6.5               | 2.2             | 0                       | m/s。歩く速さ。突撃は自機の歩き 8 に近い。機銃座は動かない                                                    |
+| `notice`       | 120             | 120               | 120             | Infinity                | m。この距離に機体が入ると起きる。機銃座は `notice` では起きず、台本の `wake` で起きる（置いた時は眠っている） |
+| `stopDist`     | 25              | 4                 | 35              | 0                       | m。ここまで近づき、機体への線が通っていれば歩くのをやめる（線が通らない間は止まらない）                       |
+| `fireRange`    | 80              | 30                | 100             | 180                     | m。機体がこの中にいると撃つ。弾の射程もこれ                                                                   |
+| `fireInterval` | 1.5             | 1                 | 3.5             | 2.4                     | s。撃つ間隔。掃射を持つ種類では最初の掃射までの待ち                                                           |
+| `damage`       | 4               | 3                 | 12              | 3                       | 1発が減らす機体の装甲                                                                                         |
+| `bulletSpeed`  | 150             | 150               | 130             | 170                     | m/s。弾の速さ                                                                                                 |
+| `spread`       | 3               | 5                 | 2               | 3                       | 度。撃つ向きのずれ                                                                                            |
+| `static`       | —               | —                 | —               | true                    | 省略できる。真なら歩かず、落ちず、ほかの敵に押されない。それでも撃つ                                          |
+| `burst`        | —               | —                 | —               | あり                    | 省略できる。持つと1発ではなく掃射                                                                             |
 
 - `hp` の内訳: `grunt` 40 は機関砲4発・砲1発、`assault` 20 は機関砲2発、`heavy` 120 は機関砲12発・砲2発、`emplacement` 140 は機関砲14発・砲3発で倒れる
 - `burst`（`emplacement`）: `shots` 6・`arcDeg` 36・`interval` 0.16・`rest` 2.4。`shots` 発を `interval` 秒ごとに、機体への向きを `-arcDeg/2` から `+arcDeg/2` まで等分に回して撃ち、`rest` 秒待つ
@@ -718,16 +718,17 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 
 波ごとの配分（`M1_WAVE_ENEMY`。種類は `map.spawns[波]` の順に並べる）:
 
-| 波 | 出る数 | 種類（`map.spawns` の順） |
-|----|--------|---------------------------|
-| `b-squad` | 6 | `heavy`・`assault`・`grunt`・`grunt`・`assault`・`grunt` |
-| `b-emplacements` | 6 | `emplacement`×6 |
-| `depot-guard` | 4 | `grunt`・`grunt`・`grunt`・`emplacement` |
-| `seawall-drop` | 6 | `assault`・`grunt`・`heavy`・`grunt`・`assault`・`grunt` |
+| 波               | 出る数 | 種類（`map.spawns` の順）                                |
+| ---------------- | ------ | -------------------------------------------------------- |
+| `b-squad`        | 6      | `heavy`・`assault`・`grunt`・`grunt`・`assault`・`grunt` |
+| `b-emplacements` | 6      | `emplacement`×6                                          |
+| `depot-guard`    | 4      | `grunt`・`grunt`・`grunt`・`emplacement`                 |
+| `seawall-drop`   | 6      | `assault`・`grunt`・`heavy`・`grunt`・`assault`・`grunt` |
 
 M1 の台本（`M1.waves`）が出す波は `b-squad`・`b-emplacements`・`depot-guard` と、敵の居ない砲撃だけの波 `shelling`（SB-1820）で、敵の数は 6・6・4。`seawall-drop` は表と `M1B_HAND` の `spawns` に場所が無く、どの cue も出さない（防波堤の上から降りる仕組みの例として表に残す）。このほかに守備の2波 `line1-hold`・`pillbox-hold` が `beach` cue で5体ずつ出る（SB-2015。下の「持ち場」）。`b-emplacements` は `beach` cue（導入が終わる時）が `dormant` で6基とも置き、`ashore`（機体が艇を降りた）で一番手前の1基（`b-emplacements-1`、x −30・z 147）だけを `wake` し、`pillboxes` cue（B に入る）で残りを `wake` する（SB-1975）。置かれた時から見えていて撃って壊せるが、起きるまで `notice` では起きず撃たない。最初の掃射は起きてから `fireInterval`（2.4 秒、`burst.rest` と同じ値）を待ってからで、撃つのは射程の中に機体がいて線が通る基だけ。前の線のハリネズミが間にある基は機体が近づくまで撃たない。
 
 敵の動き（`stepEnemy` in `src/logic/enemies.ts`。`EnemyState` は `id`・`wave`・`kind`・`x`・`z`・`y`・`vy`・`yaw`・`hp`・`awake`・`dormant`・`wait`・`burstLeft`・`fallback`・`fallbackHold`・`post`・`fallbackPost`・`holdOut`・`holdLeft`）:
+
 - 出る: 台本の `spawn` で、波の名前が `M1_WAVE_ENEMY`（`src/data/enemies.ts`。波の名前ごとに `map.spawns[波]` の場所の順に並べた種類の配列）にあれば、i 番目の場所に i 番目の種類の敵を1体ずつ出す（`spawnWave` in `src/logic/game.ts`）。配列の長さが `map.spawns[波]` の場所の数と違う波は出さない。高さ `y` は `M1_WAVE_DROP`（`src/data/enemies.ts`。`seawall-drop` が防波堤の高さ `PROP_SIZE.seawall.h` = 6m。表に無い波は地面の 0）。id は `<波>-<番号>`（番号は1から）。場所が無ければ出さない。`spawn` に `dormant: true` を付けると眠ったまま置き、台本の `wake` まで `notice` では起きない。`beach-mortar`（迫撃砲）と `battery`（ボス）は表に入れず、出さない。出たとき出来事 `spawned`（`wave`・`count`）を残す
 - 起こす: 台本の `wake` は、波の名前なら生きているその波の敵を全部、敵の id ならその1体を起こす（`wakeEnemies` in `src/logic/game.ts`）。倒れている敵は起こさない。起きた敵は `dormant` を下ろす
 - 寝る: 起きる前は動かず撃たない。機体が地面での距離で `notice` に入ると起き、一度起きたら寝ない。`dormant` の敵は `notice` に入っても起きず、`wake` だけが起こす
@@ -735,14 +736,14 @@ M1 の台本（`M1.waves`）が出す波は `b-squad`・`b-emplacements`・`depo
 - 歩く: 起きると機体へ向く（`yaw`）。`static: true` の種類（機銃座）は歩かず、落ちず、押されない。それでも向きと撃つ判定は同じ。`stopDist` は種類ごとに違い（突撃 4m・射撃 25m・重装 35m・機銃座 0m）、`stopDist` の外では歩き、`stopDist` の中でも機体への線（撃つときと同じ判定）が通らない間は歩き続ける。線が通っていて `stopDist` 以内なら止まって撃つ。線が通って `stopDist` の外なら、`stopDist` を越えて進まない。歩く先は `navTarget`（下の「敵の道」）が返す点で、道が引けないときは機体そのもの。1フレームの歩幅は `speed` × dt で、歩く先を越えない。物の四角（`game.rects`）からは `pushOutCircle` で押し出されるので、壁に当たると壁に沿って滑る。マップの範囲（`bounds`）の中に `radius` 分だけ入った所から出ない
 - 持ち場（SB-2015）: `line1-hold`・`pillbox-hold` の敵は `post`（`DEFENDER_POSTS` in `src/data/defenders.ts` の添字）を持ち、`stepHolder` が動かす。持ち場は隠れる点と身を出す点の2つで、`holdLeft` の間ずっと隠れ、`DEFENDER_TUNE.peekSec` の間だけ身を出し、線が通れば `DEFENDER_TUNE.fireInterval` ごとに1発撃つ。歩く敵のように機体へ寄らず、`notice` でも持ち場を離れない（`keepApart` も呼ばないので、持ち場から押されない）。身を出している間だけ撃ち、隠れている間は撃たない。`awake` は `notice` で立つが、立たなくても持ち場から動かない
 - 崩れる（SB-2015）: 節目の `payoff` が `applyPayoff` から `routeDefenders` を呼ぶ。`breach` は `line1` の持ち場を、`bunker1` は `firstRout` の付いた（トーチカ1基目の周りの）`pillbox` の持ち場を、`bunker` は残りの `pillbox` の持ち場を、`post.next` の点へ走らせる（`fallback` と `fallbackPost`）。走る間は機体に背を向け、撃たない（歩く敵の `fallback` と同じ `stepEnemy` の道）。持ち場の敵の走りは `run` で、自分の線のハリネズミには押し出されず（敵の通る切れ目を使う扱い）、マップの外にだけ出ない。着くと `holdAt` がその点の持ち場に変え、隠れる/身を出すをやり直す。`next` が null の最後の線はそこで持ち続ける
-| 名前（`DEFENDER_TUNE`） | 値 | 単位・意味 |
-|------|----|------------|
-| `hideSec` | 2.6 | s。持ち場で隠れている長さ |
-| `peekSec` | 3 | s。身を出している長さ |
-| `stepSpeed` | 4.5 | m/s。隠れる点と身を出す点を行き来する速さ |
-| `arrive` | 0.5 | m。持ち場の点に着いたと見る距離 |
-| `firstWait` | 1.2 | s。身を出してから最初の1発まで |
-| `fireInterval` | 2.8 | s。身を出している間の1発から次まで |
+  | 名前（`DEFENDER_TUNE`） | 値 | 単位・意味 |
+  |------|----|------------|
+  | `hideSec` | 2.6 | s。持ち場で隠れている長さ |
+  | `peekSec` | 3 | s。身を出している長さ |
+  | `stepSpeed` | 4.5 | m/s。隠れる点と身を出す点を行き来する速さ |
+  | `arrive` | 0.5 | m。持ち場の点に着いたと見る距離 |
+  | `firstWait` | 1.2 | s。身を出してから最初の1発まで |
+  | `fireInterval` | 2.8 | s。身を出している間の1発から次まで |
 
 - 離れる: 生きていて地面にいる他の敵が `SEPARATION_DIST`（2.5m）より近いと、その敵から遠ざかる向きに、近いほど強く押される（0 の距離で `SEPARATION_SPEED` = 3 m/s、`SEPARATION_DIST` で 0）。歩いていても止まっていても押される。全く同じ所の2体は id の順で左右に分かれる。押したあとも壁の外へ押し出す（`keepApart` in `src/logic/enemies.ts`）。機銃座は押されず、ほかの敵を押しもしない
 - 撃つ: 機体が `fireRange` の中にいて、胸（高さの `ENEMY_CHEST`）から機体の胸への線が物の箱（`game.propBoxes`）と壊れていない目標の箱に遮られないとき（この判定はそのフレームの歩く前の位置で1回だけ行い、止まるかどうかの判定と撃つ判定に使う）、`wait` が 0 になるたびに1発撃ち、`wait` を `fireInterval` に戻す。起きた直後は `fireInterval` 待ってから。向きは `spreadDir(…, spread, stream('enemies'))` で散らす。自機への線が通らないときも、`fireRange` の中で `pickAlly`（`src/logic/allyHit.ts`）が選ぶ、物と目標の箱に遮られていない一番近い立っている味方機がいれば、`wait` が 0 になるたびにその味方機を撃つ（SB-2308）。歩く先は今までどおり自機で、狙いだけが味方機へ向く。味方機への弾は自機への弾にせず、`allyHit.ts` の `allyHitChance` と `allyShotDamage` で当たりと体力を決める（自機への線が通るときは今までどおりで、歩兵・味方機への振り分けもそのまま）。味方機もいなければ撃たずに待つ（歩き続けて線の通る所を探す）。`burst` を持つ種類（機銃座）は今までどおり自機への線が通るときだけ掃射する。持ち場の守り（`stepHolder`）も同じで、身を出している間に自機への線が通らなければ味方機を狙う
@@ -764,24 +765,24 @@ M1 の台本（`M1.waves`）が出す波は `b-squad`・`b-emplacements`・`depo
 
 SB-1850。中庭の3つの波を片付けると、陸側の門の内側から中ボス「重装指揮機」が出る。正面は装甲板で硬く、横へ回り込むと背中の放熱板が効く。三連射・突進・（体力が半分以下で）肩の迫撃砲を使い、突進を壁か遮蔽で止めると2秒よろけて背中を出す。倒れると3秒煙を上げて爆発し、出来事 `wardenDown` を1回だけ出す（扉は L7 が開ける。この票では開けない）。値はどれも仮。定義は `src/data/enemies.ts` の `ENEMIES.warden`（体力・高さ・半径・`navRadius`・歩き・射程・一撃の威力・弾速）と `src/data/warden.ts` の `WARDEN_TUNE`（段階・予兆・隙・突進・迫撃砲・装甲・倒れ方）、動きは `src/logic/warden.ts` の `stepWarden` と `wardenDamageMul`、`src/logic/game.ts` の `stepEnemies`・`flyBullet`、見た目は `src/view/enemies.ts` の3つの箱と `src/view/play.ts` の赤い帯・煙。
 
-| 名前（`WARDEN_TUNE`） | 値 | 単位・意味 |
-|------|----|------------|
-| `turnRate` | 1.2 | rad/s。機体へ向く速さ。遅いので横へ回り込める |
-| `walkOutSec` | 3 | s。門を出てから最初の攻撃まで、撃たない |
-| `phase2At` | 0.5 | 体力のこの割合以下で段階2（肩の迫撃砲が使える） |
-| `burst.shots` / `burst.interval` | 3 / 0.18 | 三連射の弾数と、1発から次まで（s） |
-| `burstTelegraph` | 0.6 | s。三連射の前に肩の灯が光る |
-| `burstRest` | 1.5 | s。三連射のあと止まる |
-| `charge.telegraph` | 0.8 | s。突進の前にしゃがみ、進む道へ赤い帯を出す |
-| `charge.distance` / `charge.speed` | 25 / 16 | m と m/s。突進の距離と速さ |
-| `charge.damage` / `charge.push` | 25 / 3 | 装甲と m。突進が機体に触れたときに1回だけ、装甲を減らし、走る道の横へ押しのける |
-| `charge.stagger` | 2 | s。突進が壁か遮蔽で止まったときのよろけ。`exposed` の間は背中が開く |
-| `mortar.count` / `mortar.radius` | 3 / 5 | 肩の迫撃砲の弾数と、1発の爆風（m） |
-| `mortar.warn` / `mortar.damage` / `mortar.spread` | 2.5 / 20 / 8 | s・装甲・m。予告、威力、機体のまわりへの散らし |
-| `mortarEvery` | 7 | s。段階1の突進、段階2の迫撃砲の間隔 |
-| `frontMul` / `sideMul` / `backMul` | 0.25 / 1 / 2 | 正面・横・背中に当たったときのダメージの倍率。`exposed` 中は全部 `backMul` |
-| `dieSec` | 3 | s。倒れてから爆発まで |
-| `addsAt` | 0.5 | 体力のこの割合で突撃型2機を1回だけ呼ぶ |
+| 名前（`WARDEN_TUNE`）                             | 値           | 単位・意味                                                                      |
+| ------------------------------------------------- | ------------ | ------------------------------------------------------------------------------- |
+| `turnRate`                                        | 1.2          | rad/s。機体へ向く速さ。遅いので横へ回り込める                                   |
+| `walkOutSec`                                      | 3            | s。門を出てから最初の攻撃まで、撃たない                                         |
+| `phase2At`                                        | 0.5          | 体力のこの割合以下で段階2（肩の迫撃砲が使える）                                 |
+| `burst.shots` / `burst.interval`                  | 3 / 0.18     | 三連射の弾数と、1発から次まで（s）                                              |
+| `burstTelegraph`                                  | 0.6          | s。三連射の前に肩の灯が光る                                                     |
+| `burstRest`                                       | 1.5          | s。三連射のあと止まる                                                           |
+| `charge.telegraph`                                | 0.8          | s。突進の前にしゃがみ、進む道へ赤い帯を出す                                     |
+| `charge.distance` / `charge.speed`                | 25 / 16      | m と m/s。突進の距離と速さ                                                      |
+| `charge.damage` / `charge.push`                   | 25 / 3       | 装甲と m。突進が機体に触れたときに1回だけ、装甲を減らし、走る道の横へ押しのける |
+| `charge.stagger`                                  | 2            | s。突進が壁か遮蔽で止まったときのよろけ。`exposed` の間は背中が開く             |
+| `mortar.count` / `mortar.radius`                  | 3 / 5        | 肩の迫撃砲の弾数と、1発の爆風（m）                                              |
+| `mortar.warn` / `mortar.damage` / `mortar.spread` | 2.5 / 20 / 8 | s・装甲・m。予告、威力、機体のまわりへの散らし                                  |
+| `mortarEvery`                                     | 7            | s。段階1の突進、段階2の迫撃砲の間隔                                             |
+| `frontMul` / `sideMul` / `backMul`                | 0.25 / 1 / 2 | 正面・横・背中に当たったときのダメージの倍率。`exposed` 中は全部 `backMul`      |
+| `dieSec`                                          | 3            | s。倒れてから爆発まで                                                           |
+| `addsAt`                                          | 0.5          | 体力のこの割合で突撃型2機を1回だけ呼ぶ                                          |
 
 `ENEMIES.warden` は `hp` 400・`height` 6・`radius` 2.5・`navRadius` 0.75・`speed` 4・`notice` 120・`stopDist` 12・`fireRange` 90・`fireInterval` 2.6・`damage` 6・`bulletSpeed` 150・`spread` 2。三連射の1発の威力は `ENEMIES.warden.damage` だけに置き、`WARDEN_TUNE` には置かない。`navRadius` は敵の道の格子を塞ぐ半径で、当たり半径 2.5 ではなく 0.75 を使う（`NAV_RADIUS` が広がらず、既存3種の道が変わらない）。
 
@@ -799,36 +800,36 @@ SB-1850。中庭の3つの波を片付けると、陸側の門の内側から中
 
 トーチカは B トーチカ線の的で、近づくと撃ってくる。射程の中で銃眼から機体への線が通ると、予兆のあとに数発撃ち、間を空ける。値はどれも仮。定義は `src/data/pillbox.ts` の `PILLBOX_TUNE`、動きは `src/logic/pillbox.ts` と `src/logic/game.ts` の `stepPillboxes`、見た目は `src/view/play.ts` の予兆の光。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `range` | 110 | m。箱の中心から機体の足元までの水平距離がこれ以内なら撃つ。弾の飛ぶ距離でもある |
-| `firstWait` | 0.8 | s。射程に入って射線が通ってから、最初の予兆までの待ち |
-| `warn` | 0.8 | s。撃つ前の予兆の長さ |
-| `burst` | 3 | 1回の攻撃で撃つ数 |
-| `shotInterval` | 0.2 | s。連射の中の1発から次まで |
-| `interval` | 3.2 | s。連射が終わってから次の予兆まで |
-| `damage` | 4 | 1発が減らす機体の装甲 |
-| `bulletSpeed` | 180 | m/s。弾の速さ |
-| `spread` | 3 | 度。狙いからのずれ |
-| `muzzle` | 0.5 | 撃つ高さ。箱の高さに対する割合 |
-| `muzzleGap` | 0.5 | m。箱の外へ出た所からさらに前へ出る距離 |
-| `suppressSec` | 4 | s。弾が当たったトーチカの銃眼が黙る長さ（SB-2015。体力は減らない） |
+| 名前           | 値  | 単位・意味                                                                      |
+| -------------- | --- | ------------------------------------------------------------------------------- |
+| `range`        | 110 | m。箱の中心から機体の足元までの水平距離がこれ以内なら撃つ。弾の飛ぶ距離でもある |
+| `firstWait`    | 0.8 | s。射程に入って射線が通ってから、最初の予兆までの待ち                           |
+| `warn`         | 0.8 | s。撃つ前の予兆の長さ                                                           |
+| `burst`        | 3   | 1回の攻撃で撃つ数                                                               |
+| `shotInterval` | 0.2 | s。連射の中の1発から次まで                                                      |
+| `interval`     | 3.2 | s。連射が終わってから次の予兆まで                                               |
+| `damage`       | 4   | 1発が減らす機体の装甲                                                           |
+| `bulletSpeed`  | 180 | m/s。弾の速さ                                                                   |
+| `spread`       | 3   | 度。狙いからのずれ                                                              |
+| `muzzle`       | 0.5 | 撃つ高さ。箱の高さに対する割合                                                  |
+| `muzzleGap`    | 0.5 | m。箱の外へ出た所からさらに前へ出る距離                                         |
+| `suppressSec`  | 4   | s。弾が当たったトーチカの銃眼が黙る長さ（SB-2015。体力は減らない）              |
 
 装甲は `src/data/pillbox.ts` の `PILLBOX_ARMOR`（仮）で決まる。角度は地面の上で、弾が来た側から見た正面との角。SB-2015 から弾は体力を減らさないので、この倍率は正面に当たった火花の見た目だけに残る。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
+| 名前       | 値   | 単位・意味                                                           |
+| ---------- | ---- | -------------------------------------------------------------------- |
 | `frontMul` | 0.25 | 正面に当たったと見るときの倍率（SB-2015 からは火花の判定だけに使う） |
-| `sideMul` | 1 | 横・後ろに当たったと見るときの倍率 |
-| `frontArc` | 45 | 度。正面とみなす角の半分。来た側が正面の向きとの角でこれ以内なら正面 |
+| `sideMul`  | 1    | 横・後ろに当たったと見るときの倍率                                   |
+| `frontArc` | 45   | 度。正面とみなす角の半分。来た側が正面の向きとの角でこれ以内なら正面 |
 
 壊れたときの沈み方は `PILLBOX_BREAK`（仮）で決まる。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `sec` | 2.5 | s。爆発から、沈み切って傾き切るまで |
-| `sink` | 1.6 | m。最後に砂へ沈む深さ |
-| `lean` | 0.2 | rad。最後に陸側（-z）へ傾く角 |
+| 名前   | 値  | 単位・意味                          |
+| ------ | --- | ----------------------------------- |
+| `sec`  | 2.5 | s。爆発から、沈み切って傾き切るまで |
+| `sink` | 1.6 | m。最後に砂へ沈む深さ               |
+| `lean` | 0.2 | rad。最後に陸側（-z）へ傾く角       |
 
 - 撃つ条件（`stepPillbox`）: 生きている（`hp > 0`）トーチカの箱の中心から機体の足元までの水平距離が `range` 以内で、銃眼から機体の胸（`mech.y + MECH_TUNE.chestHeight`）への線が、物の箱（`game.propBoxes`）・ほかの壊れていない目標の箱・自分の箱に遮られないこと。自分の箱も遮る物に数えるので、真横・後ろに回ると撃てない。銃眼は `pillboxMuzzle` が返す、箱の正面（`pillboxFront`。`{ x: sin yaw, z: cos yaw }`）の外へ `muzzleGap` 出た所、高さ `box.maxY × muzzle`
 - 流れ: 射線が通る間だけ `wait` を数え、0 になったフレームに予兆を `warn` 秒出して出来事 `pillboxWarn`（`target`・銃眼の `x` `y` `z`）を残す。予兆が終わると `burst` 発を `shotInterval` ごとに撃ち、最後の1発のあと `interval` 待つ。連射の途中で射線が通らなくなったら、その連射をやめて `interval` 待つ。弾は `PillboxBullet`（`pillbox` に撃ったトーチカの id、`left` は `range`）で、機体・物・壊れていない目標・地面で止まる（敵の弾と同じ）
@@ -848,15 +849,15 @@ SB-1850。中庭の3つの波を片付けると、陸側の門の内側から中
 
 SB-1500・SB-1510。ハリネズミの線の海側に爆破点を置き、そこへ来た遊ぶ人が F を長押しして爆薬を仕掛け、離れて爆破する。2本の線は切れ目が無く、爆破点のどれかを爆破すると線に「穴の半幅 × 半奥行き」の四角い穴が開く。値はどれも仮で、`#view-breach` の調整パネルで決める。定義は `CHARGE_TUNE` in src/data/charge.ts、動きは `nearBlast`・`stepCharge`・`stepBlasts`・`blastPropIndexes`・`openBreach`・`newBlasts` in src/logic/blasts.ts（`GameModel` を import しない純粋な関数）、本体とのつなぎは `step` in src/logic/game.ts、見た目は `buildBlastView`・`drawBlasts`・`removeBlastView` in src/view/blasts.ts、色は `BLAST_POINT_COLOR`・`CHARGE_COLOR` in src/data/colors.ts。乱数は使わない。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `holdSec` | 1.5 | s。F を押し続けて爆薬が付くまで |
-| `reach` | 5 | m。機体の中心から爆破点まで。これ以内で F を押すと長押しが始まる |
-| `fuse` | 3 | s。仕掛けてから爆破まで |
-| `blastRadius` | 9 | m。この中の機体が爆風で装甲を削られる |
-| `damage` | 60 | 爆風で減る装甲（仮） |
-| `holeHalfWidth` | 4 | m。爆破で開く穴の、点の x からの半幅 |
-| `holeHalfDepth` | 10 | m。同じく線の中心 z からの半奥行き |
+| 名前            | 値  | 単位・意味                                                       |
+| --------------- | --- | ---------------------------------------------------------------- |
+| `holdSec`       | 1.5 | s。F を押し続けて爆薬が付くまで                                  |
+| `reach`         | 5   | m。機体の中心から爆破点まで。これ以内で F を押すと長押しが始まる |
+| `fuse`          | 3   | s。仕掛けてから爆破まで                                          |
+| `blastRadius`   | 9   | m。この中の機体が爆風で装甲を削られる                            |
+| `damage`        | 60  | 爆風で減る装甲（仮）                                             |
+| `holeHalfWidth` | 4   | m。爆破で開く穴の、点の x からの半幅                             |
+| `holeHalfDepth` | 10  | m。同じく線の中心 z からの半奥行き                               |
 
 - 爆破点: `MapDef.blasts`（省略できる）に `BlastPlace`（`id`・`line`・`x`・`z`・`target?`・`fuse?`・`holdSec?`・`keepHold?`・`after?`）を並べる。`line` はその防御線の中心の z（線に属さない点は null。トーチカ用と要塞用）、`x`・`z` は地面の位置（m）。`fuse?` はその点の導火線（秒。省略は `CHARGE_TUNE.fuse`。要塞の `fort-bomb` が 3 秒）。`after?` は、その出来事が台本に届くまで仕掛けられない点につける（今は `'wardenDown'` だけ。要塞の `fort-bomb` が付ける）。仕掛けられない間は、`targetStands` が false を返すので、輪も光も「使う」の表示も出ない。`+z` が海で、点は線の最も海側の列の海側の面から 2m 前（ハリネズミの大きさ 3m×scale から計算する）。手書きの `M1B_HAND` は2本の線に2か所ずつ、計4か所（`l1-a`・`l1-b`・`l2-a`・`l2-b`。x は線1 −55・40、線2 −10・50）。線2の近い点 `l2-a` は機銃座の射線の真ん中、遠い点 `l2-b` は残骸の陰で射線の外れ（SB-2020）。`holdSec?` はその点の仕掛けの長さ（秒。省略は `CHARGE_TUNE.holdSec`。弾薬庫の `magazine-charge` が9秒）、`keepHold?` は離れても進みを残す点（弾薬庫の点。SB-2306）。`newGame` が `newBlasts(map)` で `game.blasts`（`BlastState`: `id`・`line`・`x`・`z`・`fuse`・`holdSec`・`keepHold`・`blasted`）にする
 - トーチカの爆破点（SB-1540）: `line` が null で、`target` に壊すトーチカの id を持つ点。線の穴は開かない（`blastPropIndexes` は何も返さない）。爆薬が切れると `step` が `blastTarget` で id を引き、その目標が生きていれば `damageTarget(game, target, PILLBOX_BLAST.damage)` を呼ぶ（同じフレームに `destroyed` と台本への `destroyed`）。`nearBlast` は、`target` の目標が無いか `hp <= 0` の点を候補から外す。見た目は線の点と同じ輪で、目標が壊れている点は描かない
@@ -900,37 +901,37 @@ SB-190 の3枚目。迫撃砲の陣地は壊せない背景の脅威で、遊ぶ
   - 落ちた・爆発したときは、その場に爆発（`spawnBoom('large', ...)` in `src/view/boom.ts`、下の「爆発」）を出し、揺れは爆発の表の距離の値で決める（近いほど強い）。面の高さは `blastFaceHeight`（`src/logic/game.ts`。機体の半径で足元の面を読み、`BLAST_FACE_TUNE.maxHeight` = 6.5m を上限にする）で取り、閃光・煙・砂柱はその高さに `BLAST_LIFT`（`src/data/boom.ts`）を足した所に出す（`shellLand`・`mineBlast` は `large`）。戦場の層の着弾も同じ面の高さに閃光と破片を出す。描く回数は輪1・地雷1に爆発の最大5つが加わる。`clearPlay` が片付ける
 - HUD の警告: `hudModel` の `warning` は、機体がどれかの着弾予告の円の中にいる間 `'shell'`、ほかは null
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `BARRAGES.mortar.interval` | 4 | s。予告から次の予告まで（届く間だけ数える） |
-| `BARRAGES.mortar.warn` | 2.5 | s。予告から着弾まで |
-| `BARRAGES.mortar.radius` | 7 | m。爆発の半径 |
-| `BARRAGES.mortar.damage` | 25 | 当たったときに減る装甲 |
-| `BARRAGES.mortar.aimJitter` | 12 | m。狙いのずれの最大 |
-| `BARRAGES.mortar.minZ` | 30 | m。砲撃が届くのはこの z より海側 |
-| `BARRAGES.mortar.maxZ` | Infinity | m。上限なし |
-| `BARRAGES.shelling.interval` | 5 | s。予告から次の予告まで |
-| `BARRAGES.shelling.warn` | 2.5 | s。予告から着弾まで |
-| `BARRAGES.shelling.radius` | 7 | m。爆発の半径 |
-| `BARRAGES.shelling.damage` | 25 | 当たったときに減る装甲 |
-| `BARRAGES.shelling.aimJitter` | 10 | m。狙いのずれの最大 |
-| `BARRAGES.shelling.minZ` | -68 | m。届くのはこの z より奥（要塞の海側の面） |
-| `BARRAGES.shelling.maxZ` | -20 | m。届くのはこの z より海側（選択の区画の手前） |
-| `BARRAGES.shelling.slow` | `depot-down` ×1.6 | 弾薬庫を壊すと間隔が1.6倍 |
-| `BARRAGES.battery.minZ` | −Infinity | m。砲撃が届くのはこの z より奥 |
-| `BARRAGES.battery.maxZ` | −135 | m。届くのは要塞の先の野だけ（z ≤ −135） |
-| `AIMED_MORTAR.stillSec` | 5 | s。同じ所にいる時間 |
-| `AIMED_MORTAR.stillRadius` | 3 | m。同じ所と見る半径 |
-| `AIMED_MORTAR.warn` | 2.5 | s。予告から着弾まで |
-| `AIMED_MORTAR.radius` | 6 | m。爆発の半径 |
-| `AIMED_MORTAR.damage` | 20 | 当たったときに減る装甲 |
-| `AIMED_MORTAR.minZ` | -10 | m。届くのはこの z より海側 |
-| `AIMED_MORTAR.maxZ` | Infinity | m。上限なし |
-| `MINE_TUNE.stepRadius` | 1.8 | m。踏んで爆発する距離 |
-| `MINE_TUNE.blastRadius` | 4 | m。爆発で装甲が減る距離 |
-| `MINE_TUNE.damage` | 30 | 爆発で減る装甲 |
-| `MINE_TUNE.hp` | 10 | 機体の弾に対する体力 |
-| `MINE_TUNE.size` | 1×0.3×1 | m。弾の当たる箱（幅・高さ・奥行き） |
+| 名前                          | 値                | 単位・意味                                     |
+| ----------------------------- | ----------------- | ---------------------------------------------- |
+| `BARRAGES.mortar.interval`    | 4                 | s。予告から次の予告まで（届く間だけ数える）    |
+| `BARRAGES.mortar.warn`        | 2.5               | s。予告から着弾まで                            |
+| `BARRAGES.mortar.radius`      | 7                 | m。爆発の半径                                  |
+| `BARRAGES.mortar.damage`      | 25                | 当たったときに減る装甲                         |
+| `BARRAGES.mortar.aimJitter`   | 12                | m。狙いのずれの最大                            |
+| `BARRAGES.mortar.minZ`        | 30                | m。砲撃が届くのはこの z より海側               |
+| `BARRAGES.mortar.maxZ`        | Infinity          | m。上限なし                                    |
+| `BARRAGES.shelling.interval`  | 5                 | s。予告から次の予告まで                        |
+| `BARRAGES.shelling.warn`      | 2.5               | s。予告から着弾まで                            |
+| `BARRAGES.shelling.radius`    | 7                 | m。爆発の半径                                  |
+| `BARRAGES.shelling.damage`    | 25                | 当たったときに減る装甲                         |
+| `BARRAGES.shelling.aimJitter` | 10                | m。狙いのずれの最大                            |
+| `BARRAGES.shelling.minZ`      | -68               | m。届くのはこの z より奥（要塞の海側の面）     |
+| `BARRAGES.shelling.maxZ`      | -20               | m。届くのはこの z より海側（選択の区画の手前） |
+| `BARRAGES.shelling.slow`      | `depot-down` ×1.6 | 弾薬庫を壊すと間隔が1.6倍                      |
+| `BARRAGES.battery.minZ`       | −Infinity         | m。砲撃が届くのはこの z より奥                 |
+| `BARRAGES.battery.maxZ`       | −135              | m。届くのは要塞の先の野だけ（z ≤ −135）        |
+| `AIMED_MORTAR.stillSec`       | 5                 | s。同じ所にいる時間                            |
+| `AIMED_MORTAR.stillRadius`    | 3                 | m。同じ所と見る半径                            |
+| `AIMED_MORTAR.warn`           | 2.5               | s。予告から着弾まで                            |
+| `AIMED_MORTAR.radius`         | 6                 | m。爆発の半径                                  |
+| `AIMED_MORTAR.damage`         | 20                | 当たったときに減る装甲                         |
+| `AIMED_MORTAR.minZ`           | -10               | m。届くのはこの z より海側                     |
+| `AIMED_MORTAR.maxZ`           | Infinity          | m。上限なし                                    |
+| `MINE_TUNE.stepRadius`        | 1.8               | m。踏んで爆発する距離                          |
+| `MINE_TUNE.blastRadius`       | 4                 | m。爆発で装甲が減る距離                        |
+| `MINE_TUNE.damage`            | 30                | 爆発で減る装甲                                 |
+| `MINE_TUNE.hp`                | 10                | 機体の弾に対する体力                           |
+| `MINE_TUNE.size`              | 1×0.3×1           | m。弾の当たる箱（幅・高さ・奥行き）            |
 
 ### 爆発
 
@@ -959,7 +960,7 @@ SB-1340。敵や物が壊れたとき・目標・地雷・迫撃砲の着弾・�
 - 歩兵の体力と敵の射撃（SB-2271）: 歩兵は `Soldier.hp` 28（`INFANTRY_TUNE.hp`）を持ち、`spawnWave` が分隊と散らばりの両方でその値で作る。体力が 0 以下になった兵は今までの倒れ方（`alive = false`・`deadT = 0`・`crowd.fallen++`）で倒れる。敵のうち `stepEnemy` を通る歩く敵（湧き続け・反撃・波の `grunt`/`assault`/`heavy`）、持ち場の守り兵（`stepHolder`）、機銃座（`emplacement`）は、撃つたびに `stream('infantryFire')` で `INFANTRY_TUNE.targetShare` 0.6 を引き、歩兵を狙う発は弾にせず `infantryFire.ts` の `fireAtInfantry` で当てる（届く兵がいない発は今までどおり機体の弾になる）。中ボス `warden`・トーチカ・砲台・要塞の機関砲は今までどおり機体だけを狙う。狙う兵は、その敵の `fireRange` 内で `game.propBoxes` に遮られていない生きている兵のうち、前進中を先に、無ければ陣取った兵から（陣取った兵は `post` があるか、`waited` で今 `crowd.holdZ` の待ち線に立っている兵。待ち線を離れて歩き出した兵は `waited` が残っていても前進中の扱い。`isPosted`）一番近い者。`hitChance` 0.5 で当たり、当たると `shotDamage[敵の種類]`（`grunt` 7・`assault` 5・`heavy` 28・`emplacement` 5）だけ体力を削る。陣取った・待ち線で待つ兵は `postedMul` 0.2 倍。機銃座の1発は選んだ兵の `sweepRadius` 3m の中の生きている兵にも、遮蔽物に遮られていなければ同じ判定をする。狙われた兵は `Soldier.targetedT` に `targetedSec` 1.5秒を入れ（`stepCrowd` が毎フレーム減らす。次の票2272の印が読む）、狙われ始め・当たり・倒れは出来事 `infantryTargeted`・`infantryHit`・`battleFell`（`by: 'fire' | 'shell' | 'other'`、`by` は任意）に残す。本体の `BATTLE_TUNE.allyDeathRate` と `squadFallShare` は 0 にし、理由のない死と台本の死をやめた。歩兵は中断に保存しない（`Soldier` は `GameModel.battle` にあり、`restoreSuspend` が区画から作り直す）ので `SUSPEND_VERSION` は上げず、`EnemyState` にも項目を足さない。`game.sectors` が null の広場では歩兵を狙わない。
 - 歩兵の被弾と戦死の知らせ（SB-2272）: 狙われている歩兵（`Soldier.targetedT > 0`）の頭上の 0.4m に、下向きの三角（▼）の印を出す。見下ろしでは足元が群れや遮蔽物と重なるので、印は空間の頭の上に出し、煙と同じくカメラを向けた板（`camera.quaternion`）にする。色は体力が満タンなら琥珀 `FEEDBACK_COLOR.mark`、当たって減ると `FEEDBACK_TUNE.markRedShare` 0.5 以下で赤 `FEEDBACK_COLOR.markHit` へ直線で寄る（点滅しない）。出すのは狙われた兵だけで、画面でカメラに近い順に `FEEDBACK_TUNE.maxMarks` 24 個まで。大きさは `FEEDBACK_TUNE.markSize` 1.2m（既定の見下ろしカメラで約24px）。最初に当たったフレーム（`infantryHit`）は兵の頭の高さ `sparkHeight` 1.6m にオレンジの粒 `sparkCount` 3つを、既定の `sparkSize` 2.5 倍の大きさで `burst` で出し、同じ兵は `sparkGap` 0.4 秒以内に続けて出さない。倒れた兵（`battleFell` の `by` が `fire` か `shell`）は、`Crowd.manDownAt` の区画ごとの時刻を見て `downRadioGap` 15 秒に1回だけ無線 `m1.man-down`（ja「歩兵がやられた！」／en「Man down!」）を `queueRadio` する（死んだ z で区画を決め、区画の外は最後の区画にまとめる。`by: 'other'` は出さない）。同じ秒に続けて倒れた分も、画面の右端の戦線ゲージの下 6px に「歩兵 戦死 ×N」（`hud.infantryFall`。色は琥珀 `HUD_COLOR.amber`）として `popSec` 2.5 秒（新しく死ぬたびに延び、数が増える）出し、間引かれた死も数に入れる。ポップの残り秒と数は view（`PlayHud.pop`）だけが持ち、`GameModel` にも中断にも入れない。カットシーンの間と広場（`game.sectors === null`）は出さない。`#view-fx` は歩兵が狙われないので印もポップも出ない。値は `FEEDBACK_TUNE`（仮）、色は `FEEDBACK_COLOR`、色と大きさと火花の間隔は純粋な `src/view/battleMarks.ts`、印と火花は `src/view/battle/index.ts`、無線の間引きは `queueManDownRadio` in src/logic/game.ts、ポップは `src/view/hud.ts`（`stepFallPop`）が `src/view/play.ts` の数えた `battleFell` から受ける
 - 歩兵の援護射撃（SB-2240）: 待ち線に着いた歩兵だけが撃つ（走っている兵は撃たない）。待ち線が無い（`sectorHold` の `held` が偽）ときは撃たない。撃つ兵は `min(着いた兵, SUPPORT_TUNE.shooters 12)` 人で、強さの係数は `f = clamp(着いた兵 / factorPer 12, minFactor 0.35, maxFactor 1.15)`。1秒あたり `n × f / ((intervalMin 1.1 + intervalMax 1.7) / 2)` 発を、残り時間 `GameModel.supportT` に溜めて撃つ。1発ごとに着いた兵から1人を `stream('support')` で選び（歩兵の波・砲撃の乱数列 `crowd` を動かさない）、その兵から `range` 57m 以内の、生きていて `awake` で `dormant` でない一番近い敵を狙う（中ボス `warden` は撃たない。持ち場の守り兵は `holdOut` のときだけ。隠れている守り兵と眠っている機銃座、トーチカ `game.targets` は狙わない）。当たると `ENEMIES[kind].hp × (damageBase 0.07 + damagePer 0.17 × f)` の体力を `damageEnemy` で減らし（倒れたら今までどおり `enemyDown`）、`suppressSec` 2.6秒の制圧を置く。制圧の間は敵の撃つ間隔が `suppressFire` 2.5倍に伸び（`enemy.wait` を `1/2.5` の速さで数える）、歩く速さが `suppressMove` 0.55倍になる。機銃座も `stepEnemy` を通るので射撃が鈍り、持ち場の守り兵は `stepHolder` の待ちと歩きが鈍る。中ボス `warden` は的にしない（露出で受けるダメージが決まるので、歩兵が迂回しない）。曳光は出来事 `supportFire`（兵の位置 `from` と敵の胸 `to`）で、`src/view/play.ts` が `Battle.tracer` で兵の胸 1.2m から描く。計算は `SUPPORT_TUNE` と `src/logic/support.ts` の純粋な `stepSupport` が持ち、`game.ts` の `stepBattleLayer` が `stepBattle` のあとに呼ぶ（カットシーン中・`downed`・クリア後は呼ばない）。音は `src/view/sound.ts` が同じ出来事で `supportFire`（小さい小銃。兵の位置から。`SOUND_FRAME_LIMIT` で1フレーム2発までに間引く。SB-2262）を鳴らす
-- 区画（SB-2210、SB-2220 で反撃と安定を足した）: 区画は `M1_SECTORS` in src/data/sectors.ts の11区画で、手前から（`id`・海側の縁 `seaZ`・陸側の縁 `landZ`・掃討後の待ち線 `holdZ`・反撃の敵の数 `counter`・湧き続けの予算 `budget`）`beach`（170・129・132・3・8）・`line1`（129・62・80・4・12）・`line2`（62・-11・30・6・16）・`pillboxes`（-11・-40・-6・8・20）・`cband`（-40・-55・-47・4・14）・`gate`（-55・-70・-60・6・12）・`yard`（-70・-100・-85・0・6）・`plug`（-100・-125・-96・0・0）・`field1`（-125・-175・-150・6・18）・`field2`（-175・-225・-200・8・20）・`magazine`（-225・-255・-232・0・12）。`goals`（SB-2283）は `pillboxes` がトーチカ `pillbox`、`gate` が要塞の機関砲 `fortressGun`、`yard` が旗 `yard-1-clear`・`yard-2-clear`・`yard-3-clear` の3つ（中庭の3波。波の間に敵が0になっても、3つ立つまで掃討にしない。2波目は陸側の門で出るので、帯の敵だけでは見えない）、`plug` が `wardenDown`（Warden が湧く前も、倒すまでも掃討にしない）、`magazine` が主砲2門 `gun`（弾薬庫そのもの `magazine` は入れない。壊すとミッションが終わる）。`cband`・`field1`・`field2` と手前の4区画は `goals` を持たず、敵だけで掃討を決める。判定は `src/logic/sectors.ts` の純粋な関数で、`stepSectors` は毎フレーム、手前から見て最初の `stable` でない区画だけを見る。掃討（`idle` → `advancing`）は、自機の z が `seaZ - enterDepth`（6m）以下で、z が `landZ` から `seaZ + seaMargin`（10m）までの生きている敵が0のとき（`y` のある矩形を持つ区画は、その壁の上にいる敵、とそこから飛び降りて空中にいる敵も数える。壁の上は `landZ` より海側に外れるため。SB-2304。そのうえ区画の `goals` が全部倒れていること。`goals` は任意の並びで、`{ kind: 'target', target: TargetKind }` はその種類の目標が1つでも `hp > 0`、`{ kind: 'flag', name }` は旗がまだ立っていない、`{ kind: 'wardenDown' }` は `script.wardenDown` が偽のとき立っている。目標の見方は `src/logic/sectors.ts` の `goalsStanding(sector, { targets, flags, wardenDown })` に1か所でまとめ、`sectorClear` と湧き続けの `scriptedFoeIn` が使う。SB-2283）。確保（`advancing` → `secured`）は、待ち線へ歩く兵（`post` が null）のうち、z が `holdZ + arriveBand`（8m）以下のものが `min(arriveMax 11, ceil(歩く兵 × arriveShare 0.6))` 体以上になったとき。生きている兵が0人では確保しない（`refill` が次の波を出す）。確保のフレームで着いた兵の数 `arrived` を記録し、着いた兵に持ち場を割り当て（上の「確保した区画に陣取る」）、すぐに `counter` へ移って `counterLeft` をその区画の `counter` にし、`sectorSecured` と `sectorCounter` を出す（`secured` は通るだけの段階）。反撃（`counter`）の間は `counterEvery`（0.55秒）ごとに1体ずつ `sectorSpawn` を出す。`spawn`（矩形の並び。SB-2282）を持つ区画（`cband`・`gate`）は、i 番目（0から）の反撃を `zones[i % zones.length]` の矩形に割り当て、その矩形の奥行きの中央に、x は同じ矩形に当たる n 体で `minX`〜`maxX` を n 等分した中央に出す（どちらも海側の壁の上の左 x -33〜-9・右 x 29〜33・細い x 8〜10 の3つの矩形で、`cband` の4体と `gate` の6体を順に割り当てる。SB-2304）。`spawn` の無い区画は、z が `landZ - counterBack`（12m 内陸）、x が `-counterSpread`〜`+counterSpread`（60m）に両端を含めて等間隔の点（`counter` が1なら x 0）。その点が地面の矩形 `rects` に `ENEMIES[counterKind].radius` 以内まで重なるなら、重からなくなるまで x を 2m ずつずらし（`spawn` の区画は矩形の x の範囲を出ない）、10回ずらしても重なるときは、`spawn` の区画は矩形の中の別の深さを同じように試し、それでも駄目なら最後に試した点に出す（反撃は必ず出る）。ただし `y` のある矩形（海側の壁の上。SB-2304）の点は、その壁の上に立つのが目的なので地面の矩形の判定をせず、`y` も一緒に返す。game.ts が `counter-<区画 id>-<n>` の敵を `newEnemy` で作り（高さ `y`、壁の上なら `perchT = WALL_SPAWN_TUNE.perchSec`）、`awake` にして `enemies` と区画の `counterIds` に足す。出し終わって `counterIds` の敵が全部 `hp <= 0` になったら `stable` にし、`arrived` が `weakArrived`（8体）未満なら弱い支配 `weak` を立てて `sectorStable` を出す。次の区画は手前が `stable` になってから判定する。`sectorHold` は最後に `advancing` 以上になった区画の `holdZ` を返し、どれも無ければ `startHoldZ`（160、波打ち際）。その z が、まだ爆破を覚えていない防御線（`map.blasts` の `line`。同じ線のどれか1点が `script.blasts` にあれば開いている）の `line + lineMargin`（6m）より内陸なら、その線の手前まで戻す。確保の判定は区画の `holdZ` で見るので、線を開けるまで待っている間は確保にならない。`sectorCleared` の無線 `m1.sector-cleared` のあと、待ち線が閉じた線に止められているときは `m1.sector-line-closed` で爆破を促す。`held` は `magazine` が `secured` 以上になるまで真（`pillboxes` を確保しても、最後の `magazine` まで待ち線は解けない）。`counter` が 0 の区画（`yard`・`plug`・`magazine`。台本の波が反撃の代わり）は、確保のフレームの次にすぐ `stable` になり、`sectorCounter` の無線 `m1.sector-counter` は出さない（`sectorSecured` と `sectorStable` は今までどおり出る）。`sectorCleared`・`sectorSecured`・`sectorCounter`・`sectorSpawn`・`sectorStable` は `game.events` の出来事になり、無線 `m1.sector-cleared`・`m1.sector-secured`・`m1.sector-counter`・`m1.sector-stable`（弱い支配は `m1.sector-weak`）を出す。`newGame` の `sectors: false`（広場）は区画を回さず、待ち線を `startHoldZ`・`held` を真のままにする。区画と湧き続けの配列が11になったので、中断セーブの `SUSPEND_VERSION` は 34（SB-2280）。`yard` は `trickleOnEntry` を持ち、`idle` の間は自機が `seaZ - enterDepth` より陸側に入るまで湧き続けを出さない（罠の前に中庭を敵で埋めない）。`test/integration/m1Run.test.ts` のボットは区画の仕組みを知らないので、区画・反撃・湧き続けを止めた `sectors: false` で流す（区画を通るボットは todo）。確保の瞬間（SB-2310）は、無線 `m1.sector-secured` に重ねて、ペイオフと同じ場所・同じ `PAYOFF_TUNE.headlineSec` の見出しに「区画確保」と区画の名前（`sector.<id>`）を出し、その下に小さく、区画が前線になってから確保までの時間（`frontAt` から `securedAt` まで、`0:42` の形）を出す。前線になった時刻は、出撃時は `beach`、それ以外は手前の区画を確保したフレーム（湧き続けの `frontSector` が次の区画へ移る時と同じ。`applySecure` が書く）。確保したフレームは `SECURE_TUNE.slowSec`・`slowScale` の弱いスローを入れ（残っているスローのほうが強い、つまり `scale` が `slowScale` より小さいときは置き換えない）、`SECURE_TUNE.calmSec` の間は戦線の湧き続けを止める（`stepTrickle` の `paused` に `game.secureCalmT > 0` を足す）。戦線ゲージでは確保した区画の帯を `SECURE_TUNE.flashSec` の間光らせる（`SectorFill.flash`）。同じフレームに台本のペイオフがあるときは、スロー・凪・見出しとも強いペイオフだけを残し（確保の時にペイオフの見出しが出ていたときも、確保の見出しは出さない）、確保は区画の記録とゲージの光だけにする。確保の時刻 `securedAt`・前線の時刻 `frontAt` は `SectorsState` に、湧き続けの休み `secureCalmT` は `GameModel` に入るので、中断の `SUSPEND_VERSION` は 39
+- 区画（SB-2210、SB-2220 で反撃と安定を足した）: 区画は `M1_SECTORS` in src/data/sectors.ts の11区画で、手前から（`id`・海側の縁 `seaZ`・陸側の縁 `landZ`・掃討後の待ち線 `holdZ`・反撃の敵の数 `counter`・湧き続けの予算 `budget`）`beach`（170・129・132・3・8）・`line1`（129・62・80・4・12）・`line2`（62・-11・30・6・16）・`pillboxes`（-11・-40・-6・8・20）・`cband`（-40・-55・-47・4・14）・`gate`（-55・-70・-60・6・12）・`yard`（-70・-100・-85・0・6）・`plug`（-100・-125・-96・0・0）・`field1`（-125・-175・-150・6・18）・`field2`（-175・-225・-200・8・20）・`magazine`（-225・-255・-232・0・12）。`goals`（SB-2283）は `pillboxes` がトーチカ `pillbox`、`gate` が要塞の機関砲 `fortressGun`、`yard` が旗 `yard-1-clear`・`yard-2-clear`・`yard-3-clear` の3つ（中庭の3波。波の間に敵が0になっても、3つ立つまで掃討にしない。2波目は陸側の門で出るので、帯の敵だけでは見えない）、`plug` が `wardenDown`（Warden が湧く前も、倒すまでも掃討にしない）、`magazine` が主砲2門 `gun`（弾薬庫そのもの `magazine` は入れない。壊すとミッションが終わる）。`cband`・`field1`・`field2` と手前の4区画は `goals` を持たず、敵だけで掃討を決める。判定は `src/logic/sectors.ts` の純粋な関数で、`stepSectors` は毎フレーム、手前から見て最初の `stable` でない区画だけを見る。掃討（`idle` → `advancing`）は、自機の z が `seaZ - enterDepth`（6m）以下で、z が `landZ` から `seaZ + seaMargin`（10m）までの生きている敵が0のとき（`y` のある矩形を持つ区画は、その壁の上にいる敵、とそこから飛び降りて空中にいる敵も数える。壁の上は `landZ` より海側に外れるため。SB-2304。そのうえ区画の `goals` が全部倒れていること。`goals` は任意の並びで、`{ kind: 'target', target: TargetKind }` はその種類の目標が1つでも `hp > 0`、`{ kind: 'flag', name }` は旗がまだ立っていない、`{ kind: 'wardenDown' }` は `script.wardenDown` が偽のとき立っている。目標の見方は `src/logic/sectors.ts` の `goalsStanding(sector, { targets, flags, wardenDown })` に1か所でまとめ、`sectorClear` と湧き続けの `scriptedFoeIn` が使う。SB-2283）。確保（`advancing` → `secured`）は、待ち線へ歩く兵（`post` が null）のうち、z が `holdZ + arriveBand`（8m）以下のものが `min(arriveMax 11, ceil(歩く兵 × arriveShare 0.6))` 体以上になったとき。生きている兵が0人では確保しない（`refill` が次の波を出す）。確保のフレームで着いた兵の数 `arrived` を記録し、着いた兵に持ち場を割り当て（上の「確保した区画に陣取る」）、すぐに `counter` へ移って `counterLeft` をその区画の `counter` にし、`sectorSecured` と `sectorCounter` を出す（`secured` は通るだけの段階）。反撃（`counter`）の間は `counterEvery`（0.55秒）ごとに1体ずつ `sectorSpawn` を出す。`spawn`（矩形の並び。SB-2282）を持つ区画（`cband`・`gate`）は、i 番目（0から）の反撃を `zones[i % zones.length]` の矩形に割り当て、その矩形の奥行きの中央に、x は同じ矩形に当たる n 体で `minX`〜`maxX` を n 等分した中央に出す（どちらも海側の壁の上の左 x -33〜-9・右 x 29〜33・細い x 8〜10 の3つの矩形で、`cband` の4体と `gate` の6体を順に割り当てる。SB-2304）。`spawn` の無い区画は、z が `landZ - counterBack`（12m 内陸）、x が `-counterSpread`〜`+counterSpread`（60m）に両端を含めて等間隔の点（`counter` が1なら x 0）。その点が地面の矩形 `rects` に `ENEMIES[counterKind].radius` 以内まで重なるなら、重からなくなるまで x を 2m ずつずらし（`spawn` の区画は矩形の x の範囲を出ない）、10回ずらしても重なるときは、`spawn` の区画は矩形の中の別の深さを同じように試し、それでも駄目なら最後に試した点に出す（反撃は必ず出る）。ただし `y` のある矩形（海側の壁の上。SB-2304）の点は、その壁の上に立つのが目的なので地面の矩形の判定をせず、`y` も一緒に返す。game.ts が `counter-<区画 id>-<n>` の敵を `newEnemy` で作り（高さ `y`、壁の上なら `perchT = WALL_SPAWN_TUNE.perchSec`）、`awake` にして `enemies` と区画の `counterIds` に足す。出し終わって `counterIds` の敵が全部 `hp <= 0` になったら `stable` にし、`arrived` が `weakArrived`（8体）未満なら弱い支配 `weak` を立てて `sectorStable` を出す。次の区画は手前が `stable` になってから判定する。`sectorHold` は最後に `advancing` 以上になった区画の `holdZ` を返し、どれも無ければ `startHoldZ`（160、波打ち際）。その z が、まだ爆破を覚えていない防御線（`map.blasts` の `line`。同じ線のどれか1点が `script.blasts` にあれば開いている）の `line + lineMargin`（6m）より内陸なら、その線の手前まで戻す。確保の判定は区画の `holdZ` で見るので、線を開けるまで待っている間は確保にならない。`sectorCleared` の無線は出さず（SB-2314。掃討は見出しとゲージが伝える）、待ち線が閉じた線に止められているときは `m1.sector-line-closed` で爆破を促す。`held` は `magazine` が `secured` 以上になるまで真（`pillboxes` を確保しても、最後の `magazine` まで待ち線は解けない）。`counter` が 0 の区画（`yard`・`plug`・`magazine`。台本の波が反撃の代わり）は、確保のフレームの次にすぐ `stable` になり、`sectorCounter` の無線 `m1.sector-counter` は出さない。`sectorCleared`・`sectorSecured`・`sectorCounter`・`sectorSpawn`・`sectorStable` は `game.events` の出来事になるが、無線は `m1.sector-secured`（「{sector}を確保」）・`m1.sector-counter`（「{sector}に反撃が来るぞ」）と、弱い支配の `m1.sector-weak` だけを出し、掃討と安定は出さない（SB-2314）。`newGame` の `sectors: false`（広場）は区画を回さず、待ち線を `startHoldZ`・`held` を真のままにする。区画と湧き続けの配列が11になったので、中断セーブの `SUSPEND_VERSION` は 34（SB-2280）。`yard` は `trickleOnEntry` を持ち、`idle` の間は自機が `seaZ - enterDepth` より陸側に入るまで湧き続けを出さない（罠の前に中庭を敵で埋めない）。`test/integration/m1Run.test.ts` のボットは区画の仕組みを知らないので、区画・反撃・湧き続けを止めた `sectors: false` で流す（区画を通るボットは todo）。確保の瞬間（SB-2310）は、無線 `m1.sector-secured` に重ねて、ペイオフと同じ場所・同じ `PAYOFF_TUNE.headlineSec` の見出しに「区画確保」と区画の名前（`sector.<id>`）を出し、その下に小さく、区画が前線になってから確保までの時間（`frontAt` から `securedAt` まで、`0:42` の形）を出す。前線になった時刻は、出撃時は `beach`、それ以外は手前の区画を確保したフレーム（湧き続けの `frontSector` が次の区画へ移る時と同じ。`applySecure` が書く）。確保したフレームは `SECURE_TUNE.slowSec`・`slowScale` の弱いスローを入れ（残っているスローのほうが強い、つまり `scale` が `slowScale` より小さいときは置き換えない）、`SECURE_TUNE.calmSec` の間は戦線の湧き続けを止める（`stepTrickle` の `paused` に `game.secureCalmT > 0` を足す）。戦線ゲージでは確保した区画の帯を `SECURE_TUNE.flashSec` の間光らせる（`SectorFill.flash`）。同じフレームに台本のペイオフがあるときは、スロー・凪・見出しとも強いペイオフだけを残し（確保の時にペイオフの見出しが出ていたときも、確保の見出しは出さない）、確保は区画の記録とゲージの光だけにする。確保の時刻 `securedAt`・前線の時刻 `frontAt` は `SectorsState` に、湧き続けの休み `secureCalmT` は `GameModel` に入るので、中断の `SUSPEND_VERSION` は 39
 - 湧き続け（SB-2230）: 区画を確保するまで、その区画の奥から歩兵型の敵（`grunt`）を1体ずつ湧かせ続ける。状態は `GameModel.trickle`（次の敵までの秒 `t` と、区画ごとに出した数 `spent`。区画を回さない広場は null）で、定義は `TRICKLE_TUNE`・`TRICKLE_WAVE` in src/data/trickle.ts、判定は `src/logic/trickle.ts` の純粋な関数（`newTrickle`・`frontSector`・`stepTrickle`）。`game.ts` の `stepBattleLayer` が `stepSectors` のあとに `stepTrickle` を回し、返った場所に `newEnemy('trickle-<通し番号>', 'trickle', 'grunt', x, z, y)` を作り（壁の上なら `perchT = WALL_SPAWN_TUNE.perchSec`）、`awake` にして `game.enemies` に足す。波の名前 `trickle` はミッションの波に無いので、台本の `cleared` は待たない
   - 戦線の区画は `frontSector` が `phase` の手前から最初の `idle` か `advancing` の区画とする（`secured`・`counter`・`stable` は戦線にしない）。全部が確保済みなら湧かせない。予算は戦線の区画の `budget` から引き、確保するとその区画の予算は使わなくなる（早く押して確保すれば、湧き切る前に止まる）
   - 湧く条件はすべて満たすとき: (1) `sectors` があり、カットシーン中でなく、`downed` でなく、クリア後でない（`game.ts` が `paused` にして渡す）、(2) 戦線の区画の `spent` が `budget` 未満、(3) 生きている歩兵型（`hp > 0`・`dormant` でない・`emplacement` と `warden` 以外。台本の敵も数える）が `maxAlive` 未満、(4) 戦線の区画が `idle` のときは、その区画（`landZ`〜`seaZ + seaMargin`）に `trickle` 以外の生きた敵か、`goalsStanding` で区画の `goals` が立っている（`pillboxes` はトーチカ、`gate` は機関砲、`yard` は旗 `yard-3-clear`、`plug` は `wardenDown`、`magazine` は主砲2門。残りが0になったら新しく湧かない。SB-2283。`advancing` のときはこの条件を外す）、(5) 次の敵までの秒 `t` が 0 以下。湧いたら `t` を `intervalMin`〜`intervalMax` の乱数にし、位置が見つからなければ予算を使わずに `retryT` 後へ回す
@@ -983,18 +984,18 @@ SB-2010・SB-2020。M1 の節目は3つで、線1の爆破（`line1-open`）、�
 
 - 契機: 台本の cue が `payoff` の動きを出す。`line1-open` は `breach`（旗 `line1-open`）、`line2-open` は `breach2`（旗 `line2-open`）、`pillbox1`（`destroyed` の `count: 1`）は `bunker1`、`cp1` は `bunker`（旗 `pillboxes-down`）。`payoff` は `logic/script.ts` が検証して出来事にし、`logic/game.ts` の `applyPayoff` が溜め・砲撃の凪・敵の後退を当て、`payoff` の出来事（場所は線を開けた爆発か落ちた目標の中心）を残す
 
-| 名前（`PAYOFF_TUNE`） | 値 | 単位・意味 |
-|------|----|------------|
-| `slowSec` / `slowScale` | 0.25 / 0.3 | s と割合。線1と2基目の溜めの長さ（実際の秒）と、その間の時間の進み |
-| `firstSlowSec` / `firstSlowScale` | 0.12 / 0.5 | s と割合。1基目の小さい溜め |
-| `calmSec` / `calmMul` | 4 / 2 | s と倍。敵の迫撃砲の間隔をこの秒の間その倍率にする |
-| `headlineSec` | 1.3 | s。短い見出しを出す長さ |
-| `cheerDelay` | 1 | s。爆発のあと、味方の歓声を無線の帯に出すまで待つ長さ |
-| `holdDelay` | 4 | s。爆発のあと、線2の「迎撃が来る。障害物の手前で片付けてから進め」（`m1.line2-hold`）を出すまで待つ長さ。歓声が帯に出る1秒＋最低3秒（`RADIO_TUNE.minSec`）のあと（SB-2025） |
-| `retreatSpeed` | 1.35 | 倍。下がる敵の速さ（歩く速さに掛ける） |
-| `retreatHold` | 3 | s。次の遮蔽に着いてから留まる長さ |
-| `retreatArrive` | 1.5 | m。遮蔽に着いたと見る距離 |
-| `surgeAllies` | 12 | 体。節目で戦場の層に一度足す歩兵ドロイド |
+| 名前（`PAYOFF_TUNE`）             | 値         | 単位・意味                                                                                                                                                                  |
+| --------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slowSec` / `slowScale`           | 0.25 / 0.3 | s と割合。線1と2基目の溜めの長さ（実際の秒）と、その間の時間の進み                                                                                                          |
+| `firstSlowSec` / `firstSlowScale` | 0.12 / 0.5 | s と割合。1基目の小さい溜め                                                                                                                                                 |
+| `calmSec` / `calmMul`             | 4 / 2      | s と倍。敵の迫撃砲の間隔をこの秒の間その倍率にする                                                                                                                          |
+| `headlineSec`                     | 1.3        | s。短い見出しを出す長さ                                                                                                                                                     |
+| `cheerDelay`                      | 1          | s。爆発のあと、味方の歓声を無線の帯に出すまで待つ長さ                                                                                                                       |
+| `holdDelay`                       | 4          | s。爆発のあと、線2の「迎撃が来る。障害物の手前で片付けてから進め」（`m1.line2-hold`）を出すまで待つ長さ。歓声が帯に出る1秒＋最低3秒（`RADIO_TUNE.minSec`）のあと（SB-2025） |
+| `retreatSpeed`                    | 1.35       | 倍。下がる敵の速さ（歩く速さに掛ける）                                                                                                                                      |
+| `retreatHold`                     | 3          | s。次の遮蔽に着いてから留まる長さ                                                                                                                                           |
+| `retreatArrive`                   | 1.5        | m。遮蔽に着いたと見る距離                                                                                                                                                   |
+| `surgeAllies`                     | 12         | 体。節目で戦場の層に一度足す歩兵ドロイド                                                                                                                                    |
 
 - 溜め: `applyPayoff` が `game.slow`（残りの実際の秒 `left` と時間の割合 `scale`）を置く。`step` はそのフレームの世界の時間を `dt * scale` にし、`left` は実際の `dt` で減らすので、0.25 秒たつと必ず戻る。入力は止めない（機体も撃もその割合で進む）。`timeScale` を `src/app/play.ts` の `update` が描画の `dt` にも掛けるので、爆発・煙・戦場の層も同じ割合でゆっくり動く。チェックポイントと中断は `slow` をそのまま持ち、`SUSPEND_VERSION` は 16
 - 砲撃の凪: `game.calm`（残り秒 `left` と間隔の倍率 `mul`）を置き、`stepHazards` が敵の迫撃砲（`barrage.kind === 'mortar'` と狙う迫撃砲）だけ間隔を `mul` 倍にする。砲台の副砲は弱めない
@@ -1028,53 +1029,53 @@ SB-2010・SB-2020。M1 の節目は3つで、線1の爆破（`line1-open`）、�
 - 敵の弾の見た目: 味方機へ向けた1発ごとに出来事 `allyTargeted`（`id`・`from`・`to`・`hit`）を出す。`drawPlay` が `from`（敵の胸）から `to`（味方機の体）へ `ALLY_TUNE.tracerSpeed` で曳光を飛ばし、当たったときは `to` に歩兵の当たりと同じ小さな火花（`FEEDBACK_TUNE`）を出す。見える弾と効く弾を同じにするため、以前の見た目だけの敵の曳光（`drawEnemyTracers`）はやめた。音は `src/view/sound.ts` が `enemyGun` を `allyTargeted` でも鳴らす
 - 落ちたときの見た目: `allyDown` を `drawPlay` が受けて、`by` が `mortar` なら `shellBurst`（戦場の砲撃と同じ閃光と破片）と砂煙（`BLAST_DUST`）、`by` が `gun` なら砂煙（`HIT_DUST`）だけをその場に出す。どれも味方の足元の面の高さ（`blastFaceHeight`）に出す。機銃で倒れた機体を迫撃砲の着弾に見せない。着弾予告の輪は出さない
 
-| 名前（`ALLY_TUNE`） | 値 | 単位・意味 |
-|------|----|------------|
-| `speed` | 9 | m/s。走る速さ |
-| `catchGap` | 40 | m。味方機が、機体の後ろ（海側）にこれより離れたら急ぎ出す（SB-2044） |
-| `catchRamp` | 20 | m。`catchGap` からこれだけ離れると、急ぐ倍率が `catchMul` に届く（その間は直線で上がる） |
-| `catchMul` | 2 | 倍。急ぐときの `speed` の倍率の上限。SB-2303 で fate をやめたので、どの味方機も急ぐ |
-| `followGap` | 12 | m。待ち線が自分よりこれだけ陸側にあると、道を走り終えた味方機が戦線へ歩き出す（SB-2305。仮） |
-| `followBack` | 6 | m。戦線についた味方機が、待ち線からこれだけ海側で止まる（SB-2305。仮） |
-| `followSlots` | cover-b1 −14・cover-b2 0・cover-b3 14・buddy −21・gunner 21 | m。戦線についたときの x。表に無い id は 0。マップの端と区画の `postRange` に収める（SB-2305。仮） |
-| `height` | 3.4 | m。味方の機体の高さ |
-| `fireEvery` | 0.35 | s。敵がいないときに前へ出す曳光弾の間隔（敵への弾は `ALLY_FIRE_TUNE`） |
-| `fireHeight` | 2.2 | m。曳光弾が出る高さ（足元から） |
-| `fireAhead` | 1.6 | m。曳光弾が出る足元からの前への距離 |
-| `tracerSpeed` | 80 | m/s。敵がいないときに前へ出す曳光の速さ（敵への弾は `ALLY_FIRE_TUNE`、敵から味方機への弾は `allyTargeted` が持つ） |
-| `tracerSpread` | 6 | m/s。敵がいないときに曳光弾の速さへ足す横と上への散らし |
-| `engageRange` | 70 | m。開発ビューが撃つ敵を探す距離（本体の体の向きと、前へ撃つ見た目を出すかの判断は kit の `range` を使う） |
-| `aimSpreadDeg` | 1.5 | deg。今は使わない（敵への照準は出来事 `allyFire` が持つ。SB-2301） |
-| `wreckTilt` | 1.35 | rad。残骸が倒れる角度 |
-| `callAt` | 0.5 | 最大体力に対する割合。これを初めて下回ったフレームに「被弾」の無線を出す（SB-2303。仮） |
-| `groundRadius` | 0.5 | m。`groundAt` に渡す足元の半径 |
-| `maxGround` | 6.5 | m。味方機が上がれる高さの上限（防波堤の 6m を含む） |
-| `fallSpeed` | 20 | m/s。高い所から低い所へ移るときに落ちる速さ |
+| 名前（`ALLY_TUNE`） | 値                                                          | 単位・意味                                                                                                         |
+| ------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `speed`             | 9                                                           | m/s。走る速さ                                                                                                      |
+| `catchGap`          | 40                                                          | m。味方機が、機体の後ろ（海側）にこれより離れたら急ぎ出す（SB-2044）                                               |
+| `catchRamp`         | 20                                                          | m。`catchGap` からこれだけ離れると、急ぐ倍率が `catchMul` に届く（その間は直線で上がる）                           |
+| `catchMul`          | 2                                                           | 倍。急ぐときの `speed` の倍率の上限。SB-2303 で fate をやめたので、どの味方機も急ぐ                                |
+| `followGap`         | 12                                                          | m。待ち線が自分よりこれだけ陸側にあると、道を走り終えた味方機が戦線へ歩き出す（SB-2305。仮）                       |
+| `followBack`        | 6                                                           | m。戦線についた味方機が、待ち線からこれだけ海側で止まる（SB-2305。仮）                                             |
+| `followSlots`       | cover-b1 −14・cover-b2 0・cover-b3 14・buddy −21・gunner 21 | m。戦線についたときの x。表に無い id は 0。マップの端と区画の `postRange` に収める（SB-2305。仮）                  |
+| `height`            | 3.4                                                         | m。味方の機体の高さ                                                                                                |
+| `fireEvery`         | 0.35                                                        | s。敵がいないときに前へ出す曳光弾の間隔（敵への弾は `ALLY_FIRE_TUNE`）                                             |
+| `fireHeight`        | 2.2                                                         | m。曳光弾が出る高さ（足元から）                                                                                    |
+| `fireAhead`         | 1.6                                                         | m。曳光弾が出る足元からの前への距離                                                                                |
+| `tracerSpeed`       | 80                                                          | m/s。敵がいないときに前へ出す曳光の速さ（敵への弾は `ALLY_FIRE_TUNE`、敵から味方機への弾は `allyTargeted` が持つ） |
+| `tracerSpread`      | 6                                                           | m/s。敵がいないときに曳光弾の速さへ足す横と上への散らし                                                            |
+| `engageRange`       | 70                                                          | m。開発ビューが撃つ敵を探す距離（本体の体の向きと、前へ撃つ見た目を出すかの判断は kit の `range` を使う）          |
+| `aimSpreadDeg`      | 1.5                                                         | deg。今は使わない（敵への照準は出来事 `allyFire` が持つ。SB-2301）                                                 |
+| `wreckTilt`         | 1.35                                                        | rad。残骸が倒れる角度                                                                                              |
+| `callAt`            | 0.5                                                         | 最大体力に対する割合。これを初めて下回ったフレームに「被弾」の無線を出す（SB-2303。仮）                            |
+| `groundRadius`      | 0.5                                                         | m。`groundAt` に渡す足元の半径                                                                                     |
+| `maxGround`         | 6.5                                                         | m。味方機が上がれる高さの上限（防波堤の 6m を含む）                                                                |
+| `fallSpeed`         | 20                                                          | m/s。高い所から低い所へ移るときに落ちる速さ                                                                        |
 
 味方機の撃つ弾の値（`ALLY_FIRE_TUNE` in src/data/allies.ts。すべて仮）:
 
-| 名前 | sniper | scout | 単位・意味 |
-|------|--------|-------|------------|
-| `range` | 85 | 55 | m。1発の届く距離 |
-| `every` | 2.4 | 0.8 | s。1発から次までの間隔 |
-| `share` | 0.35 | 0.08 | 1発が取る、的の最大体力に対する割合 |
-| `tracerSpeed` | 150 | 80 | m/s。曳光の速さ |
-| `tracerLines` | 2 | 1 | 本。1発を何本の平行な曳光で描くか（2本で太く見せる） |
-| `tracerGap` | 0.14 | 0 | m。平行な曳光どうしの間隔 |
+| 名前          | sniper | scout | 単位・意味                                           |
+| ------------- | ------ | ----- | ---------------------------------------------------- |
+| `range`       | 85     | 55    | m。1発の届く距離                                     |
+| `every`       | 2.4    | 0.8   | s。1発から次までの間隔                               |
+| `share`       | 0.35   | 0.08  | 1発が取る、的の最大体力に対する割合                  |
+| `tracerSpeed` | 150    | 80    | m/s。曳光の速さ                                      |
+| `tracerLines` | 2      | 1     | 本。1発を何本の平行な曳光で描くか（2本で太く見せる） |
+| `tracerGap`   | 0.14   | 0     | m。平行な曳光どうしの間隔                            |
 
 味方機の体力（`ALLY_HP_TUNE` in src/data/allies.ts。仮）:
 
-| 名前 | sniper | scout | 単位・意味 |
-|------|--------|-------|------------|
-| 値 | 90 | 70 | 満タンの体力。0 になると倒れる（自機の装甲 200 の半分より下） |
+| 名前 | sniper | scout | 単位・意味                                                    |
+| ---- | ------ | ----- | ------------------------------------------------------------- |
+| 値   | 90     | 70    | 満タンの体力。0 になると倒れる（自機の装甲 200 の半分より下） |
 
 敵の弾の味方機への振り分け（`ALLY_HIT_TUNE` in src/data/allies.ts。すべて仮）:
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `allyShare` | 0.3 | 歩兵へ行かなかった弾のうち、味方機へ向かう割合（0-1） |
-| `allyHitChance` | 0.5 | 味方機へ向けた1発が当たる確率（0-1） |
-| `allyShotDamage` | grunt 7・assault 5・heavy 28・emplacement 5 | 1発が味方機の体力から引く量（敵の種類ごと） |
+| 名前             | 値                                          | 単位・意味                                            |
+| ---------------- | ------------------------------------------- | ----------------------------------------------------- |
+| `allyShare`      | 0.3                                         | 歩兵へ行かなかった弾のうち、味方機へ向かう割合（0-1） |
+| `allyHitChance`  | 0.5                                         | 味方機へ向けた1発が当たる確率（0-1）                  |
+| `allyShotDamage` | grunt 7・assault 5・heavy 28・emplacement 5 | 1発が味方機の体力から引く量（敵の種類ごと）           |
 
 ### 中庭の囲まれと援護
 
@@ -1086,15 +1087,15 @@ SB-1840。要塞の中庭（z −122..−74）に入ると、三方の扉から�
 - 味方機: 新しい機体は出さない。`fortress-yard` の cue の `allyMove` が3機を `yard-cover`（門の内側、z −76〜−75）へ移す。集積所を壊しても通り過ぎても、3機とも生きている（SB-2046）。倒れている味方機への `allyMove` は何もしない
 - 見た目: `assistFire` で `Battle.tracer` の1本を門の上（高さ `gateY`）から敵へ、倒れた所に砂煙（`assistDust` 倍）を出す。`MAX_TRACERS` を超える分は描かない。音は `enemyGun`
 
-| 名前（`YARD_TUNE`） | 値 | 単位・意味 |
-|------|----|------------|
-| `gate` | (0, −68) | m。援護の曳光が出る所（海側の門の上） |
-| `gateY` | 3 | m。その高さ |
-| `assistEvery` | 12 | s。寄らなかったときの1機から次まで |
-| `assistEveryDepot` | 8 | s。弾薬庫を壊したときの間隔 |
-| `assistTracerSpeed` | 80 | m/s。曳光の速さ |
-| `assistDust` | 1 | 倒れた敵の砂煙の倍率 |
-| `waveGapSec` | 6 | s。`yard-1` から `yard-2` まで |
+| 名前（`YARD_TUNE`） | 値       | 単位・意味                            |
+| ------------------- | -------- | ------------------------------------- |
+| `gate`              | (0, −68) | m。援護の曳光が出る所（海側の門の上） |
+| `gateY`             | 3        | m。その高さ                           |
+| `assistEvery`       | 12       | s。寄らなかったときの1機から次まで    |
+| `assistEveryDepot`  | 8        | s。弾薬庫を壊したときの間隔           |
+| `assistTracerSpeed` | 80       | m/s。曳光の速さ                       |
+| `assistDust`        | 1        | 倒れた敵の砂煙の倍率                  |
+| `waveGapSec`        | 6        | s。`yard-1` から `yard-2` まで        |
 
 ### ボス（沿岸砲台）
 
@@ -1127,33 +1128,33 @@ SB-200、SB-2306。M1 の要塞の先（z −235〜−250）にある砲台。�
 - チェックポイント: `shutters` と `battery` はコピーに入る（「本体のチェックポイントとやり直し」）。cp3 は波 `battery` を出した直後に取るので、戻すと機銃は動いたままで待ちはコピーの値、シャッターは閉じ、主砲は元の体力、副砲の砲撃は続く。落ちる前の予告 `shells` と飛んでいる弾は持ち越さない
 - HUD: 弾薬庫は弾でも殴りでも壊れないので、`hudModel` はロック枠も体力のバーも出さない（`TARGET_CHARGE_ONLY.magazine`。SB-2306）。爆破点の use の棒は、ニアの点の `holdSec`（弾薬庫は 9 秒）に対する進みを出し、離れて残した進みも戻ったときに続きから見える。旗で開くシャッター（起動の前の要塞の機関砲。SB-2051）は別で、閉じている間は `enemy` と `lock` を null にする
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `MAGAZINE_CHARGE_TUNE.holdSec` | 9 | s。弾薬庫の点で use を押し続ける長さ（仮） |
-| `MAGAZINE_CHARGE_TUNE.fuse` | 3 | s。仕掛けてから爆ぜるまで（仮） |
-| `MAGAZINE_CHARGE_TUNE.pressureMul` | 0.5 | 仕掛けている間の区画 `magazine` の湧き続けの間隔の倍率（仮） |
-| `MAGAZINE_CHARGE_TUNE.gunRelief` | 1.3 | 主砲1門が倒れるごとに間隔へ掛ける倍率（仮） |
-| `MAGAZINE_CHARGE_TUNE.extraBudget` | 10 | 仕掛けている間に区画 `magazine` が余分に出せる敵の数（仮） |
-| `magazine-charge` の位置 | (0, −242) | 弾薬庫の海側の面から 3m 海側の爆破点（m） |
-| `GUN_TUNE.range` | 90 | m。機体がこの水平距離以内なら撃つ。弾の飛ぶ距離でもある |
-| `GUN_TUNE.interval` | 1.2 | s。1発から次まで |
-| `GUN_TUNE.damage` | 3 | 当たったときに減る装甲 |
-| `GUN_TUNE.bulletSpeed` | 200 | m/s |
-| `GUN_TUNE.spread` | 4 | 度。狙いからのずれ |
-| `GUN_TUNE.muzzle` | 0.7 | 撃つ高さ。主砲の箱の高さに対する割合 |
-| `GUN_TUNE.muzzleGap` | 0.3 | m。主砲の箱の海側の面から弾が出る所まで |
-| `BARRAGES.battery.interval` | 3 | s。予告から次の予告まで |
-| `BARRAGES.battery.warn` | 2 | s。予告から着弾まで |
-| `BARRAGES.battery.radius` | 6 | m。爆発の半径 |
-| `BARRAGES.battery.damage` | 30 | 当たったときに減る装甲 |
-| `BARRAGES.battery.aimJitter` | 8 | m。狙いのずれの最大 |
-| `BARRAGES.battery.minZ` / `maxZ` | −Infinity / −135 | m。届くのは z が −135 以下の間（要塞の先の野） |
-| `BARRAGES.battery.slow` | `depot-down` / 1.5 | 印が立っている間の間隔の倍率 |
-| `M1_SHUTTERS[0]` | 10×8×1.5、`gap` 0.5 | m。弾薬庫の板の幅・高さ・厚さと、箱の面からの離れ |
-| `SEA_FIRE_PERIOD` | 3.2 | s。主砲が海を撃つ間隔（`src/view/seaFire.ts`） |
-| `SEA_FIRE_OFFSET` | 1.3 | s。2門目の拍のずれ |
-| `FLASH_TIME` / `TRACER_TIME` | 0.15 / 0.9 | s。閃光と曳光の線が出ている間 |
-| `TRACER_SPEED` / `TRACER_LENGTH` | 220 / 25 | m/s と m。線の頭の速さと長さ |
+| 名前                               | 値                  | 単位・意味                                                   |
+| ---------------------------------- | ------------------- | ------------------------------------------------------------ |
+| `MAGAZINE_CHARGE_TUNE.holdSec`     | 9                   | s。弾薬庫の点で use を押し続ける長さ（仮）                   |
+| `MAGAZINE_CHARGE_TUNE.fuse`        | 3                   | s。仕掛けてから爆ぜるまで（仮）                              |
+| `MAGAZINE_CHARGE_TUNE.pressureMul` | 0.5                 | 仕掛けている間の区画 `magazine` の湧き続けの間隔の倍率（仮） |
+| `MAGAZINE_CHARGE_TUNE.gunRelief`   | 1.3                 | 主砲1門が倒れるごとに間隔へ掛ける倍率（仮）                  |
+| `MAGAZINE_CHARGE_TUNE.extraBudget` | 10                  | 仕掛けている間に区画 `magazine` が余分に出せる敵の数（仮）   |
+| `magazine-charge` の位置           | (0, −242)           | 弾薬庫の海側の面から 3m 海側の爆破点（m）                    |
+| `GUN_TUNE.range`                   | 90                  | m。機体がこの水平距離以内なら撃つ。弾の飛ぶ距離でもある      |
+| `GUN_TUNE.interval`                | 1.2                 | s。1発から次まで                                             |
+| `GUN_TUNE.damage`                  | 3                   | 当たったときに減る装甲                                       |
+| `GUN_TUNE.bulletSpeed`             | 200                 | m/s                                                          |
+| `GUN_TUNE.spread`                  | 4                   | 度。狙いからのずれ                                           |
+| `GUN_TUNE.muzzle`                  | 0.7                 | 撃つ高さ。主砲の箱の高さに対する割合                         |
+| `GUN_TUNE.muzzleGap`               | 0.3                 | m。主砲の箱の海側の面から弾が出る所まで                      |
+| `BARRAGES.battery.interval`        | 3                   | s。予告から次の予告まで                                      |
+| `BARRAGES.battery.warn`            | 2                   | s。予告から着弾まで                                          |
+| `BARRAGES.battery.radius`          | 6                   | m。爆発の半径                                                |
+| `BARRAGES.battery.damage`          | 30                  | 当たったときに減る装甲                                       |
+| `BARRAGES.battery.aimJitter`       | 8                   | m。狙いのずれの最大                                          |
+| `BARRAGES.battery.minZ` / `maxZ`   | −Infinity / −135    | m。届くのは z が −135 以下の間（要塞の先の野）               |
+| `BARRAGES.battery.slow`            | `depot-down` / 1.5  | 印が立っている間の間隔の倍率                                 |
+| `M1_SHUTTERS[0]`                   | 10×8×1.5、`gap` 0.5 | m。弾薬庫の板の幅・高さ・厚さと、箱の面からの離れ            |
+| `SEA_FIRE_PERIOD`                  | 3.2                 | s。主砲が海を撃つ間隔（`src/view/seaFire.ts`）               |
+| `SEA_FIRE_OFFSET`                  | 1.3                 | s。2門目の拍のずれ                                           |
+| `FLASH_TIME` / `TRACER_TIME`       | 0.15 / 0.9          | s。閃光と曳光の線が出ている間                                |
+| `TRACER_SPEED` / `TRACER_LENGTH`   | 220 / 25            | m/s と m。線の頭の速さと長さ                                 |
 
 テスト: 純粋な関数は `test/unit/battery.test.ts`・`test/unit/hazards.test.ts`、仕掛けの長さと残る進みは `test/unit/blasts.test.ts`、ゲームの中の動き（シャッター・波・集積所・弾薬庫の爆破・湧き続けの強まり・ボットでのクリア・チェックポイント・同じ seed で同じ出来事）は `test/integration/boss.test.ts` と `test/integration/battery.test.ts`、描画は `test/e2e/battery.test.ts`。
 
@@ -1161,27 +1162,27 @@ SB-200、SB-2306。M1 の要塞の先（z −235〜−250）にある砲台。�
 
 SB-1830。要塞の海側の壁の上に機関砲が1基あり、海側の門の前の開けた所を掃射する。同時に海の艇を撃っていて、壁の上からは閃光と線が海へ走る（艇の mesh は作らない）。目標は `fortress-gun`（種類 `fortressGun`）で、壊すと掃射が止まる。値はどれも仮で、`#view-fortress` の調整パネルで決める。定義は `src/data/fortress.ts` の `FORTRESS_GUN_TUNE`、動きは `src/logic/fortress.ts` の `stepFortressGun` と `src/logic/game.ts` の `stepFortressGunNest`、見た目は `src/view/fortGunModel.ts`（砲台）・`src/view/shutterModel.ts` と `src/view/world.ts`（シャッター）・`src/view/fortWallModel.ts`（壁。「物と目標の見た目」の `fortWall`）と `src/view/seaFire.ts`。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `range` | 160 | m。弾の出る所から機体がこの水平距離以内なら掃射する。弾の飛ぶ距離でもある |
-| `damage` | 4 | 1発が減らす機体の装甲 |
-| `shots` | 8 | 1回の掃射で撃つ数 |
-| `arcDeg` | 60 | 度。機体への向きを `-arcDeg/2` から `+arcDeg/2` まで回す扇 |
-| `interval` | 0.12 | s。掃射の中の1発から次まで |
-| `rest` | 2.5 | s。掃射が終わってから次まで |
-| `spread` | 2 | 度。1発ごとの狙いのずれ |
-| `bulletSpeed` | 200 | m/s。弾の速さ |
-| `muzzle` | 0.7 | 撃つ高さ。目標の箱の上端に対する割合 |
-| `muzzleGap` | 0.3 | m。目標の箱の海側の面から弾が出る所まで |
+| 名前          | 値   | 単位・意味                                                                |
+| ------------- | ---- | ------------------------------------------------------------------------- |
+| `range`       | 160  | m。弾の出る所から機体がこの水平距離以内なら掃射する。弾の飛ぶ距離でもある |
+| `damage`      | 4    | 1発が減らす機体の装甲                                                     |
+| `shots`       | 8    | 1回の掃射で撃つ数                                                         |
+| `arcDeg`      | 60   | 度。機体への向きを `-arcDeg/2` から `+arcDeg/2` まで回す扇                |
+| `interval`    | 0.12 | s。掃射の中の1発から次まで                                                |
+| `rest`        | 2.5  | s。掃射が終わってから次まで                                               |
+| `spread`      | 2    | 度。1発ごとの狙いのずれ                                                   |
+| `bulletSpeed` | 200  | m/s。弾の速さ                                                             |
+| `muzzle`      | 0.7  | 撃つ高さ。目標の箱の上端に対する割合                                      |
+| `muzzleGap`   | 0.3  | m。目標の箱の海側の面から弾が出る所まで                                   |
 
 シャッターの値は `FORTRESS_SHUTTER_TUNE`（`src/data/fortress.ts`。`#view-fortress` の調整パネルの2つ目の表）。
 
-| 名前 | 値 | 単位・意味 |
-|---|---|---|
-| `openSec` | 0.9 | s。シャッターが巻き上がり、砲がせり出す秒数。最初の掃射は起動から `rest`（2.5 s）後なので、開き切ってから撃つ |
-| `sink` | 7 | m。閉じている間、砲が壁の中へ沈む深さ（壁の高さ 12m の中） |
-| `TARGET_SIZE.fortressGun` | 16×10×6 | m。幅・高さ・奥行き。奥行きは壁の厚みと同じで、箱は壁の足元の中に収まる |
-| `TARGET_HP.fortressGun` | 300 | 体力（機関砲30発・砲5発。仮） |
+| 名前                      | 値      | 単位・意味                                                                                                    |
+| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `openSec`                 | 0.9     | s。シャッターが巻き上がり、砲がせり出す秒数。最初の掃射は起動から `rest`（2.5 s）後なので、開き切ってから撃つ |
+| `sink`                    | 7       | m。閉じている間、砲が壁の中へ沈む深さ（壁の高さ 12m の中）                                                    |
+| `TARGET_SIZE.fortressGun` | 16×10×6 | m。幅・高さ・奥行き。奥行きは壁の厚みと同じで、箱は壁の足元の中に収まる                                       |
+| `TARGET_HP.fortressGun`   | 300     | 体力（機関砲30発・砲5発。仮）                                                                                 |
 
 - 置き場所: 目標は `TargetPlace.y` を持ち、箱の下端を地面から `y` m 上げる。`fortress-gun` は海側の壁の上（`FORTRESS_TUNE.wallH` = 12m）に載る。`targetBox` は `minY = y`・`maxY = y + TARGET_SIZE[place.kind].h` を返し、`buildTargets` は `mesh.position.y = y` に置く。`mapBlockers` は `y` を知らないが、箱の足元（z −74〜−68・x 12〜28）は `fortWall` の四角の内側なので、地面に見えない壁を足さない
 - 撃つ（`stepFortressGun`）: `wait` を `dt` ずつ減らし、0 になったとき、弾の出る所（下記）から機体の足元までの水平距離が `range` 以内で、箱の中心・箱の上端の `muzzle` 倍の高さ・箱の海側の面から `muzzleGap` 先（弾の出る所）から機体の胸への線が、物の箱とほかの壊れていない目標の箱に遮られないなら、1発撃つ。弾の出る所は固定値を持たず、箱から決める。最初の掃射は `rest` 後。この関数は起動の条件を持たず、旗は `stepFortressGunNest` が見る（下の「起動の条件」）
@@ -1203,15 +1204,15 @@ SB-1830。要塞の海側の壁の上に機関砲が1基あり、海側の門の
 
 SB-2300。要塞の海側の門（x 0、幅 12m）は、海側の壁の上の機関砲 `fortress-gun` を倒すまでシャッターで閉じる。区画 `gate` は機関砲を倒すまで確保にならないので、閉じた門が中庭への抜け道を塞ぐ。機関砲が倒れると板が巻き上がり、待っていた歩兵と味方機と一緒に中庭へなだれ込む。値はどれも仮で、`GATE_SHUTTER`（`src/data/fortress.ts`）に置く。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `x` | 0 | m。門の中心 |
-| `z` | `FORTRESS_TUNE.seaWallZ`（-71） | m。壁の厚みの中の門の中心 |
-| `w` | `FORTRESS_TUNE.seaGate`（12） | m。板の幅（門の幅） |
-| `h` | `FORTRESS_TUNE.wallH`（12） | m。板の高さ（壁の高さ） |
-| `d` | 1.5 | m。板の厚さ（仮。壁の 6m より薄い） |
-| `opensWhen` | `['fortress-gun']` | この目標が全部倒れたら開く |
-| `openSec` | `FORTRESS_SHUTTER_TUNE.openSec`（0.9） | s。巻き上がる秒数（巣の板と同じ値） |
+| 名前        | 値                                     | 単位・意味                          |
+| ----------- | -------------------------------------- | ----------------------------------- |
+| `x`         | 0                                      | m。門の中心                         |
+| `z`         | `FORTRESS_TUNE.seaWallZ`（-71）        | m。壁の厚みの中の門の中心           |
+| `w`         | `FORTRESS_TUNE.seaGate`（12）          | m。板の幅（門の幅）                 |
+| `h`         | `FORTRESS_TUNE.wallH`（12）            | m。板の高さ（壁の高さ）             |
+| `d`         | 1.5                                    | m。板の厚さ（仮。壁の 6m より薄い） |
+| `opensWhen` | `['fortress-gun']`                     | この目標が全部倒れたら開く          |
+| `openSec`   | `FORTRESS_SHUTTER_TUNE.openSec`（0.9） | s。巻き上がる秒数（巣の板と同じ値） |
 
 - 閉じている間: `game.rects` に門をふさぐ矩形（幅・厚さ・高さ、`top` は壁の高さ）が入り、自機・敵・歩兵を壁と同じに止める。弾は `flyBullet` が同じ大きさの箱で止める（自機の弾も敵の弾も。中庭の敵が閉じた門越しに撃てない）。`syncGate` in `src/logic/game.ts` が機関砲の体力から開閉を決め、全部倒れたフレームに矩形を `rects` から抜いて出来事 `gateOpen` を1回出す。`stepNav` は矩形の数が変わると敵の経路の格子を作り直すので、開くと敵も門を通れる。門はマップの物ではないので `mapCheck` の歩行判定は今までどおり（開いた後の道は既存の門の開口と同じ）。
 - 台本: cue `gate-open`（trigger `destroyed fortress-gun`）が無線 `m1.gate-open`（ja「門が開いた！なだれ込め！」、en「The gate is open! Pour in!」）と、味方機3機の `allyMove`（`yard-run-1`〜`yard-run-3`）を出す。`fortress-gate` の cue からは `allyMove` を外した（味方機は当たりを持たず、閉じたシャッターを素通りしてしまうため）。`fortress-gate` の cp2・目的・無線・`fortress-drop` はそのまま。
@@ -1224,9 +1225,9 @@ SB-2300。要塞の海側の門（x 0、幅 12m）は、海側の壁の上の機
 
 SB-1860、SB-2307。中ボスの `wardenDown` のあと、要塞の陸側の壁（`fort-bomb`）に自機が爆薬を仕掛けられる。3 秒の短い導火線が HUD に出て、0 で要塞が爆発して陸側の壁が崩れ、野へ出る道が開く。中にいる自機・歩兵・味方機は傷を受けず、逃げる動きも要らない。爆発で壁が低い残骸になり、海側の壁の上の機関砲も壊れ、カットシーンのあと目標が「超重砲を止めろ」に変わって cp3 が立つ。値はどれも仮で、`#view-breach` の調整パネルで決める。定義は `FORT_BLAST_TUNE` in src/data/fortress.ts、仕掛けと導火線は既存の `stepCharge`・`stepBlasts`（6章「爆破点と爆薬」）、爆破の処理と壁の崩れは `fortressBlast` in src/logic/game.ts、描き方は `syncWorld` in src/view/world.ts と `drawPlay` in src/view/play.ts、台本は `fortress-bomb`・`fortress-down`（8章）。
 
-| 名前 | 値 | 単位・意味 |
-|------|----|------------|
-| `fuseSec` | 3 | s。仕掛けてから爆発まで（`fort-bomb` の `fuse`。仮） |
+| 名前      | 値  | 単位・意味                                           |
+| --------- | --- | ---------------------------------------------------- |
+| `fuseSec` | 3   | s。仕掛けてから爆発まで（`fort-bomb` の `fuse`。仮） |
 
 - 仕掛ける: 爆破点は `MapDef.blasts` の `fort-bomb`（`line: null`・x 0・z −119.5（陸側の壁の中庭側の面 z −122 から 2.5m 手前。壁と扉の厚みの外に立てる。SB-2047）・`fuse: FORT_BLAST_TUNE.fuseSec`・`after: 'wardenDown'`）。中ボスが倒れて台本が `wardenDown` を受けるまでは仕掛けられない。長押しは 1500 の `CHARGE_TUNE.holdSec`（1.5 秒）をそのまま使い、HUD の「使う」もそのまま。`BlastPlace.fuse` を省略した点は `CHARGE_TUNE.fuse`（3 秒）。`newBlasts` は `BlastState.fuse` に写し、`stepCharge` は `ChargeState` に `left` と `total` を同じ値で積む。3 秒の導火線は HUD の `hud.charge`（「爆破まで」＋残り秒と棒）に出る。カットシーンの間は `stepBlasts` を数えない
 - 陸側の扉: 陸側の門（x 0, z −125、幅 12m）に `fortWall` を1枚置き、`collapse: true` を付ける。`wardenDown` では開かず、爆発で外れる。爆発のあとは自機・歩兵・味方機とも、崩れた陸側の門から野へ出る。陸側の壁と左右の壁（既存の `fortWall` 14枚）にも `collapse: true` を付け、`breakable` は付けない（弾では壊れない）。海側の壁（z −71）の6枚は `collapse` を付けず、爆発のあとも立つ（機関砲が載っている）
@@ -1298,18 +1299,18 @@ SB-1860、SB-2307。中ボスの `wardenDown` のあと、要塞の陸側の壁�
 
 ### きっかけ
 
-| `kind` | 形 | 意味 |
-|--------|----|------|
-| `start` | `{ kind: 'start' }` | ミッションの始まり。最初の `stepScript` で発火する |
-| `enter` | `{ kind: 'enter', area }` | プレイヤーが場所に入った |
-| `destroyed` | `{ kind: 'destroyed', targets, count? }` | 目標の物が壊れた。`count` を省くと全部、`count: 1` ならどれか1つ |
-| `blast` | `{ kind: 'blast', ids }` | `ids` の爆破点のどれかが爆破されて、線の穴が開いた |
-| `ashore` | `{ kind: 'ashore' }` | 機体が艇を降りた（`mech.z` が `map.bounds.maxZ` 以下になった）。本体の `step` が一度だけ `ashore` を渡す |
-| `cleared` | `{ kind: 'cleared', wave }` | 出した波の敵が全部倒れた（M1 では使わないが、型と判定はある） |
-| `after` | `{ kind: 'after', cue, sec }` | 別の cue が発火してから `sec` 秒後。`sec: 0` は同じフレームで続けて |
-| `flag` | `{ kind: 'flag', name }` | 旗が立った（M1 では使わないが、型と判定はある） |
-| `wardenDown` | `{ kind: 'wardenDown' }` | 中ボスが倒れて爆発した（本体の出来事 `wardenDown` を `sendToScript` で1回渡す。SB-1860） |
-| `fortressDown` | `{ kind: 'fortressDown' }` | 要塞の爆薬が爆発した（`fortressBlast` が送る。SB-1860） |
+| `kind`         | 形                                       | 意味                                                                                                     |
+| -------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `start`        | `{ kind: 'start' }`                      | ミッションの始まり。最初の `stepScript` で発火する                                                       |
+| `enter`        | `{ kind: 'enter', area }`                | プレイヤーが場所に入った                                                                                 |
+| `destroyed`    | `{ kind: 'destroyed', targets, count? }` | 目標の物が壊れた。`count` を省くと全部、`count: 1` ならどれか1つ                                         |
+| `blast`        | `{ kind: 'blast', ids }`                 | `ids` の爆破点のどれかが爆破されて、線の穴が開いた                                                       |
+| `ashore`       | `{ kind: 'ashore' }`                     | 機体が艇を降りた（`mech.z` が `map.bounds.maxZ` 以下になった）。本体の `step` が一度だけ `ashore` を渡す |
+| `cleared`      | `{ kind: 'cleared', wave }`              | 出した波の敵が全部倒れた（M1 では使わないが、型と判定はある）                                            |
+| `after`        | `{ kind: 'after', cue, sec }`            | 別の cue が発火してから `sec` 秒後。`sec: 0` は同じフレームで続けて                                      |
+| `flag`         | `{ kind: 'flag', name }`                 | 旗が立った（M1 では使わないが、型と判定はある）                                                          |
+| `wardenDown`   | `{ kind: 'wardenDown' }`                 | 中ボスが倒れて爆発した（本体の出来事 `wardenDown` を `sendToScript` で1回渡す。SB-1860）                 |
+| `fortressDown` | `{ kind: 'fortressDown' }`               | 要塞の爆薬が爆発した（`fortressBlast` が送る。SB-1860）                                                  |
 
 場所は四角で持つ（`{ x, z, w, d }`。中心と、x の幅・z の奥行き m）。
 
@@ -1322,15 +1323,15 @@ SB-1860、SB-2307。中ボスの `wardenDown` のあと、要塞の陸側の壁�
 
 ### 動き
 
-| `kind` | 形 | 意味 |
-|--------|----|------|
-| `objective` | `{ kind: 'objective', id }` | 目標を書き換える |
-| `radio` | `{ kind: 'radio', line, delay?, callout? }` | 無線の1行（言語ファイルのキー）。`delay` の秒だけ帯に出すのを待つ（節目の歓声）。`callout` は、プレイヤーに動いてほしい行に付ける短い指示の言語キー（`m1.callout.*`。SB-2028）。その行が帯に出ている間、画面の中央から `--ring` だけ上にも出る |
-| `spawn` | `{ kind: 'spawn', wave, dormant? }` | 敵の波を出す（中身はマップの側で決める）。`dormant: true` は眠ったまま置き、`wake` まで `notice` では起きない |
-| `wake` | `{ kind: 'wake', wave }` または `{ kind: 'wake', enemy }` | 眠っている敵を起こす。波の名前ならその波の生きている敵を全部、`enemy` なら id の1体だけ。倒れている敵は起こさない |
-| `ally` | `{ kind: 'ally', id, path }` | 味方の台本。本体は味方の機体を出す（6章「台本の味方の機体」）。`path` は道の名前か `HolePaths`（最初に爆破した点の穴で道を選ぶ）。倒れる場所の指定（fate）は SB-2303 でやめた |
-| `allyMove` | `{ kind: 'allyMove', id, path }` | すでに出ている味方の機体の道を、次の道に差し替える（`id` は `allies` の名前、`path` は `paths` の名前か `HolePaths`） |
-| `suppress` | `{ kind: 'suppress', id, wave, sec }` | 味方機 `id` の援護射撃（SB-2020）。`wave` の生きている機銃座の次の連射を `sec` 秒待たせ、その間は撃たない（体力・起こしたかは変えない。黙らせるのは `EnemyState.wait`・`burstLeft` で、見せるための `GameModel.cover` を足す。SB-2024）。
+| `kind`      | 形                                                        | 意味                                                                                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `objective` | `{ kind: 'objective', id }`                               | 目標を書き換える                                                                                                                                                                                                                               |
+| `radio`     | `{ kind: 'radio', line, delay?, callout? }`               | 無線の1行（言語ファイルのキー）。`delay` の秒だけ帯に出すのを待つ（節目の歓声）。`callout` は、プレイヤーに動いてほしい行に付ける短い指示の言語キー（`m1.callout.*`。SB-2028）。その行が帯に出ている間、画面の中央から `--ring` だけ上にも出る |
+| `spawn`     | `{ kind: 'spawn', wave, dormant? }`                       | 敵の波を出す（中身はマップの側で決める）。`dormant: true` は眠ったまま置き、`wake` まで `notice` では起きない                                                                                                                                  |
+| `wake`      | `{ kind: 'wake', wave }` または `{ kind: 'wake', enemy }` | 眠っている敵を起こす。波の名前ならその波の生きている敵を全部、`enemy` なら id の1体だけ。倒れている敵は起こさない                                                                                                                              |
+| `ally`      | `{ kind: 'ally', id, path }`                              | 味方の台本。本体は味方の機体を出す（6章「台本の味方の機体」）。`path` は道の名前か `HolePaths`（最初に爆破した点の穴で道を選ぶ）。倒れる場所の指定（fate）は SB-2303 でやめた                                                                  |
+| `allyMove`  | `{ kind: 'allyMove', id, path }`                          | すでに出ている味方の機体の道を、次の道に差し替える（`id` は `allies` の名前、`path` は `paths` の名前か `HolePaths`）                                                                                                                          |
+| `suppress`  | `{ kind: 'suppress', id, wave, sec }`                     | 味方機 `id` の援護射撃（SB-2020）。`wave` の生きている機銃座の次の連射を `sec` 秒待たせ、その間は撃たない（体力・起こしたかは変えない。黙らせるのは `EnemyState.wait`・`burstLeft` で、見せるための `GameModel.cover` を足す。SB-2024）。      |
 
 援護射撃の見た目（SB-2024）: `suppress` の間、`stepCover` in `src/logic/game.ts` が `COVER_TUNE.fireEvery` ごとに生きている機銃座を1基ずつ順に選び、出来事 `coverFire`（撃つ側 `x,y,z`・機銃座 `tx,ty,tz`）を出す。撃つ側は `COVER_TUNE.allyRange` 以内でいちばん近い生きている味方機、いなければ機銃座の `seaDist` 海側（左右に `seaSpread`）。`src/view/play.ts` の `drawCoverFire` が `Battle.tracer` で曳光弾を飛ばし、着くころに火花と砂ぼこりを機銃座の上に出す。黙っている間は `drawNestSmoke` が機銃座ごとに煙を出し、窓が終わると消える（撃ち直しの合図）。窓が終わる `COVER_TUNE.warnBefore` 秒前に、無線 `m1.line2-ammo`（「味方機の弾が切れる。急げ」）を `radioQueue` に積む。見た目だけで、当たり判定とダメージは `suppress` のまま。値は `COVER_TUNE` in `src/data/allies.ts`（仮）。テストは `test/integration/rhythm.test.ts`（窓の間は毎秒 `coverFire` が出て、終わると出ない。無線が窓の終わる前に出る） |
 | `cutscene` | `{ kind: 'cutscene', id }` | カットシーンに入る。`CUTSCENE_SEC` の秒だけ経つか、読み飛ばすまで、カットシーン中の状態にする |
@@ -1344,44 +1345,44 @@ SB-1860、SB-2307。中ボスの `wardenDown` のあと、要塞の陸側の壁�
 
 - `CUTSCENE_SEC`（`src/data/script.ts`）は `landing` 12 秒・`wave2-sinks` 6 秒・`beach-held` 8 秒・`fortress-blast` 10 秒（仮の値）。カットシーンの中でも台本の時間は進み、`after` の秒は数える
 - `HolePaths` は `{ lines, paths }`。`lines` は道が渡る線ごとの爆破点の id の列（渡る順）、`paths` は各線で最初に爆破された点の id を `+` でつないだ key から道の名前への表。`validateMission` は全組み合わせの key と、指す道の名前を確かめる。まだ爆破されていない線は、その線の先頭の id で道を選ぶ（dev とテストのための逃げ道。本編の cue はその線の爆破後にしか出ない）
-- 無線が重なったら、順番に積んで1行ずつ出す。1行は最低 `RADIO_TUNE.minSec`（3 秒）出す（画面の側の決まり。`RADIO_TUNE.maxPending` を超えたら新しい行を捨てる）
+- 無線が重なったら、順番に積んで1行ずつ出す。1行は最低 `RADIO_TUNE.minSec`（3 秒）出す（画面の側の決まり。`RADIO_TUNE.maxPending` を超えたら、待っている中でいちばん軽くて古い行を捨てる。新しい行のほうが軽ければ新しい行を捨てる。重さと捨てる決まりは「HUD の無線」）
 - 浜の脅威の予告（SB-2311）: その出撃で初めて敵の迫撃砲の着弾予告（`shells` に入る）が出たフレームに無線 `m1.threat-mortar`（ja「迫撃砲だ。散れ」／en「Mortar fire. Spread out」）を、初めて機銃の巣（`emplacement`）が掃射を始めたフレームに `m1.threat-gun`（ja「機銃だ。遮蔽から出るな」／en「Machine gun. Stay behind cover」）を、`queueRadio` で1回ずつ積む。どちらも台本の cue ではなくゲームの出来事で、言ったかは `threatMortarCalled`・`threatGunCalled` に持つ（チェックポイントと中断に入る）
 - 報酬は扱わない。ミッションの終わりでまとめて決める
 
 ### M1「強襲上陸」の cue
 
-| cue | きっかけ | 動き |
-|-----|----------|------|
-| `intro` | `start` | `cutscene landing`・`ally buddy beach-run`・`ally cover-b1 b1-wait`・`ally cover-b2 b2-wait`・`ally cover-b3 b3-wait`・`ally gunner gunner-wait`（5機は両隣の艇の甲板に乗って導入から出て、操作を渡されると艇を降りる。倒れる指定は無く、倒れるかどうかは敵の弾で決まる。SB-2303） |
-| `beach` | `after intro 0` | `objective reach-pillboxes`・`spawn beach-mortar`（狙う迫撃砲も始まる）・`spawn b-emplacements dormant`（機銃座6基を眠ったまま置く） |
-| `ashore` | `ashore` | `wake b-emplacements-1`（一番手前の機銃座1基を起こす。味方は導入の終わりにすでに自分のランプを降り始めている） |
-| `line1-open` | `blast l1-a / l1-b` | `payoff breach`・`flag line1-open`・`allyMove cover-b1 B1_WAYS`・`allyMove cover-b2 B2_WAYS`・`allyMove cover-b3 B3_WAYS`・`allyMove gunner GUNNER_WAYS`（線1の最初の穴を通る道へ進ませる）・`radio m1.line1-cheer` |
-| `pillboxes` | `enter b-line` | `objective break-pillboxes`・`spawn b-squad`・`wake b-emplacements`（残り5基を起こす）・`radio m1.depot-hint`（`gunner` は出さない。線1の爆破で動く） |
-| `line2-approach` | `enter line2-approach` | `suppress cover-b2 b-emplacements 9`（味方機の援護射撃。機銃座が9秒黙る）・`radio m1.line2-support`（指示 `m1.callout.line2-support`。窓が終わる2秒前に `m1.line2-ammo` が出る（指示 `m1.callout.line2-ammo`）） |
-| `line2-open` | `blast l2-a / l2-b` | `payoff breach2`・`flag line2-open`・`allyMove cover-b1 C1_WAYS`・`allyMove cover-b2 C2_WAYS`・`allyMove cover-b3 C3_WAYS`（線2の最初の穴を通ってトーチカ線の手前の投稿へ。SB-2044）・`radio m1.line2-cheer`・`radio m1.line2-hold`（指示 `m1.callout.line2-hold`。歓声のあと `PAYOFF_TUNE.holdDelay` 秒後。「迎撃が来る。障害物の手前で片付けてから進め」）（近い点でも遠い点でも開く。味方機の道は最初に爆破した点で決まる） |
-| `shelling-start` | `after cp1 10` | `spawn shelling`（砲撃が始まる。問いはない。SB-2046） |
-| `depot-guard` | `enter depot-approach`（`unless depot-down`） | `spawn depot-guard`・`map depot on` |
-| `depot` | `destroyed depot` | `flag depot-down`・`radio m1.depot-down` |
-| `pillbox1` | `destroyed pillbox-1, pillbox-2`（どれか1つ） | `payoff bunker1`（1基目だけの小さい決め） |
-| `cp1` | `destroyed pillbox-1, pillbox-2` | `radio m1.pillboxes-down`・`flag pillboxes-down`・`payoff bunker`・`checkpoint cp1`・`allyMove cover-b1/b2/b3 c-front-1/2/3`（C の前、機体の通り道の先の投稿へ） |
-| `fortress-gun-wake` | `enter fortress-approach` | `flag fortress-gun-awake`（要塞の機関砲のシャッターが開き、撃ち始める。SB-2045・2051）・`radio m1.fortress-gun-wake` |
-| `fortress-gate` | `enter fortress-gate` | `checkpoint cp2`・`objective stop-fortress-gun`・`radio m1.fortress-gate`・`spawn fortress-drop`（壁の上の3体を機体の後ろに降らせる） |
-| `gate-open` | `destroyed fortress-gun` | `radio m1.gate-open`・`allyMove cover-b1/b2/b3 yard-run-1/2/3`（海側の門のシャッターが巻き上がり、中庭へなだれ込む。SB-2300） |
-| `fortress-yard` | `enter fortress-yard` | `radio m1.fortress-yard`・`radio m1.yard-trap`・`spawn yard-1`・`assist ['yard-1','yard-2','yard-3']`・`allyMove cover-b1/b2/b3 yard-cover`（三方から囲まれ、生き残った味方機が門で撃ち始める） |
-| `yard-drop` | `after fortress-yard 6` | `spawn yard-2`（中庭の奥から2機） |
-| `yard-gate` | `cleared yard-1` | `flag yard-1-clear`・`spawn yard-3`（海側の門の脇から2機、退路を塞ぐ） |
-| `yard-2-clear` | `cleared yard-2` | `flag yard-2-clear` |
-| `yard-3-clear` | `cleared yard-3` | `flag yard-3-clear` |
-| `yard-clear` | `flag yard-3-clear`（`when yard-1-clear / yard-2-clear / yard-3-clear`） | `radio m1.yard-clear`・`radio m1.warden`・`spawn warden`（陸側の門から中ボスが出る。SB-1850）・`allyMove cover-b1/b2/b3 yard-front-1/2/3`（中庭の真ん中へ。SB-2044） |
-| `fortress-bomb` | `wardenDown` | `objective bomb-fortress`・`radio m1.bomb-armed`（陸側の壁に仕掛けられる。SB-1860、SB-2307） |
-| `fortress-down` | `fortressDown` | `flag fortress-down`・`cutscene fortress-blast`・`checkpoint cp3`・`objective silence-battery`・`spawn battery`（爆発で壁が崩れ、奥の超重砲が目標になる。SB-1860）・`allyMove cover-b1/b2/b3 field-run-1/2/3`（壊れた陸側の門を抜けて砲台の手前の野原へ。SB-2044） |
-| `fortress-out` | `enter fortress-out` | `radio m1.get-out`（cp3 と目標と砲台の波は `fortress-down` へ移した） |
-| `gun1` | `destroyed main-gun-1, main-gun-2`（どれか1つ） | `radio m1.gun1-down` |
-| `shutter` | `destroyed main-gun-1, main-gun-2`（全部） | `flag shutter-open` |
-| `magazine-front` | `front magazine`（手前の区画が `stable`） | `objective plant-magazine`（SB-2306） |
-| `magazine-planting` | `plant magazine-charge`（進みが 0 より大きい最初のフレーム） | `radio m1.magazine-planting` |
-| `magazine-armed` | `planted magazine-charge` | `radio m1.magazine-armed` |
-| `win` | `destroyed magazine` | `cutscene beach-held`・`end cleared` |
+| cue                 | きっかけ                                                                 | 動き                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `intro`             | `start`                                                                  | `cutscene landing`・`ally buddy beach-run`・`ally cover-b1 b1-wait`・`ally cover-b2 b2-wait`・`ally cover-b3 b3-wait`・`ally gunner gunner-wait`（5機は両隣の艇の甲板に乗って導入から出て、操作を渡されると艇を降りる。倒れる指定は無く、倒れるかどうかは敵の弾で決まる。SB-2303）                                                                                                                                             |
+| `beach`             | `after intro 0`                                                          | `objective reach-pillboxes`・`spawn beach-mortar`（狙う迫撃砲も始まる）・`spawn b-emplacements dormant`（機銃座6基を眠ったまま置く）                                                                                                                                                                                                                                                                                           |
+| `ashore`            | `ashore`                                                                 | `wake b-emplacements-1`（一番手前の機銃座1基を起こす。味方は導入の終わりにすでに自分のランプを降り始めている）                                                                                                                                                                                                                                                                                                                 |
+| `line1-open`        | `blast l1-a / l1-b`                                                      | `payoff breach`・`flag line1-open`・`allyMove cover-b1 B1_WAYS`・`allyMove cover-b2 B2_WAYS`・`allyMove cover-b3 B3_WAYS`・`allyMove gunner GUNNER_WAYS`（線1の最初の穴を通る道へ進ませる）・`radio m1.line1-cheer`                                                                                                                                                                                                            |
+| `pillboxes`         | `enter b-line`                                                           | `objective break-pillboxes`・`spawn b-squad`・`wake b-emplacements`（残り5基を起こす）・`radio m1.depot-hint`（`gunner` は出さない。線1の爆破で動く）                                                                                                                                                                                                                                                                          |
+| `line2-approach`    | `enter line2-approach`                                                   | `suppress cover-b2 b-emplacements 9`（味方機の援護射撃。機銃座が9秒黙る）・`radio m1.line2-support`（指示 `m1.callout.line2-support`。窓が終わる2秒前に `m1.line2-ammo` が出る（指示 `m1.callout.line2-ammo`））                                                                                                                                                                                                               |
+| `line2-open`        | `blast l2-a / l2-b`                                                      | `payoff breach2`・`flag line2-open`・`allyMove cover-b1 C1_WAYS`・`allyMove cover-b2 C2_WAYS`・`allyMove cover-b3 C3_WAYS`（線2の最初の穴を通ってトーチカ線の手前の投稿へ。SB-2044）・`radio m1.line2-cheer`・`radio m1.line2-hold`（指示 `m1.callout.line2-hold`。歓声のあと `PAYOFF_TUNE.holdDelay` 秒後。「迎撃が来る。障害物の手前で片付けてから進め」）（近い点でも遠い点でも開く。味方機の道は最初に爆破した点で決まる） |
+| `shelling-start`    | `after cp1 10`                                                           | `spawn shelling`（砲撃が始まる。問いはない。SB-2046）                                                                                                                                                                                                                                                                                                                                                                          |
+| `depot-guard`       | `enter depot-approach`（`unless depot-down`）                            | `spawn depot-guard`・`map depot on`                                                                                                                                                                                                                                                                                                                                                                                            |
+| `depot`             | `destroyed depot`                                                        | `flag depot-down`・`radio m1.depot-down`                                                                                                                                                                                                                                                                                                                                                                                       |
+| `pillbox1`          | `destroyed pillbox-1, pillbox-2`（どれか1つ）                            | `payoff bunker1`（1基目だけの小さい決め）                                                                                                                                                                                                                                                                                                                                                                                      |
+| `cp1`               | `destroyed pillbox-1, pillbox-2`                                         | `radio m1.pillboxes-down`・`flag pillboxes-down`・`payoff bunker`・`checkpoint cp1`・`allyMove cover-b1/b2/b3 c-front-1/2/3`（C の前、機体の通り道の先の投稿へ）                                                                                                                                                                                                                                                               |
+| `fortress-gun-wake` | `enter fortress-approach`                                                | `flag fortress-gun-awake`（要塞の機関砲のシャッターが開き、撃ち始める。SB-2045・2051）・`radio m1.fortress-gun-wake`                                                                                                                                                                                                                                                                                                           |
+| `fortress-gate`     | `enter fortress-gate`                                                    | `checkpoint cp2`・`objective stop-fortress-gun`・`radio m1.fortress-gate`・`spawn fortress-drop`（壁の上の3体を機体の後ろに降らせる）                                                                                                                                                                                                                                                                                          |
+| `gate-open`         | `destroyed fortress-gun`                                                 | `radio m1.gate-open`・`allyMove cover-b1/b2/b3 yard-run-1/2/3`（海側の門のシャッターが巻き上がり、中庭へなだれ込む。SB-2300）                                                                                                                                                                                                                                                                                                  |
+| `fortress-yard`     | `enter fortress-yard`                                                    | `radio m1.fortress-yard`・`radio m1.yard-trap`・`spawn yard-1`・`assist ['yard-1','yard-2','yard-3']`・`allyMove cover-b1/b2/b3 yard-cover`（三方から囲まれ、生き残った味方機が門で撃ち始める）                                                                                                                                                                                                                                |
+| `yard-drop`         | `after fortress-yard 6`                                                  | `spawn yard-2`（中庭の奥から2機）                                                                                                                                                                                                                                                                                                                                                                                              |
+| `yard-gate`         | `cleared yard-1`                                                         | `flag yard-1-clear`・`spawn yard-3`（海側の門の脇から2機、退路を塞ぐ）                                                                                                                                                                                                                                                                                                                                                         |
+| `yard-2-clear`      | `cleared yard-2`                                                         | `flag yard-2-clear`                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `yard-3-clear`      | `cleared yard-3`                                                         | `flag yard-3-clear`                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `yard-clear`        | `flag yard-3-clear`（`when yard-1-clear / yard-2-clear / yard-3-clear`） | `radio m1.yard-clear`・`radio m1.warden`・`spawn warden`（陸側の門から中ボスが出る。SB-1850）・`allyMove cover-b1/b2/b3 yard-front-1/2/3`（中庭の真ん中へ。SB-2044）                                                                                                                                                                                                                                                           |
+| `fortress-bomb`     | `wardenDown`                                                             | `objective bomb-fortress`・`radio m1.bomb-armed`（陸側の壁に仕掛けられる。SB-1860、SB-2307）                                                                                                                                                                                                                                                                                                                                   |
+| `fortress-down`     | `fortressDown`                                                           | `flag fortress-down`・`cutscene fortress-blast`・`checkpoint cp3`・`objective silence-battery`・`spawn battery`（爆発で壁が崩れ、奥の超重砲が目標になる。SB-1860）・`allyMove cover-b1/b2/b3 field-run-1/2/3`（壊れた陸側の門を抜けて砲台の手前の野原へ。SB-2044）                                                                                                                                                             |
+| `fortress-out`      | `enter fortress-out`                                                     | `radio m1.get-out`（cp3 と目標と砲台の波は `fortress-down` へ移した）                                                                                                                                                                                                                                                                                                                                                          |
+| `gun1`              | `destroyed main-gun-1, main-gun-2`（どれか1つ）                          | `radio m1.gun1-down`                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `shutter`           | `destroyed main-gun-1, main-gun-2`（全部）                               | `flag shutter-open`                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `magazine-front`    | `front magazine`（手前の区画が `stable`）                                | `objective plant-magazine`（SB-2306）                                                                                                                                                                                                                                                                                                                                                                                          |
+| `magazine-planting` | `plant magazine-charge`（進みが 0 より大きい最初のフレーム）             | `radio m1.magazine-planting`                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `magazine-armed`    | `planted magazine-charge`                                                | `radio m1.magazine-armed`                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `win`               | `destroyed magazine`                                                     | `cutscene beach-held`・`end cleared`                                                                                                                                                                                                                                                                                                                                                                                           |
 
 `cp1` の動きは無線 → 旗 → チェックポイントの順で、チェックポイントのコピーは cue の全部の動きの後に取るので、旗 `pillboxes-down` もコピーに入る（8章「チェックポイント」）。味方の `allyMove` はチェックポイントの後に置いてあるが、同じく全部の動きの後にコピーを取るのでコピーに入り、やり直しで同じ道を二度走らない。旗は段階3の歩兵ドロイドの前進（s3-3）が読む。
 
@@ -1396,7 +1397,6 @@ SB-1860、SB-2307。中ボスの `wardenDown` のあと、要塞の陸側の壁�
 - `depot-down` の効き: `BARRAGES.shelling` の間隔が1.6倍（`slow`）、弾薬庫の報酬 2,000cr が付く。沈む艇の数は L10、中庭の援護は L5。報酬の式は変えない
 - 台本の仕組みで残したもの: action `rearm`（area に入った記録を忘れる。今の M1 は使わない）と、cue の `when`・`unless`。ほかの場面で使える。action `loss` と `GameModel.losses` と結果の損耗の行はやめた
 - 値: `DEPOT_CHOICE_TUNE` in `src/data/fortress.ts`（`shellingSec` 10。仮）。`#view-breach` の調整パネルで触る
-
 
 ### チェックポイント
 

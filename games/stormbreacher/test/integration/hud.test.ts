@@ -171,7 +171,7 @@ test('the radio queue does not move while a cutscene hides the HUD', () => {
   sendToScript(game, { kind: 'skip' });
   // the wave 2 line is on screen as its cutscene starts, and the bars hide the HUD for the whole cutscene; a second line waits
   game.radio = { line: 'm1.wave2-lost', time: game.time };
-  game.radioQueue = [{ line: 'm1.pillboxes-down' }];
+  game.radioQueue = [{ line: 'm1.pillboxes-down', queuedAt: game.time }];
   game.script.cutscene = { id: 'wave2-sinks', left: CUTSCENE_SEC['wave2-sinks'] };
   // the cutscene is longer than RADIO_TUNE.minSec, so the queue would move on if the clock ran while it plays
   expect(CUTSCENE_SEC['wave2-sinks']).toBeGreaterThan(RADIO_TUNE.minSec);
@@ -187,9 +187,10 @@ test('the radio queue does not move while a cutscene hides the HUD', () => {
   // the line has aged by at most the frame the cutscene ended in
   expect(game.time - (game.radio?.time ?? 0) - age).toBeLessThan(2 / 60);
   expect(hudModel(game).radio).toBe('m1.wave2-lost');
-  expect(game.radioQueue.some(entry => entry.line === 'm1.pillboxes-down')).toBe(true);
+  // the waiting line was put in before the cutscene: by the time the HUD is back it is stale, so it is dropped (SB-2314)
+  expect(game.radioQueue.some(entry => entry.line === 'm1.pillboxes-down')).toBe(false);
 
-  // the line then gets its full RADIO_TUNE.minSec once the HUD is back, and the next one comes up after it
+  // the line then gets its full RADIO_TUNE.minSec once the HUD is back
   for (let i = 0; i < 150; i++) step(game, idle, 1 / 60); // 2.5 s
   expect(hudModel(game).radio).toBe('m1.wave2-lost');
   for (let i = 0; i < 60; i++) step(game, idle, 1 / 60); // 1 s more (3.5 s)
@@ -430,14 +431,16 @@ test('a radio line without a callout shows no order, and the order follows its o
   const game = newGame(M1B_HAND);
   step(game, idle, 1 / 60);
   sendToScript(game, { kind: 'skip' });
-  queueRadio(game, 'm1.depot-hint');
+  // a callout line is high (SB-2314): it comes up before the plain line waiting behind it
   queueRadio(game, 'm1.line2-hold', 0, 'm1.callout.line2-hold');
-  stepRadio(game, 1 / 60);
-  expect(hudModel(game).callout).toBeNull();
-  game.time += RADIO_TUNE.minSec;
+  queueRadio(game, 'm1.depot-hint');
   stepRadio(game, 1 / 60);
   expect(game.radio?.line).toBe('m1.line2-hold');
   expect(hudModel(game).callout).toBe('m1.callout.line2-hold');
+  game.time += RADIO_TUNE.minSec;
+  stepRadio(game, 1 / 60);
+  expect(game.radio?.line).toBe('m1.depot-hint');
+  expect(hudModel(game).callout).toBeNull();
 });
 
 test('the shell warning takes the place of the callout while it shows (SB-2028)', () => {
