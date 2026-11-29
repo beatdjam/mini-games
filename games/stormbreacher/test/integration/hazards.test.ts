@@ -22,7 +22,7 @@ import {
 import { validateMapForMission } from '../../src/logic/mapCheck.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import { seed } from '../../src/logic/rng.ts';
-import { newPlayGame } from './playGame.ts';
+import { clearInfantry, newPlayGame } from './playGame.ts';
 
 const DT = 1 / 60;
 const MORTAR = BARRAGES.mortar;
@@ -64,6 +64,11 @@ function run(game: GameModel, frames: number, input: GameInput = idle): GameEven
 
 const framesOf = (seconds: number): number => Math.ceil(seconds / DT);
 
+// The line on the band and the ones waiting behind it, for a test that checks what was said.
+function radioLines(game: GameModel): (string | undefined)[] {
+  return [game.radio?.line, ...game.radioQueue.map(entry => entry.line)];
+}
+
 // A mech bullet that flies from 5 m south of the mine, low, straight at the mine's middle.
 function shootMine(game: GameModel, mine: { x: number; z: number }): void {
   const from = { x: mine.x, y: 1, z: mine.z + 5 };
@@ -97,6 +102,136 @@ test('the beach wave starts a mortar barrage, and a shell warns, then lands afte
   expect(warns[0].radius).toBe(MORTAR.radius);
   expect(events.indexOf(warns[0])).toBeLessThan(events.indexOf(lands[0]));
   expect(game.shells).toHaveLength(0);
+});
+
+test('the first shell warning calls the beach’s mortar threat once, and a second shell does not call again', () => {
+  seed(1);
+  const game = newPlayGame({ ...M1B_HAND, props: [], mines: [] });
+  // read the barrage's warning alone: no nests, no aimed mortar and no sector line
+  game.sectors = null;
+  game.trickle = null;
+  game.enemies = [];
+  game.aimed = null;
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = 100;
+  let first = -1;
+  for (let i = 0; i < framesOf(MORTAR.interval + 1); i++) {
+    step(game, idle, DT);
+    if (game.events.some(event => event.kind === 'shellWarn')) {
+      first = i;
+      break;
+    }
+  }
+  expect(first).toBeGreaterThanOrEqual(0);
+  expect(game.threatMortarCalled).toBe(true);
+  expect(radioLines(game)).toContain('m1.threat-mortar');
+  // the next shell comes after the line has had its time on the band: nothing is said again
+  game.radio = null;
+  game.radioQueue = [];
+  let second = -1;
+  for (let i = 0; i < framesOf(MORTAR.interval + 1); i++) {
+    step(game, idle, DT);
+    if (game.events.some(event => event.kind === 'shellWarn')) {
+      second = i;
+      break;
+    }
+  }
+  expect(second).toBeGreaterThanOrEqual(0);
+  expect(radioLines(game)).not.toContain('m1.threat-mortar');
+});
+
+test('the first burst of a machine-gun nest calls the threat once, and a later burst does not', () => {
+  seed(2);
+  const game = newPlayGame({ ...M1B_HAND, props: [], mines: [] });
+  // read the nest alone: no mortar, no sector line and no ally's call
+  game.sectors = null;
+  game.trickle = null;
+  game.barrages = [];
+  game.aimed = null;
+  game.allies = [];
+  clearInfantry(game);
+  game.enemies = [];
+  const nest = newEnemy('b-emplacements-1', 'b-emplacements', 'emplacement', 0, 140);
+  nest.awake = true;
+  game.enemies.push(nest);
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = 166;
+  const burst = ENEMIES.emplacement.burst;
+  if (burst === undefined) throw new Error('the emplacement has no burst');
+  let bursts = 0;
+  let previous = nest.burstLeft;
+  const frames = framesOf(ENEMIES.emplacement.fireInterval + burst.shots * burst.interval + burst.rest + 1);
+  for (let i = 0; i < frames; i++) {
+    step(game, idle, DT);
+    // every shot of the burst is left just before its first shot
+    if (previous === burst.shots && nest.burstLeft === burst.shots - 1) {
+      bursts++;
+      if (bursts === 1) {
+        expect(game.threatGunCalled).toBe(true);
+        expect(radioLines(game)).toContain('m1.threat-gun');
+        game.radio = null;
+        game.radioQueue = [];
+      }
+    }
+    previous = nest.burstLeft;
+  }
+  expect(bursts).toBeGreaterThanOrEqual(2);
+  expect(game.threatGunCalled).toBe(true);
+  expect(radioLines(game)).not.toContain('m1.threat-gun');
+});
+
+test('a checkpoint keeps the threat calls, so a retry says neither of them again', () => {
+  seed(3);
+  const game = newPlayGame({ ...M1B_HAND, props: [], mines: [] });
+  game.sectors = null;
+  game.trickle = null;
+  game.aimed = null;
+  game.allies = [];
+  clearInfantry(game);
+  game.enemies = [];
+  const nest = newEnemy('b-emplacements-1', 'b-emplacements', 'emplacement', 0, 140);
+  nest.awake = true;
+  game.enemies.push(nest);
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = 166;
+  // the nest's first burst and the beach mortar's first warning both come
+  run(game, framesOf(MORTAR.interval + 1));
+  expect(game.threatMortarCalled).toBe(true);
+  expect(game.threatGunCalled).toBe(true);
+  sendToScript(game, { kind: 'enter', area: 'b-line' });
+  for (const id of ['pillbox-1', 'pillbox-2']) {
+    const target = game.targets.find(t => t.id === id);
+    if (!target) throw new Error(`the map has no ${id}`);
+    target.hp = 0;
+    sendToScript(game, { kind: 'destroyed', target: id });
+  }
+  expect(game.checkpoint?.id).toBe('cp1');
+  const again = retryFromCheckpoint(game);
+  expect(again.threatMortarCalled).toBe(true);
+  expect(again.threatGunCalled).toBe(true);
+  // a shell and a burst come again after the retry, but the calls have already been made
+  again.radio = null;
+  again.radioQueue = [];
+  const burst = ENEMIES.emplacement.burst;
+  const againNest = again.enemies.find(enemy => enemy.id === 'b-emplacements-1');
+  if (burst === undefined || againNest === undefined) throw new Error('the retry has no nest');
+  let warned = 0;
+  let bursts = 0;
+  let previous = againNest.burstLeft;
+  for (let i = 0; i < framesOf(MORTAR.interval + ENEMIES.emplacement.fireInterval + 1); i++) {
+    step(again, idle, DT);
+    if (again.events.some(event => event.kind === 'shellWarn')) warned++;
+    if (previous === burst.shots && againNest.burstLeft === burst.shots - 1) bursts++;
+    previous = againNest.burstLeft;
+  }
+  expect(warned).toBeGreaterThan(0);
+  expect(bursts).toBeGreaterThan(0);
+  const lines = radioLines(again);
+  expect(lines).not.toContain('m1.threat-mortar');
+  expect(lines).not.toContain('m1.threat-gun');
 });
 
 test('a shell that lands on the seawall reports the wall’s top as the height of its blast', () => {
