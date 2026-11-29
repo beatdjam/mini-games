@@ -19,6 +19,7 @@ import {
   type GameModel,
 } from '../logic/game.ts';
 import { recordClear } from '../logic/save.ts';
+import { playLogText } from '../logic/playLog.ts';
 import { GROUND_NAME, SIZE_BOX_NAME, placeCamera } from '../view/field.ts';
 import { removeAllyView } from '../view/allies.ts';
 import { removeBooms } from '../view/boom.ts';
@@ -48,6 +49,7 @@ let view: PlayView | null = null;
 let settled: { game: GameModel; payout: Payout } | null = null; // the clear already written to the save, so a second showResult adds nothing
 let confirmingStart = false; // the title's start button asked whether to discard the suspended sortie, and waits for the second press
 let started = false; // the play system and the result's button are set up once
+let resultGame: GameModel | null = null; // the game whose result screen is set up, so a frame does not reset the copy button
 
 // The movement frame and the ground point a step adds: WASD moves with the screen's top (the quarter camera's azimuth)
 // and the mech faces the ground under the cursor at its feet (the middle of the screen until the mouse moves). With no
@@ -121,6 +123,7 @@ function clock(seconds: number): string {
 function beginPlay(next: GameModel): void {
   if (view) clearPlay(view);
   view = null;
+  resultGame = null;
   el('#sbApp').hidden = true;
   el('#sbResult').hidden = true;
   setState('play');
@@ -152,6 +155,9 @@ function beginPlay(next: GameModel): void {
   });
   el('#sbResultRestart').addEventListener('click', () => {
     if (game) beginPlay(restartGame(game));
+  });
+  el('#sbResultLog').addEventListener('click', () => {
+    if (game) copyPlayLog(game);
   });
 }
 
@@ -322,6 +328,30 @@ function payLines(payout: Payout): string[] {
   return lines;
 }
 
+// Copies the run's play log as text. The clipboard needs a secure page and the user's permission; when either is missing
+// the text goes into the box under the button, selected, so it can be copied by hand (as dev/tunePanel.ts does).
+function copyPlayLog(done: GameModel): void {
+  const text = playLogText(done.playLog, {
+    version: null,
+    mission: done.mission.id.toUpperCase(),
+    outcome: done.downed ? 'downed' : 'cleared',
+    time: done.time,
+    retries: done.retries,
+  });
+  void (async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      el('#sbResultLog').textContent = t('result.logCopied');
+    } catch {
+      const box = el<HTMLTextAreaElement>('#sbResultLogText');
+      box.value = text;
+      box.hidden = false;
+      box.select();
+      el('#sbResultLog').textContent = t('result.logManual');
+    }
+  })();
+}
+
 // The result's screen: the heading (the mech downed, or the script's end), the run's time, the cleared run's breakdown
 // and the buttons. A downed mech
 // can start again from the checkpoint (when there is one) or from the start; both come back to the title's page by
@@ -336,6 +366,14 @@ export function showResult(): void {
   el('#sbResult').hidden = false;
   el('#sbResult .title').textContent = t(game.downed ? 'result.downed' : 'result.title');
   el('#sbResultTime').textContent = t('result.time', { time: clock(game.time) });
+  // The copy button keeps its word and its box while the same result stays up; update does not reset them every frame.
+  if (resultGame !== game) {
+    resultGame = game;
+    el('#sbResultLog').textContent = t('result.log');
+    const box = el<HTMLTextAreaElement>('#sbResultLogText');
+    box.hidden = true;
+    box.value = '';
+  }
   const pay = el('#sbResultPay');
   pay.replaceChildren();
   pay.hidden = !game.cleared;

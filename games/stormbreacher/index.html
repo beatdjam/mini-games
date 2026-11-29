@@ -83,6 +83,8 @@ body{
   min-width:140px;height:40px;padding:0 14px;font:inherit;font-size:14px;color:#e8eef2;
   border:1px solid rgba(213,228,238,.35);background:rgba(10,17,25,.7);cursor:pointer;
 }
+#sbResultLogText{width:min(640px,calc(100vw - 32px));height:32vh;box-sizing:border-box;padding:8px;font:12px/1.4 ui-monospace,monospace;color:#e8eef2;background:rgba(10,17,25,.85);border:1px solid rgba(213,228,238,.35);resize:vertical}
+#sbResultLogText[hidden]{display:none}
 /* touch (SB-030): the engine's stick and view drag, the mech's buttons and the layout editor. #touch stays hidden
    unless a dev view shows it. */
 #touch{position:fixed;inset:0;touch-action:none;z-index:3}
@@ -141,6 +143,8 @@ body{
   <div id="sbResultPay" hidden></div>
   <button id="sbResultCheckpoint" type="button" data-i18n="result.checkpoint"></button>
   <button id="sbResultRestart" type="button" data-i18n="result.restart"></button>
+  <button id="sbResultLog" type="button" data-i18n="result.log"></button>
+  <textarea id="sbResultLogText" readonly hidden></textarea>
   <button id="sbResultBack" type="button" data-i18n="result.back"></button>
 </div>
 <div id="touch" hidden>
