@@ -151,15 +151,12 @@ const YARD_LABELS: Record<string, string> = {
   waveGapSec: 'yard-1 から yard-2 まで（s）',
 };
 
-// The fortress blast's values the panel turns (SB-1860).
+// The fortress blast's values the panel turns (SB-1860, SB-2307).
 const FORT_BLAST_RANGES: Record<string, TuneRange> = {
-  countdownSec: { min: 5, max: 60, step: 1 },
-  damage: { min: 0, max: 300, step: 5 },
+  fuseSec: { min: 1, max: 10, step: 0.5 },
 };
 const FORT_BLAST_LABELS: Record<string, string> = {
-  countdownSec: '仕掛けから爆発まで（s）',
-  blastRadius: '爆風の半径（m）',
-  damage: '中に残ったときの装甲',
+  fuseSec: '仕掛けから爆発まで（s）',
 };
 
 // The yard's three waves, in the order the script sends them.
@@ -413,10 +410,10 @@ export function showBreach(_hash: string) {
     stepCharge(game, true, CHARGE_TUNE.holdSec);
   });
   plantFort.dataset.sbBreach = 'fort-plant';
-  const advanceFort = button(fortRow, '20秒進める', () => {
+  const advanceFort = button(fortRow, '導火線を進める', () => {
     for (const charge of game.charges) {
       if (charge.blast !== 'fort-bomb') continue;
-      charge.left = Math.max(0, charge.left - FORT_BLAST_TUNE.countdownSec);
+      charge.left = Math.max(0, charge.left - FORT_BLAST_TUNE.fuseSec);
     }
   });
   advanceFort.dataset.sbBreach = 'fort-advance';
@@ -487,7 +484,7 @@ export function showBreach(_hash: string) {
         spawnBoom('large', blown.blast.x, 0.8, blown.blast.z);
         if (blown.blast.id === 'fort-bomb' && !blown.blast.blasted) {
           blown.blast.blasted = true;
-          fortressBlast(game, blown.blast);
+          fortressBlast(game);
         } else if (blown.blast.id === 'l1-b' && !blown.blast.blasted) {
           showLine(true);
         }

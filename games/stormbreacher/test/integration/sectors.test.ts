@@ -540,7 +540,7 @@ describe('the sectors past the pillbox line', () => {
     const bomb = game.blasts.find(blast => blast.id === 'fort-bomb');
     if (bomb === undefined) throw new Error('the map has no fort-bomb');
     const before = game.rects.length;
-    fortressBlast(game, bomb);
+    fortressBlast(game);
     expect(game.rects.length).toBeLessThan(before);
     for (let frame = 0; frame < 60 * 10; frame++) step(game, idle, DT);
     expect(soldier.z).toBeLessThan(-131);

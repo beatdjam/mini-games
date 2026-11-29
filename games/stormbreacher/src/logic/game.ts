@@ -44,7 +44,7 @@ import {
 import { BATTERY_WAVE, GUN_TUNE, M1_SHUTTERS } from '../data/battery.ts';
 import { CHARGE_TUNE, MAGAZINE_CHARGE_POINT, MAGAZINE_CHARGE_TUNE } from '../data/charge.ts';
 import { CRAFT_TUNE, craftZ } from '../data/craft.ts';
-import { FORT_BLAST_TUNE, FORTRESS_GUN_TUNE, FORTRESS_TUNE, GATE_SHUTTER, YARD_TUNE } from '../data/fortress.ts';
+import { FORTRESS_GUN_TUNE, FORTRESS_TUNE, GATE_SHUTTER, YARD_TUNE } from '../data/fortress.ts';
 import { BARRAGES, M1_WAVE_AIMED, M1_WAVE_BARRAGE, MINE_TUNE } from '../data/hazards.ts';
 import { LANDING_TUNE } from '../data/landing.ts';
 import { MELEE_DAMAGE_MUL, MELEE_TUNE } from '../data/melee.ts';
@@ -1027,24 +1027,17 @@ function breakProps(game: GameModel, props: ReadonlySet<number>): void {
   for (const index of rects) game.rects.splice(index, 1);
 }
 
-// The fortress's footprint (SB-1860): the walls and the land door this charge brings down, and the sea gate's seaward
-// face, past which the mech is out. `FORT_LAND_Z` is the land wall's outer face.
+// The fortress's footprint (SB-1860): the walls and the land door this charge brings down. `FORT_LAND_Z` is the land
+// wall's outer face.
 const FORT_HALF_W = FORTRESS_TUNE.outerW / 2 + 1; // the walls' outer faces and a metre (m)
 const FORT_SEA_Z = FORTRESS_TUNE.seaWallZ - FORTRESS_TUNE.wallT / 2; // the sea wall's landward face (m)
 const FORT_LAND_Z = FORTRESS_TUNE.landWallZ - FORTRESS_TUNE.wallT / 2; // the land wall's outer face (m)
-const FORT_GATE_Z = FORTRESS_TUNE.seaWallZ + FORTRESS_TUNE.wallT / 2; // the sea gate's seaward face (m)
 
-// Whether the mech is outside the fortress's box: past the sea gate, past the land wall or round the side walls. A mech
-// that stayed inside takes the blast; one that ran out the sea gate is spared (SB-1860's decision).
-function outsideFortress(mech: { x: number; z: number }): boolean {
-  if (mech.z > FORT_GATE_Z || mech.z < FORT_LAND_Z) return true;
-  return Math.abs(mech.x) > FORTRESS_TUNE.outerW / 2;
-}
-
-// What the charge in the land wall does (SB-1860): every `collapse` prop of the fortress's box comes down, the wall's
-// machine-gun nest is destroyed, a mech still inside takes FORT_BLAST_TUNE.damage and the script hears `fortressDown`.
-// The nest is broken first and `fortressDown` sent last, and the script is told even when the nest was already down.
-export function fortressBlast(game: GameModel, blast: BlastState): void {
+// What the charge in the land wall does (SB-1860, SB-2307): every `collapse` prop of the fortress's box comes down, the
+// wall's machine-gun nest is destroyed and the script hears `fortressDown`. The blast hurts no one inside: the mech, the
+// infantry and the allies walk out through the fallen land gate. The nest is broken first and `fortressDown` sent last,
+// and the script is told even when the nest was already down.
+export function fortressBlast(game: GameModel): void {
   const already = new Set(game.brokenProps);
   const props: number[] = [];
   game.map.props.forEach((prop, index) => {
@@ -1058,9 +1051,6 @@ export function fortressBlast(game: GameModel, blast: BlastState): void {
   }
   const gun = game.targets.find(target => target.id === 'fortress-gun' && target.hp > 0);
   if (gun) damageTarget(game, gun, gun.hp);
-  if (!outsideFortress(game.mech)) {
-    damageMech(game, FORT_BLAST_TUNE.damage, blast.x - game.mech.x, blast.z - game.mech.z);
-  }
   sendToScript(game, { kind: 'fortressDown' });
 }
 
@@ -2344,7 +2334,7 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
     // The fortress's charge is its own blast (SB-1860): it brings the walls down and tells the script so, and it does
     // not take the line charge's 9 m hit and 60 damage.
     if (blast.id === 'fort-bomb') {
-      fortressBlast(game, blast);
+      fortressBlast(game);
       continue;
     }
     // A point that names a target breaks it (a pillbox's point, SB-1540). The charge sits outside the armour, so the

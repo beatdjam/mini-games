@@ -95,7 +95,7 @@ test('fortress-blast', async () => {
   g.mech.y = 0;
   g.mech.grounded = true;
   g.mech.yaw = 0;
-  // the wall's magazine is open: the leader has called the way out, and the yard's waves are not what the pictures show
+  // the wall's charge is open: the leader has called the mech to plant, and the yard's waves are not what the pictures show
   sendToScript(g, { kind: 'wardenDown' });
   const quiet = (): void => {
     const current = game();
@@ -114,7 +114,7 @@ test('fortress-blast', async () => {
 
   if (wanted('fortress-blast-planted')) {
     const release = freeze();
-    g.charges = [{ blast: 'fort-bomb', left: FORT_BLAST_TUNE.countdownSec, total: FORT_BLAST_TUNE.countdownSec }];
+    g.charges = [{ blast: 'fort-bomb', left: FORT_BLAST_TUNE.fuseSec, total: FORT_BLAST_TUNE.fuseSec }];
     quiet();
     await picture('fortress-blast-planted');
     release();
@@ -139,9 +139,7 @@ test('fortress-blast', async () => {
       await frame();
     }
     const release = freeze();
-    g.charges = [
-      { blast: 'fort-bomb', left: FORT_BLAST_TUNE.countdownSec * 0.45, total: FORT_BLAST_TUNE.countdownSec },
-    ];
+    g.charges = [{ blast: 'fort-bomb', left: FORT_BLAST_TUNE.fuseSec * 0.45, total: FORT_BLAST_TUNE.fuseSec }];
     quiet();
     await picture('fortress-blast-countdown');
     release();
@@ -179,10 +177,8 @@ test('fortress-blast', async () => {
     g.mech.z = -58;
     g.mech.yaw = 0;
     // the charge blows for real: the walls and the land door come down, and the fortress gun is wrecked
-    const bomb = g.blasts.find(blast => blast.id === 'fort-bomb');
-    if (!bomb) throw new Error('the map has no fort-bomb');
     g.charges = [];
-    fortressBlast(g, bomb);
+    fortressBlast(g);
     sendToScript(g, { kind: 'skip' });
     g.script.cutscene = null;
     // the dust of the blast has time to thin before the picture

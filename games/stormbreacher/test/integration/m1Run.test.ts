@@ -132,12 +132,10 @@ const TO_BATTERY: readonly Waypoint[] = [
     why: 'in the land wall’s corner, holding until it and its two adds fall',
     hold: ['warden', 'warden-adds'],
   },
-  // the mid boss is down: plant the charge in the land wall's magazine, then run for the sea gate before its 20 s end
-  { x: 0, z: -120.5, why: 'at the magazine, in front of the land gate, and stands to plant', plant: 'fort-bomb' },
-  { x: 0, z: -58, why: 'out through the sea gate before the fuse runs out', wait: 'fort-bomb' },
-  // the blast has taken the land door with it: back through the sea gate, across the yard and out to the field
-  { x: 0, z: -68, why: 'back through the sea gate' },
-  { x: 0, z: -98, why: 'across the ruined yard' },
+  // the mid boss is down: plant the charge in the land wall, step back a little inside the yard and wait out its short fuse
+  { x: 0, z: -120.5, why: 'at the land wall, in front of the land gate, and stands to plant', plant: 'fort-bomb' },
+  { x: 0, z: -115, why: 'a step back in the yard while the short fuse burns', wait: 'fort-bomb' },
+  // the blast has taken the land wall and its door with it: out through the fallen land gate to the field
   { x: 0, z: -121, why: 'up to the fallen land gate' },
   { x: 0, z: -128, why: 'through the land gate, now open' },
   // hold the main guns from the field: nearer the magazine the shots at its shuttered face would be wasted
@@ -462,10 +460,10 @@ test(
     // nothing asks the player to choose, and nothing is lost for leaving the depot standing
     expect(result.fired['depot-ask']).toBeUndefined();
     expect(result.fired['fortress-go']).toBeUndefined();
-    // seed 7 took about 131 s of game time and left 174 armour (of 200) and 65 of 400 autocannon shots and 1 of 12 heavy
-    // gun shots before the magazine's charge (SB-2306). The charge takes about 9 s more, and the bot waits out the
-    // barrage at its point: the run is now about 251 s and leaves 61 armour, 161 shots and 5 heavy gun shots. The limits
-    // below keep room for a retune of the values, and fail if the sortie turns out hardly possible
+    // seed 7 takes about 232 s of game time and leaves 34 armour (of 200), 157 of 400 autocannon shots and 6 of 12 heavy
+    // gun shots (SB-2306, SB-2307). Before SB-2307 the bot ran out the sea gate through a 20 s fuse: the run was about
+    // 251 s and left 61 armour, 161 shots and 5 heavy gun shots. The limits below keep room for a retune of the values,
+    // and fail if the sortie turns out hardly possible
     expect(result.time).toBeLessThan(LIMIT_SECONDS);
     expect(result.armor).toBeGreaterThan(0);
     expect(result.main).toBeGreaterThan(0);
@@ -636,14 +634,14 @@ test(
       // section, and never 40 m behind it for long (before SB-2305 they idled 90 to 130 m back from line 2 to the yard,
       // and stayed in the yard while the mech went out to the battery). At the battery front the mech now works the
       // magazine's charge at its point, beyond the cover mechs' ways: before SB-2306 they were ahead or within 30 m
-      // 100% of the section (median 16 m); with the charge they are so for about 29% (median 42 m), so that section alone
-      // keeps a looser bound.
+      // 100% of the section (median 16 m); with the charge they are so for about 24% on the straight road (median 42 m),
+      // so that section alone keeps a looser bound.
       for (const section of SECTIONS.slice(3)) {
         const mechs = table[section.name].mechs;
         const atMagazine = section.name === 'battery front';
         expect(mechs.dists.length, `${section.name} has mech samples`).toBeGreaterThan(0);
         expect(mechs.keeping / mechs.dists.length, `${section.name} keeping (${depot})`).toBeGreaterThanOrEqual(
-          atMagazine ? 0.25 : 0.35,
+          atMagazine ? 0.23 : 0.35,
         );
         expect(median(mechs), `${section.name} median distance (${depot})`).toBeLessThanOrEqual(atMagazine ? 45 : 40);
       }

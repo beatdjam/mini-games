@@ -591,7 +591,8 @@ const CUES = [
   },
   {
     id: 'fortress-bomb',
-    // the mid boss's blast opens the land wall's magazine (SB-1860): the objective changes and the leader calls the way out
+    // the mid boss's fall opens the way to the land wall (SB-1860, SB-2307): the objective changes and the leader calls
+    // the mech to plant the charge that opens the field
     trigger: { kind: 'wardenDown' },
     actions: [
       { kind: 'objective', id: 'bomb-fortress' },

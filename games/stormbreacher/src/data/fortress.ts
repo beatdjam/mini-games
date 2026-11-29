@@ -69,13 +69,11 @@ export const DEPOT_CHOICE_TUNE = {
   shellingSec: 10, // seconds after cp1 before the shelling starts (s)
 } as const;
 
-// The fortress blast (SB-1860): the charge in the land wall's magazine, its countdown, the blast that brings the walls
-// down and the hurt it does to a mech that stayed inside. Who is hurt is decided by whether the mech made the sea gate,
-// not by a radius. Every value is provisional and settled on #view-breach's
-// panel.
+// The fortress blast (SB-1860, SB-2307): the charge in the land wall, its short fuse and the blast that brings the walls
+// down and opens the way to the field. The blast hurts no one inside: the mech, the infantry and the allies walk out
+// through the fallen land gate. Every value is provisional and settled on #view-breach's panel.
 export const FORT_BLAST_TUNE = {
-  countdownSec: 20, // from planting the charge to the blast (s)
-  damage: 120, // the armour the blast takes from a mech still inside the fortress (provisional)
+  fuseSec: 3, // from planting the charge to the blast (s; 仮)
 } as const;
 
 // The yard's trap and the survivors' assist (SB-1840): three waves shut the mech in from the doors, and the cover mechs

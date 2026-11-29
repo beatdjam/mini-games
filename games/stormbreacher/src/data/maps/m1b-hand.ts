@@ -508,9 +508,9 @@ const BLASTS: BlastPlace[] = [
   { id: 'blast-pillbox-1-back', line: null, x: -33, z: -23, target: 'pillbox-1' },
   { id: 'blast-pillbox-2-side', line: null, x: 30, z: -17, target: 'pillbox-2' },
   { id: 'blast-pillbox-2-back', line: null, x: 21, z: -23, target: 'pillbox-2' },
-  // the charge in the land wall's magazine (SB-1860): open once the mid boss is down, a 20 s fuse, and the blast brings the
-  // fortress down
-  { id: 'fort-bomb', line: null, x: 0, z: -119.5, fuse: FORT_BLAST_TUNE.countdownSec, after: 'wardenDown' },
+  // the charge in the land wall (SB-1860, SB-2307): open once the mid boss is down, a short fuse, and the blast brings the
+  // fortress down and opens the way to the field
+  { id: 'fort-bomb', line: null, x: 0, z: -119.5, fuse: FORT_BLAST_TUNE.fuseSec, after: 'wardenDown' },
   // the charge the mech plants on the battery's magazine (SB-2306): 3 m seaward of the box's seaward face, a long hold
   // that is kept when the mech steps away to meet the counterattack
   {
