@@ -168,6 +168,7 @@ LANG.ja = {
     'm1.pillbox-charge': '正面は抜けない！横か後ろに回って爆薬を仕掛けろ',
     'm1.threat-mortar': '迫撃砲だ。散れ',
     'm1.threat-gun': '機銃だ。遮蔽から出るな',
+    'm1.isolated': '突出しすぎだ、下がれ！',
     'm1.wave2-lost': '第2波の艇が沈んだ。今いる戦力で押し切れ',
     'm1.fortress-gun-wake': '要塞の機関砲が出てくるぞ！',
     'm1.fortress-gate': '要塞の門へ。抜けるぞ',

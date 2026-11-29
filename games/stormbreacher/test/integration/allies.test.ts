@@ -37,6 +37,7 @@ const IDLE: GameInput = {
 };
 const PLACE = M1.paths['beach-run'][M1.paths['beach-run'].length - 1]; // where beach-mid was before the fate went
 const COVERS = ['cover-b1', 'cover-b2', 'cover-b3'] as const;
+const NEAR_Z = 140; // 20 m inland of the infantry's line at the start (160; under GAUGE_TUNE.warnGap), so the isolation shares stay out of the way
 const LONG = 15000; // these tests run many hundreds of frames; the default 5 s is short on a busy CI machine
 
 // Runs `frames` frames; gives back every event, in order.
@@ -611,7 +612,7 @@ test(
     const game = newPlayGame(M1B_HAND);
     clearInfantry(game);
     game.mech.x = 0;
-    game.mech.z = 110;
+    game.mech.z = NEAR_Z;
     game.armor = Number.MAX_SAFE_INTEGER;
     game.barrages = [];
     game.shells = [];
@@ -621,12 +622,12 @@ test(
     game.allies = [sniper];
     sniper.x = 0;
     sniper.y = 0;
-    sniper.z = 100;
+    sniper.z = NEAR_Z - 10; // 10 m in front of the mech, as it was
     sniper.next = sniper.way.length;
     sniper.down = false;
     sniper.fireT = Number.MAX_SAFE_INTEGER; // its own fire must not take the grunt down first
     sniper.hp = ALLY_HP_TUNE.sniper - 1;
-    const target = newEnemy('ally-hit-target', 'ally-hit', 'grunt', 0, 60);
+    const target = newEnemy('ally-hit-target', 'ally-hit', 'grunt', 0, NEAR_Z - 50);
     target.awake = true;
     game.enemies = [target];
 
@@ -695,7 +696,7 @@ test(
     const game = newPlayGame(M1B_HAND);
     clearInfantry(game);
     game.mech.x = 0;
-    game.mech.z = 110;
+    game.mech.z = NEAR_Z;
     game.armor = Number.MAX_SAFE_INTEGER;
     game.barrages = [];
     game.shells = [];
@@ -713,7 +714,7 @@ test(
     ] as const) {
       ally.x = x;
       ally.y = 0;
-      ally.z = 100;
+      ally.z = NEAR_Z - 10; // 10 m in front of the mech, as it was
       ally.next = ally.way.length;
       ally.down = false;
       ally.fireT = Number.MAX_SAFE_INTEGER; // their own fire must not take the grunts down first
@@ -721,7 +722,7 @@ test(
     }
     // one grunt in front of each ally
     game.enemies = [-20, 0].map(x => {
-      const grunt = newEnemy(`pair-${x}`, 'pair', 'grunt', x, 60);
+      const grunt = newEnemy(`pair-${x}`, 'pair', 'grunt', x, NEAR_Z - 50);
       grunt.awake = true;
       return grunt;
     });

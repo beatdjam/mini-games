@@ -264,6 +264,15 @@ export const GAUGE_TUNE = {
 
 export type GaugeTune = typeof GAUGE_TUNE;
 
+// How the mech's isolation bites (SB-2315, 仮): past the front's warning line the enemy's fire leans toward the mech, and
+// once isolated it all comes at the mech, faster, with the aimed mortar on its feet every few seconds. The gaps that say
+// which stage the mech is in stay in GAUGE_TUNE. All provisional.
+export const ISOLATION_TUNE = {
+  warnShareMul: 0.5, // the infantry's and the allies' share of the shots is multiplied by this while warn (0-1; 仮)
+  fireMul: 0.7, // the enemies' interval between shots is this many times as long while isolated (仮; 0.7 = faster)
+  mortarEvery: 4, // seconds between the aimed mortar's warnings at the mech's feet while isolated (s; 仮)
+} as const;
+
 // The signs of being under fire (SB-1380): the red edge a hit from a direction lights, the white flash of a blast close
 // by, and the dark, drained edge while the armour is low. Colours are 0xRRGGBB and shares are 0-1. All provisional,
 // settled by eye in #view-hurt.

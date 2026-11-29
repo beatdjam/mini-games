@@ -56,6 +56,7 @@ export interface EnemyWorld {
   nav: NavField | null; // the way to the mech round the walls; null walks straight at it (and slides along a wall)
   others: readonly EnemyState[]; // every enemy, itself too: the ones it keeps clear of
   allies: readonly AllyTarget[]; // the allied mechs it may fire at when it has no line to the player's mech (SB-2308)
+  fireMul?: number; // the interval between shots is this many times as long (1 or left out for none; SB-2315)
 }
 
 // A shot an enemy fired: where it leaves and the direction (length 1). `at` is 'ally' when the shot was aimed at an ally
@@ -262,7 +263,8 @@ export function stepEnemy(
   // seconds count down whatever the enemy is doing, so a hit lasts the same on a walker, a nest or a posted defender.
   const suppressed = enemy.suppressT > 0;
   if (suppressed) enemy.suppressT = Math.max(0, enemy.suppressT - dt);
-  const waitDt = suppressed ? dt / SUPPORT_TUNE.suppressFire : dt;
+  // An isolated mech draws the fire faster: the interval is fireMul times as long (SB-2315).
+  const waitDt = (suppressed ? dt / SUPPORT_TUNE.suppressFire : dt) / (world.fireMul ?? 1);
   const moveMul = suppressed ? SUPPORT_TUNE.suppressMove : 1;
   enemy.yaw = Math.atan2(enemy.x - mech.x, enemy.z - mech.z);
   if (enemy.y > 0) {

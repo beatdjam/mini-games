@@ -100,6 +100,12 @@ export function stepAimed(state: AimedState, mech: Spot, dt: number): ShellState
   }
   if (state.still < AIMED_MORTAR.stillSec) return null;
   state.still = 0;
+  return aimedShell(mech);
+}
+
+// A warned shell of the aimed mortar on the mech's place, the one `stepAimed` makes when the stay is long enough and the
+// one the isolated mech draws every few seconds (SB-2315).
+export function aimedShell(mech: Spot): ShellState {
   return {
     x: mech.x,
     z: mech.z,
