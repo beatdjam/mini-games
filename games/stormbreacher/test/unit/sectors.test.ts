@@ -353,14 +353,7 @@ test('a still-closed defence line keeps the infantry before it and the sector un
 });
 
 test('every sector line has text in ja and en', () => {
-  const keys = [
-    'm1.sector-cleared',
-    'm1.sector-line-closed',
-    'm1.sector-secured',
-    'm1.sector-counter',
-    'm1.sector-stable',
-    'm1.sector-weak',
-  ];
+  const keys = ['m1.sector-line-closed', 'm1.sector-secured', 'm1.sector-counter', 'm1.sector-weak'];
   for (const code of ['ja', 'en']) {
     for (const key of keys) expect(LANG[code].ui[key], `${code} is missing "${key}"`).toBeTruthy();
   }

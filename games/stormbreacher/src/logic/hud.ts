@@ -63,6 +63,7 @@ export interface HudModel {
   objective: { key: string; count: { done: number; total: number } | null } | null; // the script's objective (`obj.<id>`); count is set for the objectives in OBJECTIVE_COUNT; null before the script names one
   optional: { key: string; distance: number } | null; // the side goal (the depot) once the leader asks; distance is on the ground (m)
   radio: string | null; // the language key of the radio line on screen while it is within RADIO_TUNE.minSec, else null
+  radioSector: SectorId | null; // the sector the on-screen radio line speaks of; null for a line about no sector
   callout: string | null; // the language key of the short order near the aim (SB-2028): the on-screen radio line's `callout` for CALLOUT_TUNE.sec, and never while a shell warning shows; else null
   lock: Aabb | null; // the box of the target or enemy `enemy` describes, for the lock frame; null when `enemy` is
   enemy: { kind: TargetKind | EnemyKind; ratio: number } | null; // the living target or enemy the soft FCS pulls toward (game.aimTarget); ratio is hp / TARGET_HP[kind] or hp / ENEMIES[kind].hp; a charge-only target (a pillbox) is never shown
@@ -266,6 +267,7 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     objective,
     optional,
     radio: radio !== null && game.time - radio.time < RADIO_TUNE.minSec ? radio.line : null,
+    radioSector: radio !== null && game.time - radio.time < RADIO_TUNE.minSec ? (radio.sector ?? null) : null,
     enemy,
     lock,
     radar,

@@ -145,7 +145,7 @@ describe('suspend', () => {
     game.slow = { left: 0.2, scale: 0.3 };
     game.calm = { left: 3.5, mul: 2.5 };
     game.pillboxHint = true;
-    game.radioQueue.push({ line: 'm1.line2-hold', at: 12.5 }, { line: 'm1.pillboxes-down' });
+    game.radioQueue.push({ line: 'm1.line2-hold', at: 12.5, queuedAt: 0 }, { line: 'm1.pillboxes-down', queuedAt: 0 });
     const pillbox = game.pillboxes[0];
     if (!pillbox) throw new Error('the map has no pillbox');
     pillbox.suppress = 1.75;
@@ -232,10 +232,13 @@ describe('suspend', () => {
   test('the radio queue comes back in the same order', () => {
     const game = newGame(M1B_HAND);
     game.radio = { line: 'm1.depot-hint', time: 1 };
-    game.radioQueue.push({ line: 'm1.pillboxes-down' }, { line: 'm1.wave2-lost' });
+    game.radioQueue.push({ line: 'm1.pillboxes-down', queuedAt: 0 }, { line: 'm1.wave2-lost', queuedAt: 0 });
     const back = restoreSuspend(stored(suspendOf(game)));
     expect(back?.radio).toEqual({ line: 'm1.depot-hint', time: 1 });
-    expect(back?.radioQueue).toEqual([{ line: 'm1.pillboxes-down' }, { line: 'm1.wave2-lost' }]);
+    expect(back?.radioQueue).toEqual([
+      { line: 'm1.pillboxes-down', queuedAt: 0 },
+      { line: 'm1.wave2-lost', queuedAt: 0 },
+    ]);
   });
 
   test('the fortress blast’s lowered walls come back', () => {

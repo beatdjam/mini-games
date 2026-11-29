@@ -13,6 +13,43 @@ export const CUTSCENE_SEC: Record<CutsceneId, number> = {
 export const RADIO_TUNE = {
   minSec: 3, // how long one radio line stays on screen (s)
   maxPending: 8, // the most lines that may wait behind the one on screen
+  // How long a waiting line may sit before it is dropped as out of date (s, SB-2314). `high` lines are never dropped
+  // for age. 仮。遊んで直す.
+  staleSec: {
+    normal: 4,
+    low: 3,
+  },
+};
+
+// How important each radio line is (SB-2314). A `high` line goes before the others in the queue and is never dropped for
+// age; `normal` and `low` wait their turn and are dropped after RADIO_TUNE.staleSec. A key not in the table is `normal`.
+// 仮。遊んで直す.
+export type RadioWeight = 'high' | 'normal' | 'low';
+export const RADIO_WEIGHT: Record<string, RadioWeight> = {
+  // a boss or a big weapon is about to act: the player has to know now
+  'm1.warden': 'high',
+  'm1.fortress-gun-wake': 'high',
+  'm1.gate-open': 'high',
+  'm1.bomb-armed': 'high',
+  'm1.magazine-planting': 'high',
+  'm1.magazine-armed': 'high',
+  'm1.threat-mortar': 'high',
+  'm1.threat-gun': 'high',
+  'm1.yard-trap': 'high',
+  'm1.sector-counter': 'high',
+  // the lines that carry a callout: the order near the aim must not wait behind chatter
+  'm1.line2-support': 'high',
+  'm1.line2-hold': 'high',
+  'm1.line2-ammo': 'high',
+  'm1.pillbox-charge': 'high',
+  // losses and cheers are the chatter the player can do without
+  'm1.man-down': 'low',
+  'm1.ally-hurt.sniper': 'low',
+  'm1.ally-hurt.scout': 'low',
+  'm1.ally-down.sniper': 'low',
+  'm1.ally-down.scout': 'low',
+  'm1.line1-cheer': 'low',
+  'm1.line2-cheer': 'low',
 };
 
 // The short order near the aim (SB-2028). A radio line that asks the player to act carries a `callout` key; while that

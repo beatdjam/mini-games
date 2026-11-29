@@ -54,7 +54,7 @@ import { PAYOFFS, PAYOFF_TUNE } from '../data/payoff.ts';
 import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, SUPPORT_TUNE, WALL_SPAWN_TUNE, type SectorId } from '../data/sectors.ts';
 import { PILLBOX_BLAST, PILLBOX_TUNE } from '../data/pillbox.ts';
 import { PROP_HP, TARGET_CHARGE_ONLY, TARGET_HP, TARGET_SIZE, WRECK_SCALE_Y } from '../data/props.ts';
-import { RADIO_TUNE } from '../data/script.ts';
+import { RADIO_TUNE, RADIO_WEIGHT, type RadioWeight } from '../data/script.ts';
 import {
   BLAST_FACE_TUNE,
   FCS_QUARTER,
@@ -338,6 +338,17 @@ export type GameSnapshot = Omit<
   'events' | 'bullets' | 'shells' | 'nav' | 'checkpoint' | 'battle' | 'battleTune'
 > & { id: string };
 
+// A radio line waiting for the band (SB-2314). `at` holds it off the band until that game time (a milestone's cheer
+// comes a moment after the blast); the rest is what lets a line be dropped when it has gone out of date.
+export interface RadioWait {
+  line: string;
+  queuedAt: number; // the game time it was put in the queue (s)
+  at?: number; // the game time it may come up (s)
+  callout?: string; // the short order near the aim that goes with it
+  sector?: SectorId; // the sector the line speaks of, for its text
+  front?: number; // the front sector's place when it was queued; a line the front has passed is dropped
+}
+
 export interface GameModel {
   time: number; // seconds since the sortie began
   map: MapDef;
@@ -348,9 +359,10 @@ export interface GameModel {
   trickle: TrickleState | null; // the enemies the front keeps putting out (SB-2230); null where the sectors do not run
   battleTune: FxTune; // the values the battle layer runs on (the sortie's, or the arena's thinner one)
   // The line on screen now. `time` is when it came up plus the cutscene seconds since (stepRadio holds it still while a
-  // cutscene hides the HUD), so game.time - time is the seconds the HUD has shown it; null before one
-  radio: { line: string; time: number; callout?: string } | null;
-  radioQueue: { line: string; at?: number; callout?: string }[]; // the lines waiting to come up after it, oldest first; `at` is the game time it may come up
+  // cutscene hides the HUD), so game.time - time is the seconds the HUD has shown it; null before one. `sector` is the
+  // sector a sector line speaks of, for its text.
+  radio: { line: string; time: number; callout?: string; sector?: SectorId } | null;
+  radioQueue: RadioWait[]; // the lines waiting to come up after it, most important first; see RadioWait
   mech: MechState;
   armor: number; // the mech's armour left (MECH_TUNE.armor at the start)
   downed: boolean; // set when the armour reaches 0; step does nothing after
@@ -1296,21 +1308,96 @@ function moveAllyTo(game: GameModel, event: Extract<ScriptOut, { kind: 'allyMove
   if (ally !== undefined) moveAlly(ally, way);
 }
 
-// Puts one radio line behind the one on screen; its time is stamped when `stepRadio` brings it up. `delay` holds it off
-// the band for that many game seconds (a milestone's cheer comes a moment after the blast). When the queue is full the
-// newest line is dropped: dropping the oldest would leave the lines behind the one on screen waiting longer.
-// `callout` is the language key of a short order that shows near the aim while the line is up (SB-2028).
-export function queueRadio(game: GameModel, line: string, delay = 0, callout?: string): void {
-  if (game.radioQueue.length >= RADIO_TUNE.maxPending) return;
-  const entry: GameModel['radioQueue'][number] = { line };
+// The place of the front sector, as the sectors themselves record it: the last sector that has become the front
+// (`frontAt`, SB-2310). A securing makes the next sector the front at once, while the secured sector's counterattack is
+// still being fought, so a line about the securing is not stale the frame after it is queued.
+function frontSectorIndex(game: GameModel): number | null {
+  if (game.sectors === null) return null;
+  let front = 0;
+  for (let i = 0; i < game.sectors.frontAt.length; i++) {
+    if (game.sectors.frontAt[i] >= 0) front = i;
+  }
+  return front;
+}
+
+// How important a line is; a key the table does not know is `normal` (SB-2314).
+function radioWeight(line: string): RadioWeight {
+  return RADIO_WEIGHT[line] ?? 'normal';
+}
+
+const RADIO_WEIGHT_ORDER: Record<RadioWeight, number> = { low: 0, normal: 1, high: 2 };
+
+// The place of the waiting line to drop when the queue is full: the lightest of the waiting lines, and the oldest of
+// those. -1 when every waiting line is `high` (SB-2314).
+function overflowVictim(queue: readonly RadioWait[]): number {
+  let victim = -1;
+  let lightest = RADIO_WEIGHT_ORDER.high;
+  for (let i = 0; i < queue.length; i++) {
+    const order = RADIO_WEIGHT_ORDER[radioWeight(queue[i].line)];
+    if (order >= RADIO_WEIGHT_ORDER.high) continue;
+    if (victim < 0 || order < lightest) {
+      victim = i;
+      lightest = order;
+    } else if (order === lightest && queue[i].queuedAt < queue[victim].queuedAt) {
+      victim = i;
+    }
+  }
+  return victim;
+}
+
+// Whether a waiting line has gone out of date: the front has moved past the sector it was about, or it has waited longer
+// than its weight allows. A high line is never dropped for age (SB-2314).
+function radioStale(game: GameModel, entry: RadioWait): boolean {
+  if (entry.front !== undefined) {
+    const front = frontSectorIndex(game);
+    if (front !== null && front > entry.front) return true;
+  }
+  const weight = radioWeight(entry.line);
+  if (weight === 'high') return false;
+  // The wait counts from when the line may come up: a delayed cheer is not old while it is held off the band on purpose.
+  const since = entry.at === undefined ? entry.queuedAt : Math.max(entry.queuedAt, entry.at);
+  return game.time - since > RADIO_TUNE.staleSec[weight];
+}
+
+// Puts one radio line in the queue; its time is stamped when `stepRadio` brings it up. `delay` holds it off the band for
+// that many game seconds (a milestone's cheer comes a moment after the blast). A high line goes in after the waiting high
+// lines, ahead of everything else; the others go at the back. When the queue is full the lightest, oldest waiting line
+// makes room, so a new line is not the one dropped unless every waiting line is high (SB-2314).
+// `callout` is the language key of a short order that shows near the aim while the line is up (SB-2028); `sector` is the
+// sector a sector line speaks of, and a sector line is dropped once the front has moved past it.
+export function queueRadio(game: GameModel, line: string, delay = 0, callout?: string, sector?: SectorId): void {
+  const entry: RadioWait = { line, queuedAt: game.time };
   if (delay > 0) entry.at = game.time + delay;
   if (callout !== undefined) entry.callout = callout;
-  game.radioQueue.push(entry);
+  if (sector !== undefined) {
+    entry.sector = sector;
+    const front = frontSectorIndex(game);
+    if (front !== null) entry.front = front;
+  }
+  const weight = radioWeight(line);
+  if (game.radioQueue.length >= RADIO_TUNE.maxPending) {
+    const victim = overflowVictim(game.radioQueue);
+    if (victim < 0) {
+      if (weight !== 'high') return;
+    } else {
+      // A new line lighter than the one it would push out is the one dropped.
+      if (RADIO_WEIGHT_ORDER[weight] < RADIO_WEIGHT_ORDER[radioWeight(game.radioQueue[victim].line)]) return;
+      game.radioQueue.splice(victim, 1);
+    }
+  }
+  if (weight !== 'high') {
+    game.radioQueue.push(entry);
+    return;
+  }
+  let index = 0;
+  while (index < game.radioQueue.length && radioWeight(game.radioQueue[index].line) === 'high') index++;
+  game.radioQueue.splice(index, 0, entry);
 }
 
 // Moves the radio band on: the next line comes up when the one on screen has had RADIO_TUNE.minSec (s), one line a
-// frame at most, so a line that came with another still gets its time on screen. A line with `at` in the future keeps
-// the band as it is until its time; the queue stays in order. `time` is when it came up.
+// frame at most, so a line that came with another still gets its time on screen. A waiting line that has gone out of date
+// is dropped first (`radioStale`). A line with `at` in the future stands aside: the first line behind it that may come up
+// goes instead, so a delayed cheer does not hold up the queue. `time` is when it came up.
 // A cutscene hides the HUD, so while one plays nothing comes up and the line on screen keeps its age: `time` moves on
 // with `dt` (game.time has already), so the line gets its RADIO_TUNE.minSec of the HUD, not of the sortie's clock.
 export function stepRadio(game: GameModel, dt: number): void {
@@ -1319,18 +1406,26 @@ export function stepRadio(game: GameModel, dt: number): void {
     if (shown !== null) shown.time += dt;
     return;
   }
+  for (let i = game.radioQueue.length - 1; i >= 0; i--) {
+    if (radioStale(game, game.radioQueue[i])) game.radioQueue.splice(i, 1);
+  }
   if (shown !== null && game.time - shown.time < RADIO_TUNE.minSec) return;
-  const next = game.radioQueue[0];
-  if (next === undefined) {
-    game.radio = null;
+  let index = -1;
+  for (let i = 0; i < game.radioQueue.length; i++) {
+    const entry = game.radioQueue[i];
+    if (entry.at !== undefined && game.time < entry.at) continue;
+    index = i;
+    break;
+  }
+  if (index < 0) {
+    if (game.radioQueue.length === 0) game.radio = null;
     return;
   }
-  if (next.at !== undefined && game.time < next.at) return;
-  game.radioQueue.shift();
-  game.radio =
-    next.callout === undefined
-      ? { line: next.line, time: game.time }
-      : { line: next.line, time: game.time, callout: next.callout };
+  const [next] = game.radioQueue.splice(index, 1);
+  const radio: NonNullable<GameModel['radio']> = { line: next.line, time: game.time };
+  if (next.callout !== undefined) radio.callout = next.callout;
+  if (next.sector !== undefined) radio.sector = next.sector;
+  game.radio = radio;
 }
 
 // The man-down call (SB-2272): a soldier that fell to fire or a shell puts one line on the radio. One sector keeps quiet
@@ -2099,22 +2194,25 @@ function stepBattleLayer(game: GameModel, dt: number): void {
               spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, SECTOR_TUNE.surge, tune);
             }
           }
-          queueRadio(game, 'm1.sector-cleared');
+          // No radio for a cleared sector: the securing's heading and the front gauge show the push (SB-2314).
           // The infantry cannot answer "move up" while a line the mech has not blown holds it back: say what to do.
           const lineHold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
-          if (sector !== undefined && lineHold.holdZ > sector.holdZ) queueRadio(game, 'm1.sector-line-closed');
+          if (sector !== undefined && lineHold.holdZ > sector.holdZ) {
+            queueRadio(game, 'm1.sector-line-closed', 0, undefined, sector.id);
+          }
         } else if (event.kind === 'sectorSecured') {
           applySecure(game, event.sector);
-          queueRadio(game, 'm1.sector-secured');
+          queueRadio(game, 'm1.sector-secured', 0, undefined, event.sector);
         } else if (event.kind === 'sectorCounter') {
           // A sector whose counter is 0 has the script's waves in place of a counterattack, so it says nothing (SB-2280)
           if (M1_SECTORS.some(entry => entry.id === event.sector && entry.counter > 0)) {
-            queueRadio(game, 'm1.sector-counter');
+            queueRadio(game, 'm1.sector-counter', 0, undefined, event.sector);
           }
         } else if (event.kind === 'sectorSpawn') {
           spawnSectorCounter(game, event);
         } else {
-          queueRadio(game, event.weak ? 'm1.sector-weak' : 'm1.sector-stable');
+          // The stable sector itself says nothing; a weak hold still warns (SB-2314).
+          if (event.weak) queueRadio(game, 'm1.sector-weak', 0, undefined, event.sector);
           // The next sector becomes the front once this one is stable: the mission hears that as its own input
           // (SB-2306). Only the sectors a mission cue names do anything with it.
           const index = M1_SECTORS.findIndex(entry => entry.id === event.sector);

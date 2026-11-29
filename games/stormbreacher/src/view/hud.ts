@@ -499,7 +499,10 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
     last.optional = optional;
   }
 
-  const radio = model.radio === null ? '' : ` ${t(model.radio)}`;
+  const radio =
+    model.radio === null
+      ? ''
+      : ` ${t(model.radio, model.radioSector === null ? undefined : { sector: t(`sector.${model.radioSector}`) })}`;
   if (last.radio !== radio) {
     hud.radio.hidden = model.radio === null;
     hud.radioValue.textContent = radio;

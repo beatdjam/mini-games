@@ -79,10 +79,11 @@ describe('the sectors of M1', () => {
     step(game, idle, DT);
     expect(game.sectors?.phase[0]).toBe('advancing');
     expect(game.events.some(event => event.kind === 'sectorCleared')).toBe(true);
-    // line 1 is still closed: the hold is 6m seaward of it, and the radio says so after "move up".
+    // line 1 is still closed: the hold is 6m seaward of it, and the radio says to blow it open. A cleared sector has no
+    // radio of its own any more (SB-2314).
     expect(game.battle.crowd.holdZ).toBe(waitZ);
     expect(game.battle.crowd.soldiers.length).toBe(before + SECTOR_TUNE.surge);
-    expect(said(game, 'm1.sector-cleared')).toBe(true);
+    expect(said(game, 'm1.sector-cleared')).toBe(false);
     expect(said(game, 'm1.sector-line-closed')).toBe(true);
 
     // The infantry walks to the closed line and waits there: it is not at the beach's hold, so the beach is not secured.
@@ -306,7 +307,7 @@ describe('the sectors past the pillbox line', () => {
     enterSector(game, 'cband');
     step(game, idle, DT);
     expect(game.sectors?.phase[4]).toBe('advancing');
-    expect(said(game, 'm1.sector-cleared')).toBe(true);
+    expect(said(game, 'm1.sector-cleared')).toBe(false);
 
     lineAtHold(game, CBAND.holdZ);
     game.radio = null;
@@ -364,12 +365,13 @@ describe('the sectors past the pillbox line', () => {
     expect(game.sectors?.phase[6]).toBe('counter');
     expect(said(game, 'm1.sector-secured')).toBe(true);
     expect(said(game, 'm1.sector-counter')).toBe(false);
-    // the next frame it is stable, and the radio says so
+    // the next frame it is stable; the stable sector has no radio of its own any more (SB-2314)
     game.radio = null;
     game.radioQueue.length = 0;
     step(game, idle, DT);
     expect(game.sectors?.phase[6]).toBe('stable');
-    expect(said(game, 'm1.sector-stable')).toBe(true);
+    expect(said(game, 'm1.sector-stable')).toBe(false);
+    expect(game.sectors?.weak[6]).toBe(false);
   });
 
   test('the infantry’s hold line is the cband’s once it is cleared', () => {
