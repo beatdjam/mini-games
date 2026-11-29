@@ -20,6 +20,9 @@ test('every M1 radio line and objective has text in ja and en', () => {
     keys.add(lines.hurt);
     keys.add(lines.down);
   }
+  // the beach's threat calls (SB-2311) are game events too
+  keys.add('m1.threat-mortar');
+  keys.add('m1.threat-gun');
   expect(keys.size).toBeGreaterThan(0);
   for (const code of ['ja', 'en']) {
     const ui = LANG[code].ui;

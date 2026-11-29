@@ -361,6 +361,8 @@ export interface GameModel {
   targets: TargetState[];
   pillboxes: PillboxState[]; // the pillboxes' machine guns, by target id; a destroyed pillbox's state stays
   pillboxHint: boolean; // whether the radio line about how to break a pillbox has gone out (SB-2017)
+  threatMortarCalled: boolean; // whether the radio line warning of the beach's mortar has gone out (SB-2311)
+  threatGunCalled: boolean; // whether the radio line warning of the machine-gun nests has gone out (SB-2311)
   enemies: EnemyState[]; // every enemy put out, the fallen too (hp 0: they do not move, shoot or take a hit)
   nav: NavState; // the cells and counts the enemies find their way by; made again from rects, so a copy leaves it out
   main: WeaponState; // the main weapon's ammo and wait
@@ -1114,6 +1116,8 @@ export function newGame(
     })),
     pillboxes: map.targets.filter(place => place.kind === 'pillbox').map(place => newPillbox(place.id)),
     pillboxHint: false,
+    threatMortarCalled: false,
+    threatGunCalled: false,
     enemies: [],
     nav: newNav(),
     main: newWeapon(M1_LOADOUT.main),
@@ -1641,9 +1645,17 @@ function stepEnemies(game: GameModel, dt: number): void {
       continue;
     }
     // the nests draw from a stream of their own, so their bursts do not shift the walkers' spread
-    const rng = ENEMIES[enemy.kind].burst ? stream('emplacements') : stream('enemies');
+    const burst = ENEMIES[enemy.kind].burst;
+    const rng = burst ? stream('emplacements') : stream('enemies');
+    // A nest has every shot of its burst left just before the burst's first shot; the first burst the sortie sees calls
+    // the threat once (SB-2311).
+    const burstBegins = burst !== undefined && enemy.burstLeft === burst.shots;
     const shot: EnemyShot | null = stepEnemy(enemy, game.mech, world, dt, rng);
     if (!shot) continue;
+    if (burstBegins && !game.threatGunCalled) {
+      game.threatGunCalled = true;
+      queueRadio(game, 'm1.threat-gun');
+    }
     // A share of the enemies' shots go at the infantry rather than the mech (SB-2271): those do not become bullets; the
     // pure fire in infantryFire.ts picks a soldier and takes its health. The arena keeps every shot on the mech.
     if (game.sectors !== null) {
@@ -1782,6 +1794,7 @@ function stepHazards(game: GameModel, dt: number): void {
     calm.left -= dt;
     if (calm.left <= 1e-9) game.calm = null;
   }
+  let warned = false;
   for (const barrage of held ? [] : game.barrages) {
     // a barrage the script's flag slows (the depot's loss) comes that many times as seldom; the milestone only eases the
     // enemy mortar, not the battery's guns
@@ -1792,6 +1805,7 @@ function stepHazards(game: GameModel, dt: number): void {
     if (!shell) continue;
     game.shells.push(shell);
     game.events.push({ kind: 'shellWarn', x: shell.x, z: shell.z, radius: shell.radius });
+    warned = true;
   }
   // The aimed mortar counts the stay as the barrage counts its interval: nothing while a cutscene holds the mech. The
   // lull slows it the same way.
@@ -1800,7 +1814,14 @@ function stepHazards(game: GameModel, dt: number): void {
     if (shell) {
       game.shells.push(shell);
       game.events.push({ kind: 'shellWarn', x: shell.x, z: shell.z, radius: shell.radius });
+      warned = true;
     }
+  }
+  // The first warning of the beach's mortar calls the threat once a sortie (SB-2311). The warden's own mortar is not the
+  // beach's, so its shells do not call it here.
+  if (warned && !game.threatMortarCalled) {
+    game.threatMortarCalled = true;
+    queueRadio(game, 'm1.threat-mortar');
   }
   for (const shell of stepShells(game.shells, dt)) {
     const hit = inCircle(shell, shell.radius, game.mech);
