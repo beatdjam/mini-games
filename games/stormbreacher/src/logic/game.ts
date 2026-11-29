@@ -102,6 +102,23 @@ import { newFortressGun, stepFortressGun, type FortressGunState } from './fortre
 import { newNav, stepNav, type NavState } from './nav.ts';
 import { newPillbox, pillboxDamageMul, stepPillbox, suppressPillbox, type PillboxState } from './pillbox.ts';
 import {
+  logAllyLoss,
+  logInfantryLoss,
+  logKill,
+  logMechDamage,
+  logRadioDropped,
+  logRadioQueued,
+  logRadioShown,
+  logRetry,
+  logSectorFront,
+  logSectorSecured,
+  logSectorStable,
+  newPlayLog,
+  type KillBy,
+  type PlayLog,
+  type RadioDropReason,
+} from './playLog.ts';
+import {
   newFcs,
   spreadDir,
   spreadFor,
@@ -347,6 +364,7 @@ export interface RadioWait {
   callout?: string; // the short order near the aim that goes with it
   sector?: SectorId; // the sector the line speaks of, for its text
   front?: number; // the front sector's place when it was queued; a line the front has passed is dropped
+  log?: number; // the play log's key for the line (SB-2313)
 }
 
 export interface GameModel {
@@ -407,6 +425,7 @@ export interface GameModel {
   cleared: boolean; // set when the script's `end` fires
   checkpoint: GameSnapshot | null; // the game as the last checkpoint kept it; null before one
   retries: number; // how many times the sortie began again (SB-210 charges the repair and the ammo for each)
+  playLog: PlayLog; // the record the result screen copies (SB-2313); no frame reads it for the game's own running
 }
 
 // The box a shot may hit on a mine: MINE_TUNE.size around its place.
@@ -631,7 +650,12 @@ function flyBullet(game: GameModel, bullet: Bullet, dt: number): boolean {
   if (enemy) {
     const mul =
       enemy.kind === 'warden' ? wardenDamageMul(enemy.yaw, bullet.dx, bullet.dz, (enemy.warden?.exposed ?? 0) > 0) : 1;
-    damageEnemy(game, enemy, damage * mul);
+    damageEnemy(
+      game,
+      enemy,
+      damage * mul,
+      'weapon' in bullet ? (bullet.weapon === game.main.id ? 'mech-main' : 'mech-sub') : 'other',
+    );
   }
   if (mine) damageMine(game, mine, damage);
   if (!target) return true;
@@ -753,9 +777,12 @@ export function blastFaceHeight(rects: readonly GroundRect[], x: number, z: numb
   return groundAt(x, z, BLAST_FACE_RADIUS, rects, BLAST_FACE_TUNE.maxHeight);
 }
 
-// Takes `damage` off the enemy; at 0 it falls (it stays in game.enemies).
-function damageEnemy(game: GameModel, enemy: EnemyState, damage: number): void {
+// Takes `damage` off the enemy; at 0 it falls (it stays in game.enemies). `by` is who took its last health, for the play
+// log (SB-2313).
+function damageEnemy(game: GameModel, enemy: EnemyState, damage: number, by: KillBy): void {
+  const wasAlive = enemy.hp > 0;
   enemy.hp = Math.max(0, enemy.hp - damage);
+  if (wasAlive && enemy.hp <= 0) logKill(game.playLog, by);
   if (enemy.hp > 0) return;
   game.events.push({
     kind: 'enemyDown',
@@ -926,7 +953,7 @@ function meleeStrike(game: GameModel): void {
   });
   if (met !== null) {
     const damage = MELEE_TUNE.damage * met.mul;
-    if (met.hit.kind === 'enemy') damageEnemy(game, met.hit.enemy, damage);
+    if (met.hit.kind === 'enemy') damageEnemy(game, met.hit.enemy, damage, 'mech-melee');
     else if (met.hit.kind === 'target') {
       // a blow, like a shot, only quiets a pillbox's muzzle and is turned away by the magazine; a charge is the one
       // way to break either (SB-2015, SB-2306)
@@ -948,7 +975,9 @@ function damageMech(game: GameModel, damage: number, toX: number, toZ: number): 
   if (game.downed) return;
   // A cutscene holds the mech still, so nothing hurts it while one plays (the shot still stops at it).
   if (game.script.cutscene !== null) return;
+  const before = game.armor;
   game.armor = Math.max(0, game.armor - damage);
+  logMechDamage(game.playLog, before - game.armor);
   const flat = Math.hypot(toX, toZ);
   game.events.push({
     kind: 'damaged',
@@ -1157,6 +1186,7 @@ export function newGame(
     cleared: false,
     checkpoint: null,
     retries: 0,
+    playLog: newPlayLog(sectors !== null),
   };
   // the sea gate starts shut while the wall's nest stands (SB-2300); a map without the nest has no gate
   syncGate(game);
@@ -1346,17 +1376,18 @@ function overflowVictim(queue: readonly RadioWait[]): number {
 }
 
 // Whether a waiting line has gone out of date: the front has moved past the sector it was about, or it has waited longer
-// than its weight allows. A high line is never dropped for age (SB-2314).
-function radioStale(game: GameModel, entry: RadioWait): boolean {
+// than its weight allows. A high line is never dropped for age (SB-2314). Gives why it is stale for the play log
+// (SB-2313), or null while it is not.
+function radioStale(game: GameModel, entry: RadioWait): RadioDropReason | null {
   if (entry.front !== undefined) {
     const front = frontSectorIndex(game);
-    if (front !== null && front > entry.front) return true;
+    if (front !== null && front > entry.front) return 'front';
   }
   const weight = radioWeight(entry.line);
-  if (weight === 'high') return false;
+  if (weight === 'high') return null;
   // The wait counts from when the line may come up: a delayed cheer is not old while it is held off the band on purpose.
   const since = entry.at === undefined ? entry.queuedAt : Math.max(entry.queuedAt, entry.at);
-  return game.time - since > RADIO_TUNE.staleSec[weight];
+  return game.time - since > RADIO_TUNE.staleSec[weight] ? 'age' : null;
 }
 
 // Puts one radio line in the queue; its time is stamped when `stepRadio` brings it up. `delay` holds it off the band for
@@ -1366,7 +1397,7 @@ function radioStale(game: GameModel, entry: RadioWait): boolean {
 // `callout` is the language key of a short order that shows near the aim while the line is up (SB-2028); `sector` is the
 // sector a sector line speaks of, and a sector line is dropped once the front has moved past it.
 export function queueRadio(game: GameModel, line: string, delay = 0, callout?: string, sector?: SectorId): void {
-  const entry: RadioWait = { line, queuedAt: game.time };
+  const entry: RadioWait = { line, queuedAt: game.time, log: logRadioQueued(game.playLog, line, game.time) };
   if (delay > 0) entry.at = game.time + delay;
   if (callout !== undefined) entry.callout = callout;
   if (sector !== undefined) {
@@ -1378,10 +1409,17 @@ export function queueRadio(game: GameModel, line: string, delay = 0, callout?: s
   if (game.radioQueue.length >= RADIO_TUNE.maxPending) {
     const victim = overflowVictim(game.radioQueue);
     if (victim < 0) {
-      if (weight !== 'high') return;
+      if (weight !== 'high') {
+        logRadioDropped(game.playLog, entry.log, game.time, 'overflow');
+        return;
+      }
     } else {
       // A new line lighter than the one it would push out is the one dropped.
-      if (RADIO_WEIGHT_ORDER[weight] < RADIO_WEIGHT_ORDER[radioWeight(game.radioQueue[victim].line)]) return;
+      if (RADIO_WEIGHT_ORDER[weight] < RADIO_WEIGHT_ORDER[radioWeight(game.radioQueue[victim].line)]) {
+        logRadioDropped(game.playLog, entry.log, game.time, 'overflow');
+        return;
+      }
+      logRadioDropped(game.playLog, game.radioQueue[victim].log, game.time, 'overflow');
       game.radioQueue.splice(victim, 1);
     }
   }
@@ -1407,7 +1445,10 @@ export function stepRadio(game: GameModel, dt: number): void {
     return;
   }
   for (let i = game.radioQueue.length - 1; i >= 0; i--) {
-    if (radioStale(game, game.radioQueue[i])) game.radioQueue.splice(i, 1);
+    const reason = radioStale(game, game.radioQueue[i]);
+    if (reason === null) continue;
+    logRadioDropped(game.playLog, game.radioQueue[i].log, game.time, reason);
+    game.radioQueue.splice(i, 1);
   }
   if (shown !== null && game.time - shown.time < RADIO_TUNE.minSec) return;
   let index = -1;
@@ -1425,6 +1466,7 @@ export function stepRadio(game: GameModel, dt: number): void {
   const radio: NonNullable<GameModel['radio']> = { line: next.line, time: game.time };
   if (next.callout !== undefined) radio.callout = next.callout;
   if (next.sector !== undefined) radio.sector = next.sector;
+  logRadioShown(game.playLog, next.log, game.time);
   game.radio = radio;
 }
 
@@ -1535,6 +1577,9 @@ function applySecure(game: GameModel, id: SectorId): void {
     if (index >= 0) {
       game.sectors.securedAt[index] = game.time;
       if (index + 1 < M1_SECTORS.length) game.sectors.frontAt[index + 1] = game.time;
+      logSectorSecured(game.playLog, id, game.time);
+      const next = M1_SECTORS[index + 1];
+      if (next !== undefined) logSectorFront(game.playLog, next.id, game.time);
     }
   }
   if (game.events.some(event => event.kind === 'payoff')) return;
@@ -1648,7 +1693,27 @@ export function retryFromCheckpoint(game: GameModel): GameModel {
     cleared: false,
     checkpoint,
     retries: game.retries + 1,
+    playLog: structuredClone(game.playLog),
   };
+  // The record goes on through a retry (SB-2313): the lines and kills of the run that came before stay, and the sectors
+  // are put back to the checkpoint's, because the game has gone back to it. The run after the retry writes their times
+  // again as it reaches them.
+  const log = next.playLog;
+  logRetry(log, game.time, id);
+  // The lines the checkpoint had waiting are put on the queue again, so they get their own rows in the retried run.
+  for (const wait of next.radioQueue) wait.log = logRadioQueued(log, wait.line, next.time);
+  const sectorState = rest.sectors;
+  for (let i = 0; i < M1_SECTORS.length; i++) {
+    const entry = log.sectors[i];
+    const front = sectorState?.frontAt[i] ?? -1;
+    const secured = sectorState?.securedAt[i] ?? -1;
+    entry.frontAt = front >= 0 ? front : null;
+    entry.securedAt = secured >= 0 ? secured : null;
+    if (sectorState?.phase[i] !== 'stable') entry.stableAt = null;
+  }
+  const frontAt = sectorState?.frontAt ?? [];
+  const frontIndex = frontAt.reduce((last, at, index) => (at >= 0 ? index : last), -1);
+  log.front = frontIndex >= 0 ? M1_SECTORS[frontIndex].id : null;
   // The bullets in flight are gone, so a warning, a burst or a suppression under way is dropped too; the wait stays as
   // the checkpoint kept it, and the next warning comes after it.
   next.cover = null;
@@ -1976,7 +2041,7 @@ function stepAssist(game: GameModel, dt: number): void {
   const enemy = game.enemies.find(entry => entry.id === shot.id);
   if (enemy === undefined) return;
   game.events.push({ kind: 'assistFire', fromX: YARD_TUNE.gate.x, fromZ: YARD_TUNE.gate.z, toX: shot.x, toZ: shot.z });
-  damageEnemy(game, enemy, enemy.hp);
+  damageEnemy(game, enemy, enemy.hp, 'assist');
 }
 
 // The infantry's support fire (SB-2240): the soldiers at the hold line shoot the nearest awake enemy in range, and the
@@ -1996,7 +2061,7 @@ function stepSupport(game: GameModel, dt: number): void {
     const enemy = game.enemies.find(entry => entry.id === shot.enemy);
     if (enemy === undefined || enemy.hp <= 0) continue;
     game.events.push({ kind: 'supportFire', from: shot.from, to: shot.to });
-    damageEnemy(game, enemy, supportDamage(ENEMIES[enemy.kind].hp, shot.factor));
+    damageEnemy(game, enemy, supportDamage(ENEMIES[enemy.kind].hp, shot.factor), 'infantry');
     if (enemy.hp > 0) enemy.suppressT = SUPPORT_TUNE.suppressSec;
   }
 }
@@ -2011,7 +2076,7 @@ function stepAllyFire(game: GameModel, dt: number): void {
     const enemy = game.enemies.find(entry => entry.id === shot.enemy);
     if (enemy === undefined || enemy.hp <= 0) continue;
     game.events.push({ kind: 'allyFire', id: shot.id, kit: shot.kit, from: shot.from, to: shot.to });
-    damageEnemy(game, enemy, shot.damage);
+    damageEnemy(game, enemy, shot.damage, 'ally');
     if (enemy.hp > 0) enemy.suppressT = SUPPORT_TUNE.suppressSec;
   }
 }
@@ -2094,10 +2159,23 @@ export function step(game: GameModel, given: GameInput, dt: number): void {
   if (game.downed) return;
   if (game.cleared && game.script.cutscene === null) {
     stepBattleLayer(game, dt * timeScale(game));
+    logFrameEvents(game);
     return;
   }
   stepFrame(game, given, dt);
   stepBattleLayer(game, dt * timeScale(game));
+  logFrameEvents(game);
+}
+
+// Reads this frame's losses into the play log (SB-2313): the infantry of the battle layer that fell and the scripted
+// allies that went down. An enemy's fall is counted where its last health is taken (damageEnemy), which knows who took it.
+function logFrameEvents(game: GameModel): void {
+  let infantry = 0;
+  for (const event of game.events) {
+    if (event.kind === 'battleFell') infantry += 1;
+    else if (event.kind === 'allyDown') logAllyLoss(game.playLog, event.id, game.time);
+  }
+  logInfantryLoss(game.playLog, infantry);
 }
 
 // The fortress walls the infantry steers round (SB-2284): the map's `fortWall` props that still stand. game.rects holds
@@ -2212,6 +2290,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           spawnSectorCounter(game, event);
         } else {
           // The stable sector itself says nothing; a weak hold still warns (SB-2314).
+          logSectorStable(game.playLog, event.sector, game.time);
           if (event.weak) queueRadio(game, 'm1.sector-weak', 0, undefined, event.sector);
           // The next sector becomes the front once this one is stable: the mission hears that as its own input
           // (SB-2306). Only the sectors a mission cue names do anything with it.
