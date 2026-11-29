@@ -97,6 +97,7 @@ test('emplacement', async () => {
       bounds: map.bounds,
       nav: null,
       others: game.enemies,
+      allies: [],
     };
     const shots: EnemyShot[] = [];
     for (let i = 0; i < Math.round(BURST_SECONDS / DT); i++) {

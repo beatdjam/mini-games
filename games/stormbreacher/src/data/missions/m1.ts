@@ -3,6 +3,7 @@
 // bunker line B run from z 170 to about z 0 (the pillboxes stand at z -15), C's two rows (z -55..-35) stand before the
 // seawall (z -75..-65), the fortress spans z -68..-128, and the battery's parts stand past it: the guns at z -235 and the
 // magazine at z -250.
+import { MAGAZINE_CHARGE_POINT } from '../charge.ts';
 import { LINE1_FLAG, LINE2_FLAG, PILLBOXES_FLAG } from '../front.ts';
 import { DEPOT_CHOICE_TUNE, YARD_TUNE } from '../fortress.ts';
 import { PAYOFF_TUNE } from '../payoff.ts';
@@ -590,7 +591,8 @@ const CUES = [
   },
   {
     id: 'fortress-bomb',
-    // the mid boss's blast opens the land wall's magazine (SB-1860): the objective changes and the leader calls the way out
+    // the mid boss's fall opens the way to the land wall (SB-1860, SB-2307): the objective changes and the leader calls
+    // the mech to plant the charge that opens the field
     trigger: { kind: 'wardenDown' },
     actions: [
       { kind: 'objective', id: 'bomb-fortress' },
@@ -628,10 +630,23 @@ const CUES = [
   {
     id: 'shutter',
     trigger: { kind: 'destroyed', targets: ['main-gun-1', 'main-gun-2'] },
-    actions: [
-      { kind: 'flag', name: 'shutter-open' },
-      { kind: 'objective', id: 'hit-magazine' },
-    ],
+    actions: [{ kind: 'flag', name: 'shutter-open' }],
+  },
+  {
+    id: 'magazine-front',
+    // the line has reached the magazine: the mech's work is now the charge on it (SB-2306)
+    trigger: { kind: 'front', sector: 'magazine' },
+    actions: [{ kind: 'objective', id: 'plant-magazine' }],
+  },
+  {
+    id: 'magazine-planting',
+    trigger: { kind: 'plant', ids: [MAGAZINE_CHARGE_POINT] },
+    actions: [{ kind: 'radio', line: 'm1.magazine-planting' }],
+  },
+  {
+    id: 'magazine-armed',
+    trigger: { kind: 'planted', ids: [MAGAZINE_CHARGE_POINT] },
+    actions: [{ kind: 'radio', line: 'm1.magazine-armed' }],
   },
   {
     id: 'win',
@@ -670,7 +685,7 @@ export const M1: MissionDef = {
     'stop-fortress-gun',
     'bomb-fortress',
     'silence-battery',
-    'hit-magazine',
+    'plant-magazine',
   ],
   marks: ['depot'],
   flags: [

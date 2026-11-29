@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 import { createRng } from '@engine/core/index.ts';
+import { ALLY_HP_TUNE } from '../../src/data/allies.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
 import { DEFENDER_POSTS, DEFENDER_TUNE } from '../../src/data/defenders.ts';
 import { SUPPORT_TUNE } from '../../src/data/sectors.ts';
+import type { AllyTarget } from '../../src/logic/allyHit.ts';
 import { rectBox, rectDistance, type GroundRect } from '../../src/logic/collide.ts';
 import { newEnemy, stepEnemy, type EnemyShot, type EnemyState, type EnemyWorld } from '../../src/logic/enemies.ts';
 import type { Aabb } from '../../src/logic/fire.ts';
@@ -17,6 +19,7 @@ const OPEN: EnemyWorld = {
   bounds: { minX: -500, maxX: 500, minZ: -500, maxZ: 500 },
   nav: null,
   others: [],
+  allies: [],
 };
 
 // The mech's feet at (x, z) on the ground.
@@ -179,7 +182,7 @@ function defenceLine(mechX: number, mechZ: number, others: readonly EnemyState[]
   ];
   const bounds = { minX: -100, maxX: 120, minZ: -100, maxZ: 100 };
   const nav = buildNavField(buildNavGrid(rects, bounds, GRUNT.radius), mechX, mechZ);
-  return { rects, propBoxes: rects.map(rectBox), bounds, nav, others };
+  return { rects, propBoxes: rects.map(rectBox), bounds, nav, others, allies: [] };
 }
 
 test('an enemy beyond a defence line comes through its gap to the mech’s side, and without the nav it stays behind', () => {
@@ -364,6 +367,92 @@ test('suppression slows a walking enemy to suppressMove', () => {
   const before = enemy.z;
   for (let i = 0; i < 60; i++) stepEnemy(enemy, mechAt(0, 0), OPEN, DT, createRng(1));
   expect(enemy.z - before).toBeCloseTo(GRUNT.speed * SUPPORT_TUNE.suppressMove, 4);
+});
+
+// SB-2308: when an enemy has no line to the mech, it fires at an ally it can see instead.
+const allyAt = (x: number, z: number): AllyTarget => ({
+  id: 'cover-b1',
+  x,
+  y: 0,
+  z,
+  down: false,
+  hp: ALLY_HP_TUNE.sniper,
+});
+
+// A wall across the way at z -10, long enough that a walker cannot go round it inside a test.
+function blindWall(): { rect: GroundRect; box: Aabb } {
+  const rect: GroundRect = { x: 0, z: -10, halfW: 80, halfD: 1, yaw: 0, top: 10 };
+  return { rect, box: rectBox(rect) };
+}
+
+test('an enemy with no line to the mech fires at an ally it sees, at its own interval', () => {
+  const { rect, box } = blindWall();
+  const world: EnemyWorld = { ...OPEN, rects: [rect], propBoxes: [box], allies: [allyAt(20, 0)] };
+  const enemy = newEnemy('w-1', 'w', 'grunt', 0, 0);
+  enemy.awake = true;
+  const rng = createRng(3);
+  const shots: { frame: number; shot: EnemyShot }[] = [];
+  for (let i = 0; i < Math.round(4.9 / DT); i++) {
+    const shot = stepEnemy(enemy, mechAt(0, -20), world, DT, rng);
+    if (shot) shots.push({ frame: i, shot });
+  }
+  expect(shots.length).toBeGreaterThanOrEqual(3);
+  for (const { shot } of shots) expect(shot.at).toBe('ally');
+  for (let i = 1; i < shots.length; i++) {
+    expect((shots[i].frame - shots[i - 1].frame) * DT).toBeCloseTo(GRUNT.fireInterval, 1);
+  }
+});
+
+test('with no line to the mech and no ally it sees, an enemy holds its fire', () => {
+  const { rect, box } = blindWall();
+  const world: EnemyWorld = { ...OPEN, rects: [rect], propBoxes: [box] };
+  const enemy = newEnemy('w-1', 'w', 'grunt', 0, 0);
+  enemy.awake = true;
+  for (let i = 0; i < Math.round(6 / DT); i++) {
+    expect(stepEnemy(enemy, mechAt(0, -20), world, DT, createRng(3))).toBeNull();
+  }
+});
+
+test('with a line to the mech it keeps firing at the mech, not at an ally', () => {
+  const world: EnemyWorld = { ...OPEN, allies: [allyAt(20, -10)] };
+  const enemy = newEnemy('w-1', 'w', 'grunt', 0, -GRUNT.stopDist);
+  enemy.awake = true;
+  const rng = createRng(3);
+  let shot: EnemyShot | null = null;
+  for (let i = 0; i < Math.round(2 / DT) && shot === null; i++) {
+    shot = stepEnemy(enemy, mechAt(0, 0), world, DT, rng);
+  }
+  expect(shot).not.toBeNull();
+  expect((shot as EnemyShot).at).toBeUndefined();
+  expect((shot as EnemyShot).dz).toBeGreaterThan(0.99);
+});
+
+test('a posted defender with no line to the mech fires at an ally too', () => {
+  const post = DEFENDER_POSTS[0];
+  const wall: Aabb = {
+    minX: post.peekX - 3,
+    maxX: post.peekX + 3,
+    minY: 0,
+    maxY: 10,
+    minZ: post.peekZ - 41,
+    maxZ: post.peekZ - 39,
+  };
+  const world: EnemyWorld = { ...OPEN, propBoxes: [wall], allies: [allyAt(post.peekX + 20, post.peekZ)] };
+  const out = newEnemy('d-1', 'w', 'grunt', post.peekX, post.peekZ);
+  out.awake = true;
+  out.post = 0;
+  out.holdOut = true;
+  out.holdLeft = 100;
+  out.wait = 0;
+  const mech = mechAt(post.peekX, post.peekZ - 40);
+  const rng = createRng(3);
+  const shots: { frame: number; shot: EnemyShot }[] = [];
+  for (let i = 0; i < Math.round(6 / DT); i++) {
+    const shot = stepEnemy(out, mech, world, DT, rng);
+    if (shot) shots.push({ frame: i, shot });
+  }
+  expect(shots.length).toBeGreaterThanOrEqual(2);
+  for (const { shot } of shots) expect(shot.at).toBe('ally');
 });
 
 test('suppression slows a posted defender’s step and its shot too', () => {

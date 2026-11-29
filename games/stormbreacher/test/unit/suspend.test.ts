@@ -108,9 +108,12 @@ describe('suspend', () => {
     const game = newGame(M1B_HAND);
     game.charges.push({ blast: 'l1-b', left: 1.75, total: 3 });
     game.plant = { blast: 'l1-a', hold: 0.5 };
+    // the magazine's point keeps its progress while the mech is away (SB-2306)
+    game.plantHolds['magazine-charge'] = 4.25;
     const back = restoreSuspend(stored(suspendOf(game)));
     expect(back?.charges).toEqual([{ blast: 'l1-b', left: 1.75, total: 3 }]);
     expect(back?.plant).toEqual({ blast: 'l1-a', hold: 0.5 });
+    expect(back?.plantHolds).toEqual({ 'magazine-charge': 4.25 });
   });
 
   test('a nest’s burst under way comes back at the same shot', () => {

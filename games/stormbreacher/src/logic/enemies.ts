@@ -10,6 +10,7 @@ import { PAYOFF_TUNE } from '../data/payoff.ts';
 import { SUPPORT_TUNE } from '../data/sectors.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { GroundSpot, MapBounds } from '../data/types.ts';
+import { allyShotEnds, pickAlly, type AllyTarget } from './allyHit.ts';
 import { pushOutCircle, type GroundRect } from './collide.ts';
 import { spreadDir } from './fcs.ts';
 import { fireRayHit, type Aabb } from './fire.ts';
@@ -54,9 +55,12 @@ export interface EnemyWorld {
   bounds: MapBounds;
   nav: NavField | null; // the way to the mech round the walls; null walks straight at it (and slides along a wall)
   others: readonly EnemyState[]; // every enemy, itself too: the ones it keeps clear of
+  allies: readonly AllyTarget[]; // the allied mechs it may fire at when it has no line to the player's mech (SB-2308)
 }
 
-// A shot an enemy fired: where it leaves and the direction (length 1).
+// A shot an enemy fired: where it leaves and the direction (length 1). `at` is 'ally' when the shot was aimed at an ally
+// because the enemy had no line to the mech (SB-2308); game.ts then sends it through allyHit.ts rather than making a
+// bullet at the mech.
 export interface EnemyShot {
   x: number;
   y: number;
@@ -64,6 +68,17 @@ export interface EnemyShot {
   dx: number;
   dy: number;
   dz: number;
+  at?: 'ally';
+}
+
+// A shot at an ally (SB-2308): it leaves the chest toward the ally's body, and `at: 'ally'` says so.
+function shotAtAlly(enemy: EnemyState, ally: AllyTarget): EnemyShot {
+  const { from, to } = allyShotEnds(enemy, ally);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = to.z - from.z;
+  const len = Math.hypot(dx, dy, dz) || 1;
+  return { x: from.x, y: from.y, z: from.z, dx: dx / len, dy: dy / len, dz: dz / len, at: 'ally' };
 }
 
 // `y` is the height it comes in at (m); above the ground it falls first. `dormant` puts it out asleep and held until
@@ -214,12 +229,18 @@ function stepHolder(
   // it fires only once it stands at the step out point, so the shot comes from the place the view draws it
   if (Math.hypot(post.peekX - enemy.x, post.peekZ - enemy.z) > DEFENDER_TUNE.arrive) return null;
   enemy.wait = Math.max(0, enemy.wait - waitDt);
-  if (enemy.wait > 0 || dist > def.fireRange) return null;
+  if (enemy.wait > 0) return null;
   const y = def.height * ENEMY_CHEST;
   const dy = mech.y + MECH_TUNE.chestHeight - y;
   const dx = mech.x - enemy.x;
   const dz = mech.z - enemy.z;
-  if (fireRayHit(enemy.x, y, enemy.z, dx, dy, dz, Math.hypot(dx, dz, dy), world.propBoxes)) return null;
+  // Without a line to the mech it fires at an ally it can see (SB-2308); with neither it waits behind its cover.
+  if (dist > def.fireRange || fireRayHit(enemy.x, y, enemy.z, dx, dy, dz, Math.hypot(dx, dz, dy), world.propBoxes)) {
+    const ally = pickAlly(world.allies, enemy, world.propBoxes);
+    if (ally === null) return null;
+    enemy.wait = DEFENDER_TUNE.fireInterval;
+    return shotAtAlly(enemy, ally);
+  }
   enemy.wait = DEFENDER_TUNE.fireInterval;
   const aimed = spreadDir({ dx, dy, dz }, def.spread, rng);
   return { x: enemy.x, y, z: enemy.z, dx: aimed.dx, dy: aimed.dy, dz: aimed.dz };
@@ -315,7 +336,16 @@ export function stepEnemy(
     enemy.burstLeft = burst.shots;
     enemy.wait = burst.rest;
   }
-  if (enemy.wait > 0 || !clear) return null;
+  if (enemy.wait > 0) return null;
+  // A walker that cannot see the mech fires at an ally it can see instead (SB-2308). A nest does not: its burst is swept
+  // across the way to the mech, so it keeps to the mech as before.
+  if (!clear) {
+    if (burst !== undefined) return null;
+    const ally = pickAlly(world.allies, enemy, world.propBoxes);
+    if (ally === null) return null;
+    enemy.wait = def.fireInterval;
+    return shotAtAlly(enemy, ally);
+  }
   const dx = mech.x - enemy.x;
   const dz = mech.z - enemy.z;
   if (burst === undefined) {

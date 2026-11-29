@@ -128,10 +128,10 @@ test('the blow’s count per kind: a grunt falls to one, a heavy to five, the st
   expect(count('emplacement', ENEMIES.emplacement.hp)).toBe(10);
   expect(count('warden', ENEMIES.warden.hp)).toBe(160);
   expect(MELEE_DAMAGE_MUL.pillbox).toBe(0); // a blow only suppresses it
+  expect(MELEE_DAMAGE_MUL.magazine).toBe(0); // only a charge breaks the magazine (SB-2306)
   expect(count('depot', TARGET_HP.depot)).toBe(10);
   expect(count('gun', TARGET_HP.gun)).toBe(80);
   expect(count('fortressGun', TARGET_HP.fortressGun)).toBe(120);
-  expect(count('magazine', TARGET_HP.magazine)).toBe(22);
   expect(count('mine', MINE_TUNE.hp)).toBe(1);
 });
 
@@ -232,8 +232,8 @@ test('a retry from a checkpoint has the fist ready again', () => {
   expect(again.melee.blow).toBeNull();
 });
 
-test('a blow reaches the battery gun, the depot and the magazine from their faces, not their middles', () => {
-  for (const id of ['main-gun-1', 'depot', 'magazine']) {
+test('a blow reaches the battery gun and the depot from their faces, not their middles, and the magazine is turned away', () => {
+  for (const id of ['main-gun-1', 'depot']) {
     const game = withTargetAhead(id);
     const target = game.targets.find(item => item.id === id);
     if (!target) throw new Error(`the map has no ${id}`);
@@ -242,6 +242,13 @@ test('a blow reaches the battery gun, the depot and the magazine from their face
     expect(event, id).toMatchObject({ hit: true, target: id });
     expect(target.hp, id).toBeLessThan(before);
   }
+  // the magazine's face is reached, but only a charge breaks it (SB-2306)
+  const game = withTargetAhead('magazine');
+  const magazine = game.targets.find(item => item.id === 'magazine');
+  if (!magazine) throw new Error('the map has no magazine');
+  const before = magazine.hp;
+  expect(runBlow(game)).toMatchObject({ hit: true, target: 'magazine' });
+  expect(magazine.hp).toBe(before);
 });
 
 test('a prop or a wall between the fist and its mark turns the blow away', () => {

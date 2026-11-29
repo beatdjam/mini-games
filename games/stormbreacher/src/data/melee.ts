@@ -18,14 +18,15 @@ export const MELEE_DAMAGE_MUL: Record<MeleeKind, number> = {
   emplacement: 0.375,
   // the mid boss (SB-1850) is a heavy machine: a fist barely scratches it, so its fight stays with the guns
   warden: 0.0625,
-  // the objectives: a pillbox takes no health from a blow (only a charge breaks it), the guns of the battery barely feel a fist
+  // the objectives: a pillbox and the magazine take no health from a blow (only a charge breaks them, SB-2306), the guns
+  // of the battery barely feel a fist
   pillbox: 0,
   depot: 0.15625,
   gun: 0.0625,
   // the fortress's nest sits on the wall's top (12 m), but the fist measures its reach along the ground, so a mech at the
   // wall's foot can still hit it; it takes the same share as the battery's guns (provisional)
   fortressGun: 0.0625,
-  magazine: 0.09375,
+  magazine: 0,
   // the other things a shot breaks: a mine is small and a breakable prop is a wall of hedgehogs or a wreck
   mine: 0.625,
   prop: 0.15625,

@@ -171,7 +171,7 @@ test('the mech at x 0 walks through the sea gate, and the blast opens the land g
   // the charge in the land wall blows: the walls and the door come down
   const bomb = game.blasts.find(blast => blast.id === 'fort-bomb');
   if (!bomb) throw new Error('the map has no fort-bomb');
-  fortressBlast(game, bomb);
+  fortressBlast(game);
   sendToScript(game, { kind: 'skip' });
   for (let i = 0; i < 1200 && game.mech.z > -135; i++) {
     step(game, { ...idle, moveZ: 1 }, DT);
@@ -267,7 +267,7 @@ test('the fortress blast opens the sea gate with the wall’s nest (SB-2300)', (
   if (nest) nest.open = true;
   const bomb = game.blasts.find(blast => blast.id === 'fort-bomb');
   if (!bomb) throw new Error('the map has no fort-bomb');
-  fortressBlast(game, bomb);
+  fortressBlast(game);
   expect(gateIn(game)).toBeUndefined();
   expect(game.events.some(event => event.kind === 'gateOpen')).toBe(true);
 });

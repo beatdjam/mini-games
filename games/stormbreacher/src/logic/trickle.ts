@@ -29,6 +29,14 @@ export interface TrickleWorld {
   flags: readonly string[];
   wardenDown: boolean;
   paused: boolean;
+  pressure?: TricklePressure | null; // a sector's stronger trickle while a charge is being worked on (SB-2306)
+}
+
+// A sector's trickle pressed harder: its enemies come this much closer together, and its budget grows by extraBudget.
+export interface TricklePressure {
+  sector: number; // the place in M1_SECTORS
+  intervalMul: number; // the interval is multiplied by this (below 1 is stronger)
+  extraBudget: number; // enemies the sector may put out beyond its own budget
 }
 
 // What the trickle needs to know of one enemy.
@@ -112,7 +120,8 @@ export function stepTrickle(state: TrickleState, world: TrickleWorld, rng: Rng, 
   const index = frontSector(world.sectors.phase);
   if (index === null) return null;
   const sector = M1_SECTORS[index];
-  if ((state.spent[index] ?? 0) >= sector.budget) return null;
+  const pressure = world.pressure !== null && world.pressure?.sector === index ? world.pressure : null;
+  if ((state.spent[index] ?? 0) >= sector.budget + (pressure?.extraBudget ?? 0)) return null;
   if (livingInfantry(world.enemies) >= TRICKLE_TUNE.maxAlive) return null;
   // While the front sector is idle, the trickle only fills in behind its scripted enemies; once they are down, it stops,
   // so the sector can be cleared. While it is advancing the pressure goes on.
@@ -149,7 +158,7 @@ export function stepTrickle(state: TrickleState, world: TrickleWorld, rng: Rng, 
       continue;
     }
     state.spent[index] = (state.spent[index] ?? 0) + 1;
-    state.t = rng.rand(TRICKLE_TUNE.intervalMin, TRICKLE_TUNE.intervalMax);
+    state.t = rng.rand(TRICKLE_TUNE.intervalMin, TRICKLE_TUNE.intervalMax) * (pressure?.intervalMul ?? 1);
     return { x, z, ...(y !== undefined ? { y } : {}), sector: index };
   }
   state.t = TRICKLE_TUNE.retryT;

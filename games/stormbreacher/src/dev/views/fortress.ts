@@ -247,6 +247,7 @@ export function showFortress(_hash: string) {
         bounds: game.map.bounds,
         nav: null,
         others: game.enemies,
+        allies: game.allies,
       };
       for (const enemy of game.enemies) stepEnemy(enemy, game.mech, enemyWorld, dt, stream('enemies'));
 

@@ -53,6 +53,15 @@ function ends(
   };
 }
 
+// The two ends of a shot at an ally: the enemy's chest and the ally's body. enemies.ts takes the same line for the shot it
+// hands to game.ts, so an ally-targeted shot starts where its tracer is drawn (SB-2308).
+export function allyShotEnds(
+  enemy: AllyShooter,
+  ally: AllyTarget,
+): { from: AllyShot<AllyTarget>['from']; to: AllyShot<AllyTarget>['to'] } {
+  return ends(enemy, ally);
+}
+
 // Whether a prop stands between the enemy's chest and the ally's body.
 function blocked(enemy: AllyShooter, ally: AllyTarget, propBoxes: readonly Aabb[]): boolean {
   const { from, to } = ends(enemy, ally);

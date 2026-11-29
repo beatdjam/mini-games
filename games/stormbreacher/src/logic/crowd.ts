@@ -155,7 +155,7 @@ export function catchUp(z: number, leaderZ: number | undefined, tune: FxTune): n
 }
 
 // A way through a fortress wall (SB-2284): an opening in a wall row, at the middle of the wall's thickness.
-interface CrowdGate {
+export interface CrowdGate {
   readonly x: number;
   readonly z: number;
   readonly halfW: number;
@@ -164,8 +164,8 @@ interface CrowdGate {
 // The point a soldier heads for on its way to a place landward of a gate (SB-2284): first the seaward face's front, then
 // the landward face's back, so it crosses the gate squarely rather than cutting a wall's corner. Null while the target is
 // still on the gate's sea side or the soldier has already come through. The gate nearest the soldier's x is taken when
-// there is more than one.
-function gateWaypoint(
+// there is more than one. Shared by the infantry and the allies that follow the line (SB-2305).
+export function gateWaypoint(
   fromX: number,
   fromZ: number,
   toZ: number,
@@ -202,8 +202,9 @@ function clearOfWalls(walls: readonly GroundRect[], x: number, z: number): boole
 }
 
 // Moves a soldier to (x, z), or as far as the walls allow (SB-2284): it slides along a wall on the one axis that is
-// clear, and stays where it is when neither is, so it never crosses a wall nor jitters through one.
-function moveClear(walls: readonly GroundRect[], soldier: Soldier, x: number, z: number): void {
+// clear, and stays where it is when neither is, so it never crosses a wall nor jitters through one. Shared by the
+// infantry and the allies that follow the line (SB-2305).
+export function moveClear(walls: readonly GroundRect[], soldier: { x: number; z: number }, x: number, z: number): void {
   if (walls.length === 0 || clearOfWalls(walls, x, z)) {
     soldier.x = x;
     soldier.z = z;

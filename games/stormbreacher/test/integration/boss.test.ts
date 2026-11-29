@@ -107,14 +107,28 @@ function gunShots(game: GameModel, frames: number): number {
   return seen.size;
 }
 
-// The bot: shoots the main guns, then the magazine, from where it stands, strafing a little. Returns the events.
+// The bot: shoots the main guns from where it stands, strafing a little, then stands at the magazine's charge point and
+// holds use (SB-2306). Returns the events.
 function playBot(game: GameModel): GameEvent[] {
-  const order = ['main-gun-1', 'main-gun-2', 'magazine'];
+  const guns = ['main-gun-1', 'main-gun-2'];
   const events: GameEvent[] = [];
   for (let i = 0; i < framesOf(BOT_SECONDS) && !game.cleared && !game.downed; i++) {
-    const id = order.find(item => targetOf(game, item).hp > 0);
-    if (!id) break;
-    step(game, { ...idle, fire: true, aim: aimAt(game, id), moveX: Math.sin(i / 20) }, DT);
+    const id = guns.find(item => targetOf(game, item).hp > 0);
+    if (id !== undefined) {
+      step(game, { ...idle, fire: true, aim: aimAt(game, id), moveX: Math.sin(i / 20) }, DT);
+    } else if (game.charges.some(charge => charge.blast === 'magazine-charge')) {
+      // the charge is on: stand back while the fuse burns
+      game.mech.x = 0;
+      game.mech.y = 0;
+      game.mech.z = -230;
+      step(game, idle, DT);
+    } else {
+      // the guns are down: the charge point is 3 m seaward of the magazine's face
+      game.mech.x = 0;
+      game.mech.y = 0;
+      game.mech.z = -241;
+      step(game, { ...idle, use: true }, DT);
+    }
     events.push(...game.events);
   }
   return events;
@@ -133,7 +147,7 @@ test('the magazine takes no harm while the main guns stand, but its shutter stop
   expect(game.shutters.find(shutter => shutter.target === 'magazine')?.open).toBe(false);
 });
 
-test('one main gun down leaves the shutter shut; both open it once, and then the magazine breaks and ends the sortie', () => {
+test('one main gun down leaves the shutter shut; both open it once, and the open magazine still turns shots away', () => {
   const game = newBossGame(BATTERY_FRONT);
   const aim = aimAt(game, 'magazine');
   breakTarget(game, 'main-gun-1');
@@ -145,9 +159,11 @@ test('one main gun down leaves the shutter shut; both open it once, and then the
   expect(opening).toEqual([{ kind: 'shutterOpen', target: 'magazine' }]);
   expect(game.shutters[0].open).toBe(true);
   expect(run(game, 10).some(event => event.kind === 'shutterOpen')).toBe(false);
+  const full = targetOf(game, 'magazine').hp;
   const events = run(game, framesOf(3), { ...idle, fire: true, aim });
-  expect(events.some(event => event.kind === 'destroyed' && event.id === 'magazine')).toBe(true);
-  expect(game.cleared).toBe(true);
+  expect(events.some(event => event.kind === 'destroyed' && event.id === 'magazine')).toBe(false);
+  expect(targetOf(game, 'magazine').hp).toBe(full);
+  expect(game.cleared).toBe(false);
 });
 
 test('a shot that breaks the second main gun opens the shutter in the same frame, after the gun’s destroyed', () => {
@@ -268,16 +284,24 @@ test('the depot’s loss makes the secondary guns’ barrage come 1.5 times as s
   expect(warnGap(broken, 4)).toBeCloseTo(gap * 1.5, 1);
 });
 
-test('a bot before the battery shoots the guns, then the magazine, and clears with armour to spare', () => {
+test('a bot before the battery shoots the guns, plants the charge on the magazine, and clears with armour to spare', () => {
   seed(SEED);
   const game = newBossGame(BATTERY_FRONT);
   startBattery(game);
   const events = playBot(game);
   const order = events.flatMap(event =>
-    event.kind === 'destroyed' || event.kind === 'shutterOpen' ? [`${event.kind}`] : [],
+    event.kind === 'destroyed' || event.kind === 'shutterOpen' || event.kind === 'planted'
+      ? [`${event.kind}:${'id' in event ? event.id : event.target}`]
+      : [],
   );
-  // both guns, then the shutter opens as the second falls, then the magazine
-  expect(order).toEqual(['destroyed', 'destroyed', 'shutterOpen', 'destroyed']);
+  // both guns, the shutter opens as the second falls, the charge is planted, then the magazine goes
+  expect(order).toEqual([
+    'destroyed:main-gun-1',
+    'destroyed:main-gun-2',
+    'shutterOpen:magazine',
+    'planted:magazine-charge',
+    'destroyed:magazine',
+  ]);
   expect(events.some(event => event.kind === 'destroyed' && event.id === 'magazine')).toBe(true);
   expect(game.cleared).toBe(true);
   expect(game.downed).toBe(false);

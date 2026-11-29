@@ -8,7 +8,7 @@ import { BLAST_POINT_COLOR, CHARGE_COLOR } from '../data/colors.ts';
 import { MARKER_TUNE, markerMode } from '../data/marker.ts';
 import type { MapDef } from '../data/types.ts';
 import { blastMarks } from '../logic/blastMarks.ts';
-import { targetStands } from '../logic/blasts.ts';
+import { blastHoldSec, targetStands } from '../logic/blasts.ts';
 import type { GameModel } from '../logic/game.ts';
 
 export const BLAST_POINT_MESH_NAME = 'sb-blast-points';
@@ -110,9 +110,15 @@ export function drawBlasts(view: BlastView, game: GameModel): void {
     if (blast.blasted) continue;
     if (game.charges.some(charge => charge.blast === blast.id)) continue;
     if (!targetStands(blast, game)) continue;
+    // A hold on the point shows on its ring: the ring starts small and grows with the use, and stays at its progress
+    // while the mech is away from a point that keeps it (SB-2306).
+    const held =
+      game.plant !== null && game.plant.blast === blast.id ? game.plant.hold : (game.plantHolds[blast.id] ?? 0);
+    const progress = Math.min(1, held / blastHoldSec(blast));
+    const ringScale = progress > 0 ? 0.55 + 0.45 * progress : 1;
     place.position.set(blast.x, GROUND_LIFT, blast.z);
     place.rotation.set(0, 0, 0);
-    place.scale.set(1, 1, 1);
+    place.scale.set(ringScale, 1, ringScale);
     place.updateMatrix();
     view.points.setMatrixAt(rings, place.matrix);
     rings++;

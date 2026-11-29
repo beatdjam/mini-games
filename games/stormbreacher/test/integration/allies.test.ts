@@ -3,10 +3,12 @@ import { ALLY_CALL_LINES, ALLY_FIRE_TUNE, ALLY_HIT_TUNE, ALLY_HP_TUNE, ALLY_TUNE
 import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { CRAFT_TUNE } from '../../src/data/craft.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
+import { FORTRESS_TUNE } from '../../src/data/fortress.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
-import { SUPPORT_TUNE } from '../../src/data/sectors.ts';
+import { M1_SECTORS, SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import type { AllyState } from '../../src/logic/allies.ts';
+import { rectBox, type GroundRect } from '../../src/logic/collide.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import {
   newGame,
@@ -80,6 +82,30 @@ function runQuiet(game: GameModel, frames: number): GameEvent[] {
     events.push(...game.events);
   }
   return events;
+}
+
+// Sets a sector to the front so `sectorHold` waits at its line (SB-2305). The lines the mech has not blown would hold
+// the infantry back, so both are opened as a run past them would have.
+function putFront(game: GameModel, id: string): void {
+  game.script.blasts.push('l1-b', 'l2-a');
+  const index = M1_SECTORS.findIndex(sector => sector.id === id);
+  if (index < 0) throw new Error(`M1 has no sector "${id}"`);
+  if (game.sectors === null) throw new Error('this sortie has no sectors');
+  game.sectors.phase[index] = 'advancing';
+}
+
+// The sea-side fortress wall boxes the allies must stay out of; the gate is the gap between them.
+function seaWallBoxes(game: GameModel): { minX: number; maxX: number; minZ: number; maxZ: number }[] {
+  const boxes = [];
+  for (let i = 0; i < game.propBoxes.length; i++) {
+    const prop = game.map.props[game.propRefs[i]];
+    if (prop.kind === 'fortWall' && prop.z === FORTRESS_TUNE.seaWallZ) boxes.push(game.propBoxes[i]);
+  }
+  return boxes;
+}
+
+function insideBox(box: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number): boolean {
+  return x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ;
 }
 
 // Stands the mech at `place` and holds use, as a player plants a charge: the hold and the fuse run, nothing shoots back,
@@ -364,6 +390,68 @@ test(
       expect(ally.z).toBeLessThan(-70);
       expect(Math.abs(ally.x)).toBeLessThanOrEqual(6);
     }
+  },
+  LONG,
+);
+
+// SB-2305: an ally that has run out its way outside the fortress follows the line into the yard. It walks through the
+// sea gate the infantry uses and never stands inside a sea-side wall box on the way.
+test(
+  'an ally outside the fortress follows the line into the yard through the sea gate',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    // the wall's nest falls, so the sea gate's shutter is open as it is when the line reaches the yard
+    sendToScript(game, { kind: 'destroyed', target: 'fortress-gun' });
+    putFront(game, 'yard');
+    // the script's own `allyMove`s for the blasted lines fire before the ally is put on the line
+    runQuiet(game, 2);
+    const ally = allyById(game.allies, 'cover-b1');
+    game.allies = [ally];
+    ally.x = 0;
+    ally.y = 0;
+    ally.z = -60;
+    ally.next = ally.way.length;
+    const walls = seaWallBoxes(game);
+    expect(walls.length).toBeGreaterThan(0);
+
+    for (let i = 0; i < 60 * 30; i++) {
+      runQuiet(game, 1);
+      for (const box of walls) {
+        expect(insideBox(box, ally.x, ally.z), `cover-b1 inside a sea wall at ${ally.x}, ${ally.z}`).toBe(false);
+      }
+    }
+    // through the gate and `followBack` seaward of the yard's line (z -85), at its own x
+    expect(ally.z).toBeLessThan(-74);
+    expect(ally.z).toBeCloseTo(-85 + ALLY_TUNE.followBack, 6);
+    expect(ally.x).toBeCloseTo(ALLY_TUNE.followSlots['cover-b1'], 6);
+    expect(ally.down).toBe(false);
+  },
+  LONG,
+);
+
+// SB-2305: when the magazine is the front, an ally that has run out its way comes on to the field before it.
+test(
+  'an ally that has run out its way comes up to the magazine’s line',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    putFront(game, 'magazine');
+    // the script's own `allyMove`s for the blasted lines fire before the ally is put on the line
+    runQuiet(game, 2);
+    const ally = allyById(game.allies, 'cover-b2');
+    game.allies = [ally];
+    ally.x = 0;
+    ally.y = 0;
+    ally.z = -150;
+    ally.next = ally.way.length;
+
+    for (let i = 0; i < 60 * 30; i++) runQuiet(game, 1);
+    expect(ally.z).toBeCloseTo(-232 + ALLY_TUNE.followBack, 6);
+    expect(ally.x).toBeCloseTo(ALLY_TUNE.followSlots['cover-b2'], 6);
+    expect(ally.down).toBe(false);
   },
   LONG,
 );
@@ -656,6 +744,49 @@ test(
       ALLY_HIT_TUNE.allyShare = kept.share;
       ALLY_HIT_TUNE.allyHitChance = kept.chance;
     }
+  },
+  LONG,
+);
+
+// SB-2308: an enemy that cannot see the mech fires at the ally it can see. The wall is too long for the grunt to go round
+// inside the test, so its line to the mech stays shut while the sniper stands in the open beside it.
+test(
+  'an enemy with no line to the mech fires at the ally it sees',
+  () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    clearInfantry(game);
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.barrages = [];
+    game.shells = [];
+    game.aimed = null;
+    game.battery.on = false;
+    game.targets = [];
+    const wall: GroundRect = { x: 0, z: -10, halfW: 80, halfD: 1, yaw: 0, top: 10 };
+    game.rects = [wall];
+    game.propBoxes = [rectBox(wall)];
+    game.mech.x = 0;
+    game.mech.y = 0;
+    game.mech.z = -20;
+    game.mech.grounded = true;
+    const sniper = allyById(game.allies, 'cover-b1');
+    game.allies = [sniper];
+    sniper.x = 20;
+    sniper.y = 0;
+    sniper.z = 0;
+    sniper.next = sniper.way.length;
+    sniper.down = false;
+    sniper.fireT = Number.MAX_SAFE_INTEGER; // its own fire must not take the grunt down first
+    const target = newEnemy('ally-blind-target', 'ally-blind', 'grunt', 0, 0);
+    target.awake = true;
+    game.enemies = [target];
+
+    const events = run(game, IDLE, 60 * 12);
+    const targeted = events.filter(event => event.kind === 'allyTargeted');
+    expect(targeted.length).toBeGreaterThan(0);
+    expect(targeted.every(event => event.kind === 'allyTargeted' && event.id === 'cover-b1')).toBe(true);
+    expect(targeted.some(event => event.kind === 'allyTargeted' && event.hit)).toBe(true);
+    expect(sniper.hp).toBeLessThan(ALLY_HP_TUNE.sniper);
   },
   LONG,
 );

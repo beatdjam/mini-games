@@ -42,9 +42,9 @@ import {
   type EnemyKind,
 } from '../data/enemies.ts';
 import { BATTERY_WAVE, GUN_TUNE, M1_SHUTTERS } from '../data/battery.ts';
-import { CHARGE_TUNE } from '../data/charge.ts';
+import { CHARGE_TUNE, MAGAZINE_CHARGE_POINT, MAGAZINE_CHARGE_TUNE } from '../data/charge.ts';
 import { CRAFT_TUNE, craftZ } from '../data/craft.ts';
-import { FORT_BLAST_TUNE, FORTRESS_GUN_TUNE, FORTRESS_TUNE, GATE_SHUTTER, YARD_TUNE } from '../data/fortress.ts';
+import { FORTRESS_GUN_TUNE, FORTRESS_TUNE, GATE_SHUTTER, YARD_TUNE } from '../data/fortress.ts';
 import { BARRAGES, M1_WAVE_AIMED, M1_WAVE_BARRAGE, MINE_TUNE } from '../data/hazards.ts';
 import { LANDING_TUNE } from '../data/landing.ts';
 import { MELEE_DAMAGE_MUL, MELEE_TUNE } from '../data/melee.ts';
@@ -84,7 +84,7 @@ import {
   type BatteryState,
   type ShutterState,
 } from './battery.ts';
-import { moveAlly, newAlly, stepAlly, healthCall, type AllyState } from './allies.ts';
+import { moveAlly, newAlly, stepAlly, healthCall, type AllyFollow, type AllyState } from './allies.ts';
 import { stepAllyFire as stepAllyFireState } from './allyFire.ts';
 import { newAssist, stepAssist as stepAssistState, type AssistState } from './assist.ts';
 import {
@@ -114,10 +114,10 @@ import {
 } from './fcs.ts';
 import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
-import { fireAtAlly, targetsAlly } from './allyHit.ts';
+import { fireAtAlly, targetsAlly, type AllyShot } from './allyHit.ts';
 import { newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
 import { stepSupport as stepSupportState, supportDamage, type SupportWorld } from './support.ts';
-import { newTrickle, stepTrickle, type TrickleState } from './trickle.ts';
+import { newTrickle, stepTrickle, type TricklePressure, type TrickleState } from './trickle.ts';
 import {
   inCircle,
   mineStepped,
@@ -381,6 +381,7 @@ export interface GameModel {
   blasts: BlastState[]; // the map's blast points, and which have blown their line open
   charges: ChargeState[]; // the charges planted and not yet blown
   plant: PlantState | null; // the hold under way on a blast point, if any
+  plantHolds: Record<string, number>; // the use kept on each keepHold point while the mech is away (SB-2306)
   brokenProps: number[]; // the props the fortress blast brought down (map.props' places, SB-1860)
   allies: AllyState[]; // the allies the script has put out, the fallen too (down: they do not move); no hit box
   slow: { left: number; scale: number } | null; // the milestone's short slowdown: real seconds left and the time's share
@@ -595,6 +596,8 @@ function flyBullet(game: GameModel, bullet: Bullet, dt: number): boolean {
   // A shot at a target behind its plate shows where the plate stops it, not at the box behind: the sparks stand in front
   // of the plate. The box's own spot is kept for the damage, which the plate takes away.
   const plated = target !== null && armoured(game.shutters, target.id);
+  // the magazine turns a shot away like a plate; a pillbox keeps its front's spark and only loses its muzzle (SB-2015)
+  const shotProof = target !== null && TARGET_CHARGE_ONLY[target.kind] && target.kind !== 'pillbox';
   const plateZ = plated && target ? plateFront(target) : 0;
   const back = plated && bullet.dz < 0 && z < plateZ ? (plateZ - z) / -bullet.dz : 0;
   game.events.push({
@@ -607,7 +610,7 @@ function flyBullet(game: GameModel, bullet: Bullet, dt: number): boolean {
     prop: propBox >= 0 ? game.propRefs[propBox] : null,
     enemy: enemy ? enemy.id : null,
     mech: asMech,
-    deflected: mul < 1 || plated,
+    deflected: mul < 1 || plated || shotProof,
   });
   if (asMech) damageMech(game, damage, -bullet.dx, -bullet.dz);
   // an enemy's bullet does not break a prop
@@ -621,9 +624,10 @@ function flyBullet(game: GameModel, bullet: Bullet, dt: number): boolean {
   if (mine) damageMine(game, mine, damage);
   if (!target) return true;
   // A shot does not break a pillbox (SB-2015): it suppresses the muzzle for a while and leaves the armour alone. A
-  // charge on a blast point is the only way to break one.
-  if (target.kind === 'pillbox') {
-    suppressPillboxBy(game, target.id);
+  // shot at the battery's magazine is turned away too (SB-2306). A charge on a blast point is the only way to break
+  // either.
+  if (TARGET_CHARGE_ONLY[target.kind]) {
+    if (target.kind === 'pillbox') suppressPillboxBy(game, target.id);
     return true;
   }
   damageTarget(game, target, damage * mul);
@@ -651,8 +655,8 @@ function suppressPillboxBy(game: GameModel, id: string): void {
 // Takes `damage` off the target; at 0 it falls, the frame reports it and the script is told. A target behind a shut
 // shutter stops the shot and takes no harm. The one way to hurt a target, so a shot and a charge on a pillbox's point
 // (SB-1540) go through the same fall.
-function damageTarget(game: GameModel, target: TargetState, damage: number): void {
-  if (shuttered(game.shutters, target.id)) return;
+function damageTarget(game: GameModel, target: TargetState, damage: number, throughShutter = false): void {
+  if (!throughShutter && shuttered(game.shutters, target.id)) return;
   target.hp = Math.max(0, target.hp - damage);
   if (target.hp > 0) return;
   // The view draws the wreck at WRECK_SCALE_Y of the target's height, so the wall left on the ground stands at the same
@@ -912,9 +916,11 @@ function meleeStrike(game: GameModel): void {
     const damage = MELEE_TUNE.damage * met.mul;
     if (met.hit.kind === 'enemy') damageEnemy(game, met.hit.enemy, damage);
     else if (met.hit.kind === 'target') {
-      // a blow, like a shot, only quiets a pillbox's muzzle; a charge is the one way to break it (SB-2015)
-      if (met.hit.target.kind === 'pillbox') suppressPillboxBy(game, met.hit.target.id);
-      else damageTarget(game, met.hit.target, damage);
+      // a blow, like a shot, only quiets a pillbox's muzzle and is turned away by the magazine; a charge is the one
+      // way to break either (SB-2015, SB-2306)
+      if (TARGET_CHARGE_ONLY[met.hit.target.kind]) {
+        if (met.hit.target.kind === 'pillbox') suppressPillboxBy(game, met.hit.target.id);
+      } else damageTarget(game, met.hit.target, damage);
     } else if (met.hit.kind === 'mine') damageMine(game, met.hit.mine, damage, true);
     else {
       const box = game.propRefs.indexOf(met.hit.prop);
@@ -1021,24 +1027,17 @@ function breakProps(game: GameModel, props: ReadonlySet<number>): void {
   for (const index of rects) game.rects.splice(index, 1);
 }
 
-// The fortress's footprint (SB-1860): the walls and the land door this charge brings down, and the sea gate's seaward
-// face, past which the mech is out. `FORT_LAND_Z` is the land wall's outer face.
+// The fortress's footprint (SB-1860): the walls and the land door this charge brings down. `FORT_LAND_Z` is the land
+// wall's outer face.
 const FORT_HALF_W = FORTRESS_TUNE.outerW / 2 + 1; // the walls' outer faces and a metre (m)
 const FORT_SEA_Z = FORTRESS_TUNE.seaWallZ - FORTRESS_TUNE.wallT / 2; // the sea wall's landward face (m)
 const FORT_LAND_Z = FORTRESS_TUNE.landWallZ - FORTRESS_TUNE.wallT / 2; // the land wall's outer face (m)
-const FORT_GATE_Z = FORTRESS_TUNE.seaWallZ + FORTRESS_TUNE.wallT / 2; // the sea gate's seaward face (m)
 
-// Whether the mech is outside the fortress's box: past the sea gate, past the land wall or round the side walls. A mech
-// that stayed inside takes the blast; one that ran out the sea gate is spared (SB-1860's decision).
-function outsideFortress(mech: { x: number; z: number }): boolean {
-  if (mech.z > FORT_GATE_Z || mech.z < FORT_LAND_Z) return true;
-  return Math.abs(mech.x) > FORTRESS_TUNE.outerW / 2;
-}
-
-// What the charge in the land wall does (SB-1860): every `collapse` prop of the fortress's box comes down, the wall's
-// machine-gun nest is destroyed, a mech still inside takes FORT_BLAST_TUNE.damage and the script hears `fortressDown`.
-// The nest is broken first and `fortressDown` sent last, and the script is told even when the nest was already down.
-export function fortressBlast(game: GameModel, blast: BlastState): void {
+// What the charge in the land wall does (SB-1860, SB-2307): every `collapse` prop of the fortress's box comes down, the
+// wall's machine-gun nest is destroyed and the script hears `fortressDown`. The blast hurts no one inside: the mech, the
+// infantry and the allies walk out through the fallen land gate. The nest is broken first and `fortressDown` sent last,
+// and the script is told even when the nest was already down.
+export function fortressBlast(game: GameModel): void {
   const already = new Set(game.brokenProps);
   const props: number[] = [];
   game.map.props.forEach((prop, index) => {
@@ -1052,9 +1051,6 @@ export function fortressBlast(game: GameModel, blast: BlastState): void {
   }
   const gun = game.targets.find(target => target.id === 'fortress-gun' && target.hp > 0);
   if (gun) damageTarget(game, gun, gun.hp);
-  if (!outsideFortress(game.mech)) {
-    damageMech(game, FORT_BLAST_TUNE.damage, blast.x - game.mech.x, blast.z - game.mech.z);
-  }
   sendToScript(game, { kind: 'fortressDown' });
 }
 
@@ -1136,6 +1132,7 @@ export function newGame(
     blasts: newBlasts(map),
     charges: [],
     plant: null,
+    plantHolds: {},
     brokenProps: [],
     allies: [],
     slow: null,
@@ -1598,6 +1595,18 @@ function allyHealthCall(game: GameModel, ally: AllyState): 'hurt' | 'down' | nul
   return call;
 }
 
+// Puts out the events of one frame's shots at the allies (SB-2302, 2308): the tracer and the mark of the hit, the health
+// call and the fall. The fallen are kept for the frame's one down call.
+function reportAllyShots(game: GameModel, shots: readonly AllyShot<AllyState>[], fallen: AllyState[]): void {
+  for (const shot of shots) {
+    game.events.push({ kind: 'allyTargeted', id: shot.ally.id, from: shot.from, to: shot.to, hit: shot.hit });
+    if (shot.hit && allyHealthCall(game, shot.ally) === 'down') {
+      game.events.push({ kind: 'allyDown', id: shot.ally.id, x: shot.ally.x, z: shot.ally.z, by: 'gun' });
+      fallen.push(shot.ally);
+    }
+  }
+}
+
 // One call for the frame's falls, however many allies went down together (SB-2303): the first one names it.
 function allyDownCall(game: GameModel, fallen: readonly AllyState[]): void {
   const first = fallen[0];
@@ -1619,7 +1628,15 @@ function stepEnemies(game: GameModel, dt: number): void {
   const alive = game.enemies.some(enemy => enemy.hp > 0 && ENEMIES[enemy.kind].speed > 0);
   // the way round the walls is made only while there is an enemy to use it
   const nav = alive ? stepNav(game.nav, game.rects, game.map.bounds, NAV_RADIUS, mech, dt) : null;
-  const world = { rects: game.rects, propBoxes: blockers, bounds: game.map.bounds, nav, others: game.enemies };
+  // The arena keeps every shot on the mech: only a sortie with sectors gives the enemy the allies to fire at (SB-2302, 2308).
+  const world = {
+    rects: game.rects,
+    propBoxes: blockers,
+    bounds: game.map.bounds,
+    nav,
+    others: game.enemies,
+    allies: game.sectors !== null ? game.allies : [],
+  };
   let addWave = false;
   const fallen: AllyState[] = [];
   for (const enemy of game.enemies) {
@@ -1659,6 +1676,12 @@ function stepEnemies(game: GameModel, dt: number): void {
     // A share of the enemies' shots go at the infantry rather than the mech (SB-2271): those do not become bullets; the
     // pure fire in infantryFire.ts picks a soldier and takes its health. The arena keeps every shot on the mech.
     if (game.sectors !== null) {
+      // An enemy that could not see the mech fired at an ally it saw (SB-2308): that shot is not a bullet either; it goes
+      // through allyHit.ts as the share's shots do, and no share is drawn for it.
+      if (shot.at === 'ally') {
+        reportAllyShots(game, fireAtAlly(game.allies, enemy, blockers, stream('allyHit')), fallen);
+        continue;
+      }
       const infantryRng = stream('infantryFire');
       if (targetsInfantry(infantryRng)) {
         const hits = fireAtInfantry(game.battle.crowd, enemy, game.propBoxes, infantryRng);
@@ -1680,25 +1703,7 @@ function stepEnemies(game: GameModel, dt: number): void {
         const shots = fireAtAlly(game.allies, enemy, blockers, allyRng);
         // with no ally in reach the shot goes at the mech as before
         if (shots.length > 0) {
-          for (const shot of shots) {
-            game.events.push({
-              kind: 'allyTargeted',
-              id: shot.ally.id,
-              from: shot.from,
-              to: shot.to,
-              hit: shot.hit,
-            });
-            if (shot.hit && allyHealthCall(game, shot.ally) === 'down') {
-              game.events.push({
-                kind: 'allyDown',
-                id: shot.ally.id,
-                x: shot.ally.x,
-                z: shot.ally.z,
-                by: 'gun',
-              });
-              fallen.push(shot.ally);
-            }
-          }
+          reportAllyShots(game, shots, fallen);
           continue;
         }
       }
@@ -1832,16 +1837,31 @@ function stepHazards(game: GameModel, dt: number): void {
   for (const mine of [...game.mines]) if (mineStepped(mine, game.mech)) blowUp(game, mine);
 }
 
+// What an ally that has run out its way follows (SB-2305): the infantry's waiting line, the fortress walls to keep clear
+// of and the front sector's post range. Null in the arena, where there is no line to join.
+function allyFollow(game: GameModel): AllyFollow | undefined {
+  if (game.sectors === null) return undefined;
+  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  let postRange: AllyFollow['postRange'];
+  for (let i = 0; i < M1_SECTORS.length; i++) {
+    if (game.sectors.phase[i] === 'idle') continue;
+    postRange = M1_SECTORS[i].postRange;
+  }
+  return { holdZ: hold.holdZ, bounds: game.map.bounds, walls: crowdWalls(game), postRange };
+}
+
 // Runs every ally on by `dt`. A cutscene holds them where they stand, as it holds the barrages: the landing puts them
 // aboard the crafts beside the player's, and they should run once the mech can. Their feet follow the ground under them
 // (the deck, a ramp up the seawall), and an ally that steps off a drop falls at ALLY_TUNE.fallSpeed rather than dropping
 // in one frame. They step off their ramps the moment the landing hands over the controls (SB-1967), not when the player's
 // mech leaves its craft; the mech still walks down its own ramp by the player's hand. The feet are set even while they are
-// held, so the five are drawn standing on their decks through the landing.
+// held, so the five are drawn standing on their decks through the landing. An ally that has run out its way follows the
+// infantry's waiting line where there is one (SB-2305).
 function stepAllies(game: GameModel, dt: number): void {
   const running = game.script.cutscene === null;
+  const follow = running ? allyFollow(game) : undefined;
   for (const ally of game.allies) {
-    if (running) stepAlly(ally, dt, game.mech);
+    if (running) stepAlly(ally, dt, game.mech, follow);
     const ground = groundAt(ally.x, ally.z, ALLY_TUNE.groundRadius, game.rects, ALLY_TUNE.maxGround);
     if (ground > ally.y) ally.y = ground;
     else ally.y = Math.max(ground, ally.y - ALLY_TUNE.fallSpeed * dt);
@@ -2000,6 +2020,30 @@ function crowdWalls(game: GameModel): GroundRect[] {
   return walls;
 }
 
+// The magazine's trickle pressed harder while the mech is working on its charge (SB-2306): the interval is shortened by
+// MAGAZINE_CHARGE_TUNE.pressureMul and lengthened by gunRelief for each main gun already down, and the sector's budget
+// grows by extraBudget. The pressure holds from the first frame of a hold until the charge blows; it is null before then
+// and once the magazine is down.
+export function magazinePressure(
+  game: Pick<GameModel, 'blasts' | 'plant' | 'plantHolds' | 'charges' | 'targets'>,
+): TricklePressure | null {
+  const sector = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  const point = game.blasts.find(entry => entry.id === MAGAZINE_CHARGE_POINT);
+  const target = game.targets.find(entry => entry.id === 'magazine');
+  if (sector < 0 || point === undefined || point.blasted || target === undefined || target.hp <= 0) return null;
+  const started =
+    (game.plantHolds[MAGAZINE_CHARGE_POINT] ?? 0) > 0 ||
+    (game.plant !== null && game.plant.blast === MAGAZINE_CHARGE_POINT && game.plant.hold > 0) ||
+    game.charges.some(charge => charge.blast === MAGAZINE_CHARGE_POINT);
+  if (!started) return null;
+  const gunsDown = game.targets.filter(entry => entry.kind === 'gun' && entry.hp <= 0).length;
+  return {
+    sector,
+    intervalMul: MAGAZINE_CHARGE_TUNE.pressureMul * MAGAZINE_CHARGE_TUNE.gunRelief ** gunsDown,
+    extraBudget: MAGAZINE_CHARGE_TUNE.extraBudget,
+  };
+}
+
 // Moves the battle layer by one frame after the game's own frame (or instead of it while the cleared sortie's closing
 // cutscene plays), in the order the view used to: the game's own shells and mines take the soldiers near them, the
 // sectors move the waiting line and send the wave a cleared one brings (not while any cutscene plays or the sortie is
@@ -2071,6 +2115,11 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           spawnSectorCounter(game, event);
         } else {
           queueRadio(game, event.weak ? 'm1.sector-weak' : 'm1.sector-stable');
+          // The next sector becomes the front once this one is stable: the mission hears that as its own input
+          // (SB-2306). Only the sectors a mission cue names do anything with it.
+          const index = M1_SECTORS.findIndex(entry => entry.id === event.sector);
+          const next = M1_SECTORS[index + 1];
+          if (next !== undefined) sendToScript(game, { kind: 'front', sector: next.id });
         }
       }
       if (game.trickle !== null) {
@@ -2086,6 +2135,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
             flags: game.script.flags,
             wardenDown: game.script.wardenDown,
             paused: game.script.cutscene !== null || game.cleared || game.secureCalmT > 0,
+            pressure: magazinePressure(game),
           },
           stream('trickle'),
           dt,
@@ -2255,11 +2305,21 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
   stepFortressGunNest(game, span);
   stepBullets(game, span);
   stepHazards(game, span);
+  const beforePlant = game.plant;
   const charge = stepCharge(game, use, span);
   game.plant = charge.plant;
+  // the mission hears the first frame of a hold on the magazine's point and the moment the charge is on (SB-2306)
+  if (
+    charge.plant !== null &&
+    charge.plant.blast === MAGAZINE_CHARGE_POINT &&
+    (beforePlant === null || beforePlant.blast !== charge.plant.blast || beforePlant.hold <= 0)
+  ) {
+    sendToScript(game, { kind: 'plant', id: charge.plant.blast });
+  }
   if (charge.planted) {
     const { id, x, z } = charge.planted;
     game.events.push({ kind: 'planted', id, x, z });
+    if (id === MAGAZINE_CHARGE_POINT) sendToScript(game, { kind: 'planted', id });
   }
   // A cutscene holds the fuses still: the fortress one counts its 20 s only while the player has the controls.
   for (const blown of game.script.cutscene === null ? stepBlasts(game, span) : []) {
@@ -2274,14 +2334,18 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
     // The fortress's charge is its own blast (SB-1860): it brings the walls down and tells the script so, and it does
     // not take the line charge's 9 m hit and 60 damage.
     if (blast.id === 'fort-bomb') {
-      fortressBlast(game, blast);
+      fortressBlast(game);
       continue;
     }
     // A point that names a target breaks it (a pillbox's point, SB-1540). The charge sits outside the armour, so the
     // shot's shares are not taken off it, and a target already down is not reported again.
     const targetId = blastTarget(game.map, blast.id);
     const target = targetId === undefined ? undefined : game.targets.find(entry => entry.id === targetId);
-    if (target && target.hp > 0) damageTarget(game, target, PILLBOX_BLAST.damage);
+    if (target && target.hp > 0) {
+      // the magazine's charge brings the magazine down whatever its plate is doing (SB-2306)
+      const magazine = blast.id === MAGAZINE_CHARGE_POINT;
+      damageTarget(game, target, magazine ? Math.max(PILLBOX_BLAST.damage, target.hp) : PILLBOX_BLAST.damage, magazine);
+    }
     if (blown.hit) damageMech(game, CHARGE_TUNE.damage, blast.x - game.mech.x, blast.z - game.mech.z);
   }
   // The mech has walked down the ramp: the script puts the beach's allies out now, and they start running this frame.
