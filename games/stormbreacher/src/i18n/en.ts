@@ -177,6 +177,7 @@ LANG.en = {
     'm1.fortress-yard': 'Into the yard',
     'm1.yard-trap': "It's a trap. We're surrounded.",
     'm1.yard-clear': 'The yard is clear.',
+    'm1.warden-warn': 'Something big beyond the gate!',
     'm1.warden': 'Big one coming out.',
     'm1.bomb-armed': 'Plant it on the land wall. We blow it open and head for the field.',
     'm1.get-out': 'Through the ruins, to the field',

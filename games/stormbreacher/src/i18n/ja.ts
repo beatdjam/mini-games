@@ -176,6 +176,7 @@ LANG.ja = {
     'm1.fortress-yard': '中庭だ。突き進む',
     'm1.yard-trap': '罠だ、囲まれるぞ',
     'm1.yard-clear': '中庭を片付けた',
+    'm1.warden-warn': '門の向こうに大物だ！',
     'm1.warden': '大物が出たぞ',
     'm1.bomb-armed': '陸側の壁に仕掛けろ。崩して野へ出るぞ',
     'm1.get-out': '崩れた要塞を抜けて野へ',

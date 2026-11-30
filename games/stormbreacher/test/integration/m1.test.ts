@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { YARD_TUNE } from '../../src/data/fortress.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
+import { WARDEN_INTRO } from '../../src/data/warden.ts';
 import {
   checkpointReplay,
   newScript,
@@ -92,6 +93,8 @@ const TAIL: readonly string[] = [
   'flag:yard-2-clear',
   'flag:yard-3-clear',
   'radio:m1.yard-clear',
+  'wardenWarn',
+  'radio:m1.warden-warn',
   'radio:m1.warden',
   'spawn:warden',
   'allyMove:cover-b1',
@@ -132,6 +135,8 @@ function label(event: ScriptOut): string {
       return `ally:${event.id}`;
     case 'allyMove':
       return `allyMove:${event.id}`;
+    case 'wardenWarn':
+      return 'wardenWarn';
     case 'suppress':
       return `suppress:${event.id}:${event.wave}`;
     case 'allyFall':
@@ -191,6 +196,10 @@ function fromCp1(state: ScriptState): ScriptOut[] {
   outputs.push(...scriptInput(state, M1, { kind: 'cleared', wave: 'yard-1' }));
   outputs.push(...scriptInput(state, M1, { kind: 'cleared', wave: 'yard-2' }));
   outputs.push(...scriptInput(state, M1, { kind: 'cleared', wave: 'yard-3' }));
+  // the infantry takes the yard, the gate's light warns, and the mid boss comes out (SB-2318)
+  outputs.push(...scriptInput(state, M1, { kind: 'sectorSecured', sector: 'yard' }));
+  outputs.push(...stepScript(state, M1, WARDEN_INTRO.warnDelay));
+  outputs.push(...stepScript(state, M1, WARDEN_INTRO.warnSec));
   // the mid boss is down: the magazine may be charged, and the charge blows it (SB-1860)
   outputs.push(...scriptInput(state, M1, { kind: 'wardenDown' }));
   outputs.push(...scriptInput(state, M1, { kind: 'fortressDown' }));

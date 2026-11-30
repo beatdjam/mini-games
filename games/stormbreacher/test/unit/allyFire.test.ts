@@ -85,12 +85,11 @@ test('a long frame fires every shot that came due', () => {
   expect(stepAllyFire(worldOf([sniper], [target]), 7.3)).toHaveLength(4);
 });
 
-test('the fallen, the sleeping, the dormant, the mid boss and a hidden defender are not shot', () => {
+test('the fallen, the sleeping, the dormant and a hidden defender are not shot', () => {
   const cases: { name: string; make: () => EnemyState }[] = [
     { name: 'dead', make: () => ({ ...foeAt('e', 'grunt', -40), hp: 0 }) },
     { name: 'not awake', make: () => ({ ...foeAt('e', 'grunt', -40), awake: false }) },
     { name: 'dormant', make: () => ({ ...foeAt('e', 'grunt', -40), dormant: true }) },
-    { name: 'warden', make: () => foeAt('e', 'warden', -40) },
     { name: 'hidden defender', make: () => ({ ...foeAt('e', 'grunt', -40), post: 0, holdOut: false }) },
   ];
   for (const item of cases) {
@@ -101,6 +100,13 @@ test('the fallen, the sleeping, the dormant, the mid boss and a hidden defender 
   const sniper = allyOf('cover-b1');
   const out = { ...foeAt('e', 'grunt', -40), post: 0, holdOut: true };
   expect(shotsOver(worldOf([sniper], [out]), 1)).toBeGreaterThan(0);
+});
+
+test('the mid boss is shot even though it never wakes (SB-2318)', () => {
+  const warden = foeAt('e', 'warden', -40);
+  warden.awake = false;
+  const sniper = allyOf('cover-b1');
+  expect(shotsOver(worldOf([sniper], [warden]), 1)).toBeGreaterThan(0);
 });
 
 test('an ally that has fallen does not shoot', () => {

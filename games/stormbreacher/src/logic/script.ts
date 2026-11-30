@@ -15,6 +15,7 @@ export interface ScriptState {
   ashore: boolean; // the mech has left the landing craft
   entered: string[];
   fronts: string[]; // the sectors that have become the front, in the order they did (SB-2306)
+  secured: string[]; // the sectors the infantry has secured, in the order it did (SB-2318)
   planting: string[]; // the blast points a hold has started on (SB-2306)
   planted: string[]; // the blast points a charge has been planted on (SB-2306)
   cleared: string[];
@@ -37,6 +38,7 @@ export type ScriptOut =
   | { kind: 'wake'; enemy: string; time: number }
   | { kind: 'ally'; id: string; path: string; time: number }
   | { kind: 'allyMove'; id: string; path: string; time: number }
+  | { kind: 'wardenWarn'; time: number } // the warning before the mid boss: the gate's light and its siren (SB-2318)
   | { kind: 'suppress'; id: string; wave: string; sec: number; time: number } // an ally's support fire on a wave (SB-2020)
   | { kind: 'allyFall'; id: string; by: AllyDownBy; time: number }
   | { kind: 'assist'; waves: readonly string[]; time: number }
@@ -56,6 +58,7 @@ export type ScriptInput =
   | { kind: 'ashore' } // the mech stepped off the landing craft onto the beach
   | { kind: 'cleared'; wave: string }
   | { kind: 'front'; sector: string } // a sector has become the front of the line (SB-2306)
+  | { kind: 'sectorSecured'; sector: string } // the infantry has secured a sector (SB-2318)
   | { kind: 'plant'; id: string } // a hold has started on a blast point (SB-2306)
   | { kind: 'planted'; id: string } // a charge has been planted on a blast point (SB-2306)
   | { kind: 'wardenDown' } // the mid boss's smoke ended and it blew (SB-1860)
@@ -76,6 +79,7 @@ export function newScript(def: MissionDef): ScriptState {
     ashore: false,
     entered: [],
     fronts: [],
+    secured: [],
     planting: [],
     planted: [],
     cleared: [],
@@ -129,6 +133,7 @@ function checkTrigger(def: MissionDef, cueId: string, trigger: Trigger, ids: Rea
       requireIn(def.waves, trigger.wave, 'wave');
       return;
     case 'front':
+    case 'sectorSecured':
     case 'plant':
     case 'planted':
       // sectors and blast points belong to the map or the front, which the mission does not hold
@@ -184,6 +189,9 @@ function checkAction(def: MissionDef, cueId: string, action: Action): void {
     case 'assist':
       // the waves the allies shoot at are the mission's own, as a `spawn` names one
       for (const wave of action.waves) requireIn(def.waves, wave, 'wave');
+      return;
+    case 'wardenWarn':
+      // the view's light and the siren: nothing in the mission to check
       return;
     case 'cutscene':
       if (!(action.id in CUTSCENE_SEC)) throw new Error(`cue "${cueId}": no cutscene "${action.id}"`);
@@ -259,6 +267,7 @@ function checkInput(def: MissionDef, input: ScriptInput): void {
       requireIn(def.waves, input.wave, 'wave');
       return;
     case 'front':
+    case 'sectorSecured':
     case 'plant':
     case 'planted':
       return;
@@ -306,6 +315,8 @@ function isDue(s: ScriptState, cue: Cue, allowStart: boolean): boolean {
       return s.flags.includes(trigger.name);
     case 'front':
       return s.fronts.includes(trigger.sector);
+    case 'sectorSecured':
+      return s.secured.includes(trigger.sector);
     case 'plant':
       return trigger.ids.some(id => s.planting.includes(id));
     case 'planted':
@@ -382,6 +393,9 @@ function applyAction(s: ScriptState, action: Action, out: ScriptOut[]): void {
     case 'allyMove':
       out.push({ kind: 'allyMove', id: action.id, path: wayPath(s, action.path), time });
       return;
+    case 'wardenWarn':
+      out.push({ kind: 'wardenWarn', time });
+      return;
     case 'suppress':
       out.push({ kind: 'suppress', id: action.id, wave: action.wave, sec: action.sec, time });
       return;
@@ -439,6 +453,7 @@ function snapshotOf(s: ScriptState): ScriptState {
     ashore: s.ashore,
     entered: [...s.entered],
     fronts: [...s.fronts],
+    secured: [...s.secured],
     planting: [...s.planting],
     planted: [...s.planted],
     cleared: [...s.cleared],
@@ -493,6 +508,9 @@ export function scriptInput(s: ScriptState, def: MissionDef, input: ScriptInput)
       break;
     case 'front':
       if (!s.fronts.includes(input.sector)) s.fronts.push(input.sector);
+      break;
+    case 'sectorSecured':
+      if (!s.secured.includes(input.sector)) s.secured.push(input.sector);
       break;
     case 'plant':
       if (!s.planting.includes(input.id)) s.planting.push(input.id);

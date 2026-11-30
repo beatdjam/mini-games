@@ -5,10 +5,12 @@ import { expect, test } from 'vitest';
 import { ENEMIES } from '../../src/data/enemies.ts';
 import { YARD_TUNE } from '../../src/data/fortress.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
+import { SECTOR_TUNE, SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
-import { WARDEN_TUNE } from '../../src/data/warden.ts';
+import { WARDEN_INTRO, WARDEN_TUNE } from '../../src/data/warden.ts';
 import { newEnemy, type EnemyState } from '../../src/logic/enemies.ts';
-import { step, type GameEvent, type GameInput, type GameModel } from '../../src/logic/game.ts';
+import { sendToScript, step, type GameEvent, type GameInput, type GameModel } from '../../src/logic/game.ts';
+import { supportDamage } from '../../src/logic/support.ts';
 import { newPlayGame } from './playGame.ts';
 
 const DT = 1 / 60;
@@ -77,8 +79,11 @@ const downYard = (game: GameModel, wave: string): void => {
   for (const enemy of yardOf(game, wave)) enemy.hp = 0;
 };
 
-test('the yard clearing the three waves sends the warden out of the land gate', () => {
-  const game = newPlayGame(M1B_HAND);
+// The seconds of frames a wait of `sec` seconds takes, with a couple of frames of slack for the script's own step.
+const framesOf = (sec: number): number => Math.ceil(sec / DT) + 2;
+
+// Takes the mech into the yard's middle and clears its three waves, as the sortie does.
+function clearYard(game: GameModel): void {
   game.armor = MECH_TUNE.armor;
   game.mech.x = 0;
   game.mech.z = -80;
@@ -86,7 +91,6 @@ test('the yard clearing the three waves sends the warden out of the land gate', 
   game.mech.grounded = true;
   run(game, 1);
   expect(yardOf(game, 'yard-1')).toHaveLength(3);
-
   downYard(game, 'yard-1');
   run(game, 1);
   // yard-2 comes one gap after the cue that sent yard-1
@@ -95,16 +99,167 @@ test('the yard clearing the three waves sends the warden out of the land gate', 
   downYard(game, 'yard-2');
   run(game, 1);
   downYard(game, 'yard-3');
-  const events = run(game, 1);
+}
 
+test('the yard clearing the three waves alone does not send the warden out (SB-2318)', () => {
+  const game = newPlayGame(M1B_HAND);
+  clearYard(game);
+  const events = run(game, 1);
+  expect(yardOf(game, 'warden')).toHaveLength(0);
+  expect(game.script.fired['yard-clear']).toBeTypeOf('number');
+  expect(game.script.fired['warden-warn']).toBeUndefined();
+  expect(
+    events.some(
+      event => event.kind === 'script' && event.event.kind === 'radio' && event.event.line === 'm1.yard-clear',
+    ),
+  ).toBe(true);
+});
+
+test('the yard’s securing warns for warnDelay and then warnSec, and the warden comes out facing the mech (SB-2318)', () => {
+  const game = newPlayGame(M1B_HAND);
+  game.armor = MECH_TUNE.armor;
+  game.mech.x = 0;
+  game.mech.z = -80;
+  game.mech.y = 0;
+  game.mech.grounded = true;
+  run(game, 1);
+  // the infantry has taken the yard
+  sendToScript(game, { kind: 'sectorSecured', sector: 'yard' });
+  expect(game.script.fired['yard-secured']).toBeTypeOf('number');
+
+  // the warning waits warnDelay after the securing
+  let warned: GameEvent[] = [];
+  for (let i = 0; i < framesOf(WARDEN_INTRO.warnDelay + 0.5) && game.script.fired['warden-warn'] === undefined; i++) {
+    warned = run(game, 1);
+  }
+  expect(game.script.fired['warden-warn']).toBeTypeOf('number');
+  const delay = (game.script.fired['warden-warn'] ?? 0) - (game.script.fired['yard-secured'] ?? 0);
+  expect(delay).toBeCloseTo(WARDEN_INTRO.warnDelay, 1);
+  expect(warned.some(event => event.kind === 'wardenWarn')).toBe(true);
+  expect(
+    warned.some(
+      event => event.kind === 'script' && event.event.kind === 'radio' && event.event.line === 'm1.warden-warn',
+    ),
+  ).toBe(true);
+  expect(yardOf(game, 'warden')).toHaveLength(0);
+
+  // it comes out warnSec after the warning starts
+  for (let i = 0; i < framesOf(WARDEN_INTRO.warnSec + 0.5) && yardOf(game, 'warden').length === 0; i++) {
+    run(game, 1);
+  }
   const warden = yardOf(game, 'warden');
   expect(warden).toHaveLength(1);
+  const warn = (game.script.fired['warden-out'] ?? 0) - (game.script.fired['warden-warn'] ?? 0);
+  expect(warn).toBeCloseTo(WARDEN_INTRO.warnSec, 1);
   expect(warden[0]).toMatchObject({ kind: 'warden', hp: ENEMIES.warden.hp });
   expect({ x: warden[0].x, z: warden[0].z }).toEqual(M1B_HAND.spawns['warden'][0]);
   expect(game.script.spawned).toContain('warden');
-  expect(
-    events.some(event => event.kind === 'script' && event.event.kind === 'radio' && event.event.line === 'm1.warden'),
-  ).toBe(true);
+  // its front starts on the mech, not on the land behind it
+  expect(warden[0].yaw).toBeCloseTo(Math.atan2(warden[0].x - game.mech.x, warden[0].z - game.mech.z), 3);
+});
+
+test('an ally’s shot turns the warden toward that ally when it stands nearer than the mech (SB-2318)', () => {
+  const game = newPlayGame(M1B_HAND);
+  game.armor = MECH_TUNE.armor;
+  game.mech.x = 0;
+  game.mech.z = -40;
+  game.mech.y = 0;
+  game.mech.grounded = true;
+  game.rects = [];
+  game.propBoxes = [];
+  game.targets = [];
+  game.enemies = [newEnemy('warden-1', 'warden', 'warden', 0, -30)];
+  const warden = game.enemies[0];
+  if (!warden.warden) throw new Error('the warden has no state');
+  warden.warden.phase = 'burst';
+  warden.warden.burstLeft = 0;
+  warden.warden.timer = 999;
+  warden.warden.mortarT = 999;
+  // one ally stands 5 m off its flank, nearer than the mech 10 m away, and shoots
+  const ally = game.allies.find(entry => entry.id === 'cover-b1');
+  if (ally === undefined) throw new Error('the game has no cover-b1');
+  ally.x = -5;
+  ally.z = -30;
+  ally.way = [{ x: -5, z: -30 }];
+  ally.next = 1;
+  ally.fireT = 0;
+  const before = warden.hp;
+  run(game, 1);
+  expect(warden.hp).toBeLessThan(before);
+  // it turns from the mech (yaw 0) toward the ally on -x (yaw pi / 2)
+  run(game, Math.round(0.8 / DT));
+  expect(warden.yaw).toBeGreaterThan(0.5);
+});
+
+test('a support shot from the warden’s front takes its front share and the allies’ own (SB-2318)', () => {
+  const game = newPlayGame(M1B_HAND);
+  game.sectors = null;
+  game.trickle = null;
+  game.armor = Number.MAX_SAFE_INTEGER;
+  const hold = SECTOR_TUNE.startHoldZ;
+  game.battle.crowd.holdZ = hold;
+  game.battle.crowd.soldiers.forEach((soldier, i) => {
+    soldier.alive = i < 12;
+    soldier.z = hold;
+    soldier.x = 0;
+  });
+  game.enemies = [newEnemy('warden-1', 'warden', 'warden', 0, hold - 30)];
+  const warden = game.enemies[0];
+  if (!warden.warden) throw new Error('the warden has no state');
+  // it faces the infantry line (+z), so their shot lands on the front plate; it stands still in a stagger
+  warden.yaw = Math.PI;
+  warden.warden.phase = 'stagger';
+  warden.warden.timer = 999;
+  warden.warden.exposed = 0;
+  game.allies = [];
+  game.supportT = 0;
+  const full = warden.hp;
+  step(game, IDLE, DT);
+  expect(game.events.some(event => event.kind === 'supportFire')).toBe(true);
+  // twelve arrived soldiers make the factor 1
+  const expected = supportDamage(ENEMIES.warden.hp, 1) * WARDEN_TUNE.frontMul * WARDEN_TUNE.allyDamageMul;
+  expect(full - warden.hp).toBeCloseTo(expected, 6);
+  // the shot left its attention on the infantry
+  expect(warden.warden.allyT).toBe(WARDEN_TUNE.allyAggroSec);
+  expect(warden.warden.allyZ).toBe(hold);
+  // the suppression the other enemies get is set too
+  expect(warden.suppressT).toBeCloseTo(SUPPORT_TUNE.suppressSec, 6);
+});
+
+// How long the infantry's twelve shooters alone leave the warden standing while it faces them (s)
+const INFANTRY_ALONE_SEC = 25;
+
+test('the infantry alone does not bring the warden down while it faces them (SB-2318)', () => {
+  const game = newPlayGame(M1B_HAND);
+  game.sectors = null;
+  game.trickle = null;
+  const hold = SECTOR_TUNE.startHoldZ;
+  game.battle.crowd.holdZ = hold;
+  game.battle.crowd.soldiers.forEach((soldier, i) => {
+    soldier.alive = i < 12;
+    soldier.z = hold;
+    soldier.x = (i - 6) * 1.5;
+  });
+  game.allies = [];
+  game.enemies = [newEnemy('warden-1', 'warden', 'warden', 0, hold - 30)];
+  const warden = game.enemies[0];
+  if (!warden.warden) throw new Error('the warden has no state');
+  // it faces the line (+z) and stands still in a stagger, so every shot lands on its front plate
+  warden.yaw = Math.PI;
+  warden.warden.phase = 'stagger';
+  warden.warden.timer = 999;
+  warden.warden.exposed = 0;
+  game.mech.x = 0;
+  game.mech.z = hold + 60;
+  for (let i = 0; i < Math.round(INFANTRY_ALONE_SEC / DT); i++) {
+    game.armor = MECH_TUNE.armor;
+    game.shells = [];
+    game.barrages = [];
+    game.aimed = null;
+    step(game, IDLE, DT);
+  }
+  expect(warden.hp).toBeGreaterThan(0);
+  expect(warden.hp).toBeLessThan(ENEMIES.warden.hp);
 });
 
 test('the same shots leave more health from the front than from the back', () => {

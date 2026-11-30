@@ -17,14 +17,14 @@ import { CUTSCENES } from '../data/cutscenes.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { MELEE_TUNE } from '../data/melee.ts';
 import { PILLBOXES_FLAG } from '../data/front.ts';
-import { YARD_TUNE } from '../data/fortress.ts';
+import { FORTRESS_TUNE, YARD_TUNE } from '../data/fortress.ts';
 import { lookOf } from '../data/looks.ts';
 import { M1 } from '../data/missions/m1.ts';
 import { PAYOFFS } from '../data/payoff.ts';
 import { PILLBOX_TUNE } from '../data/pillbox.ts';
 import { FADE_TUNE, FEEDBACK_TUNE, FEEL_TUNE, FOV_TUNE, HUD_RING_TUNE, MECH_TUNE, QUARTER_TUNE } from '../data/tune.ts';
 import type { QuarterTune } from '../data/tuneTypes.ts';
-import { WARDEN_TUNE } from '../data/warden.ts';
+import { WARDEN_INTRO, WARDEN_TUNE } from '../data/warden.ts';
 import type { WeaponId } from '../data/weapons.ts';
 import { blastTarget } from '../logic/blasts.ts';
 import { blastFaceHeight, type GameModel } from '../logic/game.ts';
@@ -93,6 +93,15 @@ const PILLBOX_SMOKE_LIFT = 0.5; // how far above the muzzle the smoke floats (m)
 const MAX_WARDEN_BANDS = 4; // the charge bands the mesh can draw at once; the game has one warden
 const WARDEN_BAND_LIFT = 0.07; // how far above the ground the band sits, so it does not fight with it (m)
 const WARDEN_SMOKE_EVERY = 0.7; // s between the smoke puffs of a warden that is falling
+const WARDEN_WARN_LIFT = 2; // how far above the land wall's top the warning light stands (m)
+const WARDEN_WARN_LAMP = 0.6; // the warning lamp's radius (m)
+const WARDEN_WARN_BEAM = 16; // the turning beam's length (m)
+const WARDEN_WARN_BEAM_WIDTH = 1.1; // the turning beam's width (m)
+const WARDEN_WARN_PULSE = 14; // the lamp's pulses a second (rad/s)
+const WARDEN_WARN_LAMP_BASE = 0.6; // the lamp's opacity at the dim end of a pulse (0-1)
+const WARDEN_WARN_LAMP_SWING = 0.4; // how much a pulse adds to the lamp's opacity (0-1)
+const WARDEN_WARN_BEAM_BASE = 0.4; // the beam's opacity between swings (0-1)
+const WARDEN_WARN_SWING = 0.35; // the share of the beam's opacity that swings with the lamp (0-1)
 
 // The warning lights and the suppression smoke, one instanced mesh each for all of them.
 export interface PillboxWarnView {
@@ -104,6 +113,15 @@ export interface PillboxWarnView {
 // The red bands ahead of a warden that is about to charge, one instanced mesh.
 export interface WardenChargeView {
   mesh: THREE.InstancedMesh;
+}
+
+// The warning over the land gate before the mid boss comes out (SB-2318): a lamp and the beam it turns round, hidden
+// until a `wardenWarn` event starts it.
+export interface WardenWarnView {
+  group: THREE.Group;
+  lamp: THREE.Mesh;
+  beam: THREE.Mesh;
+  left: number; // s the warning still runs
 }
 
 export interface PlayView {
@@ -119,6 +137,7 @@ export interface PlayView {
   gunfire: GunfireView; // the muzzle flashes, the tracers in flight and the impacts' sparks and smoke
   enemies: EnemyView; // the enemies' instanced boxes
   wardenCharge: WardenChargeView; // the red band ahead of a warden about to charge
+  wardenWarn: WardenWarnView | null; // the light over the land gate before the mid boss, null on a map without the fortress
   wardenSmoke: Map<string, number>; // s to the next smoke puff of each warden that is falling
   coverHits: { t: number; x: number; y: number; z: number }[]; // the support fire's landings still to come: seconds until the tracer arrives, and where (SB-2024)
   pillboxWarns: PillboxWarnView; // the lights at the pillboxes' muzzles while they warn of a burst
@@ -186,6 +205,7 @@ export function buildPlayView(game: GameModel, options: PlayViewOptions = {}): P
     gunfire: buildGunfireView(),
     enemies: buildEnemyView(),
     wardenCharge: buildWardenChargeView(),
+    wardenWarn: buildWardenWarnView(game),
     wardenSmoke: new Map(),
     coverHits: [],
     pillboxWarns: buildPillboxWarnView(world.targetGroup),
@@ -346,6 +366,70 @@ export function removeWardenChargeView(view: WardenChargeView): void {
   view.mesh.geometry.dispose();
   (view.mesh.material as THREE.Material).dispose();
   view.mesh.dispose();
+}
+
+// The warning light over the land gate (SB-2318): a red lamp and the beam it turns round, built only on M1's fortress
+// map and hidden until a `wardenWarn` event starts it.
+function buildWardenWarnView(game: GameModel): WardenWarnView | null {
+  if (!game.map.targets.some(target => target.id === 'fortress-gun')) return null;
+  const group = new THREE.Group();
+  group.name = 'sb-warden-warn';
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(WARDEN_WARN_LAMP, 10, 8),
+    new THREE.MeshBasicMaterial({
+      color: SHELL_LAND_COLOR,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  group.add(lamp);
+  // the beam lies flat and turns about the gate, so the light sweeps the wall's top and the yard below it
+  const beam = new THREE.Mesh(
+    new THREE.PlaneGeometry(WARDEN_WARN_BEAM, WARDEN_WARN_BEAM_WIDTH),
+    new THREE.MeshBasicMaterial({
+      color: SHELL_LAND_COLOR,
+      transparent: true,
+      opacity: 0.35,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  beam.rotation.x = -Math.PI / 2;
+  group.add(beam);
+  group.position.set(0, FORTRESS_TUNE.wallH + WARDEN_WARN_LIFT, FORTRESS_TUNE.landWallZ);
+  group.visible = false;
+  scene.add(group);
+  return { group, lamp, beam, left: 0 };
+}
+
+// Turns the warning light while the warning runs and hides it after. It reads the seconds the event brought, so it keeps
+// time with the script's own `warnSec`; a pause or a suspend with the view gone does not keep it.
+function drawWardenWarn(view: PlayView, game: GameModel, dt: number): void {
+  const warn = view.wardenWarn;
+  if (warn === null) return;
+  if (warn.left > 0) warn.left = Math.max(0, warn.left - dt);
+  warn.group.visible = warn.left > 0;
+  if (warn.left <= 0) return;
+  warn.group.rotation.y += WARDEN_INTRO.beaconTurnRate * dt;
+  const pulse = 0.5 + 0.5 * Math.sin(game.time * WARDEN_WARN_PULSE);
+  (warn.lamp.material as THREE.MeshBasicMaterial).opacity = WARDEN_WARN_LAMP_BASE + WARDEN_WARN_LAMP_SWING * pulse;
+  (warn.beam.material as THREE.MeshBasicMaterial).opacity =
+    (1 - WARDEN_WARN_SWING) * WARDEN_WARN_BEAM_BASE + WARDEN_WARN_SWING * pulse;
+}
+
+// Takes the warning light out of the scene.
+export function removeWardenWarnView(view: WardenWarnView): void {
+  scene.remove(view.group);
+  view.group.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    child.geometry.dispose();
+    const material = child.material;
+    if (Array.isArray(material)) material.forEach(item => item.dispose());
+    else material.dispose();
+  });
 }
 
 // Draws the smoke over every suppressed pillbox's muzzle, up to the mesh's capacity. It reads the pillbox's own quiet
@@ -528,6 +612,12 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
     } else if (event.kind === 'wardenDown') {
       kill = true;
       blast('large', event.x, BLAST_LIFT.large, event.z);
+    } else if (event.kind === 'wardenWarn') {
+      // the light over the land gate starts its turn (SB-2318); the script's own seconds decide how long it runs
+      if (view.wardenWarn !== null) {
+        view.wardenWarn.left = event.sec;
+        view.wardenWarn.group.position.set(event.x, FORTRESS_TUNE.wallH + WARDEN_WARN_LIFT, event.z);
+      }
     } else if (event.kind === 'propDestroyed') {
       blast('small', event.x, BLAST_LIFT.prop, event.z);
       // the broken prop keeps a fire of its own, which its wreck stands in for well enough at this size
@@ -760,6 +850,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   }
   drawEnemies(view.enemies, game);
   drawWardenCharge(view.wardenCharge, game);
+  drawWardenWarn(view, game, dt);
   drawPillboxWarns(view.pillboxWarns, game);
   drawPillboxSmoke(view.pillboxWarns, game);
   drawNestSmoke(view.pillboxWarns, game);

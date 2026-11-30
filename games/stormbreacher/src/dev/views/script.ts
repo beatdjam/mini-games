@@ -43,6 +43,8 @@ function eventText(event: ScriptOut): string {
       return `ally ${event.id} ${event.path}`;
     case 'allyMove':
       return `allyMove ${event.id} ${event.path}`;
+    case 'wardenWarn':
+      return 'wardenWarn';
     case 'suppress':
       return `suppress ${event.id} ${event.wave} ${event.sec}s`;
     case 'allyFall':

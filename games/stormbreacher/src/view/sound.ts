@@ -10,6 +10,7 @@ import {
   SOUND_TRIM,
   type SoundName,
 } from '../data/sounds.ts';
+import { WARDEN_INTRO } from '../data/warden.ts';
 import { isHostileBullet, type Bullet, type GameEvent, type GameModel } from '../logic/game.ts';
 
 // A place on the ground the sound comes from.
@@ -188,6 +189,11 @@ let nextBoom = 0;
 let heardHostile = new WeakSet<Bullet>();
 // The radio line the last frame had on screen; the voice plays when the line on screen is another object than this.
 let lastRadio: { line: string; time: number } | null = null;
+// The warning over the land gate before the mid boss (SB-2318): the game time it ends, the next note's time and where the
+// gate stands. Its siren is the closest sound the table has to an alarm, repeated for the warning's seconds.
+let wardenWarnUntil = -1;
+let wardenWarnNext = 0;
+let wardenWarnAt: SoundPoint = { x: 0, z: 0 };
 // The ambience draws from its own fixed-seed generator: it must not touch the game's stream, and a fixed seed keeps a
 // sortie's beach the same every run.
 let ambientRng: Rng = createRng(SOUND_AMBIENT.seed);
@@ -204,6 +210,8 @@ export function resetSound(radio: { line: string; time: number } | null = null):
   ambientRng = createRng(SOUND_AMBIENT.seed);
   heardHostile = new WeakSet();
   lastRadio = radio;
+  wardenWarnUntil = -1;
+  wardenWarnNext = 0;
 }
 
 // The beach while the sortie runs. It is driven from update, so a pause, the result and the title stop it by not calling
@@ -229,6 +237,12 @@ export function soundFrame(game: GameModel, dt: number): void {
     heardHostile.add(bullet);
     hostile.push({ x: bullet.x, z: bullet.z });
   }
+  for (const event of game.events) {
+    if (event.kind !== 'wardenWarn') continue;
+    wardenWarnUntil = game.time + event.sec;
+    wardenWarnNext = game.time;
+    wardenWarnAt = { x: event.x, z: event.z };
+  }
   for (const cue of planSounds({
     events: game.events,
     mech: game.mech,
@@ -241,5 +255,10 @@ export function soundFrame(game: GameModel, dt: number): void {
     playSound(cue);
   }
   lastRadio = game.radio;
+  // the siren over the land gate, note by note, for the warning's seconds (SB-2318)
+  if (game.time < wardenWarnUntil && game.time >= wardenWarnNext) {
+    playSound({ name: 'shellWarn', ...soundMix(distanceOf(wardenWarnAt, game.mech)) });
+    wardenWarnNext = game.time + WARDEN_INTRO.sirenEvery;
+  }
   stepAmbient(dt);
 }
