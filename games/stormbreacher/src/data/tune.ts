@@ -378,6 +378,15 @@ export const INFANTRY_TUNE = {
 
 export type InfantryTune = typeof INFANTRY_TUNE;
 
+// The soldiers the sortie keeps in reserve (SB-2320, 仮): a sector's clearing and a wiped-out line call soldiers up from
+// it, and a securing adds some back. With the reserve empty, one soldier at a time walks up from the sea side instead,
+// so the front is slowed but never shut.
+export const RESERVE_TUNE = {
+  start: 30, // the soldiers the reserve holds at the start of the sortie (soldiers; 仮)
+  perSecure: 4, // the soldiers a secured sector adds to the reserve (soldiers; 仮)
+  trickleSec: 10, // the seconds between one soldier and the next while the reserve is empty (s; 仮)
+} as const;
+
 // The feedback of the infantry's being under fire (SB-2272, 仮): the mark over a soldier that is aimed at, the spark of
 // a hit, the man-down call and the loss pop at the screen's edge. The marks are drawn in the world, so their size is in
 // metres (sized to read at the quarter camera); the rest is time, px or an effect's strength. All provisional.

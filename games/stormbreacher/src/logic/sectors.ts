@@ -271,17 +271,37 @@ function sectorClear(sector: Sector, world: SectorWorld): boolean {
   return true;
 }
 
-// Whether enough of the living infantry that walks with the line stands at the sector's hold line: min(arriveMax, ceil(walking * arriveShare)).
+// The living soldiers that walk with the line: the ones posted in an earlier sector hold that ground and are not asked
+// to come (SB-2320).
+function walkingSoldiers(crowd: Crowd): Soldier[] {
+  return crowd.soldiers.filter(soldier => soldier.alive && soldier.post === null);
+}
+
+// Whether `need` soldiers that walk with the line stand at the sector's hold line (SB-2320): a fixed number for the
+// sector, not a share of the living, so a thinned line has to wait for the reserve or the thin trickle to reach it.
 // With every soldier down nothing is secured; the refill in game.ts puts the next wave out instead.
-function sectorSecured(crowd: Crowd, holdZ: number): boolean {
-  const living = crowd.soldiers.filter(soldier => soldier.alive);
-  if (living.length === 0) return false;
-  // The ones left posted in an earlier sector hold that ground and are not asked to come: only the soldiers that walk
-  // with the line are counted, against the number of them. With none of them left the sector is taken as it is.
-  const walking = living.filter(soldier => soldier.post === null);
+function sectorSecured(crowd: Crowd, holdZ: number, need: number): boolean {
+  if (!crowd.soldiers.some(soldier => soldier.alive)) return false;
+  // With none of the walking ones left the sector is taken as it is, so posts alone never shut the front.
+  const walking = walkingSoldiers(crowd);
   if (walking.length === 0) return true;
-  const needed = Math.min(SECTOR_TUNE.arriveMax, Math.ceil(walking.length * SECTOR_TUNE.arriveShare));
-  return walking.filter(soldier => soldier.z <= holdZ + SECTOR_TUNE.arriveBand).length >= needed;
+  return walking.filter(soldier => soldier.z <= holdZ + SECTOR_TUNE.arriveBand).length >= need;
+}
+
+// The front sector's need and how many soldiers it is short of (SB-2320), for the HUD and the game's top-up. Only a
+// sector still to be secured (idle or advancing) has one. While it is advancing the soldiers that count are the walking
+// ones; while it is idle the posted ones are about to be let go with the line, so every living soldier is counted.
+// `null` when no sector is waiting on soldiers.
+export function frontNeed(state: SectorsState, crowd: Crowd): { need: number; short: number } | null {
+  const front = state.phase.findIndex(phase => phase !== 'stable');
+  const phase = front >= 0 ? state.phase[front] : undefined;
+  if (phase !== 'idle' && phase !== 'advancing') return null;
+  const need = M1_SECTORS[front].need;
+  const have =
+    phase === 'idle' ? crowd.soldiers.filter(soldier => soldier.alive).length : walkingSoldiers(crowd).length;
+  // an advancing sector with no walking soldier at all is taken as it is, so it is short of nothing
+  const idleOut = phase === 'advancing' && have === 0;
+  return { need, short: idleOut ? 0 : Math.max(0, need - have) };
 }
 
 // The i-th point the counterattack comes out at (SB-2220, SB-2285). A sector with spawn rectangles (`cband`, `gate`) puts
@@ -350,7 +370,7 @@ export function stepSectors(state: SectorsState, world: SectorWorld, dt: number)
       return [{ kind: 'sectorCleared', sector: sector.id }];
     }
     if (phase === 'advancing' || phase === 'secured') {
-      if (phase === 'advancing' && !sectorSecured(world.battle.crowd, sector.holdZ)) return [];
+      if (phase === 'advancing' && !sectorSecured(world.battle.crowd, sector.holdZ, sector.need)) return [];
       state.arrived[i] = arrivedSoldiers(world.battle.crowd, sector.holdZ).filter(
         soldier => soldier.post === null,
       ).length;

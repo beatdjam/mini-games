@@ -236,17 +236,36 @@ test('a stable sector lets the next one be judged', () => {
   expect(stepSectors(state, world({ mechZ }), 1 / 60)).toEqual([{ kind: 'sectorCleared', sector: 'line1' }]);
 });
 
+// SB-2320: securing asks for the sector's fixed number of soldiers at the line, not a share of the living: a line that
+// has lost soldiers does not need fewer of them.
+test('the sector is secured once its need is at the line, however many soldiers are still alive', () => {
+  const near = BEACH.holdZ + SECTOR_TUNE.arriveBand;
+  const short = stateWith(['advancing', 'idle', 'idle', 'idle']);
+  // six alive, five at the line: the old share (ceil(6 * 0.6) = 4) would have secured it, the fixed need of six does not
+  const five = [...Array.from({ length: 5 }, () => soldierAt(near)), soldierAt(near + 20)];
+  expect(stepSectors(short, world({ soldiers: five }), 1 / 60)).toEqual([]);
+  expect(short.phase[0]).toBe('advancing');
+  // the sixth reaches the line: secured, with the same six alive
+  five[5].z = near;
+  expect(stepSectors(short, world({ soldiers: five }), 1 / 60).map(event => event.kind)).toEqual([
+    'sectorSecured',
+    'sectorCounter',
+  ]);
+  expect(short.phase[0]).toBe('counter');
+});
+
 test('too few arrived soldiers do not secure the sector', () => {
   const state = stateWith(['advancing', 'idle', 'idle', 'idle']);
   const holdZ = BEACH.holdZ;
   const near = holdZ + SECTOR_TUNE.arriveBand;
+  expect(BEACH.need).toBe(6);
   const soldiers = [
     ...Array.from({ length: 5 }, () => soldierAt(near - 1)),
     ...Array.from({ length: 5 }, () => soldierAt(near + 1)),
   ];
   expect(stepSectors(state, world({ soldiers }), 1 / 60)).toEqual([]);
   expect(state.phase[0]).toBe('advancing');
-  // min(arriveMax 11, ceil(10 * 0.6) = 6): the sixth soldier at the line secures it
+  // the sixth soldier at the line secures it
   soldiers[5].z = near;
   expect(stepSectors(state, world({ soldiers }), 1 / 60).map(event => event.kind)).toEqual([
     'sectorSecured',
@@ -390,11 +409,11 @@ test('a still-closed defence line keeps the infantry before it and the sector un
   expect(holdOf(state, []).holdZ).toBe(waitZ);
   expect(holdOf(state, ['l1-a']).holdZ).toBe(BEACH.holdZ);
   // At the closed line they are not at the beach's hold line, so the beach is not secured.
-  const waiting = Array.from({ length: SECTOR_TUNE.arriveMax }, () => soldierAt(waitZ));
+  const waiting = Array.from({ length: BEACH.need }, () => soldierAt(waitZ));
   expect(stepSectors(state, world({ soldiers: waiting }), 1 / 60)).toEqual([]);
   expect(state.phase[0]).toBe('advancing');
   // Once they have walked through the hole to the beach's hold line, they secure it.
-  const arrived = Array.from({ length: SECTOR_TUNE.arriveMax }, () => soldierAt(BEACH.holdZ));
+  const arrived = Array.from({ length: BEACH.need }, () => soldierAt(BEACH.holdZ));
   expect(stepSectors(state, world({ soldiers: arrived }), 1 / 60).map(event => event.kind)).toEqual([
     'sectorSecured',
     'sectorCounter',
@@ -605,7 +624,7 @@ test('a sector inside the fortress keeps its posts between the walls, however ma
 });
 
 test('soldiers left posted in an earlier sector are not counted against the next sector, and one always walks on', () => {
-  // 4 posted far behind and 4 walking at the line: 4 walkers are enough (ceil(4 * 0.6) = 3), the posted do not add
+  // 4 posted far behind and 1 walking: the posted do not add to the line's count, and the one walker is short of the need
   const posted = Array.from({ length: 4 }, () => {
     const soldier = soldierAt(BEACH.holdZ + 20);
     soldier.post = { x: 0, z: soldier.z };
