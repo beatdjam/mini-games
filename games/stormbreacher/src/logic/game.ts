@@ -23,6 +23,7 @@ import { distXZ } from '@engine/core/index.ts';
 import {
   ALLY_CALL_LINES,
   ALLY_FIRE_TUNE,
+  ALLY_HIT_TUNE,
   ALLY_HP_TUNE,
   ALLY_TUNE,
   COVER_TUNE,
@@ -60,7 +61,9 @@ import {
   FCS_QUARTER,
   FCS_TUNE,
   FEEDBACK_TUNE,
+  GAUGE_TUNE,
   INFANTRY_TUNE,
+  ISOLATION_TUNE,
   MECH_TUNE,
   PLAY_BATTLE_TUNE,
   type FxTune,
@@ -132,10 +135,13 @@ import {
 import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
 import { fireAtAlly, targetsAlly, type AllyShot } from './allyHit.ts';
+import { isolation, type Isolation } from './frontGauge.ts';
 import { newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
 import { stepSupport as stepSupportState, supportDamage, type SupportWorld } from './support.ts';
 import { newTrickle, stepTrickle, type TricklePressure, type TrickleState } from './trickle.ts';
 import {
+  aimedInReach,
+  aimedShell,
   inCircle,
   mineStepped,
   newAimed,
@@ -417,6 +423,9 @@ export interface GameModel {
   slow: { left: number; scale: number } | null; // the milestone's short slowdown: real seconds left and the time's share
   calm: { left: number; mul: number } | null; // the milestone's lull in the enemy mortar: seconds left and its interval share
   secureCalmT: number; // the seconds the front's trickle is held after a sector is secured (s; SB-2310)
+  isolation: Isolation; // how far inland of the front the mech stands (SB-2315); 'near' where the sectors do not run
+  isolatedCalled: boolean; // whether the isolated call has gone out since the mech was last near (SB-2315)
+  isolatedMortarT: number; // the seconds to the aimed mortar's next warning while isolated (s; SB-2315)
   // the allies' support fire under way (SB-2024): the wave it holds quiet, the seconds left, the wait to the next tracer, the nest to fire at next, and whether the radio line about the rounds running short has gone out; null when none
   cover: { wave: string; left: number; wait: number; next: number; warned: boolean } | null;
   assist: AssistState | null; // the script's assist once a cue has started it (SB-1840); null before one
@@ -1179,6 +1188,9 @@ export function newGame(
     slow: null,
     calm: null,
     secureCalmT: 0,
+    isolation: 'near',
+    isolatedCalled: false,
+    isolatedMortarT: ISOLATION_TUNE.mortarEvery,
     cover: null,
     assist: null,
     supportT: 0,
@@ -1776,6 +1788,27 @@ function allyDownCall(game: GameModel, fallen: readonly AllyState[]): void {
   game.events.push({ kind: 'allyCall', id: first.id, line });
 }
 
+// Reads how far past the infantry's line the mech stands (SB-2315), the same value the HUD's gauge shows, and calls the
+// radio the first time it is isolated. A sortie without sectors has no line, so it stays near. Once the mech is back
+// near, the call may go out again on the next isolation.
+function stepIsolation(game: GameModel): void {
+  if (game.sectors === null) {
+    game.isolation = 'near';
+    game.isolatedCalled = false;
+    return;
+  }
+  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  game.isolation = isolation(game.mech.z, hold.holdZ, GAUGE_TUNE);
+  if (game.isolation === 'near') {
+    game.isolatedCalled = false;
+    return;
+  }
+  if (game.isolation === 'isolated' && !game.isolatedCalled) {
+    game.isolatedCalled = true;
+    queueRadio(game, 'm1.isolated');
+  }
+}
+
 // Moves every enemy on by `dt`; the shots they fire become bullets. A cutscene holds them where they stand, as it holds the
 // pillboxes and the allies: the seawall's drop comes out in the same frame as the wave 2 cutscene, and walking and shooting
 // through it would put the reinforcements somewhere else by the time the camera comes back.
@@ -1789,6 +1822,16 @@ function stepEnemies(game: GameModel, dt: number): void {
   // the way round the walls is made only while there is an enemy to use it
   const nav = alive ? stepNav(game.nav, game.rects, game.map.bounds, NAV_RADIUS, mech, dt) : null;
   // The arena keeps every shot on the mech: only a sortie with sectors gives the enemy the allies to fire at (SB-2302, 2308).
+  // Past the front's warning line fewer shots leave the mech for the infantry and the allies, and once isolated none do
+  // (SB-2315).
+  const isolate = game.sectors === null ? 'near' : game.isolation;
+  const warnShare =
+    isolate === 'warn'
+      ? {
+          infantry: { ...INFANTRY_TUNE, targetShare: INFANTRY_TUNE.targetShare * ISOLATION_TUNE.warnShareMul },
+          ally: { ...ALLY_HIT_TUNE, allyShare: ALLY_HIT_TUNE.allyShare * ISOLATION_TUNE.warnShareMul },
+        }
+      : null;
   const world = {
     rects: game.rects,
     propBoxes: blockers,
@@ -1796,6 +1839,8 @@ function stepEnemies(game: GameModel, dt: number): void {
     nav,
     others: game.enemies,
     allies: game.sectors !== null ? game.allies : [],
+    // isolated, the enemies that fire get their shots off sooner (SB-2315)
+    fireMul: isolate === 'isolated' ? ISOLATION_TUNE.fireMul : 1,
   };
   let addWave = false;
   const fallen: AllyState[] = [];
@@ -1834,37 +1879,41 @@ function stepEnemies(game: GameModel, dt: number): void {
       queueRadio(game, 'm1.threat-gun');
     }
     // A share of the enemies' shots go at the infantry rather than the mech (SB-2271): those do not become bullets; the
-    // pure fire in infantryFire.ts picks a soldier and takes its health. The arena keeps every shot on the mech.
+    // pure fire in infantryFire.ts picks a soldier and takes its health. The arena keeps every shot on the mech, and so
+    // does an isolated mech: the shares below are skipped, and those shots fly at it (SB-2315).
     if (game.sectors !== null) {
       // An enemy that could not see the mech fired at an ally it saw (SB-2308): that shot is not a bullet either; it goes
-      // through allyHit.ts as the share's shots do, and no share is drawn for it.
+      // through allyHit.ts as the share's shots do, and no share is drawn for it. This is not one of the shares, so an
+      // isolated mech does not take it off the ally.
       if (shot.at === 'ally') {
         reportAllyShots(game, fireAtAlly(game.allies, enemy, blockers, stream('allyHit')), fallen);
         continue;
       }
-      const infantryRng = stream('infantryFire');
-      if (targetsInfantry(infantryRng)) {
-        const hits = fireAtInfantry(game.battle.crowd, enemy, game.propBoxes, infantryRng);
-        // with no soldier in reach the shot goes at the mech as it did before: an enemy does not fire into empty sand
-        if (hits.length > 0) {
-          for (const hit of hits) {
-            if (hit.targeted) game.events.push({ kind: 'infantryTargeted', x: hit.soldier.x, z: hit.soldier.z });
-            if (hit.hit) game.events.push({ kind: 'infantryHit', x: hit.soldier.x, z: hit.soldier.z, hp: hit.hp });
-            if (hit.downed) game.events.push({ kind: 'battleFell', x: hit.soldier.x, z: hit.soldier.z, by: 'fire' });
+      if (isolate !== 'isolated') {
+        const infantryRng = stream('infantryFire');
+        if (targetsInfantry(infantryRng, warnShare?.infantry)) {
+          const hits = fireAtInfantry(game.battle.crowd, enemy, game.propBoxes, infantryRng);
+          // with no soldier in reach the shot goes at the mech as it did before: an enemy does not fire into empty sand
+          if (hits.length > 0) {
+            for (const hit of hits) {
+              if (hit.targeted) game.events.push({ kind: 'infantryTargeted', x: hit.soldier.x, z: hit.soldier.z });
+              if (hit.hit) game.events.push({ kind: 'infantryHit', x: hit.soldier.x, z: hit.soldier.z, hp: hit.hp });
+              if (hit.downed) game.events.push({ kind: 'battleFell', x: hit.soldier.x, z: hit.soldier.z, by: 'fire' });
+            }
+            continue;
           }
-          continue;
         }
-      }
-      // The rest of the shots may go at the allies (SB-2302): another share, drawn from its own stream so the infantry's
-      // draws stay where they were, and the nearest standing ally in reach and in the open takes it if any is there. A
-      // standing target blocks the line as it does the enemy's line to the mech, so `blockers`, not the props alone.
-      const allyRng = stream('allyHit');
-      if (targetsAlly(allyRng)) {
-        const shots = fireAtAlly(game.allies, enemy, blockers, allyRng);
-        // with no ally in reach the shot goes at the mech as before
-        if (shots.length > 0) {
-          reportAllyShots(game, shots, fallen);
-          continue;
+        // The rest of the shots may go at the allies (SB-2302): another share, drawn from its own stream so the infantry's
+        // draws stay where they were, and the nearest standing ally in reach and in the open takes it if any is there. A
+        // standing target blocks the line as it does the enemy's line to the mech, so `blockers`, not the props alone.
+        const allyRng = stream('allyHit');
+        if (targetsAlly(allyRng, warnShare?.ally)) {
+          const shots = fireAtAlly(game.allies, enemy, blockers, allyRng);
+          // with no ally in reach the shot goes at the mech as before
+          if (shots.length > 0) {
+            reportAllyShots(game, shots, fallen);
+            continue;
+          }
         }
       }
     }
@@ -1981,6 +2030,21 @@ function stepHazards(game: GameModel, dt: number): void {
       game.events.push({ kind: 'shellWarn', x: shell.x, z: shell.z, radius: shell.radius });
       warned = true;
     }
+  }
+  // Isolated (SB-2315): the aimed mortar comes down on the mech's feet every few seconds whether it stands still or not.
+  // The warning is the shell's own, so a mech that keeps moving still has the seconds to get clear.
+  const isolated = game.sectors !== null && game.isolation === 'isolated' && aimedInReach(game.mech);
+  if (!held && isolated && game.aimed !== null) {
+    game.isolatedMortarT -= dt / calmMul;
+    if (game.isolatedMortarT <= 1e-9) {
+      game.isolatedMortarT = ISOLATION_TUNE.mortarEvery;
+      const shell = aimedShell(game.mech);
+      game.shells.push(shell);
+      game.events.push({ kind: 'shellWarn', x: shell.x, z: shell.z, radius: shell.radius });
+      warned = true;
+    }
+  } else if (!isolated) {
+    game.isolatedMortarT = ISOLATION_TUNE.mortarEvery;
   }
   // The first warning of the beach's mortar calls the threat once a sortie (SB-2311). The warden's own mortar is not the
   // beach's, so its shells do not call it here.
@@ -2476,6 +2540,7 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
   const subShots = stepWeapon(game.sub, held.sub, span);
   for (let i = 0; i < mainShots; i++) shoot(game, game.main.id, fcs.shotDir, fcs.shotDist, fcsTune);
   for (let i = 0; i < subShots; i++) shoot(game, game.sub.id, fcs.shotDir, fcs.shotDist, fcsTune);
+  stepIsolation(game);
   stepEnemies(game, span);
   stepPillboxes(game, span);
   stepBattery(game, span);

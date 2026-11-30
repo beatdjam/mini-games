@@ -8,7 +8,9 @@ import { ENEMIES, ENEMY_CHEST } from '../../src/data/enemies.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import { fireRayHit } from '../../src/logic/fire.ts';
 import { isEnemyBullet, newGame, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
-import { clearInfantry, holdAlliesFire, newPlayGame } from './playGame.ts';
+import { clearInfantry, holdAlliesFire, newPlayGame, muteIsolation } from './playGame.ts';
+
+muteIsolation(); // these tests stand the mech far from the line to read something else (SB-2315)
 
 const DT = 1 / 60;
 const idle: GameInput = {

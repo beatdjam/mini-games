@@ -169,6 +169,7 @@ LANG.en = {
     'm1.pillbox-charge': 'The front won’t give! Go round the side or back and plant a charge',
     'm1.threat-mortar': 'Mortar fire. Spread out',
     'm1.threat-gun': 'Machine gun. Stay behind cover',
+    'm1.isolated': 'You’re too far ahead. Fall back!',
     'm1.wave2-lost': 'The second wave is lost. Push through with what we have.',
     'm1.fortress-gun-wake': 'The fortress gun is coming up!',
     'm1.fortress-gate': 'Through the fortress gate',
