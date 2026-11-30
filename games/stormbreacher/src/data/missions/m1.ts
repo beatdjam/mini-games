@@ -8,6 +8,7 @@ import { LINE1_FLAG, LINE2_FLAG, PILLBOXES_FLAG } from '../front.ts';
 import { DEPOT_CHOICE_TUNE, YARD_TUNE } from '../fortress.ts';
 import { PAYOFF_TUNE } from '../payoff.ts';
 import type { Area, Cue, GroundSpot, HolePaths, MissionDef } from '../types.ts';
+import { WARDEN_INTRO } from '../warden.ts';
 
 // The flag cp1 raises once both pillboxes are down. The battle layer reads it: until it stands the allies wait at the
 // pillbox line's waiting z, and once it stands they walk on to the far line (s3-3). It also moves the front line
@@ -577,11 +578,30 @@ const CUES = [
   },
   {
     id: 'yard-clear',
-    // the yard is done once all three waves are down; the land gate opens and the mid boss walks out (SB-1850)
+    // the yard is done once all three waves are down (SB-1850); the infantry still has to take it before the boss comes
     trigger: { kind: 'flag', name: 'yard-3-clear' },
     when: ['yard-1-clear', 'yard-2-clear', 'yard-3-clear'],
+    actions: [{ kind: 'radio', line: 'm1.yard-clear' }],
+  },
+  {
+    id: 'yard-secured',
+    // a cue with no actions of its own: it marks the moment the infantry has taken the yard, so the warning can wait
+    // warnDelay after it (SB-2318). A sortie without sectors reaches this through game.ts's own `sectorSecured`.
+    trigger: { kind: 'sectorSecured', sector: 'yard' },
+    actions: [],
+  },
+  {
+    id: 'warden-warn',
+    // the light over the land gate turns and the siren goes before the mid boss comes out (SB-2318)
+    trigger: { kind: 'after', cue: 'yard-secured', sec: WARDEN_INTRO.warnDelay },
+    actions: [{ kind: 'wardenWarn' }, { kind: 'radio', line: 'm1.warden-warn' }],
+  },
+  {
+    id: 'warden-out',
+    // the warning is over: the land gate opens and the mid boss walks out, and the three cover mechs run to the yard's
+    // middle to draw its fire (SB-1850, SB-2044, SB-2318)
+    trigger: { kind: 'after', cue: 'warden-warn', sec: WARDEN_INTRO.warnSec },
     actions: [
-      { kind: 'radio', line: 'm1.yard-clear' },
       { kind: 'radio', line: 'm1.warden' },
       { kind: 'spawn', wave: 'warden' },
       { kind: 'allyMove', id: 'cover-b1', path: 'yard-front-1' },

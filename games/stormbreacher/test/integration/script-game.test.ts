@@ -4,6 +4,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { TARGET_HP } from '../../src/data/props.ts';
 import { CUTSCENE_SEC } from '../../src/data/script.ts';
 import type { MapDef } from '../../src/data/types.ts';
+import { WARDEN_INTRO } from '../../src/data/warden.ts';
 import { newPlayGame } from './playGame.ts';
 import { newGame, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
 import type { ScriptInput, ScriptOut } from '../../src/logic/script.ts';
@@ -35,6 +36,8 @@ function label(event: ScriptOut): string {
       return `ally:${event.id}`;
     case 'allyMove':
       return `allyMove:${event.id}`;
+    case 'wardenWarn':
+      return 'wardenWarn';
     case 'suppress':
       return `suppress:${event.id}:${event.wave}`;
     case 'allyFall':
@@ -139,6 +142,9 @@ function runM1(
   send({ kind: 'cleared', wave: 'yard-1' });
   send({ kind: 'cleared', wave: 'yard-2' });
   send({ kind: 'cleared', wave: 'yard-3' });
+  // the infantry takes the yard, then the warning runs and the mid boss comes out (SB-2318)
+  send({ kind: 'sectorSecured', sector: 'yard' });
+  run(idle, Math.ceil((WARDEN_INTRO.warnDelay + WARDEN_INTRO.warnSec) * 60) + 2);
   // the mid boss is down and the magazine's charge blows (SB-1860)
   send({ kind: 'wardenDown' });
   send({ kind: 'fortressDown' });

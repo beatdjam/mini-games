@@ -28,6 +28,11 @@ export interface WardenState {
   rammed: boolean; // whether this charge has already struck the mech (a charge strikes it once)
   called: boolean; // whether the two assaults have been called
   dying: number; // s left before the blast; -1 once it has blown
+  // The ally that last hit it, for the way it turns (SB-2318): the seconds left that the shot holds its attention, and
+  // where the shot came from on the ground. The attacks still aim at the mech.
+  allyT: number;
+  allyX: number;
+  allyZ: number;
 }
 
 // The body a warden step needs, which EnemyState is.
@@ -61,6 +66,9 @@ export function newWarden(): WardenState {
     rammed: false,
     called: false,
     dying: 0,
+    allyT: 0,
+    allyX: 0,
+    allyZ: 0,
   };
 }
 
@@ -76,6 +84,8 @@ export function restartWarden(state: WardenState): void {
   state.exposed = 0;
   state.mortarT = WARDEN_TUNE.mortarEvery;
   state.rammed = false;
+  // the shot in flight that held its attention is gone too (SB-2318)
+  state.allyT = 0;
 }
 
 // A shot from where the warden stands, at the mech's chest, with the kind's spread.
@@ -117,6 +127,15 @@ function turnToward(enemy: WardenBody, mech: { x: number; z: number }, dt: numbe
   const diff = Math.atan2(Math.sin(want - enemy.yaw), Math.cos(want - enemy.yaw));
   const most = WARDEN_TUNE.turnRate * dt;
   enemy.yaw += Math.max(-most, Math.min(most, diff));
+}
+
+// The point the warden turns to face (SB-2318): the ally that hit it within allyAggroSec when that ally stands nearer
+// than the mech, else the mech. Only its facing changes; every attack still aims at the mech, so an ally can draw its
+// front away and open its back to the player. The charge's crouch is left out: it runs the way it faces.
+function facing(state: WardenState, enemy: WardenBody, mech: { x: number; z: number }): { x: number; z: number } {
+  if (state.allyT <= 0) return mech;
+  const ally = Math.hypot(state.allyX - enemy.x, state.allyZ - enemy.z);
+  return ally < Math.hypot(mech.x - enemy.x, mech.z - enemy.z) ? { x: state.allyX, z: state.allyZ } : mech;
 }
 
 // Walks toward the mech by up to `step`, by the nav's way when there is one, and stops at the kind's stopping distance.
@@ -204,17 +223,19 @@ export function stepWarden(
   }
   if (state.mortarT > 0) state.mortarT = Math.max(0, state.mortarT - dt);
   if (state.exposed > 0) state.exposed = Math.max(0, state.exposed - dt);
+  if (state.allyT > 0) state.allyT = Math.max(0, state.allyT - dt);
+  const face = facing(state, enemy, mech);
 
   switch (state.phase) {
     case 'walkout': {
-      turnToward(enemy, mech, dt);
+      turnToward(enemy, face, dt);
       approach(enemy, mech, def.speed * dt, world);
       state.timer -= dt;
       if (state.timer <= 0) startBurst(state);
       break;
     }
     case 'burst': {
-      turnToward(enemy, mech, dt);
+      turnToward(enemy, face, dt);
       if (state.burstLeft > 0) {
         state.timer -= dt;
         if (state.timer > 0) break;
@@ -231,7 +252,7 @@ export function stepWarden(
       break;
     }
     case 'charge': {
-      // the crouch: it turns to the mech, then runs the way it faces
+      // the crouch: it turns to the mech (the charge still aims at it), then runs the way it faces
       if (state.timer > 0) {
         turnToward(enemy, mech, dt);
         state.timer -= dt;
@@ -275,7 +296,7 @@ export function stepWarden(
       break;
     }
     case 'mortar': {
-      turnToward(enemy, mech, dt);
+      turnToward(enemy, face, dt);
       state.timer -= dt;
       if (state.timer > 0) break;
       while (state.burstLeft > 0) {

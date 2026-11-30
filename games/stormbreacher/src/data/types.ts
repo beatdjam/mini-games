@@ -32,6 +32,7 @@ export type Trigger =
   | { kind: 'after'; cue: string; sec: number } // sec 0 fires in the same frame as the cue it follows
   | { kind: 'flag'; name: string }
   | { kind: 'front'; sector: string } // the sector has become the front of the line (SB-2306)
+  | { kind: 'sectorSecured'; sector: string } // the infantry has secured the sector (SB-2318)
   | { kind: 'plant'; ids: readonly string[] } // the mech started holding use on one of these blast points (SB-2306)
   | { kind: 'planted'; ids: readonly string[] } // a charge was planted on one of these blast points (SB-2306)
   | { kind: 'wardenDown' } // the mid boss's smoke ended and it blew (SB-1860)
@@ -62,6 +63,7 @@ export type Action =
   | { kind: 'suppress'; id: string; wave: string; sec: number } // an ally's support fire silences a wave of nests for sec (SB-2020); `id` names the ally mech for the script check only, a tracer leaves from whichever ally is nearest the nest
   | { kind: 'allyFall'; id: string; by: AllyDownBy } // an ally already out falls where it stands
   | { kind: 'assist'; waves: readonly string[] } // the scripted allies shoot one enemy of these waves every interval; no hit box
+  | { kind: 'wardenWarn' } // the warning before the mid boss: the light over the land gate and its siren (SB-2318)
   | { kind: 'cutscene'; id: CutsceneId }
   | { kind: 'checkpoint'; id: string }
   | { kind: 'flag'; name: string }

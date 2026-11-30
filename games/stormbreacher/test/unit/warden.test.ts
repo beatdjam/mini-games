@@ -208,6 +208,9 @@ test('a new warden walks out without shooting for its walkOutSec', () => {
     rammed: false,
     called: false,
     dying: 0,
+    allyT: 0,
+    allyX: 0,
+    allyZ: 0,
   });
   let shots = 0;
   for (let i = 0; i < Math.round((WARDEN_TUNE.walkOutSec - 0.1) / DT); i++) {
@@ -248,6 +251,27 @@ test('a charge that misses the mech strikes nothing', () => {
   for (let i = 0; i < Math.round(2 / DT); i++) {
     expect(stepWarden(state, enemy, mechAt(20, -10), OPEN, DT, rng).ram).toBeNull();
   }
+});
+
+test('it turns toward an ally that hit it while that ally is nearer than the mech, then back (SB-2318)', () => {
+  const enemy = wardenAt(0, -30);
+  const state = enemy.warden;
+  if (!state) throw new Error('the warden has no state');
+  state.phase = 'burst';
+  state.burstLeft = 0;
+  state.timer = 999;
+  state.mortarT = 999;
+  // the mech stands 10 m away on -z, the ally 5 m away on -x: the ally is nearer, so its side is the one it faces
+  const mech = mechAt(0, -40);
+  state.allyT = WARDEN_TUNE.allyAggroSec;
+  state.allyX = -5;
+  state.allyZ = -30;
+  for (let i = 0; i < Math.round(0.5 / DT); i++) stepWarden(state, enemy, mech, OPEN, DT, createRng(1));
+  expect(enemy.yaw).toBeGreaterThan(0.3);
+  // the ally's shot stops holding it: it turns back to the mech
+  state.allyT = 0;
+  for (let i = 0; i < Math.round(1.5 / DT); i++) stepWarden(state, enemy, mech, OPEN, DT, createRng(1));
+  expect(Math.abs(enemy.yaw)).toBeLessThan(0.1);
 });
 
 test('restarting puts a half-done burst, charge, stagger or volley back to a rest, and leaves the walk-out and the fall', () => {

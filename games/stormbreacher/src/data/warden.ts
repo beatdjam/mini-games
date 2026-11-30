@@ -2,9 +2,20 @@
 // and the falling. The kind's base values (health, height, hit radius, nav radius, walk, range, one burst shot's damage)
 // live in ENEMIES.warden; the burst's damage lives there and nowhere else. Every value here is provisional and is meant
 // to be settled from #view-warden.
+// The warning before the mid boss comes out (SB-2318): the yard's securing starts it, the light over the land gate turns
+// and the siren goes, and then the boss walks out. 仮。遊んで直す.
+export const WARDEN_INTRO = {
+  warnDelay: 1.5, // s from the yard's securing to the warning (s)
+  warnSec: 2.5, // s the warning runs before the boss comes out (s)
+  sirenEvery: 0.9, // s between the alarm's notes (s)
+  beaconTurnRate: 3.2, // rad/s the light over the land gate turns
+} as const;
+
 export const WARDEN_TUNE = {
   turnRate: 1.2, // rad/s; it turns slowly, so going round it pays
   walkOutSec: 3, // s; it comes out of the gate and does not shoot for this long
+  allyAggroSec: 2, // s an ally's shot keeps its attention (s; SB-2318)
+  allyDamageMul: 0.05, // the share an ally's shot takes, on top of its front/flank/back plate; 12 infantry alone need ~40 s on its front (SB-2318)
   phase2At: 0.5, // the share of its health at which the shoulder mortars start
   burst: {
     shots: 3, // the shots of one burst

@@ -45,10 +45,10 @@ export function supportDamage(maxHp: number, factor: number): number {
   return maxHp * (SUPPORT_TUNE.damageBase + SUPPORT_TUNE.damagePer * factor);
 }
 
-// The nearest enemy a soldier at `from` may shoot: living, awake, not dormant, not the mid boss (its exposure rules the
-// damage it takes, which the infantry would go around), and out of cover (a posted defender only
-// while it has stepped out), within `range`. With none, null. Shared with the allies' fire (SB-2301), which shoots by the
-// same rules from a mech.
+// The nearest enemy a soldier at `from` may shoot: living, awake (the mid boss never sleeps, so it counts), not dormant,
+// and out of cover (a posted defender only while it has stepped out), within `range`. With none, null. Shared with the
+// allies' fire (SB-2301), which shoots by the same rules from a mech. The mid boss is a target too (SB-2318): its front,
+// flank and back plate still rule the damage, and game.ts turns it toward the ally that hit it.
 export function nearestFoe(
   enemies: readonly SupportFoe[],
   from: { x: number; z: number },
@@ -57,7 +57,8 @@ export function nearestFoe(
   let pick: SupportFoe | null = null;
   let best = range;
   for (const enemy of enemies) {
-    if (enemy.hp <= 0 || !enemy.awake || enemy.dormant || enemy.kind === 'warden') continue;
+    if (enemy.hp <= 0 || enemy.dormant) continue;
+    if (!enemy.awake && enemy.kind !== 'warden') continue;
     if (enemy.post !== null && !enemy.holdOut) continue;
     const dist = distXZ(from, enemy);
     if (dist > best) continue;

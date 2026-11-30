@@ -71,7 +71,7 @@ import {
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
 import type { FcsTune } from '../data/tuneTypes.ts';
 import type { AllyDownBy, Area, GroundSpot, MapDef, MissionDef, TargetKind, TargetPlace } from '../data/types.ts';
-import { WARDEN_TUNE } from '../data/warden.ts';
+import { WARDEN_INTRO, WARDEN_TUNE } from '../data/warden.ts';
 import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { newBattle, stepBattle, type BattleState } from './battle.ts';
 import { pushOutCircle, rectBox, rectBoxes, groundAt, type GroundRect } from './collide.ts';
@@ -178,6 +178,10 @@ export const NAV_RADIUS = Math.max(
   ...ENEMY_KINDS.filter(kind => ENEMIES[kind].speed > 0).map(kind => ENEMIES[kind].navRadius ?? ENEMIES[kind].radius),
 );
 
+// The yard's three flags (SB-2318). A sortie without sectors has nobody to secure the yard, so the three waves down stand
+// in for it and the game tells the script the yard is secured then.
+const M1_YARD_CLEAR_FLAGS = ['yard-1-clear', 'yard-2-clear', 'yard-3-clear'] as const;
+
 export interface TargetState {
   id: string;
   kind: TargetKind;
@@ -274,6 +278,7 @@ export type GameEvent =
   // an ally's support fire flies at a silenced nest (SB-2024): from (x, y, z) to (tx, ty, tz); the view draws the tracer and the spark
   | { kind: 'coverFire'; enemy: string; x: number; y: number; z: number; tx: number; ty: number; tz: number }
   | { kind: 'payoff'; id: string; x: number; z: number } // a milestone's knock, at the blast or the thing that fell
+  | { kind: 'wardenWarn'; x: number; z: number; sec: number } // the warning before the mid boss: the light over the land gate runs for sec (SB-2318)
   | { kind: 'cleared' }
   | { kind: 'retried'; from: string | null }; // the sortie began again: from the checkpoint with this id, or null from the start
 
@@ -1226,6 +1231,9 @@ function spawnWave(game: GameModel, wave: string, dormant = false): void {
   let count = 0;
   places.forEach((place, i) => {
     const enemy = newEnemy(`${wave}-${i + 1}`, wave, kinds[i], place.x, place.z, y, dormant);
+    // The mid boss comes out facing the mech (SB-2318): its yaw starts at the way to it, so its back is not turned to the
+    // player as it walks out of the land gate.
+    if (enemy.kind === 'warden') enemy.yaw = Math.atan2(enemy.x - game.mech.x, enemy.z - game.mech.z);
     // the defenders of a sector stand on the posts of their own (SB-2015); the other waves walk
     const post = defenderPostOf(wave, i);
     if (post !== undefined) holdAt(enemy, post);
@@ -1616,6 +1624,10 @@ function applyScriptOut(game: GameModel, outs: readonly ScriptOut[]): void {
       if (event.wave === BATTERY_WAVE) game.battery.on = true;
     }
     if (event.kind === 'wake') wakeEnemies(game, event);
+    if (event.kind === 'wardenWarn') {
+      // the warning over the land gate (SB-2318): the view draws the turning light there, and the sound layer its siren
+      game.events.push({ kind: 'wardenWarn', x: 0, z: FORTRESS_TUNE.landWallZ, sec: WARDEN_INTRO.warnSec });
+    }
     if (event.kind === 'suppress') silenceNests(game, event);
     if (event.kind === 'ally') spawnAlly(game, event);
     if (event.kind === 'allyMove') moveAllyTo(game, event);
@@ -2108,9 +2120,27 @@ function stepAssist(game: GameModel, dt: number): void {
   damageEnemy(game, enemy, enemy.hp, 'assist');
 }
 
+// What an ally's shot takes from the warden (SB-2318): its front, flank or back plate, as a mech's bullet gets, times the
+// allies' own share, so the infantry and the ally mechs can draw its attention without bringing it down alone. The
+// direction is the shot's: from where the ally stands to the middle of the warden.
+function wardenAllyDamageMul(enemy: EnemyState, from: { x: number; z: number }): number {
+  const exposed = (enemy.warden?.exposed ?? 0) > 0;
+  return wardenDamageMul(enemy.yaw, enemy.x - from.x, enemy.z - from.z, exposed) * WARDEN_TUNE.allyDamageMul;
+}
+
+// Remembers the ally whose shot just hit the warden, so it turns that way for allyAggroSec (SB-2318). It is the shot's
+// place on the ground: the soldier's or the ally mech's.
+function markWardenAllyHit(enemy: EnemyState, from: { x: number; z: number }): void {
+  if (enemy.warden === undefined) return;
+  enemy.warden.allyT = WARDEN_TUNE.allyAggroSec;
+  enemy.warden.allyX = from.x;
+  enemy.warden.allyZ = from.z;
+}
+
 // The infantry's support fire (SB-2240): the soldiers at the hold line shoot the nearest awake enemy in range, and the
 // shot takes a share of its health and suppresses it. A cutscene holds the infantry, the downed and the cleared sortie
-// have no line to shoot from, and the enemy's fall still goes through damageEnemy, so the tracer is pushed first.
+// have no line to shoot from, and the enemy's fall still goes through damageEnemy, so the tracer is pushed first. A shot
+// at the mid boss goes through its plate and draws its eye (SB-2318).
 function stepSupport(game: GameModel, dt: number): void {
   if (game.script.cutscene !== null || game.downed || game.cleared) return;
   const world: SupportWorld = {
@@ -2125,7 +2155,12 @@ function stepSupport(game: GameModel, dt: number): void {
     const enemy = game.enemies.find(entry => entry.id === shot.enemy);
     if (enemy === undefined || enemy.hp <= 0) continue;
     game.events.push({ kind: 'supportFire', from: shot.from, to: shot.to });
-    damageEnemy(game, enemy, supportDamage(ENEMIES[enemy.kind].hp, shot.factor), 'infantry');
+    let damage = supportDamage(ENEMIES[enemy.kind].hp, shot.factor);
+    if (enemy.kind === 'warden') {
+      markWardenAllyHit(enemy, shot.from);
+      damage *= wardenAllyDamageMul(enemy, shot.from);
+    }
+    damageEnemy(game, enemy, damage, 'infantry');
     if (enemy.hp > 0) enemy.suppressT = SUPPORT_TUNE.suppressSec;
   }
 }
@@ -2140,7 +2175,12 @@ function stepAllyFire(game: GameModel, dt: number): void {
     const enemy = game.enemies.find(entry => entry.id === shot.enemy);
     if (enemy === undefined || enemy.hp <= 0) continue;
     game.events.push({ kind: 'allyFire', id: shot.id, kit: shot.kit, from: shot.from, to: shot.to });
-    damageEnemy(game, enemy, shot.damage, 'ally');
+    let damage = shot.damage;
+    if (enemy.kind === 'warden') {
+      markWardenAllyHit(enemy, shot.from);
+      damage *= wardenAllyDamageMul(enemy, shot.from);
+    }
+    damageEnemy(game, enemy, damage, 'ally');
     if (enemy.hp > 0) enemy.suppressT = SUPPORT_TUNE.suppressSec;
   }
 }
@@ -2349,6 +2389,8 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           const sector = M1_SECTORS.find(entry => entry.id === event.sector);
           const line = sector !== undefined && sector.counter > 0 ? 'm1.sector-secured-counter' : 'm1.sector-secured';
           queueRadio(game, line, 0, undefined, event.sector);
+          // the mission hears the securing as its own input (SB-2318): the yard's securing brings the mid boss's warning
+          sendToScript(game, { kind: 'sectorSecured', sector: event.sector });
         } else if (event.kind === 'sectorSpawn') {
           spawnSectorCounter(game, event);
         } else if (event.kind === 'sectorStable') {
@@ -2400,6 +2442,13 @@ function stepBattleLayer(game: GameModel, dt: number): void {
       spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, SECTOR_TUNE.refill, tune);
       game.battle.crowd.holdT = 0;
     }
+  } else if (
+    !game.script.secured.includes('yard') &&
+    M1_YARD_CLEAR_FLAGS.every(flag => game.script.flags.includes(flag))
+  ) {
+    // A sortie without sectors has no infantry securing to hear (the arena and the bot's own runs): the yard's three
+    // waves down stand in for it, so the mission's warning and the mid boss still come (SB-2318).
+    sendToScript(game, { kind: 'sectorSecured', sector: 'yard' });
   }
   game.secureCalmT = Math.max(0, game.secureCalmT - dt);
   const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
