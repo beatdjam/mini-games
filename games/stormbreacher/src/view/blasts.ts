@@ -1,10 +1,12 @@
 // The blast points and the charges on them as the screen draws them (SB-1500): a ring on the ground for every point not
 // yet blown and with no charge on it, a thin pillar of light and a floating diamond over that ring so the point shows
-// from far off (SB-2017), and a small blinking box for every charge planted. One InstancedMesh each, so four draws in
-// all; a frame makes no mesh, geometry or material. It reads GameModel and never writes it.
+// from far off (SB-2017), a small blinking box for every charge planted and the ring of the blast it will make. One
+// InstancedMesh each, so five draws in all; a frame makes no mesh, geometry or material. It reads GameModel and never
+// writes it.
 import * as THREE from 'three';
 import { scene } from '@engine/render/index.ts';
-import { BLAST_POINT_COLOR, CHARGE_COLOR } from '../data/colors.ts';
+import { CHARGE_TUNE } from '../data/charge.ts';
+import { BLAST_POINT_COLOR, CHARGE_COLOR, SHELL_LAND_COLOR, SHELL_WARN_COLOR } from '../data/colors.ts';
 import { MARKER_TUNE, markerMode } from '../data/marker.ts';
 import type { MapDef } from '../data/types.ts';
 import { blastMarks } from '../logic/blastMarks.ts';
@@ -15,6 +17,7 @@ export const BLAST_POINT_MESH_NAME = 'sb-blast-points';
 export const BLAST_PILLAR_MESH_NAME = 'sb-blast-pillars';
 export const BLAST_DIAMOND_MESH_NAME = 'sb-blast-diamonds';
 export const CHARGE_MESH_NAME = 'sb-charges';
+export const CHARGE_WARN_MESH_NAME = 'sb-charge-warns';
 export const MAX_BLAST_RINGS = 12; // the most points drawn at once: the lines' 6 and the pillboxes' 4, with room for 2 more
 
 const MAX_CHARGES = 12; // the most charges drawn at once; the rest still count down unseen
@@ -31,12 +34,21 @@ const CHARGE_SIZE = 0.7; // the charge box's width and depth (m)
 const CHARGE_HEIGHT = 0.5; // its height (m)
 const CHARGE_LIFT = 0.05; // its bottom sits this far above the ground (m)
 const CHARGE_BLINK_HZ = 9; // how fast the box's light goes up and down (1/s)
+// The warning ring of a planted charge. It keeps the shell's warning look: the same thin red band on the ground, dark at
+// the plant and bright at the blast, and its blink quickens as the fuse runs out.
+const WARN_RING_INNER = 0.88; // the ring's inner radius as a share of the blast's (m)
+const WARN_RING_SEGMENTS = 48;
+const WARN_BLINK_HZ_MIN = 1.5; // the pulse at the plant (1/s)
+const WARN_BLINK_HZ_MAX = 8; // the pulse just before the blast (1/s)
+// The fortress's charge (SB-1860) hurts no one, so it gets no warning ring.
+const FORT_BOMB_POINT = 'fort-bomb';
 
 export interface BlastView {
   points: THREE.InstancedMesh;
   pillars: THREE.InstancedMesh;
   diamonds: THREE.InstancedMesh;
   charges: THREE.InstancedMesh;
+  chargeWarns: THREE.InstancedMesh;
 }
 
 function instanced(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, max: number) {
@@ -62,6 +74,8 @@ export function buildBlastView(_map: MapDef): BlastView {
   const pillar = new THREE.CylinderGeometry(PILLAR_TOP_SHARE, 1, 1, PILLAR_SIDES);
   const diamond = new THREE.OctahedronGeometry(1, 0);
   const box = new THREE.BoxGeometry(CHARGE_SIZE, CHARGE_HEIGHT, CHARGE_SIZE);
+  // unit radius too: the instance's scale gives the charge's blastRadius, so the ring follows the panel while it runs
+  const warn = new THREE.RingGeometry(WARN_RING_INNER, 1, WARN_RING_SEGMENTS).rotateX(-Math.PI / 2);
   return {
     points: instanced(
       BLAST_POINT_MESH_NAME,
@@ -93,15 +107,24 @@ export function buildBlastView(_map: MapDef): BlastView {
       MAX_BLAST_RINGS,
     ),
     charges: instanced(CHARGE_MESH_NAME, box, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_CHARGES),
+    chargeWarns: instanced(
+      CHARGE_WARN_MESH_NAME,
+      warn,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+      MAX_CHARGES,
+    ),
   };
 }
 
 const place = new THREE.Object3D();
 const tint = new THREE.Color();
+const warnColor = new THREE.Color(SHELL_WARN_COLOR);
+const landColor = new THREE.Color(SHELL_LAND_COLOR);
 
-// Writes a ring for every point that has no charge, a pillar and a diamond (thinner as the mech nears) for every point `blastMarks` lights, and a
-// blinking box for every charge, and sets how many are drawn. A point that names a target is drawn only while that
-// target stands: a pillbox the guns already broke has nothing to plant on. A cutscene draws no ring, pillar or diamond.
+// Writes a ring for every point that has no charge, a pillar and a diamond (thinner as the mech nears) for every point `blastMarks` lights, a
+// blinking box for every charge and the warning ring of the blast it will make, and sets how many are drawn. A point that
+// names a target is drawn only while that target stands: a pillbox the guns already broke has nothing to plant on. A
+// cutscene draws no ring, pillar or diamond.
 export function drawBlasts(view: BlastView, game: GameModel): void {
   const quiet = game.script.cutscene !== null;
   let rings = 0;
@@ -162,7 +185,7 @@ export function drawBlasts(view: BlastView, game: GameModel): void {
   let drawn = 0;
   for (const charge of game.charges) {
     if (drawn === MAX_CHARGES) break;
-    const blast = game.blasts.find(place => place.id === charge.blast);
+    const blast = game.blasts.find(point => point.id === charge.blast);
     if (!blast) continue;
     place.position.set(blast.x, CHARGE_LIFT + CHARGE_HEIGHT / 2, blast.z);
     place.rotation.set(0, 0, 0);
@@ -177,11 +200,38 @@ export function drawBlasts(view: BlastView, game: GameModel): void {
   view.charges.count = drawn;
   view.charges.instanceMatrix.needsUpdate = true;
   if (view.charges.instanceColor) view.charges.instanceColor.needsUpdate = true;
+
+  // The blast each charge will make: a ring on the ground of its hurt radius, so the danger is seen while the fuse burns.
+  // The fortress's charge hurts no one and gets none. The burnt share of the fuse brightens the ring and quickens its blink.
+  let warned = 0;
+  for (const charge of game.charges) {
+    if (warned === MAX_CHARGES) break;
+    if (charge.blast === FORT_BOMB_POINT) continue;
+    const blast = game.blasts.find(point => point.id === charge.blast);
+    if (!blast) continue;
+    place.position.set(blast.x, GROUND_LIFT, blast.z);
+    place.rotation.set(0, 0, 0);
+    place.scale.set(CHARGE_TUNE.blastRadius, 1, CHARGE_TUNE.blastRadius);
+    place.updateMatrix();
+    view.chargeWarns.setMatrixAt(warned, place.matrix);
+    const total = Math.max(charge.total, 1e-6);
+    const elapsed = Math.max(0, Math.min(total, total - charge.left));
+    const burnt = elapsed / total;
+    // The blink's phase is the integral of its rate over the burnt fuse: the rate rises with the fuse, so the blink speeds
+    // up smoothly (a rate times the game time would jump in phase every time the rate changed).
+    const cycles = WARN_BLINK_HZ_MIN * elapsed + ((WARN_BLINK_HZ_MAX - WARN_BLINK_HZ_MIN) * elapsed * burnt) / 2;
+    const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(cycles * Math.PI * 2));
+    view.chargeWarns.setColorAt(warned, tint.copy(warnColor).lerp(landColor, burnt).multiplyScalar(pulse));
+    warned++;
+  }
+  view.chargeWarns.count = warned;
+  view.chargeWarns.instanceMatrix.needsUpdate = true;
+  if (view.chargeWarns.instanceColor) view.chargeWarns.instanceColor.needsUpdate = true;
 }
 
-// Takes the four meshes out of the scene and frees them.
+// Takes the five meshes out of the scene and frees them.
 export function removeBlastView(view: BlastView): void {
-  for (const mesh of [view.points, view.pillars, view.diamonds, view.charges]) {
+  for (const mesh of [view.points, view.pillars, view.diamonds, view.charges, view.chargeWarns]) {
     scene.remove(mesh);
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose(); // built above as a single material

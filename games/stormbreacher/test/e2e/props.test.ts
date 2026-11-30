@@ -111,6 +111,31 @@ test('the pillboxes’ blast points are drawn, and not once their pillbox is dow
   expect(drawn('sb-blast-points')).toBe(points - 2);
 });
 
+test('a charge draws the ring of its blast, and the fortress’s charge draws none', async () => {
+  startSortie();
+  steps(1);
+  const game = currentGame();
+  if (!game) throw new Error('the sortie has not started');
+  await endCutscene(game);
+  const blast = game.blasts.find(place => place.id === 'l1-b');
+  if (!blast) throw new Error('the map has no l1-b');
+  expect(drawn('sb-charge-warns')).toBe(0);
+
+  game.charges.push({ blast: blast.id, left: 2, total: 3 });
+  steps(1);
+  expect(drawn('sb-charge-warns')).toBe(1);
+
+  // the fortress's charge (SB-1860) hurts no one, so it gets no warning
+  game.charges.push({ blast: 'fort-bomb', left: 3, total: 3 });
+  steps(1);
+  expect(drawn('sb-charge-warns')).toBe(1);
+
+  // the line's ring goes with its blast; the fortress's charge never had one
+  game.charges[0].left = 0;
+  steps(2);
+  expect(drawn('sb-charge-warns')).toBe(0);
+});
+
 test('a cutscene draws no ring and no light, and they come back when it ends', async () => {
   setMarkerMode('dim');
   startSortie();
