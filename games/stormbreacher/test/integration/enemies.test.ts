@@ -20,7 +20,9 @@ import {
 import { mapBlockers } from '../../src/logic/mapShapes.ts';
 import { fireRayHit } from '../../src/logic/fire.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
-import { clearInfantry, holdAlliesFire, newPlayGame } from './playGame.ts';
+import { clearInfantry, holdAlliesFire, newPlayGame, muteIsolation } from './playGame.ts';
+
+muteIsolation(); // these tests stand the mech far from the line to read something else (SB-2315)
 import { seed } from '../../src/logic/rng.ts';
 
 const DT = 1 / 60;
