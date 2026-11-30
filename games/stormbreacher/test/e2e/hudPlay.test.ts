@@ -7,7 +7,7 @@ import { TOUCH_DEFAULTS } from '../../src/data/touch.ts';
 import { FEEDBACK_TUNE } from '../../src/data/tune.ts';
 import { currentGame, currentPlayView, startSortie, showResult } from '../../src/app/play.ts';
 import { aimPointOf } from '../../src/view/play.ts';
-import { stepFallPop } from '../../src/view/hud.ts';
+import { POP_UNDER_INFANTRY, stepFallPop } from '../../src/view/hud.ts';
 import { boot } from '../../src/app/boot.ts';
 import { steps } from './steps.ts';
 // loads the language files and boots the page, as the real page does
@@ -215,8 +215,9 @@ test('the infantry loss pop sits under the front gauge and goes after its second
   const box = pop.getBoundingClientRect();
   const gauge = el('#sbPlayHud [data-hud="gauge"]').getBoundingClientRect();
   const dial = el('#sbPlayHud [data-hud="radar"]').getBoundingClientRect();
-  // right-aligned with the gauge and just under its foot, clear of the radar
-  expect(box.top - gauge.bottom).toBeCloseTo(FEEDBACK_TUNE.popGap, 0);
+  // under the infantry line's numbers, which sit just under the gauge's foot (SB-2320); right-aligned with the gauge and
+  // clear of the radar
+  expect(box.top - gauge.bottom).toBeCloseTo(FEEDBACK_TUNE.popGap + POP_UNDER_INFANTRY, 0);
   expect(box.right).toBeCloseTo(gauge.right, 0);
   expect(box.top).toBeGreaterThanOrEqual(dial.bottom - 1);
   // the touch screen's default boost button (right edge) is below both the gauge and the pop

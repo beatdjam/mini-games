@@ -76,7 +76,7 @@ const PLAY_HUD_TEXT = {
 } as const;
 
 // How far under the infantry line's numbers the loss pop sits (px): one line at PLAY_HUD_TEXT.infantry.text.
-const POP_UNDER_INFANTRY = 20;
+export const POP_UNDER_INFANTRY = 20;
 
 // The target and enemy kinds become the radar's mark kinds: the bunkers, the guns and the magazine are objectives (an
 // amber diamond), the depot is an amber square, an enemy is a red dot.
