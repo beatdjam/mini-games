@@ -35,7 +35,7 @@ test('the text carries the sectors, the killers, the losses, the retries and the
   logRadioShown(log, secured, 84);
   const manDown = logRadioQueued(log, 'm1.man-down', 85);
   logRadioDropped(log, manDown, 90, 'age');
-  const counter = logRadioQueued(log, 'm1.sector-counter', 86);
+  const counter = logRadioQueued(log, 'm1.sector-secured-counter', 86);
   logRadioDropped(log, counter, 87, 'front');
   logRadioDropped(log, logRadioQueued(log, 'm1.line2-cheer', 88), 88, 'overflow');
   logRetry(log, 200, 'cp1');
@@ -55,7 +55,7 @@ test('the text carries the sectors, the killers, the losses, the retries and the
   expect(text).toContain('| 1:20 | 1:21 | 1.0s | m1.sector-cleared |');
   expect(text).toContain('| 1:22 | 1:24 | 2.0s | m1.sector-secured |');
   expect(text).toContain('| 1:25 | 捨てた（古さ） | 5.0s | m1.man-down |');
-  expect(text).toContain('| 1:26 | 捨てた（前線が先へ） | 1.0s | m1.sector-counter |');
+  expect(text).toContain('| 1:26 | 捨てた（前線が先へ） | 1.0s | m1.sector-secured-counter |');
   expect(text).toContain('| 1:28 | 捨てた（あふれ） | 0.0s | m1.line2-cheer |');
   expect(text).toContain('捨てた無線 3');
 });

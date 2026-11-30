@@ -72,6 +72,24 @@ test('a full queue makes room for a high line by dropping the lightest, oldest w
   expect(game.radioQueue[0].line).toBe('m1.warden');
 });
 
+test('a secured sector’s line waits behind another high line and is never dropped for age', () => {
+  const game = quietGame();
+  queueRadio(game, 'm1.warden');
+  queueRadio(game, 'm1.sector-secured-counter', 0, undefined, M1_SECTORS[0].id);
+  stepRadio(game, DT);
+  expect(game.radio?.line).toBe('m1.warden');
+  expect(game.radioQueue.some(entry => entry.line === 'm1.sector-secured-counter')).toBe(true);
+
+  game.radio = null;
+  game.time += RADIO_TUNE.staleSec.normal * 10;
+  stepRadio(game, DT);
+  expect(game.radio).toEqual({
+    line: 'm1.sector-secured-counter',
+    time: game.time,
+    sector: M1_SECTORS[0].id,
+  });
+});
+
 test('a queue of high lines only is not broken up for a normal line', () => {
   const game = quietGame();
   for (let i = 0; i < RADIO_TUNE.maxPending; i++) queueRadio(game, 'm1.warden');
