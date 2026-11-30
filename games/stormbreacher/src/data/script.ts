@@ -36,9 +36,14 @@ export const RADIO_WEIGHT: Record<string, RadioWeight> = {
   'm1.threat-mortar': 'high',
   'm1.threat-gun': 'high',
   'm1.yard-trap': 'high',
-  'm1.sector-counter': 'high',
   // the mech is too far ahead of the infantry (SB-2315): the fire is about to come at it alone
   'm1.isolated': 'high',
+  // the push into the yard and the order to blow a closed line open: the line must not wait behind chatter
+  'm1.fortress-yard': 'high',
+  'm1.sector-line-closed': 'high',
+  // a securing is the clearest sign of the push, and its line carries the counterattack too (SB-2317)
+  'm1.sector-secured': 'high',
+  'm1.sector-secured-counter': 'high',
   // the lines that carry a callout: the order near the aim must not wait behind chatter
   'm1.line2-support': 'high',
   'm1.line2-hold': 'high',

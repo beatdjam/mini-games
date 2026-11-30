@@ -2344,15 +2344,14 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           }
         } else if (event.kind === 'sectorSecured') {
           applySecure(game, event.sector);
-          queueRadio(game, 'm1.sector-secured', 0, undefined, event.sector);
-        } else if (event.kind === 'sectorCounter') {
-          // A sector whose counter is 0 has the script's waves in place of a counterattack, so it says nothing (SB-2280)
-          if (M1_SECTORS.some(entry => entry.id === event.sector && entry.counter > 0)) {
-            queueRadio(game, 'm1.sector-counter', 0, undefined, event.sector);
-          }
+          // One line says the securing and names its counterattack (SB-2317): the two events come in the same frame, and
+          // the securing must not wait behind the counterattack's line until it is dropped as old.
+          const sector = M1_SECTORS.find(entry => entry.id === event.sector);
+          const line = sector !== undefined && sector.counter > 0 ? 'm1.sector-secured-counter' : 'm1.sector-secured';
+          queueRadio(game, line, 0, undefined, event.sector);
         } else if (event.kind === 'sectorSpawn') {
           spawnSectorCounter(game, event);
-        } else {
+        } else if (event.kind === 'sectorStable') {
           // The stable sector itself says nothing; a weak hold still warns (SB-2314).
           logSectorStable(game.playLog, event.sector, game.time);
           if (event.weak) queueRadio(game, 'm1.sector-weak', 0, undefined, event.sector);

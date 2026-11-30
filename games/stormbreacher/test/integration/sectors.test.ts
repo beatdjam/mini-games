@@ -314,8 +314,12 @@ describe('the sectors past the pillbox line', () => {
     game.radioQueue.length = 0;
     step(game, idle, DT);
     expect(game.sectors?.phase[4]).toBe('counter');
-    expect(said(game, 'm1.sector-secured')).toBe(true);
-    expect(said(game, 'm1.sector-counter')).toBe(true);
+    expect(said(game, 'm1.sector-secured-counter')).toBe(true);
+    expect(said(game, 'm1.sector-secured')).toBe(false);
+    const securedLines = [...(game.radio === null ? [] : [game.radio]), ...game.radioQueue].filter(
+      entry => entry.line === 'm1.sector-secured-counter',
+    );
+    expect(securedLines).toHaveLength(1);
   });
 
   // SB-2304: the cband's counterattack comes out on the sea wall's top, above the wall, clear of the gate and the nest,
@@ -364,7 +368,7 @@ describe('the sectors past the pillbox line', () => {
     step(game, idle, DT);
     expect(game.sectors?.phase[6]).toBe('counter');
     expect(said(game, 'm1.sector-secured')).toBe(true);
-    expect(said(game, 'm1.sector-counter')).toBe(false);
+    expect(said(game, 'm1.sector-secured-counter')).toBe(false);
     // the next frame it is stable; the stable sector has no radio of its own any more (SB-2314)
     game.radio = null;
     game.radioQueue.length = 0;
