@@ -467,7 +467,7 @@ test('the sortie’s HUD has a front gauge from the sea’s edge to the pillbox 
   if (gauge === null) throw new Error('the sortie has a front gauge');
   const span = gaugeSpan(M1_SECTORS);
   expect(gauge.mech).toBeCloseTo(gaugeRatio(game.mech.z, span.fromZ, span.toZ), 6);
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   expect(gauge.front).toBeCloseTo(gaugeRatio(hold.holdZ, span.fromZ, span.toZ), 6);
   // the mech steps off the craft at the sea's edge, ahead of the infantry's first line
   expect(gauge.mech).toBeGreaterThan(0);
@@ -518,7 +518,7 @@ test('the mech 60 m inland of the front is isolated', () => {
   const sectors = game.sectors;
   if (sectors === null) throw new Error('the sortie has sectors');
   sectors.phase[0] = 'advancing';
-  const hold = sectorHold(sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   game.mech.z = hold.holdZ - (GAUGE_TUNE.isolatedGap + 3);
   expect(hudModel(game).gauge?.isolation).toBe('isolated');
   game.mech.z = hold.holdZ - (GAUGE_TUNE.warnGap + 1);

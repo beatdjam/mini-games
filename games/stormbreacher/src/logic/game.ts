@@ -1694,7 +1694,7 @@ export function retryFromCheckpoint(game: GameModel): GameModel {
   const checkpoint = game.checkpoint;
   if (checkpoint === null) throw new Error('no checkpoint to retry from');
   const { id, map, mission, ...rest } = checkpoint;
-  const hold = sectorHold(rest.sectors, rest.script.blasts, map.blasts ?? []);
+  const hold = sectorHold(rest.sectors, rest.mech.z, rest.enemies, rest.script.blasts, map.blasts ?? []);
   const next: GameModel = {
     ...structuredClone(rest),
     map,
@@ -1809,7 +1809,7 @@ function stepIsolation(game: GameModel): void {
     game.isolatedCalled = false;
     return;
   }
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   game.isolation = isolation(game.mech.z, hold.holdZ, GAUGE_TUNE);
   if (game.isolation === 'near') {
     game.isolatedCalled = false;
@@ -2077,7 +2077,7 @@ function stepHazards(game: GameModel, dt: number): void {
 // of and the front sector's post range. Null in the arena, where there is no line to join.
 function allyFollow(game: GameModel): AllyFollow | undefined {
   if (game.sectors === null) return undefined;
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   let postRange: AllyFollow['postRange'];
   for (let i = 0; i < M1_SECTORS.length; i++) {
     if (game.sectors.phase[i] === 'idle') continue;
@@ -2147,7 +2147,7 @@ function stepSupport(game: GameModel, dt: number): void {
     battle: game.battle,
     enemies: game.enemies,
     supportT: game.supportT,
-    hold: sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []),
+    hold: sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []),
   };
   const shots = stepSupportState(world, stream('support'), dt);
   game.supportT = world.supportT;
@@ -2378,7 +2378,13 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           }
           // No radio for a cleared sector: the securing's heading and the front gauge show the push (SB-2314).
           // The infantry cannot answer "move up" while a line the mech has not blown holds it back: say what to do.
-          const lineHold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+          const lineHold = sectorHold(
+            game.sectors,
+            game.mech.z,
+            game.enemies,
+            game.script.blasts,
+            game.map.blasts ?? [],
+          );
           if (sector !== undefined && lineHold.holdZ > sector.holdZ) {
             queueRadio(game, 'm1.sector-line-closed', 0, undefined, sector.id);
           }
@@ -2426,7 +2432,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
         clearFallenTrickle(game);
       }
     }
-    const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+    const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
     if (game.battle.crowd.holdZ !== hold.holdZ) {
       game.battle.crowd.holdZ = hold.holdZ;
       game.battle.crowd.holdT = 0;
@@ -2451,7 +2457,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
     sendToScript(game, { kind: 'sectorSecured', sector: 'yard' });
   }
   game.secureCalmT = Math.max(0, game.secureCalmT - dt);
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   // The arena (sectors off) has no fortress front, so its infantry sees no walls and walks as the old one did (SB-2284).
   const walls = game.sectors !== null ? crowdWalls(game) : [];
   const frame = stepBattle(game.battle, stream('crowd'), dt, tune, game.mech, hold.held, INFANTRY_TUNE, walls);

@@ -136,7 +136,9 @@ describe('the battle layer in the game', () => {
     const back = resumed(game);
     const line1 = M1B_HAND.blasts?.find(point => point.id === 'l1-a')?.line ?? 0;
     expect(back.sectors).toEqual(game.sectors);
-    expect(back.battle.crowd.holdZ).toBe(sectorHold(back.sectors, back.script.blasts, M1B_HAND.blasts ?? []).holdZ);
+    expect(back.battle.crowd.holdZ).toBe(
+      sectorHold(back.sectors, back.mech.z, back.enemies, back.script.blasts, M1B_HAND.blasts ?? []).holdZ,
+    );
     expect(back.battle.crowd.holdZ).toBe(line1 + SECTOR_TUNE.lineMargin);
   });
 
@@ -146,7 +148,9 @@ describe('the battle layer in the game', () => {
     takeCp1(game);
     expect(game.checkpoint?.id).toBe('cp1');
     const again = retryFromCheckpoint(game);
-    expect(again.battle.crowd.holdZ).toBe(sectorHold(again.sectors, again.script.blasts, M1B_HAND.blasts ?? []).holdZ);
+    expect(again.battle.crowd.holdZ).toBe(
+      sectorHold(again.sectors, again.mech.z, again.enemies, again.script.blasts, M1B_HAND.blasts ?? []).holdZ,
+    );
   });
 
   // A game whose sectors are all stable, so the infantry walks landward past the water's edge with no line holding it.

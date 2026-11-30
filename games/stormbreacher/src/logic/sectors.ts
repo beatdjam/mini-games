@@ -4,8 +4,9 @@
 // The game asks these pure functions, so a node test runs them without a page; game.ts is not imported (game.ts imports
 // this file). +z is the sea.
 import { ENEMIES } from '../data/enemies.ts';
+import { FORTRESS_TUNE, GATE_SHUTTER } from '../data/fortress.ts';
 import { PROP_SIZE } from '../data/props.ts';
-import { M1_SECTORS, SECTOR_TUNE, type Sector, type SectorId } from '../data/sectors.ts';
+import { M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE, type Sector, type SectorId } from '../data/sectors.ts';
 import type { MapBounds, Prop } from '../data/types.ts';
 import { rectDistance, type GroundRect } from './collide.ts';
 import type { Crowd, Soldier } from './crowd.ts';
@@ -23,6 +24,7 @@ export interface SectorsState {
   weak: boolean[]; // whether the hold was weak when it became stable
   frontAt: number[]; // the game time the sector became the front, as the one before it was secured (s); -1 before (SB-2310)
   securedAt: number[]; // the game time the sector was secured (s); -1 before (SB-2310)
+  sweptZ: number[]; // how far into the sector the mech has swept the infantry's line (m; SB-2319), front to back
 }
 
 // What the sectors need to know of one enemy or one target.
@@ -31,6 +33,7 @@ interface SectorFoe {
   z: number;
   y?: number; // above 0 while it stands on a wall's top or falls from it (SB-2304)
   hp: number;
+  awake?: boolean; // false for one put out asleep; it does not hold the sweep until a script wakes it (SB-2319)
 }
 
 interface SectorTarget {
@@ -77,6 +80,19 @@ export interface BlastLine {
   line: number | null;
 }
 
+// The sweep's landward stop before the fortress's sea wall and its gate's shutter (SB-2319): the wall's seaward face plus
+// wallGap, so a hold line that would start inside the wall stops short of it instead.
+const SWEEP_WALL_Z = GATE_SHUTTER.z + FORTRESS_TUNE.wallT / 2 + SWEEP_TUNE.wallGap;
+// The landward side of the same band: a line that falls between the two would stand in the wall's thickness, in the
+// gate's opening, so it waits at the seaward face until the mech is well past the wall instead.
+const SWEEP_WALL_FAR_Z = GATE_SHUTTER.z - FORTRESS_TUNE.wallT / 2 - SWEEP_TUNE.wallGap;
+
+// Where a sector's sweep starts: its sea-side edge, or the seaward face of the fortress wall when that edge lies inside
+// the wall (yard and the sectors past it; SB-2319).
+function sweepStartZ(sector: Sector): number {
+  return Math.max(sector.seaZ, SWEEP_WALL_Z);
+}
+
 export function newSectors(): SectorsState {
   const none = () => M1_SECTORS.map(() => 0);
   return {
@@ -89,6 +105,8 @@ export function newSectors(): SectorsState {
     // the beach is the front from the start; the others wait until the sector before them is secured
     frontAt: M1_SECTORS.map((_sector, i) => (i === 0 ? 0 : -1)),
     securedAt: M1_SECTORS.map(() => -1),
+    // each sector's sweep waits at its sea-side edge until the mech goes into it
+    sweptZ: M1_SECTORS.map(sweepStartZ),
   };
 }
 
@@ -385,12 +403,38 @@ function closedLineHoldZ(blasts: readonly string[], blastPoints: readonly BlastL
   return holdZ;
 }
 
+// The seaward-most depth a sector's sweep may reach this frame (SB-2319): behind the mech, but not past the seaward-most
+// living, awake enemy of the sector, so the line does not run into an enemy the mech has left standing. With no enemy in
+// the sector, it comes to the mech's seaward side. It takes the seaward-most (the larger z) of the two bounds, because a
+// line at either is still seaward of what it may not pass.
+function sweepCandidate(sector: Sector, mechZ: number, enemies: readonly SectorFoe[]): number {
+  let enemyZ: number | null = null;
+  for (const enemy of enemies) {
+    if (enemy.hp <= 0 || enemy.awake === false) continue;
+    if (enemy.z > sector.seaZ + SECTOR_TUNE.seaMargin) continue;
+    if (enemy.z < sector.landZ && !onOwnWall(sector, enemy)) continue;
+    if (enemyZ === null || enemy.z > enemyZ) enemyZ = enemy.z;
+  }
+  const behindMech = mechZ + SWEEP_TUNE.behind;
+  return enemyZ === null ? behindMech : Math.max(behindMech, enemyZ + SWEEP_TUNE.gap);
+}
+
+// Moves the front sector's sweep on (SB-2319): it only ever goes landward, so a mech that steps back does not pull the
+// line back with it.
+function stepSweep(state: SectorsState, index: number, mechZ: number, enemies: readonly SectorFoe[]): void {
+  const candidate = sweepCandidate(M1_SECTORS[index], mechZ, enemies);
+  if (candidate < state.sweptZ[index]) state.sweptZ[index] = candidate;
+}
+
 // Where the infantry waits now: the last sector that is advancing or further on, or the water's edge before the first.
-// A sector hold that stands inland of a defence line the mech has not opened yet is pulled back to 6m seaward of that
-// line, so the infantry waits before it and pours through the hole once a blast opens it. It waits until the last
-// sector (the magazine) is secured and then walks on.
+// While the front sector is still to be cleared, the line follows the mech into it, no further landward than the sector's
+// own hold line (SB-2319). A sector hold that stands inland of a defence line the mech has not opened yet is pulled back
+// to 6m seaward of that line, so the infantry waits before it and pours through the hole once a blast opens it. It waits
+// until the last sector (the magazine) is secured and then walks on.
 export function sectorHold(
   state: SectorsState | null,
+  mechZ: number,
+  enemies: readonly SectorFoe[],
   blasts: readonly string[],
   blastPoints: readonly BlastLine[],
 ): SectorHold {
@@ -399,6 +443,15 @@ export function sectorHold(
     const phase = state?.phase[i];
     if (phase === 'idle' || phase === undefined) continue;
     holdZ = M1_SECTORS[i].holdZ;
+  }
+  // the front is the first sector not yet stable; only while it is still to be cleared does the line sweep into it
+  const front = state === null ? -1 : state.phase.findIndex(phase => phase !== 'stable');
+  if (state !== null && front >= 0 && state.phase[front] === 'idle') {
+    stepSweep(state, front, mechZ, enemies);
+    const sector = M1_SECTORS[front];
+    let swept = Math.max(state.sweptZ[front], sector.holdZ);
+    if (swept < SWEEP_WALL_Z && swept > SWEEP_WALL_FAR_Z) swept = SWEEP_WALL_Z;
+    if (swept < holdZ) holdZ = swept;
   }
   const closed = closedLineHoldZ(blasts, blastPoints);
   if (closed !== null && closed > holdZ) holdZ = closed;

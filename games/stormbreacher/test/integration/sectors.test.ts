@@ -8,6 +8,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { PAYOFF_TUNE } from '../../src/data/payoff.ts';
 import { PROP_SIZE } from '../../src/data/props.ts';
 import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, type SectorId } from '../../src/data/sectors.ts';
+import { GAUGE_TUNE } from '../../src/data/tune.ts';
 import {
   fortressBlast,
   newGame,
@@ -113,6 +114,24 @@ describe('the sectors of M1', () => {
     expect(secured).toBe(true);
     expect(game.events.some(event => event.kind === 'sectorCounter')).toBe(true);
     expect(game.sectors?.phase[0]).toBe('counter');
+  });
+
+  // SB-2319: the line follows the mech into a sector it is clearing, so the mech is not taken for isolated while it goes
+  // in to clear the sector.
+  test('the infantry follows the mech into a sector it is clearing', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    const beach = M1_SECTORS[0];
+    for (const enemy of game.enemies) enemy.hp = 0;
+    // a dormant keeper in the beach keeps it to be cleared
+    game.enemies.push(newEnemy('keeper', 'test', 'grunt', 0, beach.landZ + 5, 0, true));
+    game.mech.z = (beach.seaZ + beach.landZ) / 2;
+    step(game, idle, DT);
+    expect(game.sectors?.phase[0]).toBe('idle');
+    const holdZ = game.battle.crowd.holdZ;
+    if (holdZ === null) throw new Error('the beach has no hold line');
+    expect(game.mech.z - holdZ).toBeLessThan(GAUGE_TUNE.warnGap);
+    expect(game.isolation).toBe('near');
   });
 
   test('the infantry at the beach hold line shoots an enemy inland', () => {
@@ -385,7 +404,10 @@ describe('the sectors past the pillbox line', () => {
     for (let i = 0; i < 4; i++) game.sectors!.phase[i] = 'stable';
     game.sectors!.phase[4] = 'secured';
     const open = (M1B_HAND.blasts ?? []).filter(point => point.line !== null).map(point => point.id);
-    expect(sectorHold(game.sectors, open, M1B_HAND.blasts ?? [])).toEqual({ holdZ: CBAND.holdZ, held: true });
+    expect(sectorHold(game.sectors, game.mech.z, game.enemies, open, M1B_HAND.blasts ?? [])).toEqual({
+      holdZ: CBAND.holdZ,
+      held: true,
+    });
   });
 
   test('a suspend keeps all eleven sectors', () => {

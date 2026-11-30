@@ -158,7 +158,7 @@ function radarFront(game: GameModel, yaw: number): HudFront {
 function gaugeOf(game: GameModel): HudGauge | null {
   if (game.sectors === null) return null;
   const { fromZ, toZ } = gaugeSpan(M1_SECTORS);
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   const flash = game.sectors.securedAt.map(at => at >= 0 && game.time - at <= SECURE_TUNE.flashSec);
   const fills = sectorFills(game.sectors.phase, M1_SECTORS, flash);
   return {

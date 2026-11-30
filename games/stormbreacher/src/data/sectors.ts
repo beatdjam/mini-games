@@ -92,6 +92,15 @@ export const SECTOR_TUNE = {
   postStayShare: 0.5, // the posted soldiers that keep their ground when the line moves on (share; SB-2262)
 };
 
+// The sweep of a sector's front (SB-2319, 仮。遊んで直す): the infantry's hold line follows the mech into the front
+// sector instead of waiting at the last sector's line until the whole sector is cleared, so the mech clearing it is not
+// taken for isolated. The line stays behind the mech and seaward of the seaward-most living enemy.
+export const SWEEP_TUNE = {
+  behind: 10, // how far seaward (+z) of the mech the hold line may come (m)
+  gap: 18, // how far seaward of the seaward-most living enemy in the sector it stops (m)
+  wallGap: 0.6, // how far seaward of the fortress sea wall's face the sweep stops when it starts behind it (m)
+} as const;
+
 // The knock of securing a sector (SB-2310): shorter and softer than a milestone's payoff, so the push reads as one step
 // while the line's blast keeps the big moment. The front's trickle holds while the infantry digs in. 仮。遊んで直す.
 export const SECURE_TUNE = {
