@@ -30,6 +30,8 @@ import {
 // (TEXT_STYLES.d). view/ cannot read dev/, so the two copies are meant. The values are for 1280x720; `--ring` is the aim
 // circle's radius (px), set on the root. 仮: the shades and these sizes are not settled yet.
 const GAUGE_TOP = 198; // px, the front gauge's top; the loss pop goes under its foot (SB-2272)
+const INFANTRY_GAP_X = 8; // px between the gauge's left side and the infantry line's numbers (SB-2320)
+const INFANTRY_LINE = 16; // px, the numbers' line at PLAY_HUD_TEXT.infantry.text; their foot sits on the gauge's foot
 const PLAY_HUD_PLACES = {
   radar: { css: 'right:24px;top:48px;width:150px;height:150px' },
   objective: { css: 'left:24px;top:48px;width:340px' },
@@ -51,9 +53,10 @@ const PLAY_HUD_PLACES = {
   reticle: { css: 'inset:0;pointer-events:none' },
   // the front gauge (SB-2270): at the right edge, under the radar (24 + 150 + a little), the height from GAUGE_TUNE
   gauge: { css: `right:24px;top:${GAUGE_TOP}px;width:12px` },
-  // the infantry line's numbers (SB-2320): just under the gauge's foot, right-aligned with it; its top is set in layOut
-  infantry: { css: 'right:24px;text-align:right' },
-  // the infantry loss pop (SB-2272): under the numbers, right-aligned with the gauge; its top is set in layOut
+  // the infantry line's numbers (SB-2320): beside the gauge's foot, to its left (24 + the gauge's 12 + a gap), so the
+  // space under the foot stays the loss pop's and clear of the touch boost button; its top is set in layOut
+  infantry: { css: `right:${24 + 12 + INFANTRY_GAP_X}px;text-align:right;white-space:nowrap` },
+  // the infantry loss pop (SB-2272): just under the gauge's foot, right-aligned with it; its top is set in layOut
   pop: { css: 'right:24px;text-align:right' },
 } as const;
 
@@ -74,9 +77,6 @@ const PLAY_HUD_TEXT = {
   infantry: { text: 13 }, // px
   pop: { text: 16 }, // px
 } as const;
-
-// How far under the infantry line's numbers the loss pop sits (px): one line at PLAY_HUD_TEXT.infantry.text.
-export const POP_UNDER_INFANTRY = 20;
 
 // The target and enemy kinds become the radar's mark kinds: the bunkers, the guns and the magazine are objectives (an
 // amber diamond), the depot is an amber square, an enemy is a red dot.
@@ -378,11 +378,11 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     `transform:rotate(45deg);background:${HUD_COLOR.text};box-shadow:0 0 0 1px ${HUD_COLOR.markShadow};`;
   gaugeBox.append(gaugeFills, gaugeBoundaries, gaugeFront, gaugeMech);
 
-  // The living infantry and the reserve (SB-2320): under the gauge's foot, at the right edge, right-aligned with the
-  // gauge. The living count turns red while the front sector is short of its need.
-  const foot = GAUGE_TOP + gaugeHeight(window.innerHeight) + FEEDBACK_TUNE.popGap;
+  // The living infantry and the reserve (SB-2320): beside the gauge's foot, on its left, the line's foot on the gauge's
+  // foot. The living count turns red while the front sector is short of its need.
+  const gaugeFoot = GAUGE_TOP + gaugeHeight(window.innerHeight);
   const infantryBox = place(root, spec.infantry.css, 'infantry');
-  infantryBox.style.top = `${foot}px`;
+  infantryBox.style.top = `${gaugeFoot - INFANTRY_LINE}px`;
   const infantryAlive = span('', PLAY_HUD_TEXT.infantry.text);
   const infantryReserve = span('', PLAY_HUD_TEXT.infantry.text);
   const infantryShort = span('', PLAY_HUD_TEXT.infantry.text, HUD_COLOR.warn);
@@ -395,9 +395,9 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
   );
   infantryBox.hidden = true;
 
-  // The infantry loss pop (SB-2272): under the numbers, at the right edge, right-aligned with the gauge.
+  // The infantry loss pop (SB-2272): under the gauge's foot, at the right edge, right-aligned with the gauge.
   const popBox = place(root, spec.pop.css, 'pop');
-  popBox.style.top = `${foot + POP_UNDER_INFANTRY}px`;
+  popBox.style.top = `${gaugeFoot + FEEDBACK_TUNE.popGap}px`;
   const popText = span('', PLAY_HUD_TEXT.pop.text, HUD_COLOR.amber);
   popBox.appendChild(popText);
   popBox.hidden = true;
