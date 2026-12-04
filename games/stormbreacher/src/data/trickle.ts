@@ -21,3 +21,11 @@ export const TRICKLE_TUNE = {
   viewMargin: 8, // how far outside that view a point still counts as out of sight (m)
   fallenKeep: 10, // how long a fallen trickle enemy stays in the list before it is taken out (s)
 };
+
+// The line ahead of the mech a point has to come out past (SB-2331): a point that would come out at the mech's back (a
+// wall top behind it, or a band it has run past) moves to the band ahead of it instead, so a mech that runs ahead still
+// meets the enemy in front rather than an empty field. 仮。
+export const SPAWN_AHEAD_TUNE = {
+  minAhead: 10, // how far in front of the mech (landward, a smaller z) a point of the band has to be (m)
+  wallClear: 2, // how far a point pulled to the mech's side of a fortress wall stays off the wall's face (m)
+} as const;
