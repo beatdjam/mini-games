@@ -64,12 +64,17 @@ function fightAt(yaw: number): { game: GameModel; warden: EnemyState } {
   return { game, warden };
 }
 
-// Fires `shots` autocannon rounds into the warden from `side` (1 is its front, -1 its back) and returns its health left.
-function shootSide(yaw: number, side: 1 | -1, shots: number): number {
+// Fires `shots` autocannon rounds into the warden from the ground direction (dx, dz) and returns its health left.
+// `exposed` opens the back plate for the frame.
+function shootFrom(yaw: number, dx: number, dz: number, shots: number, exposed = 0): number {
   const { game, warden } = fightAt(yaw);
-  const z = warden.z - side * (ENEMIES.warden.radius + 4);
+  if (!warden.warden) throw new Error('the warden has no state');
+  warden.warden.exposed = exposed;
+  const dist = ENEMIES.warden.radius + 4;
+  const x = warden.x - dx * dist;
+  const z = warden.z - dz * dist;
   for (let i = 0; i < shots; i++) {
-    game.bullets.push({ weapon: 'autocannon', x: warden.x, y: 3, z, dx: 0, dy: 0, dz: side, left: 20 });
+    game.bullets.push({ weapon: 'autocannon', x, y: 3, z, dx, dy: 0, dz, left: 20 });
   }
   run(game, 1);
   return warden.hp;
@@ -179,6 +184,7 @@ test('an ally’s shot turns the warden toward that ally when it stands nearer t
   // one ally stands 5 m off its flank, nearer than the mech 10 m away, and shoots
   const ally = game.allies.find(entry => entry.id === 'cover-b1');
   if (ally === undefined) throw new Error('the game has no cover-b1');
+  game.allies = [ally];
   ally.x = -5;
   ally.z = -30;
   ally.way = [{ x: -5, z: -30 }];
@@ -190,6 +196,11 @@ test('an ally’s shot turns the warden toward that ally when it stands nearer t
   // it turns from the mech (yaw 0) toward the ally on -x (yaw pi / 2)
   run(game, Math.round(0.8 / DT));
   expect(warden.yaw).toBeGreaterThan(0.5);
+  // the ally's shot stops holding it: it turns back to the mech
+  ally.fireT = 999;
+  warden.warden.allyT = 0;
+  run(game, Math.round(1.5 / DT));
+  expect(Math.abs(warden.yaw)).toBeLessThan(0.1);
 });
 
 test('a support shot from the warden’s front takes its front share and the allies’ own (SB-2318)', () => {
@@ -265,12 +276,21 @@ test('the infantry alone does not bring the warden down while it faces them (SB-
 
 test('the same shots leave more health from the front than from the closed back (SB-2360)', () => {
   const shots = 4;
-  const front = shootSide(0, 1, shots);
-  const back = shootSide(0, -1, shots);
+  const front = shootFrom(0, 0, 1, shots);
+  const back = shootFrom(0, 0, -1, shots);
   expect(front).toBeGreaterThan(back);
   // 10 a shot: a quarter from the front, the whole from the back while the plate is closed
   expect(front).toBe(ENEMIES.warden.hp - shots * 10 * 0.25);
   expect(back).toBe(ENEMIES.warden.hp - shots * 10 * WARDEN_TUNE.sideMul);
+});
+
+test('the flank takes the whole share and the open back doubles it (SB-2360)', () => {
+  const shots = 4;
+  const hit = (dx: number, dz: number, exposed = 0): number => ENEMIES.warden.hp - shootFrom(0, dx, dz, shots, exposed);
+  // 10 a shot: the flank takes it whole, and while the plate is open the back doubles it
+  expect(hit(1, 0)).toBe(shots * 10 * WARDEN_TUNE.sideMul);
+  expect(hit(-1, 0)).toBe(shots * 10 * WARDEN_TUNE.sideMul);
+  expect(hit(0, -1, 1)).toBe(shots * 10 * WARDEN_TUNE.backMul);
 });
 
 test('a charge stopped by a wall exposes the back for its stagger', () => {
@@ -297,9 +317,15 @@ test('a charge stopped by a wall exposes the back for its stagger', () => {
   }
   expect(exposedAt).toBeGreaterThanOrEqual(0);
   expect(warden.warden?.phase).toBe('stagger');
-  expect(warden.warden?.exposed).toBeGreaterThan(1.9);
+  expect(warden.warden?.exposed).toBeCloseTo(WARDEN_TUNE.charge.stagger, 6);
   // it stopped at the wall's face and did not go through
   expect(warden.z).toBeGreaterThan(-24);
+  // it stays exposed for the whole stagger, then chooses again
+  for (let i = 0; i < Math.round(WARDEN_TUNE.charge.stagger / DT) - 1; i++) run(game, 1);
+  expect(warden.warden?.exposed).toBeGreaterThan(0);
+  for (let i = 0; i < 3 && String(warden.warden?.phase) === 'stagger'; i++) run(game, 1);
+  expect(warden.warden?.exposed).toBeLessThan(1e-9);
+  expect(warden.warden?.phase).not.toBe('stagger');
 });
 
 test('the frame the second stage comes slows the world and queues its radio line (SB-2341)', () => {
