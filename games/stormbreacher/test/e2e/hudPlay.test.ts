@@ -127,6 +127,26 @@ test('the front gauge sits at the right edge under the radar, and the plaza has 
   expect(gauge.hasAttribute('hidden'), 'the plaza has no gauge').toBe(true);
 });
 
+test('the mid boss gauge sits at the top centre with its name and two stage marks', () => {
+  startSortie();
+  const game = currentGame();
+  if (!game) throw new Error('the sortie has not started');
+  steps(1); // the first frame starts the landing's cutscene, which hides the HUD
+  sendToScript(game, { kind: 'skip' });
+  steps(1);
+  const boss = el('#sbPlayHud [data-hud="boss"]');
+  expect(boss.hidden, 'no mid boss yet').toBe(true);
+
+  const warden = newEnemy('boss-hud-test', 'test', 'warden', game.mech.x, game.mech.z - 30);
+  if (warden.warden === undefined) throw new Error('the warden has its state');
+  warden.warden.phase = 'burst'; // out of the gate
+  game.enemies.push(warden);
+  steps(1);
+  expect(boss.hidden, 'the mid boss gauge is up').toBe(false);
+  expect(boss.textContent).toContain(t('hud.boss.warden'));
+  expect(boss.querySelectorAll('[data-boss-mark]').length).toBe(2);
+});
+
 test('the lock frame shows only while the aim is pulled toward a target', () => {
   startSortie();
   const game = currentGame();

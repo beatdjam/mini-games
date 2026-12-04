@@ -7,6 +7,7 @@ import { TARGET_CHARGE_ONLY, TARGET_HP } from '../data/props.ts';
 import { M1_SECTORS, SECURE_TUNE, type SectorId } from '../data/sectors.ts';
 import { GAUGE_TUNE, HUD_TUNE, MECH_TUNE } from '../data/tune.ts';
 import type { TargetKind } from '../data/types.ts';
+import { WARDEN_TUNE } from '../data/warden.ts';
 import { WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { blastHoldSec, blastTarget, nearBlast, targetStands } from './blasts.ts';
 import { pillboxShot } from './blastMarks.ts';
@@ -55,6 +56,13 @@ export interface HudGauge {
   marks: number[]; // the sector boundaries' places on the gauge
 }
 
+// The mid boss's gauge (SB-2342): its name, its health as a share, and the places its stages change on the same share.
+export interface HudBoss {
+  name: string; // the language key of the boss's name
+  ratio: number; // 0-1, hp / ENEMIES.warden.hp
+  marks: number[]; // the shares at which the stages go up
+}
+
 export interface HudModel {
   boost: number; // 0-1, the mech's gauge
   armor: number; // 0-1, game.armor / MECH_TUNE.armor
@@ -66,6 +74,7 @@ export interface HudModel {
   callout: string | null; // the language key of the short order near the aim (SB-2028): the on-screen radio line's `callout` for CALLOUT_TUNE.sec, and never while a shell warning shows; else null
   lock: Aabb | null; // the box of the target or enemy `enemy` describes, for the lock frame; null when `enemy` is
   enemy: { kind: TargetKind | EnemyKind; ratio: number } | null; // the living target or enemy the soft FCS pulls toward (game.aimTarget); ratio is hp / TARGET_HP[kind] or hp / ENEMIES[kind].hp; a charge-only target (a pillbox) is never shown
+  boss: HudBoss | null; // the mid boss's gauge while it is out, through its fall; null before its walkout and after it blows
   radar: HudRadarMark[]; // the living targets and enemies within HUD_TUNE.radarRange, and the pillboxes' blast points
   front: HudFront; // the line the allies hold, as two points across the map (SB-2010)
   gauge: HudGauge | null; // the whole front as one line with the mech's and the front's places (SB-2270); null in the plaza
@@ -188,6 +197,19 @@ function infantryOf(game: GameModel): HudModel['infantry'] {
   return { alive, reserve: game.reserve, need: front?.need ?? null, short: front?.short ?? 0 };
 }
 
+// The mid boss's gauge (SB-2342): it comes up once the warden has walked out of the gate, stays through its fall, and
+// goes when it has blown (`dying` falls to -1). The marks are the shares at which its stages go up.
+function bossOf(game: GameModel): HudModel['boss'] {
+  const warden = game.enemies.find(enemy => enemy.kind === 'warden');
+  if (warden === undefined || warden.warden === undefined) return null;
+  if (warden.warden.phase === 'walkout' || warden.warden.dying < 0) return null;
+  return {
+    name: 'hud.boss.warden',
+    ratio: Math.max(0, warden.hp / ENEMIES.warden.hp),
+    marks: [WARDEN_TUNE.stage2At, WARDEN_TUNE.stage3At],
+  };
+}
+
 export function hudModel(game: GameModel, viewYaw?: number): HudModel {
   const yaw = viewYaw ?? game.mech.yaw;
   const living = game.targets.filter(target => target.hp > 0);
@@ -291,6 +313,7 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     radio: radio !== null && game.time - radio.time < RADIO_TUNE.minSec ? radio.line : null,
     radioSector: radio !== null && game.time - radio.time < RADIO_TUNE.minSec ? (radio.sector ?? null) : null,
     enemy,
+    boss: bossOf(game),
     lock,
     radar,
     front: radarFront(game, yaw),

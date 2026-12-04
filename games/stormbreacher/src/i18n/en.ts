@@ -110,6 +110,7 @@ LANG.en = {
     'hud.boost': 'Boost',
     'hud.main': 'Main',
     'hud.sub': 'Sub',
+    'hud.boss.warden': 'Heavy Command Mech',
     'hud.objective': 'Objective',
     'hud.optional': 'Optional',
     'hud.optional.depot': 'Enemy ammo depot',

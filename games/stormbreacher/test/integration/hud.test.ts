@@ -8,6 +8,7 @@ import { CALLOUT_TUNE, RADIO_TUNE, CUTSCENE_SEC } from '../../src/data/script.ts
 import { M1_SECTORS } from '../../src/data/sectors.ts';
 import { GAUGE_TUNE, HUD_TUNE, MECH_TUNE, RESERVE_TUNE } from '../../src/data/tune.ts';
 import type { TargetKind, TargetPlace } from '../../src/data/types.ts';
+import { WARDEN_TUNE } from '../../src/data/warden.ts';
 import { WEAPONS } from '../../src/data/weapons.ts';
 import {
   newGame,
@@ -329,6 +330,38 @@ test('the radar shows the living enemies and leaves out the fallen and the far',
   expect(radar[0].kind).toBe('grunt');
   expect(radar[0].angle).toBeCloseTo(0, 6);
   expect(radar[0].dist).toBeCloseTo(50 / HUD_TUNE.radarRange, 6);
+});
+
+// SB-2342: the mid boss's gauge waits for it to walk out, follows its health and its stage marks, keeps a 0 bar through
+// its fall, and goes once it has blown.
+test('the mid boss gauge comes up when it walks out and goes when it blows', () => {
+  const game = newGame({ ...M1B_HAND, targets: [] });
+  atOrigin(game);
+  expect(hudModel(game).boss).toBeNull();
+
+  const warden = newEnemy('warden-1', 'warden', 'warden', 0, -50);
+  game.enemies.push(warden);
+  if (warden.warden === undefined) throw new Error('the warden has its state');
+  // still in its walkout: not out of the gate yet
+  expect(hudModel(game).boss).toBeNull();
+
+  warden.warden.phase = 'burst';
+  expect(hudModel(game).boss).toEqual({
+    name: 'hud.boss.warden',
+    ratio: 1,
+    marks: [WARDEN_TUNE.stage2At, WARDEN_TUNE.stage3At],
+  });
+
+  warden.hp = ENEMIES.warden.hp * WARDEN_TUNE.stage2At;
+  expect(hudModel(game).boss?.ratio).toBeCloseTo(WARDEN_TUNE.stage2At, 6);
+
+  // the fall keeps a 0 gauge until the smoke ends
+  warden.hp = 0;
+  warden.warden.phase = 'dying';
+  warden.warden.dying = 1;
+  expect(hudModel(game).boss?.ratio).toBe(0);
+  warden.warden.dying = -1;
+  expect(hudModel(game).boss).toBeNull();
 });
 
 test('the use prompt comes up near a blast point and follows the hold', () => {

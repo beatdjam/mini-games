@@ -1,13 +1,14 @@
 // The HUD of the game's sortie (SB-160). The aim mark sits at the cursor (SB-2159): the sub ammo on its right arc, the
-// armour as the bar above it and the boost as the bar below it. The objective is at the top left, the enemy's health at the top centre, the round radar at the top
-// right, the front gauge down the right edge (SB-2270), the last radio line at the bottom centre and a lock frame round
-// the target the aim is pulled toward. It reads HudModel (logic/hud.ts) and draws it; it never writes the model. Heat is not drawn; the only warning is the
-// shell's. The shades and the emphasis are 仮.
+// armour as the bar above it and the boost as the bar below it. The objective is at the top left, the enemy's health at
+// the top centre, the round radar at the top right, the mid boss's gauge above the enemy's health while it is out
+// (SB-2342), the front gauge down the right edge (SB-2270), the last radio line at the bottom centre and a lock frame
+// round the target the aim is pulled toward. It reads HudModel (logic/hud.ts) and draws it; it never writes the model.
+// Heat is not drawn; the only warning is the shell's. The shades and the emphasis are 仮.
 import { isTouch, t } from '@engine/core/index.ts';
 import type { AllyKit } from '../data/allies.ts';
 import { HUD_COLOR } from '../data/colors.ts';
 import type { EnemyKind } from '../data/enemies.ts';
-import { FEEDBACK_TUNE, GAUGE_TUNE, HUD_RING_TUNE } from '../data/tune.ts';
+import { BOSS_BAR_TUNE, FEEDBACK_TUNE, GAUGE_TUNE, HUD_RING_TUNE } from '../data/tune.ts';
 import type { TargetKind } from '../data/types.ts';
 import type { HudModel } from '../logic/hud.ts';
 import type { GaugeFill, Isolation } from '../logic/frontGauge.ts';
@@ -37,6 +38,10 @@ const PLAY_HUD_PLACES = {
   optional: { css: 'left:24px;top:calc(48px + 96px);width:340px' },
   radio: { css: 'left:50%;transform:translateX(-50%);bottom:48px;width:560px;padding:2px 6px' },
   enemy: { css: 'left:50%;transform:translateX(-50%);top:48px;width:300px' },
+  // the mid boss's gauge (SB-2342): a long bar at the top centre, above the enemy's bar, the name hanging to its left
+  boss: {
+    css: `left:50%;transform:translateX(-50%);top:${BOSS_BAR_TUNE.top}px;width:${BOSS_BAR_TUNE.width}px`,
+  },
   headline: { css: 'left:50%;transform:translateX(-50%);top:24%;width:720px;text-align:center' },
   warning: { css: 'left:50%;transform:translateX(-50%);top:calc(50% - var(--ring) - 40px);text-align:center' },
   // the short order near the aim (SB-2028): above the shell warning (-40px) and the use prompt's spot, so none overlap
@@ -65,6 +70,7 @@ const PLAY_HUD_TEXT = {
   optional: { label: 13, value: 13 }, // px
   radio: { label: 16, value: 16 }, // px
   enemy: { name: 14, bar: 10 }, // px
+  boss: { name: 14 }, // px
   headline: { text: 34, sub: 16 }, // px
   warning: { text: 18 }, // px
   callout: { text: 26 }, // px
@@ -130,6 +136,10 @@ interface HudLast {
   enemy: TargetKind | EnemyKind | null;
   enemyRatio: number | null;
   enemyHidden: boolean | null;
+  bossShown: boolean | null; // whether the mid boss's gauge is up
+  bossName: string | null; // the language key of the boss's name
+  bossRatio: number | null; // the boss's health as a share (0-1)
+  bossMarks: string | null; // the stage boundaries, as one key
   headline: string | null;
   headlineSub: string | null;
   callout: string | null;
@@ -170,6 +180,10 @@ export interface PlayHud {
   enemy: HTMLElement;
   enemyName: HTMLSpanElement;
   enemyFill: HTMLElement;
+  boss: HTMLElement;
+  bossName: HTMLSpanElement;
+  bossFill: HTMLElement;
+  bossMarks: HTMLElement;
   headline: HTMLElement;
   headlineText: HTMLSpanElement;
   headlineSub: HTMLSpanElement;
@@ -214,11 +228,10 @@ function place(parent: HTMLElement, css: string, id: string): HTMLElement {
 }
 
 // The enemy's health: a panel whose fill is `ratio` (0-1) wide.
-function healthBar(): { box: HTMLElement; fill: HTMLElement } {
+function healthBar(height: number = PLAY_HUD_TEXT.enemy.bar): { box: HTMLElement; fill: HTMLElement } {
   const box = document.createElement('div');
   box.style.cssText =
-    `position:relative;background:${HUD_COLOR.panel};width:100%;` +
-    `height:${PLAY_HUD_TEXT.enemy.bar}px;margin-top:2px;`;
+    `position:relative;background:${HUD_COLOR.panel};width:100%;` + `height:${height}px;margin-top:2px;`;
   const fill = document.createElement('div');
   fill.style.cssText = `position:absolute;left:0;top:0;bottom:0;width:100%;background:${HUD_COLOR.bar};`;
   box.appendChild(fill);
@@ -253,6 +266,10 @@ function freshLast(): HudLast {
     enemy: null,
     enemyRatio: null,
     enemyHidden: null,
+    bossShown: null,
+    bossName: null,
+    bossRatio: null,
+    bossMarks: null,
     headline: null,
     headlineSub: null,
     callout: null,
@@ -306,6 +323,24 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
   const enemyBar = healthBar();
   enemy.append(enemyName, enemyBar.box);
   enemy.hidden = true;
+
+  // The mid boss's gauge (SB-2342): a long bar at the top centre with the name on its left and a line at each stage's
+  // place. The name hangs outside the bar's own width, so the bar stays the width BOSS_BAR_TUNE gives it.
+  const boss = place(root, spec.boss.css, 'boss');
+  boss.style.height = `${BOSS_BAR_TUNE.height}px`;
+  const bossName = span('', PLAY_HUD_TEXT.boss.name);
+  bossName.style.cssText =
+    `position:absolute;right:calc(100% + ${BOSS_BAR_TUNE.nameGap}px);top:50%;` +
+    `transform:translateY(-50%);white-space:nowrap;`;
+  const bossBar = healthBar(BOSS_BAR_TUNE.height);
+  bossBar.box.style.marginTop = '0';
+  bossBar.fill.style.background = HUD_COLOR.warn;
+  const bossMarks = document.createElement('div');
+  bossMarks.dataset.hud = 'bossMarks';
+  bossMarks.style.cssText = 'position:absolute;inset:0';
+  bossBar.box.appendChild(bossMarks);
+  boss.append(bossName, bossBar.box);
+  boss.hidden = true;
 
   // The short heading a milestone puts up for a moment (SB-2010), above the aim circle and below the enemy's health. A
   // secured sector adds a small second line under it with the time the push took (SB-2310).
@@ -415,6 +450,10 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     enemy,
     enemyName,
     enemyFill: enemyBar.fill,
+    boss,
+    bossName,
+    bossFill: bossBar.fill,
+    bossMarks,
     headline,
     headlineText,
     headlineSub,
@@ -559,7 +598,9 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
     last.radio = radio;
   }
 
-  if (!model.enemy) {
+  // The mid boss's own gauge carries its health, so the small enemy bar does not show the same bar twice (SB-2342).
+  const enemy = model.boss !== null && model.enemy?.kind === 'warden' ? null : model.enemy;
+  if (!enemy) {
     if (last.enemyHidden !== true) {
       hud.enemy.hidden = true;
       last.enemyHidden = true;
@@ -569,15 +610,17 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
       hud.enemy.hidden = false;
       last.enemyHidden = false;
     }
-    if (last.enemy !== model.enemy.kind) {
-      hud.enemyName.textContent = t(`target.${model.enemy.kind}`);
-      last.enemy = model.enemy.kind;
+    if (last.enemy !== enemy.kind) {
+      hud.enemyName.textContent = t(`target.${enemy.kind}`);
+      last.enemy = enemy.kind;
     }
-    if (last.enemyRatio !== model.enemy.ratio) {
-      hud.enemyFill.style.width = `${Math.max(0, Math.min(1, model.enemy.ratio)) * 100}%`;
-      last.enemyRatio = model.enemy.ratio;
+    if (last.enemyRatio !== enemy.ratio) {
+      hud.enemyFill.style.width = `${Math.max(0, Math.min(1, enemy.ratio)) * 100}%`;
+      last.enemyRatio = enemy.ratio;
     }
   }
+
+  drawBoss(hud, model.boss);
 
   const headline =
     model.headline === null
@@ -657,6 +700,40 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
     })),
     model.front,
   );
+}
+
+// Writes the mid boss's gauge (SB-2342): shown once it is out through its fall, hidden after it blows. The bar follows
+// its health, and the stage boundaries are rebuilt only when their places change.
+function drawBoss(hud: PlayHud, boss: HudModel['boss']): void {
+  const last = hud.last;
+  const shown = boss !== null;
+  if (last.bossShown !== shown) {
+    hud.boss.hidden = !shown;
+    last.bossShown = shown;
+  }
+  if (boss === null) return;
+  if (last.bossName !== boss.name) {
+    hud.bossName.textContent = t(boss.name);
+    last.bossName = boss.name;
+  }
+  if (last.bossRatio !== boss.ratio) {
+    hud.bossFill.style.width = `${Math.max(0, Math.min(1, boss.ratio)) * 100}%`;
+    last.bossRatio = boss.ratio;
+  }
+  const marks = boss.marks.map(mark => mark.toFixed(4)).join('|');
+  if (last.bossMarks !== marks) {
+    last.bossMarks = marks;
+    hud.bossMarks.replaceChildren();
+    for (const at of boss.marks) {
+      const node = document.createElement('div');
+      node.dataset.bossMark = '';
+      node.style.cssText =
+        `position:absolute;top:0;bottom:0;left:calc(${at * 100}% - ${BOSS_BAR_TUNE.markWidth / 2}px);` +
+        `width:${BOSS_BAR_TUNE.markWidth}px;background:${HUD_COLOR.text};` +
+        `box-shadow:0 0 0 1px ${HUD_COLOR.markShadow};`;
+      hud.bossMarks.appendChild(node);
+    }
+  }
 }
 
 // Writes the infantry line's numbers (SB-2320): "Infantry 12 / Reserve 18" under the gauge, the living count red and "N
