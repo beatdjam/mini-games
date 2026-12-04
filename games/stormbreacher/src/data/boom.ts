@@ -1,6 +1,7 @@
 // The look of an explosion (SB-1340): the fireball, the column of black smoke, the debris it throws and the column of
 // sand or water it lifts. Each kind of thing that blows up has its own row; the values are provisional and are meant to
 // be settled by eye in #view-boom. view/boom.ts draws them and view/feel.ts takes the shake.
+import { CHARGE_TUNE } from './charge.ts';
 import { BOOM_COLOR } from './colors.ts';
 
 export type BoomKind = 'small' | 'large' | 'bunkerSmall' | 'bunker' | 'breach' | 'craft' | 'water';
@@ -173,9 +174,10 @@ export const BOOM_DEFS: Record<BoomKind, BoomDef> = {
     column: { height: 11, radius: 5.2, life: 2, color: BOOM_COLOR.sand },
     shake: 0.95,
   },
-  // a charge opens a line: the biggest ground blast, its smoke standing long enough to read the hole through it
+  // a charge opens a line: the biggest ground blast, its smoke standing long enough to read the hole through it. The flash
+  // reaches as far as the charge hurts (CHARGE_TUNE.blastRadius), so what is seen is what hits.
   breach: {
-    fire: { radius: 7.6, life: 0.85, color: BOOM_COLOR.fireCraft },
+    fire: { radius: CHARGE_TUNE.blastRadius, life: 0.85, color: BOOM_COLOR.fireCraft },
     smoke: {
       count: 80,
       rise: 3.4,

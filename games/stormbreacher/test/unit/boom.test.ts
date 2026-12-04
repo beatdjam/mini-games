@@ -10,6 +10,7 @@ import {
   boomShakeAt,
   landBlastHeight,
 } from '../../src/data/boom.ts';
+import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { boomCounts, buildBooms, clearBooms, drawBooms, freeSlot, spawnBoom } from '../../src/view/boom.ts';
 import { SEA_LEVEL } from '../../src/view/shore.ts';
 
@@ -109,6 +110,10 @@ test('a farther blast shakes the camera less, and one past the far distance not 
   expect(middle).toBeGreaterThan(0);
   expect(far).toBe(0);
   expect(boomShakeAt('large', BOOM_SHAKE.far + 50)).toBe(0);
+});
+
+test('a charge’s flash reaches as far as its blast hurts', () => {
+  expect(BOOM_DEFS.breach.fire.radius).toBe(CHARGE_TUNE.blastRadius);
 });
 
 test('a blast over the sea keeps its flash height, a blast on land stands on its face', () => {

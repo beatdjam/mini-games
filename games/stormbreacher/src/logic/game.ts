@@ -2704,7 +2704,7 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
     // frame's allies step, so the allies that waited by the line start through it in this same frame
     sendToScript(game, { kind: 'blast', id: blast.id });
     // The fortress's charge is its own blast (SB-1860): it brings the walls down and tells the script so, and it does
-    // not take the line charge's 9 m hit and 60 damage.
+    // not take the line charge's hit (CHARGE_TUNE.blastRadius, CHARGE_TUNE.damage).
     if (blast.id === 'fort-bomb') {
       fortressBlast(game);
       continue;

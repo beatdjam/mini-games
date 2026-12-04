@@ -6,7 +6,7 @@ export const CHARGE_TUNE = {
   reach: 5, // how near the mech's centre must be to a blast point (m)
   fuse: 3, // from planting to the blast (s)
   blastRadius: 9, // the mech inside this of the blast takes damage (m)
-  damage: 60, // the armour the blast takes (仮)
+  damage: 40, // the armour the blast takes (仮)
   holeHalfWidth: 4, // the hole's half width from the point's x (m)
   holeHalfDepth: 10, // the hole's half depth from the line's centre z (m)
 };
