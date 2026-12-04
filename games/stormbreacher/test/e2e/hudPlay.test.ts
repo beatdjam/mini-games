@@ -36,13 +36,8 @@ test('the unlimited main gun draws no arc and the sub arc follows its shots', as
   startSortie();
   // The main ammo is the aim mark's left arc; the main gun is unlimited (D-55), so that arc stays off. The sub's right
   // arc keeps following its rounds.
-  const arc = (id: string): string => {
-    const gauge = el(`#sbPlayHud [data-hud="${id}"]`);
-    const paths = gauge.querySelectorAll('path');
-    const fill = paths[paths.length - 1];
-    if (!fill) throw new Error(`the ${id} gauge has no arc`);
-    return fill.getAttribute('d') ?? '';
-  };
+  // the sub gauge is drawn as cells, one a round, so the whole gauge's markup is what changes when a round goes
+  const arc = (id: string): string => el(`#sbPlayHud [data-hud="${id}"]`).innerHTML;
   // the HUD is filled on the first frame of the sortie
   steps(1);
   const current = currentGame();
@@ -50,11 +45,13 @@ test('the unlimited main gun draws no arc and the sub arc follows its shots', as
   sendToScript(current, { kind: 'skip' }); // the mech takes no input during the landing
   expect(el('#sbPlayHud [data-hud="main"]').style.display).toBe('none');
   const before = arc('sub');
+  const rounds = current.sub.ammo;
   window.dispatchEvent(key('keydown', 'KeyK'));
   // the systems run by hand, a 60th of a second each: drawn frames are slow on CI (software GL, seconds each)
   for (let i = 0; i < 30; i++) runSystems(1 / 60);
   steps(1);
   window.dispatchEvent(key('keyup', 'KeyK'));
+  expect(current.sub.ammo).toBeLessThan(rounds);
   expect(arc('sub')).not.toBe(before);
 });
 
