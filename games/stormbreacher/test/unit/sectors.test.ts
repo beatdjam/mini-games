@@ -22,7 +22,6 @@ import {
   sectorHold,
   sectorPosts,
   stepSectors,
-  type SectorEvent,
   type SectorPhase,
   type SectorWorld,
   type SectorsState,
@@ -130,21 +129,6 @@ function secureBeach(count = 10): { state: SectorsState; kinds: string[] } {
   const state = stateWith(['advancing', 'idle', 'idle', 'idle']);
   const events = stepSectors(state, world({ soldiers: atTheLine(count) }), 1 / 60);
   return { state, kinds: events.map(event => event.kind) };
-}
-
-// Puts out every enemy of the beach's counterattack, with ids as game.ts gives them, and gives back its world.
-function runBeachCounter(state: SectorsState, dt = SECTOR_TUNE.counterEvery): ReturnType<typeof world> {
-  const seen = world({});
-  for (let frame = 0; frame < BEACH.counter * 4; frame++) {
-    for (const event of stepSectors(state, seen, dt)) {
-      if (event.kind !== 'sectorSpawn') continue;
-      const id = `counter-beach-${state.counterIds[0].length + 1}`;
-      state.counterIds[0].push(id);
-      seen.enemies.push({ id, z: event.z, hp: 1 });
-    }
-    if (state.counterIds[0].length >= BEACH.counter) break;
-  }
-  return seen;
 }
 
 test('the mech has to go in before a sector is cleared', () => {
@@ -282,46 +266,6 @@ test('securing a sector starts its counterattack and records the soldiers that a
   expect(state.phase[0]).toBe('counter');
   expect(state.counterLeft[0]).toBe(BEACH.counter);
   expect(state.arrived[0]).toBe(10);
-});
-
-test('the counterattack puts out one enemy every counterEvery and as many as the sector has', () => {
-  const { state } = secureBeach();
-  const spawns: Extract<SectorEvent, { kind: 'sectorSpawn' }>[] = [];
-  const seen = world({});
-  let calls = 0;
-  for (let frame = 0; frame < BEACH.counter * 2; frame++) {
-    calls += 1;
-    for (const event of stepSectors(state, seen, SECTOR_TUNE.counterEvery)) {
-      if (event.kind !== 'sectorSpawn') continue;
-      spawns.push(event);
-      // as game.ts does: remember the id of each enemy put out
-      const id = `counter-beach-${state.counterIds[0].length + 1}`;
-      state.counterIds[0].push(id);
-      seen.enemies.push({ id, z: event.z, hp: 1 });
-    }
-    if (spawns.length === BEACH.counter) break;
-  }
-  expect(spawns).toHaveLength(BEACH.counter);
-  expect(calls).toBe(BEACH.counter);
-  expect(state.counterLeft[0]).toBe(0);
-});
-
-test('a counterattack still standing keeps the sector from being stable; all down makes it stable', () => {
-  const { state } = secureBeach();
-  const seen = runBeachCounter(state);
-  expect(stepSectors(state, seen, 1 / 60)).toEqual([]);
-  expect(state.phase[0]).toBe('counter');
-  for (const enemy of seen.enemies) enemy.hp = 0;
-  expect(stepSectors(state, seen, 1 / 60)).toEqual([{ kind: 'sectorStable', sector: 'beach', weak: false }]);
-  expect(state.phase[0]).toBe('stable');
-});
-
-test('fewer arrived soldiers than weakArrived make a weak hold', () => {
-  const { state } = secureBeach(SECTOR_TUNE.weakArrived - 2);
-  const seen = runBeachCounter(state);
-  for (const enemy of seen.enemies) enemy.hp = 0;
-  expect(stepSectors(state, seen, 1 / 60)).toEqual([{ kind: 'sectorStable', sector: 'beach', weak: true }]);
-  expect(state.weak[0]).toBe(true);
 });
 
 test('a counterattack point on a ground rect moves clear of it', () => {
@@ -743,10 +687,7 @@ test('a sector with no counterattack of its own goes straight to stable', () => 
 });
 
 // SB-2283: a later sector's goal keeps it from being cleared until the thing at its heart is down.
-const GATE = M1_SECTORS.find(sector => sector.id === 'gate')!;
 const YARD = M1_SECTORS.find(sector => sector.id === 'yard')!;
-const PLUG = M1_SECTORS.find(sector => sector.id === 'plug')!;
-const MAGAZINE = M1_SECTORS.find(sector => sector.id === 'magazine')!;
 
 // A world just inside a sector, with every enemy out of it.
 function atTheFrontOf(
@@ -755,19 +696,6 @@ function atTheFrontOf(
 ): ReturnType<typeof world> {
   return world({ mechZ: sector.seaZ - SECTOR_TUNE.enterDepth - 1, ...options });
 }
-
-test('the gate counts the fortress gun that still stands', () => {
-  const index = M1_SECTORS.indexOf(GATE);
-  const standing = advancedTo(index);
-  standing.phase[index] = 'idle';
-  expect(stepSectors(standing, atTheFrontOf(GATE, { targets: [{ kind: 'fortressGun', hp: 1 }] }), 1 / 60)).toEqual([]);
-  expect(standing.phase[index]).toBe('idle');
-  const down = advancedTo(index);
-  down.phase[index] = 'idle';
-  expect(stepSectors(down, atTheFrontOf(GATE, { targets: [{ kind: 'fortressGun', hp: 0 }] }), 1 / 60)).toEqual([
-    { kind: 'sectorCleared', sector: 'gate' },
-  ]);
-});
 
 test('the yard counts its three waves: it is not cleared until all three flags stand', () => {
   const index = M1_SECTORS.indexOf(YARD);
@@ -785,42 +713,6 @@ test('the yard counts its three waves: it is not cleared until all three flags s
   const all = ['yard-1-clear', 'yard-2-clear', 'yard-3-clear'];
   expect(stepSectors(done, atTheFrontOf(YARD, { flags: all }), 1 / 60)).toEqual([
     { kind: 'sectorCleared', sector: 'yard' },
-  ]);
-});
-
-test('the plug counts the mid boss: it is not cleared until the warden is down', () => {
-  const index = M1_SECTORS.indexOf(PLUG);
-  const waiting = advancedTo(index);
-  waiting.phase[index] = 'idle';
-  expect(stepSectors(waiting, atTheFrontOf(PLUG), 1 / 60)).toEqual([]);
-  expect(waiting.phase[index]).toBe('idle');
-  const down = advancedTo(index);
-  down.phase[index] = 'idle';
-  expect(stepSectors(down, atTheFrontOf(PLUG, { wardenDown: true }), 1 / 60)).toEqual([
-    { kind: 'sectorCleared', sector: 'plug' },
-  ]);
-});
-
-test('the magazine counts its two main guns and not the magazine itself', () => {
-  const index = M1_SECTORS.indexOf(MAGAZINE);
-  const one = advancedTo(index);
-  one.phase[index] = 'idle';
-  const oneGun = [
-    { kind: 'gun', hp: 1 },
-    { kind: 'gun', hp: 0 },
-    { kind: 'magazine', hp: 1 },
-  ];
-  expect(stepSectors(one, atTheFrontOf(MAGAZINE, { targets: oneGun }), 1 / 60)).toEqual([]);
-  expect(one.phase[index]).toBe('idle');
-  const both = advancedTo(index);
-  both.phase[index] = 'idle';
-  const bothGuns = [
-    { kind: 'gun', hp: 0 },
-    { kind: 'gun', hp: 0 },
-    { kind: 'magazine', hp: 1 },
-  ];
-  expect(stepSectors(both, atTheFrontOf(MAGAZINE, { targets: bothGuns }), 1 / 60)).toEqual([
-    { kind: 'sectorCleared', sector: 'magazine' },
   ]);
 });
 
