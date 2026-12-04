@@ -2313,7 +2313,9 @@ function wardenAllyDamageMul(enemy: EnemyState, from: { x: number; z: number }):
   const exposed = (enemy.warden?.exposed ?? 0) > 0;
   return (
     wardenDamageMul(enemy.yaw, enemy.x - from.x, enemy.z - from.z, exposed, enemy.warden?.stage ?? 1) *
-    WARDEN_TUNE.allyDamageMul
+    WARDEN_TUNE.allyDamageMul *
+    // the share is of allyRefHp, not of its full health, so its health does not scale the allies' shots
+    (WARDEN_TUNE.allyRefHp / ENEMIES.warden.hp)
   );
 }
 

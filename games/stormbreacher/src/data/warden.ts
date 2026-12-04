@@ -19,6 +19,9 @@ export const WARDEN_TUNE = {
   walkOutSec: 3, // s; it comes out of the gate and does not shoot for this long
   allyAggroSec: 2, // s an ally's shot keeps its attention (s; SB-2318)
   allyDamageMul: 0.05, // the share an ally's shot takes, on top of its front/flank/back plate; 12 infantry alone need ~40 s on its front (SB-2318)
+  // An ally's shot takes a share of its target's full health, so a stronger warden would take stronger shots too. Against
+  // the warden the share is taken of this health instead, so raising its health makes it last against the allies as well.
+  allyRefHp: 400,
   stage2At: 0.6, // the share of its health at which the shoulder mortars start and the two assaults are called (provisional)
   stage3At: 0.3, // the share of its health at which the front plate comes off and it runs faster (provisional)
   stage3: {
