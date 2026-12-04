@@ -109,6 +109,7 @@ LANG.ja = {
     'hud.boost': 'ブースト',
     'hud.main': 'メイン',
     'hud.sub': 'サブ',
+    'hud.boss.warden': '重装指揮機',
     'hud.objective': '目標',
     'hud.optional': '任意',
     'hud.optional.depot': '敵の弾薬庫',

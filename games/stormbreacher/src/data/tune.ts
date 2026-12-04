@@ -204,6 +204,17 @@ export const HUD_TUNE = {
   radarRange: 200, // how far the radar sees (m); a target farther than this is not drawn
 };
 
+// The mid boss's gauge (SB-2342, 仮): a long bar at the top of the screen, above the enemy's health bar, with the name on
+// its left and a thin line at each place its stage goes up. The bar is the drawn width and height (px, for 1280x720);
+// `top` keeps it clear of the pause and fullscreen buttons at the screen's corners and of the radar below it.
+export const BOSS_BAR_TUNE = {
+  width: 420, // px, the bar's width
+  height: 10, // px, the bar's height
+  top: 24, // px, the bar's top from the screen's top
+  nameGap: 8, // px, between the name's right end and the bar's left end
+  markWidth: 1, // px, a stage boundary's thickness
+} as const;
+
 // The aim marks' sizes for layouts D, E and F (SB-2155, revised SB-2157 and SB-2158, shared in SB-2159, 仮): the small
 // aim mark at the cursor (px, for 1280x720), the arcs and the bars that show the gauges round it. `gap` is one distance,
 // from the aim circle to the arcs and from the arcs to the bars, and `stroke` is one thickness for both the arcs and the
