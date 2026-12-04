@@ -69,8 +69,9 @@ export function frontSector(phases: readonly SectorPhase[]): number | null {
   return null;
 }
 
-// The living infantry: not dormant, and not a nest or the mid boss. The script's own enemies count too.
-function livingInfantry(enemies: readonly TrickleFoe[]): number {
+// The living infantry: not dormant, and not a nest or the mid boss. The script's own enemies count too. Exported so the
+// last stand's waves keep to the same cap (SB-2361).
+export function livingInfantry(enemies: readonly TrickleFoe[]): number {
   return enemies.filter(
     enemy => enemy.hp > 0 && !enemy.dormant && enemy.kind !== 'emplacement' && enemy.kind !== 'warden',
   ).length;

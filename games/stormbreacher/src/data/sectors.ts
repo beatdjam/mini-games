@@ -100,14 +100,23 @@ export const SWEEP_TUNE = {
   wallGap: 0.6, // how far seaward of the fortress sea wall's face the sweep stops when it starts behind it (m)
 } as const;
 
-// The rout that ends field 1 (SB-2345): once its counterattack is beaten off, the enemy before it turns and runs for the
-// land edge, the trickle holds, a wave comes up from the reserve, and the infantry and the allies run with it. 仮。遊んで直す.
-export const ROUT_TUNE = {
-  calmSec: 8, // how long the front's trickle is held while the enemy routs (s)
-  surgeSec: 8, // how long the infantry and the allies run faster after the rout begins (s)
+// The last stand that ends field 1 (SB-2361): once the sector is secured, the enemy presses it from the front and both
+// flanks for a fixed while. Hold out, and the relief comes up from the reserve and the whole line pushes on. 仮。遊んで直す.
+export const HOLD_WAVE = 'hold'; // the wave name of the last stand's enemies (not one of the mission's, so `cleared` never waits on it)
+
+export const HOLD_TUNE = {
+  holdSec: 45, // how long the line must hold field 1 before the relief comes (s)
+  every: 0.45, // the seconds between one enemy of the last stand's waves (s)
+  assaultShare: 0.25, // the share of those enemies that are assaults, the rest grunts (share)
+  frontBack: 12, // how far landward of field 1's hold line the front band comes out (m)
+  frontDepth: 10, // how far further landward that band runs (m)
+  frontSpread: 60, // half the x spread of the front band's points (m)
+  sideInset: 6, // how far inside the map's edge the flank bands come out (m)
+  sideWidth: 14, // how far in from that edge a flank point may be (m)
+  reliefWave: 24, // the soldiers the relief brings from the reserve (soldiers)
+  surgeSec: 8, // how long the infantry and the allies run faster after the relief (s)
   surgeMul: 1.8, // how many times their walking speed they keep while the surge lasts
-  fleeSpeed: 1.8, // how many times its walking speed a routing enemy runs at
-  fleeEdge: 8, // how far inside the map's land edge a routing enemy runs to (m)
+  almostSec: 15, // how long before the relief the "almost there" call goes out (s)
 } as const;
 
 // The knock of securing a sector (SB-2310): shorter and softer than a milestone's payoff, so the push reads as one step

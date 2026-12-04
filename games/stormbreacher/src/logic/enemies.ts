@@ -7,7 +7,7 @@ import type { Rng } from '@engine/core/index.ts';
 import { DEFENDER_POSTS, DEFENDER_TUNE } from '../data/defenders.ts';
 import { ENEMIES, ENEMY_CHEST, type EnemyDef, type EnemyKind } from '../data/enemies.ts';
 import { PAYOFF_TUNE } from '../data/payoff.ts';
-import { ROUT_TUNE, SUPPORT_TUNE } from '../data/sectors.ts';
+import { SUPPORT_TUNE } from '../data/sectors.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { GroundSpot, MapBounds } from '../data/types.ts';
 import { allyShotEnds, pickAlly, type AllyTarget } from './allyHit.ts';
@@ -40,11 +40,9 @@ export interface EnemyState {
   suppressT: number; // the seconds of infantry suppression left: its wait counts down slower and it walks slower (SB-2240)
   burstLeft: number; // the shots still to fire in this burst; 0 for a kind with no burst
   fallback: GroundSpot | null; // the next line's cover it runs to when a milestone breaks its sector (SB-2010)
-  fallbackRout: boolean; // the fall back is field 1's rout: it runs at ROUT_TUNE.fleeSpeed and is gone at the cover (SB-2345)
   fallbackHold: number; // the seconds it holds that cover once it is there
   post: number | null; // the DEFENDER_POSTS place it holds, or null for a walking enemy (SB-2015)
   fallbackPost: number | null; // the hold post it runs to; on arrival it holds there instead of walking on
-  gone: boolean; // taken off the field without falling (a routed enemy at its cover); game.ts drops it after the step (SB-2345)
   holdOut: boolean; // a posted enemy has stepped out from cover to fire
   holdLeft: number; // the seconds left in its hide or its step out
   warden?: WardenState; // the mid boss's own phases and timers; only a `warden` has one
@@ -114,11 +112,9 @@ export function newEnemy(
     suppressT: 0,
     burstLeft: def.burst?.shots ?? 0,
     fallback: null,
-    fallbackRout: false,
     fallbackHold: 0,
     post: null,
     fallbackPost: null,
-    gone: false,
     holdOut: false,
     holdLeft: 0,
     ...(kind === 'warden' ? { warden: newWarden() } : {}),
@@ -130,7 +126,6 @@ export function newEnemy(
 export function holdAt(enemy: EnemyState, post: number): void {
   enemy.post = post;
   enemy.fallback = null;
-  enemy.fallbackRout = false;
   enemy.fallbackPost = null;
   enemy.holdOut = false;
   enemy.holdLeft = DEFENDER_TUNE.hideSec;
@@ -292,18 +287,11 @@ export function stepEnemy(
     const gap = Math.hypot(to.x - enemy.x, to.z - enemy.z);
     if (gap > PAYOFF_TUNE.retreatArrive) {
       enemy.yaw = Math.atan2(-(to.x - enemy.x), -(to.z - enemy.z));
-      const speed = enemy.fallbackRout ? ROUT_TUNE.fleeSpeed : PAYOFF_TUNE.retreatSpeed;
+      const speed = PAYOFF_TUNE.retreatSpeed;
       const step = def.speed * speed * dt * moveMul;
       if (enemy.fallbackPost !== null) run(enemy, to.x, to.z, step, world);
       else walk(enemy, to.x, to.z, step, world);
       keepApart(enemy, world, dt);
-      return null;
-    }
-    if (enemy.fallbackRout) {
-      // a routing enemy is gone at the map's land edge, without a fall or a kill (SB-2345)
-      enemy.fallback = null;
-      enemy.fallbackRout = false;
-      enemy.gone = true;
       return null;
     }
     if (enemy.fallbackPost !== null) {

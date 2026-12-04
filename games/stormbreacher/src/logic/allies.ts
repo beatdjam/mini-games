@@ -83,7 +83,7 @@ export function healthCall(ally: AllyState, fullHp: number, callAt = ALLY_TUNE.c
 }
 
 // Runs the ally on by `dt` along its way at ALLY_TUNE.speed (more while it catches up, `leader` being the player's mech,
-// and `speedMul` times more while the rout's surge runs; SB-2345).
+// and `speedMul` times more while the relief's surge runs; SB-2361).
 // A fallen ally stays. An ally at the end of its way follows the infantry's waiting line when it is given one (SB-2305):
 // `follow` is left out in the arena and while the line is not landward enough for it to go on.
 export function stepAlly(ally: AllyState, dt: number, leader?: GroundSpot, follow?: AllyFollow, speedMul = 1): void {
