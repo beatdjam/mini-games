@@ -627,6 +627,9 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
       feelBoom(view.feel, boomShakeAt(WARDEN_STAGE_FX.blast, distXZ({ x: event.x, z: event.z }, game.mech)), FEEL_TUNE);
       const boss = game.enemies.find(enemy => enemy.id === event.id);
       spawnWardenStage(view.wardenStage, event.stage, boss?.y ?? 0, event.x, event.z, boss?.yaw ?? 0);
+    } else if (event.kind === 'wardenVent') {
+      // the radiator plate's blast out of the warden's back (SB-2360)
+      blast('small', event.x, BLAST_LIFT.small, event.z);
     } else if (event.kind === 'wardenWarn') {
       // the light over the land gate starts its turn (SB-2318); the script's own seconds decide how long it runs
       if (view.wardenWarn !== null) {

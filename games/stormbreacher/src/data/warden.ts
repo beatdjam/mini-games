@@ -49,9 +49,18 @@ export const WARDEN_TUNE = {
     spread: 8, // m the shells fall around the mech
   },
   mortarEvery: 7, // s from one special (a charge, or a mortar in the second phase) to the next
+  vent: {
+    range: 10, // m the mech must stay behind and this near to heat the radiator plate (provisional)
+    after: 1.5, // s it stays there before the vent starts (provisional)
+    telegraph: 0.7, // s the back glows before the blast (provisional)
+    halfAngle: 70, // deg either side of the back the blast reaches (provisional)
+    damage: 30, // the armour the blast takes off the mech (provisional)
+    push: 6, // m the blast throws the mech away from the warden (provisional)
+    rest: 1.5, // s it waits after the blast before its three-shot burst (provisional)
+  },
   frontMul: 0.25, // the armour plate: a shot from the front takes a quarter
   sideMul: 1, // the flank: a shot takes it whole
-  backMul: 2, // the radiator plate on its back: a shot takes double (and while it is exposed)
+  backMul: 2, // the radiator plate on its back: a shot takes double only while the plate is open (`exposed`)
   dieSec: 3, // s it smokes before the blast
   // The look's proportions (m). The body is built from parts in view/wardenModel.ts, 6 m high at the unit its shapes are
   // written in. The charge band is the red strip the view draws ahead of it.

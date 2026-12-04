@@ -18,6 +18,7 @@ import {
   NEST_SHIELD_COLOR,
   NEST_TRIM_COLOR,
   PILLBOX_WARN_COLOR,
+  SHELL_LAND_COLOR,
   WARDEN_LAMP_COLOR,
   WARDEN_LIGHT_OFF_COLOR,
   WARDEN_VENT_IDLE_COLOR,
@@ -239,7 +240,8 @@ function buildWardenView(): EnemyKindView {
 }
 
 // The colour a copy of one of the boss's meshes takes: the body is as painted (a fallen one darkened); the lamps warm
-// while a burst telegraph runs; the vents burn open while the back is exposed (SB-1850's `exposed`).
+// while a burst telegraph runs; the vents burn open while the back is exposed (SB-1850's `exposed`), and glow red while
+// the vent telegraphs (SB-2360).
 function wardenTint(glow: WardenGlow, enemy: EnemyState): number {
   const alive = enemy.hp > 0;
   if (glow === 'body') return alive ? ALIVE_TINT : ENEMY_DOWN_TINT;
@@ -249,6 +251,7 @@ function wardenTint(glow: WardenGlow, enemy: EnemyState): number {
     const telegraph = state?.phase === 'burst' && state.burstLeft > 0 && state.timer > 0;
     return telegraph ? PILLBOX_WARN_COLOR : WARDEN_LAMP_COLOR;
   }
+  if (state?.phase === 'vent' && state.burstLeft > 0) return SHELL_LAND_COLOR;
   return (state?.exposed ?? 0) > 0 ? WARDEN_VENT_OPEN_COLOR : WARDEN_VENT_IDLE_COLOR;
 }
 
