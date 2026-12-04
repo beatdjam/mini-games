@@ -8,9 +8,9 @@ export const TRICKLE_WAVE = 'trickle';
 
 export const TRICKLE_TUNE = {
   kind: 'grunt' as EnemyKind, // the enemy the trickle puts out (the counterattack's kind, SB-2220)
-  intervalMin: 1.1, // the shortest wait to the next enemy (s); the spike's values
-  intervalMax: 1.9, // the longest wait to the next enemy (s)
-  maxAlive: 11, // the most living infantry on the field at once, the script's own counted (soldiers); the spike's cap
+  intervalMin: 0.35, // the shortest wait to the next enemy (s); 仮
+  intervalMax: 0.6, // the longest wait to the next enemy (s); 仮
+  maxAlive: 35, // the most living infantry on the field at once, the script's own counted (soldiers); 仮
   minDist: 40, // how far from the mech an enemy comes out, at least (m); the spike's 170 px at 0.2375 m/px
   spawnBack: 12, // how far inland of the front sector's land-side edge the spawn band starts (m)
   spawnDepth: 60, // how far further inland the spawn band runs (m)

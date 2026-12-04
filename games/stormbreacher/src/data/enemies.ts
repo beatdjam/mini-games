@@ -42,7 +42,7 @@ export interface EnemyDef {
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   // the rifle: it stops at rifle range and fires from there, so closing in is the answer
   grunt: {
-    hp: 40, // 4 autocannon shots (WEAPONS.autocannon.damage 10) or 1 heavy gun shot (60)
+    hp: 20, // 2 autocannon shots (WEAPONS.autocannon.damage 10) or 1 heavy gun shot (60); 仮
     height: 3,
     radius: 0.75,
     speed: 3.5,

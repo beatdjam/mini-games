@@ -31,7 +31,7 @@ import { bakeProtoMech } from './mechProtoBake.ts';
 import { buildWardenShapes } from './wardenModel.ts';
 import { MAP_FOG } from './world.ts';
 
-const MAX_ENEMIES = 64; // the most enemies of one kind drawn at once; the rest walk unseen
+const MAX_ENEMIES = 256; // the most enemies of one kind drawn at once; the rest walk unseen; 仮
 const DOWN_SCALE_Y = 0.35; // how low a fallen enemy sits (its height scale)
 const HOLD_HIDE_SCALE = 0.55; // how low a posted defender sits while it hides behind cover (SB-2015)
 const ALIVE_TINT = 0xffffff; // an instance's colour multiplies the shape's own, so white leaves it as built

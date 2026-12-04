@@ -1623,6 +1623,8 @@ function addReserve(game: GameModel, count: number): void {
 // moment, so then only the payoff's lull stays; a slowdown still running that is stronger than the securing's is kept
 // too. The securing still marks the sector and its band.
 function applySecure(game: GameModel, id: SectorId): void {
+  // a securing gives some armour back (SB-2333; 仮)
+  game.armor = Math.min(MECH_TUNE.armor, game.armor + SECURE_TUNE.armor);
   if (game.sectors !== null) {
     const index = M1_SECTORS.findIndex(sector => sector.id === id);
     if (index >= 0) {
