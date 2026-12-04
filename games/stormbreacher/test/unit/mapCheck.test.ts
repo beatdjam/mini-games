@@ -1,11 +1,34 @@
 // The map check: the hand map fits M1's names and the mech's size, a missing or doubled target or a prop outside the
 // bounds is named, and a wall of blocks stops the walk until a gap is opened.
 import { expect, test } from 'vitest';
+import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
-import { M1B_RULES } from '../../src/data/maps/m1b-rules.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { checkMapPath, validateMapForMission } from '../../src/logic/mapCheck.ts';
-import type { MapDef, MapLine, Prop } from '../../src/data/types.ts';
+import type { MapDef, Prop } from '../../src/data/types.ts';
+
+// The hand map's two defence lines: the centre z its blast points name, the depth of the hedgehog rows that stand on it,
+// and the x of the blast points that break through it.
+function handLines(): { z: number; depth: number; rows: number; gaps: number[] }[] {
+  const blasts = M1B_HAND.blasts ?? [];
+  const zs = [...new Set(blasts.flatMap(point => (point.line === null ? [] : [point.line])))].sort((a, b) => b - a);
+  return zs.map(z => {
+    const rowZs = [
+      ...new Set(
+        M1B_HAND.props
+          .filter(prop => prop.kind === 'hedgehog' && Math.abs(prop.z - z) <= CHARGE_TUNE.holeHalfDepth)
+          .map(prop => prop.z),
+      ),
+    ];
+    const spacing = rowZs.length > 1 ? (Math.max(...rowZs) - Math.min(...rowZs)) / (rowZs.length - 1) : 0;
+    return {
+      z,
+      depth: rowZs.length * spacing,
+      rows: rowZs.length,
+      gaps: blasts.filter(point => point.line === z).map(point => point.x),
+    };
+  });
+}
 
 // The mission's things past this map's range: the guns and the magazine behind the seawall, the beach's mortar and
 // the battery on the other side.
@@ -88,7 +111,7 @@ test('two targets with the same id are a violation', () => {
 
 // Fill every row solid to check the walk.
 test('a defence line filled solid across the map leaves no path', () => {
-  const line = M1B_RULES.lines[0];
+  const line = handLines()[0];
   const map = structuredClone(M1B_HAND);
   map.blasts = []; // a line with blast points is opened where they are; this checks a line that has none
   for (let row = 0; row < line.rows; row++) {
@@ -103,14 +126,14 @@ test('a defence line filled solid across the map leaves no path', () => {
 
 // Fills each breakthrough of a defence line with hedgehogs every 3 m (7 of them, so the fill reaches past the gap's
 // neighbours on both sides) on every row of the line.
-function withGapsBlocked(line: MapLine): MapDef {
+function withGapsBlocked(line: { z: number; depth: number; rows: number; gaps: number[] }): MapDef {
   const map = structuredClone(M1B_HAND);
   map.blasts = []; // a blocked breakthrough must stay blocked: no blast point may open it
-  for (const gap of line.gaps) {
+  for (const x of line.gaps) {
     for (let row = 0; row < line.rows; row++) {
       const z = line.z - line.depth / 2 + (line.depth / line.rows) * (row + 0.5);
       for (let k = -3; k <= 3; k++) {
-        map.props.push({ kind: 'hedgehog', x: gap.x + k * 3, z, yaw: 0, scale: 1 });
+        map.props.push({ kind: 'hedgehog', x: x + k * 3, z, yaw: 0, scale: 1 });
       }
     }
   }
@@ -118,7 +141,7 @@ function withGapsBlocked(line: MapLine): MapDef {
 }
 
 test('blocking a defence line’s breakthroughs leaves no path', () => {
-  for (const line of M1B_RULES.lines) {
+  for (const line of handLines()) {
     const violations = validateMapForMission(withGapsBlocked(line), M1, SKIP);
     expect(
       violations.some(violation => violation.kind === 'no-path'),

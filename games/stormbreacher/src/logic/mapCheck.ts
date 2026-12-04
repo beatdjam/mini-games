@@ -264,7 +264,7 @@ function checkBehind(map: MapDef, grid: Grid): MapViolation[] {
 // The walking check on its own. A map with a seawall is walked in two stretches, because the seawall is climbed by its
 // stairs or ramp and dropped off at its back, which this check does not walk: from the front edge to the seawall's foot,
 // and from the seawall's back face to the targets behind it. A map without one is walked from the front edge to the back
-// edge. generateMap runs this after each try, so the two views and the tests see the same answer.
+// edge.
 export function checkMapPath(map: MapDef): MapViolation[] {
   const grid = blockedCells(map);
   return [...checkFront(map, grid), ...checkBehind(map, grid)];

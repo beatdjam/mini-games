@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
+import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
-import { M1B_RULES } from '../../src/data/maps/m1b-rules.ts';
 import { PROP_SIZE, STAIRS_TUNE } from '../../src/data/props.ts';
 import { MECH_TUNE, MOVE_TUNE } from '../../src/data/tune.ts';
 import { openBreach } from '../../src/logic/blasts.ts';
@@ -25,6 +25,25 @@ const world = { rects: mapBlockers(M1B_HAND), radius: MECH_TUNE.radius };
 // The nearest any rect comes to the mech's middle; one expect a frame instead of one a rect keeps the test quick.
 const nearest = (x: number, z: number): number => Math.min(...world.rects.map(rect => rectDistance(rect, x, z)));
 
+// The hand map's two defence lines: the centre z its blast points name, and the depth of the hedgehog rows that stand on
+// it (the rows a blast on the line opens).
+function handLines(): { z: number; depth: number }[] {
+  const zs = [...new Set((M1B_HAND.blasts ?? []).flatMap(point => (point.line === null ? [] : [point.line])))].sort(
+    (a, b) => b - a,
+  );
+  return zs.map(z => {
+    const rows = [
+      ...new Set(
+        M1B_HAND.props
+          .filter(prop => prop.kind === 'hedgehog' && Math.abs(prop.z - z) <= CHARGE_TUNE.holeHalfDepth)
+          .map(prop => prop.z),
+      ),
+    ];
+    const spacing = rows.length > 1 ? (Math.max(...rows) - Math.min(...rows)) / (rows.length - 1) : 0;
+    return { z, depth: rows.length * spacing };
+  });
+}
+
 test('a closed line stops the mech, and one opened blast point lets it through', () => {
   const points = M1B_HAND.blasts ?? [];
   // the mech's day starts at the sea side of the line, facing the land
@@ -35,7 +54,7 @@ test('a closed line stops the mech, and one opened blast point lets it through',
     m.yaw = 0;
     return m;
   };
-  for (const line of M1B_RULES.lines.slice(0, 2)) {
+  for (const line of handLines()) {
     const onLine = points.filter(point => point.line === line.z);
     expect(onLine.length, `line at z ${line.z}`).toBe(2);
     for (const point of onLine) {

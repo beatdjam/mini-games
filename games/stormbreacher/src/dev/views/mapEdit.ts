@@ -15,7 +15,6 @@ import {
   emptyMap,
   remove,
   rotate,
-  startFromGenerated,
   startFromHand,
   toggleBreakable,
   validate,
@@ -166,20 +165,7 @@ export function showMapEdit(_hash: string) {
   const start = document.createElement('div');
   start.style.cssText = 'display:flex;flex-wrap:wrap;margin-top:4px';
   panel.appendChild(start);
-  const seedInput = document.createElement('input');
-  seedInput.id = 'sbMapSeed';
-  seedInput.type = 'number';
-  seedInput.value = '1';
-  seedInput.style.cssText = 'pointer-events:auto;width:64px;font:inherit;margin:1px';
-  start.appendChild(seedInput);
   makeButton(start, 'sbMapStartHand', '手書きから始める', () => startMap(startFromHand()));
-  makeButton(start, 'sbMapStartGen', '生成から始める', () => {
-    try {
-      startMap(startFromGenerated(Number(seedInput.value) || 1));
-    } catch (error) {
-      showError(error);
-    }
-  });
   makeButton(start, 'sbMapStartEmpty', '空から始める', () => startMap(emptyMap(map.bounds)));
 
   const edits = document.createElement('div');
