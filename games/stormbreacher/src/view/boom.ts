@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { createRng, type Rng } from '@engine/core/index.ts';
 import { camera, disposeTree, scene } from '@engine/render/index.ts';
-import { BOOM_CAP, BOOM_DEFS, BOOM_LOOK, BOOM_SEED, type BoomKind } from '../data/boom.ts';
+import { BOOM_CAP, BOOM_DEFS, BOOM_LOOK, BOOM_SEED, type BoomKind, type BoomSmoke } from '../data/boom.ts';
 import type { MapBounds } from '../data/types.ts';
 import { softDiscTexture } from './puff.ts';
 import { SEA_LEVEL } from './shore.ts';
@@ -326,30 +326,37 @@ const spread = (radius: number): number => Math.sqrt(next()) * radius * (next() 
 // A part's value from its row, spread over the row's min..min + var.
 const varied = (base: number, min: number, span: number): number => base * (min + next() * span);
 
+// Puffs of smoke on their own, without a flash or debris (SB-2341): the show of a stage going up uses the same pool and
+// look as a blast's column for the smoke from the boss's shoulders. `smoke` says how many puffs, how they rise and how
+// they fade.
+export function spawnSmoke(x: number, y: number, z: number, smoke: BoomSmoke): void {
+  ensurePools();
+  const smokeCount = Math.max(0, Math.round(smoke.count));
+  for (let i = 0; i < smokeCount; i++) {
+    // the puffs leave the ground a few at a time, so the column rises instead of appearing all at once
+    const delay = smokeCount > 1 ? (SMOKE_EMIT * i) / smokeCount : 0;
+    smokeAt(
+      x + spread(smoke.spread),
+      y,
+      z + spread(smoke.spread),
+      delay,
+      varied(smoke.rise, BOOM_LOOK.riseMin, BOOM_LOOK.riseVar),
+      varied(smoke.size, BOOM_LOOK.smokeSizeMin, BOOM_LOOK.smokeSizeVar),
+      smoke.grow,
+      varied(smoke.life, BOOM_LOOK.smokeLifeMin, BOOM_LOOK.smokeLifeVar),
+      smoke.color,
+      smoke.fade,
+    );
+  }
+}
+
 // Blows up at a place (m). Over the sea a blast lifts a column of water instead of sand.
 export function spawnBoom(kind: BoomKind, x: number, y: number, z: number): void {
   ensurePools();
   const def = BOOM_DEFS[kind];
 
   fireAt(x, y, z, def.fire.radius, def.fire.life, def.fire.color);
-
-  const smokeCount = Math.max(0, Math.round(def.smoke.count));
-  for (let i = 0; i < smokeCount; i++) {
-    // the puffs leave the ground a few at a time, so the column rises instead of appearing all at once
-    const delay = smokeCount > 1 ? (SMOKE_EMIT * i) / smokeCount : 0;
-    smokeAt(
-      x + spread(def.smoke.spread),
-      y,
-      z + spread(def.smoke.spread),
-      delay,
-      varied(def.smoke.rise, BOOM_LOOK.riseMin, BOOM_LOOK.riseVar),
-      varied(def.smoke.size, BOOM_LOOK.smokeSizeMin, BOOM_LOOK.smokeSizeVar),
-      def.smoke.grow,
-      varied(def.smoke.life, BOOM_LOOK.smokeLifeMin, BOOM_LOOK.smokeLifeVar),
-      def.smoke.color,
-      def.smoke.fade,
-    );
-  }
+  spawnSmoke(x, y, z, def.smoke);
 
   const debrisCount = Math.max(0, Math.round(def.debris.count));
   for (let i = 0; i < debrisCount; i++) {

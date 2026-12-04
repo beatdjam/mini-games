@@ -1,3 +1,6 @@
+import type { BoomKind, BoomSmoke } from './boom.ts';
+import { BOOM_COLOR, WARDEN_PALETTE } from './colors.ts';
+
 // The heavy command mech's own values (SB-1850): the phases, telegraphs, the charge, the shoulder mortars, the armour
 // and the falling. The kind's base values (health, height, hit radius, nav radius, walk, range, one burst shot's damage)
 // live in ENEMIES.warden; the burst's damage lives there and nowhere else. Every value here is provisional and is meant
@@ -56,3 +59,39 @@ export const WARDEN_TUNE = {
     bandWidth: 6,
   },
 };
+
+// The show of a stage going up (SB-2341): the short slowdown, the middle blast at the boss, the plates thrown off in the
+// third stage and the smoke from the shoulders in the second. Every value is provisional and is meant to be settled from
+// #view-warden. 仮。遊んで直す.
+export const WARDEN_STAGE_FX = {
+  slowSec: 0.35, // s of real time the world keeps slow on the frame the stage goes up
+  slowScale: 0.25, // the share of time the world keeps while it does (0-1)
+  blast: 'small' as BoomKind, // the explosion at the boss; the `wardenDown` one is large, so this is the smaller kind
+  // The second stage: the shoulder mortars open, so a puff comes from each shoulder (the smoke pool of a blast).
+  shoulderSmoke: {
+    count: 4, // the puffs one shoulder makes
+    rise: 1.5, // m/s a puff climbs
+    spread: 0.7, // m the widest puff starts from the vent
+    size: 1, // m a puff's size when it appears
+    grow: 2.2, // how many times bigger it gets by the end
+    life: 2.2, // s the puff stays
+    color: BOOM_COLOR.smoke,
+    fade: BOOM_COLOR.smokeFade,
+  } satisfies BoomSmoke,
+  shoulderLift: 4.2, // m above the boss's feet its shoulder vents sit
+  shoulderSide: 1.8, // m either side of its middle the vents sit
+  // The third stage: the front plate comes off and its pieces fly away from the body.
+  fragment: {
+    count: 6, // the plates thrown off
+    lift: 3.4, // m above the feet they start
+    spread: 0.7, // m around the body's middle they start
+    speed: 6, // m/s out from the body
+    up: 3.5, // m/s upward at the start
+    gravity: 18, // m/s^2
+    life: 1.4, // s before a plate still in the air goes
+    size: 0.55, // m across a plate
+    thickness: 0.12, // m through a plate
+    spin: 8, // rad/s a plate turns as it flies
+    color: WARDEN_PALETTE.armor,
+  },
+} as const;
