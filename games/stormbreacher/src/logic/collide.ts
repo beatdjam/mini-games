@@ -80,6 +80,13 @@ interface CircleHit {
   nz: number;
 }
 
+// Whether (x, z) is surely out of reach of `radius` from the rect, by a bound that needs no trig: the rect lies within
+// halfW + halfD of its middle whatever its yaw. A little slack keeps a point on the edge of the bound from being cut.
+function isFar(rect: GroundRect, x: number, z: number, radius: number): boolean {
+  const reach = radius + rect.halfW + rect.halfD + 1e-6;
+  return Math.abs(x - rect.x) > reach || Math.abs(z - rect.z) > reach;
+}
+
 // The distance from a point to a rect on the ground; 0 inside it.
 export function rectDistance(rect: GroundRect, x: number, z: number): number {
   const dx = x - rect.x;
@@ -139,6 +146,8 @@ export function groundAt(x: number, z: number, radius: number, rects: readonly G
   let rampTop = -1;
   for (const rect of rects) {
     if (rect.top === undefined) continue;
+    // a rect whose box (grown by the radius, with the diagonal's bound) misses the point cannot count: skip its trig
+    if (isFar(rect, x, z, radius)) continue;
     if (rect.ramp === true) {
       if (rectDistance(rect, x, z) !== 0) continue;
       const face = surfaceAt(rect, x, z);
@@ -180,6 +189,7 @@ export function pushOutCircle(
     let pushed = false;
     for (const rect of rects) {
       // a rect too far for the circle to reach can be left alone
+      if (isFar(rect, px, pz, radius)) continue;
       if (Math.hypot(px - rect.x, pz - rect.z) > radius + Math.hypot(rect.halfW, rect.halfD)) continue;
       const dx = px - rect.x;
       const dz = pz - rect.z;
