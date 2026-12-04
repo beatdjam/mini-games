@@ -98,8 +98,7 @@ export const FIRE_CORE_COLOR = 0xffe2a0;
 export const FIRE_FLAME_COLOR = 0xff7a28;
 export const FIRE_GLOW_COLOR = 0xff8a3c;
 
-// The HUD's colours, shared by the mock (#view-hud) and the game's sortie. The values come from the mock as they were;
-// the shades are 仮 and will be tuned later.
+// The HUD's colours for the game's sortie. The shades are 仮 and will be tuned later.
 export const HUD_COLOR = {
   text: '#e8eef2', // the text (仮)
   bar: '#54e8ff', // the gauges' fill (仮)

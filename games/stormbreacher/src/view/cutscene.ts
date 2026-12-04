@@ -30,7 +30,7 @@ import { ALLY_CRAFT_NAMES, buildCraft, CRAFT_NAME, RAMP_DOWN } from './shore.ts'
 import { buildSinkingCrews, drawSinkingCrews, removeSinkingCrews, type SinkingCrewsView } from './sinkingCrews.ts';
 import { playSound, soundMix } from './sound.ts';
 
-const BAR_HEIGHT = '12vh'; // each black bar, as in the HUD mock (#view-hud?cut=1)
+const BAR_HEIGHT = '12vh'; // each black bar, 12% of the window's height
 const CAPTION_SIZE = 16; // px
 const RAMP_UP = 1.35; // the ramp's turn about its hinge when it is shut (rad)
 const SINK_ROLL = 0.6; // how far a sinking craft rolls over (rad)
