@@ -82,16 +82,17 @@ export function healthCall(ally: AllyState, fullHp: number, callAt = ALLY_TUNE.c
   return 'hurt';
 }
 
-// Runs the ally on by `dt` along its way at ALLY_TUNE.speed (more while it catches up, `leader` being the player's mech).
+// Runs the ally on by `dt` along its way at ALLY_TUNE.speed (more while it catches up, `leader` being the player's mech,
+// and `speedMul` times more while the rout's surge runs; SB-2345).
 // A fallen ally stays. An ally at the end of its way follows the infantry's waiting line when it is given one (SB-2305):
 // `follow` is left out in the arena and while the line is not landward enough for it to go on.
-export function stepAlly(ally: AllyState, dt: number, leader?: GroundSpot, follow?: AllyFollow): void {
+export function stepAlly(ally: AllyState, dt: number, leader?: GroundSpot, follow?: AllyFollow, speedMul = 1): void {
   if (ally.down) return;
   if (ally.next >= ally.way.length) {
-    if (follow !== undefined) stepAllyFollow(ally, dt, leader, follow);
+    if (follow !== undefined) stepAllyFollow(ally, dt, leader, follow, speedMul);
     return;
   }
-  let left = ALLY_TUNE.speed * catchUp(ally, leader) * Math.max(0, dt);
+  let left = ALLY_TUNE.speed * speedMul * catchUp(ally, leader) * Math.max(0, dt);
   while (left > 0 && ally.next < ally.way.length) {
     const to = ally.way[ally.next];
     const dist = distXZ(ally, to);
@@ -132,7 +133,13 @@ function followPoint(ally: AllyState, follow: AllyFollow): GroundSpot {
 // it halfway; a line that falls back seaward never pulls it back. It goes through a fortress gate the way the infantry
 // does (`gateWaypoint`) and keeps clear of the walls (`moveClear`), at the pace `stepAlly` gives it, so catchUp applies
 // here too.
-function stepAllyFollow(ally: AllyState, dt: number, leader: GroundSpot | undefined, follow: AllyFollow): void {
+function stepAllyFollow(
+  ally: AllyState,
+  dt: number,
+  leader: GroundSpot | undefined,
+  follow: AllyFollow,
+  speedMul = 1,
+): void {
   const target = followPoint(ally, follow);
   if (!ally.following && ally.z - follow.holdZ < ALLY_TUNE.followGap) return;
   if (ally.z <= target.z) {
@@ -151,7 +158,7 @@ function stepAllyFollow(ally: AllyState, dt: number, leader: GroundSpot | undefi
   const aimDist = Math.hypot(aimX, aimZ);
   if (aimDist === 0) return;
   ally.yaw = faceTo(ally, { x: ally.x + aimX, z: ally.z + aimZ });
-  const walk = ALLY_TUNE.speed * catchUp(ally, leader) * Math.max(0, dt);
+  const walk = ALLY_TUNE.speed * speedMul * catchUp(ally, leader) * Math.max(0, dt);
   if (walk <= 0) return;
   const k = walk >= aimDist ? 1 : walk / aimDist;
   moveClear(follow.walls, ally, ally.x + aimX * k, ally.z + aimZ * k);

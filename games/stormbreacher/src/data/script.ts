@@ -47,6 +47,8 @@ export const RADIO_WEIGHT: Record<string, RadioWeight> = {
   'm1.sector-secured-counter': 'high',
   // the reserve is gone (SB-2320): the line will be slow to make up from now on
   'm1.reserve-empty': 'high',
+  // field 1's rout (SB-2345): the whole line must move on it
+  'm1.rout': 'high',
   // the lines that carry a callout: the order near the aim must not wait behind chatter
   'm1.line2-support': 'high',
   'm1.line2-hold': 'high',

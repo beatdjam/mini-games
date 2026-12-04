@@ -157,6 +157,7 @@ LANG.en = {
     'm1.depot-down': 'Depot down. The shelling will ease.',
     'm1.breach': 'BREACH',
     'm1.breach2': 'SECOND LINE',
+    'm1.rout': 'The enemy is breaking! All units, advance!',
     'm1.line1-cheer': 'The line is open! Move up!',
     'm1.line2-support': 'Our mechs have the nests pinned. Go!',
     'm1.line2-ammo': 'Our rounds are running low. Hurry!',
