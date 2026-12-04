@@ -100,7 +100,12 @@ export function fireRayHit(
     if (box === skip) continue;
     if (
       bounded &&
-      (box.maxX < lowX || box.minX > highX || box.maxY < lowY || box.minY > highY || box.maxZ < lowZ || box.minZ > highZ)
+      (box.maxX < lowX ||
+        box.minX > highX ||
+        box.maxY < lowY ||
+        box.minY > highY ||
+        box.maxZ < lowZ ||
+        box.minZ > highZ)
     ) {
       continue;
     }
