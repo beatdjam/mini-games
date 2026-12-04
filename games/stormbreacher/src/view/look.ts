@@ -1,5 +1,5 @@
 // The look a mission is drawn with: the resolution, the colour filter, the fog, the sky, the lights and the ground's
-// sand. #view-fx, #view-hud and the sortie all call these, so the same steps are written once.
+// sand. #view-fx and the sortie both call these, so the same steps are written once.
 import * as THREE from 'three';
 import { clamp } from '@engine/core/index.ts';
 import { renderer, scene } from '@engine/render/index.ts';
@@ -100,7 +100,7 @@ export function applyGroundColor(look: LookTune, tiles: readonly GroundTint[]): 
   for (const { material } of tiles) material.color.setHex(look.groundColor);
 }
 
-// The whole look over a built map: the canvas, the scene's lights and the ground. The sortie and #view-hud use this;
+// The whole look over a built map: the canvas, the scene's lights and the ground. The sortie uses this;
 // #view-fx needs its lights collected once, so it calls the parts itself.
 export function applyLookTo(look: LookTune, root: THREE.Object3D): void {
   applyLook(look, basePixelRatio());

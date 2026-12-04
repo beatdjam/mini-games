@@ -26,9 +26,8 @@ import {
   type ReticleMarks,
 } from './hudParts.ts';
 
-// The fixed parts' placement and text sizes, copied from dev/hud/plans.ts (HUD_PLANS.d) and dev/hud/build.ts
-// (TEXT_STYLES.d). view/ cannot read dev/, so the two copies are meant. The values are for 1280x720; `--ring` is the aim
-// circle's radius (px), set on the root. 仮: the shades and these sizes are not settled yet.
+// The fixed parts' placement and text sizes of the layout the sortie settled on. The values are for 1280x720; `--ring` is
+// the aim circle's radius (px), set on the root. 仮: the shades and these sizes are not settled yet.
 const GAUGE_TOP = 198; // px, the front gauge's top; the loss pop goes under its foot (SB-2272)
 const INFANTRY_GAP_X = 8; // px between the gauge's left side and the infantry line's numbers (SB-2320)
 const INFANTRY_LINE = 16; // px, the numbers' line at PLAY_HUD_TEXT.infantry.text; their foot sits on the gauge's foot
@@ -89,7 +88,7 @@ const RADAR_MARK: Record<TargetKind | EnemyKind, RadarMarkKind> = {
   warden: 'enemy',
 };
 
-// The radar's size (px): the mock's D plan.
+// The radar's size (px).
 const RADAR_SIZE = 150; // px
 
 // The glow of a just-secured sector's band (SB-2310), drawn inside the band: the fills' box clips whatever is outside it.
@@ -444,8 +443,7 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
   };
 }
 
-// Builds the sortie's HUD into `parent` (the page's body) and returns it. The root's id is #sbPlayHud: the mock's #sbHud
-// is a different element.
+// Builds the sortie's HUD into `parent` (the page's body) and returns it. The root's id is #sbPlayHud.
 export function buildPlayHud(parent: HTMLElement): PlayHud {
   const root = document.createElement('div');
   root.id = 'sbPlayHud';

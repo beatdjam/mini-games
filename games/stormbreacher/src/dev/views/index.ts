@@ -6,7 +6,6 @@ import { showArena } from './arena.ts';
 import { showOutdoor } from './outdoor.ts';
 import { showProps } from './propsView.ts';
 import { showScript } from './script.ts';
-import { showHud } from './hud.ts';
 import { showMech } from './mech.ts';
 import { showGrunts } from './grunts.ts';
 import { showMap } from './mapView.ts';
@@ -69,12 +68,6 @@ export const DEV_VIEWS: DevView[] = [
     match: 'is',
     name: 'the mission script, driven by buttons',
     run: showScript,
-  },
-  {
-    hash: '#view-hud',
-    match: 'is',
-    name: 'HUD layout plans A/B/C on a still beach, with sample values',
-    run: showHud,
   },
   {
     hash: '#view-mech',
