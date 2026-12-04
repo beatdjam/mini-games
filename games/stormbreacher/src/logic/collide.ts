@@ -88,7 +88,7 @@ interface CircleHit {
 
 // Whether (x, z) is surely out of reach of `radius` from the rect, by a bound that needs no trig: the rect lies within
 // halfW + halfD of its middle whatever its yaw. A little slack keeps a point on the edge of the bound from being cut.
-function isFar(rect: GroundRect, x: number, z: number, radius: number): boolean {
+export function isFar(rect: GroundRect, x: number, z: number, radius: number): boolean {
   const reach = radius + rect.halfW + rect.halfD + 1e-6;
   return Math.abs(x - rect.x) > reach || Math.abs(z - rect.z) > reach;
 }
