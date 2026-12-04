@@ -405,6 +405,7 @@ export const FEEDBACK_TUNE = {
   downRadioGap: 15, // the least gap between two man-down calls from one sector (s; 仮)
   popSec: 2.5, // how long the loss pop stays when no new loss comes (s; 仮)
   popGap: 6, // how far below the front gauge's foot the pop sits (px; 仮)
+  allyPopSec: 3.5, // how long an ally's loss pop stays before the infantry's losses show (s; 仮)
 };
 
 // The battle layer of the main sortie. #view-fx keeps FX_TUNE, so the tools can still compare 150/300/450.

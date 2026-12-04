@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, distXZ } from '@engine/core/index.ts';
 import { burst, camera, cullChunks, scene } from '@engine/render/index.ts';
 import { BLAST_LIFT, boomShakeAt, landBlastHeight, type BoomKind } from '../data/boom.ts';
-import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE } from '../data/allies.ts';
+import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE, allyKitOf, type AllyKit } from '../data/allies.ts';
 import {
   FEEDBACK_COLOR,
   MELEE_SPARK_COLOR,
@@ -522,6 +522,8 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   let meleeHit = false;
   // The infantry that fell to the enemy this frame, for the loss pop under the front gauge (SB-2272).
   let fallCount = 0;
+  // The ally that fell this frame, for the pop in the same spot (SB-2323); the last one named takes the spot.
+  let allyDownKit: AllyKit | null = null;
   // the blast and the shake its distance from the mech asks for; a close blast also whitens the screen. A shell that
   // falls past the map's front edge lands in the sea, so it lifts a water column and takes the water's colours.
   const blast = (kind: BoomKind, x: number, y: number, z: number) => {
@@ -639,6 +641,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
       if (target === undefined || !brokenThisFrame.has(target)) blast(kind, event.x, BLAST_LIFT.large, event.z);
     } else if (event.kind === 'allyDown') {
       // the ally stands on the face under it, so its blast and dust belong there rather than inside a wall
+      allyDownKit = allyKitOf(event.id);
       const face = blastFaceHeight(game.rects, event.x, event.z);
       // A machine gun's burst takes the gunner down: dust, no blast, so it does not look like a mortar round.
       if (event.by === 'gun') {
@@ -868,6 +871,6 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   const glow = view.hudGlowFrom === null ? 0 : hitGlow(game.time - view.hudGlowFrom, HUD_RING_TUNE.reticle.glowSec);
   if (view.hudGlowFrom !== null && glow <= 0) view.hudGlowFrom = null;
   const lock = hud.lock === null ? null : screenRect(hud.lock, camera, window.innerWidth, window.innerHeight);
-  stepFallPop(view.hud, fallCount, dt, cutscene !== null || game.sectors === null);
+  stepFallPop(view.hud, fallCount, dt, cutscene !== null || game.sectors === null, allyDownKit);
   drawHud(view.hud, hud, lock, glow, game.time);
 }
