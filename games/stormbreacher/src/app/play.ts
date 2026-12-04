@@ -20,6 +20,7 @@ import {
 } from '../logic/game.ts';
 import { recordClear } from '../logic/save.ts';
 import { playLogText } from '../logic/playLog.ts';
+import { resultRoster } from '../logic/roster.ts';
 import { GROUND_NAME, SIZE_BOX_NAME, placeCamera } from '../view/field.ts';
 import { removeAllyView } from '../view/allies.ts';
 import { removeBooms } from '../view/boom.ts';
@@ -338,6 +339,34 @@ function payLines(payout: Payout): string[] {
   return lines;
 }
 
+// The squad's rows: the infantry still standing and lost, then the allies still up and the fallen ones' kit and time.
+function rosterRows(done: GameModel): string[] {
+  const roster = resultRoster(done);
+  const rows: string[] = [];
+  if (roster.infantry !== null) {
+    rows.push(
+      t('result.roster.infantry', {
+        alive: roster.infantry.alive,
+        lost: roster.infantry.lost,
+        reserve: roster.infantry.reserve,
+      }),
+    );
+  }
+  rows.push(t('result.roster.allies', { alive: roster.allies.alive, total: roster.allies.total }));
+  if (roster.allies.lost.length > 0) {
+    const list = roster.allies.lost
+      .map(ally =>
+        t('result.roster.allyLoss', {
+          kit: t(ally.kit === 'sniper' ? 'result.roster.kit.sniper' : 'result.roster.kit.scout'),
+          time: clock(ally.at),
+        }),
+      )
+      .join(t('result.roster.sep'));
+    rows.push(t('result.roster.allyLost', { list }));
+  }
+  return rows;
+}
+
 // Copies the run's play log as text. The clipboard needs a secure page and the user's permission; when either is missing
 // the text goes into the box under the button, selected, so it can be copied by hand (as dev/tunePanel.ts does).
 function copyPlayLog(done: GameModel): void {
@@ -376,6 +405,17 @@ export function showResult(): void {
   el('#sbResult').hidden = false;
   el('#sbResult .title').textContent = t(game.downed ? 'result.downed' : 'result.title');
   el('#sbResultTime').textContent = t('result.time', { time: clock(game.time) });
+  const roster = el('#sbResultRoster');
+  roster.replaceChildren();
+  const rosterHead = document.createElement('p');
+  rosterHead.className = 'head';
+  rosterHead.textContent = t('result.roster');
+  roster.append(rosterHead);
+  for (const line of rosterRows(game)) {
+    const row = document.createElement('p');
+    row.textContent = line;
+    roster.append(row);
+  }
   // The copy button keeps its word and its box while the same result stays up; update does not reset them every frame.
   if (resultGame !== game) {
     resultGame = game;
