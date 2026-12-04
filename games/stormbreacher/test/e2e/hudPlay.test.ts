@@ -32,28 +32,27 @@ test('a sortie shows the HUD', () => {
   expect(document.querySelector('#sbHud')).toBeNull();
 });
 
-test('the ammo gauges follow the shots', async () => {
+test('the unlimited main gun draws no arc and the sub arc follows its shots', async () => {
   startSortie();
-  // E's main ammo is the aim mark's left arc: its fill's path is the gauge's remaining share
-  const mainArc = (): string => {
-    const main = el('#sbPlayHud [data-hud="main"]');
-    const paths = main.querySelectorAll('path');
-    const fill = paths[paths.length - 1];
-    if (!fill) throw new Error('the main gauge has no arc');
-    return fill.getAttribute('d') ?? '';
-  };
+  // The main ammo is the aim mark's left arc; the main gun is unlimited (D-55), so that arc stays off. The sub's right
+  // arc keeps following its rounds.
+  // the sub gauge is drawn as cells, one a round, so the whole gauge's markup is what changes when a round goes
+  const arc = (id: string): string => el(`#sbPlayHud [data-hud="${id}"]`).innerHTML;
   // the HUD is filled on the first frame of the sortie
   steps(1);
   const current = currentGame();
   if (!current) throw new Error('the sortie has not started');
   sendToScript(current, { kind: 'skip' }); // the mech takes no input during the landing
-  const before = mainArc();
-  window.dispatchEvent(key('keydown', 'KeyJ'));
+  expect(el('#sbPlayHud [data-hud="main"]').style.display).toBe('none');
+  const before = arc('sub');
+  const rounds = current.sub.ammo;
+  window.dispatchEvent(key('keydown', 'KeyK'));
   // the systems run by hand, a 60th of a second each: drawn frames are slow on CI (software GL, seconds each)
   for (let i = 0; i < 30; i++) runSystems(1 / 60);
   steps(1);
-  window.dispatchEvent(key('keyup', 'KeyJ'));
-  expect(mainArc()).not.toBe(before);
+  window.dispatchEvent(key('keyup', 'KeyK'));
+  expect(current.sub.ammo).toBeLessThan(rounds);
+  expect(arc('sub')).not.toBe(before);
 });
 
 test('starting again leaves one HUD', () => {

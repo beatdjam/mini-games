@@ -1,8 +1,8 @@
-// The HUD of the game's sortie (SB-160). The aim mark sits at the cursor (SB-2159): the main ammo on its left arc, the
-// sub ammo on its right one, the armour as the bar above it and the boost as the bar below it. The objective is at the
-// top left, the enemy's health at the top centre, the round radar at the top right, the front gauge down the right edge
-// (SB-2270), the last radio line at the bottom centre and a lock frame round the target the aim is pulled toward. It
-// reads HudModel (logic/hud.ts) and draws it; it never writes the model. Heat is not drawn; the only warning is the
+// The HUD of the game's sortie (SB-160). The aim mark sits at the cursor (SB-2159): the main ammo on its left arc (off
+// while the main gun is unlimited, D-55), the sub ammo on its right one, the armour as the bar above it and the boost as
+// the bar below it. The objective is at the top left, the enemy's health at the top centre, the round radar at the top
+// right, the front gauge down the right edge (SB-2270), the last radio line at the bottom centre and a lock frame round
+// the target the aim is pulled toward. It reads HudModel (logic/hud.ts) and draws it; it never writes the model. Heat is not drawn; the only warning is the
 // shell's. The shades and the emphasis are 仮.
 import { isTouch, t } from '@engine/core/index.ts';
 import type { AllyKit } from '../data/allies.ts';
@@ -133,6 +133,7 @@ interface HudLast {
   objective: string | null;
   optional: string | null;
   radio: string | null;
+  mainUnlimited: boolean | null; // whether the main gauge is off (an unlimited main gun, D-55)
   enemy: TargetKind | EnemyKind | null;
   enemyRatio: number | null;
   enemyHidden: boolean | null;
@@ -258,6 +259,7 @@ function freshLast(): HudLast {
     objective: null,
     optional: null,
     radio: null,
+    mainUnlimited: null,
     enemy: null,
     enemyRatio: null,
     enemyHidden: null,
@@ -536,6 +538,12 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
   }
   positionMarks(hud);
   const last = hud.last;
+
+  // An unlimited main gun has no rounds left to show, so its left arc stays off (D-55). The sub's arc is unchanged.
+  if (last.mainUnlimited !== model.mainUnlimited) {
+    hud.marks.main.style.display = model.mainUnlimited ? 'none' : '';
+    last.mainUnlimited = model.mainUnlimited;
+  }
 
   const reticle = HUD_RING_TUNE.reticle;
   hud.marks.set({

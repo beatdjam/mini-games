@@ -168,16 +168,26 @@ describe('planting and blowing a charge', () => {
     const game = newBlastGame();
     quiet(game);
     standAt(game, blastOf(game, 'l1-b'));
-    // the control: the same triggers without use do fire, so the check below cannot pass on a weapon that is empty
-    const ammo = game.main.ammo;
+    // the control: the same triggers without use do fire, so the check below cannot pass on a weapon that is empty. The
+    // main is unlimited (D-55), so the sub's rounds are the measure and the main is counted by its shots.
     const subAmmo = game.sub.ammo;
-    for (let i = 0; i < 80; i++) step(game, { ...idle, fire: true, sub: true }, DT);
-    expect(game.main.ammo).toBeLessThan(ammo);
+    const mainShotsIn = (): number =>
+      game.events.filter(event => event.kind === 'shot' && event.weapon === 'autocannon').length;
+    let controlShots = 0;
+    for (let i = 0; i < 80; i++) {
+      step(game, { ...idle, fire: true, sub: true }, DT);
+      controlShots += mainShotsIn();
+    }
     expect(game.sub.ammo).toBeLessThan(subAmmo);
-    const armed = { main: game.main.ammo, sub: game.sub.ammo };
-    for (let i = 0; i < 80; i++) step(game, { ...use, fire: true, sub: true }, DT);
-    expect(game.main.ammo).toBe(armed.main);
-    expect(game.sub.ammo).toBe(armed.sub);
+    expect(controlShots).toBeGreaterThan(0);
+    const armed = game.sub.ammo;
+    let mainShots = 0;
+    for (let i = 0; i < 80; i++) {
+      step(game, { ...use, fire: true, sub: true }, DT);
+      mainShots += mainShotsIn();
+    }
+    expect(mainShots).toBe(0);
+    expect(game.sub.ammo).toBe(armed);
   });
 });
 

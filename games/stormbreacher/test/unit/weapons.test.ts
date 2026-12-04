@@ -19,7 +19,25 @@ test("holding the trigger fires at the weapon's interval", () => {
   let shots = 0;
   for (let i = 0; i < 60; i++) shots += stepWeapon(weapon, true, 1 / 60);
   expect(shots).toBe(1 / WEAPONS.autocannon.interval);
-  expect(weapon.ammo).toBe(WEAPONS.autocannon.ammo - 8);
+  // the main gun is unlimited (D-55), so its rounds do not go down
+  expect(weapon.ammo).toBe(WEAPONS.autocannon.ammo);
+});
+
+test('an unlimited weapon fires with no rounds left and keeps its ammo', () => {
+  expect(WEAPONS.autocannon.unlimited).toBe(true);
+  const weapon = newWeapon('autocannon');
+  weapon.ammo = 0;
+  let shots = 0;
+  for (let i = 0; i < 60; i++) shots += stepWeapon(weapon, true, 1 / 60);
+  expect(shots).toBe(1 / WEAPONS.autocannon.interval);
+  expect(weapon.ammo).toBe(0);
+});
+
+test('a limited weapon spends its ammo as before', () => {
+  expect(WEAPONS.heavyGun.unlimited).not.toBe(true);
+  const weapon = newWeapon('heavyGun');
+  for (let i = 0; i < 60; i++) stepWeapon(weapon, true, 1 / 60);
+  expect(weapon.ammo).toBe(WEAPONS.heavyGun.ammo - 1);
 });
 
 test('a long frame fires as many as a short ones would', () => {
