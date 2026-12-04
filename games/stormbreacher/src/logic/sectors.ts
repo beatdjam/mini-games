@@ -395,11 +395,18 @@ export function stepSectors(state: SectorsState, world: SectorWorld, dt: number)
         const ahead = { ...sector, spawn: undefined, landZ: world.mech.z - SWARM_SPIKE.aheadMin };
         point = counterPoint(ahead, sector.counter - state.counterLeft[i], world.rects);
       }
-      // swarm spike: a counterattack on the ground beyond a fortress wall from the mech comes out on the mech's side of it
+      // swarm spike: a counterattack on the ground beyond a fortress wall from the mech, or beside the fortress, comes out
+      // on the mech's side of it (inside the yard's width when the mech is in the yard)
       const side = wallSide(world.mech.z);
-      if (point.y === undefined && wallSide(point.z) !== side && point.z < sideEdge(side)) {
-        const near = { ...sector, spawn: undefined, landZ: sideEdge(side) + SECTOR_TUNE.counterBack };
-        point = counterPoint(near, sector.counter - state.counterLeft[i], world.rects);
+      if (point.y === undefined && side !== 2 && wallSide(point.z, point.x) !== side) {
+        const landZ = Math.max(sideEdge(side) + SECTOR_TUNE.counterBack, world.mech.z - SWARM_SPIKE.aheadMin);
+        const near = counterPoint(
+          { ...sector, spawn: undefined, landZ },
+          sector.counter - state.counterLeft[i],
+          world.rects,
+        );
+        const half = FORTRESS_TUNE.yardW / 2 - 2;
+        point = side === 1 ? { ...near, x: Math.max(-half, Math.min(half, near.x)) } : near;
       }
       state.counterLeft[i] -= 1;
       return [{ kind: 'sectorSpawn', sector: sector.id, ...point }];

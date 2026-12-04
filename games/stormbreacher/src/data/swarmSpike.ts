@@ -12,10 +12,10 @@ export const SWARM_SPIKE = {
 
 // Which side of the fortress's walls a z is on: 0 the sea side, 1 inside, 2 the land side (swarm spike). An enemy on the
 // ground comes out only on the mech's side, so a crowd does not pile up behind a wall it cannot get through.
-export function wallSide(z: number): number {
+export function wallSide(z: number, x = 0): number {
   const half = FORTRESS_TUNE.wallT / 2;
   if (z > FORTRESS_TUNE.seaWallZ - half) return 0;
-  if (z > FORTRESS_TUNE.landWallZ - half) return 1;
+  if (z > FORTRESS_TUNE.landWallZ - half) return Math.abs(x) < FORTRESS_TUNE.yardW / 2 ? 1 : 3;
   return 2;
 }
 

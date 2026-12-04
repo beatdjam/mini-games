@@ -156,7 +156,7 @@ export function stepTrickle(state: TrickleState, world: TrickleWorld, rng: Rng, 
     const minDist = raised ? WALL_SPAWN_TUNE.minMechDist : TRICKLE_TUNE.minDist;
     if (!raised && insideQuad(sight, x, z)) continue;
     // swarm spike: a point on the ground beyond a fortress wall from the mech is not used
-    if (!raised && wallSide(z) !== wallSide(world.mech.z)) continue;
+    if (!raised && wallSide(z, x) !== wallSide(world.mech.z)) continue;
     if (Math.hypot(x - world.mech.x, z - world.mech.z) < minDist) continue;
     if (!raised && world.rects.some(rect => rectDistance(rect, x, z) <= radius)) continue;
     if (
