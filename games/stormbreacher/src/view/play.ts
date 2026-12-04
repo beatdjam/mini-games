@@ -753,7 +753,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
     const shellShake = view.battle.draw(
       dt,
       game.mech,
-      sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []).held,
+      sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []).held,
       game.events,
     );
     // The battlefield's shells shake the camera within the same cap as the blasts: a shell landing in the same frame as

@@ -4,10 +4,10 @@
 import { expect, test } from 'vitest';
 import { LANG, createRng } from '@engine/core/index.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
-import { FORTRESS_TUNE } from '../../src/data/fortress.ts';
+import { FORTRESS_TUNE, GATE_SHUTTER } from '../../src/data/fortress.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
-import { M1_SECTORS, SECTOR_TUNE } from '../../src/data/sectors.ts';
+import { M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE } from '../../src/data/sectors.ts';
 import { FX_TUNE, INFANTRY_TUNE } from '../../src/data/tune.ts';
 import type { Prop } from '../../src/data/types.ts';
 import { newCrowd, stepCrowd, type Soldier } from '../../src/logic/crowd.ts';
@@ -31,6 +31,7 @@ import '../../src/i18n/en.ts';
 const BEACH = M1_SECTORS[0];
 const PILLBOXES = M1_SECTORS[3];
 const BLASTS = M1B_HAND.blasts ?? [];
+const OPEN = BLASTS.filter(point => point.line !== null).map(point => point.id);
 const LINE1_Z = BLASTS.find(point => point.id === 'l1-a')?.line ?? 0;
 
 function soldierAt(z: number, alive = true): Soldier {
@@ -77,6 +78,17 @@ function world(options: {
     flags: options.flags ?? [],
     wardenDown: options.wardenDown ?? false,
   };
+}
+
+// The hold line with the mech left at the sea's edge and no enemy to hold the sweep back, so a test of the sectors' own
+// lines is not moved by SB-2319.
+function holdOf(
+  state: SectorsState,
+  blasts: readonly string[] = OPEN,
+  mechZ: number = M1B_HAND.bounds.maxZ,
+  enemies: readonly { id: string; z: number; hp: number; y?: number; awake?: boolean }[] = [],
+): ReturnType<typeof sectorHold> {
+  return sectorHold(state, mechZ, enemies, blasts, BLASTS);
 }
 
 function stateWith(phases: SectorPhase[]): SectorsState {
@@ -224,17 +236,36 @@ test('a stable sector lets the next one be judged', () => {
   expect(stepSectors(state, world({ mechZ }), 1 / 60)).toEqual([{ kind: 'sectorCleared', sector: 'line1' }]);
 });
 
+// SB-2320: securing asks for the sector's fixed number of soldiers at the line, not a share of the living: a line that
+// has lost soldiers does not need fewer of them.
+test('the sector is secured once its need is at the line, however many soldiers are still alive', () => {
+  const near = BEACH.holdZ + SECTOR_TUNE.arriveBand;
+  const short = stateWith(['advancing', 'idle', 'idle', 'idle']);
+  // six alive, five at the line: the old share (ceil(6 * 0.6) = 4) would have secured it, the fixed need of six does not
+  const five = [...Array.from({ length: 5 }, () => soldierAt(near)), soldierAt(near + 20)];
+  expect(stepSectors(short, world({ soldiers: five }), 1 / 60)).toEqual([]);
+  expect(short.phase[0]).toBe('advancing');
+  // the sixth reaches the line: secured, with the same six alive
+  five[5].z = near;
+  expect(stepSectors(short, world({ soldiers: five }), 1 / 60).map(event => event.kind)).toEqual([
+    'sectorSecured',
+    'sectorCounter',
+  ]);
+  expect(short.phase[0]).toBe('counter');
+});
+
 test('too few arrived soldiers do not secure the sector', () => {
   const state = stateWith(['advancing', 'idle', 'idle', 'idle']);
   const holdZ = BEACH.holdZ;
   const near = holdZ + SECTOR_TUNE.arriveBand;
+  expect(BEACH.need).toBe(6);
   const soldiers = [
     ...Array.from({ length: 5 }, () => soldierAt(near - 1)),
     ...Array.from({ length: 5 }, () => soldierAt(near + 1)),
   ];
   expect(stepSectors(state, world({ soldiers }), 1 / 60)).toEqual([]);
   expect(state.phase[0]).toBe('advancing');
-  // min(arriveMax 11, ceil(10 * 0.6) = 6): the sixth soldier at the line secures it
+  // the sixth soldier at the line secures it
   soldiers[5].z = near;
   expect(stepSectors(state, world({ soldiers }), 1 / 60).map(event => event.kind)).toEqual([
     'sectorSecured',
@@ -316,36 +347,73 @@ test('the dead are not counted as arrived, and a wiped-out crowd secures nothing
 test('the hold starts at the water’s edge and follows the last cleared sector', () => {
   const open = BLASTS.filter(point => point.line !== null).map(point => point.id);
   const fresh = newSectors();
-  expect(sectorHold(fresh, open, BLASTS)).toEqual({ holdZ: SECTOR_TUNE.startHoldZ, held: true });
+  expect(holdOf(fresh, open)).toEqual({ holdZ: SECTOR_TUNE.startHoldZ, held: true });
   fresh.phase[0] = 'advancing';
-  expect(sectorHold(fresh, open, BLASTS)).toEqual({ holdZ: BEACH.holdZ, held: true });
+  expect(holdOf(fresh, open)).toEqual({ holdZ: BEACH.holdZ, held: true });
   fresh.phase[0] = 'secured';
-  expect(sectorHold(fresh, open, BLASTS).holdZ).toBe(BEACH.holdZ);
+  expect(holdOf(fresh, open).holdZ).toBe(BEACH.holdZ);
   fresh.phase[1] = 'advancing';
-  expect(sectorHold(fresh, open, BLASTS).holdZ).toBe(M1_SECTORS[1].holdZ);
+  expect(holdOf(fresh, open).holdZ).toBe(M1_SECTORS[1].holdZ);
   fresh.phase[2] = 'advancing';
   fresh.phase[3] = 'advancing';
-  expect(sectorHold(fresh, open, BLASTS)).toEqual({ holdZ: PILLBOXES.holdZ, held: true });
+  expect(holdOf(fresh, open)).toEqual({ holdZ: PILLBOXES.holdZ, held: true });
   // the line goes on past the pillbox line: the last sector's hold is the end of the front (SB-2280)
   const last = M1_SECTORS.length - 1;
   fresh.phase[last] = 'advancing';
-  expect(sectorHold(fresh, open, BLASTS)).toEqual({ holdZ: M1_SECTORS[last].holdZ, held: true });
+  expect(holdOf(fresh, open)).toEqual({ holdZ: M1_SECTORS[last].holdZ, held: true });
   fresh.phase[last] = 'secured';
-  expect(sectorHold(fresh, open, BLASTS)).toEqual({ holdZ: M1_SECTORS[last].holdZ, held: false });
+  expect(holdOf(fresh, open)).toEqual({ holdZ: M1_SECTORS[last].holdZ, held: false });
+});
+
+// SB-2319: while the front sector is still to be cleared, the line follows the mech into it, but not past the
+// seaward-most living enemy. It never goes back seaward once it has moved on.
+test('the sweep follows the mech into the front sector and stops before its seaward-most enemy', () => {
+  const open = BLASTS.filter(point => point.line !== null).map(point => point.id);
+  const state = newSectors(); // the beach is the front and still idle
+  const enemy = { id: 'front', z: 138, hp: 1, awake: true };
+  // the mech at the water's edge leaves the line at the start
+  expect(holdOf(state, open, 160, [enemy]).holdZ).toBe(SECTOR_TUNE.startHoldZ);
+  // deeper in, the line stops `gap` seaward of the enemy rather than following the mech behind it
+  expect(holdOf(state, open, 145, [enemy]).holdZ).toBe(enemy.z + SWEEP_TUNE.gap);
+  expect(holdOf(state, open, 130, [enemy]).holdZ).toBe(enemy.z + SWEEP_TUNE.gap);
+  // enemy down: the line comes to the mech's seaward side
+  enemy.hp = 0;
+  expect(holdOf(state, open, 130, [enemy]).holdZ).toBe(130 + SWEEP_TUNE.behind);
+  // a mech that steps back does not pull the line back with it
+  expect(holdOf(state, open, 150, [enemy]).holdZ).toBe(130 + SWEEP_TUNE.behind);
+  // an enemy still asleep does not hold the sweep
+  expect(holdOf(newSectors(), open, 130, [{ ...enemy, hp: 1, awake: false }]).holdZ).toBe(130 + SWEEP_TUNE.behind);
+});
+
+test('the sweep does not go past the front sector’s hold line', () => {
+  const open = BLASTS.filter(point => point.line !== null).map(point => point.id);
+  // the mech deep in the beach with no enemy: the line stops at the beach's own hold line
+  expect(holdOf(newSectors(), open, BEACH.landZ - 10).holdZ).toBe(BEACH.holdZ);
+});
+
+test('the sweep never stands inside the fortress sea wall’s thickness', () => {
+  const open = BLASTS.filter(point => point.line !== null).map(point => point.id);
+  const yard = M1_SECTORS.findIndex(sector => sector.id === 'yard');
+  const front = stateWith(M1_SECTORS.slice(0, yard).map((): SectorPhase => 'stable'));
+  const wallFace = GATE_SHUTTER.z + FORTRESS_TUNE.wallT / 2 + SWEEP_TUNE.wallGap;
+  // the mech just inside the gate: its seaward side falls in the wall, so the line waits at the wall's seaward face
+  expect(holdOf(front, open, GATE_SHUTTER.z - 10).holdZ).toBe(wallFace);
+  // well past the wall: the line comes through the gate behind the mech
+  expect(holdOf(front, open, -95).holdZ).toBe(-95 + SWEEP_TUNE.behind);
 });
 
 test('a still-closed defence line keeps the infantry before it and the sector unsecured until a blast opens it', () => {
   const state = stateWith(['advancing', 'idle', 'idle', 'idle']);
   expect(LINE1_Z).toBe(137);
   const waitZ = LINE1_Z + SECTOR_TUNE.lineMargin;
-  expect(sectorHold(state, [], BLASTS).holdZ).toBe(waitZ);
-  expect(sectorHold(state, ['l1-a'], BLASTS).holdZ).toBe(BEACH.holdZ);
+  expect(holdOf(state, []).holdZ).toBe(waitZ);
+  expect(holdOf(state, ['l1-a']).holdZ).toBe(BEACH.holdZ);
   // At the closed line they are not at the beach's hold line, so the beach is not secured.
-  const waiting = Array.from({ length: SECTOR_TUNE.arriveMax }, () => soldierAt(waitZ));
+  const waiting = Array.from({ length: BEACH.need }, () => soldierAt(waitZ));
   expect(stepSectors(state, world({ soldiers: waiting }), 1 / 60)).toEqual([]);
   expect(state.phase[0]).toBe('advancing');
   // Once they have walked through the hole to the beach's hold line, they secure it.
-  const arrived = Array.from({ length: SECTOR_TUNE.arriveMax }, () => soldierAt(BEACH.holdZ));
+  const arrived = Array.from({ length: BEACH.need }, () => soldierAt(BEACH.holdZ));
   expect(stepSectors(state, world({ soldiers: arrived }), 1 / 60).map(event => event.kind)).toEqual([
     'sectorSecured',
     'sectorCounter',
@@ -556,7 +624,7 @@ test('a sector inside the fortress keeps its posts between the walls, however ma
 });
 
 test('soldiers left posted in an earlier sector are not counted against the next sector, and one always walks on', () => {
-  // 4 posted far behind and 4 walking at the line: 4 walkers are enough (ceil(4 * 0.6) = 3), the posted do not add
+  // 4 posted far behind and 1 walking: the posted do not add to the line's count, and the one walker is short of the need
   const posted = Array.from({ length: 4 }, () => {
     const soldier = soldierAt(BEACH.holdZ + 20);
     soldier.post = { x: 0, z: soldier.z };

@@ -7,6 +7,8 @@ import {
   logKill,
   logMechDamage,
   logRadioDropped,
+  logReserve,
+  logReserveEmpty,
   logRadioQueued,
   logRadioShown,
   logRetry,
@@ -28,6 +30,8 @@ test('the text carries the sectors, the killers, the losses, the retries and the
   logKill(log, 'ally');
   logMechDamage(log, 12);
   logInfantryLoss(log, 3);
+  logReserve(log, 0);
+  logReserveEmpty(log, 95);
   logAllyLoss(log, 'cover-b2', 161);
   const cleared = logRadioQueued(log, 'm1.sector-cleared', 80);
   logRadioShown(log, cleared, 81);
@@ -50,6 +54,8 @@ test('the text carries the sectors, the killers, the losses, the retries and the
   expect(text).toContain('| 2 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |');
   expect(text).toContain('## 失ったもの');
   expect(text).toContain('歩兵 3 / 味方機 cover-b2 2:41（第1線）');
+  // SB-2320: the reserve's end count and when it first ran out
+  expect(text).toContain('予備兵力 0（1:35 に尽きた）');
   expect(text).toContain('## やり直し');
   expect(text).toContain('- 3:20 チェックポイント cp1');
   expect(text).toContain('| 1:20 | 1:21 | 1.0s | m1.sector-cleared |');

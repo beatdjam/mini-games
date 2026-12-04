@@ -30,6 +30,8 @@ import {
 // (TEXT_STYLES.d). view/ cannot read dev/, so the two copies are meant. The values are for 1280x720; `--ring` is the aim
 // circle's radius (px), set on the root. 仮: the shades and these sizes are not settled yet.
 const GAUGE_TOP = 198; // px, the front gauge's top; the loss pop goes under its foot (SB-2272)
+const INFANTRY_GAP_X = 8; // px between the gauge's left side and the infantry line's numbers (SB-2320)
+const INFANTRY_LINE = 16; // px, the numbers' line at PLAY_HUD_TEXT.infantry.text; their foot sits on the gauge's foot
 const PLAY_HUD_PLACES = {
   radar: { css: 'right:24px;top:48px;width:150px;height:150px' },
   objective: { css: 'left:24px;top:48px;width:340px' },
@@ -51,6 +53,9 @@ const PLAY_HUD_PLACES = {
   reticle: { css: 'inset:0;pointer-events:none' },
   // the front gauge (SB-2270): at the right edge, under the radar (24 + 150 + a little), the height from GAUGE_TUNE
   gauge: { css: `right:24px;top:${GAUGE_TOP}px;width:12px` },
+  // the infantry line's numbers (SB-2320): beside the gauge's foot, to its left (24 + the gauge's 12 + a gap), so the
+  // space under the foot stays the loss pop's and clear of the touch boost button; its top is set in layOut
+  infantry: { css: `right:${24 + 12 + INFANTRY_GAP_X}px;text-align:right;white-space:nowrap` },
   // the infantry loss pop (SB-2272): just under the gauge's foot, right-aligned with it; its top is set in layOut
   pop: { css: 'right:24px;text-align:right' },
 } as const;
@@ -69,6 +74,7 @@ const PLAY_HUD_TEXT = {
   callout: { text: 26 }, // px
   use: { text: 13, bar: 6 }, // px; the charge's fuse uses the same sizes
   melee: { text: 13 }, // px
+  infantry: { text: 13 }, // px
   pop: { text: 16 }, // px
 } as const;
 
@@ -141,6 +147,7 @@ interface HudLast {
   gaugeFront: number | null; // the front line's place on the gauge (0-1)
   gaugeMech: number | null; // the mech's place on the gauge (0-1)
   gaugeIsolation: Isolation | null; // the mech's mark's shade
+  infantry: string | null; // the infantry line's numbers, as one key
   pop: string | null; // the infantry loss pop's text, or '' when none
 }
 
@@ -181,6 +188,10 @@ export interface PlayHud {
   melee: HTMLElement;
   radar: RadarGauge;
   gauge: FrontGaugeView;
+  infantryBox: HTMLElement; // the living infantry and the reserve, under the gauge's foot (SB-2320)
+  infantryAlive: HTMLSpanElement; // the living count, red while it is short of the front sector's need
+  infantryReserve: HTMLSpanElement;
+  infantryShort: HTMLSpanElement; // "N more to secure", or empty while the line has enough
   popBox: HTMLElement;
   popText: HTMLSpanElement;
   pop: FallPop; // the view's own state: the losses and how long the pop still shows (SB-2272)
@@ -255,6 +266,7 @@ function freshLast(): HudLast {
     gaugeFront: null,
     gaugeMech: null,
     gaugeIsolation: null,
+    infantry: null,
     pop: null,
   };
 }
@@ -366,9 +378,26 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     `transform:rotate(45deg);background:${HUD_COLOR.text};box-shadow:0 0 0 1px ${HUD_COLOR.markShadow};`;
   gaugeBox.append(gaugeFills, gaugeBoundaries, gaugeFront, gaugeMech);
 
+  // The living infantry and the reserve (SB-2320): beside the gauge's foot, on its left, the line's foot on the gauge's
+  // foot. The living count turns red while the front sector is short of its need.
+  const gaugeFoot = GAUGE_TOP + gaugeHeight(window.innerHeight);
+  const infantryBox = place(root, spec.infantry.css, 'infantry');
+  infantryBox.style.top = `${gaugeFoot - INFANTRY_LINE}px`;
+  const infantryAlive = span('', PLAY_HUD_TEXT.infantry.text);
+  const infantryReserve = span('', PLAY_HUD_TEXT.infantry.text);
+  const infantryShort = span('', PLAY_HUD_TEXT.infantry.text, HUD_COLOR.warn);
+  infantryBox.append(
+    span(`${t('hud.infantry')} `, PLAY_HUD_TEXT.infantry.text),
+    infantryAlive,
+    span(` / ${t('hud.reserve')} `, PLAY_HUD_TEXT.infantry.text),
+    infantryReserve,
+    infantryShort,
+  );
+  infantryBox.hidden = true;
+
   // The infantry loss pop (SB-2272): under the gauge's foot, at the right edge, right-aligned with the gauge.
   const popBox = place(root, spec.pop.css, 'pop');
-  popBox.style.top = `${GAUGE_TOP + gaugeHeight(window.innerHeight) + FEEDBACK_TUNE.popGap}px`;
+  popBox.style.top = `${gaugeFoot + FEEDBACK_TUNE.popGap}px`;
   const popText = span('', PLAY_HUD_TEXT.pop.text, HUD_COLOR.amber);
   popBox.appendChild(popText);
   popBox.hidden = true;
@@ -411,6 +440,10 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     melee,
     radar,
     gauge: { box: gaugeBox, fills: gaugeFills, boundaries: gaugeBoundaries, front: gaugeFront, mech: gaugeMech },
+    infantryBox,
+    infantryAlive,
+    infantryReserve,
+    infantryShort,
     popBox,
     popText,
     pop: { left: 0, count: 0 },
@@ -585,6 +618,7 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
   }
 
   drawFrontGauge(hud, model.gauge);
+  drawInfantry(hud, model.infantry);
 
   const pop = hud.pop.left > 0 ? `${t('hud.infantryFall')}${hud.pop.count > 1 ? ` ×${hud.pop.count}` : ''}` : '';
   if (last.pop !== pop) {
@@ -602,6 +636,22 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
     })),
     model.front,
   );
+}
+
+// Writes the infantry line's numbers (SB-2320): "Infantry 12 / Reserve 18" under the gauge, the living count red and "N
+// more to secure" added while the front sector is short of its need. With no sectors (the plaza) it is hidden.
+function drawInfantry(hud: PlayHud, infantry: HudModel['infantry']): void {
+  const last = hud.last;
+  const key = infantry === null ? null : `${infantry.alive}|${infantry.reserve}|${infantry.short}`;
+  if (last.infantry === key) return;
+  last.infantry = key;
+  hud.infantryBox.hidden = infantry === null;
+  if (infantry === null) return;
+  hud.infantryAlive.textContent = String(infantry.alive);
+  hud.infantryReserve.textContent = String(infantry.reserve);
+  const short = infantry.short;
+  hud.infantryAlive.style.color = short > 0 ? HUD_COLOR.warn : HUD_COLOR.text;
+  hud.infantryShort.textContent = short > 0 ? ` ${t('hud.needShort', { count: short })}` : '';
 }
 
 // Writes the front gauge (SB-2270). A null gauge (the plaza, where the sectors do not run) hides it. The sectors' fills

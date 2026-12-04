@@ -66,6 +66,7 @@ import {
   ISOLATION_TUNE,
   MECH_TUNE,
   PLAY_BATTLE_TUNE,
+  RESERVE_TUNE,
   type FxTune,
 } from '../data/tune.ts';
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
@@ -112,6 +113,8 @@ import {
   logRadioDropped,
   logRadioQueued,
   logRadioShown,
+  logReserve,
+  logReserveEmpty,
   logRetry,
   logSectorFront,
   logSectorSecured,
@@ -136,7 +139,7 @@ import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
 import { fireAtAlly, targetsAlly, type AllyShot } from './allyHit.ts';
 import { isolation, type Isolation } from './frontGauge.ts';
-import { newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
+import { frontNeed, newSectors, sectorHold, stepSectors, type SectorsState } from './sectors.ts';
 import { stepSupport as stepSupportState, supportDamage, type SupportWorld } from './support.ts';
 import { newTrickle, stepTrickle, type TricklePressure, type TrickleState } from './trickle.ts';
 import {
@@ -384,6 +387,8 @@ export interface GameModel {
   mission: MissionDef; // the script's write-up (data/missions/m1.ts)
   script: ScriptState; // the mission script's own state; the objective, marks and the rest are read from here
   battle: BattleState; // the battle layer's infantry and shells; step moves it, the view only draws it
+  reserve: number; // the soldiers left to call up from the sea side (SB-2320); a sector's surge and a refill come out of it
+  reserveT: number; // the seconds to the next soldier walking up while the reserve is empty (s; SB-2320)
   sectors: SectorsState | null; // the front's sectors; null where the sortie's sectors do not run (the arena)
   trickle: TrickleState | null; // the enemies the front keeps putting out (SB-2230); null where the sectors do not run
   battleTune: FxTune; // the values the battle layer runs on (the sortie's, or the arena's thinner one)
@@ -1121,6 +1126,7 @@ export function newGame(
   const battleTune = options.battleTune ?? PLAY_BATTLE_TUNE;
   const sectors = options.sectors === false ? null : newSectors();
   const trickle = sectors === null ? null : newTrickle(M1_SECTORS.length);
+  const reserve = sectors === null ? 0 : RESERVE_TUNE.start;
   const mech = newMech();
   mech.x = (map.bounds.minX + map.bounds.maxX) / 2;
   mech.z = craftZ(map.bounds) + LANDING_TUNE.startDepth;
@@ -1144,6 +1150,8 @@ export function newGame(
     mission,
     script: newScript(mission),
     battle: newBattle(stream('crowd'), map.bounds, battleTune, SECTOR_TUNE.startHoldZ, map.spawns[M1_NEST_WAVE] ?? []),
+    reserve,
+    reserveT: RESERVE_TUNE.trickleSec,
     sectors,
     trickle,
     battleTune,
@@ -1586,6 +1594,30 @@ function payoffSpot(game: GameModel, id: string): { x: number; z: number } {
   return { x: game.mech.x, z: game.mech.z };
 }
 
+// Takes up to `want` soldiers out of the reserve (SB-2320) and gives back how many it took. A reserve that runs out calls
+// it on the radio once; the thin trickle at the sea side then makes up for it in stepBattleLayer.
+function spendReserve(game: GameModel, want: number): number {
+  if (game.sectors === null || want <= 0) return 0;
+  const take = Math.min(Math.max(0, Math.floor(want)), game.reserve);
+  if (take <= 0) return 0;
+  game.reserve -= take;
+  logReserve(game.playLog, game.reserve);
+  if (game.reserve <= 0 && game.playLog.reserveEmptyAt === null) {
+    logReserveEmpty(game.playLog, game.time);
+    queueRadio(game, 'm1.reserve-empty');
+  }
+  return take;
+}
+
+// Adds `count` soldiers to the reserve (SB-2320), as a secured sector does: the push brings more up from behind. A
+// reserve that was empty starts its thin trickle's wait over.
+function addReserve(game: GameModel, count: number): void {
+  if (game.sectors === null || count <= 0) return;
+  game.reserve += count;
+  if (game.reserve > 0) game.reserveT = RESERVE_TUNE.trickleSec;
+  logReserve(game.playLog, game.reserve);
+}
+
 // Carries out a sector's securing (SB-2310): remembers when it happened for the heading and the gauge's glow, and marks
 // the sector after it as the front (the trickle's `frontSector` moves on at the same moment; the beach is the front from
 // the start, see newSectors), then gives the short, soft knock. A milestone's payoff in the same frame is the stronger
@@ -1597,6 +1629,8 @@ function applySecure(game: GameModel, id: SectorId): void {
     if (index >= 0) {
       game.sectors.securedAt[index] = game.time;
       if (index + 1 < M1_SECTORS.length) game.sectors.frontAt[index + 1] = game.time;
+      // the push brings more soldiers up from behind (SB-2320)
+      addReserve(game, RESERVE_TUNE.perSecure);
       logSectorSecured(game.playLog, id, game.time);
       const next = M1_SECTORS[index + 1];
       if (next !== undefined) logSectorFront(game.playLog, next.id, game.time);
@@ -1694,7 +1728,7 @@ export function retryFromCheckpoint(game: GameModel): GameModel {
   const checkpoint = game.checkpoint;
   if (checkpoint === null) throw new Error('no checkpoint to retry from');
   const { id, map, mission, ...rest } = checkpoint;
-  const hold = sectorHold(rest.sectors, rest.script.blasts, map.blasts ?? []);
+  const hold = sectorHold(rest.sectors, rest.mech.z, rest.enemies, rest.script.blasts, map.blasts ?? []);
   const next: GameModel = {
     ...structuredClone(rest),
     map,
@@ -1738,6 +1772,8 @@ export function retryFromCheckpoint(game: GameModel): GameModel {
   const frontAt = sectorState?.frontAt ?? [];
   const frontIndex = frontAt.reduce((last, at, index) => (at >= 0 ? index : last), -1);
   log.front = frontIndex >= 0 ? M1_SECTORS[frontIndex].id : null;
+  // the reserve is the checkpoint's again (SB-2320), so the record's end count follows it
+  logReserve(log, next.reserve);
   // The bullets in flight are gone, so a warning, a burst or a suppression under way is dropped too; the wait stays as
   // the checkpoint kept it, and the next warning comes after it.
   next.cover = null;
@@ -1809,7 +1845,7 @@ function stepIsolation(game: GameModel): void {
     game.isolatedCalled = false;
     return;
   }
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   game.isolation = isolation(game.mech.z, hold.holdZ, GAUGE_TUNE);
   if (game.isolation === 'near') {
     game.isolatedCalled = false;
@@ -2077,7 +2113,7 @@ function stepHazards(game: GameModel, dt: number): void {
 // of and the front sector's post range. Null in the arena, where there is no line to join.
 function allyFollow(game: GameModel): AllyFollow | undefined {
   if (game.sectors === null) return undefined;
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   let postRange: AllyFollow['postRange'];
   for (let i = 0; i < M1_SECTORS.length; i++) {
     if (game.sectors.phase[i] === 'idle') continue;
@@ -2147,7 +2183,7 @@ function stepSupport(game: GameModel, dt: number): void {
     battle: game.battle,
     enemies: game.enemies,
     supportT: game.supportT,
-    hold: sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []),
+    hold: sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []),
   };
   const shots = stepSupportState(world, stream('support'), dt);
   game.supportT = world.supportT;
@@ -2373,12 +2409,20 @@ function stepBattleLayer(game: GameModel, dt: number): void {
             game.battle.crowd.holdZ = sector.holdZ;
             game.battle.crowd.holdT = 0;
             if (game.battle.crowd.bounds !== null && SECTOR_TUNE.surge > 0) {
-              spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, SECTOR_TUNE.surge, tune);
+              // the wave comes out of the reserve (SB-2320): a thin reserve sends fewer, an empty one sends none
+              const count = spendReserve(game, SECTOR_TUNE.surge);
+              if (count > 0) spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, count, tune);
             }
           }
           // No radio for a cleared sector: the securing's heading and the front gauge show the push (SB-2314).
           // The infantry cannot answer "move up" while a line the mech has not blown holds it back: say what to do.
-          const lineHold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+          const lineHold = sectorHold(
+            game.sectors,
+            game.mech.z,
+            game.enemies,
+            game.script.blasts,
+            game.map.blasts ?? [],
+          );
           if (sector !== undefined && lineHold.holdZ > sector.holdZ) {
             queueRadio(game, 'm1.sector-line-closed', 0, undefined, sector.id);
           }
@@ -2426,21 +2470,59 @@ function stepBattleLayer(game: GameModel, dt: number): void {
         clearFallenTrickle(game);
       }
     }
-    const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+    const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
     if (game.battle.crowd.holdZ !== hold.holdZ) {
       game.battle.crowd.holdZ = hold.holdZ;
       game.battle.crowd.holdT = 0;
     }
     // While the infantry waits, a wave that is wiped out entirely is made up from behind, so the line is not left empty
-    // before it is secured (SB-2210). One wave a frame: the wave just put out has its soldiers alive.
+    // before it is secured (SB-2210). The wave comes out of the reserve (SB-2320), so a thin one makes do with what is
+    // left and an empty one brings none. One wave a frame: the wave just put out has its soldiers alive.
     if (
       hold.held &&
       SECTOR_TUNE.refill > 0 &&
       game.battle.crowd.bounds !== null &&
       game.battle.crowd.soldiers.every(soldier => !soldier.alive)
     ) {
-      spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, SECTOR_TUNE.refill, tune);
-      game.battle.crowd.holdT = 0;
+      const count = spendReserve(game, SECTOR_TUNE.refill);
+      if (count > 0) {
+        spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, count, tune);
+        game.battle.crowd.holdT = 0;
+      }
+    }
+    // A line that lost soldiers on its way to the hold line is made up out of the reserve (SB-2320): without this a
+    // reserve with soldiers in it, a line a few short of `need` and some soldiers still alive would wait for nothing,
+    // since the wave only comes when every soldier is down and the thin trickle only when the reserve is empty.
+    const front = game.sectors.phase.findIndex(phase => phase !== 'stable');
+    const lacking = frontNeed(game.sectors, game.battle.crowd);
+    if (
+      hold.held &&
+      front >= 0 &&
+      game.sectors.phase[front] === 'advancing' &&
+      lacking !== null &&
+      lacking.short > 0 &&
+      game.battle.crowd.bounds !== null
+    ) {
+      const count = spendReserve(game, lacking.short);
+      if (count > 0) spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, count, tune);
+    }
+    // An empty reserve does not shut the front (SB-2320): while the line is held, one soldier walks up from the sea side
+    // every trickleSec, so a line that is thinned out is slow to make up rather than never. A reserve with soldiers in it
+    // keeps this away.
+    if (
+      hold.held &&
+      game.reserve <= 0 &&
+      game.battle.crowd.bounds !== null &&
+      game.script.cutscene === null &&
+      !game.cleared
+    ) {
+      game.reserveT -= dt;
+      if (game.reserveT <= 0) {
+        game.reserveT += RESERVE_TUNE.trickleSec;
+        spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, 1, tune);
+      }
+    } else {
+      game.reserveT = RESERVE_TUNE.trickleSec;
     }
   } else if (
     !game.script.secured.includes('yard') &&
@@ -2451,7 +2533,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
     sendToScript(game, { kind: 'sectorSecured', sector: 'yard' });
   }
   game.secureCalmT = Math.max(0, game.secureCalmT - dt);
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   // The arena (sectors off) has no fortress front, so its infantry sees no walls and walks as the old one did (SB-2284).
   const walls = game.sectors !== null ? crowdWalls(game) : [];
   const frame = stepBattle(game.battle, stream('crowd'), dt, tune, game.mech, hold.held, INFANTRY_TUNE, walls);

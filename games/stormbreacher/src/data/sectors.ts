@@ -65,6 +65,7 @@ export interface Sector {
   seaZ: number; // the sector's sea-side edge (m)
   landZ: number; // the sector's land-side edge (m)
   holdZ: number; // where the infantry waits once the sector is cleared (m)
+  need: number; // the soldiers that have to stand at the hold line to secure it (count; SB-2320)
   counter: number; // the enemies of the counterattack that follows the sector's securing (count)
   budget: number; // the enemies the trickle may put out while this sector is the front (count, SB-2230)
   spawn?: readonly SpawnZone[]; // where its trickle comes out, drawn by area (SB-2282); left out for TRICKLE_TUNE's band
@@ -80,10 +81,8 @@ export const SECTOR_TUNE = {
   enterDepth: 6, // how far past a sector's sea-side edge the mech has to go to count as in it (m)
   seaMargin: 10, // how far seaward of a sector's seaZ its enemies still count (m)
   arriveBand: 8, // a soldier this near its hold line has arrived (m)
-  arriveShare: 0.6, // the share of the living infantry that has to arrive to secure a sector
-  arriveMax: 11, // the most that share is ever taken as (soldiers)
-  surge: PAYOFF_TUNE.surgeAllies, // the infantry a cleared sector adds (soldiers)
-  refill: PAYOFF_TUNE.surgeAllies, // the wave put out when every soldier is down while the line is held (soldiers)
+  surge: PAYOFF_TUNE.surgeAllies, // the infantry a cleared sector asks for from the reserve (soldiers; SB-2320)
+  refill: PAYOFF_TUNE.surgeAllies, // the wave a wiped-out line asks for while it is held (soldiers; SB-2320)
   counterEvery: 0.55, // the seconds between one counterattack enemy and the next (s)
   counterBack: 12, // how far inland of a sector's landZ the counterattack comes out (m)
   counterSpread: 60, // half the x spread of the counterattack's points (m)
@@ -91,6 +90,15 @@ export const SECTOR_TUNE = {
   counterKind: 'grunt' as EnemyKind, // the kind of enemy the counterattack puts out
   postStayShare: 0.5, // the posted soldiers that keep their ground when the line moves on (share; SB-2262)
 };
+
+// The sweep of a sector's front (SB-2319, 仮。遊んで直す): the infantry's hold line follows the mech into the front
+// sector instead of waiting at the last sector's line until the whole sector is cleared, so the mech clearing it is not
+// taken for isolated. The line stays behind the mech and seaward of the seaward-most living enemy.
+export const SWEEP_TUNE = {
+  behind: 10, // how far seaward (+z) of the mech the hold line may come (m)
+  gap: 18, // how far seaward of the seaward-most living enemy in the sector it stops (m)
+  wallGap: 0.6, // how far seaward of the fortress sea wall's face the sweep stops when it starts behind it (m)
+} as const;
 
 // The knock of securing a sector (SB-2310): shorter and softer than a milestone's payoff, so the push reads as one step
 // while the line's blast keeps the big moment. The front's trickle holds while the infantry digs in. 仮。遊んで直す.
@@ -122,14 +130,15 @@ export const SUPPORT_TUNE = {
 // The eleven sectors, front to back. The beach's hold sits just seaward of line 1's hedgehogs (z 129..145); the pillbox
 // line's is the hold the battle layer waited at before the sectors came (BATTLE_TUNE.holdZ).
 export const M1_SECTORS: readonly Sector[] = [
-  { id: 'beach', seaZ: 170, landZ: 129, holdZ: 132, counter: 3, budget: 8 },
-  { id: 'line1', seaZ: 129, landZ: 62, holdZ: 80, counter: 4, budget: 12 },
-  { id: 'line2', seaZ: 62, landZ: -11, holdZ: BATTLE_TUNE.holdLine2Z, counter: 6, budget: 16 },
+  { id: 'beach', seaZ: 170, landZ: 129, holdZ: 132, need: 6, counter: 3, budget: 8 },
+  { id: 'line1', seaZ: 129, landZ: 62, holdZ: 80, need: 6, counter: 4, budget: 12 },
+  { id: 'line2', seaZ: 62, landZ: -11, holdZ: BATTLE_TUNE.holdLine2Z, need: 6, counter: 6, budget: 16 },
   {
     id: 'pillboxes',
     seaZ: -11,
     landZ: -40,
     holdZ: BATTLE_TUNE.holdZ,
+    need: 6,
     counter: 8,
     budget: 20,
     goals: [{ kind: 'target', target: 'pillbox' }],
@@ -142,6 +151,7 @@ export const M1_SECTORS: readonly Sector[] = [
     seaZ: -40,
     landZ: -55,
     holdZ: -47,
+    need: 8,
     counter: 4,
     budget: 14,
     spawn: WALL_TOP_SPAWN,
@@ -151,6 +161,7 @@ export const M1_SECTORS: readonly Sector[] = [
     seaZ: -55,
     landZ: -70,
     holdZ: -60,
+    need: 8,
     counter: 6,
     budget: 12,
     spawn: WALL_TOP_SPAWN,
@@ -162,6 +173,7 @@ export const M1_SECTORS: readonly Sector[] = [
     seaZ: -70,
     landZ: -100,
     holdZ: -85,
+    need: 8,
     counter: 0,
     budget: 6,
     spawn: [{ minX: -26, maxX: 26, minZ: -120, maxZ: -76 }],
@@ -181,18 +193,20 @@ export const M1_SECTORS: readonly Sector[] = [
     seaZ: -100,
     landZ: -125,
     holdZ: -96,
+    need: 8,
     counter: 0,
     budget: 0,
     goals: [{ kind: 'wardenDown' }],
     postRange: { minX: -26, maxX: 26 },
   },
-  { id: 'field1', seaZ: -125, landZ: -175, holdZ: -150, counter: 6, budget: 18 },
-  { id: 'field2', seaZ: -175, landZ: -225, holdZ: -200, counter: 8, budget: 20 },
+  { id: 'field1', seaZ: -125, landZ: -175, holdZ: -150, need: 10, counter: 6, budget: 18 },
+  { id: 'field2', seaZ: -175, landZ: -225, holdZ: -200, need: 10, counter: 8, budget: 20 },
   {
     id: 'magazine',
     seaZ: -225,
     landZ: -255,
     holdZ: -232,
+    need: 10,
     counter: 0,
     budget: 12,
     goals: [{ kind: 'target', target: 'gun' }],

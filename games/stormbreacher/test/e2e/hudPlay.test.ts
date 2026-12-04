@@ -215,7 +215,8 @@ test('the infantry loss pop sits under the front gauge and goes after its second
   const box = pop.getBoundingClientRect();
   const gauge = el('#sbPlayHud [data-hud="gauge"]').getBoundingClientRect();
   const dial = el('#sbPlayHud [data-hud="radar"]').getBoundingClientRect();
-  // right-aligned with the gauge and just under its foot, clear of the radar
+  // right-aligned with the gauge and just under its foot, clear of the radar (the infantry line's numbers sit beside the
+  // foot instead, SB-2320)
   expect(box.top - gauge.bottom).toBeCloseTo(FEEDBACK_TUNE.popGap, 0);
   expect(box.right).toBeCloseTo(gauge.right, 0);
   expect(box.top).toBeGreaterThanOrEqual(dial.bottom - 1);

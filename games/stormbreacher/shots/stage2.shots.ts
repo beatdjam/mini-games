@@ -182,7 +182,7 @@ function settleCounter(seconds = SETTLE_SEC): void {
 }
 
 function frontHold(): number {
-  return sectorHold(game().sectors, game().script.blasts, game().map.blasts ?? []).holdZ;
+  return sectorHold(game().sectors, game().mech.z, game().enemies, game().script.blasts, game().map.blasts ?? []).holdZ;
 }
 
 // Takes the beach: its enemies are cleared, line 1 is blown open (the infantry cannot reach the beach's own hold while

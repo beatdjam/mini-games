@@ -4,6 +4,7 @@
 // be pasted for a person, or for Claude, to read.
 import { t } from '@engine/core/index.ts';
 import { M1_SECTORS, type SectorId } from '../data/sectors.ts';
+import { RESERVE_TUNE } from '../data/tune.ts';
 
 // Who took an enemy's last health.
 export type KillBy = 'mech-main' | 'mech-sub' | 'mech-melee' | 'ally' | 'infantry' | 'assist' | 'blast' | 'other';
@@ -63,6 +64,8 @@ export interface PlayLog {
   sectors: PlayLogSector[]; // one for each sector of M1_SECTORS, front to back
   kills: KillCounts; // every enemy that fell in the sortie
   infantry: number; // the infantry the battle layer lost
+  reserve: number | null; // the soldiers left in the reserve, as it last moved (SB-2320); null where the sectors do not run
+  reserveEmptyAt: number | null; // the game time the reserve first ran out (s; SB-2320); null while it never did
   allies: PlayLogAllyLoss[]; // the scripted allies that fell
   damage: number; // the armour the mech lost, all sectors together
   radio: PlayLogRadio[]; // the lines put on the queue, oldest first; at most PLAY_LOG_RADIO_LINES are kept
@@ -85,6 +88,8 @@ export function newPlayLog(sectors: boolean): PlayLog {
     })),
     kills: noKills(),
     infantry: 0,
+    reserve: sectors ? RESERVE_TUNE.start : null,
+    reserveEmptyAt: null,
     allies: [],
     damage: 0,
     radio: [],
@@ -151,6 +156,16 @@ export function logMechDamage(log: PlayLog, amount: number): void {
 // `count` of the infantry fell this frame.
 export function logInfantryLoss(log: PlayLog, count: number): void {
   if (count > 0) log.infantry += count;
+}
+
+// The reserve stands at `count` after a clear, a refill or a securing (SB-2320).
+export function logReserve(log: PlayLog, count: number): void {
+  log.reserve = Math.max(0, Math.floor(count));
+}
+
+// The reserve first ran out at `at` (SB-2320). Only the first time is kept: the record reads when the sortie lost it.
+export function logReserveEmpty(log: PlayLog, at: number): void {
+  if (log.reserveEmptyAt === null) log.reserveEmptyAt = at;
 }
 
 // The scripted ally `id` fell in the front sector of the moment.
@@ -301,6 +316,14 @@ export function playLogText(log: PlayLog, summary: PlayLogSummary): string {
     );
   }
   lines.push(lost.length === 0 ? t('playlog.none') : lost.join(' / '));
+  // the reserve's end and when it first ran out (SB-2320); the arena has none
+  if (log.reserve !== null) {
+    lines.push(
+      log.reserveEmptyAt === null
+        ? t('playlog.reserve.kept', { count: log.reserve })
+        : t('playlog.reserve.empty', { count: log.reserve, time: clock(log.reserveEmptyAt) }),
+    );
+  }
   if (log.retries.length > 0) {
     lines.push(t('playlog.retry.title'));
     for (const retry of log.retries) {

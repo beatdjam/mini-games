@@ -8,6 +8,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { PAYOFF_TUNE } from '../../src/data/payoff.ts';
 import { PROP_SIZE } from '../../src/data/props.ts';
 import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, type SectorId } from '../../src/data/sectors.ts';
+import { GAUGE_TUNE, RESERVE_TUNE } from '../../src/data/tune.ts';
 import {
   fortressBlast,
   newGame,
@@ -113,6 +114,24 @@ describe('the sectors of M1', () => {
     expect(secured).toBe(true);
     expect(game.events.some(event => event.kind === 'sectorCounter')).toBe(true);
     expect(game.sectors?.phase[0]).toBe('counter');
+  });
+
+  // SB-2319: the line follows the mech into a sector it is clearing, so the mech is not taken for isolated while it goes
+  // in to clear the sector.
+  test('the infantry follows the mech into a sector it is clearing', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    const beach = M1_SECTORS[0];
+    for (const enemy of game.enemies) enemy.hp = 0;
+    // a dormant keeper in the beach keeps it to be cleared
+    game.enemies.push(newEnemy('keeper', 'test', 'grunt', 0, beach.landZ + 5, 0, true));
+    game.mech.z = (beach.seaZ + beach.landZ) / 2;
+    step(game, idle, DT);
+    expect(game.sectors?.phase[0]).toBe('idle');
+    const holdZ = game.battle.crowd.holdZ;
+    if (holdZ === null) throw new Error('the beach has no hold line');
+    expect(game.mech.z - holdZ).toBeLessThan(GAUGE_TUNE.warnGap);
+    expect(game.isolation).toBe('near');
   });
 
   test('the infantry at the beach hold line shoots an enemy inland', () => {
@@ -235,8 +254,150 @@ describe('the sectors of M1', () => {
     const game = newPlayGame(M1B_HAND);
     for (const soldier of game.battle.crowd.soldiers) soldier.alive = false;
     expect(alive(game)).toBe(0);
+    expect(game.reserve).toBe(RESERVE_TUNE.start);
     step(game, idle, DT);
     expect(alive(game)).toBe(SECTOR_TUNE.refill);
+    // SB-2320: the refill comes out of the reserve
+    expect(game.reserve).toBe(RESERVE_TUNE.start - SECTOR_TUNE.refill);
+  });
+
+  // SB-2320: a cleared sector's wave and a wiped-out line's refill come out of a finite reserve, and a securing adds some
+  // back. A thin reserve sends only what is left.
+  test('a cleared sector takes its wave from the reserve, and a securing puts soldiers back into it', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    const beach = M1_SECTORS[0];
+    const before = game.battle.crowd.soldiers.length;
+    expect(game.reserve).toBe(RESERVE_TUNE.start);
+    enterSector(game, 'beach');
+    step(game, idle, DT);
+    expect(clearedNow(game)).toEqual(['beach']);
+    expect(game.battle.crowd.soldiers.length).toBe(before + SECTOR_TUNE.surge);
+    expect(game.reserve).toBe(RESERVE_TUNE.start - SECTOR_TUNE.surge);
+
+    // the infantry reaches the beach's hold line: securing puts perSecure soldiers back into the reserve
+    for (const soldier of game.battle.crowd.soldiers) {
+      soldier.alive = true;
+      soldier.post = null;
+      soldier.z = beach.holdZ;
+    }
+    step(game, idle, DT);
+    expect(game.events.some(event => event.kind === 'sectorSecured' && event.sector === 'beach')).toBe(true);
+    expect(game.reserve).toBe(RESERVE_TUNE.start - SECTOR_TUNE.surge + RESERVE_TUNE.perSecure);
+  });
+
+  test('a reserve that is too thin sends only the soldiers it has, and an empty one sends none', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    game.reserve = SECTOR_TUNE.surge - 3;
+    const before = game.battle.crowd.soldiers.length;
+    enterSector(game, 'beach');
+    step(game, idle, DT);
+    expect(clearedNow(game)).toEqual(['beach']);
+    expect(game.battle.crowd.soldiers.length).toBe(before + SECTOR_TUNE.surge - 3);
+    expect(game.reserve).toBe(0);
+
+    // the beach is behind the line now; the next clearing asks for a wave with nothing behind it, so none comes
+    game.sectors!.phase[0] = 'stable';
+    const line1 = M1_SECTORS[1];
+    const empty = game.battle.crowd.soldiers.length;
+    game.mech.z = line1.seaZ - SECTOR_TUNE.enterDepth - 1;
+    for (const enemy of game.enemies) {
+      if (enemy.z >= line1.landZ && enemy.z <= line1.seaZ + SECTOR_TUNE.seaMargin) enemy.hp = 0;
+    }
+    step(game, idle, DT);
+    expect(clearedNow(game)).toEqual(['line1']);
+    expect(game.battle.crowd.soldiers.length).toBe(empty);
+    expect(game.reserve).toBe(0);
+  });
+
+  test('with the reserve empty, one soldier walks up every trickleSec', () => {
+    seed(7);
+    // no cues or waves of the mission: the thin trickle is the only soldier that comes
+    const game = newPlayGame(M1B_HAND, { ...M1, cues: [], waves: [] });
+    const beach = M1_SECTORS[0];
+    // the beach is the front and still to be cleared; the sectors behind stay idle, so the line is held
+    game.sectors!.phase.fill('idle');
+    game.sectors!.phase[0] = 'advancing';
+    game.mech.z = beach.seaZ - SECTOR_TUNE.enterDepth - 1;
+    for (const enemy of game.enemies) enemy.hp = 0;
+    game.trickle = null;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.battleTune = { ...game.battleTune, allyWaves: 0, shellEvery: 0 };
+    for (const soldier of game.battle.crowd.soldiers) soldier.alive = false;
+    game.reserve = 0;
+    game.reserveT = RESERVE_TUNE.trickleSec;
+
+    const until = (count: number): void => {
+      for (let frame = 0; frame < 60 * 30 && alive(game) < count; frame++) step(game, idle, DT);
+    };
+    until(1);
+    expect(alive(game)).toBe(1);
+    // no second soldier comes until the next trickleSec
+    for (let frame = 0; frame < Math.round(RESERVE_TUNE.trickleSec / DT) - 10; frame++) step(game, idle, DT);
+    expect(alive(game)).toBe(1);
+    until(2);
+    expect(alive(game)).toBe(2);
+    expect(game.reserve).toBe(0);
+  });
+
+  // SB-2320: the front is slowed, not shut, by an empty reserve. The thin trickle feeds the line until the sector's need
+  // stands at the hold line, and the sector is still secured.
+  test('a wiped-out line with an empty reserve still secures the sector after waiting', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND, { ...M1, cues: [], waves: [] });
+    const beach = M1_SECTORS[0];
+    // the sectors behind the beach stay idle: the line is held while the beach is still to be cleared
+    game.sectors!.phase.fill('idle');
+    game.sectors!.phase[0] = 'advancing';
+    game.mech.z = beach.seaZ - SECTOR_TUNE.enterDepth - 1;
+    for (const enemy of game.enemies) enemy.hp = 0;
+    game.trickle = null;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.battleTune = { ...game.battleTune, allyWaves: 0, shellEvery: 0 };
+    // the beach's own hold line is where it waits, not the closed line before it
+    blowLine(game, 'l1-a');
+    for (const soldier of game.battle.crowd.soldiers) soldier.alive = false;
+    game.reserve = 0;
+    game.reserveT = RESERVE_TUNE.trickleSec;
+
+    let securedAt: number | null = null;
+    for (let frame = 0; frame < 60 * 180 && securedAt === null; frame++) {
+      step(game, idle, DT);
+      if (game.events.some(event => event.kind === 'sectorSecured' && event.sector === 'beach')) securedAt = frame + 1;
+    }
+    expect(securedAt).not.toBeNull();
+    expect(game.battle.crowd.holdZ).toBe(beach.holdZ);
+  }, 20_000);
+
+  // SB-2320: a line a few short of `need` with some soldiers still alive and a reserve behind it is made up from the
+  // reserve; the wave only comes when every soldier is down and the thin trickle only when the reserve is empty.
+  test('a line short of need with soldiers alive is topped up from the reserve', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND, { ...M1, cues: [], waves: [] });
+    const beach = M1_SECTORS[0];
+    game.sectors!.phase.fill('idle');
+    game.sectors!.phase[0] = 'advancing';
+    game.mech.z = beach.seaZ - SECTOR_TUNE.enterDepth - 1;
+    for (const enemy of game.enemies) enemy.hp = 0;
+    game.trickle = null;
+    game.armor = Number.MAX_SAFE_INTEGER;
+    game.battleTune = { ...game.battleTune, allyWaves: 0, shellEvery: 0 };
+    blowLine(game, 'l1-a');
+    // only need - 2 soldiers are left, far from the line, and every one of them walks with it
+    const left = beach.need - 2;
+    game.battle.crowd.soldiers.forEach((soldier, index) => {
+      soldier.alive = index < left;
+      soldier.post = null;
+      soldier.z = beach.holdZ + 80;
+    });
+    game.reserve = 10;
+    step(game, idle, DT);
+    expect(alive(game)).toBe(beach.need);
+    expect(game.reserve).toBe(10 - 2);
+    // the line is at need now: nothing more is taken from the reserve
+    step(game, idle, DT);
+    expect(game.reserve).toBe(10 - 2);
   });
 
   test('a game with the sectors off keeps the hold at the water’s edge and says nothing', () => {
@@ -385,7 +546,10 @@ describe('the sectors past the pillbox line', () => {
     for (let i = 0; i < 4; i++) game.sectors!.phase[i] = 'stable';
     game.sectors!.phase[4] = 'secured';
     const open = (M1B_HAND.blasts ?? []).filter(point => point.line !== null).map(point => point.id);
-    expect(sectorHold(game.sectors, open, M1B_HAND.blasts ?? [])).toEqual({ holdZ: CBAND.holdZ, held: true });
+    expect(sectorHold(game.sectors, game.mech.z, game.enemies, open, M1B_HAND.blasts ?? [])).toEqual({
+      holdZ: CBAND.holdZ,
+      held: true,
+    });
   });
 
   test('a suspend keeps all eleven sectors', () => {

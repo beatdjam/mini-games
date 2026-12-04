@@ -6,7 +6,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { CALLOUT_TUNE, RADIO_TUNE, CUTSCENE_SEC } from '../../src/data/script.ts';
 import { M1_SECTORS } from '../../src/data/sectors.ts';
-import { GAUGE_TUNE, HUD_TUNE, MECH_TUNE } from '../../src/data/tune.ts';
+import { GAUGE_TUNE, HUD_TUNE, MECH_TUNE, RESERVE_TUNE } from '../../src/data/tune.ts';
 import type { TargetKind, TargetPlace } from '../../src/data/types.ts';
 import { WEAPONS } from '../../src/data/weapons.ts';
 import {
@@ -467,7 +467,7 @@ test('the sortie’s HUD has a front gauge from the sea’s edge to the pillbox 
   if (gauge === null) throw new Error('the sortie has a front gauge');
   const span = gaugeSpan(M1_SECTORS);
   expect(gauge.mech).toBeCloseTo(gaugeRatio(game.mech.z, span.fromZ, span.toZ), 6);
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   expect(gauge.front).toBeCloseTo(gaugeRatio(hold.holdZ, span.fromZ, span.toZ), 6);
   // the mech steps off the craft at the sea's edge, ahead of the infantry's first line
   expect(gauge.mech).toBeGreaterThan(0);
@@ -477,6 +477,44 @@ test('the sortie’s HUD has a front gauge from the sea’s edge to the pillbox 
   expect(gauge.fills.map(fill => fill.fill)).toEqual(M1_SECTORS.map(() => 'enemy'));
   expect(gauge.marks).toHaveLength(10);
   expect(gauge.marks).toHaveLength(M1_SECTORS.length - 1);
+});
+
+// SB-2320: the front gauge's foot carries the living infantry, the reserve, and the front sector's need while it is
+// still to be cleared.
+test('the HUD shows the living infantry, the reserve and the front sector’s need', () => {
+  const game = newPlayGame(M1B_HAND);
+  const hud = hudModel(game);
+  expect(hud.infantry).not.toBeNull();
+  const alive = game.battle.crowd.soldiers.filter(soldier => soldier.alive).length;
+  expect(hud.infantry?.alive).toBe(alive);
+  expect(hud.infantry?.reserve).toBe(RESERVE_TUNE.start);
+  expect(hud.infantry?.need).toBe(M1_SECTORS[0].need);
+  game.reserve = 0;
+  expect(hudModel(game).infantry?.reserve).toBe(0);
+  // a secured sector needs no more soldiers at the line; the next sector is the front once it is stable
+  game.sectors!.phase[0] = 'counter';
+  expect(hudModel(game).infantry?.need).toBeNull();
+  game.sectors!.phase[0] = 'stable';
+  expect(hudModel(game).infantry?.need).toBe(M1_SECTORS[1].need);
+  expect(hudModel(newGame(M1B_HAND, M1, { sectors: false })).infantry).toBeNull();
+});
+
+// SB-2320: "N more to secure" counts the soldiers that walk with the line, as the securing does. Soldiers posted in an
+// earlier sector hold their ground and do not make up the line's need.
+test('the HUD counts the walking soldiers, not the posted ones, against the need of a sector being secured', () => {
+  const game = newPlayGame(M1B_HAND);
+  const need = M1_SECTORS[0].need;
+  game.sectors!.phase[0] = 'advancing';
+  game.battle.crowd.soldiers.forEach((soldier, index) => {
+    soldier.alive = index < need + 4;
+    soldier.post = index < 6 ? { x: 0, z: 0 } : null;
+  });
+  const walking = need + 4 - 6;
+  expect(hudModel(game).infantry?.short).toBe(Math.max(0, need - walking));
+  expect(hudModel(game).infantry?.short).toBeGreaterThan(0);
+  // every living soldier walks: nothing is short
+  for (const soldier of game.battle.crowd.soldiers) soldier.post = null;
+  expect(hudModel(game).infantry?.short).toBe(0);
 });
 
 test('a latter sector fills as secured and stable, and the mech in the magazine is near the gauge’s top', () => {
@@ -518,7 +556,7 @@ test('the mech 60 m inland of the front is isolated', () => {
   const sectors = game.sectors;
   if (sectors === null) throw new Error('the sortie has sectors');
   sectors.phase[0] = 'advancing';
-  const hold = sectorHold(sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   game.mech.z = hold.holdZ - (GAUGE_TUNE.isolatedGap + 3);
   expect(hudModel(game).gauge?.isolation).toBe('isolated');
   game.mech.z = hold.holdZ - (GAUGE_TUNE.warnGap + 1);

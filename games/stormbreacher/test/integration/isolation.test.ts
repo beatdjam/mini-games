@@ -78,6 +78,29 @@ function quietStep(game: GameModel, keepAimed = false): void {
   step(game, IDLE, DT);
 }
 
+// A sortie with the beach still to be cleared and one awake enemy in it, for the sweep's hold line (SB-2319). The
+// infantry's own walk is not what the test reads, so it is taken off the field.
+function sweepSetup(mechZ: number, enemyZ: number): GameModel {
+  seed(7);
+  const game = newPlayGame(FIELD);
+  if (game.sectors === null) throw new Error('the test sortie has no sectors');
+  game.sectors.phase[0] = 'idle';
+  game.trickle = null;
+  game.allies = [];
+  game.radio = null;
+  game.radioQueue = [];
+  clearInfantry(game);
+  const foe = newEnemy('sweeper', 'test', 'grunt', 0, enemyZ);
+  foe.hp = 100000;
+  foe.awake = true;
+  game.enemies = [foe];
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = mechZ;
+  game.mech.grounded = true;
+  return game;
+}
+
 // Runs `seconds` of frames, giving back every event in order.
 function run(game: GameModel, seconds: number, keepAimed = false, each?: (frame: number) => void): GameEvent[] {
   const events: GameEvent[] = [];
@@ -203,6 +226,22 @@ test('isolated, the aimed mortar warns at the mech’s feet even while it keeps 
   expect(game.isolation).toBe('isolated');
   expect(warns.length).toBeGreaterThanOrEqual(1);
   expect(game.aimed?.still ?? 0).toBeLessThan(AIMED_MORTAR.stillSec);
+});
+
+// SB-2319: the infantry's line follows the mech into the sector it is clearing, so the mech going in to clear it is not
+// isolated; only going on past the enemies the sector still has is.
+test('going in to clear a sector is not isolated, but charging past its enemy is', () => {
+  const beach = M1_SECTORS[0];
+  const middle = (beach.seaZ + beach.landZ) / 2;
+  // the enemy is 10 m ahead of the mech, inside the beach, and the line comes to the mech's seaward side
+  const clearing = sweepSetup(middle, middle - 10);
+  quietStep(clearing);
+  expect(clearing.isolation).toBe('near');
+
+  // the mech has gone on well past the enemy, which still stands in the beach: the line stays at the enemy's gap
+  const past = sweepSetup(beach.landZ - 29, beach.landZ + 11);
+  quietStep(past);
+  expect(past.isolation).toBe('isolated');
 });
 
 test('the isolated call goes out once, and again after the mech comes back near', () => {

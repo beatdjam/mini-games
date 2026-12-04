@@ -16,7 +16,7 @@ import { frontOf } from './front.ts';
 import { gaugeRatio, gaugeSpan, isolation, sectorFills, type SectorFill, type Isolation } from './frontGauge.ts';
 import { enemyBox, type GameModel } from './game.ts';
 import { inCircle } from './hazards.ts';
-import { sectorHold } from './sectors.ts';
+import { frontNeed, sectorHold } from './sectors.ts';
 import type { WeaponState } from './weapons.ts';
 
 export interface HudAmmo {
@@ -70,6 +70,7 @@ export interface HudModel {
   radar: HudRadarMark[]; // the living targets and enemies within HUD_TUNE.radarRange, and the pillboxes' blast points
   front: HudFront; // the line the allies hold, as two points across the map (SB-2010)
   gauge: HudGauge | null; // the whole front as one line with the mech's and the front's places (SB-2270); null in the plaza
+  infantry: { alive: number; reserve: number; need: number | null; short: number } | null; // the living infantry, the reserve, the front sector's need and how many it is short of (SB-2320); null in the plaza
   headline: string | null; // the short heading a milestone or a secured sector puts up (`m1.breach`), or null
   headlineSector: SectorId | null; // the sector a secured heading names; null for a milestone's
   headlineSub: string | null; // the small second line of a secured heading (the time to secure, `0:42`), or null
@@ -158,7 +159,7 @@ function radarFront(game: GameModel, yaw: number): HudFront {
 function gaugeOf(game: GameModel): HudGauge | null {
   if (game.sectors === null) return null;
   const { fromZ, toZ } = gaugeSpan(M1_SECTORS);
-  const hold = sectorHold(game.sectors, game.script.blasts, game.map.blasts ?? []);
+  const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   const flash = game.sectors.securedAt.map(at => at >= 0 && game.time - at <= SECURE_TUNE.flashSec);
   const fills = sectorFills(game.sectors.phase, M1_SECTORS, flash);
   return {
@@ -168,6 +169,16 @@ function gaugeOf(game: GameModel): HudGauge | null {
     isolation: isolation(game.mech.z, hold.holdZ, GAUGE_TUNE),
     marks: fills.slice(1).map(fill => fill.from),
   };
+}
+
+// The infantry line's numbers (SB-2320): the living soldiers, the reserve, the front sector's need and how many soldiers
+// it is short of. The need is the front sector's while it is still to be secured (idle or advancing); a secured sector
+// needs no more. The plaza has no front, so it has none.
+function infantryOf(game: GameModel): HudModel['infantry'] {
+  if (game.sectors === null) return null;
+  const alive = game.battle.crowd.soldiers.filter(soldier => soldier.alive).length;
+  const front = frontNeed(game.sectors, game.battle.crowd);
+  return { alive, reserve: game.reserve, need: front?.need ?? null, short: front?.short ?? 0 };
 }
 
 export function hudModel(game: GameModel, viewYaw?: number): HudModel {
@@ -273,6 +284,7 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     radar,
     front: radarFront(game, yaw),
     gauge: gaugeOf(game),
+    infantry: infantryOf(game),
     headline: payoffHeadline ?? secured?.key ?? null,
     headlineSector: secured?.sector ?? null,
     headlineSub: secured?.sub ?? null,

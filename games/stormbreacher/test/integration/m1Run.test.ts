@@ -22,7 +22,7 @@ import { PLAY_BATTLE_TUNE } from '../../src/data/tune.ts';
 const DT = 1 / 60;
 const SEED = 7;
 const LIMIT_SECONDS = 15 * 60; // the bot has this long in the game (s)
-const TEST_TIMEOUT = 30000; // a run is about 2.5 s; the default 5 s is short for two runs on a busy CI machine (ms)
+const TEST_TIMEOUT = 60000; // a run is about 6 s here (2026-12); CI is slower and took 31 s for the two-run test (ms)
 const REACH = 1.5; // a point counts as reached this near (m)
 const SIGHT = 100; // the bot shoots what is this near and in sight (m); the autocannon reaches 120
 const HEAVY_TARGETS = ['pillbox', 'gun', 'magazine', 'fortressGun']; // what the heavy gun is spent on (the kinds of target)
