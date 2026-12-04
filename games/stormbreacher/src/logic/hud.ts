@@ -60,6 +60,7 @@ export interface HudModel {
   armor: number; // 0-1, game.armor / MECH_TUNE.armor
   main: HudAmmo;
   sub: HudAmmo;
+  mainUnlimited: boolean; // the main gun fires without spending ammo, so the HUD draws no main gauge (D-55)
   objective: { key: string; count: { done: number; total: number } | null } | null; // the script's objective (`obj.<id>`); count is set for the objectives in OBJECTIVE_COUNT; null before the script names one
   optional: { key: string; distance: number } | null; // the side goal (the depot) once the leader asks; distance is on the ground (m)
   radio: string | null; // the language key of the radio line on screen while it is within RADIO_TUNE.minSec, else null
@@ -275,6 +276,7 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     armor: game.armor / MECH_TUNE.armor,
     main: hudAmmo(game.main),
     sub: hudAmmo(game.sub),
+    mainUnlimited: WEAPONS[game.main.id].unlimited === true,
     objective,
     optional,
     radio: radio !== null && game.time - radio.time < RADIO_TUNE.minSec ? radio.line : null,

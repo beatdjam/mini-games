@@ -54,6 +54,7 @@ test('the boost and the ammo follow the game', () => {
   expect(hud.boost).toBe(0.4);
   expect(hud.main).toEqual({ id: 'autocannon', ammo: 150, max: WEAPONS.autocannon.ammo });
   expect(hud.sub).toEqual({ id: 'heavyGun', ammo: 3, max: WEAPONS.heavyGun.ammo });
+  expect(hud.mainUnlimited).toBe(true);
   expect(hud.armor).toBe(1);
 });
 
