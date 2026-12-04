@@ -9,9 +9,9 @@ export const ALLY_TUNE = {
   speed: 9, // how fast it runs along its way (m/s)
   // SB-2044: an ally that has fallen behind the player's mech runs faster until it is back with it. Behind means on the
   // sea side of the mech by more than catchGap; the speed rises from speed to speed x catchMul over catchRamp.
-  catchGap: 40, // it starts to hurry when it is this far from the mech and behind it (m)
+  catchGap: 20, // swarm spike: was 40. it starts to hurry when it is this far from the mech and behind it (m)
   catchRamp: 20, // and runs at the full catchMul this much farther out (m)
-  catchMul: 2, // how many times `speed` it runs at the full catch-up
+  catchMul: 3, // swarm spike: was 2. how many times `speed` it runs at the full catch-up
   // SB-2305 (仮): an ally that has run out its way walks on to the infantry's waiting line while the line is landward of
   // it. It stops just seaward of the line, each ally at its own x, and goes on again when the line moves on.
   followGap: 12, // how far landward of the ally the waiting line has to be for it to walk on (m)

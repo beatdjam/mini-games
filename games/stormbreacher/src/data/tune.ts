@@ -415,9 +415,9 @@ export const BATTLE_TUNE = {
   // No soldier falls to a reasonless draw any more (SB-2271): the enemies' fire and the shells take them, and every
   // fall has a cause on the screen. The SB-1610 draw stays in FxTune for #view-fx.
   allyDeathRate: 0,
-  allyCatchGap: 40, // an ally this far behind the mech starts to hurry after it (m; SB-2044)
+  allyCatchGap: 15, // an ally this far behind the mech starts to hurry after it (m; SB-2044). swarm spike: was 40
   allySpawnBehind: 60, // a new wave comes in this far behind the mech instead of at the sea edge, once the mech is past it (m)
-  allyCatchMul: 2.5, // how many times allySpeed it walks at 2 x allyCatchGap behind the mech
+  allyCatchMul: 4, // swarm spike: was 2.5. how many times allySpeed it walks at 2 x allyCatchGap behind the mech
   // The waiting line no longer bleeds (SB-2262): the sortie's infantry is there when the line moves, and only a shell or
   // a mine takes one. The SB-2020 loss stays in FxTune for #view-fx, which changes nothing here.
   holdLossRate: 0,
