@@ -116,6 +116,13 @@ function headlineOf(game: GameModel, at: number = game.time): string | null {
   return null;
 }
 
+// The short heading field 1's rout puts up (SB-2345): the same "breach" as line 1's, for the frame it begins and the
+// heading's seconds after. It wins over a just-secured field 2, which is taken in the same frame.
+function routHeadlineOf(game: GameModel): string | null {
+  if (game.rout === null || game.time - game.rout.at > PAYOFF_TUNE.headlineSec) return null;
+  return 'm1.breach';
+}
+
 // The heading a just-secured sector puts up (SB-2310): its name and the time from when it became the front to when the
 // infantry dug in. The most recent securing wins; the heading stays for the same PAYOFF_TUNE.headlineSec as a milestone's.
 // A securing that came while a milestone's heading was up gave way to it (as its slowdown does), so it puts up none.
@@ -267,8 +274,10 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
         : (game.plantHolds[near.id] ?? 0);
   const use = near === null ? null : { key: 'hud.use' as const, progress: Math.min(1, nearHold / blastHoldSec(near)) };
   const planted = game.charges[0];
-  // A milestone's payoff is the stronger moment: when both it and a securing are up, its heading wins (SB-2310).
-  const payoffHeadline = headlineOf(game);
+  // A milestone's payoff is the stronger moment: when both it and a securing are up, its heading wins (SB-2310). The
+  // rout's breach wins over field 2's securing, which comes in the same frame (SB-2345).
+  const routHeadline = routHeadlineOf(game);
+  const payoffHeadline = routHeadline ?? headlineOf(game);
   const secured = payoffHeadline === null ? secureHeadlineOf(game) : null;
 
   return {

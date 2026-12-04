@@ -40,6 +40,7 @@ import {
   M1_NEST_WAVE,
   M1_WAVE_DROP,
   M1_WAVE_ENEMY,
+  SOLDIER_KINDS,
   type EnemyKind,
 } from '../data/enemies.ts';
 import { BATTERY_WAVE, GUN_TUNE, M1_SHUTTERS } from '../data/battery.ts';
@@ -52,7 +53,15 @@ import { MELEE_DAMAGE_MUL, MELEE_TUNE } from '../data/melee.ts';
 import { M1_MECH } from '../data/mech.ts';
 import { FORTRESS_GUN_FLAG, M1 } from '../data/missions/m1.ts';
 import { PAYOFFS, PAYOFF_TUNE } from '../data/payoff.ts';
-import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, SUPPORT_TUNE, WALL_SPAWN_TUNE, type SectorId } from '../data/sectors.ts';
+import {
+  M1_SECTORS,
+  ROUT_TUNE,
+  SECURE_TUNE,
+  SECTOR_TUNE,
+  SUPPORT_TUNE,
+  WALL_SPAWN_TUNE,
+  type SectorId,
+} from '../data/sectors.ts';
 import { PILLBOX_BLAST, PILLBOX_TUNE } from '../data/pillbox.ts';
 import { PROP_HP, TARGET_CHARGE_ONLY, TARGET_HP, TARGET_SIZE, WRECK_SCALE_Y } from '../data/props.ts';
 import { RADIO_TUNE, RADIO_WEIGHT, type RadioWeight } from '../data/script.ts';
@@ -434,6 +443,9 @@ export interface GameModel {
   slow: { left: number; scale: number } | null; // the milestone's short slowdown: real seconds left and the time's share
   calm: { left: number; mul: number } | null; // the milestone's lull in the enemy mortar: seconds left and its interval share
   secureCalmT: number; // the seconds the front's trickle is held after a sector is secured (s; SB-2310)
+  // The rout that ends field 1 (SB-2345): the seconds the trickle still holds, the seconds the surge still runs, and the
+  // time it began (for the heading). null before it happens; it is kept after both count down so it happens once.
+  rout: { left: number; surge: number; at: number } | null;
   isolation: Isolation; // how far inland of the front the mech stands (SB-2315); 'near' where the sectors do not run
   isolatedCalled: boolean; // whether the isolated call has gone out since the mech was last near (SB-2315)
   isolatedMortarT: number; // the seconds to the aimed mortar's next warning while isolated (s; SB-2315)
@@ -1203,6 +1215,7 @@ export function newGame(
     slow: null,
     calm: null,
     secureCalmT: 0,
+    rout: null,
     isolation: 'near',
     isolatedCalled: false,
     isolatedMortarT: ISOLATION_TUNE.mortarEvery,
@@ -1647,6 +1660,44 @@ function applySecure(game: GameModel, id: SectorId): void {
   game.secureCalmT = SECURE_TUNE.calmSec;
 }
 
+// The rout that ends field 1 (SB-2345): once field 1's counterattack is beaten off, the enemy's infantry before its land
+// edge turns and runs for the map's land edge and is gone there (no fall, no kill); the trickle holds for `calmSec`, a
+// wave comes up from the reserve, the infantry and the allies run faster for `surgeSec`, and field 2 is secured and made
+// stable in the same frame, with no counterattack of its own. Once per sortie; a checkpoint taken before it may bring it
+// again. Gives back whether this frame began it.
+function startRout(game: GameModel): boolean {
+  if (game.rout !== null || game.sectors === null) return false;
+  game.rout = { left: ROUT_TUNE.calmSec, surge: ROUT_TUNE.surgeSec, at: game.time };
+  const field1 = M1_SECTORS.find(sector => sector.id === 'field1');
+  if (field1 !== undefined) {
+    const fleeZ = game.map.bounds.minZ + ROUT_TUNE.fleeEdge;
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0) continue;
+      // an enemy held asleep for its script (the battery's own guard) is not in this fight and stays
+      if (enemy.dormant) continue;
+      if (!SOLDIER_KINDS.some(kind => kind === enemy.kind)) continue;
+      if (enemy.z >= field1.landZ) continue;
+      enemy.post = null;
+      enemy.fallbackPost = null;
+      enemy.fallback = { x: enemy.x, z: fleeZ };
+      enemy.fallbackRout = true;
+      enemy.fallbackHold = 0;
+    }
+  }
+  if (game.battle.crowd.bounds !== null && SECTOR_TUNE.surge > 0) {
+    const count = spendReserve(game, SECTOR_TUNE.surge);
+    if (count > 0) spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, count, game.battleTune);
+  }
+  const field2 = M1_SECTORS.findIndex(sector => sector.id === 'field2');
+  if (field2 >= 0) {
+    applySecure(game, 'field2');
+    game.sectors.phase[field2] = 'stable';
+    game.sectors.weak[field2] = false;
+  }
+  queueRadio(game, 'm1.rout');
+  return true;
+}
+
 // Keeps every event the script reported. The game itself takes six: a radio line (the lines queue up, one on screen), a
 // wave to put out and start the barrage of (`spawn`), an ally to put out (`ally`), an ally's fire on a wave
 // (`suppress`), a milestone's knock (`payoff`) and the end (the sortie is cleared).
@@ -1975,6 +2026,8 @@ function stepEnemies(game: GameModel, dt: number): void {
     game.bullets.push({ enemy: enemy.kind, ...shot, left: ENEMIES[enemy.kind].fireRange });
   }
   allyDownCall(game, fallen);
+  // a routed enemy is gone at the map's land edge, without a fall or a kill (SB-2345)
+  game.enemies = game.enemies.filter(enemy => !enemy.gone);
   if (addWave) spawnWave(game, 'warden-adds');
 }
 
@@ -2139,8 +2192,10 @@ function allyFollow(game: GameModel): AllyFollow | undefined {
 function stepAllies(game: GameModel, dt: number): void {
   const running = game.script.cutscene === null;
   const follow = running ? allyFollow(game) : undefined;
+  // the rout's surge runs the allies faster for its seconds (SB-2345)
+  const surge = game.rout !== null && game.rout.surge > 0 ? ROUT_TUNE.surgeMul : 1;
   for (const ally of game.allies) {
-    if (running) stepAlly(ally, dt, game.mech, follow);
+    if (running) stepAlly(ally, dt, game.mech, follow, surge);
     const ground = groundAt(ally.x, ally.z, ALLY_TUNE.groundRadius, game.rects, ALLY_TUNE.maxGround);
     if (ground > ally.y) ally.y = ground;
     else ally.y = Math.max(ground, ally.y - ALLY_TUNE.fallSpeed * dt);
@@ -2452,9 +2507,11 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           logSectorStable(game.playLog, event.sector, game.time);
           if (event.weak) queueRadio(game, 'm1.sector-weak', 0, undefined, event.sector);
           // The next sector becomes the front once this one is stable: the mission hears that as its own input
-          // (SB-2306). Only the sectors a mission cue names do anything with it.
+          // (SB-2306). Only the sectors a mission cue names do anything with it. Field 1's rout takes field 2 with it
+          // (SB-2345), so the front goes on to the magazine in that frame.
           const index = M1_SECTORS.findIndex(entry => entry.id === event.sector);
-          const next = M1_SECTORS[index + 1];
+          const routed = event.sector === 'field1' && startRout(game);
+          const next = M1_SECTORS[index + (routed ? 2 : 1)];
           if (next !== undefined) sendToScript(game, { kind: 'front', sector: next.id });
         }
       }
@@ -2470,7 +2527,11 @@ function stepBattleLayer(game: GameModel, dt: number): void {
             sectors: game.sectors,
             flags: game.script.flags,
             wardenDown: game.script.wardenDown,
-            paused: game.script.cutscene !== null || game.cleared || game.secureCalmT > 0,
+            paused:
+              game.script.cutscene !== null ||
+              game.cleared ||
+              game.secureCalmT > 0 ||
+              (game.rout !== null && game.rout.left > 0),
             pressure: magazinePressure(game),
           },
           stream('trickle'),
@@ -2543,10 +2604,17 @@ function stepBattleLayer(game: GameModel, dt: number): void {
     sendToScript(game, { kind: 'sectorSecured', sector: 'yard' });
   }
   game.secureCalmT = Math.max(0, game.secureCalmT - dt);
+  if (game.rout !== null) {
+    game.rout.left = Math.max(0, game.rout.left - dt);
+    game.rout.surge = Math.max(0, game.rout.surge - dt);
+  }
   const hold = sectorHold(game.sectors, game.mech.z, game.enemies, game.script.blasts, game.map.blasts ?? []);
   // The arena (sectors off) has no fortress front, so its infantry sees no walls and walks as the old one did (SB-2284).
   const walls = game.sectors !== null ? crowdWalls(game) : [];
-  const frame = stepBattle(game.battle, stream('crowd'), dt, tune, game.mech, hold.held, INFANTRY_TUNE, walls);
+  // The rout's surge runs the infantry faster for its seconds (SB-2345).
+  const moving =
+    game.rout !== null && game.rout.surge > 0 ? { ...tune, allySpeed: tune.allySpeed * ROUT_TUNE.surgeMul } : tune;
+  const frame = stepBattle(game.battle, stream('crowd'), dt, moving, game.mech, hold.held, INFANTRY_TUNE, walls);
   for (const soldier of frame.fell) game.events.push({ kind: 'battleFell', x: soldier.x, z: soldier.z, by: 'other' });
   for (const soldier of frame.shellFell) {
     game.events.push({ kind: 'battleFell', x: soldier.x, z: soldier.z, by: 'shell' });
