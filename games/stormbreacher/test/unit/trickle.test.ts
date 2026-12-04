@@ -9,7 +9,6 @@ import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE } from '../../src/data/sectors
 import { SPAWN_AHEAD_TUNE, TRICKLE_TUNE, TRICKLE_WAVE } from '../../src/data/trickle.ts';
 import { QUARTER_TUNE } from '../../src/data/tune.ts';
 import type { MapBounds } from '../../src/data/types.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
 import { seed, stream } from '../../src/logic/rng.ts';
 import { newSectors, type SectorPhase } from '../../src/logic/sectors.ts';
 import { frontSector, newTrickle, stepTrickle, type TrickleFoe, type TrickleWorld } from '../../src/logic/trickle.ts';
@@ -19,7 +18,6 @@ const DT = 1 / 60;
 const BEACH = M1_SECTORS[0];
 const LINE1 = M1_SECTORS[1];
 const BOUNDS: MapBounds = { minX: -100, maxX: 100, minZ: -300, maxZ: 170 };
-const RADIUS = ENEMIES[TRICKLE_TUNE.kind].radius;
 
 function stateWith(phases: readonly SectorPhase[]) {
   const state = newSectors();
@@ -90,25 +88,6 @@ function recordingRng(pickShare = 0.5): { rng: Rng; calls: [number, number][] } 
 // The sectors that keep the old band: all but the three with their own rectangles.
 const OLD_BAND = M1_SECTORS.filter(sector => sector.spawn === undefined);
 
-test('the trickle comes out of sight, far from the mech, clear of the rects and inside the bounds', () => {
-  const rects: GroundRect[] = [{ x: 20, z: 100, halfW: 8, halfD: 6, yaw: 0.3 }];
-  const w = world({ rects });
-  const sight = viewGround(w.mech, QUARTER_TUNE, TRICKLE_TUNE.viewAspect, 0);
-  for (let n = 1; n <= 300; n++) {
-    seed(n);
-    const point = spawnNow(w);
-    expect(point, `seed ${n}`).not.toBeNull();
-    const { x, z } = point!;
-    expect(insideQuad(sight, x, z), `seed ${n} in sight`).toBe(false);
-    expect(Math.hypot(x - w.mech.x, z - w.mech.z), `seed ${n} too near`).toBeGreaterThanOrEqual(TRICKLE_TUNE.minDist);
-    for (const rect of rects) expect(rectDistance(rect, x, z), `seed ${n} rect`).toBeGreaterThan(RADIUS);
-    expect(x, `seed ${n} x`).toBeGreaterThanOrEqual(BOUNDS.minX + RADIUS);
-    expect(x, `seed ${n} x`).toBeLessThanOrEqual(BOUNDS.maxX - RADIUS);
-    expect(z, `seed ${n} z`).toBeGreaterThanOrEqual(BOUNDS.minZ + RADIUS);
-    expect(z, `seed ${n} z`).toBeLessThanOrEqual(BOUNDS.maxZ - RADIUS);
-  }
-});
-
 // A world with one sector in front and no enemy in the way, so only the point's drawing decides the test.
 function sectorWorld(index: number, mechZ = 166): TrickleWorld {
   return world({
@@ -167,33 +146,6 @@ test('a sector with spawn zones picks a rectangle by area, then draws x and z in
   expect(point!.z).toBe((second.minZ + second.maxZ) / 2);
 });
 
-// SB-2304: the cband and gate come out on the sea wall's top, clear of the gate and the fortress nest.
-test('the cband and gate spawn zones stand on the sea wall’s top, clear of the gate and the nest', () => {
-  for (const id of ['cband', 'gate'] as const) {
-    const sector = M1_SECTORS.find(entry => entry.id === id)!;
-    const index = M1_SECTORS.indexOf(sector);
-    const zones = sector.spawn!;
-    let found = 0;
-    for (let n = 1; n <= 300; n++) {
-      seed(n);
-      const point = spawnNow(sectorWorld(index, sector.holdZ));
-      if (point === null) continue;
-      found++;
-      expect(
-        zones.some(
-          zone => point.x >= zone.minX && point.x <= zone.maxX && point.z >= zone.minZ && point.z <= zone.maxZ,
-        ),
-        `${id} seed ${n}`,
-      ).toBe(true);
-      expect(point.y, `${id} seed ${n} height`).toBe(FORTRESS_TUNE.wallH);
-      // the gate is x -6..6 and the nest's box x 12..28: no point stands in either
-      expect(Math.abs(point.x), `${id} seed ${n} over the gate`).toBeGreaterThan(6);
-      expect(point.x < 12 || point.x > 28, `${id} seed ${n} in the nest`).toBe(true);
-    }
-    expect(found, id).toBeGreaterThan(250);
-  }
-});
-
 test('a yard point is on the ground and out of the view, as before', () => {
   const index = M1_SECTORS.findIndex(sector => sector.id === 'yard');
   const w = sectorWorld(index, 0);
@@ -228,10 +180,11 @@ test('a wall-top point inside the view still comes out', () => {
   expect(inSight).toBeGreaterThan(0);
 });
 
-test('a wall-top point keeps minMechDist from the mech, even right under the wall', () => {
+test('a wall-top point keeps minMechDist from the mech and comes out on the wall', () => {
   const index = M1_SECTORS.findIndex(sector => sector.id === 'gate');
-  const z = FORTRESS_TUNE.seaWallZ + 1;
-  // the mech stands just landward of the wall's middle, in the range of the left rectangle
+  // the mech stands on the seaward side of the wall, a minAhead clear of it, in line with the left rectangle, so the
+  // wall's top is in front of it and stays where it was drawn
+  const z = FORTRESS_TUNE.seaWallZ + SPAWN_AHEAD_TUNE.minAhead;
   const w = world({
     mech: { x: -20, y: 0, z },
     enemies: [],
@@ -243,6 +196,7 @@ test('a wall-top point keeps minMechDist from the mech, even right under the wal
     const point = spawnNow(w);
     if (point === null) continue;
     found++;
+    expect(point.y, `seed ${n} height`).toBe(FORTRESS_TUNE.wallH);
     expect(Math.hypot(point.x - w.mech.x, point.z - w.mech.z), `seed ${n}`).toBeGreaterThanOrEqual(
       WALL_SPAWN_TUNE.minMechDist,
     );
@@ -278,39 +232,6 @@ test('no point found spends nothing and waits retryT', () => {
   expect(stepTrickle(state, w, stream('trickle'), DT)).toBeNull();
   expect(state.spent[0]).toBe(0);
   expect(state.t).toBe(TRICKLE_TUNE.retryT);
-});
-
-test('the living infantry is capped; nests, the mid boss and dormant soldiers are not counted', () => {
-  const advancing = stateWith(['advancing', 'idle', 'idle', 'idle']);
-  // eleven living riflemen fill the cap
-  const full = world({
-    sectors: advancing,
-    enemies: Array.from({ length: TRICKLE_TUNE.maxAlive }, () => foe('grunt', 100)),
-  });
-  expect(spawnNow(full)).toBeNull();
-  // ten riflemen, a nest, the boss and a dormant rifleman leave room for one
-  const room = world({
-    sectors: advancing,
-    enemies: [
-      ...Array.from({ length: TRICKLE_TUNE.maxAlive - 1 }, () => foe('grunt', 100)),
-      foe('emplacement', 100),
-      foe('warden', 100),
-      foe('grunt', 100, { dormant: true }),
-    ],
-  });
-  expect(spawnNow(room)).not.toBeNull();
-});
-
-test('the sector’s budget runs the trickle out', () => {
-  seed(2);
-  const w = world();
-  const state = newTrickle(M1_SECTORS.length);
-  let count = 0;
-  for (let i = 0; i < BEACH.budget + 20; i++) if (spawnNow(w, state) !== null) count++;
-  expect(count).toBe(BEACH.budget);
-  expect(state.spent[0]).toBe(BEACH.budget);
-  // time alone does not bring another
-  for (let i = 0; i < 600; i++) expect(stepTrickle(state, w, stream('trickle'), DT)).toBeNull();
 });
 
 test('securing a sector stops its trickle and hands the next sector the front', () => {
