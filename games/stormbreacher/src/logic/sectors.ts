@@ -3,13 +3,16 @@
 // before it is stable.
 // The game asks these pure functions, so a node test runs them without a page; game.ts is not imported (game.ts imports
 // this file). +z is the sea.
+import { clamp } from '@engine/core/index.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { FORTRESS_TUNE, GATE_SHUTTER } from '../data/fortress.ts';
 import { PROP_SIZE } from '../data/props.ts';
 import { M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE, type Sector, type SectorId } from '../data/sectors.ts';
+import { SPAWN_AHEAD_TUNE } from '../data/trickle.ts';
 import type { MapBounds, Prop } from '../data/types.ts';
 import { rectDistance, type GroundRect } from './collide.ts';
 import type { Crowd, Soldier } from './crowd.ts';
+import { sideEdge, wallSide, yardHalfX } from './fortressSide.ts';
 
 // 'secured' is only the step between a secured sector and its counterattack: stepSectors moves a sector on to 'counter'
 // in the same frame, so a state that is read between frames never holds it (a test may set it).
@@ -353,6 +356,35 @@ export function counterPoint(
   return { x, z };
 }
 
+// The i-th counterattack point as counterPoint gives it, kept off the mech's back (SB-2331). A point at the mech's back
+// comes out of the band `minAhead` in front of it instead; a spawn rectangle's point moves only once the mech is past
+// it. A point of the band (or a moved one) beyond a fortress wall from the mech, or beside the fortress, comes out on the
+// mech's side of that wall.
+function counterPointAhead(
+  sector: Sector,
+  index: number,
+  world: Pick<SectorWorld, 'mech' | 'rects'>,
+): { x: number; z: number; y?: number } {
+  const placed = sector.spawn !== undefined && sector.spawn.length > 0;
+  let point = counterPoint(sector, index, world.rects);
+  if (point.z > world.mech.z - (placed ? 0 : SPAWN_AHEAD_TUNE.minAhead)) {
+    point = counterPoint(
+      { ...sector, spawn: undefined, landZ: world.mech.z - SPAWN_AHEAD_TUNE.minAhead },
+      index,
+      world.rects,
+    );
+  } else if (placed) {
+    return point;
+  }
+  const side = wallSide(world.mech.z);
+  if (side === 2 || wallSide(point.z, point.x) === side) return point;
+  // as far ahead of the mech as its side of the walls allows
+  const landZ = Math.max(sideEdge(side) + SECTOR_TUNE.counterBack, world.mech.z - SPAWN_AHEAD_TUNE.minAhead);
+  const near = counterPoint({ ...sector, spawn: undefined, landZ }, index, world.rects);
+  // inside the fortress the band keeps off the side walls, so nothing comes out beside it
+  return side === 1 ? { ...near, x: clamp(near.x, -yardHalfX(), yardHalfX()) } : near;
+}
+
 // Moves the sectors on by one frame. Only the frontmost sector that is not stable is looked at, so the ones behind it
 // wait until it is stable in turn. A secured sector's arriving soldiers take posts there, and a sector cleared lets
 // some of the posted ones stay and sends the rest on (SB-2262). Gives back the events of a sector cleared, secured,
@@ -388,7 +420,8 @@ export function stepSectors(state: SectorsState, world: SectorWorld, dt: number)
       state.counterT[i] -= dt;
       if (state.counterT[i] > 0) return [];
       state.counterT[i] += SECTOR_TUNE.counterEvery;
-      const point = counterPoint(sector, sector.counter - state.counterLeft[i], world.rects);
+      const index = sector.counter - state.counterLeft[i];
+      const point = counterPointAhead(sector, index, world);
       state.counterLeft[i] -= 1;
       return [{ kind: 'sectorSpawn', sector: sector.id, ...point }];
     }

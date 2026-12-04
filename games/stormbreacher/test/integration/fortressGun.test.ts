@@ -161,6 +161,8 @@ test('before it wakes, the nest does not fire even with the mech in its range an
   seed(1);
   const game = nestGame();
   standAt(game, BEFORE);
+  // the mech stands past the front, where the trickle would come out ahead of it (SB-2331); only the nest is counted
+  game.trickle = null;
   expect(game.script.flags).not.toContain(FORTRESS_GUN_FLAG);
   expect(countFortressBullets(game, SECONDS)).toBe(0);
   expect(game.armor).toBe(MECH_TUNE.armor);

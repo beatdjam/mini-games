@@ -1,6 +1,7 @@
 // The sectors of M1's front (SB-2210, SB-2220): a sector is cleared when the mech is in it and no enemy is left,
 // secured when enough infantry has reached its hold line, then counterattacked once before it is stable. The world here
 // is the small one the functions ask for, built by hand.
+import { wallSide } from '../../src/logic/fortressSide.ts';
 import { expect, test } from 'vitest';
 import { LANG, createRng } from '@engine/core/index.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
@@ -8,6 +9,7 @@ import { FORTRESS_TUNE, GATE_SHUTTER } from '../../src/data/fortress.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE } from '../../src/data/sectors.ts';
+import { SPAWN_AHEAD_TUNE } from '../../src/data/trickle.ts';
 import { FX_TUNE, INFANTRY_TUNE } from '../../src/data/tune.ts';
 import type { Prop } from '../../src/data/types.ts';
 import { newCrowd, stepCrowd, type Soldier } from '../../src/logic/crowd.ts';
@@ -329,7 +331,8 @@ test('a counterattack point on a ground rect moves clear of it', () => {
   const z = BEACH.landZ - SECTOR_TUNE.counterBack;
   const first = -SECTOR_TUNE.counterSpread;
   const rect = { x: first, z, halfW: 0.5, halfD: 0.5, yaw: 0 };
-  const events = stepSectors(state, world({ rects: [rect] }), SECTOR_TUNE.counterEvery);
+  // the mech stands seaward of the point, so the point is not at its back (SB-2331)
+  const events = stepSectors(state, world({ rects: [rect], mechZ: BEACH.seaZ }), SECTOR_TUNE.counterEvery);
   expect(events).toEqual([{ kind: 'sectorSpawn', sector: 'beach', x: first + 2, z }]);
 });
 
@@ -431,7 +434,7 @@ test('a counterattack point covered after ten moves still comes out, at the last
   const { state } = secureBeach();
   // one rect wide enough to cover every point the ten moves try
   const wall = { x: 0, z: BEACH.landZ - SECTOR_TUNE.counterBack, halfW: 500, halfD: 5, yaw: 0 };
-  const seen = world({ rects: [wall] });
+  const seen = world({ rects: [wall], mechZ: BEACH.seaZ });
   state.counterT[0] = 0;
   const events = stepSectors(state, seen, 1 / 60);
   const spawn = events.find(event => event.kind === 'sectorSpawn');
@@ -481,6 +484,27 @@ test('a sector with spawn rectangles puts its counterattack inside them, on the 
   const yard = M1_SECTORS.find(entry => entry.id === 'yard')!;
   expect(yard.spawn).toBeDefined();
   expect(yard.counter).toBe(0);
+});
+
+// SB-2331: a counterattack that would come out at the mech's back comes out ahead of it instead.
+test('a counterattack point at the mech’s back moves to the band ahead of it', () => {
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'cband');
+  const sector = M1_SECTORS[index];
+  const state = advancedTo(index);
+  state.phase[index] = 'counter';
+  state.counterLeft[index] = sector.counter;
+  state.counterT[index] = 0;
+  // the mech is landward of the wall's top the counterattack would come out on
+  const mechZ = FORTRESS_TUNE.seaWallZ - 20;
+  const seen = world({ mechZ });
+  const spawn = stepSectors(state, seen, 1 / 60).find(event => event.kind === 'sectorSpawn');
+  expect(spawn).toBeDefined();
+  if (spawn === undefined || spawn.kind !== 'sectorSpawn') throw new Error('no counterattack came out');
+  const aheadZ = mechZ - SPAWN_AHEAD_TUNE.minAhead;
+  expect(spawn.z).toBe(aheadZ - SECTOR_TUNE.counterBack);
+  expect(spawn.z).toBeLessThanOrEqual(aheadZ);
+  // the wall-top rectangle is not used: the point is on the ground ahead of the mech
+  expect(spawn.y).toBeUndefined();
 });
 
 test('a covered middle of a spawn rectangle moves to another depth inside it, and still comes out', () => {
@@ -819,4 +843,20 @@ test('every flag a sector counts on is one the mission raises', () => {
       expect(flags.has(goal.name), `${sector.id} counts on "${goal.name}"`).toBe(true);
     }
   }
+});
+
+// SB-2331: a counterattack moved ahead of the mech that would land beyond a fortress wall comes out on the mech's side.
+test('a counterattack ahead of the mech stays on its side of the fortress wall', () => {
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'pillboxes');
+  const sector = M1_SECTORS[index];
+  const state = advancedTo(index);
+  state.phase[index] = 'counter';
+  state.counterLeft[index] = sector.counter;
+  state.counterT[index] = 0;
+  // the mech is just seaward of the sea wall, so the band ahead of it would be in the yard
+  const mechZ = FORTRESS_TUNE.seaWallZ + 10;
+  const spawn = stepSectors(state, world({ mechZ }), 1 / 60).find(event => event.kind === 'sectorSpawn');
+  if (spawn === undefined || spawn.kind !== 'sectorSpawn') throw new Error('no counterattack came out');
+  expect(wallSide(spawn.z)).toBe(wallSide(mechZ));
+  expect(spawn.z).toBeLessThan(mechZ);
 });

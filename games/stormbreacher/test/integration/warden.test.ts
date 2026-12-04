@@ -340,6 +340,8 @@ test('a charge that meets the mech takes charge.damage off its armour and pushes
   game.mech.z = -12;
   game.mech.y = 0;
   game.mech.grounded = true;
+  // the mech stands past the front, where the trickle would come out ahead of it (SB-2331); only the charge hurts here
+  game.trickle = null;
   game.rects = [];
   game.propBoxes = [];
   game.targets = [];

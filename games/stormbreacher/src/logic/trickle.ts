@@ -4,10 +4,11 @@
 import type { Rng } from '@engine/core/index.ts';
 import { ENEMIES, type EnemyKind } from '../data/enemies.ts';
 import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE, type SpawnZone } from '../data/sectors.ts';
-import { TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
+import { SPAWN_AHEAD_TUNE, TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
 import { QUARTER_TUNE } from '../data/tune.ts';
 import type { MapBounds } from '../data/types.ts';
 import { rectDistance, type GroundRect } from './collide.ts';
+import { wallSide } from './fortressSide.ts';
 import { goalsStanding, type SectorPhase, type SectorsState } from './sectors.ts';
 import { insideQuad, viewGround } from './viewGround.ts';
 
@@ -136,12 +137,26 @@ export function stepTrickle(state: TrickleState, world: TrickleWorld, rng: Rng, 
     let x: number;
     let z: number;
     let y: number | undefined;
+    // a point of the sector's own spawn rectangles is placed by hand; one of the band, or moved, is held to the walls
+    let placed = false;
     if (sector.spawn !== undefined && sector.spawn.length > 0) {
       ({ x, z, y } = spawnInZones(sector.spawn, rng));
+      placed = true;
     } else {
       z = sector.landZ - TRICKLE_TUNE.spawnBack - rng.rand(0, TRICKLE_TUNE.spawnDepth);
       x = rng.rand(-TRICKLE_TUNE.spawnSpread, TRICKLE_TUNE.spawnSpread);
     }
+    // A point at the mech's back (a wall top behind it, or a band it has run past) moves to the band ahead of it instead,
+    // so one who runs ahead still meets the enemy in front rather than an empty field (SB-2331). A spawn rectangle's point
+    // moves only once the mech is past it; the band's keeps minAhead clear in front of the mech.
+    if (z > world.mech.z - (placed ? 0 : SPAWN_AHEAD_TUNE.minAhead)) {
+      z = world.mech.z - SPAWN_AHEAD_TUNE.minAhead - rng.rand(0, TRICKLE_TUNE.spawnDepth);
+      x = rng.rand(-TRICKLE_TUNE.spawnSpread, TRICKLE_TUNE.spawnSpread);
+      y = undefined;
+      placed = false;
+    }
+    // a point of the band (or a moved one) beyond a fortress wall from the mech, or beside the fortress, is not used (SB-2331)
+    if (!placed && wallSide(z, x) !== wallSide(world.mech.z)) continue;
     // A point on a wall's top (SB-2304) is meant to be seen: it may lie in the view and over its own wall, and is held
     // only to the shorter `minMechDist` from the mech. The map's edges still hold.
     const raised = y !== undefined;

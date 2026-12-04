@@ -248,6 +248,9 @@ test('the magazine’s trickle is pressed while the charge is worked on, and eas
   // the sector's budget runs past its own while the pressure stands
   game.trickle!.spent[index] = M1_SECTORS[index].budget;
   game.trickle!.t = 0;
-  step(game, idle, DT);
+  // the mech stands in the field before the magazine, on the land side of the fortress like the band (SB-2331)
+  game.mech.z = M1_SECTORS[index].seaZ;
+  // a frame whose tries all miss waits retryT, so give it a few seconds
+  for (let i = 0; i < 300 && game.trickle!.spent[index] <= M1_SECTORS[index].budget; i++) step(game, idle, DT);
   expect(game.trickle!.spent[index]).toBeGreaterThan(M1_SECTORS[index].budget);
 });

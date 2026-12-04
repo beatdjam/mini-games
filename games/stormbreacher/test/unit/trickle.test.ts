@@ -1,11 +1,12 @@
 // The front's trickle (SB-2230): where it comes out, when it stops, and what it counts. The world here is the small
 // one the function asks for, built by hand.
+import { wallSide } from '../../src/logic/fortressSide.ts';
 import type { Rng } from '@engine/core/index.ts';
 import { expect, test } from 'vitest';
 import { ENEMIES, type EnemyKind } from '../../src/data/enemies.ts';
 import { FORTRESS_TUNE } from '../../src/data/fortress.ts';
 import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE } from '../../src/data/sectors.ts';
-import { TRICKLE_TUNE, TRICKLE_WAVE } from '../../src/data/trickle.ts';
+import { SPAWN_AHEAD_TUNE, TRICKLE_TUNE, TRICKLE_WAVE } from '../../src/data/trickle.ts';
 import { QUARTER_TUNE } from '../../src/data/tune.ts';
 import type { MapBounds } from '../../src/data/types.ts';
 import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
@@ -127,7 +128,12 @@ function idleSectorWorld(index: number, options: Partial<TrickleWorld> = {}): Tr
 }
 
 test('a sector without a spawn zone draws the old band in the old order', () => {
-  for (const index of OLD_BAND.filter(sector => sector.budget > 0).map(sector => M1_SECTORS.indexOf(sector))) {
+  // the band's middle has to be on the mech's side of the fortress walls (SB-2331): the mech stands on the beach
+  const middle = (sector: (typeof M1_SECTORS)[number]): number =>
+    sector.landZ - TRICKLE_TUNE.spawnBack - TRICKLE_TUNE.spawnDepth / 2;
+  const sameSide = OLD_BAND.filter(sector => sector.budget > 0 && wallSide(middle(sector)) === wallSide(166));
+  expect(sameSide.length).toBeGreaterThan(0);
+  for (const index of sameSide.map(sector => M1_SECTORS.indexOf(sector))) {
     const { rng, calls } = recordingRng();
     const point = spawnWith(sectorWorld(index), rng);
     const sector = M1_SECTORS[index];
@@ -244,6 +250,25 @@ test('a wall-top point keeps minMechDist from the mech, even right under the wal
   expect(found).toBeGreaterThan(0);
 });
 
+// SB-2331: a point at the mech's back moves to the band ahead of it instead of being left out.
+test('a point at the mech’s back moves to the band ahead of it, not left out', () => {
+  const index = M1_SECTORS.findIndex(sector => sector.id === 'line1');
+  // the mech is landward of the whole spawn band, so every draw would come out at its back. It stands in the field past
+  // the fortress, so the band ahead of it is open ground
+  const mechZ = -150;
+  const w = sectorWorld(index, mechZ);
+  let found = 0;
+  for (let n = 1; n <= 300; n++) {
+    seed(n);
+    const point = spawnNow(w);
+    if (point === null) continue;
+    found++;
+    expect(point.z, `seed ${n}`).toBeLessThanOrEqual(mechZ - SPAWN_AHEAD_TUNE.minAhead + 1e-9);
+    expect(point.y, `seed ${n}`).toBeUndefined();
+  }
+  expect(found).toBeGreaterThan(0);
+});
+
 test('no point found spends nothing and waits retryT', () => {
   seed(1);
   // one great rect over the whole spawn band: nowhere is clear
@@ -339,10 +364,12 @@ test('while the front sector is idle its standing goals keep the trickle coming'
     { kind: 'gun', hp: 1 },
     { kind: 'gun', hp: 0 },
   ];
-  expect(spawnNow(idleSectorWorld(magazine, { targets: guns }))).not.toBeNull();
-  expect(spawnNow(idleSectorWorld(magazine, { targets: guns.map(gun => ({ ...gun, hp: 0 })) }))).toBeNull();
+  // the mech stands in the field, on the land side of the fortress like the band and out of view of it (SB-2331)
+  const field = { mech: { x: 0, y: 0, z: -150 } };
+  expect(spawnNow(idleSectorWorld(magazine, { ...field, targets: guns }))).not.toBeNull();
+  expect(spawnNow(idleSectorWorld(magazine, { ...field, targets: guns.map(gun => ({ ...gun, hp: 0 })) }))).toBeNull();
   // the magazine itself is not a goal of the sector
-  expect(spawnNow(idleSectorWorld(magazine, { targets: [{ kind: 'magazine', hp: 1 }] }))).toBeNull();
+  expect(spawnNow(idleSectorWorld(magazine, { ...field, targets: [{ kind: 'magazine', hp: 1 }] }))).toBeNull();
 
   const yard = M1_SECTORS.findIndex(sector => sector.id === 'yard');
   const flags = ['yard-1-clear', 'yard-2-clear', 'yard-3-clear'];
@@ -405,7 +432,8 @@ test('a pressure shortens the magazine’s interval and adds to its budget (SB-2
   const phases: SectorPhase[] = M1_SECTORS.map((_, i) => (i < index ? 'stable' : 'advancing'));
   const sector = M1_SECTORS[index];
   const pressure = { sector: index, intervalMul: 0.5, extraBudget: 4 };
-  const w = world({ sectors: stateWith(phases), enemies: [], pressure });
+  // the mech stands in the field, on the land side of the fortress like the band and out of view of it (SB-2331)
+  const w = world({ sectors: stateWith(phases), enemies: [], pressure, mech: { x: 0, y: 0, z: -150 } });
   const { rng } = recordingRng();
   const state = newTrickle(M1_SECTORS.length);
   state.t = 0;
@@ -418,4 +446,37 @@ test('a pressure shortens the magazine’s interval and adds to its budget (SB-2
   state.spent[index] = sector.budget + pressure.extraBudget;
   state.t = 0;
   expect(stepTrickle(state, w, rng, DT)).toBeNull();
+});
+
+// SB-2331: a point of the band beyond a fortress wall from the mech is not used, so nothing piles up behind the wall.
+test('the band does not put an enemy beyond the fortress wall from the mech', () => {
+  const index = M1_SECTORS.findIndex(sector => sector.id === 'pillboxes');
+  // the mech is on the sea side of the sea wall; the pillboxes' band runs on into the yard
+  const mechZ = -30;
+  const w = sectorWorld(index, mechZ);
+  let found = 0;
+  for (let n = 1; n <= 300; n++) {
+    seed(n);
+    const point = spawnNow(w);
+    if (point === null) continue;
+    found++;
+    expect(wallSide(point.z), `seed ${n}`).toBe(wallSide(mechZ));
+  }
+  expect(found).toBeGreaterThan(0);
+});
+
+// SB-2331: with the mech in the yard, nothing comes out beside the fortress, outside its side walls.
+test('with the mech in the yard the band keeps inside the fortress, not beside it', () => {
+  const index = M1_SECTORS.findIndex(sector => sector.id === 'pillboxes');
+  const mechZ = FORTRESS_TUNE.yardZ + 15;
+  const w = sectorWorld(index, mechZ);
+  let found = 0;
+  for (let n = 1; n <= 300; n++) {
+    seed(n);
+    const point = spawnNow(w);
+    if (point === null) continue;
+    found++;
+    expect(wallSide(point.z, point.x), `seed ${n}`).toBe(1);
+  }
+  expect(found).toBeGreaterThan(0);
 });

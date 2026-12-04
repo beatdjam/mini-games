@@ -200,6 +200,8 @@ test('with the battery on, each main gun still standing shoots the mech, and one
   seed(SEED);
   const game = newBossGame(BATTERY_FRONT);
   game.armor = SAFE_ARMOR;
+  // the mech stands far past the front, where the trickle would come out ahead of it (SB-2331); only the guns hurt here
+  game.trickle = null;
   startBattery(game);
   expect(game.battery.on).toBe(true);
   const seconds = 6;
@@ -287,6 +289,9 @@ test('the depot’s loss makes the secondary guns’ barrage come 1.5 times as s
 test('a bot before the battery shoots the guns, plants the charge on the magazine, and clears with armour to spare', () => {
   seed(SEED);
   const game = newBossGame(BATTERY_FRONT);
+  // the bot starts far past the front (the beach), where the trickle would come out ahead of it (SB-2331); this plays
+  // the battery's own fight
+  game.trickle = null;
   startBattery(game);
   const events = playBot(game);
   const order = events.flatMap(event =>
