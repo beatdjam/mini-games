@@ -1,29 +1,35 @@
-// The maps and M1's script agree: every target the script destroys and the map covers is on the map, the waves
+// The hand map and M1's script agree: every target the script destroys and the map covers is on the map, the waves
 // that come in on this range have places, and the pillboxes do not stand inside the b-line place the script enters.
 import { expect, test } from 'vitest';
-import { createRng, distXZ } from '@engine/core/index.ts';
+import { distXZ } from '@engine/core/index.ts';
+import { CHARGE_TUNE } from '../../src/data/charge.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
-import { M1B_RULES } from '../../src/data/maps/m1b-rules.ts';
 import { FORT_BLAST_TUNE, FORTRESS_TUNE } from '../../src/data/fortress.ts';
 import { PROP_SIZE } from '../../src/data/props.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
-import type { MapDef, MapLine } from '../../src/data/types.ts';
+import type { MapDef } from '../../src/data/types.ts';
 import { targetBox } from '../../src/logic/game.ts';
 import { checkMapPath } from '../../src/logic/mapCheck.ts';
-import { generateMap } from '../../src/logic/mapgen.ts';
 
-// The targets the generated map stops short of: its rules end at z -60, before the fortress and the battery. The sea
-// gate's cue destroys the wall's nest, so that too is in the script's triggers (SB-2300).
-const OUT_OF_RANGE = new Set(['main-gun-1', 'main-gun-2', 'magazine', 'fortress-gun']);
-
-const MAPS: { name: string; map: MapDef }[] = [
-  { name: 'hand', map: M1B_HAND },
-  {
-    name: 'gen',
-    map: generateMap(createRng(1), M1B_RULES, { targets: M1B_HAND.targets, spawns: M1B_HAND.spawns }),
-  },
-];
+// The hand map's two defence lines: the centre z its blast points name, and the depth of the hedgehog rows that stand on
+// it (the rows a blast on the line opens).
+function handLines(): { z: number; depth: number }[] {
+  const zs = [...new Set((M1B_HAND.blasts ?? []).flatMap(point => (point.line === null ? [] : [point.line])))].sort(
+    (a, b) => b - a,
+  );
+  return zs.map(z => {
+    const rows = [
+      ...new Set(
+        M1B_HAND.props
+          .filter(prop => prop.kind === 'hedgehog' && Math.abs(prop.z - z) <= CHARGE_TUNE.holeHalfDepth)
+          .map(prop => prop.z),
+      ),
+    ];
+    const spacing = rows.length > 1 ? (Math.max(...rows) - Math.min(...rows)) / (rows.length - 1) : 0;
+    return { z, depth: rows.length * spacing };
+  });
+}
 
 // The targets the script destroys, from the triggers.
 function destroyedTargets(): Set<string> {
@@ -36,7 +42,7 @@ function destroyedTargets(): Set<string> {
 
 // The hand map around one defence line, with some open ground on either side, so checkMapPath can say whether the mech
 // can cross that line. The battery's parts are left off: they stand far outside the cropped range.
-function acrossLine(line: MapLine): MapDef {
+function acrossLine(line: { z: number; depth: number }): MapDef {
   const margin = 6;
   return {
     ...M1B_HAND,
@@ -51,7 +57,7 @@ function acrossLine(line: MapLine): MapDef {
 
 test('each of the two lines is closed, and one blast point of each opens it', () => {
   const points = M1B_HAND.blasts ?? [];
-  for (const line of M1B_RULES.lines.slice(0, 2)) {
+  for (const line of handLines()) {
     const onLine = points.filter(point => point.line === line.z);
     const others = points.filter(point => point.line !== line.z);
     expect(onLine.length, `line at z ${line.z}`).toBe(2);
@@ -76,16 +82,10 @@ test('the hand map has two blast points on each of the two lines and none on C',
   // points (SB-1540, SB-1860)
   const blasts = (M1B_HAND.blasts ?? []).filter(blast => blast.target === undefined && blast.line !== null);
   expect(blasts).toHaveLength(4);
-  for (const line of M1B_RULES.lines.slice(0, 2)) {
+  for (const line of handLines()) {
     const onLine = blasts.filter(blast => blast.line === line.z);
     expect(onLine, `line at z ${line.z}`).toHaveLength(2);
     for (const blast of onLine) expect(blast.z, blast.id).toBeGreaterThan(line.z);
-  }
-  for (const line of M1B_RULES.lines.slice(2)) {
-    expect(
-      blasts.filter(blast => blast.line === line.z),
-      `line at z ${line.z}`,
-    ).toEqual([]);
   }
 });
 
@@ -137,7 +137,7 @@ test('the two pillboxes have a side and a back blast point outside their boxes',
 });
 
 test('the hand map’s line hedgehogs are not breakable', () => {
-  for (const line of M1B_RULES.lines.slice(0, 2)) {
+  for (const line of handLines()) {
     const marked = M1B_HAND.props.filter(
       prop =>
         prop.kind === 'hedgehog' &&
@@ -206,26 +206,23 @@ test('the hand map’s low walls leave room to walk round them', () => {
   }
 });
 
-for (const { name, map } of MAPS) {
-  test(`the ${name} map has the targets and spawns M1 uses on this range`, () => {
-    const onMap = new Set(map.targets.map(target => target.id));
-    for (const target of destroyedTargets()) {
-      if (name !== 'hand' && OUT_OF_RANGE.has(target)) continue;
-      expect(onMap.has(target), target).toBe(true);
-      expect(M1.targets).toContain(target);
-    }
-    for (const wave of ['b-squad', 'depot-guard']) expect(map.spawns[wave]?.length ?? 0).toBeGreaterThan(0);
-    expect(map.spawns['c-squad']).toBeUndefined();
-    expect(map.spawns['seawall-drop']).toBeUndefined();
-  });
+test('the hand map has the targets and spawns M1 uses on this range', () => {
+  const onMap = new Set(M1B_HAND.targets.map(target => target.id));
+  for (const target of destroyedTargets()) {
+    expect(onMap.has(target), target).toBe(true);
+    expect(M1.targets).toContain(target);
+  }
+  for (const wave of ['b-squad', 'depot-guard']) expect(M1B_HAND.spawns[wave]?.length ?? 0).toBeGreaterThan(0);
+  expect(M1B_HAND.spawns['c-squad']).toBeUndefined();
+  expect(M1B_HAND.spawns['seawall-drop']).toBeUndefined();
+});
 
-  test(`the ${name} map keeps the pillboxes out of the b-line place`, () => {
-    const area = M1.areas['b-line'];
-    const minZ = area.z - area.d / 2;
-    const maxZ = area.z + area.d / 2;
-    for (const target of map.targets) {
-      if (target.kind !== 'pillbox') continue;
-      expect(target.z < minZ || target.z > maxZ, `${target.id} at z ${target.z}`).toBe(true);
-    }
-  });
-}
+test('the hand map keeps the pillboxes out of the b-line place', () => {
+  const area = M1.areas['b-line'];
+  const minZ = area.z - area.d / 2;
+  const maxZ = area.z + area.d / 2;
+  for (const target of M1B_HAND.targets) {
+    if (target.kind !== 'pillbox') continue;
+    expect(target.z < minZ || target.z > maxZ, `${target.id} at z ${target.z}`).toBe(true);
+  }
+});

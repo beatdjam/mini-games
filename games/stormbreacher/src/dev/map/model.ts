@@ -1,10 +1,7 @@
 // The editor's map and the edits it makes (SB-055), without three or the DOM: placing, moving, turning and deleting one
-// prop or target, and the map the three start buttons make. The views call these and then draw the result.
+// prop or target, and the maps the start buttons make. The views call these and then draw the result.
 import { M1B_HAND } from '../../data/maps/m1b-hand.ts';
-import { M1B_RULES } from '../../data/maps/m1b-rules.ts';
 import { M1 } from '../../data/missions/m1.ts';
-import { stream, seed } from '../../logic/rng.ts';
-import { generateMap } from '../../logic/mapgen.ts';
 import { validateMapForMission, type MapViolation } from '../../logic/mapCheck.ts';
 import type { MapBounds, MapDef, PropKind, TargetKind } from '../../data/types.ts';
 
@@ -37,7 +34,7 @@ export function emptyMap(bounds: MapBounds): MapDef {
   return { id: 'empty', bounds: { ...bounds }, props: [], targets: [], spawns: {} };
 }
 
-// A copy the editor may change: the hand map and the generated map are shared, so they are never edited in place.
+// A copy the editor may change: the hand map is shared, so it is never edited in place.
 export function cloneMap(map: MapDef): MapDef {
   return {
     id: map.id,
@@ -51,13 +48,6 @@ export function cloneMap(map: MapDef): MapDef {
 
 export function startFromHand(): MapDef {
   return cloneMap(M1B_HAND);
-}
-
-// The generated map starts from the editor's seed box: seed() puts the map stream at that seed and the hand map's
-// anchors keep the targets and spawns in the same places as the other two ways.
-export function startFromGenerated(seedValue: number): MapDef {
-  seed(seedValue);
-  return generateMap(stream('map'), M1B_RULES, { targets: M1B_HAND.targets, spawns: M1B_HAND.spawns });
 }
 
 export function validate(map: MapDef): MapViolation[] {

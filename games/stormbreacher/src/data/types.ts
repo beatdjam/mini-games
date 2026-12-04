@@ -102,8 +102,8 @@ export interface MissionDef {
   paths: Readonly<Record<string, readonly GroundSpot[]>>; // the ways an ally runs, by name; a way is the points it passes in order
 }
 
-// The map (SB-055): what stands where on M1's B line and the front of C, written by hand, made from a seed, or put
-// together in the editor. A prop is a piece of the ground or an obstacle; a target is a thing a cue can destroy; a
+// The map (SB-055): what stands where on M1's B line and the front of C, written by hand or put together in the
+// editor. A prop is a piece of the ground or an obstacle; a target is a thing a cue can destroy; a
 // spawn is where a wave comes in. +z is the sea and -z is the land.
 export type PropKind =
   | 'tile'
@@ -198,57 +198,8 @@ export interface MapDef {
   props: Prop[];
   targets: TargetPlace[];
   spawns: Record<string, SpawnPoint[]>; // wave name -> the places it comes in
-  mines?: MinePlace[]; // left out where a map has none: the generated and edited maps hold none, so only the hand map sets it
+  mines?: MinePlace[]; // left out where a map has none: the edited map holds none, so only the hand map sets it
   blasts?: BlastPlace[]; // the places a charge may be planted, left out where a map has none
-}
-
-// What the generator must put down: bands of one kind, the cliff along the right edge, the clear ground around the
-// targets and the lanes that stay open from front to back.
-export interface MapBand {
-  minZ: number;
-  maxZ: number;
-  kind: PropKind;
-  count: number;
-  minGap: number; // the least distance between two props of this band (m)
-}
-
-export interface MapCliff {
-  x: number; // the cliff's line along the right edge (m)
-  minZ: number;
-  maxZ: number;
-  count: number;
-}
-
-export interface MapLane {
-  x: number; // the lane's middle (m)
-  width: number; // the lane's full width (m)
-}
-
-// A defence line: rows of one kind across x, with a gap where the mech may pass and a stretch that can be broken
-// through later. `z` is the line's middle, `depth` its span along z and `spacing` the distance between props in a row.
-export interface MapGap {
-  x: number; // the gap's middle (m)
-  width: number; // the clear distance between the props' rectangles (m)
-}
-
-export interface MapLine {
-  z: number; // the line's middle (m)
-  depth: number; // the line's span along z (m)
-  rows: number; // how many rows the line has
-  kind: PropKind;
-  spacing: number; // the distance between props in a row (m)
-  gaps: MapGap[]; // the breakthroughs
-  breakable: MapGap[]; // the stretches whose props are marked breakable
-}
-
-export interface MapRules {
-  id: string;
-  bounds: MapBounds;
-  lines: MapLine[];
-  bands: MapBand[];
-  cliff: MapCliff;
-  clear?: number; // the clear ground around a target (m); 10 when left out
-  lanes: MapLane[];
 }
 
 // The briefing (SB-310): what its map can show, and the lines that bring them in.
