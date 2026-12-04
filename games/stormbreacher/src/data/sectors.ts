@@ -105,7 +105,7 @@ export const SWEEP_TUNE = {
 export const HOLD_WAVE = 'hold'; // the wave name of the last stand's enemies (not one of the mission's, so `cleared` never waits on it)
 
 export const HOLD_TUNE = {
-  holdSec: 45, // how long the line must hold field 1 before the relief comes (s)
+  holdSec: 35, // how long the line must hold field 1 before the relief comes (s)
   every: 0.45, // the seconds between one enemy of the last stand's waves (s)
   assaultShare: 0.25, // the share of those enemies that are assaults, the rest grunts (share)
   frontBack: 12, // how far landward of field 1's hold line the front band comes out (m)
