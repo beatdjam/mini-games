@@ -3,7 +3,7 @@
 // before it is stable.
 // The game asks these pure functions, so a node test runs them without a page; game.ts is not imported (game.ts imports
 // this file). +z is the sea.
-import { SWARM_SPIKE } from '../data/swarmSpike.ts';
+import { SWARM_SPIKE, sideEdge, wallSide } from '../data/swarmSpike.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { FORTRESS_TUNE, GATE_SHUTTER } from '../data/fortress.ts';
 import { PROP_SIZE } from '../data/props.ts';
@@ -394,6 +394,12 @@ export function stepSectors(state: SectorsState, world: SectorWorld, dt: number)
       if (point.z > world.mech.z - SWARM_SPIKE.aheadMin) {
         const ahead = { ...sector, spawn: undefined, landZ: world.mech.z - SWARM_SPIKE.aheadMin };
         point = counterPoint(ahead, sector.counter - state.counterLeft[i], world.rects);
+      }
+      // swarm spike: a counterattack on the ground beyond a fortress wall from the mech comes out on the mech's side of it
+      const side = wallSide(world.mech.z);
+      if (point.y === undefined && wallSide(point.z) !== side && point.z < sideEdge(side)) {
+        const near = { ...sector, spawn: undefined, landZ: sideEdge(side) + SECTOR_TUNE.counterBack };
+        point = counterPoint(near, sector.counter - state.counterLeft[i], world.rects);
       }
       state.counterLeft[i] -= 1;
       return [{ kind: 'sectorSpawn', sector: sector.id, ...point }];

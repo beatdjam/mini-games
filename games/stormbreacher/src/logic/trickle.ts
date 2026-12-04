@@ -4,7 +4,7 @@
 import type { Rng } from '@engine/core/index.ts';
 import { ENEMIES, type EnemyKind } from '../data/enemies.ts';
 import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE, type SpawnZone } from '../data/sectors.ts';
-import { SWARM_SPIKE } from '../data/swarmSpike.ts';
+import { SWARM_SPIKE, wallSide } from '../data/swarmSpike.ts';
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
 import { QUARTER_TUNE } from '../data/tune.ts';
 import type { MapBounds } from '../data/types.ts';
@@ -155,6 +155,8 @@ export function stepTrickle(state: TrickleState, world: TrickleWorld, rng: Rng, 
     const raised = y !== undefined;
     const minDist = raised ? WALL_SPAWN_TUNE.minMechDist : TRICKLE_TUNE.minDist;
     if (!raised && insideQuad(sight, x, z)) continue;
+    // swarm spike: a point on the ground beyond a fortress wall from the mech is not used
+    if (!raised && wallSide(z) !== wallSide(world.mech.z)) continue;
     if (Math.hypot(x - world.mech.x, z - world.mech.z) < minDist) continue;
     if (!raised && world.rects.some(rect => rectDistance(rect, x, z) <= radius)) continue;
     if (
