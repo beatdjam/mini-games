@@ -107,6 +107,7 @@ export const SECURE_TUNE = {
   slowScale: 0.5, // the share of time the world keeps while it does (0-1)
   calmSec: 3, // how long the front's trickle is held after a sector is secured (s)
   flashSec: 0.8, // how long the secured sector's band glows on the front gauge (s)
+  armor: 30, // the mech's armour a securing gives back, up to MECH_TUNE.armor (仮)
 } as const;
 
 // The infantry's support fire (SB-2240): the soldiers at a sector's hold line shoot the nearest enemy in range. The
@@ -130,17 +131,17 @@ export const SUPPORT_TUNE = {
 // The eleven sectors, front to back. The beach's hold sits just seaward of line 1's hedgehogs (z 129..145); the pillbox
 // line's is the hold the battle layer waited at before the sectors came (BATTLE_TUNE.holdZ).
 export const M1_SECTORS: readonly Sector[] = [
-  { id: 'beach', seaZ: 170, landZ: 129, holdZ: 132, need: 6, counter: 3, budget: 8 },
-  { id: 'line1', seaZ: 129, landZ: 62, holdZ: 80, need: 6, counter: 4, budget: 12 },
-  { id: 'line2', seaZ: 62, landZ: -11, holdZ: BATTLE_TUNE.holdLine2Z, need: 6, counter: 6, budget: 16 },
+  { id: 'beach', seaZ: 170, landZ: 129, holdZ: 132, need: 6, counter: 9, budget: 24 },
+  { id: 'line1', seaZ: 129, landZ: 62, holdZ: 80, need: 6, counter: 12, budget: 36 },
+  { id: 'line2', seaZ: 62, landZ: -11, holdZ: BATTLE_TUNE.holdLine2Z, need: 6, counter: 18, budget: 48 },
   {
     id: 'pillboxes',
     seaZ: -11,
     landZ: -40,
     holdZ: BATTLE_TUNE.holdZ,
     need: 6,
-    counter: 8,
-    budget: 20,
+    counter: 24,
+    budget: 60,
     goals: [{ kind: 'target', target: 'pillbox' }],
   },
   // The latter half, past the pillbox line (SB-2280). The yard, the plug and the magazine have no counterattack of their
@@ -152,8 +153,8 @@ export const M1_SECTORS: readonly Sector[] = [
     landZ: -55,
     holdZ: -47,
     need: 8,
-    counter: 4,
-    budget: 14,
+    counter: 12,
+    budget: 42,
     spawn: WALL_TOP_SPAWN,
   },
   {
@@ -162,8 +163,8 @@ export const M1_SECTORS: readonly Sector[] = [
     landZ: -70,
     holdZ: -60,
     need: 8,
-    counter: 6,
-    budget: 12,
+    counter: 18,
+    budget: 36,
     spawn: WALL_TOP_SPAWN,
     goals: [{ kind: 'target', target: 'fortressGun' }],
   },
@@ -175,7 +176,7 @@ export const M1_SECTORS: readonly Sector[] = [
     holdZ: -85,
     need: 8,
     counter: 0,
-    budget: 6,
+    budget: 18,
     spawn: [{ minX: -26, maxX: 26, minZ: -120, maxZ: -76 }],
     // the yard's walls close its sides: a post outside them could not be reached through the sea gate
     postRange: { minX: -26, maxX: 26 },
@@ -199,8 +200,8 @@ export const M1_SECTORS: readonly Sector[] = [
     goals: [{ kind: 'wardenDown' }],
     postRange: { minX: -26, maxX: 26 },
   },
-  { id: 'field1', seaZ: -125, landZ: -175, holdZ: -150, need: 10, counter: 6, budget: 18 },
-  { id: 'field2', seaZ: -175, landZ: -225, holdZ: -200, need: 10, counter: 8, budget: 20 },
+  { id: 'field1', seaZ: -125, landZ: -175, holdZ: -150, need: 10, counter: 18, budget: 54 },
+  { id: 'field2', seaZ: -175, landZ: -225, holdZ: -200, need: 10, counter: 24, budget: 60 },
   {
     id: 'magazine',
     seaZ: -225,
@@ -208,7 +209,7 @@ export const M1_SECTORS: readonly Sector[] = [
     holdZ: -232,
     need: 10,
     counter: 0,
-    budget: 12,
+    budget: 36,
     goals: [{ kind: 'target', target: 'gun' }],
   },
 ];

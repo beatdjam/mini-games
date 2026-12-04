@@ -306,6 +306,9 @@ test('the autocannon does not reach past its range', () => {
   game.mech.x = place.x;
   game.mech.z = place.z + 150;
   game.mech.yaw = 0;
+  // no enemy walks into the shots' way while the range is measured (the swarm's grunts fall to two shots, SB-2333)
+  game.enemies.length = 0;
+  game.trickle = null;
   expect(firstHit(game, { ...idle, fire: true }, 120)).toBeNull();
   expect(game.bullets).toHaveLength(0);
 

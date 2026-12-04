@@ -8,7 +8,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { PAYOFF_TUNE } from '../../src/data/payoff.ts';
 import { PROP_SIZE } from '../../src/data/props.ts';
 import { M1_SECTORS, SECURE_TUNE, SECTOR_TUNE, type SectorId } from '../../src/data/sectors.ts';
-import { GAUGE_TUNE, RESERVE_TUNE } from '../../src/data/tune.ts';
+import { GAUGE_TUNE, MECH_TUNE, RESERVE_TUNE } from '../../src/data/tune.ts';
 import {
   fortressBlast,
   newGame,
@@ -42,13 +42,19 @@ function alive(game: GameModel): number {
   return game.battle.crowd.soldiers.filter(soldier => soldier.alive).length;
 }
 
-// Takes every living enemy in the sector's z band down and leaves the mech just inside the sector.
+// Takes every living enemy of the sector down and leaves the mech just inside it. An enemy on the sector's own wall's
+// top counts too, though it stands landward of the sector's landZ (SB-2304).
 function enterSector(game: GameModel, id: SectorId): void {
   const sector = M1_SECTORS.find(entry => entry.id === id);
   if (sector === undefined) throw new Error(`M1 has no ${id} sector`);
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0) continue;
-    if (enemy.z < sector.landZ || enemy.z > sector.seaZ + SECTOR_TUNE.seaMargin) continue;
+    const onOwnWall =
+      enemy.y !== undefined &&
+      enemy.y > 0 &&
+      (sector.spawn ?? []).some(zone => zone.y !== undefined && enemy.z >= zone.minZ);
+    if (enemy.z < sector.landZ && !onOwnWall) continue;
+    if (enemy.z > sector.seaZ + SECTOR_TUNE.seaMargin) continue;
     enemy.hp = 0;
   }
   game.mech.z = sector.seaZ - SECTOR_TUNE.enterDepth - 1;
@@ -114,6 +120,31 @@ describe('the sectors of M1', () => {
     expect(secured).toBe(true);
     expect(game.events.some(event => event.kind === 'sectorCounter')).toBe(true);
     expect(game.sectors?.phase[0]).toBe('counter');
+  });
+
+  // SB-2333: securing a sector gives some armour back, never past the mech's full armour.
+  test('a securing gives the mech some armour back, up to its full armour', () => {
+    // A securing with no enemy left to fire that frame, so only the securing changes the armour.
+    function secureArmour(startArmor: number): number {
+      seed(7);
+      const game = newPlayGame(M1B_HAND);
+      enterSector(game, 'beach');
+      step(game, idle, DT);
+      blowLine(game, 'l1-a');
+      game.armor = startArmor;
+      for (let frame = 0; frame < 60 * 60; frame++) {
+        for (const enemy of game.enemies) enemy.hp = 0;
+        const before = game.armor;
+        step(game, idle, DT);
+        if (game.events.some(event => event.kind === 'sectorSecured')) {
+          expect(game.armor).toBe(Math.min(MECH_TUNE.armor, before + SECURE_TUNE.armor));
+          return game.armor;
+        }
+      }
+      throw new Error('the beach was not secured');
+    }
+    expect(secureArmour(MECH_TUNE.armor - SECURE_TUNE.armor - 10)).toBe(MECH_TUNE.armor - 10);
+    expect(secureArmour(MECH_TUNE.armor - 10)).toBe(MECH_TUNE.armor);
   });
 
   // SB-2319: the line follows the mech into a sector it is clearing, so the mech is not taken for isolated while it goes
