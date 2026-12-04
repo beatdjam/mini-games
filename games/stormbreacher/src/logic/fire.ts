@@ -56,6 +56,8 @@ function entryDistance(
   return near <= far ? near : null;
 }
 
+const SEGMENT_SLACK = 1e-6; // m
+
 export interface RayHit {
   index: number; // the box's place in the list
   dist: number; // how far along the ray the box starts (m)
@@ -78,10 +80,29 @@ export function fireRayHit(
   const nx = dx / length;
   const ny = dy / length;
   const nz = dz / length;
+  // The box that holds the whole segment (with a little slack): a target outside it cannot be met, so the slab test
+  // is left out for it. An unbounded range has no such box, and then every target is tested.
+  const bounded = Number.isFinite(range);
+  const ex = ox + nx * range;
+  const ey = oy + ny * range;
+  const ez = oz + nz * range;
+  const lowX = Math.min(ox, ex) - SEGMENT_SLACK;
+  const highX = Math.max(ox, ex) + SEGMENT_SLACK;
+  const lowY = Math.min(oy, ey) - SEGMENT_SLACK;
+  const highY = Math.max(oy, ey) + SEGMENT_SLACK;
+  const lowZ = Math.min(oz, ez) - SEGMENT_SLACK;
+  const highZ = Math.max(oz, ez) + SEGMENT_SLACK;
   let bestIndex = -1;
   let bestDist = 0;
   for (let i = 0; i < targets.length; i++) {
-    const dist = entryDistance(ox, oy, oz, nx, ny, nz, range, targets[i]);
+    const box = targets[i];
+    if (
+      bounded &&
+      (box.maxX < lowX || box.minX > highX || box.maxY < lowY || box.minY > highY || box.maxZ < lowZ || box.minZ > highZ)
+    ) {
+      continue;
+    }
+    const dist = entryDistance(ox, oy, oz, nx, ny, nz, range, box);
     if (dist !== null && (bestIndex < 0 || dist < bestDist)) {
       bestIndex = i;
       bestDist = dist;
