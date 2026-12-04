@@ -111,6 +111,8 @@ LANG.en = {
     'hud.charge': 'Blast in',
     'hud.melee': 'Melee (Q)',
     'hud.infantryFall': 'Infantry lost',
+    'hud.allyDown.sniper': 'Sniper destroyed',
+    'hud.allyDown.scout': 'Scout destroyed',
     'hud.infantry': 'Infantry',
     'hud.reserve': 'Reserve',
     'hud.needShort': '{count} more to secure',

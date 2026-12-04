@@ -110,6 +110,8 @@ LANG.ja = {
     'hud.charge': '爆破まで',
     'hud.melee': '殴る（Q）',
     'hud.infantryFall': '歩兵 戦死',
+    'hud.allyDown.sniper': '狙撃機 撃破',
+    'hud.allyDown.scout': '偵察機 撃破',
     'hud.infantry': '歩兵',
     'hud.reserve': '予備',
     'hud.needShort': '確保にあと{count}人',

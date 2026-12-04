@@ -5,6 +5,7 @@
 // reads HudModel (logic/hud.ts) and draws it; it never writes the model. Heat is not drawn; the only warning is the
 // shell's. The shades and the emphasis are 仮.
 import { isTouch, t } from '@engine/core/index.ts';
+import type { AllyKit } from '../data/allies.ts';
 import { HUD_COLOR } from '../data/colors.ts';
 import type { EnemyKind } from '../data/enemies.ts';
 import { FEEDBACK_TUNE, GAUGE_TUNE, HUD_RING_TUNE } from '../data/tune.ts';
@@ -156,6 +157,11 @@ export interface FallPop {
   count: number; // the losses counted in it
 }
 
+export interface AllyPop {
+  left: number; // seconds the ally's pop still shows (s)
+  kit: AllyKit | null; // the fallen ally's kit, or null when none
+}
+
 export interface PlayHud {
   root: HTMLElement;
   height: number; // window.innerHeight the parts were laid out for (px)
@@ -195,6 +201,7 @@ export interface PlayHud {
   popBox: HTMLElement;
   popText: HTMLSpanElement;
   pop: FallPop; // the view's own state: the losses and how long the pop still shows (SB-2272)
+  allyPop: AllyPop; // the view's own state: the fallen ally's kit and how long its pop still shows (SB-2323)
   last: HudLast;
 }
 
@@ -447,6 +454,7 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     popBox,
     popText,
     pop: { left: 0, count: 0 },
+    allyPop: { left: 0, kit: null },
     last: freshLast(),
   };
 }
@@ -472,15 +480,39 @@ function countText(count: { done: number; total: number } | null): string {
 
 // Counts this frame's losses into the pop under the front gauge and runs its seconds down (SB-2272). A new loss resets
 // the seconds and adds to the count, so a burst of deaths reads as one longer "x N"; the count goes to 0 only after the
-// pop has gone. `hidden` (a cutscene, or a ground with no front) clears it, so nothing is left for later.
-export function stepFallPop(hud: PlayHud, fells: number, dt: number, hidden = false): void {
+// pop has gone. An ally's loss takes the place over the infantry's for its own seconds (SB-2323): the infantry's losses
+// are counted in the meantime but stay back until it has gone, so the two never share the spot. `hidden` (a cutscene, or
+// a ground with no front) clears them, so nothing is left for later.
+export function stepFallPop(
+  hud: PlayHud,
+  fells: number,
+  dt: number,
+  hidden = false,
+  ally: AllyKit | null = null,
+): void {
   if (hidden) {
     hud.pop.left = 0;
     hud.pop.count = 0;
+    hud.allyPop.left = 0;
+    hud.allyPop.kit = null;
     return;
   }
+  if (fells > 0) hud.pop.count += fells;
+
+  if (ally !== null) {
+    hud.allyPop.kit = ally;
+    hud.allyPop.left = FEEDBACK_TUNE.allyPopSec;
+  }
+  if (hud.allyPop.left > 0) {
+    hud.allyPop.left = Math.max(0, hud.allyPop.left - Math.max(0, dt));
+    if (hud.allyPop.left > 0) return;
+    hud.allyPop.kit = null;
+    // the ally's pop has gone: the losses it held back come up for their own seconds
+    if (hud.pop.count > 0) hud.pop.left = FEEDBACK_TUNE.popSec;
+    return;
+  }
+
   if (fells > 0) {
-    hud.pop.count += fells;
     hud.pop.left = FEEDBACK_TUNE.popSec;
     return;
   }
@@ -497,8 +529,10 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
   // the aim mark sits on the window's size, so a new height lays the parts out again
   if (window.innerHeight !== hud.height) {
     const pop = hud.pop;
+    const allyPop = hud.allyPop;
     Object.assign(hud, layOut(hud.root, hud.cursor));
     hud.pop = pop;
+    hud.allyPop = allyPop;
   }
   positionMarks(hud);
   const last = hud.last;
@@ -620,10 +654,19 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
   drawFrontGauge(hud, model.gauge);
   drawInfantry(hud, model.infantry);
 
-  const pop = hud.pop.left > 0 ? `${t('hud.infantryFall')}${hud.pop.count > 1 ? ` ×${hud.pop.count}` : ''}` : '';
+  const allyPop = hud.allyPop.left > 0 && hud.allyPop.kit !== null ? t(`hud.allyDown.${hud.allyPop.kit}`) : '';
+  const pop =
+    allyPop !== ''
+      ? allyPop
+      : hud.pop.left > 0
+        ? `${t('hud.infantryFall')}${hud.pop.count > 1 ? ` ×${hud.pop.count}` : ''}`
+        : '';
   if (last.pop !== pop) {
     hud.popBox.hidden = pop === '';
-    if (pop !== '') hud.popText.textContent = pop;
+    if (pop !== '') {
+      hud.popText.textContent = pop;
+      hud.popText.style.color = allyPop !== '' ? HUD_COLOR.warn : HUD_COLOR.amber;
+    }
     last.pop = pop;
   }
 
