@@ -560,8 +560,7 @@ function inSight(
   const length = Math.hypot(dx, dy, dz);
   const reach =
     own === null ? length : (fireRayHit(chest.x, chest.y, chest.z, dx, dy, dz, length, [own])?.dist ?? length);
-  const others = own === null ? walls : walls.filter(wall => wall !== own);
-  return fireRayHit(chest.x, chest.y, chest.z, dx, dy, dz, reach, others) === null;
+  return fireRayHit(chest.x, chest.y, chest.z, dx, dy, dz, reach, walls, own) === null;
 }
 
 // The id of the target or enemy at the FCS's id (see fcsTargets).

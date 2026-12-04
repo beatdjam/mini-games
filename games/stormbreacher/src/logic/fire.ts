@@ -74,6 +74,7 @@ export function fireRayHit(
   dz: number,
   range: number,
   targets: readonly Aabb[],
+  skip: Aabb | null = null, // a box in the list that the ray ignores (the same object), instead of a filtered copy
 ): RayHit | null {
   const length = Math.hypot(dx, dy, dz);
   if (length < 1e-12 || range <= 0) return null;
@@ -96,6 +97,7 @@ export function fireRayHit(
   let bestDist = 0;
   for (let i = 0; i < targets.length; i++) {
     const box = targets[i];
+    if (box === skip) continue;
     if (
       bounded &&
       (box.maxX < lowX || box.minX > highX || box.maxY < lowY || box.minY > highY || box.maxZ < lowZ || box.minZ > highZ)
