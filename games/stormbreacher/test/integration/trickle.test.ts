@@ -175,7 +175,8 @@ describe('the trickle in the sortie', () => {
     const spent = game.trickle!.spent.reduce((sum, count) => sum + count, 0);
     run(game, idle, 60 * 20);
     expect(game.trickle!.spent.reduce((sum, count) => sum + count, 0)).toBe(spent);
-  }, 30000);
+    // 110 s of play with the swarm's 24 (SB-2333) took about 30 s with the other files running beside it
+  }, 60000);
 
   test('the beach is cleared only when the trickle that walked in is down too', () => {
     seed(7);

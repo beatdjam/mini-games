@@ -3,11 +3,11 @@
 // before it is stable.
 // The game asks these pure functions, so a node test runs them without a page; game.ts is not imported (game.ts imports
 // this file). +z is the sea.
-import { clamp } from '@engine/core/index.ts';
+import { clamp, type Rng } from '@engine/core/index.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { FORTRESS_TUNE, GATE_SHUTTER } from '../data/fortress.ts';
 import { PROP_SIZE } from '../data/props.ts';
-import { M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE, type Sector, type SectorId } from '../data/sectors.ts';
+import { HOLD_TUNE, M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE, type Sector, type SectorId } from '../data/sectors.ts';
 import { SPAWN_AHEAD_TUNE } from '../data/trickle.ts';
 import type { MapBounds, Prop } from '../data/types.ts';
 import { rectDistance, type GroundRect } from './collide.ts';
@@ -56,6 +56,7 @@ export interface SectorWorld {
   props: readonly Prop[];
   flags: readonly string[];
   wardenDown: boolean;
+  holding?: boolean; // field 1's counterattack is replaced by the last stand's waves, so the sector waits on it (SB-2361)
 }
 
 // What a sector's goals are read against: the targets, the script's flags and whether the mid boss is down.
@@ -356,19 +357,20 @@ export function counterPoint(
   return { x, z };
 }
 
-// The i-th counterattack point as counterPoint gives it, kept off the mech's back (SB-2331). A point at the mech's back
-// comes out of the band `minAhead` in front of it instead; a spawn rectangle's point moves only once the mech is past
-// it. A point of the band (or a moved one) beyond a fortress wall from the mech, or beside the fortress, comes out on the
-// mech's side of that wall.
-function counterPointAhead(
+// A point kept off the mech's back (SB-2331): one at the mech's back comes out of the band `minAhead` in front of it
+// instead; a spawn rectangle's point moves only once the mech is past it. A point of the band (or a moved one) beyond a
+// fortress wall from the mech, or beside the fortress, comes out on the mech's side of that wall. Both a sector's
+// counterattack and the last stand's waves go through this rule (SB-2361).
+function pointAhead(
+  point: { x: number; z: number; y?: number },
   sector: Sector,
   index: number,
   world: Pick<SectorWorld, 'mech' | 'rects'>,
+  placed: boolean,
 ): { x: number; z: number; y?: number } {
-  const placed = sector.spawn !== undefined && sector.spawn.length > 0;
-  let point = counterPoint(sector, index, world.rects);
+  let at = point;
   if (point.z > world.mech.z - (placed ? 0 : SPAWN_AHEAD_TUNE.minAhead)) {
-    point = counterPoint(
+    at = counterPoint(
       { ...sector, spawn: undefined, landZ: world.mech.z - SPAWN_AHEAD_TUNE.minAhead },
       index,
       world.rects,
@@ -377,12 +379,45 @@ function counterPointAhead(
     return point;
   }
   const side = wallSide(world.mech.z);
-  if (side === 2 || wallSide(point.z, point.x) === side) return point;
+  if (side === 2 || wallSide(at.z, at.x) === side) return at;
   // as far ahead of the mech as its side of the walls allows
   const landZ = Math.max(sideEdge(side) + SECTOR_TUNE.counterBack, world.mech.z - SPAWN_AHEAD_TUNE.minAhead);
   const near = counterPoint({ ...sector, spawn: undefined, landZ }, index, world.rects);
   // inside the fortress the band keeps off the side walls, so nothing comes out beside it
   return side === 1 ? { ...near, x: clamp(near.x, -yardHalfX(), yardHalfX()) } : near;
+}
+
+// The i-th counterattack point as counterPoint gives it, kept off the mech's back (SB-2331).
+function counterPointAhead(
+  sector: Sector,
+  index: number,
+  world: Pick<SectorWorld, 'mech' | 'rects'>,
+): { x: number; z: number; y?: number } {
+  const placed = sector.spawn !== undefined && sector.spawn.length > 0;
+  return pointAhead(counterPoint(sector, index, world.rects), sector, index, world, placed);
+}
+
+// Where one enemy of the last stand's waves comes out (SB-2361): one point in three on the band landward of field 1's
+// hold line, and one from each flank of the map, so the line is pressed from the front and both sides. The point goes
+// through the counterattack's rules, so it never comes out at the mech's back or beyond a fortress wall. 仮。遊んで直す.
+export function lastStandPoint(
+  sector: Sector,
+  slot: number,
+  world: Pick<SectorWorld, 'mech' | 'rects' | 'bounds'>,
+  rng: Rng,
+): { x: number; z: number } {
+  const band = slot % 3;
+  const z = sector.holdZ - HOLD_TUNE.frontBack - rng.rand(0, HOLD_TUNE.frontDepth);
+  if (band === 0) {
+    const point = { x: rng.rand(-HOLD_TUNE.frontSpread, HOLD_TUNE.frontSpread), z };
+    // the counterattack's spread has a fixed number of slots, so a long hold does not walk its fallback off the map
+    const spreadSlot = sector.counter > 0 ? slot % sector.counter : 0;
+    return pointAhead(point, sector, spreadSlot, world, false);
+  }
+  const side = band === 1 ? -1 : 1;
+  const edge = side < 0 ? world.bounds.minX + HOLD_TUNE.sideInset : world.bounds.maxX - HOLD_TUNE.sideInset;
+  const point = { x: edge - side * rng.rand(0, HOLD_TUNE.sideWidth), z };
+  return pointAhead(point, sector, slot, world, false);
 }
 
 // Moves the sectors on by one frame. Only the frontmost sector that is not stable is looked at, so the ones behind it
@@ -415,6 +450,10 @@ export function stepSectors(state: SectorsState, world: SectorWorld, dt: number)
         { kind: 'sectorSecured', sector: sector.id },
         { kind: 'sectorCounter', sector: sector.id },
       ];
+    }
+    if (phase === 'counter' && world.holding === true && sector.id === 'field1') {
+      // field 1's counterattack is the last stand's own waves; the sector stays at the counter stage until they are done
+      return [];
     }
     if (state.counterLeft[i] > 0) {
       state.counterT[i] -= dt;

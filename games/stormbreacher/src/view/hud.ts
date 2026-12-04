@@ -560,7 +560,10 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
     blink: ammoBlink(time, reticle.ammo.blinkHz, reticle.ammo.blinkMin),
   });
 
-  const objective = model.objective === null ? '' : ` ${t(model.objective.key)}${countText(model.objective.count)}`;
+  const objective =
+    model.objective === null
+      ? ''
+      : ` ${t(model.objective.key, model.objective.time === undefined ? undefined : { time: model.objective.time })}${countText(model.objective.count)}`;
   if (last.objective !== objective) {
     hud.objective.hidden = model.objective === null;
     hud.objectiveValue.textContent = objective;

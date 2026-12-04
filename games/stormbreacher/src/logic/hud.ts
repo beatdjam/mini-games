@@ -61,7 +61,7 @@ export interface HudModel {
   main: HudAmmo;
   sub: HudAmmo;
   mainUnlimited: boolean; // the main gun fires without spending ammo, so the HUD draws no main gauge (D-55)
-  objective: { key: string; count: { done: number; total: number } | null } | null; // the script's objective (`obj.<id>`); count is set for the objectives in OBJECTIVE_COUNT; null before the script names one
+  objective: { key: string; count: { done: number; total: number } | null; time?: string } | null; // the script's objective (`obj.<id>`); count is set for the objectives in OBJECTIVE_COUNT; time is the countdown of the last stand's hold (`obj.hold`), left out otherwise
   optional: { key: string; distance: number } | null; // the side goal (the depot) once the leader asks; distance is on the ground (m)
   radio: string | null; // the language key of the radio line on screen while it is within RADIO_TUNE.minSec, else null
   radioSector: SectorId | null; // the sector the on-screen radio line speaks of; null for a line about no sector
@@ -116,10 +116,12 @@ function headlineOf(game: GameModel, at: number = game.time): string | null {
   return null;
 }
 
-// The short heading field 1's rout puts up (SB-2345): the same "breach" as line 1's, for the frame it begins and the
-// heading's seconds after. It wins over a just-secured field 2, which is taken in the same frame.
-function routHeadlineOf(game: GameModel): string | null {
-  if (game.rout === null || game.time - game.rout.at > PAYOFF_TUNE.headlineSec) return null;
+// The short heading the last stand's relief puts up (SB-2361): the same "breach" as line 1's, for the frame it comes and
+// the heading's seconds after.
+function holdHeadlineOf(game: GameModel): string | null {
+  if (game.lastStand === null || game.lastStand.at < 0 || game.time - game.lastStand.at > PAYOFF_TUNE.headlineSec) {
+    return null;
+  }
   return 'm1.breach';
 }
 
@@ -237,7 +239,10 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
 
   const id = game.script.objective;
   let objective: HudModel['objective'] = null;
-  if (id !== null) {
+  // The last stand's hold takes the objective line while it runs (SB-2361): the seconds to the relief count down.
+  if (game.lastStand !== null && game.lastStand.left > 0) {
+    objective = { key: 'obj.hold', count: null, time: clock(Math.ceil(game.lastStand.left)) };
+  } else if (id !== null) {
     const names = OBJECTIVE_COUNT[id];
     const counted = names === undefined ? [] : game.targets.filter(target => names.includes(target.id));
     objective = {
@@ -275,9 +280,9 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
   const use = near === null ? null : { key: 'hud.use' as const, progress: Math.min(1, nearHold / blastHoldSec(near)) };
   const planted = game.charges[0];
   // A milestone's payoff is the stronger moment: when both it and a securing are up, its heading wins (SB-2310). The
-  // rout's breach wins over field 2's securing, which comes in the same frame (SB-2345).
-  const routHeadline = routHeadlineOf(game);
-  const payoffHeadline = routHeadline ?? headlineOf(game);
+  // last stand's breach wins over the securing of field 2 that may come near it (SB-2361).
+  const holdHeadline = holdHeadlineOf(game);
+  const payoffHeadline = holdHeadline ?? headlineOf(game);
   const secured = payoffHeadline === null ? secureHeadlineOf(game) : null;
 
   return {
