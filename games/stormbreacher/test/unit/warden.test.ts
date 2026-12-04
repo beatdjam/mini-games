@@ -105,16 +105,92 @@ test('a wall stops the charge and exposes the back plate for charge.stagger seco
 
 test('the armour takes a quarter from the front, the whole from the flank and double from behind', () => {
   // yaw 0 has its front toward -z, so a shot flying +z hits the front, one flying -z hits the back
-  expect(wardenDamageMul(0, 0, 1, false)).toBe(WARDEN_TUNE.frontMul);
-  expect(wardenDamageMul(0, 1, 0, false)).toBe(WARDEN_TUNE.sideMul);
-  expect(wardenDamageMul(0, -1, 0, false)).toBe(WARDEN_TUNE.sideMul);
-  expect(wardenDamageMul(0, 0, -1, false)).toBe(WARDEN_TUNE.backMul);
+  expect(wardenDamageMul(0, 0, 1, false, 1)).toBe(WARDEN_TUNE.frontMul);
+  expect(wardenDamageMul(0, 1, 0, false, 1)).toBe(WARDEN_TUNE.sideMul);
+  expect(wardenDamageMul(0, -1, 0, false, 1)).toBe(WARDEN_TUNE.sideMul);
+  expect(wardenDamageMul(0, 0, -1, false, 1)).toBe(WARDEN_TUNE.backMul);
   // while it is exposed every side takes the back plate's share
-  expect(wardenDamageMul(0, 0, 1, true)).toBe(WARDEN_TUNE.backMul);
-  expect(wardenDamageMul(Math.PI, 0, -1, true)).toBe(WARDEN_TUNE.backMul);
+  expect(wardenDamageMul(0, 0, 1, true, 1)).toBe(WARDEN_TUNE.backMul);
+  expect(wardenDamageMul(Math.PI, 0, -1, true, 1)).toBe(WARDEN_TUNE.backMul);
 });
 
-test('the second phase brings the shoulder mortars, the first only charges', () => {
+test('the third stage’s front plate takes stage3.frontMul while the flank and back stay as they were', () => {
+  expect(wardenDamageMul(0, 0, 1, false, 3)).toBe(WARDEN_TUNE.stage3.frontMul);
+  expect(wardenDamageMul(0, 1, 0, false, 3)).toBe(WARDEN_TUNE.sideMul);
+  expect(wardenDamageMul(0, 0, -1, false, 3)).toBe(WARDEN_TUNE.backMul);
+  expect(wardenDamageMul(0, 0, 1, true, 3)).toBe(WARDEN_TUNE.backMul);
+});
+
+test('the stage goes up once at each share of its health, and the second calls the two assaults once', () => {
+  const enemy = wardenAt();
+  const state = enemy.warden;
+  if (!state) throw new Error('the warden has no state');
+  state.phase = 'burst';
+  state.burstLeft = 0;
+  state.timer = 999;
+  state.mortarT = 999;
+  const rng = createRng(1);
+  enemy.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage2At + 0.01);
+  let out = stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+  expect(out.stageUp).toBeNull();
+  expect(out.addWave).toBe(false);
+  expect(state.stage).toBe(1);
+  // under stage2At: the stage goes up and the two assaults come, once
+  enemy.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage2At - 0.01);
+  out = stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+  expect(out.stageUp).toBe(2);
+  expect(out.addWave).toBe(true);
+  expect(state.stage).toBe(2);
+  expect(state.called).toBe(true);
+  out = stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+  expect(out.stageUp).toBeNull();
+  expect(out.addWave).toBe(false);
+  // under stage3At: the third stage, with no second call
+  enemy.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage3At - 0.01);
+  out = stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+  expect(out.stageUp).toBe(3);
+  expect(out.addWave).toBe(false);
+  expect(state.stage).toBe(3);
+  out = stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+  expect(out.stageUp).toBeNull();
+});
+
+test('the third stage chains chargeChain charges, each after its crouch, with no rest between', () => {
+  const enemy = wardenAt(0, -60);
+  enemy.yaw = Math.PI; // its front points at the mech at (0, 0)
+  const state = enemy.warden;
+  if (!state) throw new Error('the warden has no state');
+  enemy.hp = ENEMIES.warden.hp * WARDEN_TUNE.stage3At * 0.5;
+  state.stage = 2; // it reaches the third stage on this step, and that stage only charges
+  state.phase = 'burst';
+  state.burstLeft = 0;
+  state.timer = 0;
+  state.mortarT = 0;
+  const rng = createRng(1);
+  const first = stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+  expect(first.stageUp).toBe(3);
+  expect(state.phase).toBe('charge');
+  expect(state.chainLeft).toBe(WARDEN_TUNE.stage3.chargeChain - 1);
+  // count each charge by its distance being filled again after a run
+  let charges = 1;
+  let before = state.chargeLeft;
+  const span = Math.round(
+    (WARDEN_TUNE.stage3.chargeChain *
+      (WARDEN_TUNE.charge.telegraph + WARDEN_TUNE.charge.distance / WARDEN_TUNE.charge.speed) +
+      0.5) /
+      DT,
+  );
+  for (let i = 0; i < span; i++) {
+    stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, rng);
+    if (state.chargeLeft > before + 1) charges++;
+    before = state.chargeLeft;
+  }
+  expect(charges).toBe(WARDEN_TUNE.stage3.chargeChain);
+  expect(state.chainLeft).toBe(0);
+  expect(state.phase).toBe('burst');
+});
+
+test('the second stage brings the shoulder mortars, the first only charges', () => {
   const enemy = wardenAt();
   const state = enemy.warden;
   if (!state) throw new Error('the warden has no state');
@@ -124,13 +200,13 @@ test('the second phase brings the shoulder mortars, the first only charges', () 
     state.timer = 0;
     state.mortarT = 0;
   };
-  // over the halfway mark: a charge
-  enemy.hp = ENEMIES.warden.hp * 0.6;
+  // over stage2At: a charge
+  enemy.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage2At + 0.1);
   atRest();
   stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, createRng(1));
   expect(state.phase).toBe('charge');
-  // at or under it: a mortar, whose shells all warn for the table's seconds
-  enemy.hp = ENEMIES.warden.hp * WARDEN_TUNE.phase2At;
+  // between stage2At and stage3At: a mortar, whose shells all warn for the table's seconds
+  enemy.hp = ENEMIES.warden.hp * ((WARDEN_TUNE.stage2At + WARDEN_TUNE.stage3At) / 2);
   atRest();
   stepWarden(state, enemy, mechAt(0, 0), OPEN, DT, createRng(1));
   expect(state.phase).toBe('mortar');
@@ -200,9 +276,11 @@ test('a new warden walks out without shooting for its walkOutSec', () => {
   const state = newWarden();
   expect(state).toEqual({
     phase: 'walkout',
+    stage: 1,
     timer: WARDEN_TUNE.walkOutSec,
     burstLeft: 0,
     chargeLeft: 0,
+    chainLeft: 0,
     exposed: 0,
     mortarT: 0,
     rammed: false,
@@ -274,21 +352,25 @@ test('it turns toward an ally that hit it while that ally is nearer than the mec
   expect(Math.abs(enemy.yaw)).toBeLessThan(0.1);
 });
 
-test('restarting puts a half-done burst, charge, stagger or volley back to a rest, and leaves the walk-out and the fall', () => {
+test('restarting puts a half-done burst, charge, stagger or volley back to a rest, keeps the stage and drops the chain', () => {
   for (const phase of ['burst', 'charge', 'stagger', 'mortar'] as const) {
     const state = newWarden();
     state.phase = phase;
+    state.stage = 3;
     state.burstLeft = 2;
     state.chargeLeft = 9;
+    state.chainLeft = 2;
     state.exposed = 1;
     state.rammed = true;
     state.called = true;
     restartWarden(state);
     expect(state).toMatchObject({
       phase: 'burst',
+      stage: 3,
       burstLeft: 0,
       timer: WARDEN_TUNE.burstRest,
       chargeLeft: 0,
+      chainLeft: 0,
       exposed: 0,
       mortarT: WARDEN_TUNE.mortarEvery,
       rammed: false,

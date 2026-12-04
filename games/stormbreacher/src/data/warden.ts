@@ -16,7 +16,14 @@ export const WARDEN_TUNE = {
   walkOutSec: 3, // s; it comes out of the gate and does not shoot for this long
   allyAggroSec: 2, // s an ally's shot keeps its attention (s; SB-2318)
   allyDamageMul: 0.05, // the share an ally's shot takes, on top of its front/flank/back plate; 12 infantry alone need ~40 s on its front (SB-2318)
-  phase2At: 0.5, // the share of its health at which the shoulder mortars start
+  stage2At: 0.6, // the share of its health at which the shoulder mortars start and the two assaults are called (provisional)
+  stage3At: 0.3, // the share of its health at which the front plate comes off and it runs faster (provisional)
+  stage3: {
+    frontMul: 0.6, // the front plate is off: a shot from the front takes this share (provisional)
+    speedMul: 1.4, // its walk is this many times faster (provisional)
+    turnMul: 1.5, // it turns this many times faster (provisional)
+    chargeChain: 2, // the charges it runs without a rest between them (provisional)
+  },
   burst: {
     shots: 3, // the shots of one burst
     interval: 0.18, // s from one shot of the burst to the next
@@ -43,7 +50,6 @@ export const WARDEN_TUNE = {
   sideMul: 1, // the flank: a shot takes it whole
   backMul: 2, // the radiator plate on its back: a shot takes double (and while it is exposed)
   dieSec: 3, // s it smokes before the blast
-  addsAt: 0.5, // the share of its health at which it calls the two assaults, once
   // The look's proportions (m). The body is built from parts in view/wardenModel.ts, 6 m high at the unit its shapes are
   // written in. The charge band is the red strip the view draws ahead of it.
   look: {

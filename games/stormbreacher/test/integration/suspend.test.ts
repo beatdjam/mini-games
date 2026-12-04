@@ -123,6 +123,7 @@ describe('suspend and resume', () => {
     if (!warden.warden) throw new Error('the warden has no state');
     warden.hp = 190;
     warden.warden.phase = 'stagger';
+    warden.warden.stage = 3;
     warden.warden.timer = 1.2;
     warden.warden.exposed = 1.2;
     warden.warden.mortarT = 2;
@@ -132,7 +133,7 @@ describe('suspend and resume', () => {
     expect(back.enemies[0]).toMatchObject({
       id: 'warden-1',
       hp: 190,
-      warden: { phase: 'burst', burstLeft: 0, timer: WARDEN_TUNE.burstRest, exposed: 0, called: true },
+      warden: { phase: 'burst', stage: 3, burstLeft: 0, timer: WARDEN_TUNE.burstRest, exposed: 0, called: true },
     });
   });
 

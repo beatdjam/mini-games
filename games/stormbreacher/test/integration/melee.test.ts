@@ -126,7 +126,7 @@ test('the blow’s count per kind: a grunt falls to one, a heavy to five, the st
   expect(count('grunt', ENEMIES.grunt.hp)).toBe(1);
   expect(count('heavy', ENEMIES.heavy.hp)).toBe(5);
   expect(count('emplacement', ENEMIES.emplacement.hp)).toBe(10);
-  expect(count('warden', ENEMIES.warden.hp)).toBe(160);
+  expect(count('warden', ENEMIES.warden.hp)).toBe(600);
   expect(MELEE_DAMAGE_MUL.pillbox).toBe(0); // a blow only suppresses it
   expect(MELEE_DAMAGE_MUL.magazine).toBe(0); // only a charge breaks the magazine (SB-2306)
   expect(count('depot', TARGET_HP.depot)).toBe(10);
