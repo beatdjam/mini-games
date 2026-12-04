@@ -389,10 +389,13 @@ export function stepSectors(state: SectorsState, world: SectorWorld, dt: number)
       state.counterT[i] -= dt;
       if (state.counterT[i] > 0) return [];
       state.counterT[i] += SECTOR_TUNE.counterEvery;
-      const point = counterPoint(sector, sector.counter - state.counterLeft[i], world.rects);
+      let point = counterPoint(sector, sector.counter - state.counterLeft[i], world.rects);
+      // swarm spike: a counterattack that would come out at the mech's back comes out ahead of it instead
+      if (point.z > world.mech.z - SWARM_SPIKE.aheadMin) {
+        const ahead = { ...sector, spawn: undefined, landZ: world.mech.z - SWARM_SPIKE.aheadMin };
+        point = counterPoint(ahead, sector.counter - state.counterLeft[i], world.rects);
+      }
       state.counterLeft[i] -= 1;
-      // swarm spike: a counterattack that would come out at the mech's back is left out
-      if (point.z > world.mech.z - SWARM_SPIKE.aheadMin) return [];
       return [{ kind: 'sectorSpawn', sector: sector.id, ...point }];
     }
     const standing = state.counterIds[i].some(id => {

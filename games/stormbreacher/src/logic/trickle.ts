@@ -143,13 +143,18 @@ export function stepTrickle(state: TrickleState, world: TrickleWorld, rng: Rng, 
       z = sector.landZ - TRICKLE_TUNE.spawnBack - rng.rand(0, TRICKLE_TUNE.spawnDepth);
       x = rng.rand(-TRICKLE_TUNE.spawnSpread, TRICKLE_TUNE.spawnSpread);
     }
+    // swarm spike: a point at the mech's back (a wall top behind it, or a band the mech has run past) moves to the band
+    // ahead of the mech instead, so one who runs ahead meets the enemy in front rather than an empty field
+    if (z > world.mech.z - SWARM_SPIKE.aheadMin) {
+      z = world.mech.z - SWARM_SPIKE.aheadMin - rng.rand(0, TRICKLE_TUNE.spawnDepth);
+      x = rng.rand(-TRICKLE_TUNE.spawnSpread, TRICKLE_TUNE.spawnSpread);
+      y = undefined;
+    }
     // A point on a wall's top (SB-2304) is meant to be seen: it may lie in the view and over its own wall, and is held
     // only to the shorter `minMechDist` from the mech. The map's edges still hold.
     const raised = y !== undefined;
     const minDist = raised ? WALL_SPAWN_TUNE.minMechDist : TRICKLE_TUNE.minDist;
     if (!raised && insideQuad(sight, x, z)) continue;
-    // swarm spike: nothing comes out at the mech's back
-    if (z > world.mech.z - SWARM_SPIKE.aheadMin) continue;
     if (Math.hypot(x - world.mech.x, z - world.mech.z) < minDist) continue;
     if (!raised && world.rects.some(rect => rectDistance(rect, x, z) <= radius)) continue;
     if (
