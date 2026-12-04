@@ -21,6 +21,21 @@ export interface IsolationTune {
   isolatedGap: number; // m inland of the front where the support fire can no longer reach
 }
 
+// A sector's band on the ground (SB-2322): its z range, sea side to land side, as the held ground draws it.
+export interface SectorBand {
+  seaZ: number; // the sea-side edge (the larger z)
+  landZ: number; // the land-side edge (the smaller z)
+  depth: number; // seaZ - landZ, never negative
+}
+
+// The z band of a sector, from its sea-side edge back to its land-side edge. The table runs front to back, but a band is
+// kept in the sea-to-land order here so a drawing does not depend on that.
+export function sectorBand(sector: Sector): SectorBand {
+  const seaZ = Math.max(sector.seaZ, sector.landZ);
+  const landZ = Math.min(sector.seaZ, sector.landZ);
+  return { seaZ, landZ, depth: seaZ - landZ };
+}
+
 // The gauge's two ends: the first sector's sea-side edge and the last one's land-side edge. The sectors run front to back,
 // so the first is the seaward-most.
 export function gaugeSpan(sectors: readonly Sector[]): { fromZ: number; toZ: number } {

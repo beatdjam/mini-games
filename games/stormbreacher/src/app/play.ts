@@ -29,6 +29,7 @@ import { removeCutsceneView } from '../view/cutscene.ts';
 import { removeEnemyView } from '../view/enemies.ts';
 import { removeGunfireView } from '../view/gunfire.ts';
 import { removeHazardView } from '../view/hazards.ts';
+import { removeHeldGroundView } from '../view/heldGround.ts';
 import { removeHurtView } from '../view/hurt.ts';
 import { placeReticle, removeHud } from '../view/hud.ts';
 import { disposeProtoMech } from '../view/mechProtoModel.ts';
@@ -108,6 +109,7 @@ function clearPlay(old: PlayView): void {
   removeWardenChargeView(old.wardenCharge);
   if (old.wardenWarn !== null) removeWardenWarnView(old.wardenWarn);
   removeHazardView(old.hazards);
+  removeHeldGroundView(old.heldGround);
   removeSeaFire(old.seaFire);
   old.battle.dispose();
   removeAllyView(old.allies);
