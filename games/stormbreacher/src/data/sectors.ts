@@ -7,6 +7,7 @@ import { FORTRESS_TUNE } from './fortress.ts';
 import { PAYOFF_TUNE } from './payoff.ts';
 import { BATTLE_TUNE } from './tune.ts';
 import type { TargetKind } from './types.ts';
+import { SWARM_SPIKE } from './swarmSpike.ts';
 
 export type SectorId =
   'beach' | 'line1' | 'line2' | 'pillboxes' | 'cband' | 'gate' | 'yard' | 'plug' | 'field1' | 'field2' | 'magazine';
@@ -129,7 +130,7 @@ export const SUPPORT_TUNE = {
 
 // The eleven sectors, front to back. The beach's hold sits just seaward of line 1's hedgehogs (z 129..145); the pillbox
 // line's is the hold the battle layer waited at before the sectors came (BATTLE_TUNE.holdZ).
-export const M1_SECTORS: readonly Sector[] = [
+const M1_SECTORS_BASE: readonly Sector[] = [
   { id: 'beach', seaZ: 170, landZ: 129, holdZ: 132, need: 6, counter: 3, budget: 8 },
   { id: 'line1', seaZ: 129, landZ: 62, holdZ: 80, need: 6, counter: 4, budget: 12 },
   { id: 'line2', seaZ: 62, landZ: -11, holdZ: BATTLE_TUNE.holdLine2Z, need: 6, counter: 6, budget: 16 },
@@ -212,3 +213,10 @@ export const M1_SECTORS: readonly Sector[] = [
     goals: [{ kind: 'target', target: 'gun' }],
   },
 ];
+
+// The swarm spike's larger trickle and counterattacks (exp/sb-swarm-no-ammo).
+export const M1_SECTORS: readonly Sector[] = M1_SECTORS_BASE.map(sector => ({
+  ...sector,
+  budget: sector.budget * SWARM_SPIKE.budgetMul,
+  counter: sector.counter * SWARM_SPIKE.counterMul,
+}));

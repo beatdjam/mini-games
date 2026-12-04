@@ -1,6 +1,7 @@
 // One weapon's ammo and its wait for the next shot, as pure functions over a state. The values come from the game's
 // table (data/weapons.ts), the timing from the frame; nothing here reads three or the DOM.
-import { WEAPONS, type WeaponId } from '../data/weapons.ts';
+import { SWARM_SPIKE } from '../data/swarmSpike.ts';
+import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 
 export interface WeaponState {
   id: WeaponId;
@@ -25,7 +26,7 @@ export function stepWeapon(weapon: WeaponState, held: boolean, dt: number): numb
   }
   let shots = 0;
   while (weapon.wait < 0 && weapon.ammo > 0) {
-    weapon.ammo -= 1;
+    if (!(SWARM_SPIKE.infiniteMain && weapon.id === M1_LOADOUT.main)) weapon.ammo -= 1;
     weapon.wait += def.interval;
     shots += 1;
   }
