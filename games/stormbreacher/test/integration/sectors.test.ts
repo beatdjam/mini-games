@@ -216,16 +216,23 @@ describe('the sectors of M1', () => {
     expect(game.sectors?.phase[0]).toBe('counter');
 
     // one enemy every counterEvery, at the sector's land-side edge less counterBack
-    const spawns: { x: number; z: number }[] = [];
+    const spawns: { x: number; z: number; frame: number }[] = [];
     for (let frame = 0; frame < 60 * 10 && spawns.length < beach.counter; frame++) {
       step(game, idle, DT);
       for (const event of game.events) {
-        if (event.kind === 'sectorSpawn') spawns.push({ x: event.x, z: event.z });
+        if (event.kind === 'sectorSpawn') spawns.push({ x: event.x, z: event.z, frame });
       }
     }
     expect(spawns).toHaveLength(beach.counter);
     const z = beach.landZ - SECTOR_TUNE.counterBack;
     for (const spawn of spawns) expect(spawn.z).toBeCloseTo(z);
+    // the spawns are counterEvery apart, give or take the frame the timer lands on
+    const every = Math.round(SECTOR_TUNE.counterEvery / DT);
+    for (let i = 1; i < spawns.length; i++) {
+      const gap = spawns[i].frame - spawns[i - 1].frame;
+      expect(gap).toBeGreaterThanOrEqual(every - 1);
+      expect(gap).toBeLessThanOrEqual(every + 1);
+    }
     const counterEnemies = game.enemies.filter(enemy => enemy.wave === 'counter-beach');
     expect(counterEnemies).toHaveLength(beach.counter);
     expect(game.sectors?.counterIds[0]).toHaveLength(beach.counter);
@@ -236,6 +243,31 @@ describe('the sectors of M1', () => {
     step(game, idle, DT);
     expect(game.events.some(event => event.kind === 'sectorStable' && event.sector === 'beach')).toBe(true);
     expect(game.sectors?.phase[0]).toBe('stable');
+  });
+
+  test('a thin line at the hold makes a weak hold', () => {
+    seed(7);
+    const game = newPlayGame(M1B_HAND);
+    const beach = M1_SECTORS[0];
+    enterSector(game, 'beach');
+    step(game, idle, DT);
+    expect(game.sectors?.phase[0]).toBe('advancing');
+    // need soldiers, fewer than weakArrived, stand at the hold line
+    expect(beach.need).toBeLessThan(SECTOR_TUNE.weakArrived);
+    game.battle.crowd.soldiers.forEach((soldier, index) => {
+      soldier.alive = index < beach.need;
+      soldier.post = null;
+      soldier.z = beach.holdZ;
+    });
+    step(game, idle, DT);
+    expect(game.events.some(event => event.kind === 'sectorSecured' && event.sector === 'beach')).toBe(true);
+
+    // no counterattack enemy stands: the sector becomes stable with a weak hold
+    game.sectors!.counterLeft[0] = 0;
+    game.enemies = [];
+    step(game, idle, DT);
+    expect(game.events).toContainEqual({ kind: 'sectorStable', sector: 'beach', weak: true });
+    expect(game.sectors?.weak[0]).toBe(true);
   });
 
   test('the sectors do not move while a cutscene plays, the mech is downed or the sortie is cleared', () => {
@@ -512,41 +544,14 @@ describe('the sectors past the pillbox line', () => {
       entry => entry.line === 'm1.sector-secured-counter',
     );
     expect(securedLines).toHaveLength(1);
-  });
 
-  // SB-2304: the cband's counterattack comes out on the sea wall's top, above the wall, clear of the gate and the nest,
-  // so it is seen coming out of the fortress and dropping to the sea.
-  test('the cband’s counterattack comes out on the sea wall’s top', () => {
-    seed(7);
-    const game = newPlayGame(M1B_HAND);
-    const index = M1_SECTORS.findIndex(entry => entry.id === 'cband');
-    game.sectors!.phase.fill('stable');
-    game.sectors!.phase[index] = 'idle';
-    enterSector(game, 'cband');
-    step(game, idle, DT);
-    expect(game.sectors?.phase[index]).toBe('advancing');
-    lineAtHold(game, CBAND.holdZ);
-    step(game, idle, DT);
-    expect(game.sectors?.phase[index]).toBe('counter');
-
-    const zones = CBAND.spawn ?? [];
-    let seen = 0;
-    for (let frame = 0; frame < 60 * 10 && seen < CBAND.counter; frame++) {
-      const before = game.enemies.filter(enemy => enemy.wave === 'counter-cband').length;
+    // the counterattack comes out on the sea wall's top (SB-2304); the points themselves are the unit's counterPoint test
+    let first: (typeof game.enemies)[number] | undefined;
+    for (let frame = 0; frame < 60 * 10 && first === undefined; frame++) {
       step(game, idle, DT);
-      const fresh = game.enemies.filter(enemy => enemy.wave === 'counter-cband').slice(before);
-      for (const enemy of fresh) {
-        seen += 1;
-        expect(enemy.y, `${enemy.id} height`).toBe(FORTRESS_TUNE.wallH);
-        const inZone = zones.some(
-          zone => enemy.x >= zone.minX && enemy.x <= zone.maxX && enemy.z >= zone.minZ && enemy.z <= zone.maxZ,
-        );
-        expect(inZone, `${enemy.id} outside its spawn zones`).toBe(true);
-        expect(Math.abs(enemy.x), `${enemy.id} over the gate`).toBeGreaterThan(6);
-        expect(enemy.x < 12 || enemy.x > 28, `${enemy.id} in the nest`).toBe(true);
-      }
+      first = game.enemies.find(enemy => enemy.wave === 'counter-cband');
     }
-    expect(seen).toBe(CBAND.counter);
+    expect(first?.y).toBe(FORTRESS_TUNE.wallH);
   });
 
   test('a later sector with no counterattack of its own says nothing about one', () => {
