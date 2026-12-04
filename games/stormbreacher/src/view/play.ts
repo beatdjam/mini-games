@@ -44,6 +44,7 @@ import { screenRect } from './camera.ts';
 import { buildEnemyView, drawEnemies, type EnemyView } from './enemies.ts';
 import { fadeStep } from './fade.ts';
 import { drawHazards, buildHazardView, shellBurst, type HazardView } from './hazards.ts';
+import { buildHeldGroundView, drawHeldGround, type HeldGroundView } from './heldGround.ts';
 import { buildBooms, drawBooms, spawnBoom } from './boom.ts';
 import { feelBoom, feelDamage, feelEvents, feelMelee, feelStep, newFeel, spawnDust, type FeelState } from './feel.ts';
 import { buildCutsceneView, drawCutscene, type CutsceneView } from './cutscene.ts';
@@ -143,6 +144,7 @@ export interface PlayView {
   pillboxWarns: PillboxWarnView; // the lights at the pillboxes' muzzles while they warn of a burst
   blasts: BlastView; // the blast points' rings and the charges planted on them
   hazards: HazardView; // the warned shells' rings and the mines' discs
+  heldGround: HeldGroundView; // the allies' ground and the front line on it (SB-2322)
   seaFire: SeaFireView; // the main guns' flashes and lines toward the sea
   battle: Battle; // the battle around the mech: allies walking, shells, smoke, tracers, planes and holes; the game moves it, the view draws it (SB-170)
   allies: AllyView; // the script's allied mech
@@ -211,6 +213,7 @@ export function buildPlayView(game: GameModel, options: PlayViewOptions = {}): P
     pillboxWarns: buildPillboxWarnView(world.targetGroup),
     blasts: buildBlastView(game.map),
     hazards: buildHazardView(),
+    heldGround: buildHeldGroundView(game),
     seaFire: buildSeaFire(game),
     // The battle layer's state lives in the game, which step moves; the view draws it. The tune is the one the game was
     // made with (PLAY_BATTLE_TUNE for the sortie, the arena's thinner one there). The rng here is the view's own draws
@@ -855,6 +858,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   drawPillboxSmoke(view.pillboxWarns, game);
   drawNestSmoke(view.pillboxWarns, game);
   drawCoverFire(view, game, dt);
+  drawHeldGround(view.heldGround, game, dt);
   drawHazards(view.hazards, game);
   drawBlasts(view.blasts, game);
   drawSeaFire(view.seaFire, game);

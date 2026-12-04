@@ -348,6 +348,18 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `GAUGE_TUNE.boundaryThickness` | 1   | px。区画の境目の横線の太さ                                                                                               |
 | `GAUGE_TUNE.mechSize`          | 6   | px。自機の菱形の一辺（縮尺によらず一定）                                                                                 |
 
+`HELD_GROUND_TUNE`（SB-2322、仮）は地面に描く味方の土地と前線の線の値。色は `HELD_GROUND_COLOR.held`（戦線ゲージの確保した区画と同じ琥珀の系統）と `front`（ゲージの前線と同じシアンの系統）。
+
+| 名前 | 値 | 単位・意味 |
+|------|----|------------|
+| `HELD_GROUND_TUNE.opacity` | 0.14 | 0〜1。確保した区画の帯の塗りの濃さ |
+| `HELD_GROUND_TUNE.lift` | 0.03 | m。塗りの板を地面から浮かせる高さ。地面とちらつかないため |
+| `HELD_GROUND_TUNE.frontWidth` | 0.6 | m。前線の線の z 方向の幅 |
+| `HELD_GROUND_TUNE.frontOpacity` | 0.8 | 0〜1。前線の線の濃さ |
+| `HELD_GROUND_TUNE.frontLift` | 0.04 | m。前線の線を地面から浮かせる高さ |
+| `HELD_GROUND_TUNE.frontLerp` | 8 | m/s。前線の線が待ち線へ寄る速さ |
+| `HELD_GROUND_TUNE.fillSec` | 0.8 | s。確保した区画の塗りが海側から陸側へ広がる秒 |
+
 戦線ゲージの下端の左（ゲージの左から 8px、行の下端をゲージの下端にそろえる）に、生きている歩兵と予備兵力を「歩兵 12 / 予備 18」の形で出す（SB-2320。ゲージの下はポップとタッチのブーストボタンの間が狭いので、そこへは置かない）。前線の区画の `need` に足りないときは歩兵の数を赤くし、「確保にあと3人」を添える（数えるのは確保と同じ、待ち線へ歩く兵。確保待ちの区画では持ち場に着いた兵を除き、掃討中は生きている兵すべて。`frontNeed` in src/logic/sectors.ts）。値は `HudModel.infantry`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。歩兵の戦死のポップは、今までどおりゲージの下端の 6px 下に出る。
 
 `ISOLATION_TUNE`（SB-2315、仮）は孤立が遊びに効く値。どれも仮で、遊んで決める。
@@ -993,6 +1005,7 @@ SB-1340。敵や物が壊れたとき・目標・地雷・迫撃砲の着弾・�
 - 歩兵の援護の値（`SUPPORT_TUNE` in src/data/sectors.ts。すべて仮）: `shooters` 12体（撃つ兵の上限）・`minFactor` 0.35・`maxFactor` 1.15・`factorPer` 12体（強さの係数 `f = clamp(着いた兵 / factorPer, minFactor, maxFactor)`）・`intervalMin` 1.1秒・`intervalMax` 1.7秒（1人あたりの撃つ間隔。`f` で割る）・`range` 57m（届く距離。スパイクの 240px を本家の縮尺に直した値）・`damageBase` 0.07・`damagePer` 0.17（1発のダメージを的の最大体力に対する割合で `damageBase + damagePer × f`。スパイクの `(2 + 5f) / 30` と同じ）・`suppressSec` 2.6秒（制圧の残り）・`suppressFire` 2.5（制圧中の射撃の間隔の倍率）・`suppressMove` 0.55（制圧中の動く速さの倍率）
 - 湧き続けの値（`TRICKLE_TUNE` in src/data/trickle.ts。すべて仮）: `kind` `grunt`・`intervalMin` 1.1秒・`intervalMax` 1.9秒（次の敵までの間隔。スパイクの値）・`maxAlive` 11体（生きている歩兵型の上限。台本の敵も数える。スパイクの上限）・`minDist` 40m（自機からこれ以上離して出す。スパイクの 170px を 0.2375m/px で読み替えた値。壁の上の矩形は代わりに `minMechDist` 12m。SB-2304）・`spawnBack` 12m・`spawnDepth` 60m・`spawnSpread` 60m（湧く帯）・`tries` 8回・`retryT` 0.5秒（位置が見つからないときの待ち）・`viewAspect` 16/9（視野の四角形を出す縦横比）・`viewMargin` 8m（視野の外の余白）・`fallenKeep` 10秒（倒れた敵を並びに残す秒）。区画ごとの湧き位置 `M1_SECTORS[].spawn`（SB-2282。すべて仮）は、`cband`・`gate` とも海側の壁の上（`y` は `FORTRESS_TUNE.wallH` 12m、z は壁の中心 `FORTRESS_TUNE.seaWallZ` -71 から陸へ `WALL_SPAWN_TUNE.wallZInset` 1.5m、奥行き `depth` 1m）の3つの矩形 x -33〜-9・29〜33・8〜10（門 x -6〜6 と機関砲の巣の箱 x 12〜28 を避ける。SB-2304）、`yard` の中庭の内側 x -26〜26・z -120〜-76（地面）。壁の上の値を `WALL_SPAWN_TUNE`（in src/data/sectors.ts。すべて仮）に置き、`perchSec` 0.6秒は現れてから飛び降りるまで壁の上で止まる秒、`minMechDist` 12m は壁の上の点を自機の真上に出さないための最短距離。ほかの区画（`beach`・`line1`・`line2`・`pillboxes`・`plug`・`field1`・`field2`・`magazine`）は既定の帯（`spawnBack`・`spawnDepth`・`spawnSpread`）を使う（`plug` は予算0で湧かない）。区画ごとの予算 `M1_SECTORS[].budget` は `beach` 8・`line1` 12・`line2` 16・`pillboxes` 20・`cband` 14・`gate` 12・`yard` 6・`plug` 0・`field1` 18・`field2` 20・`magazine` 12（合計 138体。反撃の 45体とは別）
 - 本体では `newGame` が `newBattle(stream('crowd'), map.bounds, battleTune, SECTOR_TUNE.startHoldZ, map.spawns[M1_NEST_WAVE] ?? [])` で作り、`step` の `stepBattleLayer` が `stepSectors` を回して掃討・確保・反撃・安定の出来事を残し、反撃の敵を出し、`Crowd.holdZ` を `sectorHold` の値へ動かし、掃討で `SECTOR_TUNE.surge` 体の波を予備兵力から `spawnCrowd` で足す（SB-2320）。`buildPlayView` は `game.battle` を `buildBattle` に渡し、`drawPlay` は `view.battle.draw(dt, game.mech, sectorHold(game.sectors).held, game.events)` で描くだけ。旗の名前は `PILLBOXES_DOWN_FLAG` in src/data/missions/m1.ts（`PILLBOXES_FLAG` と同じ）
+- 味方の土地と前線の見た目（SB-2322）: 確保した区画（`secured`・`counter`・`stable`）の帯（マップの幅いっぱい、z は `seaZ`〜`landZ`）の地面に、味方の琥珀の薄い塗りを重ねる（色 `HELD_GROUND_COLOR.held`、`HELD_GROUND_TUNE.opacity` 0.14、地面の `HELD_GROUND_TUNE.lift` 0.03m 上）。確保の瞬間から `fillSec` 0.8秒かけて海側の縁から陸側へ広がり、確保でない区画は塗らない。前線の線は、歩兵の待ち線 `Crowd.holdZ`（`sectorHold` の `holdZ`）に、マップの幅いっぱい・`frontWidth` 0.6m の細いシアンの線（色 `HELD_GROUND_COLOR.front`、ゲージの前線と同じ `HUD_COLOR.bar` の系統）を地面に描き、待ち線が動くと `frontLerp` で毎秒 8m まで寄る（途中の z は view だけが持つ）。壁・遮蔽・防波堤の上は塗らない（板は地面のすぐ上に敷き、物の下に隠れる）。迫撃砲の予告の輪・爆薬の警告の輪より下に描く（`renderOrder` が塗り -2・線 -1、輪は 0）。カットシーンの間も世界の一部として出す。`GameModel` には足さず、`SUSPEND_VERSION` も上げない。描くのは `buildHeldGroundView`・`drawHeldGround`・`removeHeldGroundView` in src/view/heldGround.ts で、`buildPlayView` が作り、`drawPlay` が毎フレーム呼ぶ。広場（`game.sectors === null`）では出さない。区画の帯は純粋な `sectorBand` in src/logic/frontGauge.ts が返す
 - 描くのは `view/battle/`。砲撃の閃光と破片は `shellBurst` in src/view/hazards.ts（機体を狙う迫撃砲の着弾予告とは別で、予告の輪も機体への当たりも無い）。煙・曳光弾・飛行機・砲弾穴の乱数も同じ列から引く
 - 乱数は本体では `stream('crowd')`（歩兵ドロイドの波・砲撃の予定）と `stream('battle')`（煙・曳光弾・飛行機）と `stream('craters')`（穴）。`#view-fx` は自分で状態を持つので、歩兵ドロイドも見た目も `stream('battle')` から引く
 - 本体の状態は `GameModel` が持ち、出撃・やり直し・復帰のたびに `newGame`・`retryFromCheckpoint`・`restoreSuspend` が作る。`buildPlayView` はその `game.battle` を渡して描くだけで、状態を持たない。区画 `sectors` はチェックポイント・中断に入り、復帰のときは `sectorHold` の待ち線で歩兵ドロイドを作り直す。logic の `battle.ts` に出したのは、進行をページなしでテストするため
