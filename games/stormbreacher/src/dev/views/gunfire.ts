@@ -8,14 +8,13 @@ import { ENEMIES } from '../../data/enemies.ts';
 import { GUNFIRE_TUNE } from '../../data/gunfire.ts';
 import { lookOf } from '../../data/looks.ts';
 import { M1B_HAND } from '../../data/maps/m1b-hand.ts';
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE } from '../../data/mech.ts';
 import { M1 } from '../../data/missions/m1.ts';
 import { FOV_TUNE, MECH_TUNE } from '../../data/tune.ts';
 import { WEAPONS, type WeaponId } from '../../data/weapons.ts';
 import { isEnemyBullet, type Bullet } from '../../logic/game.ts';
 import { buildGunfireView, drawGunfire, gunfireCounts, spawnImpact, spawnMuzzleFlash } from '../../view/gunfire.ts';
 import { applyLookTo } from '../../view/look.ts';
-import { buildMechVisual } from '../../view/mechModel.ts';
+import { buildProtoMech } from '../../view/mechProtoModel.ts';
 import { MAP_FOG } from '../../view/world.ts';
 import { createTunePanel, type TuneRange } from '../tunePanel.ts';
 import { buildMapScene } from './mapView.ts';
@@ -83,10 +82,7 @@ function button(text: string, onClick: () => void): HTMLButtonElement {
 export function showGunfire(_hash: string) {
   const { built } = buildMapScene(M1B_HAND);
   applyLookTo(lookOf(M1.id), built.group);
-  const mech = buildMechVisual(
-    { build: M1_MECH, palette: M1_MECH_PALETTE, weaponScale: M1_WEAPON_SCALE },
-    MECH_TUNE.height,
-  );
+  const mech = buildProtoMech(MECH_TUNE.height);
   mech.position.set(MECH_AT.x, 0, MECH_AT.z);
   scene.add(mech);
   const view = buildGunfireView();

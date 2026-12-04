@@ -2,7 +2,7 @@
 // turning toward the cursor and taking no jump, with the battle's allies, shells, smoke, tracers and planes around the
 // mech, and the look (resolution, colour, haze) turned by the same knobs. The panel at the top right changes the values
 // as they are; "書き出し" puts the JSON in the textarea and window.sbFxReport() gives the same JSON with the frame's counts.
-import { addSystem, clamp } from '@engine/core/index.ts';
+import { addSystem } from '@engine/core/index.ts';
 import { camera, cullChunks, renderer } from '@engine/render/index.ts';
 import {
   FEEL_TUNE,
@@ -16,7 +16,6 @@ import {
 } from '../../data/tune.ts';
 import { initPlayInput, readInput } from '../../app/input.ts';
 import { seed as seedRng, stream } from '../../logic/rng.ts';
-import { MECH_BASE_HEIGHT, scaleForMech } from '../../logic/mechScale.ts';
 import { mapBlockers } from '../../logic/mapShapes.ts';
 import { buildBattle, type Battle } from '../../view/battle/index.ts';
 import { createQuarterRig } from '../quarterRig.ts';
@@ -94,10 +93,6 @@ interface FxReport {
   tune: FxTune;
   allies: CrowdCounts;
   smoke: number;
-  mech: number;
-  mechMove: boolean;
-  walkSpeed: number;
-  boostSpeed: number;
   calls: number;
   triangles: number;
   fps: number;
@@ -114,19 +109,6 @@ function stageOf(params: URLSearchParams): number {
   return value !== null && /^[0-3]$/.test(value) ? Number(value) : 2;
 }
 
-// The mech's height for the view: 3 to 8 m, the same range as the panel's slider.
-function mechOf(params: URLSearchParams): number {
-  const value = params.get('mech');
-  if (value === null || value.trim() === '') return MECH_TUNE.height;
-  const n = Number(value);
-  return Number.isFinite(n) ? clamp(n, 3, 8) : MECH_TUNE.height;
-}
-
-// ?mechMove=0 turns the movement's proportion off; anything else (or no value) leaves it on.
-function flagOf(params: URLSearchParams, name: string): boolean {
-  return params.get(name) !== '0';
-}
-
 function hudText(
   stage: number,
   src: Source,
@@ -134,7 +116,6 @@ function hudText(
   message: string,
   counts: CrowdCounts,
   smoke: number,
-  mechLine: string,
   calls: number,
   tris: number,
   fps: number,
@@ -143,7 +124,6 @@ function hudText(
     `fx ${stage} src ${src} seed ${seed === null ? '-' : seed}`,
     `味方 前進 ${counts.advancing} 倒れ ${counts.fallen} 抜け ${counts.through}${counts.capped ? ' 上限' : ''}`,
     `煙 ${smoke} 個`,
-    mechLine,
     `描画 calls ${calls} / tris ${tris} / fps ${fps.toFixed(0)}`,
   ];
   if (message !== '') lines.push(message);
@@ -155,8 +135,6 @@ export function showFx(_hash: string) {
   const stage = stageOf(params);
   const source = sourceOf(params);
   const seed = seedOf(params);
-  let mechSize = mechOf(params);
-  let mechMove = flagOf(params, 'mechMove');
   if (seed !== null) seedRng(seed);
 
   const { map, message } = mapOf(source);
@@ -261,43 +239,6 @@ export function showFx(_hash: string) {
     values.set(spec.key, value);
   }
 
-  // The mech's own size (m) and whether the movement follows it. The props and the allies stay as they are.
-  const mechRow = document.createElement('label');
-  mechRow.style.cssText = 'display:block;border-top:1px solid rgba(213,228,238,0.12);padding:2px 0';
-  const mechTitle = document.createElement('span');
-  mechTitle.textContent = 'mech ';
-  const mechValue = document.createElement('b');
-  mechValue.textContent = String(mechSize);
-  const mechInput = document.createElement('input');
-  mechInput.type = 'range';
-  mechInput.min = '3';
-  mechInput.max = '8';
-  mechInput.step = '0.5';
-  mechInput.value = String(mechSize);
-  mechInput.style.cssText = 'display:block;width:100%;margin:0';
-  mechInput.addEventListener('input', () => {
-    mechSize = Number(mechInput.value);
-    mechValue.textContent = String(mechSize);
-  });
-  mechRow.append(mechTitle, mechValue, mechInput);
-  body.appendChild(mechRow);
-
-  const addToggle = (name: string, checked: boolean, onChange: (value: boolean) => void) => {
-    const row = document.createElement('label');
-    row.style.cssText = 'display:flex;align-items:center;gap:4px;padding:2px 0';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = checked;
-    input.addEventListener('change', () => onChange(input.checked));
-    const title = document.createElement('span');
-    title.textContent = name;
-    row.append(input, title);
-    body.appendChild(row);
-  };
-  addToggle('mechMove', mechMove, value => {
-    mechMove = value;
-  });
-
   rebuild.addEventListener('click', () => {
     battle.dispose();
     battle = buildBattle(map, tune, rng, craterRng, start);
@@ -317,21 +258,14 @@ export function showFx(_hash: string) {
   exportBox.style.cssText = 'width:100%;height:96px;margin-top:4px;box-sizing:border-box;font:10px/1.3 monospace';
   body.append(exportBtn, exportBox);
 
-  const baseReport = () => {
-    const { moveTune: sizedMove } = scaleForMech(mechSize, moveTune, { move: mechMove });
-    return {
-      stage,
-      src: source,
-      seed,
-      tune: { ...tune },
-      allies: battle.counts(),
-      smoke: battle.smoke(),
-      mech: mechSize,
-      mechMove,
-      walkSpeed: sizedMove.walk,
-      boostSpeed: sizedMove.boost,
-    };
-  };
+  const baseReport = () => ({
+    stage,
+    src: source,
+    seed,
+    tune: { ...tune },
+    allies: battle.counts(),
+    smoke: battle.smoke(),
+  });
 
   let fps = 0;
   let fpsFrames = 0;
@@ -356,16 +290,14 @@ export function showFx(_hash: string) {
     name: 'sb-fx',
     update: dt => {
       const read = readInput(dt);
-      const { moveTune: moveAtSize } = scaleForMech(mechSize, moveTune, { move: mechMove });
-      range.model.scale.setScalar(mechSize / MECH_BASE_HEIGHT);
       range.feel.shake += battle.step(dt, mech);
       const step = range.step(
         { ...read.input, ...rig.aim(read, mech) },
         dt,
-        moveAtSize,
+        moveTune,
         feelTune,
         undefined,
-        (MECH_TUNE.radius * mechSize) / MECH_BASE_HEIGHT,
+        MECH_TUNE.radius,
       );
       rig.follow(mech, dt, step);
       cullChunks(built.chunks, built.group, camera, MAP_FOG.far);
@@ -377,9 +309,6 @@ export function showFx(_hash: string) {
         fpsFrames = 0;
         fpsTime = 0;
       }
-      const mechLine =
-        `機体 ${mechSize}m 歩き ${moveAtSize.walk.toFixed(1)} ブースト ${moveAtSize.boost.toFixed(1)} m/s\n` +
-        `比例 動き ${mechMove ? 'あり' : 'なし'}`;
       hud.textContent = hudText(
         stage,
         source,
@@ -387,7 +316,6 @@ export function showFx(_hash: string) {
         message,
         battle.counts(),
         battle.smoke(),
-        mechLine,
         renderer.info.render.calls,
         renderer.info.render.triangles,
         fps,

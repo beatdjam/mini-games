@@ -11,14 +11,13 @@ import { ENEMY_BULLET_COLOR } from '../src/data/colors.ts';
 import { FORTRESS_GUN_TUNE } from '../src/data/fortress.ts';
 import { lookOf } from '../src/data/looks.ts';
 import { M1B_HAND } from '../src/data/maps/m1b-hand.ts';
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE } from '../src/data/mech.ts';
 import { M1 } from '../src/data/missions/m1.ts';
 import { MECH_TUNE } from '../src/data/tune.ts';
 import { newFortressGun, stepFortressGun } from '../src/logic/fortress.ts';
 import { newGame } from '../src/logic/game.ts';
 import { seed, stream } from '../src/logic/rng.ts';
 import type { EnemyShot } from '../src/logic/enemies.ts';
-import { buildMechVisual } from '../src/view/mechModel.ts';
+import { buildProtoMech } from '../src/view/mechProtoModel.ts';
 import { applyLookTo } from '../src/view/look.ts';
 import { buildSeaFire, drawSeaFire } from '../src/view/seaFire.ts';
 import { buildWorld } from '../src/view/world.ts';
@@ -99,10 +98,7 @@ test('fortress-gun', async () => {
   if (!gun) throw new Error('the hand map has no fortress-gun');
   const blockers = game.propBoxes;
 
-  const model = buildMechVisual(
-    { build: M1_MECH, palette: M1_MECH_PALETTE, weaponScale: M1_WEAPON_SCALE },
-    MECH_TUNE.height,
-  );
+  const model = buildProtoMech(MECH_TUNE.height);
   scene.add(model);
   const tracers = buildTracers();
   const seaFire = buildSeaFire(game);

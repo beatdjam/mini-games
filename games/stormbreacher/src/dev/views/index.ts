@@ -72,7 +72,7 @@ export const DEV_VIEWS: DevView[] = [
   {
     hash: '#view-mech',
     match: 'is',
-    name: 'mech look plans A-D on the beach, spinning, with draw counts',
+    name: 'the current mech: kits, parts, colours and motion, with knobs',
     run: showMech,
   },
   {

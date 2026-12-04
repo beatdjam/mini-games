@@ -69,7 +69,7 @@ export function showAllyDetail(_hash: string) {
   el('#sbApp').hidden = true;
 
   const { built } = buildMapScene(M1B_HAND);
-  // full resolution, as #view-mech does, so the plates' edges and the band can be judged
+  // full resolution, so the plates' edges and the band can be judged
   applyLookTo({ ...lookOf('m1'), pixel: 1 }, built.group);
 
   const params = new URLSearchParams(location.search);

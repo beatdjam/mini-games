@@ -1,21 +1,23 @@
-// Screenshots of the prototype mech (SB-1468, second pass SB-1469, third pass SB-1471): #view-mech?proto from the front,
-// the rear quarter, the front 3/4 and the side, plus two close pictures (the chest and head, a leg's joints), one from
-// the sortie's overview camera, and two of the motion (mid-walk, the crouch of a jump). Every shot keeps the shadow and
-// the surroundings' light on, on the beach. The same four angles are taken of the sortie's mech as it is now, so the two
-// can be compared side by side. npm run shots. Not a test: it is not part of npm test or the CI (the drawn pixels differ
-// between machines). SHOTS_OUT=<folder> picks where the pictures go; SHOTS_ONLY=<text> takes only the shots whose names
-// contain it.
+// Screenshots of the prototype mech (SB-1468, second pass SB-1469, third pass SB-1471): the player's kit from the
+// front, the rear quarter, the front 3/4 and the side, plus two close pictures (the chest and head, a leg's joints),
+// one from the sortie's overview camera, and two of the motion (mid-walk, the crouch of a jump). Every shot keeps the
+// shadow and the surroundings' light on, on the beach. npm run shots. Not a test: it is not part of npm test or the CI
+// (the drawn pixels differ between machines). SHOTS_OUT=<folder> picks where the pictures go; SHOTS_ONLY=<text> takes
+// only the shots whose names contain it.
 import { beforeAll, test } from 'vitest';
 import { page } from 'vitest/browser';
 import * as THREE from 'three';
 import { systems } from '@engine/core/index.ts';
 import { camera, renderer, scene } from '@engine/render/index.ts';
 import { boot } from '../src/app/boot.ts';
+import { lookOf } from '../src/data/looks.ts';
+import { M1B_HAND } from '../src/data/maps/m1b-hand.ts';
 import { FOV_TUNE, MECH_TUNE, QUARTER_TUNE } from '../src/data/tune.ts';
-import { showMech } from '../src/dev/views/mech.ts';
+import { buildMapScene } from '../src/dev/views/mapView.ts';
+import { applyLookTo } from '../src/view/look.ts';
+import { animateProtoMech, buildProtoMech, disposeProtoMech } from '../src/view/mechProtoModel.ts';
+import { addProtoStage } from '../src/view/protoStage.ts';
 import { quarterPose } from '../src/view/quarterCamera.ts';
-import { disposeMech } from '../src/view/mechModel.ts';
-import { animateProtoMech, disposeProtoMech } from '../src/view/mechProtoModel.ts';
 // loads the language files and boots the page, as the real page does
 import '../src/main.ts';
 
@@ -68,8 +70,7 @@ beforeAll(async () => {
   document.head.appendChild(hide);
 });
 
-// The camera places the four whole-mech pictures take, in heights from the mech's feet; every shot uses the same four,
-// so the prototype and the sortie's mech are framed alike.
+// The camera places the four whole-mech pictures take, in heights from the mech's feet.
 const ANGLES = [
   { name: 'front', at: [0, 0.55, -1.8] },
   { name: 'rear', at: [1.1, 0.62, 1.5] },
@@ -85,19 +86,18 @@ const DETAILS = [
 
 test('mech-proto3', async () => {
   const height = MECH_TUNE.height;
-  const params = new URLSearchParams(location.search);
-  params.set('pattern', 'e');
-  params.set('spin', '0');
-  params.set('proto', '1');
-  params.delete('compare');
-  history.replaceState(null, '', `${location.pathname}?${params.toString()}#view-mech`);
-
+  const MECH_MARGIN = 4;
   const beforeProto = new Set(scene.children);
-  showMech('#view-mech');
+  const { built } = buildMapScene(M1B_HAND);
+  applyLookTo({ ...lookOf('m1'), pixel: 1 }, built.group);
+  const x = (M1B_HAND.bounds.minX + M1B_HAND.bounds.maxX) / 2;
+  const z = M1B_HAND.bounds.maxZ - MECH_MARGIN;
+  const proto = buildProtoMech(height);
+  proto.position.set(x, 0, z);
+  scene.add(proto);
+  addProtoStage(proto, built.group, x, z);
   stopView();
-  const proto = scene.children.find(child => child.name === 'mech-proto');
-  if (!proto) throw new Error('#view-mech?proto built no prototype');
-  const at = { x: proto.position.x, z: proto.position.z };
+  const at = { x, z };
   const look = (px: number, py: number, pz: number, lx = 0, ly = 0.5, lz = 0) => {
     camera.position.set(at.x + px * height, py * height, at.z + pz * height);
     camera.lookAt(at.x + lx * height, ly * height, at.z + lz * height);
@@ -134,28 +134,5 @@ test('mech-proto3', async () => {
   } finally {
     clearView(beforeProto);
     disposeProtoMech(proto);
-  }
-
-  // The sortie's mech as it is now, from the same four angles.
-  params.delete('proto');
-  history.replaceState(null, '', `${location.pathname}?${params.toString()}#view-mech`);
-  const beforeBase = new Set(scene.children);
-  showMech('#view-mech');
-  stopView();
-  const base = scene.children.find(child => child.name === 'mech');
-  if (!base) throw new Error('#view-mech built no mech');
-  const baseAt = { x: base.position.x, z: base.position.z };
-  const lookBase = (px: number, py: number, pz: number) => {
-    camera.position.set(baseAt.x + px * height, py * height, baseAt.z + pz * height);
-    camera.lookAt(baseAt.x, 0.5 * height, baseAt.z);
-  };
-  try {
-    for (const angle of ANGLES) {
-      lookBase(angle.at[0], angle.at[1], angle.at[2]);
-      await picture(`mech-proto3-base-${angle.name}`);
-    }
-  } finally {
-    clearView(beforeBase);
-    disposeMech(base);
   }
 });

@@ -2,11 +2,9 @@ import { beforeAll, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import * as THREE from 'three';
 import { scene } from '@engine/render/index.ts';
-import { M1_MECH_PALETTE } from '../../src/data/mech.ts';
 import { currentGame, startSortie } from '../../src/app/play.ts';
 import { sendToScript } from '../../src/logic/game.ts';
 import { boot } from '../../src/app/boot.ts';
-import { showMech } from '../../src/dev/views/mech.ts';
 import { countProtoDraws } from '../../src/view/mechProtoModel.ts';
 import { steps } from './steps.ts';
 // loads the language files and boots the page, as the real page does
@@ -18,25 +16,6 @@ beforeAll(async () => {
 });
 
 const key = (type: 'keydown' | 'keyup', code: string) => new KeyboardEvent(type, { code, bubbles: true });
-
-const mechGroups = (): THREE.Object3D[] => scene.children.filter(child => child.name === 'mech');
-
-function meshesOf(group: THREE.Object3D): THREE.InstancedMesh[] {
-  return group.children.filter((child): child is THREE.InstancedMesh => (child as THREE.InstancedMesh).isInstancedMesh);
-}
-
-// The frame-coloured mesh holds the legs' boxes first (the legs are placed before the rest).
-const frameMesh = (group: THREE.Object3D): THREE.InstancedMesh => {
-  const found = meshesOf(group).find(
-    mesh => (mesh.material as THREE.MeshLambertMaterial).color.getHex() === M1_MECH_PALETTE.frame,
-  );
-  if (!found) throw new Error('the mech has no frame mesh');
-  return found;
-};
-
-const LEG_VALUES = 4 * 16; // midLegs: two boxes, mirrored
-const legMatrices = (group: THREE.Object3D): number[] =>
-  Array.from(frameMesh(group).instanceMatrix.array).slice(0, LEG_VALUES);
 
 // The sortie's mech is the prototype's rig: a group named 'mech-proto' on bones (view/mechProtoModel.ts).
 const protoGroups = (): THREE.Object3D[] => scene.children.filter(child => child.name === 'mech-proto');
@@ -115,49 +94,4 @@ test('the sortie shows the flame while boosting and hides it again, and the main
   expect(Math.abs(elbow.rotation.x - before)).toBeGreaterThan(0.05);
   expect(free.rotation.x).toBeCloseTo(-0.45, 2);
   window.dispatchEvent(key('keyup', 'KeyJ'));
-});
-
-test('#view-mech acts out walking, boosting and firing', () => {
-  const before = new Set(mechGroups());
-  showMech('#view-mech');
-  const group = mechGroups().find(g => !before.has(g))!;
-  const report = () =>
-    JSON.parse(window.sbMechReport!()) as {
-      acts: Record<string, boolean>;
-      mech: { calls: number; boxes: number };
-    };
-  const buttons = (label: string): HTMLButtonElement => {
-    const found = [...document.querySelectorAll<HTMLButtonElement>('#sbMechBar button')].find(
-      node => node.textContent === label,
-    );
-    if (!found) throw new Error(`no button ${label}`);
-    return found;
-  };
-
-  steps(3);
-  const rest = legMatrices(group);
-  const restBoxes = report().mech.boxes;
-  expect(report().acts).toEqual({ walk: false, boost: false, fire: false });
-
-  buttons('歩く').click();
-  expect(report().acts.walk).toBe(true);
-  steps(25);
-  expect(legMatrices(group)).not.toEqual(rest);
-  buttons('歩く').click();
-  expect(report().acts.walk).toBe(false);
-  steps(60);
-  expect(legMatrices(group)).toEqual(rest);
-
-  buttons('ブースト').click();
-  steps(30);
-  expect(report().mech.boxes).toBeGreaterThan(restBoxes);
-  expect(report().mech.calls).toBe(5);
-  buttons('ブースト').click();
-  steps(60);
-  expect(report().mech.boxes).toBe(restBoxes);
-
-  buttons('撃つ').click();
-  expect(report().acts.fire).toBe(true);
-  buttons('撃つ').click();
-  expect(report().acts.fire).toBe(false);
 });

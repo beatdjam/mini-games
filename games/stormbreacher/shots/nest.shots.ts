@@ -10,7 +10,6 @@ import { boot } from '../src/app/boot.ts';
 import { ENEMY_BULLET_COLOR } from '../src/data/colors.ts';
 import { lookOf } from '../src/data/looks.ts';
 import { M1B_HAND } from '../src/data/maps/m1b-hand.ts';
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE } from '../src/data/mech.ts';
 import { M1 } from '../src/data/missions/m1.ts';
 import { MECH_TUNE } from '../src/data/tune.ts';
 import { newEnemy, stepEnemy, type EnemyShot } from '../src/logic/enemies.ts';
@@ -22,7 +21,7 @@ import { buildEnemyView, drawEnemies, removeEnemyView, type EnemyView } from '..
 import { GROUND_NAME, SIZE_BOX_NAME } from '../src/view/field.ts';
 import { buildPlayHud, drawHud, removeHud } from '../src/view/hud.ts';
 import { applyLookTo } from '../src/view/look.ts';
-import { buildMechVisual } from '../src/view/mechModel.ts';
+import { buildProtoMech } from '../src/view/mechProtoModel.ts';
 import { buildWorld, type World } from '../src/view/world.ts';
 // loads the language files and boots the page, as the real page does
 import '../src/main.ts';
@@ -108,10 +107,7 @@ function stage(mechX: number, mechZ: number, mechYaw: number): Stage {
   applyLookTo(lookOf(M1.id), world.built.group);
   hideField();
   const game = newGame(M1B_HAND);
-  const model = buildMechVisual(
-    { build: M1_MECH, palette: M1_MECH_PALETTE, weaponScale: M1_WEAPON_SCALE },
-    MECH_TUNE.height,
-  );
+  const model = buildProtoMech(MECH_TUNE.height);
   model.position.set(mechX, 0, mechZ);
   model.rotation.y = mechYaw;
   scene.add(model);

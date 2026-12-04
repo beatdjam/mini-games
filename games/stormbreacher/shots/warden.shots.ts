@@ -8,7 +8,6 @@ import { camera, scene } from '@engine/render/index.ts';
 import { boot } from '../src/app/boot.ts';
 import { lookOf } from '../src/data/looks.ts';
 import { M1B_HAND } from '../src/data/maps/m1b-hand.ts';
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE } from '../src/data/mech.ts';
 import { M1 } from '../src/data/missions/m1.ts';
 import { MECH_TUNE } from '../src/data/tune.ts';
 import { WARDEN_TUNE } from '../src/data/warden.ts';
@@ -18,7 +17,7 @@ import { buildBooms, drawBooms, spawnBoom } from '../src/view/boom.ts';
 import { buildEnemyView, drawEnemies } from '../src/view/enemies.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../src/view/field.ts';
 import { applyLookTo } from '../src/view/look.ts';
-import { buildMechVisual } from '../src/view/mechModel.ts';
+import { buildProtoMech } from '../src/view/mechProtoModel.ts';
 import { buildWardenChargeView, drawWardenCharge } from '../src/view/play.ts';
 import { buildWorld } from '../src/view/world.ts';
 // loads the language files and boots the page, as the real page does
@@ -72,10 +71,7 @@ test('warden', async () => {
   game.mech.z = -70;
   game.mech.grounded = true;
   game.mech.yaw = 0;
-  const model = buildMechVisual(
-    { build: M1_MECH, palette: M1_MECH_PALETTE, weaponScale: M1_WEAPON_SCALE },
-    MECH_TUNE.height,
-  );
+  const model = buildProtoMech(MECH_TUNE.height);
   model.position.set(game.mech.x, game.mech.y, game.mech.z);
   scene.add(model);
   const enemyView = buildEnemyView();

@@ -2433,7 +2433,7 @@ export const PROTO_KITS: Record<ProtoKitName, ProtoKit> = {
     weapon: 'scanner',
   },
   enemy: {
-    // confirmation view only (#view-mech?kit=enemy): the game's enemies wear the three kits below
+    // confirmation views only: the game's enemies wear the three kits below
     palette: 'enemy',
     head: 'enemy',
     torso: 'enemy',

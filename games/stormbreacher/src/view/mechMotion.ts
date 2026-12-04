@@ -1,8 +1,8 @@
 // How the mech's body moves (SB-130's third card): the legs swing as it walks, tuck in the air, the body leans and
 // shows a flame as it boosts, sinks as it lands, and the arms pull back as it fires. A melee blow runs its own clock: the
 // fist draws back, the torso twists and tips into the swing, and the body sinks as the blow lands. The state and the
-// numbers it turns into are here, with no three, so a node test can check them; view/mechModel.ts writes them into the
-// boxes. It only reads the mech's speed, footing, events and the blow's clock, and never changes the game.
+// numbers it turns into are here, with no three, so a node test can check them; view/mechProtoModel.ts puts them on the
+// bones. It only reads the mech's speed, footing, events and the blow's clock, and never changes the game.
 import type { GaitKind, GaitLook } from '../data/mech.ts';
 import { meleeBlowSec, meleeHitSec, MELEE_TUNE } from '../data/melee.ts';
 import { MOTION_TUNE } from '../data/tune.ts';
