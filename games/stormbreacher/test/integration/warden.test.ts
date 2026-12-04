@@ -229,7 +229,8 @@ test('a support shot from the warden’s front takes its front share and the all
   step(game, IDLE, DT);
   expect(game.events.some(event => event.kind === 'supportFire')).toBe(true);
   // twelve arrived soldiers make the factor 1
-  const expected = supportDamage(ENEMIES.warden.hp, 1) * WARDEN_TUNE.frontMul * WARDEN_TUNE.allyDamageMul;
+  // the share is of WARDEN_TUNE.allyRefHp, not of its full health, so its health does not scale the infantry's shots
+  const expected = supportDamage(WARDEN_TUNE.allyRefHp, 1) * WARDEN_TUNE.frontMul * WARDEN_TUNE.allyDamageMul;
   expect(full - warden.hp).toBeCloseTo(expected, 6);
   // the shot left its attention on the infantry
   expect(warden.warden.allyT).toBe(WARDEN_TUNE.allyAggroSec);
