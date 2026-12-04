@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, distXZ } from '@engine/core/index.ts';
 import { burst, camera, cullChunks, scene } from '@engine/render/index.ts';
 import { BLAST_LIFT, boomShakeAt, landBlastHeight, type BoomKind } from '../data/boom.ts';
-import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE } from '../data/allies.ts';
+import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE, allyKitOf, type AllyKit } from '../data/allies.ts';
 import {
   FEEDBACK_COLOR,
   MELEE_SPARK_COLOR,
@@ -44,6 +44,7 @@ import { screenRect } from './camera.ts';
 import { buildEnemyView, drawEnemies, type EnemyView } from './enemies.ts';
 import { fadeStep } from './fade.ts';
 import { drawHazards, buildHazardView, shellBurst, type HazardView } from './hazards.ts';
+import { buildHeldGroundView, drawHeldGround, type HeldGroundView } from './heldGround.ts';
 import { buildBooms, drawBooms, spawnBoom } from './boom.ts';
 import { feelBoom, feelDamage, feelEvents, feelMelee, feelStep, newFeel, spawnDust, type FeelState } from './feel.ts';
 import { buildCutsceneView, drawCutscene, type CutsceneView } from './cutscene.ts';
@@ -143,6 +144,7 @@ export interface PlayView {
   pillboxWarns: PillboxWarnView; // the lights at the pillboxes' muzzles while they warn of a burst
   blasts: BlastView; // the blast points' rings and the charges planted on them
   hazards: HazardView; // the warned shells' rings and the mines' discs
+  heldGround: HeldGroundView; // the allies' ground and the front line on it (SB-2322)
   seaFire: SeaFireView; // the main guns' flashes and lines toward the sea
   battle: Battle; // the battle around the mech: allies walking, shells, smoke, tracers, planes and holes; the game moves it, the view draws it (SB-170)
   allies: AllyView; // the script's allied mech
@@ -211,6 +213,7 @@ export function buildPlayView(game: GameModel, options: PlayViewOptions = {}): P
     pillboxWarns: buildPillboxWarnView(world.targetGroup),
     blasts: buildBlastView(game.map),
     hazards: buildHazardView(),
+    heldGround: buildHeldGroundView(game),
     seaFire: buildSeaFire(game),
     // The battle layer's state lives in the game, which step moves; the view draws it. The tune is the one the game was
     // made with (PLAY_BATTLE_TUNE for the sortie, the arena's thinner one there). The rng here is the view's own draws
@@ -522,6 +525,8 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   let meleeHit = false;
   // The infantry that fell to the enemy this frame, for the loss pop under the front gauge (SB-2272).
   let fallCount = 0;
+  // The ally that fell this frame, for the pop in the same spot (SB-2323); the last one named takes the spot.
+  let allyDownKit: AllyKit | null = null;
   // the blast and the shake its distance from the mech asks for; a close blast also whitens the screen. A shell that
   // falls past the map's front edge lands in the sea, so it lifts a water column and takes the water's colours.
   const blast = (kind: BoomKind, x: number, y: number, z: number) => {
@@ -639,6 +644,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
       if (target === undefined || !brokenThisFrame.has(target)) blast(kind, event.x, BLAST_LIFT.large, event.z);
     } else if (event.kind === 'allyDown') {
       // the ally stands on the face under it, so its blast and dust belong there rather than inside a wall
+      allyDownKit = allyKitOf(event.id);
       const face = blastFaceHeight(game.rects, event.x, event.z);
       // A machine gun's burst takes the gunner down: dust, no blast, so it does not look like a mortar round.
       if (event.by === 'gun') {
@@ -855,6 +861,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   drawPillboxSmoke(view.pillboxWarns, game);
   drawNestSmoke(view.pillboxWarns, game);
   drawCoverFire(view, game, dt);
+  drawHeldGround(view.heldGround, game, dt);
   drawHazards(view.hazards, game);
   drawBlasts(view.blasts, game);
   drawSeaFire(view.seaFire, game);
@@ -868,6 +875,6 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   const glow = view.hudGlowFrom === null ? 0 : hitGlow(game.time - view.hudGlowFrom, HUD_RING_TUNE.reticle.glowSec);
   if (view.hudGlowFrom !== null && glow <= 0) view.hudGlowFrom = null;
   const lock = hud.lock === null ? null : screenRect(hud.lock, camera, window.innerWidth, window.innerHeight);
-  stepFallPop(view.hud, fallCount, dt, cutscene !== null || game.sectors === null);
+  stepFallPop(view.hud, fallCount, dt, cutscene !== null || game.sectors === null, allyDownKit);
   drawHud(view.hud, hud, lock, glow, game.time);
 }

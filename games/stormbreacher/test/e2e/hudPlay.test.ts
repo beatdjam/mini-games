@@ -229,3 +229,39 @@ test('the infantry loss pop sits under the front gauge and goes after its second
   steps(Math.ceil(FEEDBACK_TUNE.popSec * 60) + 3);
   expect(pop.hidden).toBe(true);
 });
+
+test("an ally's loss pop takes the infantry's place and gives it back after its seconds", () => {
+  startSortie();
+  const game = currentGame();
+  if (!game) throw new Error('the sortie has not started');
+  // keep the battle from adding losses of its own while the pop's clock runs
+  game.battle.crowd.soldiers = [];
+  game.battle.crowd.bounds = null;
+  game.allies = [];
+  const view = currentPlayView();
+  if (!view) throw new Error('the sortie has no view');
+  steps(1);
+  sendToScript(game, { kind: 'skip' });
+  steps(1);
+  const pop = el('#sbPlayHud [data-hud="pop"]');
+  expect(pop.hidden).toBe(true);
+
+  // an ally falls: its pop comes up in the infantry's place
+  stepFallPop(view.hud, 0, 0, false, 'sniper');
+  steps(1);
+  expect(pop.hidden).toBe(false);
+  expect(pop.textContent).toContain(t('hud.allyDown.sniper'));
+  expect(pop.textContent).not.toContain(t('hud.infantryFall'));
+
+  // an infantry loss during the ally's pop is counted, but waits its turn
+  stepFallPop(view.hud, 1, 0);
+  steps(1);
+  expect(pop.textContent).toContain(t('hud.allyDown.sniper'));
+  expect(pop.textContent).not.toContain(t('hud.infantryFall'));
+
+  // the ally's pop goes after its seconds, and the held-back infantry loss comes up
+  steps(Math.ceil(FEEDBACK_TUNE.allyPopSec * 60) + 3);
+  expect(pop.hidden).toBe(false);
+  expect(pop.textContent).toContain(t('hud.infantryFall'));
+  expect(pop.textContent).not.toContain(t('hud.allyDown.sniper'));
+});

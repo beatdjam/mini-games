@@ -79,3 +79,23 @@ test('the downed result has no breakdown and writes nothing', async () => {
   expect(localStorage.getItem(SAVE_KEY)).toBeNull();
   expect(save.funds).toBe(0);
 });
+
+test('the result names the squad that came through', async () => {
+  startSortie();
+  const current = game();
+  current.playLog.infantry = 23;
+  current.reserve = 6;
+  current.time = 600;
+  current.cleared = true;
+  await untilSteps(() => state === 'result');
+  const text = el('#sbResultRoster').textContent ?? '';
+  const alive = current.battle.crowd.soldiers.filter(soldier => soldier.alive).length;
+  expect(text).toContain(t('result.roster'));
+  expect(text).toContain(t('result.roster.infantry', { alive, lost: 23, reserve: 6 }));
+  expect(text).toContain(
+    t('result.roster.allies', {
+      alive: current.allies.filter(ally => !ally.down).length,
+      total: current.allies.length,
+    }),
+  );
+});

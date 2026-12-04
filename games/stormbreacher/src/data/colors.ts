@@ -125,6 +125,13 @@ export const HUD_COLOR = {
   gaugeBoundary: '#d8e2e8',
 };
 
+// The ground the allies hold and the front line on it (SB-2322, 仮). The wash keeps the front gauge's secured amber; the
+// line keeps the gauge's front-line cyan (`HUD_COLOR.bar`), so the world and the gauge read as the same front.
+export const HELD_GROUND_COLOR = {
+  held: 0xc08a48,
+  front: 0x54e8ff,
+};
+
 // The enemies wear the enemy row of PROTO_PALETTES (SB-2083): dark grey armour, near-black joints, red accents and red
 // lamps. What an enemy that is down is multiplied by (the instance colour over the baked colours).
 export const ENEMY_DOWN_TINT = 0x574d46;

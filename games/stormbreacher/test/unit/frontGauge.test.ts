@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { M1_SECTORS, SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import { GAUGE_TUNE } from '../../src/data/tune.ts';
-import { gaugeRatio, gaugeSpan, isolation, sectorFills } from '../../src/logic/frontGauge.ts';
+import { gaugeRatio, gaugeSpan, isolation, sectorBand, sectorFills } from '../../src/logic/frontGauge.ts';
 import type { SectorPhase } from '../../src/logic/sectors.ts';
 
 const SPAN = gaugeSpan(M1_SECTORS);
@@ -57,6 +57,18 @@ test('a sector fills as enemy land, secured or stable by its phase', () => {
   const secured: SectorPhase[] = M1_SECTORS.map(() => 'idle');
   secured[0] = 'secured';
   expect(sectorFills(secured, M1_SECTORS)[0].fill).toBe('secured');
+});
+
+test('sectorBand gives each sector’s z range from its sea side to its land side (SB-2322)', () => {
+  const beach = sectorBand(M1_SECTORS[0]);
+  expect(beach).toEqual({ seaZ: 170, landZ: 129, depth: 41 });
+  for (const sector of M1_SECTORS) {
+    const band = sectorBand(sector);
+    expect(band.seaZ).toBeGreaterThanOrEqual(band.landZ);
+    expect(band.depth).toBeCloseTo(band.seaZ - band.landZ, 10);
+  }
+  // a band written the other way round is kept sea side first
+  expect(sectorBand({ ...M1_SECTORS[0], seaZ: 129, landZ: 170 })).toEqual(beach);
 });
 
 test('isolation switches at warnGap and isolatedGap, and is near seaward of the front', () => {
