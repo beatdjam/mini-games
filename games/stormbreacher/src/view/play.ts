@@ -24,7 +24,7 @@ import { PAYOFFS } from '../data/payoff.ts';
 import { PILLBOX_TUNE } from '../data/pillbox.ts';
 import { FADE_TUNE, FEEDBACK_TUNE, FEEL_TUNE, FOV_TUNE, HUD_RING_TUNE, MECH_TUNE, QUARTER_TUNE } from '../data/tune.ts';
 import type { QuarterTune } from '../data/tuneTypes.ts';
-import { WARDEN_INTRO, WARDEN_TUNE } from '../data/warden.ts';
+import { WARDEN_INTRO, WARDEN_STAGE_FX, WARDEN_TUNE } from '../data/warden.ts';
 import type { WeaponId } from '../data/weapons.ts';
 import { blastTarget } from '../logic/blasts.ts';
 import { blastFaceHeight, type GameModel } from '../logic/game.ts';
@@ -66,6 +66,7 @@ import {
   quarterTuneFrom,
   type QuarterPose,
 } from './quarterCamera.ts';
+import { buildWardenStageView, drawWardenStage, spawnWardenStage, type WardenStageView } from './wardenStage.ts';
 import { buildWorld, MAP_FOG, syncWorld, type World } from './world.ts';
 
 const fadeChest = new THREE.Vector3(); // the mech's chest, the far end of the line a low prop fades on
@@ -140,6 +141,7 @@ export interface PlayView {
   wardenCharge: WardenChargeView; // the red band ahead of a warden about to charge
   wardenWarn: WardenWarnView | null; // the light over the land gate before the mid boss, null on a map without the fortress
   wardenSmoke: Map<string, number>; // s to the next smoke puff of each warden that is falling
+  wardenStage: WardenStageView; // the shoulder smoke and the front plate's pieces when the mid boss changes stage (SB-2341)
   coverHits: { t: number; x: number; y: number; z: number }[]; // the support fire's landings still to come: seconds until the tracer arrives, and where (SB-2024)
   pillboxWarns: PillboxWarnView; // the lights at the pillboxes' muzzles while they warn of a burst
   blasts: BlastView; // the blast points' rings and the charges planted on them
@@ -209,6 +211,7 @@ export function buildPlayView(game: GameModel, options: PlayViewOptions = {}): P
     wardenCharge: buildWardenChargeView(),
     wardenWarn: buildWardenWarnView(game),
     wardenSmoke: new Map(),
+    wardenStage: buildWardenStageView(),
     coverHits: [],
     pillboxWarns: buildPillboxWarnView(world.targetGroup),
     blasts: buildBlastView(game.map),
@@ -617,6 +620,13 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
     } else if (event.kind === 'wardenDown') {
       kill = true;
       blast('large', event.x, BLAST_LIFT.large, event.z);
+    } else if (event.kind === 'wardenStage') {
+      // The stage going up (SB-2341): a middle blast at the boss and its shake, but no white flash on the screen: the
+      // blast is away from the mech, and the flash a blast near it makes would be too much for this moment.
+      spawnBoom(WARDEN_STAGE_FX.blast, event.x, BLAST_LIFT.small, event.z);
+      feelBoom(view.feel, boomShakeAt(WARDEN_STAGE_FX.blast, distXZ({ x: event.x, z: event.z }, game.mech)), FEEL_TUNE);
+      const boss = game.enemies.find(enemy => enemy.id === event.id);
+      spawnWardenStage(view.wardenStage, event.stage, boss?.y ?? 0, event.x, event.z, boss?.yaw ?? 0);
     } else if (event.kind === 'wardenWarn') {
       // the light over the land gate starts its turn (SB-2318); the script's own seconds decide how long it runs
       if (view.wardenWarn !== null) {
@@ -855,6 +865,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
     view.wardenSmoke.set(enemy.id, WARDEN_SMOKE_EVERY);
   }
   drawEnemies(view.enemies, game);
+  drawWardenStage(view.wardenStage, dt);
   drawWardenCharge(view.wardenCharge, game);
   drawWardenWarn(view, game, dt);
   drawPillboxWarns(view.pillboxWarns, game);

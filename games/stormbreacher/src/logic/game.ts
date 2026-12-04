@@ -81,7 +81,7 @@ import {
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
 import type { FcsTune } from '../data/tuneTypes.ts';
 import type { AllyDownBy, Area, GroundSpot, MapDef, MissionDef, TargetKind, TargetPlace } from '../data/types.ts';
-import { WARDEN_INTRO, WARDEN_TUNE } from '../data/warden.ts';
+import { WARDEN_INTRO, WARDEN_STAGE_FX, WARDEN_TUNE } from '../data/warden.ts';
 import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { newBattle, stepBattle, type BattleState } from './battle.ts';
 import { pushOutCircle, rectBox, rectBoxCount, rectBoxes, groundAt, type GroundRect } from './collide.ts';
@@ -2020,6 +2020,12 @@ function stepEnemies(game: GameModel, dt: number): void {
       if (out.addWave) addWave = true;
       if (out.stageUp !== null) {
         game.events.push({ kind: 'wardenStage', id: enemy.id, stage: out.stageUp, x: enemy.x, z: enemy.z });
+        // The stage going up gets its own short slowdown and one line, unless a stronger slowdown is already running
+        // (SB-2341; the same rule as a securing's, SB-2310).
+        if (game.slow === null || game.slow.scale >= WARDEN_STAGE_FX.slowScale) {
+          game.slow = { left: WARDEN_STAGE_FX.slowSec, scale: WARDEN_STAGE_FX.slowScale };
+        }
+        queueRadio(game, out.stageUp === 2 ? 'm1.warden-stage2' : 'm1.warden-stage3');
       }
       if (out.down) game.events.push({ kind: 'wardenDown', id: enemy.id, x: enemy.x, z: enemy.z });
       continue;

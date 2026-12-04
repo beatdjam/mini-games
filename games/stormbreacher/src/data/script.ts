@@ -29,6 +29,9 @@ export const RADIO_WEIGHT: Record<string, RadioWeight> = {
   // a boss or a big weapon is about to act: the player has to know now
   'm1.warden-warn': 'high',
   'm1.warden': 'high',
+  // the mid boss changes stage (SB-2341): the second opens its mortars and the third takes its front plate off
+  'm1.warden-stage2': 'high',
+  'm1.warden-stage3': 'high',
   'm1.fortress-gun-wake': 'high',
   'm1.gate-open': 'high',
   'm1.bomb-armed': 'high',

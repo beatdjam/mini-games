@@ -199,6 +199,8 @@ LANG.en = {
     'm1.yard-clear': 'The yard is clear.',
     'm1.warden-warn': 'Something big beyond the gate!',
     'm1.warden': 'Big one coming out.',
+    'm1.warden-stage2': 'Its shoulder cannons opened - mortar fire incoming!',
+    'm1.warden-stage3': 'The front plate is off - now!',
     'm1.bomb-armed': 'Plant it on the land wall. We blow it open and head for the field.',
     'm1.get-out': 'Through the ruins, to the field',
     'm1.gun1-down': 'One main gun down. Fire on the boats is halved.',

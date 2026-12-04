@@ -7,7 +7,8 @@ import { YARD_TUNE } from '../../src/data/fortress.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { SECTOR_TUNE, SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
-import { WARDEN_INTRO, WARDEN_TUNE } from '../../src/data/warden.ts';
+import { RADIO_WEIGHT } from '../../src/data/script.ts';
+import { WARDEN_INTRO, WARDEN_STAGE_FX, WARDEN_TUNE } from '../../src/data/warden.ts';
 import { newEnemy, type EnemyState } from '../../src/logic/enemies.ts';
 import { sendToScript, step, type GameEvent, type GameInput, type GameModel } from '../../src/logic/game.ts';
 import { supportDamage } from '../../src/logic/support.ts';
@@ -299,6 +300,44 @@ test('a charge stopped by a wall exposes the back for its stagger', () => {
   expect(warden.warden?.exposed).toBeGreaterThan(1.9);
   // it stopped at the wall's face and did not go through
   expect(warden.z).toBeGreaterThan(-24);
+});
+
+test('the frame the second stage comes slows the world and queues its radio line (SB-2341)', () => {
+  const { game, warden } = fightAt(0);
+  game.slow = null;
+  // keep an earlier line on the band, so this frame's line waits in the queue
+  game.radio = { line: 'm1.warden', time: game.time };
+  game.radioQueue = [];
+  warden.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage2At - 0.01);
+  const events = run(game, 1);
+  expect(events.some(event => event.kind === 'wardenStage' && event.stage === 2)).toBe(true);
+  expect(game.slow).toEqual({ left: WARDEN_STAGE_FX.slowSec, scale: WARDEN_STAGE_FX.slowScale });
+  expect(game.radioQueue.some(entry => entry.line === 'm1.warden-stage2')).toBe(true);
+  expect(RADIO_WEIGHT['m1.warden-stage2']).toBe('high');
+});
+
+test('the third stage slows and queues its line, but a stronger slow already running stays (SB-2341)', () => {
+  const first = fightAt(0);
+  first.game.slow = null;
+  first.game.radio = { line: 'm1.warden', time: first.game.time };
+  first.game.radioQueue = [];
+  first.warden.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage3At - 0.01);
+  const events = run(first.game, 1);
+  expect(events.some(event => event.kind === 'wardenStage' && event.stage === 3)).toBe(true);
+  expect(first.game.slow).toEqual({ left: WARDEN_STAGE_FX.slowSec, scale: WARDEN_STAGE_FX.slowScale });
+  expect(first.game.radioQueue.some(entry => entry.line === 'm1.warden-stage3')).toBe(true);
+  expect(RADIO_WEIGHT['m1.warden-stage3']).toBe('high');
+
+  const second = fightAt(0);
+  second.game.slow = { left: 1, scale: 0.1 };
+  second.game.radio = { line: 'm1.warden', time: second.game.time };
+  second.game.radioQueue = [];
+  second.warden.hp = ENEMIES.warden.hp * (WARDEN_TUNE.stage3At - 0.01);
+  run(second.game, 1);
+  // the frame takes its own share off the clock, but the stronger slow is not replaced
+  expect(second.game.slow?.scale).toBe(0.1);
+  expect(second.game.slow?.left).toBeCloseTo(1 - DT, 6);
+  expect(second.game.radioQueue.some(entry => entry.line === 'm1.warden-stage3')).toBe(true);
 });
 
 test(

@@ -44,6 +44,7 @@ import {
   removeWardenWarnView,
   type PlayView,
 } from '../view/play.ts';
+import { removeWardenStageView } from '../view/wardenStage.ts';
 import { resetSound, soundFrame } from '../view/sound.ts';
 import { openBriefing } from './briefing.ts';
 import { clearSuspend, loadSuspend, save, writeSave, writeSuspend } from './storage.ts';
@@ -108,6 +109,7 @@ function clearPlay(old: PlayView): void {
   old.stage?.dispose();
   removeEnemyView(old.enemies);
   removeWardenChargeView(old.wardenCharge);
+  removeWardenStageView(old.wardenStage);
   if (old.wardenWarn !== null) removeWardenWarnView(old.wardenWarn);
   removeHazardView(old.hazards);
   removeHeldGroundView(old.heldGround);
