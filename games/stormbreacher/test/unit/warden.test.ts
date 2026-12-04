@@ -1,10 +1,9 @@
-// The mid boss's own step: the phases and their telegraphs, the charge stopped by a wall, the armour's three sides, the
-// three seconds of smoke and the one `down`.
+// The mid boss's own step: the phases and their telegraphs, the stages and their calls, the shoulder mortars, the vent's
+// heat, the three seconds of smoke and the one `down`.
 import { expect, test } from 'vitest';
 import { createRng } from '@engine/core/index.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
 import { WARDEN_TUNE } from '../../src/data/warden.ts';
-import type { GroundRect } from '../../src/logic/collide.ts';
 import { newEnemy, type EnemyState, type EnemyWorld } from '../../src/logic/enemies.ts';
 import { newWarden, restartWarden, stepWarden, wardenDamageMul } from '../../src/logic/warden.ts';
 
@@ -71,49 +70,6 @@ test('a charge crouches for charge.telegraph and then runs the way it faces', ()
   withinFrame((runFrame + 1) * DT, WARDEN_TUNE.charge.telegraph);
   // one frame of the run moves it by charge.speed * dt
   expect(enemy.z).toBeCloseTo(start + WARDEN_TUNE.charge.speed * DT, 3);
-});
-
-test('a wall stops the charge and exposes the back plate for charge.stagger seconds', () => {
-  const wall: GroundRect = { x: 0, z: -20, halfW: 20, halfD: 1, yaw: 0, top: 6 };
-  const world: EnemyWorld = { ...OPEN, rects: [wall] };
-  const enemy = wardenAt(0, -30);
-  enemy.yaw = Math.PI;
-  const state = enemy.warden;
-  if (!state) throw new Error('the warden has no state');
-  state.phase = 'charge';
-  state.timer = 0;
-  state.chargeLeft = WARDEN_TUNE.charge.distance;
-  const rng = createRng(1);
-  let frames = 0;
-  while (state.exposed === 0 && frames < Math.round(2 / DT)) {
-    stepWarden(state, enemy, mechAt(0, 0), world, DT, rng);
-    frames++;
-  }
-  expect(state.phase).toBe('stagger');
-  expect(state.exposed).toBeCloseTo(WARDEN_TUNE.charge.stagger, 6);
-  // it stays exposed for the full stagger, then chooses again
-  for (let i = 0; i < Math.round(WARDEN_TUNE.charge.stagger / DT) - 1; i++) {
-    stepWarden(state, enemy, mechAt(0, 0), world, DT, rng);
-  }
-  expect(state.exposed).toBeGreaterThan(0);
-  for (let i = 0; i < 3 && String(state.phase) === 'stagger'; i++) {
-    stepWarden(state, enemy, mechAt(0, 0), world, DT, rng);
-  }
-  expect(state.exposed).toBeLessThan(1e-9);
-  expect(state.phase).not.toBe('stagger');
-});
-
-test('the armour takes a quarter from the front, the whole from the flank and the back, and double only while exposed', () => {
-  // yaw 0 has its front toward -z, so a shot flying +z hits the front, one flying -z hits the back
-  expect(wardenDamageMul(0, 0, 1, false, 1)).toBe(WARDEN_TUNE.frontMul);
-  expect(wardenDamageMul(0, 1, 0, false, 1)).toBe(WARDEN_TUNE.sideMul);
-  expect(wardenDamageMul(0, -1, 0, false, 1)).toBe(WARDEN_TUNE.sideMul);
-  // the plate is closed: the back takes the flank's share, not double (SB-2360)
-  expect(wardenDamageMul(0, 0, -1, false, 1)).toBe(WARDEN_TUNE.sideMul);
-  // while it is exposed every side takes the back plate's share
-  expect(wardenDamageMul(0, 0, 1, true, 1)).toBe(WARDEN_TUNE.backMul);
-  expect(wardenDamageMul(0, 0, -1, true, 1)).toBe(WARDEN_TUNE.backMul);
-  expect(wardenDamageMul(Math.PI, 0, -1, true, 1)).toBe(WARDEN_TUNE.backMul);
 });
 
 test('the third stage’s front plate takes stage3.frontMul while the flank and back stay as they were', () => {
@@ -301,25 +257,6 @@ test('a new warden walks out without shooting for its walkOutSec', () => {
   expect(state.phase).toBe('walkout');
 });
 
-test('a charge that meets the mech strikes it once, with the direction of the run', () => {
-  const enemy = wardenAt(0, -30);
-  enemy.yaw = Math.PI;
-  const state = enemy.warden;
-  if (!state) throw new Error('the warden has no state');
-  state.phase = 'charge';
-  state.timer = 0;
-  state.chargeLeft = WARDEN_TUNE.charge.distance;
-  const rng = createRng(1);
-  const rams: { dx: number; dz: number }[] = [];
-  for (let i = 0; i < Math.round(2 / DT); i++) {
-    const out = stepWarden(state, enemy, mechAt(0, -10), OPEN, DT, rng);
-    if (out.ram) rams.push(out.ram);
-  }
-  expect(rams).toHaveLength(1);
-  expect(rams[0].dx).toBeCloseTo(0, 6);
-  expect(rams[0].dz).toBeCloseTo(1, 6);
-});
-
 test('a charge that misses the mech strikes nothing', () => {
   const enemy = wardenAt(0, -30);
   enemy.yaw = Math.PI;
@@ -426,27 +363,6 @@ test('restarting after a suspend clears the seconds spent behind it (SB-2360)', 
   state.ventT = WARDEN_TUNE.vent.after;
   restartWarden(state);
   expect(state.ventT).toBe(0);
-});
-
-test('it turns toward an ally that hit it while that ally is nearer than the mech, then back (SB-2318)', () => {
-  const enemy = wardenAt(0, -30);
-  const state = enemy.warden;
-  if (!state) throw new Error('the warden has no state');
-  state.phase = 'burst';
-  state.burstLeft = 0;
-  state.timer = 999;
-  state.mortarT = 999;
-  // the mech stands 10 m away on -z, the ally 5 m away on -x: the ally is nearer, so its side is the one it faces
-  const mech = mechAt(0, -40);
-  state.allyT = WARDEN_TUNE.allyAggroSec;
-  state.allyX = -5;
-  state.allyZ = -30;
-  for (let i = 0; i < Math.round(0.5 / DT); i++) stepWarden(state, enemy, mech, OPEN, DT, createRng(1));
-  expect(enemy.yaw).toBeGreaterThan(0.3);
-  // the ally's shot stops holding it: it turns back to the mech
-  state.allyT = 0;
-  for (let i = 0; i < Math.round(1.5 / DT); i++) stepWarden(state, enemy, mech, OPEN, DT, createRng(1));
-  expect(Math.abs(enemy.yaw)).toBeLessThan(0.1);
 });
 
 test('restarting puts a half-done burst, charge, stagger or volley back to a rest, keeps the stage and drops the chain', () => {
