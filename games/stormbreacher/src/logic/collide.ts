@@ -41,12 +41,18 @@ export function rectBox(rect: GroundRect): Aabb {
 // camera line over the low end passes above the surface instead of meeting the air the one tall box would hold.
 const RAMP_BOX_RISE = 0.25;
 
+// How many boxes rectBoxes makes for a rect, without making them.
+export function rectBoxCount(rect: GroundRect): number {
+  if (rect.ramp !== true) return 1;
+  return Math.max(1, Math.ceil((rect.top ?? 0) / RAMP_BOX_RISE));
+}
+
 // The boxes a shot or a camera line may meet on a rect: one for a flat rect, and a stack along the climb for a ramp.
 // Each ramp box runs from the ground up to the surface at its high edge, so the stack covers the wedge below the slope.
 export function rectBoxes(rect: GroundRect): Aabb[] {
   if (rect.ramp !== true) return [rectBox(rect)];
   const top = rect.top ?? 0;
-  const steps = Math.max(1, Math.ceil(top / RAMP_BOX_RISE));
+  const steps = rectBoxCount(rect);
   const cos = Math.cos(rect.yaw);
   const sin = Math.sin(rect.yaw);
   const boxes: Aabb[] = [];
