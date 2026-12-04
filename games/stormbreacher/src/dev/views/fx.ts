@@ -159,7 +159,7 @@ export function showFx(_hash: string) {
   let mechMove = flagOf(params, 'mechMove');
   if (seed !== null) seedRng(seed);
 
-  const { map, message } = mapOf(source, seed);
+  const { map, message } = mapOf(source);
 
   checkOneTable(FX_TUNE, MOVE_TUNE);
   checkOneTable(FX_TUNE, FEEL_TUNE);

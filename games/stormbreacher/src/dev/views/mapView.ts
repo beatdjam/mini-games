@@ -1,11 +1,10 @@
-// The map walk (#view-map, SB-055): one map (by hand, from a seed, or the editor's saved one) drawn with the beach's
-// builder, the mission's places and the waves' spawn points, and a 4 m mech walked with #view-touch's input under the
-// overview camera, turning toward the cursor. The mech cannot walk into the props or the targets. The screen shows what
-// the map holds and what validateMapForMission says about it; window.sbMapReport() returns the same numbers.
+// The map walk (#view-map, SB-055): one map (by hand or the editor's saved one) drawn with the beach's builder, the
+// mission's places and the waves' spawn points, and a 4 m mech walked with #view-touch's input under the overview
+// camera, turning toward the cursor. The mech cannot walk into the props or the targets. The screen shows what the map
+// holds and what validateMapForMission says about it; window.sbMapReport() returns the same numbers.
 import { addSystem, el } from '@engine/core/index.ts';
 import { camera, cullChunks, renderer, scene } from '@engine/render/index.ts';
 import { M1B_HAND } from '../../data/maps/m1b-hand.ts';
-import { M1B_RULES } from '../../data/maps/m1b-rules.ts';
 import { ATMOSPHERE_TUNE } from '../../data/atmosphere.ts';
 import { MELEE_TUNE } from '../../data/melee.ts';
 import { M1 } from '../../data/missions/m1.ts';
@@ -16,9 +15,7 @@ import { FOV_TUNE, QUARTER_TUNE } from '../../data/tune.ts';
 import { PROP_KINDS, type MapBounds, type MapDef, type PropKind } from '../../data/types.ts';
 import { initPlayInput, readInput } from '../../app/input.ts';
 import { validateMapForMission, type MapViolation } from '../../logic/mapCheck.ts';
-import { generateMap } from '../../logic/mapgen.ts';
 import { mapBlockers } from '../../logic/mapShapes.ts';
-import { stream } from '../../logic/rng.ts';
 import { applyAtmosphere } from '../../view/atmosphere.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../../view/field.ts';
 import { buildWorld, MAP_FOG, type World } from '../../view/world.ts';
@@ -34,7 +31,7 @@ declare global {
   }
 }
 
-export type Source = 'hand' | 'gen' | 'edit';
+export type Source = 'hand' | 'edit';
 
 // The mission's names that stand past this map's range: the guns and the magazine are behind the seawall, and the
 // beach's mortar and the battery are on the other side of the bounds.
@@ -63,7 +60,6 @@ export interface MapScene {
 
 interface MapReport {
   src: Source;
-  seed: number | null;
   id: string;
   props: number;
   targets: number;
@@ -75,8 +71,7 @@ interface MapReport {
 }
 
 export function sourceOf(params: URLSearchParams): Source {
-  const value = params.get('src');
-  return value === 'gen' || value === 'edit' ? value : 'hand';
+  return params.get('src') === 'edit' ? 'edit' : 'hand';
 }
 
 export function seedOf(params: URLSearchParams): number | null {
@@ -90,12 +85,8 @@ function emptyMap(bounds: MapBounds): MapDef {
 }
 
 // The map the URL asks for. The edited map is the editor's saved one; a MapDef is never guessed from a broken save.
-export function mapOf(source: Source, seed: number | null): { map: MapDef; message: string } {
+export function mapOf(source: Source): { map: MapDef; message: string } {
   if (source === 'hand') return { map: M1B_HAND, message: '' };
-  if (source === 'gen') {
-    const map = generateMap(stream('map'), M1B_RULES, { targets: M1B_HAND.targets, spawns: M1B_HAND.spawns });
-    return { map, message: seed === null ? '種を指定していない（起動時の種で作った）' : '' };
-  }
   const saved = loadDevMap();
   if (saved !== null) return { map: saved, message: '' };
   return { map: emptyMap(M1B_HAND.bounds), message: '保存されたマップが無い' };
@@ -104,7 +95,6 @@ export function mapOf(source: Source, seed: number | null): { map: MapDef; messa
 // The small numbers at the top left: what the map holds, what is wrong with it, and what the last frame drew.
 function hudText(
   source: Source,
-  seed: number | null,
   message: string,
   map: MapDef,
   counts: Record<PropKind, number>,
@@ -114,7 +104,7 @@ function hudText(
   const kinds = PROP_KINDS.map(kind => `${kind} ${counts[kind]}`).join(' ');
   const wrong = violations.length === 0 ? 'なし' : violations.map(v => `- ${v.kind}: ${v.message}`).join('\n');
   return [
-    `src ${source}${seed === null ? '' : ` seed ${seed}`} id ${map.id}`,
+    `src ${source} id ${map.id}`,
     message,
     `物 ${map.props.length} (${kinds})`,
     `目標 ${map.targets.length}`,
@@ -145,8 +135,7 @@ export function buildMapScene(map: MapDef, air = true): MapScene {
 export function showMap(_hash: string) {
   const params = new URLSearchParams(location.search);
   const source = sourceOf(params);
-  const seed = seedOf(params);
-  const { map, message } = mapOf(source, seed);
+  const { map, message } = mapOf(source);
   const counts = countProps(map.props);
   const violations = validateMapForMission(map, M1, OUT_OF_RANGE);
 
@@ -381,7 +370,6 @@ export function showMap(_hash: string) {
   window.sbMapReport = () => {
     const report: MapReport = {
       src: source,
-      seed,
       id: map.id,
       props: map.props.length,
       targets: map.targets.length,
@@ -401,7 +389,7 @@ export function showMap(_hash: string) {
       const step = range.step({ ...read.input, ...rig.aim(read, mech) }, dt, moveTune, feelTune);
       rig.follow(mech, dt, step);
       cullChunks(built.chunks, built.group, camera, MAP_FOG.far);
-      hud.textContent = hudText(source, seed, message, map, counts, violations, mech);
+      hud.textContent = hudText(source, message, map, counts, violations, mech);
     },
   });
 }
