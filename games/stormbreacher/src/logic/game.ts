@@ -243,6 +243,7 @@ export type GameEvent =
   | { kind: 'enemyDown'; id: string; x: number; y: number; z: number } // an enemy's health reached 0
   | { kind: 'wardenDown'; id: string; x: number; z: number } // the mid boss's three seconds of smoke ended and it blew
   | { kind: 'wardenStage'; id: string; stage: 2 | 3; x: number; z: number } // the mid boss reached its second or third stage
+  | { kind: 'wardenVent'; id: string; x: number; z: number } // the mid boss's radiator vent blasted from its back (SB-2360)
   | { kind: 'damaged'; amount: number; fromX: number; fromZ: number } // the mech took `amount`; (fromX, fromZ) is the unit direction on the ground from the mech toward where the bullet came from
   | { kind: 'downed' } // the armour reached 0
   | { kind: 'propDestroyed'; prop: number; x: number; z: number }
@@ -2017,6 +2018,7 @@ function stepEnemies(game: GameModel, dt: number): void {
         game.events.push({ kind: 'shellWarn', x: shell.x, z: shell.z, radius: shell.radius });
       }
       if (out.ram) ramMech(game, enemy, out.ram.dx, out.ram.dz);
+      if (out.vent) ventMech(game, enemy, out.vent.hit, out.vent.dx, out.vent.dz);
       if (out.addWave) addWave = true;
       if (out.stageUp !== null) {
         game.events.push({ kind: 'wardenStage', id: enemy.id, stage: out.stageUp, x: enemy.x, z: enemy.z });
@@ -2101,6 +2103,31 @@ function ramMech(game: GameModel, enemy: EnemyState, dx: number, dz: number): vo
   const pushed = pushOutCircle(
     game.mech.x - dz * side * WARDEN_TUNE.charge.push,
     game.mech.z + dx * side * WARDEN_TUNE.charge.push,
+    MECH_TUNE.radius,
+    game.rects,
+  );
+  game.mech.x = pushed.x;
+  game.mech.z = pushed.z;
+}
+
+// The mid boss's radiator vent blasts (SB-2360). The blast is seen behind the warden every time; a mech inside the fan
+// (`hit`) takes `vent.damage` off its armour and is thrown `vent.push` m away from the warden, kept out of the walls and
+// cover. (dx, dz) is the way from the warden to the mech.
+function ventMech(game: GameModel, enemy: EnemyState, hit: boolean, dx: number, dz: number): void {
+  // the blast stands at the radiator plate, behind the warden (its front is -sin yaw, -cos yaw)
+  const back = ENEMIES.warden.radius + 1;
+  game.events.push({
+    kind: 'wardenVent',
+    id: enemy.id,
+    x: enemy.x + Math.sin(enemy.yaw) * back,
+    z: enemy.z + Math.cos(enemy.yaw) * back,
+  });
+  if (!hit) return;
+  damageMech(game, WARDEN_TUNE.vent.damage, -dx, -dz);
+  if (game.script.cutscene !== null) return;
+  const pushed = pushOutCircle(
+    game.mech.x + dx * WARDEN_TUNE.vent.push,
+    game.mech.z + dz * WARDEN_TUNE.vent.push,
     MECH_TUNE.radius,
     game.rects,
   );

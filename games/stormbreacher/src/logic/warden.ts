@@ -1,7 +1,8 @@
 // The heavy command mech's own step (SB-1850). game.ts keeps the same EnemyState as for the other kinds, but a warden
 // does not use stepEnemy: this file walks it out, turns it, fires its burst through a telegraph, charges when a special is
 // due, drops its shoulder mortars in the second stage, and turns a charge stopped by a wall into the two seconds it is
-// exposed. Its third stage takes the front plate off, makes it faster and chains its charges (SB-2340). Its health,
+// exposed. Its third stage takes the front plate off, makes it faster and chains its charges (SB-2340). A mech that
+// stays behind it and near heats its radiator, and a telegraphed vent blast answers (SB-2360). Its health,
 // height, hit radius and one burst shot's damage stay in ENEMIES.warden; everything else is WARDEN_TUNE. Nothing here
 // reads three or the DOM, and the random draws come in as an argument.
 import type { Rng } from '@engine/core/index.ts';
@@ -15,7 +16,7 @@ import { fireRayHit } from './fire.ts';
 import type { ShellState } from './hazards.ts';
 import { navTarget } from './nav.ts';
 
-export type WardenPhase = 'walkout' | 'burst' | 'charge' | 'stagger' | 'mortar' | 'dying';
+export type WardenPhase = 'walkout' | 'burst' | 'charge' | 'stagger' | 'mortar' | 'vent' | 'dying';
 
 // The stage the warden has reached, from the share of its health left: 1 from the start, 2 under stage2At and 3 under
 // stage3At. It only goes up (SB-2340).
@@ -27,11 +28,12 @@ export interface WardenState {
   phase: WardenPhase;
   stage: WardenStage; // the stage it has reached; never goes down
   timer: number; // s left in the phase, or before the next shot of the burst
-  burstLeft: number; // the burst's shots left, or the mortar's shells left
+  burstLeft: number; // the burst's shots left, the mortar's shells left, or the vent's one blast left
   chargeLeft: number; // m of the charge still to run
   chainLeft: number; // the charges after this one in the third stage
   exposed: number; // s the back plate is open after a stopped charge
   mortarT: number; // s to the next special (a charge, or a mortar in the second stage)
+  ventT: number; // s the mech has stayed behind it and within the vent's reach
   rammed: boolean; // whether this charge has already struck the mech (a charge strikes it once)
   called: boolean; // whether the two assaults have been called
   dying: number; // s left before the blast; -1 once it has blown
@@ -57,6 +59,7 @@ export interface WardenStepResult {
   down: boolean;
   stageUp: 2 | 3 | null; // the stage on the frame it went up, else null
   ram: { dx: number; dz: number } | null; // the charge's ground direction on the frame it strikes the mech, once per charge
+  vent: { hit: boolean; dx: number; dz: number } | null; // the vent blast's frame: whether it strikes the mech, and the way from the warden to the mech
 }
 
 // The dot of a shot's ground direction with the warden's front, either side of which the plate is the front or the back.
@@ -73,6 +76,7 @@ export function newWarden(): WardenState {
     chainLeft: 0,
     exposed: 0,
     mortarT: 0,
+    ventT: 0,
     rammed: false,
     called: false,
     dying: 0,
@@ -86,6 +90,7 @@ export function newWarden(): WardenState {
 // flight are dropped on the way back, so a burst, a charge, a stagger or a volley under way would be left half done: it
 // waits out a rest instead and chooses again. The walk-out, the fall and the once-only call are left as they were.
 export function restartWarden(state: WardenState): void {
+  state.ventT = 0;
   if (state.phase === 'walkout' || state.phase === 'dying') return;
   state.phase = 'burst';
   state.burstLeft = 0;
@@ -149,7 +154,36 @@ function facing(state: WardenState, enemy: WardenBody, mech: { x: number; z: num
   return ally < Math.hypot(mech.x - enemy.x, mech.z - enemy.z) ? { x: state.allyX, z: state.allyZ } : mech;
 }
 
-// Walks toward the mech by up to `step`, by the nav's way when there is one, and stops at the kind's stopping distance.
+// Whether the mech is behind the warden and within the radiator vent's reach. Behind is the same side wardenDamageMul
+// calls the back: the way to the mech against the warden's front is at most -BACK_DOT.
+function behindNear(enemy: WardenBody, mech: { x: number; z: number }): boolean {
+  const dx = mech.x - enemy.x;
+  const dz = mech.z - enemy.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 1e-9 || dist > WARDEN_TUNE.vent.range) return false;
+  return (dx * -Math.sin(enemy.yaw) + dz * -Math.cos(enemy.yaw)) / dist <= -BACK_DOT;
+}
+
+// Whether the mech stands in the fan the vent blast covers: behind the warden and within range, inside halfAngle of
+// the back direction (sin yaw, cos yaw).
+function inVentFan(enemy: WardenBody, mech: { x: number; z: number }): boolean {
+  const dx = mech.x - enemy.x;
+  const dz = mech.z - enemy.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 1e-9 || dist > WARDEN_TUNE.vent.range) return false;
+  const backDot = (dx * Math.sin(enemy.yaw) + dz * Math.cos(enemy.yaw)) / dist;
+  return backDot >= Math.cos((WARDEN_TUNE.vent.halfAngle * Math.PI) / 180);
+}
+
+// Starts the radiator vent's telegraph. Its one blast is left in burstLeft so the step can tell the telegraph from
+// the rest that follows it.
+function startVent(state: WardenState): void {
+  state.phase = 'vent';
+  state.burstLeft = 1;
+  state.timer = WARDEN_TUNE.vent.telegraph;
+  state.ventT = 0;
+}
+
 function approach(enemy: WardenBody, mech: { x: number; z: number }, step: number, world: EnemyWorld): void {
   const def = ENEMIES.warden;
   const dist = Math.hypot(mech.x - enemy.x, mech.z - enemy.z);
@@ -214,7 +248,7 @@ export function stepWarden(
 ): WardenStepResult {
   const shots: EnemyShot[] = [];
   const shells: ShellState[] = [];
-  const result: WardenStepResult = { shots, shells, addWave: false, down: false, stageUp: null, ram: null };
+  const result: WardenStepResult = { shots, shells, addWave: false, down: false, stageUp: null, ram: null, vent: null };
   // already blown: nothing more happens
   if (state.dying < 0) return result;
   if (enemy.hp <= 0) {
@@ -242,6 +276,9 @@ export function stepWarden(
   if (state.mortarT > 0) state.mortarT = Math.max(0, state.mortarT - dt);
   if (state.exposed > 0) state.exposed = Math.max(0, state.exposed - dt);
   if (state.allyT > 0) state.allyT = Math.max(0, state.allyT - dt);
+  // It heats its radiator while the mech stays behind it and near, but not while the plate is already open (SB-2360).
+  const heating = state.exposed <= 0 && state.phase !== 'vent' && behindNear(enemy, mech);
+  state.ventT = heating ? state.ventT + dt : 0;
   const face = facing(state, enemy, mech);
   const speedMul = state.stage === 3 ? WARDEN_TUNE.stage3.speedMul : 1;
   const turnMul = state.stage === 3 ? WARDEN_TUNE.stage3.turnMul : 1;
@@ -267,7 +304,8 @@ export function stepWarden(
       approach(enemy, mech, def.speed * speedMul * dt, world);
       state.timer -= dt;
       if (state.timer > 0) break;
-      if (state.mortarT > 0) startBurst(state);
+      if (state.ventT >= WARDEN_TUNE.vent.after) startVent(state);
+      else if (state.mortarT > 0) startBurst(state);
       else startSpecial(state, state.stage);
       break;
     }
@@ -337,6 +375,25 @@ export function stepWarden(
       state.timer = WARDEN_TUNE.burstRest;
       break;
     }
+    case 'vent': {
+      state.timer -= dt;
+      if (state.burstLeft > 0) {
+        // the telegraph: the plate glows, then one blast covers the fan behind it
+        if (state.timer > 0) break;
+        state.burstLeft = 0;
+        state.timer = WARDEN_TUNE.vent.rest;
+        // the blast always goes off, so a mech that got out of the fan sees what it dodged; only one inside is struck
+        const dx = mech.x - enemy.x;
+        const dz = mech.z - enemy.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        result.vent = { hit: inVentFan(enemy, mech), dx: dx / dist, dz: dz / dist };
+        break;
+      }
+      // the rest: then back to the three-shot burst
+      if (state.timer > 0) break;
+      startBurst(state);
+      break;
+    }
     case 'dying':
       break;
   }
@@ -345,13 +402,13 @@ export function stepWarden(
 
 // How much of a shot the warden's armour takes. While it is exposed the back plate is open and every shot takes double.
 // Otherwise the shot's ground direction against the warden's front decides: from the front a quarter (less once the plate
-// is off in the third stage), from the flank the whole, from behind double.
+// is off in the third stage), and the flank and the back both the whole. The back only pays double while it is exposed
+// (SB-2360).
 export function wardenDamageMul(yaw: number, dx: number, dz: number, exposed: boolean, stage: WardenStage): number {
   if (exposed) return WARDEN_TUNE.backMul;
   const length = Math.hypot(dx, dz);
   if (length < 1e-9) return WARDEN_TUNE.sideMul;
   const dot = (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / length;
   if (dot <= FRONT_DOT) return stage === 3 ? WARDEN_TUNE.stage3.frontMul : WARDEN_TUNE.frontMul;
-  if (dot >= BACK_DOT) return WARDEN_TUNE.backMul;
   return WARDEN_TUNE.sideMul;
 }

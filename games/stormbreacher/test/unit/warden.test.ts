@@ -103,21 +103,23 @@ test('a wall stops the charge and exposes the back plate for charge.stagger seco
   expect(state.phase).not.toBe('stagger');
 });
 
-test('the armour takes a quarter from the front, the whole from the flank and double from behind', () => {
+test('the armour takes a quarter from the front, the whole from the flank and the back, and double only while exposed', () => {
   // yaw 0 has its front toward -z, so a shot flying +z hits the front, one flying -z hits the back
   expect(wardenDamageMul(0, 0, 1, false, 1)).toBe(WARDEN_TUNE.frontMul);
   expect(wardenDamageMul(0, 1, 0, false, 1)).toBe(WARDEN_TUNE.sideMul);
   expect(wardenDamageMul(0, -1, 0, false, 1)).toBe(WARDEN_TUNE.sideMul);
-  expect(wardenDamageMul(0, 0, -1, false, 1)).toBe(WARDEN_TUNE.backMul);
+  // the plate is closed: the back takes the flank's share, not double (SB-2360)
+  expect(wardenDamageMul(0, 0, -1, false, 1)).toBe(WARDEN_TUNE.sideMul);
   // while it is exposed every side takes the back plate's share
   expect(wardenDamageMul(0, 0, 1, true, 1)).toBe(WARDEN_TUNE.backMul);
+  expect(wardenDamageMul(0, 0, -1, true, 1)).toBe(WARDEN_TUNE.backMul);
   expect(wardenDamageMul(Math.PI, 0, -1, true, 1)).toBe(WARDEN_TUNE.backMul);
 });
 
 test('the third stage’s front plate takes stage3.frontMul while the flank and back stay as they were', () => {
   expect(wardenDamageMul(0, 0, 1, false, 3)).toBe(WARDEN_TUNE.stage3.frontMul);
   expect(wardenDamageMul(0, 1, 0, false, 3)).toBe(WARDEN_TUNE.sideMul);
-  expect(wardenDamageMul(0, 0, -1, false, 3)).toBe(WARDEN_TUNE.backMul);
+  expect(wardenDamageMul(0, 0, -1, false, 3)).toBe(WARDEN_TUNE.sideMul);
   expect(wardenDamageMul(0, 0, 1, true, 3)).toBe(WARDEN_TUNE.backMul);
 });
 
@@ -283,6 +285,7 @@ test('a new warden walks out without shooting for its walkOutSec', () => {
     chainLeft: 0,
     exposed: 0,
     mortarT: 0,
+    ventT: 0,
     rammed: false,
     called: false,
     dying: 0,
@@ -329,6 +332,100 @@ test('a charge that misses the mech strikes nothing', () => {
   for (let i = 0; i < Math.round(2 / DT); i++) {
     expect(stepWarden(state, enemy, mechAt(20, -10), OPEN, DT, rng).ram).toBeNull();
   }
+});
+
+test('the back plate heats while the mech stays behind it, and the vent hits the fan once (SB-2360)', () => {
+  const enemy = wardenAt(0, -30);
+  const state = enemy.warden;
+  if (!state) throw new Error('the warden has no state');
+  state.phase = 'burst';
+  state.burstLeft = 0;
+  state.timer = 0;
+  state.mortarT = 999;
+  const rng = createRng(1);
+  // stay 6 m behind wherever it turns, as a player who circles with it would
+  const behind = (): { x: number; y: number; z: number } => ({
+    x: enemy.x + Math.sin(enemy.yaw) * 6,
+    y: 0,
+    z: enemy.z + Math.cos(enemy.yaw) * 6,
+  });
+  let entered = -1;
+  let hitFrame = -1;
+  let hits = 0;
+  for (let i = 0; i < Math.round(8 / DT); i++) {
+    const out = stepWarden(state, enemy, behind(), OPEN, DT, rng);
+    if (entered < 0 && String(state.phase) === 'vent') entered = i;
+    if (out.vent) {
+      expect(out.vent.hit, 'the mech stayed in the fan').toBe(true);
+      hits++;
+      hitFrame = i;
+    }
+    if (hits > 0 && String(state.phase) !== 'vent') break;
+  }
+  expect(entered).toBeGreaterThanOrEqual(0);
+  expect(hits).toBe(1);
+  // the blast comes after the telegraph
+  withinFrame((hitFrame - entered) * DT, WARDEN_TUNE.vent.telegraph);
+  // then the rest is over and it is back to its three-shot burst
+  expect(state.phase).toBe('burst');
+  expect(state.burstLeft).toBe(WARDEN_TUNE.burst.shots);
+});
+
+test('a mech that leaves the fan during the telegraph sees the blast but is not struck (SB-2360)', () => {
+  const enemy = wardenAt(0, -30);
+  const state = enemy.warden;
+  if (!state) throw new Error('the warden has no state');
+  const rng = createRng(1);
+  state.phase = 'burst';
+  state.burstLeft = 0;
+  state.timer = 0;
+  state.mortarT = 999;
+  // 6 m behind wherever it turns until the telegraph starts, then far out to its side, out of the fan
+  const behindIt = (): { x: number; y: number; z: number } =>
+    mechAt(enemy.x + Math.sin(enemy.yaw) * 6, enemy.z + Math.cos(enemy.yaw) * 6);
+  const away = mechAt(enemy.x + 20, enemy.z);
+  let blasts = 0;
+  for (let i = 0; i < Math.round(8 / DT); i++) {
+    const telegraph = String(state.phase) === 'vent';
+    const out = stepWarden(state, enemy, telegraph ? away : behindIt(), OPEN, DT, rng);
+    if (out.vent) {
+      blasts++;
+      expect(out.vent.hit).toBe(false);
+    }
+    if (blasts > 0) break;
+  }
+  expect(blasts).toBe(1);
+});
+
+test('the vent does not heat from the side, from beyond its range, or while the plate is open (SB-2360)', () => {
+  const heat = (mech: { x: number; y: number; z: number }, exposed: number): number => {
+    const enemy = wardenAt(0, -30);
+    const state = enemy.warden;
+    if (!state) throw new Error('the warden has no state');
+    state.phase = 'burst';
+    state.burstLeft = 0;
+    state.timer = 999;
+    state.mortarT = 999;
+    state.exposed = exposed;
+    let vents = 0;
+    for (let i = 0; i < Math.round(3 / DT); i++) {
+      vents += stepWarden(state, enemy, mech, OPEN, DT, createRng(1)).vent ? 1 : 0;
+    }
+    expect(state.phase).not.toBe('vent');
+    expect(state.ventT).toBe(0);
+    return vents;
+  };
+  // beside it, behind it but 20 m away, and behind it while the plate is open: none heats the plate
+  expect(heat(mechAt(6, -30), 0)).toBe(0);
+  expect(heat(mechAt(0, -10), 0)).toBe(0);
+  expect(heat(mechAt(0, -24), 99)).toBe(0);
+});
+
+test('restarting after a suspend clears the seconds spent behind it (SB-2360)', () => {
+  const state = newWarden();
+  state.ventT = WARDEN_TUNE.vent.after;
+  restartWarden(state);
+  expect(state.ventT).toBe(0);
 });
 
 test('it turns toward an ally that hit it while that ally is nearer than the mech, then back (SB-2318)', () => {

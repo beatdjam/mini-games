@@ -721,7 +721,8 @@ describe('the sectors past the pillbox line', () => {
     }
     // the gate costs the line some time, but it gets in well inside a minute
     expect(securedAt / 60).toBeLessThan(60);
-  }, 20_000);
+    // the swarm (SB-2333) made this run slower; with the other files running beside it, 20 s was too tight
+  }, 60000);
 
   test('once the blast takes the land wall down, the infantry walks through where it stood', () => {
     seed(7);

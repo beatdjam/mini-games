@@ -263,14 +263,14 @@ test('the infantry alone does not bring the warden down while it faces them (SB-
   expect(warden.hp).toBeLessThan(ENEMIES.warden.hp);
 });
 
-test('the same shots leave more health from the front than from the back', () => {
+test('the same shots leave more health from the front than from the closed back (SB-2360)', () => {
   const shots = 4;
   const front = shootSide(0, 1, shots);
   const back = shootSide(0, -1, shots);
   expect(front).toBeGreaterThan(back);
-  // 10 a shot: a quarter from the front, double from the back
+  // 10 a shot: a quarter from the front, the whole from the back while the plate is closed
   expect(front).toBe(ENEMIES.warden.hp - shots * 10 * 0.25);
-  expect(back).toBe(ENEMIES.warden.hp - shots * 10 * 2);
+  expect(back).toBe(ENEMIES.warden.hp - shots * 10 * WARDEN_TUNE.sideMul);
 });
 
 test('a charge stopped by a wall exposes the back for its stagger', () => {
