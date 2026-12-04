@@ -17,7 +17,7 @@ const idle: GameInput = {
   sub: false,
 };
 
-const AMMO = AMMO_COST.autocannon + AMMO_COST.heavyGun;
+const AMMO = AMMO_COST.heavyGun ?? 0;
 
 function breakTarget(game: ReturnType<typeof newPlayGame>, id: string): void {
   const target = game.targets.find(t => t.id === id);

@@ -129,11 +129,8 @@ const STYLE: GaugeStyle = {
 const VALUES: GaugeValues = {
   armor: 0.5,
   boost: 1,
-  main: 100,
-  mainMax: 400,
   sub: 8,
   subMax: 12,
-  mainTier: 'warn',
   subTier: 'quiet',
   glow: 0,
 };
@@ -156,14 +153,6 @@ test('gaugeReading gives a gauge the same look as an arc, a bar or cells', () =>
     filled: 0,
     empty: false,
   });
-  expect(gaugeReading('main', VALUES, STYLE)).toEqual({
-    ratio: 0.25,
-    color: HUD_COLOR.amber,
-    opacity: 1,
-    cells: 0,
-    filled: 0,
-    empty: false,
-  });
   expect(gaugeReading('sub', VALUES, STYLE)).toEqual({
     ratio: 8 / 12,
     color: HUD_COLOR.bar,
@@ -175,13 +164,6 @@ test('gaugeReading gives a gauge the same look as an arc, a bar or cells', () =>
 });
 
 test('gaugeReading keeps the ammo rules in the E arcs and the F bars', () => {
-  // E: the main ammo is the left arc, so its share sets the sweep; red at empty.
-  expect(gaugeReading('main', { ...VALUES, main: 0, mainTier: 'empty' }, STYLE)).toMatchObject({
-    ratio: 0,
-    color: HUD_COLOR.warn,
-    empty: true,
-    cells: 0,
-  });
   // E: the sub ammo is the right arc, one cell a round up to 16 and a share past it.
   expect(gaugeReading('sub', { ...VALUES, sub: 12, subMax: 12 }, STYLE)).toMatchObject({ cells: 12, filled: 12 });
   expect(gaugeReading('sub', { ...VALUES, sub: 0, subMax: 12, subTier: 'empty' }, STYLE)).toMatchObject({
@@ -195,18 +177,15 @@ test('gaugeReading keeps the ammo rules in the E arcs and the F bars', () => {
     filled: 0,
     ratio: 8 / 17,
   });
-  // F: both ammo bars take the same reading they would in D's bar and cells.
-  expect(gaugeReading('main', VALUES, STYLE)).toMatchObject({ ratio: 0.25, color: HUD_COLOR.amber });
+  // F: the ammo bar takes the same reading it would in D's bar and cells.
   expect(gaugeReading('sub', VALUES, STYLE)).toMatchObject({ cells: 12, filled: 8, color: HUD_COLOR.bar });
   // E: the armour bar keeps the shades and glow of D's arc, and the boost bar its thin full gauge.
   expect(gaugeReading('armor', { ...VALUES, armor: 0.28, glow: 0 }, STYLE).color).toBe(HUD_COLOR.armorLow);
   expect(gaugeReading('boost', { ...VALUES, boost: 0.999 }, STYLE).opacity).toBe(0.85);
 });
 
-test('both side arcs fill from their lower end on the screen, so they drain from the top alike', () => {
+test('the right arc fills from its lower end on the screen, so it drains from the top', () => {
   const open = 96;
   // the right arc (middle 0): it starts above and sweeps down, so its lower end is the far one
   expect(arcLowEndIsStart(0 - open / 2, open)).toBe(false);
-  // the left arc (middle 180): it starts below and sweeps up, so its lower end is the start
-  expect(arcLowEndIsStart(180 - open / 2, open)).toBe(true);
 });

@@ -17,7 +17,6 @@ import {
   type GameInput,
   type GameModel,
 } from '../../src/logic/game.ts';
-import { hudModel } from '../../src/logic/hud.ts';
 import { clearInfantry, holdAlliesFire, newPlayGame } from './playGame.ts';
 
 const DT = 1 / 60;
@@ -201,17 +200,13 @@ test('a held fist strikes no faster than the interval', () => {
   expect(blows).toBe(3);
 });
 
-test('the fist uses no ammo and the HUD names it once both guns are empty', () => {
+test('the fist uses no ammo', () => {
   const game = withEnemyAt('grunt', 5, 3);
   game.main.ammo = 3;
   game.sub.ammo = 1;
   step(game, { ...idle, melee: true }, DT);
   expect(game.main.ammo).toBe(3);
   expect(game.sub.ammo).toBe(1);
-  expect(hudModel(game).melee).toBe(false);
-  game.main.ammo = 0;
-  game.sub.ammo = 0;
-  expect(hudModel(game).melee).toBe(true);
 });
 
 test('a retry from a checkpoint has the fist ready again', () => {

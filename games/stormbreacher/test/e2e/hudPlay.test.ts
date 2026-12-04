@@ -24,7 +24,7 @@ const key = (type: string, code: string): KeyboardEvent => new KeyboardEvent(typ
 test('a sortie shows the HUD', () => {
   startSortie();
   const hud = el('#sbPlayHud');
-  for (const id of ['main', 'sub', 'objective', 'radio', 'radar', 'reticle', 'warning'])
+  for (const id of ['sub', 'objective', 'radio', 'radar', 'reticle', 'warning'])
     expect(hud.querySelector(`[data-hud="${id}"]`), `the HUD is missing ${id}`).not.toBeNull();
   expect(hud.querySelector('[data-hud="warning"]')?.hasAttribute('hidden'), 'no warning at the start').toBe(true);
   expect(hud.querySelector('[data-hud="radio"]')?.hasAttribute('hidden'), 'no radio line at the start').toBe(true);
@@ -32,10 +32,9 @@ test('a sortie shows the HUD', () => {
   expect(document.querySelector('#sbHud')).toBeNull();
 });
 
-test('the unlimited main gun draws no arc and the sub arc follows its shots', async () => {
+test('the sub arc follows its shots', async () => {
   startSortie();
-  // The main ammo is the aim mark's left arc; the main gun is unlimited (D-55), so that arc stays off. The sub's right
-  // arc keeps following its rounds.
+  // The sub ammo is the aim mark's right arc; it keeps following its rounds.
   // the sub gauge is drawn as cells, one a round, so the whole gauge's markup is what changes when a round goes
   const arc = (id: string): string => el(`#sbPlayHud [data-hud="${id}"]`).innerHTML;
   // the HUD is filled on the first frame of the sortie
@@ -43,7 +42,6 @@ test('the unlimited main gun draws no arc and the sub arc follows its shots', as
   const current = currentGame();
   if (!current) throw new Error('the sortie has not started');
   sendToScript(current, { kind: 'skip' }); // the mech takes no input during the landing
-  expect(el('#sbPlayHud [data-hud="main"]').style.display).toBe('none');
   const before = arc('sub');
   const rounds = current.sub.ammo;
   window.dispatchEvent(key('keydown', 'KeyK'));

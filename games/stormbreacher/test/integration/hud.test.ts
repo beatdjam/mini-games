@@ -44,17 +44,14 @@ function atOrigin(game: GameModel): void {
   game.mech.yaw = 0;
 }
 
-test('the boost and the ammo follow the game', () => {
+test('the boost and the sub ammo follow the game', () => {
   const game = newGame(M1B_HAND);
   game.mech.gauge = 0.4;
-  game.main.ammo = 150;
   game.sub.ammo = 3;
 
   const hud = hudModel(game);
   expect(hud.boost).toBe(0.4);
-  expect(hud.main).toEqual({ id: 'autocannon', ammo: 150, max: WEAPONS.autocannon.ammo });
   expect(hud.sub).toEqual({ id: 'heavyGun', ammo: 3, max: WEAPONS.heavyGun.ammo });
-  expect(hud.mainUnlimited).toBe(true);
   expect(hud.armor).toBe(1);
 });
 

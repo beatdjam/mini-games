@@ -6,7 +6,7 @@ import { payoutOf } from '../../src/logic/economy.ts';
 import { newGame, type GameModel } from '../../src/logic/game.ts';
 
 const M1 = MISSION_ECONOMY.m1;
-const AMMO = AMMO_COST.autocannon + AMMO_COST.heavyGun;
+const AMMO = AMMO_COST.heavyGun ?? 0;
 
 // A cleared game: the depot standing, the clock past the par time and one retry, so no bonus is earned until a test asks.
 function cleared(change: (game: GameModel) => void = () => {}): GameModel {
@@ -22,10 +22,10 @@ describe('payoutOf', () => {
   test('the base reward less the ammo and the retry, with no bonus and no damage', () => {
     const pay = payoutOf(cleared(), false);
     expect(pay.base).toBe(10000);
-    expect(pay.ammo).toBe(800);
+    expect(pay.ammo).toBe(300);
     expect(pay.repair).toBe(0);
-    expect(pay.retryCost).toBe(2300);
-    expect(pay.net).toBe(10000 - 800 - 2300);
+    expect(pay.retryCost).toBe(1800);
+    expect(pay.net).toBe(10000 - 300 - 1800);
     expect(pay.credited).toBe(true);
   });
 
@@ -36,7 +36,7 @@ describe('payoutOf', () => {
     );
     expect(pay.bonuses.depot).toEqual({ earned: true, amount: 2000 });
     expect(pay.bonuses.par.earned).toBe(false);
-    expect(pay.net).toBe(10000 + 2000 - 800 - 2300);
+    expect(pay.net).toBe(10000 + 2000 - 300 - 1800);
     expect(payoutOf(cleared(), false).bonuses.depot.earned).toBe(false);
   });
 
@@ -75,7 +75,7 @@ describe('payoutOf', () => {
     expect(three.bonuses.noRetry.earned).toBe(false);
     expect(three.retries).toBe(3);
     expect(three.retryCost).toBe(3 * (AMMO + M1_MECH_REPAIR_FULL));
-    expect(three.net).toBe(10000 - 800 - 6900);
+    expect(three.net).toBe(10000 - 300 - 5400);
   });
 
   test('the repair is in proportion to the armour lost and rounded to the unit', () => {

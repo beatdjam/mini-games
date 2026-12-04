@@ -243,28 +243,24 @@ export function reticleSvg(): SVGSVGElement {
 }
 
 // The aim mark at the cursor (SB-2155, revised SB-2157 and SB-2158, shared in SB-2159): the centre dot and small
-// circle, two short arcs at its sides and up to two short bars over or under it. The layout says which gauge goes in each
-// place (`ReticleMarkSpec`); the drawing here is the same for all of them, so an armour arc and an armour bar read alike.
-// The mark follows the cursor's point; `setPosition` pulls it inward near an edge so neither the arcs nor the bars leave
-// the screen. `set` writes the gauges' values, so a frame only touches what changed.
+// circle, a short arc at its right side and up to two short bars over or under it. The layout says which gauge goes in
+// each place (`ReticleMarkSpec`); the drawing here is the same for all of them, so an armour arc and an armour bar read
+// alike. The mark follows the cursor's point; `setPosition` pulls it inward near an edge so neither the arc nor the bars
+// leave the screen. `set` writes the gauges' values, so a frame only touches what changed.
 export interface ReticleMarkState {
   armor: number; // 0-1
   boost: number; // 0-1
-  main: number; // rounds left
-  mainMax: number; // a full magazine
   sub: number; // rounds left
   subMax: number; // a full magazine
-  mainTier: AmmoTier;
   subTier: AmmoTier;
   locked: boolean;
   glow: number; // the armour's flash, 0-1
   blink: number; // an empty gauge's brightness, 0-1
 }
 
-// Which gauge a layout sets in each place: the left and right arcs, the bar over the mark, and the bars under it from the
-// top down. A slot is the same whether it is an arc or a bar, so one gauge keeps its look in any place.
+// Which gauge a layout sets in each place: the right arc, the bar over the mark, and the bars under it from the top down.
+// A slot is the same whether it is an arc or a bar, so one gauge keeps its look in any place.
 export interface ReticleMarkSpec {
-  left: GaugeKind;
   right: GaugeKind;
   above: GaugeKind | null;
   below: readonly GaugeKind[];
@@ -272,7 +268,6 @@ export interface ReticleMarkSpec {
 
 export interface ReticleMarks {
   root: HTMLElement;
-  main: HTMLElement | SVGElement; // the main ammo gauge (data-hud `main` in hud.ts)
   sub: HTMLElement | SVGElement; // the sub ammo gauge (data-hud `sub` in hud.ts)
   setPosition(at: ScreenPoint): void;
   set(state: ReticleMarkState): void;
@@ -301,8 +296,8 @@ function gaugeStroke(d: string, width: number, color: string, linecap: 'round' |
 }
 
 // One arc of the mark. It drains like a level: what is left sits at the arc's lower end on the screen and the gauge goes
-// down from the top, on the left arc and the right one alike. A sub gauge can be drawn as cells instead: one arc a
-// round, lit from the lower end, with a dark backing that keeps the divisions visible.
+// down from the top. A sub gauge can be drawn as cells instead: one arc a round, lit from the lower end, with a dark
+// backing that keeps the divisions visible.
 function buildArc(group: SVGGElement, mid: number, tune: HudRingTune['reticle']): GaugeVisual {
   const radius = tune.arc.radius;
   const open = tune.arc.openDeg;
@@ -539,10 +534,9 @@ export function reticleMarks(tune: HudRingTune['reticle'], spec: ReticleMarkSpec
   const addArc = (kind: GaugeKind, mid: number): void => {
     gauges.push({ kind, visual: buildArc(group, mid, tune) });
   };
-  addArc(spec.left, 180);
   addArc(spec.right, 0);
 
-  // The bars sit one `gap` beyond the arcs, and each further bar one `gap` beyond the last.
+  // The bars sit one `gap` beyond the arc, and each further bar one `gap` beyond the last.
   const arcOuter = tune.arc.radius + tune.stroke / 2;
   const addBar = (kind: GaugeKind, top: number): void => {
     const visual = buildBar(root, top, tune);
@@ -588,7 +582,6 @@ export function reticleMarks(tune: HudRingTune['reticle'], spec: ReticleMarkSpec
 
   return {
     root,
-    main: nodeOf('main'),
     sub: nodeOf('sub'),
     setPosition(at) {
       const screen = { width: window.innerWidth, height: window.innerHeight };
@@ -599,7 +592,7 @@ export function reticleMarks(tune: HudRingTune['reticle'], spec: ReticleMarkSpec
         spec.below.length === 0
           ? arcReach
           : arcOuter + tune.gap + spec.below.length * tune.stroke + (spec.below.length - 1) * tune.gap + tune.shadow;
-      // the whole mark is pulled inward, so the arcs and every bar stay on the screen
+      // the whole mark is pulled inward, so the arc and every bar stay on the screen
       const box = keepInside(
         { x: at.x - halfWidth, y: at.y - above },
         halfWidth * 2,

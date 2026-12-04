@@ -7,7 +7,7 @@ import type { GameModel } from './game.ts';
 export interface Payout {
   base: number; // the mission's base reward
   bonuses: Record<BonusId, { earned: boolean; amount: number }>; // `amount` is what it pays when earned
-  ammo: number; // the ammo cost of the two weapons
+  ammo: number; // the ammo cost of the sub weapon (the main is unlimited)
   repair: number; // the repair of the armour lost in the last run, rounded
   retries: number; // how many times the sortie began again
   retryCost: number; // the cost of one retry times `retries`
@@ -33,7 +33,7 @@ export function payoutOf(game: GameModel, clearedBefore: boolean): Payout {
     (sum, id) => sum + (bonuses[id].earned ? bonuses[id].amount : 0),
     0,
   );
-  const ammo = AMMO_COST[game.main.id] + AMMO_COST[game.sub.id];
+  const ammo = AMMO_COST[game.sub.id] ?? 0;
   const lost = Math.min(MECH_TUNE.armor, Math.max(0, MECH_TUNE.armor - game.armor));
   const repair = Math.round((M1_MECH_REPAIR_FULL * lost) / MECH_TUNE.armor / ECONOMY.roundTo) * ECONOMY.roundTo;
   // one retry costs a new load of ammo and a full repair

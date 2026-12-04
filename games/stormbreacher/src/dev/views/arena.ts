@@ -265,7 +265,7 @@ export function showArena(_hash: string) {
   }
   spawnGroup();
 
-  // The tanks run dry as the sortie's do; R fills them again, and ?ammo=inf keeps them full.
+  // The sub runs dry as the sortie's does; R fills it again, and ?ammo=inf keeps it full.
   function refill() {
     arena.main = newWeapon(arena.main.id);
     arena.sub = newWeapon(arena.sub.id);
@@ -319,7 +319,6 @@ export function showArena(_hash: string) {
         }
       }
       if (endlessAmmo) {
-        arena.main.ammo = WEAPONS[arena.main.id].ammo;
         arena.sub.ammo = WEAPONS[arena.sub.id].ammo;
       }
 
@@ -348,7 +347,7 @@ export function showArena(_hash: string) {
       hud.textContent =
         `倒した ${kills}  ${time} s${god ? '' : arena.downed ? '  down' : ''}\n` +
         `撃った ${shots}  当てた ${hits}\n` +
-        `弾 ${arena.main.ammo}/${WEAPONS[arena.main.id].ammo}  ${arena.sub.ammo}/${WEAPONS[arena.sub.id].ammo}`;
+        `弾 ${arena.sub.ammo}/${WEAPONS[arena.sub.id].ammo}`;
     },
   });
 }
