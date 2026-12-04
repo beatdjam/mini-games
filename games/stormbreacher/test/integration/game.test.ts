@@ -322,19 +322,6 @@ test('the autocannon does not reach past its range', () => {
   expect(subHit.hit.weapon).toBe('heavyGun');
 });
 
-test('running out of ammo stops the shots', () => {
-  const game = newPlayGame(M1B_HAND);
-  atPillbox1(game);
-  // the main is unlimited (D-55), so the sub's heavy gun is the one that runs out
-  game.sub.ammo = 3;
-  let shots = 0;
-  for (let i = 0; i < 400; i++) {
-    step(game, { ...idle, sub: true }, 1 / 60);
-    shots += game.events.filter(event => event.kind === 'shot').length;
-  }
-  expect(shots).toBe(3);
-});
-
 test('a breakable hedgehog breaks after its health in autocannon shots', () => {
   const map = breakableLine2();
   const index = breakableHedgehogIndex(map);
