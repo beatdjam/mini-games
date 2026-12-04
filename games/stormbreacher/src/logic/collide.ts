@@ -41,12 +41,18 @@ export function rectBox(rect: GroundRect): Aabb {
 // camera line over the low end passes above the surface instead of meeting the air the one tall box would hold.
 const RAMP_BOX_RISE = 0.25;
 
+// How many boxes rectBoxes makes for a rect, without making them.
+export function rectBoxCount(rect: GroundRect): number {
+  if (rect.ramp !== true) return 1;
+  return Math.max(1, Math.ceil((rect.top ?? 0) / RAMP_BOX_RISE));
+}
+
 // The boxes a shot or a camera line may meet on a rect: one for a flat rect, and a stack along the climb for a ramp.
 // Each ramp box runs from the ground up to the surface at its high edge, so the stack covers the wedge below the slope.
 export function rectBoxes(rect: GroundRect): Aabb[] {
   if (rect.ramp !== true) return [rectBox(rect)];
   const top = rect.top ?? 0;
-  const steps = Math.max(1, Math.ceil(top / RAMP_BOX_RISE));
+  const steps = rectBoxCount(rect);
   const cos = Math.cos(rect.yaw);
   const sin = Math.sin(rect.yaw);
   const boxes: Aabb[] = [];
@@ -78,6 +84,13 @@ export function rectBoxes(rect: GroundRect): Aabb[] {
 interface CircleHit {
   nx: number;
   nz: number;
+}
+
+// Whether (x, z) is surely out of reach of `radius` from the rect, by a bound that needs no trig: the rect lies within
+// halfW + halfD of its middle whatever its yaw. A little slack keeps a point on the edge of the bound from being cut.
+export function isFar(rect: GroundRect, x: number, z: number, radius: number): boolean {
+  const reach = radius + rect.halfW + rect.halfD + 1e-6;
+  return Math.abs(x - rect.x) > reach || Math.abs(z - rect.z) > reach;
 }
 
 // The distance from a point to a rect on the ground; 0 inside it.
@@ -139,6 +152,8 @@ export function groundAt(x: number, z: number, radius: number, rects: readonly G
   let rampTop = -1;
   for (const rect of rects) {
     if (rect.top === undefined) continue;
+    // a rect whose box (grown by the radius, with the diagonal's bound) misses the point cannot count: skip its trig
+    if (isFar(rect, x, z, radius)) continue;
     if (rect.ramp === true) {
       if (rectDistance(rect, x, z) !== 0) continue;
       const face = surfaceAt(rect, x, z);
@@ -180,6 +195,7 @@ export function pushOutCircle(
     let pushed = false;
     for (const rect of rects) {
       // a rect too far for the circle to reach can be left alone
+      if (isFar(rect, px, pz, radius)) continue;
       if (Math.hypot(px - rect.x, pz - rect.z) > radius + Math.hypot(rect.halfW, rect.halfD)) continue;
       const dx = px - rect.x;
       const dz = pz - rect.z;

@@ -75,7 +75,7 @@ import type { AllyDownBy, Area, GroundSpot, MapDef, MissionDef, TargetKind, Targ
 import { WARDEN_INTRO, WARDEN_TUNE } from '../data/warden.ts';
 import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { newBattle, stepBattle, type BattleState } from './battle.ts';
-import { pushOutCircle, rectBox, rectBoxes, groundAt, type GroundRect } from './collide.ts';
+import { pushOutCircle, rectBox, rectBoxCount, rectBoxes, groundAt, type GroundRect } from './collide.ts';
 import { allyCraftRects, craftBack, craftRects, inCraftLane } from './craft.ts';
 import { hurtNear, spawnWave as spawnCrowd } from './crowd.ts';
 import {
@@ -560,8 +560,7 @@ function inSight(
   const length = Math.hypot(dx, dy, dz);
   const reach =
     own === null ? length : (fireRayHit(chest.x, chest.y, chest.z, dx, dy, dz, length, [own])?.dist ?? length);
-  const others = own === null ? walls : walls.filter(wall => wall !== own);
-  return fireRayHit(chest.x, chest.y, chest.z, dx, dy, dz, reach, others) === null;
+  return fireRayHit(chest.x, chest.y, chest.z, dx, dy, dz, reach, walls, own) === null;
 }
 
 // The id of the target or enemy at the FCS's id (see fcsTargets).
@@ -1036,7 +1035,7 @@ function stepBullets(game: GameModel, dt: number): void {
 function rectIndexOfBox(game: GameModel, boxIndex: number): number {
   let seen = 0;
   for (let i = 0; i < game.rects.length; i++) {
-    seen += rectBoxes(game.rects[i]).length;
+    seen += rectBoxCount(game.rects[i]);
     if (boxIndex < seen) return i;
   }
   return -1;
@@ -2328,7 +2327,7 @@ function crowdWalls(game: GameModel): GroundRect[] {
   for (const rect of game.rects) {
     if (box >= game.propRefs.length) break;
     if (game.map.props[game.propRefs[box]].kind === 'fortWall') walls.push(rect);
-    box += rectBoxes(rect).length;
+    box += rectBoxCount(rect);
   }
   return walls;
 }
