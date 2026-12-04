@@ -233,6 +233,7 @@ export type GameEvent =
   | { kind: 'spawned'; wave: string; count: number } // a wave's enemies were put out
   | { kind: 'enemyDown'; id: string; x: number; y: number; z: number } // an enemy's health reached 0
   | { kind: 'wardenDown'; id: string; x: number; z: number } // the mid boss's three seconds of smoke ended and it blew
+  | { kind: 'wardenStage'; id: string; stage: 2 | 3; x: number; z: number } // the mid boss reached its second or third stage
   | { kind: 'damaged'; amount: number; fromX: number; fromZ: number } // the mech took `amount`; (fromX, fromZ) is the unit direction on the ground from the mech toward where the bullet came from
   | { kind: 'downed' } // the armour reached 0
   | { kind: 'propDestroyed'; prop: number; x: number; z: number }
@@ -667,7 +668,9 @@ function flyBullet(game: GameModel, bullet: Bullet, dt: number): boolean {
   // the mid boss's front plate, flank and back plate take different shares; every other enemy takes the shot whole
   if (enemy) {
     const mul =
-      enemy.kind === 'warden' ? wardenDamageMul(enemy.yaw, bullet.dx, bullet.dz, (enemy.warden?.exposed ?? 0) > 0) : 1;
+      enemy.kind === 'warden'
+        ? wardenDamageMul(enemy.yaw, bullet.dx, bullet.dz, (enemy.warden?.exposed ?? 0) > 0, enemy.warden?.stage ?? 1)
+        : 1;
     damageEnemy(
       game,
       enemy,
@@ -1907,6 +1910,9 @@ function stepEnemies(game: GameModel, dt: number): void {
       }
       if (out.ram) ramMech(game, enemy, out.ram.dx, out.ram.dz);
       if (out.addWave) addWave = true;
+      if (out.stageUp !== null) {
+        game.events.push({ kind: 'wardenStage', id: enemy.id, stage: out.stageUp, x: enemy.x, z: enemy.z });
+      }
       if (out.down) game.events.push({ kind: 'wardenDown', id: enemy.id, x: enemy.x, z: enemy.z });
       continue;
     }
@@ -2162,7 +2168,10 @@ function stepAssist(game: GameModel, dt: number): void {
 // direction is the shot's: from where the ally stands to the middle of the warden.
 function wardenAllyDamageMul(enemy: EnemyState, from: { x: number; z: number }): number {
   const exposed = (enemy.warden?.exposed ?? 0) > 0;
-  return wardenDamageMul(enemy.yaw, enemy.x - from.x, enemy.z - from.z, exposed) * WARDEN_TUNE.allyDamageMul;
+  return (
+    wardenDamageMul(enemy.yaw, enemy.x - from.x, enemy.z - from.z, exposed, enemy.warden?.stage ?? 1) *
+    WARDEN_TUNE.allyDamageMul
+  );
 }
 
 // Remembers the ally whose shot just hit the warden, so it turns that way for allyAggroSec (SB-2318). It is the shot's

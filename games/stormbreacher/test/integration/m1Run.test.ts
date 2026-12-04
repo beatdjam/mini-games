@@ -15,7 +15,8 @@ import { seed, stream } from '../../src/logic/rng.ts';
 import { frontOf } from '../../src/logic/front.ts';
 import { newBattle, stepBattle } from '../../src/logic/battle.ts';
 import { spawnWave } from '../../src/logic/crowd.ts';
-import { M1_NEST_WAVE } from '../../src/data/enemies.ts';
+import { ENEMIES, M1_NEST_WAVE } from '../../src/data/enemies.ts';
+import { WARDEN_TUNE } from '../../src/data/warden.ts';
 import { PAYOFF_TUNE } from '../../src/data/payoff.ts';
 import { PLAY_BATTLE_TUNE } from '../../src/data/tune.ts';
 
@@ -360,6 +361,19 @@ interface Result {
   at: { x: number; z: number; next: number };
 }
 
+// The run checks the mission's flow, not the mid boss fight: once the warden is out of the gate, it is put down here, and
+// it passes its second stage (calling its adds) and its three seconds of smoke and its blast go on as in play. Whether plain shooting can beat it, and how long that takes,
+// is wardenFight.test.ts's (SB-2340).
+function skipWardenFight(game: GameModel): void {
+  for (const enemy of game.enemies) {
+    if (enemy.kind !== 'warden' || enemy.hp <= 0 || enemy.warden === undefined || enemy.warden.phase === 'walkout')
+      continue;
+    // through its second stage first, so it calls its two assaults as in play (the bot's hold waits on that wave)
+    if (!enemy.warden.called) enemy.hp = Math.min(enemy.hp, ENEMIES.warden.hp * WARDEN_TUNE.stage2At - 1);
+    else enemy.hp = 0;
+  }
+}
+
 function playM1(depot = false, onFrame?: (game: GameModel) => void, sectors = true): Result {
   seed(SEED);
   const route = depot ? ROUTE_DEPOT : ROUTE;
@@ -369,6 +383,7 @@ function playM1(depot = false, onFrame?: (game: GameModel) => void, sectors = tr
     // the cutscene is skipped: the landing
     if (game.script.cutscene !== null) sendToScript(game, { kind: 'skip' });
     step(game, decide(game, bot, route), DT);
+    skipWardenFight(game);
     onFrame?.(game);
   }
   return {

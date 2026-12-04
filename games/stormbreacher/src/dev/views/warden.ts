@@ -46,7 +46,11 @@ const MAX_TRACERS = 48; // the most lines drawn at once
 const TUNE_RANGES: Record<string, TuneRange> = {
   turnRate: { min: 0.2, max: 4, step: 0.1 },
   walkOutSec: { min: 0, max: 10, step: 0.5 },
-  phase2At: { min: 0.1, max: 1, step: 0.05 },
+  stage2At: { min: 0.1, max: 1, step: 0.05 },
+  stage3At: { min: 0.05, max: 0.9, step: 0.05 },
+  'stage3.frontMul': { min: 0.1, max: 2, step: 0.05 },
+  'stage3.speedMul': { min: 1, max: 3, step: 0.1 },
+  'stage3.turnMul': { min: 1, max: 3, step: 0.1 },
   'burst.shots': { min: 1, max: 8, step: 1 },
   'burst.interval': { min: 0.05, max: 1, step: 0.01 },
   burstTelegraph: { min: 0, max: 2, step: 0.05 },
@@ -65,14 +69,17 @@ const TUNE_RANGES: Record<string, TuneRange> = {
   sideMul: { min: 0, max: 2, step: 0.05 },
   backMul: { min: 1, max: 4, step: 0.1 },
   dieSec: { min: 0.5, max: 8, step: 0.5 },
-  addsAt: { min: 0.1, max: 0.9, step: 0.05 },
   'look.bandWidth': { min: 1, max: 14, step: 0.5 },
 };
 
 const TUNE_LABELS: Record<string, string> = {
   turnRate: '旋回（rad/s）',
   walkOutSec: '出てから撃つまで（s）',
-  phase2At: '段階2になる体力の割合',
+  stage2At: '段階2になる体力の割合',
+  stage3At: '段階3になる体力の割合',
+  'stage3.frontMul': '段階3の正面の倍率',
+  'stage3.speedMul': '段階3の歩きの倍率',
+  'stage3.turnMul': '段階3の旋回の倍率',
   'burst.shots': '三連射の弾数',
   'burst.interval': '三連射の間隔（s）',
   burstTelegraph: '三連射の予兆（s）',
@@ -91,7 +98,6 @@ const TUNE_LABELS: Record<string, string> = {
   sideMul: '横の倍率',
   backMul: '背中の倍率',
   dieSec: '倒れてから爆発まで（s）',
-  addsAt: '突撃型を呼ぶ体力の割合',
   'look.bandWidth': '赤い帯の幅（m）',
 };
 
@@ -219,7 +225,7 @@ export function showWarden(_hash: string) {
     const enemy = game.enemies[0];
     const state = stateOf();
     if (!enemy || !state) return;
-    enemy.hp = ENEMIES.warden.hp * WARDEN_TUNE.phase2At;
+    enemy.hp = ENEMIES.warden.hp * WARDEN_TUNE.stage2At;
     state.phase = 'burst';
     state.burstLeft = 0;
     state.timer = 0;

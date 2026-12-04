@@ -1,8 +1,9 @@
 // The heavy command mech's own step (SB-1850). game.ts keeps the same EnemyState as for the other kinds, but a warden
 // does not use stepEnemy: this file walks it out, turns it, fires its burst through a telegraph, charges when a special is
-// due, drops its shoulder mortars in the second phase, and turns a charge stopped by a wall into the two seconds it is
-// exposed. Its health, height, hit radius and one burst shot's damage stay in ENEMIES.warden; everything else is
-// WARDEN_TUNE. Nothing here reads three or the DOM, and the random draws come in as an argument.
+// due, drops its shoulder mortars in the second stage, and turns a charge stopped by a wall into the two seconds it is
+// exposed. Its third stage takes the front plate off, makes it faster and chains its charges (SB-2340). Its health,
+// height, hit radius and one burst shot's damage stay in ENEMIES.warden; everything else is WARDEN_TUNE. Nothing here
+// reads three or the DOM, and the random draws come in as an argument.
 import type { Rng } from '@engine/core/index.ts';
 import { ENEMIES, ENEMY_CHEST } from '../data/enemies.ts';
 import { MECH_TUNE } from '../data/tune.ts';
@@ -16,15 +17,21 @@ import { navTarget } from './nav.ts';
 
 export type WardenPhase = 'walkout' | 'burst' | 'charge' | 'stagger' | 'mortar' | 'dying';
 
+// The stage the warden has reached, from the share of its health left: 1 from the start, 2 under stage2At and 3 under
+// stage3At. It only goes up (SB-2340).
+export type WardenStage = 1 | 2 | 3;
+
 // The warden's own state, kept on EnemyState.warden. `dying` is the seconds left before the blast and -1 once it has
 // blown, so the one `down` is reported exactly once.
 export interface WardenState {
   phase: WardenPhase;
+  stage: WardenStage; // the stage it has reached; never goes down
   timer: number; // s left in the phase, or before the next shot of the burst
   burstLeft: number; // the burst's shots left, or the mortar's shells left
   chargeLeft: number; // m of the charge still to run
+  chainLeft: number; // the charges after this one in the third stage
   exposed: number; // s the back plate is open after a stopped charge
-  mortarT: number; // s to the next special (a charge, or a mortar in the second phase)
+  mortarT: number; // s to the next special (a charge, or a mortar in the second stage)
   rammed: boolean; // whether this charge has already struck the mech (a charge strikes it once)
   called: boolean; // whether the two assaults have been called
   dying: number; // s left before the blast; -1 once it has blown
@@ -48,6 +55,7 @@ export interface WardenStepResult {
   shells: ShellState[];
   addWave: boolean;
   down: boolean;
+  stageUp: 2 | 3 | null; // the stage on the frame it went up, else null
   ram: { dx: number; dz: number } | null; // the charge's ground direction on the frame it strikes the mech, once per charge
 }
 
@@ -58,9 +66,11 @@ const BACK_DOT = 0.5;
 export function newWarden(): WardenState {
   return {
     phase: 'walkout',
+    stage: 1,
     timer: WARDEN_TUNE.walkOutSec,
     burstLeft: 0,
     chargeLeft: 0,
+    chainLeft: 0,
     exposed: 0,
     mortarT: 0,
     rammed: false,
@@ -81,6 +91,7 @@ export function restartWarden(state: WardenState): void {
   state.burstLeft = 0;
   state.timer = WARDEN_TUNE.burstRest;
   state.chargeLeft = 0;
+  state.chainLeft = 0;
   state.exposed = 0;
   state.mortarT = WARDEN_TUNE.mortarEvery;
   state.rammed = false;
@@ -121,11 +132,11 @@ function settle(enemy: WardenBody, world: EnemyWorld): void {
   enemy.z = Math.min(Math.max(moved.z, minZ + radius), maxZ - radius);
 }
 
-// Turns the warden toward the mech at its slow rate.
-function turnToward(enemy: WardenBody, mech: { x: number; z: number }, dt: number): void {
+// Turns the warden toward the mech at its slow rate, faster in the third stage.
+function turnToward(enemy: WardenBody, mech: { x: number; z: number }, dt: number, turnMul = 1): void {
   const want = Math.atan2(enemy.x - mech.x, enemy.z - mech.z);
   const diff = Math.atan2(Math.sin(want - enemy.yaw), Math.cos(want - enemy.yaw));
-  const most = WARDEN_TUNE.turnRate * dt;
+  const most = WARDEN_TUNE.turnRate * turnMul * dt;
   enemy.yaw += Math.max(-most, Math.min(most, diff));
 }
 
@@ -160,10 +171,10 @@ function startBurst(state: WardenState): void {
   state.timer = WARDEN_TUNE.burstTelegraph;
 }
 
-// Starts the special that is due: a charge in the first phase, a shoulder mortar in the second.
-function startSpecial(state: WardenState, phase2: boolean): void {
+// Starts the special that is due: a charge in the first and third stages, a shoulder mortar in the second.
+function startSpecial(state: WardenState, stage: WardenStage): void {
   state.mortarT = WARDEN_TUNE.mortarEvery;
-  if (phase2) {
+  if (stage === 2) {
     state.phase = 'mortar';
     state.timer = WARDEN_TUNE.burstTelegraph;
     state.burstLeft = WARDEN_TUNE.mortar.count;
@@ -172,6 +183,7 @@ function startSpecial(state: WardenState, phase2: boolean): void {
   state.phase = 'charge';
   state.timer = WARDEN_TUNE.charge.telegraph;
   state.chargeLeft = WARDEN_TUNE.charge.distance;
+  state.chainLeft = stage === 3 ? Math.max(0, WARDEN_TUNE.stage3.chargeChain - 1) : 0;
   state.rammed = false;
 }
 
@@ -190,8 +202,8 @@ function mortarShell(mech: { x: number; z: number }, rng: Rng): ShellState {
 }
 
 // One frame of the warden. The shots it fires and the shells it calls in are returned for game.ts to put out; `addWave`
-// asks for the two assaults once, `down` comes on the frame the three seconds of smoke end, once, and `ram` is the charge's
-// direction on the one frame it strikes the mech.
+// asks for the two assaults once, `down` comes on the frame the three seconds of smoke end, once, `stageUp` comes on the
+// frame its stage goes up, and `ram` is the charge's direction on the one frame it strikes the mech.
 export function stepWarden(
   state: WardenState,
   enemy: WardenBody,
@@ -202,7 +214,7 @@ export function stepWarden(
 ): WardenStepResult {
   const shots: EnemyShot[] = [];
   const shells: ShellState[] = [];
-  const result: WardenStepResult = { shots, shells, addWave: false, down: false, ram: null };
+  const result: WardenStepResult = { shots, shells, addWave: false, down: false, stageUp: null, ram: null };
   // already blown: nothing more happens
   if (state.dying < 0) return result;
   if (enemy.hp <= 0) {
@@ -216,26 +228,34 @@ export function stepWarden(
   }
 
   const def = ENEMIES.warden;
-  const phase2 = enemy.hp / def.hp <= WARDEN_TUNE.phase2At;
-  if (!state.called && enemy.hp / def.hp <= WARDEN_TUNE.addsAt) {
-    state.called = true;
-    result.addWave = true;
+  const share = enemy.hp / def.hp;
+  const stage: WardenStage = share <= WARDEN_TUNE.stage3At ? 3 : share <= WARDEN_TUNE.stage2At ? 2 : 1;
+  if (stage !== 1 && stage > state.stage) {
+    state.stage = stage;
+    result.stageUp = stage;
+    // the two assaults come with the second stage, once (SB-2340)
+    if (stage >= 2 && !state.called) {
+      state.called = true;
+      result.addWave = true;
+    }
   }
   if (state.mortarT > 0) state.mortarT = Math.max(0, state.mortarT - dt);
   if (state.exposed > 0) state.exposed = Math.max(0, state.exposed - dt);
   if (state.allyT > 0) state.allyT = Math.max(0, state.allyT - dt);
   const face = facing(state, enemy, mech);
+  const speedMul = state.stage === 3 ? WARDEN_TUNE.stage3.speedMul : 1;
+  const turnMul = state.stage === 3 ? WARDEN_TUNE.stage3.turnMul : 1;
 
   switch (state.phase) {
     case 'walkout': {
-      turnToward(enemy, face, dt);
-      approach(enemy, mech, def.speed * dt, world);
+      turnToward(enemy, face, dt, turnMul);
+      approach(enemy, mech, def.speed * speedMul * dt, world);
       state.timer -= dt;
       if (state.timer <= 0) startBurst(state);
       break;
     }
     case 'burst': {
-      turnToward(enemy, face, dt);
+      turnToward(enemy, face, dt, turnMul);
       if (state.burstLeft > 0) {
         state.timer -= dt;
         if (state.timer > 0) break;
@@ -244,17 +264,17 @@ export function stepWarden(
         state.timer = state.burstLeft > 0 ? WARDEN_TUNE.burst.interval : WARDEN_TUNE.burstRest;
         break;
       }
-      approach(enemy, mech, def.speed * dt, world);
+      approach(enemy, mech, def.speed * speedMul * dt, world);
       state.timer -= dt;
       if (state.timer > 0) break;
       if (state.mortarT > 0) startBurst(state);
-      else startSpecial(state, phase2);
+      else startSpecial(state, state.stage);
       break;
     }
     case 'charge': {
       // the crouch: it turns to the mech (the charge still aims at it), then runs the way it faces
       if (state.timer > 0) {
-        turnToward(enemy, mech, dt);
+        turnToward(enemy, mech, dt, turnMul);
         state.timer -= dt;
         break;
       }
@@ -272,17 +292,26 @@ export function stepWarden(
         result.ram = { dx: -Math.sin(enemy.yaw), dz: -Math.cos(enemy.yaw) };
       }
       if (go > 0 && moved < go * 0.5) {
-        // a wall or a cover stopped the run: the radiator plate is open
+        // a wall or a cover stopped the run: the radiator plate is open and the chain ends
         state.phase = 'stagger';
         state.timer = WARDEN_TUNE.charge.stagger;
         state.exposed = WARDEN_TUNE.charge.stagger;
         state.chargeLeft = 0;
+        state.chainLeft = 0;
         break;
       }
       if (state.chargeLeft <= 0) {
-        state.phase = 'burst';
-        state.burstLeft = 0;
-        state.timer = WARDEN_TUNE.burstRest;
+        // the third stage runs its next charge straight after this one, crouch and all
+        if (state.chainLeft > 0) {
+          state.chainLeft -= 1;
+          state.timer = WARDEN_TUNE.charge.telegraph;
+          state.chargeLeft = WARDEN_TUNE.charge.distance;
+          state.rammed = false;
+        } else {
+          state.phase = 'burst';
+          state.burstLeft = 0;
+          state.timer = WARDEN_TUNE.burstRest;
+        }
       }
       break;
     }
@@ -296,7 +325,7 @@ export function stepWarden(
       break;
     }
     case 'mortar': {
-      turnToward(enemy, face, dt);
+      turnToward(enemy, face, dt, turnMul);
       state.timer -= dt;
       if (state.timer > 0) break;
       while (state.burstLeft > 0) {
@@ -315,14 +344,14 @@ export function stepWarden(
 }
 
 // How much of a shot the warden's armour takes. While it is exposed the back plate is open and every shot takes double.
-// Otherwise the shot's ground direction against the warden's front decides: from the front a quarter, from the flank the
-// whole, from behind double.
-export function wardenDamageMul(yaw: number, dx: number, dz: number, exposed: boolean): number {
+// Otherwise the shot's ground direction against the warden's front decides: from the front a quarter (less once the plate
+// is off in the third stage), from the flank the whole, from behind double.
+export function wardenDamageMul(yaw: number, dx: number, dz: number, exposed: boolean, stage: WardenStage): number {
   if (exposed) return WARDEN_TUNE.backMul;
   const length = Math.hypot(dx, dz);
   if (length < 1e-9) return WARDEN_TUNE.sideMul;
   const dot = (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / length;
-  if (dot <= FRONT_DOT) return WARDEN_TUNE.frontMul;
+  if (dot <= FRONT_DOT) return stage === 3 ? WARDEN_TUNE.stage3.frontMul : WARDEN_TUNE.frontMul;
   if (dot >= BACK_DOT) return WARDEN_TUNE.backMul;
   return WARDEN_TUNE.sideMul;
 }

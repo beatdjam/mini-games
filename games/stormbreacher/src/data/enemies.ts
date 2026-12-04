@@ -105,7 +105,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   // damage lives here and nowhere else. `navRadius` keeps the enemies' nav cells at a walker's width although the mech
   // itself is 2.5 m across, so the other kinds' ways do not change. All of the values are provisional.
   warden: {
-    hp: 400,
+    hp: 1500,
     height: 6,
     radius: 2.5,
     navRadius: 0.75,

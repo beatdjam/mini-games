@@ -241,6 +241,7 @@ describe('checkpoint', () => {
     if (!warden.warden) throw new Error('the warden has no state');
     warden.hp = 180;
     warden.warden.phase = 'charge';
+    warden.warden.stage = 3;
     warden.warden.timer = 0.3;
     warden.warden.chargeLeft = 12;
     warden.warden.exposed = 0.4;
@@ -267,6 +268,7 @@ describe('checkpoint', () => {
       hp: 180,
       warden: {
         phase: 'burst',
+        stage: 3,
         burstLeft: 0,
         timer: WARDEN_TUNE.burstRest,
         chargeLeft: 0,
