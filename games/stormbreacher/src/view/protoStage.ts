@@ -1,6 +1,6 @@
 // The light and shadow around the prototype mech (SB-1468): a warm sun that casts the mech's shadow onto the beach, a
 // cool edge light behind it, and the surroundings' light from a small room, so the metal has something to reflect. The
-// confirmation view (#view-mech?proto) always builds it; the sortie builds it only for ?shadow=1 or ?env=1 (SB-1473:
+// confirmation views always build it; the sortie builds it only for ?shadow=1 or ?env=1 (SB-1473:
 // both are off by default, and their weight is measured in SB-1474). Dispose puts the renderer and the map back.
 import * as THREE from 'three';
 import { renderer, scene } from '@engine/render/index.ts';

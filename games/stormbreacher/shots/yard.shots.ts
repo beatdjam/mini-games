@@ -12,7 +12,6 @@ import { M1_WAVE_DROP, M1_WAVE_ENEMY } from '../src/data/enemies.ts';
 import { YARD_TUNE } from '../src/data/fortress.ts';
 import { lookOf } from '../src/data/looks.ts';
 import { M1B_HAND } from '../src/data/maps/m1b-hand.ts';
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE } from '../src/data/mech.ts';
 import { M1 } from '../src/data/missions/m1.ts';
 import { MECH_TUNE, PLAY_BATTLE_TUNE } from '../src/data/tune.ts';
 import { newAlly } from '../src/logic/allies.ts';
@@ -24,7 +23,7 @@ import { buildBattle } from '../src/view/battle/index.ts';
 import { buildEnemyView, drawEnemies } from '../src/view/enemies.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../src/view/field.ts';
 import { applyLookTo } from '../src/view/look.ts';
-import { buildMechVisual } from '../src/view/mechModel.ts';
+import { buildProtoMech } from '../src/view/mechProtoModel.ts';
 import { buildWorld } from '../src/view/world.ts';
 // loads the language files and boots the page, as the real page does
 import '../src/main.ts';
@@ -83,10 +82,7 @@ test('yard', async () => {
   game.mech.y = 0;
   game.mech.grounded = true;
   game.mech.yaw = 0;
-  const model = buildMechVisual(
-    { build: M1_MECH, palette: M1_MECH_PALETTE, weaponScale: M1_WEAPON_SCALE },
-    MECH_TUNE.height,
-  );
+  const model = buildProtoMech(MECH_TUNE.height);
   scene.add(model);
   const enemyView = buildEnemyView();
   const allyView = buildAllyView();

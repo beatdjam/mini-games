@@ -1,8 +1,13 @@
-// The look plans for #view-mech. Which parts a plan picks makes its shape; this table holds the colours and the
-// weapons' size. E is M1's own look (data/mech.ts), A and F share its colours. Every value here is provisional.
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE, type MechBuild } from '../../data/mech.ts';
+// The look plans the mech data's tests use. Which parts a plan picks makes its shape; this table holds the colours and
+// the weapons' size. E is M1's own look (data/mech.ts), A and F share its colours. Every value here is provisional.
+import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE, type MechBuild, type MechColor } from '../../data/mech.ts';
 import { M1_LOADOUT } from '../../data/weapons.ts';
-import type { MechLook } from '../../view/mechModel.ts';
+
+interface MechLook {
+  build: MechBuild;
+  palette: Record<MechColor, number>;
+  weaponScale: number;
+}
 
 export const PATTERN_IDS = ['a', 'e', 'f', 'b', 'd'] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];

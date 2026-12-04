@@ -43,7 +43,7 @@ test('#view-fx stage 2 draws the battle: the allies, the holes and the smoke', a
   console.log(`#view-fx stage 2: ${drawStats()}`);
 });
 
-test('#view-fx opens under the overview camera and reports the movement alone', async () => {
+test('#view-fx opens under the overview camera and reports the frame', async () => {
   history.replaceState(null, '', '#view-fx?fx=2&seed=1');
   showFx('#view-fx?fx=2&seed=1');
   // 120 frames of no walking input settle the camera's follow at the mech's start
@@ -62,5 +62,5 @@ test('#view-fx opens under the overview camera and reports the movement alone', 
 
   const report = JSON.parse(window.sbFxReport!());
   expect(report).not.toHaveProperty('mechCam');
-  expect(report).toHaveProperty('mechMove');
+  expect(report).not.toHaveProperty('mechMove');
 });

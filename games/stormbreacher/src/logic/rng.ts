@@ -7,7 +7,6 @@ import { createRng, type Rng } from '@engine/core/index.ts';
 export type StreamName =
   | 'field'
   | 'fcs'
-  | 'dummies'
   | 'map'
   | 'craters'
   | 'shots'
@@ -29,7 +28,6 @@ export type StreamName =
 const STREAM_SALT: Record<StreamName, number> = {
   field: 0x9e3779b9,
   fcs: 0x85ebca6b,
-  dummies: 0xc2b2ae35,
   map: 0x27d4eb2f,
   craters: 0x165667b1,
   shots: 0xd3a2646c,

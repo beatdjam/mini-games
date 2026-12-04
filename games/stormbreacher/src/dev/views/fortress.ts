@@ -10,7 +10,6 @@ import { M1_WAVE_DROP, M1_WAVE_ENEMY } from '../../data/enemies.ts';
 import { FORTRESS_GUN_TUNE, FORTRESS_SHUTTER_TUNE } from '../../data/fortress.ts';
 import { lookOf } from '../../data/looks.ts';
 import { M1B_HAND } from '../../data/maps/m1b-hand.ts';
-import { M1_MECH, M1_MECH_PALETTE, M1_WEAPON_SCALE } from '../../data/mech.ts';
 import { M1 } from '../../data/missions/m1.ts';
 import { MECH_TUNE } from '../../data/tune.ts';
 import { newEnemy, stepEnemy, type EnemyShot, type EnemyState } from '../../logic/enemies.ts';
@@ -20,7 +19,7 @@ import { stream } from '../../logic/rng.ts';
 import { buildEnemyView, drawEnemies, type EnemyView } from '../../view/enemies.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../../view/field.ts';
 import { applyLookTo } from '../../view/look.ts';
-import { buildMechVisual } from '../../view/mechModel.ts';
+import { buildProtoMech } from '../../view/mechProtoModel.ts';
 import { buildWorld } from '../../view/world.ts';
 import { createTunePanel, type TuneRange } from '../tunePanel.ts';
 
@@ -139,10 +138,7 @@ export function showFortress(_hash: string) {
   game.mech.grounded = true;
   game.mech.yaw = 0;
 
-  const model = buildMechVisual(
-    { build: M1_MECH, palette: M1_MECH_PALETTE, weaponScale: M1_WEAPON_SCALE },
-    MECH_TUNE.height,
-  );
+  const model = buildProtoMech(MECH_TUNE.height);
   model.position.set(game.mech.x, game.mech.y, game.mech.z);
   scene.add(model);
 

@@ -581,13 +581,3 @@ export const FX_STAGES: readonly FxTune[] = [
   FX_TUNE,
   { ...FX_TUNE, ...FX_STRONG },
 ];
-
-// The moving dummies (SB-060). `hp` is the hits a dummy takes, `speed` is how fast it moves (m/s), and
-// `respawn` is how long a downed dummy stays down (s).
-export const DUMMY_TUNE = {
-  hp: 10, // hits needed to down a dummy
-  speed: 8, // how fast a moving dummy travels (m/s)
-  respawn: 1.5, // how long after a down a dummy comes back (s)
-};
-
-export type DummyTune = typeof DUMMY_TUNE;

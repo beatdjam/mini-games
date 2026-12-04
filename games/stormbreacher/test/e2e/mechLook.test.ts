@@ -6,8 +6,6 @@ import { renderer, scene } from '@engine/render/index.ts';
 import { currentGame, startSortie } from '../../src/app/play.ts';
 import { sendToScript } from '../../src/logic/game.ts';
 import { boot } from '../../src/app/boot.ts';
-import { PATTERNS } from '../../src/dev/mech/patterns.ts';
-import { showMech } from '../../src/dev/views/mech.ts';
 import { countProtoDraws } from '../../src/view/mechProtoModel.ts';
 import { steps } from './steps.ts';
 // loads the language files and boots the page, as the real page does
@@ -54,17 +52,4 @@ test('a sortie draws the mech as one skinned mesh per material, with no stand-in
   const game = currentGame()!;
   expect(group.position.x).toBe(game.mech.x);
   expect(group.position.z).toBe(game.mech.z);
-});
-
-test('#view-mech pattern e keeps its parts and colours', () => {
-  const params = new URLSearchParams(location.search);
-  params.set('pattern', 'e');
-  history.replaceState(null, '', `${location.pathname}?${params.toString()}${location.hash}`);
-  showMech('#view-mech');
-  const report = JSON.parse(window.sbMechReport!()) as { pattern: string; mech: { calls: number; boxes: number } };
-  expect(report.pattern).toBe('e');
-  expect(report.mech.calls).toBe(5);
-  expect(report.mech.boxes).toBe(53);
-  expect(PATTERNS.e.palette.armor).toBe(0x6f735c);
-  expect(PATTERNS.e.palette.sensor).toBe(0xd8482a);
 });

@@ -1,17 +1,20 @@
-// Screenshots of the mech kits (SB-2080): each named kit from #view-mech?kit=... at the same three angles, so the
-// skeleton and the swapped parts and palettes can be compared with the three-view drawings. npm run shots. Not a test:
-// the drawn pixels differ between machines. SHOTS_OUT=<folder> picks where the pictures go; SHOTS_ONLY=<text> takes only
-// the shots whose names contain it.
+// Screenshots of the mech kits (SB-2080): each named kit at the same three angles, so the skeleton and the swapped
+// parts and palettes can be compared with the three-view drawings. npm run shots. Not a test: the drawn pixels differ
+// between machines. SHOTS_OUT=<folder> picks where the pictures go; SHOTS_ONLY=<text> takes only the shots whose names
+// contain it.
 import { beforeAll, test } from 'vitest';
 import { page } from 'vitest/browser';
 import * as THREE from 'three';
 import { systems } from '@engine/core/index.ts';
 import { camera, renderer, scene } from '@engine/render/index.ts';
 import { boot } from '../src/app/boot.ts';
+import { lookOf } from '../src/data/looks.ts';
+import { M1B_HAND } from '../src/data/maps/m1b-hand.ts';
 import { PROTO_KIT_IDS, PROTO_KITS } from '../src/data/mechProto.ts';
 import { MECH_TUNE } from '../src/data/tune.ts';
-import { showMech } from '../src/dev/views/mech.ts';
-import { disposeProtoMech } from '../src/view/mechProtoModel.ts';
+import { buildMapScene } from '../src/dev/views/mapView.ts';
+import { applyLookTo } from '../src/view/look.ts';
+import { buildProtoMech, disposeProtoMech } from '../src/view/mechProtoModel.ts';
 // loads the language files and boots the page, as the real page does
 import '../src/main.ts';
 
@@ -73,31 +76,34 @@ const ANGLES = [
 
 test('mech-kit', async () => {
   const height = MECH_TUNE.height;
-  for (const kit of PROTO_KIT_IDS) {
-    const params = new URLSearchParams(location.search);
-    params.set('pattern', 'e');
-    params.set('spin', '0');
-    params.set('kit', kit);
-    params.delete('proto');
-    params.delete('compare');
-    history.replaceState(null, '', `${location.pathname}?${params.toString()}#view-mech`);
-    const before = new Set(scene.children);
-    showMech('#view-mech');
-    stopView();
-    const proto = scene.children.find(child => child.name === 'mech-proto');
-    if (!proto) throw new Error(`#view-mech?kit=${kit} built no prototype`);
-    const at = { x: proto.position.x, z: proto.position.z };
-    // a kit that stands a size larger (the boss) is framed at its own height, so its head and turret fit the picture
-    const frame = height * (PROTO_KITS[kit].scale ?? 1);
-    try {
-      for (const angle of ANGLES) {
-        camera.position.set(at.x + angle.at[0] * frame, angle.at[1] * frame, at.z + angle.at[2] * frame);
-        camera.lookAt(at.x, 0.5 * frame, at.z);
-        await picture(`mech-kit-${kit}-${angle.name}`);
+  const MECH_MARGIN = 4;
+  const before = new Set(scene.children);
+  const { built } = buildMapScene(M1B_HAND);
+  applyLookTo({ ...lookOf('m1'), pixel: 1 }, built.group);
+  const at = {
+    x: (M1B_HAND.bounds.minX + M1B_HAND.bounds.maxX) / 2,
+    z: M1B_HAND.bounds.maxZ - MECH_MARGIN,
+  };
+  stopView();
+  try {
+    for (const kit of PROTO_KIT_IDS) {
+      const proto = buildProtoMech(height, kit);
+      proto.position.set(at.x, 0, at.z);
+      scene.add(proto);
+      // a kit that stands a size larger (the boss) is framed at its own height, so its head and turret fit the picture
+      const frame = height * (PROTO_KITS[kit].scale ?? 1);
+      try {
+        for (const angle of ANGLES) {
+          camera.position.set(at.x + angle.at[0] * frame, angle.at[1] * frame, at.z + angle.at[2] * frame);
+          camera.lookAt(at.x, 0.5 * frame, at.z);
+          await picture(`mech-kit-${kit}-${angle.name}`);
+        }
+      } finally {
+        scene.remove(proto);
+        disposeProtoMech(proto);
       }
-    } finally {
-      clearView(before);
-      disposeProtoMech(proto);
     }
+  } finally {
+    clearView(before);
   }
 });

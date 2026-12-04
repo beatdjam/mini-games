@@ -1,22 +1,18 @@
-// The mech's look plans A, E, F, B, D (#view-mech): the M1 B beach with the mech on it, spun to look around. It never
-// reads the game's state and never takes input. The buttons act out walking, boosting and firing for the body's
-// motion (SB-130's third card).
-import * as THREE from 'three';
+// The current mech (#view-mech): the prototype (data/mechProto.ts) on the M1 B beach, spun to look around. It never
+// reads the game's state and never takes input. The buttons act out walking, boosting and firing for the body's motion,
+// and the panels write the prototype's stance, colours and materials.
 import { addSystem, el } from '@engine/core/index.ts';
 import { camera, cullChunks, renderer, scene } from '@engine/render/index.ts';
 import { PROTO_PALETTES } from '../../data/colors.ts';
 import { lookOf } from '../../data/looks.ts';
 import { M1B_HAND } from '../../data/maps/m1b-hand.ts';
 import { meleeBlowSec } from '../../data/melee.ts';
-import { CORES, MECH_PAINT, MECH_PAINT_TEX, PARTS } from '../../data/mech.ts';
 import { PROTO_KIT_IDS, PROTO_KITS, PROTO_MATERIALS, PROTO_TUNE, type ProtoKitId } from '../../data/mechProto.ts';
 import { MECH_TUNE, MOVE_TUNE } from '../../data/tune.ts';
 import { moveTuneOf } from '../../logic/mechTune.ts';
 import { applyLookTo } from '../../view/look.ts';
-import { animateMech, buildMechVisual, countMechDraws, disposeMech } from '../../view/mechModel.ts';
 import { animateProtoMech, buildProtoMech, countProtoDraws, disposeProtoMech } from '../../view/mechProtoModel.ts';
 import { protoTextureBytes } from '../../view/mechProtoSurfaces.ts';
-import { resetMechPaint } from '../../view/mechSurfaces.ts';
 import { addProtoStage, stageFlag, type ProtoStage } from '../../view/protoStage.ts';
 import { PATTERN_IDS, PATTERN_LABELS, PATTERNS, type PatternId } from '../mech/patterns.ts';
 import { createTunePanel, type TunePanel } from '../tunePanel.ts';
@@ -68,9 +64,7 @@ const FIRE_INTERVAL = 0.125; // the time between the acted shots (s)
 interface MechState {
   pattern: PatternId;
   spin: boolean;
-  proto: boolean; // draw the prototype (data/mechProto.ts) in place of the sortie's mech
   kit: ProtoKitId; // the parts and palette the prototype wears (?kit=player, sniper, scout, enemy)
-  compare: boolean; // draw the prototype and the sortie's mech side by side
   on: Record<Act, boolean>;
   fireT: number; // the time left to the next acted shot (s)
   punchT: number | null; // the seconds since the acted blow began; null between blows
@@ -101,31 +95,19 @@ function stateOf(params: URLSearchParams): MechState {
   return {
     pattern,
     spin: params.get('spin') !== '0',
-    proto: params.has('proto') || params.has('compare') || params.has('kit'),
     kit,
-    compare: params.has('compare'),
     on: { walk: false, boost: false, fire: false },
     fireT: 0,
     punchT: null,
   };
 }
 
-// The boxes the mech draws now, after the mirrors and with the weapons (one instance is one box).
-function countBoxes(root: THREE.Object3D): number {
-  let boxes = 0;
-  root.traverse(object => {
-    const mesh = object as THREE.InstancedMesh;
-    if (mesh.isInstancedMesh === true) boxes += mesh.count;
-  });
-  return boxes;
-}
-
 export function showMech(_hash: string) {
   el('#sbApp').hidden = true;
 
   const { built } = buildMapScene(M1B_HAND);
-  // the sortie's own look (M1), so a pale palette is judged against the sand it will stand on; full resolution, to
-  // see the boxes' edges
+  // the sortie's own look (M1), so a pale palette is judged against the sand it will stand on; full resolution, to see
+  // the parts' edges
   applyLookTo({ ...lookOf('m1'), pixel: 1 }, built.group);
 
   const x = (M1B_HAND.bounds.minX + M1B_HAND.bounds.maxX) / 2;
@@ -133,28 +115,14 @@ export function showMech(_hash: string) {
   const height = MECH_TUNE.height;
   const state = stateOf(new URLSearchParams(location.search));
 
-  // How far apart the prototype and the sortie's mech stand in ?compare (m).
-  const SLOT = height * 0.95;
-  const currentX = (): number => (state.compare ? x + SLOT : x);
-  const protoX = (): number => (state.compare ? x - SLOT : x);
-
-  let mech = buildMechVisual(PATTERNS[state.pattern], height);
-  mech.position.set(currentX(), 0, z);
-  mech.visible = !state.proto || state.compare;
-  scene.add(mech);
-
-  // The prototype is drawn only by the confirmation view; the stage's light and shadow come with it.
-  let protoMech: THREE.Group | null = null;
-  let stage: ProtoStage | null = null;
-  if (state.proto) {
-    protoMech = buildProtoMech(height, state.kit);
-    protoMech.position.set(protoX(), 0, z);
-    scene.add(protoMech);
-    stage = addProtoStage(protoMech, built.group, x, z);
-    // ?shadow=0 and ?env=0 start with that light off, for a picture of what it adds
-    if (stageFlag('shadow') === '0') stage.setShadow(false);
-    if (stageFlag('env') === '0') stage.setEnv(false);
-  }
+  let protoMech = buildProtoMech(height, state.kit);
+  protoMech.position.set(x, 0, z);
+  scene.add(protoMech);
+  // the stage's light and shadow come with the prototype; ?shadow=0 and ?env=0 start with that light off, for a picture
+  // of what it adds
+  let stage: ProtoStage = addProtoStage(protoMech, built.group, x, z);
+  if (stageFlag('shadow') === '0') stage.setShadow(false);
+  if (stageFlag('env') === '0') stage.setEnv(false);
 
   document.getElementById('sbMechBar')?.remove();
   document.getElementById('sbKitBar')?.remove();
@@ -185,99 +153,38 @@ export function showMech(_hash: string) {
   // A blow is one swing, not a switch: the prototype's free arm and torso move through it on the mech's own clock.
   button(bar, '殴る', () => startPunch());
 
-  // The prototype's switches: its shadow and surroundings' light can be turned off to see what each adds, and it can
-  // stand beside the sortie's mech (?compare).
-  const shadowButton =
-    stage === null
-      ? null
-      : button(bar, '影', () => {
-          stage?.setShadow(!stage.shadowOn);
-          paintButtons();
-        });
-  const envButton =
-    stage === null
-      ? null
-      : button(bar, '環境の光', () => {
-          stage?.setEnv(!stage.envOn);
-          paintButtons();
-        });
-  const compareButton =
-    protoMech === null
-      ? null
-      : button(bar, '並べる', () => {
-          state.compare = !state.compare;
-          layout();
-          paintButtons();
-          syncUrl();
-        });
+  // The prototype's switches: its shadow and surroundings' light can be turned off to see what each adds.
+  const shadowButton = button(bar, '影', () => {
+    stage.setShadow(!stage.shadowOn);
+    paintButtons();
+  });
+  const envButton = button(bar, '環境の光', () => {
+    stage.setEnv(!stage.envOn);
+    paintButtons();
+  });
 
   // The kit's switches: a named set of parts and colours (?kit=player, ally, sniper, scout, enemy). The row sits under
   // the main bar, so the pattern buttons keep their place.
   const kitButtons = new Map<ProtoKitId, HTMLButtonElement>();
-  if (protoMech !== null) {
-    const kitBar = document.createElement('div');
-    kitBar.id = 'sbKitBar';
-    kitBar.style.cssText =
-      'position:fixed;left:50%;top:30px;transform:translateX(-50%);height:28px;z-index:8;' +
-      'pointer-events:auto;display:flex;gap:4px';
-    document.body.appendChild(kitBar);
-    for (const id of PROTO_KIT_IDS)
-      kitButtons.set(
-        id,
-        button(kitBar, KIT_LABELS[id], () => setKit(id)),
-      );
-  }
+  const kitBar = document.createElement('div');
+  kitBar.id = 'sbKitBar';
+  kitBar.style.cssText =
+    'position:fixed;left:50%;top:30px;transform:translateX(-50%);height:28px;z-index:8;' +
+    'pointer-events:auto;display:flex;gap:4px';
+  document.body.appendChild(kitBar);
+  for (const id of PROTO_KIT_IDS)
+    kitButtons.set(
+      id,
+      button(kitBar, KIT_LABELS[id], () => setKit(id)),
+    );
 
-  // The paint's numbers (#view-mech's panel): a change repaints the pictures and rebuilds the mech where it stands, so
-  // the grime, the stencil and the stripes can be judged against the sand.
-  createTunePanel({
-    title: '機体の質感 #view-mech',
-    groups: [
-      {
-        name: 'MECH_PAINT',
-        table: MECH_PAINT,
-        ranges: {
-          'armor.grime': { min: 0, max: 80, step: 1 },
-          'armor.scratches': { min: 0, max: 60, step: 1 },
-          'armor.grain': { min: 0, max: 60, step: 1 },
-          'frame.grime': { min: 0, max: 80, step: 1 },
-          'frame.scratches': { min: 0, max: 60, step: 1 },
-          'accent.grime': { min: 0, max: 40, step: 1 },
-          'weapon.scratches': { min: 0, max: 60, step: 1 },
-          'sensor.grime': { min: 0, max: 40, step: 1 },
-        },
-        labels: {
-          'armor.grime': '装甲の汚れ',
-          'armor.scratches': '装甲の傷',
-          'armor.grain': '装甲の粒',
-          'frame.grime': '骨格の汚れ',
-          'frame.scratches': '骨格の傷',
-          'accent.grime': '警告の汚れ',
-          'weapon.scratches': '武器の傷',
-          'sensor.grime': 'センサーの汚れ',
-        },
-      },
-      {
-        name: 'MECH_PAINT_TEX',
-        table: MECH_PAINT_TEX,
-        ranges: {
-          stencilSize: { min: 8, max: 48, step: 1 },
-          stripePitch: { min: 6, max: 40, step: 1 },
-        },
-        labels: { stencilSize: '番号の大きさ', stripePitch: '縞の間隔' },
-      },
-    ],
-    onChange: () => rebuild(true),
-  });
-
-  // The prototype's numbers, apart from the sortie's mech's panel: the stance, the colours, the materials and the body's
-  // proportions. A stance change is read every frame; the rest need the model (or its materials) remade, so they wait
-  // for the slider to be let go. A colour row writes the whole 0xRRGGBB number the table holds. The colour table is the
-  // selected kit's row, so another kit shows (and edits) its own palette.
+  // The prototype's numbers: the stance, the colours, the materials and the body's proportions. A stance change is read
+  // every frame; the rest need the model (or its materials) remade, so they wait for the slider to be let go. A colour
+  // row writes the whole 0xRRGGBB number the table holds. The colour table is the selected kit's row, so another kit
+  // shows (and edits) its own palette.
   createProtoPanel();
 
-  function createProtoPanel(): TunePanel | null {
-    if (protoMech === null) return null;
+  function createProtoPanel(): TunePanel {
     const palette = PROTO_PALETTES[PROTO_KITS[state.kit].palette];
     const panel = createTunePanel({
       id: 'sbProtoPanel',
@@ -354,7 +261,6 @@ export function showMech(_hash: string) {
         rebuildProto();
       },
     });
-    // the sortie's mech keeps the right side; the prototype's panel sits on the left
     panel.element.style.left = '8px';
     panel.element.style.right = 'auto';
     return panel;
@@ -374,64 +280,33 @@ export function showMech(_hash: string) {
     for (const [act, node] of actButtons) paintButton(node, state.on[act]);
     for (const [id, node] of kitButtons) paintButton(node, id === state.kit);
     paintButton(spinButton, state.spin);
-    if (shadowButton !== null && stage !== null) paintButton(shadowButton, stage.shadowOn);
-    if (envButton !== null && stage !== null) paintButton(envButton, stage.envOn);
-    if (compareButton !== null) paintButton(compareButton, state.compare);
+    paintButton(shadowButton, stage.shadowOn);
+    paintButton(envButton, stage.envOn);
   }
 
-  // Where the two mechs stand: in proto mode the sortie's mech hides unless ?compare shows them side by side.
-  function layout() {
-    mech.visible = !state.proto || state.compare;
-    mech.position.x = currentX();
-    if (protoMech !== null) protoMech.position.x = protoX();
-  }
-
-  function syncUrl() {
-    const query = new URLSearchParams(location.search);
-    if (state.compare) query.set('compare', '1');
-    else query.delete('compare');
-    history.replaceState(null, '', `${location.pathname}?${query.toString()}${location.hash}`);
-  }
-
-  // Remakes the prototype after a colour, material or proportion change: the pictures, the materials and the shapes
-  // are made once when the mech is built, so the model and its light are rebuilt where it stands.
+  // Remakes the prototype after a colour, material or proportion change: the pictures, the materials and the shapes are
+  // made once when the mech is built, so the model and its light are rebuilt where it stands.
   function rebuildProto() {
-    if (protoMech === null) return;
-    const shadow = stage?.shadowOn ?? true;
-    const env = stage?.envOn ?? true;
+    const shadow = stage.shadowOn;
+    const env = stage.envOn;
     const position = protoMech.position.clone();
     const yaw = protoMech.rotation.y;
     const visible = protoMech.visible;
     scene.remove(protoMech);
     disposeProtoMech(protoMech);
-    stage?.dispose();
-    stage = null;
-    protoMech = buildProtoMech(height, state.kit);
-    protoMech.position.copy(position);
-    protoMech.rotation.y = yaw;
-    protoMech.visible = visible;
-    scene.add(protoMech);
-    stage = addProtoStage(protoMech, built.group, x, z);
-    stage.setShadow(shadow);
-    stage.setEnv(env);
-    layout();
+    stage.dispose();
+    const next = buildProtoMech(height, state.kit);
+    next.position.copy(position);
+    next.rotation.y = yaw;
+    next.visible = visible;
+    scene.add(next);
+    protoMech = next;
+    // the stage is remade with the model, where the mech stands
+    const rebuilt = addProtoStage(protoMech, built.group, x, z);
+    rebuilt.setShadow(shadow);
+    rebuilt.setEnv(env);
+    stage = rebuilt;
     paintButtons();
-  }
-
-  // Rebuilds the mech where it stands: for another pattern, or for the panel's changed paint counts, which are painted
-  // into new pictures (repaint).
-  function rebuild(repaint: boolean) {
-    if (repaint) resetMechPaint();
-    const position = mech.position.clone();
-    const yaw = mech.rotation.y;
-    const visible = mech.visible;
-    scene.remove(mech);
-    disposeMech(mech);
-    mech = buildMechVisual(PATTERNS[state.pattern], height);
-    mech.position.copy(position);
-    mech.rotation.y = yaw;
-    mech.visible = visible;
-    scene.add(mech);
   }
 
   function setPattern(next: PatternId) {
@@ -440,7 +315,6 @@ export function showMech(_hash: string) {
       return;
     }
     state.pattern = next;
-    rebuild(false);
     paintButtons();
     const query = new URLSearchParams(location.search);
     query.set('pattern', next);
@@ -464,24 +338,13 @@ export function showMech(_hash: string) {
   }
 
   window.sbMechReport = () => {
-    const draws = countMechDraws(mech);
-    const build = PATTERNS[state.pattern].build;
-    const weight =
-      CORES[build.core].weight +
-      PARTS.arms[build.arms].weight +
-      PARTS.legs[build.legs].weight +
-      PARTS.back[build.back].weight +
-      PARTS.fcs[build.fcs].weight;
-    const proto = protoMech === null ? null : { ...countProtoDraws(protoMech), textureBytes: protoTextureBytes() };
     return JSON.stringify({
-      pattern: state.proto ? 'proto' : state.pattern,
-      mode: state.proto ? (state.compare ? 'compare' : 'proto') : 'pattern',
-      kit: state.proto ? state.kit : null,
+      pattern: state.pattern,
+      kit: state.kit,
       spin: state.spin,
       acts: state.on,
-      mech: { calls: draws.calls, triangles: draws.triangles, boxes: countBoxes(mech), weight },
-      proto,
-      light: stage === null ? null : { shadow: stage.shadowOn, env: stage.envOn },
+      proto: { ...countProtoDraws(protoMech), textureBytes: protoTextureBytes() },
+      light: { shadow: stage.shadowOn, env: stage.envOn },
       frame: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
     });
   };
@@ -501,23 +364,14 @@ export function showMech(_hash: string) {
       if (state.punchT >= meleeBlowSec()) state.punchT = null;
     }
     const input = { speed, grounded: true, boosting: state.on.boost, landSpeed: null, fired, meleeT: state.punchT };
-    animateMech(mech, input, dt);
-    if (protoMech !== null) animateProtoMech(protoMech, input, dt);
+    animateProtoMech(protoMech, input, dt);
   };
 
   const update = (dt: number) => {
     actMotion(dt);
-    if (state.spin) {
-      mech.rotation.y += SPIN_RATE * dt;
-      if (protoMech !== null) protoMech.rotation.y += SPIN_RATE * dt;
-    }
-    if (state.compare) {
-      camera.position.set(x, height * 0.95, z + height * 3.4);
-      camera.lookAt(x, height * 0.52, z);
-    } else {
-      camera.position.set(x + height, height * 0.9, z + height * 2.4);
-      camera.lookAt(x, height * 0.5, z);
-    }
+    if (state.spin) protoMech.rotation.y += SPIN_RATE * dt;
+    camera.position.set(x + height, height * 0.9, z + height * 2.4);
+    camera.lookAt(x, height * 0.5, z);
     cullChunks(built.chunks, built.group, camera, MAP_FOG.far);
   };
   addSystem({ name: 'sb-mech', update });

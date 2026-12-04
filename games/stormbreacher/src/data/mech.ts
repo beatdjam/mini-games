@@ -263,7 +263,7 @@ export interface MechBuild {
   sub: WeaponId;
 }
 
-// M1's mech is pattern E of #view-mech: a medium 2-leg mech, pattern A made lean (decided 2026-11-12).
+// M1's mech is pattern E of the look plans in dev/mech/patterns.ts: a medium 2-leg mech, pattern A made lean (decided 2026-11-12).
 export const M1_MECH: MechBuild = {
   core: 'medium',
   arms: 'midArms',
@@ -300,13 +300,13 @@ export const MECH_PAINT: Record<MechColor, MechPaintDef> = {
   sensor: { seed: 146044, grime: 4, grain: 6, scratches: 2 },
   weapon: { seed: 146045, grime: 20, grain: 14, scratches: 28 },
   // the band is painted like the accent (paintAccent), so its stripes stay as they were when it shared the accent's
-  // colour: only the seed is read here; the grime, grain and scratches come from the accent's row, and turning these
-  // in the #view-mech panel changes nothing (they are here to fill the record)
+  // colour: only the seed is read here; the grime, grain and scratches come from the accent's row (they are here to
+  // fill the record)
   band: { seed: 146043, grime: 8, grain: 10, scratches: 6 },
 };
 
 // The size of a painted picture and the markings on it: the number stencilled on the armour and the pitch of the
-// warning stripes on the accent's plates (px in the picture). 仮, and the #view-mech panel turns the markings.
+// warning stripes on the accent's plates (px in the picture). 仮.
 export const MECH_PAINT_TEX = {
   size: 128,
   stencil: '07',
