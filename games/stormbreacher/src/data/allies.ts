@@ -1,6 +1,7 @@
 // The allied mech of the mission script (SB-170, 仮): the ones that run beside the player's mech and fire at the enemy.
 // The ways they run are in the mission (data/missions/m1.ts); the colours and the parts are in colors.ts and
 // mechProto.ts.
+import { SWARM_SPIKE } from './swarmSpike.ts';
 import type { EnemyKind } from './enemies.ts';
 import type { AllyDownBy } from './types.ts';
 
@@ -69,8 +70,8 @@ export const ALLY_CALL_LINES: Record<AllyKit, { hurt: string; down: string }> = 
 // The allies' health (SB-2302, 仮): each kit's full health. A sniper lasts longer than a scout, both under half the
 // player's 200 armour. These are provisional.
 export const ALLY_HP_TUNE: Record<AllyKit, number> = {
-  sniper: 90,
-  scout: 70,
+  sniper: 90 * SWARM_SPIKE.allyHpMul,
+  scout: 70 * SWARM_SPIKE.allyHpMul,
 };
 
 // The allies' fire that tells (SB-2301, 仮): each standing ally shoots the nearest enemy the infantry's support fire would
