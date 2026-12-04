@@ -26,7 +26,7 @@ function game() {
   return current;
 }
 
-const AMMO = AMMO_COST.autocannon + AMMO_COST.heavyGun;
+const AMMO = AMMO_COST.heavyGun ?? 0;
 const NET = 10000 + 1000 + 1000 - AMMO;
 const num = (n: number): string => n.toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US');
 

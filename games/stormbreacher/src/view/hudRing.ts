@@ -88,16 +88,13 @@ export function hitGlow(elapsed: number, seconds: number): number {
 
 // The gauges that can stand in any of the mark's places (SB-2159): an arc at the aim mark's side or a bar over or under
 // it. Which gauge goes where is the layout's business; how a gauge reads stays with its kind.
-export type GaugeKind = 'armor' | 'boost' | 'main' | 'sub';
+export type GaugeKind = 'armor' | 'boost' | 'sub';
 
 export interface GaugeValues {
   armor: number; // 0-1
   boost: number; // 0-1
-  main: number; // rounds left
-  mainMax: number; // a full magazine
   sub: number; // rounds left
   subMax: number; // a full magazine
-  mainTier: AmmoTier;
   subTier: AmmoTier;
   glow: number; // the armour's flash, 0-1
 }
@@ -144,16 +141,6 @@ export function gaugeReading(kind: GaugeKind, values: GaugeValues, style: GaugeS
       cells: 0,
       filled: 0,
       empty: false,
-    };
-  }
-  if (kind === 'main') {
-    return {
-      ratio: ammoShare(values.main, values.mainMax),
-      color: ammoColor(values.mainTier),
-      opacity: 1,
-      cells: 0,
-      filled: 0,
-      empty: values.mainTier === 'empty',
     };
   }
   return {

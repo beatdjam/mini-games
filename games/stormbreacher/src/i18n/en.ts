@@ -117,7 +117,6 @@ LANG.en = {
     'hud.use': 'Use',
     'hud.plant': 'Hold F: Plant the charge',
     'hud.charge': 'Blast in',
-    'hud.melee': 'Melee (Q)',
     'hud.infantryFall': 'Infantry lost',
     'hud.allyDown.sniper': 'Sniper destroyed',
     'hud.allyDown.scout': 'Scout destroyed',

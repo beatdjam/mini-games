@@ -116,7 +116,6 @@ LANG.ja = {
     'hud.use': '使う',
     'hud.plant': 'F 長押し：爆薬を仕掛ける',
     'hud.charge': '爆破まで',
-    'hud.melee': '殴る（Q）',
     'hud.infantryFall': '歩兵 戦死',
     'hud.allyDown.sniper': '狙撃機 撃破',
     'hud.allyDown.scout': '偵察機 撃破',

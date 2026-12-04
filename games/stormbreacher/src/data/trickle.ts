@@ -11,11 +11,11 @@ export const TRICKLE_TUNE = {
   intervalMin: 0.35, // the shortest wait to the next enemy (s); 仮
   intervalMax: 0.6, // the longest wait to the next enemy (s); 仮
   maxAlive: 35, // the most living infantry on the field at once, the script's own counted (soldiers); 仮
-  minDist: 40, // how far from the mech an enemy comes out, at least (m); the spike's 170 px at 0.2375 m/px
+  minDist: 40, // how far from the mech an enemy comes out, at least (m)
   spawnBack: 12, // how far inland of the front sector's land-side edge the spawn band starts (m)
   spawnDepth: 60, // how far further inland the spawn band runs (m)
   spawnSpread: 60, // half the x spread of the spawn points (m)
-  tries: 8, // how many points are tried before the frame gives up (points); the spike's count
+  tries: 8, // how many points are tried before the frame gives up (points)
   retryT: 0.5, // the wait after no point was found (s)
   viewAspect: 16 / 9, // the screen's aspect the ground view is worked out for
   viewMargin: 8, // how far outside that view a point still counts as out of sight (m)

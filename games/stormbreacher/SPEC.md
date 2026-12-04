@@ -130,11 +130,11 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
 
 ### HUD
 
-出撃中は HUD を出す。照準のマークをカーソルの点に置き、その左の弧にメインの弾（残りの割合。撃ち放題の主砲では出さない。D-55）、右の弧にサブの弾（1発＝1こまの区切り。満タンが `HUD_RING_TUNE.reticle.bar.maxSegments` を超えるときは割合）、上の横バーに装甲（残りで3段の色に変わり、被弾の瞬間に `HUD_RING_TUNE.reticle.glowSec` の間光る）、下の横バーにブースト（満タンの間は薄い）を出す。装甲の値は `armor / MECH_TUNE.armor`（数字なし）。熱は出さない。左上に目標、下の真ん中に今出している1行の無線（`RADIO_TUNE.minSec` の間だけ。ラベルは `hud.radio`）を出す。ソフトロックが狙いを寄せている相手がいる間は、その相手を囲む四隅の鉤形の枠（ロック枠。色は `HUD_COLOR.lock`）を毎フレーム出す。機体が着弾予告の円の中にいる間だけ、画面の中央から `--ring` だけ上の真ん中に警告（`hud.warn.shell`。赤い文字）を出す。PC もタッチも同じ照準のマーク（点と小さな円、左右の弧、上下のバー）を出し、吸着の円錐を表す大きな円は出さない（タッチもマークを画面の真ん中に出す）。色と主張は仮。
+出撃中は HUD を出す。照準のマークをカーソルの点に置き、その右の弧にサブの弾（1発＝1こまの区切り。満タンが `HUD_RING_TUNE.reticle.bar.maxSegments` を超えるときは割合）、上の横バーに装甲（残りで3段の色に変わり、被弾の瞬間に `HUD_RING_TUNE.reticle.glowSec` の間光る）、下の横バーにブースト（満タンの間は薄い）を出す。装甲の値は `armor / MECH_TUNE.armor`（数字なし）。熱は出さない。左上に目標、下の真ん中に今出している1行の無線（`RADIO_TUNE.minSec` の間だけ。ラベルは `hud.radio`）を出す。ソフトロックが狙いを寄せている相手がいる間は、その相手を囲む四隅の鉤形の枠（ロック枠。色は `HUD_COLOR.lock`）を毎フレーム出す。機体が着弾予告の円の中にいる間だけ、画面の中央から `--ring` だけ上の真ん中に警告（`hud.warn.shell`。赤い文字）を出す。PC もタッチも同じ照準のマーク（点と小さな円、右の弧、上下のバー）を出し、吸着の円錐を表す大きな円は出さない（タッチもマークを画面の真ん中に出す）。色と主張は仮。
 
 - 枠の位置は、相手の箱の8隅をカメラで画面に投影した外接四角（`screenRect` in `src/view/camera.ts`。四角は画面の内側に切る。箱の隅がカメラの後ろにあるとき、または四角が画面の外にあるときは null で、枠を出さない）に、4px の余白を足したもの。枠は HTML で HUD と同じ層（`#sbPlayHud` の中、`data-hud="lock"`）に描く（`lockFrame` in `src/view/hudParts.ts`）
-- HUD の配置（SB-2159）: 画面に固定する部品は `PLAY_HUD_PLACES` in `src/view/hud.ts` が持ち、照準のマークはカーソルの点（`placeReticle` が残す点。カーソルが無いときは画面の真ん中）に置く。マークは中心の点と小さな円で、ロック中は色が変わる。左右の弧と上下の横バーにゲージを振り分ける（`HUD_RETICLE_MARK`）: 左の弧＝メインの弾（残りの割合。撃ち放題の主砲では出さない。D-55）、右の弧＝サブの弾（こま）、上の横バー＝装甲、下の横バー＝ブースト。弾の少ないときの色・弾切れの赤い点滅・装甲の色の段・ブーストの薄さは、置き場所ではなくゲージの種類に付いて回る（`gaugeReading` in `src/view/hudRing.ts`）。撃ち放題の主砲では左の弧ごと消すので、弾の少ない色も明滅も出ない。弧も横バーも太さ（`HUD_RING_TUNE.reticle.stroke`）と間隔（`HUD_RING_TUNE.reticle.gap`）を揃え、線の端を丸め、明るい地面でも読めるよう細い暗い縁（`shadow`）を付ける。弧の満タンの長さとバーの幅も揃える。減る向きも揃える: 弧は水位のように、残りが画面で下の端に溜まって上から減る（左右とも。`arcLowEndIsStart` in `src/view/hudRing.ts`）。横バーは左に寄せて右から減る。こま割りも同じ向き。メイン・サブとも残りが1/4（`HUD_RING_TUNE.reticle.ammo.warnShare`）以下で色が変わり、弾切れはゲージが赤くゆっくり明滅する（`HUD_RING_TUNE.reticle.ammo.blinkHz` の速さで、`blinkMin` の明るさまで暗くなるだけで消えない。リロードは無く、弾切れだけ）。カーソルが画面の端に近いときは、弧とバーがはみ出さないようマーク全体を内側に寄せる（`setPosition` in `src/view/hudParts.ts`）。目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・殴る・レーダー・戦線ゲージ・ロック枠は `PLAY_HUD_PLACES` の固定の位置に出す。使う・殴る・警告・指示は画面の中央から `--ring` だけ上下にずらした位置に置く（輪は無いが、位置の基準として `--ring` は残す）
-- 値: `hudModel` in `src/logic/hud.ts`（純粋）が、HUD に出す値（ブースト・装甲・メインとサブの弾数・台本の今の目標と数えている数 `objective`・今出している1行の無線 `radio`（区画の行は `radioSector`）・ソフトロックが狙いを寄せている目標か敵の体力 `enemy` とその箱 `lock`・レーダーの点・着弾予告の警告 `warning`）を `GameModel` から作る。装甲は `armor / MECH_TUNE.armor`。熱は持たない。撃ち放題の主砲かどうか（`mainUnlimited`）も返し、画面はそれで左の弧を出さない（D-55）。レーダーの角度は、呼び元が画面の向き `viewYaw` を渡したときは画面の上（本体と広場は `QUARTER_TUNE.azimuth`）を 0 度にし、渡さないときは機体の正面を 0 度にする
+- HUD の配置（SB-2159）: 画面に固定する部品は `PLAY_HUD_PLACES` in `src/view/hud.ts` が持ち、照準のマークはカーソルの点（`placeReticle` が残す点。カーソルが無いときは画面の真ん中）に置く。マークは中心の点と小さな円で、ロック中は色が変わる。右の弧と上下の横バーにゲージを振り分ける（`HUD_RETICLE_MARK`）: 右の弧＝サブの弾（こま）、上の横バー＝装甲、下の横バー＝ブースト。弾の少ないときの色・弾切れの赤い点滅・装甲の色の段・ブーストの薄さは、置き場所ではなくゲージの種類に付いて回る（`gaugeReading` in `src/view/hudRing.ts`）。弧も横バーも太さ（`HUD_RING_TUNE.reticle.stroke`）と間隔（`HUD_RING_TUNE.reticle.gap`）を揃え、線の端を丸め、明るい地面でも読めるよう細い暗い縁（`shadow`）を付ける。弧の満タンの長さとバーの幅も揃える。減る向きも揃える: 弧は水位のように、残りが画面で下の端に溜まって上から減る（`arcLowEndIsStart` in `src/view/hudRing.ts`）。横バーは左に寄せて右から減る。こま割りも同じ向き。サブの残りが1/4（`HUD_RING_TUNE.reticle.ammo.warnShare`）以下で色が変わり、弾切れはゲージが赤くゆっくり明滅する（`HUD_RING_TUNE.reticle.ammo.blinkHz` の速さで、`blinkMin` の明るさまで暗くなるだけで消えない。リロードは無く、弾切れだけ）。カーソルが画面の端に近いときは、弧とバーがはみ出さないようマーク全体を内側に寄せる（`setPosition` in `src/view/hudParts.ts`）。目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・レーダー・戦線ゲージ・ロック枠は `PLAY_HUD_PLACES` の固定の位置に出す。使う・警告・指示は画面の中央から `--ring` だけ上下にずらした位置に置く（輪は無いが、位置の基準として `--ring` は残す）
+- 値: `hudModel` in `src/logic/hud.ts`（純粋）が、HUD に出す値（ブースト・装甲・サブの弾数・台本の今の目標と数えている数 `objective`・今出している1行の無線 `radio`（区画の行は `radioSector`）・ソフトロックが狙いを寄せている目標か敵の体力 `enemy` とその箱 `lock`・レーダーの点・着弾予告の警告 `warning`）を `GameModel` から作る。装甲は `armor / MECH_TUNE.armor`。熱は持たない。レーダーの角度は、呼び元が画面の向き `viewYaw` を渡したときは画面の上（本体と広場は `QUARTER_TUNE.azimuth`）を 0 度にし、渡さないときは機体の正面を 0 度にする
 - HUD の目標: `objective` は台本の今の目標 `game.script.objective` の言語キー `obj.<id>`。台本がまだ目標を出していないときは null で、何も出さない。数える目標だけ `count: { done, total }` を持ち、画面は「目標 トーチカを2基破壊 1/2」のように数を足して書く。どの目標が何を数えるかは `OBJECTIVE_COUNT` in `src/data/script.ts`（目標 id → 数える目標 id の列。`break-pillboxes` は `pillbox-1`・`pillbox-2`、`silence-battery` は `main-gun-1`・`main-gun-2`）。表に無い目標（`reach-pillboxes`・`stop-fortress-gun`・`bomb-fortress`・`plant-magazine`）は数を出さない。`total` はマップにある目標だけ、`done` はその中で体力 0 のもの。数える目標がマップに1つも無いときも数を出さない
 - HUD の爆薬: `use` は爆破点の近くで `hud.use`（「使う」）と長押しの割合を出し、`charge` は仕掛けた爆薬の `hud.charge`（「爆破まで」）と残り秒・棒を出す。棒の割合は `left / total` で、`total` はその爆薬を仕掛けたときの導火線（`ChargeState.total`。線の爆薬は `CHARGE_TUNE.fuse` の 3 秒、要塞の爆薬は `FORT_BLAST_TUNE.fuseSec` の 3 秒）。新しい行やキーは足さない（SB-1860、SB-2307）
 - HUD の敵の体力: ソフトロックが寄せている目標か敵の `hp / TARGET_HP[kind]` か `hp / ENEMIES[kind].hp`。トーチカは爆薬でしか壊れず（6章「トーチカ」）ソフトロックの候補にならない（SB-2043）ので、体力のバーも制圧の残りも出さない。`hudModel` は、`aimTarget` に `TARGET_CHARGE_ONLY` の目標の id が入っていても、`enemy` と `lock` を null にする（旗で開くシャッターの奥の目標、起動の前の要塞の機関砲も同じ。SB-2051）。制圧が効いていることは、銃眼の予兆の光が止まることと、銃眼の灰色の煙（`sb-pillbox-smoke`）で見える
@@ -249,9 +249,9 @@ E2E に書いてよいのは、画面か入力が無いと確かめられない�
   - `depot`（2,000）: 弾薬集積所を壊した（台本の印 `depot-down` が立っている）
   - `par`（1,000）: ゲームの中の時計 `time` が `parTimeSec` 以内
   - `noRetry`（1,000）: `retries` が 0
-- 弾薬費: メインとサブの武器の `AMMO_COST` の合計（機関砲 500、重い砲 300。M1 は 800）
+- 弾薬費: サブの武器の `AMMO_COST`（重い砲 300。M1 は 300）
 - 修理費: `M1_MECH_REPAIR_FULL`（1,500）× 失った装甲 ÷ `MECH_TUNE.armor`（クリアした出撃の分）を `roundTo` に丸めたもの
-- やり直しの費用: 1回につき 弾薬費 ＋ `M1_MECH_REPAIR_FULL`（M1 は 2,300）。チェックポイントからも最初からも1回と数える
+- やり直しの費用: 1回につき 弾薬費 ＋ `M1_MECH_REPAIR_FULL`（M1 は 1,800）。チェックポイントからも最初からも1回と数える
 - 初回だけ: そのミッションを前にクリアしていなければ（`records.missions[id].cleared`）手取りを `funds` に足す（`Payout.credited`）。2回目からも内訳は出すが、足さない
 - 結果画面（`#sbResultPay`。クリアのときだけ。やられたときは出さない）: 基本報酬・取れた戦果だけ・弾薬費・修理費・やり直しの費用（やり直した回数があるとき、回数つき）・手取り・所持金。足さないときは「所持金には足さない」（`result.noCredit`）。数は桁区切り（`toLocaleString`。言語に合わせる）
 
@@ -314,7 +314,7 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | 名前                                         | 値   | 単位・意味                                                                                                                                                        |
 | -------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `radarRange`                                 | 200  | m。レーダーの見える距離。これより遠い目標は描かない                                                                                                               |
-| `PLAY_HUD_PLACES`                            | —    | `src/view/hud.ts` の HUD の固定の部品（目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・殴る・レーダー・ロック枠）の位置。寸法は 1280x720 向けの px で仮 |
+| `PLAY_HUD_PLACES`                            | —    | `src/view/hud.ts` の HUD の固定の部品（目標・任意の印・無線・敵の体力・見出し・警告・指示・使う・レーダー・ロック枠）の位置。寸法は 1280x720 向けの px で仮 |
 | `HUD_RING_TUNE`                              | 下表 | 照準のマークの寸法（SB-2155・2157・2158・2159）。`reticle` はカーソルの照準のマーク、弧とバー（px）                                                               |
 | `HUD_RING_TUNE.reticle.radius`               | 12   | px。照準の中心の点のまわりの小さな円の半径                                                                                                                        |
 | `HUD_RING_TUNE.reticle.thickness`            | 1.4  | px。円の線の太さ                                                                                                                                                  |
@@ -394,8 +394,6 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 
 `use`（「使う」。`hud.use`）は爆破点の `CHARGE_TUNE.reach` 以内にいるとき、画面の中央から `--ring` だけ上の真ん中（`top: calc(50% - var(--ring) - 80px)`。着弾予告の警告の上）に1つだけ出し、長押しの進み（`plant.hold / CHARGE_TUNE.holdSec`）を細い棒で表す。仕掛けたあとは同じ場所に導火線（`charge`。`hud.charge` と残り秒）と棒を出す。弾数の2段（`50% + ring + 36px`）とは重ねない。値は `HudModel.use`・`HudModel.charge`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。
 
-メインとサブの弾が両方 0 のときは、画面の中央から `--ring` だけ下（`top: calc(50% + var(--ring) + 8px)`）に「殴る（Q）」（`hud.melee`）を出す。値は `HudModel.melee`（メインとサブの `ammo` がどちらも 0）、描くのは同じ `src/view/hud.ts`。
-
 ### 射撃
 
 武器は表 `data/weapons.ts` の `WEAPONS`（`Record<WeaponId, WeaponDef>`）に置く。値はどれも仮で、SB-140 の2枚目と遊んで詰める。熱は持たない（2026-11-12 の決定）。主砲は弾数なしで撃ち放題にする（D-55、2026-12-04）: `WeaponDef` の `unlimited: true` の武器は、弾を減らさずに撃てる。`ammo` の値は残す（中断セーブとチェックポイントの形を変えないため、`SUSPEND_VERSION` は上げない）。
@@ -441,7 +439,7 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 
 ### 殴り
 
-弾を使わない近接の一撃（2026-11-13 の決定: M1 では弾を補給しないので、撃ち切っても詰まないように）。値は `MELEE_TUNE`（`src/data/melee.ts`。すべて仮）に置き、`#view-map` の調整パネルで触れる。主砲は撃ち放題（D-55）なので、メインとサブの両方が空になることはなく、照準の下の「殴り」の案内（`HudModel.melee`）は今は出ない（条件は残す。消すかは後で決める）。当たる種類ごとの倍率は同じファイルの `MELEE_DAMAGE_MUL`。定義と当たりを取るのは `logic/melee.ts`、ゲームへの組み込みは `src/logic/game.ts` の `step`・`meleeStrike`。
+弾を使わない近接の一撃（2026-11-13 の決定: M1 では弾を補給しないので、撃ち切っても詰まないように）。値は `MELEE_TUNE`（`src/data/melee.ts`。すべて仮）に置き、`#view-map` の調整パネルで触れる。当たる種類ごとの倍率は同じファイルの `MELEE_DAMAGE_MUL`。定義と当たりを取るのは `logic/melee.ts`、ゲームへの組み込みは `src/logic/game.ts` の `step`・`meleeStrike`。
 
 | 名前            | 値   | 単位・意味                                                                    |
 | --------------- | ---- | ----------------------------------------------------------------------------- |
@@ -484,7 +482,6 @@ M1 は組み替え無しの1組（`M1_LOADOUT`）で、出撃ごとに `ammo` �
 - 踏み込み: 一撃が当たったフレームに `game.melee.lunge` を作り、機体の向きへ `lungeDistance`（空振りは `missDistance`）だけ `lungeSec` かけて進む。`stepMeleeLunge` が 1/120 秒より細かい刻みで動かし、`pushOutCircle` で物と目標の四角から押し出すので、薄い壁を抜けない。踏み込みも `span` で進む。マップの端は `step` の機体と同じく `stepBounds`（艇のランプの幅だけ前の縁を越える）と半径を残して止める
 - 出来事 `melee`（`hit`・位置・`enemy`・`target`・`prop`）: 当たったら当たった物の近い面、空振りなら機体の前の空間の位置。`enemy` は敵の id、`target` は目標の id、`prop` は壊せる物の `map.props` での番号。`src/view/play.ts` が当たりの位置に火花（`MELEE_SPARK_COLOR`）を出し、`feelMelee` が揺れとヒットストップ（`MELEE_TUNE.hitStop`）を足す。音は `src/view/sound.ts` が `hit` で `meleeHit`、空振りで `meleeMiss` を鳴らす
 - モーション: 一撃の時計は `game.melee.blow.t`（`meleeBlowSec()` まで残す）。`view/mechDrive.ts` が `MotionInput.meleeT` に渡し、`view/mechMotion.ts` が同じ時計から振りかぶり・振り抜き・戻りを作る。出撃の機体は試作（`buildProtoMech`）なので、`view/mechProtoModel.ts` の `poseProto` が動かす。大砲を持つ右腕は狙いを保ち、空いた左腕（`shoulderL`・`elbowL`）を引き（`punchBack`）、振り抜きで前へ突き出し（`punchReach`）、胴を振りかぶりで逆へひねって振り抜きで戻し（`punchTwist`）、前へ傾け（`punchLean`）、当たりで沈める（`punchDip`、`dipDepth` に着地の沈みと足す）。すべて仮の値。箱の案の機体（`view/mechModel.ts`）は出撃で使われないので、殴りの腕は持たない。`#view-mech` の「殴る」（キー Q）で試作の腕の動きを見られる
-- HUD: メインとサブの弾が両方 0 のとき、画面の中央から `--ring` だけ下に「殴る（Q）」（`hud.melee`）を出す（`HudModel.melee`）
 - 状態: `game.melee`（`wait`・`lunge`・`blow`）はチェックポイントと中断に残す。チェックポイントからのやり直し（`retryFromCheckpoint`）では `newMelee()` に戻すので、待ちと踏み込みと途中の一撃は持ち越さない
 
 ### 機体の動き

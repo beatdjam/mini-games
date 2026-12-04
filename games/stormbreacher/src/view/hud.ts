@@ -1,6 +1,5 @@
-// The HUD of the game's sortie (SB-160). The aim mark sits at the cursor (SB-2159): the main ammo on its left arc (off
-// while the main gun is unlimited, D-55), the sub ammo on its right one, the armour as the bar above it and the boost as
-// the bar below it. The objective is at the top left, the enemy's health at the top centre, the round radar at the top
+// The HUD of the game's sortie (SB-160). The aim mark sits at the cursor (SB-2159): the sub ammo on its right arc, the
+// armour as the bar above it and the boost as the bar below it. The objective is at the top left, the enemy's health at the top centre, the round radar at the top
 // right, the front gauge down the right edge (SB-2270), the last radio line at the bottom centre and a lock frame round
 // the target the aim is pulled toward. It reads HudModel (logic/hud.ts) and draws it; it never writes the model. Heat is not drawn; the only warning is the
 // shell's. The shades and the emphasis are 仮.
@@ -48,9 +47,6 @@ const PLAY_HUD_PLACES = {
   use: {
     css: 'left:50%;transform:translateX(-50%);top:calc(50% + var(--ring) + 72px);width:280px;text-align:center',
   },
-  melee: {
-    css: 'left:50%;transform:translateX(-50%);top:calc(50% + var(--ring) + 8px);text-align:center',
-  },
   reticle: { css: 'inset:0;pointer-events:none' },
   // the front gauge (SB-2270): at the right edge, under the radar (24 + 150 + a little), the height from GAUGE_TUNE
   gauge: { css: `right:24px;top:${GAUGE_TOP}px;width:12px` },
@@ -61,9 +57,9 @@ const PLAY_HUD_PLACES = {
   pop: { css: 'right:24px;text-align:right' },
 } as const;
 
-// Which gauge goes where in the aim mark (SB-2159): the main ammo on the left arc, the sub ammo on the right one, the
-// armour as the bar above and the boost as the bar below.
-const HUD_RETICLE_MARK: ReticleMarkSpec = { left: 'main', right: 'sub', above: 'armor', below: ['boost'] };
+// Which gauge goes where in the aim mark (SB-2159): the sub ammo on the right arc, the armour as the bar above and the
+// boost as the bar below.
+const HUD_RETICLE_MARK: ReticleMarkSpec = { right: 'sub', above: 'armor', below: ['boost'] };
 
 const PLAY_HUD_TEXT = {
   objective: { label: 16, value: 16 }, // px
@@ -74,7 +70,6 @@ const PLAY_HUD_TEXT = {
   warning: { text: 18 }, // px
   callout: { text: 26 }, // px
   use: { text: 13, bar: 6 }, // px; the charge's fuse uses the same sizes
-  melee: { text: 13 }, // px
   infantry: { text: 13 }, // px
   pop: { text: 16 }, // px
 } as const;
@@ -133,7 +128,6 @@ interface HudLast {
   objective: string | null;
   optional: string | null;
   radio: string | null;
-  mainUnlimited: boolean | null; // whether the main gauge is off (an unlimited main gun, D-55)
   enemy: TargetKind | EnemyKind | null;
   enemyRatio: number | null;
   enemyHidden: boolean | null;
@@ -143,7 +137,6 @@ interface HudLast {
   warning: HudModel['warning'] | undefined; // undefined means "not written yet" (null is a written "none")
   use: number | null; // the hold's progress (0-1), or null when the prompt is not up
   charge: string | null; // the fuse's text, or null when no charge is shown
-  melee: boolean | null; // whether the "melee (Q)" hint shows
   gaugeShown: boolean | null; // whether the front gauge is up
   gaugeFills: string | null; // the sectors' fills and boundaries, as one key
   gaugeFront: number | null; // the front line's place on the gauge (0-1)
@@ -166,7 +159,7 @@ export interface AllyPop {
 export interface PlayHud {
   root: HTMLElement;
   height: number; // window.innerHeight the parts were laid out for (px)
-  marks: ReticleMarks; // the aim mark at the cursor: the arcs and bars
+  marks: ReticleMarks; // the aim mark at the cursor: the arc and bars
   cursor: { x: number; y: number } | null; // the last point the mark was put for
   objective: HTMLElement;
   objectiveValue: HTMLSpanElement;
@@ -192,7 +185,6 @@ export interface PlayHud {
   chargeRow: HTMLElement;
   chargeText: HTMLSpanElement;
   chargeFill: HTMLElement;
-  melee: HTMLElement;
   radar: RadarGauge;
   gauge: FrontGaugeView;
   infantryBox: HTMLElement; // the living infantry and the reserve, under the gauge's foot (SB-2320)
@@ -259,7 +251,6 @@ function freshLast(): HudLast {
     objective: null,
     optional: null,
     radio: null,
-    mainUnlimited: null,
     enemy: null,
     enemyRatio: null,
     enemyHidden: null,
@@ -269,7 +260,6 @@ function freshLast(): HudLast {
     warning: undefined,
     use: null,
     charge: null,
-    melee: null,
     gaugeShown: null,
     gaugeFills: null,
     gaugeFront: null,
@@ -294,7 +284,6 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
   const spec = PLAY_HUD_PLACES;
 
   const marks = reticleMarks(HUD_RING_TUNE.reticle, HUD_RETICLE_MARK);
-  marks.main.dataset.hud = 'main';
   marks.sub.dataset.hud = 'sub';
 
   const objective = place(root, spec.objective.css, 'objective');
@@ -353,11 +342,6 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
   chargeRow.append(chargeText, chargeMeter.box);
   use.append(useRow, chargeRow);
   use.hidden = true;
-
-  // Under the aim circle: the fist's hint when neither gun has a shot left.
-  const melee = place(root, spec.melee.css, 'melee');
-  melee.appendChild(span(t(isTouch ? 'btn.melee' : 'hud.melee'), PLAY_HUD_TEXT.melee.text, HUD_COLOR.amber));
-  melee.hidden = true;
 
   const radarNode = place(root, spec.radar.css, 'radar');
   const radar = roundRadar(RADAR_SIZE, RADAR_SIZE);
@@ -446,7 +430,6 @@ function layOut(root: HTMLElement, cursor: { x: number; y: number } | null = nul
     chargeRow,
     chargeText,
     chargeFill: chargeMeter.fill,
-    melee,
     radar,
     gauge: { box: gaugeBox, fills: gaugeFills, boundaries: gaugeBoundaries, front: gaugeFront, mech: gaugeMech },
     infantryBox,
@@ -539,21 +522,12 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
   positionMarks(hud);
   const last = hud.last;
 
-  // An unlimited main gun has no rounds left to show, so its left arc stays off (D-55). The sub's arc is unchanged.
-  if (last.mainUnlimited !== model.mainUnlimited) {
-    hud.marks.main.style.display = model.mainUnlimited ? 'none' : '';
-    last.mainUnlimited = model.mainUnlimited;
-  }
-
   const reticle = HUD_RING_TUNE.reticle;
   hud.marks.set({
     armor: model.armor,
     boost: model.boost,
-    main: model.main.ammo,
-    mainMax: model.main.max,
     sub: model.sub.ammo,
     subMax: model.sub.max,
-    mainTier: ammoTier(model.main.ammo, model.main.max, reticle.ammo.warnShare),
     subTier: ammoTier(model.sub.ammo, model.sub.max, reticle.ammo.warnShare),
     locked: lock !== null,
     glow,
@@ -656,11 +630,6 @@ export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, 
   if (hud.chargeRow.hidden === showCharge) hud.chargeRow.hidden = !showCharge;
   const useVisible = showUse || showCharge;
   if (hud.use.hidden === useVisible) hud.use.hidden = !useVisible;
-
-  if (last.melee !== model.melee) {
-    hud.melee.hidden = !model.melee;
-    last.melee = model.melee;
-  }
 
   drawFrontGauge(hud, model.gauge);
   drawInfantry(hud, model.infantry);

@@ -24,9 +24,8 @@ export const MISSION_ECONOMY: Record<string, MissionEconomy> = {
 // The flag the script sets when the depot breaks (data/missions/m1.ts); the `depot` bonus reads it.
 export const DEPOT_FLAG = 'depot-down';
 
-// The cost of the ammo one sortie loads, by weapon (cr).
-export const AMMO_COST: Record<WeaponId, number> = {
-  autocannon: 500,
+// The cost of the ammo one sortie spends, by weapon (cr). A weapon that fires without spending ammo has no cost.
+export const AMMO_COST: Partial<Record<WeaponId, number>> = {
   heavyGun: 300,
 };
 

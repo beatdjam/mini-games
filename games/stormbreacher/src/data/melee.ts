@@ -1,5 +1,5 @@
-// The mech's melee blow: a short lunge and a sector in front of it. It uses no ammo, so the mech can still fight once
-// both guns are empty (2026-11-13). Every value is provisional and gets tuned from #view-map's panel.
+// The mech's melee blow: a short lunge and a sector in front of it. It uses no ammo, so the mech can still fight when
+// the sub gun runs dry (2026-11-13). Every value is provisional and gets tuned from #view-map's panel.
 import type { EnemyKind } from './enemies.ts';
 import type { TargetKind } from './types.ts';
 
