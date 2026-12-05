@@ -151,10 +151,9 @@ function runM1(
   send({ kind: 'enter', area: 'fortress-out' });
   send({ kind: 'destroyed', target: 'main-gun-2' });
   send({ kind: 'destroyed', target: 'main-gun-1' });
-  // the magazine becomes the front, the mech works its charge and the charge blows (SB-2306)
-  send({ kind: 'front', sector: 'magazine' });
-  send({ kind: 'plant', id: 'magazine-charge' });
-  send({ kind: 'planted', id: 'magazine-charge' });
+  // the magazine's door opens, the infantry set half their charges, then the fuse is lit and the magazine blows (SB-2312)
+  send({ kind: 'assaultHalf' });
+  send({ kind: 'assaultFuse' });
   send({ kind: 'destroyed', target: 'magazine' });
   return { outs, cleared, clearedAfterTargets };
 }
@@ -260,7 +259,7 @@ test(
       'stop-fortress-gun',
       'bomb-fortress',
       'silence-battery',
-      'plant-magazine',
+      'cover-assault',
     ]);
     expect(game.script.ended).toBe('cleared');
     expect(game.cleared).toBe(true);

@@ -41,6 +41,9 @@ function soldierAt(x: number, z: number): Soldier {
     post: null,
     hp: INFANTRY_TUNE.hp,
     targetedT: 0,
+    assaulting: false,
+    assaultDone: false,
+    back: null,
   };
 }
 

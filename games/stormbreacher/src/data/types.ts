@@ -33,8 +33,8 @@ export type Trigger =
   | { kind: 'flag'; name: string }
   | { kind: 'front'; sector: string } // the sector has become the front of the line (SB-2306)
   | { kind: 'sectorSecured'; sector: string } // the infantry has secured the sector (SB-2318)
-  | { kind: 'plant'; ids: readonly string[] } // the mech started holding use on one of these blast points (SB-2306)
-  | { kind: 'planted'; ids: readonly string[] } // a charge was planted on one of these blast points (SB-2306)
+  | { kind: 'assaultHalf' } // half of the magazine's charges are set (SB-2312)
+  | { kind: 'assaultFuse' } // the magazine's fuse has been lit (SB-2312)
   | { kind: 'wardenDown' } // the mid boss's smoke ended and it blew (SB-1860)
   | { kind: 'fortressDown' }; // the fortress's charge blew (SB-1860)
 
@@ -180,8 +180,6 @@ export interface BlastPlace {
   z: number;
   target?: string;
   fuse?: number; // seconds from planting to the blast (SB-1860); left out means CHARGE_TUNE.fuse
-  holdSec?: number; // seconds of use this point needs (SB-2306); left out means CHARGE_TUNE.holdSec
-  keepHold?: boolean; // whether the hold survives leaving the point (SB-2306)
   after?: 'wardenDown'; // the point can be charged only once the script has heard this (the mid boss is down)
 }
 

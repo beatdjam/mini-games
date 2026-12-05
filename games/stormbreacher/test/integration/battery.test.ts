@@ -1,15 +1,17 @@
 // The boss's ground behind the seawall (SB-120): the mech drops off the seawall onto level ground, walks on to the
 // battery's three parts, and shooting them down runs M1 to its cleared result. Walked and shot with inputs.
 import { expect, test } from 'vitest';
-import { MAGAZINE_CHARGE_POINT, MAGAZINE_CHARGE_TUNE } from '../../src/data/charge.ts';
+import { MAGAZINE_ASSAULT_TUNE } from '../../src/data/battery.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { TARGET_HP, TARGET_SIZE } from '../../src/data/props.ts';
 import { M1_SECTORS } from '../../src/data/sectors.ts';
-import { MECH_TUNE } from '../../src/data/tune.ts';
+import { INFANTRY_TUNE, MECH_TUNE } from '../../src/data/tune.ts';
 import type { TargetPlace } from '../../src/data/types.ts';
 import { rectDistance } from '../../src/logic/collide.ts';
-import { magazinePressure, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
+import { assaultPressure, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
+import { hudModel } from '../../src/logic/hud.ts';
+import type { Soldier } from '../../src/logic/crowd.ts';
 import { newPlayGame } from './playGame.ts';
 import { validateMapForMission } from '../../src/logic/mapCheck.ts';
 
@@ -106,16 +108,34 @@ function shootFor(game: GameModel, id: string, frames: number): void {
   for (let i = 0; i < frames; i++) step(game, { ...idle, fire: true, aim }, DT);
 }
 
-// Stands at the magazine's charge point and holds use until the charge is on it.
-function plantMagazine(game: GameModel): void {
-  game.mech.x = 0;
-  game.mech.y = 0;
-  game.mech.z = -241;
-  for (let i = 0; i < 900 && !game.charges.some(charge => charge.blast === MAGAZINE_CHARGE_POINT); i++) {
-    game.armor = MECH_TUNE.armor;
-    step(game, { ...idle, use: true }, DT);
+// Breaks both main guns and tells the script, as their shots do: the magazine's shutter opens on the next step (SB-2312).
+function breakMainGuns(game: GameModel): void {
+  for (const id of ['main-gun-1', 'main-gun-2']) {
+    const target = game.targets.find(item => item.id === id);
+    if (!target) throw new Error(`the hand map has no ${id}`);
+    target.hp = 0;
+    sendToScript(game, { kind: 'destroyed', target: id });
   }
-  expect(game.charges.some(charge => charge.blast === MAGAZINE_CHARGE_POINT)).toBe(true);
+}
+
+function soldierAt(x: number, z: number): Soldier {
+  return {
+    x,
+    z,
+    yaw: 0,
+    alive: true,
+    deadT: 0,
+    phase: 0,
+    squad: 0,
+    fallAt: null,
+    waited: false,
+    post: null,
+    hp: INFANTRY_TUNE.hp,
+    targetedT: 0,
+    assaulting: false,
+    assaultDone: false,
+    back: null,
+  };
 }
 
 test('the hand map holds M1’s guns and magazine, and the check finds no violation without leaving them out', () => {
@@ -192,9 +212,8 @@ test('M1 clears: through the gates, both guns down, then the magazine', () => {
   game.mech.z = -200;
   shootDown(game, 'main-gun-2');
   expect(game.script.destroyed).toEqual(expect.arrayContaining(['main-gun-1', 'main-gun-2']));
-  // the line hears that the magazine is the front; the objective is the charge, not shooting the magazine (SB-2306)
-  sendToScript(game, { kind: 'front', sector: 'magazine' });
-  expect(game.script.objective).toBe('plant-magazine');
+  // both guns down opens the magazine's door: the objective is to cover the rush, not to shoot the magazine (SB-2312)
+  expect(game.script.objective).toBe('cover-assault');
   expect(game.cleared).toBe(false);
   const magazine = game.targets.find(item => item.id === 'magazine');
   if (!magazine) throw new Error('the hand map has no magazine');
@@ -203,49 +222,188 @@ test('M1 clears: through the gates, both guns down, then the magazine', () => {
   game.mech.z = -230;
   shootFor(game, 'magazine', 90);
   expect(magazine.hp).toBe(TARGET_HP.magazine);
-  // the charge on its point brings it down
-  plantMagazine(game);
-  for (let i = 0; i < 600 && !game.cleared; i++) {
+  // the charges are set, the fuse burns and the magazine blows
+  for (let i = 0; i < 7200 && !game.cleared; i++) {
     game.armor = MECH_TUNE.armor;
     step(game, idle, DT);
   }
+  expect(game.assault.planted).toBeGreaterThanOrEqual(MAGAZINE_ASSAULT_TUNE.need);
   expect(magazine.hp).toBe(0);
   expect(game.script.ended).toBe('cleared');
   expect(game.cleared).toBe(true);
 });
 
-test('the magazine’s trickle is pressed while the charge is worked on, and eases as the main guns fall (SB-2306)', () => {
+test('a soldier at the door sets a charge, then runs back out to the sea side (SB-2312)', () => {
+  const game = newBatteryGame();
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  game.battleTune = { ...game.battleTune, allyWaves: 0 };
+  breakMainGuns(game);
+  const soldier = soldierAt(MAGAZINE_ASSAULT_TUNE.doorX, MAGAZINE_ASSAULT_TUNE.doorZ + 1);
+  game.battle.crowd.soldiers = [soldier];
+  // the first step opens the door and the soldier goes in
+  step(game, idle, DT);
+  expect(game.assault.active).toBe(true);
+  expect(game.assault.inside).toHaveLength(1);
+  expect(game.battle.crowd.soldiers).toHaveLength(0);
+  // it stays inside for plantSec, then the charge is set and it comes back out running seaward
+  for (let i = 0; i < Math.ceil(MAGAZINE_ASSAULT_TUNE.plantSec / DT) + 6; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(game.assault.planted).toBe(1);
+  expect(game.assault.inside).toHaveLength(0);
+  expect(soldier.back).not.toBeNull();
+  expect(soldier.z).toBeGreaterThan(MAGAZINE_ASSAULT_TUNE.doorZ);
+  // it runs all the way out and does not go back in for another charge
+  for (let i = 0; i < 600 && soldier.back !== null; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(soldier.back).toBeNull();
+  expect(soldier.z).toBeGreaterThanOrEqual(
+    MAGAZINE_ASSAULT_TUNE.doorZ + MAGAZINE_ASSAULT_TUNE.exitBack - MAGAZINE_ASSAULT_TUNE.enterRange,
+  );
+  // it goes about its post and never runs in for a second charge
+  for (let i = 0; i < 900; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(game.assault.planted).toBe(1);
+  expect(game.assault.inside).toHaveLength(0);
+});
+
+test('enough charges light the fuse, and no more soldiers go in after that (SB-2312)', () => {
+  const game = newBatteryGame();
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  const count = MAGAZINE_ASSAULT_TUNE.need + 2;
+  game.battle.crowd.soldiers = [];
+  for (let i = 0; i < count; i++) {
+    game.battle.crowd.soldiers.push(
+      soldierAt((i % 5) * 0.6 - 1.2, MAGAZINE_ASSAULT_TUNE.doorZ + 1 + Math.floor(i / 5) * 0.6),
+    );
+  }
+  breakMainGuns(game);
+  for (let i = 0; i < 600 && game.assault.planted < MAGAZINE_ASSAULT_TUNE.need; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(game.assault.planted).toBe(MAGAZINE_ASSAULT_TUNE.need);
+  expect(game.assault.fuseLeft).not.toBeNull();
+  expect(game.assault.fuseLeft).toBeLessThanOrEqual(MAGAZINE_ASSAULT_TUNE.fuseSec);
+  // anyone still inside when the last charge lights the fuse is sent out without another charge
+  for (let i = 0; i < 3; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(game.assault.inside).toHaveLength(0);
+  expect(game.script.fired['assault-half']).toBeTypeOf('number');
+  expect(game.script.fired['assault-clear']).toBeTypeOf('number');
+  // the fuse burns with no more charges set
+  const fuse = game.assault.fuseLeft ?? 0;
+  for (let i = 0; i < 60; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(game.assault.planted).toBe(MAGAZINE_ASSAULT_TUNE.need);
+  expect(game.assault.inside).toHaveLength(0);
+  expect(game.assault.fuseLeft ?? 0).toBeLessThan(fuse);
+});
+
+test('the fuse blows the magazine, and the soldiers in the blast fall while those out of it live (SB-2312)', () => {
+  const game = newBatteryGame();
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  breakMainGuns(game);
+  step(game, idle, DT);
+  const magazine = game.targets.find(item => item.id === 'magazine');
+  if (!magazine) throw new Error('the hand map has no magazine');
+  // the fuse is nearly out: one soldier at the door and one out past the blast
+  game.assault.fuseLeft = 0.001;
+  const near = soldierAt(MAGAZINE_ASSAULT_TUNE.doorX, MAGAZINE_ASSAULT_TUNE.doorZ);
+  const far = soldierAt(
+    MAGAZINE_ASSAULT_TUNE.doorX,
+    MAGAZINE_ASSAULT_TUNE.doorZ + MAGAZINE_ASSAULT_TUNE.blastRadius + 5,
+  );
+  game.battle.crowd.soldiers = [near, far];
+  const fallenBefore = game.battle.crowd.fallen;
+  step(game, idle, DT);
+  expect(magazine.hp).toBe(0);
+  expect(near.alive).toBe(false);
+  expect(far.alive).toBe(true);
+  expect(game.battle.crowd.fallen).toBe(fallenBefore + 1);
+  expect(game.script.fired['win']).toBeTypeOf('number');
+  expect(game.script.ended).toBe('cleared');
+});
+
+test('the objective counts the charges, then counts the fuse down (SB-2312)', () => {
+  const game = newBatteryGame();
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  breakMainGuns(game);
+  step(game, idle, DT);
+  game.assault.planted = Math.ceil(MAGAZINE_ASSAULT_TUNE.need / 2);
+  expect(hudModel(game).objective).toEqual({
+    key: 'obj.cover-assault',
+    count: {
+      done: Math.ceil(MAGAZINE_ASSAULT_TUNE.need / 2),
+      total: MAGAZINE_ASSAULT_TUNE.need,
+      label: 'hud.assault-planted',
+    },
+  });
+  game.assault.fuseLeft = 4.2;
+  expect(hudModel(game).objective).toEqual({ key: 'obj.assault-clear', count: null, time: '0:05' });
+});
+
+test('a wiped-out line is made up and the assault goes on (SB-2312)', () => {
+  const game = newBatteryGame();
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  breakMainGuns(game);
+  step(game, idle, DT);
+  expect(game.assault.active).toBe(true);
+  // every soldier is down: the refill puts a wave out from the sea side
+  for (const soldier of game.battle.crowd.soldiers) {
+    soldier.alive = false;
+    soldier.deadT = 0;
+  }
+  game.reserve = 30;
+  step(game, idle, DT);
+  expect(game.battle.crowd.soldiers.some(soldier => soldier.alive)).toBe(true);
+  // the refilled soldiers join the assault and a charge is set
+  for (let i = 0; i < 900 && game.assault.planted === 0; i++) {
+    game.armor = MECH_TUNE.armor;
+    step(game, idle, DT);
+  }
+  expect(game.assault.planted).toBeGreaterThan(0);
+});
+
+test('the magazine’s trickle is pressed while the infantry assault it (SB-2312)', () => {
   const game = newBatteryGame();
   const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
   game.sectors!.phase.fill('stable');
   game.sectors!.phase[index] = 'advancing';
-  game.plant = { blast: MAGAZINE_CHARGE_POINT, hold: 1 };
-  const hot = magazinePressure(game);
-  expect(hot).toEqual({
+  // no assault yet: no pressure
+  expect(assaultPressure(game)).toBeNull();
+  game.assault.active = true;
+  expect(assaultPressure(game)).toEqual({
     sector: index,
-    intervalMul: MAGAZINE_CHARGE_TUNE.pressureMul,
-    extraBudget: MAGAZINE_CHARGE_TUNE.extraBudget,
+    intervalMul: MAGAZINE_ASSAULT_TUNE.intervalMul,
+    extraBudget: MAGAZINE_ASSAULT_TUNE.extraBudget,
   });
-  // one gun down, then both, eases the pressure by gunRelief each time
-  const gun1 = game.targets.find(target => target.id === 'main-gun-1');
-  const gun2 = game.targets.find(target => target.id === 'main-gun-2');
-  if (!gun1 || !gun2) throw new Error('the hand map has no main guns');
-  gun1.hp = 0;
-  expect(magazinePressure(game)?.intervalMul).toBeCloseTo(
-    MAGAZINE_CHARGE_TUNE.pressureMul * MAGAZINE_CHARGE_TUNE.gunRelief,
-    6,
-  );
-  gun2.hp = 0;
-  expect(magazinePressure(game)?.intervalMul).toBeCloseTo(
-    MAGAZINE_CHARGE_TUNE.pressureMul * MAGAZINE_CHARGE_TUNE.gunRelief ** 2,
-    6,
-  );
-  // no hold yet: no pressure; once the charge is planted the pressure stays until it blows
-  game.plant = null;
-  expect(magazinePressure(game)).toBeNull();
-  game.charges.push({ blast: MAGAZINE_CHARGE_POINT, left: 1, total: MAGAZINE_CHARGE_TUNE.fuse });
-  expect(magazinePressure(game)).not.toBeNull();
+  // once the magazine is down the pressure is gone
+  const magazine = game.targets.find(target => target.id === 'magazine');
+  if (!magazine) throw new Error('the hand map has no magazine');
+  magazine.hp = 0;
+  expect(assaultPressure(game)).toBeNull();
   // the sector's budget runs past its own while the pressure stands
+  magazine.hp = TARGET_HP.magazine;
   game.trickle!.spent[index] = M1_SECTORS[index].budget;
   game.trickle!.t = 0;
   // the mech stands in the field before the magazine, on the land side of the fortress like the band (SB-2331)

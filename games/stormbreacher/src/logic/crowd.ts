@@ -38,6 +38,9 @@ export interface Soldier {
   post: { x: number; z: number } | null; // where it is posted in a secured sector; null while it walks with the wave
   hp: number; // the health left; 0 or less puts it down (SB-2271)
   targetedT: number; // the seconds it still counts as aimed at; counts down in stepCrowd (s; SB-2271)
+  assaulting: boolean; // true while it runs at the magazine's door or back out: it is not posted then (SB-2312)
+  assaultDone: boolean; // true once it has been in to set its charge, so it goes back to its post (SB-2312)
+  back: { x: number; z: number; mul: number } | null; // where it runs out to after its charge, and its speed (SB-2312)
 }
 
 export interface Crowd {
@@ -59,6 +62,29 @@ export interface CrowdCounts {
   fallen: number; // down now or gone after lying there
   through: number; // past the line
   capped: boolean; // the list is at MAX_SOLDIERS, so a new wave brings no one
+}
+
+// The infantry's assault on the magazine (SB-2312): every living soldier runs at this point, sets a charge inside when
+// it comes within `enterRange`, and runs back out to `exitX`/`exitZ`. The soldiers inside keep their plant's seconds left
+// in `inside`, so the caller can keep them with the rest of the assault. `planted` and `inside` are the caller's state.
+export interface AssaultPlant {
+  soldier: Soldier;
+  left: number; // the seconds left of its plant (s)
+}
+
+export interface AssaultRun {
+  x: number;
+  z: number;
+  exitX: number; // the point on the sea side to run back to (m)
+  exitZ: number;
+  runMul: number; // how many times its walking speed a soldier runs (×)
+  enterRange: number; // a soldier this near the point goes in to plant (m)
+  plantSec: number; // the seconds a soldier stays inside to set one charge (s)
+  blastRadius: number; // the blast at the door that takes the soldiers still this near it (m)
+  need: number; // the charges that light the fuse (count)
+  fuse: boolean; // the fuse is burning: no more charging, and everyone near the door runs out
+  planted: number; // how many charges are set so far
+  inside: AssaultPlant[]; // the soldiers inside with their plant's seconds left
 }
 
 export function newCrowd(): Crowd {
@@ -117,6 +143,9 @@ export function spawnWave(crowd: Crowd, rng: Rng, bounds: MapBounds, count: numb
         post: null,
         hp: INFANTRY_TUNE.hp,
         targetedT: 0,
+        assaulting: false,
+        assaultDone: false,
+        back: null,
       });
       added++;
     }
@@ -137,6 +166,9 @@ export function spawnWave(crowd: Crowd, rng: Rng, bounds: MapBounds, count: numb
       post: null,
       hp: INFANTRY_TUNE.hp,
       targetedT: 0,
+      assaulting: false,
+      assaultDone: false,
+      back: null,
     });
     added++;
   }
@@ -218,6 +250,30 @@ export function moveClear(walls: readonly GroundRect[], soldier: { x: number; z:
   if (clearOfWalls(walls, soldier.x, z)) soldier.z = z;
 }
 
+// Moves a soldier toward (x, z) at `speed` m/s, clear of the walls (SB-2312). The magazine's door and the sea side are
+// short of the fortress, so no gate comes into it. The caller has already worked out that the soldier is not there.
+function runTo(
+  soldier: Soldier,
+  x: number,
+  z: number,
+  speed: number,
+  span: number,
+  walls: readonly GroundRect[],
+  bounds: MapBounds | null,
+): void {
+  const dx = x - soldier.x;
+  const dz = z - soldier.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 0) return;
+  const walk = speed * span;
+  const k = walk >= dist ? 1 : walk / dist;
+  soldier.yaw = Math.atan2(-dx, -dz);
+  let nextX = soldier.x + dx * k;
+  const nextZ = soldier.z + dz * k;
+  if (bounds !== null) nextX = clamp(nextX, bounds.minX + EDGE_MARGIN, bounds.maxX - EDGE_MARGIN);
+  moveClear(walls, soldier, nextX, nextZ);
+}
+
 // Moves the crowd by one frame: brings the next wave when its time comes, walks the living, makes some fall, takes the
 // fallen away after DEAD_LINGER and counts the ones that reach the line. While `held` and the crowd has a holdZ, the
 // living stop at that line and no new wave comes in, so the field does not fill up while they wait. The pinned line
@@ -226,8 +282,10 @@ export function moveClear(walls: readonly GroundRect[], soldier: { x: number; z:
 // loss after the line is let go (a shell or a squad's machine gun still takes it). A posted soldier (SB-2262) walks to
 // its place in a secured sector and stops there, and the line's moves do not take it away. `walls` are the fortress wall
 // rects the sortie hands in (SB-2284): a soldier going landward of one lines up with a gate and passes through it, and
-// never stands inside a wall; with none, the walk is exactly the old one. Gives back the soldiers that fell this frame,
-// so the view can put a little dust where each one went down.
+// never stands inside a wall; with none, the walk is exactly the old one. With `assault`, every living soldier runs at the
+// assault's point instead, ignoring its post and the waiting line, sets a charge inside and runs back out; while the fuse
+// burns no more go in and those near the door run out (SB-2312). Gives back the soldiers that fell this frame, so the view
+// can put a little dust where each one went down.
 export function stepCrowd(
   crowd: Crowd,
   rng: Rng,
@@ -236,6 +294,7 @@ export function stepCrowd(
   held = false,
   leaderZ?: number,
   walls: readonly GroundRect[] = [],
+  assault: AssaultRun | null = null,
 ): Soldier[] {
   const span = Math.max(0, dt);
   const fell: Soldier[] = [];
@@ -261,6 +320,28 @@ export function stepCrowd(
 
   const bounds = crowd.bounds;
   const deathChance = 1 - Math.exp(-Math.max(0, tune.allyDeathRate) * span);
+  // The charges under way (SB-2312): a soldier inside counts its plant down, then comes back out to the sea side; while
+  // the fuse burns everyone still inside is sent out at once, without another charge.
+  if (assault !== null) {
+    if (assault.fuse) {
+      for (const plant of assault.inside.splice(0)) {
+        plant.soldier.back = { x: assault.exitX, z: assault.exitZ, mul: assault.runMul };
+        plant.soldier.assaulting = true;
+        crowd.soldiers.push(plant.soldier);
+      }
+    } else {
+      for (let n = assault.inside.length - 1; n >= 0; n--) {
+        const plant = assault.inside[n];
+        plant.left -= span;
+        if (plant.left > 0) continue;
+        if (assault.planted < assault.need) assault.planted += 1;
+        plant.soldier.back = { x: assault.exitX, z: assault.exitZ, mul: assault.runMul };
+        plant.soldier.assaulting = true;
+        crowd.soldiers.push(plant.soldier);
+        assault.inside.splice(n, 1);
+      }
+    }
+  }
   for (let i = crowd.soldiers.length - 1; i >= 0; i--) {
     const soldier = crowd.soldiers[i];
     if (!soldier.alive) {
@@ -269,6 +350,72 @@ export function stepCrowd(
       continue;
     }
     if (soldier.targetedT > 0) soldier.targetedT = Math.max(0, soldier.targetedT - span);
+
+    // A soldier on its way out after setting its charge (SB-2312) runs to the sea side, then goes back to its post. This
+    // goes on after the magazine blows, so the assault may already be gone.
+    if (soldier.back !== null) {
+      const dx = soldier.back.x - soldier.x;
+      const dz = soldier.back.z - soldier.z;
+      if (Math.hypot(dx, dz) <= POST_ARRIVE) {
+        soldier.back = null;
+        soldier.assaulting = false;
+      } else {
+        const speed = Math.max(0, tune.allySpeed) * catchUp(soldier.z, leaderZ, tune) * Math.max(0, soldier.back.mul);
+        runTo(soldier, soldier.back.x, soldier.back.z, speed, span, walls, bounds);
+        soldier.assaulting = true;
+        continue;
+      }
+    }
+
+    // The assault (SB-2312): the soldier runs at the magazine's door, whatever its post or the waiting line says, and
+    // goes in to set a charge once it is near enough. One that has set its charge goes back to its post and does not run
+    // in again. It does not fall to the line's steady loss on the way.
+    if (assault !== null) {
+      if (!assault.fuse) {
+        if (!soldier.assaultDone) {
+          const dx = assault.x - soldier.x;
+          const dz = assault.z - soldier.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist <= assault.enterRange) {
+            soldier.x = assault.x;
+            soldier.z = assault.z;
+            soldier.assaulting = true;
+            soldier.assaultDone = true;
+            if (assault.planted < assault.need) {
+              // inside: out of the crowd until the charge is set; the building keeps the enemy's fire off it
+              assault.inside.push({ soldier, left: assault.plantSec });
+              crowd.soldiers.splice(i, 1);
+            } else {
+              soldier.back = { x: assault.exitX, z: assault.exitZ, mul: assault.runMul };
+            }
+            continue;
+          }
+          const speed = Math.max(0, tune.allySpeed) * catchUp(soldier.z, leaderZ, tune) * Math.max(0, assault.runMul);
+          const walk = speed * span;
+          const gate = gateWaypoint(soldier.x, soldier.z, assault.z, gates);
+          const aimX = gate === null ? dx : gate.x - soldier.x;
+          const aimZ = gate === null ? dz : gate.z - soldier.z;
+          const aimDist = gate === null ? dist : Math.hypot(aimX, aimZ);
+          const k = aimDist === 0 || walk >= aimDist ? 1 : walk / aimDist;
+          if (aimDist > 0) soldier.yaw = Math.atan2(-aimX, -aimZ);
+          let x = soldier.x + aimX * k;
+          const z = soldier.z + aimZ * k;
+          if (bounds !== null) x = clamp(x, bounds.minX + EDGE_MARGIN, bounds.maxX - EDGE_MARGIN);
+          moveClear(walls, soldier, x, z);
+          soldier.assaulting = true;
+          continue;
+        }
+      } else {
+        const speed = Math.max(0, tune.allySpeed) * catchUp(soldier.z, leaderZ, tune) * Math.max(0, assault.runMul);
+        if (Math.hypot(soldier.x - assault.x, soldier.z - assault.z) <= assault.blastRadius) {
+          soldier.back = { x: assault.exitX, z: assault.exitZ, mul: assault.runMul };
+          soldier.assaulting = true;
+          runTo(soldier, assault.exitX, assault.exitZ, speed, span, walls, bounds);
+          continue;
+        }
+        soldier.assaulting = false;
+      }
+    }
 
     // A posted soldier walks to its place in a secured sector and stops there, facing the land (SB-2262). It stays when
     // the line moves on, so the ground the infantry took keeps its soldiers. A place behind a fortress wall is reached
@@ -389,6 +536,7 @@ export function fallNear(crowd: Crowd, x: number, z: number, radius: number, sha
 // is not enough: it stays true for good, so a soldier that has walked on from the line (or lost its post to
 // releasePosts) would stay hard while it walks in the open. A held soldier stands exactly at crowd.holdZ.
 export function isPosted(crowd: Crowd, soldier: Soldier): boolean {
+  if (soldier.assaulting) return false;
   if (soldier.post !== null) return true;
   return soldier.waited && crowd.holdZ !== null && Math.abs(soldier.z - crowd.holdZ) < 1e-6;
 }

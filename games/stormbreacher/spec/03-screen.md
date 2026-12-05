@@ -86,7 +86,8 @@
 - `objective` は台本の今の目標 `game.script.objective` の言語キー `obj.<id>`。台本がまだ目標を出していないときは null で、何も出さない。
 - 数える目標だけ `count: { done, total }` を持ち、画面は「目標 トーチカを2基破壊 1/2」のように数を足して書く。
 - どの目標が何を数えるかは `OBJECTIVE_COUNT` in `src/data/script.ts`（目標 id → 数える目標 id の列）。`break-pillboxes` は `pillbox-1`・`pillbox-2`、`silence-battery` は `main-gun-1`・`main-gun-2`。
-- 表に無い目標（`reach-pillboxes`・`stop-fortress-gun`・`bomb-fortress`・`plant-magazine`）は数を出さない。`total` はマップにある目標だけ、`done` はその中で体力 0 のもの。数える目標がマップに1つも無いときも数を出さない。
+- 表に無い目標（`reach-pillboxes`・`stop-fortress-gun`・`bomb-fortress`）は数を出さない。`total` はマップにある目標だけ、`done` はその中で体力 0 のもの。数える目標がマップに1つも無いときも数を出さない。
+- `cover-assault` は台本の目標のまま、仕掛けた数を「仕掛け 4/10」の形で足す。導火線の間は `obj.assault-clear` に切り替え、「離脱まで 0:05」のように残り秒を出す。
 
 ### 使う・爆薬
 
@@ -126,7 +127,7 @@
 - 待たせる行は出してよい時刻 `at` を持てる。その時刻までは列の先頭でも、その後ろで出せる行を先に出す（`queueRadio` の遅れ）。
 - 無線の値は `radio`、区画の行は `radioSector`。文に区画の名前を差し込めるよう `radio.sector`（`HudModel.radioSector`）を持つ。
 - 重さ: 行の重さは `RADIO_WEIGHT` の `high`・`normal`・`low` で、表に無いキーは `normal`。
-- `high` にする行: 中ボス・要塞の機関砲・門・爆破（`m1.bomb-armed`・`m1.magazine-planting`・`m1.magazine-armed`）・脅威の予告・区画の確保（`m1.sector-secured`・`m1.sector-secured-counter`）・中庭へ入る指示（`m1.fortress-yard`）・閉じた線を開けろの指示（`m1.sector-line-closed`）。
+- `high` にする行: 中ボス・要塞の機関砲・門・爆破（`m1.bomb-armed`）・弾薬庫の突入（`m1.assault-go`・`m1.assault-half`・`m1.assault-clear`）・脅威の予告・区画の確保（`m1.sector-secured`・`m1.sector-secured-counter`）・中庭へ入る指示（`m1.fortress-yard`）・閉じた線を開けろの指示（`m1.sector-line-closed`）。
 - `callout` を持つ指示も `high`。味方の損耗と歓声は `low`、ほかは `normal`（仮）。
 - `high` は待ちの列の `high` の後ろ、ほかの行より前に入る。
 - あふれ: 列が `RADIO_TUNE.maxPending` まで埋まったら、新しい行を捨てるのではなく、待っている中でいちばん軽くていちばん古い行を捨てる（`high` は捨てず、全部が `high` のときだけ新しい `normal`・`low` を捨てる）。

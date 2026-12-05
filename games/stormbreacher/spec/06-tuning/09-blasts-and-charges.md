@@ -18,19 +18,18 @@
 
 点ごとに変えられる値:
 
-| 名前                          | 値  | 単位・意味                  |
-| ----------------------------- | --- | --------------------------- |
-| `magazine-charge` の `holdSec` | 9   | s。この点の仕掛けの長さ     |
-| `fort-bomb` の `fuse`          | 3   | s。この点の導火線           |
+| 名前                  | 値  | 単位・意味      |
+| --------------------- | --- | --------------- |
+| `fort-bomb` の `fuse` | 3   | s。この点の導火線 |
 
 ## 爆破点
 
-- `MapDef.blasts`（省略できる）に `BlastPlace`（`id`・`line`・`x`・`z`・`target?`・`fuse?`・`holdSec?`・`keepHold?`・`after?`）を並べる。`line` はその防御線の中心の z（線に属さない点は null。トーチカ用と要塞用）、`x`・`z` は地面の位置（m）。
-- `fuse?` はその点の導火線（秒、省略は `CHARGE_TUNE.fuse`）。`holdSec?` はその点の仕掛けの長さ（秒、省略は `CHARGE_TUNE.holdSec`）。`keepHold?` は離れても進みを残す点（弾薬庫の点）。
+- `MapDef.blasts`（省略できる）に `BlastPlace`（`id`・`line`・`x`・`z`・`target?`・`fuse?`・`after?`）を並べる。`line` はその防御線の中心の z（線に属さない点は null。トーチカ用と要塞用）、`x`・`z` は地面の位置（m）。
+- `fuse?` はその点の導火線（秒、省略は `CHARGE_TUNE.fuse`）。
 - `after?` は、その出来事が台本に届くまで仕掛けられない点につける（`'wardenDown'` だけ。要塞の `fort-bomb` が付ける）。仕掛けられない間は、`targetStands` が false を返すので、輪も光も「使う」の表示も出ない。
 - `+z` が海で、点は線の最も海側の列の海側の面から 2m 前（ハリネズミの大きさ 3m×scale から計算する）。
 - 手書きの `M1B_HAND` は2本の線に2か所ずつ、計4か所（`l1-a`・`l1-b`・`l2-a`・`l2-b`。x は線1 −55・40、線2 −10・50）。線2の近い点 `l2-a` は機銃座の射線の真ん中、遠い点 `l2-b` は残骸の陰で射線の外れ。
-- `newGame` が `newBlasts(map)` で `game.blasts`（`BlastState`: `id`・`line`・`x`・`z`・`fuse`・`holdSec`・`keepHold`・`blasted`）にする。
+- `newGame` が `newBlasts(map)` で `game.blasts`（`BlastState`: `id`・`line`・`x`・`z`・`fuse`・`blasted`）にする。
 - テストは `test/unit/mapCheck.test.ts`。
 
 ## トーチカの爆破点（SB-1540）
@@ -43,8 +42,8 @@
 
 - `GameInput.use`（F。省略できる）を押している間は、`stepMech` と `stepWeapon` へ `fire: false`・`sub: false` を渡すので撃たない。`stepCharge` は、`use` が真・機体が `grounded` かつ `y === 0`・`nearBlast` がある間だけ `plant.hold` を `dt` ずつ増やす。
 - 点の `holdSec` に達すると `game.charges` に `{ blast, left: near.fuse, total: near.fuse }` を足し、出来事 `planted`（`id`・`x`・`z`）を残す。
-- `use` を離す・空中・`reach` の外・候補が消えると `hold` は 0 に戻る。ただし `keepHold` の点（弾薬庫）は、そのときの進みを `GameModel.plantHolds[id]` に残し、戻って `use` を押すと続きから数える（別の点に移ったときも残す）。撃たれたこと（`damaged`）では戻さない。
-- `game.plant` は長押しの途中（`blast`・`hold`）で、`plantHolds` とともにチェックポイントと中断に残る。爆破済みの点は `nearBlast` が返さないので、仕掛け直せない。
+- `use` を離す・空中・`reach` の外・候補が消えると `hold` は 0 に戻る。撃たれたこと（`damaged`）では戻さない。
+- `game.plant` は長押しの途中（`blast`・`hold`）で、チェックポイントと中断に残る。爆破済みの点は `nearBlast` が返さないので、仕掛け直せない。
 - テストは `test/integration/blasts.test.ts`。
 
 ## 爆発と穴
@@ -62,7 +61,7 @@
 - `sb-blast-points` は爆破済みでなく、仕掛けていない点だけ出す。カットシーンの間は出さない。最大は `MAX_BLAST_RINGS` = 12。
 - `sb-charges` は導火線の残りに合わせて点滅する。
 - `sb-charge-warns` は半径 `CHARGE_TUNE.blastRadius` で、迫撃砲の予告の輪と同じ赤い細い帯（`SHELL_WARN_COLOR` → `SHELL_LAND_COLOR`）にする。導火線の残り（`left / total`）が減るほど点滅を速く、明るくする。傷を与えない要塞の `fort-bomb` には出さない。
-- 輪は仕掛けの進みを示す。進みが 0 なら普通の大きさ、進むほど 0.55 倍まで縮む。`keepHold` の点は離れていても `plantHolds` の進みで縮んだ輪が残る。
+- 輪は仕掛けの進みを示す。進みが 0 なら普通の大きさ、進むほど 0.55 倍まで縮む。
 - 1フレームに新しい mesh・geometry・material は作らない。`clearPlay` が片付ける。
 - 爆破で開いた物は、`syncWorld`（`src/view/world.ts`）が `game.blasts` の `blasted` を見て、その爆破点の物の copy を `breakPropSlot` で低く暗い姿にする（中断・チェックポイントから戻ったときも、開いた線で描く）。
 - 出来事 `planted` は小さな砂ぼこり、`blast` は爆発（`spawnBoom('large', ...)` と揺れ・白み）にする。線を開く `breach` の閃光の半径も `CHARGE_TUNE.blastRadius` に合わせ、見えている所と当たる所をそろえる。

@@ -95,9 +95,9 @@ test('the pillboxes’ blast points are drawn, and not once their pillbox is dow
   if (!game) throw new Error('the sortie has not started');
   await endCutscene(game);
   const points = game.blasts.length;
-  // the lines' four points, the pillboxes' four, the fortress's bomb (SB-1860) and the magazine's charge (SB-2306); the
-  // bomb has no ring until the mid boss is down, since nothing can be planted on it before
-  expect(points).toBe(10);
+  // the lines' four points, the pillboxes' four and the fortress's bomb (SB-1860); the bomb has no ring until the mid
+  // boss is down, since nothing can be planted on it before
+  expect(points).toBe(9);
   expect(drawn('sb-blast-points')).toBe(points - 1);
   sendToScript(game, { kind: 'wardenDown' });
   steps(1);
@@ -190,7 +190,8 @@ test('`map` draws no light on screen, and `next` draws one that moves on when it
   game.mech.z = -40;
   setMarkerMode('map');
   steps(1);
-  expect(drawn('sb-blast-points')).toBe(9); // the bomb waits for the mid boss; the magazine's charge is drawn
+  // the fortress's bomb waits for the mid boss; the magazine has no blast point since the infantry's assault (SB-2312)
+  expect(drawn('sb-blast-points')).toBe(8);
   expect(drawn('sb-blast-pillars')).toBe(0);
   expect(drawn('sb-blast-diamonds')).toBe(0);
 

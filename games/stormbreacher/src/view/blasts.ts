@@ -133,10 +133,8 @@ export function drawBlasts(view: BlastView, game: GameModel): void {
     if (blast.blasted) continue;
     if (game.charges.some(charge => charge.blast === blast.id)) continue;
     if (!targetStands(blast, game)) continue;
-    // A hold on the point shows on its ring: the ring starts small and grows with the use, and stays at its progress
-    // while the mech is away from a point that keeps it (SB-2306).
-    const held =
-      game.plant !== null && game.plant.blast === blast.id ? game.plant.hold : (game.plantHolds[blast.id] ?? 0);
+    // A hold on the point shows on its ring: the ring starts small and grows with the use.
+    const held = game.plant !== null && game.plant.blast === blast.id ? game.plant.hold : 0;
     const progress = Math.min(1, held / blastHoldSec(blast));
     const ringScale = progress > 0 ? 0.55 + 0.45 * progress : 1;
     place.position.set(blast.x, GROUND_LIFT, blast.z);

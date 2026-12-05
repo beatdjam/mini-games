@@ -88,10 +88,10 @@ export const WRECK_SCALE_Y = 0.35;
 // The targets' health (provisional; SB-190 decides it again). One autocannon shot does WEAPONS.autocannon.damage 10,
 // so a depot (60) breaks in 6 shots and a gun (200) in 20. A pillbox (100) is broken only by a charge on one of its
 // blast points (SB-2015); shots suppress its muzzle and take no health (src/data/pillbox.ts). The magazine (80) is
-// broken only by the charge on its point too (SB-2306).
-// The targets only a charge breaks (SB-2015, SB-2306): the soft lock does not pull toward them and the HUD shows no bar
-// for them. A shot suppresses a pillbox's muzzle and is turned away by the magazine; every other target breaks by shots
-// and may be locked on.
+// broken only by the infantry's charges blowing it (SB-2312).
+// The targets a shot or a blow cannot break (SB-2015, SB-2312): the soft lock does not pull toward them and the HUD shows
+// no bar for them. A shot suppresses a pillbox's muzzle and is turned away by the magazine; every other target breaks by
+// shots and may be locked on.
 export const TARGET_CHARGE_ONLY: Record<TargetKind, boolean> = {
   pillbox: true,
   depot: false,

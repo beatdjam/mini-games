@@ -38,6 +38,7 @@ interface Waypoint {
   z: number;
   why: string;
   hold?: readonly string[]; // targets, enemies or waves that stand the bot here, shooting, until they are all down
+  cover?: string; // stands here until this target falls, shooting whatever it can see (SB-2312)
   plant?: string; // stands here and holds use until this blast point has a charge on it
   wait?: string; // stands here until this blast point has blown
 }
@@ -46,8 +47,7 @@ interface Waypoint {
 // through the hole the charge opens: line 1 at x 40, line 2 at its near point x -10 (SB-2020; the ally's support fire
 // keeps the nests quiet while it plants). C's rows (z -55..-35) still have their breakthrough at x 35; past them the way
 // turns to the fortress's sea gate (x 0, z -68), crosses the yard and the land gate (x 0, z -128) to the battery. The
-// guns are held first, then the charge is worked on at the magazine's point, so the counterattack it brings is as weak
-// as the bot can make it (SB-2306).
+// guns are held first; with both down the magazine's door opens and the mech covers the infantry's rush (SB-2312).
 const TO_PILLBOXES: readonly Waypoint[] = [
   { x: 0, z: 170, why: 'down the ramp, off the craft' },
   { x: 26, z: 166, why: 'along the sea edge, clear of the mines at x 14 and x 34' },
@@ -146,9 +146,9 @@ const TO_BATTERY: readonly Waypoint[] = [
     why: 'in front of the main guns, which it holds for',
     hold: ['main-gun-1', 'main-gun-2'],
   },
-  // the magazine is not shot: the mech stands at its charge point and holds use, then steps back for the fuse (SB-2306)
-  { x: 0, z: -241, why: 'at the magazine’s charge point, and stands to plant', plant: 'magazine-charge' },
-  { x: 0, z: -230, why: 'clear of the blast while the fuse burns', wait: 'magazine-charge' },
+  // the magazine is not shot: both guns down opens its door, the infantry set their charges and the mech covers them
+  // until the fuse ends (SB-2312)
+  { x: 0, z: -230, why: 'before the magazine, covering the infantry’s charges', cover: 'magazine' },
 ];
 
 const ROUTE: readonly Waypoint[] = [...TO_PILLBOXES, ...TO_FORTRESS, ...TO_BATTERY];
@@ -258,8 +258,9 @@ function decide(game: GameModel, bot: Bot, route: readonly Waypoint[]): GameInpu
   const { mech } = game;
   const point = route[bot.next];
   const held = point.hold?.filter(id => waitingOn(game, id)) ?? [];
+  const covering = point.cover !== undefined && waitingOn(game, point.cover);
   const arrived = Math.hypot(point.x - mech.x, point.z - mech.z) < REACH;
-  if (arrived && held.length === 0 && bot.next < route.length - 1) {
+  if (arrived && held.length === 0 && !covering && bot.next < route.length - 1) {
     const plantingLeft = point.plant !== undefined && !charged(game, point.plant);
     const waitingLeft = point.wait !== undefined && !blasted(game, point.wait);
     if (!plantingLeft && !waitingLeft) bot.next += 1;
@@ -423,8 +424,8 @@ const STORY = [
   'fortress-out',
   'gun1',
   'shutter',
-  'magazine-planting',
-  'magazine-armed',
+  'assault-half',
+  'assault-clear',
   'win',
 ];
 
@@ -453,8 +454,8 @@ const STORY_DEPOT = [
   'fortress-out',
   'gun1',
   'shutter',
-  'magazine-planting',
-  'magazine-armed',
+  'assault-half',
+  'assault-clear',
   'win',
 ];
 
@@ -475,10 +476,10 @@ test(
     // nothing asks the player to choose, and nothing is lost for leaving the depot standing
     expect(result.fired['depot-ask']).toBeUndefined();
     expect(result.fired['fortress-go']).toBeUndefined();
-    // seed 7 takes about 232 s of game time and leaves 34 armour (of 200), 157 of 400 autocannon shots and 6 of 12 heavy
-    // gun shots (SB-2306, SB-2307). Before SB-2307 the bot ran out the sea gate through a 20 s fuse: the run was about
-    // 251 s and left 61 armour, 161 shots and 5 heavy gun shots. The limits below keep room for a retune of the values,
-    // and fail if the sortie turns out hardly possible
+    // seed 7 takes about 189 s of game time and leaves 156 armour (of 200), 400 of 400 autocannon shots and 6 of 12 heavy
+    // gun shots (SB-2312, sectors off). Before SB-2312 the infantry's rush ended the magazine as soon as enough soldiers
+    // were inside: the run was about 182 s. The limits below keep room for a retune of the values, and fail if the sortie
+    // turns out hardly possible
     expect(result.time).toBeLessThan(LIMIT_SECONDS);
     expect(result.armor).toBeGreaterThan(0);
     expect(result.main).toBeGreaterThan(0);

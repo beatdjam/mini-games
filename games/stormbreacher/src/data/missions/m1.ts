@@ -3,7 +3,6 @@
 // bunker line B run from z 170 to about z 0 (the pillboxes stand at z -15), C's two rows (z -55..-35) stand before the
 // seawall (z -75..-65), the fortress spans z -68..-128, and the battery's parts stand past it: the guns at z -235 and the
 // magazine at z -250.
-import { MAGAZINE_CHARGE_POINT } from '../charge.ts';
 import { LINE1_FLAG, LINE2_FLAG, PILLBOXES_FLAG } from '../front.ts';
 import { DEPOT_CHOICE_TUNE, YARD_TUNE } from '../fortress.ts';
 import { PAYOFF_TUNE } from '../payoff.ts';
@@ -650,23 +649,22 @@ const CUES = [
   {
     id: 'shutter',
     trigger: { kind: 'destroyed', targets: ['main-gun-1', 'main-gun-2'] },
-    actions: [{ kind: 'flag', name: 'shutter-open' }],
+    actions: [
+      { kind: 'flag', name: 'shutter-open' },
+      // the magazine's door is open: the infantry runs in, and the mech covers them (SB-2312)
+      { kind: 'objective', id: 'cover-assault' },
+      { kind: 'radio', line: 'm1.assault-go' },
+    ],
   },
   {
-    id: 'magazine-front',
-    // the line has reached the magazine: the mech's work is now the charge on it (SB-2306)
-    trigger: { kind: 'front', sector: 'magazine' },
-    actions: [{ kind: 'objective', id: 'plant-magazine' }],
+    id: 'assault-half',
+    trigger: { kind: 'assaultHalf' },
+    actions: [{ kind: 'radio', line: 'm1.assault-half' }],
   },
   {
-    id: 'magazine-planting',
-    trigger: { kind: 'plant', ids: [MAGAZINE_CHARGE_POINT] },
-    actions: [{ kind: 'radio', line: 'm1.magazine-planting' }],
-  },
-  {
-    id: 'magazine-armed',
-    trigger: { kind: 'planted', ids: [MAGAZINE_CHARGE_POINT] },
-    actions: [{ kind: 'radio', line: 'm1.magazine-armed' }],
+    id: 'assault-clear',
+    trigger: { kind: 'assaultFuse' },
+    actions: [{ kind: 'radio', line: 'm1.assault-clear' }],
   },
   {
     id: 'win',
@@ -705,7 +703,7 @@ export const M1: MissionDef = {
     'stop-fortress-gun',
     'bomb-fortress',
     'silence-battery',
-    'plant-magazine',
+    'cover-assault',
   ],
   marks: ['depot'],
   flags: [
