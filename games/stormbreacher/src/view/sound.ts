@@ -10,8 +10,10 @@ import {
   SOUND_TRIM,
   type SoundName,
 } from '../data/sounds.ts';
+import { HIT_FEEL_TUNE } from '../data/tune.ts';
 import { WARDEN_INTRO } from '../data/warden.ts';
 import { isHostileBullet, type Bullet, type GameEvent, type GameModel } from '../logic/game.ts';
+import { playerHits } from './hitFeel.ts';
 
 // A place on the ground the sound comes from.
 export interface SoundPoint {
@@ -35,6 +37,9 @@ export interface SoundInput {
   hostile: readonly SoundPoint[];
   radio?: { line: string; time: number } | null;
   lastRadio?: { line: string; time: number } | null;
+  // Seconds since the last hit tick: a second tick waits HIT_FEEL_TUNE.tickGap (a hit every frame would turn the sound
+  // into a buzz). Left out (a test's one frame) it is taken as no tick yet.
+  tickGapLeft?: number;
   // Whether a cutscene plays: the mech then takes no harm, so a hostile bullet that stops at it is not a wound and makes no
   // metal sound.
   cutscene?: boolean;
@@ -69,6 +74,10 @@ export function planSounds(input: SoundInput): SoundCue[] {
   const ask = (name: SoundName, at: SoundPoint): void => {
     asked.push({ name, at });
   };
+  // The enemies the mech itself touched and brought down this frame (SB-2400): a killing hit gets the kill tick instead
+  // of the hit tick, and only the mech's own kills tick at all.
+  const player = playerHits(input.events);
+  let tickAllowed = (input.tickGapLeft ?? Infinity) >= HIT_FEEL_TUNE.tickGap;
   for (const event of input.events) {
     switch (event.kind) {
       case 'shot':
@@ -82,8 +91,14 @@ export function planSounds(input: SoundInput): SoundCue[] {
         // hit is reported even during a cutscene, when `damaged` is not, but the mech takes no harm then, so it is silent.
         if (event.mech) {
           if (!input.cutscene) ask('mechHit', input.mech);
-        } else if (event.target !== null || event.enemy !== null) ask('impactArmor', event);
-        else ask('impactDirt', event);
+        } else if (event.target !== null || event.enemy !== null) {
+          ask('impactArmor', event);
+          // a mech's shot that touches an enemy ticks; a killing touch waits for its kill tick at the fall
+          if (event.enemy !== null && event.weapon !== null && !player.kills.has(event.enemy) && tickAllowed) {
+            ask('hitTick', event);
+            tickAllowed = false;
+          }
+        } else ask('impactDirt', event);
         break;
       case 'damaged':
         ask('mechHit', input.mech);
@@ -94,6 +109,9 @@ export function planSounds(input: SoundInput): SoundCue[] {
         break;
       }
       case 'enemyDown':
+        ask('explosionSmall', event);
+        if (player.kills.has(event.id)) ask('killTick', event);
+        break;
       case 'propDestroyed':
         ask('explosionSmall', event);
         break;
@@ -189,6 +207,8 @@ let nextBoom = 0;
 let heardHostile = new WeakSet<Bullet>();
 // The radio line the last frame had on screen; the voice plays when the line on screen is another object than this.
 let lastRadio: { line: string; time: number } | null = null;
+// The game time of the last hit tick, so the next one waits HIT_FEEL_TUNE.tickGap (s).
+let lastHitTick = -Infinity;
 // The warning over the land gate before the mid boss (SB-2318): the game time it ends, the next note's time and where the
 // gate stands. Its siren is the closest sound the table has to an alarm, repeated for the warning's seconds.
 let wardenWarnUntil = -1;
@@ -210,6 +230,7 @@ export function resetSound(radio: { line: string; time: number } | null = null):
   ambientRng = createRng(SOUND_AMBIENT.seed);
   heardHostile = new WeakSet();
   lastRadio = radio;
+  lastHitTick = -Infinity;
   wardenWarnUntil = -1;
   wardenWarnNext = 0;
 }
@@ -243,16 +264,21 @@ export function soundFrame(game: GameModel, dt: number): void {
     wardenWarnNext = game.time;
     wardenWarnAt = { x: event.x, z: event.z };
   }
-  for (const cue of planSounds({
+  // the game's own clock; a stand-in game in a unit test has none, so it starts from zero
+  const now = Number.isFinite(game.time) ? game.time : 0;
+  const cues = planSounds({
     events: game.events,
     mech: game.mech,
     targets: game.targets,
     hostile,
     radio: game.radio,
     lastRadio,
+    tickGapLeft: now - lastHitTick,
     cutscene: game.script.cutscene !== null,
-  })) {
+  });
+  for (const cue of cues) {
     playSound(cue);
+    if (cue.name === 'hitTick') lastHitTick = now;
   }
   lastRadio = game.radio;
   // the siren over the land gate, note by note, for the warning's seconds (SB-2318)

@@ -71,6 +71,7 @@ import {
   FCS_TUNE,
   FEEDBACK_TUNE,
   GAUGE_TUNE,
+  HIT_FEEL_TUNE,
   INFANTRY_TUNE,
   ISOLATION_TUNE,
   MECH_TUNE,
@@ -869,7 +870,14 @@ export function blastFaceHeight(rects: readonly GroundRect[], x: number, z: numb
 function damageEnemy(game: GameModel, enemy: EnemyState, damage: number, by: KillBy): void {
   const wasAlive = enemy.hp > 0;
   enemy.hp = Math.max(0, enemy.hp - damage);
-  if (wasAlive && enemy.hp <= 0) logKill(game.playLog, by);
+  if (wasAlive && enemy.hp <= 0) {
+    logKill(game.playLog, by);
+    // Only the player's own heavy kills stop the world (SB-2400): the soldiers fall in crowds, and an ally's or the
+    // infantry's kill behind the mech must not stutter the picture.
+    if (PLAYER_KILL_BYS.includes(by) && HEAVY_STOP_KINDS.includes(enemy.kind)) {
+      hitStop(game, HIT_FEEL_TUNE.heavyStop);
+    }
+  }
   if (enemy.hp > 0) return;
   game.events.push({
     kind: 'enemyDown',
@@ -1052,6 +1060,8 @@ function meleeStrike(game: GameModel): void {
       const box = game.propRefs.indexOf(met.hit.prop);
       if (box >= 0) damageProp(game, box, damage);
     }
+    // a blow that lands always stops the world (SB-2400); a heavy it brings down asks for less, so the fist's stop wins
+    hitStop(game, MELEE_TUNE.hitStop);
   }
   beginLunge(game.melee, game.mech.yaw, met !== null);
 }
@@ -2475,6 +2485,23 @@ const IDLE_INPUT: GameInput = {
   fire: false,
   sub: false,
 };
+
+// The kinds whose fall gets the short, heavy stop (SB-2400): a heavy, a machine-gun nest and the mid boss. The soldiers
+// fall in crowds, so stopping on each of them would stutter.
+const HEAVY_STOP_KINDS: readonly EnemyKind[] = ['heavy', 'emplacement', 'warden'];
+// The kills the player made itself, the ones the play log's own sources name: the main gun, the sub gun and the fist.
+const PLAYER_KILL_BYS: readonly KillBy[] = ['mech-main', 'mech-sub', 'mech-melee'];
+
+// Slows the world for a short, heavy moment. Another slowdown already running (a securing's, a milestone's) is kept, and
+// a stop already running keeps its longer seconds, so a blow that brings a heavy down keeps the fist's stop.
+function hitStop(game: GameModel, sec: number): void {
+  const scale = HIT_FEEL_TUNE.stopScale;
+  const running = game.slow;
+  // any other slowdown already running (a securing's or a milestone's) is kept whole: the stop would cut it short
+  if (running !== null && running.scale !== scale) return;
+  const left = running !== null ? Math.max(sec, running.left) : sec;
+  game.slow = { left, scale };
+}
 
 // The share of time the world keeps this frame: the milestone's short slowdown, or 1. The app scales its drawing by it
 // too, so the blast and the battle read in slow motion as well; the input still goes through.

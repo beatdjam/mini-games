@@ -1,6 +1,7 @@
 // The sortie as the screen draws it: the map on M1's B line, the mech, its shots, the dust and the camera's feel. The
 // view reads GameModel and never writes it; logic/game.ts owns the mech, the targets and the frame's events.
 import * as THREE from 'three';
+import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, distXZ } from '@engine/core/index.ts';
 import { burst, camera, cullChunks, scene } from '@engine/render/index.ts';
 import { BLAST_LIFT, boomShakeAt, landBlastHeight, type BoomKind } from '../data/boom.ts';
@@ -22,7 +23,16 @@ import { lookOf } from '../data/looks.ts';
 import { M1 } from '../data/missions/m1.ts';
 import { PAYOFFS } from '../data/payoff.ts';
 import { PILLBOX_TUNE } from '../data/pillbox.ts';
-import { FADE_TUNE, FEEDBACK_TUNE, FEEL_TUNE, FOV_TUNE, HUD_RING_TUNE, MECH_TUNE, QUARTER_TUNE } from '../data/tune.ts';
+import {
+  FADE_TUNE,
+  FEEDBACK_TUNE,
+  FEEL_TUNE,
+  FOV_TUNE,
+  HIT_FEEL_TUNE,
+  HUD_RING_TUNE,
+  MECH_TUNE,
+  QUARTER_TUNE,
+} from '../data/tune.ts';
 import type { QuarterTune } from '../data/tuneTypes.ts';
 import { WARDEN_INTRO, WARDEN_STAGE_FX, WARDEN_TUNE } from '../data/warden.ts';
 import type { WeaponId } from '../data/weapons.ts';
@@ -51,6 +61,7 @@ import { buildCutsceneView, drawCutscene, type CutsceneView } from './cutscene.t
 import { buildGunfireView, drawGunfire, spawnImpact, spawnMuzzleFlash, type GunfireView } from './gunfire.ts';
 import { buildSeaFire, drawSeaFire, type SeaFireView } from './seaFire.ts';
 import { buildPlayHud, drawHud, stepFallPop, type PlayHud } from './hud.ts';
+import { playerHits } from './hitFeel.ts';
 import { hitGlow } from './hudRing.ts';
 import { buildHurtView, hurtBlast, hurtDamage, hurtStep, type HurtView } from './hurt.ts';
 import { applyLookTo } from './look.ts';
@@ -104,6 +115,7 @@ const WARDEN_WARN_LAMP_BASE = 0.6; // the lamp's opacity at the dim end of a pul
 const WARDEN_WARN_LAMP_SWING = 0.4; // how much a pulse adds to the lamp's opacity (0-1)
 const WARDEN_WARN_BEAM_BASE = 0.4; // the beam's opacity between swings (0-1)
 const WARDEN_WARN_SWING = 0.35; // the share of the beam's opacity that swings with the lamp (0-1)
+const KILL_MARK_START = 0.55; // the share of its full size a fresh kill mark starts at, so it spreads as it goes (SB-2400)
 
 // The warning lights and the suppression smoke, one instanced mesh each for all of them.
 export interface PillboxWarnView {
@@ -115,6 +127,12 @@ export interface PillboxWarnView {
 // The red bands ahead of a warden that is about to charge, one instanced mesh.
 export interface WardenChargeView {
   mesh: THREE.InstancedMesh;
+}
+
+// The mark a kill leaves (SB-2400): one instanced mesh of crossed arms, and the marks still spreading.
+export interface KillMarkView {
+  mesh: THREE.InstancedMesh;
+  marks: { x: number; y: number; z: number; age: number }[];
 }
 
 // The warning over the land gate before the mid boss comes out (SB-2318): a lamp and the beam it turns round, hidden
@@ -138,6 +156,8 @@ export interface PlayView {
   aim: Ray3 | undefined; // the line through the middle of the screen; undefined here: the main body and the arena aim with aimAt (ticket 2115)
   gunfire: GunfireView; // the muzzle flashes, the tracers in flight and the impacts' sparks and smoke
   enemies: EnemyView; // the enemies' instanced boxes
+  hitFlashFrom: Map<string, number>; // the game time the mech's shot or fist last touched each enemy (SB-2400)
+  killMarks: KillMarkView; // the marks the mech's own kills leave
   wardenCharge: WardenChargeView; // the red band ahead of a warden about to charge
   wardenWarn: WardenWarnView | null; // the light over the land gate before the mid boss, null on a map without the fortress
   wardenSmoke: Map<string, number>; // s to the next smoke puff of each warden that is falling
@@ -208,6 +228,8 @@ export function buildPlayView(game: GameModel, options: PlayViewOptions = {}): P
     aim: undefined,
     gunfire: buildGunfireView(),
     enemies: buildEnemyView(),
+    hitFlashFrom: new Map(),
+    killMarks: buildKillMarkView(),
     wardenCharge: buildWardenChargeView(),
     wardenWarn: buildWardenWarnView(game),
     wardenSmoke: new Map(),
@@ -374,6 +396,80 @@ export function removeWardenChargeView(view: WardenChargeView): void {
   view.mesh.dispose();
 }
 
+// The crossed arms of a kill mark, in its own plane (the view turns it toward the camera).
+function killMarkGeometry(): THREE.BufferGeometry {
+  const arm = (turn: number): THREE.BufferGeometry => new THREE.BoxGeometry(0.16, 1, 0.16).rotateZ(turn);
+  return BufferGeometryUtils.mergeBufferGeometries([arm(Math.PI / 4), arm(-Math.PI / 4)]);
+}
+
+// The marks a kill leaves (SB-2400): one instanced mesh, added to the scene on its own.
+function buildKillMarkView(): KillMarkView {
+  const mesh = new THREE.InstancedMesh(
+    killMarkGeometry(),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    HIT_FEEL_TUNE.killMark.max,
+  );
+  mesh.name = 'sb-kill-mark';
+  const white = new THREE.Color(0xffffff);
+  for (let i = 0; i < HIT_FEEL_TUNE.killMark.max; i++) mesh.setColorAt(i, white);
+  mesh.count = 0;
+  // the marks come and go, so the bounding sphere made at the start would cull them
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return { mesh, marks: [] };
+}
+
+// Adds one mark at a kill; the oldest goes when the mesh is full.
+function addKillMark(view: KillMarkView, x: number, y: number, z: number): void {
+  if (view.marks.length >= HIT_FEEL_TUNE.killMark.max) view.marks.shift();
+  view.marks.push({ x, y, z, age: 0 });
+}
+
+const killMarkPlace = new THREE.Object3D();
+const killMarkTint = new THREE.Color();
+
+// Spreads every live mark and draws it with the rest, the newest over the oldest. The colour fades with the spread, so an
+// additive mark goes out rather than staying a dim cross.
+function drawKillMarks(view: KillMarkView, dt: number): void {
+  for (let i = view.marks.length - 1; i >= 0; i--) {
+    const mark = view.marks[i];
+    mark.age += dt;
+    if (mark.age >= HIT_FEEL_TUNE.killMark.sec) view.marks.splice(i, 1);
+  }
+  let count = 0;
+  for (const mark of view.marks) {
+    const u = mark.age / HIT_FEEL_TUNE.killMark.sec;
+    const size = HIT_FEEL_TUNE.killMark.size * (KILL_MARK_START + (1 - KILL_MARK_START) * u);
+    killMarkPlace.position.set(mark.x, mark.y, mark.z);
+    killMarkPlace.quaternion.copy(camera.quaternion);
+    killMarkPlace.scale.setScalar(size);
+    killMarkPlace.updateMatrix();
+    view.mesh.setMatrixAt(count, killMarkPlace.matrix);
+    view.mesh.setColorAt(count, killMarkTint.setHex(HIT_FEEL_TUNE.killMark.color).multiplyScalar(1 - u));
+    count++;
+  }
+  view.mesh.count = count;
+  view.mesh.visible = count > 0;
+  if (count > 0) {
+    view.mesh.instanceMatrix.needsUpdate = true;
+    if (view.mesh.instanceColor) view.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+// Takes the kill marks out of the scene.
+export function removeKillMarkView(view: KillMarkView): void {
+  scene.remove(view.mesh);
+  view.mesh.geometry.dispose();
+  (view.mesh.material as THREE.Material).dispose();
+  view.mesh.dispose();
+}
+
 // The warning light over the land gate (SB-2318): a red lamp and the beam it turns round, built only on M1's fortress
 // map and hidden until a `wardenWarn` event starts it.
 function buildWardenWarnView(game: GameModel): WardenWarnView | null {
@@ -518,14 +614,20 @@ function drawCoverFire(view: PlayView, game: GameModel, dt: number): void {
 
 // One frame of the sortie: the frame's events become dust, sparks and the camera's shake, the bullets in flight become
 // tracer bands with the enemies' muzzles lit, the enemies, the rings of warned shells and the mines are drawn, the mech
-// and the map follow the game's state, and the camera looks from behind the mech. The feel's hit stop is not
-// used: the logic cannot be frozen.
+// and the map follow the game's state, and the camera looks from behind the mech. A heavy fall's stop is the logic's
+// `game.slow`, which this frame only reads through the step's own span.
 export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   const mechEvents: MechEvent[] = [];
   // The frame's shots, lit once the model has taken this frame's pose: the flash leaves the cannon's own muzzle.
   const shots: { weapon: WeaponId; x: number; y: number; z: number }[] = [];
   let kill = false;
   let meleeHit = false;
+  // The enemies the mech itself touched and brought down this frame (SB-2400), for the flash and the kill mark.
+  const hit = playerHits(game.events);
+  for (const id of hit.hits) view.hitFlashFrom.set(id, game.time);
+  for (const [id, at] of view.hitFlashFrom) {
+    if (game.time - at >= HIT_FEEL_TUNE.flashSec) view.hitFlashFrom.delete(id);
+  }
   // The infantry that fell to the enemy this frame, for the loss pop under the front gauge (SB-2272).
   let fallCount = 0;
   // The ally that fell this frame, for the pop in the same spot (SB-2323); the last one named takes the spot.
@@ -611,6 +713,10 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
         burnAtmosphere((box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2);
       }
     } else if (event.kind === 'enemyDown') {
+      // a kill the mech itself made leaves its mark, heavy or not (SB-2400)
+      if (hit.kills.has(event.id)) {
+        addKillMark(view.killMarks, event.x, event.y + HIT_FEEL_TUNE.killMark.lift, event.z);
+      }
       // the mid boss smokes for its three seconds and blows on `wardenDown`; the others fall at once
       const fallen = game.enemies.find(enemy => enemy.id === event.id);
       if (fallen?.kind !== 'warden') {
@@ -867,7 +973,14 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
     spawnBoom('small', enemy.x, 1.5, enemy.z);
     view.wardenSmoke.set(enemy.id, WARDEN_SMOKE_EVERY);
   }
-  drawEnemies(view.enemies, game);
+  drawEnemies(view.enemies, game, {
+    from: view.hitFlashFrom,
+    now: game.time,
+    sec: HIT_FEEL_TUNE.flashSec,
+    tint: HIT_FEEL_TUNE.flashTint,
+    gain: HIT_FEEL_TUNE.flashGain,
+  });
+  drawKillMarks(view.killMarks, dt);
   drawWardenStage(view.wardenStage, dt);
   drawWardenCharge(view.wardenCharge, game);
   drawWardenWarn(view, game, dt);

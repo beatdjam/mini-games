@@ -9,6 +9,8 @@ export type SoundName =
   | 'impactArmor'
   | 'meleeHit'
   | 'meleeMiss'
+  | 'hitTick'
+  | 'killTick'
   | 'explosionSmall'
   | 'explosionLarge'
   | 'explosionHeavy'
@@ -31,6 +33,8 @@ export const SOUND_NAMES: readonly SoundName[] = [
   'impactArmor',
   'meleeHit',
   'meleeMiss',
+  'hitTick',
+  'killTick',
   'explosionSmall',
   'explosionLarge',
   'explosionHeavy',
@@ -114,6 +118,19 @@ export const SOUND_LAYERS: Record<SoundName, readonly SoundLayer[]> = {
     // the air of an empty swing: a light whoosh with no metal in it
     { kind: 'noise', type: 'bandpass', f0: 700, f1: 1700, dur: 0.13, vol: 0.18, q: 0.9 },
     { kind: 'noise', type: 'lowpass', f0: 500, f1: 900, dur: 0.1, vol: 0.09, at: 0.01 },
+  ],
+  // A mech's shot on an enemy (SB-2400): a short, bright "kac" that sits over the metal impact without shouting. The kill
+  // tick is the same blow lower and stronger, so a fall reads under the tick of the crowd's hits.
+  hitTick: [
+    { kind: 'noise', type: 'highpass', f0: 4800, f1: 2200, dur: 0.018, vol: 0.16 },
+    { kind: 'noise', type: 'bandpass', f0: 2200, f1: 900, dur: 0.04, vol: 0.12, q: 1.4 },
+    { kind: 'tone', type: 'triangle', f0: 900, f1: 520, dur: 0.03, vol: 0.05 },
+  ],
+  killTick: [
+    { kind: 'noise', type: 'highpass', f0: 3800, f1: 1600, dur: 0.022, vol: 0.2 },
+    { kind: 'noise', type: 'bandpass', f0: 1500, f1: 500, dur: 0.06, vol: 0.2, q: 1.5 },
+    { kind: 'tone', type: 'square', f0: 420, f1: 180, dur: 0.07, vol: 0.1 },
+    { kind: 'tone', type: 'sine', f0: 160, f1: 60, dur: 0.1, vol: 0.22 },
   ],
   explosionSmall: [
     { kind: 'tone', type: 'sine', f0: 100, f1: 30, dur: 0.4, vol: 0.5 },
@@ -226,6 +243,8 @@ export const SOUND_FRAME_LIMIT: Record<SoundName, number> = {
   impactArmor: 2,
   meleeHit: 1,
   meleeMiss: 1,
+  hitTick: 1,
+  killTick: 1,
   explosionSmall: 2,
   explosionLarge: 1,
   explosionHeavy: 1,
