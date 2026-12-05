@@ -2839,6 +2839,20 @@ function stepBattleLayer(game: GameModel, dt: number): void {
       : tune;
   stepAssaultFuse(game, dt);
   const assault = beginAssault(game);
+  // An assault whose soldiers are all down, with none inside and charges still to set, gets a wave to carry it on: from
+  // the reserve where the sectors run, and the refill's own number where they do not (the arena and the bot's run), so
+  // the magazine is never left waiting on soldiers who will not come (SB-2312).
+  if (
+    assault !== null &&
+    game.assault.fuseLeft === null &&
+    game.assault.inside.length === 0 &&
+    game.battle.crowd.bounds !== null &&
+    SECTOR_TUNE.refill > 0 &&
+    game.battle.crowd.soldiers.every(soldier => !soldier.alive)
+  ) {
+    const count = game.sectors !== null ? spendReserve(game, SECTOR_TUNE.refill) : SECTOR_TUNE.refill;
+    if (count > 0) spawnCrowd(game.battle.crowd, stream('crowd'), game.battle.crowd.bounds, count, tune);
+  }
   const plantedBefore = game.assault.planted;
   const frame = stepBattle(
     game.battle,

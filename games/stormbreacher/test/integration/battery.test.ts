@@ -5,7 +5,7 @@ import { MAGAZINE_ASSAULT_TUNE } from '../../src/data/battery.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { TARGET_HP, TARGET_SIZE } from '../../src/data/props.ts';
-import { M1_SECTORS } from '../../src/data/sectors.ts';
+import { M1_SECTORS, SECTOR_TUNE } from '../../src/data/sectors.ts';
 import { INFANTRY_TUNE, MECH_TUNE } from '../../src/data/tune.ts';
 import type { TargetPlace } from '../../src/data/types.ts';
 import { rectDistance } from '../../src/logic/collide.ts';
@@ -550,4 +550,22 @@ test('the magazine’s trickle is pressed while the infantry assault it (SB-2312
   // a frame whose tries all miss waits retryT, so give it a few seconds
   for (let i = 0; i < 300 && game.trickle!.spent[index] <= M1_SECTORS[index].budget; i++) step(game, idle, DT);
   expect(game.trickle!.spent[index]).toBeGreaterThan(M1_SECTORS[index].budget);
+});
+
+test('an assault whose soldiers are all down gets a wave from the reserve to carry it on (SB-2312)', () => {
+  const game = newBatteryGame();
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  game.battleTune = { ...game.battleTune, allyWaves: 0 };
+  setMagazineFront(game);
+  breakMainGuns(game);
+  const fallen = soldierAt(MAGAZINE_ASSAULT_TUNE.doorX, MAGAZINE_ASSAULT_TUNE.doorZ + 20);
+  fallen.alive = false;
+  game.battle.crowd.soldiers = [fallen];
+  game.reserve = SECTOR_TUNE.refill;
+  step(game, idle, DT);
+  expect(game.assault.active).toBe(true);
+  expect(game.battle.crowd.soldiers.filter(soldier => soldier.alive).length).toBeGreaterThan(0);
+  expect(game.reserve).toBe(0);
 });
