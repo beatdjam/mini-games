@@ -379,6 +379,7 @@
 
 - 効果音も BGM も、音声ファイルを使わず Web Audio で合成する
 - 効果音: `sfx(name)` が `SFX[name]` を鳴らす（`SFX` は engine の器で、ゲームが `Object.assign(SFX, {...})` で中身を入れる）。同じ音が短い間に重なりすぎないよう間引く。出口に軽いコンプレッサー
+- 効果音の `noiseBurst`・`sweepTone` は最後の引数に `pan`（−1が左・1が右・省略で0）を受け、その層の音を `StereoPannerNode` に通す。`StereoPannerNode` の無い環境では真ん中で鳴らす
 - BGM: `MUSIC_STYLES`（調・音階・和音の進行・テンポ・パターン。ゲームが中身を入れる）を鳴らす。層（pad / arp / bass / drums / tension）の混ぜ方は `LAYER_MIX` を `setMusicMix(kind)` で切り替える。ボス戦は同じ曲調を速く激しくしたアレンジにできる
 - BGM の名前は engine が1つも知らない
   - `setMusic(name, boss)` は `MUSIC_STYLES[name]` を鳴らし、無い名前は `MUSIC.fallback`（曲の名前）の曲を鳴らす
