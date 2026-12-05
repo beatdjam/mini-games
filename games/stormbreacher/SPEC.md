@@ -7,7 +7,7 @@
 - [3. 画面](spec/03-screen.md): 画面の状態・HUD・撃たれている感・ブリーフィング・一時停止
 - [4. 乱数](spec/04-random.md): 乱数の口と、要素ごとの専用の乱数列
 - [5. セーブ](spec/05-save.md): セーブのキー・版・移行と、報酬と所持金
-- [6. 調整の値](spec/06-tuning.md): `src/data/tune.ts` の `FIELD_TUNE` などの調整の値
+- [6. 調整の値](spec/06-tuning.md): `src/data/tune.ts` の `FIELD_TUNE` などの調整の値。仕組みごとのファイルに分かれている（`spec/06-tuning/`）
 - [7. 確認用の入口](spec/07-dev-views.md): `?fps`・`?stats`・`#view-…` などの確認用の入口
 - [8. 台本](spec/08-script.md): ミッションの台本（cue）と、きっかけ・動き・チェックポイント
 - [9. マップ](spec/09-map.md): M1 の手書きのマップと、そのデータの形
