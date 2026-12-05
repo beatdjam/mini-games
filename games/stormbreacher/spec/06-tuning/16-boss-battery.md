@@ -19,7 +19,7 @@ M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の�
 
 - 扉: 主砲2門が壊れ、区画 `magazine` が前線になると板が開き、`game.assault.active` が true になって突入が始まる。生きている歩兵は持ち場と待ち線を離れ、扉の前の点（`MAGAZINE_ASSAULT_TUNE.doorX`・`doorZ`）へ `runMul` 倍の速さで走る。
 - 仕掛け: `enterRange` まで近づいた歩兵は群れから離れて中に入り、`plantSec` の間 `game.assault.inside` に残る。中にいる歩兵が `insideMax` に達している間は、ほかの歩兵は `enterRange` の `waitGap` 外側で待ち、1人出ると次が入る。中にいる間は敵の弾に当たらない。
-- 戻り: `plantSec` が尽きると `game.assault.planted` が1増え、その歩兵は扉から海側の点（`doorZ` から `exitBack`）へ走って戻り、着くと元の持ち場へ向かう。
+- 戻り: `plantSec` が尽きると `game.assault.planted` が1増え、その歩兵は扉から海側の点（`doorZ` から `exitBack`）へ走って戻り、着くと元の持ち場へ向かう。1人が仕掛けるのは1つ。まだ入っていない歩兵がいなくなり、仕掛けが `need` に足りないときは、戻ってきた歩兵がもう一度入る（歩兵が減っても、1人でも残れば最後まで仕掛け終わるため）。
 - 導火線: 仕掛けた数が `need` に届くと、それ以上は中に入らない。`fuseSec` の導火線が始まり、中や扉から `blastRadius` 以内にいる歩兵は海側へ走る。導火線が尽きると `damageTarget` が弾薬庫の体力を0にし、扉から `blastRadius` 以内に残った歩兵は倒れる。cue `win` が cutscene `beach-held` と `end` を出し、出撃が終わる。
 - 守り: 突入から導火線が尽きるまで、`assaultPressure` が区画 `magazine` の湧き続けの間隔を `intervalMul` 倍にし、予算に `extraBudget` を足す。敵の弾は `infantryFire` の振り分けどおり歩兵を狙う。
 - 補充: 歩兵が全滅すると、`SECTOR_TUNE.refill` の補充が海側から来て突入を続ける。中に歩兵がいる間は補充しない。予備兵力が尽きていれば細い補充が1人ずつ来る。

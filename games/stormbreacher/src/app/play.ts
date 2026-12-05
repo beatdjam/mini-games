@@ -40,6 +40,7 @@ import {
   aimPointOf,
   buildPlayView,
   drawPlay,
+  removeKillMarkView,
   removeWardenChargeView,
   removeWardenWarnView,
   type PlayView,
@@ -108,6 +109,7 @@ function clearPlay(old: PlayView): void {
   disposeProtoMech(old.model);
   old.stage?.dispose();
   removeEnemyView(old.enemies);
+  removeKillMarkView(old.killMarks);
   removeWardenChargeView(old.wardenCharge);
   removeWardenStageView(old.wardenStage);
   if (old.wardenWarn !== null) removeWardenWarnView(old.wardenWarn);

@@ -343,6 +343,14 @@ export function stepCrowd(
         assault.inside.splice(n, 1);
       }
     }
+    // When no soldier is left who has not been in, the ones who came back out go in again, so a thin line still sets
+    // every charge in the end instead of stalling short of `need` (SB-2312).
+    if (!assault.fuse && assault.planted + assault.inside.length < assault.need) {
+      const fresh = crowd.soldiers.some(soldier => soldier.alive && !soldier.assaultDone);
+      if (!fresh) {
+        for (const soldier of crowd.soldiers) if (soldier.alive && soldier.back === null) soldier.assaultDone = false;
+      }
+    }
   }
   for (let i = crowd.soldiers.length - 1; i >= 0; i--) {
     const soldier = crowd.soldiers[i];
@@ -370,8 +378,8 @@ export function stepCrowd(
     }
 
     // The assault (SB-2312): the soldier runs at the magazine's door, whatever its post or the waiting line says, and
-    // goes in to set a charge once it is near enough. One that has set its charge goes back to its post and does not run
-    // in again. It does not fall to the line's steady loss on the way.
+    // goes in to set a charge once it is near enough. One that has set its charge goes back to its post, and runs
+    // in again only once every soldier has been in. It does not fall to the line's steady loss on the way.
     if (assault !== null) {
       if (!assault.fuse) {
         if (!soldier.assaultDone) {

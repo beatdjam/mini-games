@@ -146,6 +146,25 @@ export const FEEL_TUNE = {
 
 export type FeelTune = typeof FEEL_TUNE;
 
+// The feel of a blow that lands (SB-2400, 仮): the enemy's flash, the mark a kill leaves, the tick of a hit and the short
+// stop a heavy fall asks for. The flash's tint multiplies the enemy's baked colours, so the gain is what lifts the dark
+// plates toward white.
+export const HIT_FEEL_TUNE = {
+  flashSec: 0.07, // how long a hit enemy stays lit (s; 仮)
+  flashTint: 0xffffff, // the lit copy's colour (0xRRGGBB; 仮)
+  flashGain: 3, // how many times the tint a lit copy takes, so the dark plates read white (仮)
+  tickGap: 0.05, // the least gap between two hit ticks (s; 仮)
+  heavyStop: 0.05, // how long the world stops when a heavy, a nest or the mid boss falls (s; 仮)
+  stopScale: 0.05, // the share of time the world keeps during a stop (0-1; 仮)
+  killMark: {
+    size: 1.2, // the mark's width (m; 仮)
+    sec: 0.35, // how long it takes to spread and go (s; 仮)
+    max: 24, // the most marks drawn at once (仮)
+    lift: 1, // how far above the fallen enemy's feet the mark's middle sits (m; 仮)
+    color: 0xfff1c8, // the mark's colour (0xRRGGBB; 仮)
+  },
+} as const;
+
 // The starting values of each kind. The numbers decide nothing here: SB-060 compares them by hand.
 export const FCS_TUNE: Record<FcsKind, FcsTune> = {
   manual: {
