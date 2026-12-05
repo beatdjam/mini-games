@@ -7,6 +7,7 @@
 ## 種類
 
 - `small`（敵・物が壊れる）・`large`（目標・地雷・迫撃砲の着弾・カットシーンの着弾）・`craft`（艇の爆破・沈む艇）・`water`（海に落ちた着弾。本体の着弾とカットシーンの着弾の両方で、z がマップの `maxZ` より先ならこれを使う）。
+- 節目の爆発（`PAYOFFS[].boom` in src/data/payoff.ts）: `bunkerSmall`（1基目のトーチカが倒れる。`small` より少し大きく、壁の破片と砂ぼこり）・`bunker`（2基目のトーチカが倒れる。節目の大きな爆発）・`breach`（爆薬で線が開く。地上で一番大きく、穴が読めるだけ煙が残る。閃光の届く広さは爆薬の当たる広さ `CHARGE_TUNE.blastRadius` と同じ）。
 - 表の行は火球（`radius`・`life`・`color`）、煙の柱（`count`・`rise`・`spread`・`size`・`grow`・`life`・`color`・`fade`）、破片（`count`・`speed`・`gravity`・`life`・`size`・`color`）、柱（`height`・`radius`・`life`・`color`）、揺れ（`shake`）を持つ。煙の寿命は `BOOM_DEFS` の `smoke.life` で決める。
 - 値はどれも仮で、`#view-boom` で決める。粒ごとのばらつき・火球が縮み始める割合・破片の跳ね返り・柱が残る割合は種類に依らないので `BOOM_LOOK` に置く。
 
