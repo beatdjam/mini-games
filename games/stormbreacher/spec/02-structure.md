@@ -18,7 +18,8 @@
 ## データ（src/data/）
 
 - `src/data/colors.ts`: 地面の砂と空と海の色、敵・弾・爆発・トーチカ・爆破点の色を名前で持つ（HUD の色は3章「HUD」）
-- `src/data/looks.ts`: ミッションごとの見た目の表（`LOOKS`・`lookOf`）と光の元の強さ（`BASE_LIGHTS`）を持つ
+- `src/data/looks.ts`: ミッションごとの見た目の表（`LOOKS`・`lookOf`）と出撃の光（`SORTIE_LIGHT`）を持つ
+- `src/data/groundShadow.ts`: 接地影の濃さ・地面からの高さ・種類ごとの半径（`GROUND_SHADOW`、仮）を持つ
 - `src/data/mech.ts`: 機体の部品の表（腕・脚・背中・FCS の4スロットと武器2、胴は4スロットの外の枠、箱は高さの割合、色は名前、値は仮）を持つ
   - M1 の固定の1組 `M1_MECH`（見本 E の部品: 胴 `medium`・腕 `midArms`・脚 `midLegs`・背中 `pack`・FCS `blockHead`）、その色 `M1_MECH_PALETTE`（色の名前ごとの16進数）、武器の大きさ `M1_WEAPON_SCALE`
   - M1 の E 中量の部品は、装甲板の段・関節・脚の油圧・背中の箱と排気口・武器の銃身/弾倉/照準・頭のセンサーの窓を持つ（形は箱のままで、シルエットの寸法は 4m）

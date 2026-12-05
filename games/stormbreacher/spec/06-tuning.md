@@ -14,18 +14,9 @@
 | `camHeight`   | 3   | m。箱の中ほどからの高さ                                |
 | `touchMaxFps` | 60  | コマ/秒。スマホで描く上限                              |
 
-`src/data/looks.ts` の `BASE_LIGHTS` はシーンの光の元の強さ。
+出撃の光の値は `SORTIE_LIGHT`（`src/data/looks.ts`、仮）。強さ・向き・色の表は「上陸戦の迫力」の「光」。
 
-| 名前            | 値           | 単位・意味                                       |
-| --------------- | ------------ | ------------------------------------------------ |
-| `hemi`          | 1.9          | 半球の強さ                                       |
-| `sun`           | 1.25         | 太陽の強さ                                       |
-| `sky`           | 0xe6f7ff     | 半球の上の色                                     |
-| `ground`        | 0x4c4942     | 半球の下の色                                     |
-| `sunAt`         | [42, 30, 22] | 太陽の位置。横から当てて箱の面ごとに陰影を付ける |
-| `TONE.exposure` | 0.85         | 露出                                             |
-
-合計の元は engine の半球 1.0・太陽 0.45 と `src/view/field.ts` の半球 0.9・太陽 0.8。上を向いた面の光は 1 を超えるため、`src/data/looks.ts` の `TONE.exposure` を露出にして `ACESFilmicToneMapping` を掛け、砂や白波が白に飛ばないようにする（`applyToneBase` in `src/view/look.ts`。engine のレンダラーは共有なので STORMBREACHER の側で設定する）。
+上を向いた面の光は 1 を超えるため、`src/data/looks.ts` の `TONE.exposure` を露出にして `ACESFilmicToneMapping` を掛け、砂や白波が白に飛ばないようにする（`applyToneBase` in `src/view/look.ts`。engine のレンダラーは共有なので STORMBREACHER の側で設定する）。
 
 ## 機体
 
