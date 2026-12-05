@@ -1,5 +1,5 @@
 // Dev hooks: URL parameters and hashes for checking the game without playing it by hand. main.ts loads this only on
-// the dev server, so the built pages carry none of it. See SPEC.md, chapter 6.
+// the dev server, so the built pages carry none of it. See spec/06-tuning.md.
 import { showFps } from '@engine/core/index.ts';
 import { drawStats } from '@engine/render/index.ts';
 import { seed } from '../logic/rng.ts';

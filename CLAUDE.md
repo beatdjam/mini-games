@@ -3,7 +3,7 @@
 詳しいルールは README.md。**コードや文書を書く前に STYLE.md（書き方の決まり）を読む。** コミットの前に必ず次を守る。
 
 - **更新履歴**: ゲームのフォルダ（`games/<game-id>/`）を触るコミットには、末尾に `Changelog: 追加|調整|修正 | 本文`（遊ぶ人に関係しない変更は `Changelog: なし`）を書く。書き方は README「更新履歴のルール」。`python3 tools/check_changelog.py origin/master HEAD` で確かめられる
-- **仕様書**: 数値・ルール・操作・表示を変えたら、同じコミットで `games/<game-id>/SPEC.md` も直す
+- **仕様書**: 数値・ルール・操作・表示を変えたら、同じコミットで `games/<game-id>/SPEC.md` も直す。章を `spec/` に分けたゲーム（今は stormbreacher）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次
 - **確認**: `npm run typecheck`、`npm run lint`（スタイルと文言）、変更が届く範囲のテスト（Chrome は `CHROME=` で指定）を通してから push する。範囲の目安は、足したテスト・変えたファイルを import しているテスト・広く効く変更ならそのゲームの project（`npx vitest run --project '<id>-*'`）。リポジトリ全体の `npm test` は手元で毎回流さない。CI は `tools/test_scope.js` が決めた範囲を流す（1つのゲームの中だけの変更はそのゲーム、engine・tools・設定などを触れば全部。全部がいつも流れるのは master の Deploy Pages。詳しくは README の「CI と公開」）。engine・tools・設定を触るときは、触った所のテストと、影響が届きそうなゲームの project を流す。全体は PR の CI が流す。手元で流して待つ必要のない変更（積み直しで版の番号やコメントだけがぶつかった、テストの期待を1行直した、など）は、`typecheck`・`lint` だけ流して push し、テストは CI に任せる
 - **テストの置き場**: ページ（three の描画・DOM・ゲームの状態の全体）が要らないテストは node の層（`games/<id>/test/unit/`・`test/integration/`）に置く。Chromium のテストは CPU を食い合うので遅い。node で動くかは、import をたどって決める（`@engine/ui` は import しただけで `document` に触る。それを import している `src/core/` や `src/flow/` も node では読めない）
 - **バランスの調整**（敵・ボス・武器・チップの数値、体力や被ダメージに関わる変更）: 変える前と後に `npm run sim`（ボットによる試行。`games/sector-dive-ex/sim/README.md`）を同じシードで流し、プレイヤーの型ごとの差を PR の説明に書く。数字そのものではなく、前後の差と、狙っていない型への影響を見る
@@ -13,7 +13,7 @@
 
 読んだものは会話に残り、そのあとのやり取りで毎回読み直される。質を落とさない範囲で、要る所だけを読む。
 
-- **SPEC.md**: 数万字あるので丸ごと読まない。`grep -n '^#' games/<game-id>/SPEC.md` で見出しを出すか、用語で grep して、関係する章だけを行を指定して読む。サブエージェントに渡すときも、読む章を指示に書く
+- **SPEC.md**: 数万字あるので丸ごと読まない。`grep -n '^#' games/<game-id>/SPEC.md` で見出しを出すか、用語で grep して、関係する章だけを行を指定して読む（章を `spec/` に分けたゲームは `grep -rn '^#' games/<game-id>/spec/`）。サブエージェントに渡すときも、読む章を指示に書く
 - **確認のコマンド**: テストは1件ずつ結果が出るので、出力をファイルに書いて末尾の集計だけを見る（全体を流すなら `npm test > "${TMPDIR:-/tmp}/test.log" 2>&1; tail -n 15 "${TMPDIR:-/tmp}/test.log"`。範囲を絞ったときも同じ形で、`npm test` を `npx vitest run --project '<id>-*'` に替える）。失敗したら `grep -n FAIL` で場所を探し、その周りだけを読む。`npm run sim` は、画面の出力ではなく `sim-results/` の集計（`*-summary.tsv`）を読む
 
 ## 作業の進め方（サブエージェントへの振り分け）

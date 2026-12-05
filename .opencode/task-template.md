@@ -21,7 +21,7 @@
 ## 変更内容
 
 1. `<file>`: <何をどう変えるか>
-2. `games/<game-id>/SPEC.md` <行範囲>: <対応する記述の直し>
+2. `games/<game-id>/SPEC.md` <行範囲>: <対応する記述の直し>（章を `spec/` に分けたゲーム（今は stormbreacher）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次）
 
 ## やらないこと
 
