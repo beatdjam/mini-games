@@ -190,7 +190,8 @@ test('`map` draws no light on screen, and `next` draws one that moves on when it
   game.mech.z = -40;
   setMarkerMode('map');
   steps(1);
-  expect(drawn('sb-blast-points')).toBe(9); // the fortress's bomb waits for the mid boss
+  // the fortress's bomb waits for the mid boss; the magazine has no blast point since the infantry's assault (SB-2312)
+  expect(drawn('sb-blast-points')).toBe(8);
   expect(drawn('sb-blast-pillars')).toBe(0);
   expect(drawn('sb-blast-diamonds')).toBe(0);
 
