@@ -8,6 +8,8 @@ the state is seen from elsewhere (the Obsidian vault the page is written into sy
 
   python3 tools/queue_status.py                 # print it
   python3 tools/queue_status.py --out <file>    # write it (tools/run_queue.sh does this when QUEUE_STATUS_FILE is set)
+                                                # and moves the tickets whose PR is merged to .tasks/done/
+                                                # (as `tools/queue_mark.sh <n> done <pr>` does; --no-archive leaves them)
 
 The state is inferred from what exists, not only from what was marked: the PRs (open ones and the last 50 merged ones,
 tied to a ticket by the branch name or by "票<番号>" / "SB-<番号>" in the title or body), the queue's log and the worktrees
@@ -355,7 +357,18 @@ def state_of(
     return "待ち"
 
 
-def build(root: Path) -> str:
+def archive_ticket(root: Path, num: str, pr: str) -> bool:
+    """Moves a ticket whose PR is merged to .tasks/done/ the way `tools/queue_mark.sh <n> done <pr>` does, so the page
+    does not keep listing it. Gives back whether it went. The page is not rewritten from inside it (no QUEUE_STATUS_FILE)."""
+    mark = root / "tools" / "queue_mark.sh"
+    if not mark.exists():
+        return False
+    env = {k: v for k, v in os.environ.items() if k != "QUEUE_STATUS_FILE"}
+    done = subprocess.run(["bash", str(mark), num, "done", pr], cwd=root, env=env, capture_output=True, text=True)
+    return done.returncode == 0
+
+
+def build(root: Path, archive: bool = False) -> str:
     tasks = root / ".tasks"
     queue = tasks / "queue.txt"
     order, held, queued = queue_order(queue)
@@ -408,6 +421,10 @@ def build(root: Path) -> str:
             # the held marker only fills in for a ticket that has no stronger state (PR / queue.log / worktree)
             if state == "待ち" and num in held:
                 state = f"保留（{held[num]}）"
+            merged = re.fullmatch(r"済み（#(\d+) マージ）", state)
+            # a merged ticket is moved out of .tasks/ when the page is written, so it does not stay on the list
+            if archive and merged and archive_ticket(root, num, merged.group(1)):
+                continue
             rows.append((num, lane, state, title_of(p)))
         rows.sort(key=lambda row: ticket_sort_key(row[0], row[2], order_index))
         for num, lane, state, title in rows:
@@ -459,8 +476,10 @@ def build(root: Path) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", help="write the page to this file instead of printing it")
+    ap.add_argument("--no-archive", action="store_true", help="with --out, leave the merged tickets in .tasks/")
     args = ap.parse_args()
-    page = build(repo_root())
+    # writing the page (cron, run_queue.sh, queue_mark.sh) also moves the merged tickets to .tasks/done/
+    page = build(repo_root(), archive=bool(args.out) and not args.no_archive)
     if args.out:
         out = Path(args.out)
         # write beside it and rename, so a reader (the phone) never sees a half page

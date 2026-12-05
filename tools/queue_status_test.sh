@@ -116,5 +116,20 @@ ok "保留は queue.txt の理由つきで出す" "row 400 | grep -q '保留（�
 ok "票の見出しの下に並びの説明がある" "page | grep -q '同じ状態の中は queue.txt の順'"
 rm -f "$T/queue.txt" "$T/queue.log" "$T/300-feat-gamma.result.md"
 
+# 6. ページを書く（--out）と、マージ済みの票を .tasks/done/ へ移し、一覧から外す。印刷だけ・--no-archive では移さない
+cp "$SRC/queue_mark.sh" "$D/tools/"
+printf '[%s]' "$(pr merged 30 '票600 を入れる' '' 'feat/zeta' '2026-11-23T11:00:00Z')" >"$D/gh/merged.json"
+printf '600\n100\n' >"$T/queue.txt"
+ok "印刷だけでは移さない" "row 600 | grep -q '済み（#30 マージ）' && [ -f '$T/600-feat-zeta.md' ]"
+PATH="$D/bin:$PATH" "$PY" "$D/tools/queue_status.py" --out "$D/page.md" --no-archive
+ok "--no-archive では移さない" "[ -f '$T/600-feat-zeta.md' ]"
+PATH="$D/bin:$PATH" "$PY" "$D/tools/queue_status.py" --out "$D/page.md"
+ok "--out ではマージ済みの票を done へ移す" "[ ! -f '$T/600-feat-zeta.md' ] && [ -f '$T/done/600-feat-zeta.md' ]"
+ok "移した票はページに出ない" "! grep -q '^| 600 ' '$D/page.md'"
+ok "queue.txt から行を消す" "! grep -q '^600' '$T/queue.txt'"
+ok "queue.log に済みを残す" "grep -q '票600: 済み（PR #30）' '$T/queue.log'"
+echo "[]" >"$D/gh/merged.json"
+rm -f "$T/queue.txt" "$T/queue.log"
+
 [ "$fail" = 0 ] && echo "all ok"
 exit "$fail"
