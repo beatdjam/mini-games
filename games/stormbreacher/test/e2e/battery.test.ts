@@ -36,6 +36,11 @@ test('the magazine’s shutter is drawn, and goes once both main guns are down',
   const plates = named('sb-shutter-magazine');
   expect(plates).toHaveLength(1);
   expect(plates[0].visible).toBe(true);
+  // the door waits for the magazine's sector to be the front (SB-2394): every sector before it is stable here
+  const sectors = game().sectors;
+  if (sectors === null) throw new Error('the sortie has no sectors');
+  const magazine = sectors.phase.length - 1;
+  for (let i = 0; i < magazine; i++) sectors.phase[i] = 'stable';
   // one gun down is not enough
   game().targets.find(target => target.id === 'main-gun-1')!.hp = 0;
   steps(2);

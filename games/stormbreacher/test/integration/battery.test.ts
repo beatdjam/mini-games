@@ -9,7 +9,14 @@ import { M1_SECTORS } from '../../src/data/sectors.ts';
 import { INFANTRY_TUNE, MECH_TUNE } from '../../src/data/tune.ts';
 import type { TargetPlace } from '../../src/data/types.ts';
 import { rectDistance } from '../../src/logic/collide.ts';
-import { assaultPressure, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
+import {
+  assaultPressure,
+  fortressBlast,
+  sendToScript,
+  step,
+  type GameInput,
+  type GameModel,
+} from '../../src/logic/game.ts';
 import { hudModel } from '../../src/logic/hud.ts';
 import type { Soldier } from '../../src/logic/crowd.ts';
 import { newPlayGame } from './playGame.ts';
@@ -37,6 +44,12 @@ function newBatteryGame(): GameModel {
   const game = newPlayGame({ ...M1B_HAND, mines: [] });
   game.mech.yaw = 0;
   return game;
+}
+
+// Puts every sector before the magazine at stable, so the magazine is the front and its door may open (SB-2394).
+function setMagazineFront(game: GameModel): void {
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  for (let i = 0; i < index; i++) game.sectors!.phase[i] = 'stable';
 }
 
 function part(id: string): TargetPlace {
@@ -194,7 +207,7 @@ test('M1 clears: through the gates, both guns down, then the magazine', () => {
   // the charge in the land wall blows (SB-1860): the walls come down, the battery's wave starts and the count of its main
   // guns is taken. The cutscene is skipped so the shots below have the controls.
   sendToScript(game, { kind: 'wardenDown' });
-  sendToScript(game, { kind: 'fortressDown' });
+  fortressBlast(game);
   sendToScript(game, { kind: 'skip' });
   expect(game.script.objective).toBe('silence-battery');
   game.mech.x = 0;
@@ -203,6 +216,10 @@ test('M1 clears: through the gates, both guns down, then the magazine', () => {
   step(game, idle, DT);
   expect(game.script.entered).toContain('fortress-out');
   expect(game.script.objective).toBe('silence-battery');
+  // the line has reached the magazine: its door opens when both guns fall (SB-2394). The trickle is left out so the test
+  // reads the flow, not the infantry's fight with it.
+  setMagazineFront(game);
+  game.trickle = null;
   // the shots are fired from the field before the guns
   game.mech.x = -30;
   game.mech.z = -200;
@@ -222,6 +239,17 @@ test('M1 clears: through the gates, both guns down, then the magazine', () => {
   game.mech.z = -230;
   shootFor(game, 'magazine', 90);
   expect(magazine.hp).toBe(TARGET_HP.magazine);
+  // the infantry is at the sea side of the door, as the line that took the field would be; the shells and the trickle are
+  // left out so the test reads the flow, not the fight
+  game.battleTune = { ...game.battleTune, shellEvery: 0 };
+  game.barrages = [];
+  game.shells = [];
+  game.battle.crowd.soldiers = [];
+  for (let i = 0; i < MAGAZINE_ASSAULT_TUNE.need + 2; i++) {
+    game.battle.crowd.soldiers.push(
+      soldierAt((i % 5) * 0.6 - 1.2, MAGAZINE_ASSAULT_TUNE.doorZ + MAGAZINE_ASSAULT_TUNE.exitBack),
+    );
+  }
   // the charges are set, the fuse burns and the magazine blows
   for (let i = 0; i < 7200 && !game.cleared; i++) {
     game.armor = MECH_TUNE.armor;
@@ -233,12 +261,116 @@ test('M1 clears: through the gates, both guns down, then the magazine', () => {
   expect(game.cleared).toBe(true);
 });
 
+test('the magazine’s door waits for the front and opens on the frame the front reaches it (SB-2394)', () => {
+  const game = newBatteryGame();
+  game.trickle = null;
+  // the line has not reached the magazine yet
+  game.sectors!.phase.fill('idle');
+  game.mech.x = -30;
+  game.mech.y = 0;
+  game.mech.z = -200;
+  shootDown(game, 'main-gun-1');
+  game.mech.x = 30;
+  game.mech.z = -200;
+  shootDown(game, 'main-gun-2');
+  // both guns are down, but the door stays shut and its cue waits for the front
+  expect(game.shutters.find(entry => entry.target === 'magazine')?.open).toBe(false);
+  expect(game.assault.active).toBe(false);
+  expect(game.script.fired['shutter']).toBeUndefined();
+  // the last sector before the magazine is still fighting its counterattack: it becomes stable this frame, and the door
+  // opens on that same frame
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  for (let i = 0; i < index - 1; i++) game.sectors!.phase[i] = 'stable';
+  game.sectors!.phase[index - 1] = 'counter';
+  game.sectors!.counterLeft[index - 1] = 0;
+  game.sectors!.counterIds[index - 1] = [];
+  step(game, idle, DT);
+  expect(game.sectors!.phase[index - 1]).toBe('stable');
+  expect(game.shutters.find(entry => entry.target === 'magazine')?.open).toBe(true);
+  expect(game.events.some(event => event.kind === 'shutterOpen' && event.target === 'magazine')).toBe(true);
+  expect(game.assault.active).toBe(true);
+  expect(game.script.fired['shutter']).toBeTypeOf('number');
+});
+
+test('only insideMax soldiers are inside the magazine at once (SB-2394)', () => {
+  const game = newBatteryGame();
+  setMagazineFront(game);
+  game.trickle = null;
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  game.battleTune = { ...game.battleTune, allyWaves: 0 };
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  game.sectors!.phase[index] = 'advancing';
+  game.battle.crowd.soldiers = [];
+  const extras = MAGAZINE_ASSAULT_TUNE.insideMax + 4;
+  for (let i = 0; i < extras; i++) {
+    const near = i < MAGAZINE_ASSAULT_TUNE.insideMax;
+    game.battle.crowd.soldiers.push(
+      soldierAt(
+        near ? 0 : (i - extras / 2) * 0.6,
+        MAGAZINE_ASSAULT_TUNE.doorZ + (near ? 1 : MAGAZINE_ASSAULT_TUNE.enterRange + 2),
+      ),
+    );
+  }
+  breakMainGuns(game);
+  step(game, idle, DT);
+  expect(game.assault.active).toBe(true);
+  expect(game.assault.inside).toHaveLength(MAGAZINE_ASSAULT_TUNE.insideMax);
+  // the rest wait just outside enterRange
+  for (const soldier of game.battle.crowd.soldiers) {
+    if (!soldier.alive) continue;
+    const dist = Math.hypot(soldier.x - MAGAZINE_ASSAULT_TUNE.doorX, soldier.z - MAGAZINE_ASSAULT_TUNE.doorZ);
+    expect(dist).toBeGreaterThan(MAGAZINE_ASSAULT_TUNE.enterRange);
+  }
+  // one comes out and the next goes in, never more than insideMax inside
+  let sawFull = false;
+  for (let i = 0; i < Math.ceil(MAGAZINE_ASSAULT_TUNE.plantSec / DT) + 10; i++) {
+    step(game, idle, DT);
+    expect(game.assault.inside.length).toBeLessThanOrEqual(MAGAZINE_ASSAULT_TUNE.insideMax);
+    if (game.assault.inside.length === MAGAZINE_ASSAULT_TUNE.insideMax) sawFull = true;
+  }
+  expect(sawFull).toBe(true);
+});
+
+test('the charges take about the aimed 20 to 30 seconds from the door’s opening (SB-2394)', () => {
+  const game = newBatteryGame();
+  setMagazineFront(game);
+  game.trickle = null;
+  game.mech.x = 0;
+  game.mech.y = 0;
+  game.mech.z = -230;
+  game.battleTune = { ...game.battleTune, allyWaves: 0 };
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  game.sectors!.phase[index] = 'advancing';
+  game.battle.crowd.soldiers = [];
+  // the soldiers come in from the sea side, as the return point does
+  const startZ = MAGAZINE_ASSAULT_TUNE.doorZ + MAGAZINE_ASSAULT_TUNE.exitBack + 10;
+  for (let i = 0; i < MAGAZINE_ASSAULT_TUNE.need; i++) {
+    game.battle.crowd.soldiers.push(soldierAt((i % 5) * 0.6 - 1.2, startZ));
+  }
+  breakMainGuns(game);
+  let opened: number | null = null;
+  let fuse: number | null = null;
+  for (let i = 0; i < 60 * 60 && fuse === null; i++) {
+    step(game, idle, DT);
+    if (opened === null && game.assault.active) opened = game.time;
+    if (game.assault.fuseLeft !== null) fuse = game.time;
+  }
+  expect(opened).not.toBeNull();
+  expect(fuse).not.toBeNull();
+  const seconds = (fuse ?? 0) - (opened ?? 0);
+  expect(seconds).toBeGreaterThanOrEqual(20);
+  expect(seconds).toBeLessThanOrEqual(30);
+});
+
 test('a soldier at the door sets a charge, then runs back out to the sea side (SB-2312)', () => {
   const game = newBatteryGame();
   game.mech.x = 0;
   game.mech.y = 0;
   game.mech.z = -230;
   game.battleTune = { ...game.battleTune, allyWaves: 0 };
+  setMagazineFront(game);
   breakMainGuns(game);
   const soldier = soldierAt(MAGAZINE_ASSAULT_TUNE.doorX, MAGAZINE_ASSAULT_TUNE.doorZ + 1);
   game.battle.crowd.soldiers = [soldier];
@@ -286,8 +418,12 @@ test('enough charges light the fuse, and no more soldiers go in after that (SB-2
       soldierAt((i % 5) * 0.6 - 1.2, MAGAZINE_ASSAULT_TUNE.doorZ + 1 + Math.floor(i / 5) * 0.6),
     );
   }
+  setMagazineFront(game);
   breakMainGuns(game);
-  for (let i = 0; i < 600 && game.assault.planted < MAGAZINE_ASSAULT_TUNE.need; i++) {
+  const plantingFrames =
+    Math.ceil(((MAGAZINE_ASSAULT_TUNE.need / MAGAZINE_ASSAULT_TUNE.insideMax) * MAGAZINE_ASSAULT_TUNE.plantSec) / DT) +
+    120;
+  for (let i = 0; i < plantingFrames && game.assault.planted < MAGAZINE_ASSAULT_TUNE.need; i++) {
     game.armor = MECH_TUNE.armor;
     step(game, idle, DT);
   }
@@ -318,6 +454,7 @@ test('the fuse blows the magazine, and the soldiers in the blast fall while thos
   game.mech.x = 0;
   game.mech.y = 0;
   game.mech.z = -230;
+  setMagazineFront(game);
   breakMainGuns(game);
   step(game, idle, DT);
   const magazine = game.targets.find(item => item.id === 'magazine');
@@ -345,6 +482,7 @@ test('the objective counts the charges, then counts the fuse down (SB-2312)', ()
   game.mech.x = 0;
   game.mech.y = 0;
   game.mech.z = -230;
+  setMagazineFront(game);
   breakMainGuns(game);
   step(game, idle, DT);
   game.assault.planted = Math.ceil(MAGAZINE_ASSAULT_TUNE.need / 2);
@@ -365,6 +503,7 @@ test('a wiped-out line is made up and the assault goes on (SB-2312)', () => {
   game.mech.x = 0;
   game.mech.y = 0;
   game.mech.z = -230;
+  setMagazineFront(game);
   breakMainGuns(game);
   step(game, idle, DT);
   expect(game.assault.active).toBe(true);

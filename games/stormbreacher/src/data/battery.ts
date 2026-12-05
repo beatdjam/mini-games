@@ -2,6 +2,7 @@
 // magazine. Every value here is provisional. The secondary guns' barrage is in data/hazards.ts (BARRAGES.battery).
 
 import { FORTRESS_GUN_FLAG } from './missions/m1.ts';
+import type { SectorId } from './sectors.ts';
 
 // The wave of the mission's script (data/missions/m1.ts) after which the battery fires at the mech.
 export const BATTERY_WAVE = 'battery';
@@ -23,6 +24,7 @@ export interface ShutterDef {
   opensWhen: readonly string[]; // the ids of the targets that open it, all down
   opensOnFlag?: string; // the script's flag that opens it too (SB-2051); left out means no flag is needed. A shutter with
   // one hides its target from the aim and turns a shot away as armour does
+  opensOnFront?: SectorId; // the sector that has to be the front too (SB-2394); left out means the targets alone open it
   w: number; // the plate's width along x (m)
   h: number; // its height (m)
   d: number; // its thickness along z (m)
@@ -30,7 +32,15 @@ export interface ShutterDef {
 }
 
 export const M1_SHUTTERS: readonly ShutterDef[] = [
-  { target: 'magazine', opensWhen: ['main-gun-1', 'main-gun-2'], w: 10, h: 8, d: 1.5, gap: 0.5 },
+  {
+    target: 'magazine',
+    opensWhen: ['main-gun-1', 'main-gun-2'],
+    opensOnFront: 'magazine',
+    w: 10,
+    h: 8,
+    d: 1.5,
+    gap: 0.5,
+  },
   // the fortress nest sleeps behind its plate until the script wakes it (SB-2051); the plate is as wide and as tall as its box
   { target: 'fortress-gun', opensWhen: [], opensOnFlag: FORTRESS_GUN_FLAG, w: 16, h: 10, d: 1, gap: 0.05 },
 ];
@@ -43,7 +53,9 @@ export const MAGAZINE_ASSAULT_TUNE = {
   doorZ: -244,
   runMul: 1.4, // how many times their walking speed the soldiers run (×)
   enterRange: 2, // a soldier this near the door goes in to set a charge (m)
-  plantSec: 1.5, // how long a soldier stays inside to set one charge (s)
+  insideMax: 2, // the soldiers that may be inside at once (人; 仮)
+  waitGap: 0.8, // how far outside enterRange the others wait while the inside is full (m; 仮)
+  plantSec: 3, // how long a soldier stays inside to set one charge (s; 仮)
   exitBack: 25, // how far seaward from the door a soldier runs back out (m)
   need: 10, // the charges that have to be set to light the fuse (count)
   fuseSec: 6, // how long the fuse burns after the last charge (s)

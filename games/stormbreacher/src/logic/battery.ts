@@ -51,12 +51,14 @@ export function armoured(shutters: readonly ShutterState[], id: string): boolean
   return shuttered(shutters, id) && M1_SHUTTERS.some(def => def.target === id && def.opensOnFlag !== undefined);
 }
 
-// Opens every shutter whose targets are all down (`hpOf` is a target's health left) and whose flag, if it has one, stands
-// in `flags`, and returns the ids it guards.
+// Opens every shutter whose targets are all down (`hpOf` is a target's health left), whose flag, if it has one, stands
+// in `flags`, and whose sector, if it names one, has every sector before it stable (`frontOpen`). Gives back the ids it
+// guards. A shutter with no sector opens without `frontOpen`; a sortie without sectors has no front to wait for.
 export function openShutters(
   shutters: ShutterState[],
   hpOf: (id: string) => number,
   flags: readonly string[] = [],
+  frontOpen?: (sector: string) => boolean,
 ): string[] {
   const opened: string[] = [];
   for (const shutter of shutters) {
@@ -64,6 +66,7 @@ export function openShutters(
     const def = M1_SHUTTERS.find(item => item.target === shutter.target);
     if (!def || !def.opensWhen.every(id => hpOf(id) <= 0)) continue;
     if (def.opensOnFlag !== undefined && !flags.includes(def.opensOnFlag)) continue;
+    if (def.opensOnFront !== undefined && frontOpen !== undefined && !frontOpen(def.opensOnFront)) continue;
     shutter.open = true;
     opened.push(shutter.target);
   }

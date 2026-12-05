@@ -79,6 +79,8 @@ export interface AssaultRun {
   exitZ: number;
   runMul: number; // how many times its walking speed a soldier runs (×)
   enterRange: number; // a soldier this near the point goes in to plant (m)
+  insideMax: number; // the soldiers that may be inside at once (count)
+  waitGap: number; // how far outside enterRange a soldier waits while the inside is full (m)
   plantSec: number; // the seconds a soldier stays inside to set one charge (s)
   blastRadius: number; // the blast at the door that takes the soldiers still this near it (m)
   need: number; // the charges that light the fuse (count)
@@ -376,7 +378,14 @@ export function stepCrowd(
           const dx = assault.x - soldier.x;
           const dz = assault.z - soldier.z;
           const dist = Math.hypot(dx, dz);
-          if (dist <= assault.enterRange) {
+          const room = assault.inside.length < Math.max(1, assault.insideMax);
+          // Only insideMax soldiers set their charges at once: the rest wait just outside enterRange until one comes out.
+          if (!room && dist <= assault.enterRange + assault.waitGap) {
+            if (dist > 0) soldier.yaw = Math.atan2(-dx, -dz);
+            soldier.assaulting = true;
+            continue;
+          }
+          if (room && dist <= assault.enterRange) {
             soldier.x = assault.x;
             soldier.z = assault.z;
             soldier.assaulting = true;

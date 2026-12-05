@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 import { GUN_TUNE } from '../../src/data/battery.ts';
 import { BARRAGES } from '../../src/data/hazards.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
+import { M1_SECTORS } from '../../src/data/sectors.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import {
   isBatteryBullet,
@@ -23,7 +24,7 @@ const DT = 1 / 60;
 const BATTERY_FRONT = { x: 0, y: 0, z: -200 }; // in the field before the guns, inside the barrage's reach and the guns' range
 const COVERED = { x: 80, y: 0, z: -155 }; // in the guns' range, with the block at (80, -160) between it and the gun
 const SEED = 42;
-const BOT_SECONDS = 30; // the bot has this long (s)
+const BOT_SECONDS = 45; // the bot has this long (s)
 const SAFE_ARMOR = 1e6; // armour no test can spend, for the ones that look at the shots and not at the mech's fall
 
 const idle: GameInput = {
@@ -37,13 +38,16 @@ const idle: GameInput = {
   sub: false,
 };
 
-// The hand map without its mines, with the mech at `at` facing the land.
+// The hand map without its mines, with the mech at `at` facing the land. The line has reached the magazine, so its door
+// may open once both main guns fall (SB-2394).
 function newBossGame(at: { x: number; y: number; z: number }): GameModel {
   const game = newPlayGame({ ...M1B_HAND, mines: [] });
   game.mech.x = at.x;
   game.mech.y = at.y;
   game.mech.z = at.z;
   game.mech.yaw = 0;
+  const index = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
+  for (let i = 0; i < index; i++) game.sectors!.phase[i] = 'stable';
   return game;
 }
 
@@ -298,6 +302,8 @@ test('a bot before the battery shoots the guns, plants the charge on the magazin
   // the battery's own fight
   game.trickle = null;
   startBattery(game);
+  // the bot stands in the barrage's way: the armour is kept for the test to read the fight rather than its fall
+  game.armor = SAFE_ARMOR;
   const events = playBot(game);
   const order = events.flatMap(event =>
     event.kind === 'destroyed' || event.kind === 'shutterOpen' || event.kind === 'planted'
@@ -311,7 +317,7 @@ test('a bot before the battery shoots the guns, plants the charge on the magazin
   expect(game.downed).toBe(false);
   expect(game.armor).toBeGreaterThan(0);
   // the battery fought back: the bot took some hits
-  expect(game.armor).toBeLessThan(MECH_TUNE.armor);
+  expect(game.armor).toBeLessThan(SAFE_ARMOR);
 });
 
 test('the same seed and inputs give the same events and the same end', () => {

@@ -756,15 +756,50 @@ function damageTarget(game: GameModel, target: TargetState, damage: number, thro
   game.events.push({ kind: 'destroyed', id: target.id });
   checkShutters(game);
   syncGate(game, true);
-  sendToScript(game, { kind: 'destroyed', target: target.id });
+  // The fall that completes a front-gated shutter goes to the script when the door opens, not before (SB-2394).
+  if (!game.script.destroyed.includes(target.id) && !destroyedHeldForShutter(game, target.id)) {
+    sendToScript(game, { kind: 'destroyed', target: target.id });
+  }
 }
 
 // Opens every shutter whose targets are all down and reports each one. Also called every frame, so a target whose health
-// was taken some other way opens its shutter too.
+// was taken some other way opens its shutter too. A shutter that names a sector waits for the front to reach it (SB-2394).
 function checkShutters(game: GameModel): void {
   const hpOf = (id: string): number => game.targets.find(target => target.id === id)?.hp ?? 0;
-  for (const target of openShutters(game.shutters, hpOf, game.script.flags))
+  const frontOpen = (sector: string): boolean => frontReached(game, sector as SectorId);
+  for (const target of openShutters(game.shutters, hpOf, game.script.flags, frontOpen)) {
     game.events.push({ kind: 'shutterOpen', target });
+    // A front-gated shutter holds back the fall of the target that completed it: the script hears it now, as the door
+    // opens, so the assault's cue starts from the door and not from the guns (SB-2394).
+    const def = M1_SHUTTERS.find(entry => entry.target === target);
+    if (def?.opensOnFront === undefined) continue;
+    for (const id of def.opensWhen) {
+      if ((game.targets.find(entry => entry.id === id)?.hp ?? 1) <= 0 && !game.script.destroyed.includes(id)) {
+        sendToScript(game, { kind: 'destroyed', target: id });
+      }
+    }
+  }
+}
+
+// Whether every sector before `sector` is stable: the front has reached it (SB-2394). A sortie without sectors has no
+// front to wait for, so it opens at once.
+function frontReached(game: Pick<GameModel, 'sectors'>, sector: SectorId): boolean {
+  if (game.sectors === null) return true;
+  const index = M1_SECTORS.findIndex(entry => entry.id === sector);
+  if (index < 0) return true;
+  return game.sectors.phase.slice(0, index).every(phase => phase === 'stable');
+}
+
+// Whether a target's fall waits for its front-gated shutter: the target completed a shutter's `opensWhen` while the front
+// has not reached it yet. The script hears it from checkShutters when the door opens, so the assault's cue waits too.
+function destroyedHeldForShutter(game: GameModel, id: string): boolean {
+  for (const def of M1_SHUTTERS) {
+    if (def.opensOnFront === undefined || !def.opensWhen.includes(id)) continue;
+    const shutter = game.shutters.find(entry => entry.target === def.target);
+    if (shutter === undefined || shutter.open) return false;
+    if (!def.opensWhen.some(open => (game.targets.find(entry => entry.id === open)?.hp ?? 0) > 0)) return true;
+  }
+  return false;
 }
 
 // The rect the shut sea gate stands on (SB-2300): the gate's width, a plate's thickness, and the wall's height, so the
@@ -2528,6 +2563,8 @@ function beginAssault(game: GameModel): AssaultRun | null {
     exitZ: MAGAZINE_ASSAULT_TUNE.doorZ + MAGAZINE_ASSAULT_TUNE.exitBack,
     runMul: MAGAZINE_ASSAULT_TUNE.runMul,
     enterRange: MAGAZINE_ASSAULT_TUNE.enterRange,
+    insideMax: MAGAZINE_ASSAULT_TUNE.insideMax,
+    waitGap: MAGAZINE_ASSAULT_TUNE.waitGap,
     plantSec: MAGAZINE_ASSAULT_TUNE.plantSec,
     blastRadius: MAGAZINE_ASSAULT_TUNE.blastRadius,
     need: MAGAZINE_ASSAULT_TUNE.need,
@@ -2672,6 +2709,9 @@ function stepBattleLayer(game: GameModel, dt: number): void {
           if (next !== undefined) sendToScript(game, { kind: 'front', sector: next.id });
         }
       }
+      // The front has moved this frame: a shutter that waits for it opens now, so the frame it becomes the front is the
+      // frame its door opens (SB-2394).
+      checkShutters(game);
       if (game.trickle !== null) {
         const spawn = stepTrickle(
           game.trickle,
