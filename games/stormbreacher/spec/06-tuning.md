@@ -1,5 +1,7 @@
 # 6. 調整の値
 
+## 戦場と光
+
 `src/data/tune.ts` の `FIELD_TUNE`。
 
 | 名前          | 値  | 単位・意味                                             |
@@ -12,9 +14,22 @@
 | `camHeight`   | 3   | m。箱の中ほどからの高さ                                |
 | `touchMaxFps` | 60  | コマ/秒。スマホで描く上限                              |
 
-`src/data/looks.ts` の `BASE_LIGHTS` はシーンの光の元の強さ。`hemi` 1.9（半球の強さ）・`sun` 1.25（太陽の強さ）・`sky` 0xe6f7ff・`ground` 0x4c4942（半球の上の色と下の色）・`sunAt` [42, 30, 22]（太陽の位置。横から当てて箱の面ごとに陰影を付ける）。合計の元は engine の半球 1.0・太陽 0.45 と `src/view/field.ts` の半球 0.9・太陽 0.8。上を向いた面の光は 1 を超えるため、`src/data/looks.ts` の `TONE.exposure`（0.85）を露出にして `ACESFilmicToneMapping` を掛け、砂や白波が白に飛ばないようにする（`applyToneBase` in `src/view/look.ts`。engine のレンダラーは共有なので STORMBREACHER の側で設定する）。
+`src/data/looks.ts` の `BASE_LIGHTS` はシーンの光の元の強さ。
 
-機体そのものの大きさは `MECH_TUNE`（D-24: 高さ 4m）。下の `MOVE_TUNE`・`QUARTER_TUNE` はこの高さを基準に書く。
+| 名前            | 値           | 単位・意味                                       |
+| --------------- | ------------ | ------------------------------------------------ |
+| `hemi`          | 1.9          | 半球の強さ                                       |
+| `sun`           | 1.25         | 太陽の強さ                                       |
+| `sky`           | 0xe6f7ff     | 半球の上の色                                     |
+| `ground`        | 0x4c4942     | 半球の下の色                                     |
+| `sunAt`         | [42, 30, 22] | 太陽の位置。横から当てて箱の面ごとに陰影を付ける |
+| `TONE.exposure` | 0.85         | 露出                                             |
+
+合計の元は engine の半球 1.0・太陽 0.45 と `src/view/field.ts` の半球 0.9・太陽 0.8。上を向いた面の光は 1 を超えるため、`src/data/looks.ts` の `TONE.exposure` を露出にして `ACESFilmicToneMapping` を掛け、砂や白波が白に飛ばないようにする（`applyToneBase` in `src/view/look.ts`。engine のレンダラーは共有なので STORMBREACHER の側で設定する）。
+
+## 機体
+
+機体そのものの大きさは `MECH_TUNE`。下の `MOVE_TUNE`・`QUARTER_TUNE` はこの高さを基準に書く。
 
 | 名前            | 値   | 単位・意味                                                                                                                                                 |
 | --------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,10 +42,26 @@
 | `fadeDist`      | 3.5  | m。カメラと機体の胸（足元から `chestHeight`）の距離がこれより近いとき、機体を半透明にする                                                                  |
 | `fadeOpacity`   | 0.35 | 半透明のときの不透明度。遠ざかると 1 に戻る                                                                                                                |
 
-半透明は、壁で寄ったカメラに画面を埋められないための決まり。`setProtoOpacity`（`src/view/mechProtoModel.ts`。炎の材質は自分の不透明度に同じ割合をかける）が機体の材質の `transparent` と `opacity` を切り替えるだけなので、描く回数は変わらない。毎フレーム、カメラを置いたあとに距離を測る（`drawPlay`）。
+半透明は、壁で寄ったカメラに画面を埋められないための決まり。`setProtoOpacity`（`src/view/mechProtoModel.ts`。炎の材質は自分の不透明度に同じ割合をかける）が機体の材質の `transparent` と `opacity` を切り替えるだけなので、描く回数は増えない。毎フレーム、カメラを置いたあとに距離を測る（`drawPlay`）。
 
-出撃・導入のカットシーン・艇の甲板の自機は、試作の模型（`buildProtoMech` in `src/view/mechProtoModel.ts`、表は `src/data/mechProto.ts`、SB-1473）で描く。骨と `SkinnedMesh` で、材質ごとに1回描く。動きは `src/view/mechDrive.ts` が `animateProtoMech` に渡す（入力と数は `mechMotion.ts` のまま）。敵の歩兵と味方機も同じ試作の部品から作る: 敵は `bakeProtoMech` で焼いた形（6章「敵」）、味方は `buildAllyMech` in `src/view/allies.ts` が `allySniper`・`allyScout` を着せた形（6章「台本の味方の機体」）。キットは `PROTO_KITS` の名前（`player`・`ally`・`sniper`・`scout`・`enemy`・`enemyRifle`・`enemyGunner`・`enemyHeavy`・`boss`）で、`ProtoKit.scale` はボスのように高さを掛けて大きくする口、`handL` は空いた手を爪に替える口（SB-2084）。色は `PROTO_PALETTES` の行で、自機は白＋黄・青緑、狙撃は暗いオリーブ＋紺＋橙、偵察は暗い青灰＋白＋黄、敵は暗い灰＋赤。味方の印は型の色ではなく、肩の帯と番号の青緑 `PROTO_MARK_COLOR` で表す（SB-2082）。立ちの姿勢は `PROTO_TUNE.pose` の `hip` 0.5・`knee` 0.85（1471 では 0.48・1.05。仮）。影と環境の光は既定で入れない。`?shadow=1`・`?env=1` を付けたときだけ `src/view/protoStage.ts`（太陽・縁の光・環境）を自機に追わせて入れる。`#view-mech` は試作の機体をキット（`?kit=<名前>`）と脚の動き（`?pattern=a|e|f|b|d`）で切り替えて見る入口で、姿勢・材質・色の調整パネルと、歩き・ブースト・撃つ・殴るの実演を持つ。
-出撃の値は `LANDING_TUNE`（SB-120）。艇の寸法は `CRAFT_TUNE`（`src/data/craft.ts`）。
+## 試作の機体
+
+出撃・導入のカットシーン・艇の甲板の自機は、試作の模型（`buildProtoMech` in `src/view/mechProtoModel.ts`、表は `src/data/mechProto.ts`）で描く。骨と `SkinnedMesh` で、材質ごとに1回描く。動きは `src/view/mechDrive.ts` が `animateProtoMech` に渡す（入力と数は `mechMotion.ts` のまま）。
+
+- 敵の歩兵と味方機も同じ試作の部品から作る: 敵は `bakeProtoMech` で焼いた形（6章「敵」）、味方は `buildAllyMech` in `src/view/allies.ts` が `allySniper`・`allyScout` を着せた形（6章「台本の味方の機体」）。
+- キットは `PROTO_KITS` の名前（`player`・`ally`・`sniper`・`scout`・`enemy`・`enemyRifle`・`enemyGunner`・`enemyHeavy`・`boss`）で、`ProtoKit.scale` はボスのように高さを掛けて大きくする口、`handL` は空いた手を爪に替える口。
+- 色は `PROTO_PALETTES` の行で、自機は白＋黄・青緑、狙撃は暗いオリーブ＋紺＋橙、偵察は暗い青灰＋白＋黄、敵は暗い灰＋赤。味方の印は型の色ではなく、肩の帯と番号の青緑 `PROTO_MARK_COLOR` で表す。
+- 立ちの姿勢は `PROTO_TUNE.pose` の値で決める（仮）。影と環境の光は既定で入れない。`?shadow=1`・`?env=1` を付けたときだけ `src/view/protoStage.ts`（太陽・縁の光・環境）を自機に追わせて入れる。
+- `#view-mech` は試作の機体をキット（`?kit=<名前>`）と脚の動き（`?pattern=a|e|f|b|d`）で切り替えて見る入口で、姿勢・材質・色の調整パネルと、歩き・ブースト・撃つ・殴るの実演を持つ。
+
+| 名前   | 値   | 単位・意味 |
+| ------ | ---- | ---------- |
+| `hip`  | 0.5  | 立ちの姿勢 |
+| `knee` | 0.85 | 立ちの姿勢 |
+
+## 出撃と艇
+
+出撃の値は `LANDING_TUNE`。艇の寸法は `CRAFT_TUNE`（`src/data/craft.ts`）。
 
 | 名前         | 値  | 単位・意味                                                                                      |
 | ------------ | --- | ----------------------------------------------------------------------------------------------- |
@@ -48,17 +79,19 @@
 | `wallThickness`    | 0.5                                    | m。両脇の壁と船尾の壁の厚さ                                                                |
 | `sternHeightExtra` | 1.4                                    | m。船尾の壁の、両脇の壁からの高さ                                                          |
 | `wheelhouse`       | `{ w: 3, h: 2.6, d: 3, fromStern: 3 }` | m。操舵室の幅・高さ・奥行きと、船尾からの距離                                              |
-| `sideGap`          | 5                                      | m。プレイヤーの艇と両隣の艇の船体の間の水面。中心の間は `width + sideGap` = 12m（SB-1967） |
+| `sideGap`          | 5                                      | m。プレイヤーの艇と両隣の艇の船体の間の水面。中心の間は `width + sideGap` = 12m            |
 | `rampLength`       | 5                                      | m。ランプの板の長さ                                                                        |
 | `rampTilt`         | 0.35                                   | rad。ランプの先を蝶番から下ろす角度                                                        |
 
-HUD の値は `HUD_TUNE`（SB-160）。値は仮。
+## HUD
+
+HUD の値は `HUD_TUNE`。値は仮。
 
 | 名前                                         | 値   | 単位・意味                                                                                                                                                        |
 | -------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `radarRange`                                 | 200  | m。レーダーの見える距離。これより遠い目標は描かない                                                                                                               |
 | `PLAY_HUD_PLACES`                            | —    | `src/view/hud.ts` の HUD の固定の部品（目標・任意の印・無線・敵の体力・中ボスのゲージ・見出し・警告・指示・使う・殴る・レーダー・ロック枠）の位置。寸法は 1280x720 向けの px で仮 |
-| `HUD_RING_TUNE`                              | 下表 | 照準のマークの寸法（SB-2155・2157・2158・2159）。`reticle` はカーソルの照準のマーク、弧とバー（px）                                                               |
+| `HUD_RING_TUNE`                              | 下表 | 照準のマークの寸法。`reticle` はカーソルの照準のマーク、弧とバー（px）                                                                                           |
 | `HUD_RING_TUNE.reticle.radius`               | 12   | px。照準の中心の点のまわりの小さな円の半径                                                                                                                        |
 | `HUD_RING_TUNE.reticle.thickness`            | 1.4  | px。円の線の太さ                                                                                                                                                  |
 | `HUD_RING_TUNE.reticle.dotRadius`            | 2.2  | px。中心の点の半径                                                                                                                                                |
@@ -80,7 +113,9 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `HUD_RING_TUNE.reticle.ammo.blinkHz`         | 1    | 回/s。弾切れのゲージが赤く明滅する速さ                                                                                                                            |
 | `HUD_RING_TUNE.reticle.ammo.blinkMin`        | 0.5  | 0〜1。明滅で一番暗くなるときの明るさ（消えない）                                                                                                                  |
 
-`GAUGE_TUNE`（SB-2270、SB-2281、仮）は戦線ゲージの値。色は `HUD_COLOR.gaugeEnemy`・`gaugeSecured`・`gaugeStable`（暗い赤灰・琥珀・明るいシアン。明るさでも区別できる）と、区画の境目の `gaugeBoundary`（塗りより少し明るい）。
+## 戦線ゲージ
+
+`GAUGE_TUNE` は戦線ゲージの値。値は仮。色は `HUD_COLOR.gaugeEnemy`・`gaugeSecured`・`gaugeStable`（暗い赤灰・琥珀・明るいシアン。明るさでも区別できる）と、区画の境目の `gaugeBoundary`（塗りより少し明るい）。
 
 | 名前                           | 値  | 単位・意味                                                                                                               |
 | ------------------------------ | --- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -93,7 +128,14 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `GAUGE_TUNE.boundaryThickness` | 1   | px。区画の境目の横線の太さ                                                                                               |
 | `GAUGE_TUNE.mechSize`          | 6   | px。自機の菱形の一辺（縮尺によらず一定）                                                                                 |
 
-`BOSS_BAR_TUNE`（SB-2342、仮）は中ボスのゲージの寸法。色は塗りが `HUD_COLOR.warn`、名前が `HUD_COLOR.text`、区切りが `HUD_COLOR.text`。
+戦線ゲージの下端の左（ゲージの左から 8px、行の下端をゲージの下端にそろえる）に、生きている歩兵と予備兵力を「歩兵 12 / 予備 18」の形で出す（ゲージの下はポップとタッチのブーストボタンの間が狭いので、そこへは置かない）。
+
+- 前線の区画の `need` に足りないときは歩兵の数を赤くし、「確保にあと3人」を添える（数えるのは確保と同じ、待ち線へ歩く兵。確保待ちの区画では持ち場に着いた兵を除き、掃討中は生きている兵すべて。`frontNeed` in src/logic/sectors.ts）。
+- 値は `HudModel.infantry`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。歩兵の戦死のポップは、ゲージの下端の 6px 下に出る。
+
+## 中ボスのゲージ
+
+`BOSS_BAR_TUNE` は中ボスのゲージの寸法。値は仮。色は塗りが `HUD_COLOR.warn`、名前が `HUD_COLOR.text`、区切りが `HUD_COLOR.text`。
 
 | 名前                     | 値  | 単位・意味                                                                |
 | ------------------------ | --- | ------------------------------------------------------------------------- |
@@ -103,7 +145,9 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `BOSS_BAR_TUNE.nameGap`  | 8   | px。名前の右端とゲージの左端の間                                          |
 | `BOSS_BAR_TUNE.markWidth` | 1   | px。段階の区切りの縦線の太さ                                              |
 
-`HELD_GROUND_TUNE`（SB-2322、仮）は地面に描く味方の土地と前線の線の値。色は `HELD_GROUND_COLOR.held`（戦線ゲージの確保した区画と同じ琥珀の系統）と `front`（ゲージの前線と同じシアンの系統）。
+## 地面の味方の土地
+
+`HELD_GROUND_TUNE` は地面に描く味方の土地と前線の線の値。値は仮。色は `HELD_GROUND_COLOR.held`（戦線ゲージの確保した区画と同じ琥珀の系統）と `front`（ゲージの前線と同じシアンの系統）。
 
 | 名前 | 値 | 単位・意味 |
 |------|----|------------|
@@ -115,9 +159,9 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `HELD_GROUND_TUNE.frontLerp` | 8 | m/s。前線の線が待ち線へ寄る速さ |
 | `HELD_GROUND_TUNE.fillSec` | 0.8 | s。確保した区画の塗りが海側から陸側へ広がる秒 |
 
-戦線ゲージの下端の左（ゲージの左から 8px、行の下端をゲージの下端にそろえる）に、生きている歩兵と予備兵力を「歩兵 12 / 予備 18」の形で出す（SB-2320。ゲージの下はポップとタッチのブーストボタンの間が狭いので、そこへは置かない）。前線の区画の `need` に足りないときは歩兵の数を赤くし、「確保にあと3人」を添える（数えるのは確保と同じ、待ち線へ歩く兵。確保待ちの区画では持ち場に着いた兵を除き、掃討中は生きている兵すべて。`frontNeed` in src/logic/sectors.ts）。値は `HudModel.infantry`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。歩兵の戦死のポップは、今までどおりゲージの下端の 6px 下に出る。
+## 孤立
 
-`ISOLATION_TUNE`（SB-2315、仮）は孤立が遊びに効く値。どれも仮で、遊んで決める。
+`ISOLATION_TUNE` は孤立が遊びに効く値。どれも仮で、遊んで決める。
 
 | 名前 | 値 | 単位・意味 |
 |------|----|------------|
@@ -125,7 +169,9 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `ISOLATION_TUNE.fireMul` | 0.7 | `isolated` のとき、敵の撃つ間隔に掛ける（0.7 で間隔が 0.7 倍。短いほど速い） |
 | `ISOLATION_TUNE.mortarEvery` | 4 | 秒。`isolated` のとき、止まっていなくても狙い撃ちの迫撃砲が自機の足元へ予告を出す間隔（予告から着弾までは `AIMED_MORTAR.warn` の 2.5 秒） |
 
-`FEEDBACK_TUNE`（SB-2272、仮）は歩兵の被弾・戦死の知らせの値。色は `FEEDBACK_COLOR.mark`（琥珀）・`markHit`（赤）・`spark`（橙）。
+## 歩兵の被弾・戦死の知らせ
+
+`FEEDBACK_TUNE` は歩兵の被弾・戦死の知らせの値。値は仮。色は `FEEDBACK_COLOR.mark`（琥珀）・`markHit`（赤）・`spark`（橙）。
 
 | 名前           | 値   | 単位・意味                                                           |
 | -------------- | ---- | -------------------------------------------------------------------- |
@@ -145,7 +191,11 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 | `popGap`       | 6    | px。戦線ゲージの下端からポップまでの距離                             |
 | `allyPopSec`   | 3.5  | s。味方機の撃破のポップが消えるまでの秒（その間の歩兵の損耗は後で出す） |
 
-`use`（「使う」。`hud.use`）は爆破点の `CHARGE_TUNE.reach` 以内にいるとき、画面の中央から `--ring` だけ上の真ん中（`top: calc(50% - var(--ring) - 80px)`。着弾予告の警告の上）に1つだけ出し、長押しの進み（`plant.hold / CHARGE_TUNE.holdSec`）を細い棒で表す。仕掛けたあとは同じ場所に導火線（`charge`。`hud.charge` と残り秒）と棒を出す。弾数の2段（`50% + ring + 36px`）とは重ねない。値は `HudModel.use`・`HudModel.charge`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。
+## 使う（爆破点）
+
+- `use`（「使う」。`hud.use`）は爆破点の `CHARGE_TUNE.reach` 以内にいるとき、画面の中央から `--ring` だけ上の真ん中（`top: calc(50% - var(--ring) - 80px)`。着弾予告の警告の上）に1つだけ出し、長押しの進み（`plant.hold / CHARGE_TUNE.holdSec`）を細い棒で表す。
+- 仕掛けたあとは同じ場所に導火線（`charge`。`hud.charge` と残り秒）と棒を出す。弾数の2段（`50% + ring + 36px`）とは重ねない。
+- 値は `HudModel.use`・`HudModel.charge`（`src/logic/hud.ts`）、描くのは `src/view/hud.ts`。
 
 ## 目次
 
@@ -168,4 +218,3 @@ HUD の値は `HUD_TUNE`（SB-160）。値は仮。
 - [要塞の機関砲](06-tuning/17-fortress-gun.md): 要塞の機関砲の掃射と、起動前のシャッターの値
 - [海側の門のシャッター](06-tuning/18-sea-gate-shutter.md): 海側の門の板と開閉の値
 - [要塞の爆破と脱出](06-tuning/19-fort-blast-escape.md): 陸側の壁の爆破と脱出の値
-
