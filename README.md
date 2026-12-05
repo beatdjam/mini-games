@@ -15,7 +15,7 @@ vitest.build.config.ts       ビルドのテストの設定（Node で動かす�
 games/<game-id>/index.html   各ゲームのページ。入口の src/main.ts を1つ読む
 games/<game-id>/src/main.ts  入口。全モジュールを読み込み、最後に起動処理をする
 games/<game-id>/src/         ゲームのモジュール（data・i18n・core・world・actors・flow・ui・dev）
-games/<game-id>/SPEC.md      各ゲームの仕様書兼説明書
+games/<game-id>/SPEC.md      各ゲームの仕様書兼説明書（章を spec/ に分けたゲームは SPEC.md が目次）
 games/<game-id>/updates.html 更新履歴（公開ごと、Actions が生成）
 public/                      名前を変えずにそのまま出すファイル（PWA の manifest とアイコン）
 tools/                       文言キーとスタイルの確認、ビルドのテスト（build.test.ts）、更新履歴の生成と Changelog 行の確認
