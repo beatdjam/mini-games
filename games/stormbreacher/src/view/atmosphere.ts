@@ -6,25 +6,17 @@
 import * as THREE from 'three';
 import { addSystem, clamp, createRng } from '@engine/core/index.ts';
 import { camera, disposeTree, renderer, scene } from '@engine/render/index.ts';
-import {
-  ATMOSPHERE_FIRES,
-  ATMOSPHERE_LIGHT,
-  ATMOSPHERE_PLUMES,
-  ATMOSPHERE_TUNE,
-  type PlumePlace,
-} from '../data/atmosphere.ts';
+import { ATMOSPHERE_FIRES, ATMOSPHERE_PLUMES, ATMOSPHERE_TUNE, type PlumePlace } from '../data/atmosphere.ts';
 import {
   FIRE_CORE_COLOR,
   FIRE_FLAME_COLOR,
   FIRE_GLOW_COLOR,
   HAZE_COLOR,
-  LIGHT_GROUND_COLOR,
-  LIGHT_SKY_COLOR,
   LIGHT_SUN_COLOR,
   PLUME_FADE_COLOR,
   PLUME_SMOKE_COLOR,
 } from '../data/colors.ts';
-import { BASE_LIGHTS } from '../data/looks.ts';
+import { SORTIE_LIGHT } from '../data/looks.ts';
 import type { MapDef } from '../data/types.ts';
 import { softDiscTexture } from './puff.ts';
 
@@ -161,18 +153,19 @@ function discMaterial(opacity: number, toneMapped = true, additive = false): THR
   });
 }
 
-// The lights a built map stands under: the overcast fill from above, the dark bounce from the sand, and one low warm
-// sun. Set in place on the field's own lights, so no light is added and a look still scales the same two.
+// The lights a built map stands under: the overcast fill from above, the dark bounce from the sand, and one warm sun at
+// the sortie's elevation. Set in place on the field's own lights, so no light is added and a look still scales the same
+// two.
 export function applyAtmosphereLight(): void {
   scene.traverse(object => {
     if (object instanceof THREE.HemisphereLight) {
-      object.color.setHex(LIGHT_SKY_COLOR);
-      object.groundColor.setHex(LIGHT_GROUND_COLOR);
-      object.intensity = ATMOSPHERE_LIGHT.hemi;
+      object.color.setHex(SORTIE_LIGHT.sky);
+      object.groundColor.setHex(SORTIE_LIGHT.ground);
+      object.intensity = SORTIE_LIGHT.hemi;
     } else if (object instanceof THREE.DirectionalLight) {
       object.color.setHex(LIGHT_SUN_COLOR);
-      object.intensity = ATMOSPHERE_LIGHT.sun;
-      object.position.set(...BASE_LIGHTS.sunAt);
+      object.intensity = SORTIE_LIGHT.sun;
+      object.position.set(...SORTIE_LIGHT.sunAt);
     }
   });
 }

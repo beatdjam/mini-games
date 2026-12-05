@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { BASE_LIGHTS, LOOKS, lookOf, type LookTune } from '../../src/data/looks.ts';
+import { LOOKS, SORTIE_LIGHT, lookOf, type LookTune } from '../../src/data/looks.ts';
 import { FX_TUNE } from '../../src/data/tune.ts';
 
 const LOOK_KEYS: readonly (keyof LookTune)[] = [
@@ -45,8 +45,12 @@ test('a row changes only what it names', () => {
   for (const key of LOOK_KEYS) expect(missing[key]).toBe(FX_TUNE[key]);
 });
 
-test('the base lights add up to the old two pairs', () => {
-  // engine: hemisphere 1.0 and sun 0.45; field.ts: hemisphere 0.9 and sun 0.8
-  expect(BASE_LIGHTS.hemi).toBe(1.9);
-  expect(BASE_LIGHTS.sun).toBe(1.25);
+test('the sortie light is one table with both lights on and the sun well above the horizon', () => {
+  expect(SORTIE_LIGHT.hemi).toBeGreaterThan(0);
+  expect(SORTIE_LIGHT.sun).toBeGreaterThan(0);
+  // a low sun leaves every face the camera sees in shade, so it stands between 20 and 50 degrees
+  const [x, y, z] = SORTIE_LIGHT.sunAt;
+  const elevation = (Math.atan2(y, Math.hypot(x, z)) * 180) / Math.PI;
+  expect(elevation).toBeGreaterThan(20);
+  expect(elevation).toBeLessThan(50);
 });
