@@ -99,6 +99,22 @@ export function noise(dur: number, vol: number, freq: number, delay?: number) {
   s.stop(t + dur);
 }
 // ---- layered sound effects ----
+// A sound's place left or right: -1 is the left edge, 1 the right, 0 the middle. Sends `node` to the effects bus
+// through a stereo panner; a browser without StereoPannerNode plays it in the middle.
+function connectPanned(node: AudioNode, pan?: number) {
+  const ac = actx;
+  if (!ac || !master) return;
+  // the middle goes straight to the bus: a panner at 0 plays a mono source about 3 dB quieter (equal-power panning),
+  // which would turn down every game that gives no pan
+  if (!pan || typeof ac.createStereoPanner !== 'function') {
+    node.connect(master);
+    return;
+  }
+  const p = ac.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan || 0));
+  node.connect(p);
+  p.connect(master);
+}
 // noiseBurst: filtered noise with a filter sweep f0 -> f1; sweepTone: oscillator with a pitch sweep f0 -> f1.
 // Gun shots stack a transient crack, a body, a low thump and a tail, with a little random pitch per shot.
 export function noiseBurst(
@@ -109,6 +125,7 @@ export function noiseBurst(
   f0: number,
   f1?: number,
   q?: number,
+  pan?: number,
 ) {
   if (!actx || !master) return;
   const s = actx.createBufferSource(),
@@ -123,7 +140,7 @@ export function noiseBurst(
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   s.connect(f);
   f.connect(g);
-  g.connect(master);
+  connectPanned(g, pan);
   s.start(t, Math.random() * 0.5);
   s.stop(t + dur + 0.02);
 }
@@ -135,6 +152,7 @@ export function sweepTone(
   dur: number,
   vol: number,
   att?: number,
+  pan?: number,
 ) {
   if (!actx || !master) return;
   const o = actx.createOscillator(),
@@ -146,7 +164,7 @@ export function sweepTone(
   g.gain.linearRampToValueAtTime(vol, t + (att || 0.002));
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g);
-  g.connect(master);
+  connectPanned(g, pan);
   o.start(t);
   o.stop(t + dur + 0.02);
 }

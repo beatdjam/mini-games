@@ -54,3 +54,14 @@ export function screenRect(box: Aabb, cam: THREE.Camera, width: number, height: 
   const bottom = ((1 - Math.max(minY, -1)) / 2) * height;
   return { left, top, width: right - left, height: bottom - top };
 }
+
+// The screen x of a world point: -1 at the left edge, 1 at the right edge, cut to the screen. null when the point is
+// behind the camera, where its place on the screen would mean nothing.
+export function screenXOf(x: number, y: number, z: number, cam: THREE.Camera): number | null {
+  cam.updateMatrixWorld();
+  const point = new THREE.Vector3(x, y, z);
+  // the camera looks down -z in its own space, so z >= 0 there is behind it
+  if (point.clone().applyMatrix4(cam.matrixWorldInverse).z >= 0) return null;
+  point.project(cam);
+  return Math.max(-1, Math.min(1, point.x));
+}

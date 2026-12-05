@@ -2,17 +2,22 @@
 // then plays them with the engine's synth. It only reads the game; the state in logic/ never knows a sound exists.
 import { audioNow, noiseBurst, sweepTone } from '@engine/audio/index.ts';
 import { createRng, type Rng } from '@engine/core/index.ts';
+import { camera } from '@engine/render/index.ts';
 import {
   SOUND_AMBIENT,
   SOUND_DISTANCE,
   SOUND_FRAME_LIMIT,
   SOUND_LAYERS,
+  SOUND_PAN,
+  SOUND_PITCH_JITTER,
+  SOUND_PITCH_JITTER_NAMES,
   SOUND_TRIM,
   type SoundName,
 } from '../data/sounds.ts';
 import { HIT_FEEL_TUNE } from '../data/tune.ts';
 import { WARDEN_INTRO } from '../data/warden.ts';
 import { isHostileBullet, type Bullet, type GameEvent, type GameModel } from '../logic/game.ts';
+import { screenXOf } from './camera.ts';
 import { playerHits } from './hitFeel.ts';
 
 // A place on the ground the sound comes from.
@@ -43,13 +48,17 @@ export interface SoundInput {
   // Whether a cutscene plays: the mech then takes no harm, so a hostile bullet that stops at it is not a wound and makes no
   // metal sound.
   cutscene?: boolean;
+  // The screen x of a place on the ground: -1 at the left edge, 1 at the right, null when it is behind the camera. The
+  // view hands in the camera's step; without it (a plan test on its own) every sound stays in the middle.
+  screenX?: (at: SoundPoint) => number | null;
 }
 
-// One sound to play, with the distance's effect already worked into gain and pitch.
+// One sound to play, with the distance's effect already worked into gain and pitch, and its place left or right.
 export interface SoundCue {
   name: SoundName;
   gain: number;
   pitch: number;
+  pan?: number; // -1 (left) .. 1 (right); omitted is the middle
 }
 
 // How distance changes a sound: nearer than `near` is full and unmuffled, `far` and beyond is the quietest and lowest.
@@ -67,12 +76,13 @@ const centreOf = (target: SoundTarget): SoundPoint => ({
   z: (target.box.minZ + target.box.maxZ) / 2,
 });
 
-// The sounds a frame asks for, in the order the events came, each kind cut to SOUND_FRAME_LIMIT. Pure: it reads the
-// input only, so the unit tests can count what a sequence of events plays without starting audio.
+// The sounds a frame asks for, in the order the events came, each kind cut to SOUND_FRAME_LIMIT. It reads the input
+// only (the shot jitter comes from the sound's own generator), so the unit tests can count what a sequence of events
+// plays without starting audio.
 export function planSounds(input: SoundInput): SoundCue[] {
-  const asked: { name: SoundName; at: SoundPoint }[] = [];
-  const ask = (name: SoundName, at: SoundPoint): void => {
-    asked.push({ name, at });
+  const asked: { name: SoundName; at: SoundPoint; centred?: boolean }[] = [];
+  const ask = (name: SoundName, at: SoundPoint, centred = false): void => {
+    asked.push({ name, at, centred });
   };
   // The enemies the mech itself touched and brought down this frame (SB-2400): a killing hit gets the kill tick instead
   // of the hit tick, and only the mech's own kills tick at all.
@@ -81,16 +91,16 @@ export function planSounds(input: SoundInput): SoundCue[] {
   for (const event of input.events) {
     switch (event.kind) {
       case 'shot':
-        ask(event.weapon === 'heavyGun' ? 'heavyGun' : 'autocannon', event);
+        ask(event.weapon === 'heavyGun' ? 'heavyGun' : 'autocannon', event, true);
         break;
       case 'melee':
-        ask(event.hit ? 'meleeHit' : 'meleeMiss', event);
+        ask(event.hit ? 'meleeHit' : 'meleeMiss', event, true);
         break;
       case 'hit':
         // A hit on the mech is the metal sound here as well as in `damaged`: the frame's one sound survives the limit. The
         // hit is reported even during a cutscene, when `damaged` is not, but the mech takes no harm then, so it is silent.
         if (event.mech) {
-          if (!input.cutscene) ask('mechHit', input.mech);
+          if (!input.cutscene) ask('mechHit', input.mech, true);
         } else if (event.target !== null || event.enemy !== null) {
           ask('impactArmor', event);
           // a mech's shot that touches an enemy ticks; a killing touch waits for its kill tick at the fall
@@ -101,11 +111,12 @@ export function planSounds(input: SoundInput): SoundCue[] {
         } else ask('impactDirt', event);
         break;
       case 'damaged':
-        ask('mechHit', input.mech);
+        ask('mechHit', input.mech, true);
         break;
       case 'destroyed': {
         const target = input.targets.find(candidate => candidate.id === event.id);
-        ask('explosionLarge', target ? centreOf(target) : input.mech);
+        if (target) ask('explosionLarge', centreOf(target));
+        else ask('explosionLarge', input.mech, true);
         break;
       }
       case 'enemyDown':
@@ -156,7 +167,7 @@ export function planSounds(input: SoundInput): SoundCue[] {
         ask('shellLand', event);
         break;
       case 'downed':
-        ask('downed', input.mech);
+        ask('downed', input.mech, true);
         break;
       default:
         break;
@@ -166,34 +177,41 @@ export function planSounds(input: SoundInput): SoundCue[] {
   // A new line is a new object (`stepRadio` makes one each time), so the voice goes by identity: `time` also moves on
   // every frame of a cutscene (the line on screen keeps its age), and a same-text line coming up again still speaks.
   if (input.radio && input.radio !== input.lastRadio) {
-    ask('radio', input.mech);
+    ask('radio', input.mech, true);
   }
   for (const shot of input.hostile) ask('enemyGun', shot);
 
   const played: Record<string, number> = {};
   const cues: SoundCue[] = [];
-  for (const { name, at } of asked) {
+  for (const { name, at, centred } of asked) {
     const count = (played[name] ?? 0) + 1;
     played[name] = count;
     if (count > SOUND_FRAME_LIMIT[name]) continue;
-    cues.push({ name, ...soundMix(distanceOf(at, input.mech)) });
+    const mix = soundMix(distanceOf(at, input.mech));
+    const jitter = SOUND_PITCH_JITTER_NAMES.includes(name)
+      ? pitchRng.rand(1 - SOUND_PITCH_JITTER, 1 + SOUND_PITCH_JITTER)
+      : 1;
+    // a sound from the mech, the radio or the UI stays in the middle; a sound in the world sits at its screen x
+    const x = centred || !input.screenX ? 0 : (input.screenX(at) ?? 0);
+    cues.push({ name, gain: mix.gain, pitch: mix.pitch * jitter, pan: x * SOUND_PAN.width });
   }
   return cues;
 }
 
-// Plays one sound from the table, with the distance's gain and the sound's trim on every layer's volume and the
-// distance's pitch on every frequency.
+// Plays one sound from the table, with the distance's gain and the sound's trim on every layer's volume, the distance's
+// pitch and the shot's jitter on every frequency, and the cue's place left or right.
 export function playSound(cue: SoundCue): void {
   const layers = SOUND_LAYERS[cue.name];
   if (!layers) return;
   const vol = cue.gain * (SOUND_TRIM[cue.name] ?? 1);
+  const pan = cue.pan ?? 0;
   const now = audioNow();
   for (const layer of layers) {
     const at = now + (layer.at ?? 0);
     if (layer.kind === 'tone') {
-      sweepTone(at, layer.type, layer.f0 * cue.pitch, layer.f1 * cue.pitch, layer.dur, layer.vol * vol, layer.att);
+      sweepTone(at, layer.type, layer.f0 * cue.pitch, layer.f1 * cue.pitch, layer.dur, layer.vol * vol, layer.att, pan);
     } else {
-      noiseBurst(at, layer.dur, layer.vol * vol, layer.type, layer.f0 * cue.pitch, layer.f1 * cue.pitch, layer.q);
+      noiseBurst(at, layer.dur, layer.vol * vol, layer.type, layer.f0 * cue.pitch, layer.f1 * cue.pitch, layer.q, pan);
     }
   }
 }
@@ -217,6 +235,9 @@ let wardenWarnAt: SoundPoint = { x: 0, z: 0 };
 // The ambience draws from its own fixed-seed generator: it must not touch the game's stream, and a fixed seed keeps a
 // sortie's beach the same every run.
 let ambientRng: Rng = createRng(SOUND_AMBIENT.seed);
+// The shots' pitch draws from another sound-only generator with the same fixed seed, so a burst wanders without
+// touching the game's stream or the ambience's intervals.
+let pitchRng: Rng = createRng(SOUND_AMBIENT.seed);
 
 const randomBetween = (range: { min: number; max: number }): number => ambientRng.rand(range.min, range.max);
 
@@ -228,6 +249,7 @@ export function resetSound(radio: { line: string; time: number } | null = null):
   nextWave = 0;
   nextBoom = SOUND_AMBIENT.firstBoom;
   ambientRng = createRng(SOUND_AMBIENT.seed);
+  pitchRng = createRng(SOUND_AMBIENT.seed);
   heardHostile = new WeakSet();
   lastRadio = radio;
   lastHitTick = -Infinity;
@@ -275,6 +297,7 @@ export function soundFrame(game: GameModel, dt: number): void {
     lastRadio,
     tickGapLeft: now - lastHitTick,
     cutscene: game.script.cutscene !== null,
+    screenX: at => screenXOf(at.x, 0, at.z, camera),
   });
   for (const cue of cues) {
     playSound(cue);

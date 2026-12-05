@@ -6,12 +6,12 @@
 
 - 表は `src/data/sounds.ts` に置く。音は `SoundName` の20種で、`SOUND_NAMES` が並び順を持つ。
 - `SOUND_LAYERS` は音ごとの層の列。`tone` は `sweepTone` に、`noise` は `noiseBurst` に渡す周波数（`f0`・`f1`）・長さ（`dur`）・音量（`vol`）・遅れ（`at`）・フィルタの種類を持つ。
-- `SOUND_FRAME_LIMIT` は1フレームに鳴らす上限、`SOUND_DISTANCE` は距離の扱い、`SOUND_TRIM` は6つの音（`impactArmor`・`shellWarn`・`mechHit`・`charge`・`radio`・`downed`）の大きさの微調整。`playSound` が層の `vol` に掛け、表に無い音は1にする。
+- `SOUND_FRAME_LIMIT` は1フレームに鳴らす上限、`SOUND_DISTANCE` は距離の扱い、`SOUND_PAN` は左右の寄せ方、`SOUND_PITCH_JITTER` は連射の高さのゆらぎ、`SOUND_TRIM` は6つの音（`impactArmor`・`shellWarn`・`mechHit`・`charge`・`radio`・`downed`）の大きさの微調整。`playSound` が層の `vol` に掛け、表に無い音は1にする。
 - `SOUND_VOLUME` は全体の音量、`SOUND_AMBIENT` は環境音の間隔と音量。鳴らす所（`src/view/sound.ts` と `src/dev/views/sound.ts`）に音の値は置かない（画面の作りの数値は除く）。
 
 ## 鳴らす
 
-- `src/view/sound.ts` の `planSounds` が、そのフレームの出来事と、増えた敵の弾から `{ name, gain, pitch }` の列を返す（純粋）。
+- `src/view/sound.ts` の `planSounds` が、そのフレームの出来事と、増えた敵の弾から `{ name, gain, pitch, pan }` の列を返す。高さのゆらぎだけは音専用の固定シードの生成器から引き、ゲームの乱数の流れは読まない。
 - `playSound` が `SOUND_LAYERS` を `audioNow()` から鳴らし、`soundFrame` を `src/app/play.ts` の `update` が `step` のあとに毎フレーム呼ぶ。
 - カットシーンの間も同じように鳴らす（`update` の飛ばしの分岐の外で呼ぶ）。カットシーンの `drawCutscene` の `blast`（艇の爆破 `craft`・着弾 `large`・`water`）も、`drawPlay` の爆発と同じく `explosionLarge` をカメラからの距離で鳴らす。
 
@@ -54,6 +54,26 @@
 | `SOUND_DISTANCE.far` | 200 | m。ここから先が最小の音量・高さ |
 | `SOUND_DISTANCE.minGain` | 0.12 | 遠くの音量 |
 | `SOUND_DISTANCE.farPitch` | 0.55 | 遠くの高さ |
+
+## 左右
+
+- 音の出どころの世界の位置を、カメラで画面の x に直す（`screenXOf` in `src/view/camera.ts`）。画面の幅の真ん中からのずれを `pan`（−1が左端・1が右端）とし、`SOUND_PAN.width` を掛けて `playSound` に渡す。
+- 画面の端より外の音は端に切り、カメラの後ろの音は真ん中にする。
+- 自機の音（射撃・近接・被弾・撃破）、無線、UI の音、環境音は真ん中のまま。
+- `pan` は engine の `noiseBurst`・`sweepTone` の最後の引数で、層ごとの音を `StereoPannerNode` に通す。無い環境では真ん中で鳴らす。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `SOUND_PAN.width` | 0.7 | 画面の端の音を寄せる割合（1で片側いっぱい） |
+
+## 連射の高さ
+
+- `SOUND_PITCH_JITTER_NAMES` の音（`autocannon`・`heavyGun`・`enemyGun`・`supportFire`）は、1発ごとに高さを ±`SOUND_PITCH_JITTER` の範囲でずらす。
+- 乱数は環境音とは別の、音だけの固定シードの生成器（`SOUND_AMBIENT.seed`）から引く。`resetSound` が出撃の頭で戻すので、同じ出撃は同じ高さの並びになる。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `SOUND_PITCH_JITTER` | 0.04 | 1発ごとの高さのゆらぎ（±の割合） |
 
 ## 環境音
 

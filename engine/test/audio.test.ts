@@ -1,5 +1,5 @@
-import { test } from 'vitest';
-import { actx, audioInit } from '../src/audio/audio.ts';
+import { expect, test } from 'vitest';
+import { actx, audioInit, noiseBurst, sweepTone } from '../src/audio/audio.ts';
 import {
   LAYER_MIX,
   MUSIC,
@@ -9,7 +9,7 @@ import {
   setMusic,
   setMusicMix,
 } from '../src/audio/music.ts';
-import { eq, ok } from './helpers.ts';
+import { eq, near, ok } from './helpers.ts';
 
 // ---------- audio ----------
 test('music: the game decides the fallback style and the mix; without them nothing breaks', () => {
@@ -70,4 +70,30 @@ test('music: the game decides the fallback style and the mix; without them nothi
   delete MUSIC_STYLES.rush;
   delete LAYER_MIX.soft;
   delete LAYER_MIX.loud;
+});
+
+test('a sound pans to the side it is given, and the middle goes through no panner', () => {
+  audioInit();
+  ok(actx);
+  const made: StereoPannerNode[] = [];
+  const real = AudioContext.prototype.createStereoPanner;
+  AudioContext.prototype.createStereoPanner = function (this: AudioContext) {
+    const panner = real.call(this);
+    made.push(panner);
+    return panner;
+  };
+  const lastPan = (): number => made[made.length - 1].pan.value;
+  try {
+    sweepTone(0, 'sine', 440, 220, 0.05, 0.05, undefined, -0.6);
+    near(lastPan(), -0.6, 1e-6, 'the panner takes the pan it is given');
+    noiseBurst(0, 0.05, 0.05, 'lowpass', 1000, 500, undefined, 0.4);
+    near(lastPan(), 0.4, 1e-6);
+    // no pan (and a pan of 0) goes straight to the bus: no panner, so the level is the one it always was
+    const before = made.length;
+    sweepTone(0, 'sine', 440, 220, 0.05, 0.05);
+    sweepTone(0, 'sine', 440, 220, 0.05, 0.05, undefined, 0);
+    expect(made.length, 'no panner for the middle').toBe(before);
+  } finally {
+    AudioContext.prototype.createStereoPanner = real;
+  }
 });
