@@ -22,6 +22,9 @@ function soldierAt(x: number, z: number, changes: Partial<Soldier> = {}): Soldie
     post: null,
     hp: INFANTRY_TUNE.hp,
     targetedT: 0,
+    assaulting: false,
+    assaultDone: false,
+    back: null,
     ...changes,
   };
 }

@@ -20,7 +20,8 @@
   - 味方: 味方の機体 `allies`（体力 `hp`・倒れる前に無線で叫んだか `called`・「被弾」の無線を言ったか `hurtCalled`・次の一撃までの待ち `fireT`・道を走り終えて戦線へ歩いている途中か `following`）。中庭の援護 `assist`（`waves`・`left`）・援護射撃の途中 `cover`・歩兵の援護の残り時間 `supportT`
   - 敵: 敵 `enemies`（持ち場 `post`・逃げる先 `fallbackPost`・隠れ/身を出す残り・壁の上で飛び降りるまで待つ `perchT`・制圧 `suppressT`・台本の `wake` まで眠る `dormant`）。中ボス `warden`（段階 `stage`・連続の突進の残り `chainLeft`・最後に撃たれた味方 `allyT`・`allyX`・`allyZ`・背中側に居続けられた秒 `ventT`）。野1の死守と援軍の一斉前進の残り `lastStand`
   - トーチカ: `pillboxes`（待ち・予兆・連射・制圧の残り `suppress`・一度撃たれたか `shot`）
-  - 爆破: 爆破点 `blasts`（爆破済みの印を含み、壊す目標の id は `map.blasts` の `target` から引く。`BlastState` の形は変えないので版は上げない）。仕掛けた爆薬 `charges`（導火線の残りと、仕掛けたときの長さ `total`）・長押しの途中 `plant`・弾薬庫の爆破点に残した仕掛けの進み `plantHolds`・崩れた物 `brokenProps`。導火線は 3 秒で、中にいる機体を傷つけない（6章「爆発」）
+  - 爆破: 爆破点 `blasts`（爆破済みの印を含み、壊す目標の id は `map.blasts` の `target` から引く。`BlastState` の形は変えないので版は上げない）。仕掛けた爆薬 `charges`（導火線の残りと、仕掛けたときの長さ `total`）・長押しの途中 `plant`・崩れた物 `brokenProps`。導火線は 3 秒で、中にいる機体を傷つけない（6章「爆発」）
+  - 弾薬庫の突入: 突入中か・仕掛けた数・導火線の残り・中にいる歩兵（仕掛けの残り秒）`assault`（`active`・`planted`・`fuseLeft`・`inside`）
   - 砲撃と殴り: 狙う迫撃砲 `aimed`（`anchor`・`still`）・要塞の機関砲の掃射の途中 `fortressGun`（`wait`・`burstLeft`）・殴りの待ち `wait`・踏み込み `lunge`・途中の一撃 `blow`・節目の溜め `slow`・砲撃の凪 `calm`
   - 無線: 今出している無線 `radio` と次に出す列 `radioQueue`（積んだ時刻 `queuedAt`・積んだときの前線の区画 `front`）。結果画面のプレイの記録 `playLog`（無線は 80 行まで持ち、超えた分は数 `radioOmitted` だけ）
   - 浜と孤立: 浜の脅威の予告を言ったか `threatMortarCalled`・`threatGunCalled`。自機の孤立の段階 `isolation`・無線を出したか `isolatedCalled`・孤立中の迫撃砲の待ち `isolatedMortarT`

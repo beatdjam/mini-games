@@ -1,8 +1,8 @@
 # ボス（沿岸砲台）
 
-M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の上の味方の艇を撃っていて、機体には副砲（着弾予告つきの砲撃）と機銃で応じる。主砲を先に倒すほど、弾薬庫に爆薬を仕掛けている間の反撃が弱くなる。弾薬庫は撃っても壊れず、海側の面の爆破点に自機が時間をかけて爆薬を仕掛け、それが爆ぜると出撃が終わる。寄り道の弾薬集積所（`depot`）を壊していると、副砲の砲撃が間遠になる。値はどれも仮。
+M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の上の味方の艇を撃っていて、機体には副砲（着弾予告つきの砲撃）と機銃で応じる。主砲2門を倒すと弾薬庫の扉が開き、歩兵が中へ入って爆薬を仕掛け、海側へ戻る。仕掛けた数が一定に届くと導火線が燃え、尽きると弾薬庫が吹き飛んで出撃が終わる。寄り道の弾薬集積所（`depot`）を壊していると、副砲の砲撃が間遠になる。値はどれも仮。
 
-定義は `src/data/battery.ts`・`src/data/charge.ts`（`MAGAZINE_CHARGE_TUNE`）と `src/data/hazards.ts`、動きは `src/logic/battery.ts` と `src/logic/game.ts`（`stepBattery`・`checkShutters`・`stepHazards`・`flyBullet`・`magazinePressure`）、見た目は `src/view/world.ts`・`src/view/blasts.ts` と `src/view/seaFire.ts`。
+定義は `src/data/battery.ts`（`MAGAZINE_ASSAULT_TUNE`）と `src/data/hazards.ts`、動きは `src/logic/battery.ts`・`src/logic/crowd.ts`（`stepCrowd`）と `src/logic/game.ts`（`stepBattery`・`checkShutters`・`stepHazards`・`stepAssaultFuse`・`flyBullet`・`assaultPressure`・`beginAssault`）、見た目は `src/view/world.ts`・`src/view/blasts.ts` と `src/view/seaFire.ts`。
 
 ## シャッター（SB-200）
 
@@ -10,18 +10,20 @@ M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の�
 - 守られる目標と、開くきっかけの目標は表で決める。M1 は `magazine` を、`main-gun-1`・`main-gun-2` が両方壊れると開く。守られる目標が地図に無ければシャッターも作らない（`newShutters`）。
 - 閉じている間: 機体の弾は弾薬庫の箱で止まり、出来事 `hit`（`target` は弾薬庫の id）を出すが、体力は減らず `destroyed` も出ない（`shuttered`）。弾の止まる順は、ほかの物に当たるときと同じ。
 - 開く: きっかけの目標が全部壊れると `game.shutters` の `open` が true になり、出来事 `shutterOpen`（`target`）を1回だけ出す（`openShutters`）。弾が主砲を壊したフレームで（`destroyed` の直後に）開く。
-- 毎フレームの `checkShutters` が、体力を別の道で 0 にした場合も拾う。台本の印 `shutter-open` は cue `shutter` が出す（目標は `plant-magazine`）。
-- 弾薬庫は開いたあとも弾では壊れない: `TARGET_CHARGE_ONLY.magazine` が真で、弾も殴りも体力を減らさず、出来事 `hit` の `deflected` が真になる。`hudModel` はロック枠も体力のバーも出さない。壊すのは爆破点 `magazine-charge` の爆薬だけ。
+- 毎フレームの `checkShutters` が、体力を別の道で 0 にした場合も拾う。台本の印 `shutter-open` は cue `shutter` が出す（目的 `cover-assault` と無線 `m1.assault-go` も同じ cue）。
+- 弾薬庫は開いたあとも弾では壊れない: `TARGET_CHARGE_ONLY.magazine` が真で、弾も殴りも体力を減らさず、出来事 `hit` の `deflected` が真になる。`hudModel` はロック枠も体力のバーも出さない。壊れるのは歩兵の仕掛けた爆薬の導火線が尽きたときだけ。
 - 見た目: 弾薬庫の前（海側の面から `gap` 離れた所）の板を `THREE.Mesh`（名前 `sb-shutter-<target>`、色 `SHUTTER_COLOR`）で描く。`buildWorld` が `targetGroup` に足し、`syncWorld` が開いたものを隠す。当たりには関わらない（弾が止まるのは弾薬庫の箱）。
 
-## 弾薬庫の爆破点と仕掛け（SB-2306）
+## 弾薬庫の突入（SB-2312）
 
-- 爆破点は `M1B_HAND.blasts` の `magazine-charge`（x 0・z −242。弾薬庫の海側の面 −245 から 3m 海側）。`BlastPlace` の `holdSec` がこの点だけ `MAGAZINE_CHARGE_TUNE.holdSec`、`keepHold: true`、`fuse` が `MAGAZINE_CHARGE_TUNE.fuse`。ほかの点は `CHARGE_TUNE.holdSec` で、離すと進みが消える。
-- 仕掛けの進み: `logic/blasts.ts` の `stepCharge` が点ごとの `holdSec` まで use を数える。`keepHold` の点は、離す・跳ぶ・届かなくなる・別の点に移ると、進みを `GameModel.plantHolds[id]` に残し、戻って use を押すと続きから数える。置き終えると進みを消して爆薬を置き、進みはチェックポイント・中断に入る。
-- 反撃: 進みが 0 より大きくなったフレームから爆薬が爆ぜるまで、`magazinePressure` が区画 `magazine` の湧き続けを強める。間隔は `pressureMul` 倍で、主砲が1門倒れるごとに `gunRelief` 倍に戻る（0門 0.5・1門 0.65・2門 0.845）。予算は区画の `budget` に `extraBudget` を足したもので、尽きたら湧かない。
-- 爆破: 点に `target: 'magazine'` があり、爆ぜたフレームに `damageTarget` が弾薬庫の残り体力以上を与えて必ず 0 にする（シャッターが閉じていても通す）。`win` cue が cutscene `beach-held` と `end` を出し、出撃が終わる。
-- 台本と文: 区画 `magazine` が前線になったとき（手前の区画が `stable` になったフレーム）に `front` を台本へ渡し、cue `magazine-front` が目的 `plant-magazine`（「弾薬庫に爆薬を仕掛けろ」）を出す。仕掛けを始めた最初のフレームの `plant` で cue `magazine-planting`（`m1.magazine-planting`）、置き終えた `planted` で cue `magazine-armed`（`m1.magazine-armed`）の無線が出る。
-- 見た目: `view/blasts.ts` は仕掛けの進みを点の輪で示す。輪は進みが 0 のとき普通の大きさで、進むほど 0.55 倍まで縮む。`keepHold` の点は離れていても `plantHolds` の進みで縮んだ輪を出し、HUD の use の棒は点の `holdSec` に対する進みを出す。
+- 扉: 主砲2門が壊れると板が開き、`game.assault.active` が true になって突入が始まる。生きている歩兵は持ち場と待ち線を離れ、扉の前の点（`MAGAZINE_ASSAULT_TUNE.doorX`・`doorZ`）へ `runMul` 倍の速さで走る。
+- 仕掛け: `enterRange` まで近づいた歩兵は群れから離れて中に入り、`plantSec` の間 `game.assault.inside` に残る。中にいる間は敵の弾に当たらない。`plantSec` が尽きると `game.assault.planted` が1増え、その歩兵は扉から海側の点（`doorZ` から `exitBack`）へ走って戻り、着くと元の持ち場へ向かう。
+- 導火線: 仕掛けた数が `need` に届くと、それ以上は中に入らない。`fuseSec` の導火線が始まり、中や扉から `blastRadius` 以内にいる歩兵は海側へ走る。導火線が尽きると `damageTarget` が弾薬庫の体力を0にし、扉から `blastRadius` 以内に残った歩兵は倒れる。cue `win` が cutscene `beach-held` と `end` を出し、出撃が終わる。
+- 守り: 突入から導火線が尽きるまで、`assaultPressure` が区画 `magazine` の湧き続けの間隔を `intervalMul` 倍にし、予算に `extraBudget` を足す。敵の弾は `infantryFire` の振り分けどおり歩兵を狙う。
+- 補充: 歩兵が全滅すると、`SECTOR_TUNE.refill` の補充が海側から来て突入を続ける。中に歩兵がいる間は補充しない。予備兵力が尽きていれば細い補充が1人ずつ来る。
+- 台本と文: 扉が開いたフレームに cue `shutter` が目的 `cover-assault` と無線 `m1.assault-go` を出す。仕掛けた数が `need` の半分に届いたフレームに台本へ `assaultHalf` を渡し、cue `assault-half` が無線 `m1.assault-half` を出す。導火線が始まったフレームに `assaultFuse` を渡し、cue `assault-clear` が無線 `m1.assault-clear` を出す。
+- HUD: 目的の行は `obj.cover-assault` に「仕掛け 4/10」の形で仕掛けた数を足す。導火線の間は `obj.assault-clear` に切り替え、「離脱まで 0:05」のように残り秒を出す。
+- 見た目: 歩兵は中に入る間だけ群れから消え、戻るときは扉から海側へ走る姿を群れとして描く。
 
 ## 副砲の砲撃（`BARRAGES.battery`）
 
@@ -55,18 +57,22 @@ M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の�
 ## HUD
 
 - 弾薬庫は弾でも殴りでも壊れないので、`hudModel` はロック枠も体力のバーも出さない（`TARGET_CHARGE_ONLY.magazine`）。
-- 爆破点の use の棒は、ニアの点の `holdSec`（弾薬庫は 9 秒）に対する進みを出し、離れて残した進みも戻ったときに続きから見える。
+- 爆破点の use の棒は、近くの点の `holdSec`（`CHARGE_TUNE.holdSec`）に対する進みを出す。
 - 旗で開くシャッター（起動の前の要塞の機関砲）は別で、閉じている間は `enemy` と `lock` を null にする。
 
-| 名前                               | 値                  | 単位・意味                                                   |
-| ---------------------------------- | ------------------- | ------------------------------------------------------------ |
-| `MAGAZINE_CHARGE_TUNE.holdSec`     | 9                   | s。弾薬庫の点で use を押し続ける長さ（仮）                   |
-| `MAGAZINE_CHARGE_TUNE.fuse`        | 3                   | s。仕掛けてから爆ぜるまで（仮）                              |
-| `MAGAZINE_CHARGE_TUNE.pressureMul` | 0.5                 | 仕掛けている間の区画 `magazine` の湧き続けの間隔の倍率（仮） |
-| `MAGAZINE_CHARGE_TUNE.gunRelief`   | 1.3                 | 主砲1門が倒れるごとに間隔へ掛ける倍率（仮）                  |
-| `MAGAZINE_CHARGE_TUNE.extraBudget` | 10                  | 仕掛けている間に区画 `magazine` が余分に出せる敵の数（仮）   |
-| `magazine-charge` の位置           | (0, −242)           | 弾薬庫の海側の面（z −245）から 3m 海側の爆破点（m）          |
-| `GUN_TUNE.range`                   | 90                  | m。機体がこの水平距離以内なら撃つ。弾の飛ぶ距離でもある      |
+| 名前                                   | 値             | 単位・意味                                                   |
+| -------------------------------------- | -------------- | ------------------------------------------------------------ |
+| `MAGAZINE_ASSAULT_TUNE.need`           | 10             | 人。弾薬庫の導火線を点けるのに仕掛ける爆薬の数（仮）         |
+| `MAGAZINE_ASSAULT_TUNE.runMul`         | 1.4            | 倍。突入と戻りの歩兵の歩く速さに掛ける（仮）                 |
+| `MAGAZINE_ASSAULT_TUNE.enterRange`     | 2              | m。扉の点からこの距離まで来た歩兵が中に入る（仮）            |
+| `MAGAZINE_ASSAULT_TUNE.plantSec`       | 1.5            | s。中に入った歩兵が爆薬を1つ仕掛けるまで（仮）               |
+| `MAGAZINE_ASSAULT_TUNE.exitBack`       | 25             | m。仕掛けた歩兵が扉から海側へ戻る距離（仮）                 |
+| `MAGAZINE_ASSAULT_TUNE.fuseSec`        | 6              | s。仕掛けが揃ってから弾薬庫が吹き飛ぶまで（仮）              |
+| `MAGAZINE_ASSAULT_TUNE.blastRadius`    | 12             | m。吹き飛ぶときに倒れる、扉からの距離（仮）                  |
+| `MAGAZINE_ASSAULT_TUNE.intervalMul`    | 0.5            | 倍。突入から導火線が尽きるまでの区画 `magazine` の湧き続けの間隔（仮） |
+| `MAGAZINE_ASSAULT_TUNE.extraBudget`    | 10             | 体。突入から導火線が尽きるまでに区画 `magazine` が余分に出せる敵の数（仮） |
+| `MAGAZINE_ASSAULT_TUNE.doorX` / `doorZ` | 0 / −244       | m。弾薬庫の海側の面（z −245）のすぐ前の扉の点（仮）         |
+| `GUN_TUNE.range`                       | 90             | m。機体がこの水平距離以内なら撃つ。弾の飛ぶ距離でもある      |
 | `GUN_TUNE.interval`                | 1.2                 | s。1発から次まで                                             |
 | `GUN_TUNE.damage`                  | 3                   | 当たったときに減る装甲                                       |
 | `GUN_TUNE.bulletSpeed`             | 200                 | m/s                                                          |

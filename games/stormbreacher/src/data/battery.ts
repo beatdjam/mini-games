@@ -34,3 +34,20 @@ export const M1_SHUTTERS: readonly ShutterDef[] = [
   // the fortress nest sleeps behind its plate until the script wakes it (SB-2051); the plate is as wide and as tall as its box
   { target: 'fortress-gun', opensWhen: [], opensOnFlag: FORTRESS_GUN_FLAG, w: 16, h: 10, d: 1, gap: 0.05 },
 ];
+
+// The infantry's assault on the magazine once both main guns are down (SB-2312): they run to its seaward door, set a
+// charge inside, and run back out to the sea side. When enough charges are set the fuse burns, then the magazine blows.
+// The counterattack presses the line until the fuse ends. 仮。遊んで直す.
+export const MAGAZINE_ASSAULT_TUNE = {
+  doorX: 0, // the point in front of the magazine's seaward face (m)
+  doorZ: -244,
+  runMul: 1.4, // how many times their walking speed the soldiers run (×)
+  enterRange: 2, // a soldier this near the door goes in to set a charge (m)
+  plantSec: 1.5, // how long a soldier stays inside to set one charge (s)
+  exitBack: 25, // how far seaward from the door a soldier runs back out (m)
+  need: 10, // the charges that have to be set to light the fuse (count)
+  fuseSec: 6, // how long the fuse burns after the last charge (s)
+  blastRadius: 12, // the blast that takes the soldiers still this near the door (m)
+  intervalMul: 0.5, // the magazine's trickle interval while the assault runs (×)
+  extraBudget: 10, // extra enemies the magazine's trickle may put out while the assault runs
+} as const;

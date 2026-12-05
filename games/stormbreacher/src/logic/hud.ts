@@ -1,6 +1,7 @@
 // The values the HUD shows, built from the GameModel. Nothing here reads three or the DOM, so a node test can run it.
 // view/hud.ts draws them. There is no heat.
 import { ENEMIES, type EnemyKind } from '../data/enemies.ts';
+import { MAGAZINE_ASSAULT_TUNE } from '../data/battery.ts';
 import { PAYOFFS, PAYOFF_TUNE } from '../data/payoff.ts';
 import { CALLOUT_TUNE, RADIO_TUNE, OBJECTIVE_COUNT } from '../data/script.ts';
 import { TARGET_CHARGE_ONLY, TARGET_HP } from '../data/props.ts';
@@ -67,7 +68,7 @@ export interface HudModel {
   boost: number; // 0-1, the mech's gauge
   armor: number; // 0-1, game.armor / MECH_TUNE.armor
   sub: HudAmmo;
-  objective: { key: string; count: { done: number; total: number } | null; time?: string } | null; // the script's objective (`obj.<id>`); count is set for the objectives in OBJECTIVE_COUNT; time is the countdown of the last stand's hold (`obj.hold`), left out otherwise
+  objective: { key: string; count: { done: number; total: number; label?: string } | null; time?: string } | null; // the script's objective (`obj.<id>`); count is set for the objectives in OBJECTIVE_COUNT and for the magazine's charges (a `label` before the numbers); time is the countdown of the last stand's hold (`obj.hold`) or the magazine's fuse (`obj.assault-clear`), left out otherwise
   optional: { key: string; distance: number } | null; // the side goal (the depot) once the leader asks; distance is on the ground (m)
   radio: string | null; // the language key of the radio line on screen while it is within RADIO_TUNE.minSec, else null
   radioSector: SectorId | null; // the sector the on-screen radio line speaks of; null for a line about no sector
@@ -264,11 +265,19 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
   } else if (id !== null) {
     const names = OBJECTIVE_COUNT[id];
     const counted = names === undefined ? [] : game.targets.filter(target => names.includes(target.id));
-    objective = {
-      key: `obj.${id}`,
-      count:
-        counted.length === 0 ? null : { done: counted.filter(target => target.hp <= 0).length, total: counted.length },
-    };
+    // The magazine's assault counts the charges set (SB-2312); while the fuse burns the line shows the seconds to the
+    // blast instead.
+    if (id === 'cover-assault' && game.assault.fuseLeft !== null) {
+      objective = { key: 'obj.assault-clear', count: null, time: clock(Math.ceil(game.assault.fuseLeft)) };
+    } else {
+      const count =
+        id === 'cover-assault'
+          ? { done: game.assault.planted, total: MAGAZINE_ASSAULT_TUNE.need, label: 'hud.assault-planted' }
+          : counted.length === 0
+            ? null
+            : { done: counted.filter(target => target.hp <= 0).length, total: counted.length };
+      objective = { key: `obj.${id}`, count };
+    }
   }
   const radio = game.radio;
   const warning: HudModel['warning'] = game.shells.some(shell => inCircle(shell, shell.radius, game.mech))
@@ -289,13 +298,7 @@ export function hudModel(game: GameModel, viewYaw?: number): HudModel {
     optional = { key: 'hud.optional.depot', distance: Math.hypot(x - game.mech.x, z - game.mech.z) };
   }
   const near = nearBlast(game.blasts, game.charges, game.mech, game);
-  // a point that keeps its hold shows the progress it had when the mech comes back (SB-2306)
-  const nearHold =
-    near === null
-      ? 0
-      : game.plant !== null && game.plant.blast === near.id
-        ? game.plant.hold
-        : (game.plantHolds[near.id] ?? 0);
+  const nearHold = near === null ? 0 : game.plant !== null && game.plant.blast === near.id ? game.plant.hold : 0;
   const use = near === null ? null : { key: 'hud.use' as const, progress: Math.min(1, nearHold / blastHoldSec(near)) };
   const planted = game.charges[0];
   // A milestone's payoff is the stronger moment: when both it and a securing are up, its heading wins (SB-2310). The

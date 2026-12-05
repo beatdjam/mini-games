@@ -110,12 +110,19 @@ describe('suspend', () => {
     const game = newGame(M1B_HAND);
     game.charges.push({ blast: 'l1-b', left: 1.75, total: 3 });
     game.plant = { blast: 'l1-a', hold: 0.5 };
-    // the magazine's point keeps its progress while the mech is away (SB-2306)
-    game.plantHolds['magazine-charge'] = 4.25;
+    // the magazine's assault keeps the charges set, the fuse left and the soldiers inside with their plant's seconds left
+    const inside = game.battle.crowd.soldiers[0];
+    if (inside === undefined) throw new Error('the sortie has no soldier to plant');
+    game.assault = { active: true, planted: 4, fuseLeft: null, inside: [{ soldier: inside, left: 0.8 }] };
     const back = restoreSuspend(stored(suspendOf(game)));
     expect(back?.charges).toEqual([{ blast: 'l1-b', left: 1.75, total: 3 }]);
     expect(back?.plant).toEqual({ blast: 'l1-a', hold: 0.5 });
-    expect(back?.plantHolds).toEqual({ 'magazine-charge': 4.25 });
+    expect(back?.assault.planted).toBe(4);
+    expect(back?.assault.fuseLeft).toBeNull();
+    expect(back?.assault.inside).toHaveLength(1);
+    expect(back?.assault.inside[0].left).toBe(0.8);
+    expect(back?.assault.inside[0].soldier.x).toBe(inside.x);
+    expect(back?.assault).not.toBe(game.assault);
   });
 
   test('a nest’s burst under way comes back at the same shot', () => {

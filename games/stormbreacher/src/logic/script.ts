@@ -16,8 +16,8 @@ export interface ScriptState {
   entered: string[];
   fronts: string[]; // the sectors that have become the front, in the order they did (SB-2306)
   secured: string[]; // the sectors the infantry has secured, in the order it did (SB-2318)
-  planting: string[]; // the blast points a hold has started on (SB-2306)
-  planted: string[]; // the blast points a charge has been planted on (SB-2306)
+  assaultHalf: boolean; // half of the magazine's charges are set (SB-2312)
+  assaultFuse: boolean; // the magazine's fuse has been lit (SB-2312)
   cleared: string[];
   spawned: string[]; // the waves sent so far, so a restored checkpoint can send the ones not cleared again
   wardenDown: boolean; // the mid boss blew (SB-1850), so the fortress's magazine may be charged (SB-1860)
@@ -59,8 +59,8 @@ export type ScriptInput =
   | { kind: 'cleared'; wave: string }
   | { kind: 'front'; sector: string } // a sector has become the front of the line (SB-2306)
   | { kind: 'sectorSecured'; sector: string } // the infantry has secured a sector (SB-2318)
-  | { kind: 'plant'; id: string } // a hold has started on a blast point (SB-2306)
-  | { kind: 'planted'; id: string } // a charge has been planted on a blast point (SB-2306)
+  | { kind: 'assaultHalf' } // half of the magazine's charges are set (SB-2312)
+  | { kind: 'assaultFuse' } // the magazine's fuse has been lit (SB-2312)
   | { kind: 'wardenDown' } // the mid boss's smoke ended and it blew (SB-1860)
   | { kind: 'fortressDown' } // the fortress's charge blew (SB-1860)
   | { kind: 'skip' };
@@ -80,8 +80,8 @@ export function newScript(def: MissionDef): ScriptState {
     entered: [],
     fronts: [],
     secured: [],
-    planting: [],
-    planted: [],
+    assaultHalf: false,
+    assaultFuse: false,
     cleared: [],
     spawned: [],
     wardenDown: false,
@@ -134,9 +134,9 @@ function checkTrigger(def: MissionDef, cueId: string, trigger: Trigger, ids: Rea
       return;
     case 'front':
     case 'sectorSecured':
-    case 'plant':
-    case 'planted':
-      // sectors and blast points belong to the map or the front, which the mission does not hold
+    case 'assaultHalf':
+    case 'assaultFuse':
+      // sectors and the assault belong to the game, which the mission does not hold
       return;
     case 'after':
       if (!ids.has(trigger.cue)) throw new Error(`cue "${cueId}": no cue "${trigger.cue}" to wait for`);
@@ -268,8 +268,8 @@ function checkInput(def: MissionDef, input: ScriptInput): void {
       return;
     case 'front':
     case 'sectorSecured':
-    case 'plant':
-    case 'planted':
+    case 'assaultHalf':
+    case 'assaultFuse':
       return;
     case 'wardenDown':
     case 'fortressDown':
@@ -317,10 +317,10 @@ function isDue(s: ScriptState, cue: Cue, allowStart: boolean): boolean {
       return s.fronts.includes(trigger.sector);
     case 'sectorSecured':
       return s.secured.includes(trigger.sector);
-    case 'plant':
-      return trigger.ids.some(id => s.planting.includes(id));
-    case 'planted':
-      return trigger.ids.some(id => s.planted.includes(id));
+    case 'assaultHalf':
+      return s.assaultHalf;
+    case 'assaultFuse':
+      return s.assaultFuse;
     case 'wardenDown':
       return s.wardenDown;
     case 'fortressDown':
@@ -454,8 +454,8 @@ function snapshotOf(s: ScriptState): ScriptState {
     entered: [...s.entered],
     fronts: [...s.fronts],
     secured: [...s.secured],
-    planting: [...s.planting],
-    planted: [...s.planted],
+    assaultHalf: s.assaultHalf,
+    assaultFuse: s.assaultFuse,
     cleared: [...s.cleared],
     spawned: [...s.spawned],
     wardenDown: s.wardenDown,
@@ -512,11 +512,11 @@ export function scriptInput(s: ScriptState, def: MissionDef, input: ScriptInput)
     case 'sectorSecured':
       if (!s.secured.includes(input.sector)) s.secured.push(input.sector);
       break;
-    case 'plant':
-      if (!s.planting.includes(input.id)) s.planting.push(input.id);
+    case 'assaultHalf':
+      s.assaultHalf = true;
       break;
-    case 'planted':
-      if (!s.planted.includes(input.id)) s.planted.push(input.id);
+    case 'assaultFuse':
+      s.assaultFuse = true;
       break;
     case 'wardenDown':
       s.wardenDown = true;

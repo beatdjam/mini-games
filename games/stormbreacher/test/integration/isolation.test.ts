@@ -169,6 +169,9 @@ function withInfantryAndAlly(game: GameModel, mechZ: number): void {
     post: place,
     hp: INFANTRY_TUNE.hp,
     targetedT: 0,
+    assaulting: false,
+    assaultDone: false,
+    back: null,
   };
   game.battle.crowd.soldiers = [soldier];
   const ally: AllyState = {

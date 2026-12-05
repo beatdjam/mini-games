@@ -6,7 +6,16 @@ import type { Rng } from '@engine/core/index.ts';
 import type { MapBounds, SpawnPoint } from '../data/types.ts';
 import type { FxTune, InfantryTune } from '../data/tune.ts';
 import type { GroundRect } from './collide.ts';
-import { fallNear, hurtNear, newCrowd, spawnWave, stepCrowd, type Crowd, type Soldier } from './crowd.ts';
+import {
+  fallNear,
+  hurtNear,
+  newCrowd,
+  spawnWave,
+  stepCrowd,
+  type AssaultRun,
+  type Crowd,
+  type Soldier,
+} from './crowd.ts';
 
 const SHELL_FIRST = 0.5; // the first shell comes this share of FxTune.shellEvery after the start
 const SHAKE_DIST = 10; // the distance the shell's shake is told for (m); a shell nearer than this shakes no more than at it
@@ -54,7 +63,8 @@ export function newBattle(
 // are the distance and the angle, in that order, and none while no shell lands; the soldiers near it are hit after them.
 // With an `infantry` tune the main sortie's shell takes health (SB-2271) and the ones it brings down come back in
 // `shellFell`; without one, #view-fx keeps the instant fall of fallNear. `walls` are the fortress wall rects the sortie
-// hands in (SB-2284), which the walker steers round; with none its walk and draws are the old ones.
+// hands in (SB-2284), which the walker steers round; with none its walk and draws are the old ones. `assault` sends every
+// living soldier at the magazine's door instead of the line (SB-2312).
 export function stepBattle(
   state: BattleState,
   rng: Rng,
@@ -64,8 +74,9 @@ export function stepBattle(
   held = false,
   infantry: InfantryTune | null = null,
   walls: readonly GroundRect[] = [],
+  assault: AssaultRun | null = null,
 ): BattleFrame {
-  const fell = stepCrowd(state.crowd, rng, dt, tune, held, at.z, walls);
+  const fell = stepCrowd(state.crowd, rng, dt, tune, held, at.z, walls, assault);
   let shellFell: Soldier[] = [];
   let shell: ShellFall | null = null;
   if (tune.shellEvery > 0) {

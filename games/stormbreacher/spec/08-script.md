@@ -202,16 +202,15 @@ M1 の台本は `src/data/missions/m1.ts` に置く。場所は手書きのマ�
 | `fortress-down`  | `fortressDown`                                           | `flag fortress-down`・`cutscene fortress-blast`・`checkpoint cp3`・`objective silence-battery`・`spawn battery`（爆発で壁が崩れ、奥の超重砲が目標になる）・`allyMove cover-b1/b2/b3 field-run-1/2/3`（壊れた陸側の門を抜けて砲台の手前の野原へ）                         |
 | `fortress-out`   | `enter fortress-out`                                     | `radio m1.get-out`（cp3 と目標と砲台の波は `fortress-down` へ移した）                                                                                                                                                                                                    |
 
-### 砲台と弾薬庫（SB-2306）
+### 砲台と弾薬庫（SB-2312）
 
-| cue                  | きっかけ                                             | 動き                                                                                                                |
-| -------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `gun1`               | `destroyed main-gun-1, main-gun-2`（どれか1つ）      | `radio m1.gun1-down`                                                                                                |
-| `shutter`            | `destroyed main-gun-1, main-gun-2`（全部）           | `flag shutter-open`                                                                                                 |
-| `magazine-front`     | `front magazine`（手前の区画が `stable`）            | `objective plant-magazine`                                                                                          |
-| `magazine-planting`  | `plant magazine-charge`（進みが 0 より大きい最初のフレーム） | `radio m1.magazine-planting`                                                                                |
-| `magazine-armed`     | `planted magazine-charge`                            | `radio m1.magazine-armed`                                                                                           |
-| `win`                | `destroyed magazine`                                 | `cutscene beach-held`・`end cleared`                                                                                |
+| cue            | きっかけ                                       | 動き                                                                 |
+| -------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
+| `gun1`         | `destroyed main-gun-1, main-gun-2`（どれか1つ） | `radio m1.gun1-down`                                                 |
+| `shutter`      | `destroyed main-gun-1, main-gun-2`（全部）      | `flag shutter-open`・`objective cover-assault`・`radio m1.assault-go` |
+| `assault-half` | `assaultHalf`（仕掛けた数が `need` の半分）     | `radio m1.assault-half`                                              |
+| `assault-clear` | `assaultFuse`（導火線が始まった）              | `radio m1.assault-clear`                                             |
+| `win`          | `destroyed magazine`                           | `cutscene beach-held`・`end cleared`                                 |
 
 ### 場所と名前
 
@@ -229,7 +228,7 @@ M1 の台本は `src/data/missions/m1.ts` に置く。場所は手書きのマ�
 | ---- | ---- |
 | 波   | `beach-mortar`・`b-squad`・`b-emplacements`・`depot-guard`・`shelling`・`fortress-drop`・`yard-1`・`yard-2`・`yard-3`・`warden`・`warden-adds`・`battery` |
 | 旗   | `depot-down`・`line1-open`・`line2-open`・`pillboxes-down`・`fortress-down`・`shutter-open`・`yard-1-clear`・`yard-2-clear`・`yard-3-clear` |
-| 目標 | `reach-pillboxes`・`break-pillboxes`・`stop-fortress-gun`・`bomb-fortress`・`silence-battery`・`plant-magazine` |
+| 目標 | `reach-pillboxes`・`break-pillboxes`・`stop-fortress-gun`・`bomb-fortress`・`silence-battery`・`cover-assault` |
 | 印   | `depot` |
 | 味方 | `buddy`・`cover-b1`・`cover-b2`・`cover-b3`・`gunner` |
 
@@ -305,7 +304,7 @@ M1 の台本は `src/data/missions/m1.ts` に置く。場所は手書きのマ�
 
 ## 本体とのつながり
 
-- 本体が台本に渡す入力: 壊れた目標の `destroyed`、入った場所の `enter`、爆破点の `blast`、機体が艇を降りたとき一度だけの `ashore`、波の敵が全部倒れたときの `cleared`、区画を確保したときの `sectorSecured`（区画の無い出撃では中庭の3つの旗が揃ったときに `yard` として渡す）、中ボスの爆発の `wardenDown`（出来事から1回）、要塞の爆薬の `fortressDown`（`fortressBlast` から）。
+- 本体が台本に渡す入力: 壊れた目標の `destroyed`、入った場所の `enter`、爆破点の `blast`、機体が艇を降りたとき一度だけの `ashore`、波の敵が全部倒れたときの `cleared`、区画を確保したときの `sectorSecured`（区画の無い出撃では中庭の3つの旗が揃ったときに `yard` として渡す）、弾薬庫の仕掛けが半分に届いたときの `assaultHalf` と導火線が始まったときの `assaultFuse`、中ボスの爆発の `wardenDown`（出来事から1回）、要塞の爆薬の `fortressDown`（`fortressBlast` から）。
 - 台本の出来事を本体が受ける所: `radio` は最後の1行を覚える、`spawn` は波の敵を出す、`ally` は味方の機体を出す、`allyMove` は出ている味方機の道を替える、`end` で出撃が終わる、ほかは出来事に残すだけ。
 - 味方の機体が落ちたことは台本に返さない（台本の trigger に味方の種類が無い）。本体の出来事 `allyDown`（`id`・`x`・`z`・`by`）で画面に知らせる。
 - 体力の無線は `allyCall`（`id`・`line`。被弾と、倒れたとき）で、これも画面には使わない（`queueRadio` が無線の列に積む）。

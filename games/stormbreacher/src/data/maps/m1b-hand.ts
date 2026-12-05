@@ -1,7 +1,6 @@
 // All of M1 (SB-055, SB-120), written by hand: every prop is one line so the shape can be read and edited without a
 // tool. +z is the sea and -z is the land; the bounds run from the beach (z 170) back past the seawall (z -75..-65) and the
 // fortress (z -68..-128) to the field before the battery and its parts (z -300).
-import { MAGAZINE_CHARGE_POINT, MAGAZINE_CHARGE_TUNE } from '../charge.ts';
 import { DEFENDER_SPAWNS } from '../defenders.ts';
 import { FORT_BLAST_TUNE, FORTRESS_TUNE } from '../fortress.ts';
 import type { BlastPlace, MapDef, MinePlace, Prop } from '../types.ts';
@@ -511,18 +510,6 @@ const BLASTS: BlastPlace[] = [
   // the charge in the land wall (SB-1860, SB-2307): open once the mid boss is down, a short fuse, and the blast brings the
   // fortress down and opens the way to the field
   { id: 'fort-bomb', line: null, x: 0, z: -119.5, fuse: FORT_BLAST_TUNE.fuseSec, after: 'wardenDown' },
-  // the charge the mech plants on the battery's magazine (SB-2306): 3 m seaward of the box's seaward face, a long hold
-  // that is kept when the mech steps away to meet the counterattack
-  {
-    id: MAGAZINE_CHARGE_POINT,
-    line: null,
-    x: 0,
-    z: -242,
-    target: 'magazine',
-    holdSec: MAGAZINE_CHARGE_TUNE.holdSec,
-    keepHold: true,
-    fuse: MAGAZINE_CHARGE_TUNE.fuse,
-  },
 ];
 
 export const M1B_HAND: MapDef = {

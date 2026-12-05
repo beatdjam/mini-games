@@ -495,9 +495,12 @@ export function buildPlayHud(parent: HTMLElement): PlayHud {
   return hud;
 }
 
-// " 1/2" for a counted objective, nothing for one that is not counted.
-function countText(count: { done: number; total: number } | null): string {
-  return count === null ? '' : ` ${count.done}/${count.total}`;
+// " 1/2" for a counted objective, with its label before the numbers when it has one, and nothing for one that is not
+// counted.
+function countText(count: { done: number; total: number; label?: string } | null): string {
+  if (count === null) return '';
+  const label = count.label === undefined ? '' : ` ${t(count.label)}`;
+  return `${label} ${count.done}/${count.total}`;
 }
 
 // Counts this frame's losses into the pop under the front gauge and runs its seconds down (SB-2272). A new loss resets

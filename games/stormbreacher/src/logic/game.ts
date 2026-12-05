@@ -42,8 +42,8 @@ import {
   M1_WAVE_ENEMY,
   type EnemyKind,
 } from '../data/enemies.ts';
-import { BATTERY_WAVE, GUN_TUNE, M1_SHUTTERS } from '../data/battery.ts';
-import { CHARGE_TUNE, MAGAZINE_CHARGE_POINT, MAGAZINE_CHARGE_TUNE } from '../data/charge.ts';
+import { BATTERY_WAVE, GUN_TUNE, M1_SHUTTERS, MAGAZINE_ASSAULT_TUNE } from '../data/battery.ts';
+import { CHARGE_TUNE } from '../data/charge.ts';
 import { CRAFT_TUNE, craftZ } from '../data/craft.ts';
 import { FORTRESS_GUN_TUNE, FORTRESS_TUNE, GATE_SHUTTER, YARD_TUNE } from '../data/fortress.ts';
 import { BARRAGES, M1_WAVE_AIMED, M1_WAVE_BARRAGE, MINE_TUNE } from '../data/hazards.ts';
@@ -86,7 +86,7 @@ import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { newBattle, stepBattle, type BattleState } from './battle.ts';
 import { pushOutCircle, rectBox, rectBoxCount, rectBoxes, groundAt, type GroundRect } from './collide.ts';
 import { allyCraftRects, craftBack, craftRects, inCraftLane } from './craft.ts';
-import { hurtNear, spawnWave as spawnCrowd } from './crowd.ts';
+import { hurtNear, fallNear, spawnWave as spawnCrowd, type AssaultPlant, type AssaultRun } from './crowd.ts';
 import {
   armoured,
   newBattery,
@@ -392,6 +392,15 @@ export interface RadioWait {
   log?: number; // the play log's key for the line (SB-2313)
 }
 
+// The infantry's assault on the magazine (SB-2312): whether it runs, the charges set, the fuse left and the soldiers
+// inside with their plant's seconds left. The inside soldiers are kept apart from the crowd until their charge is set.
+export interface AssaultState {
+  active: boolean;
+  planted: number;
+  fuseLeft: number | null; // the seconds left of the fuse once it is lit; null before the charges are all set
+  inside: AssaultPlant[];
+}
+
 export interface GameModel {
   time: number; // seconds since the sortie began
   map: MapDef;
@@ -438,7 +447,7 @@ export interface GameModel {
   blasts: BlastState[]; // the map's blast points, and which have blown their line open
   charges: ChargeState[]; // the charges planted and not yet blown
   plant: PlantState | null; // the hold under way on a blast point, if any
-  plantHolds: Record<string, number>; // the use kept on each keepHold point while the mech is away (SB-2306)
+  assault: AssaultState; // the infantry's assault on the magazine: the charges, the fuse and the soldiers inside (SB-2312)
   brokenProps: number[]; // the props the fortress blast brought down (map.props' places, SB-1860)
   allies: AllyState[]; // the allies the script has put out, the fallen too (down: they do not move); no hit box
   slow: { left: number; scale: number } | null; // the milestone's short slowdown: real seconds left and the time's share
@@ -1219,7 +1228,7 @@ export function newGame(
     blasts: newBlasts(map),
     charges: [],
     plant: null,
-    plantHolds: {},
+    assault: { active: false, planted: 0, fuseLeft: null, inside: [] },
     brokenProps: [],
     allies: [],
     slow: null,
@@ -2488,32 +2497,85 @@ function crowdWalls(game: GameModel): GroundRect[] {
   return walls;
 }
 
-// The magazine's trickle pressed harder while the mech is working on its charge (SB-2306): the interval is shortened by
-// MAGAZINE_CHARGE_TUNE.pressureMul and lengthened by gunRelief for each main gun already down, and the sector's budget
-// grows by extraBudget. The pressure holds from the first frame of a hold until the charge blows; it is null before then
-// and once the magazine is down.
-export function magazinePressure(
-  game: Pick<GameModel, 'blasts' | 'plant' | 'plantHolds' | 'charges' | 'targets'>,
-): TricklePressure | null {
+// The magazine's trickle pressed harder while the infantry assault it (SB-2312): the interval is shortened by
+// MAGAZINE_ASSAULT_TUNE.intervalMul and the sector's budget grows by extraBudget. The pressure holds until the fuse ends
+// and is null before the assault and once the magazine is down.
+export function assaultPressure(game: Pick<GameModel, 'assault' | 'targets'>): TricklePressure | null {
   const sector = M1_SECTORS.findIndex(entry => entry.id === 'magazine');
-  const point = game.blasts.find(entry => entry.id === MAGAZINE_CHARGE_POINT);
   const target = game.targets.find(entry => entry.id === 'magazine');
-  if (sector < 0 || point === undefined || point.blasted || target === undefined || target.hp <= 0) return null;
-  const started =
-    (game.plantHolds[MAGAZINE_CHARGE_POINT] ?? 0) > 0 ||
-    (game.plant !== null && game.plant.blast === MAGAZINE_CHARGE_POINT && game.plant.hold > 0) ||
-    game.charges.some(charge => charge.blast === MAGAZINE_CHARGE_POINT);
-  if (!started) return null;
-  const gunsDown = game.targets.filter(entry => entry.kind === 'gun' && entry.hp <= 0).length;
+  if (sector < 0 || !game.assault.active || target === undefined || target.hp <= 0) return null;
   return {
     sector,
-    intervalMul: MAGAZINE_CHARGE_TUNE.pressureMul * MAGAZINE_CHARGE_TUNE.gunRelief ** gunsDown,
-    extraBudget: MAGAZINE_CHARGE_TUNE.extraBudget,
+    intervalMul: MAGAZINE_ASSAULT_TUNE.intervalMul,
+    extraBudget: MAGAZINE_ASSAULT_TUNE.extraBudget,
   };
 }
 
-// Moves the battle layer by one frame after the game's own frame (or instead of it while the cleared sortie's closing
-// cutscene plays), in the order the view used to: the game's own shells and mines take the soldiers near them, the
+// Starts the infantry's assault on the magazine (SB-2312) once both main guns are down and its door is open: every living
+// soldier runs at the door, whatever its post. Null before the door opens and once the magazine is down.
+function beginAssault(game: GameModel): AssaultRun | null {
+  const magazine = game.targets.find(entry => entry.id === 'magazine');
+  if (magazine === undefined || magazine.hp <= 0) return null;
+  if (!game.assault.active) {
+    const shutter = game.shutters.find(entry => entry.target === 'magazine');
+    if (shutter === undefined || !shutter.open) return null;
+    game.assault.active = true;
+  }
+  return {
+    x: MAGAZINE_ASSAULT_TUNE.doorX,
+    z: MAGAZINE_ASSAULT_TUNE.doorZ,
+    exitX: MAGAZINE_ASSAULT_TUNE.doorX,
+    exitZ: MAGAZINE_ASSAULT_TUNE.doorZ + MAGAZINE_ASSAULT_TUNE.exitBack,
+    runMul: MAGAZINE_ASSAULT_TUNE.runMul,
+    enterRange: MAGAZINE_ASSAULT_TUNE.enterRange,
+    plantSec: MAGAZINE_ASSAULT_TUNE.plantSec,
+    blastRadius: MAGAZINE_ASSAULT_TUNE.blastRadius,
+    need: MAGAZINE_ASSAULT_TUNE.need,
+    fuse: game.assault.fuseLeft !== null,
+    planted: game.assault.planted,
+    inside: game.assault.inside,
+  };
+}
+
+// Reads back the charges the soldiers set (SB-2312), tells the script when half of them are set, and lights the fuse when
+// the last one is. The `win` cue ends the sortie when the fuse blows the magazine.
+function finishAssault(game: GameModel, order: AssaultRun, before: number): void {
+  game.assault.planted = order.planted;
+  const half = Math.ceil(MAGAZINE_ASSAULT_TUNE.need / 2);
+  if (before < half && order.planted >= half) sendToScript(game, { kind: 'assaultHalf' });
+  if (order.planted < MAGAZINE_ASSAULT_TUNE.need || game.assault.fuseLeft !== null) return;
+  game.assault.fuseLeft = MAGAZINE_ASSAULT_TUNE.fuseSec;
+  sendToScript(game, { kind: 'assaultFuse' });
+}
+
+// Burns the magazine's fuse once the charges are set (SB-2312). When it runs out the magazine blows and the soldiers still
+// within MAGAZINE_ASSAULT_TUNE.blastRadius of the door fall. The assault stays on until then, so the counterattack presses
+// the line while the soldiers run out.
+function stepAssaultFuse(game: GameModel, dt: number): void {
+  if (!game.assault.active || game.assault.fuseLeft === null) return;
+  game.assault.fuseLeft = Math.max(0, game.assault.fuseLeft - dt);
+  if (game.assault.fuseLeft > 0) return;
+  game.assault.fuseLeft = null;
+  game.assault.active = false;
+  // anyone still inside is out at the blast: put them back with the crowd so the blast finds them
+  for (const plant of game.assault.inside.splice(0)) {
+    plant.soldier.assaulting = true;
+    game.battle.crowd.soldiers.push(plant.soldier);
+  }
+  const magazine = game.targets.find(entry => entry.id === 'magazine');
+  if (magazine === undefined || magazine.hp <= 0) return;
+  const fell = fallNear(
+    game.battle.crowd,
+    MAGAZINE_ASSAULT_TUNE.doorX,
+    MAGAZINE_ASSAULT_TUNE.doorZ,
+    MAGAZINE_ASSAULT_TUNE.blastRadius,
+    1,
+    stream('crowd'),
+  );
+  for (const soldier of fell) game.events.push({ kind: 'battleFell', x: soldier.x, z: soldier.z, by: 'shell' });
+  damageTarget(game, magazine, magazine.hp, true);
+}
+
 // sectors move the waiting line and send the wave a cleared one brings (not while any cutscene plays or the sortie is
 // cleared), and
 // then the battle steps (the landing's cutscene holds it still). The fallen, the shell and the sector events become this
@@ -2627,7 +2689,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
               game.cleared ||
               game.secureCalmT > 0 ||
               (game.lastStand !== null && game.lastStand.left > 0),
-            pressure: magazinePressure(game),
+            pressure: assaultPressure(game),
           },
           stream('trickle'),
           dt,
@@ -2647,6 +2709,7 @@ function stepBattleLayer(game: GameModel, dt: number): void {
     if (
       hold.held &&
       SECTOR_TUNE.refill > 0 &&
+      game.assault.inside.length === 0 &&
       game.battle.crowd.bounds !== null &&
       game.battle.crowd.soldiers.every(soldier => !soldier.alive)
     ) {
@@ -2707,7 +2770,21 @@ function stepBattleLayer(game: GameModel, dt: number): void {
     game.lastStand !== null && game.lastStand.surge > 0
       ? { ...tune, allySpeed: tune.allySpeed * HOLD_TUNE.surgeMul }
       : tune;
-  const frame = stepBattle(game.battle, stream('crowd'), dt, moving, game.mech, hold.held, INFANTRY_TUNE, walls);
+  stepAssaultFuse(game, dt);
+  const assault = beginAssault(game);
+  const plantedBefore = game.assault.planted;
+  const frame = stepBattle(
+    game.battle,
+    stream('crowd'),
+    dt,
+    moving,
+    game.mech,
+    hold.held,
+    INFANTRY_TUNE,
+    walls,
+    assault,
+  );
+  if (assault !== null) finishAssault(game, assault, plantedBefore);
   for (const soldier of frame.fell) game.events.push({ kind: 'battleFell', x: soldier.x, z: soldier.z, by: 'other' });
   for (const soldier of frame.shellFell) {
     game.events.push({ kind: 'battleFell', x: soldier.x, z: soldier.z, by: 'shell' });
@@ -2848,21 +2925,11 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
   stepFortressGunNest(game, span);
   stepBullets(game, span);
   stepHazards(game, span);
-  const beforePlant = game.plant;
   const charge = stepCharge(game, use, span);
   game.plant = charge.plant;
-  // the mission hears the first frame of a hold on the magazine's point and the moment the charge is on (SB-2306)
-  if (
-    charge.plant !== null &&
-    charge.plant.blast === MAGAZINE_CHARGE_POINT &&
-    (beforePlant === null || beforePlant.blast !== charge.plant.blast || beforePlant.hold <= 0)
-  ) {
-    sendToScript(game, { kind: 'plant', id: charge.plant.blast });
-  }
   if (charge.planted) {
     const { id, x, z } = charge.planted;
     game.events.push({ kind: 'planted', id, x, z });
-    if (id === MAGAZINE_CHARGE_POINT) sendToScript(game, { kind: 'planted', id });
   }
   // A cutscene holds the fuses still: the fortress one counts its 20 s only while the player has the controls.
   for (const blown of game.script.cutscene === null ? stepBlasts(game, span) : []) {
@@ -2884,11 +2951,7 @@ function stepFrame(game: GameModel, given: GameInput, dt: number): void {
     // shot's shares are not taken off it, and a target already down is not reported again.
     const targetId = blastTarget(game.map, blast.id);
     const target = targetId === undefined ? undefined : game.targets.find(entry => entry.id === targetId);
-    if (target && target.hp > 0) {
-      // the magazine's charge brings the magazine down whatever its plate is doing (SB-2306)
-      const magazine = blast.id === MAGAZINE_CHARGE_POINT;
-      damageTarget(game, target, magazine ? Math.max(PILLBOX_BLAST.damage, target.hp) : PILLBOX_BLAST.damage, magazine);
-    }
+    if (target && target.hp > 0) damageTarget(game, target, PILLBOX_BLAST.damage);
     if (blown.hit) damageMech(game, CHARGE_TUNE.damage, blast.x - game.mech.x, blast.z - game.mech.z);
   }
   // The mech has walked down the ramp: the script puts the beach's allies out now, and they start running this frame.

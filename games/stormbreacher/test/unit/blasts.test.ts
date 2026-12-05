@@ -22,7 +22,6 @@ function world(over: Partial<ChargeWorld> = {}): ChargeWorld {
     blasts: [A, B],
     charges: [],
     plant: null,
-    plantHolds: {},
     mech: { x: 0, y: 0, z: 1, grounded: true },
     ...over,
   };
@@ -76,24 +75,6 @@ describe('stepCharge', () => {
     expect(done.planted?.id).toBe('a');
     expect(left.plant).toBeNull();
     expect(left.charges).toEqual([{ blast: 'a', left: CHARGE_TUNE.fuse, total: CHARGE_TUNE.fuse }]);
-  });
-
-  test('a point with its own long hold plants only after that long, and keeps its progress when the mech leaves', () => {
-    const map: MapDef = {
-      ...lineMap(),
-      blasts: [{ id: 'magazine', line: null, x: 0, z: 0, holdSec: 9, keepHold: true }],
-    };
-    const [magazine] = newBlasts(map);
-    const w = world({ blasts: [magazine], map });
-    // 8.9 s is not enough; the hold is still under way
-    expect(stepCharge(w, true, 8.9).planted).toBeNull();
-    expect(w.plant?.hold).toBeCloseTo(8.9, 6);
-    // letting use go saves the hold on the point itself
-    expect(stepCharge(w, false, 0.1).plant).toBeNull();
-    expect(w.plantHolds.magazine).toBeCloseTo(8.9, 6);
-    // coming back carries on from there
-    expect(stepCharge(w, true, 0.1).planted?.id).toBe('magazine');
-    expect(w.plantHolds.magazine).toBeUndefined();
   });
 
   test('letting use go, going into the air or leaving reach puts the hold back to zero', () => {

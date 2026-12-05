@@ -113,9 +113,10 @@ const TAIL: readonly string[] = [
   'radio:m1.get-out',
   'radio:m1.gun1-down',
   'flag:shutter-open',
-  'objective:plant-magazine',
-  'radio:m1.magazine-planting',
-  'radio:m1.magazine-armed',
+  'objective:cover-assault',
+  'radio:m1.assault-go',
+  'radio:m1.assault-half',
+  'radio:m1.assault-clear',
   'cutscene:beach-held',
   'end:cleared',
   'cutsceneEnd:beach-held',
@@ -206,10 +207,9 @@ function fromCp1(state: ScriptState): ScriptOut[] {
   outputs.push(...scriptInput(state, M1, { kind: 'enter', area: 'fortress-out' }));
   outputs.push(...scriptInput(state, M1, { kind: 'destroyed', target: 'main-gun-2' }));
   outputs.push(...scriptInput(state, M1, { kind: 'destroyed', target: 'main-gun-1' }));
-  // the magazine becomes the front, the mech works its charge and the charge blows (SB-2306)
-  outputs.push(...scriptInput(state, M1, { kind: 'front', sector: 'magazine' }));
-  outputs.push(...scriptInput(state, M1, { kind: 'plant', id: 'magazine-charge' }));
-  outputs.push(...scriptInput(state, M1, { kind: 'planted', id: 'magazine-charge' }));
+  // the magazine's door opens, the infantry set half their charges, the fuse is lit and the magazine blows (SB-2312)
+  outputs.push(...scriptInput(state, M1, { kind: 'assaultHalf' }));
+  outputs.push(...scriptInput(state, M1, { kind: 'assaultFuse' }));
   outputs.push(...scriptInput(state, M1, { kind: 'destroyed', target: 'magazine' }));
   outputs.push(...scriptInput(state, M1, { kind: 'skip' }));
   return outputs;

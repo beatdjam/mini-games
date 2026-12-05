@@ -107,27 +107,32 @@ function gunShots(game: GameModel, frames: number): number {
   return seen.size;
 }
 
-// The bot: shoots the main guns from where it stands, strafing a little, then stands at the magazine's charge point and
-// holds use (SB-2306). Returns the events.
+// The bot: shoots the main guns from where it stands, strafing a little; with both down it stands back from the magazine
+// and covers the infantry's rush (SB-2312). Returns the events.
 function playBot(game: GameModel): GameEvent[] {
   const guns = ['main-gun-1', 'main-gun-2'];
   const events: GameEvent[] = [];
+  let staged = false;
   for (let i = 0; i < framesOf(BOT_SECONDS) && !game.cleared && !game.downed; i++) {
     const id = guns.find(item => targetOf(game, item).hp > 0);
     if (id !== undefined) {
       step(game, { ...idle, fire: true, aim: aimAt(game, id), moveX: Math.sin(i / 20) }, DT);
-    } else if (game.charges.some(charge => charge.blast === 'magazine-charge')) {
-      // the charge is on: stand back while the fuse burns
+    } else {
+      // this test reads the battery's fight, not the walk down the map: the squad is at the door when the guns fall
+      if (!staged) {
+        for (const soldier of game.battle.crowd.soldiers) {
+          soldier.x = soldier.x % 4;
+          soldier.z = -238;
+          soldier.post = null;
+          soldier.alive = true;
+          soldier.hp = 100;
+        }
+        staged = true;
+      }
       game.mech.x = 0;
       game.mech.y = 0;
       game.mech.z = -230;
       step(game, idle, DT);
-    } else {
-      // the guns are down: the charge point is 3 m seaward of the magazine's face
-      game.mech.x = 0;
-      game.mech.y = 0;
-      game.mech.z = -241;
-      step(game, { ...idle, use: true }, DT);
     }
     events.push(...game.events);
   }
@@ -299,14 +304,8 @@ test('a bot before the battery shoots the guns, plants the charge on the magazin
       ? [`${event.kind}:${'id' in event ? event.id : event.target}`]
       : [],
   );
-  // both guns, the shutter opens as the second falls, the charge is planted, then the magazine goes
-  expect(order).toEqual([
-    'destroyed:main-gun-1',
-    'destroyed:main-gun-2',
-    'shutterOpen:magazine',
-    'planted:magazine-charge',
-    'destroyed:magazine',
-  ]);
+  // both guns, the shutter opens as the second falls, the infantry get in, then the magazine goes
+  expect(order).toEqual(['destroyed:main-gun-1', 'destroyed:main-gun-2', 'shutterOpen:magazine', 'destroyed:magazine']);
   expect(events.some(event => event.kind === 'destroyed' && event.id === 'magazine')).toBe(true);
   expect(game.cleared).toBe(true);
   expect(game.downed).toBe(false);
