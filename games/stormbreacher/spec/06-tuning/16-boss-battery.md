@@ -1,23 +1,25 @@
 # ボス（沿岸砲台）
 
-M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の上の味方の艇を撃っていて、機体には副砲（着弾予告つきの砲撃）と機銃で応じる。主砲2門を倒すと弾薬庫の扉が開き、歩兵が中へ入って爆薬を仕掛け、海側へ戻る。仕掛けた数が一定に届くと導火線が燃え、尽きると弾薬庫が吹き飛んで出撃が終わる。寄り道の弾薬集積所（`depot`）を壊していると、副砲の砲撃が間遠になる。値はどれも仮。
+M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の上の味方の艇を撃っていて、機体には副砲（着弾予告つきの砲撃）と機銃で応じる。主砲2門を倒し、区画 `magazine` が前線になると弾薬庫の扉が開き、歩兵が同時に2人まで中へ入って爆薬を仕掛け、海側へ戻る。仕掛けた数が一定に届くと導火線が燃え、尽きると弾薬庫が吹き飛んで出撃が終わる。寄り道の弾薬集積所（`depot`）を壊していると、副砲の砲撃が間遠になる。値はどれも仮。
 
 定義は `src/data/battery.ts`（`MAGAZINE_ASSAULT_TUNE`）と `src/data/hazards.ts`、動きは `src/logic/battery.ts`・`src/logic/crowd.ts`（`stepCrowd`）と `src/logic/game.ts`（`stepBattery`・`checkShutters`・`stepHazards`・`stepAssaultFuse`・`flyBullet`・`assaultPressure`・`beginAssault`）、見た目は `src/view/world.ts`・`src/view/blasts.ts` と `src/view/seaFire.ts`。
 
 ## シャッター（SB-200）
 
-- `M1_SHUTTERS` は `ShutterDef` の一覧で、`target`・`opensWhen`・省略できる `opensOnFlag`・板の大きさ `w`×`h`×`d`・`gap` を持つ。2つ目は要塞の機関砲の板で、旗で開く（「要塞の機関砲」の「起動の前のシャッター」）。
-- 守られる目標と、開くきっかけの目標は表で決める。M1 は `magazine` を、`main-gun-1`・`main-gun-2` が両方壊れると開く。守られる目標が地図に無ければシャッターも作らない（`newShutters`）。
+- `M1_SHUTTERS` は `ShutterDef` の一覧で、`target`・`opensWhen`・省略できる `opensOnFlag`・省略できる `opensOnFront`・板の大きさ `w`×`h`×`d`・`gap` を持つ。2つ目は要塞の機関砲の板で、旗で開く（「要塞の機関砲」の「起動の前のシャッター」）。
+- 守られる目標と、開くきっかけの目標は表で決める。M1 は `magazine` を、`main-gun-1`・`main-gun-2` が両方壊れ、かつ `opensOnFront` の区画 `magazine` が前線（手前の区画がすべて `stable`）になったときに開く。守られる目標が地図に無ければシャッターも作らない（`newShutters`）。
 - 閉じている間: 機体の弾は弾薬庫の箱で止まり、出来事 `hit`（`target` は弾薬庫の id）を出すが、体力は減らず `destroyed` も出ない（`shuttered`）。弾の止まる順は、ほかの物に当たるときと同じ。
-- 開く: きっかけの目標が全部壊れると `game.shutters` の `open` が true になり、出来事 `shutterOpen`（`target`）を1回だけ出す（`openShutters`）。弾が主砲を壊したフレームで（`destroyed` の直後に）開く。
-- 毎フレームの `checkShutters` が、体力を別の道で 0 にした場合も拾う。台本の印 `shutter-open` は cue `shutter` が出す（目的 `cover-assault` と無線 `m1.assault-go` も同じ cue）。
+- 開く: きっかけの目標が全部壊れ、前線の条件も満たすと `game.shutters` の `open` が true になり、出来事 `shutterOpen`（`target`）を1回だけ出す（`openShutters`）。区画を回さない出撃では前線の条件は無い。
+- 毎フレームの `checkShutters` が、体力を別の道で 0 にした場合も拾う。前線を待つシャッターは、扉を開かせた最後の目標の `destroyed` を、扉が開いたフレームに台本へ渡す。区画が前線になったフレームにも `checkShutters` が走り、そのフレームに扉が開く。
+- 台本の印 `shutter-open` は cue `shutter` が出す（目的 `cover-assault` と無線 `m1.assault-go` も同じ cue）。
 - 弾薬庫は開いたあとも弾では壊れない: `TARGET_CHARGE_ONLY.magazine` が真で、弾も殴りも体力を減らさず、出来事 `hit` の `deflected` が真になる。`hudModel` はロック枠も体力のバーも出さない。壊れるのは歩兵の仕掛けた爆薬の導火線が尽きたときだけ。
 - 見た目: 弾薬庫の前（海側の面から `gap` 離れた所）の板を `THREE.Mesh`（名前 `sb-shutter-<target>`、色 `SHUTTER_COLOR`）で描く。`buildWorld` が `targetGroup` に足し、`syncWorld` が開いたものを隠す。当たりには関わらない（弾が止まるのは弾薬庫の箱）。
 
 ## 弾薬庫の突入（SB-2312）
 
-- 扉: 主砲2門が壊れると板が開き、`game.assault.active` が true になって突入が始まる。生きている歩兵は持ち場と待ち線を離れ、扉の前の点（`MAGAZINE_ASSAULT_TUNE.doorX`・`doorZ`）へ `runMul` 倍の速さで走る。
-- 仕掛け: `enterRange` まで近づいた歩兵は群れから離れて中に入り、`plantSec` の間 `game.assault.inside` に残る。中にいる間は敵の弾に当たらない。`plantSec` が尽きると `game.assault.planted` が1増え、その歩兵は扉から海側の点（`doorZ` から `exitBack`）へ走って戻り、着くと元の持ち場へ向かう。
+- 扉: 主砲2門が壊れ、区画 `magazine` が前線になると板が開き、`game.assault.active` が true になって突入が始まる。生きている歩兵は持ち場と待ち線を離れ、扉の前の点（`MAGAZINE_ASSAULT_TUNE.doorX`・`doorZ`）へ `runMul` 倍の速さで走る。
+- 仕掛け: `enterRange` まで近づいた歩兵は群れから離れて中に入り、`plantSec` の間 `game.assault.inside` に残る。中にいる歩兵が `insideMax` に達している間は、ほかの歩兵は `enterRange` の `waitGap` 外側で待ち、1人出ると次が入る。中にいる間は敵の弾に当たらない。
+- 戻り: `plantSec` が尽きると `game.assault.planted` が1増え、その歩兵は扉から海側の点（`doorZ` から `exitBack`）へ走って戻り、着くと元の持ち場へ向かう。
 - 導火線: 仕掛けた数が `need` に届くと、それ以上は中に入らない。`fuseSec` の導火線が始まり、中や扉から `blastRadius` 以内にいる歩兵は海側へ走る。導火線が尽きると `damageTarget` が弾薬庫の体力を0にし、扉から `blastRadius` 以内に残った歩兵は倒れる。cue `win` が cutscene `beach-held` と `end` を出し、出撃が終わる。
 - 守り: 突入から導火線が尽きるまで、`assaultPressure` が区画 `magazine` の湧き続けの間隔を `intervalMul` 倍にし、予算に `extraBudget` を足す。敵の弾は `infantryFire` の振り分けどおり歩兵を狙う。
 - 補充: 歩兵が全滅すると、`SECTOR_TUNE.refill` の補充が海側から来て突入を続ける。中に歩兵がいる間は補充しない。予備兵力が尽きていれば細い補充が1人ずつ来る。
@@ -65,7 +67,9 @@ M1 の要塞の先（z −235〜−250）にある砲台。主砲2門が海の�
 | `MAGAZINE_ASSAULT_TUNE.need`           | 10             | 人。弾薬庫の導火線を点けるのに仕掛ける爆薬の数（仮）         |
 | `MAGAZINE_ASSAULT_TUNE.runMul`         | 1.4            | 倍。突入と戻りの歩兵の歩く速さに掛ける（仮）                 |
 | `MAGAZINE_ASSAULT_TUNE.enterRange`     | 2              | m。扉の点からこの距離まで来た歩兵が中に入る（仮）            |
-| `MAGAZINE_ASSAULT_TUNE.plantSec`       | 1.5            | s。中に入った歩兵が爆薬を1つ仕掛けるまで（仮）               |
+| `MAGAZINE_ASSAULT_TUNE.insideMax`      | 2              | 人。同時に中にいる歩兵の数（仮）                             |
+| `MAGAZINE_ASSAULT_TUNE.waitGap`        | 0.8            | m。中がいっぱいのとき、ほかの歩兵が `enterRange` の外側で待つ距離（仮） |
+| `MAGAZINE_ASSAULT_TUNE.plantSec`       | 3              | s。中に入った歩兵が爆薬を1つ仕掛けるまで（仮）               |
 | `MAGAZINE_ASSAULT_TUNE.exitBack`       | 25             | m。仕掛けた歩兵が扉から海側へ戻る距離（仮）                 |
 | `MAGAZINE_ASSAULT_TUNE.fuseSec`        | 6              | s。仕掛けが揃ってから弾薬庫が吹き飛ぶまで（仮）              |
 | `MAGAZINE_ASSAULT_TUNE.blastRadius`    | 12             | m。吹き飛ぶときに倒れる、扉からの距離（仮）                  |
