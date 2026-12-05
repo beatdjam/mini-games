@@ -1,6 +1,12 @@
 # 上陸戦の迫力（FX）
 
-上陸戦の迫力の出発点は `FX_TUNE`（SB-045）。段階 2（中）の値で、`FX_STAGES` が段階 0（切る）・1（弱）・3（強）の上書きを持つ。色は `0xRRGGBB`。本体の出撃は `LOOKS` の M1 の行（`FX_TUNE`）で、`pixel`・`saturate`・`contrast`・`sepia`・`haze`・`fogColor`・`skyColor`・`light`・`sun`・`groundColor` の10項目を使う。戦場の層（歩兵ドロイド・砲撃・煙・曳光弾・飛行機・砲弾穴）は本体にも `FX_TUNE` の値（段階 2）で出る（下の「戦場の層」）。`#view-fx` は `FX_TUNE`（歩兵ドロイド 300・5 秒・分隊なし）を使う。本体の歩兵ドロイドの波は `PLAY_BATTLE_TUNE` を使う（下の「戦場の層」）。
+## FX_TUNE
+
+上陸戦の迫力の出発点は `FX_TUNE`。段階 2（中）の値で、`FX_STAGES` が段階 0（切る）・1（弱）・3（強）の上書きを持つ。色は `0xRRGGBB`。
+
+- 本体の出撃は `LOOKS` の M1 の行（`FX_TUNE`）で、`pixel`・`saturate`・`contrast`・`sepia`・`haze`・`fogColor`・`skyColor`・`light`・`sun`・`groundColor` の10項目を使う。
+- 戦場の層（歩兵ドロイド・砲撃・煙・曳光弾・飛行機・砲弾穴）は本体にも `FX_TUNE` の値（段階 2）で出る（下の「戦場の層」）。
+- `#view-fx` は `FX_TUNE` をそのまま使う（歩兵ドロイドの体数 `allies`・波の間隔 `allyWaves`・分隊なし）。本体の歩兵ドロイドの波は `PLAY_BATTLE_TUNE` を使う（下の「戦場の層」）。
 
 | 名前              | 値       | 単位・意味                                                                                                        |
 | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -36,8 +42,8 @@
 | `allyWaves`       | 5        | s。何秒ごとに次の波を出すか（0 で次の波を出さない）                                                               |
 | `allySpeed`       | 2        | m/s。味方の進む速さ                                                                                               |
 | `allyDeathRate`   | 0.1      | 1体が1秒に倒れる確率（0 で1体も倒れない）                                                                         |
-| `allyCatchGap`    | 40       | m。機体の後ろ（海側）にこれより離れた味方が歩く速さを上げ始める距離（SB-2044。本体は `BATTLE_TUNE` が 15。SB-2333 で 40 から縮めた。群れの中で味方を待つ時間が長かったため）    |
-| `allyCatchMul`    | 1        | 倍。`allyCatchGap` の2倍離れたときの歩く速さの倍率（1 で速めない。`#view-fx` は追う機体が無いので 1。本体は 4。SB-2333 で 2.5 から上げた） |
+| `allyCatchGap`    | 40       | m。機体の後ろ（海側）にこれより離れた味方が歩く速さを上げ始める距離（本体は `BATTLE_TUNE` が 15）                 |
+| `allyCatchMul`    | 1        | 倍。`allyCatchGap` の2倍離れたときの歩く速さの倍率（1 で速めない。`#view-fx` は追う機体が無いので 1。本体は 4）   |
 | `allySpawnBehind` | 0        | m。機体がこの線の先へ進んだあと、新しい波を海の縁ではなく機体のこれだけ後ろに出す（0 で海の縁。本体は 60）        |
 | `squads`          | 0        | 隊。1波のうち機銃座へ歩く分隊の数（0 で分隊にしない）                                                             |
 | `squad`           | 0        | 体。1分隊の体数（0 で分隊にしない）                                                                               |
@@ -49,9 +55,17 @@
 | `planeHeight`     | 80       | m。飛行機の高さ                                                                                                   |
 | `planeSpeed`      | 30       | m/s。飛行機の速さ                                                                                                 |
 
-本体の出撃の戦場の層は `PLAY_BATTLE_TUNE`（`FX_TUNE` に `BATTLE_TUNE` の戦場の値だけを重ねたもの）。`BATTLE_TUNE.allyDeathRate` と `BATTLE_TUNE.squadFallShare` は 0 で、本体では理由のない死と分隊の台本の死は起きない（SB-2271。分隊は機銃座へ歩き、機銃座の射撃が倒す）。`#view-fx` は `FX_TUNE` のまま。
+- `allyCatchGap` を広く取るのは、群れの中で味方を待つ時間が長くならないため。`allyCatchMul` は `allyCatchGap` の2倍まで離れた味方を速める。
 
-歩兵の体力と、敵が歩兵を狙う値は `INFANTRY_TUNE`（SB-2271、仮）。
+## 戦場の層
+
+本体の出撃の戦場の層は `PLAY_BATTLE_TUNE`（`FX_TUNE` に `BATTLE_TUNE` の戦場の値だけを重ねたもの）。
+
+- `BATTLE_TUNE.allyDeathRate` と `BATTLE_TUNE.squadFallShare` は 0 で、本体では理由のない死と分隊の台本の死は起きない（分隊は機銃座へ歩き、機銃座の射撃が倒す）。`#view-fx` は `FX_TUNE` のまま。
+
+## 歩兵
+
+歩兵の体力と、敵が歩兵を狙う値は `INFANTRY_TUNE`（仮）。
 
 | 名前                     | 値  | 単位・意味                                                              |
 | ------------------------ | --- | ----------------------------------------------------------------------- |
@@ -66,12 +80,13 @@
 | `shotDamage.assault`     | 5   | 仮                                                                      |
 | `shotDamage.heavy`       | 28  | 仮。歩いている兵を1発で倒す                                             |
 | `shotDamage.emplacement` | 5   | 仮                                                                      |
-| `targetedSec`            | 1.5 | s。最後に狙われてから「狙われている」と見る長さ（仮。票2272の印が読む） |
+| `targetedSec`            | 1.5 | s。最後に狙われてから「狙われている」と見る長さ（仮）                   |
 
-要塞の壁と門の値は `CROWD_WALL_TUNE`（SB-2284、仮）。門は `CROWD_GATES`（`FORTRESS_TUNE.seaWallZ` の z に、`FORTRESS_TUNE.seaGate` の幅の海の門1つ）。
+## 要塞の壁と門
 
-| 名前         | 値  | 単位・意味                                            |
-| ------------ | --- | ----------------------------------------------------- |
-| `gateMargin` | 2   | m。門の海側の面から、門に並ぶ点までの海側の距離（仮） |
-| `wallRadius` | 0.6 | m。歩兵が要塞の壁に寄れる最短の距離（仮）             |
+要塞の壁と門の値は `CROWD_WALL_TUNE`（仮）。門は `CROWD_GATES`（`FORTRESS_TUNE.seaWallZ` の z に、`FORTRESS_TUNE.seaGate` の幅の海の門1つ）。
 
+| 名前         | 値   | 単位・意味                                            |
+| ------------ | ---- | ----------------------------------------------------- |
+| `gateMargin` | 2    | m。門の海側の面から、門に並ぶ点までの海側の距離（仮） |
+| `wallRadius` | 0.6  | m。歩兵が要塞の壁に寄れる最短の距離（仮）             |
