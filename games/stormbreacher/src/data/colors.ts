@@ -88,6 +88,9 @@ export const LIGHT_SKY_COLOR = 0xd3dfe3;
 export const LIGHT_GROUND_COLOR = 0x2c2823;
 export const LIGHT_SUN_COLOR = 0xffe0b6;
 
+// The contact shadow under a thing (SB-2401): black, so it darkens the sand without adding a colour of its own.
+export const GROUND_SHADOW_COLOR = 0x000000;
+
 // The air over the beach (SB-1440, 仮): the smoke of the drifting columns from its first puff to its last, the low haze
 // lying over the sand, and the fire on the wrecks (its bright core, its orange edge and the warm pool it casts on the
 // ground). The smoke lifts towards the sky's own colour as it thins, so a column reads as air, not as a black box.

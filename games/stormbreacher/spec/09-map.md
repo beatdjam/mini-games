@@ -66,7 +66,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
   - engine のレンダラーは他のゲームと共有しているため、設定は `src/view/look.ts` の `applyToneBase` が `initRender` のあとに STORMBREACHER の側で行う。
   - 空はカメラの位置に付く大きな内向きの球（`toneMapped: false`・`fog: false`・`depthTest: false`）の縦グラデーション。赤道（地平）は霧の色 `fogColor`、上は `skyColor` を `SKY_TOP_COLOR` へ `SKY_TOP_MIX` 混ぜた色にする。
   - 背景の絵（`scene.background`）はトーンマッピングを通るが、Lambert の霧はトーンマッピングの後に混ざるため、絵では地平で空と霧の色がずれる。球はトーンマッピングを通さないので、地平で霧と同じ値になる。
-  - 絵は `src/view/sky.ts` が作り、色が変わったときだけ描き直す。太陽の向き（`BASE_LIGHTS.sunAt`）は横からにして、箱の面ごとに陰影を付ける（影の計算はしない）。上を向いた面の光は 1 を超えるので、露出を 1 未満にして白に飛ばさない。
+  - 絵は `src/view/sky.ts` が作り、色が変わったときだけ描き直す。太陽の向き（`SORTIE_LIGHT.sunAt`）は横からにして、箱の面ごとに陰影を付ける（影の計算はしない）。上を向いた面の光は 1 を超えるので、露出を 1 未満にして白に飛ばさない。
 
 ## 防御物と艇の形
 

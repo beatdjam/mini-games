@@ -32,19 +32,20 @@ export function lookOf(id: string, table: Record<string, Look> = LOOKS): LookTun
   return { ...look, ...table[id] };
 }
 
-// The light the scene starts from. `hemi` and `sun` are strengths, `sky` and `ground` are the hemisphere's two colours,
-// and `sunAt` is the sun's place. LookTune.light and LookTune.sun multiply these. SB-1440 moves the sun low and gives the
-// two lights the overcast beach's colours; view/atmosphere.ts then sets the map's own strengths on top.
-export const BASE_LIGHTS = {
+// The light the sortie stands under, in one table (SB-2401). `hemi` and `sun` are strengths, `sky` and `ground` are the
+// hemisphere's two colours, and `sunAt` is the sun's place. LookTune.light and LookTune.sun multiply these. The sun stands
+// at an elevation of about 35 degrees, on the seaward and right-hand side of the quarter camera, so an object's shadow
+// falls away from the viewer rather than toward the bottom of the screen.
+export const SORTIE_LIGHT = {
   sky: LIGHT_SKY_COLOR,
   ground: LIGHT_GROUND_COLOR,
-  hemi: 1.9,
-  sun: 1.25,
-  sunAt: [52, 12, -30] as const,
+  hemi: 1.3,
+  sun: 1.55,
+  sunAt: [45, 35, 22] as const,
 };
 
 // The renderer's tone map for the beach. ACES rolls the bright sand and sea off instead of clipping them to white; the
-// exposure sits below 1 because an up-facing surface under the two lights adds up past 1 (hemi 1.9 and a sun at 1.25).
+// exposure sits below 1 because an up-facing surface under the two lights adds up past 1.
 export const TONE = {
   exposure: 0.85,
 };

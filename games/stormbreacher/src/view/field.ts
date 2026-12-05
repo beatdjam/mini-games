@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { camera, scene } from '@engine/render/index.ts';
 import { LIGHT_SUN_COLOR, SAND_COLOR, SKY_COLOR } from '../data/colors.ts';
-import { BASE_LIGHTS } from '../data/looks.ts';
+import { SORTIE_LIGHT } from '../data/looks.ts';
 import { FIELD_TUNE, MECH_TUNE } from '../data/tune.ts';
 import { setSky } from './sky.ts';
 
@@ -36,9 +36,9 @@ export function buildField() {
   for (const child of [...scene.children]) {
     if (child instanceof THREE.Light) scene.remove(child);
   }
-  scene.add(new THREE.HemisphereLight(BASE_LIGHTS.sky, BASE_LIGHTS.ground, BASE_LIGHTS.hemi));
-  const sun = new THREE.DirectionalLight(LIGHT_SUN_COLOR, BASE_LIGHTS.sun);
-  sun.position.set(...BASE_LIGHTS.sunAt);
+  scene.add(new THREE.HemisphereLight(SORTIE_LIGHT.sky, SORTIE_LIGHT.ground, SORTIE_LIGHT.hemi));
+  const sun = new THREE.DirectionalLight(LIGHT_SUN_COLOR, SORTIE_LIGHT.sun);
+  sun.position.set(...SORTIE_LIGHT.sunAt);
   scene.add(sun);
 
   // the size box: a mech's height at the origin, 2 m wide and deep

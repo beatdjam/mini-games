@@ -29,6 +29,7 @@ import { removeBlastView } from '../view/blasts.ts';
 import { removeCutsceneView } from '../view/cutscene.ts';
 import { removeEnemyView } from '../view/enemies.ts';
 import { removeGunfireView } from '../view/gunfire.ts';
+import { removeGroundShadowView } from '../view/groundShadow.ts';
 import { removeHazardView } from '../view/hazards.ts';
 import { removeHeldGroundView } from '../view/heldGround.ts';
 import { removeHurtView } from '../view/hurt.ts';
@@ -110,6 +111,7 @@ function clearPlay(old: PlayView): void {
   old.stage?.dispose();
   removeEnemyView(old.enemies);
   removeKillMarkView(old.killMarks);
+  removeGroundShadowView(old.groundShadow);
   removeWardenChargeView(old.wardenCharge);
   removeWardenStageView(old.wardenStage);
   if (old.wardenWarn !== null) removeWardenWarnView(old.wardenWarn);
