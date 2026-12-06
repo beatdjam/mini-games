@@ -98,6 +98,15 @@ export interface EnemyKindView {
 
 export type EnemyView = Record<EnemyKind, EnemyKindView>;
 
+// The hit flash (SB-2400): the enemy ids the mech struck and the time each was struck, so a copy can be lit for `sec`.
+export interface HitFlash {
+  from: ReadonlyMap<string, number>;
+  now: number;
+  sec: number;
+  tint: number;
+  gain: number;
+}
+
 // The name of a kind's mesh in the scene.
 export const enemyMeshName = (kind: EnemyKind): string => `sb-enemy-${kind}`;
 // The name of a soldier's simplified mesh, drawn past the role's distance (SB-2083).
@@ -484,8 +493,8 @@ function soldierIsFar(kindView: EnemyKindView, enemy: EnemyState, distanceSq: nu
 
 // Writes each enemy of each kind into its meshes and sets how many are drawn. A soldier past its role's distance takes
 // the simpler shape (SB-2083); one behind the camera or past the fog is not written at all (SB-2086). Every other part is
-// written as before.
-export function drawEnemies(view: EnemyView, game: GameModel): void {
+// written as before. A copy the mech has just hit takes the flash's tint for `flash.sec` (SB-2400).
+export function drawEnemies(view: EnemyView, game: GameModel, flash: HitFlash | null = null): void {
   for (const kind of ENEMY_KINDS) {
     for (const part of view[kind].parts) part.mesh.count = 0;
   }
@@ -501,6 +510,8 @@ export function drawEnemies(view: EnemyView, game: GameModel): void {
     if (dx * FORWARD.x + dy * FORWARD.y + dz * FORWARD.z < 0) continue;
     const far = soldierIsFar(kindView, enemy, distanceSq);
     const alive = enemy.hp > 0;
+    const hitAt = flash !== null && alive ? flash.from.get(enemy.id) : undefined;
+    const flashing = hitAt !== undefined && flash !== null && flash.now - hitAt < flash.sec;
     // a posted defender ducks behind its cover while it hides and stands up to fire (SB-2015)
     const hidden = alive && enemy.post !== null && !enemy.holdOut;
     const asleep = !enemy.awake;
@@ -527,10 +538,12 @@ export function drawEnemies(view: EnemyView, game: GameModel): void {
       place.updateMatrix();
       part.mesh.setMatrixAt(at, matrix.multiplyMatrices(place.matrix, local));
       if (kindView.colored) {
-        // the shape carries the enemy side's own colours; the copy only darkens one that is down. The mid boss's lamps
-        // and vents are white in the shape and take their colour from its state here
+        // the shape carries the enemy side's own colours; the copy only darkens one that is down or lifts one a hit just
+        // lit. The mid boss's lamps and vents are white in the shape and take their colour from its state here
         const hex = part.glow !== undefined ? wardenTint(part.glow, enemy) : alive ? ALIVE_TINT : ENEMY_DOWN_TINT;
-        part.mesh.setColorAt(at, tint.setHex(hex));
+        const shown =
+          flashing && flash !== null ? tint.setHex(flash.tint).multiplyScalar(flash.gain) : tint.setHex(hex);
+        part.mesh.setColorAt(at, shown);
       }
     }
   }

@@ -79,6 +79,29 @@
 | `dust`        | 1     | 砂煙の量の倍率（0 で出さない）                                |
 | `fireRate`    | 8     | 発/秒。撃ち続けたときの1秒の数                                |
 
+### 当たった手応え
+
+当たった敵の光・倒した印・当たった音・重い一撃のヒットストップは `HIT_FEEL_TUNE`（SB-2400）。
+
+| 名前               | 値       | 単位・意味                                                     |
+| ------------------ | -------- | -------------------------------------------------------------- |
+| `flashSec`         | 0.07     | s。当たった敵が白寄りに光る時間                                |
+| `flashTint`        | 0xffffff | 光っている敵のインスタンスの色（0xRRGGBB）                     |
+| `flashGain`        | 3        | 光っている敵の色に掛ける倍率（暗い装甲を白く見せる）           |
+| `tickGap`          | 0.05     | s。当たった音 `hitTick` の最短の間隔                           |
+| `heavyStop`        | 0.05     | s。heavy・機銃座・中ボスを倒したときに止める時間               |
+| `stopScale`        | 0.05     | 0〜1。止めている間の時間の割合                                 |
+| `killMark.size`    | 1.2      | m。倒した印の幅                                                |
+| `killMark.sec`     | 0.35     | s。印が広がって消える時間                                      |
+| `killMark.max`     | 24       | 個。同時に描く印の上限                                          |
+| `killMark.lift`    | 1        | m。倒れた敵の足元から印の中心までの高さ                        |
+| `killMark.color`   | 0xfff1c8 | 印の色（0xRRGGBB）                                             |
+
+- 自機の主砲・副武器・拳が敵に当たったフレームから `flashSec` の間、その敵のインスタンスの色を `flashTint` に `flashGain` 倍した色にする。中ボスにも効く。当たった敵の id と時刻は view（`PlayView.hitFlashFrom`）が持つ。
+- 自機が倒した敵の位置に `killMark.size` の × の印を出し、`killMark.sec` で広げながら消す。印は1つの `InstancedMesh` に `killMark.max` まで置く。倒した者の判定は play log の出どころ（主砲・副武器・拳）と同じ。
+- 自機の弾が敵に当たったら `hitTick`、自機が倒したら `killTick` を鳴らす（10章）。`hitTick` は `tickGap` より詰めない。
+- 殴りが当たったら `MELEE_TUNE.hitStop`、自機が `heavy`・`emplacement`・`warden` を倒したら `heavyStop` の間、`game.slow` を `stopScale` で立てる。より強いスローが走っている間は残す。grunt・assault を倒しただけでは止めない。
+
 ## FCS
 
 照準装置（FCS）の出発点は `FCS_TUNE`。角度は度、距離は m、速さは度/秒、時間は秒。

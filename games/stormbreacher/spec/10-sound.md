@@ -4,7 +4,7 @@
 
 ## 音の表
 
-- 表は `src/data/sounds.ts` に置く。音は `SoundName` の18種で、`SOUND_NAMES` が並び順を持つ。
+- 表は `src/data/sounds.ts` に置く。音は `SoundName` の20種で、`SOUND_NAMES` が並び順を持つ。
 - `SOUND_LAYERS` は音ごとの層の列。`tone` は `sweepTone` に、`noise` は `noiseBurst` に渡す周波数（`f0`・`f1`）・長さ（`dur`）・音量（`vol`）・遅れ（`at`）・フィルタの種類を持つ。
 - `SOUND_FRAME_LIMIT` は1フレームに鳴らす上限、`SOUND_DISTANCE` は距離の扱い、`SOUND_TRIM` は6つの音（`impactArmor`・`shellWarn`・`mechHit`・`charge`・`radio`・`downed`）の大きさの微調整。`playSound` が層の `vol` に掛け、表に無い音は1にする。
 - `SOUND_VOLUME` は全体の音量、`SOUND_AMBIENT` は環境音の間隔と音量。鳴らす所（`src/view/sound.ts` と `src/dev/views/sound.ts`）に音の値は置かない（画面の作りの数値は除く）。
@@ -23,6 +23,8 @@
 - `damaged` も `mechHit`（地雷・迫撃砲は `hit` を出さないため）。弾の `hit` と `damaged` が同じフレームに来ても、1フレームの上限で1回だけ鳴る。
 - 機体の `hit` はカットシーン中にも出るが、カットシーン中は金属音を鳴らさない（`SoundInput.cutscene`）。
 - `destroyed` は `explosionLarge`、`enemyDown`・`propDestroyed` は `explosionSmall`。`allyDown` は `by` が `gun` なら `impactArmor`、`mortar` なら `explosionSmall`。
+- 自機の弾が敵に当たったら `hitTick`、自機がその敵を倒したら `killTick`（`explosionSmall` と重なる）。当たった敵の id は play log の出どころと同じく主砲・副武器・拳のものだけを数える。
+- `hitTick` は `HIT_FEEL_TUNE.tickGap`（6章の当たった手応え）より詰めない。
 - `mineBlast`・`wardenDown` は `explosionLarge`、`planted` は `charge`、`blast` は `explosionLarge`。`shellWarn` は `shellWarn`、`shellLand` は `shellLand`。
 - `supportFire`（歩兵の援護射撃）は `supportFire`（小さめの小銃。兵の位置から）。`downed` は `downed`、`script` の `radio` は `radio`。
 - 無線の声は、画面に出ている行のオブジェクト（`stepRadio` が行を上げるたびに作り直す）が前のフレームと別のときに1回だけ鳴らす（`soundFrame` が前のフレームの `game.radio` を持つ）。
