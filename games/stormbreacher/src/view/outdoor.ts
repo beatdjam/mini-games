@@ -10,12 +10,14 @@ import {
   DEFENSE_COLOR,
   DRY_SAND_COLOR,
   RUST_COLOR,
+  WRECK_COLOR,
   WET_SAND_COLOR,
 } from '../data/colors.ts';
 import { DEFENSE_DETAIL } from '../data/defenses.ts';
 import { PROP_SIZE, TARGET_SIZE, TILE_SIZE, type PropSize, type TargetSize } from '../data/props.ts';
 import { SAND_SURFACE } from '../data/surfaces.ts';
 import type { Prop, PropKind, TargetKind, TargetPlace } from '../data/types.ts';
+import { WRECK_DETAIL, WRECK_KINDS, type WreckKind } from '../data/wrecks.ts';
 import { fortGunGeometry } from './fortGunModel.ts';
 import { fortWallGeometry } from './fortWallModel.ts';
 import { pillboxGeometry } from './pillboxModel.ts';
@@ -57,7 +59,8 @@ const KINDS: PropKind[] = [
 
 // The kinds that are never split into chunks, however many triangles they hold in all (see buildOutdoor). The crater's
 // eleven holes are spread over the whole map, so one draw for them all is cheaper than a chunk for each stretch of it.
-const WHOLE_KINDS: PropKind[] = ['fortWall', 'crater'];
+// The wreck's three shapes are few and spread over the whole map, and each must stay one instanced mesh (SB-2411).
+const WHOLE_KINDS: PropKind[] = ['fortWall', 'crater', 'wreck'];
 
 // Each kind's colour. The tile has none: its ground plane takes its colour from the look (view/look.ts). The concrete
 // kinds sit around a grey 0x8a8780 so the overcast light does not turn them into glowing white boxes.
@@ -86,8 +89,14 @@ const KIND_SURFACE: Partial<Record<PropKind, SurfaceName>> = {
   ramp: 'concrete',
   fortWall: 'concrete',
   hedgehog: 'rust',
-  wreck: 'burnt',
   crater: 'sand',
+};
+
+// Each wreck shape wears the picture its parts are made of: soot on the truck, boards on the boat, rust on the armour.
+const WRECK_SURFACE: Record<WreckKind, SurfaceName> = {
+  truck: 'burnt',
+  boat: 'wood',
+  armor: 'rust',
 };
 
 // Puts one colour on every vertex, so a kind with several colours still draws in one instance. The surface materials
@@ -142,10 +151,6 @@ function fitBox(geometry: THREE.BufferGeometry, size: PropSize | TargetSize): TH
   const sy = size.h > 0 && own.y > 0 ? size.h / own.y : 1;
   const sz = own.z > 0 ? size.d / own.z : 1;
   return geometry.scale(sx, sy, sz);
-}
-
-function tileGeometry(): THREE.BufferGeometry {
-  return new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE).rotateX(-Math.PI / 2);
 }
 
 // One beam as an L: a web and a flange sharing a corner, so the steel reads as angle iron rather than a square bar.
@@ -472,14 +477,164 @@ function craterGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
-// A broken boat or vehicle: a hull, a cabin and a tilted plate.
-function wreckGeometry(): THREE.BufferGeometry {
-  return merge([
-    box(6, 1.4, 2.6, 0, 0.7, 0),
-    box(2.4, 1.6, 2.2, -1.2, 2.2, 0, 0.25),
-    box(3, 0.4, 1.4, 1.2, 1.7, 0.2, -0.2, 0.35),
-  ]);
+// The shape a wreck takes follows its place on the hand map: the beach draws boats and trucks, and the yard and the
+// field behind the seawall draw trucks and armoured cars. A stable number from the coordinates mixes each zone's two
+// (or three) kinds, so a wreck keeps its shape between builds. Values are provisional.
+const YARD_Z = -74; // the seawall's line (m); landward of it are the yard and the field
+const BEACH_BOAT_SHARE = 50; // of 100: the rest of the beach's wrecks are trucks
+const YARD_TRUCK_SHARE = 45; // of 100: below this the yard's and field's wrecks are trucks ...
+const YARD_ARMOR_SHARE = 90; // ... below this armoured cars, and above it the odd boat
+const SHARE_STEPS = 100;
+const WRECK_HASH_X = 7; // the two multipliers of the coordinate hash; they only have to give a stable, mixed share
+const WRECK_HASH_Z = 13;
+
+function wreckKindAt(x: number, z: number): WreckKind {
+  const share = Math.abs(Math.round(x * WRECK_HASH_X + z * WRECK_HASH_Z)) % SHARE_STEPS;
+  if (z > YARD_Z) return share < BEACH_BOAT_SHARE ? 'boat' : 'truck';
+  if (share < YARD_TRUCK_SHARE) return 'truck';
+  return share < YARD_ARMOR_SHARE ? 'armor' : 'boat';
 }
+
+// A wheel on an axle across z, or one thrown off and lying at a tilt.
+function wheel(radius: number, width: number, segments: number, x: number, y: number, z: number, tilt = 0) {
+  const geometry = new THREE.CylinderGeometry(radius, radius, width, segments);
+  if (tilt === 0) geometry.rotateX(Math.PI / 2);
+  else geometry.rotateZ(tilt);
+  geometry.translate(x, y, z);
+  return tint(geometry, WRECK_COLOR.rubber);
+}
+
+// A burnt truck: a long chassis, the driver's cab toward -x with a burnt roof, the cargo bed behind it with its boards
+// and tailgate, four wheels still on the axles and one thrown off beside the bed.
+function truckGeometry(): THREE.BufferGeometry {
+  const T = WRECK_DETAIL.truck;
+  const frameTop = T.wheelR + T.frameH;
+  const bedTop = frameTop + T.bedH;
+  const boardY = bedTop + T.boardH / 2;
+  const parts: THREE.BufferGeometry[] = [
+    tint(box(T.frameW, T.frameH, T.frameD, 0, T.wheelR + T.frameH / 2, 0), WRECK_COLOR.rustDark),
+    tint(box(T.cabW, T.cabH, T.cabD, T.cabX, frameTop + T.cabH / 2, 0), WRECK_COLOR.paint),
+    tint(box(T.cabRoofW, T.cabRoofH, T.cabRoofD, T.cabX, frameTop + T.cabH + T.cabRoofH / 2, 0), WRECK_COLOR.burnt),
+    tint(box(T.bedW, T.bedH, T.bedD, T.bedX, frameTop + T.bedH / 2, 0), WRECK_COLOR.rust),
+    tint(box(T.boardT, T.boardH, T.bedD, T.bedX + (T.bedW - T.boardT) / 2, boardY, 0), WRECK_COLOR.paintLight),
+  ];
+  for (const side of [1, -1]) {
+    parts.push(
+      tint(box(T.bedW, T.boardH, T.boardT, T.bedX, boardY, (side * (T.bedD - T.boardT)) / 2), WRECK_COLOR.paintLight),
+    );
+  }
+  for (const axleX of [T.frontAxleX, T.rearAxleX]) {
+    for (const side of [1, -1]) {
+      parts.push(wheel(T.wheelR, T.wheelW, T.wheelSegments, axleX, T.wheelR, side * T.axleZ));
+    }
+  }
+  parts.push(wheel(T.spareR, T.spareW, T.wheelSegments, T.spareX, T.spareR, T.spareZ, T.spareTilt));
+  parts.push(
+    tint(
+      new THREE.CylinderGeometry(T.hubR, T.hubR, T.hubW, T.wheelSegments)
+        .rotateZ(T.spareTilt)
+        .translate(T.spareX, T.spareR, T.spareZ),
+      WRECK_COLOR.steel,
+    ),
+  );
+  return merge(parts);
+}
+
+// A boat washed up on the sand: a long hull with a bow turned 45 degrees so its point reads from above, a raised rim,
+// the dark inside, the ribs standing across it, a thwart and broken planks.
+function boatGeometry(): THREE.BufferGeometry {
+  const B = WRECK_DETAIL.boat;
+  const hullTop = B.hullH;
+  const parts: THREE.BufferGeometry[] = [
+    tint(box(B.hullW, B.hullH, B.hullD, B.hullX, B.hullH / 2, 0), WRECK_COLOR.rust),
+    tint(box(B.bowW, B.bowH, B.bowD, B.bowX, B.bowH / 2, 0, B.bowTurn), WRECK_COLOR.rust),
+    tint(box(B.holdW, B.holdH, B.holdD, B.holdX, hullTop + B.holdH / 2, 0), WRECK_COLOR.burnt),
+    tint(box(B.seatW, B.seatH, B.seatD, B.seatX, hullTop + B.seatH / 2, 0), WRECK_COLOR.wood),
+  ];
+  for (const side of [1, -1]) {
+    parts.push(
+      tint(
+        box(B.hullW, B.gunwaleH, B.gunwaleT, B.hullX, hullTop + B.gunwaleH / 2, (side * (B.hullD - B.gunwaleT)) / 2),
+        WRECK_COLOR.paintLight,
+      ),
+    );
+  }
+  parts.push(
+    tint(
+      box(B.gunwaleT, B.gunwaleH, B.hullD, B.hullX - (B.hullW - B.gunwaleT) / 2, hullTop + B.gunwaleH / 2, 0),
+      WRECK_COLOR.paintLight,
+    ),
+  );
+  for (let i = 0; i < B.ribCount; i++) {
+    const x = B.holdX + (i - (B.ribCount - 1) / 2) * B.ribGap;
+    parts.push(tint(box(B.ribT, B.ribH, B.holdD, x, B.ribY + B.ribH / 2, 0), WRECK_COLOR.wood));
+  }
+  parts.push(
+    tint(box(B.plankW, B.plankH, B.plankD, B.plankX, hullTop + B.plankLift, B.plankZ, B.plankTurn), WRECK_COLOR.paint),
+  );
+  parts.push(
+    tint(
+      box(B.plankW * 0.8, B.plankH, B.plankD, B.plankX - 1.8, hullTop + B.plankLift * 0.8, -B.plankZ, -0.4, 0.35),
+      WRECK_COLOR.paint,
+    ),
+  );
+  return merge(parts);
+}
+
+// A broken armoured car: a chamfered body over two tracks with grousers, the turret knocked askew with its gun out
+// toward +x and its hatch open, and side skirts, one hanging loose.
+function armorGeometry(): THREE.BufferGeometry {
+  const A = WRECK_DETAIL.armor;
+  const hullTop = A.hullY + A.hullH;
+  const parts: THREE.BufferGeometry[] = [
+    tint(
+      chamferBoxGeometry(A.hullW, A.hullH, A.hullD, A.hullBevel).translate(0, A.hullY + A.hullH / 2, 0),
+      WRECK_COLOR.paint,
+    ),
+  ];
+  for (const side of [1, -1]) {
+    parts.push(tint(box(A.trackW, A.trackH, A.trackD, 0, A.trackH / 2, side * A.trackZ), WRECK_COLOR.rustDark));
+    for (let i = 0; i < A.links; i++) {
+      const x = (i - (A.links - 1) / 2) * (A.trackW / A.links) * 0.8;
+      parts.push(tint(box(A.linkW, A.linkH, A.linkD, x, A.trackH + A.linkH / 2, side * A.trackZ), WRECK_COLOR.steel));
+    }
+    parts.push(
+      tint(
+        box(A.skirtW, A.skirtH, A.skirtT, A.skirtX, A.hullY + A.skirtH / 2, side * A.skirtZ, 0, side * A.skirtTilt),
+        WRECK_COLOR.paintLight,
+      ),
+    );
+  }
+  const turret = merge([
+    tint(chamferBoxGeometry(A.turretW, A.turretH, A.turretD, A.turretBevel), WRECK_COLOR.burnt),
+    tint(box(A.gunL, A.gunT, A.gunD, A.gunX, 0, 0), WRECK_COLOR.burntAsh),
+    tint(
+      new THREE.CylinderGeometry(A.hatchR, A.hatchR, A.hatchH, 8).translate(0, A.turretH / 2 + A.hatchH / 2, 0),
+      WRECK_COLOR.steel,
+    ),
+  ]);
+  turret.rotateZ(A.turretTilt);
+  turret.rotateY(A.turretTurn);
+  turret.translate(A.turretX, hullTop + A.turretH / 2 - A.turretDrop, 0);
+  parts.push(turret);
+  return merge(parts);
+}
+
+// Puts a shape's middle over the item's place and its lowest point on the ground without stretching it, so a wreck
+// sits at its own size inside PROP_SIZE.wreck's box.
+function seat(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox;
+  if (bounds === null) return geometry;
+  const center = bounds.getCenter(new THREE.Vector3());
+  return geometry.translate(-center.x, -bounds.min.y, -center.z);
+}
+
+const WRECK_SHAPES: Record<WreckKind, () => THREE.BufferGeometry> = {
+  truck: () => seat(truckGeometry()),
+  boat: () => seat(boatGeometry()),
+  armor: () => seat(armorGeometry()),
+};
 
 // A low wall with a broken end, a bar left in it and a crack down the face.
 function lowWallGeometry(): THREE.BufferGeometry {
@@ -573,15 +728,13 @@ function rampGeometry(): THREE.BufferGeometry {
   return tint(geometry, 0xffffff);
 }
 
-const SHAPES: Record<PropKind, () => THREE.BufferGeometry> = {
-  tile: () => fitBox(tileGeometry(), PROP_SIZE.tile),
+const SHAPES: Record<Exclude<PropKind, 'tile' | 'wreck'>, () => THREE.BufferGeometry> = {
   hedgehog: () => fitBox(hedgehogGeometry(), PROP_SIZE.hedgehog),
   block: () => fitBox(blockGeometry(), PROP_SIZE.block),
   bunker: () => fitBox(bunkerGeometry(), PROP_SIZE.bunker),
   seawall: () => fitBox(seawallGeometry(), PROP_SIZE.seawall),
   cliff: () => fitBox(cliffGeometry(), PROP_SIZE.cliff),
   crater: () => fitBox(craterGeometry(), PROP_SIZE.crater),
-  wreck: () => fitBox(wreckGeometry(), PROP_SIZE.wreck),
   lowWall: () => fitBox(lowWallGeometry(), PROP_SIZE.lowWall),
   stairs: () => fitBox(stairsGeometry(), PROP_SIZE.stairs),
   ramp: () => fitBox(rampGeometry(), PROP_SIZE.ramp),
@@ -656,9 +809,63 @@ function craterLook(item: Prop): { size: number; turn: number; stretch: number }
 // instance colour for every copy (white material, the kind's colour in the buffer), so the breakable ones can lean red
 // without adding a draw. A kind with a surface picture always carries its colour that way, so one shared material can
 // serve several kinds.
+function addInstances(
+  group: THREE.Group,
+  name: string,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  items: Prop[],
+  baseColor: number,
+  colored: boolean,
+) {
+  const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+  mesh.name = name;
+  const matrix = new THREE.Matrix4(),
+    at = new THREE.Vector3(),
+    turn = new THREE.Quaternion(),
+    size = new THREE.Vector3(),
+    base = new THREE.Color(baseColor),
+    breakColor = base.clone().lerp(new THREE.Color(BREAK_TINT), 0.45);
+  items.forEach((item, i) => {
+    // a crater takes its size, turn and stretch from its place (craterLook); every other kind stands as the map puts it
+    const look = name === 'crater' ? craterLook(item) : null;
+    const scale = item.scale * (look?.size ?? 1);
+    at.set(item.x, 0, item.z);
+    turn.setFromAxisAngle(UP, item.yaw + (look?.turn ?? 0));
+    size.set(scale * (look?.stretch ?? 1), scale, scale / (look?.stretch ?? 1));
+    matrix.compose(at, turn, size);
+    mesh.setMatrixAt(i, matrix);
+    if (colored) mesh.setColorAt(i, item.breakable === true ? breakColor : base);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  group.add(mesh);
+}
+
+// The wrecks split into one instanced mesh per shape: each shape has its own material, and the vertex colours carry the
+// rust, soot and peeled paint. Three draws replace the one the old single shape had.
+function addWreckKind(group: THREE.Group, items: Prop[]) {
+  const byShape = new Map<WreckKind, Prop[]>();
+  for (const item of items) {
+    const shape = wreckKindAt(item.x, item.z);
+    const list = byShape.get(shape);
+    if (list) list.push(item);
+    else byShape.set(shape, [item]);
+  }
+  for (const shape of WRECK_KINDS) {
+    const list = byShape.get(shape);
+    if (!list) continue;
+    addInstances(group, 'wreck', WRECK_SHAPES[shape](), surfaceMaterial(WRECK_SURFACE[shape]), list, 0xffffff, true);
+  }
+}
+
 function addKind(group: THREE.Group, kind: PropKind, items: Prop[]) {
   if (kind === 'tile') {
     addGround(group, items);
+    return;
+  }
+  if (kind === 'wreck') {
+    addWreckKind(group, items);
     return;
   }
   const surface = KIND_SURFACE[kind];
@@ -667,27 +874,7 @@ function addKind(group: THREE.Group, kind: PropKind, items: Prop[]) {
   const material = surface
     ? surfaceMaterial(surface)
     : new THREE.MeshLambertMaterial({ color: tinted ? 0xffffff : KIND_COLOR[kind] });
-  const mesh = new THREE.InstancedMesh(SHAPES[kind](), material, items.length);
-  mesh.name = kind;
-  const matrix = new THREE.Matrix4(),
-    at = new THREE.Vector3(),
-    turn = new THREE.Quaternion(),
-    size = new THREE.Vector3(),
-    baseColor = new THREE.Color(KIND_COLOR[kind]),
-    breakColor = baseColor.clone().lerp(new THREE.Color(BREAK_TINT), 0.45);
-  items.forEach((item, i) => {
-    const look = kind === 'crater' ? craterLook(item) : null;
-    const scale = item.scale * (look?.size ?? 1);
-    at.set(item.x, 0, item.z);
-    turn.setFromAxisAngle(UP, item.yaw + (look?.turn ?? 0));
-    size.set(scale * (look?.stretch ?? 1), scale, scale / (look?.stretch ?? 1));
-    matrix.compose(at, turn, size);
-    mesh.setMatrixAt(i, matrix);
-    if (colored) mesh.setColorAt(i, item.breakable === true ? breakColor : baseColor);
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  group.add(mesh);
+  addInstances(group, kind, SHAPES[kind](), material, items, KIND_COLOR[kind], colored);
 }
 
 // The whole beach: the items grouped by kind, built, and split into chunks when asked.
