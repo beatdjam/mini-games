@@ -43,6 +43,16 @@ export const DEFENSE_COLOR = {
   pillboxSoot: 0x2c2a27, // the soot over the embrasure
 };
 
+// The shell crater's soil (仮): multipliers of the sand material's own colour, so the outer skirt keeps the ground's tone
+// while the bowl darkens.
+export const CRATER_COLOR = {
+  sand: 0xffffff, // the outer edge, the ground's own colour
+  rim: 0xe6d6b2, // the raised soil of the crest, a little warmer than the sand
+  wall: 0x8a7350, // the bowl's inner wall
+  floor: 0x5a4832, // the dark bottom, read as below the ground
+  clod: 0xc7b28a, // a lump of earth on the rim
+};
+
 // The fortress's walls, the sea-wall nest and its shutter (SB-2052). On the wall and the nest these are multipliers of
 // the concrete's own grey (they cannot make it lighter), like the pillbox's; the shutter's are absolute colours.
 export const FORT_COLOR = {

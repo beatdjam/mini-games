@@ -57,6 +57,25 @@ export const DEFENSE_DETAIL = {
     crack2Y: 1.3,
     crack2Turn: -0.5,
   },
+  crater: {
+    segments: 32, // the segments round the rim
+    radius: 6, // the hole's raw radius (m), half of PROP_SIZE.crater's width
+    foot: 0.94, // the rim's foot, as a share of the radius
+    crest: 0.84, // the raised crest, as a share of the radius
+    shoulder: 0.64, // where the rim's inner slope meets the bowl
+    wall: 0.4, // the bowl wall's foot, as a share of the radius
+    floor: 0.18, // the dark floor's edge, as a share of the radius
+    footY: 0.04, // the rim's foot above the ground (m)
+    crestY: 0.55, // the crest's height (m)
+    shoulderY: 0.18, // the shoulder's height (m)
+    wallY: 0.05, // the bowl wall's foot above the ground (m)
+    floorY: 0.015, // the floor's height (m)
+    wobble: 0.05, // how far the crest wanders in and out (share of the radius)
+    collapse: 0.55, // how far one stretch of the rim falls (share of the crest's height)
+    clods: 7, // lumps of thrown-up earth on the rim
+    clodSize: 0.42, // a clod's radius (m)
+    clodLift: 0.12, // how far a clod's middle stands above the crest (m)
+  },
   lowWall: {
     bodyW: 6, // the wall before fit to PROP_SIZE (m)
     bodyH: 0.85,
