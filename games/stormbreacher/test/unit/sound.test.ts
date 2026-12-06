@@ -1,11 +1,22 @@
-// The sound layer is pure about what to play: a frame of events becomes a list of sounds, cut per kind, with the
-// distance's gain and pitch already applied. Nothing here starts audio: the frame and the ambience run against a
-// stand-in synth that only records what it was asked to play.
+// The sound layer decides what to play: a frame of events becomes a list of sounds, cut per kind, with the
+// distance's gain and pitch and the place left or right already applied. Nothing here starts audio: the frame and the
+// ambience run against a stand-in synth that only records what it was asked to play.
 import { beforeEach, expect, test, vi } from 'vitest';
+import * as THREE from 'three';
 import { createRng } from '@engine/core/index.ts';
-import { SOUND_AMBIENT, SOUND_DISTANCE, SOUND_FRAME_LIMIT, SOUND_LAYERS, SOUND_TRIM } from '../../src/data/sounds.ts';
+import {
+  SOUND_AMBIENT,
+  SOUND_DISTANCE,
+  SOUND_FRAME_LIMIT,
+  SOUND_LAYERS,
+  SOUND_PAN,
+  SOUND_PITCH_JITTER,
+  SOUND_PITCH_JITTER_NAMES,
+  SOUND_TRIM,
+} from '../../src/data/sounds.ts';
 import type { SoundName } from '../../src/data/sounds.ts';
 import type { Bullet, GameEvent, GameModel } from '../../src/logic/game.ts';
+import { screenXOf } from '../../src/view/camera.ts';
 import {
   planSounds,
   playSound,
@@ -206,6 +217,62 @@ test('the farther a sound is, the lower its pitch', () => {
   expect(soundMix(SOUND_DISTANCE.near).pitch).toBe(1);
   expect(soundMix(SOUND_DISTANCE.far).pitch).toBeCloseTo(SOUND_DISTANCE.farPitch);
   expect(soundMix(SOUND_DISTANCE.far).pitch).toBeLessThan(soundMix(SOUND_DISTANCE.near).pitch);
+});
+
+// A camera at the origin looking down -z: a world point to its left has a negative screen x and one to its right a
+// positive one. A point far to the side is cut to the screen's edge.
+const straightAhead = (): THREE.Camera => {
+  const cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 1000);
+  cam.position.set(0, 0, 0);
+  cam.lookAt(0, 0, -1);
+  cam.updateMatrixWorld();
+  return cam;
+};
+
+test('a sound in the world sits left or right of the screen; the mech’s own stays in the middle', () => {
+  const cam = straightAhead();
+  const screenX = (at: { x: number; z: number }): number | null => screenXOf(at.x, 0, at.z, cam);
+  const pans = (events: GameEvent[], hostile: { x: number; z: number }[] = []): (number | undefined)[] =>
+    planSounds({ events, mech: MECH, targets: [], hostile, screenX }).map(cue => cue.pan);
+  const left: GameEvent = { kind: 'enemyDown', id: 'l', x: -100, y: 0, z: -20 };
+  const right: GameEvent = { kind: 'enemyDown', id: 'r', x: 100, y: 0, z: -20 };
+  expect(pans([left])[0]).toBeLessThan(0);
+  expect(pans([right])[0]).toBeGreaterThan(0);
+  // the edge of the screen is SOUND_PAN.width of the way, not all of it
+  expect(pans([left])[0]).toBeCloseTo(-SOUND_PAN.width);
+  expect(pans([right])[0]).toBeCloseTo(SOUND_PAN.width);
+  expect(pans([], [{ x: -100, z: -20 }])[0]).toBeCloseTo(-SOUND_PAN.width);
+  // the mech's gun, its hits and the radio stay in the middle
+  expect(pans([shot('autocannon')])[0]).toBe(0);
+  expect(pans([hit(null, true)])[0]).toBe(0);
+  const radio = { line: 'm1.depot-hint', time: 2 };
+  expect(
+    planSounds({ events: [], mech: MECH, targets: [], hostile: [], radio, lastRadio: null, screenX }).map(
+      cue => cue.pan,
+    ),
+  ).toEqual([0]);
+  // without a camera step every sound stays in the middle
+  expect(planSounds({ events: [left], mech: MECH, targets: [], hostile: [] }).map(cue => cue.pan)).toEqual([0]);
+});
+
+test('a shot’s pitch wanders a little from round to round; other sounds keep theirs', () => {
+  resetSound();
+  const draw = (name: SoundName): number => {
+    const base = { mech: MECH, targets: [], hostile: [] };
+    if (name === 'enemyGun') return planSounds({ ...base, events: [], hostile: [{ x: 0, z: 5 }] })[0].pitch;
+    if (name === 'supportFire') {
+      const fire: GameEvent = { kind: 'supportFire', from: { x: 0, z: 5 }, to: { x: 0, y: 1, z: 0 } };
+      return planSounds({ ...base, events: [fire] })[0].pitch;
+    }
+    return planSounds({ ...base, events: [shot(name === 'heavyGun' ? 'heavyGun' : 'autocannon')] })[0].pitch;
+  };
+  for (const name of SOUND_PITCH_JITTER_NAMES) {
+    const pitches = Array.from({ length: 12 }, () => draw(name));
+    for (const pitch of pitches) expect(Math.abs(pitch - 1)).toBeLessThanOrEqual(SOUND_PITCH_JITTER);
+    expect(new Set(pitches).size, `${name} wanders from round to round`).toBeGreaterThan(1);
+  }
+  // a sound that is not a shot keeps the table's pitch
+  expect(planSounds({ events: [hit(null)], mech: MECH, targets: [], hostile: [] })[0].pitch).toBe(1);
 });
 
 test('a destroyed target far from the mech plays quieter than one at the mech', () => {

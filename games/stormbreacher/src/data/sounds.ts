@@ -272,6 +272,18 @@ export const SOUND_DISTANCE = {
 // The effects bus level (0..1) and the music level. There is no music, so bgm stays 0.
 export const SOUND_VOLUME = { sfx: 0.75, bgm: 0 };
 
+// How far to the side a sound may sit. The screen's edge is 1, and a sound there pans this share of the way, so the
+// ends of the screen are not hard left or hard right. The mech, the radio, the UI and the ambience stay in the middle.
+export const SOUND_PAN = {
+  width: 0.7, // share of the way to one side at the screen's edge
+};
+
+// How much a shot's pitch may wander above or below its table pitch (a share: 0.04 is ±4%), and the shots that wander.
+// The mech's guns, the enemy's guns and the infantry's support rifle draw a new value for every round; other sounds
+// keep the table's pitch.
+export const SOUND_PITCH_JITTER = 0.04;
+export const SOUND_PITCH_JITTER_NAMES: readonly SoundName[] = ['autocannon', 'heavyGun', 'enemyGun', 'supportFire'];
+
 // The level trim of the six rebuilt sounds (impactArmor, shellWarn, mechHit, charge, radio, downed), so they sit with
 // the shots, explosions and ambience instead of standing out. playSound multiplies every layer by it; a sound not listed
 // plays at 1. Downed stays a step above the other explosions, as its scene is the sortie's end.
