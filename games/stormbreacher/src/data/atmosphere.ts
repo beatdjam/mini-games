@@ -36,14 +36,6 @@ export const ATMOSPHERE_FIRES: readonly { x: number; z: number; y: number }[] = 
   { x: -15, z: -5, y: 2.5 },
 ];
 
-// The light a built map puts over the field (SB-1440). The base table in data/looks.ts keeps the field's starting
-// strengths; these are the beach's: less fill from the sky and a stronger, lower sun, so a box has a lit and a dark side.
-// Colours and the sun's direction come from data/colors.ts and data/looks.ts.
-export const ATMOSPHERE_LIGHT = {
-  hemi: 1.5, // the hemisphere light's strength (the sky's fill)
-  sun: 1.9, // the directional light's strength (the low sun)
-} as const;
-
 // The values the panel turns. Counts and rates are read every frame, so a slider takes effect at once; the sizes of the
 // instanced pools are fixed when the map is built (columns, flames and sheets have generous room).
 export const ATMOSPHERE_TUNE = {
@@ -57,7 +49,7 @@ export const ATMOSPHERE_TUNE = {
   plumeGrow: 1.7, // how much bigger it gets by the end (times the size)
   plumeLife: 11, // how long a puff lives (s)
   plumeOpacity: 0.42, // the puffs' opacity (0 draws none)
-  plumeCap: 280, // the most puffs on screen at once
+  plumeCap: 420, // the most puffs on screen at once
 
   // the low haze (2)
   hazeSheets: 6, // the soft sheets lying across the map (0 draws none)

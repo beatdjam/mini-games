@@ -57,6 +57,53 @@
 
 - `allyCatchGap` を広く取るのは、群れの中で味方を待つ時間が長くならないため。`allyCatchMul` は `allyCatchGap` の2倍まで離れた味方を速める。
 
+## 光
+
+出撃の光は `SORTIE_LIGHT`（`src/data/looks.ts`、仮）1つ。`buildField` が起動時の光を建て、`applyAtmosphereLight`（`src/view/atmosphere.ts`）がマップを建てるときに同じ値をその場で入れ直す（ライトは増やさない）。
+
+- `LookTune.light` と `LookTune.sun` が下の2つの強さに掛かる。
+- three の影（shadow map）は使わない。
+
+| 名前     | 値           | 単位・意味                                                                        |
+| -------- | ------------ | --------------------------------------------------------------------------------- |
+| `hemi`   | 1.3          | 半球光の強さ                                                                      |
+| `sun`    | 1.55         | 平行光の強さ                                                                      |
+| `sunAt`  | [45, 35, 22] | 太陽の位置。仰角 約35度で、見下ろしのカメラから見て影が画面の手前へ落ちない向き（仮） |
+| `sky`    | 0xd3dfe3     | 半球光の上の色（`LIGHT_SKY_COLOR`）                                               |
+| `ground` | 0x2c2823     | 半球光の下の色（`LIGHT_GROUND_COLOR`）                                            |
+
+## 接地影
+
+- 自機・味方機・歩兵・敵・中ボスと、地図の大きな物（トーチカ・要塞の壁・残骸・主砲・弾薬庫）の下に、地面に平らな丸い影を置く。
+- 影は中心が濃く外が薄い1枚の絵（`softDiscTexture` in `src/view/puff.ts`）を貼った板。動く物は毎フレームその位置に追従し、大きな物はマップを建てたときに置く。
+- 描くのは種類ごとに1つの `InstancedMesh`（`buildGroundShadow`・`drawGroundShadow`・`removeGroundShadowView` in `src/view/groundShadow.ts`）。値は `GROUND_SHADOW`（`src/data/groundShadow.ts`、仮）。
+
+| 名前                    | 値    | 単位・意味                               |
+| ----------------------- | ----- | ---------------------------------------- |
+| `opacity`               | 0.6   | 影の中心の濃さ（0 で描かない）           |
+| `lift`                  | 0.045 | 地面から板までの高さ（m）                |
+| `radius.mech`           | 1.6   | 自機の影の半径（m）                      |
+| `radius.ally`           | 1.3   | 味方機の影の半径（m）                    |
+| `radius.infantry`       | 0.4   | 歩兵1体の影の半径（m）                   |
+| `radius.grunt`          | 0.9   | 敵の歩兵（grunt）1体の影の半径（m）      |
+| `radius.assault`        | 0.75  | 敵の歩兵（assault）1体の影の半径（m）    |
+| `radius.heavy`          | 0.95  | 敵の歩兵（heavy）1体の影の半径（m）      |
+| `radius.emplacement`    | 2.9   | 機銃座1つの影の半径（m）                 |
+| `radius.warden`         | 2.4   | 中ボスの影の半径（m）                    |
+| `radius.pillbox`        | 6.2   | トーチカ1基の影の半径（m）               |
+| `radius.fortWall`       | 6.2   | 要塞の壁1枚の影の半径（m）               |
+| `radius.wreck`          | 5.6   | 残骸1つの影の半径（m）                   |
+| `radius.gun`            | 7.2   | 主砲1門の影の半径（m）                   |
+| `radius.magazine`       | 5.6   | 弾薬庫の影の半径（m）                    |
+
+## 空気
+
+| 名前                      | 値  | 単位・意味                             |
+| ------------------------- | --- | -------------------------------------- |
+| `ATMOSPHERE_TUNE.plumeCap` | 420 | 個。同時に出せる煙の粒の上限（仮）     |
+
+空気の仕組みは 3章「浜の空気感」。
+
 ## 戦場の層
 
 本体の出撃の戦場の層は `PLAY_BATTLE_TUNE`（`FX_TUNE` に `BATTLE_TUNE` の戦場の値だけを重ねたもの）。

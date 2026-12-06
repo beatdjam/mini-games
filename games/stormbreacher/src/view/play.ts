@@ -52,6 +52,7 @@ import { buildBattle, type Battle } from './battle/index.ts';
 import { buildBlastView, drawBlasts, type BlastView } from './blasts.ts';
 import { screenRect } from './camera.ts';
 import { buildEnemyView, drawEnemies, type EnemyView } from './enemies.ts';
+import { buildGroundShadow, drawGroundShadow, type GroundShadowView } from './groundShadow.ts';
 import { fadeStep } from './fade.ts';
 import { drawHazards, buildHazardView, shellBurst, type HazardView } from './hazards.ts';
 import { buildHeldGroundView, drawHeldGround, type HeldGroundView } from './heldGround.ts';
@@ -158,6 +159,7 @@ export interface PlayView {
   enemies: EnemyView; // the enemies' instanced boxes
   hitFlashFrom: Map<string, number>; // the game time the mech's shot or fist last touched each enemy (SB-2400)
   killMarks: KillMarkView; // the marks the mech's own kills leave
+  groundShadow: GroundShadowView; // the soft contact shadow under the mech, the troops and the large things (SB-2401)
   wardenCharge: WardenChargeView; // the red band ahead of a warden about to charge
   wardenWarn: WardenWarnView | null; // the light over the land gate before the mid boss, null on a map without the fortress
   wardenSmoke: Map<string, number>; // s to the next smoke puff of each warden that is falling
@@ -230,6 +232,7 @@ export function buildPlayView(game: GameModel, options: PlayViewOptions = {}): P
     enemies: buildEnemyView(),
     hitFlashFrom: new Map(),
     killMarks: buildKillMarkView(),
+    groundShadow: buildGroundShadow(game.map),
     wardenCharge: buildWardenChargeView(),
     wardenWarn: buildWardenWarnView(game),
     wardenSmoke: new Map(),
@@ -993,6 +996,19 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   drawBlasts(view.blasts, game);
   drawSeaFire(view.seaFire, game);
   drawAllies(view.allies, game, view.battle, stream('allyFx'), dt);
+  // the contact shadows follow the units this frame: the mech where the model was put, the troops at the game's places
+  const mechAt = view.model.position;
+  drawGroundShadow(view.groundShadow, {
+    mech: {
+      x: mechAt.x,
+      y: blastFaceHeight(game.rects, mechAt.x, mechAt.z),
+      z: mechAt.z,
+      visible: view.model.visible,
+    },
+    allies: game.allies,
+    soldiers: view.battle.crowd.soldiers,
+    enemies: game.enemies,
+  });
   hurtStep(view.hurt, dt, game.armor / MECH_TUNE.armor);
   // the red edge and the flash are the player's damage readout, as the HUD is: a cutscene hides them with the HUD
   view.hurt.root.hidden = game.script.cutscene !== null;

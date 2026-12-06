@@ -247,7 +247,7 @@
 
 上陸の戦場の空気（SB-1440）。煙と砂ぼこりと炎で視界が濁り、光が鈍い画面にする。見た目だけで、当たり・体力・動き・台本は変えない。値はすべて仮で、`#view-map` の調整パネル（`ATMOSPHERE_TUNE` の行）でその場で決める。
 
-- 定義場所: 表は `ATMOSPHERE_TUNE`・`ATMOSPHERE_PLUMES`・`ATMOSPHERE_FIRES`・`ATMOSPHERE_LIGHT` in `src/data/atmosphere.ts`。
+- 定義場所: 表は `ATMOSPHERE_TUNE`・`ATMOSPHERE_PLUMES`・`ATMOSPHERE_FIRES` in `src/data/atmosphere.ts`。
 - 描くのは `buildAtmosphere`・`drawAtmosphere`・`applyAtmosphereLight`・`applyAtmosphereScreen`・`burnAtmosphere`・`removeAtmosphere`・`gradeFilterCss` in `src/view/atmosphere.ts`。
 - ぼけた丸い質感の1枚の絵は `softDiscTexture` in `src/view/puff.ts`。
 - 色は `PLUME_SMOKE_COLOR`・`PLUME_FADE_COLOR`・`HAZE_COLOR`・`FIRE_CORE_COLOR`・`FIRE_FLAME_COLOR`・`FIRE_GLOW_COLOR`・`LIGHT_SKY_COLOR`・`LIGHT_GROUND_COLOR`・`LIGHT_SUN_COLOR` in `src/data/colors.ts`。
@@ -274,8 +274,8 @@
 ### 光
 
 - マップを作るとき、`applyAtmosphereLight` がシーンの半球光と向きのある光をその場で書き換える（ライトは増やさない）。
-- 半球光は曇り空の `LIGHT_SKY_COLOR` と地面の `LIGHT_GROUND_COLOR`、強さ `ATMOSPHERE_LIGHT.hemi`。低い日の光は `LIGHT_SUN_COLOR`、強さ `ATMOSPHERE_LIGHT.sun`、向きは `BASE_LIGHTS.sunAt`（`src/data/looks.ts`）。物の面ごとに明暗が付く。
-- 影（shadow map）は入れず、描く回数と時間の測定も並列作業のため未実施。
+- 半球光は `SORTIE_LIGHT.sky` と `SORTIE_LIGHT.ground`、強さ `SORTIE_LIGHT.hemi`。日の光は `LIGHT_SUN_COLOR`、強さ `SORTIE_LIGHT.sun`、向き `SORTIE_LIGHT.sunAt`（`src/data/looks.ts`）。物の面ごとに明暗が付く。
+- three の影（shadow map）は使わず、接地影は6章「上陸戦の迫力」の「接地影」が持つ。
 
 ### 画面
 
