@@ -15,6 +15,7 @@ import { blastPropIndexes } from '../logic/blasts.ts';
 import { blockingPropIndexes, cameraBlockers } from '../logic/mapShapes.ts';
 import { cameraBoxesOfRect } from './camera.ts';
 import { buildAtmosphere } from './atmosphere.ts';
+import { buildDecor } from './decor.ts';
 import { addFadeProp, dropFade, lowRects, newFadeSet, type FadeSet } from './fade.ts';
 import { buildShore } from './shore.ts';
 import { shutterHousingGeometry, shutterPlateGeometry } from './shutterModel.ts';
@@ -102,6 +103,8 @@ export function buildWorld(map: MapDef, air = true): World {
     slotProps: blastProps,
     rubble: new RubbleSet(rubbleCapacity(map, blastProps)),
   });
+  // the decorations are drawn with the props, so they go when the world is built again; they add no hit box (SB-2413)
+  built.group.add(buildDecor(map.decor ?? []));
   scene.add(built.group);
 
   const targetGroup = buildTargets(map.targets);

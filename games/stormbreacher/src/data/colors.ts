@@ -63,6 +63,8 @@ export const FORT_COLOR = {
   gloom: 0x45423d, // the inside of a loophole's sides
   steel: 0x34363a, // frames, rails, rungs, the gun and its mount
   steelLight: 0x5a5e64, // the lit edge of steel, rivets and bolts
+  capSeam: 0xa7a6a3, // a joint across the seawall's coping top, kept close to the concrete so the top still reads as a floor
+  capGrime: 0xc5c3c0, // grime on the coping's top, as faint as the joint
   armour: 0x868a90, // the nest's armour plates
   armourLight: 0xa4a8ae, // a plate's bevel and the sloped faces
   scarRim: 0x4a4742, // the ragged patch round a shell scar
@@ -123,6 +125,28 @@ export const CRAFT_COLOR = {
   chain: 0x6e777c,
   window: 0x18252b,
   bow: 0x7d858a,
+};
+
+// The yard's and the field's decorations (SB-2413, 仮): crates, drums, steel, a lamp, sandbags, a radio box and a fence.
+// These are absolute colours on the decorations' vertex-coloured surfaces.
+export const DECOR_COLOR = {
+  crate: 0x8a7652, // a wooden ammunition crate
+  crateSlat: 0x6f5c3e, // its binding slats
+  crateBand: 0x3b352b, // its metal band and stencil
+  drum: 0x70604a, // a rusty fuel drum's body
+  drumRim: 0x3a342c, // its rolled rim and lid
+  drumMark: 0xc9a33e, // its painted band
+  steel: 0x5a5e61, // the steel frame and the lamp post
+  steelLight: 0x8b9194, // the lit edge of steel
+  rust: 0x7c4b2e, // rust running from a joint
+  lamp: 0xfff0b4, // the lamp's glass
+  sandbag: 0xb2a078, // an abandoned sandbag
+  sandbagDark: 0x786c54, // the shaded side of a sandbag
+  comms: 0x5b6350, // a radio box's painted body
+  commsDark: 0x2c302b, // its panel, spool and lid
+  antenna: 0x2f3233, // its aerial
+  fence: 0x7d6b54, // a broken fence's weathered wood
+  fenceDark: 0x40382d, // its shadowed edge
 };
 
 // The overcast light over the beach (SB-1440, 仮): a pale, cool sky above and a dark, warm ground below, so a face that

@@ -9,6 +9,7 @@ import {
   CRATER_COLOR,
   DEFENSE_COLOR,
   DRY_SAND_COLOR,
+  FORT_COLOR,
   RUBBLE_COLOR,
   RUST_COLOR,
   WRECK_COLOR,
@@ -71,7 +72,9 @@ const KINDS: PropKind[] = [
 // The kinds that are never split into chunks, however many triangles they hold in all (see buildOutdoor). The crater's
 // eleven holes are spread over the whole map, so one draw for them all is cheaper than a chunk for each stretch of it.
 // The wreck's three shapes are few and spread over the whole map, and each must stay one instanced mesh (SB-2411).
-const WHOLE_KINDS: PropKind[] = ['fortWall', 'crater', 'wreck'];
+// The seawall's detail takes its 48 pieces past CHUNK_MIN, so it stays one mesh and one draw (SB-2413); the fortress's
+// walls are few and spread over the whole map, so chunks would turn one draw into one per chunk in view (SB-2052).
+const WHOLE_KINDS: PropKind[] = ['fortWall', 'crater', 'wreck', 'seawall'];
 
 // Each kind's colour. The tile has none: its ground plane takes its colour from the look (view/look.ts). The concrete
 // kinds sit around a grey 0x8a8780 so the overcast light does not turn them into glowing white boxes.
@@ -384,8 +387,62 @@ function bunkerGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+// The seawall piece: a footing, a body and a coping slab, dressed like the fortress's wall (SB-2052): the joints between
+// the pieces and the formwork line, water outlets with the rust below them, rain streaks down both faces, and the rusty
+// angle along the coping's seaward edge, which read best from the game's high camera. The coping's top stays a flat, plain
+// floor: its joint and grime are kept close to the concrete's own tone.
 function seawallGeometry(): THREE.BufferGeometry {
-  return merge([box(8, 5, 4, 0, 2.5, 0), box(8.4, 0.6, 4.4, 0, 5.3, 0)]);
+  const D = DEFENSE_DETAIL.seawall;
+  const bodyTop = D.plinthH + D.bodyH;
+  const capTop = bodyTop + D.capH;
+  const face = D.bodyD / 2;
+  const parts: THREE.BufferGeometry[] = [
+    box(D.plinthW, D.plinthH, D.plinthD, 0, D.plinthH / 2, 0),
+    box(D.bodyW, D.bodyH, D.bodyD, 0, D.plinthH + D.bodyH / 2, 0),
+    box(D.capW, D.capH, D.capD, 0, bodyTop + D.capH / 2, 0),
+  ];
+
+  // the joints down both faces: the piece's end and the formwork line in the middle
+  for (const z of [face + D.jointDepth / 2, -face - D.jointDepth / 2]) {
+    for (const x of [D.jointX, D.pourX]) {
+      parts.push(tint(box(D.jointW, D.bodyH, D.jointDepth, x, D.plinthH + D.bodyH / 2, z), FORT_COLOR.groove));
+      parts.push(tint(box(D.jointW, D.plinthH, D.jointDepth, x, D.plinthH / 2, z), FORT_COLOR.groove));
+    }
+    // the dirty band where the ground splashes up the footing
+    parts.push(tint(box(D.bodyW, D.footBandH, D.jointDepth, 0, D.plinthH, z), FORT_COLOR.footBand));
+  }
+
+  // the water outlets on the seaward face, and the rust running down from them
+  for (const x of D.drainXs) {
+    const z = face + D.drainDepth / 2;
+    parts.push(tint(box(D.drainW, D.drainH, D.drainDepth, x, D.drainY, z), FORT_COLOR.tieHole));
+    parts.push(
+      tint(box(D.rustW, D.rustDrop, D.jointDepth, x, D.drainY - D.drainH / 2 - D.rustDrop / 2, z), FORT_COLOR.rust),
+    );
+  }
+
+  // rain streaks down both faces, some washing the concrete and some staining it
+  D.streakXs.forEach((x, i) => {
+    const color = i % 2 === 0 ? FORT_COLOR.streakLight : DEFENSE_COLOR.pillboxStain;
+    for (const z of [face + D.jointDepth / 2, -face - D.jointDepth / 2]) {
+      parts.push(tint(box(D.streakW, D.streakLength, D.jointDepth, x, bodyTop - D.streakLength / 2, z), color));
+    }
+  });
+
+  // the coping's top: a faint joint and grime patches, and the rusted angle along the seaward edge
+  parts.push(
+    tint(
+      box(D.capSeamW, D.capLineH, D.capSeamZ, -D.capW / 2 + D.capSeamInset, capTop + D.capLineH / 2, 0),
+      FORT_COLOR.capSeam,
+    ),
+  );
+  for (const [x, z] of D.grimePlaces) {
+    parts.push(tint(box(D.grimeW, D.capLineH, D.grimeD, x, capTop + D.capLineH / 2, z), FORT_COLOR.capGrime));
+  }
+  parts.push(
+    tint(box(D.capW, D.capEdgeH, D.capEdgeW, 0, capTop + D.capEdgeH / 2, D.capD / 2 - D.capEdgeW / 2), FORT_COLOR.rust),
+  );
+  return merge(parts);
 }
 
 function cliffGeometry(): THREE.BufferGeometry {

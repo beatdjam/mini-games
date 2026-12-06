@@ -76,6 +76,44 @@ export const DEFENSE_DETAIL = {
     clodSize: 0.42, // a clod's radius (m)
     clodLift: 0.12, // how far a clod's middle stands above the crest (m)
   },
+  seawall: {
+    bodyW: 7.4, // the body before fit to PROP_SIZE (m)
+    bodyH: 4.6,
+    bodyD: 3.6,
+    plinthW: 7.8, // the footing along the water (m)
+    plinthH: 0.5,
+    plinthD: 3.8,
+    capW: 8, // the coping slab (m)
+    capH: 0.7,
+    capD: 4,
+    jointW: 0.14, // a joint or formwork line across a face (m)
+    jointX: -3.7, // the piece's end joint (m)
+    pourX: 1.2, // the formwork joint in the middle (m)
+    jointDepth: 0.04, // how far a line stands proud of the face (m)
+    drainW: 0.7, // a water outlet (m)
+    drainH: 0.5,
+    drainY: 2.0, // its middle's height above the ground (m)
+    drainDepth: 0.05,
+    drainXs: [-2.4, 0, 2.4], // the outlets along the seaward face (m)
+    rustW: 0.16, // the rust running below an outlet (m)
+    rustDrop: 0.9,
+    footBandH: 0.16, // the dark splash band along the footing (m)
+    streakW: 0.24, // a rain streak down a face (m)
+    streakXs: [-2.9, -1.1, 0.9, 2.9], // where the streaks run (m)
+    streakLength: 2.6, // the nominal length of a streak (m)
+    capEdgeW: 0.24, // the steel angle along the seaward coping edge (m)
+    capEdgeH: 0.18,
+    capSeamW: 0.14, // the joint across the coping's top (m)
+    capSeamZ: 3.7, // its length across the top (m)
+    capSeamInset: 0.1, // how far the joint sits in from the coping's end (m)
+    capLineH: 0.02, // the height of a line or patch laid on the coping (m)
+    grimeW: 1.4, // a patch of grime on the coping's top (m)
+    grimeD: 0.8,
+    grimePlaces: [
+      [-1.6, 0.9],
+      [1.7, -1.0],
+    ], // the patches' places (m)
+  },
   lowWall: {
     bodyW: 6, // the wall before fit to PROP_SIZE (m)
     bodyH: 0.85,
