@@ -8,7 +8,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
   - 省略できる `mines`（`MinePlace`: `x`・`z`）と `blasts`（`BlastPlace`: `id`・`line`・`x`・`z`・`target?`・`fuse?`・`after?`）も持つ。6章「爆破点と爆薬」「要塞の爆破と脱出」。
   - `bounds` の外は作らない。
 - `Prop` は `kind`・`x`・`z`・`yaw`・`scale`・`breakable?`・`collapse?` を持つ。
-  - 種類（`PropKind`）は `tile`（地面）・`hedgehog`・`block`・`bunker`・`seawall`・`cliff`・`crater`（砲弾の穴）・`wreck`（壊れた艇や車両）・`lowWall`（低い障害物）・`stairs`（防波堤へ上る階段1本）・`ramp`（防波堤へ上る坂1本）・`fortWall`（要塞の壁）。
+  - 種類（`PropKind`）は `tile`（地面）・`hedgehog`・`block`・`bunker`・`seawall`・`cliff`・`crater`（砲弾の穴）・`wreck`（壊れた車両や艇。トラック・小舟・装甲車の3つの形）・`lowWall`（低い障害物）・`stairs`（防波堤へ上る階段1本）・`ramp`（防波堤へ上る坂1本）・`fortWall`（要塞の壁）。
   - `breakable: true` は撃つと壊れる物の印。`collapse: true` は要塞の爆破で崩れる物の印で、弾では壊れない。
 - `TargetPlace` は `id`・`kind`・`x`・`z`・`yaw` と、省略できる `y`（箱の下端の地面からの高さ。m。省略は 0）を持つ。
   - 種類（`TargetKind`）は `pillbox`・`depot`・`gun`・`magazine`・`fortressGun`（要塞の海側の壁の上の機関砲）。
@@ -45,6 +45,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 - `breakable` の物は同じ形のまま色を少し赤っぽくし、種類ごとの `InstancedMesh` と描く回数は増やさない（`instanceColor`）。
 - 壊れると機体の当たりと弾の箱から外れて通れる。見た目は低い暗い残骸（`BROKEN_SCALE_Y`）で、`InstancedMesh` と描く回数は増えない。
 - 低い障害物 `lowWall` は 6×0.85×1m（`PROP_SIZE`）。段差 `MOVE_TUNE.stepHeight`（0.75m）より高く歩いては乗れないので、回り込む障害物になる。
+- `wreck` の当たりの箱は 12×5×6m（`PROP_SIZE`）。3つの形はどれもこの箱の中に実寸で置き、箱いっぱいには引き伸ばさない。
 
 ## 見た目の質感
 
@@ -54,10 +55,10 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 - 地面: `tile` は範囲を覆う1枚の平面（名前 `tile`）で、種類ごとの `InstancedMesh` は使わない。
   - UV はワールドの x・z を `SAND_SURFACE.repeatM`（12m）で割ったもの。砂の絵（粒・まだら・轍・足跡）がタイルの継ぎ目なく繰り返す。
   - 海の縁から `wetBand`（15m）は頂点色で `WET_SAND_COLOR` の比まで暗くし、奥は乾いた `DRY_SAND_COLOR` にする。地面は1回で描き、区画には分けない。
-- 物: `block`・`bunker`・`seawall`・`lowWall`・`stairs`・`ramp` はコンクリートの絵（汚れ・雨だれの筋・欠け）、`hedgehog` は錆びた鉄、`wreck` は焦げた鉄、`crater` は砂。
+- 物: `block`・`bunker`・`seawall`・`lowWall`・`stairs`・`ramp` はコンクリートの絵（汚れ・雨だれの筋・欠け）、`hedgehog` は錆びた鉄、`crater` は砂。`wreck` は形ごとに絵が変わる（トラックは焦げた鉄、小舟は木、装甲車は錆びた鉄）。
   - 目標は `pillbox`・`magazine` がコンクリート、`gun` が錆びた鉄、`depot` が木。絵は灰色で、色は物の `instanceColor` か目標ごとの材質で付ける。
   - コンクリートは 0x8a8780 のまわりの灰色に落とし、錆は 0x4a3f38 の暗い灰褐色に赤茶の斑点を混ぜる（周りのコンクリートより暗い）。
-  - 大きさ・置き場所と、種類ごとに1回の描く回数は変えない（形は「防御物と艇の形」の範囲で作り込む）。坂は手で並べた形なので、UV を位置から作る（幅で u、上る向きと高さで v）。
+  - 大きさ・置き場所と、`wreck` 以外の種類ごとに1回の描く回数は変えない（形は「防御物と艇の形」の範囲で作り込む）。`wreck` は形ごとに1回で3回になる。坂は手で並べた形なので、UV を位置から作る（幅で u、上る向きと高さで v）。
 - 海: 1枚の平面の頂点色を、曇りの日の荒れた海の灰緑〜灰青 `SEA_COLOR`（0x3d5560）から浜の白波（`FOAM_COLOR` 0x9aa5a3、幅 `foamWidth`・薄れ `foamFade`・揺れ `foamWobble`）へ変える。
   - 白波は幅 2.4m・薄れ 2.5m の細い線にし、白に飛ばないよう白そのものは使わない。
   - 平面の奥行きは `foamRows` の行に分け、1行を白波の幅の半分より細かくして、白波がぼかしではなく線に見えるようにする。
@@ -70,11 +71,23 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 
 ## 防御物と艇の形
 
-- 値は `src/data/defenses.ts` の `DEFENSE_DETAIL`、色は `src/data/colors.ts` の `DEFENSE_COLOR`・`CRAFT_COLOR` に置く。物の値は `PROP_SIZE` へ `fitBox` で合わせる前の長さ（m）、艇の値は実寸（m）。`#view-props` の調整パネルで変える。
+- 値は `src/data/defenses.ts` の `DEFENSE_DETAIL`、色は `src/data/colors.ts` の `DEFENSE_COLOR`・`CRAFT_COLOR` に置く。物の値は `PROP_SIZE` へ `fitBox` で合わせる前の長さ（m）、艇の値は実寸（m）。`#view-props` の調整パネルで変える。残骸の値と色は `src/data/wrecks.ts` の `WRECK_DETAIL` と `src/data/colors.ts` の `WRECK_COLOR` に置く（仮）。
 - 当たりの箱 `PROP_SIZE`・`TARGET_SIZE` は変えず、形はその外へ大きく出さない。
 - `hedgehog`: 3本の梁を L 字の断面（細い箱2枚）にし、交点に板を溶接した形。錆の絵はそのまま。1体の三角形は 84 に抑える。
 - `bunker`: 胴と屋根の角を落とした（面取り）コンクリの塊。正面に横長の銃眼があり、奥は暗い箱、手前の柱と上下の枠で奥行きを出す。屋根に土嚢と草、左側面に暗い入口。
   - 壊れた物は同じ形のまま `BROKEN_SCALE_Y` で低く暗くする（形とは別）。
+- `wreck`: `src/view/outdoor.ts` の `truckGeometry`・`boatGeometry`・`armorGeometry` が `WRECK_DETAIL` の値から頂点色つきの1つの形を作る。形ごとに1つの `InstancedMesh` で、チャンクには割らない（`WHOLE_KINDS`）。
+  - 焼けたトラックは運転台・荷台・外れた車輪、小舟は船体・割れた板・肋材、装甲車は車体・傾いた砲塔・履帯で組む。
+  - 色は `WRECK_COLOR` の錆の茶・焼けた黒・塗装の剥げた灰緑を部品ごとに分ける。向きと大きさは置き場所の `yaw` と `scale` のまま。
+  - 形は置き場所の座標（`wreckKindAt`）で決める。値は次。
+
+| 名前 | 値 | 意味 |
+| --- | --- | --- |
+| `YARD_Z` | −74 m | これより海側は浜、陸側は中庭と野 |
+| `BEACH_BOAT_SHARE` | 50 | 浜の残骸のうち小舟になる割合（100中）。残りはトラック |
+| `YARD_TRUCK_SHARE` | 45 | 中庭と野の残骸のうちトラックになる割合（100中） |
+| `YARD_ARMOR_SHARE` | 90 | 中庭と野の残骸のうち装甲車になる割合（100中）。残りは小舟 |
+
 - 目標の `pillbox`: `src/view/pillboxModel.ts` が頂点色つきの1つの形（約6,900三角形、1基1メッシュ・1回の描画）で作る。材質の色は中立のコンクリートの灰（`TARGET_COLORS.pillbox`）で、目標の印の赤は頂点色（屋根の縁の赤白の縞と、銃眼の上の赤い帯）に持たせる。
   - 銃眼は前の壁を実際にくり抜き（鉄の枠・庇・リベット・中の銃）、左の壁に入口と開いた扉、前に4段の土嚢、屋根に網・見張り台・通風管、壁に型枠の継ぎ目・ひび・欠けと鉄筋・雨だれ・瓦礫を付ける。
   - 銃眼の高さ・当たりの箱（12 x 6 x 8m）・爆破点は変えない。壊れた姿は同じ形を縮めて沈める（`syncWorld`）。
@@ -93,7 +106,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
   - 縁の高さと半径は焼いた形で崩し、置き場所から決まる乱数（`craterLook`）で大きさ・向き・縦横の比を変える。乱数は毎回同じで、当たりの箱（`PROP_SIZE.crater`）は変えない。
   - 11個で1つの `InstancedMesh`・1回の描画（`WHOLE_KINDS`）。1つの形は約380三角形。
 - `揚陸艇`（`src/view/shore.ts`）: 船体の側面に板の継ぎ目、ランプに桟・蝶番・鎖、操舵室に窓、船首に波よけを付ける。船体・甲板・ランプの3つの `Mesh`（船体の group は2つ）は変えず、色は頂点色で分ける。
-- どの作り込みも頂点色（`color`）で部品の色を分け、物は種類ごとの `InstancedMesh` 1つ、艇は共有の材質1つにまとめる。描く回数は種類ごとに1回のまま（前後の数は `test/e2e/battle.test.ts` で見る）、三角形だけが増える。
+- どの作り込みも頂点色（`color`）で部品の色を分け、`wreck` 以外の物は種類ごとの `InstancedMesh` 1つ、艇は共有の材質1つにまとめる。`wreck` は形ごとに1つで3つになり、描く回数が2増える。三角形だけが増える。
 
 ## 階段と坂
 

@@ -79,6 +79,21 @@ export const FORT_COLOR = {
   shutterDark: 0x23262a, // the shutter's gaps and its drum's shadow
 };
 
+// The map's wrecks (SB-2411, 仮): rusted brown metal, burnt black, the faded grey-green of peeled paint and the dark
+// rubber of a thrown-off wheel. The three are kept apart in brightness as well as hue, so a truck, a boat and an
+// armoured car read as different shapes from the sortie's high camera. These are absolute vertex colours.
+export const WRECK_COLOR = {
+  rust: 0x9a5a2e, // a rusted chassis, hull or track
+  rustDark: 0x6f3f22, // the shadowed rust of a rim or an axle
+  burnt: 0x2e2a26, // a burnt-out cab, hold or turret
+  burntAsh: 0x55504a, // bare metal showing through the soot
+  paint: 0x7d8570, // the faded grey-green of peeled paint
+  paintLight: 0x98a086, // a lit plate of the same paint
+  wood: 0x8a6a42, // a boat's ribs and thwart
+  rubber: 0x262421, // a wheel's tyre
+  steel: 0x6a6a66, // a wheel's hub, a track's grousers
+};
+
 // The landing craft (SB-1470, 仮): its hull and deck, and the seams, hinges, chains, windows and bow plate that dress
 // them. These are absolute colours on the craft's one vertex-coloured material (not multipliers).
 export const CRAFT_COLOR = {
