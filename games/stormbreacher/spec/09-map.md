@@ -8,7 +8,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
   - 省略できる `mines`（`MinePlace`: `x`・`z`）と `blasts`（`BlastPlace`: `id`・`line`・`x`・`z`・`target?`・`fuse?`・`after?`）も持つ。6章「爆破点と爆薬」「要塞の爆破と脱出」。
   - `bounds` の外は作らない。
 - `Prop` は `kind`・`x`・`z`・`yaw`・`scale`・`breakable?`・`collapse?` を持つ。
-  - 種類（`PropKind`）は `tile`（地面）・`hedgehog`・`block`・`bunker`・`seawall`・`cliff`・`crater`（低い凹み）・`wreck`（壊れた艇や車両）・`lowWall`（低い障害物）・`stairs`（防波堤へ上る階段1本）・`ramp`（防波堤へ上る坂1本）・`fortWall`（要塞の壁）。
+  - 種類（`PropKind`）は `tile`（地面）・`hedgehog`・`block`・`bunker`・`seawall`・`cliff`・`crater`（砲弾の穴）・`wreck`（壊れた艇や車両）・`lowWall`（低い障害物）・`stairs`（防波堤へ上る階段1本）・`ramp`（防波堤へ上る坂1本）・`fortWall`（要塞の壁）。
   - `breakable: true` は撃つと壊れる物の印。`collapse: true` は要塞の爆破で崩れる物の印で、弾では壊れない。
 - `TargetPlace` は `id`・`kind`・`x`・`z`・`yaw` と、省略できる `y`（箱の下端の地面からの高さ。m。省略は 0）を持つ。
   - 種類（`TargetKind`）は `pillbox`・`depot`・`gun`・`magazine`・`fortressGun`（要塞の海側の壁の上の機関砲）。
@@ -54,7 +54,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 - 地面: `tile` は範囲を覆う1枚の平面（名前 `tile`）で、種類ごとの `InstancedMesh` は使わない。
   - UV はワールドの x・z を `SAND_SURFACE.repeatM`（12m）で割ったもの。砂の絵（粒・まだら・轍・足跡）がタイルの継ぎ目なく繰り返す。
   - 海の縁から `wetBand`（15m）は頂点色で `WET_SAND_COLOR` の比まで暗くし、奥は乾いた `DRY_SAND_COLOR` にする。地面は1回で描き、区画には分けない。
-- 物: `block`・`bunker`・`seawall`・`lowWall`・`stairs`・`ramp` はコンクリートの絵（汚れ・雨だれの筋・欠け）、`hedgehog` は錆びた鉄、`wreck` は焦げた鉄。
+- 物: `block`・`bunker`・`seawall`・`lowWall`・`stairs`・`ramp` はコンクリートの絵（汚れ・雨だれの筋・欠け）、`hedgehog` は錆びた鉄、`wreck` は焦げた鉄、`crater` は砂。
   - 目標は `pillbox`・`magazine` がコンクリート、`gun` が錆びた鉄、`depot` が木。絵は灰色で、色は物の `instanceColor` か目標ごとの材質で付ける。
   - コンクリートは 0x8a8780 のまわりの灰色に落とし、錆は 0x4a3f38 の暗い灰褐色に赤茶の斑点を混ぜる（周りのコンクリートより暗い）。
   - 大きさ・置き場所と、種類ごとに1回の描く回数は変えない（形は「防御物と艇の形」の範囲で作り込む）。坂は手で並べた形なので、UV を位置から作る（幅で u、上る向きと高さで v）。
@@ -88,6 +88,10 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 - シャッター: `src/view/shutterModel.ts` が板（`shutterPlateGeometry`）と巻き上げの機械（`shutterHousingGeometry`）を作る。板は厚い胴に箱割りの装甲板をリベットで留め、I 形の梁・斜めの筋交い・足の吊り棒と黄黒の縞・両側の案内溝・傷と錆を付ける。
   - 機械は上端に立つ巻き胴・歯車の箱・電動機・警告灯で、板の子の `Mesh` として付き、板が巻き上がっても高さを保つ（`rollShutter` in `src/view/world.ts` が板の縮みを打ち消す）。板が見えなくなれば機械も隠れる。大きさ・巻き上がる 0.9 秒は変えない。
 - `block`・`lowWall`: 上の角（低い壁は端）を欠かし、欠けた所から鉄筋を出し、正面に細い割れを入れる。欠けは箱を2段に分けて作る（削る計算はしない）。
+- `crater`: `src/view/outdoor.ts` の `craterGeometry()` が、底の暗い浅い椀と、外へ盛り上がって崩れた縁を持つ1つの形を作る（SB-2410）。形の値は `DEFENSE_DETAIL.crater`、色は `CRATER_COLOR`（砂の材質の色への掛け率）に置く。
+  - 底は地面のすぐ上で暗く、縁は外へ盛り上がった土の輪にし、外周は地面と同じ砂の絵と色になじませる。輪郭線は描かない。
+  - 縁の高さと半径は焼いた形で崩し、置き場所から決まる乱数（`craterLook`）で大きさ・向き・縦横の比を変える。乱数は毎回同じで、当たりの箱（`PROP_SIZE.crater`）は変えない。
+  - 11個で1つの `InstancedMesh`・1回の描画（`WHOLE_KINDS`）。1つの形は約380三角形。
 - `揚陸艇`（`src/view/shore.ts`）: 船体の側面に板の継ぎ目、ランプに桟・蝶番・鎖、操舵室に窓、船首に波よけを付ける。船体・甲板・ランプの3つの `Mesh`（船体の group は2つ）は変えず、色は頂点色で分ける。
 - どの作り込みも頂点色（`color`）で部品の色を分け、物は種類ごとの `InstancedMesh` 1つ、艇は共有の材質1つにまとめる。描く回数は種類ごとに1回のまま（前後の数は `test/e2e/battle.test.ts` で見る）、三角形だけが増える。
 
