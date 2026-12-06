@@ -9,24 +9,34 @@ import {
   CRATER_COLOR,
   DEFENSE_COLOR,
   DRY_SAND_COLOR,
+  RUBBLE_COLOR,
   RUST_COLOR,
   WRECK_COLOR,
   WET_SAND_COLOR,
 } from '../data/colors.ts';
 import { DEFENSE_DETAIL } from '../data/defenses.ts';
 import { PROP_SIZE, TARGET_SIZE, TILE_SIZE, type PropSize, type TargetSize } from '../data/props.ts';
+import {
+  RUBBLE_DETAIL,
+  RUBBLE_OF,
+  SCORCH_DETAIL,
+  type RubbleMaterial,
+  type RubblePiece,
+  type RubbleShade,
+} from '../data/rubble.ts';
 import { SAND_SURFACE } from '../data/surfaces.ts';
 import type { Prop, PropKind, TargetKind, TargetPlace } from '../data/types.ts';
 import { WRECK_DETAIL, WRECK_KINDS, type WreckKind } from '../data/wrecks.ts';
 import { fortGunGeometry } from './fortGunModel.ts';
 import { fortWallGeometry } from './fortWallModel.ts';
 import { pillboxGeometry } from './pillboxModel.ts';
-import { groundMaterial, surfaceMaterial, targetMaterial, type SurfaceName } from './surfaces.ts';
+import { groundMaterial, scorchMaterial, surfaceMaterial, targetMaterial, type SurfaceName } from './surfaces.ts';
 
 export interface OutdoorBuildOpts {
   chunk: number; // the chunk side (m); 0 leaves everything in one instanced mesh per kind
   chunkMin: number; // only kinds with at least this many triangles in all are split into chunks
   slotProps?: ReadonlySet<Prop>; // props to find a slot for beside the breakable ones (a blast's hedgehogs)
+  rubble?: RubbleSet; // where broken props and targets are drawn (the caller gives its capacity)
 }
 
 export interface PropSlot {
@@ -38,6 +48,7 @@ export interface OutdoorBuild {
   group: THREE.Group; // everything built, at the origin
   chunks: Chunk[]; // the chunks chunkInstances split out; empty when chunk is 0
   slots: Map<Prop, PropSlot>; // where each breakable or blast-opened prop is drawn
+  rubble: RubbleSet | null; // the broken props' and targets' rubble, when the caller gave one
   build: number; // how long the build took (ms)
 }
 
@@ -744,8 +755,9 @@ const SHAPES: Record<Exclude<PropKind, 'tile' | 'wreck'>, () => THREE.BufferGeom
 const UP = new THREE.Vector3(0, 1, 0);
 
 const BREAK_TINT = 0xd2402e; // the red a breakable prop leans towards
-export const BROKEN_SCALE_Y = 0.2; // how tall a broken prop's copy is drawn (its height scale; 0 would hide it)
-export const BROKEN_COLOR = 0x2a2622; // the dark colour a broken prop's copy keeps
+export const BROKEN_SCALE_Y = 0.2; // how far the original copy is squashed before it is buried under the rubble
+export const BROKEN_SINK = 0.05; // how far below the ground the squashed copy's top is pushed, as a share of its height
+export const BROKEN_COLOR = 0x2a2622; // the dark colour the buried copy keeps, in case a sliver shows
 
 // How close a copy's place must be to a prop's own x and z for it to be that prop's copy (m).
 const SLOT_TOLERANCE = 0.01;
@@ -907,7 +919,10 @@ export function buildOutdoor(items: Prop[], opts: OutdoorBuildOpts): OutdoorBuil
     const slot = findSlot(group, item);
     if (slot) slots.set(item, slot);
   }
-  return { group, chunks, slots, build: performance.now() - start };
+  // The rubble stands outside the chunks: one mesh per material (and one for the scorch) whatever the number broken, so
+  // a broken prop never adds a draw and the chunks do not cut the pile into more.
+  if (opts.rubble) group.add(opts.rubble.group);
+  return { group, chunks, slots, rubble: opts.rubble ?? null, build: performance.now() - start };
 }
 
 // The copy of `prop` under `group` (inside the chunk roots too), or null when none is that close to its place.
@@ -928,21 +943,163 @@ export function findSlot(group: THREE.Group, prop: Prop): PropSlot | null {
   return found;
 }
 
-// Lowers and darkens one copy of a prop where it stands: the same mesh, so the number of draws does not grow.
-export function breakPropSlot(slot: PropSlot): void {
+// Buried the original copy and leaves the kind's rubble where it stood: the same meshes, so the number of draws does
+// not grow with the number of broken props. The copy is squashed and pushed so its top sits below the ground, out of
+// sight under the pile; its dark colour is kept only in case a sliver shows.
+export function breakPropSlot(slot: PropSlot, rubble: RubbleSet | null = null): void {
   const matrix = new THREE.Matrix4(),
     at = new THREE.Vector3(),
     turn = new THREE.Quaternion(),
     size = new THREE.Vector3();
   slot.mesh.getMatrixAt(slot.index, matrix);
   matrix.decompose(at, turn, size);
+  const kind = slot.mesh.name as PropKind;
+  const prop = PROP_SIZE[kind];
+  const groundY = at.y;
+  const height = prop ? prop.h * size.y : 0;
   size.y *= BROKEN_SCALE_Y;
+  at.y = groundY - height * (BROKEN_SCALE_Y + BROKEN_SINK);
   matrix.compose(at, turn, size);
   slot.mesh.setMatrixAt(slot.index, matrix);
   slot.mesh.instanceMatrix.needsUpdate = true;
   if (slot.mesh.instanceColor) {
     slot.mesh.setColorAt(slot.index, new THREE.Color(BROKEN_COLOR));
     slot.mesh.instanceColor.needsUpdate = true;
+  }
+  const material = prop ? RUBBLE_OF[kind] : null;
+  if (material && rubble) {
+    rubble.add(material, new THREE.Vector3(at.x, groundY, at.z), turn, prop.w * size.x, prop.d * size.z);
+  }
+}
+
+// The colours a rubble piece takes: the material's own tone, its dark and light tones, and the steel left in it.
+const RUBBLE_SHADE: Record<RubbleMaterial, Record<RubbleShade, number>> = {
+  concrete: {
+    base: RUBBLE_COLOR.concrete,
+    dark: RUBBLE_COLOR.concreteDark,
+    light: RUBBLE_COLOR.concreteLight,
+    steel: RUBBLE_COLOR.steel,
+  },
+  iron: {
+    base: RUBBLE_COLOR.iron,
+    dark: RUBBLE_COLOR.ironDark,
+    light: RUBBLE_COLOR.ironLight,
+    steel: RUBBLE_COLOR.steel,
+  },
+  wood: {
+    base: RUBBLE_COLOR.wood,
+    dark: RUBBLE_COLOR.woodDark,
+    light: RUBBLE_COLOR.wood,
+    steel: RUBBLE_COLOR.steel,
+  },
+};
+
+// The picture each material's rubble wears (view/surfaces.ts).
+const RUBBLE_SURFACE: Record<RubbleMaterial, SurfaceName> = { concrete: 'concrete', iron: 'rust', wood: 'wood' };
+
+// One piece of a material's rubble, at its place in the 1 m footprint.
+function rubblePiece(piece: RubblePiece, material: RubbleMaterial): THREE.BufferGeometry {
+  const geometry =
+    piece.cut > 0
+      ? chamferBoxGeometry(piece.w, piece.h, piece.d, piece.cut)
+      : new THREE.BoxGeometry(piece.w, piece.h, piece.d);
+  if (piece.turnZ) geometry.rotateZ(piece.turnZ);
+  if (piece.turnY) geometry.rotateY(piece.turnY);
+  geometry.translate(piece.x, piece.y, piece.z);
+  return tint(geometry, RUBBLE_SHADE[material][piece.shade]);
+}
+
+// All of a material's pieces joined into one shape: one copy of the rubble is one draw.
+function rubbleGeometry(material: RubbleMaterial): THREE.BufferGeometry {
+  return merge(RUBBLE_DETAIL[material].pieces.map(piece => rubblePiece(piece, material)));
+}
+
+// A flat square for the burnt ground under a broken thing, carrying the pool picture's soft round edge (surfaces.ts).
+function scorchGeometry(): THREE.BufferGeometry {
+  return new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+}
+
+// The rubble and the scorch share their surface materials with the props (three's material cache is by name), and an
+// InstancedMesh with an instance colour needs its buffer on every draw: a white colour for the whole capacity keeps the
+// shared material's shader the same whether or not an individual mesh has ever been coloured.
+function fillInstanceWhite(mesh: THREE.InstancedMesh, capacity: number): void {
+  mesh.instanceColor = new THREE.BufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
+}
+
+// Where broken props and targets are drawn: one instanced mesh per material and one for the scorch, all built with the
+// number the map could break, so nothing is added to the scene when one breaks. The caller adds the group to the world.
+export class RubbleSet {
+  readonly group = new THREE.Group();
+  private readonly meshes = new Map<RubbleMaterial, THREE.InstancedMesh>();
+  private readonly capacity = new Map<RubbleMaterial, number>();
+  private readonly scorch: THREE.InstancedMesh | null;
+
+  constructor(capacity: Readonly<Record<RubbleMaterial, number>>) {
+    this.group.name = 'rubble';
+    let total = 0;
+    for (const material of ['concrete', 'iron', 'wood'] as const) {
+      const count = Math.max(0, Math.floor(capacity[material]));
+      if (count === 0) continue;
+      total += count;
+      this.capacity.set(material, count);
+      const mesh = new THREE.InstancedMesh(rubbleGeometry(material), surfaceMaterial(RUBBLE_SURFACE[material]), count);
+      mesh.name = `rubble-${material}`;
+      fillInstanceWhite(mesh, count);
+      mesh.count = 0;
+      mesh.visible = false;
+      // the copies stand all over the map, so the shape's own bounds do not tell the renderer where they are
+      mesh.frustumCulled = false;
+      this.meshes.set(material, mesh);
+      this.group.add(mesh);
+    }
+    this.scorch = total > 0 ? new THREE.InstancedMesh(scorchGeometry(), scorchMaterial(), total) : null;
+    if (this.scorch) {
+      this.scorch.name = 'rubble-scorch';
+      fillInstanceWhite(this.scorch, total);
+      this.scorch.count = 0;
+      this.scorch.visible = false;
+      this.scorch.frustumCulled = false;
+      this.scorch.renderOrder = 1;
+      this.group.add(this.scorch);
+    }
+  }
+
+  // Adds one pile of `material` under a thing `w` by `d` metres across, here and turned this way, with a scorched ring
+  // on the ground at `at`. A set built without room for it (no such prop in the map) leaves it out rather than growing.
+  add(material: RubbleMaterial, at: THREE.Vector3, turn: THREE.Quaternion, w: number, d: number): void {
+    const mesh = this.meshes.get(material);
+    const capacity = this.capacity.get(material) ?? 0;
+    if (!mesh || mesh.count >= capacity) return;
+    const spread = RUBBLE_DETAIL.spread;
+    const matrix = new THREE.Matrix4();
+    matrix.compose(
+      at,
+      turn,
+      new THREE.Vector3(
+        Math.max(0.01, w * spread),
+        Math.max(0.01, Math.min(w, d) * spread),
+        Math.max(0.01, d * spread),
+      ),
+    );
+    mesh.setMatrixAt(mesh.count, matrix);
+    mesh.count++;
+    mesh.visible = true;
+    mesh.instanceMatrix.needsUpdate = true;
+    this.addScorch(at, Math.max(w, d) * SCORCH_DETAIL.share);
+  }
+
+  private addScorch(at: THREE.Vector3, radius: number): void {
+    if (!this.scorch || this.scorch.count >= this.scorch.instanceMatrix.count) return;
+    const matrix = new THREE.Matrix4();
+    matrix.compose(
+      new THREE.Vector3(at.x, at.y + SCORCH_DETAIL.y, at.z),
+      new THREE.Quaternion(),
+      new THREE.Vector3(radius * 2, 1, radius * 2),
+    );
+    this.scorch.setMatrixAt(this.scorch.count, matrix);
+    this.scorch.count++;
+    this.scorch.visible = true;
+    this.scorch.instanceMatrix.needsUpdate = true;
   }
 }
 

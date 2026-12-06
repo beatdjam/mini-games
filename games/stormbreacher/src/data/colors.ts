@@ -94,6 +94,25 @@ export const WRECK_COLOR = {
   steel: 0x6a6a66, // a wheel's hub, a track's grousers
 };
 
+// The rubble a broken prop or target leaves (SB-2412, 仮): the concrete chunks, the bent iron and the broken boards,
+// with a darker and a lighter tone of each so a pile does not read as one flat block. The bars and rods are the steel
+// left in the concrete. These are vertex colours on the rubble's shared surface materials.
+export const RUBBLE_COLOR = {
+  concrete: 0x7f7b73,
+  concreteDark: 0x625f59,
+  concreteLight: 0x969189,
+  iron: 0x4a3f38,
+  ironDark: 0x342d27,
+  ironLight: 0x6b5c4f,
+  steel: 0x8a7358,
+  wood: 0x7a5c38,
+  woodDark: 0x503b24,
+};
+
+// The scorched ground under a broken prop or target (SB-2412, 仮): a dark ring whose edge fades through the engine's
+// pool picture, so it reads as a burn rather than a disc laid on the sand.
+export const SCORCH_COLOR = 0x1b1713;
+
 // The landing craft (SB-1470, 仮): its hull and deck, and the seams, hinges, chains, windows and bow plate that dress
 // them. These are absolute colours on the craft's one vertex-coloured material (not multipliers).
 export const CRAFT_COLOR = {
