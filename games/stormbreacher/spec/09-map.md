@@ -111,7 +111,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 - シャッター: `src/view/shutterModel.ts` が板（`shutterPlateGeometry`）と巻き上げの機械（`shutterHousingGeometry`）を作る。板は厚い胴に箱割りの装甲板をリベットで留め、I 形の梁・斜めの筋交い・足の吊り棒と黄黒の縞・両側の案内溝・傷と錆を付ける。
   - 機械は上端に立つ巻き胴・歯車の箱・電動機・警告灯で、板の子の `Mesh` として付き、板が巻き上がっても高さを保つ（`rollShutter` in `src/view/world.ts` が板の縮みを打ち消す）。板が見えなくなれば機械も隠れる。大きさ・巻き上がる 0.9 秒は変えない。
 - `block`・`lowWall`: 上の角（低い壁は端）を欠かし、欠けた所から鉄筋を出し、正面に細い割れを入れる。欠けは箱を2段に分けて作る（削る計算はしない）。
-- `crater`: `src/view/outdoor.ts` の `craterGeometry()` が、底の暗い浅い椀と、外へ盛り上がって崩れた縁を持つ1つの形を作る（SB-2410）。形の値は `DEFENSE_DETAIL.crater`、色は `CRATER_COLOR`（砂の材質の色への掛け率）に置く。
+- `crater`: `src/view/craterModel.ts` の `craterGeometry()` が、底の暗い浅い椀と、外へ盛り上がって崩れた縁を持つ1つの形を作る（SB-2410）。手書きのマップの11個と戦闘の層の穴が同じ形を使う。形の値は `DEFENSE_DETAIL.crater`、色は `CRATER_COLOR`（砂の材質の色への掛け率）に置く。
   - 底は地面のすぐ上で暗く、縁は外へ盛り上がった土の輪にし、外周は地面と同じ砂の絵と色になじませる。輪郭線は描かない。
   - 縁の高さと半径は焼いた形で崩し、置き場所から決まる乱数（`craterLook`）で大きさ・向き・縦横の比を変える。乱数は毎回同じで、当たりの箱（`PROP_SIZE.crater`）は変えない。
   - 11個で1つの `InstancedMesh`・1回の描画（`WHOLE_KINDS`）。1つの形は約380三角形。

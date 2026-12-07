@@ -28,9 +28,20 @@ import { addShellCrater, craterInsideBounds, scatterCraters, type Crater } from 
 import { blastFaceHeight, type GameEvent } from '../../logic/game.ts';
 import { newPlane, stepPlane, type Plane } from '../../logic/planes.ts';
 import { markColor, markSize, sparkReady } from '../battleMarks.ts';
+import { CRATER_FLOOR_SHARE, CRATER_FLOOR_Y, CRATER_MODEL_RADIUS, craterTurn } from '../craterModel.ts';
 import { droidMatricesChanged, selectNearSoldiers, showDroid, writeDroid } from '../droidPose.ts';
 import { shellBurst } from '../hazards.ts';
-import { MAX_TRACERS, craterMeshes, planeGroup, smokeMesh, soldierMeshes, tracerMesh } from './parts.ts';
+import {
+  CRATER_RISE_CAP,
+  CRATER_WATER_LIFT,
+  CRATER_WATER_SHARE,
+  MAX_TRACERS,
+  craterMeshes,
+  planeGroup,
+  smokeMesh,
+  soldierMeshes,
+  tracerMesh,
+} from './parts.ts';
 
 const FALL_DUST_COLOR = 0x766a58; // the dust a falling ally raises
 const FALL_DUST = 4; // the pieces of that dust
@@ -69,11 +80,6 @@ const TRACER_LIFT = 18; // how high the highest tracer starts (m)
 
 const MAX_PLANES = 12; // the most planes made; the tune shows fewer
 const TRACER_PAST = 160; // how far past the sea edge a tracer flies before it goes (m)
-
-const CRATER_DISC_Y = 0.02; // the hole's floor, just above the ground (m)
-const CRATER_WATER_Y = 0.04; // the water, just above the floor (m)
-const CRATER_RIM_Y = 0.05; // the rim's middle (m)
-const CRATER_WATER_SCALE = 0.62; // the water's radius against the hole's
 
 interface Puff {
   x: number;
@@ -178,8 +184,7 @@ export function buildBattle(
     tracers,
     marks,
     ...planeGroups,
-    craterParts.discs,
-    craterParts.rims,
+    craterParts.bowl,
     craterParts.water,
   );
   scene.add(group);
@@ -208,29 +213,27 @@ export function buildBattle(
     let waterCount = 0;
     for (let i = 0; i < all.length; i++) {
       const crater = all[i];
-      dummy.rotation.set(0, 0, 0);
-      dummy.position.set(crater.x, CRATER_DISC_Y, crater.z);
-      dummy.scale.set(crater.radius, 1, crater.radius);
+      const scale = crater.radius / CRATER_MODEL_RADIUS;
+      // a big hole's crest does not rise with its radius without bound, so it does not tower over the ground
+      const rise = Math.min(scale, CRATER_RISE_CAP);
+      dummy.position.set(crater.x, 0, crater.z);
+      dummy.rotation.set(0, craterTurn(crater.x, crater.z), 0);
+      dummy.scale.set(scale, rise, scale);
       dummy.updateMatrix();
-      craterParts.discs.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(crater.x, CRATER_RIM_Y, crater.z);
-      dummy.scale.set(crater.radius, crater.radius, crater.radius);
-      dummy.updateMatrix();
-      craterParts.rims.setMatrixAt(i, dummy.matrix);
+      craterParts.bowl.setMatrixAt(i, dummy.matrix);
       if (crater.water) {
-        const waterRadius = crater.radius * CRATER_WATER_SCALE;
-        dummy.position.set(crater.x, CRATER_WATER_Y, crater.z);
+        const waterRadius = crater.radius * CRATER_FLOOR_SHARE * CRATER_WATER_SHARE;
+        dummy.position.set(crater.x, (CRATER_FLOOR_Y + CRATER_WATER_LIFT) * rise, crater.z);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.set(waterRadius, 1, waterRadius);
         dummy.updateMatrix();
         craterParts.water.setMatrixAt(waterCount, dummy.matrix);
         waterCount++;
       }
     }
-    showInstances(craterParts.discs, all.length);
-    showInstances(craterParts.rims, all.length);
+    showInstances(craterParts.bowl, all.length);
     showInstances(craterParts.water, waterCount);
-    craterParts.discs.instanceMatrix.needsUpdate = true;
-    craterParts.rims.instanceMatrix.needsUpdate = true;
+    craterParts.bowl.instanceMatrix.needsUpdate = true;
     craterParts.water.instanceMatrix.needsUpdate = true;
   }
 
@@ -245,7 +248,7 @@ export function buildBattle(
       water: craterRng.next() < Math.max(0, Math.min(1, tune.craterWater)),
     };
     if (!craterInsideBounds(crater, map.bounds)) return;
-    addShellCrater(shellCraters, crater, tune.craterCap);
+    addShellCrater(shellCraters, crater, tune.craterCap, craterList);
     drawCraters();
   }
 

@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import type { DroidDetail } from '../../data/droids.ts';
 import { MAX_SOLDIERS } from '../../logic/crowd.ts';
+import { craterGeometry } from '../craterModel.ts';
 import { buildDroidGeometries } from '../droidModel.ts';
 import type { DroidMeshes } from '../droidPose.ts';
 import { softDiscTexture } from '../puff.ts';
+import { surfaceMaterial } from '../surfaces.ts';
 
 export const SMOKE_MESH_NAME = 'sb-battle-smoke';
 
@@ -18,13 +20,14 @@ const PLANE_BODY = { w: 0.9, h: 0.9, d: 6 } as const; // a plane's body (m)
 const PLANE_WING = { w: 7, h: 0.16, d: 1.3 } as const; // its wing (m)
 const PLANE_COLOR = 0x4b5157; // a plane's colour
 
-const CRATER_SOIL = 0x574b3b; // the hole's floor, darker than the ground
-const CRATER_RIM = 0x6f5f49; // the earth thrown up around it
 const CRATER_WATER = 0x394a4f; // the water standing in some holes
 
+export const CRATER_RISE_CAP = 1; // provisional: the most a hole's height grows with its radius (a big hole's crest stops rising)
+export const CRATER_WATER_SHARE = 0.7; // provisional: the water's radius against the dark floor's
+export const CRATER_WATER_LIFT = 0.003; // provisional: how far above the floor the water sits (m, model units)
+
 export interface CraterMeshes {
-  discs: THREE.InstancedMesh;
-  rims: THREE.InstancedMesh;
+  bowl: THREE.InstancedMesh;
   water: THREE.InstancedMesh;
 }
 
@@ -101,24 +104,16 @@ export function planeGroup(): THREE.Group {
   return group;
 }
 
-// The shell holes: a dark disc on the ground, a low ring of thrown-up earth around it and, in some holes, water. Each
-// is one instanced mesh and the radius comes from the instance's scale.
+// The shell holes: the same bowl the hand map draws (view/craterModel.ts), scaled to each hole's radius, and, in some
+// holes, water lying inside the dark floor. Each is one instanced mesh.
 export function craterMeshes(capacity: number): CraterMeshes {
-  const discs = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({
-      color: CRATER_SOIL,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-    Math.max(1, capacity),
-  );
-  const rims = new THREE.InstancedMesh(
-    new THREE.TorusGeometry(1, 0.035, 5, 18).rotateX(Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: CRATER_RIM }),
-    Math.max(1, capacity),
-  );
+  // The sand material is shared with the hand map's craters, which carry an instance colour; the battle's bowl carries
+  // none, so it takes a copy (sharing the sand picture) and gets a program of its own. The copy is the battle's, so the
+  // battle frees it; the picture stays shared.
+  const bowlMaterial = surfaceMaterial('sand').clone();
+  bowlMaterial.userData.shared = false;
+  const bowl = new THREE.InstancedMesh(craterGeometry(), bowlMaterial, Math.max(1, capacity));
+  bowl.name = 'sb-battle-craters';
   const water = new THREE.InstancedMesh(
     new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
     new THREE.MeshLambertMaterial({
@@ -129,10 +124,11 @@ export function craterMeshes(capacity: number): CraterMeshes {
     }),
     Math.max(1, capacity),
   );
-  for (const mesh of [discs, rims, water]) {
+  water.name = 'sb-battle-crater-water';
+  for (const mesh of [bowl, water]) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
   }
-  return { discs, rims, water };
+  return { bowl, water };
 }
