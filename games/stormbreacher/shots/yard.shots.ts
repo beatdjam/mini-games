@@ -21,6 +21,7 @@ import { seed, stream } from '../src/logic/rng.ts';
 import { buildAllyView, drawAllies } from '../src/view/allies.ts';
 import { buildBattle } from '../src/view/battle/index.ts';
 import { buildEnemyView, drawEnemies } from '../src/view/enemies.ts';
+import { buildGunfireView } from '../src/view/gunfire.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../src/view/field.ts';
 import { applyLookTo } from '../src/view/look.ts';
 import { buildProtoMech } from '../src/view/mechProtoModel.ts';
@@ -86,6 +87,7 @@ test('yard', async () => {
   scene.add(model);
   const enemyView = buildEnemyView();
   const allyView = buildAllyView();
+  const gunfire = buildGunfireView();
   const battle = buildBattle(map, PLAY_BATTLE_TUNE, stream('battle'), stream('craters'), { x: 0, z: -92 }, null);
   const tracers = new THREE.LineSegments(
     new THREE.BufferGeometry(),
@@ -117,7 +119,7 @@ test('yard', async () => {
     game.enemies = [];
     showMech(0, -78);
     drawEnemies(enemyView, game);
-    drawAllies(allyView, game, battle, stream('allyFx'), 0);
+    drawAllies(allyView, game, battle, gunfire, stream('allyFx'), 0);
     look([20, 10, -108], [0, 2, -77]);
     await picture('yard-in');
   }
@@ -127,7 +129,7 @@ test('yard', async () => {
     game.enemies = waveEnemies(['yard-1', 'yard-2', 'yard-3']);
     showMech(0, -92);
     drawEnemies(enemyView, game);
-    drawAllies(allyView, game, battle, stream('allyFx'), 0);
+    drawAllies(allyView, game, battle, gunfire, stream('allyFx'), 0);
     look([0, 22, -60], [0, 1, -100]);
     await picture('yard-surrounded');
   }
@@ -137,7 +139,7 @@ test('yard', async () => {
     game.enemies = waveEnemies(['yard-1', 'yard-2']);
     showMech(0, -90);
     drawEnemies(enemyView, game);
-    drawAllies(allyView, game, battle, stream('allyFx'), 0);
+    drawAllies(allyView, game, battle, gunfire, stream('allyFx'), 0);
     const nearest = game.enemies.reduce((best, enemy) =>
       distXZ(YARD_TUNE.gate, enemy) < distXZ(YARD_TUNE.gate, best) ? enemy : best,
     );
@@ -155,7 +157,7 @@ test('yard', async () => {
     tracers.geometry.setFromPoints([]);
     showMech(0, -96);
     drawEnemies(enemyView, game);
-    drawAllies(allyView, game, battle, stream('allyFx'), 0);
+    drawAllies(allyView, game, battle, gunfire, stream('allyFx'), 0);
     look([0, 10, -52], [0, 2, -100]);
     await picture('yard-clear');
   }

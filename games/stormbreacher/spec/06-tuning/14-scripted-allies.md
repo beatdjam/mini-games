@@ -2,8 +2,8 @@
 
 台本の `ally` が出す、機体の隣を走る味方。5機いて、区画ごとの遮蔽の後ろで止まって撃つ。倒れるかどうかは台本の fate ではなく、敵の弾で体力が減るかで決まる。当たり判定は無いが、体力を持ち、敵の弾の一部は味方機へ向かう。
 
-定義場所は `AllyState`・`newAlly`・`moveAlly`・`stepAlly`・`catchUp`・`healthCall` in src/logic/allies.ts、`ALLY_TUNE`・`ALLY_DOWN_BYS`・`ALLY_CALL_LINES`・`ALLY_KITS`・`ALLY_FIRE_TUNE`・`ALLY_HP_TUNE`・`ALLY_HIT_TUNE` in src/data/allies.ts。
-`PROTO_KITS`（`allySniper`・`allyScout`）・`PROTO_PALETTES` in src/data/mechProto.ts・src/data/colors.ts、`buildAllyMech`・`drawAllies` in src/view/allies.ts。
+定義場所は `AllyState`・`newAlly`・`moveAlly`・`stepAlly`・`catchUp`・`healthCall` in src/logic/allies.ts、`ALLY_TUNE`・`ALLY_FALL`・`ALLY_DOWN_BYS`・`ALLY_CALL_LINES`・`ALLY_KITS`・`ALLY_FIRE_TUNE`・`ALLY_HP_TUNE`・`ALLY_HIT_TUNE` in src/data/allies.ts。
+`PROTO_KITS`（`allySniper`・`allyScout`）・`PROTO_PALETTES` in src/data/mechProto.ts・src/data/colors.ts、`buildAllyMech`・`drawAllies`・`allyMuzzle` in src/view/allies.ts。
 `stepAllies`・`spawnAlly`・`moveAllyTo`・`stepAllyFire`・`allyHealthCall`・`allyDownCall` in src/logic/game.ts、`stepAllyFire` in src/logic/allyFire.ts、`targetsAlly`・`pickAlly`・`fireAtAlly` in src/logic/allyHit.ts、`groundAt` in src/logic/collide.ts。
 
 ## 出撃と道のり（SB-1967・SB-2044）
@@ -76,9 +76,11 @@
 
 ## 見た目
 
-- `buildAllyMech` が、味方の型のキット（`ALLY_KITS` の `sniper`・`scout` を `allySniper`・`allyScout` に当てたもの）を `buildProtoMech(ALLY_TUNE.height, ...)` で作り、味方の印は肩の帯と番号の `PROTO_MARK_COLOR` で表す。機体は 4m。
+- `buildAllyMech` が、味方の型のキット（`ALLY_KITS` の `sniper`・`scout` を `allySniper`・`allyScout` に当てたもの）を `buildProtoMech(ALLY_TUNE.height, ...)` で作り、味方の印は肩の帯と番号の `PROTO_MARK_COLOR` で表す。機体は 3.4m。
 - 材質ごとに1回なので1体4ドロー（機体と同じ4材質）。
-- 落ちたら同じ形を `allyWreck` のパレットで作ったものを `wreckTilt` 倒して置く（走る姿と残骸で8ドロー）。
+- 走る姿は毎フレーム `animateProtoMech` で骨格を動かす。速さは前フレームとの位置の差を `dt` で割ったもので、止まっているときと導入で艇に乗っている間は 0（待機の呼吸になる）。
+- 撃ったフレームは `MotionInput.fired` で腕を引く。
+- 落ちた味方機は、`ALLY_FALL.sec` かけて走る姿を `wreckTilt` まで smoothstep で傾け、`ALLY_FALL.sink` 沈める。そのあと `allyWreck` のパレットの残骸に替える（走る姿と残骸で8ドロー）。
 - メッシュの名前は `ally`（機体の `mech-proto` と数え分ける）。走る姿と残骸の `userData.allyId` に味方機の id を入れる（e2e が5機の中の1機を探せるように）。
 
 ## 撃つ弾（SB-2301・SB-2318）
@@ -92,9 +94,10 @@
 
 ## 撃つ弾の見た目
 
-- 撃った弾は出来事 `allyFire` で `drawPlay` が `Battle.tracer` で描く（`from` は味方機の `fireHeight`、`to` は敵の胸。速さは `ALLY_FIRE_TUNE` の `tracerSpeed`）。
+- 撃った弾は出来事 `allyFire` で `drawPlay` が `Battle.tracer` で描く（`to` は敵の胸。速さは `ALLY_FIRE_TUNE` の `tracerSpeed`）。
+- 出どころは `allyMuzzle` が返す `protoMuzzle` の銃口で、そこから `spawnMuzzleFlash` で kit の `flash` の銃口炎を出す。銃口を持たない scout の scanner は、`ALLY_TUNE.fireHeight`・`fireAhead` の足元前から出す。
 - sniper は `tracerLines` の本数を `tracerGap` だけ横にずらして太く見せ、scout はそのまま描く。
-- `drawAllies` は敵がいないときだけ、`ALLY_TUNE.fireEvery` で向きの前へ曳光を出す（当たり無し）。敵がいる間は体を敵へ向けるだけで、撃つ見た目は出来事に任せる。
+- `drawAllies` は敵がいないときだけ、`ALLY_TUNE.fireEvery` で向きの前へ曳光を出す（当たり無し）。その曳光と銃口炎も銃口から出す。敵がいる間は体を敵へ向けるだけで、撃つ見た目は出来事に任せる。
 - 音は `src/view/sound.ts` が `supportFire` の音を `allyFire` でも鳴らす。
 
 ## 自機が見えない敵の狙い（SB-2308）
@@ -122,6 +125,8 @@
 
 ## 落ちたときの見た目
 
+- 倒れた味方機は、`allyDown` のフレームから走る姿を `wreckTilt` まで `ALLY_FALL.sec` かけて傾け、`ALLY_FALL.sink` 沈める（途中は smoothstep）。倒れ始めに `spawnBoom('small', …)` を1回出し、傾き終わると残骸に替える。
+- 最初から倒れている味方機（チェックポイントから再開したときなど）は、残骸から始める。
 - `allyDown` を `drawPlay` が受けて、`by` が `mortar` なら `shellBurst`（戦場の砲撃と同じ閃光と破片）と砂煙（`BLAST_DUST`）、`by` が `gun` なら砂煙（`HIT_DUST`）だけをその場に出す。
 - どれも味方の足元の面の高さ（`blastFaceHeight`）に出す。機銃で倒れた機体を迫撃砲の着弾に見せない。着弾予告の輪は出さない。
 
@@ -162,6 +167,14 @@
 | `tracerSpeed` | 150    | 80    | m/s。曳光の速さ                                      |
 | `tracerLines` | 2      | 1     | 本。1発を何本の平行な曳光で描くか                    |
 | `tracerGap`   | 0.14   | 0     | m。平行な曳光どうしの間隔                            |
+| `flash`       | heavyGun | autocannon | 銃口炎の種類（`GUNFIRE_TUNE.flash` の名前）       |
+
+### `ALLY_FALL` in src/data/allies.ts（仮）
+
+| 名前   | 値  | 単位・意味                         |
+| ------ | --- | ---------------------------------- |
+| `sec`  | 0.6 | s。倒れてから残骸に替わるまでの秒   |
+| `sink` | 0.5 | m。倒れる間に走る姿が沈む量         |
 
 ### `ALLY_HP_TUNE` in src/data/allies.ts（仮）
 

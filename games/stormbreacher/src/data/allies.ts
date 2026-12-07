@@ -2,6 +2,7 @@
 // The ways they run are in the mission (data/missions/m1.ts); the colours and the parts are in colors.ts and
 // mechProto.ts.
 import type { EnemyKind } from './enemies.ts';
+import type { FlashKind } from './gunfire.ts';
 import type { AllyDownBy } from './types.ts';
 
 export const ALLY_TUNE = {
@@ -36,6 +37,13 @@ export const ALLY_TUNE = {
   groundRadius: 0.5, // the radius of its feet handed to groundAt (m)
   maxGround: 6.5, // the highest ground it may step up onto (m); the seawall is 6 m
   fallSpeed: 20, // how fast it drops when the ground below it is lower (m/s)
+};
+
+// How an ally falls (SB-2415, 仮): its running model tips over to the wreck's tilt and sinks this long before the wreck
+// takes its place, and a small blast marks the start of the fall.
+export const ALLY_FALL = {
+  sec: 0.6, // how long the fall takes, from standing to the wreck's tilt (s)
+  sink: 0.5, // how far the running model sinks as it goes over (m)
 };
 
 // The ways an ally may fall (`by` of the script's `allyFall` action and of an enemy's shot). 'gun' is the enemy fire's;
@@ -85,11 +93,12 @@ export interface AllyFireTune {
   tracerSpeed: number; // how fast the tracer flies (m/s)
   tracerLines: number; // how many parallel tracers a shot draws; 2 reads as thicker (lines)
   tracerGap: number; // how far the parallel tracers stand apart (m)
+  flash: FlashKind; // the muzzle flash the shot draws (SB-2415)
 }
 
 export const ALLY_FIRE_TUNE: Record<AllyKit, AllyFireTune> = {
-  sniper: { range: 85, every: 2.4, share: 0.35, tracerSpeed: 150, tracerLines: 2, tracerGap: 0.14 },
-  scout: { range: 55, every: 0.8, share: 0.08, tracerSpeed: 80, tracerLines: 1, tracerGap: 0 },
+  sniper: { range: 85, every: 2.4, share: 0.35, tracerSpeed: 150, tracerLines: 2, tracerGap: 0.14, flash: 'heavyGun' },
+  scout: { range: 55, every: 0.8, share: 0.08, tracerSpeed: 80, tracerLines: 1, tracerGap: 0, flash: 'autocannon' },
 };
 
 // The enemies' fire at the allies (SB-2302, 仮): the share of the shots that did not go at the infantry which now go at
