@@ -130,6 +130,7 @@ function buildArenaWorld(map: MapDef): World {
     broken: new Set(),
     opened: new Set(),
     breaks: new Map(),
+    wrecked: new Set(),
   };
 }
 

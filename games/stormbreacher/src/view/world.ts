@@ -7,6 +7,7 @@ import { SKY_COLOR } from '../data/colors.ts';
 import { FORTRESS_SHUTTER_TUNE, GATE_SHUTTER } from '../data/fortress.ts';
 import { PILLBOX_BREAK } from '../data/pillbox.ts';
 import { TARGET_SIZE, TILE_SIZE, WRECK_SCALE_Y } from '../data/props.ts';
+import { RUBBLE_OF, TARGET_RUBBLE, type RubbleMaterial } from '../data/rubble.ts';
 import { FADE_TUNE } from '../data/tune.ts';
 import type { MapBounds, MapDef, Prop } from '../data/types.ts';
 import type { GameModel } from '../logic/game.ts';
@@ -17,13 +18,13 @@ import { buildAtmosphere } from './atmosphere.ts';
 import { addFadeProp, dropFade, lowRects, newFadeSet, type FadeSet } from './fade.ts';
 import { buildShore } from './shore.ts';
 import { shutterHousingGeometry, shutterPlateGeometry } from './shutterModel.ts';
-import { breakPropSlot, buildOutdoor, buildTargets, type OutdoorBuild, type PropSlot } from './outdoor.ts';
+import { breakPropSlot, buildOutdoor, buildTargets, RubbleSet, type OutdoorBuild, type PropSlot } from './outdoor.ts';
 
 const FOG_NEAR = 100; // m
 const FOG_FAR = 240; // m; the map is 340 m deep, so the far end appears as the mech comes closer
 const CHUNK = 32; // m
 const CHUNK_MIN = 3000; // triangles
-const WRECK_COLOR = 0x1f1c18; // the colour a broken target keeps
+const WRECK_COLOR = 0x1f1c18; // the colour a broken pillbox keeps as it sinks
 
 // The fog's numbers the map views set; #view-fx starts from the same ones when its own look is off.
 export const MAP_FOG = { near: FOG_NEAR, far: FOG_FAR } as const;
@@ -40,6 +41,7 @@ export interface World {
   broken: Set<number>; // the props already drawn broken or opened
   opened: Set<string>; // the blast points whose hole is already open in the draw, so the props are not searched again
   breaks: Map<string, number>; // a target's id -> the seconds since it broke, for the pillboxes' sink
+  wrecked: Set<string>; // the targets already hidden and given their rubble
 }
 
 // The tiles that cover the whole bounds. The last row and column may hang a little past the edge, so no gap is left.
@@ -67,6 +69,22 @@ function blastPropsOf(map: MapDef): Set<Prop> {
   return props;
 }
 
+// How many piles of each material the map may leave: every breakable or collapsing prop, every blast-opened prop, and
+// every target but the pillbox. The rubble meshes are built once with this many places, so breaking one adds no draw.
+function rubbleCapacity(map: MapDef, blastProps: ReadonlySet<Prop>): Record<RubbleMaterial, number> {
+  const capacity: Record<RubbleMaterial, number> = { concrete: 0, iron: 0, wood: 0 };
+  for (const prop of map.props) {
+    if (prop.breakable !== true && prop.collapse !== true && !blastProps.has(prop)) continue;
+    const material = RUBBLE_OF[prop.kind];
+    if (material) capacity[material]++;
+  }
+  for (const target of map.targets) {
+    const material = TARGET_RUBBLE[target.kind];
+    if (material) capacity[material]++;
+  }
+  return capacity;
+}
+
 // Builds the walkable map into the scene and returns what was built. Hiding the start-up field is left to the caller.
 // `air` false leaves out the beach's air (its smoke, haze, fires and grade): #view-fx's stage 0 asks for no effects.
 export function buildWorld(map: MapDef, air = true): World {
@@ -77,10 +95,12 @@ export function buildWorld(map: MapDef, air = true): World {
   camera.far = FOG_FAR + 20;
   camera.updateProjectionMatrix();
 
+  const blastProps = blastPropsOf(map);
   const built = buildOutdoor([...groundTiles(map.bounds), ...map.props], {
     chunk: CHUNK,
     chunkMin: CHUNK_MIN,
-    slotProps: blastPropsOf(map),
+    slotProps: blastProps,
+    rubble: new RubbleSet(rubbleCapacity(map, blastProps)),
   });
   scene.add(built.group);
 
@@ -166,6 +186,7 @@ export function buildWorld(map: MapDef, air = true): World {
     broken: new Set(),
     opened: new Set(),
     breaks: new Map(),
+    wrecked: new Set(),
   };
 }
 
@@ -211,12 +232,12 @@ function rollGate(world: World, game: GameModel, dt: number): void {
   rollPlate(world.gate, GATE_SHUTTER.h, open, GATE_SHUTTER.openSec, dt);
 }
 
-// Lowers and darkens every target whose health is gone, hides every shutter that is open, and every prop the game has
-// broken or a blast has opened: its copy becomes a low, dark wreck. A blasted line is drawn open from the first frame
-// after a checkpoint or a suspend brings it back. A pillbox goes down over PILLBOX_BREAK.sec instead, so its fall reads
-// as the road opening: the seconds live here, in the view, and a save or a checkpoint needs nothing new. Called every
-// frame: a pillbox keeps sinking until PILLBOX_BREAK.sec, while every other broken target is left as it is once it is
-// down, and a blast point's hole is searched only on the frame it opens.
+// Breaks every target whose health is gone, hides every shutter that is open, and every prop the game has broken or a
+// blast has opened: its copy is buried and the kind's rubble and scorch take its place. A blasted line is drawn open
+// from the first frame after a checkpoint or a suspend brings it back. A pillbox goes down over PILLBOX_BREAK.sec
+// instead, so its fall reads as the road opening: the seconds live here, in the view, and a save or a checkpoint needs
+// nothing new. Called every frame: a pillbox keeps sinking until PILLBOX_BREAK.sec, while every other broken target is
+// left as it is once its rubble is down, and a blast point's hole is searched only on the frame it opens.
 export function syncWorld(world: World, game: GameModel, dt: number): void {
   for (const target of game.targets) {
     if (target.hp > 0) continue;
@@ -233,11 +254,20 @@ export function syncWorld(world: World, game: GameModel, dt: number): void {
       mesh.scale.y = 1 + (WRECK_SCALE_Y - 1) * k;
       mesh.position.y = -PILLBOX_BREAK.sink * k;
       mesh.rotation.x = -PILLBOX_BREAK.lean * k; // toward the land (-z); the yaw in rotation.y stays
+      if (mesh.material instanceof THREE.MeshLambertMaterial) mesh.material.color.setHex(WRECK_COLOR);
     } else {
-      if (mesh.scale.y === WRECK_SCALE_Y) continue;
-      mesh.scale.y = WRECK_SCALE_Y;
+      // Every other target hides in place and leaves its material's rubble: one pile and one scorch, added once, at
+      // the target's own base height (the sea wall's nest stands on the wall) and turned the way it stood.
+      if (world.wrecked.has(target.id)) continue;
+      world.wrecked.add(target.id);
+      mesh.visible = false;
+      const material = TARGET_RUBBLE[target.kind];
+      const size = TARGET_SIZE[target.kind];
+      if (material && world.built.rubble) {
+        const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, mesh.rotation.y, 0));
+        world.built.rubble.add(material, mesh.position.clone(), turn, size.w, size.d);
+      }
     }
-    if (mesh.material instanceof THREE.MeshLambertMaterial) mesh.material.color.setHex(WRECK_COLOR);
   }
   for (const shutter of game.shutters) {
     const plate = world.shutters.get(shutter.target);
@@ -264,12 +294,12 @@ export function syncWorld(world: World, game: GameModel, dt: number): void {
   for (const prop of game.brokenProps) breakPropAt(world, prop);
 }
 
-// Lowers and darkens one prop where it stands, once.
+// Buries one prop where it stands and leaves its rubble, once.
 function breakPropAt(world: World, prop: number): void {
   if (world.broken.has(prop)) return;
-  // a prop that is fading has its copy in the see-through twin: put it back before the break lowers it
+  // a prop that is fading has its copy in the see-through twin: put it back before the break buries it
   dropFade(world.fade, prop);
   const slot = world.slots.get(prop);
-  if (slot) breakPropSlot(slot);
+  if (slot) breakPropSlot(slot, world.built.rubble);
   world.broken.add(prop);
 }

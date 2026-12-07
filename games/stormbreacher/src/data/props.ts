@@ -81,8 +81,8 @@ export const TARGET_SIZE: Record<TargetKind, TargetSize> = {
   fortressGun: { w: 16, h: 10, d: 6 },
 };
 
-// How tall a broken target's wreck stands: the share of its height the view draws it at, and the height the rect it
-// leaves on the ground keeps for the mech's walk and the camera.
+// The share of its height a broken target's wreck keeps: the height of the rect it leaves on the ground for the mech's
+// walk and the camera. The pillbox is also drawn squashed to it; every other target hides and its rubble stands there.
 export const WRECK_SCALE_Y = 0.35;
 
 // The targets' health (provisional; SB-190 decides it again). One autocannon shot does WEAPONS.autocannon.damage 10,

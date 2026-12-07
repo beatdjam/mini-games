@@ -43,7 +43,12 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 | `lowWall` | 40 |
 
 - `breakable` の物は同じ形のまま色を少し赤っぽくし、種類ごとの `InstancedMesh` と描く回数は増やさない（`instanceColor`）。
-- 壊れると機体の当たりと弾の箱から外れて通れる。見た目は低い暗い残骸（`BROKEN_SCALE_Y`）で、`InstancedMesh` と描く回数は増えない。
+- 壊れると機体の当たりと弾の箱から外れて通れる。元の形は地面の下へ沈めて隠し、素材ごとの瓦礫と焦げの円に置き換える。
+- 瓦礫と焦げは `src/view/outdoor.ts` の `RubbleSet` が描く。値は `src/data/rubble.ts` の `RUBBLE_DETAIL`・`SCORCH_DETAIL`（仮）。
+  - 素材は `RUBBLE_OF` が物の種類ごとに決める。コンクリートは割れた塊と残った鉄筋、鉄は折れた骨組みと板、木は割れた板の形。
+  - 瓦礫は素材ごとに1つの `InstancedMesh`、焦げは1つで、壊れた物が増えても描く回数は増えない。1つの形は600三角形以下。
+  - 瓦礫は元の物の `w`・`d` に `RUBBLE_DETAIL.spread` を掛けた広がりに置き、足元の7〜8割を覆うよう部品を重ね、高さに差を付けて山にする。焦げの半径は大きい方に `SCORCH_DETAIL.share` を掛ける。
+  - 瓦礫と焦げのメッシュは、物の絵の材質を共有するため、容量ぶんの白い `instanceColor` を持つ。
 - 低い障害物 `lowWall` は 6×0.85×1m（`PROP_SIZE`）。段差 `MOVE_TUNE.stepHeight`（0.75m）より高く歩いては乗れないので、回り込む障害物になる。
 - `wreck` の当たりの箱は 12×5×6m（`PROP_SIZE`）。3つの形はどれもこの箱の中に実寸で置き、箱いっぱいには引き伸ばさない。
 
@@ -56,6 +61,8 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
   - UV はワールドの x・z を `SAND_SURFACE.repeatM`（12m）で割ったもの。砂の絵（粒・まだら・轍・足跡）がタイルの継ぎ目なく繰り返す。
   - 海の縁から `wetBand`（15m）は頂点色で `WET_SAND_COLOR` の比まで暗くし、奥は乾いた `DRY_SAND_COLOR` にする。地面は1回で描き、区画には分けない。
 - 物: `block`・`bunker`・`seawall`・`lowWall`・`stairs`・`ramp` はコンクリートの絵（汚れ・雨だれの筋・欠け）、`hedgehog` は錆びた鉄、`crater` は砂。`wreck` は形ごとに絵が変わる（トラックは焦げた鉄、小舟は木、装甲車は錆びた鉄）。
+  - 壊れた物の瓦礫は素材の絵（コンクリート・錆びた鉄・木）を使い、頂点色で塊ごとの明暗と鉄筋を分ける。
+  - 目標が壊れたときも、素材ごとの同じ瓦礫の形と焦げを残す。
   - 目標は `pillbox`・`magazine` がコンクリート、`gun` が錆びた鉄、`depot` が木。絵は灰色で、色は物の `instanceColor` か目標ごとの材質で付ける。
   - コンクリートは 0x8a8780 のまわりの灰色に落とし、錆は 0x4a3f38 の暗い灰褐色に赤茶の斑点を混ぜる（周りのコンクリートより暗い）。
   - 大きさ・置き場所と、`wreck` 以外の種類ごとに1回の描く回数は変えない（形は「防御物と艇の形」の範囲で作り込む）。`wreck` は形ごとに1回で3回になる。坂は手で並べた形なので、UV を位置から作る（幅で u、上る向きと高さで v）。
@@ -75,7 +82,6 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 - 当たりの箱 `PROP_SIZE`・`TARGET_SIZE` は変えず、形はその外へ大きく出さない。
 - `hedgehog`: 3本の梁を L 字の断面（細い箱2枚）にし、交点に板を溶接した形。錆の絵はそのまま。1体の三角形は 84 に抑える。
 - `bunker`: 胴と屋根の角を落とした（面取り）コンクリの塊。正面に横長の銃眼があり、奥は暗い箱、手前の柱と上下の枠で奥行きを出す。屋根に土嚢と草、左側面に暗い入口。
-  - 壊れた物は同じ形のまま `BROKEN_SCALE_Y` で低く暗くする（形とは別）。
 - `wreck`: `src/view/outdoor.ts` の `truckGeometry`・`boatGeometry`・`armorGeometry` が `WRECK_DETAIL` の値から頂点色つきの1つの形を作る。形ごとに1つの `InstancedMesh` で、チャンクには割らない（`WHOLE_KINDS`）。
   - 焼けたトラックは運転台・荷台・外れた車輪、小舟は船体・割れた板・肋材、装甲車は車体・傾いた砲塔・履帯で組む。
   - 色は `WRECK_COLOR` の錆の茶・焼けた黒・塗装の剥げた灰緑を部品ごとに分ける。向きと大きさは置き場所の `yaw` と `scale` のまま。
@@ -127,8 +133,9 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 
 ## 目標の破壊
 
-- 目標は `buildTargets`（`src/view/outdoor.ts`）が id を名前にした `THREE.Mesh` で作り、位置 (x, y ?? 0, z)・向き yaw だけを持つ。`buildWorld` が `World.targets` に id で持ち、`syncWorld(world, game, dt)` が毎フレーム、体力 0 の目標を低く暗くする。
-- トーチカだけは `PILLBOX_BREAK` に従って時間で沈み・傾き（6章「トーチカ」）、ほかの目標はその場で `WRECK_SCALE_Y`（0.35）・`WRECK_COLOR` になる。
+- 目標は `buildTargets`（`src/view/outdoor.ts`）が id を名前にした `THREE.Mesh` で作り、位置 (x, y ?? 0, z)・向き yaw だけを持つ。`buildWorld` が `World.targets` に id で持ち、`syncWorld(world, game, dt)` が毎フレーム、体力 0 の目標を壊す。
+- トーチカだけは `PILLBOX_BREAK` に従って時間で沈み・傾き（6章「トーチカ」）、その場は `WRECK_SCALE_Y`・`WRECK_COLOR` の低い暗い残骸になる。
+- ほかの目標は元の形を隠し、`TARGET_RUBBLE` の素材の瓦礫と焦げ（「物と目標の大きさ・体力」）に置き換える。瓦礫は目標の下端の高さの面に置く。
 - `World.breaks` は view だけが持ち、保存しない。壊れた目標の地面の四角の `top` も `TARGET_SIZE[kind].h × WRECK_SCALE_Y` にする（`damageTarget` in `src/logic/game.ts`）。`WRECK_SCALE_Y` の定義は `src/data/props.ts`。
 - 古い中断データの四角は読み込み時に、チェックポイントの四角は作るときと戻すときに直す（`lowerBrokenTargetRects`・`snapshotOf`・`retryFromCheckpoint` in `src/logic/game.ts`、`restoreSuspend` in `src/logic/suspend.ts`）。
 
