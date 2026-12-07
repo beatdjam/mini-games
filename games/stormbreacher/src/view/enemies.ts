@@ -25,15 +25,34 @@ import {
   WARDEN_VENT_OPEN_COLOR,
 } from '../data/colors.ts';
 import { ENEMIES, ENEMY_KINDS, type EnemyKind, type SoldierKind } from '../data/enemies.ts';
-import { ENEMY_DETAIL_DISTANCE, ENEMY_KITS } from '../data/enemyLooks.ts';
+import {
+  DOWN_SCALE_Y,
+  ENEMY_DETAIL_DISTANCE,
+  ENEMY_FALL,
+  ENEMY_GAIT,
+  ENEMY_KITS,
+  type EnemyGait,
+} from '../data/enemyLooks.ts';
 import type { EnemyState } from '../logic/enemies.ts';
 import type { GameModel } from '../logic/game.ts';
+import {
+  fallHeight,
+  fallPitch,
+  gaitLean,
+  gaitLift,
+  gaitSway,
+  motionSeed,
+  newEnemyMotion,
+  recoilDrop,
+  recoilPitch,
+  stepEnemyMotion,
+  type EnemyMotion,
+} from './enemyMotion.ts';
 import { bakeProtoMech } from './mechProtoBake.ts';
 import { buildWardenShapes } from './wardenModel.ts';
 import { MAP_FOG } from './world.ts';
 
 const MAX_ENEMIES = 256; // the most enemies of one kind drawn at once; the rest walk unseen; 仮
-const DOWN_SCALE_Y = 0.35; // how low a fallen enemy sits (its height scale)
 const HOLD_HIDE_SCALE = 0.55; // how low a posted defender sits while it hides behind cover (SB-2015)
 const ALIVE_TINT = 0xffffff; // an instance's colour multiplies the shape's own, so white leaves it as built
 const DETAIL_HYSTERESIS = 3; // m either side of a role's distance; inside it a copy keeps the shape it had (SB-2086)
@@ -94,6 +113,8 @@ export interface EnemyKindView {
   colored: boolean; // whether each copy takes a tint (the soldiers' alive or down) or the parts' own colours (the nest)
   detail?: number; // m from the camera past which a soldier's copies take the far part
   farLevels?: WeakMap<EnemyState, boolean>; // soldiers: the shape each copy had last frame, for the switch's width
+  gait?: EnemyGait; // soldiers: how the kind walks (SB-2416)
+  motions?: WeakMap<EnemyState, EnemyMotion>; // soldiers: each copy's walk, kick and fall
 }
 
 export type EnemyView = Record<EnemyKind, EnemyKindView>;
@@ -211,6 +232,8 @@ function buildSoldierView(kind: SoldierKind): EnemyKindView {
     colored: true,
     detail: ENEMY_DETAIL_DISTANCE[kind],
     farLevels: new WeakMap(),
+    gait: ENEMY_GAIT[kind],
+    motions: new WeakMap(),
   };
 }
 
@@ -474,6 +497,13 @@ const tint = new THREE.Color();
 const matrix = new THREE.Matrix4();
 const NOTHING = new THREE.Matrix4().makeScale(0, 0, 0); // a part not drawn at all: its copies shrink to nothing
 const FORWARD = new THREE.Vector3();
+// A soldier's own place each frame is rebuilt into these, so a frame allocates nothing.
+const lift = new THREE.Vector3();
+const origin = new THREE.Vector3();
+const size = new THREE.Vector3();
+const spin = new THREE.Quaternion();
+const tilt = new THREE.Euler();
+const localPose = new THREE.Matrix4();
 // How many copies a mesh has taken this frame is kept in the mesh's own `count`: the meshes are the view's, so nothing
 // outlives the view that built them (SB-2086, where a map here kept a removed sortie's meshes alive).
 
@@ -491,16 +521,50 @@ function soldierIsFar(kindView: EnemyKindView, enemy: EnemyState, distanceSq: nu
   return far;
 }
 
+// A walking soldier's own place: its body lifted by the gait, tipped back by a shot and leaning forward (the assault) and
+// side to side as it steps, and sunk a little by the shot's kick (SB-2416).
+function walkingLocal(m: EnemyMotion): THREE.Matrix4 {
+  tilt.set(-gaitLean(m) + recoilPitch(m), 0, gaitSway(m));
+  size.set(1, 1 - recoilDrop(m), 1);
+  lift.set(0, gaitLift(m), 0);
+  return localPose.compose(lift, spin.setFromEuler(tilt), size);
+}
+
+// A falling soldier's own place: tipped away from the mech about its feet, and its height eased down to the fallen
+// shape's (SB-2416). The front is -z and the yaw faces the mech, so a positive x tilt tips the top away from it.
+function fallingLocal(fallenT: number): THREE.Matrix4 {
+  tilt.set(fallPitch(fallenT), 0, 0);
+  size.set(1, fallHeight(fallenT), 1);
+  return localPose.compose(origin, spin.setFromEuler(tilt), size);
+}
+
 // Writes each enemy of each kind into its meshes and sets how many are drawn. A soldier past its role's distance takes
 // the simpler shape (SB-2083); one behind the camera or past the fog is not written at all (SB-2086). Every other part is
-// written as before. A copy the mech has just hit takes the flash's tint for `flash.sec` (SB-2400).
+// written as before. A copy the mech has just hit takes the flash's tint for `flash.sec` (SB-2400). A soldier's own place
+// moves it as it walks, kicks and falls (SB-2416); a nest's and the boss's places are still the fixed ones (SB-2015,
+// SB-1850).
 export function drawEnemies(view: EnemyView, game: GameModel, flash: HitFlash | null = null): void {
   for (const kind of ENEMY_KINDS) {
     for (const part of view[kind].parts) part.mesh.count = 0;
   }
   camera.getWorldDirection(FORWARD);
+  const now = Number.isFinite(game.time) ? game.time : 0;
   for (const enemy of game.enemies) {
     const kindView = view[enemy.kind];
+    // a soldier's walk comes from the ground it covered since the last frame, and its kick from the wait the logic reset
+    // when it fired; both are kept on the view, one state a copy
+    const motions = kindView.motions;
+    let motion: EnemyMotion | undefined;
+    if (kindView.gait !== undefined && motions !== undefined) {
+      let m = motions.get(enemy);
+      if (m === undefined) {
+        // only a soldier's view has a gait and a motion map
+        m = newEnemyMotion(enemy.kind as SoldierKind, enemy.x, enemy.z, now, motionSeed(enemy.id));
+        motions.set(enemy, m);
+      }
+      stepEnemyMotion(m, enemy.x, enemy.z, now, enemy.wait);
+      motion = m;
+    }
     const dx = enemy.x - camera.position.x;
     const dy = enemy.y - camera.position.y;
     const dz = enemy.z - camera.position.z;
@@ -515,27 +579,33 @@ export function drawEnemies(view: EnemyView, game: GameModel, flash: HitFlash | 
     // a posted defender ducks behind its cover while it hides and stands up to fire (SB-2015)
     const hidden = alive && enemy.post !== null && !enemy.holdOut;
     const asleep = !enemy.awake;
+    place.position.set(enemy.x, enemy.y, enemy.z);
+    place.rotation.set(0, enemy.yaw, 0);
+    place.scale.set(1, hidden ? HOLD_HIDE_SCALE : 1, 1);
+    place.updateMatrix();
     for (const part of kindView.parts) {
       if (part.level !== undefined && (part.level === 'far') !== far) continue;
       const at = part.mesh.count;
       if (at >= MAX_ENEMIES) continue;
       part.mesh.count = at + 1;
       const local =
-        part.firingOnly === true
-          ? alive && !asleep
-            ? part.standing
-            : NOTHING
-          : !alive
-            ? part.fallen
-            : asleep && part.sleeping !== undefined
-              ? part.sleeping
-              : part.charging !== undefined && enemy.warden?.phase === 'charge'
-                ? part.charging
-                : part.standing;
-      place.position.set(enemy.x, enemy.y, enemy.z);
-      place.rotation.set(0, enemy.yaw, 0);
-      place.scale.set(1, hidden ? HOLD_HIDE_SCALE : 1, 1);
-      place.updateMatrix();
+        motion !== undefined
+          ? !alive
+            ? enemy.fallenT < ENEMY_FALL.sec
+              ? fallingLocal(enemy.fallenT)
+              : part.fallen
+            : walkingLocal(motion)
+          : part.firingOnly === true
+            ? alive && !asleep
+              ? part.standing
+              : NOTHING
+            : !alive
+              ? part.fallen
+              : asleep && part.sleeping !== undefined
+                ? part.sleeping
+                : part.charging !== undefined && enemy.warden?.phase === 'charge'
+                  ? part.charging
+                  : part.standing;
       part.mesh.setMatrixAt(at, matrix.multiplyMatrices(place.matrix, local));
       if (kindView.colored) {
         // the shape carries the enemy side's own colours; the copy only darkens one that is down or lifts one a hit just

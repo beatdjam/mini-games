@@ -23,7 +23,7 @@
 - `src/data/mech.ts`: 機体の部品の表（腕・脚・背中・FCS の4スロットと武器2、胴は4スロットの外の枠、箱は高さの割合、色は名前、値は仮）を持つ
   - M1 の固定の1組 `M1_MECH`（見本 E の部品: 胴 `medium`・腕 `midArms`・脚 `midLegs`・背中 `pack`・FCS `blockHead`）、その色 `M1_MECH_PALETTE`（色の名前ごとの16進数）、武器の大きさ `M1_WEAPON_SCALE`
   - M1 の E 中量の部品は、装甲板の段・関節・脚の油圧・背中の箱と排気口・武器の銃身/弾倉/照準・頭のセンサーの窓を持つ（形は箱のままで、シルエットの寸法は 4m）
-- `src/data/enemies.ts`: 敵の表（`EnemyKind`・`ENEMY_KINDS`・`ENEMIES`・波の名前から出る敵の種類の並びを引く `M1_WAVE_ENEMY`・撃つ高さの割合 `ENEMY_CHEST`）。歩兵の3種（`SoldierKind`・`SOLDIER_KINDS`）は着るキットを `src/data/enemyLooks.ts` の `ENEMY_KITS` に、近距離の形から簡易な形へ切り替える距離を `ENEMY_DETAIL_DISTANCE`（grunt 45m・assault 40m・heavy 55m）に持つ
+- `src/data/enemies.ts`: 敵の表（`EnemyKind`・`ENEMY_KINDS`・`ENEMIES`・波の名前から出る敵の種類の並びを引く `M1_WAVE_ENEMY`・撃つ高さの割合 `ENEMY_CHEST`）。歩兵の3種（`SoldierKind`・`SOLDIER_KINDS`）は着るキットを `src/data/enemyLooks.ts` の `ENEMY_KITS` に、近距離の形から簡易な形へ切り替える距離を `ENEMY_DETAIL_DISTANCE`（grunt 45m・assault 40m・heavy 55m）に持つ。歩く・撃つ・倒れる動きの値も同じファイルの `ENEMY_GAIT`・`ENEMY_RECOIL`・`ENEMY_FALL` に持つ
 - `src/data/defenders.ts`: 守備の敵の持ち場の表（`DefenderPost`・`DEFENDER_POSTS`・波ごとの最初の持ち場 `DEFENDER_START_POSTS`・湧く場所 `DEFENDER_SPAWNS`・`DEFENDER_TUNE` の隠れる/身を出す秒と射撃の間隔）
 - `src/data/hazards.ts`: 迫撃砲の砲撃と地雷の表（`BarrageKind`・`BARRAGE_KINDS`・`BARRAGES`・波の名前から出る砲撃の種類を引く `M1_WAVE_BARRAGE`・地雷の `MINE_TUNE`）
 - `src/data/boom.ts`: 爆発の表（`BoomKind`・`BOOM_DEFS`・`BOOM_CAP`・`BOOM_SHAKE`・`boomShakeAt`）
@@ -102,7 +102,7 @@
 - `src/view/field.ts`: 光は半球1つ・太陽1つ（engine の光は外す）
 - `src/view/feel.ts`: 動きの出来事からカメラの揺れ・FOV・ヒットストップ・砂煙を作る
 - `src/view/sound.ts`: 音の表から出来事の音を選び、engine の合成音で鳴らす（10章「音」）
-- `src/view/enemies.ts`: 敵を種類ごとの `InstancedMesh` で描く。歩兵は `src/view/mechProtoBake.ts` の `bakeProtoMech` が役割のキット（`ENEMY_KITS`）を立ち姿で焼いた形を、近距離用と簡易用の2つ作る
+- `src/view/enemies.ts`: 敵を種類ごとの `InstancedMesh` で描く。歩兵は `src/view/mechProtoBake.ts` の `bakeProtoMech` が役割のキット（`ENEMY_KITS`）を立ち姿で焼いた形を、近距離用と簡易用の2つ作る。歩く・撃つ・倒れるときの体の動きは `src/view/enemyMotion.ts` が作り、インスタンスの行列に書く（6章「敵」の見た目）
   - 1体は塗装と発光の2グループなので2ドローで、描く回数は見えている近距離用・簡易用のメッシュのグループ数の合計
   - カメラからの距離（`ENEMY_DETAIL_DISTANCE`、境目は ±3m の幅）で使い分け、簡易形は板を面取りの無い箱にし、丸の分割を減らし、ピストンとボルトを省く（1体 2,500 三角形以下）
   - カメラの後ろと霧（`MAP_FOG.far`）の外の兵はインスタンスに書かない。色は `PROTO_PALETTES.enemy` を形に焼き、倒れた敵は `ENEMY_DOWN_TINT` を掛ける。弾の線は `ENEMY_BULLET_COLOR`。持ち場で隠れている敵は低く描く（6章「敵」）
