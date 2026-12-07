@@ -46,7 +46,7 @@ import { hudModel } from '../logic/hud.ts';
 import { stream } from '../logic/rng.ts';
 import { sectorHold } from '../logic/sectors.ts';
 import type { MechEvent } from '../logic/mech.ts';
-import { buildAllyView, drawAllies, type AllyView } from './allies.ts';
+import { allyMuzzle, buildAllyView, drawAllies, type AllyView } from './allies.ts';
 import { burnAtmosphere } from './atmosphere.ts';
 import { buildBattle, type Battle } from './battle/index.ts';
 import { buildBlastView, drawBlasts, type BlastView } from './blasts.ts';
@@ -799,13 +799,15 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
         { x: dx * k, y: dy * k, z: dz * k },
       );
     } else if (event.kind === 'allyFire') {
-      // An ally shot an enemy (SB-2301): the tracer leaves the mech at the height the game gave and flies at its kit's
-      // speed. The sniper's is drawn as a few parallel lines standing a little apart, so it reads thicker than the
-      // scout's; the same frame's `enemyDown` draws the fall itself.
+      // An ally shot an enemy (SB-2301): the flash and the tracer leave the rifle's mouth when the view knows it (SB-2415),
+      // or the place the game gave, and fly at the kit's speed. The sniper's is drawn as a few parallel lines standing a
+      // little apart, so it reads thicker than the scout's; the same frame's `enemyDown` draws the fall itself.
       const tune = ALLY_FIRE_TUNE[event.kit];
-      const dx = event.to.x - event.from.x;
-      const dy = event.to.y - event.from.y;
-      const dz = event.to.z - event.from.z;
+      const from = allyMuzzle(view.allies, event.id) ?? event.from;
+      spawnMuzzleFlash(view.gunfire, tune.flash, from.x, from.y, from.z);
+      const dx = event.to.x - from.x;
+      const dy = event.to.y - from.y;
+      const dz = event.to.z - from.z;
       const length = Math.hypot(dx, dy, dz) || 1;
       const k = tune.tracerSpeed / length;
       const across = Math.hypot(dx, dz) || 1;
@@ -815,7 +817,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
       for (let line = 0; line < tune.tracerLines; line++) {
         const off = (line - half) * tune.tracerGap;
         view.battle.tracer(
-          { x: event.from.x + px * off, y: event.from.y, z: event.from.z + pz * off },
+          { x: from.x + px * off, y: from.y, z: from.z + pz * off },
           { x: dx * k, y: dy * k, z: dz * k },
         );
       }
@@ -995,7 +997,7 @@ export function drawPlay(view: PlayView, game: GameModel, dt: number): void {
   drawHazards(view.hazards, game);
   drawBlasts(view.blasts, game);
   drawSeaFire(view.seaFire, game);
-  drawAllies(view.allies, game, view.battle, stream('allyFx'), dt);
+  drawAllies(view.allies, game, view.battle, view.gunfire, stream('allyFx'), dt);
   // the contact shadows follow the units this frame: the mech where the model was put, the troops at the game's places
   const mechAt = view.model.position;
   drawGroundShadow(view.groundShadow, {
