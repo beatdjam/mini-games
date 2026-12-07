@@ -6,6 +6,7 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 
 - `MapDef`（`src/data/types.ts`）は `id`・`bounds`（`minX`・`maxX`・`minZ`・`maxZ`）・`props`・`targets`・`spawns` を持つ。
   - 省略できる `mines`（`MinePlace`: `x`・`z`）と `blasts`（`BlastPlace`: `id`・`line`・`x`・`z`・`target?`・`fuse?`・`after?`）も持つ。6章「爆破点と爆薬」「要塞の爆破と脱出」。
+  - 省略できる `decor`（`DecorPlace`: `kind`・`x`・`z`・`yaw`・`scale`）は飾りで、当たりも体力も無い。簡易エディタは写さない（「飾り」）。
   - `bounds` の外は作らない。
 - `Prop` は `kind`・`x`・`z`・`yaw`・`scale`・`breakable?`・`collapse?` を持つ。
   - 種類（`PropKind`）は `tile`（地面）・`hedgehog`・`block`・`bunker`・`seawall`・`cliff`・`crater`（砲弾の穴）・`wreck`（壊れた車両や艇。トラック・小舟・装甲車の3つの形）・`lowWall`（低い障害物）・`stairs`（防波堤へ上る階段1本）・`ramp`（防波堤へ上る坂1本）・`fortWall`（要塞の壁）。
@@ -94,6 +95,9 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
 | `YARD_TRUCK_SHARE` | 45 | 中庭と野の残骸のうちトラックになる割合（100中） |
 | `YARD_ARMOR_SHARE` | 90 | 中庭と野の残骸のうち装甲車になる割合（100中）。残りは小舟 |
 
+- `seawall`: 水際の土台・胴・笠石の3段で、継ぎ目と型枠の線を海側と陸側の両面に付ける。海側の面には `DEFENSE_DETAIL.seawall.drainXs` の位置に水抜き穴を並べ、その下へ錆を垂らし、両面に雨だれの筋を落とす。
+  - 笠石の上は平らに歩ける面として見えることを優先し、継ぎ目と汚れは笠石の色に近い薄い差で置く。海水側の縁の鋼材は錆の色にする。
+  - 頂点色は `FORT_COLOR` と `DEFENSE_COLOR` の要塞の壁と同じ系統で、コンクリートの絵に掛ける。1片を1つの形にまとめ、1つは約600三角形以下。M1 の防波堤は1つの `InstancedMesh`・1回の描画で、細部で `CHUNK_MIN` を超えるため `WHOLE_KINDS` でチャンクに割らない（`src/view/outdoor.ts`）。
 - 目標の `pillbox`: `src/view/pillboxModel.ts` が頂点色つきの1つの形（約6,900三角形、1基1メッシュ・1回の描画）で作る。材質の色は中立のコンクリートの灰（`TARGET_COLORS.pillbox`）で、目標の印の赤は頂点色（屋根の縁の赤白の縞と、銃眼の上の赤い帯）に持たせる。
   - 銃眼は前の壁を実際にくり抜き（鉄の枠・庇・リベット・中の銃）、左の壁に入口と開いた扉、前に4段の土嚢、屋根に網・見張り台・通風管、壁に型枠の継ぎ目・ひび・欠けと鉄筋・雨だれ・瓦礫を付ける。
   - 銃眼の高さ・当たりの箱（12 x 6 x 8m）・爆破点は変えない。壊れた姿は同じ形を縮めて沈める（`syncWorld`）。
@@ -113,6 +117,21 @@ M1 の浜・B トーチカ線・C・防波堤・要塞と砲台の場所（x −
   - 11個で1つの `InstancedMesh`・1回の描画（`WHOLE_KINDS`）。1つの形は約380三角形。
 - `揚陸艇`（`src/view/shore.ts`）: 船体の側面に板の継ぎ目、ランプに桟・蝶番・鎖、操舵室に窓、船首に波よけを付ける。船体・甲板・ランプの3つの `Mesh`（船体の group は2つ）は変えず、色は頂点色で分ける。
 - どの作り込みも頂点色（`color`）で部品の色を分け、`wreck` 以外の物は種類ごとの `InstancedMesh` 1つ、艇は共有の材質1つにまとめる。`wreck` は形ごとに1つで3つになり、描く回数が2増える。三角形だけが増える。
+
+### 飾り
+
+- 中庭と野の飾りは `DECOR`（`src/data/maps/m1b-hand.ts`）に置く（SB-2413）。`DecorPlace`（`kind`・`x`・`z`・`yaw`・`scale`）の一覧で、`MapDef.decor` から `buildWorld` が `buildDecor`（`src/view/decor.ts`）で建てる。
+  - 遮蔽の近くと空いた所に、表の数を置く。門から門への道（x 0）と陸側の門から砲台への道は空ける。
+  - 当たりの箱・体力・`PROP_SIZE`・`mapBlockers`・`validateMapForMission` には入らない。簡易エディタも写さない（編集しても飾りは増えない）。
+
+| 場所 | 飾り | 数 |
+| --- | --- | --- |
+| 中庭（z −74〜−122） | 弾薬箱の山・ドラム缶・鉄骨・照明の柱 | 16 |
+| 野（z −140〜−225） | 土嚢の陣地の跡・通信の箱・崩れた柵 | 14 |
+
+- 種類ごとに1つの `InstancedMesh` で、形は `BufferGeometry` を1つにまとめて作り、絵は `src/view/surfaces.ts` の材質に頂点色で色を付ける。1つの形は約600三角形以下で、描く回数は種類ごとに1回。
+  - 弾薬箱と崩れた柵は木、ドラム缶・鉄骨・照明の柱・通信の箱は錆びた鉄、土嚢の陣地はコンクリートの絵を使う。
+  - 色は `DECOR_COLOR`（`src/data/colors.ts`）に置く。
 
 ## 階段と坂
 

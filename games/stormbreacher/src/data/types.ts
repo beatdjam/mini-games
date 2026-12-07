@@ -144,6 +144,28 @@ export interface Prop {
   collapse?: boolean; // a prop the fortress blast brings down (SB-1860); a shot does not break it
 }
 
+// A decoration: it is drawn but has no hit box, no health and no place in the editor (SB-2413).
+export type DecorKind =
+  'ammoCrates' | 'drums' | 'steelFrame' | 'lightPole' | 'sandbagEmplacement' | 'commsBox' | 'brokenFence';
+
+export const DECOR_KINDS: readonly DecorKind[] = [
+  'ammoCrates',
+  'drums',
+  'steelFrame',
+  'lightPole',
+  'sandbagEmplacement',
+  'commsBox',
+  'brokenFence',
+];
+
+export interface DecorPlace {
+  kind: DecorKind;
+  x: number;
+  z: number;
+  yaw: number; // how far it is turned about its middle (rad)
+  scale: number; // its size
+}
+
 // fortressGun: the heavy machine-gun nest on the fortress's sea wall.
 export type TargetKind = 'pillbox' | 'depot' | 'gun' | 'magazine' | 'fortressGun';
 
@@ -198,6 +220,7 @@ export interface MapDef {
   spawns: Record<string, SpawnPoint[]>; // wave name -> the places it comes in
   mines?: MinePlace[]; // left out where a map has none: the edited map holds none, so only the hand map sets it
   blasts?: BlastPlace[]; // the places a charge may be planted, left out where a map has none
+  decor?: readonly DecorPlace[]; // decorations with no hit box (SB-2413); the editor does not copy them
 }
 
 // The briefing (SB-310): what its map can show, and the lines that bring them in.

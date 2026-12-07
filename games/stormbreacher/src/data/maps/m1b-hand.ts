@@ -3,7 +3,7 @@
 // fortress (z -68..-128) to the field before the battery and its parts (z -300).
 import { DEFENDER_SPAWNS } from '../defenders.ts';
 import { FORT_BLAST_TUNE, FORTRESS_TUNE } from '../fortress.ts';
-import type { BlastPlace, MapDef, MinePlace, Prop } from '../types.ts';
+import type { BlastPlace, DecorPlace, MapDef, MinePlace, Prop } from '../types.ts';
 
 // The B section is two closed defence lines across the map (SB-2020): line 1 at the water's edge and line 2 69 m on,
 // three hedgehog rows each, with the old breakthroughs filled in so only a charge's hole opens them. Each row is spaced
@@ -479,6 +479,44 @@ const PROPS: Prop[] = [
   { kind: 'block', x: 55, z: -215, yaw: 0.23, scale: 1 },
 ];
 
+// The decorations (SB-2413), in the fortress's yard (z -74..-122) and in the field before the battery (z -140..-225).
+// They are drawn but have no hit box and no health, and the editor never sees them: they stand at the cover's edge and in
+// the open ground, off the gate-to-gate way (x 0) and the way from the land gate to the guns. One instanced mesh per kind.
+export const DECOR: DecorPlace[] = [
+  // the yard: ammunition crates, drums, steel frames and lamp posts round the cover
+  { kind: 'ammoCrates', x: -24, z: -88, yaw: 0.35, scale: 1 },
+  { kind: 'ammoCrates', x: -22, z: -90.5, yaw: -0.2, scale: 0.9 },
+  { kind: 'ammoCrates', x: 16.5, z: -91, yaw: 0.5, scale: 0.95 },
+  { kind: 'ammoCrates', x: 21, z: -108, yaw: -0.3, scale: 1 },
+  { kind: 'ammoCrates', x: -16, z: -108, yaw: 0.15, scale: 0.9 },
+  { kind: 'drums', x: -15.5, z: -84, yaw: 0, scale: 1 },
+  { kind: 'drums', x: 13, z: -84, yaw: 0.4, scale: 1 },
+  { kind: 'drums', x: 24, z: -109, yaw: -0.1, scale: 1 },
+  { kind: 'drums', x: -23, z: -109, yaw: 0.2, scale: 0.9 },
+  { kind: 'drums', x: 12, z: -92, yaw: -0.3, scale: 1 },
+  { kind: 'steelFrame', x: -25, z: -102, yaw: 0.3, scale: 1 },
+  { kind: 'steelFrame', x: 25, z: -91, yaw: -0.4, scale: 0.95 },
+  { kind: 'steelFrame', x: -12, z: -88, yaw: 0.2, scale: 0.9 },
+  { kind: 'lightPole', x: -24, z: -116, yaw: 0, scale: 1 },
+  { kind: 'lightPole', x: 24, z: -80, yaw: 0, scale: 1 },
+  { kind: 'lightPole', x: -10, z: -104, yaw: 0, scale: 1 },
+  // the field: the remains of sandbag positions, radio boxes and broken fences round the cover
+  { kind: 'sandbagEmplacement', x: -72, z: -156, yaw: 0.2, scale: 1 },
+  { kind: 'sandbagEmplacement', x: -42, z: -158, yaw: -0.3, scale: 0.95 },
+  { kind: 'sandbagEmplacement', x: 35, z: -156, yaw: 0.4, scale: 1 },
+  { kind: 'sandbagEmplacement', x: 72, z: -166, yaw: 0.1, scale: 0.9 },
+  { kind: 'sandbagEmplacement', x: -48, z: -204, yaw: -0.2, scale: 1 },
+  { kind: 'sandbagEmplacement', x: 48, z: -210, yaw: 0.3, scale: 0.95 },
+  { kind: 'commsBox', x: -76, z: -180, yaw: 0.4, scale: 1 },
+  { kind: 'commsBox', x: -30, z: -186, yaw: -0.2, scale: 0.95 },
+  { kind: 'commsBox', x: 37, z: -190, yaw: 0.2, scale: 1 },
+  { kind: 'commsBox', x: 84, z: -196, yaw: -0.4, scale: 0.9 },
+  { kind: 'brokenFence', x: -70, z: -170, yaw: 0.1, scale: 1 },
+  { kind: 'brokenFence', x: 25, z: -175, yaw: 0.5, scale: 0.95 },
+  { kind: 'brokenFence', x: -60, z: -215, yaw: -0.1, scale: 1 },
+  { kind: 'brokenFence', x: 60, z: -205, yaw: 0.3, scale: 0.95 },
+];
+
 // Six mines on the beach (z 148..162), kept 6 m or more from the mech's start (x 0, z 166).
 const MINES: MinePlace[] = [
   { x: -50, z: 152 },
@@ -518,6 +556,7 @@ export const M1B_HAND: MapDef = {
   props: PROPS,
   mines: MINES,
   blasts: BLASTS,
+  decor: DECOR,
   targets: [
     { id: 'pillbox-1', kind: 'pillbox', x: -33, z: -15, yaw: 0 },
     { id: 'pillbox-2', kind: 'pillbox', x: 22, z: -15, yaw: 0.2 },
