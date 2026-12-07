@@ -43,3 +43,27 @@
 歩兵ドロイドは近い形 3,948 三角形（体 3,360・頭 588）・4 draws、遠い形 820 三角形（体 688・頭 132）・4 draws。
 
 カメラから `DROID_TUNE.nearDistance`（38m）以内の兵は近い形、残りは遠い形で、近い形は `nearCap`（48体）まで。同じ兵を両方の形で描かない。本体の calls が揺れるのは、地面の塊などの視錐台カリング（`cullChunks`）のため。
+
+## 砲弾穴（SB-2414）
+
+戦闘の層の穴は、手書きのマップの穴と同じ形（`craterGeometry` in src/view/craterModel.ts）を1つの `InstancedMesh` で描く。形の値は `DEFENSE_DETAIL.crater`、色は `CRATER_COLOR`、半径はインスタンスの横の縮尺で付ける。水のある穴は、暗い底の内側に底より小さく暗い水面を別の1つの `InstancedMesh` で置く。
+
+- 横の縮尺は穴の半径を `CRATER_MODEL_RADIUS` で割った値。縦の縮尺は横の縮尺と `CRATER_RISE_CAP` の小さい方で、大きな穴の縁が高く盛り上がりすぎない。
+- 水の半径は穴の半径 × `CRATER_FLOOR_SHARE` × `CRATER_WATER_SHARE`、高さは `(CRATER_FLOOR_Y + CRATER_WATER_LIFT)` × 縦の縮尺。水面は底の暗い色の中に収まり、地面とは重ならない。
+- 向きは置き場所から決まる `craterTurn` で変える。乱数は `stream('craters')` のままで、ゲームの乱数の列には触らない。
+- `scatterCraters` は、新しい穴の中心が既にある穴から半径の和 × `CRATER_GAP_SHARE` より近いとき、置き直す。置き直しは `REPLACE_TRIES` 回までで、それでも近ければその穴は捨てる。
+- `addShellCrater` は、砲撃の穴の中心が既にある穴の半径 × `SHELL_INSIDE_SHARE` より内側に入るとき、新しい穴を足さない。
+- 描くのは椀と水の2つ。1つの形は約380三角形で、描く回数は増えない。
+
+値はすべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| ---- | -- | ---------- |
+| `CRATER_RISE_CAP` | 1 | 縦の縮尺の上限（横の縮尺に対する倍率） |
+| `CRATER_WATER_SHARE` | 0.7 | 水の半径の、暗い底の半径に対する割合 |
+| `CRATER_WATER_LIFT` | 0.003 | 形の値（m）。水面を底から浮かせる高さ |
+| `CRATER_GAP_SHARE` | 0.8 | 穴どうしの間隔の、半径の和に対する割合 |
+| `REPLACE_TRIES` | 40 | 回。1つの穴が重なりで置き直せる回数 |
+| `SHELL_INSIDE_SHARE` | 0.7 | 砲撃の穴を捨てる、既にある穴の半径に対する内側の割合 |
+
+定義場所は `craterMeshes` in src/view/battle/parts.ts（椀と水）、`drawCraters` in src/view/battle/index.ts（置き方）、`scatterCraters`・`addShellCrater` in src/logic/craters.ts（散らし方と重なり）、`craterGeometry`・`craterTurn` in src/view/craterModel.ts（形と向き）。

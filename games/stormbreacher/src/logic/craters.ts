@@ -15,9 +15,15 @@ export interface Crater {
 
 export const MECH_CLEAR = 10; // the ground kept clear around the mech's start (m)
 
+// A new hole's middle must stay this share of the two radii apart from a hole already placed, so the bowls do not lie
+// one over another. Values are provisional.
+export const CRATER_GAP_SHARE = 0.8;
+
 const EDGE = 2; // the clear ground kept at the map's bounds (m)
 const GAP = 1; // the clear ground kept around a prop or target (m)
 const TRIES = 400; // how many places one hole may try
+const REPLACE_TRIES = 40; // how many of those may be given up for a hole that lands too near another
+const SHELL_INSIDE_SHARE = 0.7; // a shell's hole is dropped when its middle falls this far inside a hole already there
 
 // The radius of a circle around a footprint: two such circles that stay apart prove the rectangles do not overlap.
 function propRadius(kind: PropKind, scale: number): number {
@@ -41,14 +47,22 @@ export function craterInsideBounds(crater: Pick<Crater, 'x' | 'z' | 'radius'>, b
 }
 
 // Puts a shell's hole on the list and drops the oldest ones once the list is past cap. Only the holes a shell added
-// go in here; the map's first holes are a list of their own and are never dropped.
-export function addShellCrater(list: Crater[], crater: Crater, cap: number): void {
+// go in here; the map's first holes are a list of their own and are never dropped. A shell that lands well inside a
+// hole already there leaves no new one.
+export function addShellCrater(list: Crater[], crater: Crater, cap: number, others: readonly Crater[] = []): void {
+  if (insideAnother(crater, list) || insideAnother(crater, others)) return;
   list.push(crater);
   const limit = Math.max(0, Math.floor(cap));
   while (list.length > limit) list.shift();
 }
 
-// Scatters tune.craters holes over the map. Gives back the ones that fit, which may be fewer when the map is crowded.
+// Whether a new hole's middle falls well inside one already there.
+function insideAnother(crater: Crater, others: readonly Crater[]): boolean {
+  return others.some(other => distXZ(other, crater) < other.radius * SHELL_INSIDE_SHARE);
+}
+
+// Scatters tune.craters holes over the map. Gives back the ones that fit, which may be fewer when the map is crowded or
+// when a hole keeps landing too near another.
 export function scatterCraters(rng: Rng, map: MapDef, tune: FxTune, start: { x: number; z: number }): Crater[] {
   const want = Math.max(0, Math.round(tune.craters));
   const low = Math.max(0.5, Math.min(tune.craterMin, tune.craterMax));
@@ -66,12 +80,22 @@ export function scatterCraters(rng: Rng, map: MapDef, tune: FxTune, start: { x: 
     return !map.targets.some(target => distXZ(target, { x, z }) < targetRadius(target.kind) + radius + GAP);
   }
 
+  function nearAnother(x: number, z: number, radius: number): boolean {
+    return craters.some(other => distXZ({ x, z }, other) < (radius + other.radius) * CRATER_GAP_SHARE);
+  }
+
   for (let i = 0; i < want; i++) {
+    let replaced = 0;
     for (let tryIndex = 0; tryIndex < TRIES; tryIndex++) {
       const radius = rng.rand(low, high);
       const x = rng.rand(map.bounds.minX + EDGE, map.bounds.maxX - EDGE);
       const z = rng.rand(map.bounds.minZ + EDGE, map.bounds.maxZ - EDGE);
       if (!fits(x, z, radius)) continue;
+      if (nearAnother(x, z, radius)) {
+        replaced++;
+        if (replaced >= REPLACE_TRIES) break;
+        continue;
+      }
       craters.push({ x, z, radius, water: rng.next() < water });
       break;
     }

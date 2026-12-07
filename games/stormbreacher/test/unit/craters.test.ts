@@ -4,7 +4,7 @@ import { PROP_SIZE, TARGET_SIZE } from '../../src/data/props.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { FX_TUNE, type FxTune } from '../../src/data/tune.ts';
 import type { PropKind, TargetKind } from '../../src/data/types.ts';
-import { MECH_CLEAR, addShellCrater, scatterCraters, type Crater } from '../../src/logic/craters.ts';
+import { MECH_CLEAR, CRATER_GAP_SHARE, addShellCrater, scatterCraters, type Crater } from '../../src/logic/craters.ts';
 
 const START = { x: 0, z: M1B_HAND.bounds.maxZ - 4 };
 const COUNT = 20;
@@ -70,10 +70,32 @@ test('a shell hole drops the oldest once the cap is full', () => {
   const list: Crater[] = [];
   const hole = (x: number): Crater => ({ x, z: 0, radius: 3, water: false });
   addShellCrater(list, hole(1), 2);
-  addShellCrater(list, hole(2), 2);
-  addShellCrater(list, hole(3), 2);
-  expect(list.map(crater => crater.x)).toEqual([2, 3]);
+  addShellCrater(list, hole(20), 2);
+  addShellCrater(list, hole(40), 2);
+  expect(list.map(crater => crater.x)).toEqual([20, 40]);
 
-  addShellCrater(list, hole(4), 0);
+  addShellCrater(list, hole(60), 0);
   expect(list).toEqual([]);
+});
+
+test('a shell hole well inside one already there leaves no new one', () => {
+  const list: Crater[] = [];
+  addShellCrater(list, { x: 0, z: 0, radius: 8, water: false }, 5);
+  addShellCrater(list, { x: 2, z: 0, radius: 2, water: false }, 5);
+  expect(list.map(crater => crater.x)).toEqual([0]);
+});
+
+test('the scattered holes keep the gap share apart', () => {
+  const craters = scatterCraters(
+    createRng(5),
+    M1B_HAND,
+    tuneWith({ craters: COUNT, craterMin: 3, craterMax: 8 }),
+    START,
+  );
+  for (let i = 0; i < craters.length; i++) {
+    for (let j = i + 1; j < craters.length; j++) {
+      const gap = (craters[i].radius + craters[j].radius) * CRATER_GAP_SHARE;
+      expect(distXZ(craters[i], craters[j])).toBeGreaterThanOrEqual(gap);
+    }
+  }
 });
