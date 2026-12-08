@@ -1,8 +1,6 @@
-// The ground the overview camera shows, as pure math (SB-2230): the mech's feet, the camera's tune and the screen's
-// aspect go in, the four corners of the ground on the screen come out. view/quarterCamera.ts makes the same pose and ray
-// with three; this is the copy a node test can run, so three and the DOM are not imported here.
-import type { QuarterTune } from '../data/tuneTypes.ts';
-
+// The ground the overview camera shows, as pure math: the target's feet, the camera's tune and the screen's aspect go in,
+// the four corners of the ground on the screen come out. render/quarterCamera.ts makes the same pose and ray with three;
+// this is the copy a node test can run, so three and the DOM are not imported here.
 export interface GroundPoint2 {
   x: number;
   z: number;
@@ -10,6 +8,16 @@ export interface GroundPoint2 {
 
 // The four corners of the ground on the screen, in convex order.
 export type Quad = GroundPoint2[];
+
+// The ground a view shows needs only these values of the camera's tune.
+export interface ViewGroundTune {
+  azimuth: number; // the direction the top of the screen points (rad)
+  height: number; // the camera's height above the look point (m)
+  back: number; // the camera's horizontal distance behind the look point, toward the bottom of the screen (m)
+  lead: number; // how far the look point moves from the target toward the top of the screen (m)
+  lookHeight: number; // the look point's height above the target's feet (m)
+  fov: number; // the vertical field of view (deg)
+}
 
 // How far from the camera a corner that looks above the horizon is put (m).
 const FAR_LIMIT = 400;
@@ -25,8 +33,8 @@ interface Ray {
   z: number;
 }
 
-// The camera's pose for a mech at `feet`, as view/quarterCamera.ts' quarterPose has it.
-function poseOf(feet: { x: number; y: number; z: number }, tune: QuarterTune): Pose {
+// The camera's pose for a target at `feet`, as render/quarterCamera.ts' quarterPose has it.
+function poseOf(feet: { x: number; y: number; z: number }, tune: ViewGroundTune): Pose {
   const upX = -Math.sin(tune.azimuth);
   const upZ = -Math.cos(tune.azimuth);
   const look = {
@@ -42,9 +50,9 @@ function poseOf(feet: { x: number; y: number; z: number }, tune: QuarterTune): P
   return { pos, look };
 }
 
-// The ray from the camera through the screen point (`ndc`, -1 to 1 with + up), as view/quarterCamera.ts' groundPoint
+// The ray from the camera through the screen point (`ndc`, -1 to 1 with + up), as render/quarterCamera.ts' groundPoint
 // builds it.
-function rayOf(pose: Pose, tune: QuarterTune, aspect: number, ndc: { x: number; y: number }): Ray {
+function rayOf(pose: Pose, tune: ViewGroundTune, aspect: number, ndc: { x: number; y: number }): Ray {
   let fx = pose.look.x - pose.pos.x;
   let fy = pose.look.y - pose.pos.y;
   let fz = pose.look.z - pose.pos.z;
@@ -115,10 +123,10 @@ function grow(quad: Quad, margin: number): Quad {
 }
 
 // The ground on the screen, as the four corners of the trapezoid the overview camera's view cuts from the plane at the
-// mech's feet, grown `margin` outward. A corner above the horizon is put `FAR_LIMIT` from the camera along its way.
+// target's feet, grown `margin` outward. A corner above the horizon is put `FAR_LIMIT` from the camera along its way.
 export function viewGround(
   feet: { x: number; y: number; z: number },
-  tune: QuarterTune,
+  tune: ViewGroundTune,
   aspect: number,
   margin: number,
 ): Quad {

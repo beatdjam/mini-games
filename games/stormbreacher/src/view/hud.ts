@@ -5,6 +5,7 @@
 // round the target the aim is pulled toward. It reads HudModel (logic/hud.ts) and draws it; it never writes the model.
 // Heat is not drawn; the only warning is the shell's. The shades and the emphasis are 仮.
 import { isTouch, t } from '@engine/core/index.ts';
+import type { ScreenRect } from '@engine/render/index.ts';
 import type { AllyKit } from '../data/allies.ts';
 import { HUD_COLOR } from '../data/colors.ts';
 import type { EnemyKind } from '../data/enemies.ts';
@@ -12,7 +13,6 @@ import { BOSS_BAR_TUNE, FEEDBACK_TUNE, GAUGE_TUNE, HUD_RING_TUNE } from '../data
 import type { TargetKind } from '../data/types.ts';
 import type { HudModel } from '../logic/hud.ts';
 import type { GaugeFill, Isolation } from '../logic/frontGauge.ts';
-import type { ScreenRect } from './camera.ts';
 import { ndcToScreen } from './hudPlace.ts';
 import { ammoBlink, ammoTier } from './hudRing.ts';
 import {
@@ -547,7 +547,7 @@ export function stepFallPop(
 }
 
 // Writes one frame of the HUD. Only the values that changed are written; the radar's marks and the lock frame are put
-// down every frame. `lock` is the lock target's rectangle on the screen (view/camera.ts screenRect), null for none.
+// down every frame. `lock` is the lock target's rectangle on the screen (engine render/camera.ts screenRect), null for none.
 // `glow` is the aim mark's armour flash after a hit (0-1) and `time` the game's clock, which drives an empty gauge's
 // blink.
 export function drawHud(hud: PlayHud, model: HudModel, lock: ScreenRect | null, glow = 0, time = 0): void {

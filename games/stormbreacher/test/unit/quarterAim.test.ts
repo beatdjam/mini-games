@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { QUARTER_TUNE } from '../../src/data/tune.ts';
 import { quarterAimInput } from '../../src/dev/quarterAim.ts';
-import { groundPoint, quarterPose } from '../../src/view/quarterCamera.ts';
+import { groundPoint, quarterPose } from '@engine/render/index.ts';
 
 const MECH = { x: 0, y: 0, z: 0, yaw: 0 };
 const ASPECT = 16 / 9;

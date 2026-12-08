@@ -4,7 +4,7 @@ import { camera } from '@engine/render/index.ts';
 import { boot } from '../../src/app/boot.ts';
 import { QUARTER_TUNE } from '../../src/data/tune.ts';
 import { showMap } from '../../src/dev/views/mapView.ts';
-import { quarterPose } from '../../src/view/quarterCamera.ts';
+import { quarterPose } from '@engine/render/index.ts';
 import { draw, steps } from './steps.ts';
 // loads the language files and boots the page, as the real page does
 import '../../src/main.ts';

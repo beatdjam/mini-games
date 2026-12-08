@@ -12,7 +12,7 @@ import type { MapBounds } from '../../src/data/types.ts';
 import { seed, stream } from '../../src/logic/rng.ts';
 import { newSectors, type SectorPhase } from '../../src/logic/sectors.ts';
 import { frontSector, newTrickle, stepTrickle, type TrickleFoe, type TrickleWorld } from '../../src/logic/trickle.ts';
-import { insideQuad, viewGround } from '../../src/logic/viewGround.ts';
+import { insideQuad, viewGround } from '@engine/world/index.ts';
 
 const DT = 1 / 60;
 const BEACH = M1_SECTORS[0];

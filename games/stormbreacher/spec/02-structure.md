@@ -13,8 +13,9 @@
 
 `logic/`・`data/` は three・DOM・`view/`・`app/`・`dev/`・`i18n/` を読まない。`data/` は `logic/` も読まない。`view/` は `app/` と `dev/` を読まない。`app/` は `dev/` を読まない（本体のページに開発用の入口が入らないため）。この向きは dependency-cruiser の規則（`sb-logic-data-no-render`・`sb-logic-data-inward`・`sb-data-is-data`・`sb-view-reads-only`・`sb-app-no-dev`・`sb-portable-no-game`）で止めてある。
 
-- 規則 `sb-portable-no-game` に入っているファイルは `src/logic/mech.ts`・`src/logic/fcs.ts`・`src/view/camera.ts`・`src/data/tuneTypes.ts` の4つ。機体・カメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
+- 規則 `sb-portable-no-game` に入っているファイルは `src/logic/mech.ts`・`src/logic/fcs.ts`・`src/data/tuneTypes.ts` の3つ。機体・見下ろしカメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
 - 弾の線と箱の交差、平面での円と回った四角の当たりは engine の `world/geometry.ts`・`world/collide.ts` が持つ。ゲームは四角と半径を引数で渡す
+- 画面への投影・見下ろしのカメラ・地面に映る四角形は engine が持つ。箱と点の投影は `render/camera.ts`、姿勢と地面の点は `render/quarterCamera.ts`、地面の四角形は `world/viewGround.ts`。ゲームはカメラ・画面の大きさ・足元と、調整値（`QUARTER_TUNE`）を引数で渡す
 - 模型を組む形の道具は engine が持つ。閉じた形を積んで1つの形にする `createKit`・`sequence` は `render/modelKit.ts`、面取りした板・筒・輪・ピストン・ボルト・炎と、それらを焼いて結合する道具は `render/mechShapes.ts`。ゲームは種・寸法・色・UV の縮尺を引数で渡す
 
 ## データ（src/data/）
@@ -62,7 +63,6 @@
 - `src/logic/script.ts`: ミッションの台本を進める純粋な関数
 - `src/logic/mapCheck.ts`: マップが台本と機体の大きさに合うかを調べる純粋な関数
 - `src/logic/mapShapes.ts`: `mapBlockers` が `MapDef` から四角の一覧を作り、通り道の検査と機体の当たりがそれを読む
-- `src/logic/viewGround.ts`: 見下ろしのカメラが地面に映す四角形の純粋な計算（`viewGround`・`insideQuad`。three も DOM も読まない）
 - `src/logic/game.ts`: 出撃の `GameModel` を持ち、`step(game, input, dt)` で入力から1フレーム進める
   - `GameModel` の項目（機体・マップ・目標）: 機体・機体の装甲 `armor` と倒れた印 `downed`・マップ・目標の体力と向き（`yaw`）・トーチカの状態 `pillboxes`（制圧の残り `suppress` と一度撃たれたか `shot` を含む）・壊せる物の体力（`breakables`）
   - `GameModel` の項目（脅威・敵・味方）: 浜の脅威の予告を言ったか `threatMortarCalled`・`threatGunCalled`・敵 `enemies`（持ち場 `post` と逃げる先 `fallbackPost` を含む）・味方の機体 `allies`（足元の高さ `y` と、倒れる前に無線で叫んだか `called`、次の一撃までの待ち `fireT` を含む）・そのフレームの出来事
@@ -84,7 +84,6 @@
 
 ## 画面（src/view/）
 
-- `src/view/camera.ts`: 画面の四角とカメラの箱を作る純粋な関数。`screenRect` は箱を画面へ投影した四角（`ScreenRect`）を返し（カメラの行列を読むだけで、書き換えるのは `updateMatrixWorld` のみ）、`cameraBoxesOfRect` は地面の四角（`GroundRect`）からカメラの箱（`THREE.Box3`）を作る。`scene` は読まない
 - `src/view/world.ts`: マップの描き方を本体と開発用の入口で共有する。`syncWorld`（毎フレーム `dt` を受ける）が、壊れたトーチカを `PILLBOX_BREAK.sec` かけて砂へ沈ませ陸側へ傾け、ほかの壊れた目標をその場で低く暗い姿にし、壊れた物（`breakable` の物）・爆破で開いた物（`game.blasts` の `blasted` の点のハリネズミ）を低く暗い姿にする。シャッターの板も描く（6章「ボス（沿岸砲台）」）
 - `src/view/outdoor.ts`: 地面と物を描く
 - `src/view/shore.ts`: 海と揚陸艇を描く（9章。艇の寸法は `src/data/craft.ts`、歩ける面の四角は `src/logic/craft.ts`。プレイヤーの艇の両隣に、味方機を乗せた艇が並ぶ）

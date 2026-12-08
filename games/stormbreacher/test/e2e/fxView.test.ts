@@ -7,7 +7,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { FX_STAGES, QUARTER_TUNE } from '../../src/data/tune.ts';
 import { showFx } from '../../src/dev/views/fx.ts';
 import { BATTLE_GROUP_NAME } from '../../src/view/battle/index.ts';
-import { quarterPose } from '../../src/view/quarterCamera.ts';
+import { quarterPose } from '@engine/render/index.ts';
 import { draw, steps } from './steps.ts';
 // loads the language files and boots the page, as the real page does
 import '../../src/main.ts';

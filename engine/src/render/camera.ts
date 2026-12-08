@@ -1,7 +1,8 @@
 // The screen rectangle a box makes and the wall boxes a ground rect makes, as pure functions: a box and a camera go in,
-// a rectangle comes out; a ground rect goes in, the boxes the fade's line-of-sight test uses come out.
+// a rectangle comes out; a ground rect goes in, the boxes a line-of-sight test uses come out.
 import * as THREE from 'three';
-import { rectBoxes, type Aabb, type GroundRect } from '@engine/world/index.ts';
+import { rectBoxes, type GroundRect } from '../world/collide.ts';
+import type { Aabb } from '../world/geometry.ts';
 
 const WALL_HEIGHT = 100; // m; how high a rect with no top reaches, so the camera never goes over it
 

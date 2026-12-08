@@ -89,5 +89,7 @@ export {
   tileIndex,
   walkable,
 } from './tiles.ts';
+export { insideQuad, viewGround } from './viewGround.ts';
+export type { GroundPoint2, Quad, ViewGroundTune } from './viewGround.ts';
 export { alongOpen, facadePicture, facesToward, floorSides, wallSide } from './walls.ts';
 export type { WallMap } from './walls.ts';

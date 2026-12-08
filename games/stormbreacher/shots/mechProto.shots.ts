@@ -17,7 +17,7 @@ import { buildMapScene } from '../src/dev/views/mapView.ts';
 import { applyLookTo } from '../src/view/look.ts';
 import { animateProtoMech, buildProtoMech, disposeProtoMech } from '../src/view/mechProtoModel.ts';
 import { addProtoStage } from '../src/view/protoStage.ts';
-import { quarterPose } from '../src/view/quarterCamera.ts';
+import { quarterPose } from '@engine/render/index.ts';
 // loads the language files and boots the page, as the real page does
 import '../src/main.ts';
 

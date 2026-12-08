@@ -35,7 +35,7 @@
 
 壁の上に現れた敵は `EnemyState.perchT`（`WALL_SPAWN_TUNE.perchSec`）の間そこに立って歩かず撃たず、そのあと `fall` で海（+z）へ飛び降り、壁の海側の地面に着地する（`settle`）。`fortress-drop` の波はこの待ちを持たない。
 
-視野は `src/logic/viewGround.ts` の `viewGround(feet, QUARTER_TUNE, viewAspect, viewMargin)` が、`view/quarterCamera.ts` の `quarterPose`・`groundPoint` と同じ式（three を使わない）で、自機の足元の水平面に画面の四隅（ndc の (-1,1)・(1,1)・(1,-1)・(-1,-1)）を当てて四角形にする。四隅のどれかが地平線より上なら、その向きの `FAR_LIMIT`（400m）で打ち切る。`viewMargin` は四角形の各辺を外向きに広げる余白（カメラの遅れと地面の高さの差を受ける）。
+視野は engine の `world/viewGround.ts` の `viewGround(feet, QUARTER_TUNE, viewAspect, viewMargin)` が、engine の `render/quarterCamera.ts` の `quarterPose`・`groundPoint` と同じ式（three を使わない）で、自機の足元の水平面に画面の四隅（ndc の (-1,1)・(1,1)・(1,-1)・(-1,-1)）を当てて四角形にする。四隅のどれかが地平線より上なら、その向きの `FAR_LIMIT`（400m）で打ち切る。`viewMargin` は四角形の各辺を外向きに広げる余白（カメラの遅れと地面の高さの差を受ける）。
 
 標準の縦横比 16/9・余白0で、自機を原点にした四隅は (-75.6, 8.4)・(8.4, -75.6)・(24.5, -7.9)・(-7.9, 24.5)（21/9 では (-88.7, 21.5)・(21.5, -88.7)・(29.6, -12.9)・(-12.9, 29.6)）。`insideQuad` が四角形の内側かを返す。
 

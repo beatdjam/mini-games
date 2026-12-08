@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import * as THREE from 'three';
 import { FEEL_TUNE, QUARTER_TUNE } from '../../src/data/tune.ts';
 import { zoomedTune } from '../../src/logic/quarterZoom.ts';
-import { quarterPose } from '../../src/view/quarterCamera.ts';
+import { quarterPose } from '@engine/render/index.ts';
 import { aimPointOf, type PlayView } from '../../src/view/play.ts';
 
 test('the top cursor with the boost fov meets the drawn ground within 0.1m', () => {

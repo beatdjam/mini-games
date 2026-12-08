@@ -3,6 +3,10 @@
 
 export { batcher } from './batch.ts';
 export type { Batch } from './batch.ts';
+export { cameraBoxesOfRect, screenRect, screenXOf } from './camera.ts';
+export type { ScreenRect } from './camera.ts';
+export { insideQuad, viewGround } from '../world/viewGround.ts';
+export type { GroundPoint2, Quad, ViewGroundTune } from '../world/viewGround.ts';
 export { chunkInstances, cullChunks } from './chunks.ts';
 export type { Chunk } from './chunks.ts';
 export { hideInFog } from './fogcull.ts';
@@ -40,6 +44,8 @@ export {
 export type { Paint } from './paint.ts';
 export { defineMaterial, defineTexture, material, ownMaterial } from './materials.ts';
 export type { MaterialDef, TextureDef, TextureSource } from './materials.ts';
+export { followQuarter, groundPoint, quarterPose, quarterPoseFromCutscene, quarterTuneFrom } from './quarterCamera.ts';
+export type { QuarterPose, QuarterTune } from './quarterCamera.ts';
 export { at, ballGeo, boxGeo, cylGeo } from './parts.ts';
 export {
   UP,

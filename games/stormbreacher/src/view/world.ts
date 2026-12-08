@@ -1,7 +1,7 @@
 // The map as the screen draws it: the ground tiles and props, the mission's targets, and the fog and camera range they
 // are seen through. The game and the dev views that walk a map both build it from here.
 import * as THREE from 'three';
-import { camera, scene } from '@engine/render/index.ts';
+import { camera, cameraBoxesOfRect, scene } from '@engine/render/index.ts';
 import { M1_SHUTTERS, type ShutterDef } from '../data/battery.ts';
 import { SKY_COLOR } from '../data/colors.ts';
 import { FORTRESS_SHUTTER_TUNE, GATE_SHUTTER } from '../data/fortress.ts';
@@ -13,7 +13,6 @@ import type { MapBounds, MapDef, Prop } from '../data/types.ts';
 import type { GameModel } from '../logic/game.ts';
 import { blastPropIndexes } from '../logic/blasts.ts';
 import { blockingPropIndexes, cameraBlockers } from '../logic/mapShapes.ts';
-import { cameraBoxesOfRect } from './camera.ts';
 import { buildAtmosphere } from './atmosphere.ts';
 import { buildDecor } from './decor.ts';
 import { addFadeProp, dropFade, lowRects, newFadeSet, type FadeSet } from './fade.ts';

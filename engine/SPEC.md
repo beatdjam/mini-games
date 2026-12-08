@@ -273,6 +273,13 @@
   - `groundAt(x, z, radius, rects, maxTop)`: 円が立つ所のいちばん高い面。`groundIsRamp`: その面が坂か
   - `pushOutCircle(x, z, radius, rects, over?)`: 円を四角の外へ押し出し、新しい真ん中と押した向きを返す。`over` より低い面の四角には押されない
 
+### 4.9 見下ろしのカメラが地面に映す四角形（world/viewGround.ts）
+
+- `viewGround(feet, tune, aspect, margin)`: 見下ろしのカメラの画面の四隅を、足元の高さの水平面に当てた四角形を返す。地平線より上を向く隅は、その向きの 400m 先で切る。`margin` は四角形の各辺を外向きに広げる余白（m）
+- `insideQuad(quad, x, z)`: 点が四角形の中か。辺の上は内側
+- `tune` は方位・高さ・後ろ・先読み・見る高さ・画角だけを読む（`ViewGroundTune`）。three も DOM も読まない
+- 型 `Quad`（4つの隅 `x`・`z`）、`GroundPoint2`
+
 ## 5. 弾（world/projectiles.ts）
 
 - engine は「動かす」「何かに触れたら知らせる」まで。当たったあとの処理（ダメージ・盾・貫通・爆発など）はゲームが判定関数で渡す
@@ -406,6 +413,23 @@
   - `tubeGeometry(r, len, axis, seg?)`・`ringGeometry(r, tube, axis, seg?)`・`pistonGeometry(r, len, axis, extend?)`・`boltsGeometry(r, count, bolt, axis)`・`flameGeometry(r, len, seg?)`: 筒・輪・2部品のピストン・ボルト列・炎。`flameGeometry` は z = 0 から伸び、z の拡大で長さが変わる
   - `bakeGeometry(geo, at, rot?)` は位置と向きを形に焼く。`projectUV(geo, tile)` は面の向き（いちばん大きい法線の軸）に合わせて UV を貼る。`mergeShapes(geos, groups?)` は形を1つに結合し、`groups` なら形ごとのグループを残す
   - 形はすべて非インデックスの三角形で、同じ属性を持つので `mergeShapes` でまとめられる
+
+### 7.8 画面への投影と見下ろしのカメラ（render/camera.ts, render/quarterCamera.ts）
+
+どれも three のカメラか、カメラの姿勢を表す値だけを読み、調整値は引数で受ける。
+
+- `camera.ts` は世界の箱と点を画面へ投影する
+  - `screenRect(box, cam, width, height)`: 箱の8隅を投影した外接四角を画面の内側に切って返す。隅がカメラの後ろにあるときと、四角が画面の外にあるときは null
+  - `screenXOf(x, y, z, cam)`: 点の画面の x（-1 が左端、1 が右端、端で切る）。カメラの後ろなら null
+  - `cameraBoxesOfRect(rect)`: 地面の四角から、線の見通しに使う箱を作る。上面の無い四角は 100m まで
+  - 型 `ScreenRect`（`left`・`top`・`width`・`height`、px）
+- `quarterCamera.ts` は見下ろしのカメラの姿勢を返す
+  - `quarterPose(target, tune)`: 見る点とカメラの位置。見る点は的から画面の上へ `lead` 進み、カメラはそこから `back` 下の向きへ、`height` 上に立つ
+  - `followQuarter(prev, pose, dt, tune)`: 前の姿勢から、時間定数 `lag` で目標の姿勢へ寄せる。前の姿勢が null か `lag` が 0 なら目標をそのまま返す
+  - `quarterPoseFromCutscene(shown)`: カットシーンが見せた位置と見る点から姿勢を作る
+  - `groundPoint(pose, fov, aspect, ndc, y)`: 画面の点が高さ `y` の水平面に当たる所。地平線より上を向くなら null
+  - `quarterTuneFrom(params, base)`: URL の `q.<名前>` で調整値を上書きする。読めない値・範囲外の値・知らない名前は無視する
+  - 型 `QuarterTune`（方位 `azimuth`・高さ `height`・後ろ `back`・先読み `lead`・見る高さ `lookHeight`・画角 `fov`・遅れ `lag`・寄りの倍率 `zoomScale`・寄りの距離 `zoomRange`・寄りの遅れ `zoomLag`）、`QuarterPose`（`pos`・`look`）
 
 ## 8. 音（audio/）
 

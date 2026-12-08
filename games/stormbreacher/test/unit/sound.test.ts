@@ -16,7 +16,7 @@ import {
 } from '../../src/data/sounds.ts';
 import type { SoundName } from '../../src/data/sounds.ts';
 import type { Bullet, GameEvent, GameModel } from '../../src/logic/game.ts';
-import { screenXOf } from '../../src/view/camera.ts';
+import { screenXOf } from '@engine/render/index.ts';
 import {
   planSounds,
   playSound,

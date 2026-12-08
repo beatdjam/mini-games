@@ -1,15 +1,28 @@
-// The overview camera's pose, as pure functions: the mech's feet and the tune go in, a place and a look point come out.
-// Nothing here reads the scene or the camera. The view writes the camera itself (drawPlay), so this file can be tried
-// without a page.
+// The overview camera's pose, as pure functions: a target's feet and the tune go in, a place and a look point come out.
+// Nothing here reads the scene or the camera. The game writes the camera itself, so this file can be tried without a
+// page.
 import * as THREE from 'three';
-import type { QuarterTune } from '../data/tuneTypes.ts';
+
+// The values the overview camera reads. A game fills the table in; none of the values live here.
+export interface QuarterTune {
+  azimuth: number; // the direction the top of the screen points (rad)
+  height: number; // the camera's height above the look point (m)
+  back: number; // the camera's horizontal distance behind the look point, toward the bottom of the screen (m)
+  lead: number; // how far the look point moves from the target toward the top of the screen (m)
+  lookHeight: number; // the look point's height above the target's feet (m)
+  fov: number; // the vertical field of view (deg)
+  lag: number; // the time constant for the camera to reach its target pose (s); 0 means no lag
+  zoomScale: number; // the ratio `height` and `back` grow to while a large enemy is near; 1 leaves the pose as it is
+  zoomRange: number; // how near a large enemy must be to the target to pull the camera back (m)
+  zoomLag: number; // the time constant for pulling back and coming in (s); 0 means no lag
+}
 
 export interface QuarterPose {
   pos: THREE.Vector3; // where the camera goes
   look: THREE.Vector3; // the point it looks at
 }
 
-// The pose the tune asks for: the look point leads the mech toward the screen's top, and the camera sits `back` toward
+// The pose the tune asks for: the look point leads the target toward the screen's top, and the camera sits `back` toward
 // the screen's bottom and `height` above it. yaw 0 faces -z, and `azimuth` follows the same convention (0 looks -z and
 // grows turning left).
 export function quarterPose(target: { x: number; y: number; z: number }, tune: QuarterTune): QuarterPose {
@@ -87,7 +100,7 @@ export function groundPoint(
 
 // `base` with the values the URL asks for: `?q.height=30` sets `height`. Numbers that cannot be read, values outside
 // their range (the fov must stay in view, the height, back, lag, zoom range and zoom lag cannot be negative, and the
-// zoom scale stays at 1 or more) and names that are not in the tune are ignored, so a plain sortie keeps the table's
+// zoom scale stays at 1 or more) and names that are not in the tune are ignored, so a plain start keeps the table's
 // values and a typo changes nothing.
 export function quarterTuneFrom(params: URLSearchParams, base: QuarterTune): QuarterTune {
   const tune: QuarterTune = { ...base };

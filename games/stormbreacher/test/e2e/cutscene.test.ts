@@ -12,7 +12,7 @@ import { CUTSCENE_SEC } from '../../src/data/script.ts';
 import { sendToScript } from '../../src/logic/game.ts';
 import { RIDERS_NAME } from '../../src/view/riders.ts';
 import { SINKING_CREW_NAME } from '../../src/view/sinkingCrews.ts';
-import { quarterPose } from '../../src/view/quarterCamera.ts';
+import { quarterPose } from '@engine/render/index.ts';
 import { pastSkipGuard as pastGuard } from './cutsceneSkip.ts';
 import { draw, steps, untilSteps } from './steps.ts';
 // loads the language files and boots the page, as the real page does

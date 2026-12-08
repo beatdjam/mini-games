@@ -3,7 +3,19 @@
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, distXZ } from '@engine/core/index.ts';
-import { burst, camera, cullChunks, scene } from '@engine/render/index.ts';
+import {
+  burst,
+  camera,
+  cullChunks,
+  followQuarter,
+  groundPoint,
+  quarterPose,
+  quarterPoseFromCutscene,
+  quarterTuneFrom,
+  scene,
+  screenRect,
+  type QuarterPose,
+} from '@engine/render/index.ts';
 import { BLAST_LIFT, boomShakeAt, landBlastHeight, type BoomKind } from '../data/boom.ts';
 import { ALLY_FIRE_TUNE, ALLY_TUNE, COVER_TUNE, allyKitOf, type AllyKit } from '../data/allies.ts';
 import {
@@ -50,7 +62,6 @@ import { allyMuzzle, buildAllyView, drawAllies, type AllyView } from './allies.t
 import { burnAtmosphere } from './atmosphere.ts';
 import { buildBattle, type Battle } from './battle/index.ts';
 import { buildBlastView, drawBlasts, type BlastView } from './blasts.ts';
-import { screenRect } from './camera.ts';
 import { buildEnemyView, drawEnemies, type EnemyView } from './enemies.ts';
 import { buildGroundShadow, drawGroundShadow, type GroundShadowView } from './groundShadow.ts';
 import { fadeStep } from './fade.ts';
@@ -70,14 +81,6 @@ import { drawMechMotion, drawMechWalk } from './mechDrive.ts';
 import { mechSeeThrough } from './mechFade.ts';
 import { buildProtoMech, protoMuzzle, setProtoOpacity } from './mechProtoModel.ts';
 import { addProtoStage, stageFlag, type ProtoStage } from './protoStage.ts';
-import {
-  followQuarter,
-  groundPoint,
-  quarterPose,
-  quarterPoseFromCutscene,
-  quarterTuneFrom,
-  type QuarterPose,
-} from './quarterCamera.ts';
 import { buildWardenStageView, drawWardenStage, spawnWardenStage, type WardenStageView } from './wardenStage.ts';
 import { buildWorld, MAP_FOG, syncWorld, type World } from './world.ts';
 

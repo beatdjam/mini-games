@@ -108,6 +108,17 @@
   - `boxGeo(w, h, d)`・`cylGeo(rt, rb, len, seg?)`・`ballGeo(r, detail?)`: 大きさごとに1つ作って共有する
   - `at(geo, mat, x?, y?, z?, along?)`: メッシュをその位置に置く。`along` に `'x'`・`'z'` を渡すと、円柱の軸をそちらへ寝かせる
   - ゲーム側: これで組む（部品の一覧から組む `materials.ts` の `buildParts` とは別の形）
+- `src/render/camera.ts`: 世界の箱と点を画面へ投影する純粋な関数
+  - `screenRect(box, cam, width, height)`: 箱の8隅を投影した外接四角（`ScreenRect`）を画面の内側に切る。隅がカメラの後ろか、四角が画面の外なら null
+  - `screenXOf(x, y, z, cam)`: 点の画面の x（-1 が左端、1 が右端、端で切る）。カメラの後ろなら null
+  - `cameraBoxesOfRect(rect)`: 地面の四角（`GroundRect`）から、線の見通しに使う箱を作る。上面の無い四角は 100m まで
+  - ゲーム側: カメラと画面の大きさ。カメラの行列は最新にして渡す
+- `src/render/quarterCamera.ts`: 見下ろしのカメラの姿勢と、画面の点が地面に当たる所
+  - `quarterPose(target, tune)`: 見る点とカメラの位置。`followQuarter(prev, pose, dt, tune)`: 時間定数 `lag` で前の姿勢から寄せる
+  - `quarterPoseFromCutscene(shown)`: カットシーンが見せた姿勢から始める。`groundPoint(pose, fov, aspect, ndc, y)`: 画面の点が高さ `y` の面に当たる所（地平線より上なら null）
+  - `quarterTuneFrom(params, base)`: URL の `q.<名前>` で調整値を上書きする（読めない値・範囲外・知らない名前は無視）
+  - 型 `QuarterTune`・`QuarterPose`
+  - ゲーム側: 調整値の表
 - `src/render/modelKit.ts`: 模型を1つの形に組む道具。頂点色つきの三角形を積み、1つの `BufferGeometry` にする
   - `createKit(seed, uvMetres?)`: 種から同じ模型を作る。`box`・`prism`・`loft`・`bevelBox`・`turned`・`tilted`・`rod`・`bag` で形を置き、`face`・`decal`・`slab` で面に模様を貼る。`geometry()` が `position`・`normal`・`uv`・`color` を持つ形を返し、`count()` は三角形の数
   - `sequence(seed)`: 同じ種から同じ並びを返す小さな乱数。`darken(below, until, floor)` は下ほど暗くする
@@ -198,6 +209,11 @@
   - `groundAt(x, z, radius, rects, maxTop)`: 円が立つ所のいちばん高い面。`groundIsRamp`: その面が坂か
   - `pushOutCircle(x, z, radius, rects, over?)`: 円を四角の外へ押し出し、新しい真ん中と押した向きを返す。`over` より低い面の四角には押されない
   - ゲーム側: 四角の一覧・円の半径・歩く物の高さと段の高さ（`over`）
+- `src/world/viewGround.ts`: 見下ろしのカメラが地面に映す四角形の純粋な計算（three も DOM も読まない）
+  - `viewGround(feet, tune, aspect, margin)`: 画面の四隅を足元の水平面に当てた四角形（`Quad`）。地平線より上の隅は 400m 先で切る。`margin` は各辺を外向きに広げる余白
+  - `insideQuad(quad, x, z)`: 点が四角形の中か（辺は内側）
+  - 型 `Quad`・`GroundPoint2`・`ViewGroundTune`（方位・高さ・後ろ・先読み・見る高さ・画角）
+  - ゲーム側: 足元の位置と、この計算が読む調整値
 - `src/world/stairwells.ts`: 別々に作った階を、あとから階段室とエレベーターでつないで建物にする。乱数は渡した `Rng` だけ
   - `makeRoute(floors, rng, reach?)`: 最上階から最下階まで全部の階を1回ずつ回る順番
   - `gapOf(cfg, up)`・`groundsOf(cfg, floors)`: 階の間隔と各階の地面の高さ。`cfg.gaps` で階ごとに変えられる
