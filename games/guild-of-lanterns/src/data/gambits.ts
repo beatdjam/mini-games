@@ -16,7 +16,15 @@ export type GambitCondition =
   | { kind: 'selfHpBelow'; pct: number }; // the character itself is below this share of its max HP
 
 export type ActionKind =
-  'attackNearest' | 'attackFlying' | 'attackHealer' | 'attackLowestHp' | 'aoe' | 'moveFront' | 'moveBack' | 'guard';
+  | 'attackNearest'
+  | 'attackFlying'
+  | 'attackHealer'
+  | 'attackTough'
+  | 'attackLowestHp'
+  | 'aoe'
+  | 'moveFront'
+  | 'moveBack'
+  | 'guard';
 
 export interface GambitRule {
   when: GambitCondition;
@@ -25,47 +33,69 @@ export interface GambitRule {
 
 export type GambitSet = Record<ClassKind, readonly GambitRule[]>;
 
-export type LogicId = 'naive' | 'flying' | 'smart';
+export type LogicId = 'naive' | 'flying' | 'healer' | 'tough' | 'horde' | 'guard' | 'jack' | 'focus';
 
-const NAIVE_RULES: readonly GambitRule[] = [{ when: { kind: 'enemyExists' }, then: 'attackNearest' }];
+const NEAREST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
+const LOWEST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackLowestHp' };
+const GUARD_SELF: GambitRule = { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' };
+const GUARD_ALLY: GambitRule = { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'guard' };
+const BACK_OFF: GambitRule = { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'moveBack' };
+const HIT_FLYING: GambitRule = { when: { kind: 'flyingExists' }, then: 'attackFlying' };
+const HIT_HEALER: GambitRule = { when: { kind: 'healerExists' }, then: 'attackHealer' };
+const HIT_TOUGH: GambitRule = { when: { kind: 'toughExists' }, then: 'attackTough' };
+const HIT_HORDE: GambitRule = { when: { kind: 'hordeExists' }, then: 'aoe' };
 
-// The three sets the comparison runs. `naive` hits the nearest enemy with everyone; `flying` only adds the
-// archer's answer to a flying enemy; `smart` also sends the archer after the healer, the mage into a horde and
-// the swordsmen away from a tough body's guard.
+// The eight sets the comparison runs. Each character carries at most GAMBIT_TUNE.slots rules, so a set has to
+// choose which answers to bring: the archer's flying and healer, the mage's tough and horde, the swordsman's guard.
 export const GAMBITS: Record<LogicId, GambitSet> = {
+  // Everyone hits the nearest enemy: the set with no answer at all.
   naive: {
-    swordsman: NAIVE_RULES,
-    archer: NAIVE_RULES,
-    mage: NAIVE_RULES,
+    swordsman: [NEAREST],
+    archer: [NEAREST],
+    mage: [NEAREST],
   },
+  // The archer brings down a flying enemy; the mage opens a tough one.
   flying: {
-    swordsman: NAIVE_RULES,
-    archer: [
-      { when: { kind: 'flyingExists' }, then: 'attackFlying' },
-      { when: { kind: 'enemyExists' }, then: 'attackNearest' },
-    ],
-    mage: NAIVE_RULES,
+    swordsman: [NEAREST],
+    archer: [HIT_FLYING, NEAREST],
+    mage: [HIT_TOUGH, NEAREST],
   },
-  smart: {
-    swordsman: [
-      { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' },
-      { when: { kind: 'toughExists' }, then: 'attackLowestHp' },
-      { when: { kind: 'enemyExists' }, then: 'attackNearest' },
-    ],
-    archer: [
-      { when: { kind: 'flyingExists' }, then: 'attackFlying' },
-      { when: { kind: 'healerExists' }, then: 'attackHealer' },
-      { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'moveBack' },
-      { when: { kind: 'enemyExists' }, then: 'attackNearest' },
-    ],
-    mage: [
-      { when: { kind: 'hordeExists' }, then: 'aoe' },
-      { when: { kind: 'healerExists' }, then: 'attackHealer' },
-      { when: { kind: 'toughExists' }, then: 'attackNearest' },
-      { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'guard' },
-      { when: { kind: 'enemyExists' }, then: 'attackNearest' },
-    ],
+  // The archer and the mage take the healer out first.
+  healer: {
+    swordsman: [GUARD_SELF, NEAREST],
+    archer: [HIT_HEALER, HIT_FLYING, NEAREST],
+    mage: [HIT_HEALER, HIT_TOUGH, NEAREST],
+  },
+  // The mage carries the tough answer; the swordsman finishes the weakest reachable enemy.
+  tough: {
+    swordsman: [LOWEST, GUARD_SELF, NEAREST],
+    archer: [HIT_FLYING, NEAREST],
+    mage: [HIT_TOUGH, NEAREST],
+  },
+  // The mage's area hit leads, with the healer and the tough answer behind it.
+  horde: {
+    swordsman: [NEAREST],
+    archer: [HIT_HEALER, NEAREST],
+    mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
+  },
+  // Everyone spends a rule on staying alive: the swordsman and the mage guard, the archer steps back.
+  guard: {
+    swordsman: [GUARD_SELF, GUARD_ALLY, NEAREST],
+    archer: [BACK_OFF, HIT_HEALER, NEAREST],
+    mage: [GUARD_ALLY, HIT_TOUGH, NEAREST],
+  },
+  // A little of everything, spread over the party: no class carries a full answer.
+  jack: {
+    swordsman: [GUARD_SELF, NEAREST],
+    archer: [HIT_FLYING, HIT_HEALER, NEAREST],
+    mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
+  },
+  // Everyone finishes the weakest enemy, so a wounded enemy does not get another turn.
+  focus: {
+    swordsman: [GUARD_SELF, LOWEST],
+    archer: [HIT_HEALER, LOWEST],
+    mage: [HIT_TOUGH, LOWEST],
   },
 };
 
-export const LOGIC_IDS: readonly LogicId[] = ['naive', 'flying', 'smart'];
+export const LOGIC_IDS: readonly LogicId[] = ['naive', 'flying', 'healer', 'tough', 'horde', 'guard', 'jack', 'focus'];

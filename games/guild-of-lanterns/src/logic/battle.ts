@@ -27,6 +27,8 @@ export interface Combatant extends GambitActor {
   maxMp: number;
   gauge: number;
   guarding: boolean;
+  airborne: boolean; // a flying enemy is out of a melee's reach while it is up
+  airTimer: number; // s left until it changes between airborne and landed
 }
 
 export interface BattleOptions {
@@ -48,7 +50,7 @@ export interface BattleResult {
 export function runBattle(options: BattleOptions): BattleResult {
   const rules = options.rules ?? BATTLE_RULES;
   const tune = rules.tune;
-  const allies = makeAllies(options.level, tune, rules);
+  const allies = makeAllies(options.level, rules);
   const enemies = makeEnemies(options.encounter, rules);
 
   const streams = createStreams(STREAM_SALT);
@@ -58,6 +60,7 @@ export function runBattle(options: BattleOptions): BattleResult {
   let steps = 0;
   while (steps * tune.dt < tune.maxSec) {
     steps++;
+    updateFlying(enemies, tune);
     for (const ally of allies) {
       if (!ally.alive) continue;
       fillGauge(ally, tune);
@@ -94,14 +97,15 @@ export function runBattle(options: BattleOptions): BattleResult {
   };
 }
 
-function makeAllies(level: number, tune: BattleTune, rules: BattleRules): Combatant[] {
+function makeAllies(level: number, rules: BattleRules): Combatant[] {
   const grown = Math.max(0, Math.floor(level) - 1);
   const allies: Combatant[] = [];
   for (let i = 0; i < PARTY.length; i++) {
     const slot = PARTY[i];
     const def = rules.classes[slot.classKind];
-    const maxHp = def.hp + tune.levelHp * grown;
-    const maxMp = def.mp + tune.levelMp * grown;
+    const growth = rules.classTune[slot.classKind];
+    const maxHp = Math.round(def.hp + growth.hp * grown);
+    const maxMp = Math.round(def.mp + growth.mp * grown);
     allies.push({
       id: `${slot.classKind}-${i}`,
       side: 'ally',
@@ -112,14 +116,16 @@ function makeAllies(level: number, tune: BattleTune, rules: BattleRules): Combat
       row: slot.row,
       hp: maxHp,
       maxHp,
-      atk: def.atk + tune.levelAtk * grown,
-      def: def.def + tune.levelDef * grown,
-      speed: def.speed + tune.levelSpeed * grown,
+      atk: def.atk + growth.atk * grown,
+      def: def.def + growth.def * grown,
+      speed: def.speed + growth.speed * grown,
       mp: maxMp,
       maxMp,
       gauge: 0,
       alive: true,
       guarding: false,
+      airborne: false,
+      airTimer: 0,
     });
   }
   return allies;
@@ -131,6 +137,7 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
   for (let i = 0; i < defs.length; i++) {
     const spawn = defs[i];
     const def = rules.enemies[spawn.kind];
+    const flying = def.traits.includes('flying');
     enemies.push({
       id: `${spawn.kind}-${i}`,
       side: 'enemy',
@@ -149,6 +156,8 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
       gauge: 0,
       alive: true,
       guarding: false,
+      airborne: flying,
+      airTimer: flying ? rules.tune.flyingAirSec : 0,
     });
   }
   return enemies;
@@ -156,6 +165,22 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
 
 function fillGauge(actor: Combatant, tune: BattleTune): void {
   actor.gauge += actor.speed * tune.gaugePerSpeed * tune.dt;
+}
+
+// A flying enemy comes down for a while, then rises again. Melee can reach it only while it is down.
+function updateFlying(enemies: Combatant[], tune: BattleTune): void {
+  for (const enemy of enemies) {
+    if (!enemy.alive || !hasTrait(enemy, 'flying')) continue;
+    enemy.airTimer -= tune.dt;
+    if (enemy.airTimer > 0) continue;
+    if (enemy.airborne) {
+      enemy.airborne = false;
+      enemy.airTimer = tune.flyingLandSec;
+    } else {
+      enemy.airborne = true;
+      enemy.airTimer = tune.flyingAirSec;
+    }
+  }
 }
 
 function allyAct(
@@ -182,6 +207,11 @@ function allyAct(
     }
     case 'attackHealer': {
       const target = firstWithTrait(enemies, 'healer');
+      if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+      return;
+    }
+    case 'attackTough': {
+      const target = firstWithTrait(enemies, 'tough');
       if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
       return;
     }
@@ -252,11 +282,12 @@ function hit(attacker: Combatant, target: Combatant, tune: BattleTune, share: nu
   }
 }
 
-// Melee reaches the back row only while the front row is empty. A swordsman cannot reach a flying enemy at all.
+// Melee reaches the back row only while the front row is empty. A swordsman can reach a flying enemy only while
+// it has come down.
 function canReach(attacker: Combatant, target: Combatant, allies: Combatant[], enemies: Combatant[]): boolean {
   if (attacker.attack !== 'melee') return true;
   if (attacker.side === 'ally') {
-    if (hasTrait(target, 'flying')) return false;
+    if (hasTrait(target, 'flying')) return !target.airborne;
     if (target.row === 'back' && hasLivingRow(enemies, 'front')) return false;
   } else if (target.row === 'back' && hasLivingRow(allies, 'front')) {
     return false;
