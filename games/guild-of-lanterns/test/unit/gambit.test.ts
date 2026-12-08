@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { chooseAction, conditionHolds, type GambitActor } from '../../src/logic/gambit.ts';
-import type { GambitRule } from '../../src/data/gambits.ts';
-import type { EnemyTrait } from '../../src/data/types.ts';
+import { GAMBITS, LOGIC_IDS, type GambitRule } from '../../src/data/gambits.ts';
+import { GAMBIT_TUNE } from '../../src/data/tune.ts';
+import type { ClassKind, EnemyTrait } from '../../src/data/types.ts';
 
 function actor(hp: number, maxHp: number, traits: readonly EnemyTrait[] = []): GambitActor {
   return { hp, maxHp, alive: hp > 0, row: 'front', traits };
@@ -58,4 +59,24 @@ test('a dead enemy is not counted', () => {
     { when: { kind: 'enemyExists' }, then: 'attackNearest' },
   ];
   expect(chooseAction(rules, view([dead]), 3)).toBe('attackNearest');
+});
+
+test('rules past the slot count are never read', () => {
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'selfHpBelow', pct: 0 }, then: 'guard' },
+    { when: { kind: 'healerExists' }, then: 'attackHealer' },
+    { when: { kind: 'flyingExists' }, then: 'moveBack' },
+    { when: { kind: 'enemyExists' }, then: 'aoe' },
+  ];
+  // The fourth rule would hold, but only the first three slots are read, so the fallback wins.
+  expect(chooseAction(rules, view([PLAIN]), 3)).toBe('attackNearest');
+});
+
+test('every comparison set fits the slot count', () => {
+  const classes: readonly ClassKind[] = ['swordsman', 'archer', 'mage'];
+  for (const logic of LOGIC_IDS) {
+    for (const classKind of classes) {
+      expect(GAMBITS[logic][classKind].length).toBeLessThanOrEqual(GAMBIT_TUNE.slots);
+    }
+  }
 });

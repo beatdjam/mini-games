@@ -3,11 +3,12 @@
 import { CLASSES } from './classes.ts';
 import { ENCOUNTERS } from './encounters.ts';
 import { ENEMIES } from './enemies.ts';
-import { BATTLE_TUNE, type BattleTune } from './tune.ts';
+import { BATTLE_TUNE, CLASS_TUNE, type BattleTune, type ClassTune } from './tune.ts';
 import type { ClassDef, ClassKind, EncounterDef, EncounterId, EnemyDef, EnemyKind } from './types.ts';
 
 export interface BattleRules {
   tune: BattleTune;
+  classTune: ClassTune;
   classes: Record<ClassKind, ClassDef>;
   enemies: Record<EnemyKind, EnemyDef>;
   encounters: Record<EncounterId, EncounterDef>;
@@ -15,6 +16,7 @@ export interface BattleRules {
 
 export const BATTLE_RULES: BattleRules = {
   tune: BATTLE_TUNE,
+  classTune: CLASS_TUNE,
   classes: CLASSES,
   enemies: ENEMIES,
   encounters: ENCOUNTERS,

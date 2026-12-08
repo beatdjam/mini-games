@@ -3,14 +3,14 @@ import { GAMBITS } from '../../src/data/gambits.ts';
 import { runBattle } from '../../src/logic/battle.ts';
 
 test('the same seed and settings give the same battle', () => {
-  const options = { encounter: 'mixed', seed: 123, level: 1, gambits: GAMBITS.smart } as const;
+  const options = { encounter: 'mixed', seed: 123, level: 1, gambits: GAMBITS.jack } as const;
   const first = runBattle(options);
   const second = runBattle(options);
   expect(second).toEqual(first);
 });
 
 test('another seed gives the battle its own draws', () => {
-  const first = runBattle({ encounter: 'sky', seed: 1, level: 1, gambits: GAMBITS.smart });
-  const second = runBattle({ encounter: 'sky', seed: 2, level: 1, gambits: GAMBITS.smart });
+  const first = runBattle({ encounter: 'sky', seed: 1, level: 1, gambits: GAMBITS.jack });
+  const second = runBattle({ encounter: 'sky', seed: 2, level: 1, gambits: GAMBITS.jack });
   expect(second).not.toEqual(first);
 });

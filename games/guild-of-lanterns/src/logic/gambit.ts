@@ -1,4 +1,5 @@
 // Reading a gambit without a battle: the condition table lives here, so the battle loop only calls chooseAction.
+import { GAMBIT_TUNE } from '../data/tune.ts';
 import type { GambitCondition, GambitRule, ActionKind } from '../data/gambits.ts';
 import type { EnemyTrait, Row } from '../data/types.ts';
 
@@ -38,9 +39,14 @@ export function conditionHolds(condition: GambitCondition, view: GambitView, hor
   }
 }
 
-// The first rule that holds is the character's action this turn; the fallback is the nearest enemy.
+// The first rule that holds is the character's action this turn; the fallback is the nearest enemy. A list longer
+// than GAMBIT_TUNE.slots is cut at the slot count: the extra rules are never read.
 export function chooseAction(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ActionKind {
-  for (const rule of rules) if (conditionHolds(rule.when, view, hordeCount)) return rule.then;
+  const limit = Math.min(rules.length, GAMBIT_TUNE.slots);
+  for (let i = 0; i < limit; i++) {
+    const rule = rules[i];
+    if (conditionHolds(rule.when, view, hordeCount)) return rule.then;
+  }
   return 'attackNearest';
 }
 
