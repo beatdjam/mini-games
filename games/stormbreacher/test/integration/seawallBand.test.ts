@@ -5,8 +5,7 @@ import { expect, test } from 'vitest';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { ENEMIES, M1_WAVE_DROP, M1_WAVE_ENEMY } from '../../src/data/enemies.ts';
 import { MECH_TUNE, MOVE_TUNE } from '../../src/data/tune.ts';
-import { rectBoxes, rectDistance, type GroundRect } from '../../src/logic/collide.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
+import { rectBoxes, rectDistance, type Aabb, type GroundRect } from '@engine/world/index.ts';
 import { mapBlockers } from '../../src/logic/mapShapes.ts';
 import { newMech, stepMech, type MechInput } from '../../src/logic/mech.ts';
 

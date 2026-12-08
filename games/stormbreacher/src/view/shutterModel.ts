@@ -11,7 +11,7 @@
 // origin is the middle of its foot (the plate's top edge), so it stays put when the plate rolls up under it.
 import * as THREE from 'three';
 import { FORT_COLOR, SHUTTER_COLOR } from '../data/colors.ts';
-import { createKit } from './modelKit.ts';
+import { createKit } from '@engine/render/index.ts';
 
 const RIVET = 0.05; // half a rivet's side (m)
 const PANEL_W = 4; // about how wide a panel is (m)

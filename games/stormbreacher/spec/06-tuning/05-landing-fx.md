@@ -76,7 +76,7 @@
 
 - 自機・味方機・歩兵・敵・中ボスと、地図の大きな物（トーチカ・要塞の壁・残骸・主砲・弾薬庫）の下に、地面に平らな丸い影を置く。
 - 影は中心が濃く外が薄い1枚の絵（`softDiscTexture` in `src/view/puff.ts`）を貼った板。動く物は毎フレームその位置に追従し、大きな物はマップを建てたときに置く。
-- 描くのは種類ごとに1つの `InstancedMesh`（`buildGroundShadow`・`drawGroundShadow`・`removeGroundShadowView` in `src/view/groundShadow.ts`）。値は `GROUND_SHADOW`（`src/data/groundShadow.ts`、仮）。
+- 描くのは種類ごとに1つの `InstancedMesh`（`buildGroundShadow`・`drawGroundShadow`・`removeGroundShadowView` in `engine/src/render/groundShadow.ts`）。何に影を付けるか・種類ごとの大きさ・置く場所は `src/view/groundShadow.ts`、値は `GROUND_SHADOW`（`src/data/groundShadow.ts`、仮）。
 
 | 名前                    | 値    | 単位・意味                               |
 | ----------------------- | ----- | ---------------------------------------- |

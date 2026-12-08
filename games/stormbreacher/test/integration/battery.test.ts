@@ -8,7 +8,7 @@ import { TARGET_HP, TARGET_SIZE } from '../../src/data/props.ts';
 import { M1_SECTORS, SECTOR_TUNE } from '../../src/data/sectors.ts';
 import { INFANTRY_TUNE, MECH_TUNE } from '../../src/data/tune.ts';
 import type { TargetPlace } from '../../src/data/types.ts';
-import { rectDistance } from '../../src/logic/collide.ts';
+import { rectDistance } from '@engine/world/index.ts';
 import {
   assaultPressure,
   fortressBlast,

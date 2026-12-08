@@ -6,7 +6,7 @@ import { GUN_TUNE, M1_SHUTTERS } from '../../src/data/battery.ts';
 import { FORTRESS_GUN_FLAG } from '../../src/data/missions/m1.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import { armoured, newBattery, newShutters, openShutters, shuttered, stepGun } from '../../src/logic/battery.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
+import type { Aabb } from '@engine/world/index.ts';
 
 const DT = 1 / 60;
 // a gun like the hand map's: 14 wide and deep, 8 high, at the origin

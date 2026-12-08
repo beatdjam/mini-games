@@ -5,7 +5,7 @@ import type { TargetKind } from '../../src/data/types.ts';
 import { newEnemy, type EnemyState } from '../../src/logic/enemies.ts';
 import type { GameModel, TargetState } from '../../src/logic/game.ts';
 import { stepZoom, wantsWide, zoomedTune } from '../../src/logic/quarterZoom.ts';
-import { quarterPose } from '../../src/view/quarterCamera.ts';
+import { quarterPose } from '@engine/render/index.ts';
 
 const MECH = { x: 0, y: 0, z: 0 };
 

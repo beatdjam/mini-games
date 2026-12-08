@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { DECOR_COLOR } from '../data/colors.ts';
 import { DECOR_KINDS, type DecorKind, type DecorPlace } from '../data/types.ts';
-import { createKit, type Kit } from './modelKit.ts';
+import { createKit, type Kit } from '@engine/render/index.ts';
 import { surfaceMaterial, type SurfaceName } from './surfaces.ts';
 
 const UP = new THREE.Vector3(0, 1, 0);

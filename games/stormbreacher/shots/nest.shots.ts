@@ -16,7 +16,7 @@ import { newEnemy, stepEnemy, type EnemyShot } from '../src/logic/enemies.ts';
 import { newGame } from '../src/logic/game.ts';
 import { hudModel } from '../src/logic/hud.ts';
 import { stream } from '../src/logic/rng.ts';
-import { screenRect } from '../src/view/camera.ts';
+import { screenRect } from '@engine/render/index.ts';
 import { buildEnemyView, drawEnemies, removeEnemyView, type EnemyView } from '../src/view/enemies.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../src/view/field.ts';
 import { buildPlayHud, drawHud, removeHud } from '../src/view/hud.ts';

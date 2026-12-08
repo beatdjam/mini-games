@@ -1,12 +1,11 @@
-// The overview camera and the cursor's aim, as the dev entries (#view-touch, #view-map, #view-fx) use them. The pure parts are quarterCamera.ts and quarterAim.ts; this file
+// The overview camera and the cursor's aim, as the dev entries (#view-touch, #view-map, #view-fx) use them. The pure parts are the engine's render/quarterCamera.ts and quarterAim.ts; this file
 // writes the engine's camera and reads the touch flag and the window.
 import * as THREE from 'three';
 import { isTouch } from '@engine/core/index.ts';
-import { camera } from '@engine/render/index.ts';
+import { camera, followQuarter, quarterPose, type QuarterPose } from '@engine/render/index.ts';
 import { FOV_TUNE, QUARTER_TUNE } from '../data/tune.ts';
 import type { QuarterTune } from '../data/tuneTypes.ts';
 import type { MechInput } from '../logic/mech.ts';
-import { followQuarter, quarterPose, type QuarterPose } from '../view/quarterCamera.ts';
 import { quarterAimInput } from './quarterAim.ts';
 
 // What a dev entry needs to run the overview camera: follow the mech with the camera, and turn it toward the cursor.

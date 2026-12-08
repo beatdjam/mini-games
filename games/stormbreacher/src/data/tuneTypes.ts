@@ -1,5 +1,5 @@
 // The types of the mech's, the camera's and the FCS's tuning values only. The values are in tune.ts. This file reads
-// nothing, so it can move into the engine together with logic/mech.ts, view/camera.ts and logic/fcs.ts (D-23).
+// nothing, so it can move into the engine together with logic/mech.ts and logic/fcs.ts (D-23).
 
 export type MoveTune = {
   walk: number; // the walking speed (m/s)

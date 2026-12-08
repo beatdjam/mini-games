@@ -9,7 +9,7 @@ import type { PlayRead } from '../../src/app/input.ts';
 import { state } from '../../src/app/screen.ts';
 import { boot } from '../../src/app/boot.ts';
 import { sendToScript } from '../../src/logic/game.ts';
-import { groundPoint, quarterPose } from '../../src/view/quarterCamera.ts';
+import { groundPoint, quarterPose } from '@engine/render/index.ts';
 import { steps, untilSteps } from './steps.ts';
 // loads the language files and boots the page, as the real page does
 import '../../src/main.ts';

@@ -6,7 +6,7 @@ import { GUN_TUNE, M1_SHUTTERS } from '../data/battery.ts';
 import type { TargetKind } from '../data/types.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import { spreadDir } from './fcs.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 import type { EnemyShot } from './enemies.ts';
 
 // A shutter: closed (the target takes no harm) until its targets are down.

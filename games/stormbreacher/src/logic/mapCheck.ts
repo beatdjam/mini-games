@@ -7,7 +7,7 @@ import { PROP_SIZE, TARGET_SIZE } from '../data/props.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { MapDef, MissionDef } from '../data/types.ts';
 import { blastPropIndexes } from './blasts.ts';
-import { rectDistance } from './collide.ts';
+import { rectDistance } from '@engine/world/index.ts';
 import { mapBlockers } from './mapShapes.ts';
 
 const CELL = 2; // the side of one cell of the walking check (m)

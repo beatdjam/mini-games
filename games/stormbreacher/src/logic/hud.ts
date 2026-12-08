@@ -12,7 +12,7 @@ import { WARDEN_TUNE } from '../data/warden.ts';
 import { WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { blastHoldSec, blastTarget, nearBlast, targetStands } from './blasts.ts';
 import { pillboxShot } from './blastMarks.ts';
-import type { Aabb } from './fire.ts';
+import type { Aabb } from '@engine/world/index.ts';
 import { armoured } from './battery.ts';
 import { frontOf } from './front.ts';
 import { gaugeRatio, gaugeSpan, isolation, sectorFills, type SectorFill, type Isolation } from './frontGauge.ts';

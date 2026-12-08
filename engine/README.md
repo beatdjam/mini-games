@@ -6,7 +6,7 @@
 
 テストやビルドの道具（`tools/`）の使い方は、リポジトリの README「開発」にまとめてある。
 
-`engine/src/` のフォルダは関心ごとに分けている: `core/`（ループ・world・文言・セーブ・感想フォーム・アクセス解析・確認用フック・古いページ検出・小さな関数）、`render/`（描画）、`world/`（タイルの世界・ダンジョン生成と固定マップ・複数階・ドア・弾・追跡）、`audio/`（効果音と BGM）、`ui/`（画面の部品と入力）。下の一覧もこの順に並べている（最後に `trailer/`）。
+`engine/src/` のフォルダは関心ごとに分けている: `core/`（ループ・world・文言・セーブ・感想フォーム・アクセス解析・確認用フック・古いページ検出・小さな関数）、`render/`（描画）、`world/`（タイルの世界・ダンジョン生成と固定マップ・複数階・ドア・弾・追跡・線と四角の当たり）、`audio/`（効果音と BGM）、`ui/`（画面の部品と入力）。下の一覧もこの順に並べている（最後に `trailer/`）。
 
 ## ファイルの一覧
 
@@ -34,6 +34,11 @@
   - `wrapAngle`: 角度を -π〜π に収める
   - `turnToward`: 近いほうへ最大 max だけ向きを変える
   - `isTouch`: タッチの端末かどうか。`initInput` が body に `touch` / `desk` クラスを付ける
+- `src/core/streams.ts`: 名前ごとに分けた乱数の列
+  - `createStreams(salt)`: 列の名前と、列ごとに種へ混ぜる値（salt）の表から、`seed(n)`・`rng()`・`stream(name)` を持つものを返す
+  - `seed(n)`: 種を入れ直し、作った列を忘れる。`rng()` は列を持たない所の乱数、`stream(name)` は種と salt を混ぜた所から始まる列
+  - 種を入れていないときは、どれも `Math.random` から引く
+  - ゲーム側: 列の名前一覧と salt の表。作ったものを、ゲームの乱数の口として公開する
 - `src/core/i18n.ts`: `LANG`, `lang`, `t(key, values)`, `setLang(code)`, `setI18nHook(fn)`, `fillData`, `applyStaticText`, `defaultLang`
   - ゲーム側: `LANG.<code>` を登録する言語ファイル（`ja` は必須で、キーが無いときの予備）。定義に名前を流し込むなら `setI18nHook(fn)` で関数を登録
 - `src/core/langslots.ts`: `withLang(table, blank)`
@@ -41,11 +46,12 @@
   - ゲーム側: 言語ファイルが入れる項目の空の値。中身は `setLang` のときに `fillData` で入れる
 - `src/core/store.ts`: セーブと小さな保存
   - `encodeStore` / `decodeStore`: セーブを端末間で移す1行のコード。暗号化ではなく、読みにくく・書き換えにくくするだけ
-  - `loadStore(key, defaults)`: 保存済みの値を既定値に深く重ねて `{ data, raw }` を返す
+  - `loadStore(key, defaults)`: 保存済みの値を既定値に深く重ねて `{ data, raw }` を返す。読めない保存（JSON でない・オブジェクトでない）は捨てて既定値にする
+  - `migrateStore(data, raw, version, migrations)`: 版付きのセーブを今の版へ。`v` の無いセーブは版 0 として、保存された版より上の `[to, migrate]` を順に流し、最後に `v` を今の版にする。型 `StoreMigration<T>`
   - `saveStore`, `clearStore`
   - `packBits` / `unpackBits`: オン・オフの並びを1つ1ビットの短い文字列にする。探索済みのマップのタイルなど
   - `prefGet` / `prefSet`: タブの記憶など小さな値
-  - ゲーム側: 既定値を返す関数。古い版からの変換は `raw` を見てゲーム側でやる
+  - ゲーム側: 既定値を返す関数、今の版の番号、版ごとの変換 `[to, migrate]` の並び
 - `src/core/stale.ts`: 古いページ検出。キャッシュに残った古いページなら、最新版の URL へ1回だけ切り替える
   - ゲーム側: `<meta name="build" content="dev">`（ビルドが版番号に書き換え、`version.json` も出す。このファイルはページに埋め込まれる）
 - `src/core/feedback.ts`: `openFeedback(info)`（全ゲーム共通の Google フォームを、ゲーム名・ビルド・`info` を記入済みで開く）、`feedbackReady()`、`FEEDBACK.game`、`FEEDBACK_FORM`
@@ -90,6 +96,14 @@
   - ゲーム側: 窓のある面とガラスの長方形（面の 0〜1）、遠景の絵（円筒に巻く横長の絵）と円筒の大きさ。遠景は、動かないグループに入れる
 - `src/render/fx.ts`: パーティクル（`burst`）と爆発の光（`fireball`）、`clearFx()`。システム `FX.particles` / `FX.fireballs` をエンジンが登録する
   - ゲーム側: 動かすモードを `FX.particles.modes` などに入れる（入れなければ全モードで動く）
+- `src/render/feel.ts`: 撃つ・着地・被弾・爆発に合わせた画角・カメラの揺れ・ヒットストップ
+  - `newFeel(baseFov)`: 状態 `FeelState`（画角 `fov`・揺れ `shake`・止める残り `stopT`・揺れの向きの種 `seed`）を作る
+  - `addShake(f, amount)`・`addShakeCapped(f, amount, max)`: 揺れを足す。後者は `max` で止める（負の量は足さない）
+  - `setHitStop(f, seconds)`・`extendHitStop(f, seconds)`: 止める時間を入れる・長い方を残す
+  - `feelStep(f, dt, boosting, baseFov, tune)`: 1フレーム進め、画角・カメラのずれ（`THREE.Vector3`）・止まっているかを返す。揺れの向きは固定の並びから出し、`Math.random` は使わない
+  - `playerHits(events)`: 撃った物・殴った物が当てた敵と倒した敵の id を集める（`HitEvent` の `kind`・`enemy`・`weapon`・`hit`・`id` を読む）
+  - 型 `FeelState`・`FeelStepTune`・`HitEvent`・`PlayerHits`
+  - ゲーム側: どの出来事でどれだけ揺らすか・止めるかの表、画角の目標と寄る速さ、揺れの減り方（`FeelStepTune`）
 - `src/render/materials.ts`: ステージと敵で共通の、名前で引くテクスチャとマテリアル
   - `defineTexture(name, { src, size?, repeat? })`: 描く関数か画像の URL
   - `defineMaterial(name, def)`: 表面 `map`・光る部分 `glow`・色・発光・ライトの有無・透明度
@@ -102,6 +116,34 @@
   - `boxGeo(w, h, d)`・`cylGeo(rt, rb, len, seg?)`・`ballGeo(r, detail?)`: 大きさごとに1つ作って共有する
   - `at(geo, mat, x?, y?, z?, along?)`: メッシュをその位置に置く。`along` に `'x'`・`'z'` を渡すと、円柱の軸をそちらへ寝かせる
   - ゲーム側: これで組む（部品の一覧から組む `materials.ts` の `buildParts` とは別の形）
+- `src/render/camera.ts`: 世界の箱と点を画面へ投影する純粋な関数
+  - `screenRect(box, cam, width, height)`: 箱の8隅を投影した外接四角（`ScreenRect`）を画面の内側に切る。隅がカメラの後ろか、四角が画面の外なら null
+  - `screenXOf(x, y, z, cam)`: 点の画面の x（-1 が左端、1 が右端、端で切る）。カメラの後ろなら null
+  - `cameraBoxesOfRect(rect)`: 地面の四角（`GroundRect`）から、線の見通しに使う箱を作る。上面の無い四角は 100m まで
+  - ゲーム側: カメラと画面の大きさ。カメラの行列は最新にして渡す
+- `src/render/quarterCamera.ts`: 見下ろしのカメラの姿勢と、画面の点が地面に当たる所
+  - `quarterPose(target, tune)`: 見る点とカメラの位置。`followQuarter(prev, pose, dt, tune)`: 時間定数 `lag` で前の姿勢から寄せる
+  - `quarterPoseFromCutscene(shown)`: カットシーンが見せた姿勢から始める。`groundPoint(pose, fov, aspect, ndc, y)`: 画面の点が高さ `y` の面に当たる所（地平線より上なら null）
+  - `quarterTuneFrom(params, base)`: URL の `q.<名前>` で調整値を上書きする（読めない値・範囲外・知らない名前は無視）
+  - 型 `QuarterTune`・`QuarterPose`
+  - ゲーム側: 調整値の表
+- `src/render/modelKit.ts`: 模型を1つの形に組む道具。頂点色つきの三角形を積み、1つの `BufferGeometry` にする
+  - `createKit(seed, uvMetres?)`: 種から同じ模型を作る。`box`・`prism`・`loft`・`bevelBox`・`turned`・`tilted`・`rod`・`bag` で形を置き、`face`・`decal`・`slab` で面に模様を貼る。`geometry()` が `position`・`normal`・`uv`・`color` を持つ形を返し、`count()` は三角形の数
+  - `sequence(seed)`: 同じ種から同じ並びを返す小さな乱数。`darken(below, until, floor)` は下ほど暗くする
+  - 型 `Kit`・`Face`・`V`
+  - ゲーム側: 種・色・寸法と、`uvMetres`（絵1枚が覆うメートル）
+- `src/render/mechShapes.ts`: 兵器や建物の部品になる手続き形状。どれもメートルの `BufferGeometry`
+  - `plateGeometry(w, h, d, bevel, segments?, taper?)`: 角と長い辺を面取りした板。`taper` で上・前を細くし、前を下げ、片側を斜めに切れる
+  - `tubeGeometry(r, len, axis, seg?)`・`ringGeometry(r, tube, axis, seg?)`・`pistonGeometry(r, len, axis, extend?)`・`boltsGeometry(r, count, bolt, axis)`・`flameGeometry(r, len, seg?)`: 筒・輪・ピストン・ボルト列・炎（`flameGeometry` は z = 0 から伸びる）
+  - `bakeGeometry(geo, at, rot?)`: 位置と向きを形に焼く。`projectUV(geo, tile)`: 面の向きに合わせて UV を貼る。`mergeShapes(geos, groups?)`: 形を1つに結合する（`groups` なら形ごとのグループを残す）
+  - 型 `ShapeAxis`・`PlateTaper`
+  - ゲーム側: 寸法・軸・分割数・面取り。色は材質か、形に焼く頂点色で付ける
+- `src/render/groundShadow.ts`: 地面に置く柔らかい接地影
+  - `buildGroundShadow(def)`: 種類ごとに1つの `InstancedMesh` を作り、動かない種類はその場に置く
+  - `drawGroundShadow(view, spots)`: 動く種類の影を、このフレームの場所（`GroundShadowSpot` の `x`・`y`・`z`・`radius`）へ置き直す。`y` は地面の高さで、板は `lift` だけ上に置く
+  - `removeGroundShadowView(view)`: シーンから外し、板と絵を解放する。`groundShadowMeshName(name, kind)` は種類のメッシュの名前
+  - 型 `GroundShadowDef`（`name`・`kinds`・`moving`・`opacity`・`lift`・`color`・`disc`・`capacity`・`staticSpots`）・`GroundShadowView`・`GroundShadowSpot`
+  - ゲーム側: 何に影を付けるか、種類ごとの大きさ・濃さ・高さ・色・置く場所と、板に貼る柔らかい丸い絵
 - `src/render/merge.ts`: 部品の多い模型を、少ない回数で描く。`mergeParts(root, keep)`（一緒に動く部品を、材質ごとに1つのメッシュにまとめる。見た目は変わらない）
   - ゲーム側: 動く部品とコードが触る部品を `keep` に渡す。模型を作った直後、描く前に一度呼ぶ
 - `src/render/chunks.ts`: 区画ごとに描く
@@ -167,6 +209,25 @@
   - `facadePicture(inside, isWindow, outer, pick)`: 壁の外側の面の絵を、内側の絵にそろえて選ぶ。内に窓があれば外も窓
   - 型 `WallMap`（`W`・`H`・`maps.grid`）
   - ゲーム側: どの絵をどの壁に出すか（窓は外壁だけ、など）と、どの向きを何と見るか（夕日の向きなど）
+- `src/world/geometry.ts`: 線と箱の当たり（スラブ法）。乱数なし
+  - 型 `Aabb`（軸に沿った箱）、`RayHit`（当たった箱の番号 `index` と、線に沿った距離 `dist`）
+  - `fireRayHit(...)`: 原点から向きへ伸びる線が、`range` m 以内で最初に当たる箱と距離。向きは正規化しなくてよい。`skip` に渡した箱（同じオブジェクト）は無視する
+  - `fireRay(...)`: 最初に当たる箱の番号。当たらなければ -1
+  - ゲーム側: 箱の一覧と、線の原点・向き・長さ
+- `src/world/collide.ts`: 平面（XZ）で円と回った四角の当たりと押し出し。乱数なし
+  - 型 `GroundRect`（真ん中 `x`・`z`、回す前の半分の幅 `halfW`・奥行き `halfD`、向き `yaw`、上面の高さ `top`、坂 `ramp`）
+  - `rectBox(rect)`・`rectBoxes(rect)`・`rectBoxCount(rect)`: 四角を、線が当たる箱にする。坂は面に沿った段の箱の集まりにする
+  - `rectDistance(rect, x, z)`: 点から四角までの距離（中なら 0）。`isFar`: 円が届かないほど遠いか（三角関数なしの上限）
+  - `rectGap(a, b)`: 2つの四角の最短距離
+  - `surfaceAt(rect, x, z)`: 四角の上面の高さ。坂は低い端の 0 から高い端の `top` へ線形に変わる
+  - `groundAt(x, z, radius, rects, maxTop)`: 円が立つ所のいちばん高い面。`groundIsRamp`: その面が坂か
+  - `pushOutCircle(x, z, radius, rects, over?)`: 円を四角の外へ押し出し、新しい真ん中と押した向きを返す。`over` より低い面の四角には押されない
+  - ゲーム側: 四角の一覧・円の半径・歩く物の高さと段の高さ（`over`）
+- `src/world/viewGround.ts`: 見下ろしのカメラが地面に映す四角形の純粋な計算（three も DOM も読まない）
+  - `viewGround(feet, tune, aspect, margin)`: 画面の四隅を足元の水平面に当てた四角形（`Quad`）。地平線より上の隅は 400m 先で切る。`margin` は各辺を外向きに広げる余白
+  - `insideQuad(quad, x, z)`: 点が四角形の中か（辺は内側）
+  - 型 `Quad`・`GroundPoint2`・`ViewGroundTune`（方位・高さ・後ろ・先読み・見る高さ・画角）
+  - ゲーム側: 足元の位置と、この計算が読む調整値
 - `src/world/stairwells.ts`: 別々に作った階を、あとから階段室とエレベーターでつないで建物にする。乱数は渡した `Rng` だけ
   - `makeRoute(floors, rng, reach?)`: 最上階から最下階まで全部の階を1回ずつ回る順番
   - `gapOf(cfg, up)`・`groundsOf(cfg, floors)`: 階の間隔と各階の地面の高さ。`cfg.gaps` で階ごとに変えられる

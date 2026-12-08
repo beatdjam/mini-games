@@ -4,8 +4,7 @@
 import { expect, test } from 'vitest';
 import { PROP_SIZE, RAMP_TUNE } from '../../src/data/props.ts';
 import type { MapDef, Prop } from '../../src/data/types.ts';
-import { groundAt, pushOutCircle, rectBoxes } from '../../src/logic/collide.ts';
-import { fireRayHit } from '../../src/logic/fire.ts';
+import { fireRayHit, groundAt, pushOutCircle, rectBoxes } from '@engine/world/index.ts';
 import { newGame } from '../../src/logic/game.ts';
 import { mapBlockers } from '../../src/logic/mapShapes.ts';
 

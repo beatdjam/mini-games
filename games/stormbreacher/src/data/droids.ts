@@ -14,7 +14,7 @@ import type { Vec3 } from './mech.ts';
 
 export type DroidMaterial = 'armor' | 'frame' | 'accent' | 'glow';
 
-// How a plate is bent away from its box (view/mechShapes.ts's plateGeometry): its width at the top and the bottom, at
+// How a plate is bent away from its box (the engine's render/mechShapes.ts plateGeometry): its width at the top and the bottom, at
 // the front and the back, a wedge's shorter front, a front edge that drops, and a cut on one side.
 export interface DroidPlateTaper {
   top?: number;

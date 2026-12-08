@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
-import { pushOutCircle, rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { pushOutCircle, rectDistance, type GroundRect } from '@engine/world/index.ts';
 import { mapBlockers } from '../../src/logic/mapShapes.ts';
 import {
   NAV_REBUILD_GAP,

@@ -4,7 +4,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { PROP_SIZE, STAIRS_TUNE } from '../../src/data/props.ts';
 import { MECH_TUNE, MOVE_TUNE } from '../../src/data/tune.ts';
 import { openBreach } from '../../src/logic/blasts.ts';
-import { rectDistance } from '../../src/logic/collide.ts';
+import { rectDistance } from '@engine/world/index.ts';
 import { blockingPropIndexes, mapBlockers } from '../../src/logic/mapShapes.ts';
 import { newMech, stepMech, type MechInput } from '../../src/logic/mech.ts';
 

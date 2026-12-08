@@ -1,7 +1,7 @@
 // The aim the cursor gives the overview camera (ticket 2197): pure functions, so a node test can try it. The dev entries
 // fill MechInput from it: `frame` is the direction the movement input is taken from and `face` the yaw to turn toward.
 import type { MechInput } from '../logic/mech.ts';
-import { groundPoint, type QuarterPose } from '../view/quarterCamera.ts';
+import { groundPoint, type QuarterPose } from '@engine/render/index.ts';
 
 // How near the mech an aim point is too close to turn toward (m), the same value and reason as the body's AIM_MIN_DIST
 // (logic/game.ts): a point under its feet would spin it every frame.

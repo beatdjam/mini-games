@@ -9,7 +9,7 @@ import { AIMED_MORTAR } from '../../src/data/hazards.ts';
 import { TARGET_CHARGE_ONLY } from '../../src/data/props.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import { armoured } from '../../src/logic/battery.ts';
-import { fireRayHit, type Aabb } from '../../src/logic/fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 import { enemyBox, newGame, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
 import { seed, stream } from '../../src/logic/rng.ts';
 import { frontOf } from '../../src/logic/front.ts';

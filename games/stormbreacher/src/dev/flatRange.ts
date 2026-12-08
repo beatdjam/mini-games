@@ -1,12 +1,11 @@
 // The flat range that #view-touch, #view-map and #view-fx share: the mech, the targets, the shots and their effects on
 // the flat field, with the feel and the tune tables the URL turns.
 import * as THREE from 'three';
-import { scene } from '@engine/render/index.ts';
+import { newFeel, feelStep, scene, type FeelState } from '@engine/render/index.ts';
 import { FEEL_TUNE, MECH_TUNE, MOVE_TUNE, type FeelTune, type MoveTune } from '../data/tune.ts';
-import type { GroundRect } from '../logic/collide.ts';
-import { fireRay, type Aabb } from '../logic/fire.ts';
+import { fireRay, type Aabb, type GroundRect } from '@engine/world/index.ts';
 import { newMech, stepMech, type MechInput, type MechState } from '../logic/mech.ts';
-import { feelEvents, feelStep, newFeel, spawnDust, type FeelState, type ShotResult } from '../view/feel.ts';
+import { feelEvents, spawnDust, type ShotResult } from '../view/feel.ts';
 import { buildMechProxy } from '../view/mechProxy.ts';
 
 const SHOT_RANGE = 200; // how far a shot reaches (m)

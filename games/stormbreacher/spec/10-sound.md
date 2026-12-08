@@ -57,7 +57,7 @@
 
 ## 左右
 
-- 音の出どころの世界の位置を、カメラで画面の x に直す（`screenXOf` in `src/view/camera.ts`）。画面の幅の真ん中からのずれを `pan`（−1が左端・1が右端）とし、`SOUND_PAN.width` を掛けて `playSound` に渡す。
+- 音の出どころの世界の位置を、カメラで画面の x に直す（`screenXOf` in engine の `render/camera.ts`）。画面の幅の真ん中からのずれを `pan`（−1が左端・1が右端）とし、`SOUND_PAN.width` を掛けて `playSound` に渡す。
 - 画面の端より外の音は端に切り、カメラの後ろの音は真ん中にする。
 - 自機の音（射撃・近接・被弾・撃破）、無線、UI の音、環境音は真ん中のまま。
 - `pan` は engine の `noiseBurst`・`sweepTone` の最後の引数で、層ごとの音を `StereoPannerNode` に通す。無い環境では真ん中で鳴らす。

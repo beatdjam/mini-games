@@ -6,7 +6,7 @@ import { ALLY_HIT_TUNE, ALLY_HP_TUNE, ALLY_TUNE, type AllyHitTune } from '../../
 import { ENEMIES, ENEMY_CHEST } from '../../src/data/enemies.ts';
 import { newAlly, type AllyState } from '../../src/logic/allies.ts';
 import { fireAtAlly, pickAlly, targetsAlly, type AllyShooter } from '../../src/logic/allyHit.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
+import type { Aabb } from '@engine/world/index.ts';
 
 const WAY = [
   { x: 0, z: 0 },

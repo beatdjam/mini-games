@@ -1,7 +1,6 @@
-// The tools the fortress's models are built with (SB-2052): a vertex-coloured triangle soup with a few solids (a prism, a
-// lofted shape with bevels, a box, a turned box, a rod, a lumpy bag) and flat decals laid on a face. A model made with
-// them is one BufferGeometry, so a wall, the nest or a plate is still one draw. The same hands as view/pillboxModel.ts,
-// kept in one place for the models that follow it.
+// The tools a model is built with: a vertex-coloured triangle soup with a few solids (a prism, a lofted shape with
+// bevels, a box, a turned box, a rod, a lumpy bag) and flat decals laid on a face. A model made with them is one
+// BufferGeometry, so a wall or a plate is still one draw.
 import * as THREE from 'three';
 
 export type V = [number, number, number];
@@ -75,7 +74,7 @@ export interface Kit {
   geometry: () => THREE.BufferGeometry;
 }
 
-// `uvMetres`: how many metres of the model one repeat of the concrete picture covers (the pictures are 6 m on a prop).
+// `uvMetres`: how many metres of the model one repeat of the surface picture covers (6 m by default).
 export function createKit(seed: number, uvMetres = 6): Kit {
   const pos: number[] = [];
   const nor: number[] = [];

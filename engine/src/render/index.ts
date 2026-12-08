@@ -3,12 +3,34 @@
 
 export { batcher } from './batch.ts';
 export type { Batch } from './batch.ts';
+export { cameraBoxesOfRect, screenRect, screenXOf } from './camera.ts';
+export type { ScreenRect } from './camera.ts';
+export { insideQuad, viewGround } from '../world/viewGround.ts';
+export type { GroundPoint2, Quad, ViewGroundTune } from '../world/viewGround.ts';
 export { chunkInstances, cullChunks } from './chunks.ts';
 export type { Chunk } from './chunks.ts';
 export { hideInFog } from './fogcull.ts';
 export { FX, burst, clearFx, fireball, parts } from './fx.ts';
+export { addShake, addShakeCapped, extendHitStop, feelStep, newFeel, playerHits, setHitStop } from './feel.ts';
+export type { FeelState, FeelStepTune, HitEvent, PlayerHits } from './feel.ts';
+export { buildGroundShadow, drawGroundShadow, groundShadowMeshName, removeGroundShadowView } from './groundShadow.ts';
+export type { GroundShadowDef, GroundShadowSpot, GroundShadowView } from './groundShadow.ts';
 export { mergeParts } from './merge.ts';
 export { mergeFlat } from './mergeflat.ts';
+export {
+  bakeGeometry,
+  boltsGeometry,
+  flameGeometry,
+  mergeShapes,
+  pistonGeometry,
+  plateGeometry,
+  projectUV,
+  ringGeometry,
+  tubeGeometry,
+} from './mechShapes.ts';
+export type { PlateTaper, ShapeAxis } from './mechShapes.ts';
+export { createKit, sequence } from './modelKit.ts';
+export type { Face, Kit, V } from './modelKit.ts';
 export {
   block,
   canvasTex,
@@ -26,6 +48,8 @@ export {
 export type { Paint } from './paint.ts';
 export { defineMaterial, defineTexture, material, ownMaterial } from './materials.ts';
 export type { MaterialDef, TextureDef, TextureSource } from './materials.ts';
+export { followQuarter, groundPoint, quarterPose, quarterPoseFromCutscene, quarterTuneFrom } from './quarterCamera.ts';
+export type { QuarterPose, QuarterTune } from './quarterCamera.ts';
 export { at, ballGeo, boxGeo, cylGeo } from './parts.ts';
 export {
   UP,

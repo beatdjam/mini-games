@@ -1,6 +1,7 @@
 // Save data: the campaign's progress and the settings, and the conversions from older versions. Pure: reading and
 // writing storage is app/storage.ts.
 
+import { migrateStore, type StoreMigration } from '@engine/core/index.ts';
 import { ECONOMY } from '../data/economy.ts';
 import type { Payout } from './economy.ts';
 
@@ -34,7 +35,7 @@ export const defaultSettings = (): Settings => ({ lang: null });
 
 // The conversions from older versions, in order (to = the version whose shape the function makes), with the save as it
 // is stored. When the version goes up, add each step here.
-export const MIGRATIONS: [to: number, migrate: (out: SaveData, raw: Record<string, unknown>) => void][] = [
+export const MIGRATIONS: StoreMigration<SaveData>[] = [
   // 2: the funds (SB-210); a save from before it starts with the new save's funds
   [
     2,
@@ -44,13 +45,10 @@ export const MIGRATIONS: [to: number, migrate: (out: SaveData, raw: Record<strin
   ],
 ];
 
-// Converts a save to the current version. A stored save without `v` counts as version 0, and every conversion above it
-// runs in order. `data` is the defaults with the save merged in; `raw` is the save as stored (null when there is none).
+// Converts a save to the current version, using this game's version and conversions. A stored save without `v` counts
+// as version 0; `data` is the defaults with the save merged in and `raw` is the save as stored (null when there is none).
 export function migrateSave(data: SaveData, raw: Record<string, unknown> | null): SaveData {
-  const v = typeof raw?.v === 'number' ? raw.v : 0;
-  if (raw) for (const [to, migrate] of MIGRATIONS) if (to > v) migrate(data, raw);
-  data.v = SAVE_VERSION;
-  return data;
+  return migrateStore(data, raw, SAVE_VERSION, MIGRATIONS);
 }
 
 // Writes a clear into the save: the mission's record (cleared, and the best time when this one beats it) and, when the

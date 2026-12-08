@@ -2,10 +2,9 @@
 // camera following the walk or standing still, and the numbers the screen drew, measured by bench.ts.
 import * as THREE from 'three';
 import { addSystem } from '@engine/core/index.ts';
-import { camera, cullChunks, scene } from '@engine/render/index.ts';
+import { camera, cullChunks, quarterPose, scene } from '@engine/render/index.ts';
 import { QUARTER_TUNE } from '../../data/tune.ts';
 import { stream } from '../../logic/rng.ts';
-import { quarterPose } from '../../view/quarterCamera.ts';
 import { GROUND_NAME, SIZE_BOX_NAME } from '../../view/field.ts';
 import { startBench, type BenchParams } from '../outdoor/bench.ts';
 import { buildOutdoor } from '../../view/outdoor.ts';

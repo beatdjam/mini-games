@@ -24,6 +24,23 @@ export function loadStore<T extends Obj>(key: string, defaults: () => T): { data
   } catch (e) {}
   return { data: d, raw: null };
 }
+// One step of a versioned save's conversion: `to` is the version whose shape the function makes, and `migrate` changes
+// the save (the defaults with the stored values merged in) to that shape. `raw` is the save as stored.
+export type StoreMigration<T> = [to: number, migrate: (data: T, raw: Obj) => void];
+// Converts a versioned save to `version`. A stored save without `v` counts as version 0, and every step above the
+// stored version runs in order. `data` is the defaults with the save merged in; `raw` is the save as stored (null when
+// there is none).
+export function migrateStore<T extends { v: number }>(
+  data: T,
+  raw: Obj | null,
+  version: number,
+  migrations: readonly StoreMigration<T>[],
+): T {
+  const v = typeof raw?.v === 'number' ? raw.v : 0;
+  if (raw) for (const [to, migrate] of migrations) if (to > v) migrate(data, raw);
+  data.v = version;
+  return data;
+}
 export function saveStore(key: string, obj: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(obj));

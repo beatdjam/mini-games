@@ -9,7 +9,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE } from '../../src/data/sectors.ts';
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../../src/data/trickle.ts';
 import { QUARTER_TUNE } from '../../src/data/tune.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { insideQuad, rectDistance, viewGround, type GroundRect } from '@engine/world/index.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import {
   NAV_RADIUS,
@@ -25,7 +25,6 @@ import { hudModel } from '../../src/logic/hud.ts';
 import { buildNavField, buildNavGrid, navTarget } from '../../src/logic/nav.ts';
 import { seed } from '../../src/logic/rng.ts';
 import { restoreSuspend, suspendOf } from '../../src/logic/suspend.ts';
-import { insideQuad, viewGround } from '../../src/logic/viewGround.ts';
 import { clearInfantry, holdAlliesFire, newPlayGame } from './playGame.ts';
 
 const DT = 1 / 60;

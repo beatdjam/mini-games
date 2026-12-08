@@ -12,7 +12,7 @@
 // The muzzles (at 0.7 of the box's height, past the seaward face) and the box do not move.
 import * as THREE from 'three';
 import { DEFENSE_COLOR, FORT_COLOR } from '../data/colors.ts';
-import { createKit, type V } from './modelKit.ts';
+import { createKit, type V } from '@engine/render/index.ts';
 
 const HALF_W = 8;
 const HALF_D = 3;

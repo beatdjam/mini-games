@@ -6,7 +6,7 @@ import { PROP_HP, TARGET_HP, TARGET_SIZE, WRECK_SCALE_Y } from '../../src/data/p
 import { MECH_TUNE, MOVE_TUNE } from '../../src/data/tune.ts';
 import type { MapDef } from '../../src/data/types.ts';
 import { M1_LOADOUT, WEAPONS } from '../../src/data/weapons.ts';
-import { rectDistance } from '../../src/logic/collide.ts';
+import { rectDistance } from '@engine/world/index.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import type { Ray3 } from '../../src/logic/fcs.ts';
 import { newGame, step, targetRect, type GameEvent, type GameInput, type GameModel } from '../../src/logic/game.ts';

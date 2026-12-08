@@ -5,7 +5,7 @@ import { createRng } from '@engine/core/index.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
 import { INFANTRY_TUNE, type InfantryTune } from '../../src/data/tune.ts';
 import { isPosted, newCrowd, type Crowd, type Soldier } from '../../src/logic/crowd.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
+import type { Aabb } from '@engine/world/index.ts';
 import { fireAtInfantry, pickInfantry, targetsInfantry, type InfantryShooter } from '../../src/logic/infantryFire.ts';
 
 function soldierAt(x: number, z: number, changes: Partial<Soldier> = {}): Soldier {

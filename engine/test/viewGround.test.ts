@@ -1,11 +1,24 @@
-// The ground the overview camera shows (SB-2230): the view's four corners on the ground at a few screen aspects, the
-// same corners through view/quarterCamera.ts' own ray, and the inside test with and without the margin.
+// The ground the overview camera shows: the view's four corners on the ground at a few screen aspects, the same corners
+// through quarterCamera.ts' own ray, and the inside test with and without the margin.
 import { expect, test } from 'vitest';
-import { QUARTER_TUNE } from '../../src/data/tune.ts';
-import { insideQuad, viewGround, type Quad } from '../../src/logic/viewGround.ts';
-import { groundPoint, quarterPose } from '../../src/view/quarterCamera.ts';
+import { groundPoint, quarterPose, type QuarterTune } from '../src/render/quarterCamera.ts';
+import { insideQuad, viewGround, type Quad } from '../src/world/viewGround.ts';
 
-const MECH = { x: 0, y: 0, z: 0 };
+// The values a game would pass in. The numbers only set the tests' expectations.
+const TUNE: QuarterTune = {
+  azimuth: Math.PI / 4,
+  height: 25,
+  back: 20,
+  lead: 3.75,
+  lookHeight: 1.2,
+  fov: 58,
+  lag: 0.23,
+  zoomScale: 1.4,
+  zoomRange: 90,
+  zoomLag: 0.6,
+};
+
+const TARGET = { x: 0, y: 0, z: 0 };
 const NDC = [
   { x: -1, y: 1 },
   { x: 1, y: 1 },
@@ -35,9 +48,9 @@ const EXPECTED: Record<string, readonly [number, number][]> = {
   ],
 };
 
-test('the view cuts the ground at the corners the ticket works out', () => {
+test('the view cuts the ground at the corners the hand calculation works out', () => {
   for (const aspect of [1, 16 / 9, 21 / 9]) {
-    const quad = viewGround(MECH, QUARTER_TUNE, aspect, 0);
+    const quad = viewGround(TARGET, TUNE, aspect, 0);
     const expected = EXPECTED[String(aspect)];
     expect(expected, `aspect ${aspect}`).toBeDefined();
     quad.forEach((corner, i) => {
@@ -48,11 +61,11 @@ test('the view cuts the ground at the corners the ticket works out', () => {
 });
 
 test('the view matches quarterCamera’s own ray, away from the origin too', () => {
-  for (const feet of [MECH, { x: 13, y: 2.5, z: -7 }]) {
-    const pose = quarterPose(feet, QUARTER_TUNE);
-    const quad = viewGround(feet, QUARTER_TUNE, 16 / 9, 0);
+  for (const feet of [TARGET, { x: 13, y: 2.5, z: -7 }]) {
+    const pose = quarterPose(feet, TUNE);
+    const quad = viewGround(feet, TUNE, 16 / 9, 0);
     NDC.forEach((ndc, i) => {
-      const theirs = groundPoint(pose, QUARTER_TUNE.fov, 16 / 9, ndc, feet.y);
+      const theirs = groundPoint(pose, TUNE.fov, 16 / 9, ndc, feet.y);
       expect(theirs, `corner ${i}`).not.toBeNull();
       expect(Math.hypot(quad[i].x - theirs!.x, quad[i].z - theirs!.z), `corner ${i}`).toBeLessThan(1e-6);
     });
@@ -60,8 +73,7 @@ test('the view matches quarterCamera’s own ray, away from the origin too', () 
 });
 
 test('a wider screen shows more ground', () => {
-  const reach = (aspect: number) =>
-    Math.max(...viewGround(MECH, QUARTER_TUNE, aspect, 0).map(q => Math.hypot(q.x, q.z)));
+  const reach = (aspect: number) => Math.max(...viewGround(TARGET, TUNE, aspect, 0).map(q => Math.hypot(q.x, q.z)));
   expect(reach(21 / 9)).toBeGreaterThan(reach(16 / 9));
   expect(reach(16 / 9)).toBeGreaterThan(reach(1));
 });
@@ -80,8 +92,8 @@ function outsideOf(quad: Quad, side: number, distance: number): { x: number; z: 
 }
 
 test('insideQuad tells the inside, the outside and the margin apart', () => {
-  const raw = viewGround(MECH, QUARTER_TUNE, 16 / 9, 0);
-  const grown = viewGround(MECH, QUARTER_TUNE, 16 / 9, 8);
+  const raw = viewGround(TARGET, TUNE, 16 / 9, 0);
+  const grown = viewGround(TARGET, TUNE, 16 / 9, 8);
   const centroid = {
     x: raw.reduce((sum, q) => sum + q.x, 0) / raw.length,
     z: raw.reduce((sum, q) => sum + q.z, 0) / raw.length,
@@ -100,7 +112,7 @@ test('insideQuad tells the inside, the outside and the margin apart', () => {
 });
 
 test('a corner above the horizon is put at the far limit, not left out', () => {
-  const quad = viewGround(MECH, { ...QUARTER_TUNE, fov: 150 }, 16 / 9, 0);
+  const quad = viewGround(TARGET, { ...TUNE, fov: 150 }, 16 / 9, 0);
   expect(quad).toHaveLength(4);
   for (const corner of quad) {
     expect(Number.isFinite(corner.x)).toBe(true);

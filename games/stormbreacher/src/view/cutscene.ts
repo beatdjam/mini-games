@@ -4,7 +4,7 @@
 // logic/cutscene.ts and data/cutscenes.ts.
 import * as THREE from 'three';
 import { clamp, t } from '@engine/core/index.ts';
-import { camera } from '@engine/render/index.ts';
+import { camera, type FeelState } from '@engine/render/index.ts';
 import { boomShakeAt } from '../data/boom.ts';
 import { HUD_COLOR } from '../data/colors.ts';
 import { CUTSCENES, type CutsceneEvent } from '../data/cutscenes.ts';
@@ -24,7 +24,7 @@ import {
 import type { GameModel } from '../logic/game.ts';
 import type { Battle } from './battle/index.ts';
 import { spawnBoom } from './boom.ts';
-import { feelBoom, spawnDust, type FeelState } from './feel.ts';
+import { feelBoom, spawnDust } from './feel.ts';
 import { buildRiders, drawRiders, removeRiders, type RidersView } from './riders.ts';
 import { ALLY_CRAFT_NAMES, buildCraft, CRAFT_NAME, RAMP_DOWN } from './shore.ts';
 import { buildSinkingCrews, drawSinkingCrews, removeSinkingCrews, type SinkingCrewsView } from './sinkingCrews.ts';

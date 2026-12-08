@@ -1,6 +1,19 @@
 // engine/world: the public entry for the world folder. Games import from here, not from the files inside.
 // The names a game may use are re-exported below; types come from the module that owns them.
 
+export {
+  groundAt,
+  groundIsRamp,
+  isFar,
+  pushOutCircle,
+  rectBox,
+  rectBoxCount,
+  rectBoxes,
+  rectDistance,
+  rectGap,
+  surfaceAt,
+} from './collide.ts';
+export type { GroundRect } from './collide.ts';
 export { isDoorLocked, lockDoor, updateDoors } from './doors.ts';
 export type { DoorMover } from './doors.ts';
 export type { Room, TileMaps } from './dungeonBase.ts';
@@ -9,6 +22,8 @@ export { generateArena, generateDungeon, tileWorldOf } from './dungeonGen.ts';
 export type { TileMapData } from './dungeonGen.ts';
 export { createFloors } from './floors.ts';
 export type { Floors } from './floors.ts';
+export { fireRay, fireRayHit } from './geometry.ts';
+export type { Aabb, RayHit } from './geometry.ts';
 export {
   aimFan,
   clearPool,
@@ -74,5 +89,7 @@ export {
   tileIndex,
   walkable,
 } from './tiles.ts';
+export { insideQuad, viewGround } from './viewGround.ts';
+export type { GroundPoint2, Quad, ViewGroundTune } from './viewGround.ts';
 export { alongOpen, facadePicture, facesToward, floorSides, wallSide } from './walls.ts';
 export type { WallMap } from './walls.ts';

@@ -192,7 +192,7 @@ function hedgehogGeometry(): THREE.BufferGeometry {
 
 // A box whose twelve edges and eight corners are cut back, the low-poly chamfer of the bunker's concrete. Each face
 // keeps its own normal and gets a UV from the plane it lies in, so the concrete picture still runs across it. The cut is
-// held to a quarter of each side (as view/mechShapes.ts does), so a thin piece keeps a real side face instead of a wedge.
+// held to a quarter of each side (as the engine's render/mechShapes.ts does), so a thin piece keeps a real side face instead of a wedge.
 export function chamferBoxGeometry(w: number, h: number, d: number, cut: number): THREE.BufferGeometry {
   const hx = w / 2,
     hy = h / 2,

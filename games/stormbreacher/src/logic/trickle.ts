@@ -7,10 +7,9 @@ import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE, type SpawnZone } from '../dat
 import { SPAWN_AHEAD_TUNE, TRICKLE_TUNE, TRICKLE_WAVE } from '../data/trickle.ts';
 import { QUARTER_TUNE } from '../data/tune.ts';
 import type { MapBounds } from '../data/types.ts';
-import { rectDistance, type GroundRect } from './collide.ts';
+import { insideQuad, rectDistance, viewGround, type GroundRect } from '@engine/world/index.ts';
 import { wallSide } from './fortressSide.ts';
 import { goalsStanding, type SectorPhase, type SectorsState } from './sectors.ts';
-import { insideQuad, viewGround } from './viewGround.ts';
 
 export interface TrickleState {
   t: number; // the seconds to the next enemy (s); 0 or less means one may come now

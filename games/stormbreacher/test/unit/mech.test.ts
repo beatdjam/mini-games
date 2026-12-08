@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { MOVE_TUNE } from '../../src/data/tune.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 import { newMech, stepMech, type MechEvent, type MechInput, type MechState } from '../../src/logic/mech.ts';
 
 const idle: MechInput = {

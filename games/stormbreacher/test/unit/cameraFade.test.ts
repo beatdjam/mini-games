@@ -6,7 +6,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { FADE_TUNE } from '../../src/data/tune.ts';
 import type { MapDef, Prop } from '../../src/data/types.ts';
 import { cameraBlockers } from '../../src/logic/mapShapes.ts';
-import { cameraBoxesOfRect } from '../../src/view/camera.ts';
+import { cameraBoxesOfRect } from '@engine/render/index.ts';
 import {
   addFadeProp,
   dropFade,

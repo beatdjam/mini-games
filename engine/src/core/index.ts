@@ -13,12 +13,14 @@ export {
   encodeStore,
   loadStore,
   mergeDefaults,
+  migrateStore,
   packBits,
   prefGet,
   prefSet,
   saveStore,
   unpackBits,
 } from './store.ts';
+export type { StoreMigration } from './store.ts';
 export {
   clamp,
   createRng,
@@ -35,5 +37,7 @@ export {
   yawToward,
 } from './util.ts';
 export type { Rng } from './util.ts';
+export { createStreams } from './streams.ts';
+export type { Streams } from './streams.ts';
 export { WORLD, clearWorld, groupOf, query, spawn, sweepWorld, worldGroup } from './world.ts';
 export type { WorldObject } from './world.ts';

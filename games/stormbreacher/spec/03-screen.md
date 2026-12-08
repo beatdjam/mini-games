@@ -70,7 +70,7 @@
 - トーチカは爆薬でしか壊れず（6章「トーチカ」）ソフトロックの候補にならないので、体力のバーも制圧の残りも出さない。制圧が効いていることは、銃眼の予兆の光が止まることと、銃眼の灰色の煙（`sb-pillbox-smoke`）で見える。
 - `hudModel` は、`aimTarget` に `TARGET_CHARGE_ONLY` の目標の id が入っていても、`enemy` と `lock` を null にする（旗で開くシャッターの奥の目標、起動の前の要塞の機関砲も同じ）。
 - ロック枠: ソフトロックが狙いを寄せている相手がいる間は、その相手を囲む四隅の鉤形の枠（色は `HUD_COLOR.lock`）を毎フレーム出す。`lock` は `enemy` と同じ相手の箱（目標は `box`、敵は `enemyBox` in `src/logic/game.ts`）。`enemy` が null のときは null。
-- 枠の位置: 相手の箱の8隅をカメラで画面に投影した外接四角（`screenRect` in `src/view/camera.ts`）に余白を足したもの。四角は画面の内側に切る。箱の隅がカメラの後ろにあるとき、または四角が画面の外にあるときは null で、枠を出さない。
+- 枠の位置: 相手の箱の8隅をカメラで画面に投影した外接四角（`screenRect` in engine の `render/camera.ts`）に余白を足したもの。四角は画面の内側に切る。箱の隅がカメラの後ろにあるとき、または四角が画面の外にあるときは null で、枠を出さない。
 - 枠は HTML で HUD と同じ層（`#sbPlayHud` の中、`data-hud="lock"`）に描く（`lockFrame` in `src/view/hudParts.ts`）。
 
 | 名前         | 値  | 単位 | 意味                       |

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { type ProtoDetail, type ProtoKitName } from '../data/mechProto.ts';
 import { buildProtoMech, disposeProtoMech } from './mechProtoModel.ts';
-import { mergeShapes } from './mechShapes.ts';
+import { mergeShapes } from '@engine/render/index.ts';
 
 export interface BakedProto {
   geometry: THREE.BufferGeometry; // group 0 painted, group 1 lit when the kit has lit shapes

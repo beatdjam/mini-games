@@ -336,7 +336,7 @@ export const MECH_PROTO_PAINT_COLOR = {
   accentBase: '238,234,226', // the accent's stripes, so the orange keeps its colour
 };
 
-// The paint on a mech's boxes (SB-1460, 仮): the strokes of view/mechSurfaces.ts, as the canvas's "r,g,b" strings. The
+// The paint on a mech's boxes (SB-1460, 仮): the colours of the strokes, as the canvas's "r,g,b" strings. The
 // picture multiplies the palette's hex, so these stay near white and darken the hue rather than replacing it. Chosen
 // apart from the field's and the HUD's colours so the grime does not read as an effect.
 export const MECH_PAINT_COLOR = {

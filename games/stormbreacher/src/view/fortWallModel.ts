@@ -9,7 +9,7 @@
 // face, a ladder with a safety cage. The hit box does not move: the shape stays inside x 12, y 12 and z 6.
 import * as THREE from 'three';
 import { DEFENSE_COLOR, FORT_COLOR } from '../data/colors.ts';
-import { createKit, type Face, type V } from './modelKit.ts';
+import { createKit, type Face, type V } from '@engine/render/index.ts';
 
 const LENGTH = 6; // half the length (m)
 const BODY = 2.5; // half the body's thickness: the buttresses, the plinth and the merlons make up the rest of 3 m

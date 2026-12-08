@@ -5,7 +5,7 @@
 | フォルダ     | 中身                           | 読んでよいもの                    |
 | ------------ | ------------------------------ | --------------------------------- |
 | `src/data/`  | 表と定義（型・状態・調整の値） | `data/` と engine の core         |
-| `src/logic/` | 状態と1フレームの更新          | `data/`・`logic/`・engine の core |
+| `src/logic/` | 状態と1フレームの更新          | `data/`・`logic/`・engine の core・world |
 | `src/view/`  | 状態を読んで描く               | `data/`・`logic/`・engine・three  |
 | `src/app/`   | 入力・画面・起動               | すべて                            |
 
@@ -13,7 +13,12 @@
 
 `logic/`・`data/` は three・DOM・`view/`・`app/`・`dev/`・`i18n/` を読まない。`data/` は `logic/` も読まない。`view/` は `app/` と `dev/` を読まない。`app/` は `dev/` を読まない（本体のページに開発用の入口が入らないため）。この向きは dependency-cruiser の規則（`sb-logic-data-no-render`・`sb-logic-data-inward`・`sb-data-is-data`・`sb-view-reads-only`・`sb-app-no-dev`・`sb-portable-no-game`）で止めてある。
 
-- 規則 `sb-portable-no-game` に入っているファイルは `src/logic/collide.ts`・`src/logic/mech.ts`・`src/logic/fcs.ts`・`src/logic/fire.ts`・`src/view/camera.ts`・`src/data/tuneTypes.ts` の6つ。機体・カメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
+- 規則 `sb-portable-no-game` に入っているファイルは `src/logic/mech.ts`・`src/logic/fcs.ts`・`src/data/tuneTypes.ts` の3つ。機体・見下ろしカメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
+- 弾の線と箱の交差、平面での円と回った四角の当たりは engine の `world/geometry.ts`・`world/collide.ts` が持つ。ゲームは四角と半径を引数で渡す
+- 画面への投影・見下ろしのカメラ・地面に映る四角形は engine が持つ。箱と点の投影は `render/camera.ts`、姿勢と地面の点は `render/quarterCamera.ts`、地面の四角形は `world/viewGround.ts`。ゲームはカメラ・画面の大きさ・足元と、調整値（`QUARTER_TUNE`）を引数で渡す
+- 接地影の板を作る・置く・消す仕組みは engine の `render/groundShadow.ts` が持つ。ゲームは影を付ける物・種類ごとの大きさ（`GROUND_SHADOW`）・濃さ・高さ・色・置く場所を `src/view/groundShadow.ts` から引数で渡す
+- 画角・揺れ・ヒットストップの計算は engine の `render/feel.ts` が持つ。ゲームはどの出来事でどれだけ揺らすか（`FEEL_TUNE` など）と画角の目標・寄る速さ・揺れの減り方を引数で渡す
+- 模型を組む形の道具は engine が持つ。閉じた形を積んで1つの形にする `createKit`・`sequence` は `render/modelKit.ts`、面取りした板・筒・輪・ピストン・ボルト・炎と、それらを焼いて結合する道具は `render/mechShapes.ts`。ゲームは種・寸法・色・UV の縮尺を引数で渡す
 
 ## データ（src/data/）
 
@@ -42,7 +47,6 @@
 
 - `src/logic/mechTune.ts`: 脚の種類ごとの動きの値を作る `moveTuneOf`
 - `src/logic/mech.ts`: 機体の歩く・跳ぶ・ブースト・着地を、状態を引数で受けて進める純粋な関数で、three も DOM も読まない
-- `src/logic/fire.ts`: 正面への線が的の箱に当たるかを返す純粋な関数
 - `src/logic/fcs.ts`: 照準の線・機体の胸・的から、撃つ向きと `hard` が捕まえた的を決める純粋な関数。本体の射撃は `soft` を使う（`game.ts`）。撃つ向きは弾の出る所（機体の右腕の先）から照準の点へ向ける
 - `src/logic/planes.ts`: 飛行機の動き（機体と関係なくマップの座標で往復）を持つ
 - `src/logic/battle.ts`: 戦場の層の進行（歩兵ドロイドの波と砲撃の予定。6章「戦場の層」）を持ち、`src/view/battle/` が読んで描く（本体と `#view-fx` が同じものを使う）
@@ -60,9 +64,7 @@
 - `src/logic/front.ts`: 台本の旗から前線を読む純粋な関数 `frontOf`
 - `src/logic/script.ts`: ミッションの台本を進める純粋な関数
 - `src/logic/mapCheck.ts`: マップが台本と機体の大きさに合うかを調べる純粋な関数
-- `src/logic/collide.ts`: 平面で円を回った四角から押し出す純粋な関数で、engine へ移す候補なのでゲームのファイルを読まず、四角と半径を引数で受ける（規則 `sb-portable-no-game`）。関数は円を四角から押し出す `pushOutCircle`、点と四角の距離 `rectDistance`、2つの四角の最短距離 `rectGap`、円の下の高い面 `groundAt`
 - `src/logic/mapShapes.ts`: `mapBlockers` が `MapDef` から四角の一覧を作り、通り道の検査と機体の当たりがそれを読む
-- `src/logic/viewGround.ts`: 見下ろしのカメラが地面に映す四角形の純粋な計算（`viewGround`・`insideQuad`。three も DOM も読まない）
 - `src/logic/game.ts`: 出撃の `GameModel` を持ち、`step(game, input, dt)` で入力から1フレーム進める
   - `GameModel` の項目（機体・マップ・目標）: 機体・機体の装甲 `armor` と倒れた印 `downed`・マップ・目標の体力と向き（`yaw`）・トーチカの状態 `pillboxes`（制圧の残り `suppress` と一度撃たれたか `shot` を含む）・壊せる物の体力（`breakables`）
   - `GameModel` の項目（脅威・敵・味方）: 浜の脅威の予告を言ったか `threatMortarCalled`・`threatGunCalled`・敵 `enemies`（持ち場 `post` と逃げる先 `fallbackPost` を含む）・味方の機体 `allies`（足元の高さ `y` と、倒れる前に無線で叫んだか `called`、次の一撃までの待ち `fireT` を含む）・そのフレームの出来事
@@ -84,7 +86,6 @@
 
 ## 画面（src/view/）
 
-- `src/view/camera.ts`: 画面の四角とカメラの箱を作る純粋な関数。`screenRect` は箱を画面へ投影した四角（`ScreenRect`）を返し（カメラの行列を読むだけで、書き換えるのは `updateMatrixWorld` のみ）、`cameraBoxesOfRect` は地面の四角（`GroundRect`）からカメラの箱（`THREE.Box3`）を作る。`scene` は読まない
 - `src/view/world.ts`: マップの描き方を本体と開発用の入口で共有する。`syncWorld`（毎フレーム `dt` を受ける）が、壊れたトーチカを `PILLBOX_BREAK.sec` かけて砂へ沈ませ陸側へ傾け、ほかの壊れた目標をその場で低く暗い姿にし、壊れた物（`breakable` の物）・爆破で開いた物（`game.blasts` の `blasted` の点のハリネズミ）を低く暗い姿にする。シャッターの板も描く（6章「ボス（沿岸砲台）」）
 - `src/view/outdoor.ts`: 地面と物を描く
 - `src/view/shore.ts`: 海と揚陸艇を描く（9章。艇の寸法は `src/data/craft.ts`、歩ける面の四角は `src/logic/craft.ts`。プレイヤーの艇の両隣に、味方機を乗せた艇が並ぶ）
@@ -100,7 +101,7 @@
   - 銃眼の予兆の光と、制圧されて黙った銃眼の煙を `InstancedMesh` 1つずつ（名前 `sb-pillbox-warn`・`sb-pillbox-smoke`）で描く（色は `src/data/colors.ts` の `PILLBOX_WARN_COLOR`・`PILLBOX_SMOKE_COLOR`。6章「トーチカ」）
 - `src/view/look.ts`: 解像度・色味・霧・空・光・地面の色をかけ、`#view-fx`・本体が同じ関数を使う
 - `src/view/field.ts`: 光は半球1つ・太陽1つ（engine の光は外す）
-- `src/view/feel.ts`: 動きの出来事からカメラの揺れ・FOV・ヒットストップ・砂煙を作る
+- `src/view/feel.ts`: 動きの出来事からカメラの揺れ・ヒットストップ・砂煙を作る（画角・揺れ・ヒットストップの計算は engine の `render/feel.ts`）
 - `src/view/sound.ts`: 音の表から出来事の音を選び、engine の合成音で鳴らす（10章「音」）
 - `src/view/enemies.ts`: 敵を種類ごとの `InstancedMesh` で描く。歩兵は `src/view/mechProtoBake.ts` の `bakeProtoMech` が役割のキット（`ENEMY_KITS`）を立ち姿で焼いた形を、近距離用と簡易用の2つ作る。歩く・撃つ・倒れるときの体の動きは `src/view/enemyMotion.ts` が作り、インスタンスの行列に書く（6章「敵」の見た目）
   - 1体は塗装と発光の2グループなので2ドローで、描く回数は見えている近距離用・簡易用のメッシュのグループ数の合計

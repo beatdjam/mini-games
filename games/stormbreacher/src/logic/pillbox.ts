@@ -6,7 +6,7 @@ import { PILLBOX_ARMOR, PILLBOX_TUNE } from '../data/pillbox.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { EnemyShot } from './enemies.ts';
 import { spreadDir } from './fcs.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 
 // A wait summed frame by frame can end a sliver above zero. A wait this near zero has run out, so the warning starts
 // on the frame the wait was meant to end rather than a frame later.

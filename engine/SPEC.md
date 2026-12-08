@@ -256,6 +256,30 @@
   - どちらでもない（少し奥に床がある）か、床から見えないなら `null`
 - `facesToward(d, k, [dx, dz])`: その向きを見る面があるか（見ている床が反対側 `k - (dx, dz)` にあるか）
 
+### 4.8 線と箱・四角の当たり（world/geometry.ts, world/collide.ts）
+
+ゲームの表を読まず、箱・四角・半径・高さをすべて引数で受ける。乱数は使わない。
+
+- `geometry.ts` は線と軸に沿った箱の当たり（スラブ法）
+  - 型 `Aabb`（`minX`・`minY`・`minZ`・`maxX`・`maxY`・`maxZ`）、`RayHit`（当たった箱の番号 `index` と、線に沿った距離 `dist`）
+  - `fireRayHit(ox, oy, oz, dx, dy, dz, range, targets, skip?)`: `range` m 以内で最初に当たる箱と距離。向きは正規化しなくてよい。`skip` に渡した箱（同じオブジェクト）は無視する
+  - `fireRay(...)`: 最初に当たる箱の番号。当たらなければ -1
+- `collide.ts` は平面（XZ）で円と回った四角の当たり
+  - 型 `GroundRect`（真ん中 `x`・`z`、回す前の半分の幅 `halfW`・奥行き `halfD`、向き `yaw`、上面の高さ `top`、坂 `ramp`）
+  - `rectBox`・`rectBoxes`・`rectBoxCount`: 四角を、線が当たる箱にする。坂は面に沿った段の箱の集まりにする
+  - `rectDistance(rect, x, z)`: 点から四角までの距離（中なら 0）。`isFar`: 円が届かないほど遠いか（三角関数を使わない上限）
+  - `rectGap(a, b)`: 2つの四角の最短距離
+  - `surfaceAt(rect, x, z)`: 四角の上面の高さ。坂は低い端の 0 から高い端の `top` へ線形に変わる
+  - `groundAt(x, z, radius, rects, maxTop)`: 円が立つ所のいちばん高い面。`groundIsRamp`: その面が坂か
+  - `pushOutCircle(x, z, radius, rects, over?)`: 円を四角の外へ押し出し、新しい真ん中と押した向きを返す。`over` より低い面の四角には押されない
+
+### 4.9 見下ろしのカメラが地面に映す四角形（world/viewGround.ts）
+
+- `viewGround(feet, tune, aspect, margin)`: 見下ろしのカメラの画面の四隅を、足元の高さの水平面に当てた四角形を返す。地平線より上を向く隅は、その向きの 400m 先で切る。`margin` は四角形の各辺を外向きに広げる余白（m）
+- `insideQuad(quad, x, z)`: 点が四角形の中か。辺の上は内側
+- `tune` は方位・高さ・後ろ・先読み・見る高さ・画角だけを読む（`ViewGroundTune`）。three も DOM も読まない
+- 型 `Quad`（4つの隅 `x`・`z`）、`GroundPoint2`
+
 ## 5. 弾（world/projectiles.ts）
 
 - engine は「動かす」「何かに触れたら知らせる」まで。当たったあとの処理（ダメージ・盾・貫通・爆発など）はゲームが判定関数で渡す
@@ -375,6 +399,56 @@
   - シェーダで描く点を捨てないので、奥行きとステンシルの判定はシェーダの前にできる
 - ステンシルは毎フレームの最初に消える（three.js の `autoClear`）
 
+### 7.7 模型を組む形の道具（render/modelKit.ts, render/mechShapes.ts）
+
+形体を1つの形に組む道具。どれも three だけを読み、色・寸法・軸・分割数は引数で受ける。乱数は `sequence` と `createKit` が種から作る。
+
+- `modelKit.ts` は、頂点色つきの三角形を積んで1つの `BufferGeometry`（`position`・`normal`・`uv`・`color`）にする
+  - `createKit(seed, uvMetres?)` は、`box`・`prism`・`loft`・`bevelBox`・`turned`・`tilted`・`rod`・`bag` で閉じた形を置く。`sheet`・`face`・`decal`・`slab` は面に平らな模様や板を貼る。`ring(xz, y)` は平面の点を同じ高さの輪にする
+  - `uvMetres` は絵1枚が覆うメートル（既定 6）。`darken(below, until, floor)` は `below` から `until` まで下ほど暗くする
+  - `count()` は積んだ三角形の数、`geometry()` は今の形を返す
+  - `sequence(seed)` は同じ種から同じ並び（0〜1）を返す乱数
+- `mechShapes.ts` は、兵器・鎧・建物の部品になる手続き形状を返す
+  - `plateGeometry(w, h, d, bevel, segments?, taper?)`: 角と長い辺を面取りした板。`taper` は上・前の幅、前の高さ、前の下がり、片側の斜めの切れ目を割合で決める
+  - `tubeGeometry(r, len, axis, seg?)`・`ringGeometry(r, tube, axis, seg?)`・`pistonGeometry(r, len, axis, extend?)`・`boltsGeometry(r, count, bolt, axis)`・`flameGeometry(r, len, seg?)`: 筒・輪・2部品のピストン・ボルト列・炎。`flameGeometry` は z = 0 から伸び、z の拡大で長さが変わる
+  - `bakeGeometry(geo, at, rot?)` は位置と向きを形に焼く。`projectUV(geo, tile)` は面の向き（いちばん大きい法線の軸）に合わせて UV を貼る。`mergeShapes(geos, groups?)` は形を1つに結合し、`groups` なら形ごとのグループを残す
+  - 形はすべて非インデックスの三角形で、同じ属性を持つので `mergeShapes` でまとめられる
+
+### 7.8 画面への投影と見下ろしのカメラ（render/camera.ts, render/quarterCamera.ts）
+
+どれも three のカメラか、カメラの姿勢を表す値だけを読み、調整値は引数で受ける。
+
+- `camera.ts` は世界の箱と点を画面へ投影する
+  - `screenRect(box, cam, width, height)`: 箱の8隅を投影した外接四角を画面の内側に切って返す。隅がカメラの後ろにあるときと、四角が画面の外にあるときは null
+  - `screenXOf(x, y, z, cam)`: 点の画面の x（-1 が左端、1 が右端、端で切る）。カメラの後ろなら null
+  - `cameraBoxesOfRect(rect)`: 地面の四角から、線の見通しに使う箱を作る。上面の無い四角は 100m まで
+  - 型 `ScreenRect`（`left`・`top`・`width`・`height`、px）
+- `quarterCamera.ts` は見下ろしのカメラの姿勢を返す
+  - `quarterPose(target, tune)`: 見る点とカメラの位置。見る点は的から画面の上へ `lead` 進み、カメラはそこから `back` 下の向きへ、`height` 上に立つ
+  - `followQuarter(prev, pose, dt, tune)`: 前の姿勢から、時間定数 `lag` で目標の姿勢へ寄せる。前の姿勢が null か `lag` が 0 なら目標をそのまま返す
+  - `quarterPoseFromCutscene(shown)`: カットシーンが見せた位置と見る点から姿勢を作る
+  - `groundPoint(pose, fov, aspect, ndc, y)`: 画面の点が高さ `y` の水平面に当たる所。地平線より上を向くなら null
+  - `quarterTuneFrom(params, base)`: URL の `q.<名前>` で調整値を上書きする。読めない値・範囲外の値・知らない名前は無視する
+  - 型 `QuarterTune`（方位 `azimuth`・高さ `height`・後ろ `back`・先読み `lead`・見る高さ `lookHeight`・画角 `fov`・遅れ `lag`・寄りの倍率 `zoomScale`・寄りの距離 `zoomRange`・寄りの遅れ `zoomLag`）、`QuarterPose`（`pos`・`look`）
+
+### 7.9 接地影（render/groundShadow.ts）
+
+- 影は、地面に伏せた半径 `radius`（m）の平らな板で、中心が濃く外へ薄れる1枚の絵（ゲームが渡す）を貼る。three の影（shadow map）は使わない
+- 種類（ゲームが付ける名前）ごとに1つの `InstancedMesh`。`kinds` の順にグループへ入れ、名前は `<name>-<kind>`。ゲームは種類・大きさ・濃さ・高さ・色・場所を引数で渡す
+- `buildGroundShadow(def)`: 種類ごとのメッシュを作り、`moving` に入っていない種類は `staticSpots(kind)` の場所に置いて見せる。`capacity(kind)` が1種類の上限。板は `lift`（m）だけ地面から上げる
+- `drawGroundShadow(view, spots)`: `moving` の種類を空にしてから、`spots[kind]` の各 `GroundShadowSpot` を置く。`x`・`z` と地面の高さ `y` に `lift` を足した所へ、半径 `radius` の2倍に広げた板を置き、入りきらない分は捨てる。1枚も無い種類は隠す
+- `removeGroundShadowView(view)`: グループをシーンから外し、板と絵を解放する。`groundShadowMeshName(name, kind)` は種類のメッシュの名前
+- 型 `GroundShadowDef`（`name`・`kinds`・`moving`・`opacity`・`lift`・`color`・`disc`・`capacity`・`staticSpots`）・`GroundShadowView`（`group`・`meshes`・`def`）・`GroundShadowSpot`（`x`・`y`・`z`・`radius`）
+
+### 7.10 手応え（render/feel.ts）
+
+- 撃つ・着地・被弾・爆発の揺れ、画角の寄り、ヒットストップを1つの状態 `FeelState` で持つ。状態は画角 `fov`（度）・揺れ `shake`（m）・止める残り `stopT`（s）・揺れの向きの種 `seed`
+- `newFeel(baseFov)` が状態を作る。`addShake(f, amount)` が揺れを足し、`addShakeCapped(f, amount, max)` は `max` を超えないように足す（負の量は足さない）。`setHitStop(f, seconds)` は止める時間を入れ、`extendHitStop(f, seconds)` は長い方を残す
+- `feelStep(f, dt, boosting, baseFov, tune)` が1フレーム進める。画角はブースト中 `tune.boostFov` だけ広い目標へ `tune.fovRate` で寄り、揺れは `tune.shakeDecay` で減る。揺れの向きは固定の並び（種 `seed`）から出し、`Math.random` は使わない。カメラのずれ `THREE.Vector3` と、止まっているか（`stopT > 0`）を返す
+- `playerHits(events)` は `hit`（`enemy` と `weapon` がある）・`melee`（`hit` と `enemy`）・`enemyDown`（`id`）を読み、当てた敵 `hits` と、その中の倒した敵 `kills` を返す
+- 型 `FeelState`・`FeelStepTune`（`boostFov`・`fovRate`・`shakeDecay`）・`HitEvent`・`PlayerHits`
+- ゲーム側: どの出来事でどれだけ揺らすか・止めるかの表、画角の目標と寄る速さ、揺れの減り方
+
 ## 8. 音（audio/）
 
 - 効果音も BGM も、音声ファイルを使わず Web Audio で合成する
@@ -446,7 +520,12 @@
   - オブジェクトはキーごとに深く重ね、配列やそれ以外の値は置き換える
   - 新しい版で足した項目は、古いセーブでも既定値で補われる
   - `__proto__`・`constructor`・`prototype` のキーは重ねない（貼り付けたセーブコードから、すべてのオブジェクトに項目を足されないように）
-- 返り値の `raw` は保存されていたそのままの値。古い版からの変換はゲームが `raw` を見て行う
+  - 読めない保存（JSON でない・オブジェクトでない）は捨てて、既定値を返す
+- 返り値の `raw` は保存されていたそのままの値
+- `migrateStore(data, raw, version, migrations)`: 版付きのセーブを今の版へ変換する
+  - `v` の無い保存は版 0。保存された版より上（`to > v`）の `[to, migrate]` を並びの順に流し、最後に `data.v` を `version` にする
+  - `data` は既定値に保存を重ねたもの、`raw` は保存されていたそのままの値（無ければ null）。`migrations` は `StoreMigration<T>` の並び
+  - ゲームは今の版の番号と、版ごとの変換の並びを渡す
 - `prefGet` / `prefSet`: タブの記憶など、失っても困らない小さな値
 - **セーブのコード**: `encodeStore(tag, obj)` はセーブを1行の文字列にする（別の端末へ移すため）。`decodeStore(tag, code)` は戻す
   - 形式は `<tag>:<base64url>.<チェックサム8桁>`
