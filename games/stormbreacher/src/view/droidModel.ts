@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { DROID_COLOR } from '../data/colors.ts';
 import { DROID_PARTS, DROID_TUNE, type DroidDetail, type DroidShape } from '../data/droids.ts';
-import { bakeGeometry, mergeShapes, plateGeometry, ringGeometry, tubeGeometry } from './mechShapes.ts';
+import { bakeGeometry, mergeShapes, plateGeometry, ringGeometry, tubeGeometry } from '@engine/render/index.ts';
 
 // Group 0 is painted, group 1 is lit (the material array in battle/parts.ts follows this order).
 export interface DroidGeometries {

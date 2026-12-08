@@ -1,7 +1,7 @@
-// The shapes a dense mech is made of (SB-1468): a chamfered plate, a tube, a ring, a two-part piston, a ring of bolts
-// and the boost's flame. Each is a BufferGeometry in metres, centred on its own place (the flame starts at z = 0), and
-// bake puts it where the table says. They are tools for any mech: data/mechProto.ts is the first table that reads them.
-// The shapes are made once when a mech is built, never per frame, and mergeShapes joins them by material and moving part.
+// The shapes a machine is made of: a chamfered plate, a tube, a ring, a two-part piston, a ring of bolts and a flame.
+// Each is a BufferGeometry in metres, centred on its own place (the flame starts at z = 0), and bake puts it where the
+// caller asks. The shapes are made once when a model is built, never per frame, and mergeShapes joins them by material
+// and moving part.
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -33,7 +33,7 @@ function alongAxis(geometry: THREE.BufferGeometry, axis: ShapeAxis): THREE.Buffe
 
 // A box whose corners and long edges are chamfered, read as armour: the cross-section is an octagon and the ends are
 // beveled by the same `bevel`, so no edge is a razor line. Total size is exactly [width, height, depth].
-// `taper` then bends the box into the shapes the mech's faces are cut from: a plate that narrows toward the top or the
+// `taper` then bends the box into the shapes a machine's faces are cut from: a plate that narrows toward the top or the
 // front, a wedge whose front edge is shorter and lower, and a side cut diagonally. The facets stay flat, so the cuts
 // read as armour rather than as a smooth blob.
 export function plateGeometry(
@@ -162,7 +162,7 @@ export function boltsGeometry(radius: number, count: number, bolt: number, axis:
   return nonIndexed(alongAxis(mergeShapes(parts.map(nonIndexed)), axis));
 }
 
-// The boost's flame: a cone along +z whose point is its far end, starting at z = 0 so a scale on z stretches it back.
+// A flame: a cone along +z whose point is its far end, starting at z = 0 so a scale on z stretches it back.
 export function flameGeometry(radius: number, length = 1, segments = 8): THREE.BufferGeometry {
   const geometry = new THREE.CylinderGeometry(radius * 0.28, radius, length, segments, 1, true);
   geometry.rotateX(Math.PI / 2);
@@ -214,8 +214,8 @@ export function projectUV(geometry: THREE.BufferGeometry, tile: number): THREE.B
 }
 
 // Joins shapes into one geometry (one draw). The shapes must carry the same attributes; every shape here does. With
-// `useGroups`, each shape becomes a group in the result, so one mesh can draw them with a material per shape (the
-// infantry droids put the painted body and its lit parts in one instanced mesh this way).
+// `useGroups`, each shape becomes a group in the result, so one mesh can draw them with a material per shape (a painted
+// body and its lit parts in one instanced mesh, for one).
 export function mergeShapes(geometries: THREE.BufferGeometry[], useGroups = false): THREE.BufferGeometry {
   if (geometries.length === 0) throw new Error('mergeShapes needs at least one shape');
   const merged = BufferGeometryUtils.mergeBufferGeometries(geometries, useGroups);
@@ -223,7 +223,7 @@ export function mergeShapes(geometries: THREE.BufferGeometry[], useGroups = fals
   return merged;
 }
 
-// Every shape of a mech is drawn as triangles, and three's merge wants them all the same way.
+// Every shape is drawn as triangles, and three's merge wants them all the same way.
 function nonIndexed(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   const converted = geometry.index === null ? geometry : geometry.toNonIndexed();
   if (converted.getAttribute('uv') === undefined && converted.getAttribute('position') !== undefined) {

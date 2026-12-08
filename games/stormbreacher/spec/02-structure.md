@@ -15,6 +15,7 @@
 
 - 規則 `sb-portable-no-game` に入っているファイルは `src/logic/mech.ts`・`src/logic/fcs.ts`・`src/view/camera.ts`・`src/data/tuneTypes.ts` の4つ。機体・カメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
 - 弾の線と箱の交差、平面での円と回った四角の当たりは engine の `world/geometry.ts`・`world/collide.ts` が持つ。ゲームは四角と半径を引数で渡す
+- 模型を組む形の道具は engine が持つ。閉じた形を積んで1つの形にする `createKit`・`sequence` は `render/modelKit.ts`、面取りした板・筒・輪・ピストン・ボルト・炎と、それらを焼いて結合する道具は `render/mechShapes.ts`。ゲームは種・寸法・色・UV の縮尺を引数で渡す
 
 ## データ（src/data/）
 

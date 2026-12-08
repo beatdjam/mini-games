@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { PROTO_KITS, PROTO_SKELETON } from '../data/mechProto.ts';
 import { bakeProtoParts } from './mechProtoBake.ts';
-import { bakeGeometry, mergeShapes, plateGeometry, tubeGeometry } from './mechShapes.ts';
+import { bakeGeometry, mergeShapes, plateGeometry, tubeGeometry } from '@engine/render/index.ts';
 
 export interface WardenShapes {
   body: THREE.BufferGeometry; // painted armour, frame and the command mark

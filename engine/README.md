@@ -108,6 +108,17 @@
   - `boxGeo(w, h, d)`・`cylGeo(rt, rb, len, seg?)`・`ballGeo(r, detail?)`: 大きさごとに1つ作って共有する
   - `at(geo, mat, x?, y?, z?, along?)`: メッシュをその位置に置く。`along` に `'x'`・`'z'` を渡すと、円柱の軸をそちらへ寝かせる
   - ゲーム側: これで組む（部品の一覧から組む `materials.ts` の `buildParts` とは別の形）
+- `src/render/modelKit.ts`: 模型を1つの形に組む道具。頂点色つきの三角形を積み、1つの `BufferGeometry` にする
+  - `createKit(seed, uvMetres?)`: 種から同じ模型を作る。`box`・`prism`・`loft`・`bevelBox`・`turned`・`tilted`・`rod`・`bag` で形を置き、`face`・`decal`・`slab` で面に模様を貼る。`geometry()` が `position`・`normal`・`uv`・`color` を持つ形を返し、`count()` は三角形の数
+  - `sequence(seed)`: 同じ種から同じ並びを返す小さな乱数。`darken(below, until, floor)` は下ほど暗くする
+  - 型 `Kit`・`Face`・`V`
+  - ゲーム側: 種・色・寸法と、`uvMetres`（絵1枚が覆うメートル）
+- `src/render/mechShapes.ts`: 兵器や建物の部品になる手続き形状。どれもメートルの `BufferGeometry`
+  - `plateGeometry(w, h, d, bevel, segments?, taper?)`: 角と長い辺を面取りした板。`taper` で上・前を細くし、前を下げ、片側を斜めに切れる
+  - `tubeGeometry(r, len, axis, seg?)`・`ringGeometry(r, tube, axis, seg?)`・`pistonGeometry(r, len, axis, extend?)`・`boltsGeometry(r, count, bolt, axis)`・`flameGeometry(r, len, seg?)`: 筒・輪・ピストン・ボルト列・炎（`flameGeometry` は z = 0 から伸びる）
+  - `bakeGeometry(geo, at, rot?)`: 位置と向きを形に焼く。`projectUV(geo, tile)`: 面の向きに合わせて UV を貼る。`mergeShapes(geos, groups?)`: 形を1つに結合する（`groups` なら形ごとのグループを残す）
+  - 型 `ShapeAxis`・`PlateTaper`
+  - ゲーム側: 寸法・軸・分割数・面取り。色は材質か、形に焼く頂点色で付ける
 - `src/render/merge.ts`: 部品の多い模型を、少ない回数で描く。`mergeParts(root, keep)`（一緒に動く部品を、材質ごとに1つのメッシュにまとめる。見た目は変わらない）
   - ゲーム側: 動く部品とコードが触る部品を `keep` に渡す。模型を作った直後、描く前に一度呼ぶ
 - `src/render/chunks.ts`: 区画ごとに描く

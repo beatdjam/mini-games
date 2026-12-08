@@ -392,6 +392,21 @@
   - シェーダで描く点を捨てないので、奥行きとステンシルの判定はシェーダの前にできる
 - ステンシルは毎フレームの最初に消える（three.js の `autoClear`）
 
+### 7.7 模型を組む形の道具（render/modelKit.ts, render/mechShapes.ts）
+
+形体を1つの形に組む道具。どれも three だけを読み、色・寸法・軸・分割数は引数で受ける。乱数は `sequence` と `createKit` が種から作る。
+
+- `modelKit.ts` は、頂点色つきの三角形を積んで1つの `BufferGeometry`（`position`・`normal`・`uv`・`color`）にする
+  - `createKit(seed, uvMetres?)` は、`box`・`prism`・`loft`・`bevelBox`・`turned`・`tilted`・`rod`・`bag` で閉じた形を置く。`sheet`・`face`・`decal`・`slab` は面に平らな模様や板を貼る。`ring(xz, y)` は平面の点を同じ高さの輪にする
+  - `uvMetres` は絵1枚が覆うメートル（既定 6）。`darken(below, until, floor)` は `below` から `until` まで下ほど暗くする
+  - `count()` は積んだ三角形の数、`geometry()` は今の形を返す
+  - `sequence(seed)` は同じ種から同じ並び（0〜1）を返す乱数
+- `mechShapes.ts` は、兵器・鎧・建物の部品になる手続き形状を返す
+  - `plateGeometry(w, h, d, bevel, segments?, taper?)`: 角と長い辺を面取りした板。`taper` は上・前の幅、前の高さ、前の下がり、片側の斜めの切れ目を割合で決める
+  - `tubeGeometry(r, len, axis, seg?)`・`ringGeometry(r, tube, axis, seg?)`・`pistonGeometry(r, len, axis, extend?)`・`boltsGeometry(r, count, bolt, axis)`・`flameGeometry(r, len, seg?)`: 筒・輪・2部品のピストン・ボルト列・炎。`flameGeometry` は z = 0 から伸び、z の拡大で長さが変わる
+  - `bakeGeometry(geo, at, rot?)` は位置と向きを形に焼く。`projectUV(geo, tile)` は面の向き（いちばん大きい法線の軸）に合わせて UV を貼る。`mergeShapes(geos, groups?)` は形を1つに結合し、`groups` なら形ごとのグループを残す
+  - 形はすべて非インデックスの三角形で、同じ属性を持つので `mergeShapes` でまとめられる
+
 ## 8. 音（audio/）
 
 - 効果音も BGM も、音声ファイルを使わず Web Audio で合成する

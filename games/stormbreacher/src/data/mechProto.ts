@@ -36,7 +36,7 @@ export const PROTO_MATERIALS: Record<ProtoMaterial, ProtoMaterialDef> = {
   mark: { metalness: 0.1, roughness: 0.65, emissive: 0, envMapIntensity: 0.5 },
 };
 
-// How a plate is bent away from its box (view/mechShapes.ts's plateGeometry): its width top and bottom and front and
+// How a plate is bent away from its box (the engine's render/mechShapes.ts plateGeometry): its width top and bottom and front and
 // back, a wedge's shorter front, a front edge that drops, and a cut on one side. A multiplier of 1 keeps the box.
 export interface ProtoPlateTaper {
   top?: number; // width at the top, against the bottom

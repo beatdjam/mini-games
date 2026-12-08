@@ -10,6 +10,20 @@ export { FX, burst, clearFx, fireball, parts } from './fx.ts';
 export { mergeParts } from './merge.ts';
 export { mergeFlat } from './mergeflat.ts';
 export {
+  bakeGeometry,
+  boltsGeometry,
+  flameGeometry,
+  mergeShapes,
+  pistonGeometry,
+  plateGeometry,
+  projectUV,
+  ringGeometry,
+  tubeGeometry,
+} from './mechShapes.ts';
+export type { PlateTaper, ShapeAxis } from './mechShapes.ts';
+export { createKit, sequence } from './modelKit.ts';
+export type { Face, Kit, V } from './modelKit.ts';
+export {
   block,
   canvasTex,
   grain,

@@ -1,5 +1,5 @@
 // Draws the prototype mech (SB-1468, second pass SB-1469, third pass SB-1471): the table in data/mechProto.ts, built
-// out of view/mechShapes.ts and merged by material, so a mech of a hundred shapes costs a handful of draws. The joints
+// out of the engine's render/mechShapes.ts and merged by material, so a mech of a hundred shapes costs a handful of draws. The joints
 // are a small skeleton: the hips, a knee and an ankle on each leg, a shoulder and an elbow on each arm, and the head, so
 // the mech stands with its knees bent and its torso forward, walks with a knee lift, folds its legs in the air and dips
 // its elbow as it fires. Each shape is bound to one bone with full weight, which bends the parts without a mesh apiece.
@@ -53,7 +53,7 @@ import {
   projectUV,
   ringGeometry,
   tubeGeometry,
-} from './mechShapes.ts';
+} from '@engine/render/index.ts';
 
 // The bones the shapes are bound to. The hips hold the body and both legs; the torso leans, the head stays level, each
 // arm swings from its shoulder and bends at its elbow, and each leg folds at its knee and keeps its foot flat at the
