@@ -9,6 +9,11 @@ const root = path.resolve(
   path.join(__dirname, '..'),
   process.argv[2] || (console.error('usage: node tools/check_i18n.js games/<game-id>'), process.exit(2)),
 );
+// A game without a page or language files (the drawing-free battle prototype) has nothing to check.
+if (!fs.existsSync(path.join(root, 'src/i18n')) || !fs.existsSync(path.join(root, 'index.html'))) {
+  console.log(`skip: ${path.relative(path.join(__dirname, '..'), root)} has no page or language files`);
+  process.exit(0);
+}
 const files = [];
 (function walk(d) {
   for (const f of fs.readdirSync(d)) {

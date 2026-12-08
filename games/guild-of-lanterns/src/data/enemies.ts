@@ -1,0 +1,60 @@
+// The enemy table. Every value is provisional (仮). The traits are what a gambit can look for; an enemy may have
+// more than one.
+import type { EnemyDef, EnemyKind } from './types.ts';
+
+export const ENEMIES: Record<EnemyKind, EnemyDef> = {
+  // A plain soldier: no trait, a middle-sized body.
+  grunt: {
+    hp: 75,
+    atk: 18,
+    def: 5,
+    speed: 9,
+    attack: 'melee',
+    traits: [],
+  },
+  // The horde: weak and fast, so an area hit thins it quickly.
+  wolf: {
+    hp: 45,
+    atk: 14,
+    def: 3,
+    speed: 13,
+    attack: 'melee',
+    traits: ['horde'],
+  },
+  // It stays out of a swordsman's reach; an archer brings it down.
+  harpy: {
+    hp: 65,
+    atk: 17,
+    def: 4,
+    speed: 12,
+    attack: 'melee',
+    traits: ['flying'],
+  },
+  // It mends another enemy instead of attacking while that enemy is hurt.
+  shaman: {
+    hp: 70,
+    atk: 12,
+    def: 4,
+    speed: 8,
+    attack: 'magic',
+    traits: ['healer'],
+  },
+  // Physical hits nearly stop at its guard; magic passes it.
+  golem: {
+    hp: 190,
+    atk: 26,
+    def: 16,
+    speed: 6,
+    attack: 'melee',
+    traits: ['tough'],
+  },
+  // A large tough body: it takes time to bring down even after the small enemies are gone.
+  brute: {
+    hp: 260,
+    atk: 32,
+    def: 9,
+    speed: 7,
+    attack: 'melee',
+    traits: ['tough'],
+  },
+};

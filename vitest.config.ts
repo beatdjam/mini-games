@@ -73,11 +73,12 @@ export default defineConfig({
           browser: browser(),
         },
       },
-      ...games.flatMap(id =>
-        existsSync(`games/${id}/test/unit`)
-          ? [nodeProject(id, 'unit'), nodeProject(id, 'integration'), e2eProject(id)]
-          : [gameProject(id)],
-      ),
+      ...games.flatMap(id => {
+        if (!existsSync(`games/${id}/test/unit`)) return [gameProject(id)];
+        // A game with the node layers only (no page test and no setup) gets no empty e2e project.
+        const hasPageTest = existsSync(`games/${id}/test/e2e`) || existsSync(`games/${id}/test/setup.ts`);
+        return [nodeProject(id, 'unit'), nodeProject(id, 'integration'), ...(hasPageTest ? [e2eProject(id)] : [])];
+      }),
     ],
     reporters: ci
       ? [
