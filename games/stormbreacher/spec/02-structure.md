@@ -17,6 +17,7 @@
 - 弾の線と箱の交差、平面での円と回った四角の当たりは engine の `world/geometry.ts`・`world/collide.ts` が持つ。ゲームは四角と半径を引数で渡す
 - 画面への投影・見下ろしのカメラ・地面に映る四角形は engine が持つ。箱と点の投影は `render/camera.ts`、姿勢と地面の点は `render/quarterCamera.ts`、地面の四角形は `world/viewGround.ts`。ゲームはカメラ・画面の大きさ・足元と、調整値（`QUARTER_TUNE`）を引数で渡す
 - 接地影の板を作る・置く・消す仕組みは engine の `render/groundShadow.ts` が持つ。ゲームは影を付ける物・種類ごとの大きさ（`GROUND_SHADOW`）・濃さ・高さ・色・置く場所を `src/view/groundShadow.ts` から引数で渡す
+- 画角・揺れ・ヒットストップの計算は engine の `render/feel.ts` が持つ。ゲームはどの出来事でどれだけ揺らすか（`FEEL_TUNE` など）と画角の目標・寄る速さ・揺れの減り方を引数で渡す
 - 模型を組む形の道具は engine が持つ。閉じた形を積んで1つの形にする `createKit`・`sequence` は `render/modelKit.ts`、面取りした板・筒・輪・ピストン・ボルト・炎と、それらを焼いて結合する道具は `render/mechShapes.ts`。ゲームは種・寸法・色・UV の縮尺を引数で渡す
 
 ## データ（src/data/）
@@ -100,7 +101,7 @@
   - 銃眼の予兆の光と、制圧されて黙った銃眼の煙を `InstancedMesh` 1つずつ（名前 `sb-pillbox-warn`・`sb-pillbox-smoke`）で描く（色は `src/data/colors.ts` の `PILLBOX_WARN_COLOR`・`PILLBOX_SMOKE_COLOR`。6章「トーチカ」）
 - `src/view/look.ts`: 解像度・色味・霧・空・光・地面の色をかけ、`#view-fx`・本体が同じ関数を使う
 - `src/view/field.ts`: 光は半球1つ・太陽1つ（engine の光は外す）
-- `src/view/feel.ts`: 動きの出来事からカメラの揺れ・FOV・ヒットストップ・砂煙を作る
+- `src/view/feel.ts`: 動きの出来事からカメラの揺れ・ヒットストップ・砂煙を作る（画角・揺れ・ヒットストップの計算は engine の `render/feel.ts`）
 - `src/view/sound.ts`: 音の表から出来事の音を選び、engine の合成音で鳴らす（10章「音」）
 - `src/view/enemies.ts`: 敵を種類ごとの `InstancedMesh` で描く。歩兵は `src/view/mechProtoBake.ts` の `bakeProtoMech` が役割のキット（`ENEMY_KITS`）を立ち姿で焼いた形を、近距離用と簡易用の2つ作る。歩く・撃つ・倒れるときの体の動きは `src/view/enemyMotion.ts` が作り、インスタンスの行列に書く（6章「敵」の見た目）
   - 1体は塗装と発光の2グループなので2ドローで、描く回数は見えている近距離用・簡易用のメッシュのグループ数の合計

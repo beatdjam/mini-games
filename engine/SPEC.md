@@ -440,6 +440,15 @@
 - `removeGroundShadowView(view)`: グループをシーンから外し、板と絵を解放する。`groundShadowMeshName(name, kind)` は種類のメッシュの名前
 - 型 `GroundShadowDef`（`name`・`kinds`・`moving`・`opacity`・`lift`・`color`・`disc`・`capacity`・`staticSpots`）・`GroundShadowView`（`group`・`meshes`・`def`）・`GroundShadowSpot`（`x`・`y`・`z`・`radius`）
 
+### 7.10 手応え（render/feel.ts）
+
+- 撃つ・着地・被弾・爆発の揺れ、画角の寄り、ヒットストップを1つの状態 `FeelState` で持つ。状態は画角 `fov`（度）・揺れ `shake`（m）・止める残り `stopT`（s）・揺れの向きの種 `seed`
+- `newFeel(baseFov)` が状態を作る。`addShake(f, amount)` が揺れを足し、`addShakeCapped(f, amount, max)` は `max` を超えないように足す（負の量は足さない）。`setHitStop(f, seconds)` は止める時間を入れ、`extendHitStop(f, seconds)` は長い方を残す
+- `feelStep(f, dt, boosting, baseFov, tune)` が1フレーム進める。画角はブースト中 `tune.boostFov` だけ広い目標へ `tune.fovRate` で寄り、揺れは `tune.shakeDecay` で減る。揺れの向きは固定の並び（種 `seed`）から出し、`Math.random` は使わない。カメラのずれ `THREE.Vector3` と、止まっているか（`stopT > 0`）を返す
+- `playerHits(events)` は `hit`（`enemy` と `weapon` がある）・`melee`（`hit` と `enemy`）・`enemyDown`（`id`）を読み、当てた敵 `hits` と、その中の倒した敵 `kills` を返す
+- 型 `FeelState`・`FeelStepTune`（`boostFov`・`fovRate`・`shakeDecay`）・`HitEvent`・`PlayerHits`
+- ゲーム側: どの出来事でどれだけ揺らすか・止めるかの表、画角の目標と寄る速さ、揺れの減り方
+
 ## 8. 音（audio/）
 
 - 効果音も BGM も、音声ファイルを使わず Web Audio で合成する

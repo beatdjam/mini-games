@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
+import { feelStep, newFeel } from '@engine/render/index.ts';
 import { BOOM_DEFS } from '../../src/data/boom.ts';
 import { FEEL_TUNE } from '../../src/data/tune.ts';
 import type { MechEvent } from '../../src/logic/mech.ts';
-import { feelBoom, feelDamage, feelEvents, feelStep, newFeel } from '../../src/view/feel.ts';
+import { feelBoom, feelDamage, feelEvents } from '../../src/view/feel.ts';
 
 const fire: MechEvent = { kind: 'fire', speed: 0 };
 

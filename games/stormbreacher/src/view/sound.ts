@@ -2,7 +2,7 @@
 // then plays them with the engine's synth. It only reads the game; the state in logic/ never knows a sound exists.
 import { audioNow, noiseBurst, sweepTone } from '@engine/audio/index.ts';
 import { createRng, type Rng } from '@engine/core/index.ts';
-import { camera, screenXOf } from '@engine/render/index.ts';
+import { camera, playerHits, screenXOf } from '@engine/render/index.ts';
 import {
   SOUND_AMBIENT,
   SOUND_DISTANCE,
@@ -17,7 +17,6 @@ import {
 import { HIT_FEEL_TUNE } from '../data/tune.ts';
 import { WARDEN_INTRO } from '../data/warden.ts';
 import { isHostileBullet, type Bullet, type GameEvent, type GameModel } from '../logic/game.ts';
-import { playerHits } from './hitFeel.ts';
 
 // A place on the ground the sound comes from.
 export interface SoundPoint {

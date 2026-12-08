@@ -3,14 +3,14 @@
 // data/boom.ts's row for the selected kind, so the next blast shows the new value; nothing is saved. The knobs are the
 // shared tuning panel (dev/tunePanel.ts), which also copies the changed values in the table's shape.
 import { addSystem } from '@engine/core/index.ts';
-import { camera, renderer, scene } from '@engine/render/index.ts';
+import { camera, feelStep, newFeel, renderer, scene } from '@engine/render/index.ts';
 import { BOOM_DEFS, BOOM_SHAKE, boomShakeAt, type BoomKind } from '../../data/boom.ts';
 import { lookOf } from '../../data/looks.ts';
 import { M1B_HAND } from '../../data/maps/m1b-hand.ts';
 import { M1 } from '../../data/missions/m1.ts';
 import { FEEL_TUNE, FOV_TUNE } from '../../data/tune.ts';
 import { boomCounts, buildBooms, drawBooms, spawnBoom } from '../../view/boom.ts';
-import { feelBoom, feelStep, newFeel } from '../../view/feel.ts';
+import { feelBoom } from '../../view/feel.ts';
 import { applyLookTo } from '../../view/look.ts';
 import { CRAFT_NAME } from '../../view/shore.ts';
 import { createTunePanel, type TuneRange } from '../tunePanel.ts';

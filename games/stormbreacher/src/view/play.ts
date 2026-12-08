@@ -14,6 +14,10 @@ import {
   quarterTuneFrom,
   scene,
   screenRect,
+  feelStep,
+  newFeel,
+  playerHits,
+  type FeelState,
   type QuarterPose,
 } from '@engine/render/index.ts';
 import { BLAST_LIFT, boomShakeAt, landBlastHeight, type BoomKind } from '../data/boom.ts';
@@ -68,12 +72,11 @@ import { fadeStep } from './fade.ts';
 import { drawHazards, buildHazardView, shellBurst, type HazardView } from './hazards.ts';
 import { buildHeldGroundView, drawHeldGround, type HeldGroundView } from './heldGround.ts';
 import { buildBooms, drawBooms, spawnBoom } from './boom.ts';
-import { feelBoom, feelDamage, feelEvents, feelMelee, feelStep, newFeel, spawnDust, type FeelState } from './feel.ts';
+import { feelBoom, feelDamage, feelEvents, feelMelee, spawnDust } from './feel.ts';
 import { buildCutsceneView, drawCutscene, type CutsceneView } from './cutscene.ts';
 import { buildGunfireView, drawGunfire, spawnImpact, spawnMuzzleFlash, type GunfireView } from './gunfire.ts';
 import { buildSeaFire, drawSeaFire, type SeaFireView } from './seaFire.ts';
 import { buildPlayHud, drawHud, stepFallPop, type PlayHud } from './hud.ts';
-import { playerHits } from './hitFeel.ts';
 import { hitGlow } from './hudRing.ts';
 import { buildHurtView, hurtBlast, hurtDamage, hurtStep, type HurtView } from './hurt.ts';
 import { applyLookTo } from './look.ts';

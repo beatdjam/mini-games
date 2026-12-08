@@ -96,6 +96,14 @@
   - ゲーム側: 窓のある面とガラスの長方形（面の 0〜1）、遠景の絵（円筒に巻く横長の絵）と円筒の大きさ。遠景は、動かないグループに入れる
 - `src/render/fx.ts`: パーティクル（`burst`）と爆発の光（`fireball`）、`clearFx()`。システム `FX.particles` / `FX.fireballs` をエンジンが登録する
   - ゲーム側: 動かすモードを `FX.particles.modes` などに入れる（入れなければ全モードで動く）
+- `src/render/feel.ts`: 撃つ・着地・被弾・爆発に合わせた画角・カメラの揺れ・ヒットストップ
+  - `newFeel(baseFov)`: 状態 `FeelState`（画角 `fov`・揺れ `shake`・止める残り `stopT`・揺れの向きの種 `seed`）を作る
+  - `addShake(f, amount)`・`addShakeCapped(f, amount, max)`: 揺れを足す。後者は `max` で止める（負の量は足さない）
+  - `setHitStop(f, seconds)`・`extendHitStop(f, seconds)`: 止める時間を入れる・長い方を残す
+  - `feelStep(f, dt, boosting, baseFov, tune)`: 1フレーム進め、画角・カメラのずれ（`THREE.Vector3`）・止まっているかを返す。揺れの向きは固定の並びから出し、`Math.random` は使わない
+  - `playerHits(events)`: 撃った物・殴った物が当てた敵と倒した敵の id を集める（`HitEvent` の `kind`・`enemy`・`weapon`・`hit`・`id` を読む）
+  - 型 `FeelState`・`FeelStepTune`・`HitEvent`・`PlayerHits`
+  - ゲーム側: どの出来事でどれだけ揺らすか・止めるかの表、画角の目標と寄る速さ、揺れの減り方（`FeelStepTune`）
 - `src/render/materials.ts`: ステージと敵で共通の、名前で引くテクスチャとマテリアル
   - `defineTexture(name, { src, size?, repeat? })`: 描く関数か画像の URL
   - `defineMaterial(name, def)`: 表面 `map`・光る部分 `glow`・色・発光・ライトの有無・透明度
