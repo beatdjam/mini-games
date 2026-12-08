@@ -1,6 +1,6 @@
 # 4. 乱数
 
-- 乱数は `src/logic/rng.ts` の1つの口からだけ引く。ほかで `Math.random` を呼ばない
+- 乱数は `src/logic/rng.ts` の1つの口からだけ引く。列を作る仕組みは engine の `createStreams`（`@engine/core`）にあり、`rng.ts` はこのゲームの列の名前と salt の表を渡す。ほかで `Math.random` を呼ばない
 - `rng()`: 全体の乱数。`seed(n)` で種を入れると、同じ種からは同じ並びになる
 - `stream(name)`: 要素ごとの専用の乱数列。種を入れると、種と `STREAM_SALT[name]` を混ぜた種から始まる
 - 列は `field`・`fcs`・`map`・`craters` と、次のもの:

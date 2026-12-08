@@ -34,6 +34,11 @@
   - `wrapAngle`: 角度を -π〜π に収める
   - `turnToward`: 近いほうへ最大 max だけ向きを変える
   - `isTouch`: タッチの端末かどうか。`initInput` が body に `touch` / `desk` クラスを付ける
+- `src/core/streams.ts`: 名前ごとに分けた乱数の列
+  - `createStreams(salt)`: 列の名前と、列ごとに種へ混ぜる値（salt）の表から、`seed(n)`・`rng()`・`stream(name)` を持つものを返す
+  - `seed(n)`: 種を入れ直し、作った列を忘れる。`rng()` は列を持たない所の乱数、`stream(name)` は種と salt を混ぜた所から始まる列
+  - 種を入れていないときは、どれも `Math.random` から引く
+  - ゲーム側: 列の名前一覧と salt の表。作ったものを、ゲームの乱数の口として公開する
 - `src/core/i18n.ts`: `LANG`, `lang`, `t(key, values)`, `setLang(code)`, `setI18nHook(fn)`, `fillData`, `applyStaticText`, `defaultLang`
   - ゲーム側: `LANG.<code>` を登録する言語ファイル（`ja` は必須で、キーが無いときの予備）。定義に名前を流し込むなら `setI18nHook(fn)` で関数を登録
 - `src/core/langslots.ts`: `withLang(table, blank)`
