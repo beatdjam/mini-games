@@ -1,0 +1,51 @@
+// The kinds this prototype knows. Everything is provisional: the battle is run without a page, to compare
+// gambits with levels.
+
+export type Side = 'ally' | 'enemy';
+
+// The two rows of a line. A melee attack reaches the back row only while the front row is empty.
+export type Row = 'front' | 'back';
+
+export type ClassKind = 'swordsman' | 'archer' | 'mage';
+
+export type AttackKind = 'melee' | 'ranged' | 'magic';
+
+// The traits that make an enemy answer a different gambit. An enemy may have more than one.
+export type EnemyTrait = 'flying' | 'healer' | 'tough' | 'horde';
+
+export type EnemyKind = 'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute';
+
+export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute';
+
+export interface ClassDef {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  mp: number;
+  attack: AttackKind;
+}
+
+export interface PartySlot {
+  classKind: ClassKind;
+  row: Row;
+}
+
+export interface EnemyDef {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  attack: AttackKind;
+  traits: readonly EnemyTrait[];
+}
+
+export interface EnemySpawn {
+  kind: EnemyKind;
+  row: Row;
+}
+
+export interface EncounterDef {
+  name: string;
+  enemies: readonly EnemySpawn[];
+}

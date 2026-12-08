@@ -81,7 +81,8 @@ jobs:
                 elif [ "$game" = sector-dive-ex ]; then
                   add sector-dive-ex-1 "--project sector-dive-ex-e2e --shard=1/2"
                   add sector-dive-ex-2 "--project sector-dive-ex-e2e --shard=2/2"
-                else
+                elif [ -d "games/$game/test/e2e" ] || [ -f "games/$game/test/setup.ts" ]; then
+                  # a game with the node layers only (no page test yet) has no e2e project (vitest.config.ts)
                   others="$others --project $game-e2e"
                 fi
               else

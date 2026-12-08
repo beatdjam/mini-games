@@ -1,0 +1,41 @@
+// The three classes and the party that fights every encounter. Every value is provisional (仮). A class grows
+// with the level by the amounts in BATTLE_TUNE.
+import type { ClassDef, ClassKind, PartySlot } from './types.ts';
+
+export const CLASSES: Record<ClassKind, ClassDef> = {
+  // The front line: it hits hard, but a flying enemy is out of its reach.
+  swordsman: {
+    hp: 110,
+    atk: 20,
+    def: 6,
+    speed: 12,
+    mp: 0,
+    attack: 'melee',
+  },
+  // The back line's physical attacker: it is the one that can bring down a flying enemy.
+  archer: {
+    hp: 80,
+    atk: 19,
+    def: 4,
+    speed: 11,
+    mp: 0,
+    attack: 'ranged',
+  },
+  // The slow caster: its magic passes a tough enemy's guard, and its MP limits the area hit.
+  mage: {
+    hp: 70,
+    atk: 24,
+    def: 3,
+    speed: 7,
+    mp: 30,
+    attack: 'magic',
+  },
+};
+
+// The same party for every encounter and every gambit: the comparison changes the gambit and the level only.
+export const PARTY: readonly PartySlot[] = [
+  { classKind: 'swordsman', row: 'front' },
+  { classKind: 'swordsman', row: 'front' },
+  { classKind: 'archer', row: 'back' },
+  { classKind: 'mage', row: 'back' },
+];
