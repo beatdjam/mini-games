@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="" data-i18n-content="meta.description">
+<meta name="build" content="dev">
+<meta name="robots" content="noindex">
+<title>Guild of Lanterns</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;background:#0b1016;color:#e6edf3;
+  font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  font-size:14px;line-height:1.45;
+}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:#9ad7ff}
+#glApp{max-width:1100px;margin:0 auto;padding:18px 16px 40px}
+.topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+.title{font-size:22px;font-weight:700;letter-spacing:.06em}
+.status{font-size:12px;letter-spacing:.18em;color:#8aa0b3;text-transform:uppercase}
+.panel{border:1px solid #263241;background:#111923;padding:14px;margin-bottom:16px}
+.panel h2{margin:0 0 12px;font-size:15px;letter-spacing:.12em;color:#ffcf6a;text-transform:uppercase}
+.panel h3{margin:10px 0 6px;font-size:12px;letter-spacing:.12em;color:#8aa0b3;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.row > label{min-width:5.5em;color:#b9c7d3}
+select,button{border:1px solid #33475b;background:#0d151e;padding:5px 8px;border-radius:3px}
+select:focus-visible,button:focus-visible{outline:2px solid #54c8ff;outline-offset:1px}
+button:hover{border-color:#54c8ff}
+button.active{border-color:#ffcf6a;color:#ffcf6a}
+button:disabled{opacity:.4;cursor:default}
+.enemies{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
+.enemy{display:flex;align-items:center;gap:6px;border:1px solid #263241;background:#0d151e;padding:4px 8px;border-radius:3px}
+.enemy-name{font-weight:600}
+.trait{font-size:11px;color:#ffcf6a;border:1px solid #5a4a26;padding:0 5px;border-radius:2px}
+#glParty{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.member{border:1px solid #263241;background:#0d151e;padding:8px}
+.member-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.member-name{font-weight:600}
+.member-meta{font-size:11px;color:#8aa0b3}
+.rule{display:grid;grid-template-columns:1.5em minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;margin:4px 0}
+.rule-num{color:#ffcf6a;font-variant-numeric:tabular-nums;text-align:right}
+.rule select{min-width:0;width:100%}
+.rule-pct{width:5.2em}
+#glBattle .controls{display:flex;flex-wrap:wrap;gap:8px}
+#glSeed{font-family:ui-monospace,monospace;color:#ffcf6a}
+#glStage{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.side{border:1px solid #263241;background:#0d151e;padding:8px;min-height:120px}
+.side h3{margin:0 0 6px;font-size:12px;letter-spacing:.12em;color:#8aa0b3;text-transform:uppercase}
+.side.enemy h3{color:#ff9a8a}
+.rows{display:flex;flex-direction:column;gap:6px}
+.unit-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
+.row-label{width:2.4em;font-size:11px;color:#6f8396;padding-top:4px}
+.unit{flex:1 1 120px;min-width:110px;border:1px solid #33475b;background:#111923;padding:5px 6px}
+.unit.downed{opacity:.45}
+.unit.downed .unit-name{text-decoration:line-through}
+.unit-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.unit-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-flags{font-size:10px;color:#ffcf6a;white-space:nowrap}
+.bar{height:5px;background:#263241;margin-top:3px;border-radius:2px;overflow:hidden}
+.bar span{display:block;height:100%;width:100%;transition:width .08s linear}
+.bar.hp span{background:#6bdc8a}
+.bar.gauge span{background:#54c8ff}
+.unit.downed .bar.hp span{background:#ff6b6b}
+.unit-mp{font-size:10px;color:#8aa0b3;margin-top:2px}
+.unit-action{font-size:10px;color:#b9c7d3;margin-top:3px;min-height:1.4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#glLog{height:180px;overflow:auto;margin-top:12px;padding:8px;border:1px solid #263241;background:#070c12;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c7d3}
+.log-line{white-space:nowrap}
+#glResult,#glBatchResult{margin-top:12px;border:1px solid #5a4a26;background:#17130a;padding:10px}
+.result-title{font-size:14px;font-weight:700;letter-spacing:.1em;color:#ffcf6a;margin-bottom:4px}
+.result-line{font-size:13px}
+@media (max-width:700px){
+  #glApp{padding:10px 10px 30px}
+  #glParty{grid-template-columns:minmax(0,1fr)}
+  #glStage{grid-template-columns:minmax(0,1fr)}
+  .rule{grid-template-columns:1.5em minmax(0,1fr) auto}
+  .rule-then{grid-column:2 / -1}
+}
+</style>
+</head>
+<body>
+<div id="glApp">
+  <header class="topbar">
+    <div>
+      <div class="title" data-i18n="app.title"></div>
+      <div class="status" data-i18n="app.status"></div>
+    </div>
+    <a href="../../" data-i18n="app.back"></a>
+  </header>
+
+  <section class="panel" id="glBuilder">
+    <h2 data-i18n="builder.title"></h2>
+    <div class="row">
+      <label for="glEncounter" data-i18n="builder.encounter"></label>
+      <select id="glEncounter"></select>
+    </div>
+    <h3 data-i18n="builder.enemies"></h3>
+    <div id="glEnemies" class="enemies"></div>
+    <div class="row">
+      <label for="glLevel" data-i18n="builder.level"></label>
+      <select id="glLevel"></select>
+    </div>
+    <div class="row">
+      <label for="glPreset" data-i18n="builder.preset"></label>
+      <select id="glPreset"></select>
+      <button id="glLoadPreset" type="button" data-i18n="builder.loadPreset"></button>
+    </div>
+    <div id="glParty"></div>
+  </section>
+
+  <section class="panel" id="glBattle">
+    <h2 data-i18n="battle.title"></h2>
+    <div class="controls">
+      <button id="glFight" type="button" data-i18n="battle.fight"></button>
+      <button id="glAgain" type="button" data-i18n="battle.again" disabled></button>
+      <button id="glBatch" type="button" data-i18n="battle.batch"></button>
+    </div>
+    <div class="row">
+      <span data-i18n="battle.seed"></span>
+      <span id="glSeed">-</span>
+    </div>
+    <div class="row">
+      <span data-i18n="battle.speed"></span>
+      <button type="button" data-speed="1" class="active" data-i18n="speed.x1"></button>
+      <button type="button" data-speed="2" data-i18n="speed.x2"></button>
+      <button type="button" data-speed="4" data-i18n="speed.x4"></button>
+      <button type="button" data-speed="instant" data-i18n="speed.instant"></button>
+    </div>
+    <div id="glStage"></div>
+    <div id="glLog"></div>
+    <div id="glResult" hidden></div>
+    <div id="glBatchResult" hidden></div>
+  </section>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

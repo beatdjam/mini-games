@@ -39,15 +39,28 @@ export function conditionHolds(condition: GambitCondition, view: GambitView, hor
   }
 }
 
+// The chosen action and the index of the rule that held (0-based). A null index means no rule held and the
+// fallback (the nearest enemy) is used.
+export interface ChosenAction {
+  action: ActionKind;
+  rule: number | null;
+}
+
 // The first rule that holds is the character's action this turn; the fallback is the nearest enemy. A list longer
-// than GAMBIT_TUNE.slots is cut at the slot count: the extra rules are never read.
-export function chooseAction(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ActionKind {
+// than GAMBIT_TUNE.slots is cut at the slot count: the extra rules are never read. The index is kept so a view can
+// show which numbered rule matched.
+export function chooseRule(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ChosenAction {
   const limit = Math.min(rules.length, GAMBIT_TUNE.slots);
   for (let i = 0; i < limit; i++) {
     const rule = rules[i];
-    if (conditionHolds(rule.when, view, hordeCount)) return rule.then;
+    if (conditionHolds(rule.when, view, hordeCount)) return { action: rule.then, rule: i };
   }
-  return 'attackNearest';
+  return { action: 'attackNearest', rule: null };
+}
+
+// The action alone, for callers that do not need the rule number.
+export function chooseAction(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ActionKind {
+  return chooseRule(rules, view, hordeCount).action;
 }
 
 function anyAlive(actors: readonly GambitActor[]): boolean {
