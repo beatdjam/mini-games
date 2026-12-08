@@ -2,8 +2,8 @@
 // characters) and when a character acts (the view a gambit reads); the step itself allocates nothing.
 import { createStreams, type Rng } from '@engine/core/index.ts';
 import { PARTY } from '../data/classes.ts';
-import { chooseAction, type GambitActor, type GambitView } from './gambit.ts';
-import type { GambitSet } from '../data/gambits.ts';
+import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
+import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import type { BattleTune } from '../data/tune.ts';
 import type { AttackKind, ClassKind, EncounterId, EnemyKind, EnemyTrait, Row, Side } from '../data/types.ts';
@@ -25,19 +25,24 @@ export interface Combatant extends GambitActor {
   speed: number;
   mp: number;
   maxMp: number;
+  gambitRules: readonly GambitRule[]; // the rules this character reads, in order
   gauge: number;
   guarding: boolean;
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   airTimer: number; // s left until it changes between airborne and landed
 }
 
-export interface BattleOptions {
+// One source of gambit rules. The comparison and the tests pass the class sets; the page passes one list per party
+// slot, so the two swordsmen can carry different rules.
+export type BattleGambits =
+  { gambits: GambitSet; partyGambits?: never } | { partyGambits: readonly (readonly GambitRule[])[]; gambits?: never };
+
+export type BattleOptions = BattleGambits & {
   encounter: EncounterId;
   seed: number;
   level: number;
-  gambits: GambitSet;
   rules?: BattleRules; // left out, the game's own tables are used; the comparison passes the values it is trying
-}
+};
 
 export interface BattleResult {
   outcome: BattleOutcome;
@@ -47,57 +52,110 @@ export interface BattleResult {
   enemyHpRatio: number;
 }
 
-export function runBattle(options: BattleOptions): BattleResult {
+export interface BattleEventTarget {
+  id: string;
+  damage: number;
+  heal: number;
+}
+
+// What one character did in a step. A rule index is 0-based and null when no rule held (the fallback) or an enemy
+// acted.
+export type BattleEventAction = ActionKind | 'enemyAttack' | 'heal';
+
+export interface BattleEvent {
+  actorId: string;
+  action: BattleEventAction;
+  rule: number | null;
+  targets: readonly BattleEventTarget[];
+}
+
+// A battle advanced by hand, one fixed step at a time: the page reads the characters and the events of each step.
+export interface BattleRun {
+  allies: Combatant[];
+  enemies: Combatant[];
+  steps: number;
+  done: boolean;
+  events: BattleEvent[]; // the events of the last step, cleared when the next step starts
+  tune: BattleTune;
+  rng: Rng;
+}
+
+export function createBattle(options: BattleOptions): BattleRun {
   const rules = options.rules ?? BATTLE_RULES;
-  const tune = rules.tune;
-  const allies = makeAllies(options.level, rules);
+  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits);
   const enemies = makeEnemies(options.encounter, rules);
 
   const streams = createStreams(STREAM_SALT);
   streams.seed(options.seed);
-  const rng = streams.stream('battle');
+  return {
+    allies,
+    enemies,
+    steps: 0,
+    done: false,
+    events: [],
+    tune: rules.tune,
+    rng: streams.stream('battle'),
+  };
+}
 
-  let steps = 0;
-  while (steps * tune.dt < tune.maxSec) {
-    steps++;
-    updateFlying(enemies, tune);
-    for (const ally of allies) {
-      if (!ally.alive) continue;
-      fillGauge(ally, tune);
-      if (ally.gauge >= tune.gaugeMax) {
-        ally.gauge = 0;
-        ally.guarding = false;
-        allyAct(ally, allies, enemies, options.gambits, tune, rng);
-      }
+// The same order as the loop that runBattle used: flying, the allies' gauges and actions, the enemies' gauges and
+// actions, then the end checks.
+export function stepBattle(run: BattleRun): void {
+  if (run.done) return;
+  const tune = run.tune;
+  run.events.length = 0;
+  run.steps++;
+  updateFlying(run.enemies, tune);
+  for (const ally of run.allies) {
+    if (!ally.alive) continue;
+    fillGauge(ally, tune);
+    if (ally.gauge >= tune.gaugeMax) {
+      ally.gauge = 0;
+      ally.guarding = false;
+      allyAct(ally, run.allies, run.enemies, tune, run.rng, run.events);
     }
-    for (const enemy of enemies) {
-      if (!enemy.alive) continue;
-      fillGauge(enemy, tune);
-      if (enemy.gauge >= tune.gaugeMax) {
-        enemy.gauge = 0;
-        enemy.guarding = false;
-        enemyAct(enemy, enemies, allies, tune, rng);
-      }
-    }
-    if (!anyAlive(allies) || !anyAlive(enemies)) break;
   }
+  for (const enemy of run.enemies) {
+    if (!enemy.alive) continue;
+    fillGauge(enemy, tune);
+    if (enemy.gauge >= tune.gaugeMax) {
+      enemy.gauge = 0;
+      enemy.guarding = false;
+      enemyAct(enemy, run.enemies, run.allies, tune, run.rng, run.events);
+    }
+  }
+  if (!anyAlive(run.allies) || !anyAlive(run.enemies) || run.steps * tune.dt >= tune.maxSec) run.done = true;
+}
 
-  const alliesAlive = anyAlive(allies);
-  const enemiesAlive = anyAlive(enemies);
+export function battleResult(run: BattleRun): BattleResult {
+  const alliesAlive = anyAlive(run.allies);
+  const enemiesAlive = anyAlive(run.enemies);
   let outcome: BattleOutcome = 'draw';
   if (!enemiesAlive && alliesAlive) outcome = 'win';
   else if (!alliesAlive && enemiesAlive) outcome = 'lose';
 
   return {
     outcome,
-    sec: steps * tune.dt,
-    steps,
-    allyHpRatio: hpRatio(allies),
-    enemyHpRatio: hpRatio(enemies),
+    sec: run.steps * run.tune.dt,
+    steps: run.steps,
+    allyHpRatio: hpRatio(run.allies),
+    enemyHpRatio: hpRatio(run.enemies),
   };
 }
 
-function makeAllies(level: number, rules: BattleRules): Combatant[] {
+// One battle to the end, for the comparison and the batch button.
+export function runBattle(options: BattleOptions): BattleResult {
+  const run = createBattle(options);
+  while (!run.done) stepBattle(run);
+  return battleResult(run);
+}
+
+function makeAllies(
+  level: number,
+  rules: BattleRules,
+  classGambits: GambitSet | undefined,
+  partyGambits: readonly (readonly GambitRule[])[] | undefined,
+): Combatant[] {
   const grown = Math.max(0, Math.floor(level) - 1);
   const allies: Combatant[] = [];
   for (let i = 0; i < PARTY.length; i++) {
@@ -121,6 +179,7 @@ function makeAllies(level: number, rules: BattleRules): Combatant[] {
       speed: def.speed + growth.speed * grown,
       mp: maxMp,
       maxMp,
+      gambitRules: partyGambits?.[i] ?? classGambits?.[slot.classKind] ?? [],
       gauge: 0,
       alive: true,
       guarding: false,
@@ -153,6 +212,7 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
       speed: def.speed,
       mp: 0,
       maxMp: 0,
+      gambitRules: [],
       gauge: 0,
       alive: true,
       guarding: false,
@@ -187,82 +247,139 @@ function allyAct(
   actor: Combatant,
   allies: Combatant[],
   enemies: Combatant[],
-  gambits: GambitSet,
   tune: BattleTune,
   rng: Rng,
+  events: BattleEvent[],
 ): void {
   if (actor.classKind === null) return;
   const view: GambitView = { self: actor, allies, enemies };
-  const action = chooseAction(gambits[actor.classKind], view, tune.hordeCount);
-  switch (action) {
-    case 'attackNearest': {
-      const target = nearestTarget(actor, enemies);
-      if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+  const chosen = chooseRule(actor.gambitRules, view, tune.hordeCount);
+  switch (chosen.action) {
+    case 'attackNearest':
+      strike(actor, nearestTarget(actor, enemies), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
       return;
-    }
-    case 'attackFlying': {
-      const target = firstWithTrait(enemies, 'flying');
-      if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+    case 'attackFlying':
+      strike(actor, firstWithTrait(enemies, 'flying'), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
       return;
-    }
-    case 'attackHealer': {
-      const target = firstWithTrait(enemies, 'healer');
-      if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+    case 'attackHealer':
+      strike(actor, firstWithTrait(enemies, 'healer'), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
       return;
-    }
-    case 'attackTough': {
-      const target = firstWithTrait(enemies, 'tough');
-      if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+    case 'attackTough':
+      strike(actor, firstWithTrait(enemies, 'tough'), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
       return;
-    }
-    case 'attackLowestHp': {
-      const target = lowestHpTarget(actor, enemies, allies);
-      if (target) hit(actor, target, tune, 1, rng);
+    case 'attackLowestHp':
+      strike(
+        actor,
+        lowestHpTarget(actor, enemies, allies),
+        allies,
+        enemies,
+        tune,
+        rng,
+        chosen.action,
+        chosen.rule,
+        events,
+      );
       return;
-    }
     case 'aoe':
       if (actor.classKind === 'mage' && actor.mp >= tune.aoeMpCost) {
         actor.mp -= tune.aoeMpCost;
+        const targets: BattleEventTarget[] = [];
         for (const target of enemies) {
-          if (target.alive) hit(actor, target, tune, tune.aoeMul, rng, true);
+          if (target.alive)
+            targets.push({ id: target.id, damage: hit(actor, target, tune, tune.aoeMul, rng, true), heal: 0 });
         }
+        events.push({ actorId: actor.id, action: 'aoe', rule: chosen.rule, targets });
         return;
       }
       // Without the MP the mage falls back to the nearest enemy, like the last rule.
-      nearestAttack(actor, allies, enemies, tune, rng);
+      strike(actor, nearestTarget(actor, enemies), allies, enemies, tune, rng, 'attackNearest', chosen.rule, events);
       return;
     case 'moveFront':
       actor.row = 'front';
+      events.push(selfEvent(actor.id, 'moveFront', chosen.rule));
       return;
     case 'moveBack':
       actor.row = 'back';
+      events.push(selfEvent(actor.id, 'moveBack', chosen.rule));
       return;
     case 'guard':
       actor.guarding = true;
+      events.push(selfEvent(actor.id, 'guard', chosen.rule));
       return;
   }
 }
 
-function nearestAttack(actor: Combatant, allies: Combatant[], enemies: Combatant[], tune: BattleTune, rng: Rng): void {
-  const target = nearestTarget(actor, enemies);
-  if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+// One attack from a rule: the event says whether it landed and on whom.
+function strike(
+  actor: Combatant,
+  target: Combatant | null,
+  allies: Combatant[],
+  enemies: Combatant[],
+  tune: BattleTune,
+  rng: Rng,
+  action: ActionKind,
+  rule: number | null,
+  events: BattleEvent[],
+): void {
+  if (target && canReach(actor, target, allies, enemies)) {
+    const damage = hit(actor, target, tune, 1, rng);
+    events.push({ actorId: actor.id, action, rule, targets: [{ id: target.id, damage, heal: 0 }] });
+  } else {
+    events.push({ actorId: actor.id, action, rule, targets: [] });
+  }
 }
 
-function enemyAct(actor: Combatant, enemies: Combatant[], allies: Combatant[], tune: BattleTune, rng: Rng): void {
+// A guard or a row change: the character itself is the target of the event.
+function selfEvent(actorId: string, action: BattleEventAction, rule: number | null): BattleEvent {
+  return { actorId, action, rule, targets: [{ id: actorId, damage: 0, heal: 0 }] };
+}
+
+function enemyAct(
+  actor: Combatant,
+  enemies: Combatant[],
+  allies: Combatant[],
+  tune: BattleTune,
+  rng: Rng,
+  events: BattleEvent[],
+): void {
   if (hasTrait(actor, 'healer')) {
     const hurt = lowestHpRatioOther(actor, enemies);
     if (hurt && hurt.hp < hurt.maxHp * tune.healerHpRatio) {
+      const before = hurt.hp;
       hurt.hp = Math.min(hurt.maxHp, hurt.hp + Math.round(hurt.maxHp * tune.healRatio));
+      events.push({
+        actorId: actor.id,
+        action: 'heal',
+        rule: null,
+        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before }],
+      });
       return;
     }
   }
   const target = nearestTarget(actor, allies);
-  if (target && canReach(actor, target, allies, enemies)) hit(actor, target, tune, 1, rng);
+  if (target && canReach(actor, target, allies, enemies)) {
+    const damage = hit(actor, target, tune, 1, rng);
+    events.push({
+      actorId: actor.id,
+      action: 'enemyAttack',
+      rule: null,
+      targets: [{ id: target.id, damage, heal: 0 }],
+    });
+  } else {
+    events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [] });
+  }
 }
 
 // A physical hit is the swordsman's and the archer's; a magic hit is the mage's. The area hit uses the same magic
-// with a smaller share for each enemy.
-function hit(attacker: Combatant, target: Combatant, tune: BattleTune, share: number, rng: Rng, areaHit = false): void {
+// with a smaller share for each enemy. Returns the damage actually taken.
+function hit(
+  attacker: Combatant,
+  target: Combatant,
+  tune: BattleTune,
+  share: number,
+  rng: Rng,
+  areaHit = false,
+): number {
   const magic = areaHit || attacker.attack === 'magic';
   let raw = attacker.atk * rng.rand(tune.damageVarianceMin, tune.damageVarianceMax);
   if (magic) {
@@ -275,11 +392,13 @@ function hit(attacker: Combatant, target: Combatant, tune: BattleTune, share: nu
   }
   raw *= share;
   if (target.guarding) raw *= tune.guardTakenMul;
-  target.hp -= Math.max(1, Math.round(raw));
+  const damage = Math.max(1, Math.round(raw));
+  target.hp -= damage;
   if (target.hp <= 0) {
     target.hp = 0;
     target.alive = false;
   }
+  return damage;
 }
 
 // Melee reaches the back row only while the front row is empty. A swordsman can reach a flying enemy only while
