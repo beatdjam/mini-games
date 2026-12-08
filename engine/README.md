@@ -130,6 +130,12 @@
   - `bakeGeometry(geo, at, rot?)`: 位置と向きを形に焼く。`projectUV(geo, tile)`: 面の向きに合わせて UV を貼る。`mergeShapes(geos, groups?)`: 形を1つに結合する（`groups` なら形ごとのグループを残す）
   - 型 `ShapeAxis`・`PlateTaper`
   - ゲーム側: 寸法・軸・分割数・面取り。色は材質か、形に焼く頂点色で付ける
+- `src/render/groundShadow.ts`: 地面に置く柔らかい接地影
+  - `buildGroundShadow(def)`: 種類ごとに1つの `InstancedMesh` を作り、動かない種類はその場に置く
+  - `drawGroundShadow(view, spots)`: 動く種類の影を、このフレームの場所（`GroundShadowSpot` の `x`・`y`・`z`・`radius`）へ置き直す。`y` は地面の高さで、板は `lift` だけ上に置く
+  - `removeGroundShadowView(view)`: シーンから外し、板と絵を解放する。`groundShadowMeshName(name, kind)` は種類のメッシュの名前
+  - 型 `GroundShadowDef`（`name`・`kinds`・`moving`・`opacity`・`lift`・`color`・`disc`・`capacity`・`staticSpots`）・`GroundShadowView`・`GroundShadowSpot`
+  - ゲーム側: 何に影を付けるか、種類ごとの大きさ・濃さ・高さ・色・置く場所と、板に貼る柔らかい丸い絵
 - `src/render/merge.ts`: 部品の多い模型を、少ない回数で描く。`mergeParts(root, keep)`（一緒に動く部品を、材質ごとに1つのメッシュにまとめる。見た目は変わらない）
   - ゲーム側: 動く部品とコードが触る部品を `keep` に渡す。模型を作った直後、描く前に一度呼ぶ
 - `src/render/chunks.ts`: 区画ごとに描く

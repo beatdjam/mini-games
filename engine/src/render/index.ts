@@ -11,6 +11,8 @@ export { chunkInstances, cullChunks } from './chunks.ts';
 export type { Chunk } from './chunks.ts';
 export { hideInFog } from './fogcull.ts';
 export { FX, burst, clearFx, fireball, parts } from './fx.ts';
+export { buildGroundShadow, drawGroundShadow, groundShadowMeshName, removeGroundShadowView } from './groundShadow.ts';
+export type { GroundShadowDef, GroundShadowSpot, GroundShadowView } from './groundShadow.ts';
 export { mergeParts } from './merge.ts';
 export { mergeFlat } from './mergeflat.ts';
 export {

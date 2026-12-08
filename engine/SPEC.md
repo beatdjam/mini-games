@@ -431,6 +431,15 @@
   - `quarterTuneFrom(params, base)`: URL の `q.<名前>` で調整値を上書きする。読めない値・範囲外の値・知らない名前は無視する
   - 型 `QuarterTune`（方位 `azimuth`・高さ `height`・後ろ `back`・先読み `lead`・見る高さ `lookHeight`・画角 `fov`・遅れ `lag`・寄りの倍率 `zoomScale`・寄りの距離 `zoomRange`・寄りの遅れ `zoomLag`）、`QuarterPose`（`pos`・`look`）
 
+### 7.9 接地影（render/groundShadow.ts）
+
+- 影は、地面に伏せた半径 `radius`（m）の平らな板で、中心が濃く外へ薄れる1枚の絵（ゲームが渡す）を貼る。three の影（shadow map）は使わない
+- 種類（ゲームが付ける名前）ごとに1つの `InstancedMesh`。`kinds` の順にグループへ入れ、名前は `<name>-<kind>`。ゲームは種類・大きさ・濃さ・高さ・色・場所を引数で渡す
+- `buildGroundShadow(def)`: 種類ごとのメッシュを作り、`moving` に入っていない種類は `staticSpots(kind)` の場所に置いて見せる。`capacity(kind)` が1種類の上限。板は `lift`（m）だけ地面から上げる
+- `drawGroundShadow(view, spots)`: `moving` の種類を空にしてから、`spots[kind]` の各 `GroundShadowSpot` を置く。`x`・`z` と地面の高さ `y` に `lift` を足した所へ、半径 `radius` の2倍に広げた板を置き、入りきらない分は捨てる。1枚も無い種類は隠す
+- `removeGroundShadowView(view)`: グループをシーンから外し、板と絵を解放する。`groundShadowMeshName(name, kind)` は種類のメッシュの名前
+- 型 `GroundShadowDef`（`name`・`kinds`・`moving`・`opacity`・`lift`・`color`・`disc`・`capacity`・`staticSpots`）・`GroundShadowView`（`group`・`meshes`・`def`）・`GroundShadowSpot`（`x`・`y`・`z`・`radius`）
+
 ## 8. 音（audio/）
 
 - 効果音も BGM も、音声ファイルを使わず Web Audio で合成する
