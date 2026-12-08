@@ -46,11 +46,12 @@
   - ゲーム側: 言語ファイルが入れる項目の空の値。中身は `setLang` のときに `fillData` で入れる
 - `src/core/store.ts`: セーブと小さな保存
   - `encodeStore` / `decodeStore`: セーブを端末間で移す1行のコード。暗号化ではなく、読みにくく・書き換えにくくするだけ
-  - `loadStore(key, defaults)`: 保存済みの値を既定値に深く重ねて `{ data, raw }` を返す
+  - `loadStore(key, defaults)`: 保存済みの値を既定値に深く重ねて `{ data, raw }` を返す。読めない保存（JSON でない・オブジェクトでない）は捨てて既定値にする
+  - `migrateStore(data, raw, version, migrations)`: 版付きのセーブを今の版へ。`v` の無いセーブは版 0 として、保存された版より上の `[to, migrate]` を順に流し、最後に `v` を今の版にする。型 `StoreMigration<T>`
   - `saveStore`, `clearStore`
   - `packBits` / `unpackBits`: オン・オフの並びを1つ1ビットの短い文字列にする。探索済みのマップのタイルなど
   - `prefGet` / `prefSet`: タブの記憶など小さな値
-  - ゲーム側: 既定値を返す関数。古い版からの変換は `raw` を見てゲーム側でやる
+  - ゲーム側: 既定値を返す関数、今の版の番号、版ごとの変換 `[to, migrate]` の並び
 - `src/core/stale.ts`: 古いページ検出。キャッシュに残った古いページなら、最新版の URL へ1回だけ切り替える
   - ゲーム側: `<meta name="build" content="dev">`（ビルドが版番号に書き換え、`version.json` も出す。このファイルはページに埋め込まれる）
 - `src/core/feedback.ts`: `openFeedback(info)`（全ゲーム共通の Google フォームを、ゲーム名・ビルド・`info` を記入済みで開く）、`feedbackReady()`、`FEEDBACK.game`、`FEEDBACK_FORM`

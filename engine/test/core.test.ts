@@ -5,11 +5,13 @@ import {
   decodeStore,
   encodeStore,
   loadStore,
+  migrateStore,
   packBits,
   prefGet,
   prefSet,
   saveStore,
   unpackBits,
+  type StoreMigration,
 } from '../src/core/store.ts';
 import { LOOP, addSystem, frameDue, loopFrame, runSystems, stopFrame } from '../src/core/loop.ts';
 import { WORLD, clearWorld, query, spawn, worldGroup } from '../src/core/world.ts';
@@ -210,6 +212,78 @@ test('store: saved values merge deeply over defaults', () => {
   eq(prefGet(key, 'd'), 'd');
 });
 
+test('store: a versioned save runs the conversions above its stored version in order', () => {
+  type Save = { v: number; gold: number; items: string[] };
+  const VERSION = 3,
+    defaults = (): Save => ({ v: VERSION, gold: 0, items: [] }),
+    order: number[] = [],
+    migrations: StoreMigration<Save>[] = [
+      [
+        2,
+        out => {
+          order.push(2);
+          out.gold = 10;
+        },
+      ],
+      [
+        3,
+        out => {
+          order.push(3);
+          out.items = ['x'];
+        },
+      ],
+    ];
+  // nothing saved: the defaults, and no conversion
+  expect(migrateStore(defaults(), null, VERSION, migrations)).toEqual(defaults());
+  eq(order.length, 0, 'no save, no conversion');
+  // no version (a save from before versioning) counts as 0: every step runs, in order
+  const older = migrateStore(defaults(), { gold: 5 }, VERSION, migrations);
+  eq(older.v, VERSION);
+  eq(older.gold, 10, 'the first conversion replaced the stored value');
+  eq(older.items.join(), 'x');
+  eq(order.join(), '2,3', 'in order');
+  // a version above the first step runs only the later steps
+  order.length = 0;
+  const v2 = migrateStore(defaults(), { v: 2, items: ['a'] }, VERSION, migrations);
+  eq(v2.gold, 0, 'the step at 2 did not run');
+  eq(v2.items.join(), 'x', 'the step at 3 ran');
+  eq(order.join(), '3');
+  // the current version: nothing runs, and the stored values stay
+  order.length = 0;
+  const current = migrateStore({ v: 3, gold: 7, items: ['y'] }, { v: 3 }, VERSION, migrations);
+  eq(current.gold, 7);
+  eq(current.items.join(), 'y');
+  eq(order.length, 0);
+  // a save from a newer version: nothing runs, and the version becomes the current one
+  eq(migrateStore(defaults(), { v: 9 }, VERSION, migrations).v, VERSION);
+});
+test('store: a versioned save drops storage that cannot be read', () => {
+  const key = 'engine-test-versioned';
+  type Save = { v: number; gold: number };
+  const VERSION = 2,
+    defaults = (): Save => ({ v: VERSION, gold: 1 }),
+    migrations: StoreMigration<Save>[] = [
+      [
+        2,
+        out => {
+          out.gold = 100;
+        },
+      ],
+    ];
+  const read = () => {
+    const { data, raw } = loadStore(key, defaults);
+    return migrateStore(data, raw, VERSION, migrations);
+  };
+  localStorage.setItem(key, '{not json');
+  expect(read()).toEqual(defaults());
+  localStorage.setItem(key, '"just text"');
+  expect(read()).toEqual(defaults());
+  localStorage.setItem(key, 'null');
+  expect(read()).toEqual(defaults());
+  localStorage.setItem(key, '{"v":2,"gold":5}');
+  eq(read().gold, 5, 'a good save is kept');
+  clearStore(key);
+});
 test('store: a save cannot add properties to every object through __proto__', () => {
   const key = 'engine-test-proto';
   localStorage.setItem(key, '{"a":2,"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted2":1}}}');

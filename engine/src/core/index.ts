@@ -13,12 +13,14 @@ export {
   encodeStore,
   loadStore,
   mergeDefaults,
+  migrateStore,
   packBits,
   prefGet,
   prefSet,
   saveStore,
   unpackBits,
 } from './store.ts';
+export type { StoreMigration } from './store.ts';
 export {
   clamp,
   createRng,
