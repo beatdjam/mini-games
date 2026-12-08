@@ -6,7 +6,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { TARGET_SIZE } from '../../src/data/props.ts';
 import type { MapDef } from '../../src/data/types.ts';
-import { rectDistance } from '../../src/logic/collide.ts';
+import { rectDistance } from '@engine/world/index.ts';
 import { openBreach } from '../../src/logic/blasts.ts';
 import { sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
 import { hudModel } from '../../src/logic/hud.ts';

@@ -3,8 +3,7 @@
 import { expect, test } from 'vitest';
 import { createRng } from '@engine/core/index.ts';
 import { PILLBOX_ARMOR, PILLBOX_TUNE } from '../../src/data/pillbox.ts';
-import { rectBox } from '../../src/logic/collide.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
+import { rectBox, type Aabb } from '@engine/world/index.ts';
 import { newPillbox, pillboxDamageMul, pillboxFront, pillboxMuzzle, stepPillbox } from '../../src/logic/pillbox.ts';
 
 const DT = 1 / 60;

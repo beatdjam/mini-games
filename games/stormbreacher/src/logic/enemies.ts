@@ -11,9 +11,8 @@ import { SUPPORT_TUNE } from '../data/sectors.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { GroundSpot, MapBounds } from '../data/types.ts';
 import { allyShotEnds, pickAlly, type AllyTarget } from './allyHit.ts';
-import { pushOutCircle, type GroundRect } from './collide.ts';
+import { fireRayHit, pushOutCircle, type Aabb, type GroundRect } from '@engine/world/index.ts';
 import { spreadDir } from './fcs.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
 import { navTarget, type NavField } from './nav.ts';
 import { newWarden, type WardenState } from './warden.ts';
 

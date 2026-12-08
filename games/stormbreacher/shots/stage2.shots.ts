@@ -12,7 +12,7 @@ import { boot } from '../src/app/boot.ts';
 import { M1_SECTORS, SECTOR_TUNE, type SectorId } from '../src/data/sectors.ts';
 import { GAUGE_TUNE, INFANTRY_TUNE, MECH_TUNE } from '../src/data/tune.ts';
 import type { Soldier } from '../src/logic/crowd.ts';
-import { rectDistance } from '../src/logic/collide.ts';
+import { rectDistance } from '@engine/world/index.ts';
 import { newEnemy } from '../src/logic/enemies.ts';
 import { sendToScript } from '../src/logic/game.ts';
 import { sectorHold } from '../src/logic/sectors.ts';

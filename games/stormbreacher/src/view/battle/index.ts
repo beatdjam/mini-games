@@ -14,7 +14,7 @@ import { M1_NEST_WAVE } from '../../data/enemies.ts';
 import { PROP_SIZE } from '../../data/props.ts';
 import type { MapDef, Prop } from '../../data/types.ts';
 import { newBattle, stepBattle, type BattleState } from '../../logic/battle.ts';
-import type { GroundRect } from '../../logic/collide.ts';
+import type { GroundRect } from '@engine/world/index.ts';
 import {
   MAX_SOLDIERS,
   crowdCounts,

@@ -4,7 +4,7 @@
 
 定義場所は `AllyState`・`newAlly`・`moveAlly`・`stepAlly`・`catchUp`・`healthCall` in src/logic/allies.ts、`ALLY_TUNE`・`ALLY_FALL`・`ALLY_DOWN_BYS`・`ALLY_CALL_LINES`・`ALLY_KITS`・`ALLY_FIRE_TUNE`・`ALLY_HP_TUNE`・`ALLY_HIT_TUNE` in src/data/allies.ts。
 `PROTO_KITS`（`allySniper`・`allyScout`）・`PROTO_PALETTES` in src/data/mechProto.ts・src/data/colors.ts、`buildAllyMech`・`drawAllies`・`allyMuzzle` in src/view/allies.ts。
-`stepAllies`・`spawnAlly`・`moveAllyTo`・`stepAllyFire`・`allyHealthCall`・`allyDownCall` in src/logic/game.ts、`stepAllyFire` in src/logic/allyFire.ts、`targetsAlly`・`pickAlly`・`fireAtAlly` in src/logic/allyHit.ts、`groundAt` in src/logic/collide.ts。
+`stepAllies`・`spawnAlly`・`moveAllyTo`・`stepAllyFire`・`allyHealthCall`・`allyDownCall` in src/logic/game.ts、`stepAllyFire` in src/logic/allyFire.ts、`targetsAlly`・`pickAlly`・`fireAtAlly` in src/logic/allyHit.ts、`groundAt` in engine の `world/collide.ts`。
 
 ## 出撃と道のり（SB-1967・SB-2044）
 

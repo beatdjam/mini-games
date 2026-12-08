@@ -9,7 +9,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { M1_SECTORS, SECTOR_TUNE, WALL_SPAWN_TUNE } from '../../src/data/sectors.ts';
 import { TRICKLE_TUNE, TRICKLE_WAVE } from '../../src/data/trickle.ts';
 import { QUARTER_TUNE } from '../../src/data/tune.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import {
   NAV_RADIUS,

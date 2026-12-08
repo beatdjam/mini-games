@@ -18,7 +18,7 @@ import {
   type GameInput,
   type GameModel,
 } from '../../src/logic/game.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import { hudModel } from '../../src/logic/hud.ts';
 import { seed } from '../../src/logic/rng.ts';

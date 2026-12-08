@@ -5,7 +5,7 @@ import { clamp, distXZ, type Rng } from '@engine/core/index.ts';
 import { CROWD_GATES, CROWD_WALL_TUNE, FORTRESS_TUNE } from '../data/fortress.ts';
 import type { MapBounds, SpawnPoint } from '../data/types.ts';
 import { INFANTRY_TUNE, type FxTune } from '../data/tune.ts';
-import { isFar, rectDistance, type GroundRect } from './collide.ts';
+import { isFar, rectDistance, type GroundRect } from '@engine/world/index.ts';
 
 // A hard cap on the soldiers in the list, so the view's instanced mesh is always big enough. The first wave plus the
 // waves after it can reach it; from then on a new wave brings no one until the fallen are gone.

@@ -2,7 +2,7 @@
 // the mech's collision both read these, so a map's breakthroughs are open in the check and in the walk alike.
 import { PROP_SIZE, STAIRS_TUNE, STAIR_RISE, TARGET_SIZE } from '../data/props.ts';
 import type { MapDef, Prop } from '../data/types.ts';
-import type { GroundRect } from './collide.ts';
+import type { GroundRect } from '@engine/world/index.ts';
 import { allyCraftRects, craftRects } from './craft.ts';
 
 // The rects of one blocking prop: one for most, one per step for stairs, one slanted rect for a ramp. A flight climbs

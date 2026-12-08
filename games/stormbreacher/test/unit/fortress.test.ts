@@ -6,7 +6,7 @@ import { FORTRESS_GUN_TUNE } from '../../src/data/fortress.ts';
 import type { Rng } from '@engine/core/index.ts';
 import { newFortressGun, stepFortressGun, type FortressGunState } from '../../src/logic/fortress.ts';
 import type { EnemyShot } from '../../src/logic/enemies.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
+import type { Aabb } from '@engine/world/index.ts';
 
 const DT = 1 / 60;
 // the map's nest: 16 wide and 6 deep, 10 high, set on the wall's top (bottom 12) at (20, -71)

@@ -6,7 +6,7 @@ import { FRONT_TUNE, LINE2_FLAG } from '../../src/data/front.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { ENEMIES, ENEMY_CHEST } from '../../src/data/enemies.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
-import { fireRayHit } from '../../src/logic/fire.ts';
+import { fireRayHit } from '@engine/world/index.ts';
 import { isEnemyBullet, newGame, sendToScript, step, type GameInput, type GameModel } from '../../src/logic/game.ts';
 import { clearInfantry, holdAlliesFire, newPlayGame, muteIsolation } from './playGame.ts';
 

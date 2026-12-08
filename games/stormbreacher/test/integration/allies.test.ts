@@ -8,7 +8,7 @@ import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { M1 } from '../../src/data/missions/m1.ts';
 import { M1_SECTORS, SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import type { AllyState } from '../../src/logic/allies.ts';
-import { rectBox, type GroundRect } from '../../src/logic/collide.ts';
+import { rectBox, type GroundRect } from '@engine/world/index.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import {
   newGame,

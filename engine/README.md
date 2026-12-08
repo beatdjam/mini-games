@@ -6,7 +6,7 @@
 
 テストやビルドの道具（`tools/`）の使い方は、リポジトリの README「開発」にまとめてある。
 
-`engine/src/` のフォルダは関心ごとに分けている: `core/`（ループ・world・文言・セーブ・感想フォーム・アクセス解析・確認用フック・古いページ検出・小さな関数）、`render/`（描画）、`world/`（タイルの世界・ダンジョン生成と固定マップ・複数階・ドア・弾・追跡）、`audio/`（効果音と BGM）、`ui/`（画面の部品と入力）。下の一覧もこの順に並べている（最後に `trailer/`）。
+`engine/src/` のフォルダは関心ごとに分けている: `core/`（ループ・world・文言・セーブ・感想フォーム・アクセス解析・確認用フック・古いページ検出・小さな関数）、`render/`（描画）、`world/`（タイルの世界・ダンジョン生成と固定マップ・複数階・ドア・弾・追跡・線と四角の当たり）、`audio/`（効果音と BGM）、`ui/`（画面の部品と入力）。下の一覧もこの順に並べている（最後に `trailer/`）。
 
 ## ファイルの一覧
 
@@ -172,6 +172,20 @@
   - `facadePicture(inside, isWindow, outer, pick)`: 壁の外側の面の絵を、内側の絵にそろえて選ぶ。内に窓があれば外も窓
   - 型 `WallMap`（`W`・`H`・`maps.grid`）
   - ゲーム側: どの絵をどの壁に出すか（窓は外壁だけ、など）と、どの向きを何と見るか（夕日の向きなど）
+- `src/world/geometry.ts`: 線と箱の当たり（スラブ法）。乱数なし
+  - 型 `Aabb`（軸に沿った箱）、`RayHit`（当たった箱の番号 `index` と、線に沿った距離 `dist`）
+  - `fireRayHit(...)`: 原点から向きへ伸びる線が、`range` m 以内で最初に当たる箱と距離。向きは正規化しなくてよい。`skip` に渡した箱（同じオブジェクト）は無視する
+  - `fireRay(...)`: 最初に当たる箱の番号。当たらなければ -1
+  - ゲーム側: 箱の一覧と、線の原点・向き・長さ
+- `src/world/collide.ts`: 平面（XZ）で円と回った四角の当たりと押し出し。乱数なし
+  - 型 `GroundRect`（真ん中 `x`・`z`、回す前の半分の幅 `halfW`・奥行き `halfD`、向き `yaw`、上面の高さ `top`、坂 `ramp`）
+  - `rectBox(rect)`・`rectBoxes(rect)`・`rectBoxCount(rect)`: 四角を、線が当たる箱にする。坂は面に沿った段の箱の集まりにする
+  - `rectDistance(rect, x, z)`: 点から四角までの距離（中なら 0）。`isFar`: 円が届かないほど遠いか（三角関数なしの上限）
+  - `rectGap(a, b)`: 2つの四角の最短距離
+  - `surfaceAt(rect, x, z)`: 四角の上面の高さ。坂は低い端の 0 から高い端の `top` へ線形に変わる
+  - `groundAt(x, z, radius, rects, maxTop)`: 円が立つ所のいちばん高い面。`groundIsRamp`: その面が坂か
+  - `pushOutCircle(x, z, radius, rects, over?)`: 円を四角の外へ押し出し、新しい真ん中と押した向きを返す。`over` より低い面の四角には押されない
+  - ゲーム側: 四角の一覧・円の半径・歩く物の高さと段の高さ（`over`）
 - `src/world/stairwells.ts`: 別々に作った階を、あとから階段室とエレベーターでつないで建物にする。乱数は渡した `Rng` だけ
   - `makeRoute(floors, rng, reach?)`: 最上階から最下階まで全部の階を1回ずつ回る順番
   - `gapOf(cfg, up)`・`groundsOf(cfg, floors)`: 階の間隔と各階の地面の高さ。`cfg.gaps` で階ごとに変えられる

@@ -5,7 +5,7 @@
 import type { Rng } from '@engine/core/index.ts';
 import type { MapBounds, SpawnPoint } from '../data/types.ts';
 import type { FxTune, InfantryTune } from '../data/tune.ts';
-import type { GroundRect } from './collide.ts';
+import type { GroundRect } from '@engine/world/index.ts';
 import {
   fallNear,
   hurtNear,

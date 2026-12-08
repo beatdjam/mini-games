@@ -3,7 +3,7 @@ import { CRAFT_TUNE, craftSideX, craftZ } from '../../src/data/craft.ts';
 import { M1B_HAND } from '../../src/data/maps/m1b-hand.ts';
 import { RAMP_TUNE } from '../../src/data/props.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
-import { surfaceAt } from '../../src/logic/collide.ts';
+import { surfaceAt } from '@engine/world/index.ts';
 import { allyCraftRects, craftBack, craftRects, inCraftLane } from '../../src/logic/craft.ts';
 import { cameraBlockers, mapBlockers } from '../../src/logic/mapShapes.ts';
 

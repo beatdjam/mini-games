@@ -13,7 +13,7 @@ import { SPAWN_AHEAD_TUNE } from '../../src/data/trickle.ts';
 import { FX_TUNE, INFANTRY_TUNE } from '../../src/data/tune.ts';
 import type { Prop } from '../../src/data/types.ts';
 import { newCrowd, stepCrowd, type Soldier } from '../../src/logic/crowd.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 import {
   arrivedSoldiers,
   counterPoint,

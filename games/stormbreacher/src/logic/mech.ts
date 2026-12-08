@@ -4,7 +4,7 @@
 // A candidate to move into the engine (D-23): it reads no game table, so every value comes in as an argument.
 import type { MoveTune } from '../data/tuneTypes.ts';
 import type { MapBounds } from '../data/types.ts';
-import { groundAt, groundIsRamp, pushOutCircle, type GroundRect } from './collide.ts';
+import { groundAt, groundIsRamp, pushOutCircle, type GroundRect } from '@engine/world/index.ts';
 
 export interface MechInput {
   moveX: number; // the mech's right/left input (-1 to 1, right is +)

@@ -7,7 +7,7 @@ import { ENEMIES, ENEMY_CHEST, type EnemyKind } from '../data/enemies.ts';
 import { SOLDIER_POSE } from '../data/soldiers.ts';
 import { INFANTRY_TUNE, type InfantryTune } from '../data/tune.ts';
 import { isPosted, putDown, type Crowd, type Soldier } from './crowd.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 
 // What the fire needs to know of the enemy that fired: where it stands and what kind it is.
 export interface InfantryShooter {

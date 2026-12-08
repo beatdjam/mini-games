@@ -1,14 +1,13 @@
 // The flat (XZ) collision of a circle with turned rects: how far a point is from a rect and how a circle is pushed out
-// of one. The box that wraps a rect is made here too. A candidate to move into the engine (D-23): it reads no table,
-// no MapDef and no mission, so every value comes in as an argument.
-import type { Aabb } from './fire.ts';
+// of one. The box that wraps a rect is made here too. It reads no game table: every value comes in as an argument.
+import type { Aabb } from './geometry.ts';
 
 const PUSH_PASSES = 4; // how many times the rects are gone over when one push moves the circle into another
 
 // A thing's footprint on the ground: its middle, half its width (x) and depth (z) before turning, and how far it is
 // turned about its middle (rad, the same sense as three's rotation.y). `top` is the height of the thing's upper face
 // (m); leaving it out means a wall with no top, which nothing can stand on or cross. `ramp` makes `top` the height at
-// the -z edge, with the surface falling in a straight line to 0 at the +z edge, so the mech walks up it smoothly.
+// the -z edge, with the surface falling in a straight line to 0 at the +z edge, so a walker goes up it smoothly.
 export interface GroundRect {
   x: number;
   z: number;
@@ -145,8 +144,8 @@ export function surfaceAt(rect: GroundRect, x: number, z: number): number {
 
 // The height of the highest upper face the circle stands over: a rect whose face at (x, z) is at most `maxTop` and whose
 // distance from the middle is under the radius; 0 when there is none (the ground). A ramp is read only where the middle
-// stands on it (not within the radius): its seaward end is reached from the ground without a step, and its high end meets
-// the seawall, whose top must not lift the circle off the slope that is actually under it.
+// stands on it (not within the radius): its low end is reached from the ground without a step, and its high end meets a
+// wall, whose top must not lift the circle off the slope that is actually under it.
 export function groundAt(x: number, z: number, radius: number, rects: readonly GroundRect[], maxTop: number): number {
   let top = 0;
   let rampTop = -1;
@@ -168,7 +167,7 @@ export function groundAt(x: number, z: number, radius: number, rects: readonly G
 }
 
 // Whether the face the circle stands on at (x, z) is a ramp's surface: its middle lies on a ramp whose face is at most
-// `maxTop` (the face groundAt picks). The mech follows a ramp's drop in one step; every other edge it walks off, it falls.
+// `maxTop` (the face groundAt picks). A walker follows a ramp's drop in one step; every other edge it walks off, it falls.
 export function groundIsRamp(x: number, z: number, rects: readonly GroundRect[], maxTop: number): boolean {
   return rects.some(
     rect =>
@@ -178,7 +177,7 @@ export function groundIsRamp(x: number, z: number, rects: readonly GroundRect[],
 
 // Pushes a circle of `radius` out of every rect so its middle stands at least `radius` from each; gives back the new
 // middle and the direction of each push, in the order they happened. A rect whose face at the circle's place is at or
-// under `over` is not pushed against (`over` is the mech's height plus its step); leaving `over` out pushes against
+// under `over` is not pushed against (`over` is the walker's height plus its step); leaving `over` out pushes against
 // every rect. On a ramp the ends follow the face, but its sides stay walls at every height: while the circle is on
 // the slope it is held inside the width, so it cannot walk off the side into the air.
 export function pushOutCircle(

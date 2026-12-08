@@ -4,7 +4,7 @@
 import { ALLY_CRAFT_SIDES, CRAFT_TUNE, craftSideX, craftZ } from '../data/craft.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { MapBounds } from '../data/types.ts';
-import type { GroundRect } from './collide.ts';
+import type { GroundRect } from '@engine/world/index.ts';
 
 // The rects the mech walks on and against on the player's craft: the deck, the two side walls, the stern, the wheelhouse
 // and the ramp. The ramp's high end is the hinge at the craft's front; its low end reaches the sand.

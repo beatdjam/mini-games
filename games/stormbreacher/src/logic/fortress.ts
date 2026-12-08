@@ -6,7 +6,7 @@ import { FORTRESS_GUN_TUNE } from '../data/fortress.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import type { EnemyShot } from './enemies.ts';
 import { spreadDir } from './fcs.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 
 // The nest's own state: the seconds before it may shoot again, and the shots left in the burst under way (0 between
 // bursts, and set to the full burst when a shot is due and the line is clear).

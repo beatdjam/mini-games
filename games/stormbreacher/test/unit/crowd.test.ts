@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { createRng } from '@engine/core/index.ts';
 import { CROWD_GATES, FORTRESS_TUNE } from '../../src/data/fortress.ts';
 import { FX_TUNE, INFANTRY_TUNE, PLAY_BATTLE_TUNE, type FxTune } from '../../src/data/tune.ts';
-import { rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 import {
   DEAD_LINGER,
   catchUp,

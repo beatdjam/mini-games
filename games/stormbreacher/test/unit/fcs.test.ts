@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { createRng } from '@engine/core/index.ts';
 import { FCS_QUARTER, FCS_TUNE } from '../../src/data/tune.ts';
-import { fireRay, type Aabb } from '../../src/logic/fire.ts';
+import { fireRay, type Aabb } from '@engine/world/index.ts';
 import { newFcs, spreadDir, stepFcs, type FcsTarget, type Ray3 } from '../../src/logic/fcs.ts';
 
 const DEG = Math.PI / 180;

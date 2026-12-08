@@ -2,7 +2,7 @@
 // and the sector that picks a target. It reads no three and no DOM, so a node test can run it. game.ts keeps the state and
 // takes the damage.
 import { meleeBlowSec, meleeHitSec, MELEE_TUNE } from '../data/melee.ts';
-import { pushOutCircle, type GroundRect } from './collide.ts';
+import { pushOutCircle, type GroundRect } from '@engine/world/index.ts';
 
 // The lunge is split into steps no longer than this, so a fast lunge cannot pass through a thin wall (s).
 const MAX_LUNGE_STEP = 1 / 120;

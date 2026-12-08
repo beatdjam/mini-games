@@ -5,9 +5,8 @@ import { ENEMIES } from '../../src/data/enemies.ts';
 import { DEFENDER_POSTS, DEFENDER_TUNE } from '../../src/data/defenders.ts';
 import { SUPPORT_TUNE } from '../../src/data/sectors.ts';
 import type { AllyTarget } from '../../src/logic/allyHit.ts';
-import { rectBox, rectDistance, type GroundRect } from '../../src/logic/collide.ts';
+import { rectBox, rectDistance, type Aabb, type GroundRect } from '@engine/world/index.ts';
 import { newEnemy, stepEnemy, type EnemyShot, type EnemyState, type EnemyWorld } from '../../src/logic/enemies.ts';
-import type { Aabb } from '../../src/logic/fire.ts';
 import { NAV_RADIUS } from '../../src/logic/game.ts';
 import { buildNavField, buildNavGrid } from '../../src/logic/nav.ts';
 

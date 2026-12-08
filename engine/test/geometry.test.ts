@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fireRay, type Aabb } from '../../src/logic/fire.ts';
+import { fireRay, type Aabb } from '../src/world/geometry.ts';
 
 const box = (minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): Aabb => ({
   minX,

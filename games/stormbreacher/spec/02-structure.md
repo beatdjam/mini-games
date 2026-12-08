@@ -5,7 +5,7 @@
 | フォルダ     | 中身                           | 読んでよいもの                    |
 | ------------ | ------------------------------ | --------------------------------- |
 | `src/data/`  | 表と定義（型・状態・調整の値） | `data/` と engine の core         |
-| `src/logic/` | 状態と1フレームの更新          | `data/`・`logic/`・engine の core |
+| `src/logic/` | 状態と1フレームの更新          | `data/`・`logic/`・engine の core・world |
 | `src/view/`  | 状態を読んで描く               | `data/`・`logic/`・engine・three  |
 | `src/app/`   | 入力・画面・起動               | すべて                            |
 
@@ -13,7 +13,8 @@
 
 `logic/`・`data/` は three・DOM・`view/`・`app/`・`dev/`・`i18n/` を読まない。`data/` は `logic/` も読まない。`view/` は `app/` と `dev/` を読まない。`app/` は `dev/` を読まない（本体のページに開発用の入口が入らないため）。この向きは dependency-cruiser の規則（`sb-logic-data-no-render`・`sb-logic-data-inward`・`sb-data-is-data`・`sb-view-reads-only`・`sb-app-no-dev`・`sb-portable-no-game`）で止めてある。
 
-- 規則 `sb-portable-no-game` に入っているファイルは `src/logic/collide.ts`・`src/logic/mech.ts`・`src/logic/fcs.ts`・`src/logic/fire.ts`・`src/view/camera.ts`・`src/data/tuneTypes.ts` の6つ。機体・カメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
+- 規則 `sb-portable-no-game` に入っているファイルは `src/logic/mech.ts`・`src/logic/fcs.ts`・`src/view/camera.ts`・`src/data/tuneTypes.ts` の4つ。機体・カメラ・FCS の調整の型は値と分けて `src/data/tuneTypes.ts` に置く（値は `src/data/tune.ts`）
+- 弾の線と箱の交差、平面での円と回った四角の当たりは engine の `world/geometry.ts`・`world/collide.ts` が持つ。ゲームは四角と半径を引数で渡す
 
 ## データ（src/data/）
 
@@ -42,7 +43,6 @@
 
 - `src/logic/mechTune.ts`: 脚の種類ごとの動きの値を作る `moveTuneOf`
 - `src/logic/mech.ts`: 機体の歩く・跳ぶ・ブースト・着地を、状態を引数で受けて進める純粋な関数で、three も DOM も読まない
-- `src/logic/fire.ts`: 正面への線が的の箱に当たるかを返す純粋な関数
 - `src/logic/fcs.ts`: 照準の線・機体の胸・的から、撃つ向きと `hard` が捕まえた的を決める純粋な関数。本体の射撃は `soft` を使う（`game.ts`）。撃つ向きは弾の出る所（機体の右腕の先）から照準の点へ向ける
 - `src/logic/planes.ts`: 飛行機の動き（機体と関係なくマップの座標で往復）を持つ
 - `src/logic/battle.ts`: 戦場の層の進行（歩兵ドロイドの波と砲撃の予定。6章「戦場の層」）を持ち、`src/view/battle/` が読んで描く（本体と `#view-fx` が同じものを使う）
@@ -60,7 +60,6 @@
 - `src/logic/front.ts`: 台本の旗から前線を読む純粋な関数 `frontOf`
 - `src/logic/script.ts`: ミッションの台本を進める純粋な関数
 - `src/logic/mapCheck.ts`: マップが台本と機体の大きさに合うかを調べる純粋な関数
-- `src/logic/collide.ts`: 平面で円を回った四角から押し出す純粋な関数で、engine へ移す候補なのでゲームのファイルを読まず、四角と半径を引数で受ける（規則 `sb-portable-no-game`）。関数は円を四角から押し出す `pushOutCircle`、点と四角の距離 `rectDistance`、2つの四角の最短距離 `rectGap`、円の下の高い面 `groundAt`
 - `src/logic/mapShapes.ts`: `mapBlockers` が `MapDef` から四角の一覧を作り、通り道の検査と機体の当たりがそれを読む
 - `src/logic/viewGround.ts`: 見下ろしのカメラが地面に映す四角形の純粋な計算（`viewGround`・`insideQuad`。three も DOM も読まない）
 - `src/logic/game.ts`: 出撃の `GameModel` を持ち、`step(game, input, dt)` で入力から1フレーム進める

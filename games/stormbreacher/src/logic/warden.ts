@@ -9,10 +9,9 @@ import type { Rng } from '@engine/core/index.ts';
 import { ENEMIES, ENEMY_CHEST } from '../data/enemies.ts';
 import { MECH_TUNE } from '../data/tune.ts';
 import { WARDEN_TUNE } from '../data/warden.ts';
-import { pushOutCircle } from './collide.ts';
+import { fireRayHit, pushOutCircle } from '@engine/world/index.ts';
 import type { EnemyShot, EnemyWorld } from './enemies.ts';
 import { spreadDir } from './fcs.ts';
-import { fireRayHit } from './fire.ts';
 import type { ShellState } from './hazards.ts';
 import { navTarget } from './nav.ts';
 

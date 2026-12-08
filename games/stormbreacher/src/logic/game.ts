@@ -85,7 +85,16 @@ import type { AllyDownBy, Area, GroundSpot, MapDef, MissionDef, TargetKind, Targ
 import { WARDEN_INTRO, WARDEN_STAGE_FX, WARDEN_TUNE } from '../data/warden.ts';
 import { M1_LOADOUT, WEAPONS, type WeaponId } from '../data/weapons.ts';
 import { newBattle, stepBattle, type BattleState } from './battle.ts';
-import { pushOutCircle, rectBox, rectBoxCount, rectBoxes, groundAt, type GroundRect } from './collide.ts';
+import {
+  fireRayHit,
+  pushOutCircle,
+  rectBox,
+  rectBoxCount,
+  rectBoxes,
+  groundAt,
+  type Aabb,
+  type GroundRect,
+} from '@engine/world/index.ts';
 import { allyCraftRects, craftBack, craftRects, inCraftLane } from './craft.ts';
 import { hurtNear, fallNear, spawnWave as spawnCrowd, type AssaultPlant, type AssaultRun } from './crowd.ts';
 import {
@@ -145,7 +154,6 @@ import {
   type FcsWorld,
   type Ray3,
 } from './fcs.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
 import { fireAtInfantry, targetsInfantry } from './infantryFire.ts';
 import { fireAtAlly, targetsAlly, type AllyShot } from './allyHit.ts';
 import { isolation, type Isolation } from './frontGauge.ts';

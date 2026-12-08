@@ -10,7 +10,7 @@ import { PROP_SIZE } from '../data/props.ts';
 import { HOLD_TUNE, M1_SECTORS, SECTOR_TUNE, SWEEP_TUNE, type Sector, type SectorId } from '../data/sectors.ts';
 import { SPAWN_AHEAD_TUNE } from '../data/trickle.ts';
 import type { MapBounds, Prop } from '../data/types.ts';
-import { rectDistance, type GroundRect } from './collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 import type { Crowd, Soldier } from './crowd.ts';
 import { sideEdge, wallSide, yardHalfX } from './fortressSide.ts';
 

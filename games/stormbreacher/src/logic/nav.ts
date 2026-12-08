@@ -4,7 +4,7 @@
 // breakthrough, not pushed against. Nothing here reads three or the DOM. game.ts keeps the NavState and rebuilds what is
 // out of date; the cells and the counts are made again from the rects, so a checkpoint and a suspend do not keep them.
 import type { MapBounds } from '../data/types.ts';
-import { rectDistance, type GroundRect } from './collide.ts';
+import { rectDistance, type GroundRect } from '@engine/world/index.ts';
 
 const CELL = 2; // the side of one cell (m), the walking check's
 const NAV_MARGIN = 0.25; // added to the enemy's radius when a cell is blocked, so a walk clips no corner (m)

@@ -6,7 +6,7 @@ import { clamp, distXZ } from '@engine/core/index.ts';
 import { ALLY_HP_TUNE, ALLY_TUNE, allyKitOf } from '../data/allies.ts';
 import { CROWD_GATES } from '../data/fortress.ts';
 import type { GroundSpot, MapBounds } from '../data/types.ts';
-import type { GroundRect } from './collide.ts';
+import type { GroundRect } from '@engine/world/index.ts';
 import { gateWaypoint, moveClear } from './crowd.ts';
 
 export interface AllyState {

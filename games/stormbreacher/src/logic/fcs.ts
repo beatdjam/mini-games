@@ -4,7 +4,7 @@
 // A candidate to move into the engine (D-23): it reads no game table, so every value comes in as an argument.
 import type { Rng } from '@engine/core/index.ts';
 import type { FcsKind, FcsTune } from '../data/tuneTypes.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 
 export interface Ray3 {
   ox: number;

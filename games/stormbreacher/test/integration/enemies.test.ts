@@ -5,7 +5,7 @@ import { M1 } from '../../src/data/missions/m1.ts';
 import { MECH_TUNE } from '../../src/data/tune.ts';
 import type { MapDef } from '../../src/data/types.ts';
 import { WEAPONS } from '../../src/data/weapons.ts';
-import { rectDistance } from '../../src/logic/collide.ts';
+import { fireRayHit, rectDistance } from '@engine/world/index.ts';
 import { openBreach } from '../../src/logic/blasts.ts';
 import {
   isEnemyBullet,
@@ -18,7 +18,6 @@ import {
   type GameModel,
 } from '../../src/logic/game.ts';
 import { mapBlockers } from '../../src/logic/mapShapes.ts';
-import { fireRayHit } from '../../src/logic/fire.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
 import { clearInfantry, holdAlliesFire, newPlayGame, muteIsolation } from './playGame.ts';
 

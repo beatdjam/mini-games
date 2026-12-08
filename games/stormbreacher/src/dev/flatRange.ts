@@ -3,8 +3,7 @@
 import * as THREE from 'three';
 import { scene } from '@engine/render/index.ts';
 import { FEEL_TUNE, MECH_TUNE, MOVE_TUNE, type FeelTune, type MoveTune } from '../data/tune.ts';
-import type { GroundRect } from '../logic/collide.ts';
-import { fireRay, type Aabb } from '../logic/fire.ts';
+import { fireRay, type Aabb, type GroundRect } from '@engine/world/index.ts';
 import { newMech, stepMech, type MechInput, type MechState } from '../logic/mech.ts';
 import { feelEvents, feelStep, newFeel, spawnDust, type FeelState, type ShotResult } from '../view/feel.ts';
 import { buildMechProxy } from '../view/mechProxy.ts';

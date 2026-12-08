@@ -5,7 +5,7 @@
 import { distXZ, type Rng } from '@engine/core/index.ts';
 import { ALLY_HIT_TUNE, ALLY_TUNE, type AllyHitTune } from '../data/allies.ts';
 import { ENEMIES, ENEMY_CHEST, type EnemyKind } from '../data/enemies.ts';
-import { fireRayHit, type Aabb } from './fire.ts';
+import { fireRayHit, type Aabb } from '@engine/world/index.ts';
 
 // What the fire needs to know of the enemy that fired: where it stands and what kind it is.
 export interface AllyShooter {

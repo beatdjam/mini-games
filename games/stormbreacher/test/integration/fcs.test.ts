@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { createRng } from '@engine/core/index.ts';
 import { FCS_TUNE, FEEL_TUNE, MECH_TUNE, MOVE_TUNE, type FcsKind } from '../../src/data/tune.ts';
 import { newEnemy } from '../../src/logic/enemies.ts';
-import { fireRay } from '../../src/logic/fire.ts';
+import { fireRay } from '@engine/world/index.ts';
 import { newFcs, spreadDir, stepFcs } from '../../src/logic/fcs.ts';
 import { enemyBox } from '../../src/logic/game.ts';
 import { newMech, stepMech, type MechInput } from '../../src/logic/mech.ts';
