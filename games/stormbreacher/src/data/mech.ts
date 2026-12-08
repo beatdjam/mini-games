@@ -285,7 +285,7 @@ export const M1_MECH_PALETTE: Record<MechColor, number> = {
 export const M1_WEAPON_SCALE = 1;
 
 // The paint on a mech's boxes (SB-1460): one picture per colour name, drawn once from the seed and the counts here.
-// The painter is view/mechSurfaces.ts and the strokes' colours are MECH_PAINT_COLOR (data/colors.ts). Every value is 仮.
+// The strokes' colours are MECH_PAINT_COLOR (data/colors.ts). Every value is 仮.
 export interface MechPaintDef {
   seed: number;
   grime: number; // the blotches of dirt
