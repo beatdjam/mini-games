@@ -3,7 +3,13 @@
 import { loadStore, saveStore } from '@engine/core/index.ts';
 import type { GambitRule } from '../data/gambits.ts';
 import { ARENA_MATCHES } from '../data/arena.ts';
-import { arenaParts, createArenaProgress, normalizeArenaRules, type ArenaProgress } from '../logic/arena.ts';
+import {
+  arenaParts,
+  createArenaProgress,
+  dropUsedFresh,
+  normalizeArenaRules,
+  type ArenaProgress,
+} from '../logic/arena.ts';
 import { parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
@@ -13,11 +19,12 @@ export interface ArenaSave {
   v: number;
   cleared: number;
   rules: GambitRule[][];
+  fresh: string[];
 }
 
 function defaultArenaSave(): ArenaSave {
   const progress = createArenaProgress();
-  return { v: ARENA_SAVE_VERSION, cleared: progress.cleared, rules: progress.rules };
+  return { v: ARENA_SAVE_VERSION, cleared: progress.cleared, rules: progress.rules, fresh: progress.fresh };
 }
 
 export function loadArenaProgress(): ArenaProgress {
@@ -35,7 +42,10 @@ export function loadArenaProgress(): ArenaProgress {
     }
     parsed.push(rules);
   }
-  return { cleared, rules: normalizeArenaRules(parsed, parts) };
+  const fresh = Array.isArray(data.fresh) ? data.fresh.filter((key): key is string => typeof key === 'string') : [];
+  const progress: ArenaProgress = { cleared, rules: normalizeArenaRules(parsed, parts), fresh };
+  dropUsedFresh(progress);
+  return progress;
 }
 
 export function writeArenaProgress(progress: ArenaProgress): void {
@@ -43,6 +53,7 @@ export function writeArenaProgress(progress: ArenaProgress): void {
     v: ARENA_SAVE_VERSION,
     cleared: progress.cleared,
     rules: progress.rules,
+    fresh: progress.fresh,
   });
 }
 

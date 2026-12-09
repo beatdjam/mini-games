@@ -23,13 +23,16 @@ import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRu
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
+  arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
   arenaParts,
   finishArenaMatch,
+  markArenaUsed,
   startArenaBattle,
   type ArenaParts,
   type ArenaProgress,
+  type ArenaSkillKind,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -46,6 +49,7 @@ import {
 } from './save.ts';
 import { loadArenaProgress, resetArenaProgress, writeArenaProgress } from './arenaSave.ts';
 import { BattleField } from './field.ts';
+import { describeAction, describeCondition } from './describe.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
@@ -65,9 +69,13 @@ let labels = new Map<string, string>();
 let field: BattleField | null = null;
 let started = false;
 // How often each rule held in the battle being fought, then in the last one shown. The counts are per party slot and
-// rule index; a batch shows the average instead.
-let hitTally: number[][] | null = null;
-let shownHits: { counts: number[][]; average: boolean } | null = null;
+// rule index; a batch shows the average instead. A held rule with no target counts as a miss, apart from a hit.
+interface BattleTally {
+  hits: number[][];
+  misses: number[][];
+}
+let hitTally: BattleTally | null = null;
+let shownHits: (BattleTally & { average: boolean }) | null = null;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -273,13 +281,17 @@ function hide(box: HTMLElement): void {
 
 // Start counting the rules that hold in the battle about to run.
 function beginHits(): void {
-  hitTally = emptyHits();
+  hitTally = emptyTally();
   shownHits = null;
   renderHits();
 }
 
-function emptyHits(): number[][] {
-  return activeRules().map(rules => new Array<number>(rules.length).fill(0));
+function emptyTally(): BattleTally {
+  const rows = activeRules().map(rules => rules.length);
+  return {
+    hits: rows.map(length => new Array<number>(length).fill(0)),
+    misses: rows.map(length => new Array<number>(length).fill(0)),
+  };
 }
 
 function updateAgain(): void {
@@ -474,12 +486,30 @@ function renderArenaReward(): void {
   line.className = 'arena-reward-parts';
   line.textContent = match.reward.map(arenaPartLabel).join(t('list.sep'));
   box.append(line);
+  for (const part of match.reward) {
+    const text = arenaPartDescription(part);
+    if (!text) continue;
+    const desc = document.createElement('div');
+    desc.className = 'arena-reward-desc';
+    desc.textContent = text;
+    box.append(desc);
+  }
   if (arenaMatchWon(arena.cleared, arenaMatch)) {
     const taken = document.createElement('div');
     taken.className = 'arena-reward-taken';
     taken.textContent = t('arena.rewardTaken');
     box.append(taken);
   }
+}
+
+// The reward's skills also get their explanation, so a match says what its prize does before the fight.
+function arenaPartDescription(part: ArenaPart): string | null {
+  if (part.kind === 'condition') {
+    const condition = makeCondition(part.condition, { kind: 'enemyExists' });
+    return `${t(`condition.${part.condition}`)}: ${describeCondition(condition)}`;
+  }
+  if (part.kind === 'action') return `${t(`action.${part.action}`)}: ${describeAction(part.action)}`;
+  return null;
 }
 
 function arenaPartLabel(part: ArenaPart): string {
@@ -649,12 +679,15 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   when.dataset.member = String(memberIndex);
   when.dataset.slot = String(slotIndex);
   when.dataset.role = 'when';
-  for (const kind of conditionKinds()) when.append(option(kind, t(`condition.${kind}`)));
+  fillConditionOptions(when, rule.when);
   when.value = rule.when.kind;
   when.addEventListener('change', () => {
     rule.when = makeCondition(when.value as ConditionKind, rule.when);
     fillValueOptions(valueSelect, rule.when);
+    refreshConditionTitles(when, rule.when);
+    const used = markPartUsed('condition', rule.when.kind);
     changed();
+    if (used) renderParty();
   });
 
   const valueSelect = document.createElement('select');
@@ -677,6 +710,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     } else {
       return;
     }
+    refreshConditionTitles(when, rule.when);
     changed();
   });
 
@@ -685,7 +719,11 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   action.dataset.member = String(memberIndex);
   action.dataset.slot = String(slotIndex);
   action.dataset.role = 'then';
-  for (const kind of actionKinds(slot.classKind)) action.append(option(kind, actionLabel(kind)));
+  for (const kind of actionKinds(slot.classKind)) {
+    const item = option(kind, actionLabel(kind));
+    item.title = describeAction(kind);
+    action.append(item);
+  }
   action.value = rule.then;
   markActionElement(action, rule.then);
   const effect = document.createElement('span');
@@ -694,7 +732,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     rule.then = action.value as ActionKind;
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
+    const used = markPartUsed('action', rule.then);
     changed();
+    if (used) renderParty();
   });
 
   const thenWrap = document.createElement('div');
@@ -707,13 +747,65 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   hits.dataset.member = String(memberIndex);
   hits.dataset.slot = String(slotIndex);
 
+  const misses = document.createElement('span');
+  misses.className = 'rule-miss';
+  misses.dataset.member = String(memberIndex);
+  misses.dataset.slot = String(slotIndex);
+  misses.hidden = true;
+
+  const counts = document.createElement('span');
+  counts.className = 'rule-counts';
+  counts.append(hits, misses);
+
+  const desc = document.createElement('div');
+  desc.className = 'rule-desc';
+  desc.addEventListener('click', () => desc.classList.toggle('open'));
+  updateRuleDesc(desc, rule);
+
   const deadNote = document.createElement('span');
   deadNote.className = 'rule-dead-note';
 
-  row.append(number, when, valueSelect, thenWrap, hits, deadNote);
+  row.append(number, when, valueSelect, thenWrap, counts, deadNote, desc);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
+  applyMissMark(misses, memberIndex, slotIndex);
   return row;
+}
+
+// The dropdown of conditions: each choice carries its own short explanation as the option title.
+function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition): void {
+  for (const kind of conditionKinds()) {
+    const item = option(kind, conditionLabel(kind));
+    item.title = describeCondition(makeCondition(kind, current));
+    select.append(item);
+  }
+}
+
+function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition): void {
+  for (const item of select.options) {
+    const kind = item.value as ConditionKind;
+    item.textContent = conditionLabel(kind);
+    item.title = describeCondition(makeCondition(kind, current));
+  }
+}
+
+function conditionLabel(kind: ConditionKind): string {
+  const fresh = isArenaMode() && arenaFresh(arena, 'condition', kind);
+  const name = t(`condition.${kind}`);
+  return fresh ? `${name} ${t('builder.new')}` : name;
+}
+
+// The line under a row: what the chosen condition looks for and what the chosen action does.
+function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: ActionKind }): void {
+  node.textContent = t('builder.descLine', {
+    when: describeCondition(rule.when),
+    then: describeAction(rule.then),
+  });
+}
+
+// A won skill stops being new once the player puts it in a rule. The page redraws the options after that.
+function markPartUsed(kind: ArenaSkillKind, value: string): boolean {
+  return isArenaMode() && markArenaUsed(arena, kind, value);
 }
 
 // A rule that can never be read is faint, with a note naming the line that stops it.
@@ -735,7 +827,7 @@ function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
 
 // The count beside a row: the number of times it held in the last battle, or the average over a batch.
 function applyHitMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
-  const value = shownHits?.counts[memberIndex]?.[slotIndex] ?? null;
+  const value = shownHits?.hits[memberIndex]?.[slotIndex] ?? null;
   node.classList.remove('zero');
   node.style.color = '';
   if (value === null || !shownHits) {
@@ -751,6 +843,18 @@ function applyHitMark(node: HTMLElement, memberIndex: number, slotIndex: number)
   }
 }
 
+// A held rule that found no target: shown beside the hit count, in its own line.
+function applyMissMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
+  const value = shownHits?.misses[memberIndex]?.[slotIndex] ?? null;
+  node.hidden = value === null || value === 0;
+  if (value === null || value === 0) {
+    node.textContent = '';
+    return;
+  }
+  node.style.color = VIEW_TUNE.missColor;
+  node.textContent = t('builder.misses', { n: shownHits?.average ? value.toFixed(1) : String(value) });
+}
+
 // Re-read the rows after a rule or a setting changes: which can never be read, and the counts to clear.
 function refreshRuleMarks(): void {
   const area = $('glParty');
@@ -759,7 +863,11 @@ function refreshRuleMarks(): void {
   for (let memberIndex = 0; memberIndex < party.length; memberIndex++) {
     const dead = deadRules(rules[memberIndex] ?? [], party[memberIndex].classKind);
     for (const row of area.querySelectorAll<HTMLElement>(`.rule[data-member="${memberIndex}"]`)) {
-      applyDeadMark(row, dead[Number(row.dataset.slot)] ?? null);
+      const slotIndex = Number(row.dataset.slot);
+      applyDeadMark(row, dead[slotIndex] ?? null);
+      const rule = rules[memberIndex]?.[slotIndex];
+      const desc = row.querySelector<HTMLElement>('.rule-desc');
+      if (rule && desc) updateRuleDesc(desc, rule);
     }
   }
   renderHits();
@@ -768,6 +876,9 @@ function refreshRuleMarks(): void {
 function renderHits(): void {
   for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-hits')) {
     applyHitMark(node, Number(node.dataset.member), Number(node.dataset.slot));
+  }
+  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-miss')) {
+    applyMissMark(node, Number(node.dataset.member), Number(node.dataset.slot));
   }
 }
 
@@ -808,7 +919,10 @@ function effectSymbol(mark: EffectMark | null): string {
 
 function actionLabel(action: ActionKind): string {
   const mark = effectSymbol(actionEffect(elementOfAction(action)));
-  return mark ? `${t(`action.${action}`)} ${mark}` : t(`action.${action}`);
+  const fresh = isArenaMode() && arenaFresh(arena, 'action', action);
+  const name = t(`action.${action}`);
+  const label = mark ? `${name} ${mark}` : name;
+  return fresh ? `${label} ${t('builder.new')}` : label;
 }
 
 function setEffectMark(node: HTMLElement, action: ActionKind): void {
@@ -1222,18 +1336,21 @@ function tallyHits(events: readonly BattleEvent[]): void {
   if (hitTally) tallyInto(hitTally, events);
 }
 
-function tallyInto(counts: number[][], events: readonly BattleEvent[]): void {
+function tallyInto(tally: BattleTally, events: readonly BattleEvent[]): void {
   for (const event of events) {
     if (event.rule === null) continue;
     const memberIndex = Number(event.actorId.split('-').pop());
-    const row = counts[memberIndex];
-    if (row && event.rule < row.length) row[event.rule]++;
+    const row = tally.hits[memberIndex];
+    if (!row || event.rule >= row.length) continue;
+    // A rule that fired with no target is a miss, not a hit.
+    if (event.targets.length === 0) tally.misses[memberIndex][event.rule]++;
+    else row[event.rule]++;
   }
 }
 
 // Freeze the battle's counts into the rows, or clear them. The rows read shownHits, so a party redraw keeps them.
 function publishHits(): void {
-  shownHits = hitTally ? { counts: hitTally, average: false } : null;
+  shownHits = hitTally ? { hits: hitTally.hits, misses: hitTally.misses, average: false } : null;
   hitTally = null;
   renderHits();
 }
@@ -1289,8 +1406,15 @@ function formatEvent(event: BattleEvent): string {
         })
         .join(t('list.sep'))
     : t('battle.noTarget');
-  const interrupted = event.interrupted ? ` ${t('battle.interrupted')}` : '';
-  return t('battle.event', { actor, rule, action, targets }) + interrupted;
+  if (event.interrupted && event.targets.length) {
+    const target = labels.get(event.targets[0].id) ?? event.targets[0].id;
+    const cast = t(`battle.cast.${event.interruptedCast ?? 'generic'}`);
+    return t('battle.interruptLog', { actor, rule, action, target, cast });
+  }
+  const effects: string[] = [];
+  if (event.delayed) effects.push(t('battle.delayed'));
+  if (event.aimMoved) effects.push(t('battle.aimMoved'));
+  return t('battle.event', { actor, rule, action, targets }) + effects.map(effect => ` ${effect}`).join('');
 }
 
 function showResult(result: ReturnType<typeof battleResult>): void {
@@ -1324,7 +1448,7 @@ function runBattleBatch(): void {
   const base = randomSeed();
   let wins = 0;
   let hp = 0;
-  const totals = emptyHits();
+  const totals = emptyTally();
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
     const run = createBattle({
       encounter: data.encounter,
@@ -1341,7 +1465,8 @@ function runBattleBatch(): void {
     hp += result.allyHpRatio;
   }
   shownHits = {
-    counts: totals.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    misses: totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
     average: true,
   };
   hitTally = null;

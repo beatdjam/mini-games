@@ -48,10 +48,47 @@ function addPart(
   }
 }
 
-// One build: the cleared count, and one rule list per ally slot. A win opens the next match; the save holds the two.
+// One build: the cleared count, one rule list per ally slot, and the skills won but not yet put in a rule. A win opens
+// the next match; the save holds all three.
 export interface ArenaProgress {
   cleared: number;
   rules: GambitRule[][];
+  fresh: string[]; // the condition and action parts won but not used yet
+}
+
+export type ArenaSkillKind = 'condition' | 'action';
+
+function skillKey(kind: ArenaSkillKind, value: string): string {
+  return `${kind}:${value}`;
+}
+
+export function arenaSkillKey(part: ArenaPart): string | null {
+  if (part.kind === 'condition') return skillKey('condition', part.condition);
+  if (part.kind === 'action') return skillKey('action', part.action);
+  return null;
+}
+
+export function arenaFresh(progress: ArenaProgress, kind: ArenaSkillKind, value: string): boolean {
+  return progress.fresh.includes(skillKey(kind, value));
+}
+
+// A skill the player has put in a rule is no longer new, even if the rule changes later.
+export function markArenaUsed(progress: ArenaProgress, kind: ArenaSkillKind, value: string): boolean {
+  const at = progress.fresh.indexOf(skillKey(kind, value));
+  if (at < 0) return false;
+  progress.fresh.splice(at, 1);
+  return true;
+}
+
+export function dropUsedFresh(progress: ArenaProgress): void {
+  const used = new Set<string>();
+  for (const rules of progress.rules) {
+    for (const rule of rules) {
+      used.add(skillKey('condition', rule.when.kind));
+      used.add(skillKey('action', rule.then));
+    }
+  }
+  progress.fresh = progress.fresh.filter(key => !used.has(key));
 }
 
 export interface ArenaSettle {
@@ -63,7 +100,7 @@ export interface ArenaSettle {
 
 export function createArenaProgress(): ArenaProgress {
   const rules = normalizeArenaRules([], arenaParts(0));
-  return { cleared: 0, rules };
+  return { cleared: 0, rules, fresh: [] };
 }
 
 export function arenaMatchOpen(cleared: number, index: number): boolean {
@@ -146,5 +183,12 @@ export function finishArenaMatch(progress: ArenaProgress, index: number, run: Ba
     }
     progress.rules = normalizeArenaRules(progress.rules, arenaParts(progress.cleared));
   }
+  if (advanced) {
+    for (const part of match.reward) {
+      const key = arenaSkillKey(part);
+      if (key && !progress.fresh.includes(key)) progress.fresh.push(key);
+    }
+  }
+  dropUsedFresh(progress);
   return { outcome: result.outcome, won, advanced, match };
 }

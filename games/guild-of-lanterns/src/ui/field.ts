@@ -14,12 +14,14 @@ const COLUMNS: readonly ColumnKey[] = ['ally-back', 'ally-front', 'enemy-front',
 
 interface UnitView {
   root: HTMLElement;
+  status: HTMLElement;
   traits: HTMLElement;
   hp: HTMLElement;
   mp: HTMLElement | null;
   gauge: HTMLElement;
   cast: HTMLElement | null;
   castBar: HTMLElement | null;
+  castTarget: HTMLElement | null;
   interrupts: HTMLElement | null;
   rule: HTMLElement;
   row: Row;
@@ -40,6 +42,7 @@ export class BattleField {
   private readonly units = new Map<string, UnitView>();
   private readonly combatants = new Map<string, Combatant>();
   private readonly castLines = new Map<string, HTMLElement>();
+  private readonly tauntLines = new Map<string, HTMLElement>();
   private fx: HTMLElement | null = null;
   private selectedId: string | null = null;
 
@@ -53,6 +56,7 @@ export class BattleField {
     this.units.clear();
     this.combatants.clear();
     this.castLines.clear();
+    this.tauntLines.clear();
     this.fx = null;
     this.selectedId = null;
     this.root.replaceChildren();
@@ -103,10 +107,17 @@ export class BattleField {
       view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
       if (view.mp) view.mp.style.width = `${Math.max(0, Math.min(1, unit.mp / unit.maxMp)) * 100}%`;
       view.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
+      if (unit.slowTimer > 0) view.gauge.style.background = VIEW_TUNE.slowGaugeColor;
+      else view.gauge.style.removeProperty('background');
       if (view.cast && view.castBar) {
         view.cast.hidden = !unit.casting;
         const left = unit.castTotal > 0 ? unit.castRemain / unit.castTotal : 0;
         view.castBar.style.width = `${Math.max(0, Math.min(1, 1 - left)) * 100}%`;
+      }
+      if (view.castTarget) {
+        const target = unit.casting && unit.castTargetId ? (this.combatants.get(unit.castTargetId) ?? null) : null;
+        view.castTarget.hidden = target === null;
+        view.castTarget.textContent = target ? t('field.castTarget', { name: this.label(target, run) }) : '';
       }
       if (view.interrupts) {
         view.interrupts.textContent = unit.interrupts > 0 ? t('field.interrupts', { n: unit.interrupts }) : '';
@@ -115,10 +126,14 @@ export class BattleField {
       view.root.classList.toggle('downed', !unit.alive);
       view.root.classList.toggle('airborne', unit.airborne);
       view.root.classList.toggle('casting', unit.casting);
+      view.root.classList.toggle('slowed', unit.slowTimer > 0);
+      view.status.replaceChildren(...statusMarks(unit));
+      view.status.hidden = view.status.childElementCount === 0;
       view.traits.replaceChildren(...traitMarks(unit));
       view.root.title = this.label(unit, run);
     }
     this.updateCastLines(run);
+    this.updateTauntLines(run);
     this.highlight();
   }
 
@@ -155,6 +170,46 @@ export class BattleField {
     }
   }
 
+  // A taunting swordsman pulls a faint line from every living enemy while the taunt lasts.
+  private updateTauntLines(run: BattleRun): void {
+    if (!this.fx) return;
+    const live = new Set<string>();
+    for (const ally of run.allies) {
+      if (!ally.alive || !ally.taunting) continue;
+      const toView = this.units.get(ally.id);
+      if (!toView) continue;
+      for (const enemy of run.enemies) {
+        if (!enemy.alive) continue;
+        const fromView = this.units.get(enemy.id);
+        if (!fromView) continue;
+        const key = `${enemy.id}>${ally.id}`;
+        live.add(key);
+        let line = this.tauntLines.get(key);
+        if (!line) {
+          line = document.createElement('div');
+          line.className = 'fx-line taunt';
+          line.style.background = VIEW_TUNE.tauntLineColor;
+          line.style.opacity = String(VIEW_TUNE.tauntLineOpacity);
+          this.fx.append(line);
+          this.tauntLines.set(key, line);
+        }
+        const from = this.center(fromView.root);
+        const to = this.center(toView.root);
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        line.style.left = `${from.x}px`;
+        line.style.top = `${from.y}px`;
+        line.style.width = `${Math.hypot(dx, dy)}px`;
+        line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+      }
+    }
+    for (const [key, line] of this.tauntLines) {
+      if (live.has(key)) continue;
+      line.remove();
+      this.tauntLines.delete(key);
+    }
+  }
+
   // Show the events of one step. `animate` is false for the instant run and the hundred, which draw the final state
   // only; the rule number is still kept beside the character.
   play(run: BattleRun, animate: boolean): void {
@@ -182,6 +237,12 @@ export class BattleField {
       this.push(actorView.root, actor.side);
       return;
     }
+    if (event.action === 'trip') {
+      this.pulse(actorView.root);
+      const targetView = event.targets[0] ? this.units.get(event.targets[0].id) : null;
+      if (targetView) this.effectMark(targetView.root, t('battle.delayMark'), 'delay');
+      return;
+    }
     if (
       event.action === 'guard' ||
       event.action === 'moveFront' ||
@@ -189,13 +250,11 @@ export class BattleField {
       event.action === 'moveBlocked' ||
       event.action === 'coverFront' ||
       event.action === 'taunt' ||
-      event.action === 'trip' ||
       event.action === 'casting'
     ) {
       this.pulse(actorView.root);
       return;
     }
-    if (event.interrupted) this.mark(this.center(actorView.root), t('battle.interrupted'));
     const element = elementOfAction(event.action);
     const from = this.center(actorView.root);
     for (const target of event.targets) {
@@ -208,6 +267,8 @@ export class BattleField {
       else if (actor.attack === 'ranged') this.line('ranged', from, to);
       else this.shot('magic', from, to, element);
       this.floatNumber(target, targetView.root, element);
+      if (event.interrupted) this.effectMark(targetView.root, t('battle.interruptMark'), 'interrupt');
+      if (event.aimMoved) this.effectMark(targetView.root, t('battle.aimMovedMark'), 'aim-moved');
     }
   }
 
@@ -221,6 +282,10 @@ export class BattleField {
       this.highlight();
     });
 
+    const status = document.createElement('div');
+    status.className = 'unit-status';
+    status.style.color = VIEW_TUNE.statusMarkColor;
+    status.hidden = true;
     const traits = document.createElement('div');
     traits.className = 'unit-traits';
     const shape = document.createElement('div');
@@ -234,6 +299,11 @@ export class BattleField {
     const gauge = bar('gauge');
     const cast = unit.side === 'enemy' ? bar('cast') : null;
     if (cast) cast.bar.hidden = true;
+    const castTarget = cast ? document.createElement('span') : null;
+    if (castTarget) {
+      castTarget.className = 'cast-target';
+      castTarget.hidden = true;
+    }
     const interrupts = unit.classKind === 'archer' ? document.createElement('span') : null;
     if (interrupts) {
       interrupts.className = 'interrupt-mark';
@@ -243,19 +313,22 @@ export class BattleField {
     rule.className = 'rule-badge';
     rule.hidden = true;
 
-    root.append(rule, traits, shape, name, hp.bar);
+    root.append(rule, status, traits, shape, name, hp.bar);
     if (mp) root.append(mp.bar);
     root.append(gauge.bar);
     if (cast) root.append(cast.bar);
+    if (castTarget) root.append(castTarget);
     if (interrupts) root.append(interrupts);
     return {
       root,
+      status,
       traits,
       hp: hp.fill,
       mp: mp?.fill ?? null,
       gauge: gauge.fill,
       cast: cast?.bar ?? null,
       castBar: cast?.fill ?? null,
+      castTarget,
       interrupts,
       rule,
       row: unit.row,
@@ -386,6 +459,27 @@ export class BattleField {
     anim.onfinish = () => node.remove();
   }
 
+  // A short word for a skill that just took hold: it floats up and fades, like a damage number.
+  private effectMark(element: HTMLElement, text: string, kind: string): void {
+    if (!this.fx) return;
+    const point = this.center(element);
+    const node = document.createElement('div');
+    node.className = `effect-mark ${kind}`;
+    node.textContent = text;
+    node.style.color = VIEW_TUNE.statusMarkColor;
+    node.style.left = `${point.x}px`;
+    node.style.top = `${point.y - 22}px`;
+    this.fx.append(node);
+    const anim = node.animate(
+      [
+        { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) translateY(-26px)', opacity: 0 },
+      ],
+      { duration: VIEW_TUNE.effectMarkSec * 1000, easing: 'ease-out' },
+    );
+    anim.onfinish = () => node.remove();
+  }
+
   private floatNumber(target: BattleEventTarget, element: HTMLElement, attackElement: Element | null = null): void {
     if (!this.fx) return;
     if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
@@ -432,6 +526,22 @@ function mark(unit: Combatant): string {
   if (unit.classKind) return t(`field.mark.${unit.classKind}`);
   if (unit.enemyKind) return t(`field.mark.${unit.enemyKind}`);
   return '';
+}
+
+// The states that last a while: a taunt, a guard, a cover, or a slowed gauge.
+function statusMarks(unit: Combatant): HTMLElement[] {
+  const marks: HTMLElement[] = [];
+  const add = (text: string): void => {
+    const node = document.createElement('span');
+    node.className = 'status-mark';
+    node.textContent = text;
+    marks.push(node);
+  };
+  if (unit.taunting) add(t('field.taunt'));
+  if (unit.guarding) add(t('field.guard'));
+  if (unit.covering) add(t('field.cover'));
+  if (unit.slowTimer > 0) add(t('field.slow'));
+  return marks;
 }
 
 function traitMarks(unit: Combatant): HTMLElement[] {

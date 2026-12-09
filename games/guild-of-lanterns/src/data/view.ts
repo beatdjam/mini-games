@@ -16,6 +16,12 @@ export const VIEW_TUNE = {
   deadRuleOpacity: 0.45, // 仮; how faint a rule that can never be read is shown
   deadRuleColor: '#8aa0b3', // 仮; the note under a rule that can never be read
   zeroHitColor: '#ff9a8a', // 仮; the count of a rule that never held in the last battle
+  missColor: '#d8b36a', // 仮; the "missed n" count beside a rule that fired with no target
+  statusMarkColor: '#ffcf6a', // 仮; the small state mark above a character and the floating effect words
+  slowGaugeColor: '#b58cff', // 仮; the action gauge of a slowed enemy
+  tauntLineColor: '#ff9a8a', // 仮; the faint line from an enemy pulled to a taunting swordsman
+  tauntLineOpacity: 0.35, // 仮; how faint that line is
+  effectMarkSec: 0.8, // 仮; s; a floating effect word stays
 };
 
 // The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here

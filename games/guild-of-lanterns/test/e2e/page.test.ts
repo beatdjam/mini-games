@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
+import { describeAction, describeCondition } from '../../src/ui/describe.ts';
 
 const select = (selector: string): HTMLSelectElement => el<HTMLSelectElement>(selector);
 
@@ -47,6 +48,15 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(
     select('#glParty [data-member="3"][data-slot="0"][data-role="then"]').querySelector('option[value="lightAttack"]'),
   ).toBeTruthy();
+
+  // the row's own line explains the chosen condition and action; the dropdown choices carry the same words
+  const desc = el('#glParty .rule[data-member="3"][data-slot="0"] .rule-desc');
+  expect(desc.textContent).toContain(describeCondition({ kind: 'enemyWeakTo', element: 'fire' }));
+  expect(desc.textContent).toContain(describeAction('fireAttack'));
+  const fireChoice = select('#glParty [data-member="3"][data-slot="0"][data-role="then"]').querySelector(
+    'option[value="fireAttack"]',
+  );
+  expect(fireChoice?.getAttribute('title')).toBe(describeAction('fireAttack'));
 
   // play at 4x: the field shows four allies and the enemies before the first action
   el<HTMLButtonElement>('[data-speed="4"]').click();
@@ -176,4 +186,23 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(
     select('#glParty [data-member="1"][data-slot="0"][data-role="then"]').querySelector('option[value="attackFlying"]'),
   ).toBeTruthy();
+  // the new skill carries a NEW mark until it is put in a rule
+  const flyingChoice = select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector(
+    'option[value="flyingExists"]',
+  );
+  expect(flyingChoice?.textContent).toContain(t('builder.new'));
+});
+
+test('an interrupting shot stops a cast and shows the mark', async () => {
+  change('#glDungeon', 'single');
+  change('#glEncounter', 'gale');
+  change('#glLevel', '5');
+  change('#glParty [data-member="2"][data-slot="0"][data-role="when"]', 'castingExists');
+  change('#glParty [data-member="2"][data-slot="0"][data-role="then"]', 'interruptShot');
+
+  el<HTMLButtonElement>('[data-speed="4"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  await expect
+    .poll(() => document.querySelectorAll('.effect-mark.interrupt').length, { timeout: 15000 })
+    .toBeGreaterThan(0);
 });

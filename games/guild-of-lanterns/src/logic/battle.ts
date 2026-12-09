@@ -138,6 +138,9 @@ export interface BattleEvent {
   targets: readonly BattleEventTarget[];
   noMp?: boolean; // the mage wanted the area hit but its MP was short, so it fell back to the nearest enemy
   interrupted?: boolean; // the archer's shot ended the target's cast or charge
+  interruptedCast?: 'heal' | 'heavyAttack' | 'area'; // what the stopped cast would have done
+  delayed?: boolean; // a trip pushed the target's next action later
+  aimMoved?: boolean; // a taunt turned a charged hit from its first aim
 }
 
 // A battle advanced by hand, one fixed step at a time: the page reads the characters and the events of each step.
@@ -551,7 +554,9 @@ function allyAct(
       target.gauge -= TRIP_TUNE.gaugeLoss;
       // A tripped caster keeps casting, but its action lands a little later.
       if (target.casting) target.castRemain += TRIP_TUNE.castDelaySec;
-      events.push(targetEvent(actor.id, target.id, 'trip', chosen.rule));
+      const event = targetEvent(actor.id, target.id, 'trip', chosen.rule);
+      event.delayed = true;
+      events.push(event);
       return;
     }
     case 'assault': {
@@ -616,6 +621,7 @@ function allyAct(
       }
       actor.spirit -= INTERRUPT_TUNE.spiritCost;
       actor.interrupts++;
+      const stopped = target.castAction;
       cancelCast(target);
       target.gauge = 0;
       const hitResult = hit(actor, target, tune, crit, 1, rng);
@@ -633,6 +639,7 @@ function allyAct(
           },
         ],
         interrupted: true,
+        ...(stopped ? { interruptedCast: stopped } : {}),
       });
       return;
     }
@@ -833,12 +840,14 @@ function enemyStrike(
   events: BattleEvent[],
   mul: number,
   action: 'enemyAttack',
+  aimMoved = false,
 ): void {
   const target = coverTarget(actor, intended, allies);
   if (target) target.targeted = true;
+  let event: BattleEvent;
   if (target && reachHolds(actor, target)) {
     const hitResult = hit(actor, target, tune, crit, mul, rng);
-    events.push({
+    event = {
       actorId: actor.id,
       action,
       rule: null,
@@ -851,17 +860,19 @@ function enemyStrike(
           crit: hitResult.crit,
         },
       ],
-    });
+    };
   } else if (target) {
-    events.push({
+    event = {
       actorId: actor.id,
       action,
       rule: null,
       targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false }],
-    });
+    };
   } else {
-    events.push({ actorId: actor.id, action, rule: null, targets: [] });
+    event = { actorId: actor.id, action, rule: null, targets: [] };
   }
+  if (aimMoved) event.aimMoved = true;
+  events.push(event);
 }
 
 // The enemy's time-taking action starts: a heal, the brute's heavy hit, or the storm's area hit.
@@ -923,9 +934,11 @@ function resolveCast(
     return;
   }
   if (action === 'heavyAttack') {
+    const taunter = tauntTarget(actor, allies);
     const stored = allies.find(ally => ally.id === targetId && ally.alive) ?? null;
-    const intended = tauntTarget(actor, allies) ?? stored ?? nearestTarget(allies);
-    enemyStrike(actor, intended, allies, tune, crit, rng, events, tune.bruteHeavyMul, 'enemyAttack');
+    const intended = taunter ?? stored ?? nearestTarget(allies);
+    const aimMoved = taunter !== null && taunter.id !== targetId;
+    enemyStrike(actor, intended, allies, tune, crit, rng, events, tune.bruteHeavyMul, 'enemyAttack', aimMoved);
     return;
   }
   // The storm's area hit reaches every living ally.
