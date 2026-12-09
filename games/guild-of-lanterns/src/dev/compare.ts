@@ -5,6 +5,7 @@ import {
   GAMBITS,
   LOGIC_IDS,
   actionAllowed,
+  pairAllowed,
   type ActionKind,
   type ConditionKind,
   type GambitCondition,
@@ -16,7 +17,7 @@ import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../data/arena.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { BATTLE_TUNE, GAMBIT_TUNE, type ClassTune } from '../data/tune.ts';
+import { GAMBIT_TUNE, type ClassTune } from '../data/tune.ts';
 import { ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { battleResult, createBattle, runBattle, stepBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
@@ -770,7 +771,6 @@ export interface ArenaRow {
   bestRate: number;
   naiveRate: number;
   spamRate: number; // the build that puts the area hit first and fires it whenever it can
-  comboRate: number | null; // the horde answer with an MP threshold, only on the horde matches
   biasDrops: Record<ArenaClass, number>; // best rate minus the rate with that class's skills removed
   skillShare: Record<'swordsman' | 'archer', number>; // share of that class's actions that are its skills
   bestRules: readonly (readonly GambitRule[])[];
@@ -779,9 +779,6 @@ export interface ArenaRow {
 }
 
 const ARENA_CLASSES: readonly ArenaClass[] = ['swordsman', 'archer', 'mage'];
-
-// The matches that ask for the area hit: a large group, where saving it for the right moment is the choice.
-const ARENA_HORDE_MATCHES: readonly string[] = ['swarm', 'horde'];
 
 export interface ArenaReport {
   markdown: string;
@@ -801,22 +798,19 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
     const bestRate = arenaRate(match, parts, best, seeds);
     const naiveRate = arenaRate(match, parts, naiveArenaRules(parts), seeds);
     const spamRate = arenaRate(match, parts, spamAoeRules(parts), seeds);
-    const horde = ARENA_HORDE_MATCHES.includes(match.id);
-    const comboRate = horde ? arenaRate(match, parts, mpAwareAoeRules(parts), seeds) : null;
     const biasDrops = {} as Record<ArenaClass, number>;
     for (const classKind of ARENA_CLASSES) {
       const stripped = stripClassSkills(best, parts, classKind);
       biasDrops[classKind] = bestRate - arenaRate(match, parts, stripped, seeds);
     }
     const skillShare = arenaSkillShare(match, parts, best, seeds);
-    battles += seeds * (horde ? 4 : 3) + seeds * (ARENA_CLASSES.length + 2);
+    battles += seeds * 3 + seeds * (ARENA_CLASSES.length + 2);
     rows.push({
       index,
       match,
       bestRate,
       naiveRate,
       spamRate,
-      comboRate,
       biasDrops,
       skillShare,
       bestRules: best,
@@ -829,9 +823,9 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
   const markdown = [
     '# Guild of Lanterns: 闘技場の試合 × 組',
     '',
-    `各試合を ${seeds} の種で、その時点で組める一番強い組・何も考えない組・範囲攻撃を撃ち続ける組の3つで回した。群れの試合では MP のしきい値を組んだ組も回す。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
+    `各試合を ${seeds} の種で、その時点で組める一番強い組・何も考えない組・範囲攻撃を撃ち続ける組の3つで回した。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
     '一番強い組は、手に入っている部品だけを使って、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
-    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。群れの試合では、MP を見て範囲攻撃を組む組が、撃ち続ける組より高い勝率になることも狙う。`,
+    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。`,
     '',
     '| # | 試合 | 前 / 後 | 報酬 | 一番強い組の勝率 | 何も考えない組の勝率 | 範囲攻撃を撃ち続ける組の勝率 |',
     '| --- | --- | --- | --- | --- | --- | --- |',
@@ -910,15 +904,6 @@ function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
       passed: true,
       detail: rewardDuplicates(rows),
     },
-    {
-      label: '群れの試合で、MP を見て範囲攻撃を組む組が撃ち続ける組より強い',
-      passed: rows.filter(row => row.comboRate !== null).every(row => (row.comboRate ?? 0) > row.spamRate),
-      detail:
-        rows
-          .filter(row => row.comboRate !== null)
-          .map(row => `${row.index + 1}（組んだ ${pct(row.comboRate ?? 0)} / 撃ち続ける ${pct(row.spamRate)}）`)
-          .join('、') || '群れの試合なし',
-    },
     biasCheck(rows),
     skillShareCheck(rows),
   ];
@@ -969,8 +954,8 @@ function rewardDuplicates(rows: readonly ArenaRow[]): string {
 function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
   return parts.allies.map(() =>
     Array.from({ length: parts.slots }, () => ({
-      when: { kind: 'enemyExists' } as const,
-      then: 'attackNearest' as const,
+      when: { kind: 'nearestEnemy' } as const,
+      then: 'attack' as const,
     })),
   );
 }
@@ -979,25 +964,10 @@ function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
 function spamAoeRules(parts: ArenaParts): GambitRule[][] {
   return parts.allies.map(ally =>
     Array.from({ length: parts.slots }, (_, slot) => ({
-      when: { kind: 'enemyExists' } as const,
-      then: (slot === 0 && ally.classKind === 'mage' ? 'aoe' : 'attackNearest') as ActionKind,
+      when: { kind: 'nearestEnemy' } as const,
+      then: (slot === 0 && ally.classKind === 'mage' ? 'aoe' : 'attack') as ActionKind,
     })),
   );
-}
-
-// The horde answer the ticket asks for: the mage fires on a group and holds the MP threshold above the last resort.
-function mpAwareAoeRules(parts: ArenaParts): GambitRule[][] {
-  return parts.allies.map(ally => {
-    const rules: GambitRule[] = [];
-    if (ally.classKind === 'mage') {
-      if (parts.conditions.includes('hordeExists') && parts.actions.includes('aoe'))
-        rules.push({ when: { kind: 'hordeExists' }, then: 'aoe' });
-      if (parts.conditions.includes('selfResourceAtLeast') && parts.actions.includes('aoe'))
-        rules.push({ when: { kind: 'selfResourceAtLeast', pct: GAMBIT_TUNE.selfResourcePctDefault }, then: 'aoe' });
-    }
-    while (rules.length < parts.slots) rules.push({ when: { kind: 'enemyExists' }, then: 'attackNearest' });
-    return rules.slice(0, parts.slots);
-  });
 }
 
 function arenaRate(
@@ -1032,8 +1002,8 @@ function stripClassSkills(
   return rules.map((list, index) =>
     list.map(rule => {
       if (parts.allies[index]?.classKind !== classKind) return { when: rule.when, then: rule.then };
-      if (rule.then === 'attackNearest') return { when: rule.when, then: rule.then };
-      return { when: rule.when, then: 'attackNearest' as ActionKind };
+      if (rule.then === 'attack') return { when: rule.when, then: rule.then };
+      return { when: rule.when, then: 'attack' as ActionKind };
     }),
   );
 }
@@ -1064,7 +1034,7 @@ function arenaSkillShare(
         const index = Number(event.actorId.split('-').pop());
         const ally = parts.allies[index];
         if (!ally || (ally.classKind !== 'swordsman' && ally.classKind !== 'archer')) continue;
-        if (event.action === 'attackNearest') normal[ally.classKind]++;
+        if (event.action === 'attack') normal[ally.classKind]++;
         else skill[ally.classKind]++;
       }
     }
@@ -1079,17 +1049,28 @@ function arenaSkillShare(
 // Start from a few sensible orders (healer first, flyers first, and so on) and let each settle one rule at a time.
 // Trying more than one start keeps rules that only help together from being lost behind the plain attack.
 const ARENA_START_ORDERS: readonly (readonly ArenaAnswer[])[] = [
-  ['simmer', 'casting', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
-  ['casting', 'simmer', 'flying', 'healer', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
-  ['healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
-  ['horde', 'mpAoe', 'element', 'simmer', 'casting', 'tough', 'healer', 'flying', 'guard', 'lowest'],
-  ['casting', 'simmer', 'element', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'guard', 'lowest'],
-  ['element', 'healer', 'flying', 'simmer', 'casting', 'tough', 'horde', 'mpAoe', 'guard', 'lowest'],
-  ['simmer', 'guard', 'healer', 'flying', 'casting', 'tough', 'horde', 'mpAoe', 'element', 'lowest'],
+  ['simmer', 'casting', 'healer', 'flying', 'tough', 'horde', 'element', 'guard', 'mend', 'lowest'],
+  ['casting', 'simmer', 'flying', 'healer', 'tough', 'horde', 'element', 'guard', 'lowest'],
+  ['healer', 'flying', 'tough', 'horde', 'element', 'guard', 'mend', 'lowest'],
+  ['horde', 'element', 'simmer', 'casting', 'tough', 'healer', 'flying', 'guard', 'lowest'],
+  ['casting', 'simmer', 'element', 'healer', 'flying', 'tough', 'horde', 'guard', 'lowest'],
+  ['element', 'healer', 'flying', 'simmer', 'casting', 'tough', 'horde', 'guard', 'lowest'],
+  ['simmer', 'guard', 'taunt', 'cover', 'healer', 'flying', 'casting', 'tough', 'horde', 'element', 'lowest'],
 ];
 
 type ArenaAnswer =
-  'healer' | 'flying' | 'tough' | 'horde' | 'mpAoe' | 'element' | 'guard' | 'lowest' | 'casting' | 'simmer';
+  | 'healer'
+  | 'flying'
+  | 'tough'
+  | 'horde'
+  | 'element'
+  | 'guard'
+  | 'mend'
+  | 'cover'
+  | 'taunt'
+  | 'lowest'
+  | 'casting'
+  | 'simmer';
 
 function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: number): GambitRule[][] {
   const starts = [naiveArenaRules(parts), ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, parts, order))];
@@ -1157,7 +1138,7 @@ function arenaOrderBuild(match: ArenaMatch, parts: ArenaParts, order: readonly A
       }
     }
     while (rules.length < parts.slots) {
-      rules.push({ when: { kind: 'enemyExists' }, then: 'attackNearest' });
+      rules.push({ when: { kind: 'nearestEnemy' }, then: 'attack' });
     }
     return rules;
   });
@@ -1169,28 +1150,27 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
   const hasCondition = (condition: ConditionKind): boolean => parts.conditions.includes(condition);
   const hasAction = (action: ActionKind): boolean => parts.actions.includes(action) && actionAllowed(classKind, action);
   switch (answer) {
-    case 'healer':
-      if (classKind === 'swordsman') return [];
-      return has('healer') && hasCondition('healerExists') && hasAction('attackHealer')
-        ? [{ when: { kind: 'healerExists' }, then: 'attackHealer' }]
-        : [];
+    case 'healer': {
+      if (!has('healer') || !hasCondition('healerEnemy')) return [];
+      if (classKind === 'archer' && hasAction('interruptShot')) {
+        return [
+          { when: { kind: 'healerEnemy' }, then: 'interruptShot' },
+          { when: { kind: 'healerEnemy' }, then: 'attack' },
+        ];
+      }
+      return hasAction('attack') ? [{ when: { kind: 'healerEnemy' }, then: 'attack' }] : [];
+    }
     case 'flying':
-      if (classKind === 'swordsman') return [];
-      return has('flying') && hasCondition('flyingExists') && hasAction('attackFlying')
-        ? [{ when: { kind: 'flyingExists' }, then: 'attackFlying' }]
-        : [];
+      if (classKind === 'swordsman' || !has('flying') || !hasCondition('flyingEnemy')) return [];
+      return hasAction('attack') ? [{ when: { kind: 'flyingEnemy' }, then: 'attack' }] : [];
     case 'tough':
-      if (classKind === 'swordsman') return [];
-      return has('tough') && hasCondition('toughExists') && hasAction('attackTough')
-        ? [{ when: { kind: 'toughExists' }, then: 'attackTough' }]
-        : [];
+      if (!has('tough') || !hasCondition('toughEnemy')) return [];
+      if (classKind === 'archer' && hasAction('aimedShot'))
+        return [{ when: { kind: 'toughEnemy' }, then: 'aimedShot' }];
+      return hasAction('attack') ? [{ when: { kind: 'toughEnemy' }, then: 'attack' }] : [];
     case 'horde':
-      return match.enemies.length >= BATTLE_TUNE.hordeCount && hasCondition('hordeExists') && hasAction('aoe')
-        ? [{ when: { kind: 'hordeExists' }, then: 'aoe' }]
-        : [];
-    case 'mpAoe':
-      return classKind === 'mage' && hasCondition('selfResourceAtLeast') && hasAction('aoe')
-        ? [{ when: { kind: 'selfResourceAtLeast', pct: GAMBIT_TUNE.selfResourcePctDefault }, then: 'aoe' }]
+      return match.enemies.length >= 4 && hasCondition('nearestEnemy') && hasAction('aoe')
+        ? [{ when: { kind: 'nearestEnemy' }, then: 'aoe' }]
         : [];
     case 'element': {
       const out: GambitRule[] = [];
@@ -1208,31 +1188,42 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
       return out;
     }
     case 'guard':
-      if (classKind === 'swordsman' && hasAction('guard'))
+      if (hasCondition('selfHpBelow') && hasAction('guard'))
         return [{ when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' }];
-      if (classKind === 'mage' && hasCondition('allyHpBelow') && hasAction('guard'))
-        return [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'guard' }];
       return [];
+    case 'mend':
+      return classKind === 'mage' && hasCondition('allyHpBelow') && hasAction('mend')
+        ? [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'mend' }]
+        : [];
+    case 'cover':
+      return classKind === 'swordsman' && hasCondition('allyHpBelow') && hasAction('coverFront')
+        ? [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'coverFront' }]
+        : [];
+    case 'taunt':
+      return classKind === 'swordsman' && hasCondition('alwaysSelf') && hasAction('taunt')
+        ? [{ when: { kind: 'alwaysSelf' }, then: 'taunt' }]
+        : [];
     case 'lowest':
-      return hasAction('attackLowestHp') ? [{ when: { kind: 'enemyExists' }, then: 'attackLowestHp' }] : [];
+      return hasCondition('lowestHpEnemy') && hasAction('attack')
+        ? [{ when: { kind: 'lowestHpEnemy' }, then: 'attack' }]
+        : [];
     case 'casting': {
-      if (!hasCaster(match) || !hasCondition('castingExists')) return [];
+      if (!hasCaster(match) || !hasCondition('castingEnemy')) return [];
       if (classKind === 'archer' && hasAction('interruptShot'))
-        return [{ when: { kind: 'castingExists' }, then: 'interruptShot' }];
-      if (classKind === 'swordsman' && hasAction('trip')) return [{ when: { kind: 'castingExists' }, then: 'trip' }];
+        return [{ when: { kind: 'castingEnemy' }, then: 'interruptShot' }];
+      if (classKind === 'swordsman' && hasAction('trip')) return [{ when: { kind: 'castingEnemy' }, then: 'trip' }];
       return [];
     }
     case 'simmer': {
       const out: GambitRule[] = [];
       if (classKind === 'swordsman') {
-        if (hasAction('trip')) out.push({ when: { kind: 'enemyExists' }, then: 'trip' });
-        if (hasAction('taunt')) out.push({ when: { kind: 'enemyExists' }, then: 'taunt' });
-        if (hasAction('assault')) out.push({ when: { kind: 'enemyExists' }, then: 'assault' });
+        if (hasAction('trip')) out.push({ when: { kind: 'nearestEnemy' }, then: 'trip' });
+        if (hasAction('assault')) out.push({ when: { kind: 'nearestEnemy' }, then: 'assault' });
       }
       if (classKind === 'archer') {
-        if (hasAction('slowArrow')) out.push({ when: { kind: 'enemyExists' }, then: 'slowArrow' });
+        if (hasAction('slowArrow')) out.push({ when: { kind: 'nearestEnemy' }, then: 'slowArrow' });
         if (hasAction('aimedShot') && (has('flying') || has('tough')))
-          out.push({ when: { kind: 'enemyExists' }, then: 'aimedShot' });
+          out.push({ when: { kind: 'nearestEnemy' }, then: 'aimedShot' });
       }
       return out;
     }
@@ -1258,6 +1249,7 @@ function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, classKind: Cl
   const seen = new Set<string>();
   for (const when of conditions) {
     for (const then of actions) {
+      if (!pairAllowed(when.kind, then)) continue;
       const key = `${JSON.stringify(when)}>${then}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1267,7 +1259,8 @@ function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, classKind: Cl
   return out;
 }
 
-// The conditions worth trying in a match: the ones whose enemy mark is there, plus the ones that look at the party.
+// The selectors worth trying in a match: the ones whose enemy mark is there, plus the ones that pick an ally or the
+// character itself.
 function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[] {
   const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
     match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
@@ -1277,12 +1270,12 @@ function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[
     if (conditions.some(item => JSON.stringify(item) === JSON.stringify(condition))) return;
     conditions.push(condition);
   };
-  add({ kind: 'enemyExists' });
-  if (has('flying')) add({ kind: 'flyingExists' });
-  if (has('healer')) add({ kind: 'healerExists' });
-  if (has('tough')) add({ kind: 'toughExists' });
-  if (match.enemies.length >= BATTLE_TUNE.hordeCount) add({ kind: 'hordeExists' });
-  if (hasCaster(match)) add({ kind: 'castingExists' });
+  add({ kind: 'nearestEnemy' });
+  add({ kind: 'lowestHpEnemy' });
+  if (has('flying')) add({ kind: 'flyingEnemy' });
+  if (has('healer')) add({ kind: 'healerEnemy' });
+  if (has('tough')) add({ kind: 'toughEnemy' });
+  if (hasCaster(match)) add({ kind: 'castingEnemy' });
   const elements = new Set<Element>();
   for (const spawn of match.enemies) {
     const element = BATTLE_RULES.enemies[spawn.kind].element;
@@ -1296,7 +1289,10 @@ function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[
   }
   add({ kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct });
   add({ kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct });
-  add({ kind: 'selfResourceAtLeast', pct: GAMBIT_TUNE.selfResourcePctDefault });
+  add({ kind: 'frontAlly' });
+  add({ kind: 'alwaysSelf' });
+  add({ kind: 'enemyTargetingAlly' });
+  add({ kind: 'enemyTargetingSelf' });
   return conditions;
 }
 
@@ -1313,7 +1309,7 @@ function elementAction(element: Element): ActionKind {
     case 'light':
       return 'lightAttack';
     case 'dark':
-      return 'attackNearest';
+      return 'attack';
   }
 }
 
@@ -1331,10 +1327,7 @@ function conditionLabel(condition: GambitCondition): string {
   switch (condition.kind) {
     case 'allyHpBelow':
     case 'selfHpBelow':
-    case 'selfResourceAtLeast':
       return `${condition.kind}(${condition.pct})`;
-    case 'frontAlliesAtMost':
-      return `${condition.kind}(${condition.count})`;
     case 'enemyWeakTo':
       return `${condition.kind}(${condition.element})`;
     default:

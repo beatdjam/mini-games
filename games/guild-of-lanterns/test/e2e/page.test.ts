@@ -26,9 +26,9 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glEncounterRow').hidden).toBe(false);
   select('#glPreset').value = 'flying';
   el<HTMLButtonElement>('#glLoadPreset').click();
-  expect(select('#glParty [data-member="2"][data-slot="0"][data-role="when"]').value).toBe('flyingExists');
-  expect(select('#glParty [data-member="2"][data-slot="0"][data-role="then"]').value).toBe('attackFlying');
-  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('toughExists');
+  expect(select('#glParty [data-member="2"][data-slot="0"][data-role="when"]').value).toBe('flyingEnemy');
+  expect(select('#glParty [data-member="2"][data-slot="0"][data-role="then"]').value).toBe('attack');
+  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('toughEnemy');
 
   // the swordsman's preset starts with "an enemy is there -> nearest", so the rows below it are faint and say why
   const stopped = el('#glParty .rule[data-member="0"][data-slot="1"]');
@@ -155,7 +155,7 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);
   expect(el('#glParty').querySelectorAll('.rule[data-member="0"]')).toHaveLength(2);
   expect(
-    select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingExists"]'),
+    select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingEnemy"]'),
   ).toBeFalsy();
   expect(el('#glArenaEnemies').querySelectorAll('.arena-row')).toHaveLength(2);
   expect(el('#glArenaEnemies .element-note.weak-to').textContent).toContain(t('element.wind'));
@@ -175,20 +175,17 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   const arenaResult = el('#glResult').textContent ?? '';
   expect(arenaResult).toContain(t('arena.resultTitle'));
   expect(arenaResult).toContain(t('arena.rewardWon', { parts: '' }));
-  expect(arenaResult).toContain(t('condition.flyingExists'));
+  expect(arenaResult).toContain(t('condition.flyingEnemy'));
   const matchesAfter = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
   expect(matchesAfter[0].classList.contains('won')).toBe(true);
   expect(matchesAfter[1].disabled).toBe(false);
   expect(matchesAfter[2].disabled).toBe(true);
   expect(
-    select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingExists"]'),
-  ).toBeTruthy();
-  expect(
-    select('#glParty [data-member="1"][data-slot="0"][data-role="then"]').querySelector('option[value="attackFlying"]'),
+    select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingEnemy"]'),
   ).toBeTruthy();
   // the new skill carries a NEW mark until it is put in a rule
   const flyingChoice = select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector(
-    'option[value="flyingExists"]',
+    'option[value="flyingEnemy"]',
   );
   expect(flyingChoice?.textContent).toContain(t('builder.new'));
 });
@@ -197,7 +194,7 @@ test('an interrupting shot stops a cast and shows the mark', async () => {
   change('#glDungeon', 'single');
   change('#glEncounter', 'gale');
   change('#glLevel', '5');
-  change('#glParty [data-member="2"][data-slot="0"][data-role="when"]', 'castingExists');
+  change('#glParty [data-member="2"][data-slot="0"][data-role="when"]', 'castingEnemy');
   change('#glParty [data-member="2"][data-slot="0"][data-role="then"]', 'interruptShot');
 
   el<HTMLButtonElement>('[data-speed="4"]').click();

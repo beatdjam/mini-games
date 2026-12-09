@@ -33,6 +33,6 @@ test.skipIf(!tables)(
     expect(report.markdown).toContain('範囲攻撃を撃ち続ける組の勝率');
     expect(report.markdown).toContain('職業を1つ抜いたときの勝率の下がり方');
     expect(report.markdown).toContain('職業の技が当たる割合');
-    expect(report.checks).toHaveLength(6);
+    expect(report.checks).toHaveLength(5);
   },
 );

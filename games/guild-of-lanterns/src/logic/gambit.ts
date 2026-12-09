@@ -1,11 +1,14 @@
-// Reading a gambit without a battle: the condition table lives here, so the battle loop only calls chooseAction.
+// Reading a gambit without a battle: the condition table picks the character, the action says what to do to it, and
+// the battle loop only calls chooseRule.
 import { GAMBIT_TUNE } from '../data/tune.ts';
 import {
+  ACTION_TARGET,
   actionAlwaysExecutable,
   conditionAlwaysHolds,
+  pairAllowed,
+  type ActionKind,
   type GambitCondition,
   type GambitRule,
-  type ActionKind,
 } from '../data/gambits.ts';
 import type { AttackKind, ClassKind, Element, EnemyTrait, Row } from '../data/types.ts';
 import { elementBeats } from './elements.ts';
@@ -27,8 +30,8 @@ export interface GambitActor {
   attack: AttackKind;
   reach: number; // how far its normal attack reaches, counted by ROW_REACH
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
-  targeted: boolean; // an enemy aimed at this character since its last action
   casting: boolean; // an enemy is casting or charging an action
+  aimTarget: GambitActor | null; // an enemy's current aim; null for allies
 }
 
 export interface GambitView {
@@ -39,66 +42,93 @@ export interface GambitView {
 
 const hasTrait = (actor: GambitActor, trait: EnemyTrait): boolean => actor.traits.includes(trait);
 
-export function conditionHolds(condition: GambitCondition, view: GambitView, hordeCount: number): boolean {
+// The one character a condition picks, or null when it finds none. The conditions that look at the field only (the
+// old "a horde is there") are gone: every condition here names a character.
+export function conditionTarget(condition: GambitCondition, view: GambitView): GambitActor | null {
   switch (condition.kind) {
-    case 'enemyExists':
-      return anyAlive(view.enemies);
-    case 'flyingExists':
-      return anyTrait(view.enemies, 'flying');
-    case 'healerExists':
-      return anyTrait(view.enemies, 'healer');
-    case 'toughExists':
-      return anyTrait(view.enemies, 'tough');
-    case 'hordeExists':
-      return countAlive(view.enemies) >= hordeCount;
+    case 'nearestEnemy':
+      return nearestEnemy(view.enemies);
+    case 'lowestHpEnemy':
+      return lowestHpEnemy(view.enemies);
+    case 'healerEnemy':
+      return firstMatching(view.enemies, actor => hasTrait(actor, 'healer'));
+    case 'flyingEnemy':
+      return firstMatching(view.enemies, actor => hasTrait(actor, 'flying'));
+    case 'toughEnemy':
+      return firstMatching(view.enemies, actor => hasTrait(actor, 'tough'));
+    case 'castingEnemy':
+      return firstMatching(view.enemies, actor => actor.casting);
     case 'enemyWeakTo':
-      return anyWeakTo(view.enemies, condition.element);
+      return lowestHpWeakTo(view.enemies, condition.element);
+    case 'enemyTargetingSelf':
+      return firstMatching(view.enemies, actor => actor.aimTarget === view.self);
+    case 'enemyTargetingAlly':
+      return firstMatching(
+        view.enemies,
+        actor =>
+          actor.aimTarget !== null &&
+          actor.aimTarget !== view.self &&
+          actor.aimTarget.alive &&
+          view.allies.includes(actor.aimTarget),
+      );
     case 'allyHpBelow':
-      return anyBelow(view.allies, condition.pct);
+      return lowestAllyBelow(view.allies, condition.pct);
+    case 'frontAlly':
+      return weakestFrontAlly(view.allies);
     case 'selfHpBelow':
-      return below(view.self, condition.pct);
-    case 'frontAlliesAtMost':
-      return countLivingFront(view.allies) <= condition.count;
-    case 'selfInFront':
-      return view.self.alive && view.self.row === 'front';
-    case 'noReachableEnemy':
-      return !anyReachable(view.self, view.enemies);
-    case 'allyTargeted':
-      return anyTargeted(view.allies);
-    case 'castingExists':
-      return anyCasting(view.enemies);
-    case 'selfResourceAtLeast':
-      return resourceAtLeast(view.self, condition.pct);
+      return below(view.self, condition.pct) ? view.self : null;
+    case 'alwaysSelf':
+      return view.self.alive ? view.self : null;
   }
 }
 
-// The chosen action and the index of the rule that held (0-based). A null index means no rule held and the
-// fallback (the nearest enemy) is used.
+// The chosen action, the one it is aimed at, and the index of the rule that held (0-based). A null index means no
+// rule held and the fallback (the plain attack on the nearest enemy) is used.
 export interface ChosenAction {
   action: ActionKind;
+  target: GambitActor | null;
   rule: number | null;
 }
 
-// The first rule that holds is the character's action this turn; the fallback is the nearest enemy. A list longer
-// than the slot count is cut there: the extra rules are never read. The index is kept so a view can show which
-// numbered rule matched.
+// The first rule whose condition picks a character the action can reach is the character's action this turn. A rule
+// whose condition picks no one, or whose chosen one is out of reach, is passed over. A list longer than the slot count
+// is cut there: the extra rules are never read. The index is kept so a view can show which numbered rule matched.
 export function chooseRule(
   rules: readonly GambitRule[],
   view: GambitView,
-  hordeCount: number,
   slotLimit = GAMBIT_TUNE.slots,
 ): ChosenAction {
   const limit = Math.min(rules.length, slotLimit);
   for (let i = 0; i < limit; i++) {
     const rule = rules[i];
-    if (conditionHolds(rule.when, view, hordeCount)) return { action: rule.then, rule: i };
+    if (!pairAllowed(rule.when.kind, rule.then)) continue;
+    const target = conditionTarget(rule.when, view);
+    if (!target) continue;
+    if (!actionReaches(rule.then, view.self, target)) continue;
+    return { action: rule.then, target, rule: i };
   }
-  return { action: 'attackNearest', rule: null };
+  return { action: 'attack', target: nearestEnemy(view.enemies), rule: null };
 }
 
-// The action alone, for callers that do not need the rule number.
-export function chooseAction(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ActionKind {
-  return chooseRule(rules, view, hordeCount).action;
+// The action alone, for callers that do not need the target or the rule number.
+export function chooseAction(
+  rules: readonly GambitRule[],
+  view: GambitView,
+  slotLimit = GAMBIT_TUNE.slots,
+): ActionKind {
+  return chooseRule(rules, view, slotLimit).action;
+}
+
+// Whether an action can reach the character its condition picked. An ally or the character itself is always in
+// touch; the area hit only needs a chosen enemy to fire at, and the two skills that reach past the front row keep
+// their own rule.
+export function actionReaches(action: ActionKind, self: GambitActor, target: GambitActor): boolean {
+  if (ACTION_TARGET[action] !== 'enemy') return true;
+  if (!target.alive) return false;
+  if (action === 'aoe') return true;
+  const forceReach = action === 'assault' || action === 'aimedShot';
+  if (forceReach) return !(self.attack === 'melee' && target.airborne);
+  return reachHolds(self, target);
 }
 
 // Why a rule can never be read. The line is 1-based, as the builder numbers the rows.
@@ -143,70 +173,74 @@ function sameCondition(a: GambitCondition, b: GambitCondition): boolean {
       return b.kind === 'enemyWeakTo' && a.element === b.element;
     case 'allyHpBelow':
     case 'selfHpBelow':
-    case 'selfResourceAtLeast':
       return b.kind === a.kind && a.pct === b.pct;
-    case 'frontAlliesAtMost':
-      return b.kind === 'frontAlliesAtMost' && a.count === b.count;
     default:
       return true;
   }
 }
 
-function anyAlive(actors: readonly GambitActor[]): boolean {
-  for (const actor of actors) if (actor.alive) return true;
-  return false;
+// The nearest living enemy: the front row first, in the order the line-up lists them, then the back row.
+function nearestEnemy(enemies: readonly GambitActor[]): GambitActor | null {
+  let back: GambitActor | null = null;
+  for (const enemy of enemies) {
+    if (!enemy.alive) continue;
+    if (enemy.row === 'front') return enemy;
+    if (!back) back = enemy;
+  }
+  return back;
 }
 
-function countAlive(actors: readonly GambitActor[]): number {
-  let count = 0;
-  for (const actor of actors) if (actor.alive) count++;
-  return count;
+// The living enemy with the lowest HP; an equal HP goes to the front row, then to the earlier one in the line-up.
+function lowestHpEnemy(enemies: readonly GambitActor[]): GambitActor | null {
+  let lowest: GambitActor | null = null;
+  for (const enemy of enemies) {
+    if (!enemy.alive) continue;
+    if (!lowest || preferLowerHp(enemy, lowest)) lowest = enemy;
+  }
+  return lowest;
 }
 
-function anyTrait(actors: readonly GambitActor[], trait: EnemyTrait): boolean {
-  for (const actor of actors) if (actor.alive && hasTrait(actor, trait)) return true;
-  return false;
+function preferLowerHp(candidate: GambitActor, held: GambitActor): boolean {
+  if (candidate.hp !== held.hp) return candidate.hp < held.hp;
+  return candidate.row === 'front' && held.row !== 'front';
 }
 
-function anyWeakTo(actors: readonly GambitActor[], element: Element): boolean {
-  for (const actor of actors) if (actor.alive && elementBeats(element, actor.element)) return true;
-  return false;
+// The first living enemy that matches: the front row first, then the back row, each in line-up order.
+function firstMatching(enemies: readonly GambitActor[], matches: (actor: GambitActor) => boolean): GambitActor | null {
+  for (const enemy of enemies) if (enemy.alive && enemy.row === 'front' && matches(enemy)) return enemy;
+  for (const enemy of enemies) if (enemy.alive && enemy.row !== 'front' && matches(enemy)) return enemy;
+  return null;
 }
 
-function anyTargeted(actors: readonly GambitActor[]): boolean {
-  for (const actor of actors) if (actor.alive && actor.targeted) return true;
-  return false;
+function lowestHpWeakTo(enemies: readonly GambitActor[], element: Element): GambitActor | null {
+  let lowest: GambitActor | null = null;
+  for (const enemy of enemies) {
+    if (!enemy.alive || !elementBeats(element, enemy.element)) continue;
+    if (!lowest || preferLowerHp(enemy, lowest)) lowest = enemy;
+  }
+  return lowest;
 }
 
-function anyCasting(actors: readonly GambitActor[]): boolean {
-  for (const actor of actors) if (actor.alive && actor.casting) return true;
-  return false;
+// The living ally (the character included) whose HP share is lowest and at or below the named share.
+function lowestAllyBelow(allies: readonly GambitActor[], pct: number): GambitActor | null {
+  let lowest: GambitActor | null = null;
+  for (const ally of allies) {
+    if (!below(ally, pct)) continue;
+    if (!lowest || ally.hp / ally.maxHp < lowest.hp / lowest.maxHp) lowest = ally;
+  }
+  return lowest;
 }
 
-// The mage's pool is MP; the swordsman's and the archer's is spirit. A character with no pool never holds.
-function resourceAtLeast(actor: GambitActor, pct: number): boolean {
-  if (!actor.alive) return false;
-  const value = actor.classKind === 'mage' ? actor.mp : actor.spirit;
-  const max = actor.classKind === 'mage' ? actor.maxMp : actor.maxSpirit;
-  return max > 0 && value * 100 >= max * pct;
+// The living front ally with the lowest HP; an equal HP goes to the earlier one in the line-up.
+function weakestFrontAlly(allies: readonly GambitActor[]): GambitActor | null {
+  let weakest: GambitActor | null = null;
+  for (const ally of allies) {
+    if (!ally.alive || ally.row !== 'front') continue;
+    if (!weakest || ally.hp < weakest.hp) weakest = ally;
+  }
+  return weakest;
 }
 
 function below(actor: GambitActor, pct: number): boolean {
   return actor.alive && actor.hp <= (actor.maxHp * pct) / 100;
-}
-
-function anyBelow(actors: readonly GambitActor[], pct: number): boolean {
-  for (const actor of actors) if (below(actor, pct)) return true;
-  return false;
-}
-
-function countLivingFront(actors: readonly GambitActor[]): number {
-  let count = 0;
-  for (const actor of actors) if (actor.alive && actor.row === 'front') count++;
-  return count;
-}
-
-function anyReachable(self: GambitActor, targets: readonly GambitActor[]): boolean {
-  for (const target of targets) if (target.alive && reachHolds(self, target)) return true;
-  return false;
 }

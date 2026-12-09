@@ -28,7 +28,7 @@ test('every condition and action has an explanation in both languages', () => {
 
 test('each explanation is filled in for its own condition and action', () => {
   for (const kind of CONDITION_KINDS) {
-    const condition = makeCondition(kind, { kind: 'enemyExists' });
+    const condition = makeCondition(kind, { kind: 'nearestEnemy' });
     const text = describeCondition(condition);
     expect(text).not.toBe(`condition.desc.${kind}`);
     expect(text.length).toBeGreaterThan(0);
@@ -42,8 +42,6 @@ test('each explanation is filled in for its own condition and action', () => {
 
 test('the numbers in the explanations are the tune table values', () => {
   expect(describeCondition({ kind: 'allyHpBelow', pct: 25 })).toContain('25%');
-  expect(describeCondition({ kind: 'frontAlliesAtMost', count: 2 })).toContain('2');
-  expect(describeCondition({ kind: 'hordeExists' })).toContain(String(BATTLE_TUNE.hordeCount));
   expect(describeCondition({ kind: 'enemyWeakTo', element: 'fire' })).toContain('火');
 
   const checks: [ActionKind, number][] = [
@@ -72,9 +70,9 @@ test('the numbers in the explanations are the tune table values', () => {
 });
 
 // A small guard: the type of a condition is enough for a plain one, and the value ones carry their value.
-const plain: GambitCondition = { kind: 'enemyExists' };
+const plain: GambitCondition = { kind: 'nearestEnemy' };
 test('a condition without a value has a plain sentence', () => {
-  expect(describeCondition(plain)).toContain(tText('condition.desc.enemyExists'));
+  expect(describeCondition(plain)).toContain(tText('condition.desc.nearestEnemy'));
 });
 
 function tText(key: string): string {

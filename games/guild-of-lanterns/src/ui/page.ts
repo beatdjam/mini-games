@@ -10,6 +10,7 @@ import { ARENA_MATCHES, type ArenaPart } from '../data/arena.ts';
 import {
   LOGIC_IDS,
   RETREAT_KINDS,
+  pairAllowed,
   type ActionKind,
   type ConditionKind,
   type GambitCondition,
@@ -326,13 +327,19 @@ function activeRules() {
   return isArenaMode() ? arena.rules : data.rules;
 }
 
-function conditionKinds(): readonly ConditionKind[] {
-  return isArenaMode() ? activeParts().conditions : CONDITION_KINDS;
+function conditionKinds(classKind: PartySlot['classKind']): readonly ConditionKind[] {
+  const kinds = isArenaMode() ? activeParts().conditions : CONDITION_KINDS;
+  const actions = availableActions(classKind);
+  return kinds.filter(kind => actions.some(action => pairAllowed(kind, action)));
 }
 
-function actionKinds(classKind: PartySlot['classKind']): readonly ActionKind[] {
+function availableActions(classKind: PartySlot['classKind']): readonly ActionKind[] {
   const kinds = isArenaMode() ? activeParts().actions : ACTION_KINDS;
   return kinds.filter(action => actionAllowed(classKind, action));
+}
+
+function actionsFor(classKind: PartySlot['classKind'], condition: GambitCondition): readonly ActionKind[] {
+  return availableActions(classKind).filter(action => pairAllowed(condition.kind, action));
 }
 
 function maxFloor(): number {
@@ -505,7 +512,7 @@ function renderArenaReward(): void {
 // The reward's skills also get their explanation, so a match says what its prize does before the fight.
 function arenaPartDescription(part: ArenaPart): string | null {
   if (part.kind === 'condition') {
-    const condition = makeCondition(part.condition, { kind: 'enemyExists' });
+    const condition = makeCondition(part.condition, { kind: 'nearestEnemy' });
     return `${t(`condition.${part.condition}`)}: ${describeCondition(condition)}`;
   }
   if (part.kind === 'action') return `${t(`action.${part.action}`)}: ${describeAction(part.action)}`;
@@ -679,15 +686,16 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   when.dataset.member = String(memberIndex);
   when.dataset.slot = String(slotIndex);
   when.dataset.role = 'when';
-  fillConditionOptions(when, rule.when);
+  fillConditionOptions(when, rule.when, slot.classKind);
   when.value = rule.when.kind;
   when.addEventListener('change', () => {
     rule.when = makeCondition(when.value as ConditionKind, rule.when);
-    fillValueOptions(valueSelect, rule.when);
-    refreshConditionTitles(when, rule.when);
-    const used = markPartUsed('condition', rule.when.kind);
+    // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
+    const allowed = actionsFor(slot.classKind, rule.when);
+    if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
+    markPartUsed('condition', rule.when.kind);
     changed();
-    if (used) renderParty();
+    renderParty();
   });
 
   const valueSelect = document.createElement('select');
@@ -697,15 +705,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   valueSelect.dataset.slot = String(slotIndex);
   fillValueOptions(valueSelect, rule.when);
   valueSelect.addEventListener('change', () => {
-    if (rule.when.kind === 'frontAlliesAtMost') {
-      rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
-    } else if (rule.when.kind === 'enemyWeakTo') {
+    if (rule.when.kind === 'enemyWeakTo') {
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
-    } else if (
-      rule.when.kind === 'allyHpBelow' ||
-      rule.when.kind === 'selfHpBelow' ||
-      rule.when.kind === 'selfResourceAtLeast'
-    ) {
+    } else if (rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow') {
       rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
     } else {
       return;
@@ -719,7 +721,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   action.dataset.member = String(memberIndex);
   action.dataset.slot = String(slotIndex);
   action.dataset.role = 'then';
-  for (const kind of actionKinds(slot.classKind)) {
+  const actionOptions = actionsFor(slot.classKind, rule.when);
+  if (!actionOptions.includes(rule.then) && actionOptions.length) rule.then = actionOptions[0];
+  for (const kind of actionOptions) {
     const item = option(kind, actionLabel(kind));
     item.title = describeAction(kind);
     action.append(item);
@@ -773,8 +777,12 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
 }
 
 // The dropdown of conditions: each choice carries its own short explanation as the option title.
-function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition): void {
-  for (const kind of conditionKinds()) {
+function fillConditionOptions(
+  select: HTMLSelectElement,
+  current: GambitCondition,
+  classKind: PartySlot['classKind'],
+): void {
+  for (const kind of conditionKinds(classKind)) {
     const item = option(kind, conditionLabel(kind));
     item.title = describeCondition(makeCondition(kind, current));
     select.append(item);
@@ -795,11 +803,13 @@ function conditionLabel(kind: ConditionKind): string {
   return fresh ? `${name} ${t('builder.new')}` : name;
 }
 
-// The line under a row: what the chosen condition looks for and what the chosen action does.
+// The line under a row: the chosen pair read as "<whom> に <what>", then the two short explanations.
 function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: ActionKind }): void {
   node.textContent = t('builder.descLine', {
-    when: describeCondition(rule.when),
-    then: describeAction(rule.then),
+    when: conditionLabel(rule.when.kind),
+    then: actionLabel(rule.then),
+    whenDesc: describeCondition(rule.when),
+    thenDesc: describeAction(rule.then),
   });
 }
 
@@ -932,25 +942,15 @@ function setEffectMark(node: HTMLElement, action: ActionKind): void {
   node.hidden = mark === null;
 }
 
-type PctCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' | 'selfResourceAtLeast' }>;
+type PctCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' }>;
 
 function isPctCondition(condition: GambitCondition): condition is PctCondition {
-  return (
-    condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow' || condition.kind === 'selfResourceAtLeast'
-  );
+  return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
 }
 
-// The one value a condition can carry: a HP or resource share, a front-ally count, an element, or nothing.
+// The one value a condition can carry: a HP share, an element, or nothing.
 function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition): void {
   select.replaceChildren();
-  if (condition.kind === 'frontAlliesAtMost') {
-    for (let count = 0; count <= activeParty().length; count++) select.append(option(String(count), String(count)));
-    if (!select.querySelector(`option[value="${condition.count}"]`))
-      select.append(option(String(condition.count), String(condition.count)));
-    select.value = String(condition.count);
-    select.hidden = false;
-    return;
-  }
   if (condition.kind === 'enemyWeakTo') {
     for (const element of ALLY_ELEMENTS) select.append(option(element, t(`element.${element}`)));
     select.value = condition.element;

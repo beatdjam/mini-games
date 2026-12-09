@@ -15,11 +15,11 @@ export interface ArenaMatch {
   reward: readonly ArenaPart[];
 }
 
-// The parts every build starts with: the plain attack, the two basic conditions, two rules a character, and three
+// The parts every build starts with: the plain attack, the two basic selectors, two rules a character, and three
 // allies.
 export const ARENA_BASE = {
-  conditions: ['enemyExists', 'selfHpBelow'] as readonly ConditionKind[],
-  actions: ['attackNearest', 'guard'] as readonly ActionKind[],
+  conditions: ['nearestEnemy', 'selfHpBelow'] as readonly ConditionKind[],
+  actions: ['attack', 'guard'] as readonly ActionKind[],
   slots: 2,
   allies: [
     { classKind: 'swordsman', row: 'front' },
@@ -42,10 +42,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'grunt', row: 'front' },
       { kind: 'grunt', row: 'front' },
     ],
-    reward: [
-      { kind: 'condition', condition: 'flyingExists' },
-      { kind: 'action', action: 'attackFlying' },
-    ],
+    reward: [{ kind: 'condition', condition: 'flyingEnemy' }],
   },
   {
     id: 'sky',
@@ -55,9 +52,8 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
     ],
     reward: [
-      { kind: 'condition', condition: 'healerExists' },
-      { kind: 'action', action: 'attackHealer' },
-      { kind: 'condition', condition: 'castingExists' },
+      { kind: 'condition', condition: 'healerEnemy' },
+      { kind: 'condition', condition: 'castingEnemy' },
       { kind: 'action', action: 'interruptShot' },
       { kind: 'action', action: 'slowArrow' },
     ],
@@ -71,8 +67,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
     ],
     reward: [
-      { kind: 'condition', condition: 'hordeExists' },
-      { kind: 'condition', condition: 'selfResourceAtLeast' },
       { kind: 'action', action: 'aoe' },
       { kind: 'action', action: 'trip' },
     ],
@@ -103,6 +97,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     reward: [
       { kind: 'condition', condition: 'enemyWeakTo' },
       { kind: 'action', action: 'fireAttack' },
+      { kind: 'action', action: 'heavyBlow' },
     ],
   },
   {
@@ -113,9 +108,9 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
     ],
     reward: [
-      { kind: 'condition', condition: 'toughExists' },
-      { kind: 'action', action: 'attackTough' },
+      { kind: 'condition', condition: 'toughEnemy' },
       { kind: 'action', action: 'taunt' },
+      { kind: 'condition', condition: 'alwaysSelf' },
     ],
   },
   {
@@ -173,8 +168,8 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
     ],
     reward: [
-      { kind: 'action', action: 'attackLowestHp' },
-      { kind: 'action', action: 'heavyBlow' },
+      { kind: 'condition', condition: 'lowestHpEnemy' },
+      { kind: 'action', action: 'doubleShot' },
     ],
   },
   {
@@ -187,9 +182,10 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
     ],
     reward: [
+      { kind: 'condition', condition: 'frontAlly' },
       { kind: 'action', action: 'mend' },
       { kind: 'action', action: 'aimedShot' },
-      { kind: 'action', action: 'doubleShot' },
+      { kind: 'action', action: 'windAttack' },
     ],
   },
   // 13: a long grind that wears the party down, where the small heal keeps it standing.
@@ -202,7 +198,11 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
       { kind: 'harpy', row: 'back' },
     ],
-    reward: [{ kind: 'action', action: 'waterAttack' }],
+    reward: [
+      { kind: 'action', action: 'waterAttack' },
+      { kind: 'action', action: 'earthAttack' },
+      { kind: 'condition', condition: 'enemyTargetingSelf' },
+    ],
   },
   // 14: flyers in front of a tough body and a healer, where the aimed shot reaches the back.
   {
@@ -213,14 +213,14 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'golem', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [{ kind: 'condition', condition: 'allyTargeted' }],
+    reward: [{ kind: 'condition', condition: 'enemyTargetingAlly' }],
   },
   // 15: a heavy charge behind a swarm, where a taunt or a guard takes the blow.
   {
     id: 'flood',
+    // three wolves, not four: with four the strongest build won 1.7%, with three 96% (2026-12-10, 200 seeds)
     enemies: [
       { kind: 'brute', row: 'front' },
-      { kind: 'wolf', row: 'front' },
       { kind: 'wolf', row: 'front' },
       { kind: 'wolf', row: 'front' },
       { kind: 'wolf', row: 'front' },

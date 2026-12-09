@@ -11,7 +11,7 @@ import {
   normalizeArenaRules,
   startArenaBattle,
 } from '../../src/logic/arena.ts';
-import { loadArenaProgress, writeArenaProgress } from '../../src/ui/arenaSave.ts';
+import { ARENA_SAVE_KEY, loadArenaProgress, writeArenaProgress } from '../../src/ui/arenaSave.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -43,13 +43,13 @@ test('a win opens the next match and adds the reward parts', () => {
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(true);
   expect(ARENA_MATCHES[0].reward.map(part => part.kind)).toContain('condition');
   const parts = arenaParts(progress.cleared);
-  expect(parts.conditions).toContain('flyingExists');
-  expect(parts.actions).toContain('attackFlying');
+  expect(parts.conditions).toContain('flyingEnemy');
 });
 
 test('the first parts let the swordsman guard below its HP threshold', () => {
   const parts = arenaParts(0);
   expect(parts.actions).toContain('guard');
+  expect(parts.actions).toContain('attack');
   expect(parts.conditions).toContain('selfHpBelow');
   const guard: GambitRule = { when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' };
   expect(arenaRuleAllowed(parts, 'swordsman', guard)).toBe(true);
@@ -57,26 +57,59 @@ test('the first parts let the swordsman guard below its HP threshold', () => {
 
 test('a rule with a part that is not unlocked is not allowed and is dropped', () => {
   const parts = arenaParts(0);
-  const locked: GambitRule = { when: { kind: 'flyingExists' }, then: 'attackFlying' };
+  const locked: GambitRule = { when: { kind: 'flyingEnemy' }, then: 'attack' };
   expect(arenaRuleAllowed(parts, 'archer', locked)).toBe(false);
 
   const rules = normalizeArenaRules([[locked], [locked], [locked]], parts);
-  expect(rules[1][0]).toEqual({ when: { kind: 'enemyExists' }, then: 'attackNearest' });
+  expect(rules[1][0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
 
   const unlocked = arenaParts(1);
   expect(arenaRuleAllowed(unlocked, 'archer', locked)).toBe(true);
+});
+
+test('a condition and an action that do not fit are not allowed', () => {
+  const parts = arenaParts(11);
+  const wrong: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'heavyBlow' };
+  expect(arenaRuleAllowed(parts, 'swordsman', wrong)).toBe(false);
+  const right: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'coverFront' };
+  expect(arenaRuleAllowed(parts, 'swordsman', right)).toBe(true);
 });
 
 test('the cleared count and the rules are saved and read back', () => {
   const progress = createArenaProgress();
   progress.cleared = 4;
   progress.rules = normalizeArenaRules(progress.rules, arenaParts(progress.cleared));
-  progress.rules[0][0] = { when: { kind: 'healerExists' }, then: 'attackHealer' };
-  progress.rules[1][0] = { when: { kind: 'flyingExists' }, then: 'attackFlying' };
+  progress.rules[0][0] = { when: { kind: 'healerEnemy' }, then: 'attack' };
+  progress.rules[1][0] = { when: { kind: 'flyingEnemy' }, then: 'attack' };
   writeArenaProgress(progress);
 
   const loaded = loadArenaProgress();
   expect(loaded.cleared).toBe(4);
   expect(loaded.rules).toEqual(progress.rules);
   expect(arenaParts(loaded.cleared).slots).toBe(3);
+});
+
+test('an old save keeps the cleared count and reads the old part names across', () => {
+  store.clear();
+  store.set(
+    ARENA_SAVE_KEY,
+    JSON.stringify({
+      v: 1,
+      cleared: 2,
+      rules: [[{ when: { kind: 'flyingExists' }, then: 'attackFlying' }]],
+      fresh: [
+        'condition:flyingExists',
+        'action:attackFlying',
+        'condition:healerExists',
+        'action:attackHealer',
+        'condition:hordeExists',
+        'action:attackLowestHp',
+      ],
+    }),
+  );
+  const loaded = loadArenaProgress();
+  expect(loaded.cleared).toBe(2);
+  // The old rules no longer read, so the first rule is the plain attack.
+  expect(loaded.rules[0][0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
+  expect(loaded.fresh).toEqual(['condition:flyingEnemy', 'condition:healerEnemy', 'condition:lowestHpEnemy']);
 });

@@ -38,6 +38,6 @@ test('only the mage skills carry an attribute', () => {
   expect(elementOfAction('windAttack')).toBe('wind');
   expect(elementOfAction('earthAttack')).toBe('earth');
   expect(elementOfAction('lightAttack')).toBe('light');
-  expect(elementOfAction('attackNearest')).toBe(null);
+  expect(elementOfAction('attack')).toBe(null);
   expect(elementOfAction('heavyBlow')).toBe(null);
 });

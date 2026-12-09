@@ -1,66 +1,46 @@
-// The sentences under a builder row: what a condition looks for and what an action does. Every number comes from the
-// tune tables, so a value changes in one place. Everything here is provisional (仮).
+// The sentences under a builder row: whom a condition picks and what an action does to that one. Every number comes
+// from the tune tables, so a value changes in one place. Everything here is provisional (仮).
 import { t } from '@engine/core/index.ts';
 import type { ActionKind, GambitCondition } from '../data/gambits.ts';
 import { AOE_TUNE, ASSAULT_TUNE, BATTLE_TUNE, INTERRUPT_TUNE, SLOW_TUNE, TAUNT_TUNE, TRIP_TUNE } from '../data/tune.ts';
 
 export function describeCondition(condition: GambitCondition): string {
   switch (condition.kind) {
-    case 'enemyExists':
-      return t('condition.desc.enemyExists');
-    case 'flyingExists':
-      return t('condition.desc.flyingExists');
-    case 'healerExists':
-      return t('condition.desc.healerExists');
-    case 'toughExists':
-      return t('condition.desc.toughExists');
-    case 'hordeExists':
-      return t('condition.desc.hordeExists', { n: BATTLE_TUNE.hordeCount });
+    case 'nearestEnemy':
+      return t('condition.desc.nearestEnemy');
+    case 'lowestHpEnemy':
+      return t('condition.desc.lowestHpEnemy');
+    case 'healerEnemy':
+      return t('condition.desc.healerEnemy');
+    case 'flyingEnemy':
+      return t('condition.desc.flyingEnemy');
+    case 'toughEnemy':
+      return t('condition.desc.toughEnemy');
+    case 'castingEnemy':
+      return t('condition.desc.castingEnemy');
     case 'enemyWeakTo':
       return t('condition.desc.enemyWeakTo', { element: t(`element.${condition.element}`) });
+    case 'enemyTargetingSelf':
+      return t('condition.desc.enemyTargetingSelf');
+    case 'enemyTargetingAlly':
+      return t('condition.desc.enemyTargetingAlly');
     case 'allyHpBelow':
       return t('condition.desc.allyHpBelow', { pct: condition.pct });
+    case 'frontAlly':
+      return t('condition.desc.frontAlly');
     case 'selfHpBelow':
       return t('condition.desc.selfHpBelow', { pct: condition.pct });
-    case 'frontAlliesAtMost':
-      return t('condition.desc.frontAlliesAtMost', { count: condition.count });
-    case 'selfInFront':
-      return t('condition.desc.selfInFront');
-    case 'noReachableEnemy':
-      return t('condition.desc.noReachableEnemy');
-    case 'allyTargeted':
-      return t('condition.desc.allyTargeted');
-    case 'castingExists':
-      return t('condition.desc.castingExists');
-    case 'selfResourceAtLeast':
-      return t('condition.desc.selfResourceAtLeast', { pct: condition.pct });
+    case 'alwaysSelf':
+      return t('condition.desc.alwaysSelf');
   }
 }
 
 export function describeAction(action: ActionKind): string {
   switch (action) {
-    case 'attackNearest':
-      return t('action.desc.attackNearest');
-    case 'attackFlying':
-      return t('action.desc.attackFlying');
-    case 'attackHealer':
-      return t('action.desc.attackHealer');
-    case 'attackTough':
-      return t('action.desc.attackTough');
-    case 'attackLowestHp':
-      return t('action.desc.attackLowestHp');
+    case 'attack':
+      return t('action.desc.attack');
     case 'aoe':
       return t('action.desc.aoe', { mp: AOE_TUNE.mpCost });
-    case 'moveFront':
-      return t('action.desc.moveFront');
-    case 'moveBack':
-      return t('action.desc.moveBack');
-    case 'guard':
-      return t('action.desc.guard', { mul: BATTLE_TUNE.guardTakenMul });
-    case 'coverFront':
-      return t('action.desc.coverFront');
-    case 'taunt':
-      return t('action.desc.taunt', { sec: TAUNT_TUNE.sec, spirit: BATTLE_TUNE.tauntSpiritCost });
     case 'heavyBlow':
       return t('action.desc.heavyBlow', {
         spirit: BATTLE_TUNE.heavyBlowSpiritCost,
@@ -70,6 +50,8 @@ export function describeAction(action: ActionKind): string {
       return t('action.desc.trip', { spirit: TRIP_TUNE.spiritCost, sec: TRIP_TUNE.castDelaySec });
     case 'assault':
       return t('action.desc.assault', { spirit: ASSAULT_TUNE.spiritCost });
+    case 'taunt':
+      return t('action.desc.taunt', { sec: TAUNT_TUNE.sec, spirit: BATTLE_TUNE.tauntSpiritCost });
     case 'aimedShot':
       return t('action.desc.aimedShot', {
         spirit: BATTLE_TUNE.aimedShotSpiritCost,
@@ -103,5 +85,13 @@ export function describeAction(action: ActionKind): string {
         mp: BATTLE_TUNE.mendMpCost,
         heal: Math.round(BATTLE_TUNE.mendHealRatio * 100),
       });
+    case 'guard':
+      return t('action.desc.guard', { mul: BATTLE_TUNE.guardTakenMul });
+    case 'coverFront':
+      return t('action.desc.coverFront');
+    case 'moveFront':
+      return t('action.desc.moveFront');
+    case 'moveBack':
+      return t('action.desc.moveBack');
   }
 }
