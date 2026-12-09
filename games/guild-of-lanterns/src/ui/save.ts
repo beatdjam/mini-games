@@ -45,6 +45,9 @@ export const CONDITION_KINDS: readonly ConditionKind[] = [
   'hordeExists',
   'allyHpBelow',
   'selfHpBelow',
+  'frontAlliesAtMost',
+  'selfInFront',
+  'noReachableEnemy',
 ];
 
 export const ACTION_KINDS: readonly ActionKind[] = [
@@ -57,6 +60,7 @@ export const ACTION_KINDS: readonly ActionKind[] = [
   'moveFront',
   'moveBack',
   'guard',
+  'coverFront',
 ];
 
 // The rule the battle's fallback already uses: an explicit last rule keeps the builder at GAMBIT_TUNE.slots rows
@@ -64,9 +68,15 @@ export const ACTION_KINDS: readonly ActionKind[] = [
 const FALLBACK_RULE: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
 
 function cloneRule(rule: GambitRule): GambitRule {
-  return rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow'
-    ? { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then }
-    : { when: { kind: rule.when.kind }, then: rule.then };
+  switch (rule.when.kind) {
+    case 'allyHpBelow':
+    case 'selfHpBelow':
+      return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
+    case 'frontAlliesAtMost':
+      return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
+    default:
+      return { when: { kind: rule.when.kind }, then: rule.then };
+  }
 }
 
 function padRules(rules: readonly GambitRule[]): GambitRule[] {
@@ -84,14 +94,21 @@ export function presetRules(preset: LogicId): GambitRule[][] {
 }
 
 export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean {
-  // The area hit is the mage's; the other classes never use it (the battle loop falls back to a normal attack).
-  return action !== 'aoe' || classKind === 'mage';
+  // The area hit is the mage's and the cover is the swordsman's; another class falls back to a normal attack.
+  if (action === 'aoe') return classKind === 'mage';
+  if (action === 'coverFront') return classKind === 'swordsman';
+  return true;
 }
 
-type PlainConditionKind = Exclude<ConditionKind, 'allyHpBelow' | 'selfHpBelow'>;
+type PlainConditionKind = Exclude<ConditionKind, 'allyHpBelow' | 'selfHpBelow' | 'frontAlliesAtMost'>;
 
 function isPlainConditionKind(value: string): value is PlainConditionKind {
-  return (CONDITION_KINDS as readonly string[]).includes(value) && value !== 'allyHpBelow' && value !== 'selfHpBelow';
+  return (
+    (CONDITION_KINDS as readonly string[]).includes(value) &&
+    value !== 'allyHpBelow' &&
+    value !== 'selfHpBelow' &&
+    value !== 'frontAlliesAtMost'
+  );
 }
 
 function isActionKind(value: unknown): value is ActionKind {
@@ -99,7 +116,7 @@ function isActionKind(value: unknown): value is ActionKind {
 }
 
 interface RawRule {
-  when?: { kind?: unknown; pct?: unknown };
+  when?: { kind?: unknown; pct?: unknown; count?: unknown };
   then?: unknown;
 }
 
@@ -113,6 +130,11 @@ function parseRule(raw: unknown, classKind: ClassKind): GambitRule | null {
     const pct = rule.when?.pct;
     if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
     return { when: { kind, pct }, then: rule.then };
+  }
+  if (kind === 'frontAlliesAtMost') {
+    const count = rule.when?.count;
+    if (typeof count !== 'number' || !Number.isFinite(count)) return null;
+    return { when: { kind, count: Math.max(0, Math.min(PARTY.length, Math.round(count))) }, then: rule.then };
   }
   if (!isPlainConditionKind(kind)) return null;
   return { when: { kind }, then: rule.then };
@@ -204,12 +226,16 @@ export function writePageSave(data: PageSave): void {
   saveStore(SAVE_KEY, { ...data, v: SAVE_VERSION });
 }
 
-// The builder's condition factory: an HP condition keeps the threshold it had, or starts at the middle step.
+// The builder's condition factory: a valued condition keeps the value it had, or starts at its default.
 export function makeCondition(kind: ConditionKind, previous: GambitCondition): GambitCondition {
   if (kind === 'allyHpBelow' || kind === 'selfHpBelow') {
     const pct =
       previous.kind === 'allyHpBelow' || previous.kind === 'selfHpBelow' ? previous.pct : GAMBIT_TUNE.lowSelfHpPct;
     return { kind, pct };
+  }
+  if (kind === 'frontAlliesAtMost') {
+    const count = previous.kind === 'frontAlliesAtMost' ? previous.count : GAMBIT_TUNE.frontAlliesDefaultCount;
+    return { kind, count };
   }
   return { kind };
 }

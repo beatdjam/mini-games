@@ -30,6 +30,12 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]').length).toBeGreaterThan(0);
 
+  // clicking a character marks the enemies inside its reach
+  el<HTMLElement>('#glStage [data-id="swordsman-0"]').click();
+  expect(el('#glStage').querySelectorAll('.field-unit.enemy.reachable').length).toBeGreaterThan(0);
+  el<HTMLElement>('#glStage [data-id="swordsman-0"]').click();
+  expect(el('#glStage').querySelectorAll('.field-unit.reachable')).toHaveLength(0);
+
   // a hit floats its number over the target, and the rule row that held lights up
   await expect.poll(() => document.querySelectorAll('.float-num').length, { timeout: 15000 }).toBeGreaterThan(0);
   await expect

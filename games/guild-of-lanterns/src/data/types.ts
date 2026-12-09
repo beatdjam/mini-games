@@ -39,6 +39,7 @@ export interface EnemyDef {
   def: number;
   speed: number;
   attack: AttackKind;
+  reach: number; // how far its normal attack reaches, counted by ROW_REACH
   traits: readonly EnemyTrait[];
 }
 

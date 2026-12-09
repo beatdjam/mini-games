@@ -2,6 +2,14 @@
 // and the same values give the same run.
 import type { ClassKind } from './types.ts';
 
+// The distance between rows, counted from the attacker's row to the target's. Everything here is provisional (仮).
+export const ROW_REACH = {
+  frontFront: 1,
+  frontBack: 2,
+  backFront: 2,
+  backBack: 3,
+} as const;
+
 export const BATTLE_TUNE = {
   dt: 0.1, // s; one step of the fixed clock
   maxSec: 90, // s; past this the battle is a draw
@@ -38,12 +46,19 @@ export interface ClassGrowth {
   mp: number;
 }
 
-export type ClassTune = Record<ClassKind, ClassGrowth>;
+// The reach of a class's normal attack, and the share of a physical hit it keeps while it stands in the front row.
+// Both are provisional (仮). The distance is counted by ROW_REACH.
+export interface ClassReach {
+  reach: number;
+  frontPenalty: number;
+}
+
+export type ClassTune = Record<ClassKind, ClassGrowth & ClassReach>;
 
 export const CLASS_TUNE: ClassTune = {
-  swordsman: { hp: 11, atk: 2, def: 0.6, speed: 0.05, mp: 0 },
-  archer: { hp: 8, atk: 1.9, def: 0.4, speed: 0.05, mp: 0 },
-  mage: { hp: 7, atk: 2.4, def: 0.3, speed: 0.05, mp: 2 },
+  swordsman: { hp: 11, atk: 2, def: 0.6, speed: 0.05, mp: 0, reach: 1, frontPenalty: 1 },
+  archer: { hp: 8, atk: 1.9, def: 0.4, speed: 0.05, mp: 0, reach: 3, frontPenalty: 0.7 },
+  mage: { hp: 7, atk: 2.4, def: 0.3, speed: 0.05, mp: 2, reach: 3, frontPenalty: 1 },
 };
 
 // The gambit conditions that compare HP use these shares. The condition itself only carries the name of the
@@ -52,4 +67,5 @@ export const GAMBIT_TUNE = {
   slots: 3, // rules a character may carry; a longer list is cut here
   lowSelfHpPct: 30, // a rule looks at the character's own HP below this share (%)
   lowAllyHpPct: 30, // a rule looks at any living ally's HP below this share (%)
+  frontAlliesDefaultCount: 1, // the "few front allies" condition starts at this many
 };

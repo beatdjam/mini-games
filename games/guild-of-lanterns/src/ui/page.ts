@@ -372,22 +372,26 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   when.value = rule.when.kind;
   when.addEventListener('change', () => {
     rule.when = makeCondition(when.value as ConditionKind, rule.when);
-    showPct(pctSelect, rule.when);
+    fillValueOptions(valueSelect, rule.when);
     changed();
   });
 
-  const pctSelect = document.createElement('select');
-  pctSelect.className = 'rule-pct';
-  pctSelect.dataset.role = 'pct';
-  pctSelect.dataset.member = String(memberIndex);
-  pctSelect.dataset.slot = String(slotIndex);
-  fillPctOptions(pctSelect, rule.when);
-  pctSelect.addEventListener('change', () => {
-    if (rule.when.kind !== 'allyHpBelow' && rule.when.kind !== 'selfHpBelow') return;
-    rule.when = { kind: rule.when.kind, pct: Number(pctSelect.value) };
+  const valueSelect = document.createElement('select');
+  valueSelect.className = 'rule-value';
+  valueSelect.dataset.role = 'value';
+  valueSelect.dataset.member = String(memberIndex);
+  valueSelect.dataset.slot = String(slotIndex);
+  fillValueOptions(valueSelect, rule.when);
+  valueSelect.addEventListener('change', () => {
+    if (rule.when.kind === 'frontAlliesAtMost') {
+      rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
+    } else if (rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow') {
+      rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
+    } else {
+      return;
+    }
     changed();
   });
-  showPct(pctSelect, rule.when);
 
   const action = document.createElement('select');
   action.className = 'rule-then';
@@ -402,7 +406,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
     changed();
   });
 
-  row.append(number, when, pctSelect, action);
+  row.append(number, when, valueSelect, action);
   return row;
 }
 
@@ -412,24 +416,27 @@ function isHpCondition(condition: GambitCondition): condition is HpCondition {
   return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
 }
 
-function fillPctOptions(select: HTMLSelectElement, condition: GambitCondition): void {
-  const steps: number[] = [...VIEW_TUNE.hpPctSteps];
-  const selected = isHpCondition(condition) ? condition.pct : VIEW_TUNE.hpPctSteps[0];
-  if (!steps.includes(selected)) steps.push(selected);
-  steps.sort((a, b) => a - b);
-  for (const step of steps) select.append(option(String(step), `${step}%`));
-  select.value = String(selected);
-}
-
-function showPct(select: HTMLSelectElement, condition: GambitCondition): void {
+// The one value a condition can carry: a HP share, a front-ally count, or nothing.
+function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition): void {
+  select.replaceChildren();
+  if (condition.kind === 'frontAlliesAtMost') {
+    for (let count = 0; count <= PARTY.length; count++) select.append(option(String(count), String(count)));
+    if (!select.querySelector(`option[value="${condition.count}"]`))
+      select.append(option(String(condition.count), String(condition.count)));
+    select.value = String(condition.count);
+    select.hidden = false;
+    return;
+  }
   if (isHpCondition(condition)) {
-    if (!select.querySelector(`option[value="${condition.pct}"]`))
-      select.append(option(String(condition.pct), `${condition.pct}%`));
+    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
+    if (!steps.includes(condition.pct)) steps.push(condition.pct);
+    steps.sort((a, b) => a - b);
+    for (const step of steps) select.append(option(String(step), `${step}%`));
     select.value = String(condition.pct);
     select.hidden = false;
-  } else {
-    select.hidden = true;
+    return;
   }
+  select.hidden = true;
 }
 
 function setSpeed(next: Speed): void {

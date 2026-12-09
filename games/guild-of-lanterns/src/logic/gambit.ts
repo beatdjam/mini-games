@@ -1,7 +1,8 @@
 // Reading a gambit without a battle: the condition table lives here, so the battle loop only calls chooseAction.
 import { GAMBIT_TUNE } from '../data/tune.ts';
 import type { GambitCondition, GambitRule, ActionKind } from '../data/gambits.ts';
-import type { EnemyTrait, Row } from '../data/types.ts';
+import type { AttackKind, EnemyTrait, Row } from '../data/types.ts';
+import { reachHolds } from './reach.ts';
 
 // What a condition may look at. The battle's own character object has these fields.
 export interface GambitActor {
@@ -10,6 +11,9 @@ export interface GambitActor {
   alive: boolean;
   row: Row;
   traits: readonly EnemyTrait[];
+  attack: AttackKind;
+  reach: number; // how far its normal attack reaches, counted by ROW_REACH
+  airborne: boolean; // a flying enemy is out of a melee's reach while it is up
 }
 
 export interface GambitView {
@@ -36,6 +40,12 @@ export function conditionHolds(condition: GambitCondition, view: GambitView, hor
       return anyBelow(view.allies, condition.pct);
     case 'selfHpBelow':
       return below(view.self, condition.pct);
+    case 'frontAlliesAtMost':
+      return countLivingFront(view.allies) <= condition.count;
+    case 'selfInFront':
+      return view.self.alive && view.self.row === 'front';
+    case 'noReachableEnemy':
+      return !anyReachable(view.self, view.enemies);
   }
 }
 
@@ -85,5 +95,16 @@ function below(actor: GambitActor, pct: number): boolean {
 
 function anyBelow(actors: readonly GambitActor[], pct: number): boolean {
   for (const actor of actors) if (below(actor, pct)) return true;
+  return false;
+}
+
+function countLivingFront(actors: readonly GambitActor[]): number {
+  let count = 0;
+  for (const actor of actors) if (actor.alive && actor.row === 'front') count++;
+  return count;
+}
+
+function anyReachable(self: GambitActor, targets: readonly GambitActor[]): boolean {
+  for (const target of targets) if (target.alive && reachHolds(self, target)) return true;
   return false;
 }

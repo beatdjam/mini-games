@@ -71,12 +71,12 @@ const BEFORE_CLASSES: Record<ClassKind, ClassDef> = {
 };
 
 const BEFORE_ENEMIES: Record<EnemyKind, EnemyDef> = {
-  grunt: { hp: 75, atk: 18, def: 5, speed: 9, attack: 'melee', traits: [] },
-  wolf: { hp: 45, atk: 14, def: 3, speed: 13, attack: 'melee', traits: ['horde'] },
-  harpy: { hp: 65, atk: 17, def: 4, speed: 12, attack: 'melee', traits: ['flying'] },
-  shaman: { hp: 70, atk: 12, def: 4, speed: 8, attack: 'magic', traits: ['healer'] },
-  golem: { hp: 190, atk: 26, def: 16, speed: 6, attack: 'melee', traits: ['tough'] },
-  brute: { hp: 260, atk: 32, def: 9, speed: 7, attack: 'melee', traits: ['tough'] },
+  grunt: { hp: 75, atk: 18, def: 5, speed: 9, attack: 'melee', reach: 1, traits: [] },
+  wolf: { hp: 45, atk: 14, def: 3, speed: 13, attack: 'melee', reach: 1, traits: ['horde'] },
+  harpy: { hp: 65, atk: 17, def: 4, speed: 12, attack: 'melee', reach: 2, traits: ['flying'] },
+  shaman: { hp: 70, atk: 12, def: 4, speed: 8, attack: 'magic', reach: 3, traits: ['healer'] },
+  golem: { hp: 190, atk: 26, def: 16, speed: 6, attack: 'melee', reach: 1, traits: ['tough'] },
+  brute: { hp: 260, atk: 32, def: 9, speed: 7, attack: 'melee', reach: 1, traits: ['tough'] },
 };
 
 const BEFORE_ENCOUNTERS: Record<EncounterId, EncounterDef> = {
@@ -145,9 +145,9 @@ const BEFORE_ENCOUNTERS: Record<EncounterId, EncounterDef> = {
 };
 
 const BEFORE_CLASS_TUNE: ClassTune = {
-  swordsman: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2 },
-  archer: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2 },
-  mage: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2 },
+  swordsman: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2, reach: 1, frontPenalty: 1 },
+  archer: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2, reach: 3, frontPenalty: 0.7 },
+  mage: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2, reach: 3, frontPenalty: 1 },
 };
 
 const BEFORE_RULES: BattleRules = {
@@ -238,6 +238,10 @@ export function buildReport(): CompareReport {
     '',
     toTable2(before),
     '',
+    '### 表3 一番大きい1レベルの跳び',
+    '',
+    toJumpTable(before),
+    '',
     toCheckMarkdown('調整前の狙いの確認', before.checks),
     '',
     '## 調整後',
@@ -249,6 +253,10 @@ export function buildReport(): CompareReport {
     '### 表2 レベルの効き',
     '',
     toTable2(after),
+    '',
+    '### 表3 一番大きい1レベルの跳び',
+    '',
+    toJumpTable(after),
     '',
     toCheckMarkdown('調整後の狙いの確認', after.checks),
     '',
@@ -488,6 +496,33 @@ function toTable2(report: TuneReport): string {
 function curveRow(report: TuneReport, encounter: EncounterId, logic: LogicId, label: string): string {
   const cells = report.runs[encounter][logic].map(cell => pct(cell.winRate));
   return `| ${encounter} | ${label} | ${cells.join(' | ')} |`;
+}
+
+// The cliff: the largest win-rate jump between two neighbouring levels. A smaller jump is a flatter curve.
+function toJumpTable(report: TuneReport): string {
+  const lines = [
+    '| 遭遇 | 組 | 一番大きい跳び |',
+    '| --- | --- | --- |',
+    ...ENCOUNTER_IDS.flatMap(encounter => [
+      jumpRow(report, encounter, 'naive', '何も考えない'),
+      jumpRow(report, encounter, report.best[encounter], `最強（${report.best[encounter]}）`),
+    ]),
+  ];
+  return lines.join('\n');
+}
+
+function jumpRow(report: TuneReport, encounter: EncounterId, logic: LogicId, label: string): string {
+  const cells = report.runs[encounter][logic];
+  let at = 1;
+  let jump = Math.abs(cells[1].winRate - cells[0].winRate);
+  for (let i = 2; i < cells.length; i++) {
+    const next = Math.abs(cells[i].winRate - cells[i - 1].winRate);
+    if (next > jump) {
+      jump = next;
+      at = i;
+    }
+  }
+  return `| ${encounter} | ${label} | Lv${LEVELS[at - 1]}→Lv${LEVELS[at]} ${jump.toFixed(1)}pt |`;
 }
 
 function toCheckMarkdown(title: string, checks: readonly TargetCheck[]): string {

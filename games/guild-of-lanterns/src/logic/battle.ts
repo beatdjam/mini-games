@@ -7,6 +7,7 @@ import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import type { BattleTune } from '../data/tune.ts';
 import type { AttackKind, ClassKind, EncounterId, EnemyKind, EnemyTrait, Row, Side } from '../data/types.ts';
+import { reachHolds } from './reach.ts';
 
 // The battle's own stream: the same seed and values give the same draws, whatever else the game runs.
 const STREAM_SALT = { battle: 0x9e3779b9 };
@@ -25,9 +26,12 @@ export interface Combatant extends GambitActor {
   speed: number;
   mp: number;
   maxMp: number;
+  reach: number; // how far its normal attack reaches, counted by ROW_REACH
+  frontPenalty: number; // share of a physical hit it keeps while it stands in the front row
   gambitRules: readonly GambitRule[]; // the rules this character reads, in order
   gauge: number;
   guarding: boolean;
+  covering: boolean; // takes hits aimed at the weakest front ally until its next action
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   airTimer: number; // s left until it changes between airborne and landed
 }
@@ -84,7 +88,7 @@ export interface BattleEventTarget {
 
 // What one character did in a step. A rule index is 0-based and null when no rule held (the fallback) or an enemy
 // acted.
-export type BattleEventAction = ActionKind | 'enemyAttack' | 'heal';
+export type BattleEventAction = ActionKind | 'enemyAttack' | 'heal' | 'pushFront' | 'moveBlocked';
 
 export interface BattleEvent {
   actorId: string;
@@ -130,13 +134,16 @@ export function stepBattle(run: BattleRun): void {
   run.events.length = 0;
   run.steps++;
   updateFlying(run.enemies, tune);
+  settleRows(run);
   for (const ally of run.allies) {
     if (!ally.alive) continue;
     fillGauge(ally, tune);
     if (ally.gauge >= tune.gaugeMax) {
       ally.gauge = 0;
       ally.guarding = false;
+      ally.covering = false;
       allyAct(ally, run.allies, run.enemies, tune, run.rng, run.events);
+      settleRows(run);
     }
   }
   for (const enemy of run.enemies) {
@@ -145,7 +152,9 @@ export function stepBattle(run: BattleRun): void {
     if (enemy.gauge >= tune.gaugeMax) {
       enemy.gauge = 0;
       enemy.guarding = false;
+      enemy.covering = false;
       enemyAct(enemy, run.enemies, run.allies, tune, run.rng, run.events);
+      settleRows(run);
     }
   }
   if (!anyAlive(run.allies) || !anyAlive(run.enemies) || run.steps * tune.dt >= tune.maxSec) run.done = true;
@@ -208,6 +217,7 @@ function makeAllies(
   for (let i = 0; i < base.length; i++) {
     const stats = base[i];
     const slot = PARTY[i];
+    const tune = rules.classTune[slot.classKind];
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
@@ -227,10 +237,13 @@ function makeAllies(
       speed: stats.speed,
       mp: alive ? mp : 0,
       maxMp: stats.maxMp,
+      reach: tune.reach,
+      frontPenalty: tune.frontPenalty,
       gambitRules: partyGambits?.[i] ?? classGambits?.[slot.classKind] ?? [],
       gauge: 0,
       alive,
       guarding: false,
+      covering: false,
       airborne: false,
       airTimer: 0,
     });
@@ -264,10 +277,13 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
       speed: def.speed,
       mp: 0,
       maxMp: 0,
+      reach: def.reach,
+      frontPenalty: 1,
       gambitRules: [],
       gauge: 0,
       alive: true,
       guarding: false,
+      covering: false,
       airborne: flying,
       airTimer: flying ? rules.tune.flyingAirSec : 0,
     });
@@ -308,29 +324,19 @@ function allyAct(
   const chosen = chooseRule(actor.gambitRules, view, tune.hordeCount);
   switch (chosen.action) {
     case 'attackNearest':
-      strike(actor, nearestTarget(actor, enemies), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, nearestTarget(enemies), tune, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackFlying':
-      strike(actor, firstWithTrait(enemies, 'flying'), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, firstWithTrait(enemies, 'flying'), tune, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackHealer':
-      strike(actor, firstWithTrait(enemies, 'healer'), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, firstWithTrait(enemies, 'healer'), tune, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackTough':
-      strike(actor, firstWithTrait(enemies, 'tough'), allies, enemies, tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, firstWithTrait(enemies, 'tough'), tune, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackLowestHp':
-      strike(
-        actor,
-        lowestHpTarget(actor, enemies, allies),
-        allies,
-        enemies,
-        tune,
-        rng,
-        chosen.action,
-        chosen.rule,
-        events,
-      );
+      strike(actor, lowestHpTarget(actor, enemies), tune, rng, chosen.action, chosen.rule, events);
       return;
     case 'aoe':
       if (actor.classKind === 'mage' && actor.mp >= tune.aoeMpCost) {
@@ -346,19 +352,33 @@ function allyAct(
         return;
       }
       // Without the MP the mage falls back to the nearest enemy, like the last rule.
-      strike(actor, nearestTarget(actor, enemies), allies, enemies, tune, rng, 'attackNearest', chosen.rule, events);
+      strike(actor, nearestTarget(enemies), tune, rng, 'attackNearest', chosen.rule, events);
       return;
     case 'moveFront':
       actor.row = 'front';
       events.push(selfEvent(actor.id, 'moveFront', chosen.rule));
       return;
     case 'moveBack':
+      // The front row never empties: the last living character in it cannot step back.
+      if (actor.row === 'front' && !hasOtherLivingFront(actor, allies)) {
+        events.push(selfEvent(actor.id, 'moveBlocked', chosen.rule));
+        return;
+      }
       actor.row = 'back';
       events.push(selfEvent(actor.id, 'moveBack', chosen.rule));
       return;
     case 'guard':
       actor.guarding = true;
       events.push(selfEvent(actor.id, 'guard', chosen.rule));
+      return;
+    case 'coverFront':
+      // Only the swordsman covers; another class falls back to the nearest enemy.
+      if (actor.classKind !== 'swordsman') {
+        strike(actor, nearestTarget(enemies), tune, rng, 'attackNearest', chosen.rule, events);
+        return;
+      }
+      actor.covering = true;
+      events.push(selfEvent(actor.id, 'coverFront', chosen.rule));
       return;
   }
 }
@@ -367,15 +387,13 @@ function allyAct(
 function strike(
   actor: Combatant,
   target: Combatant | null,
-  allies: Combatant[],
-  enemies: Combatant[],
   tune: BattleTune,
   rng: Rng,
   action: ActionKind,
   rule: number | null,
   events: BattleEvent[],
 ): void {
-  if (target && canReach(actor, target, allies, enemies)) {
+  if (target && reachHolds(actor, target)) {
     const damage = hit(actor, target, tune, 1, rng);
     events.push({
       actorId: actor.id,
@@ -423,8 +441,8 @@ function enemyAct(
       return;
     }
   }
-  const target = nearestTarget(actor, allies);
-  if (target && canReach(actor, target, allies, enemies)) {
+  const target = coverTarget(actor, nearestTarget(allies), allies);
+  if (target && reachHolds(actor, target)) {
     const damage = hit(actor, target, tune, 1, rng);
     events.push({
       actorId: actor.id,
@@ -463,6 +481,8 @@ function hit(
     raw = raw * tune.physicalAtkMul - target.def * tune.physicalDefMul;
     if (hasTrait(target, 'tough')) raw *= tune.toughPhysicalMul;
     if (attacker.classKind === 'archer' && hasTrait(target, 'flying')) raw *= tune.archerFlyingMul;
+    // The archer's aim wavers in the front row.
+    if (attacker.row === 'front') raw *= attacker.frontPenalty;
   }
   raw *= share;
   if (target.guarding) raw *= tune.guardTakenMul;
@@ -482,6 +502,7 @@ function hitEffect(attacker: Combatant, target: Combatant, tune: BattleTune, are
   let mul = 1;
   if (hasTrait(target, 'tough')) mul *= magic ? tune.toughMagicMul : tune.toughPhysicalMul;
   if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) mul *= tune.archerFlyingMul;
+  if (!magic && attacker.row === 'front') mul *= attacker.frontPenalty;
   if (target.guarding) mul *= tune.guardTakenMul;
   if (areaHit && hasTrait(target, 'horde')) return 'strong';
   if (mul > 1) return 'strong';
@@ -489,20 +510,51 @@ function hitEffect(attacker: Combatant, target: Combatant, tune: BattleTune, are
   return 'normal';
 }
 
-// Melee reaches the back row only while the front row is empty. A swordsman can reach a flying enemy only while
-// it has come down.
-function canReach(attacker: Combatant, target: Combatant, allies: Combatant[], enemies: Combatant[]): boolean {
-  if (attacker.attack !== 'melee') return true;
-  if (attacker.side === 'ally') {
-    if (hasTrait(target, 'flying')) return !target.airborne;
-    if (target.row === 'back' && hasLivingRow(enemies, 'front')) return false;
-  } else if (target.row === 'back' && hasLivingRow(allies, 'front')) {
-    return false;
-  }
-  return true;
+// When a side's front row falls, every living character behind it steps forward. The front row never stays empty.
+function settleRows(run: BattleRun): void {
+  pushFront(run.allies, run.events);
+  pushFront(run.enemies, run.events);
 }
 
-function nearestTarget(_attacker: Combatant, targets: Combatant[]): Combatant | null {
+function pushFront(actors: Combatant[], events: BattleEvent[]): void {
+  if (hasLivingRow(actors, 'front')) return;
+  for (const actor of actors) {
+    if (!actor.alive || actor.row !== 'back') continue;
+    actor.row = 'front';
+    events.push(selfEvent(actor.id, 'pushFront', null));
+  }
+}
+
+// The enemy's hit on the weakest front ally goes to a swordsman that is covering, if the enemy can reach it.
+function coverTarget(enemy: Combatant, target: Combatant | null, allies: Combatant[]): Combatant | null {
+  if (!target || target.row !== 'front') return target;
+  if (target !== weakestFrontAlly(allies)) return target;
+  for (const ally of allies) {
+    if (!ally.alive || !ally.covering || ally === target) continue;
+    if (ally.classKind !== 'swordsman') continue;
+    if (!reachHolds(enemy, ally)) continue;
+    return ally;
+  }
+  return target;
+}
+
+function weakestFrontAlly(allies: Combatant[]): Combatant | null {
+  let weakest: Combatant | null = null;
+  for (const ally of allies) {
+    if (!ally.alive || ally.row !== 'front') continue;
+    if (!weakest || ally.hp < weakest.hp) weakest = ally;
+  }
+  return weakest;
+}
+
+function hasOtherLivingFront(actor: Combatant, allies: Combatant[]): boolean {
+  for (const ally of allies) {
+    if (ally !== actor && ally.alive && ally.row === 'front') return true;
+  }
+  return false;
+}
+
+function nearestTarget(targets: Combatant[]): Combatant | null {
   const row: Row = hasLivingRow(targets, 'front') ? 'front' : 'back';
   for (const target of targets) if (target.alive && target.row === row) return target;
   return null;
@@ -514,10 +566,10 @@ function firstWithTrait(targets: Combatant[], trait: EnemyTrait): Combatant | nu
 }
 
 // The lowest HP the character can actually reach: a swordsman looks past a flying enemy to the next one.
-function lowestHpTarget(attacker: Combatant, targets: Combatant[], allies: Combatant[]): Combatant | null {
+function lowestHpTarget(attacker: Combatant, targets: Combatant[]): Combatant | null {
   let lowest: Combatant | null = null;
   for (const target of targets) {
-    if (!target.alive || !canReach(attacker, target, allies, targets)) continue;
+    if (!target.alive || !reachHolds(attacker, target)) continue;
     if (!lowest || target.hp < lowest.hp) lowest = target;
   }
   return lowest;

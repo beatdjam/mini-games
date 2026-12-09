@@ -2,10 +2,17 @@ import { expect, test } from 'vitest';
 import { chooseAction, conditionHolds, type GambitActor } from '../../src/logic/gambit.ts';
 import { GAMBITS, LOGIC_IDS, type GambitRule } from '../../src/data/gambits.ts';
 import { GAMBIT_TUNE } from '../../src/data/tune.ts';
-import type { ClassKind, EnemyTrait } from '../../src/data/types.ts';
+import type { AttackKind, ClassKind, EnemyTrait, Row } from '../../src/data/types.ts';
 
-function actor(hp: number, maxHp: number, traits: readonly EnemyTrait[] = []): GambitActor {
-  return { hp, maxHp, alive: hp > 0, row: 'front', traits };
+function actor(
+  hp: number,
+  maxHp: number,
+  traits: readonly EnemyTrait[] = [],
+  row: Row = 'front',
+  reach = 1,
+  attack: AttackKind = 'melee',
+): GambitActor {
+  return { hp, maxHp, alive: hp > 0, row, traits, attack, reach, airborne: false };
 }
 
 const self = actor(100, 100);
@@ -79,4 +86,35 @@ test('every comparison set fits the slot count', () => {
       expect(GAMBITS[logic][classKind].length).toBeLessThanOrEqual(GAMBIT_TUNE.slots);
     }
   }
+});
+
+test('the front-row conditions count the living front allies', () => {
+  const front = actor(100, 100);
+  const back = actor(100, 100, [], 'back');
+  const enemy = actor(40, 40);
+  const both = { self: front, allies: [front, back], enemies: [enemy] };
+  expect(conditionHolds({ kind: 'selfInFront' }, both, 3)).toBe(true);
+  expect(conditionHolds({ kind: 'frontAlliesAtMost', count: 1 }, both, 3)).toBe(true);
+  expect(conditionHolds({ kind: 'frontAlliesAtMost', count: 0 }, both, 3)).toBe(false);
+  const backView = { self: back, allies: [front, back], enemies: [enemy] };
+  expect(conditionHolds({ kind: 'selfInFront' }, backView, 3)).toBe(false);
+});
+
+test('the reach condition sees the rows and the reach', () => {
+  const front = actor(100, 100);
+  const back = actor(100, 100, [], 'back');
+  const enemyFront = actor(40, 40);
+  const enemyBack = actor(40, 40, [], 'back');
+  expect(
+    conditionHolds({ kind: 'noReachableEnemy' }, { self: front, allies: [front], enemies: [enemyFront, enemyBack] }, 3),
+  ).toBe(false);
+  // A swordsman in the back row reaches neither the front nor the back of the other side.
+  expect(
+    conditionHolds({ kind: 'noReachableEnemy' }, { self: back, allies: [back], enemies: [enemyFront, enemyBack] }, 3),
+  ).toBe(true);
+  // An archer reaches the back row from the back row.
+  const archer = actor(100, 100, [], 'back', 3, 'ranged');
+  expect(
+    conditionHolds({ kind: 'noReachableEnemy' }, { self: archer, allies: [archer], enemies: [enemyBack] }, 3),
+  ).toBe(false);
 });

@@ -8,4 +8,7 @@ export const VIEW_TUNE = {
   downSlowSec: 0.45, // s; extra wait on the frame where someone falls
   ruleFlashSec: 0.9, // s; a matched rule row stays lit
   betweenSec: 1.1, // s; the pause between floors that shows the cleared floor and the retreat check
+  pushSec: 0.4, // s; a pushed character slides into the front row
+  pushDist: 56, // px; how far the slide starts behind the front row
+  pushMarkSec: 0.8, // s; the short "front" mark above a pushed character
 };

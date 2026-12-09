@@ -3,6 +3,7 @@
 import { t } from '@engine/core/index.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../logic/battle.ts';
+import { reachHolds } from '../logic/reach.ts';
 import type { Row, Side } from '../data/types.ts';
 
 type ColumnKey = `${Side}-${Row}`;
@@ -33,6 +34,7 @@ export class BattleField {
   private readonly units = new Map<string, UnitView>();
   private readonly combatants = new Map<string, Combatant>();
   private fx: HTMLElement | null = null;
+  private selectedId: string | null = null;
 
   constructor(root: HTMLElement, label: FieldLabel) {
     this.root = root;
@@ -44,6 +46,7 @@ export class BattleField {
     this.units.clear();
     this.combatants.clear();
     this.fx = null;
+    this.selectedId = null;
     this.root.replaceChildren();
   }
 
@@ -96,6 +99,7 @@ export class BattleField {
       view.traits.replaceChildren(...traitMarks(unit));
       view.root.title = this.label(unit, run);
     }
+    this.highlight();
   }
 
   // Show the events of one step. `animate` is false for the instant run and the hundred, which draw the final state
@@ -120,7 +124,17 @@ export class BattleField {
     const actorView = this.units.get(event.actorId);
     const actor = this.combatants.get(event.actorId);
     if (!actorView || !actor) return;
-    if (event.action === 'guard' || event.action === 'moveFront' || event.action === 'moveBack') {
+    if (event.action === 'pushFront') {
+      this.push(actorView.root, actor.side);
+      return;
+    }
+    if (
+      event.action === 'guard' ||
+      event.action === 'moveFront' ||
+      event.action === 'moveBack' ||
+      event.action === 'moveBlocked' ||
+      event.action === 'coverFront'
+    ) {
       this.pulse(actorView.root);
       return;
     }
@@ -143,6 +157,10 @@ export class BattleField {
     root.className = `field-unit ${unit.side}`;
     root.dataset.id = unit.id;
     root.dataset.side = unit.side;
+    root.addEventListener('click', () => {
+      this.selectedId = this.selectedId === unit.id ? null : unit.id;
+      this.highlight();
+    });
 
     const traits = document.createElement('div');
     traits.className = 'unit-traits';
@@ -246,6 +264,46 @@ export class BattleField {
       },
     );
     anim.onfinish = () => element.removeAttribute('style');
+  }
+
+  // The clicked character shows the opponents inside its reach with a faint mark.
+  private highlight(): void {
+    const selected = this.selectedId === null ? null : (this.combatants.get(this.selectedId) ?? null);
+    for (const [id, view] of this.units) {
+      const unit = this.combatants.get(id);
+      const reachable = !!selected && !!unit && selected.side !== unit.side && reachHolds(selected, unit);
+      view.root.classList.toggle('selected', selected !== null && selected.id === id);
+      view.root.classList.toggle('reachable', reachable);
+    }
+  }
+
+  // A pushed character slides from its old column into the front and carries a short mark.
+  private push(element: HTMLElement, side: Side): void {
+    const from = side === 'ally' ? -VIEW_TUNE.pushDist : VIEW_TUNE.pushDist;
+    const anim = element.animate([{ transform: `translateX(${from}px)` }, { transform: 'translateX(0)' }], {
+      duration: VIEW_TUNE.pushSec * 1000,
+      easing: 'ease-out',
+    });
+    anim.onfinish = () => element.removeAttribute('style');
+    this.mark(this.center(element), t('battle.pushMark'));
+  }
+
+  private mark(point: Point, text: string): void {
+    if (!this.fx) return;
+    const node = document.createElement('div');
+    node.className = 'push-mark';
+    node.textContent = text;
+    node.style.left = `${point.x}px`;
+    node.style.top = `${point.y - 18}px`;
+    this.fx.append(node);
+    const anim = node.animate(
+      [
+        { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) translateY(-18px)', opacity: 0 },
+      ],
+      { duration: VIEW_TUNE.pushMarkSec * 1000, easing: 'ease-out' },
+    );
+    anim.onfinish = () => node.remove();
   }
 
   private floatNumber(target: BattleEventTarget, element: HTMLElement): void {

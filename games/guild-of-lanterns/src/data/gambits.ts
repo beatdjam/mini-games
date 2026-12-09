@@ -4,7 +4,16 @@ import { GAMBIT_TUNE } from './tune.ts';
 import type { ClassKind } from './types.ts';
 
 export type ConditionKind =
-  'enemyExists' | 'flyingExists' | 'healerExists' | 'toughExists' | 'hordeExists' | 'allyHpBelow' | 'selfHpBelow';
+  | 'enemyExists'
+  | 'flyingExists'
+  | 'healerExists'
+  | 'toughExists'
+  | 'hordeExists'
+  | 'allyHpBelow'
+  | 'selfHpBelow'
+  | 'frontAlliesAtMost'
+  | 'selfInFront'
+  | 'noReachableEnemy';
 
 export type GambitCondition =
   | { kind: 'enemyExists' }
@@ -13,7 +22,10 @@ export type GambitCondition =
   | { kind: 'toughExists' }
   | { kind: 'hordeExists' }
   | { kind: 'allyHpBelow'; pct: number } // a living ally (the character included) is below this share of its max HP
-  | { kind: 'selfHpBelow'; pct: number }; // the character itself is below this share of its max HP
+  | { kind: 'selfHpBelow'; pct: number } // the character itself is below this share of its max HP
+  | { kind: 'frontAlliesAtMost'; count: number } // living allies in the front row are this many or fewer
+  | { kind: 'selfInFront' } // the character itself is alive in the front row
+  | { kind: 'noReachableEnemy' }; // no living enemy is inside the character's reach
 
 export type ActionKind =
   | 'attackNearest'
@@ -24,7 +36,8 @@ export type ActionKind =
   | 'aoe'
   | 'moveFront'
   | 'moveBack'
-  | 'guard';
+  | 'guard'
+  | 'coverFront';
 
 export interface GambitRule {
   when: GambitCondition;
