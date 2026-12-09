@@ -5,10 +5,10 @@ import { GAMBITS, LOGIC_IDS, type LogicId, type RetreatRule } from '../data/gamb
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { BATTLE_TUNE, type ClassTune } from '../data/tune.ts';
+import type { ClassTune } from '../data/tune.ts';
 import { runBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
-import type { ClassDef, ClassKind, DungeonId, EncounterDef, EncounterId, EnemyDef, EnemyKind } from '../data/types.ts';
+import type { DungeonId, EncounterId } from '../data/types.ts';
 
 // The number of seeds each cell runs. Every cell uses the same seeds, so the difference between two cells is not
 // noise from another set of runs.
@@ -62,110 +62,66 @@ export interface DiveReport {
   dives: number;
 }
 
-// The values before this change (the 2430 ones), kept so the table can show both shapes. The current ones are
+// The values before this change (the 2437 ones), kept so the tables can show both shapes. The current ones are
 // BATTLE_RULES.
-const BEFORE_CLASSES: Record<ClassKind, ClassDef> = {
-  swordsman: { hp: 110, atk: 20, def: 6, speed: 12, mp: 0, attack: 'melee' },
-  archer: { hp: 80, atk: 19, def: 4, speed: 11, mp: 0, attack: 'ranged' },
-  mage: { hp: 70, atk: 24, def: 3, speed: 7, mp: 30, attack: 'magic' },
-};
-
-const BEFORE_ENEMIES: Record<EnemyKind, EnemyDef> = {
-  grunt: { hp: 75, atk: 18, def: 5, speed: 9, attack: 'melee', reach: 1, traits: [] },
-  wolf: { hp: 45, atk: 14, def: 3, speed: 13, attack: 'melee', reach: 1, traits: ['horde'] },
-  harpy: { hp: 65, atk: 17, def: 4, speed: 12, attack: 'melee', reach: 2, traits: ['flying'] },
-  shaman: { hp: 70, atk: 12, def: 4, speed: 8, attack: 'magic', reach: 3, traits: ['healer'] },
-  golem: { hp: 190, atk: 26, def: 16, speed: 6, attack: 'melee', reach: 1, traits: ['tough'] },
-  brute: { hp: 260, atk: 32, def: 9, speed: 7, attack: 'melee', reach: 1, traits: ['tough'] },
-};
-
-const BEFORE_ENCOUNTERS: Record<EncounterId, EncounterDef> = {
-  field: {
-    name: 'field',
-    enemies: [
-      { kind: 'grunt', row: 'front' },
-      { kind: 'grunt', row: 'front' },
-      { kind: 'grunt', row: 'front' },
-      { kind: 'grunt', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-    ],
-  },
-  sky: {
-    name: 'sky',
-    enemies: [
-      { kind: 'golem', row: 'front' },
-      { kind: 'harpy', row: 'back' },
-      { kind: 'harpy', row: 'back' },
-    ],
-  },
-  pack: {
-    name: 'pack',
-    enemies: [
-      { kind: 'shaman', row: 'back' },
-      { kind: 'shaman', row: 'back' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-    ],
-  },
-  guard: {
-    name: 'guard',
-    enemies: [
-      { kind: 'golem', row: 'front' },
-      { kind: 'grunt', row: 'front' },
-      { kind: 'grunt', row: 'front' },
-      { kind: 'shaman', row: 'back' },
-    ],
-  },
-  mixed: {
-    name: 'mixed',
-    enemies: [
-      { kind: 'golem', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'harpy', row: 'back' },
-      { kind: 'harpy', row: 'back' },
-      { kind: 'shaman', row: 'back' },
-    ],
-  },
-  brute: {
-    name: 'brute',
-    enemies: [
-      { kind: 'brute', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'wolf', row: 'front' },
-      { kind: 'harpy', row: 'back' },
-      { kind: 'harpy', row: 'back' },
-    ],
-  },
-};
-
-const BEFORE_CLASS_TUNE: ClassTune = {
-  swordsman: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2, reach: 1, frontPenalty: 1 },
-  archer: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2, reach: 3, frontPenalty: 0.7 },
-  mage: { hp: 3, atk: 0.25, def: 0.1, speed: 0.05, mp: 2, reach: 3, frontPenalty: 1 },
-};
-
 const BEFORE_RULES: BattleRules = {
-  tune: {
-    ...BATTLE_TUNE,
-    toughPhysicalMul: 0.25,
-    toughMagicMul: 1,
-    aoeMul: 0.65,
-    healerHpRatio: 0.7,
-    healRatio: 0.5,
-    flyingAirSec: 1e9,
-    flyingLandSec: 0,
-  },
-  classTune: BEFORE_CLASS_TUNE,
-  classes: BEFORE_CLASSES,
-  enemies: BEFORE_ENEMIES,
-  encounters: BEFORE_ENCOUNTERS,
+  ...BATTLE_RULES,
+  tune: { ...BATTLE_RULES.tune, damageVarianceMin: 0.75, damageVarianceMax: 1.25 },
 };
+
+// One value changed at a time from the 2437 values, so the table can show which one carried the cliff.
+function causeVariants(): { label: string; rules: BattleRules }[] {
+  return [
+    { label: '現状（2437）', rules: BEFORE_RULES },
+    {
+      label: '傷の振れ幅 0.5〜1.5',
+      rules: { ...BEFORE_RULES, tune: { ...BEFORE_RULES.tune, damageVarianceMin: 0.5, damageVarianceMax: 1.5 } },
+    },
+    { label: '傷の振れ幅 0〜2.3（採用）', rules: BATTLE_RULES },
+    { label: '1レベルの伸び 半分', rules: { ...BEFORE_RULES, classTune: halfGrowth() } },
+    { label: 'HP 1.5倍', rules: { ...BEFORE_RULES, classes: scaleClasses(BEFORE_RULES, 'hp', 1.5) } },
+    {
+      label: '攻撃 0.75倍',
+      rules: {
+        ...BEFORE_RULES,
+        classes: scaleClasses(BEFORE_RULES, 'atk', 0.75),
+        enemies: scaleEnemyAtk(BEFORE_RULES, 0.75),
+      },
+    },
+  ];
+}
+
+function halfGrowth(): ClassTune {
+  const g = BATTLE_RULES.classTune;
+  const half = (kind: keyof ClassTune): ClassTune[keyof ClassTune] => {
+    const row = g[kind];
+    return {
+      hp: row.hp / 2,
+      atk: row.atk / 2,
+      def: row.def / 2,
+      speed: row.speed / 2,
+      mp: row.mp / 2,
+      reach: row.reach,
+      frontPenalty: row.frontPenalty,
+    };
+  };
+  return { swordsman: half('swordsman'), archer: half('archer'), mage: half('mage') };
+}
+
+function scaleClasses(rules: BattleRules, key: 'hp' | 'atk', mul: number): BattleRules['classes'] {
+  const c = rules.classes;
+  return {
+    swordsman: { ...c.swordsman, [key]: c.swordsman[key] * mul },
+    archer: { ...c.archer, [key]: c.archer[key] * mul },
+    mage: { ...c.mage, [key]: c.mage[key] * mul },
+  };
+}
+
+function scaleEnemyAtk(rules: BattleRules, mul: number): BattleRules['enemies'] {
+  return Object.fromEntries(
+    Object.entries(rules.enemies).map(([kind, enemy]) => [kind, { ...enemy, atk: enemy.atk * mul }]),
+  ) as BattleRules['enemies'];
+}
 
 export interface Cell {
   winRate: number; // %
@@ -190,6 +146,12 @@ export interface CompareReport {
   markdown: string;
   before: TuneReport;
   after: TuneReport;
+  elapsedMs: number;
+  battles: number;
+}
+
+export interface CauseReport {
+  markdown: string;
   elapsedMs: number;
   battles: number;
 }
@@ -228,7 +190,7 @@ export function buildReport(): CompareReport {
     '表1は Lv1、表2は Lv1〜Lv5 の勝率の曲線。表1の太字は、その遭遇で勝率が一番高い組。',
     '同じ勝率の組が並んだときは、組の並びの先頭を一番強い組として扱う。',
     '',
-    '## 調整前（2430 の値）',
+    '## 調整前（2437 の値）',
     '',
     '### 表1 組 × 遭遇（Lv1）',
     '',
@@ -262,6 +224,50 @@ export function buildReport(): CompareReport {
     '',
   ].join('\n');
   return { markdown, before, after, elapsedMs, battles: before.battles + after.battles };
+}
+
+// The cause table: one value changed at a time from the 2437 values. The naive curve and its largest jump show which
+// value the cliff came from.
+export function buildCauseReport(): CauseReport {
+  const started = Date.now();
+  const variants = causeVariants().map(variant => ({ ...variant, report: compare(variant.rules) }));
+  const elapsedMs = Date.now() - started;
+  const rows = [
+    '| 変えた値 | 遭遇 | Lv1 | Lv2 | Lv3 | Lv4 | Lv5 | 一番大きい跳び | 一番強い組 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  ];
+  for (const variant of variants) {
+    for (const encounter of ENCOUNTER_IDS) {
+      rows.push(causeRow(variant.label, encounter, variant.report));
+    }
+  }
+  const summary = [
+    '',
+    '| 変えた値 | 一番強い組の数 | ロジック差 > レベル差の遭遇 | 何も考えない Lv5 の最低 |',
+    '| --- | --- | --- | --- |',
+    ...variants.map(variant => {
+      const bestCount = new Set(ENCOUNTER_IDS.map(encounter => variant.report.best[encounter])).size;
+      const logicWins = countLogicWins(variant.report.runs, variant.report.best);
+      const low = Math.min(...ENCOUNTER_IDS.map(encounter => variant.report.runs[encounter].naive[4].winRate));
+      return `| ${variant.label} | ${bestCount}組 | ${logicWins} / ${ENCOUNTER_IDS.length} 遭遇 | ${pct(low)} |`;
+    }),
+  ];
+  const markdown = [
+    '# Guild of Lanterns: 崖の原因を1つずつ変えて測る',
+    '',
+    `遭遇ごとに ${COMPARE_SEEDS} の種。各セルは何も考えない組の勝率と、隣り合うレベルの一番大きい跳び。`,
+    '',
+    ...rows,
+    ...summary,
+    '',
+  ].join('\n');
+  return { markdown, elapsedMs, battles: variants.reduce((sum, variant) => sum + variant.report.battles, 0) };
+}
+
+function causeRow(label: string, encounter: EncounterId, report: TuneReport): string {
+  const cells = report.runs[encounter].naive.map(cell => pct(cell.winRate));
+  const jump = maxJump(report.runs[encounter].naive);
+  return `| ${label} | ${encounter} | ${cells.join(' | ')} | Lv${LEVELS[jump.from]}→Lv${LEVELS[jump.to]} ${jump.jump.toFixed(1)}pt | ${report.best[encounter]} |`;
 }
 
 // The dive table: every gambit and retreat choice over the same seeds. A wipe carries nothing home, so the expected
@@ -450,18 +456,34 @@ function checkTargets(runs: TuneReport['runs'], best: TuneReport['best']): Targe
     detail: `${over95.length} / ${ENCOUNTER_IDS.length} 遭遇${over95.length ? `（${over95.join('、')}）` : ''}`,
   });
 
-  const logicWins: EncounterId[] = [];
+  const steep: string[] = [];
   for (const encounter of ENCOUNTER_IDS) {
-    const logicDelta = runs[encounter][best[encounter]][0].winRate - runs[encounter].naive[0].winRate;
-    const levelDelta = runs[encounter].naive[2].winRate - runs[encounter].naive[0].winRate;
-    if (logicDelta > levelDelta) logicWins.push(encounter);
+    const jump = maxJump(runs[encounter].naive).jump;
+    if (jump >= 40) steep.push(`${encounter}（${jump.toFixed(1)}pt）`);
   }
+  checks.push({
+    label: '何も考えない組の1レベルの跳びが全遭遇で40pt未満',
+    passed: steep.length === 0,
+    detail: steep.length === 0 ? 'すべての遭遇で届いた' : `40pt 以上: ${steep.join('、')}`,
+  });
+
+  const logicWins = countLogicWins(runs, best);
   checks.push({
     label: 'ロジックの差がレベルの差（Lv3 − Lv1）より大きい遭遇が半分以上',
     passed: logicWins.length >= ENCOUNTER_IDS.length / 2,
     detail: `${logicWins.length} / ${ENCOUNTER_IDS.length} 遭遇${logicWins.length ? `（${logicWins.join('、')}）` : ''}`,
   });
   return checks;
+}
+
+function countLogicWins(runs: TuneReport['runs'], best: TuneReport['best']): EncounterId[] {
+  const wins: EncounterId[] = [];
+  for (const encounter of ENCOUNTER_IDS) {
+    const logicDelta = runs[encounter][best[encounter]][0].winRate - runs[encounter].naive[0].winRate;
+    const levelDelta = runs[encounter].naive[2].winRate - runs[encounter].naive[0].winRate;
+    if (logicDelta > levelDelta) wins.push(encounter);
+  }
+  return wins;
 }
 
 function toTable1(report: TuneReport): string {
@@ -512,17 +534,27 @@ function toJumpTable(report: TuneReport): string {
 }
 
 function jumpRow(report: TuneReport, encounter: EncounterId, logic: LogicId, label: string): string {
-  const cells = report.runs[encounter][logic];
-  let at = 1;
+  const jump = maxJump(report.runs[encounter][logic]);
+  return `| ${encounter} | ${label} | Lv${LEVELS[jump.from]}→Lv${LEVELS[jump.to]} ${jump.jump.toFixed(1)}pt |`;
+}
+
+interface Jump {
+  jump: number;
+  from: number;
+  to: number;
+}
+
+function maxJump(cells: readonly Cell[]): Jump {
+  let to = 1;
   let jump = Math.abs(cells[1].winRate - cells[0].winRate);
   for (let i = 2; i < cells.length; i++) {
     const next = Math.abs(cells[i].winRate - cells[i - 1].winRate);
     if (next > jump) {
       jump = next;
-      at = i;
+      to = i;
     }
   }
-  return `| ${encounter} | ${label} | Lv${LEVELS[at - 1]}→Lv${LEVELS[at]} ${jump.toFixed(1)}pt |`;
+  return { jump, from: to - 1, to };
 }
 
 function toCheckMarkdown(title: string, checks: readonly TargetCheck[]): string {

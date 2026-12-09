@@ -1,18 +1,22 @@
 import { expect, test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { buildDiveReport, buildReport } from '../../src/dev/compare.ts';
+import { buildCauseReport, buildDiveReport, buildReport } from '../../src/dev/compare.ts';
 import { ENCOUNTER_IDS } from '../../src/data/encounters.ts';
 import { LOGIC_IDS } from '../../src/data/gambits.ts';
 
-const TABLE_PATH = '.tasks/2437-feat-gl-range-rows.table.md';
+const TABLE_PATH = '.tasks/2435-feat-gl-tune-cliff.table.md';
 
 test('the comparison tables show the sets, the level curves and the dives', { timeout: 120000 }, () => {
   const report = buildReport();
+  const cause = buildCauseReport();
   const dive = buildDiveReport();
   mkdirSync('.tasks', { recursive: true });
-  writeFileSync(TABLE_PATH, `${report.markdown}\n${dive.markdown}`);
+  writeFileSync(TABLE_PATH, `${cause.markdown}\n${report.markdown}\n${dive.markdown}`);
   console.log(
     `comparison: ${report.battles} battles in ${report.elapsedMs} ms (${(report.elapsedMs / report.battles).toFixed(3)} ms per battle)`,
+  );
+  console.log(
+    `cause comparison: ${cause.battles} battles in ${cause.elapsedMs} ms (${(cause.elapsedMs / cause.battles).toFixed(3)} ms per battle)`,
   );
   console.log(
     `dive comparison: ${dive.dives} dives in ${dive.elapsedMs} ms (${(dive.elapsedMs / dive.dives).toFixed(3)} ms per dive)`,
@@ -22,9 +26,15 @@ test('the comparison tables show the sets, the level curves and the dives', { ti
   expect(report.markdown).toContain('### 表1 組 × 遭遇（Lv1）');
   expect(report.markdown).toContain('### 表2 レベルの効き');
   expect(report.markdown).toContain('### 表3 一番大きい1レベルの跳び');
-  expect(report.markdown).toContain('## 調整前（2430 の値）');
+  expect(report.markdown).toContain('## 調整前（2437 の値）');
   expect(report.markdown).toContain('## 調整後');
+  expect(report.markdown).toContain('何も考えない組の1レベルの跳びが全遭遇で40pt未満');
   expect(Object.keys(report.after.runs[ENCOUNTER_IDS[0]])).toHaveLength(LOGIC_IDS.length);
+
+  expect(cause.markdown).toContain('# Guild of Lanterns: 崖の原因を1つずつ変えて測る');
+  expect(cause.markdown).toContain('傷の振れ幅 0〜2.3（採用）');
+  expect(cause.markdown).toContain('1レベルの伸び 半分');
+  expect(cause.battles).toBeGreaterThan(0);
 
   for (const row of dive.rows) {
     expect(row.returnRate + row.clearRate + row.wipeRate).toBeCloseTo(100, 5);

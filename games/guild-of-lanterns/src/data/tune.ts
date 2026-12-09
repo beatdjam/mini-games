@@ -30,8 +30,8 @@ export const BATTLE_TUNE = {
   flyingAirSec: 3, // s; a flying enemy stays out of a melee's reach this long
   flyingLandSec: 0.8, // s; a flying enemy comes down into a melee's reach this long
   hordeCount: 3, // this many living enemies make the horde condition true
-  damageVarianceMin: 0.75, // a hit's attack is multiplied by a value in this range
-  damageVarianceMax: 1.25,
+  damageVarianceMin: 0, // a hit's attack is multiplied by a value in this range; the wide spread keeps one level from
+  damageVarianceMax: 2.3, // deciding a whole battle
 };
 
 export type BattleTune = typeof BATTLE_TUNE;
