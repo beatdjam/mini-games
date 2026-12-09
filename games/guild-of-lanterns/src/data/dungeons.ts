@@ -6,7 +6,7 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
   // The first dungeon: ten floors, from plain soldiers to the large bodies.
   forest: {
     name: 'forest',
-    floors: ['field', 'pack', 'sky', 'guard', 'mixed', 'brute', 'mixed', 'brute', 'mixed', 'brute'],
+    floors: ['field', 'pack', 'sky', 'guard', 'mixed', 'brute', 'gale', 'crypt', 'mixed', 'brute'],
   },
 };
 

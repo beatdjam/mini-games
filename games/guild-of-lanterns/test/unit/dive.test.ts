@@ -19,15 +19,17 @@ test('the party starts a floor with the HP and life it carried', () => {
     level: 1,
     gambits: GAMBITS.naive,
     start: [
-      { hp: 10, mp: 0, alive: true },
-      { hp: 0, mp: 0, alive: false },
-      { hp: 20, mp: 0, alive: true },
-      { hp: 15, mp: 9, alive: true },
+      { hp: 10, mp: 0, spirit: 4, alive: true },
+      { hp: 0, mp: 0, spirit: 0, alive: false },
+      { hp: 20, mp: 0, spirit: 6, alive: true },
+      { hp: 15, mp: 9, spirit: 0, alive: true },
     ],
   });
   expect(run.allies[0].hp).toBe(10);
+  expect(run.allies[0].spirit).toBe(4);
   expect(run.allies[1].alive).toBe(false);
   expect(run.allies[1].hp).toBe(0);
+  expect(run.allies[2].spirit).toBe(6);
   expect(run.allies[3].mp).toBe(9);
 });
 

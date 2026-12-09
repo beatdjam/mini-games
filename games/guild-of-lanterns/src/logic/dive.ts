@@ -26,6 +26,8 @@ export interface DiveMember {
   maxHp: number;
   mp: number;
   maxMp: number;
+  spirit: number;
+  maxSpirit: number;
   alive: boolean;
 }
 
@@ -97,6 +99,8 @@ export function createDive(options: DiveOptions): DiveState {
     maxHp: stats.maxHp,
     mp: stats.maxMp,
     maxMp: stats.maxMp,
+    spirit: stats.maxSpirit,
+    maxSpirit: stats.maxSpirit,
     alive: true,
   }));
   const dive: DiveState = {
@@ -122,7 +126,12 @@ export function createDive(options: DiveOptions): DiveState {
 // The battle for the floor the dive is on, starting from the party's carried HP and MP.
 export function startDiveBattle(dive: DiveState): BattleRun {
   const encounter = dive.floors[dive.floorIndex];
-  const start = dive.members.map(member => ({ hp: member.hp, mp: member.mp, alive: member.alive }));
+  const start = dive.members.map(member => ({
+    hp: member.hp,
+    mp: member.mp,
+    spirit: member.spirit,
+    alive: member.alive,
+  }));
   const base = {
     encounter,
     seed: floorSeed(dive.seed, dive.floorIndex),
@@ -149,6 +158,7 @@ export function finishFloor(dive: DiveState, run: BattleRun): DiveFloor {
     const ally = run.allies[i];
     member.hp = ally.hp;
     member.mp = ally.mp;
+    member.spirit = ally.spirit;
     member.alive = ally.alive;
   }
 
@@ -222,6 +232,7 @@ function restMembers(members: DiveMember[]): void {
     if (!member.alive) continue;
     member.hp = Math.min(member.maxHp, member.hp + Math.round(member.maxHp * DIVE_TUNE.restHp));
     member.mp = Math.min(member.maxMp, member.mp + Math.round(member.maxMp * DIVE_TUNE.restMp));
+    member.spirit = Math.min(member.maxSpirit, member.spirit + Math.round(member.maxSpirit * DIVE_TUNE.restSpirit));
   }
 }
 

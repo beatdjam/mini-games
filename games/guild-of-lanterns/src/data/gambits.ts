@@ -1,7 +1,7 @@
 // The gambits: a list of rules a character reads from the top, using the first one that holds. The conditions and
 // the actions are tables, so a later part can add one without touching the battle loop.
 import { GAMBIT_TUNE } from './tune.ts';
-import type { ClassKind } from './types.ts';
+import type { ClassKind, Element } from './types.ts';
 
 export type ConditionKind =
   | 'enemyExists'
@@ -9,11 +9,14 @@ export type ConditionKind =
   | 'healerExists'
   | 'toughExists'
   | 'hordeExists'
+  | 'enemyWeakTo'
   | 'allyHpBelow'
   | 'selfHpBelow'
   | 'frontAlliesAtMost'
   | 'selfInFront'
-  | 'noReachableEnemy';
+  | 'noReachableEnemy'
+  | 'allyTargeted'
+  | 'selfResourceAtLeast';
 
 export type GambitCondition =
   | { kind: 'enemyExists' }
@@ -21,11 +24,14 @@ export type GambitCondition =
   | { kind: 'healerExists' }
   | { kind: 'toughExists' }
   | { kind: 'hordeExists' }
+  | { kind: 'enemyWeakTo'; element: Element } // a living enemy is weak to this attribute
   | { kind: 'allyHpBelow'; pct: number } // a living ally (the character included) is below this share of its max HP
   | { kind: 'selfHpBelow'; pct: number } // the character itself is below this share of its max HP
   | { kind: 'frontAlliesAtMost'; count: number } // living allies in the front row are this many or fewer
   | { kind: 'selfInFront' } // the character itself is alive in the front row
-  | { kind: 'noReachableEnemy' }; // no living enemy is inside the character's reach
+  | { kind: 'noReachableEnemy' } // no living enemy is inside the character's reach
+  | { kind: 'allyTargeted' } // a living ally was aimed at by an enemy since its last action
+  | { kind: 'selfResourceAtLeast'; pct: number }; // the character's MP or spirit is at or above this share of its max
 
 export type ActionKind =
   | 'attackNearest'
@@ -37,7 +43,17 @@ export type ActionKind =
   | 'moveFront'
   | 'moveBack'
   | 'guard'
-  | 'coverFront';
+  | 'coverFront'
+  | 'taunt'
+  | 'heavyBlow'
+  | 'aimedShot'
+  | 'doubleShot'
+  | 'fireAttack'
+  | 'waterAttack'
+  | 'windAttack'
+  | 'earthAttack'
+  | 'lightAttack'
+  | 'mend';
 
 export interface GambitRule {
   when: GambitCondition;
@@ -46,7 +62,7 @@ export interface GambitRule {
 
 export type GambitSet = Record<ClassKind, readonly GambitRule[]>;
 
-export type LogicId = 'naive' | 'flying' | 'healer' | 'tough' | 'horde' | 'guard' | 'jack' | 'focus';
+export type LogicId = 'naive' | 'flying' | 'healer' | 'tough' | 'horde' | 'guard' | 'jack' | 'focus' | 'elements';
 
 const NEAREST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
 const LOWEST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackLowestHp' };
@@ -57,8 +73,10 @@ const HIT_FLYING: GambitRule = { when: { kind: 'flyingExists' }, then: 'attackFl
 const HIT_HEALER: GambitRule = { when: { kind: 'healerExists' }, then: 'attackHealer' };
 const HIT_TOUGH: GambitRule = { when: { kind: 'toughExists' }, then: 'attackTough' };
 const HIT_HORDE: GambitRule = { when: { kind: 'hordeExists' }, then: 'aoe' };
+const WEAK_TO_FIRE: GambitRule = { when: { kind: 'enemyWeakTo', element: 'fire' }, then: 'fireAttack' };
+const WEAK_TO_LIGHT: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'lightAttack' };
 
-// The eight sets the comparison runs. Each character carries at most GAMBIT_TUNE.slots rules, so a set has to
+// The nine sets the comparison runs. Each character carries at most GAMBIT_TUNE.slots rules, so a set has to
 // choose which answers to bring: the archer's flying and healer, the mage's tough and horde, the swordsman's guard.
 export const GAMBITS: Record<LogicId, GambitSet> = {
   // Everyone hits the nearest enemy: the set with no answer at all.
@@ -109,9 +127,26 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
     archer: [HIT_HEALER, LOWEST],
     mage: [HIT_TOUGH, LOWEST],
   },
+  // The mage matches the attribute; the swordsman and the archer finish the weakest, so the set stays a forest
+  // specialist instead of a universal one. The other skills are left to the builder and the unit tests.
+  elements: {
+    swordsman: [GUARD_SELF, LOWEST],
+    archer: [HIT_HEALER, LOWEST],
+    mage: [WEAK_TO_FIRE, WEAK_TO_LIGHT, NEAREST],
+  },
 };
 
-export const LOGIC_IDS: readonly LogicId[] = ['naive', 'flying', 'healer', 'tough', 'horde', 'guard', 'jack', 'focus'];
+export const LOGIC_IDS: readonly LogicId[] = [
+  'naive',
+  'flying',
+  'healer',
+  'tough',
+  'horde',
+  'guard',
+  'jack',
+  'focus',
+  'elements',
+];
 
 // The party's one retreat row, evaluated between floors. It is a table like the character rules, so a later part can
 // add a condition without touching the dive loop.

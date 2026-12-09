@@ -1,19 +1,27 @@
 // Reading a gambit without a battle: the condition table lives here, so the battle loop only calls chooseAction.
 import { GAMBIT_TUNE } from '../data/tune.ts';
 import type { GambitCondition, GambitRule, ActionKind } from '../data/gambits.ts';
-import type { AttackKind, EnemyTrait, Row } from '../data/types.ts';
+import type { AttackKind, ClassKind, Element, EnemyTrait, Row } from '../data/types.ts';
+import { elementBeats } from './elements.ts';
 import { reachHolds } from './reach.ts';
 
 // What a condition may look at. The battle's own character object has these fields.
 export interface GambitActor {
+  classKind: ClassKind | null; // allies only
   hp: number;
   maxHp: number;
+  mp: number;
+  maxMp: number;
+  spirit: number;
+  maxSpirit: number;
   alive: boolean;
   row: Row;
   traits: readonly EnemyTrait[];
+  element: Element | null;
   attack: AttackKind;
   reach: number; // how far its normal attack reaches, counted by ROW_REACH
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
+  targeted: boolean; // an enemy aimed at this character since its last action
 }
 
 export interface GambitView {
@@ -36,6 +44,8 @@ export function conditionHolds(condition: GambitCondition, view: GambitView, hor
       return anyTrait(view.enemies, 'tough');
     case 'hordeExists':
       return countAlive(view.enemies) >= hordeCount;
+    case 'enemyWeakTo':
+      return anyWeakTo(view.enemies, condition.element);
     case 'allyHpBelow':
       return anyBelow(view.allies, condition.pct);
     case 'selfHpBelow':
@@ -46,6 +56,10 @@ export function conditionHolds(condition: GambitCondition, view: GambitView, hor
       return view.self.alive && view.self.row === 'front';
     case 'noReachableEnemy':
       return !anyReachable(view.self, view.enemies);
+    case 'allyTargeted':
+      return anyTargeted(view.allies);
+    case 'selfResourceAtLeast':
+      return resourceAtLeast(view.self, condition.pct);
   }
 }
 
@@ -87,6 +101,24 @@ function countAlive(actors: readonly GambitActor[]): number {
 function anyTrait(actors: readonly GambitActor[], trait: EnemyTrait): boolean {
   for (const actor of actors) if (actor.alive && hasTrait(actor, trait)) return true;
   return false;
+}
+
+function anyWeakTo(actors: readonly GambitActor[], element: Element): boolean {
+  for (const actor of actors) if (actor.alive && elementBeats(element, actor.element)) return true;
+  return false;
+}
+
+function anyTargeted(actors: readonly GambitActor[]): boolean {
+  for (const actor of actors) if (actor.alive && actor.targeted) return true;
+  return false;
+}
+
+// The mage's pool is MP; the swordsman's and the archer's is spirit. A character with no pool never holds.
+function resourceAtLeast(actor: GambitActor, pct: number): boolean {
+  if (!actor.alive) return false;
+  const value = actor.classKind === 'mage' ? actor.mp : actor.spirit;
+  const max = actor.classKind === 'mage' ? actor.maxMp : actor.maxSpirit;
+  return max > 0 && value * 100 >= max * pct;
 }
 
 function below(actor: GambitActor, pct: number): boolean {

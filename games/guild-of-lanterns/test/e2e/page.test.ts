@@ -24,22 +24,41 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(select('#glParty [data-member="2"][data-slot="0"][data-role="then"]').value).toBe('attackFlying');
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('toughExists');
 
+  // the gale encounter shows the wind element on its enemies, and the elements preset offers the mage skills
+  change('#glEncounter', 'gale');
+  expect(select('#glEncounter').querySelector('option[value="crypt"]')).toBeTruthy();
+  expect(el('#glEnemies').querySelectorAll('.enemy-element.wind').length).toBeGreaterThan(0);
+  select('#glPreset').value = 'elements';
+  el<HTMLButtonElement>('#glLoadPreset').click();
+  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('enemyWeakTo');
+  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="value"]').value).toBe('fire');
+  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="then"]').value).toBe('fireAttack');
+  expect(
+    select('#glParty [data-member="3"][data-slot="0"][data-role="then"]').querySelector('option[value="lightAttack"]'),
+  ).toBeTruthy();
+
   // play at 4x: the field shows four allies and the enemies before the first action
   el<HTMLButtonElement>('[data-speed="4"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]').length).toBeGreaterThan(0);
+  expect(el('#glStage').querySelectorAll('.field-unit.enemy .element-mark.wind').length).toBeGreaterThan(0);
 
-  // clicking a character marks the enemies inside its reach
-  el<HTMLElement>('#glStage [data-id="swordsman-0"]').click();
+  // clicking a character marks the enemies inside its reach (the archer reaches the flying front)
+  el<HTMLElement>('#glStage [data-id="archer-2"]').click();
   expect(el('#glStage').querySelectorAll('.field-unit.enemy.reachable').length).toBeGreaterThan(0);
-  el<HTMLElement>('#glStage [data-id="swordsman-0"]').click();
+  el<HTMLElement>('#glStage [data-id="archer-2"]').click();
   expect(el('#glStage').querySelectorAll('.field-unit.reachable')).toHaveLength(0);
 
   // a hit floats its number over the target, and the rule row that held lights up
   await expect.poll(() => document.querySelectorAll('.float-num').length, { timeout: 15000 }).toBeGreaterThan(0);
   await expect
     .poll(() => document.querySelectorAll('#glParty .rule.flash').length, { timeout: 15000 })
+    .toBeGreaterThan(0);
+
+  // an elemental skill flies in its own color
+  await expect
+    .poll(() => document.querySelectorAll('.fx-shot.element-fire').length, { timeout: 15000 })
     .toBeGreaterThan(0);
 
   // one battle with the result at once

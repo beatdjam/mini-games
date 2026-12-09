@@ -117,6 +117,100 @@ test('a covering swordsman takes the hit aimed at the weakest front ally', () =>
   expect(covered).toBe(true);
 });
 
+test('a fire skill is strong on a wind enemy', () => {
+  expect(firstEffect('gale', 'fireAttack', 'mage')).toBe('strong');
+});
+
+test('a heavy blow spends spirit and takes back gauge', () => {
+  const rule: GambitRule = { when: { kind: 'enemyExists' }, then: 'heavyBlow' };
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[rule], [NEAREST], [NEAREST], [NEAREST]],
+  });
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'swordsman-0') ?? null;
+  }
+  expect(event?.action).toBe('heavyBlow');
+  expect(run.allies[0].spirit).toBeLessThan(run.allies[0].maxSpirit);
+  expect(run.allies[0].gauge).toBeLessThan(0);
+});
+
+test('an aimed shot hits a flying enemy hard', () => {
+  const rule: GambitRule = { when: { kind: 'flyingExists' }, then: 'aimedShot' };
+  const run = createBattle({
+    encounter: 'sky',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [rule], [NEAREST]],
+  });
+  run.allies[2].row = 'front';
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'archer-2') ?? null;
+  }
+  expect(event?.action).toBe('aimedShot');
+  expect(event?.targets[0]?.effect).toBe('strong');
+});
+
+test('a double shot makes two hits', () => {
+  const rule: GambitRule = { when: { kind: 'enemyExists' }, then: 'doubleShot' };
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [rule], [NEAREST]],
+  });
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'archer-2') ?? null;
+  }
+  expect(event?.action).toBe('doubleShot');
+  expect(event?.targets).toHaveLength(2);
+});
+
+test('a taunt pulls the enemy aim to the swordsman', () => {
+  const TAUNT: GambitRule = { when: { kind: 'enemyExists' }, then: 'taunt' };
+  const run = createBattle({
+    encounter: 'sky',
+    seed: 1,
+    level: 1,
+    partyGambits: [[TAUNT], [NEAREST], [NEAREST], [NEAREST]],
+  });
+  // The other swordsman stays in the front; a harpy in the front can reach the taunting swordsman in the back.
+  run.allies[0].row = 'back';
+  for (const enemy of run.enemies) if (enemy.enemyKind === 'harpy') enemy.row = 'front';
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.action === 'enemyAttack' && item.targets[0]?.id === 'swordsman-0') ?? null;
+  }
+  expect(event).toBeTruthy();
+});
+
+test('the mage heals the lowest ally with the small heal', () => {
+  const MEND: GambitRule = { when: { kind: 'enemyExists' }, then: 'mend' };
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 5,
+    partyGambits: [[NEAREST], [NEAREST], [NEAREST], [MEND]],
+  });
+  run.allies[0].hp = 10;
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'mage-3' && item.action === 'mend') ?? null;
+  }
+  expect(event).toBeTruthy();
+  expect(event?.targets[0]?.heal).toBeGreaterThan(0);
+});
+
 test('the last living front ally cannot step back', () => {
   const BACK: GambitRule = { when: { kind: 'enemyExists' }, then: 'moveBack' };
   const run = createBattle({

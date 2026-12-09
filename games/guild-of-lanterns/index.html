@@ -43,6 +43,13 @@ button:disabled{opacity:.4;cursor:default}
 .dive-status{margin:8px 0 0;padding:6px 8px;border:1px solid #263241;background:#0d151e;font-size:12px;color:#b9c7d3}
 .dive-status .dive-held{color:#ffcf6a;font-weight:600}
 .trait{font-size:11px;color:#ffcf6a;border:1px solid #5a4a26;padding:0 5px;border-radius:2px}
+.enemy-element,.element-mark{font-size:11px;line-height:1.3;border:1px solid currentColor;border-radius:2px;padding:0 5px}
+.enemy-element.fire,.element-mark.fire,.rule-then[data-element="fire"]{color:#ff8a5a}
+.enemy-element.water,.element-mark.water,.rule-then[data-element="water"]{color:#5ab0ff}
+.enemy-element.wind,.element-mark.wind,.rule-then[data-element="wind"]{color:#7ee0a8}
+.enemy-element.earth,.element-mark.earth,.rule-then[data-element="earth"]{color:#d8b36a}
+.enemy-element.light,.element-mark.light,.rule-then[data-element="light"]{color:#ffe27a}
+.enemy-element.dark,.element-mark.dark,.rule-then[data-element="dark"]{color:#b58cff}
 #glBuilder{max-height:calc(100vh - 96px);overflow:auto}
 #glParty{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
 .member{border:1px solid #263241;background:#0d151e;padding:8px}
@@ -96,6 +103,12 @@ button:disabled{opacity:.4;cursor:default}
 .field-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .fx-shot{position:absolute;width:9px;height:9px;border-radius:50%;background:#54c8ff;box-shadow:0 0 7px #54c8ff}
 .fx-shot.magic{background:#b58cff;box-shadow:0 0 10px #b58cff}
+.fx-shot.element-fire{background:#ff8a5a;box-shadow:0 0 10px #ff8a5a}
+.fx-shot.element-water{background:#5ab0ff;box-shadow:0 0 10px #5ab0ff}
+.fx-shot.element-wind{background:#7ee0a8;box-shadow:0 0 10px #7ee0a8}
+.fx-shot.element-earth{background:#d8b36a;box-shadow:0 0 10px #d8b36a}
+.fx-shot.element-light{background:#ffe27a;box-shadow:0 0 10px #ffe27a}
+.fx-shot.element-dark{background:#b58cff;box-shadow:0 0 10px #b58cff}
 .fx-line{position:absolute;height:2px;transform-origin:0 50%;border-radius:1px}
 .fx-line.ranged{background:#d6e2ee}
 .fx-line.heal{background:#6bdc8a;box-shadow:0 0 6px #6bdc8a}

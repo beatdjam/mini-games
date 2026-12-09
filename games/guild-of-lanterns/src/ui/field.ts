@@ -3,8 +3,9 @@
 import { t } from '@engine/core/index.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../logic/battle.ts';
+import { elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
-import type { Row, Side } from '../data/types.ts';
+import type { Element, Row, Side } from '../data/types.ts';
 
 type ColumnKey = `${Side}-${Row}`;
 
@@ -133,21 +134,23 @@ export class BattleField {
       event.action === 'moveFront' ||
       event.action === 'moveBack' ||
       event.action === 'moveBlocked' ||
-      event.action === 'coverFront'
+      event.action === 'coverFront' ||
+      event.action === 'taunt'
     ) {
       this.pulse(actorView.root);
       return;
     }
+    const element = elementOfAction(event.action);
     const from = this.center(actorView.root);
     for (const target of event.targets) {
       const targetView = this.units.get(target.id);
       if (!targetView) continue;
       const to = this.center(targetView.root);
-      if (event.action === 'heal') this.line('heal', from, to);
+      if (event.action === 'heal' || event.action === 'mend') this.line('heal', from, to);
       else if (event.action === 'aoe') this.shot('magic', from, to);
       else if (actor.attack === 'melee') this.lunge(actorView.root, from, to);
       else if (actor.attack === 'ranged') this.line('ranged', from, to);
-      else this.shot('magic', from, to);
+      else this.shot('magic', from, to, element);
       this.floatNumber(target, targetView.root);
     }
   }
@@ -204,10 +207,11 @@ export class BattleField {
     return { x: box.left - base.left + box.width / 2, y: box.top - base.top + box.height / 2 };
   }
 
-  private shot(kind: 'magic' | 'ranged', from: Point, to: Point): void {
+  private shot(kind: 'magic' | 'ranged', from: Point, to: Point, element: Element | null = null): void {
     if (!this.fx) return;
     const node = document.createElement('div');
-    node.className = `fx-shot ${kind}`;
+    node.className = `fx-shot ${kind}${element ? ` element-${element}` : ''}`;
+    if (element) node.dataset.element = element;
     node.style.left = `${from.x}px`;
     node.style.top = `${from.y}px`;
     this.fx.append(node);
@@ -350,10 +354,18 @@ function mark(unit: Combatant): string {
 }
 
 function traitMarks(unit: Combatant): HTMLElement[] {
-  return unit.traits.map(trait => {
+  const marks: HTMLElement[] = [];
+  if (unit.element) {
+    const mark = document.createElement('span');
+    mark.className = `element-mark ${unit.element}`;
+    mark.textContent = t(`element.${unit.element}`);
+    marks.push(mark);
+  }
+  for (const trait of unit.traits) {
     const mark = document.createElement('span');
     mark.className = 'trait-mark';
     mark.textContent = t(`trait.mark.${trait}`);
-    return mark;
-  });
+    marks.push(mark);
+  }
+  return marks;
 }

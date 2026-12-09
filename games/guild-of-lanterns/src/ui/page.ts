@@ -3,6 +3,7 @@
 import { el, pct, t } from '@engine/core/index.ts';
 import { PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
+import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import {
@@ -16,7 +17,7 @@ import {
   type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE } from '../data/tune.ts';
-import type { EncounterId, EnemyKind, PartySlot } from '../data/types.ts';
+import type { Element, EncounterId, EnemyKind, PartySlot } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -41,6 +42,7 @@ import {
 } from './save.ts';
 import { BattleField } from './field.ts';
 import { VIEW_TUNE } from '../data/view.ts';
+import { elementOfAction } from '../logic/elements.ts';
 
 type Speed = number | 'instant';
 
@@ -311,6 +313,13 @@ function renderEnemyList(): void {
     name.className = 'enemy-name';
     name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
     line.append(name);
+    const element = ENEMIES[kind].element;
+    if (element) {
+      const chip = document.createElement('span');
+      chip.className = `enemy-element ${element}`;
+      chip.textContent = t(`element.${element}`);
+      line.append(chip);
+    }
     for (const trait of ENEMIES[kind].traits) {
       const chip = document.createElement('span');
       chip.className = 'trait';
@@ -385,7 +394,13 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   valueSelect.addEventListener('change', () => {
     if (rule.when.kind === 'frontAlliesAtMost') {
       rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
-    } else if (rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow') {
+    } else if (rule.when.kind === 'enemyWeakTo') {
+      rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
+    } else if (
+      rule.when.kind === 'allyHpBelow' ||
+      rule.when.kind === 'selfHpBelow' ||
+      rule.when.kind === 'selfResourceAtLeast'
+    ) {
       rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
     } else {
       return;
@@ -401,8 +416,10 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   for (const kind of ACTION_KINDS)
     if (actionAllowed(slot.classKind, kind)) action.append(option(kind, t(`action.${kind}`)));
   action.value = rule.then;
+  markActionElement(action, rule.then);
   action.addEventListener('change', () => {
     rule.then = action.value as ActionKind;
+    markActionElement(action, rule.then);
     changed();
   });
 
@@ -410,13 +427,15 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   return row;
 }
 
-type HpCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' }>;
+type PctCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' | 'selfResourceAtLeast' }>;
 
-function isHpCondition(condition: GambitCondition): condition is HpCondition {
-  return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
+function isPctCondition(condition: GambitCondition): condition is PctCondition {
+  return (
+    condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow' || condition.kind === 'selfResourceAtLeast'
+  );
 }
 
-// The one value a condition can carry: a HP share, a front-ally count, or nothing.
+// The one value a condition can carry: a HP or resource share, a front-ally count, an element, or nothing.
 function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition): void {
   select.replaceChildren();
   if (condition.kind === 'frontAlliesAtMost') {
@@ -427,7 +446,13 @@ function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition)
     select.hidden = false;
     return;
   }
-  if (isHpCondition(condition)) {
+  if (condition.kind === 'enemyWeakTo') {
+    for (const element of ALLY_ELEMENTS) select.append(option(element, t(`element.${element}`)));
+    select.value = condition.element;
+    select.hidden = false;
+    return;
+  }
+  if (isPctCondition(condition)) {
     const steps: number[] = [...VIEW_TUNE.hpPctSteps];
     if (!steps.includes(condition.pct)) steps.push(condition.pct);
     steps.sort((a, b) => a - b);
@@ -437,6 +462,12 @@ function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition)
     return;
   }
   select.hidden = true;
+}
+
+function markActionElement(select: HTMLSelectElement, action: ActionKind): void {
+  const element = elementOfAction(action);
+  if (element) select.dataset.element = element;
+  else delete select.dataset.element;
 }
 
 function setSpeed(next: Speed): void {

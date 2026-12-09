@@ -4,7 +4,7 @@ import { buildCauseReport, buildDiveReport, buildReport } from '../../src/dev/co
 import { ENCOUNTER_IDS } from '../../src/data/encounters.ts';
 import { LOGIC_IDS } from '../../src/data/gambits.ts';
 
-const TABLE_PATH = '.tasks/2435-feat-gl-tune-cliff.table.md';
+const TABLE_PATH = '.tasks/2436-feat-gl-skills-elements.table.md';
 
 test('the comparison tables show the sets, the level curves and the dives', { timeout: 120000 }, () => {
   const report = buildReport();
@@ -26,9 +26,11 @@ test('the comparison tables show the sets, the level curves and the dives', { ti
   expect(report.markdown).toContain('### 表1 組 × 遭遇（Lv1）');
   expect(report.markdown).toContain('### 表2 レベルの効き');
   expect(report.markdown).toContain('### 表3 一番大きい1レベルの跳び');
-  expect(report.markdown).toContain('## 調整前（2437 の値）');
+  expect(report.markdown).toContain('## 傷の振れ幅だけ 2437 の値');
   expect(report.markdown).toContain('## 調整後');
   expect(report.markdown).toContain('何も考えない組の1レベルの跳びが全遭遇で40pt未満');
+  expect(report.markdown).toContain('属性を合わせた組が、属性の合う遭遇で一番強い');
+  expect(report.markdown).toContain('elements');
   expect(Object.keys(report.after.runs[ENCOUNTER_IDS[0]])).toHaveLength(LOGIC_IDS.length);
 
   expect(cause.markdown).toContain('# Guild of Lanterns: 崖の原因を1つずつ変えて測る');

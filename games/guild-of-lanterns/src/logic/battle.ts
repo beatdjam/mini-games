@@ -5,8 +5,9 @@ import { PARTY } from '../data/classes.ts';
 import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import type { BattleTune } from '../data/tune.ts';
-import type { AttackKind, ClassKind, EncounterId, EnemyKind, EnemyTrait, Row, Side } from '../data/types.ts';
+import { ELEMENT_TUNE, type BattleTune } from '../data/tune.ts';
+import type { AttackKind, ClassKind, Element, EncounterId, EnemyKind, EnemyTrait, Row, Side } from '../data/types.ts';
+import { elementBeats, elementMultiplier, elementOfAction } from './elements.ts';
 import { reachHolds } from './reach.ts';
 
 // The battle's own stream: the same seed and values give the same draws, whatever else the game runs.
@@ -17,21 +18,19 @@ export type BattleOutcome = 'win' | 'lose' | 'draw';
 export interface Combatant extends GambitActor {
   id: string;
   side: Side;
-  classKind: ClassKind | null; // allies only
   enemyKind: EnemyKind | null; // enemies only
   attack: AttackKind;
   traits: readonly EnemyTrait[];
   atk: number;
   def: number;
   speed: number;
-  mp: number;
-  maxMp: number;
   reach: number; // how far its normal attack reaches, counted by ROW_REACH
   frontPenalty: number; // share of a physical hit it keeps while it stands in the front row
   gambitRules: readonly GambitRule[]; // the rules this character reads, in order
   gauge: number;
   guarding: boolean;
   covering: boolean; // takes hits aimed at the weakest front ally until its next action
+  taunting: boolean; // draws enemy attacks to itself until its next action
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   airTimer: number; // s left until it changes between airborne and landed
 }
@@ -53,6 +52,7 @@ export type BattleOptions = BattleGambits & {
 export interface AllyStart {
   hp: number;
   mp: number;
+  spirit: number;
   alive: boolean;
 }
 
@@ -63,6 +63,7 @@ export interface PartyBase {
   attack: AttackKind;
   maxHp: number;
   maxMp: number;
+  maxSpirit: number;
   atk: number;
   def: number;
   speed: number;
@@ -142,7 +143,10 @@ export function stepBattle(run: BattleRun): void {
       ally.gauge = 0;
       ally.guarding = false;
       ally.covering = false;
+      ally.taunting = false;
       allyAct(ally, run.allies, run.enemies, tune, run.rng, run.events);
+      // A taunt or a cover lasts until the character's next action; so do the marks of being aimed at.
+      ally.targeted = false;
       settleRows(run);
     }
   }
@@ -197,6 +201,7 @@ export function partyBase(level: number, rules: BattleRules = BATTLE_RULES): Par
       attack: def.attack,
       maxHp: Math.round(def.hp + growth.hp * grown),
       maxMp: Math.round(def.mp + growth.mp * grown),
+      maxSpirit: Math.round(def.spirit + growth.spirit * grown),
       atk: def.atk + growth.atk * grown,
       def: def.def + growth.def * grown,
       speed: def.speed + growth.speed * grown,
@@ -221,6 +226,7 @@ function makeAllies(
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
+    const spirit = start ? clamp(start.spirit, stats.maxSpirit) : stats.maxSpirit;
     const alive = start ? start.alive && hp > 0 : true;
     allies.push({
       id: `${slot.classKind}-${i}`,
@@ -229,6 +235,7 @@ function makeAllies(
       enemyKind: null,
       attack: stats.attack,
       traits: [],
+      element: null,
       row: stats.row,
       hp: alive ? hp : 0,
       maxHp: stats.maxHp,
@@ -237,6 +244,8 @@ function makeAllies(
       speed: stats.speed,
       mp: alive ? mp : 0,
       maxMp: stats.maxMp,
+      spirit: alive ? spirit : 0,
+      maxSpirit: stats.maxSpirit,
       reach: tune.reach,
       frontPenalty: tune.frontPenalty,
       gambitRules: partyGambits?.[i] ?? classGambits?.[slot.classKind] ?? [],
@@ -244,6 +253,8 @@ function makeAllies(
       alive,
       guarding: false,
       covering: false,
+      taunting: false,
+      targeted: false,
       airborne: false,
       airTimer: 0,
     });
@@ -269,6 +280,7 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
       enemyKind: spawn.kind,
       attack: def.attack,
       traits: def.traits,
+      element: def.element,
       row: spawn.row,
       hp: def.hp,
       maxHp: def.hp,
@@ -277,6 +289,8 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
       speed: def.speed,
       mp: 0,
       maxMp: 0,
+      spirit: 0,
+      maxSpirit: 0,
       reach: def.reach,
       frontPenalty: 1,
       gambitRules: [],
@@ -284,6 +298,8 @@ function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
       alive: true,
       guarding: false,
       covering: false,
+      taunting: false,
+      targeted: false,
       airborne: flying,
       airTimer: flying ? rules.tune.flyingAirSec : 0,
     });
@@ -380,7 +396,115 @@ function allyAct(
       actor.covering = true;
       events.push(selfEvent(actor.id, 'coverFront', chosen.rule));
       return;
+    case 'taunt':
+      if (actor.classKind !== 'swordsman' || actor.spirit < tune.tauntSpiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= tune.tauntSpiritCost;
+      actor.taunting = true;
+      events.push(selfEvent(actor.id, 'taunt', chosen.rule));
+      return;
+    case 'heavyBlow':
+      if (actor.classKind !== 'swordsman' || actor.spirit < tune.heavyBlowSpiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= tune.heavyBlowSpiritCost;
+      actor.gauge -= tune.heavyBlowGaugePenalty;
+      strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'heavyBlow', chosen.rule, events, tune.heavyBlowMul);
+      return;
+    case 'aimedShot':
+      if (actor.classKind !== 'archer' || actor.spirit < tune.aimedShotSpiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= tune.aimedShotSpiritCost;
+      actor.gauge -= tune.aimedShotGaugePenalty;
+      strike(
+        actor,
+        lowestHpWithTrait(enemies, 'flying') ?? lowestHpTarget(actor, enemies),
+        tune,
+        rng,
+        'aimedShot',
+        chosen.rule,
+        events,
+        tune.aimedShotMul,
+        null,
+        true,
+      );
+      return;
+    case 'doubleShot':
+      if (actor.classKind !== 'archer' || actor.spirit < tune.doubleShotSpiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= tune.doubleShotSpiritCost;
+      events.push(doubleShotEvent(actor, enemies, tune, rng, chosen.rule));
+      return;
+    case 'fireAttack':
+    case 'waterAttack':
+    case 'windAttack':
+    case 'earthAttack':
+    case 'lightAttack':
+      if (actor.classKind !== 'mage' || actor.mp < tune.elementMpCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      actor.mp -= tune.elementMpCost;
+      const element = elementOfAction(chosen.action);
+      strike(
+        actor,
+        (element ? lowestHpWeakTo(actor, enemies, element) : null) ?? lowestHpTarget(actor, enemies),
+        tune,
+        rng,
+        chosen.action,
+        chosen.rule,
+        events,
+        ELEMENT_TUNE.attackMul,
+        element,
+      );
+      return;
+    case 'mend': {
+      const hurt = lowestHpRatioAlly(allies);
+      if (actor.classKind !== 'mage' || actor.mp < tune.mendMpCost || !hurt || hurt.hp >= hurt.maxHp) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      actor.mp -= tune.mendMpCost;
+      const before = hurt.hp;
+      hurt.hp = Math.min(hurt.maxHp, hurt.hp + Math.round(hurt.maxHp * tune.mendHealRatio));
+      events.push({
+        actorId: actor.id,
+        action: 'mend',
+        rule: chosen.rule,
+        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal' }],
+      });
+      return;
+    }
   }
+}
+
+// The archer's two weak hits: each one looks again at the nearest enemy, so a kill moves the second hit on.
+function doubleShotEvent(
+  actor: Combatant,
+  enemies: Combatant[],
+  tune: BattleTune,
+  rng: Rng,
+  rule: number | null,
+): BattleEvent {
+  const targets: BattleEventTarget[] = [];
+  for (let i = 0; i < 2; i++) {
+    const target = lowestHpTarget(actor, enemies);
+    if (!target) break;
+    if (!reachHolds(actor, target)) {
+      targets.push({ id: target.id, damage: 0, heal: 0, effect: 'blocked' });
+      break;
+    }
+    const damage = hit(actor, target, tune, tune.doubleShotMul, rng);
+    targets.push({ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune) });
+  }
+  return { actorId: actor.id, action: 'doubleShot', rule, targets };
 }
 
 // One attack from a rule: the event says whether it landed and on whom.
@@ -392,14 +516,19 @@ function strike(
   action: ActionKind,
   rule: number | null,
   events: BattleEvent[],
+  mul = 1,
+  element: Element | null = null,
+  ignoreFrontPenalty = false,
 ): void {
   if (target && reachHolds(actor, target)) {
-    const damage = hit(actor, target, tune, 1, rng);
+    const damage = hit(actor, target, tune, mul, rng, false, element, ignoreFrontPenalty);
     events.push({
       actorId: actor.id,
       action,
       rule,
-      targets: [{ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune) }],
+      targets: [
+        { id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune, false, element, ignoreFrontPenalty) },
+      ],
     });
   } else if (target) {
     // The attack was aimed at someone the character cannot reach, such as a melee on a flying enemy.
@@ -441,7 +570,11 @@ function enemyAct(
       return;
     }
   }
-  const target = coverTarget(actor, nearestTarget(allies), allies);
+  // A taunt pulls the enemy's aim; a covering swordsman can still step in front of the weakest.
+  const intended = tauntTarget(actor, allies) ?? nearestTarget(allies);
+  const target = coverTarget(actor, intended, allies);
+  // The ally keeps the mark until its next action, which is what the allyTargeted rule reads.
+  if (target) target.targeted = true;
   if (target && reachHolds(actor, target)) {
     const damage = hit(actor, target, tune, 1, rng);
     events.push({
@@ -471,6 +604,8 @@ function hit(
   share: number,
   rng: Rng,
   areaHit = false,
+  element: Element | null = null,
+  ignoreFrontPenalty = false,
 ): number {
   const magic = areaHit || attacker.attack === 'magic';
   let raw = attacker.atk * rng.rand(tune.damageVarianceMin, tune.damageVarianceMax);
@@ -481,10 +616,11 @@ function hit(
     raw = raw * tune.physicalAtkMul - target.def * tune.physicalDefMul;
     if (hasTrait(target, 'tough')) raw *= tune.toughPhysicalMul;
     if (attacker.classKind === 'archer' && hasTrait(target, 'flying')) raw *= tune.archerFlyingMul;
-    // The archer's aim wavers in the front row.
-    if (attacker.row === 'front') raw *= attacker.frontPenalty;
+    // The archer's aim wavers in the front row; an aimed shot does not.
+    if (!ignoreFrontPenalty && attacker.row === 'front') raw *= attacker.frontPenalty;
   }
   raw *= share;
+  raw *= elementMultiplier(element, target.element);
   if (target.guarding) raw *= tune.guardTakenMul;
   const damage = Math.max(1, Math.round(raw));
   target.hp -= damage;
@@ -497,12 +633,20 @@ function hit(
 
 // How well the hit worked, from the multipliers the damage passed through. The random variance is left out: the
 // sign of the named multipliers is what the view should show. An area hit also counts as strong on a horde.
-function hitEffect(attacker: Combatant, target: Combatant, tune: BattleTune, areaHit = false): HitEffect {
+function hitEffect(
+  attacker: Combatant,
+  target: Combatant,
+  tune: BattleTune,
+  areaHit = false,
+  element: Element | null = null,
+  ignoreFrontPenalty = false,
+): HitEffect {
   const magic = areaHit || attacker.attack === 'magic';
   let mul = 1;
   if (hasTrait(target, 'tough')) mul *= magic ? tune.toughMagicMul : tune.toughPhysicalMul;
   if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) mul *= tune.archerFlyingMul;
-  if (!magic && attacker.row === 'front') mul *= attacker.frontPenalty;
+  if (!magic && !ignoreFrontPenalty && attacker.row === 'front') mul *= attacker.frontPenalty;
+  mul *= elementMultiplier(element, target.element);
   if (target.guarding) mul *= tune.guardTakenMul;
   if (areaHit && hasTrait(target, 'horde')) return 'strong';
   if (mul > 1) return 'strong';
@@ -538,6 +682,25 @@ function coverTarget(enemy: Combatant, target: Combatant | null, allies: Combata
   return target;
 }
 
+// A taunting swordsman takes the enemy's aim while the enemy can reach it.
+function tauntTarget(enemy: Combatant, allies: Combatant[]): Combatant | null {
+  for (const ally of allies) {
+    if (!ally.alive || !ally.taunting) continue;
+    if (!reachHolds(enemy, ally)) continue;
+    return ally;
+  }
+  return null;
+}
+
+function lowestHpRatioAlly(allies: Combatant[]): Combatant | null {
+  let lowest: Combatant | null = null;
+  for (const ally of allies) {
+    if (!ally.alive) continue;
+    if (!lowest || ally.hp / ally.maxHp < lowest.hp / lowest.maxHp) lowest = ally;
+  }
+  return lowest;
+}
+
 function weakestFrontAlly(allies: Combatant[]): Combatant | null {
   let weakest: Combatant | null = null;
   for (const ally of allies) {
@@ -563,6 +726,26 @@ function nearestTarget(targets: Combatant[]): Combatant | null {
 function firstWithTrait(targets: Combatant[], trait: EnemyTrait): Combatant | null {
   for (const target of targets) if (target.alive && hasTrait(target, trait)) return target;
   return null;
+}
+
+// The weakest enemy the attribute beats: a fire skill finishes a wind enemy rather than an earth one.
+function lowestHpWeakTo(attacker: Combatant, targets: Combatant[], element: Element): Combatant | null {
+  let lowest: Combatant | null = null;
+  for (const target of targets) {
+    if (!target.alive || !reachHolds(attacker, target) || !elementBeats(element, target.element)) continue;
+    if (!lowest || target.hp < lowest.hp) lowest = target;
+  }
+  return lowest;
+}
+
+// The weakest enemy with a trait: an aimed shot finishes a wounded flyer rather than opening the largest one.
+function lowestHpWithTrait(targets: Combatant[], trait: EnemyTrait): Combatant | null {
+  let lowest: Combatant | null = null;
+  for (const target of targets) {
+    if (!target.alive || !hasTrait(target, trait)) continue;
+    if (!lowest || target.hp < lowest.hp) lowest = target;
+  }
+  return lowest;
 }
 
 // The lowest HP the character can actually reach: a swordsman looks past a flying enemy to the next one.

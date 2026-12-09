@@ -32,6 +32,25 @@ export const BATTLE_TUNE = {
   hordeCount: 3, // this many living enemies make the horde condition true
   damageVarianceMin: 0, // a hit's attack is multiplied by a value in this range; the wide spread keeps one level from
   damageVarianceMax: 2.3, // deciding a whole battle
+  tauntSpiritCost: 7, // spirit the swordsman spends on a taunt
+  heavyBlowSpiritCost: 7, // spirit the swordsman spends on a heavy blow
+  heavyBlowMul: 2.2, // a heavy blow's share of a normal hit
+  heavyBlowGaugePenalty: 6, // gauge taken back after a heavy blow, making the next action later
+  aimedShotSpiritCost: 6, // spirit the archer spends on an aimed shot
+  aimedShotMul: 1.5, // an aimed shot's share of a normal hit; the archer's flying bonus still applies
+  aimedShotGaugePenalty: 6, // gauge taken back after an aimed shot
+  doubleShotSpiritCost: 5, // spirit the archer spends on a double shot
+  doubleShotMul: 0.65, // each of the two hits of a double shot
+  elementMpCost: 8, // MP the mage spends on one elemental attack
+  mendMpCost: 6, // MP the mage spends on the small heal
+  mendHealRatio: 0.16, // share of the target's max HP the small heal gives
+};
+
+// How an attack's attribute meets a target's. Everything here is provisional (仮).
+export const ELEMENT_TUNE = {
+  strongMul: 1.6, // a hit whose attribute beats the target's
+  weakMul: 0.7, // a hit whose attribute the target's beats
+  attackMul: 1, // the mage's elemental attack against a normal attribute
 };
 
 export type BattleTune = typeof BATTLE_TUNE;
@@ -44,6 +63,7 @@ export interface ClassGrowth {
   def: number;
   speed: number;
   mp: number;
+  spirit: number;
 }
 
 // The reach of a class's normal attack, and the share of a physical hit it keeps while it stands in the front row.
@@ -56,9 +76,9 @@ export interface ClassReach {
 export type ClassTune = Record<ClassKind, ClassGrowth & ClassReach>;
 
 export const CLASS_TUNE: ClassTune = {
-  swordsman: { hp: 11, atk: 2, def: 0.6, speed: 0.05, mp: 0, reach: 1, frontPenalty: 1 },
-  archer: { hp: 8, atk: 1.9, def: 0.4, speed: 0.05, mp: 0, reach: 3, frontPenalty: 0.7 },
-  mage: { hp: 7, atk: 2.4, def: 0.3, speed: 0.05, mp: 2, reach: 3, frontPenalty: 1 },
+  swordsman: { hp: 11, atk: 2, def: 0.6, speed: 0.05, mp: 0, spirit: 2, reach: 1, frontPenalty: 1 },
+  archer: { hp: 8, atk: 1.9, def: 0.4, speed: 0.05, mp: 0, spirit: 1.5, reach: 3, frontPenalty: 0.7 },
+  mage: { hp: 7, atk: 2.4, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
 };
 
 // The gambit conditions that compare HP use these shares. The condition itself only carries the name of the
@@ -67,5 +87,6 @@ export const GAMBIT_TUNE = {
   slots: 3, // rules a character may carry; a longer list is cut here
   lowSelfHpPct: 30, // a rule looks at the character's own HP below this share (%)
   lowAllyHpPct: 30, // a rule looks at any living ally's HP below this share (%)
+  selfResourcePctDefault: 30, // the "own MP or spirit at least" condition starts at this share (%)
   frontAlliesDefaultCount: 1, // the "few front allies" condition starts at this many
 };

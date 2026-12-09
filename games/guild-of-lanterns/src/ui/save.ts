@@ -17,8 +17,10 @@ import {
   type RetreatConditionKind,
   type RetreatRule,
 } from '../data/gambits.ts';
+import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { GAMBIT_TUNE } from '../data/tune.ts';
-import type { ClassKind, DungeonId, EncounterId } from '../data/types.ts';
+import { elementOfAction } from '../logic/elements.ts';
+import type { ClassKind, DungeonId, Element, EncounterId } from '../data/types.ts';
 
 export const SAVE_KEY = 'guild-of-lanterns/gambit-page';
 const SAVE_VERSION = 1;
@@ -43,11 +45,14 @@ export const CONDITION_KINDS: readonly ConditionKind[] = [
   'healerExists',
   'toughExists',
   'hordeExists',
+  'enemyWeakTo',
   'allyHpBelow',
   'selfHpBelow',
   'frontAlliesAtMost',
   'selfInFront',
   'noReachableEnemy',
+  'allyTargeted',
+  'selfResourceAtLeast',
 ];
 
 export const ACTION_KINDS: readonly ActionKind[] = [
@@ -61,6 +66,16 @@ export const ACTION_KINDS: readonly ActionKind[] = [
   'moveBack',
   'guard',
   'coverFront',
+  'taunt',
+  'heavyBlow',
+  'aimedShot',
+  'doubleShot',
+  'fireAttack',
+  'waterAttack',
+  'windAttack',
+  'earthAttack',
+  'lightAttack',
+  'mend',
 ];
 
 // The rule the battle's fallback already uses: an explicit last rule keeps the builder at GAMBIT_TUNE.slots rows
@@ -71,9 +86,12 @@ function cloneRule(rule: GambitRule): GambitRule {
   switch (rule.when.kind) {
     case 'allyHpBelow':
     case 'selfHpBelow':
+    case 'selfResourceAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
     case 'frontAlliesAtMost':
       return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
+    case 'enemyWeakTo':
+      return { when: { kind: rule.when.kind, element: rule.when.element }, then: rule.then };
     default:
       return { when: { kind: rule.when.kind }, then: rule.then };
   }
@@ -94,21 +112,32 @@ export function presetRules(preset: LogicId): GambitRule[][] {
 }
 
 export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean {
-  // The area hit is the mage's and the cover is the swordsman's; another class falls back to a normal attack.
-  if (action === 'aoe') return classKind === 'mage';
-  if (action === 'coverFront') return classKind === 'swordsman';
+  // The mage carries the area hit, the elemental skills and the small heal; the swordsman taunts, hits hard and
+  // covers; the archer aims and doubles. Another class never sees those actions.
+  if (action === 'aoe' || action === 'mend' || elementOfAction(action) !== null) return classKind === 'mage';
+  if (action === 'coverFront' || action === 'taunt' || action === 'heavyBlow') return classKind === 'swordsman';
+  if (action === 'aimedShot' || action === 'doubleShot') return classKind === 'archer';
   return true;
 }
 
-type PlainConditionKind = Exclude<ConditionKind, 'allyHpBelow' | 'selfHpBelow' | 'frontAlliesAtMost'>;
+type PlainConditionKind = Exclude<
+  ConditionKind,
+  'allyHpBelow' | 'selfHpBelow' | 'selfResourceAtLeast' | 'frontAlliesAtMost' | 'enemyWeakTo'
+>;
 
 function isPlainConditionKind(value: string): value is PlainConditionKind {
   return (
     (CONDITION_KINDS as readonly string[]).includes(value) &&
     value !== 'allyHpBelow' &&
     value !== 'selfHpBelow' &&
-    value !== 'frontAlliesAtMost'
+    value !== 'selfResourceAtLeast' &&
+    value !== 'frontAlliesAtMost' &&
+    value !== 'enemyWeakTo'
   );
+}
+
+function isElement(value: unknown): value is Element {
+  return typeof value === 'string' && (ALLY_ELEMENTS as readonly string[]).includes(value);
 }
 
 function isActionKind(value: unknown): value is ActionKind {
@@ -116,7 +145,7 @@ function isActionKind(value: unknown): value is ActionKind {
 }
 
 interface RawRule {
-  when?: { kind?: unknown; pct?: unknown; count?: unknown };
+  when?: { kind?: unknown; pct?: unknown; count?: unknown; element?: unknown };
   then?: unknown;
 }
 
@@ -126,10 +155,15 @@ function parseRule(raw: unknown, classKind: ClassKind): GambitRule | null {
   const kind = rule.when?.kind;
   if (typeof kind !== 'string') return null;
   if (!isActionKind(rule.then) || !actionAllowed(classKind, rule.then)) return null;
-  if (kind === 'allyHpBelow' || kind === 'selfHpBelow') {
+  if (kind === 'allyHpBelow' || kind === 'selfHpBelow' || kind === 'selfResourceAtLeast') {
     const pct = rule.when?.pct;
     if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
     return { when: { kind, pct }, then: rule.then };
+  }
+  if (kind === 'enemyWeakTo') {
+    const element = rule.when?.element;
+    if (!isElement(element)) return null;
+    return { when: { kind, element }, then: rule.then };
   }
   if (kind === 'frontAlliesAtMost') {
     const count = rule.when?.count;
@@ -232,6 +266,14 @@ export function makeCondition(kind: ConditionKind, previous: GambitCondition): G
     const pct =
       previous.kind === 'allyHpBelow' || previous.kind === 'selfHpBelow' ? previous.pct : GAMBIT_TUNE.lowSelfHpPct;
     return { kind, pct };
+  }
+  if (kind === 'selfResourceAtLeast') {
+    const pct = previous.kind === 'selfResourceAtLeast' ? previous.pct : GAMBIT_TUNE.selfResourcePctDefault;
+    return { kind, pct };
+  }
+  if (kind === 'enemyWeakTo') {
+    const element = previous.kind === 'enemyWeakTo' ? previous.element : 'fire';
+    return { kind, element };
   }
   if (kind === 'frontAlliesAtMost') {
     const count = previous.kind === 'frontAlliesAtMost' ? previous.count : GAMBIT_TUNE.frontAlliesDefaultCount;

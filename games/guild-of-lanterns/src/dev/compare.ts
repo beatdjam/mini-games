@@ -62,8 +62,7 @@ export interface DiveReport {
   dives: number;
 }
 
-// The values before this change (the 2437 ones), kept so the tables can show both shapes. The current ones are
-// BATTLE_RULES.
+// The damage spread of 2437, kept so the tables can show the cliff it made. The current values are BATTLE_RULES.
 const BEFORE_RULES: BattleRules = {
   ...BATTLE_RULES,
   tune: { ...BATTLE_RULES.tune, damageVarianceMin: 0.75, damageVarianceMax: 1.25 },
@@ -72,7 +71,7 @@ const BEFORE_RULES: BattleRules = {
 // One value changed at a time from the 2437 values, so the table can show which one carried the cliff.
 function causeVariants(): { label: string; rules: BattleRules }[] {
   return [
-    { label: '現状（2437）', rules: BEFORE_RULES },
+    { label: '傷の振れ幅 0.75〜1.25', rules: BEFORE_RULES },
     {
       label: '傷の振れ幅 0.5〜1.5',
       rules: { ...BEFORE_RULES, tune: { ...BEFORE_RULES.tune, damageVarianceMin: 0.5, damageVarianceMax: 1.5 } },
@@ -101,6 +100,7 @@ function halfGrowth(): ClassTune {
       def: row.def / 2,
       speed: row.speed / 2,
       mp: row.mp / 2,
+      spirit: row.spirit / 2,
       reach: row.reach,
       frontPenalty: row.frontPenalty,
     };
@@ -190,7 +190,7 @@ export function buildReport(): CompareReport {
     '表1は Lv1、表2は Lv1〜Lv5 の勝率の曲線。表1の太字は、その遭遇で勝率が一番高い組。',
     '同じ勝率の組が並んだときは、組の並びの先頭を一番強い組として扱う。',
     '',
-    '## 調整前（2437 の値）',
+    '## 傷の振れ幅だけ 2437 の値',
     '',
     '### 表1 組 × 遭遇（Lv1）',
     '',
@@ -472,6 +472,14 @@ function checkTargets(runs: TuneReport['runs'], best: TuneReport['best']): Targe
     label: 'ロジックの差がレベルの差（Lv3 − Lv1）より大きい遭遇が半分以上',
     passed: logicWins.length >= ENCOUNTER_IDS.length / 2,
     detail: `${logicWins.length} / ${ENCOUNTER_IDS.length} 遭遇${logicWins.length ? `（${logicWins.join('、')}）` : ''}`,
+  });
+
+  const elementEncounters: readonly EncounterId[] = ['gale', 'crypt'];
+  const missingElement = elementEncounters.filter(encounter => best[encounter] !== 'elements');
+  checks.push({
+    label: '属性を合わせた組が、属性の合う遭遇で一番強い',
+    passed: missingElement.length === 0,
+    detail: missingElement.length === 0 ? 'すべての属性の遭遇で届いた' : `届かない: ${missingElement.join('、')}`,
   });
   return checks;
 }
