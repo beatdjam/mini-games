@@ -27,7 +27,6 @@ export const BATTLE_TUNE = {
   healRatio: 0.18, // the healer gives this share of the target's max HP
   flyingAirSec: 3, // s; a flying enemy stays out of a melee's reach this long
   flyingLandSec: 0.8, // s; a flying enemy comes down into a melee's reach this long
-  hordeCount: 3, // this many living enemies make the horde condition true
   damageVarianceMin: 0.85, // a hit's attack is multiplied by a value in this range; the narrow spread keeps a hit
   damageVarianceMax: 1.15, // from deciding a whole battle, and the roll for a crit carries the rare spike
   tauntSpiritCost: 7, // spirit the swordsman spends on a taunt
@@ -143,6 +142,4 @@ export const GAMBIT_TUNE = {
   slots: 3, // rules a character may carry; a longer list is cut here
   lowSelfHpPct: 30, // a rule looks at the character's own HP below this share (%)
   lowAllyHpPct: 30, // a rule looks at any living ally's HP below this share (%)
-  selfResourcePctDefault: 30, // the "own MP or spirit at least" condition starts at this share (%)
-  frontAlliesDefaultCount: 1, // the "few front allies" condition starts at this many
 };

@@ -9,6 +9,7 @@ import {
   GAMBITS,
   RETREAT_KINDS,
   actionAllowed,
+  pairAllowed,
   type ActionKind,
   type ConditionKind,
   type GambitCondition,
@@ -42,37 +43,28 @@ export interface PageSave {
 }
 
 export const CONDITION_KINDS: readonly ConditionKind[] = [
-  'enemyExists',
-  'flyingExists',
-  'healerExists',
-  'toughExists',
-  'hordeExists',
+  'nearestEnemy',
+  'lowestHpEnemy',
+  'healerEnemy',
+  'flyingEnemy',
+  'toughEnemy',
+  'castingEnemy',
   'enemyWeakTo',
+  'enemyTargetingSelf',
+  'enemyTargetingAlly',
   'allyHpBelow',
+  'frontAlly',
   'selfHpBelow',
-  'frontAlliesAtMost',
-  'selfInFront',
-  'noReachableEnemy',
-  'allyTargeted',
-  'castingExists',
-  'selfResourceAtLeast',
+  'alwaysSelf',
 ];
 
 export const ACTION_KINDS: readonly ActionKind[] = [
-  'attackNearest',
-  'attackFlying',
-  'attackHealer',
-  'attackTough',
-  'attackLowestHp',
+  'attack',
   'aoe',
-  'moveFront',
-  'moveBack',
-  'guard',
-  'coverFront',
-  'taunt',
   'heavyBlow',
   'trip',
   'assault',
+  'taunt',
   'aimedShot',
   'doubleShot',
   'interruptShot',
@@ -83,20 +75,21 @@ export const ACTION_KINDS: readonly ActionKind[] = [
   'earthAttack',
   'lightAttack',
   'mend',
+  'guard',
+  'coverFront',
+  'moveFront',
+  'moveBack',
 ];
 
 // The rule the battle's fallback already uses: an explicit last rule keeps the builder at GAMBIT_TUNE.slots rows
 // without changing what a shorter preset does.
-const FALLBACK_RULE: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
+const FALLBACK_RULE: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
 
 function cloneRule(rule: GambitRule): GambitRule {
   switch (rule.when.kind) {
     case 'allyHpBelow':
     case 'selfHpBelow':
-    case 'selfResourceAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
-    case 'frontAlliesAtMost':
-      return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
     case 'enemyWeakTo':
       return { when: { kind: rule.when.kind, element: rule.when.element }, then: rule.then };
     default:
@@ -122,18 +115,13 @@ export function parseGambitRule(raw: unknown, classKind: ClassKind): GambitRule 
   return parseRule(raw, classKind);
 }
 
-type PlainConditionKind = Exclude<
-  ConditionKind,
-  'allyHpBelow' | 'selfHpBelow' | 'selfResourceAtLeast' | 'frontAlliesAtMost' | 'enemyWeakTo'
->;
+type PlainConditionKind = Exclude<ConditionKind, 'allyHpBelow' | 'selfHpBelow' | 'enemyWeakTo'>;
 
 function isPlainConditionKind(value: string): value is PlainConditionKind {
   return (
     (CONDITION_KINDS as readonly string[]).includes(value) &&
     value !== 'allyHpBelow' &&
     value !== 'selfHpBelow' &&
-    value !== 'selfResourceAtLeast' &&
-    value !== 'frontAlliesAtMost' &&
     value !== 'enemyWeakTo'
   );
 }
@@ -157,22 +145,19 @@ function parseRule(raw: unknown, classKind: ClassKind): GambitRule | null {
   const kind = rule.when?.kind;
   if (typeof kind !== 'string') return null;
   if (!isActionKind(rule.then) || !actionAllowed(classKind, rule.then)) return null;
-  if (kind === 'allyHpBelow' || kind === 'selfHpBelow' || kind === 'selfResourceAtLeast') {
+  if (kind === 'allyHpBelow' || kind === 'selfHpBelow') {
     const pct = rule.when?.pct;
     if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+    if (!pairAllowed(kind, rule.then)) return null;
     return { when: { kind, pct }, then: rule.then };
   }
   if (kind === 'enemyWeakTo') {
     const element = rule.when?.element;
-    if (!isElement(element)) return null;
+    if (!isElement(element) || !pairAllowed(kind, rule.then)) return null;
     return { when: { kind, element }, then: rule.then };
   }
-  if (kind === 'frontAlliesAtMost') {
-    const count = rule.when?.count;
-    if (typeof count !== 'number' || !Number.isFinite(count)) return null;
-    return { when: { kind, count: Math.max(0, Math.min(PARTY.length, Math.round(count))) }, then: rule.then };
-  }
   if (!isPlainConditionKind(kind)) return null;
+  if (!pairAllowed(kind, rule.then)) return null;
   return { when: { kind }, then: rule.then };
 }
 
@@ -264,22 +249,17 @@ export function writePageSave(data: PageSave): void {
 
 // The builder's condition factory: a valued condition keeps the value it had, or starts at its default.
 export function makeCondition(kind: ConditionKind, previous: GambitCondition): GambitCondition {
-  if (kind === 'allyHpBelow' || kind === 'selfHpBelow') {
-    const pct =
-      previous.kind === 'allyHpBelow' || previous.kind === 'selfHpBelow' ? previous.pct : GAMBIT_TUNE.lowSelfHpPct;
+  if (kind === 'allyHpBelow') {
+    const pct = previous.kind === 'allyHpBelow' ? previous.pct : GAMBIT_TUNE.lowAllyHpPct;
     return { kind, pct };
   }
-  if (kind === 'selfResourceAtLeast') {
-    const pct = previous.kind === 'selfResourceAtLeast' ? previous.pct : GAMBIT_TUNE.selfResourcePctDefault;
+  if (kind === 'selfHpBelow') {
+    const pct = previous.kind === 'selfHpBelow' ? previous.pct : GAMBIT_TUNE.lowSelfHpPct;
     return { kind, pct };
   }
   if (kind === 'enemyWeakTo') {
     const element = previous.kind === 'enemyWeakTo' ? previous.element : 'fire';
     return { kind, element };
-  }
-  if (kind === 'frontAlliesAtMost') {
-    const count = previous.kind === 'frontAlliesAtMost' ? previous.count : GAMBIT_TUNE.frontAlliesDefaultCount;
-    return { kind, count };
   }
   return { kind };
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { GAMBITS, type ActionKind, type GambitRule } from '../../src/data/gambits.ts';
+import { GAMBITS, type ActionKind, type GambitCondition, type GambitRule } from '../../src/data/gambits.ts';
 import { BATTLE_RULES } from '../../src/data/rules.ts';
 import { AOE_TUNE, CRIT_TUNE, SLOW_TUNE, TRIP_TUNE } from '../../src/data/tune.ts';
 import type { EncounterId, Row } from '../../src/data/types.ts';
@@ -27,8 +27,13 @@ test('another seed gives the battle its own draws', () => {
 });
 
 // The first target of the given actor's first action, with the same rule in every party slot.
-function firstEffect(encounter: EncounterId, action: ActionKind, actorPrefix: string): HitEffect | null {
-  const rule: GambitRule = { when: { kind: 'enemyExists' }, then: action };
+function firstEffect(
+  encounter: EncounterId,
+  when: GambitCondition,
+  action: ActionKind,
+  actorPrefix: string,
+): HitEffect | null {
+  const rule: GambitRule = { when, then: action };
   const run = createBattle({ encounter, seed: 1, level: 1, partyGambits: [[rule], [rule], [rule], [rule]] });
   while (!run.done) {
     stepBattle(run);
@@ -41,18 +46,29 @@ function firstEffect(encounter: EncounterId, action: ActionKind, actorPrefix: st
 }
 
 test('an archer hit on a flying enemy is strong', () => {
-  expect(firstEffect('sky', 'attackFlying', 'archer')).toBe('strong');
+  expect(firstEffect('sky', { kind: 'flyingEnemy' }, 'attack', 'archer')).toBe('strong');
 });
 
 test('a physical hit on a tough enemy is weak', () => {
-  expect(firstEffect('sky', 'attackTough', 'swordsman')).toBe('weak');
+  expect(firstEffect('sky', { kind: 'toughEnemy' }, 'attack', 'swordsman')).toBe('weak');
 });
 
-test('a melee hit on an airborne flying enemy is blocked', () => {
-  expect(firstEffect('sky', 'attackFlying', 'swordsman')).toBe('blocked');
+test('a melee rule aimed at an airborne flyer is passed over', () => {
+  const rule: GambitRule = { when: { kind: 'flyingEnemy' }, then: 'attack' };
+  const run = createBattle({
+    encounter: 'sky',
+    seed: 1,
+    level: 1,
+    partyGambits: [[rule], [rule], [rule], [rule]],
+  });
+  // The golem is the only front enemy until a harpy is put there; even then it is up in the air.
+  for (const enemy of run.enemies) if (enemy.enemyKind === 'harpy') enemy.row = 'front';
+  const event = firstActorEvent(run, 'swordsman-0');
+  expect(event?.action).toBe('attack');
+  expect(event?.targets[0]?.effect).not.toBe('blocked');
 });
 
-const NEAREST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
+const NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
 
 test('the area hit splits its total across the enemies it reaches', () => {
   expect(aoeShare(2) * 2).toBeCloseTo(AOE_TUNE.total);
@@ -62,7 +78,7 @@ test('the area hit splits its total across the enemies it reaches', () => {
 });
 
 test('an area hit without enough MP falls back and marks the event', () => {
-  const AREA: GambitRule = { when: { kind: 'enemyExists' }, then: 'aoe' };
+  const AREA: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'aoe' };
   const run = createBattle({
     encounter: 'field',
     seed: 1,
@@ -75,7 +91,7 @@ test('an area hit without enough MP falls back and marks the event', () => {
     stepBattle(run);
     event = run.events.find(item => item.actorId === 'mage-3') ?? null;
   }
-  expect(event?.action).toBe('attackNearest');
+  expect(event?.action).toBe('attack');
   expect(event?.noMp).toBe(true);
   expect(run.allies[3].mp).toBe(0);
 });
@@ -94,6 +110,7 @@ test('a swordsman in the back row reaches no enemy', () => {
   const run = createBattle({ encounter: 'field', seed: 1, level: 1, partyGambits: rules });
   run.allies[0].row = 'back';
   const event = firstActorEvent(run, 'swordsman-0');
+  // The nearest-enemy row is out of reach; the fallback still attacks the nearest and reports it blocked.
   expect(event?.targets[0]?.effect).toBe('blocked');
 });
 
@@ -128,8 +145,8 @@ test('the back row steps forward when the front row falls', () => {
   expect(run.events.filter(event => event.action === 'pushFront')).toHaveLength(living.length);
 });
 
-test('a covering swordsman takes the hit aimed at the weakest front ally', () => {
-  const COVER: GambitRule = { when: { kind: 'enemyExists' }, then: 'coverFront' };
+test('a covering swordsman takes the hit aimed at the ally its rule names', () => {
+  const COVER: GambitRule = { when: { kind: 'allyHpBelow', pct: 60 }, then: 'coverFront' };
   const run = createBattle({
     encounter: 'field',
     seed: 1,
@@ -169,11 +186,11 @@ test('a critical hit doubles the damage and marks the event', () => {
 });
 
 test('a fire skill is strong on a wind enemy', () => {
-  expect(firstEffect('gale', 'fireAttack', 'mage')).toBe('strong');
+  expect(firstEffect('gale', { kind: 'enemyWeakTo', element: 'fire' }, 'fireAttack', 'mage')).toBe('strong');
 });
 
 test('a heavy blow spends spirit and takes back gauge', () => {
-  const rule: GambitRule = { when: { kind: 'enemyExists' }, then: 'heavyBlow' };
+  const rule: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'heavyBlow' };
   const run = createBattle({
     encounter: 'field',
     seed: 1,
@@ -191,7 +208,7 @@ test('a heavy blow spends spirit and takes back gauge', () => {
 });
 
 test('an aimed shot hits a flying enemy hard', () => {
-  const rule: GambitRule = { when: { kind: 'flyingExists' }, then: 'aimedShot' };
+  const rule: GambitRule = { when: { kind: 'flyingEnemy' }, then: 'aimedShot' };
   const run = createBattle({
     encounter: 'sky',
     seed: 1,
@@ -208,8 +225,8 @@ test('an aimed shot hits a flying enemy hard', () => {
   expect(event?.targets[0]?.effect).toBe('strong');
 });
 
-test('a double shot makes two hits', () => {
-  const rule: GambitRule = { when: { kind: 'enemyExists' }, then: 'doubleShot' };
+test('a double shot makes two hits on the chosen one', () => {
+  const rule: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'doubleShot' };
   const run = createBattle({
     encounter: 'field',
     seed: 1,
@@ -226,7 +243,7 @@ test('a double shot makes two hits', () => {
 });
 
 test('a taunt pulls the enemy aim to the swordsman', () => {
-  const TAUNT: GambitRule = { when: { kind: 'enemyExists' }, then: 'taunt' };
+  const TAUNT: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'taunt' };
   const run = createBattle({
     encounter: 'sky',
     seed: 1,
@@ -244,8 +261,8 @@ test('a taunt pulls the enemy aim to the swordsman', () => {
   expect(event).toBeTruthy();
 });
 
-test('the mage heals the lowest ally with the small heal', () => {
-  const MEND: GambitRule = { when: { kind: 'enemyExists' }, then: 'mend' };
+test('the mage heals the ally its condition picks with the small heal', () => {
+  const MEND: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'mend' };
   const run = createBattle({
     encounter: 'field',
     seed: 1,
@@ -253,23 +270,26 @@ test('the mage heals the lowest ally with the small heal', () => {
     partyGambits: [[NEAREST], [NEAREST], [NEAREST], [MEND]],
   });
   run.allies[0].hp = 10;
+  // Let the mage act first so no enemy hit moves the lowest ally before it heals.
+  for (const ally of run.allies) ally.gauge = ally.id === 'mage-3' ? run.tune.gaugeMax : 0;
   let event: BattleEvent | null = null;
   while (!run.done && !event) {
     stepBattle(run);
     event = run.events.find(item => item.actorId === 'mage-3' && item.action === 'mend') ?? null;
   }
   expect(event).toBeTruthy();
+  expect(event?.targets[0]?.id).toBe('swordsman-0');
   expect(event?.targets[0]?.heal).toBeGreaterThan(0);
 });
 
-const CASTING_INTERRUPT: GambitRule = { when: { kind: 'castingExists' }, then: 'interruptShot' };
+const HEALER_INTERRUPT: GambitRule = { when: { kind: 'healerEnemy' }, then: 'interruptShot' };
 
-test('an interrupting shot stops a casting enemy and counts the stop', () => {
+test('the healer enemy -> interrupting shot stops the shaman cast', () => {
   const run = createBattle({
     encounter: 'pack',
     seed: 1,
     level: 1,
-    partyGambits: [[NEAREST], [NEAREST], [CASTING_INTERRUPT, NEAREST], [NEAREST]],
+    partyGambits: [[NEAREST], [NEAREST], [HEALER_INTERRUPT, NEAREST], [NEAREST]],
   });
   // Start one shaman casting, and let the archer act next.
   const caster = run.enemies[0];
@@ -285,6 +305,7 @@ test('an interrupting shot stops a casting enemy and counts the stop', () => {
   stepBattle(run);
   const event = run.events.find(item => item.action === 'interruptShot') ?? null;
   expect(event?.interrupted).toBe(true);
+  expect(event?.targets[0]?.id).toBe(caster.id);
   expect(run.allies[2].interrupts).toBe(1);
   expect(caster.casting).toBe(false);
   // The shot empties the gauge; the same step then adds the shaman's small fill for the first time.
@@ -292,7 +313,7 @@ test('an interrupting shot stops a casting enemy and counts the stop', () => {
 });
 
 test('a taunt takes the brute charge from the front swordsman', () => {
-  const TAUNT: GambitRule = { when: { kind: 'enemyExists' }, then: 'taunt' };
+  const TAUNT: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'taunt' };
   const run = createBattle({
     encounter: 'brute',
     seed: 1,
@@ -322,13 +343,13 @@ test('a trip and a slow arrow both push the next enemy action later', () => {
     encounter: 'field',
     seed: 1,
     level: 1,
-    partyGambits: [[{ when: { kind: 'enemyExists' }, then: 'trip' }], [NEAREST], [NEAREST], [NEAREST]],
+    partyGambits: [[{ when: { kind: 'nearestEnemy' }, then: 'trip' }], [NEAREST], [NEAREST], [NEAREST]],
   });
   const slow = createBattle({
     encounter: 'field',
     seed: 1,
     level: 1,
-    partyGambits: [[NEAREST], [NEAREST], [{ when: { kind: 'enemyExists' }, then: 'slowArrow' }], [NEAREST]],
+    partyGambits: [[NEAREST], [NEAREST], [{ when: { kind: 'nearestEnemy' }, then: 'slowArrow' }], [NEAREST]],
   });
   const plain = createBattle({
     encounter: 'field',
@@ -357,7 +378,7 @@ test('a trip and a slow arrow both push the next enemy action later', () => {
 });
 
 test('the last living front ally cannot step back', () => {
-  const BACK: GambitRule = { when: { kind: 'enemyExists' }, then: 'moveBack' };
+  const BACK: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'moveBack' };
   const run = createBattle({
     encounter: 'field',
     seed: 1,

@@ -1,7 +1,7 @@
 // The arena run: which matches are open, what a win adds to the builder, and the battle a match starts. It reads the
 // battle module and never draws.
 import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
-import { actionAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
+import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
 import type { ClassKind, PartySlot } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
 
@@ -111,12 +111,14 @@ export function arenaMatchWon(cleared: number, index: number): boolean {
   return index >= 0 && index < ARENA_MATCHES.length && index < cleared;
 }
 
-// A rule is usable when its condition and its action are both unlocked and the class carries the action.
+// A rule is usable when its condition and its action are both unlocked, the class carries the action, and the action
+// is done to the kind of character the condition picks.
 export function arenaRuleAllowed(parts: ArenaParts, classKind: ClassKind, rule: GambitRule): boolean {
   return (
     parts.conditions.includes(rule.when.kind) &&
     parts.actions.includes(rule.then) &&
-    actionAllowed(classKind, rule.then)
+    actionAllowed(classKind, rule.then) &&
+    pairAllowed(rule.when.kind, rule.then)
   );
 }
 
@@ -138,17 +140,14 @@ export function normalizeArenaRules(rules: readonly (readonly GambitRule[])[], p
 }
 
 function fallbackRule(): GambitRule {
-  return { when: { kind: 'enemyExists' }, then: 'attackNearest' };
+  return { when: { kind: 'nearestEnemy' }, then: 'attack' };
 }
 
 function cloneRule(rule: GambitRule): GambitRule {
   switch (rule.when.kind) {
     case 'allyHpBelow':
     case 'selfHpBelow':
-    case 'selfResourceAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
-    case 'frontAlliesAtMost':
-      return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
     case 'enemyWeakTo':
       return { when: { kind: rule.when.kind, element: rule.when.element }, then: rule.then };
     default:

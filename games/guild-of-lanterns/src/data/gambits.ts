@@ -1,55 +1,67 @@
-// The gambits: a list of rules a character reads from the top, using the first one that holds. The conditions and
-// the actions are tables, so a later part can add one without touching the battle loop.
+// The gambits: a list of rules a character reads from the top, using the first one that holds. A condition picks the
+// one the character aims at (an enemy, an ally or itself); an action says what to do to that one. The two tables are
+// separate, so a later part can add a selector or an action without touching the battle loop.
 import { GAMBIT_TUNE } from './tune.ts';
 import type { ClassKind, Element } from './types.ts';
 
+// The three kinds of character an action may be aimed at.
+export type TargetKind = 'enemy' | 'ally' | 'self';
+
+// A condition picks whom the character aims at. The field-only checks of the older form are gone: a condition here
+// always returns one character or none.
 export type ConditionKind =
-  | 'enemyExists'
-  | 'flyingExists'
-  | 'healerExists'
-  | 'toughExists'
-  | 'hordeExists'
+  | 'nearestEnemy'
+  | 'lowestHpEnemy'
+  | 'healerEnemy'
+  | 'flyingEnemy'
+  | 'toughEnemy'
+  | 'castingEnemy'
   | 'enemyWeakTo'
+  | 'enemyTargetingSelf'
+  | 'enemyTargetingAlly'
   | 'allyHpBelow'
+  | 'frontAlly'
   | 'selfHpBelow'
-  | 'frontAlliesAtMost'
-  | 'selfInFront'
-  | 'noReachableEnemy'
-  | 'allyTargeted'
-  | 'castingExists'
-  | 'selfResourceAtLeast';
+  | 'alwaysSelf';
 
 export type GambitCondition =
-  | { kind: 'enemyExists' }
-  | { kind: 'flyingExists' }
-  | { kind: 'healerExists' }
-  | { kind: 'toughExists' }
-  | { kind: 'hordeExists' }
-  | { kind: 'enemyWeakTo'; element: Element } // a living enemy is weak to this attribute
-  | { kind: 'allyHpBelow'; pct: number } // a living ally (the character included) is below this share of its max HP
-  | { kind: 'selfHpBelow'; pct: number } // the character itself is below this share of its max HP
-  | { kind: 'frontAlliesAtMost'; count: number } // living allies in the front row are this many or fewer
-  | { kind: 'selfInFront' } // the character itself is alive in the front row
-  | { kind: 'noReachableEnemy' } // no living enemy is inside the character's reach
-  | { kind: 'allyTargeted' } // a living ally was aimed at by an enemy since its last action
-  | { kind: 'castingExists' } // a living enemy is casting or charging an action
-  | { kind: 'selfResourceAtLeast'; pct: number }; // the character's MP or spirit is at or above this share of its max
+  | { kind: 'nearestEnemy' }
+  | { kind: 'lowestHpEnemy' }
+  | { kind: 'healerEnemy' }
+  | { kind: 'flyingEnemy' }
+  | { kind: 'toughEnemy' }
+  | { kind: 'castingEnemy' }
+  | { kind: 'enemyWeakTo'; element: Element } // the lowest-HP living enemy that this attribute beats
+  | { kind: 'enemyTargetingSelf' } // an enemy that aimed at the character since its last action
+  | { kind: 'enemyTargetingAlly' } // an enemy that aimed at another living ally
+  | { kind: 'allyHpBelow'; pct: number } // the living ally (the character included) with the lowest HP below this share
+  | { kind: 'frontAlly' } // the living ally in the front row with the lowest HP
+  | { kind: 'selfHpBelow'; pct: number } // the character itself, when below this share of its max HP
+  | { kind: 'alwaysSelf' }; // the character itself, always
 
+export const CONDITION_TARGET: Record<ConditionKind, TargetKind> = {
+  nearestEnemy: 'enemy',
+  lowestHpEnemy: 'enemy',
+  healerEnemy: 'enemy',
+  flyingEnemy: 'enemy',
+  toughEnemy: 'enemy',
+  castingEnemy: 'enemy',
+  enemyWeakTo: 'enemy',
+  enemyTargetingSelf: 'enemy',
+  enemyTargetingAlly: 'enemy',
+  allyHpBelow: 'ally',
+  frontAlly: 'ally',
+  selfHpBelow: 'self',
+  alwaysSelf: 'self',
+};
+
+// An action only says what to do; the character it is done to comes from the condition.
 export type ActionKind =
-  | 'attackNearest'
-  | 'attackFlying'
-  | 'attackHealer'
-  | 'attackTough'
-  | 'attackLowestHp'
-  | 'aoe'
-  | 'moveFront'
-  | 'moveBack'
-  | 'guard'
-  | 'coverFront'
-  | 'taunt'
+  | 'attack'
   | 'heavyBlow'
   | 'trip'
   | 'assault'
+  | 'taunt'
   | 'aimedShot'
   | 'doubleShot'
   | 'interruptShot'
@@ -59,11 +71,45 @@ export type ActionKind =
   | 'windAttack'
   | 'earthAttack'
   | 'lightAttack'
-  | 'mend';
+  | 'aoe'
+  | 'mend'
+  | 'guard'
+  | 'coverFront'
+  | 'moveFront'
+  | 'moveBack';
+
+export const ACTION_TARGET: Record<ActionKind, TargetKind> = {
+  attack: 'enemy',
+  heavyBlow: 'enemy',
+  trip: 'enemy',
+  assault: 'enemy',
+  taunt: 'self',
+  aimedShot: 'enemy',
+  doubleShot: 'enemy',
+  interruptShot: 'enemy',
+  slowArrow: 'enemy',
+  fireAttack: 'enemy',
+  waterAttack: 'enemy',
+  windAttack: 'enemy',
+  earthAttack: 'enemy',
+  lightAttack: 'enemy',
+  aoe: 'enemy',
+  mend: 'ally',
+  guard: 'self',
+  coverFront: 'ally',
+  moveFront: 'self',
+  moveBack: 'self',
+};
 
 export interface GambitRule {
   when: GambitCondition;
   then: ActionKind;
+}
+
+// Whether a condition and an action can be put in the same row: the condition must pick the kind of character the
+// action is done to.
+export function pairAllowed(condition: ConditionKind, action: ActionKind): boolean {
+  return CONDITION_TARGET[condition] === ACTION_TARGET[action];
 }
 
 // The skills only one class carries. Every other action is open to all three classes.
@@ -86,8 +132,8 @@ export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean
   return true;
 }
 
-// The pool an action spends. When the pool is short, the battle falls back to the nearest enemy instead, so a rule
-// with such an action does not always stop the list.
+// The pool an action spends. When the pool is short, the battle falls back to the plain attack on the same target,
+// so a rule with such an action does not always stop the list.
 const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {
   aoe: 'mp',
   fireAttack: 'mp',
@@ -111,23 +157,22 @@ export function actionAlwaysExecutable(classKind: ClassKind, action: ActionKind)
   return actionAllowed(classKind, action) && ACTION_POOL[action] === undefined;
 }
 
-// Whether a condition holds every time the character acts while a battle is running. "An enemy is there" does: the
-// battle ends when none is left. The others depend on the party or the enemies, so a rule with them may be passed by.
+// Whether the condition picks a character every time the character acts while a battle is running. "The nearest
+// enemy" does: the battle ends when none is left. "Always itself" does. The others depend on the field.
 const ALWAYS_HOLDS: Record<ConditionKind, boolean> = {
-  enemyExists: true,
-  flyingExists: false,
-  healerExists: false,
-  toughExists: false,
-  hordeExists: false,
+  nearestEnemy: true,
+  lowestHpEnemy: false,
+  healerEnemy: false,
+  flyingEnemy: false,
+  toughEnemy: false,
+  castingEnemy: false,
   enemyWeakTo: false,
+  enemyTargetingSelf: false,
+  enemyTargetingAlly: false,
   allyHpBelow: false,
+  frontAlly: false,
   selfHpBelow: false,
-  frontAlliesAtMost: false,
-  selfInFront: false,
-  noReachableEnemy: false,
-  allyTargeted: false,
-  castingExists: false,
-  selfResourceAtLeast: false,
+  alwaysSelf: true,
 };
 
 export function conditionAlwaysHolds(condition: GambitCondition): boolean {
@@ -138,15 +183,15 @@ export type GambitSet = Record<ClassKind, readonly GambitRule[]>;
 
 export type LogicId = 'naive' | 'flying' | 'healer' | 'tough' | 'horde' | 'guard' | 'jack' | 'focus' | 'elements';
 
-const NEAREST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
-const LOWEST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackLowestHp' };
+const NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
+const LOWEST: GambitRule = { when: { kind: 'lowestHpEnemy' }, then: 'attack' };
 const GUARD_SELF: GambitRule = { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' };
-const GUARD_ALLY: GambitRule = { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'guard' };
 const BACK_OFF: GambitRule = { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'moveBack' };
-const HIT_FLYING: GambitRule = { when: { kind: 'flyingExists' }, then: 'attackFlying' };
-const HIT_HEALER: GambitRule = { when: { kind: 'healerExists' }, then: 'attackHealer' };
-const HIT_TOUGH: GambitRule = { when: { kind: 'toughExists' }, then: 'attackTough' };
-const HIT_HORDE: GambitRule = { when: { kind: 'hordeExists' }, then: 'aoe' };
+const HIT_FLYING: GambitRule = { when: { kind: 'flyingEnemy' }, then: 'attack' };
+const HIT_HEALER: GambitRule = { when: { kind: 'healerEnemy' }, then: 'attack' };
+const HIT_TOUGH: GambitRule = { when: { kind: 'toughEnemy' }, then: 'attack' };
+const HIT_HORDE: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'aoe' };
+const MEND_LOW: GambitRule = { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'mend' };
 const WEAK_TO_FIRE: GambitRule = { when: { kind: 'enemyWeakTo', element: 'fire' }, then: 'fireAttack' };
 const WEAK_TO_LIGHT: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'lightAttack' };
 
@@ -183,11 +228,15 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
     archer: [HIT_HEALER, NEAREST],
     mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
   },
-  // Everyone spends a rule on staying alive: the swordsman and the mage guard, the archer steps back.
+  // Everyone spends a rule on staying alive: the swordsman guards, the archer steps back, the mage mends.
   guard: {
-    swordsman: [GUARD_SELF, GUARD_ALLY, NEAREST],
+    swordsman: [
+      GUARD_SELF,
+      { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'coverFront' },
+      NEAREST,
+    ],
     archer: [BACK_OFF, HIT_HEALER, NEAREST],
-    mage: [GUARD_ALLY, HIT_TOUGH, NEAREST],
+    mage: [MEND_LOW, HIT_TOUGH, NEAREST],
   },
   // A little of everything, spread over the party: no class carries a full answer.
   jack: {
