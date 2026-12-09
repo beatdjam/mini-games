@@ -15,6 +15,7 @@ interface UnitView {
   root: HTMLElement;
   traits: HTMLElement;
   hp: HTMLElement;
+  mp: HTMLElement | null;
   gauge: HTMLElement;
   rule: HTMLElement;
   row: Row;
@@ -94,6 +95,7 @@ export class BattleField {
         view.row = unit.row;
       }
       view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
+      if (view.mp) view.mp.style.width = `${Math.max(0, Math.min(1, unit.mp / unit.maxMp)) * 100}%`;
       view.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
       view.root.classList.toggle('downed', !unit.alive);
       view.root.classList.toggle('airborne', unit.airborne);
@@ -125,6 +127,7 @@ export class BattleField {
     const actorView = this.units.get(event.actorId);
     const actor = this.combatants.get(event.actorId);
     if (!actorView || !actor) return;
+    if (event.noMp) this.mark(this.center(actorView.root), t('battle.noMp'));
     if (event.action === 'pushFront') {
       this.push(actorView.root, actor.side);
       return;
@@ -174,16 +177,20 @@ export class BattleField {
     name.className = 'unit-name';
     name.textContent = this.label(unit, run);
     const hp = bar('hp');
+    const mp = unit.maxMp > 0 ? bar('mp') : null;
     const gauge = bar('gauge');
     const rule = document.createElement('span');
     rule.className = 'rule-badge';
     rule.hidden = true;
 
-    root.append(rule, traits, shape, name, hp.bar, gauge.bar);
+    root.append(rule, traits, shape, name, hp.bar);
+    if (mp) root.append(mp.bar);
+    root.append(gauge.bar);
     return {
       root,
       traits,
       hp: hp.fill,
+      mp: mp?.fill ?? null,
       gauge: gauge.fill,
       rule,
       row: unit.row,
@@ -345,7 +352,7 @@ function sideHead(side: Side): HTMLElement {
   return head;
 }
 
-function bar(kind: 'hp' | 'gauge'): { bar: HTMLElement; fill: HTMLElement } {
+function bar(kind: 'hp' | 'mp' | 'gauge'): { bar: HTMLElement; fill: HTMLElement } {
   const root = document.createElement('div');
   root.className = `bar ${kind}`;
   const fill = document.createElement('span');

@@ -5,7 +5,7 @@ import { PARTY } from '../data/classes.ts';
 import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { ELEMENT_TUNE, GAMBIT_TUNE, type BattleTune, type CritTune } from '../data/tune.ts';
+import { AOE_TUNE, ELEMENT_TUNE, GAMBIT_TUNE, type BattleTune, type CritTune } from '../data/tune.ts';
 import type {
   AttackKind,
   ClassKind,
@@ -115,6 +115,7 @@ export interface BattleEvent {
   action: BattleEventAction;
   rule: number | null;
   targets: readonly BattleEventTarget[];
+  noMp?: boolean; // the mage wanted the area hit but its MP was short, so it fell back to the nearest enemy
 }
 
 // A battle advanced by hand, one fixed step at a time: the page reads the characters and the events of each step.
@@ -385,13 +386,15 @@ function allyAct(
     case 'attackLowestHp':
       strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, chosen.action, chosen.rule, events);
       return;
-    case 'aoe':
-      if (actor.classKind === 'mage' && actor.mp >= tune.aoeMpCost) {
-        actor.mp -= tune.aoeMpCost;
+    case 'aoe': {
+      if (actor.classKind === 'mage' && actor.mp >= AOE_TUNE.mpCost) {
+        actor.mp -= AOE_TUNE.mpCost;
+        const living = countAlive(enemies);
+        const share = aoeShare(living);
         const targets: BattleEventTarget[] = [];
         for (const target of enemies) {
           if (target.alive) {
-            const hitResult = hit(actor, target, tune, crit, tune.aoeMul, rng, true);
+            const hitResult = hit(actor, target, tune, crit, share, rng, true);
             targets.push({
               id: target.id,
               damage: hitResult.damage,
@@ -401,12 +404,16 @@ function allyAct(
             });
           }
         }
+        actor.gauge -= tune.gaugeMax * (AOE_TUNE.gaugeCost - 1);
         events.push({ actorId: actor.id, action: 'aoe', rule: chosen.rule, targets });
         return;
       }
-      // Without the MP the mage falls back to the nearest enemy, like the last rule.
+      // Without the MP the mage falls back to the nearest enemy, like the last rule, and the event says why.
+      const noMp = actor.classKind === 'mage' && actor.mp < AOE_TUNE.mpCost;
       strike(actor, nearestTarget(enemies), tune, crit, rng, 'attackNearest', chosen.rule, events);
+      if (noMp) events[events.length - 1].noMp = true;
       return;
+    }
     case 'moveFront':
       actor.row = 'front';
       events.push(selfEvent(actor.id, 'moveFront', chosen.rule));
@@ -604,6 +611,13 @@ function strike(
   } else {
     events.push({ actorId: actor.id, action, rule, targets: [] });
   }
+}
+
+// The area hit's share for one enemy: the whole hit's total split across the enemies it reaches, with a floor so a
+// large group still takes a hit worth the MP.
+export function aoeShare(count: number): number {
+  if (count <= 0) return AOE_TUNE.total;
+  return Math.max(AOE_TUNE.minShare, AOE_TUNE.total / count);
 }
 
 // A guard or a row change: the character itself is the target of the event.
@@ -855,6 +869,12 @@ function hasLivingRow(actors: Combatant[], row: Row): boolean {
 function anyAlive(actors: Combatant[]): boolean {
   for (const actor of actors) if (actor.alive) return true;
   return false;
+}
+
+function countAlive(actors: Combatant[]): number {
+  let count = 0;
+  for (const actor of actors) if (actor.alive) count++;
+  return count;
 }
 
 function hpRatio(actors: Combatant[]): number {

@@ -35,7 +35,7 @@
 - 3つの職業は `CLASSES` in `src/data/classes.ts`。攻撃の種類は、剣士が近接、弓使いが遠距離、魔法使いが魔法。
   - 剣士は前列で近接攻撃する。届く距離は `CLASS_TUNE.reach` で、後列からは届かない。飛んでいる敵には降りている間だけ届く。
   - 弓使いは後列から遠距離で攻撃する。届く距離は `CLASS_TUNE.reach` で、前列にいると傷が `CLASS_TUNE.frontPenalty` 倍になる。飛んでいる敵への物理攻撃は `BATTLE_TUNE.archerFlyingMul` 倍になる。
-  - 魔法使いは後列から魔法で攻撃する。届く距離は `CLASS_TUNE.reach`。範囲攻撃は MP を使い、ゲージが遅い。
+  - 魔法使いは後列から魔法で攻撃する。届く距離は `CLASS_TUNE.reach`。範囲攻撃は MP を使い、次の行動までのゲージが多い。
 - レベルの伸びは職業ごとに `CLASS_TUNE` in `src/data/tune.ts`。レベル1を基準に、レベルが1上がるごとに表の値を足す。
   - 伸びは、HP・攻撃・防御のどれもおおよそ1割になるようにしてある。
   - MP は魔法使いだけ、気力は剣士と弓使いだけ増える。技の費用は3章。
@@ -152,7 +152,7 @@
 | 回復役を攻撃 `attackHealer` | 回復役の敵に1回攻撃する |
 | 硬い敵を攻撃 `attackTough` | 硬い敵に1回攻撃する |
 | HP がいちばん低い敵を攻撃 `attackLowestHp` | 残り HP が最も低い、届く敵に1回攻撃する |
-| 範囲攻撃 `aoe` | 魔法使いが MP を `BATTLE_TUNE.aoeMpCost` 使い、生きている敵すべてに `BATTLE_TUNE.aoeMul` の傷を与える。MP が足りなければ近い敵を攻撃する |
+| 範囲攻撃 `aoe` | 魔法使いが MP を `AOE_TUNE.mpCost` 使い、生きている敵すべてに傷を与える。傷の総量は `AOE_TUNE.total` で、当たる敵の数で分ける |
 | 前列へ出る `moveFront` | 自分の列を前列にする |
 | 後列へ下がる `moveBack` | 自分の列を後列にする。前列が空になる下がり方はできない |
 | 守る `guard` | 次の自分の行動まで、受ける傷を `BATTLE_TUNE.guardTakenMul` 倍にする |
@@ -163,6 +163,11 @@
 | 連射 `doubleShot` | 弓使いが気力を `BATTLE_TUNE.doubleShotSpiritCost` 使い、届く敵のうち HP がいちばん低い敵に `BATTLE_TUNE.doubleShotMul` の攻撃を2回する |
 | 火・水・風・土・光の攻撃 `fireAttack`・`waterAttack`・`windAttack`・`earthAttack`・`lightAttack` | 魔法使いが MP を `BATTLE_TUNE.elementMpCost` 使い、その属性で攻撃する。届く敵のうち、その属性に弱い敵で HP がいちばん低い敵を狙う |
 | 小回復 `mend` | 魔法使いが MP を `BATTLE_TUNE.mendMpCost` 使い、HP の割合がいちばん低い生きている味方を `BATTLE_TUNE.mendHealRatio` だけ回復する。誰も傷ついていなければ、HP がいちばん低い敵を攻撃する |
+
+- 範囲攻撃の傷は、総量 `AOE_TUNE.total` を当たる敵の数で分ける。1体あたりは `AOE_TUNE.minShare` を下回らない。
+- 範囲攻撃のあと、次の行動までのゲージは `AOE_TUNE.gaugeCost` 倍になる。
+- 範囲攻撃の MP が足りないときは近い敵を攻撃し、出来事に `noMp` の印を付ける。画面の見せ方は11章。
+- 属性の攻撃に範囲版は無い。
 
 ### 比べる組
 
@@ -201,7 +206,8 @@
   - レベルは全試合 `ARENA_TUNE.level` に固定し、勝ち負けは組んだガンビットだけで決める。
   - 前半は新しい部品で解ける相手、後半は部品を組み合わせないと解けない相手にする。何も考えない組で勝てるのは `ARENA_EASY_MATCHES` までの試合だけ。
 - 組める部品は、勝った試合の報酬で増える。手に入れた部品は `arenaParts` が返す。
-  - 最初は条件 `enemyExists`・`selfHpBelow`、行動 `attackNearest`、1人 `ARENA_BASE.slots` 枠、仲間は剣士・弓使い・魔法使い。
+  - 最初は条件 `enemyExists`・`selfHpBelow`、行動 `attackNearest`・`guard`、1人 `ARENA_BASE.slots` 枠、仲間は剣士・弓使い・魔法使い。
+  - 剣士は最初から `selfHpBelow` と `guard` を組んで、HP が減ったら守るを選べる。
   - 報酬は条件・行動・ルールの枠・仲間のいずれか。同じ部品は重ねて増やさない。
   - 組む欄には手に入れた部品だけを出し、`arenaRuleAllowed` が許さない組は保存から読み直しても落とす。
 - 試合は `startArenaBattle` で始め、`finishArenaMatch` で勝ち負けと次の試合・報酬を決める。
@@ -214,14 +220,14 @@
 | --- | --- | --- | --- | --- |
 | 1 | `yard` | 兵3 | なし | `flyingExists`・`attackFlying` |
 | 2 | `sky` | ゴーレム1 | 鳥2 | `healerExists`・`attackHealer` |
-| 3 | `healers` | ゴーレム1 | 鳥1・祈祷師2 | `hordeExists`・`aoe` |
+| 3 | `healers` | ゴーレム1 | 鳥1・祈祷師2 | `hordeExists`・`selfResourceAtLeast`・`aoe` |
 | 4 | `swarm` | 狼4 | 鳥2 | ルールの枠 3 |
 | 5 | `horde` | 狼4 | 祈祷師3 | `enemyWeakTo`・`fireAttack` |
 | 6 | `gale` | ゴーレム1・嵐1 | 鳥1 | `toughExists`・`attackTough` |
 | 7 | `wall` | ゴーレム1・狼3 | なし | `lightAttack` |
 | 8 | `crypt` | 亡霊1・アンデッド1 | 祈祷師1 | 仲間: 剣士（前列） |
 | 9 | `cryptDeep` | 亡霊1・アンデッド1 | 鳥2・祈祷師1 | ルールの枠 4 |
-| 10 | `stormDeep` | ゴーレム1・嵐1・狼1 | 祈祷師2 | `allyHpBelow`・`guard` |
+| 10 | `stormDeep` | ゴーレム1・嵐1・狼1 | 祈祷師2 | `allyHpBelow`・`coverFront` |
 | 11 | `mixedDeep` | 大男1・狼1 | 鳥2・祈祷師1 | `attackLowestHp` |
 | 12 | `last` | 亡霊1・ゴーレム1 | 鳥2・祈祷師1 | `mend`・`aimedShot` |
 
@@ -282,10 +288,13 @@
   - 表は、着いた深さの平均、踏破の割合、深さの分布を並べる。
   - 狙いは、深さが坂になること（どの組も1レベルごとに伸び、1レベルで `DEPTH_MAX_RISE` 階を超えて跳ばない）、同じレベルで一番強い組が何も考えない組より `DEPTH_LOGIC_GAP` 階以上深いこと、どこかのレベルと組で踏破が出ること。
   - 深さの坂を出すため、ダンジョンの階の並びと長さを調整してよい。
-- 同じ道具が、闘技場の表も出す。各試合を `ARENA_SEEDS` の種で、その時点の部品で組める一番強い組と、何も考えない組で回す。
+- 同じ道具が、闘技場の表も出す。各試合を `ARENA_SEEDS` の種で、その時点の部品で組める一番強い組・何も考えない組・範囲攻撃を撃ち続ける組で回す。
   - 一番強い組は、いくつかの答えの並びから始めて1枠ずつ差し替え、勝率が上がる組を探す。探索は表と別の種で行い、最後は表の種で選ぶ。
-  - 表は、試合ごとの敵の並び・報酬・2つの組の勝率を並べ、一番強い組の中身も下に出す。
+  - 範囲攻撃を撃ち続ける組は、魔法使いの1行目を「敵がいる → 範囲攻撃」にした組。
+  - 群れの試合では、魔法使いに「群れ → 範囲攻撃」と「自分の MP が n% 以上 → 範囲攻撃」を組んだ組も回す。
+  - 表は、試合ごとの敵の並び・報酬・3つの組の勝率を並べ、一番強い組の中身も下に出す。
   - 狙いは、一番強い組がどの試合も `ARENA_TARGET_WIN` 以上、何も考えない組が `ARENA_EASY_MATCHES` より後は `ARENA_NAIVE_MAX` 未満。
+  - 群れの試合では、MP のしきい値を組んだ組が撃ち続ける組より勝率が高いことも狙う。
 
 比べる道具の闘技場の値は `src/dev/compare.ts`。すべて仮。
 
@@ -314,8 +323,6 @@
 | `BATTLE_TUNE.toughPhysicalMul` | 0.65 | 硬い敵が受ける物理攻撃の倍率 |
 | `BATTLE_TUNE.toughMagicMul` | 1.2 | 硬い敵が受ける魔法攻撃の倍率 |
 | `BATTLE_TUNE.archerFlyingMul` | 1.8 | 弓使いが飛ぶ敵に与える物理攻撃の倍率 |
-| `BATTLE_TUNE.aoeMul` | 0.55 | 範囲攻撃の、敵1体あたりの倍率 |
-| `BATTLE_TUNE.aoeMpCost` | 10 | 範囲攻撃の MP |
 | `BATTLE_TUNE.guardTakenMul` | 0.4 | 守っている間に受ける傷の倍率 |
 | `BATTLE_TUNE.healerHpRatio` | 0.5 | 回復役が回復を始める、相手の残り HP の割合 |
 | `BATTLE_TUNE.healRatio` | 0.18 | 回復役が与える、相手の最大 HP に対する割合 |
@@ -341,6 +348,15 @@
 | `GAMBIT_TUNE.lowAllyHpPct` | 30 | %; 味方の HP が低いと見る割合 |
 | `GAMBIT_TUNE.selfResourcePctDefault` | 30 | %; 自分の MP（気力）の条件が最初に選ぶ割合 |
 | `GAMBIT_TUNE.frontAlliesDefaultCount` | 1 | 前列の味方の人数の条件が最初に選ぶ人数 |
+
+範囲攻撃の値は `AOE_TUNE` in `src/data/tune.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `AOE_TUNE.total` | 2.4 | 倍; 範囲攻撃の傷の総量（普通の攻撃に対する倍率） |
+| `AOE_TUNE.minShare` | 0.3 | 倍; 範囲攻撃で敵1体が受ける傷の下限 |
+| `AOE_TUNE.mpCost` | 15 | 範囲攻撃の MP |
+| `AOE_TUNE.gaugeCost` | 1.5 | 倍; 範囲攻撃のあと、次の行動までのゲージ |
 
 属性の相性の倍率は `ELEMENT_TUNE` in `src/data/tune.ts`。すべて仮。
 
@@ -429,6 +445,8 @@
   - 潜るは、`createDive` で潜行を作り、階ごとに `startDiveBattle` の戦闘を同じ戦場で再生する。階を抜けたら `finishFloor` で次へ進む。
   - 階の間は `VIEW_TUNE.betweenSec` だけ止め、「n 階を抜けた。HP の残り」と、引き返す条件を評価した結果を出す。条件が当たったら、組む欄の引き返す条件の行を光らせる。
   - 各キャラは職業や種類の記号を入れた形、名前、HP バー、行動ゲージで出す。飛ぶ敵は浮かせ、倒れたキャラは暗くして横にする。
+  - MP を持つキャラには MP バーを、HP と行動ゲージとは別の色で出す。MP を持たない職業には出さない。
+  - MP が足りなくて範囲攻撃の代わりに近い敵を攻撃したときは、そのキャラのカードに短く「MP 不足」と出す。
   - 敵のカードには属性の印と、飛ぶ・回復役・硬い・群れの小さな印を出す。
   - 行動のたびに、撃った側から狙った側へ線か弾を出す。近接は踏み込み、弓は線、魔法は光る弾、範囲は全員へ、回復と小回復は緑の線にする。属性の技の弾は属性の色にする。
   - 傷と回復の数字は狙われた側の上に浮かべる。`strong` は大きく明るく、`weak` は小さく灰色、`blocked` は「届かない」にする。会心は傷の数字をさらに大きく白く縁取り、「会心」を付ける。会心の見た目は効き具合とは別にし、`strong` と重なっても会心と分かるようにする。
@@ -443,7 +461,7 @@
 - 文字のログは戦場の下に小さく置く。行動のたびに、誰が誰に何をしたかと、当たったルールの番号を出す。
 - 「100回」は同じ設定で種を変えて `VIEW_TUNE.batchRuns` 回回し、勝率と平均の残り HP を出す。描画しない。
 - 「100回潜る」は森を `VIEW_TUNE.batchRuns` 回潜り、帰還・踏破・全滅の割合、着いた深さの平均と分布、持ち帰った物の平均を出す。描画しない。
-- ページの e2e は `games/guild-of-lanterns/test/e2e/page.test.ts`。1戦の再生と届く相手の表示、敵の属性の印と属性の弾、`elements` 組の条件と行動、森を選んだときの階の一覧・引き返す条件の行・潜行の結果・100回潜る、闘技場の1試合目の勝利と2試合目が開くことを見る。
+- ページの e2e は `games/guild-of-lanterns/test/e2e/page.test.ts`。1戦の再生と届く相手の表示、敵の属性の印と属性の弾、`elements` 組の条件と行動、森を選んだときの階の一覧・引き返す条件の行・潜行の結果・100回潜る、闘技場の1試合目の勝利と2試合目が開くこと、魔法使いのカードに MP バーが出ることを見る。
 
 ### 画面の値
 

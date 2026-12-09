@@ -133,6 +133,9 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   // winning the first match shows the reward and opens the second
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glResult').hidden).toBe(false);
+  // the mage carries an MP bar, colored apart from HP and the gauge; the swordsman has no MP to show
+  expect(el('#glStage .field-unit[data-id^="mage"] .bar.mp')).toBeTruthy();
+  expect(el('#glStage .field-unit[data-id^="swordsman"] .bar.mp')).toBeFalsy();
   const arenaResult = el('#glResult').textContent ?? '';
   expect(arenaResult).toContain(t('arena.resultTitle'));
   expect(arenaResult).toContain(t('arena.rewardWon', { parts: '' }));

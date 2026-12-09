@@ -19,7 +19,7 @@ export interface ArenaMatch {
 // allies.
 export const ARENA_BASE = {
   conditions: ['enemyExists', 'selfHpBelow'] as readonly ConditionKind[],
-  actions: ['attackNearest'] as readonly ActionKind[],
+  actions: ['attackNearest', 'guard'] as readonly ActionKind[],
   slots: 2,
   allies: [
     { classKind: 'swordsman', row: 'front' },
@@ -69,6 +69,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     ],
     reward: [
       { kind: 'condition', condition: 'hordeExists' },
+      { kind: 'condition', condition: 'selfResourceAtLeast' },
       { kind: 'action', action: 'aoe' },
     ],
   },
@@ -153,7 +154,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     ],
     reward: [
       { kind: 'condition', condition: 'allyHpBelow' },
-      { kind: 'action', action: 'guard' },
+      { kind: 'action', action: 'coverFront' },
     ],
   },
   {

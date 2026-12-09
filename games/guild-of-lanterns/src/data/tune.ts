@@ -22,8 +22,6 @@ export const BATTLE_TUNE = {
   toughPhysicalMul: 0.65, // a tough enemy takes this much of a physical hit
   toughMagicMul: 1.2, // a tough enemy takes this much of a magic hit
   archerFlyingMul: 1.8, // an archer's physical hit on a flying enemy is this much
-  aoeMul: 0.55, // one enemy's share of the mage's area hit
-  aoeMpCost: 10, // MP the mage spends on the area hit
   guardTakenMul: 0.4, // a guarding character takes this much damage until its next action
   healerHpRatio: 0.5, // the healer mends an ally enemy below this share of its max HP
   healRatio: 0.18, // the healer gives this share of the target's max HP
@@ -45,6 +43,16 @@ export const BATTLE_TUNE = {
   mendMpCost: 6, // MP the mage spends on the small heal
   mendHealRatio: 0.16, // share of the target's max HP the small heal gives
 };
+
+// The area hit: its total damage is a multiple of one normal hit, split across the enemies it reaches. It costs
+// more MP and more of the next action's gauge, so the mage has to choose when to spend it. Everything here is
+// provisional (仮).
+export const AOE_TUNE = {
+  total: 2.4, // the whole area hit, as a multiple of one normal hit
+  minShare: 0.3, // one enemy always takes at least this share, so a large group does not shrug the hit off
+  mpCost: 15, // MP the mage spends on the area hit; the mage's pool covers two casts
+  gaugeCost: 1.5, // the gauge the next action needs, as a multiple of the usual one
+} as const;
 
 // How an attack's attribute meets a target's. Everything here is provisional (仮).
 export const ELEMENT_TUNE = {

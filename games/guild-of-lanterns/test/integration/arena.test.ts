@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { buildArenaReport } from '../../src/dev/compare.ts';
 import { ARENA_MATCHES, ARENA_TUNE } from '../../src/data/arena.ts';
 
-const TABLE_PATH = '.tasks/2439-feat-gl-arena.table.md';
+const TABLE_PATH = '.tasks/2440-feat-gl-guard-aoe-mp.table.md';
 
 test('the arena table shows the strongest build and the build with no thought', { timeout: 180000 }, () => {
   const report = buildArenaReport();
@@ -23,5 +23,6 @@ test('the arena table shows the strongest build and the build with no thought', 
   expect(report.markdown).toContain('闘技場の試合 × 組');
   expect(report.markdown).toContain(`レベルは全試合 ${ARENA_TUNE.level} に固定`);
   expect(report.markdown).toContain('一番強い組の中身');
-  expect(report.checks).toHaveLength(3);
+  expect(report.markdown).toContain('範囲攻撃を撃ち続ける組の勝率');
+  expect(report.checks).toHaveLength(4);
 });

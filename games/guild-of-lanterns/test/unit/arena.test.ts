@@ -47,6 +47,14 @@ test('a win opens the next match and adds the reward parts', () => {
   expect(parts.actions).toContain('attackFlying');
 });
 
+test('the first parts let the swordsman guard below its HP threshold', () => {
+  const parts = arenaParts(0);
+  expect(parts.actions).toContain('guard');
+  expect(parts.conditions).toContain('selfHpBelow');
+  const guard: GambitRule = { when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' };
+  expect(arenaRuleAllowed(parts, 'swordsman', guard)).toBe(true);
+});
+
 test('a rule with a part that is not unlocked is not allowed and is dropped', () => {
   const parts = arenaParts(0);
   const locked: GambitRule = { when: { kind: 'flyingExists' }, then: 'attackFlying' };

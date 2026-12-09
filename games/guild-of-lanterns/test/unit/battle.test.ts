@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { GAMBITS, type ActionKind, type GambitRule } from '../../src/data/gambits.ts';
 import { BATTLE_RULES } from '../../src/data/rules.ts';
-import { CRIT_TUNE } from '../../src/data/tune.ts';
+import { AOE_TUNE, CRIT_TUNE } from '../../src/data/tune.ts';
 import type { EncounterId, Row } from '../../src/data/types.ts';
 import {
+  aoeShare,
   createBattle,
   runBattle,
   stepBattle,
@@ -52,6 +53,32 @@ test('a melee hit on an airborne flying enemy is blocked', () => {
 });
 
 const NEAREST: GambitRule = { when: { kind: 'enemyExists' }, then: 'attackNearest' };
+
+test('the area hit splits its total across the enemies it reaches', () => {
+  expect(aoeShare(2) * 2).toBeCloseTo(AOE_TUNE.total);
+  expect(aoeShare(6) * 6).toBeCloseTo(AOE_TUNE.total);
+  expect(aoeShare(6)).toBeLessThan(aoeShare(2));
+  expect(aoeShare(100)).toBe(AOE_TUNE.minShare);
+});
+
+test('an area hit without enough MP falls back and marks the event', () => {
+  const AREA: GambitRule = { when: { kind: 'enemyExists' }, then: 'aoe' };
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [NEAREST], [AREA]],
+  });
+  run.allies[3].mp = 0;
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'mage-3') ?? null;
+  }
+  expect(event?.action).toBe('attackNearest');
+  expect(event?.noMp).toBe(true);
+  expect(run.allies[3].mp).toBe(0);
+});
 
 function firstActorEvent(run: BattleRun, prefix: string): BattleEvent | null {
   while (!run.done) {

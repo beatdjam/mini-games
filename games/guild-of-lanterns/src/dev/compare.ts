@@ -765,10 +765,15 @@ export interface ArenaRow {
   match: ArenaMatch;
   bestRate: number;
   naiveRate: number;
+  spamRate: number; // the build that puts the area hit first and fires it whenever it can
+  comboRate: number | null; // the horde answer with an MP threshold, only on the horde matches
   bestRules: readonly (readonly GambitRule[])[];
   passedBest: boolean;
   passedNaive: boolean;
 }
+
+// The matches that ask for the area hit: a large group, where saving it for the right moment is the choice.
+const ARENA_HORDE_MATCHES: readonly string[] = ['swarm', 'horde'];
 
 export interface ArenaReport {
   markdown: string;
@@ -787,12 +792,17 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
     const best = bestArenaBuild(match, parts, seeds);
     const bestRate = arenaRate(match, parts, best, seeds);
     const naiveRate = arenaRate(match, parts, naiveArenaRules(parts), seeds);
-    battles += seeds * 2;
+    const spamRate = arenaRate(match, parts, spamAoeRules(parts), seeds);
+    const horde = ARENA_HORDE_MATCHES.includes(match.id);
+    const comboRate = horde ? arenaRate(match, parts, mpAwareAoeRules(parts), seeds) : null;
+    battles += seeds * (horde ? 4 : 3);
     rows.push({
       index,
       match,
       bestRate,
       naiveRate,
+      spamRate,
+      comboRate,
       bestRules: best,
       passedBest: bestRate >= ARENA_TARGET_WIN,
       passedNaive: index < ARENA_EASY_MATCHES || naiveRate < ARENA_NAIVE_MAX,
@@ -803,12 +813,12 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
   const markdown = [
     '# Guild of Lanterns: 闘技場の試合 × 組',
     '',
-    `各試合を ${seeds} の種で、その時点で組める一番強い組と、何も考えない組の2つで回した。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
+    `各試合を ${seeds} の種で、その時点で組める一番強い組・何も考えない組・範囲攻撃を撃ち続ける組の3つで回した。群れの試合では MP のしきい値を組んだ組も回す。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
     '一番強い組は、手に入っている部品だけを使って、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
-    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。`,
+    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。群れの試合では、MP を見て範囲攻撃を組む組が、撃ち続ける組より高い勝率になることも狙う。`,
     '',
-    '| # | 試合 | 前 / 後 | 報酬 | 一番強い組の勝率 | 何も考えない組の勝率 |',
-    '| --- | --- | --- | --- | --- | --- |',
+    '| # | 試合 | 前 / 後 | 報酬 | 一番強い組の勝率 | 何も考えない組の勝率 | 範囲攻撃を撃ち続ける組の勝率 |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
     ...rows.map(arenaRow),
     '',
     '## 一番強い組の中身',
@@ -826,7 +836,7 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
 function arenaRow(row: ArenaRow): string {
   const best = `${pct(row.bestRate)}${row.passedBest ? '' : '（届かない）'}`;
   const naive = `${pct(row.naiveRate)}${row.passedNaive ? '' : '（届かない）'}`;
-  return `| ${row.index + 1} | ${row.match.id} | ${enemyRows(row.match.enemies)} | ${rewardLabel(row.match)} | ${best} | ${naive} |`;
+  return `| ${row.index + 1} | ${row.match.id} | ${enemyRows(row.match.enemies)} | ${rewardLabel(row.match)} | ${best} | ${naive} | ${pct(row.spamRate)} |`;
 }
 
 function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
@@ -854,6 +864,15 @@ function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
       passed: true,
       detail: rewardDuplicates(rows),
     },
+    {
+      label: '群れの試合で、MP を見て範囲攻撃を組む組が撃ち続ける組より強い',
+      passed: rows.filter(row => row.comboRate !== null).every(row => (row.comboRate ?? 0) > row.spamRate),
+      detail:
+        rows
+          .filter(row => row.comboRate !== null)
+          .map(row => `${row.index + 1}（組んだ ${pct(row.comboRate ?? 0)} / 撃ち続ける ${pct(row.spamRate)}）`)
+          .join('、') || '群れの試合なし',
+    },
   ];
 }
 
@@ -877,6 +896,31 @@ function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
       then: 'attackNearest' as const,
     })),
   );
+}
+
+// The build that never saves the area hit: the mage puts it first and fires it whenever there is an enemy.
+function spamAoeRules(parts: ArenaParts): GambitRule[][] {
+  return parts.allies.map(ally =>
+    Array.from({ length: parts.slots }, (_, slot) => ({
+      when: { kind: 'enemyExists' } as const,
+      then: (slot === 0 && ally.classKind === 'mage' ? 'aoe' : 'attackNearest') as ActionKind,
+    })),
+  );
+}
+
+// The horde answer the ticket asks for: the mage fires on a group and holds the MP threshold above the last resort.
+function mpAwareAoeRules(parts: ArenaParts): GambitRule[][] {
+  return parts.allies.map(ally => {
+    const rules: GambitRule[] = [];
+    if (ally.classKind === 'mage') {
+      if (parts.conditions.includes('hordeExists') && parts.actions.includes('aoe'))
+        rules.push({ when: { kind: 'hordeExists' }, then: 'aoe' });
+      if (parts.conditions.includes('selfResourceAtLeast') && parts.actions.includes('aoe'))
+        rules.push({ when: { kind: 'selfResourceAtLeast', pct: GAMBIT_TUNE.selfResourcePctDefault }, then: 'aoe' });
+    }
+    while (rules.length < parts.slots) rules.push({ when: { kind: 'enemyExists' }, then: 'attackNearest' });
+    return rules.slice(0, parts.slots);
+  });
 }
 
 function arenaRate(
@@ -905,16 +949,16 @@ function arenaRate(
 // Start from a few sensible orders (healer first, flyers first, and so on) and let each settle one rule at a time.
 // Trying more than one start keeps rules that only help together from being lost behind the plain attack.
 const ARENA_START_ORDERS: readonly (readonly ArenaAnswer[])[] = [
-  ['healer', 'flying', 'tough', 'horde', 'element', 'guard', 'lowest'],
-  ['flying', 'healer', 'tough', 'horde', 'element', 'guard', 'lowest'],
-  ['tough', 'horde', 'element', 'healer', 'flying', 'guard', 'lowest'],
-  ['horde', 'element', 'tough', 'healer', 'flying', 'guard', 'lowest'],
-  ['element', 'healer', 'flying', 'tough', 'horde', 'guard', 'lowest'],
-  ['lowest', 'healer', 'flying', 'tough', 'horde', 'element', 'guard'],
-  ['guard', 'healer', 'flying', 'tough', 'horde', 'element', 'lowest'],
+  ['healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
+  ['flying', 'healer', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
+  ['tough', 'horde', 'mpAoe', 'element', 'healer', 'flying', 'guard', 'lowest'],
+  ['horde', 'mpAoe', 'element', 'tough', 'healer', 'flying', 'guard', 'lowest'],
+  ['element', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'guard', 'lowest'],
+  ['lowest', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard'],
+  ['guard', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'lowest'],
 ];
 
-type ArenaAnswer = 'healer' | 'flying' | 'tough' | 'horde' | 'element' | 'guard' | 'lowest';
+type ArenaAnswer = 'healer' | 'flying' | 'tough' | 'horde' | 'mpAoe' | 'element' | 'guard' | 'lowest';
 
 function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: number): GambitRule[][] {
   const starts = [naiveArenaRules(parts), ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, parts, order))];
@@ -1013,6 +1057,10 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
       return match.enemies.length >= BATTLE_TUNE.hordeCount && hasCondition('hordeExists') && hasAction('aoe')
         ? [{ when: { kind: 'hordeExists' }, then: 'aoe' }]
         : [];
+    case 'mpAoe':
+      return classKind === 'mage' && hasCondition('selfResourceAtLeast') && hasAction('aoe')
+        ? [{ when: { kind: 'selfResourceAtLeast', pct: GAMBIT_TUNE.selfResourcePctDefault }, then: 'aoe' }]
+        : [];
     case 'element': {
       const out: GambitRule[] = [];
       if (!hasCondition('enemyWeakTo')) return out;
@@ -1087,6 +1135,7 @@ function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[
   }
   add({ kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct });
   add({ kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct });
+  add({ kind: 'selfResourceAtLeast', pct: GAMBIT_TUNE.selfResourcePctDefault });
   return conditions;
 }
 

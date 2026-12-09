@@ -121,6 +121,7 @@ LANG.en = {
     'battle.noTarget': 'no target',
     'battle.blocked': 'out of reach',
     'battle.crit': 'crit',
+    'battle.noMp': 'not enough MP',
     'battle.pushMark': 'front',
     'field.mark.swordsman': 'S',
     'field.mark.archer': 'A',
