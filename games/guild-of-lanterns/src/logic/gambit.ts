@@ -71,10 +71,15 @@ export interface ChosenAction {
 }
 
 // The first rule that holds is the character's action this turn; the fallback is the nearest enemy. A list longer
-// than GAMBIT_TUNE.slots is cut at the slot count: the extra rules are never read. The index is kept so a view can
-// show which numbered rule matched.
-export function chooseRule(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ChosenAction {
-  const limit = Math.min(rules.length, GAMBIT_TUNE.slots);
+// than the slot count is cut there: the extra rules are never read. The index is kept so a view can show which
+// numbered rule matched.
+export function chooseRule(
+  rules: readonly GambitRule[],
+  view: GambitView,
+  hordeCount: number,
+  slotLimit = GAMBIT_TUNE.slots,
+): ChosenAction {
+  const limit = Math.min(rules.length, slotLimit);
   for (let i = 0; i < limit; i++) {
     const rule = rules[i];
     if (conditionHolds(rule.when, view, hordeCount)) return { action: rule.then, rule: i };

@@ -5,8 +5,19 @@ import { PARTY } from '../data/classes.ts';
 import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { ELEMENT_TUNE, type BattleTune, type CritTune } from '../data/tune.ts';
-import type { AttackKind, ClassKind, Element, EncounterId, EnemyKind, EnemyTrait, Row, Side } from '../data/types.ts';
+import { ELEMENT_TUNE, GAMBIT_TUNE, type BattleTune, type CritTune } from '../data/tune.ts';
+import type {
+  AttackKind,
+  ClassKind,
+  Element,
+  EncounterId,
+  EnemyKind,
+  EnemySpawn,
+  EnemyTrait,
+  PartySlot,
+  Row,
+  Side,
+} from '../data/types.ts';
 import { elementBeats, elementMultiplier, elementOfAction } from './elements.ts';
 import { reachHolds } from './reach.ts';
 
@@ -40,13 +51,20 @@ export interface Combatant extends GambitActor {
 export type BattleGambits =
   { gambits: GambitSet; partyGambits?: never } | { partyGambits: readonly (readonly GambitRule[])[]; gambits?: never };
 
-export type BattleOptions = BattleGambits & {
-  encounter: EncounterId;
-  seed: number;
-  level: number;
-  rules?: BattleRules; // left out, the game's own tables are used; the comparison passes the values it is trying
-  start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
-};
+// The enemies come either from an encounter in the game's table or from a list of spawns (the arena writes its own
+// line-ups).
+export type BattleEnemies =
+  { encounter: EncounterId; enemies?: never } | { enemies: readonly EnemySpawn[]; encounter?: never };
+
+export type BattleOptions = BattleGambits &
+  BattleEnemies & {
+    seed: number;
+    level: number;
+    rules?: BattleRules; // left out, the game's own tables are used; the comparison passes the values it is trying
+    start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
+    party?: readonly PartySlot[]; // left out, the game's own PARTY is used
+    slotLimit?: number; // rules a character may read; left out, GAMBIT_TUNE.slots
+  };
 
 // One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.
 export interface AllyStart {
@@ -108,13 +126,16 @@ export interface BattleRun {
   events: BattleEvent[]; // the events of the last step, cleared when the next step starts
   tune: BattleTune;
   crit: CritTune;
+  slotLimit: number; // rules a character may read
   rng: Rng;
 }
 
 export function createBattle(options: BattleOptions): BattleRun {
   const rules = options.rules ?? BATTLE_RULES;
-  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits, options.start);
-  const enemies = makeEnemies(options.encounter, rules);
+  const party = options.party ?? PARTY;
+  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits, options.start, party);
+  const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
+  const enemies = makeEnemies(spawns, rules);
 
   const streams = createStreams(STREAM_SALT);
   streams.seed(options.seed);
@@ -126,6 +147,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     events: [],
     tune: rules.tune,
     crit: rules.crit,
+    slotLimit: options.slotLimit ?? GAMBIT_TUNE.slots,
     rng: streams.stream('battle'),
   };
 }
@@ -147,7 +169,7 @@ export function stepBattle(run: BattleRun): void {
       ally.guarding = false;
       ally.covering = false;
       ally.taunting = false;
-      allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events);
+      allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit);
       // A taunt or a cover lasts until the character's next action; so do the marks of being aimed at.
       ally.targeted = false;
       settleRows(run);
@@ -192,10 +214,14 @@ export function runBattle(options: BattleOptions): BattleResult {
 
 // The party's values at a level, before any battle. The dive starts its members from these so the HP and MP it
 // carries match the battle's own numbers.
-export function partyBase(level: number, rules: BattleRules = BATTLE_RULES): PartyBase[] {
+export function partyBase(
+  level: number,
+  rules: BattleRules = BATTLE_RULES,
+  party: readonly PartySlot[] = PARTY,
+): PartyBase[] {
   const grown = Math.max(0, Math.floor(level) - 1);
   const base: PartyBase[] = [];
-  for (const slot of PARTY) {
+  for (const slot of party) {
     const def = rules.classes[slot.classKind];
     const growth = rules.classTune[slot.classKind];
     base.push({
@@ -219,12 +245,13 @@ function makeAllies(
   classGambits: GambitSet | undefined,
   partyGambits: readonly (readonly GambitRule[])[] | undefined,
   starts: readonly AllyStart[] | undefined,
+  party: readonly PartySlot[],
 ): Combatant[] {
-  const base = partyBase(level, rules);
+  const base = partyBase(level, rules, party);
   const allies: Combatant[] = [];
   for (let i = 0; i < base.length; i++) {
     const stats = base[i];
-    const slot = PARTY[i];
+    const slot = party[i];
     const tune = rules.classTune[slot.classKind];
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
@@ -269,11 +296,10 @@ function clamp(value: number, max: number): number {
   return Math.max(0, Math.min(max, Math.round(value)));
 }
 
-function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {
-  const defs = rules.encounters[encounter].enemies;
+function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combatant[] {
   const enemies: Combatant[] = [];
-  for (let i = 0; i < defs.length; i++) {
-    const spawn = defs[i];
+  for (let i = 0; i < spawns.length; i++) {
+    const spawn = spawns[i];
     const def = rules.enemies[spawn.kind];
     const flying = def.traits.includes('flying');
     enemies.push({
@@ -338,10 +364,11 @@ function allyAct(
   crit: CritTune,
   rng: Rng,
   events: BattleEvent[],
+  slotLimit: number,
 ): void {
   if (actor.classKind === null) return;
   const view: GambitView = { self: actor, allies, enemies };
-  const chosen = chooseRule(actor.gambitRules, view, tune.hordeCount);
+  const chosen = chooseRule(actor.gambitRules, view, tune.hordeCount, slotLimit);
   switch (chosen.action) {
     case 'attackNearest':
       strike(actor, nearestTarget(enemies), tune, crit, rng, chosen.action, chosen.rule, events);

@@ -40,6 +40,29 @@ button:disabled{opacity:.4;cursor:default}
 #glEnemies .enemy-name{font-weight:600}
 .dungeon-floors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .floor-chip{font-size:11px;color:#b9c7d3;border:1px solid #263241;background:#0d151e;padding:2px 6px;border-radius:2px}
+.arena{margin:8px 0;border:1px solid #263241;background:#0d151e;padding:8px}
+.arena-head{align-items:baseline;gap:10px}
+.arena-head #glArenaProgress{color:#ffcf6a;font-weight:600}
+.arena-head button{margin-left:auto}
+.arena-matches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.arena-match{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;align-items:center;gap:6px;text-align:left;padding:5px 7px}
+.arena-match-num{color:#ffcf6a;font-variant-numeric:tabular-nums;text-align:right}
+.arena-match-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arena-match-mark{font-size:11px;color:#8aa0b3}
+.arena-match.won{border-color:#5a7a4a}
+.arena-match.won .arena-match-mark{color:#6bdc8a}
+.arena-match.selected{border-color:#ffcf6a;box-shadow:0 0 0 1px #ffcf6a inset}
+.arena-match.locked{opacity:.5}
+.arena-enemies{display:grid;gap:6px;margin-bottom:6px}
+.arena-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.arena-row-label{min-width:2.4em;font-size:11px;color:#8aa0b3}
+.arena-row-empty{font-size:11px;color:#6f8396}
+.arena-enemy{display:inline-flex;align-items:center;gap:5px;border:1px solid #263241;background:#111923;padding:3px 6px;border-radius:3px}
+.arena-enemy-name{font-weight:600;font-size:12px}
+.arena-reward{border-top:1px solid #263241;padding-top:6px;font-size:12px}
+.arena-reward-title{font-size:11px;letter-spacing:.1em;color:#8aa0b3;text-transform:uppercase;margin-bottom:2px}
+.arena-reward-parts{color:#ffcf6a}
+.arena-reward-taken{color:#6bdc8a;font-size:11px;margin-top:2px}
 .dive-status{margin:8px 0 0;padding:6px 8px;border:1px solid #263241;background:#0d151e;font-size:12px;color:#b9c7d3}
 .dive-status .dive-held{color:#ffcf6a;font-weight:600}
 .trait{font-size:11px;color:#ffcf6a;border:1px solid #5a4a26;padding:0 5px;border-radius:2px}
@@ -137,6 +160,7 @@ button:disabled{opacity:.4;cursor:default}
 @media (max-width:700px){
   #glApp{padding:10px 10px 30px}
   #glParty{grid-template-columns:minmax(0,1fr)}
+  .arena-matches{grid-template-columns:minmax(0,1fr)}
   .rule{grid-template-columns:1.5em minmax(0,1fr) auto}
   .rule-then{grid-column:2 / -1}
   .field-ground{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -168,11 +192,22 @@ button:disabled{opacity:.4;cursor:default}
     <h3 data-i18n="builder.enemies"></h3>
     <div id="glEnemies" class="enemies"></div>
     <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
-    <div class="row">
+    <section id="glArena" class="arena" hidden>
+      <div class="row arena-head">
+        <span data-i18n="arena.progressLabel"></span>
+        <span id="glArenaProgress"></span>
+        <button id="glArenaReset" type="button" data-i18n="arena.reset"></button>
+      </div>
+      <div id="glArenaMatches" class="arena-matches"></div>
+      <h3 data-i18n="arena.enemies"></h3>
+      <div id="glArenaEnemies" class="arena-enemies"></div>
+      <div id="glArenaReward" class="arena-reward"></div>
+    </section>
+    <div class="row" id="glLevelRow">
       <label for="glLevel" data-i18n="builder.level"></label>
       <select id="glLevel"></select>
     </div>
-    <div class="row">
+    <div class="row" id="glPresetRow">
       <label for="glPreset" data-i18n="builder.preset"></label>
       <select id="glPreset"></select>
       <button id="glLoadPreset" type="button" data-i18n="builder.loadPreset"></button>

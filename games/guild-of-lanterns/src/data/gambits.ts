@@ -60,6 +60,26 @@ export interface GambitRule {
   then: ActionKind;
 }
 
+// The skills only one class carries. Every other action is open to all three classes.
+const MAGE_SKILLS: readonly ActionKind[] = [
+  'aoe',
+  'mend',
+  'fireAttack',
+  'waterAttack',
+  'windAttack',
+  'earthAttack',
+  'lightAttack',
+];
+const SWORDSMAN_SKILLS: readonly ActionKind[] = ['coverFront', 'taunt', 'heavyBlow'];
+const ARCHER_SKILLS: readonly ActionKind[] = ['aimedShot', 'doubleShot'];
+
+export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean {
+  if (MAGE_SKILLS.includes(action)) return classKind === 'mage';
+  if (SWORDSMAN_SKILLS.includes(action)) return classKind === 'swordsman';
+  if (ARCHER_SKILLS.includes(action)) return classKind === 'archer';
+  return true;
+}
+
 export type GambitSet = Record<ClassKind, readonly GambitRule[]>;
 
 export type LogicId = 'naive' | 'flying' | 'healer' | 'tough' | 'horde' | 'guard' | 'jack' | 'focus' | 'elements';

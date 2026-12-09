@@ -104,4 +104,47 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(batch.toLowerCase()).toContain(t('dive.end.wipe'));
   expect(batch).toContain(t('dive.batch.distribution'));
   expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(6);
+
+  // the arena lists its matches: the first is open, the rest wait behind a lock
+  change('#glDungeon', 'arena');
+  expect(el('#glEncounterRow').hidden).toBe(true);
+  expect(el('#glLevelRow').hidden).toBe(true);
+  expect(el('#glArena').hidden).toBe(false);
+  expect(el('#glArenaMatches').querySelectorAll('.arena-match')).toHaveLength(12);
+  const matchesBefore = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
+  expect(matchesBefore[0].disabled).toBe(false);
+  expect(matchesBefore[1].disabled).toBe(true);
+  expect(el('#glArenaMatches').querySelectorAll('.arena-match.locked')).toHaveLength(11);
+
+  // the first build has the plain attack and two rules a character, and no flying part yet
+  expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);
+  expect(el('#glParty').querySelectorAll('.rule[data-member="0"]')).toHaveLength(2);
+  expect(
+    select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingExists"]'),
+  ).toBeFalsy();
+  expect(el('#glArenaEnemies').querySelectorAll('.arena-row')).toHaveLength(2);
+
+  // a rule that the arena starts with can be changed
+  const when = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]');
+  when.value = 'selfHpBelow';
+  when.dispatchEvent(new Event('change'));
+  expect(when.value).toBe('selfHpBelow');
+
+  // winning the first match shows the reward and opens the second
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glResult').hidden).toBe(false);
+  const arenaResult = el('#glResult').textContent ?? '';
+  expect(arenaResult).toContain(t('arena.resultTitle'));
+  expect(arenaResult).toContain(t('arena.rewardWon', { parts: '' }));
+  expect(arenaResult).toContain(t('condition.flyingExists'));
+  const matchesAfter = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
+  expect(matchesAfter[0].classList.contains('won')).toBe(true);
+  expect(matchesAfter[1].disabled).toBe(false);
+  expect(matchesAfter[2].disabled).toBe(true);
+  expect(
+    select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingExists"]'),
+  ).toBeTruthy();
+  expect(
+    select('#glParty [data-member="1"][data-slot="0"][data-role="then"]').querySelector('option[value="attackFlying"]'),
+  ).toBeTruthy();
 });

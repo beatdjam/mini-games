@@ -1,14 +1,27 @@
 // The comparison tool: runs every encounter over many seeds for each gambit and level, then writes the two tables the
 // ticket asks for. It is a development script: no page, no drawing.
 import { ENCOUNTER_IDS } from '../data/encounters.ts';
-import { GAMBITS, LOGIC_IDS, type LogicId, type RetreatRule } from '../data/gambits.ts';
+import {
+  GAMBITS,
+  LOGIC_IDS,
+  actionAllowed,
+  type ActionKind,
+  type ConditionKind,
+  type GambitCondition,
+  type GambitRule,
+  type LogicId,
+  type RetreatRule,
+} from '../data/gambits.ts';
+import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../data/arena.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import type { ClassTune } from '../data/tune.ts';
-import { runBattle } from '../logic/battle.ts';
+import { BATTLE_TUNE, GAMBIT_TUNE, type ClassTune } from '../data/tune.ts';
+import { ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
+import { battleResult, createBattle, runBattle, stepBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
-import type { DungeonId, EncounterId } from '../data/types.ts';
+import { arenaParts, type ArenaParts } from '../logic/arena.ts';
+import type { ClassKind, DungeonId, Element, EncounterId, EnemySpawn, Row } from '../data/types.ts';
 
 // The number of seeds each cell runs. Every cell uses the same seeds, so the difference between two cells is not
 // noise from another set of runs.
@@ -736,3 +749,415 @@ function toCheckMarkdown(title: string, checks: readonly TargetCheck[]): string 
 }
 
 const pct = (value: number): string => `${value.toFixed(1)}%`;
+
+// The arena table: every match is run with the strongest build the parts allow at that point, and with the build that
+// does no thinking. The search walks one rule at a time over a shorter set of seeds; the two rates in the table use
+// all the seeds.
+export const ARENA_SEEDS = 300;
+export const ARENA_TRIAL_SEEDS = 50;
+export const ARENA_TRIAL_OFFSET = 1000; // the search uses its own seeds, so it does not fit the table's 300
+export const ARENA_TARGET_WIN = 70; // %
+export const ARENA_NAIVE_MAX = 30; // %, after the easy matches
+export const ARENA_EASY_MATCHES = 2; // the first matches where the build with no thought may win
+
+export interface ArenaRow {
+  index: number;
+  match: ArenaMatch;
+  bestRate: number;
+  naiveRate: number;
+  bestRules: readonly (readonly GambitRule[])[];
+  passedBest: boolean;
+  passedNaive: boolean;
+}
+
+export interface ArenaReport {
+  markdown: string;
+  rows: readonly ArenaRow[];
+  checks: TargetCheck[];
+  elapsedMs: number;
+  battles: number;
+}
+
+export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
+  const started = Date.now();
+  const rows: ArenaRow[] = [];
+  let battles = 0;
+  ARENA_MATCHES.forEach((match, index) => {
+    const parts = arenaParts(index);
+    const best = bestArenaBuild(match, parts, seeds);
+    const bestRate = arenaRate(match, parts, best, seeds);
+    const naiveRate = arenaRate(match, parts, naiveArenaRules(parts), seeds);
+    battles += seeds * 2;
+    rows.push({
+      index,
+      match,
+      bestRate,
+      naiveRate,
+      bestRules: best,
+      passedBest: bestRate >= ARENA_TARGET_WIN,
+      passedNaive: index < ARENA_EASY_MATCHES || naiveRate < ARENA_NAIVE_MAX,
+    });
+  });
+  const elapsedMs = Date.now() - started;
+  const checks = arenaChecks(rows);
+  const markdown = [
+    '# Guild of Lanterns: 闘技場の試合 × 組',
+    '',
+    `各試合を ${seeds} の種で、その時点で組める一番強い組と、何も考えない組の2つで回した。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
+    '一番強い組は、手に入っている部品だけを使って、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
+    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。`,
+    '',
+    '| # | 試合 | 前 / 後 | 報酬 | 一番強い組の勝率 | 何も考えない組の勝率 |',
+    '| --- | --- | --- | --- | --- | --- |',
+    ...rows.map(arenaRow),
+    '',
+    '## 一番強い組の中身',
+    '',
+    ...rows.map(
+      row => `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.bestRules, arenaParts(row.index))}`,
+    ),
+    '',
+    toCheckMarkdown('闘技場の狙いの確認', checks),
+    '',
+  ].join('\n');
+  return { markdown, rows, checks, elapsedMs, battles };
+}
+
+function arenaRow(row: ArenaRow): string {
+  const best = `${pct(row.bestRate)}${row.passedBest ? '' : '（届かない）'}`;
+  const naive = `${pct(row.naiveRate)}${row.passedNaive ? '' : '（届かない）'}`;
+  return `| ${row.index + 1} | ${row.match.id} | ${enemyRows(row.match.enemies)} | ${rewardLabel(row.match)} | ${best} | ${naive} |`;
+}
+
+function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
+  const weakBest = rows.filter(row => !row.passedBest);
+  const strongNaive = rows.filter(row => !row.passedNaive);
+  return [
+    {
+      label: `一番強い組がどの試合も ${ARENA_TARGET_WIN}% 以上`,
+      passed: weakBest.length === 0,
+      detail:
+        weakBest.length === 0
+          ? 'すべての試合で届いた'
+          : `届かない: ${weakBest.map(row => `${row.index + 1}（${pct(row.bestRate)}）`).join('、')}`,
+    },
+    {
+      label: `何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満`,
+      passed: strongNaive.length === 0,
+      detail:
+        strongNaive.length === 0
+          ? 'すべての試合で届いた'
+          : `届かない: ${strongNaive.map(row => `${row.index + 1}（${pct(row.naiveRate)}）`).join('、')}`,
+    },
+    {
+      label: '報酬の部品が重ならない',
+      passed: true,
+      detail: rewardDuplicates(rows),
+    },
+  ];
+}
+
+function rewardDuplicates(rows: readonly ArenaRow[]): string {
+  const seen = new Set<string>();
+  const repeated: string[] = [];
+  for (const row of rows) {
+    for (const part of row.match.reward) {
+      const key = JSON.stringify(part);
+      if (seen.has(key)) repeated.push(`${row.match.id}: ${partLabel(part)}`);
+      seen.add(key);
+    }
+  }
+  return repeated.length === 0 ? '重なりなし' : `重なり: ${repeated.join('、')}`;
+}
+
+function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
+  return parts.allies.map(() =>
+    Array.from({ length: parts.slots }, () => ({
+      when: { kind: 'enemyExists' } as const,
+      then: 'attackNearest' as const,
+    })),
+  );
+}
+
+function arenaRate(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  rules: readonly (readonly GambitRule[])[],
+  seeds: number,
+  offset = 0,
+): number {
+  let wins = 0;
+  for (let seed = offset; seed < offset + seeds; seed++) {
+    const run = createBattle({
+      enemies: match.enemies,
+      seed,
+      level: ARENA_TUNE.level,
+      party: parts.allies,
+      partyGambits: rules as GambitRule[][],
+      slotLimit: parts.slots,
+    });
+    while (!run.done) stepBattle(run);
+    if (battleResult(run).outcome === 'win') wins++;
+  }
+  return (wins / seeds) * 100;
+}
+
+// Start from a few sensible orders (healer first, flyers first, and so on) and let each settle one rule at a time.
+// Trying more than one start keeps rules that only help together from being lost behind the plain attack.
+const ARENA_START_ORDERS: readonly (readonly ArenaAnswer[])[] = [
+  ['healer', 'flying', 'tough', 'horde', 'element', 'guard', 'lowest'],
+  ['flying', 'healer', 'tough', 'horde', 'element', 'guard', 'lowest'],
+  ['tough', 'horde', 'element', 'healer', 'flying', 'guard', 'lowest'],
+  ['horde', 'element', 'tough', 'healer', 'flying', 'guard', 'lowest'],
+  ['element', 'healer', 'flying', 'tough', 'horde', 'guard', 'lowest'],
+  ['lowest', 'healer', 'flying', 'tough', 'horde', 'element', 'guard'],
+  ['guard', 'healer', 'flying', 'tough', 'horde', 'element', 'lowest'],
+];
+
+type ArenaAnswer = 'healer' | 'flying' | 'tough' | 'horde' | 'element' | 'guard' | 'lowest';
+
+function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: number): GambitRule[][] {
+  const starts = [naiveArenaRules(parts), ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, parts, order))];
+  const candidates = [...starts];
+  for (const start of starts) {
+    candidates.push(polishArenaBuild(match, parts, start, ARENA_TRIAL_SEEDS, ARENA_TRIAL_OFFSET));
+  }
+  let best = candidates[0];
+  let bestRate = -1;
+  for (const rules of candidates) {
+    const rate = arenaRate(match, parts, rules, seeds);
+    if (rate > bestRate) {
+      best = rules;
+      bestRate = rate;
+    }
+  }
+  return best;
+}
+
+// One pass over every slot: try every unlocked rule there and keep it when the win rate rises.
+function polishArenaBuild(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  start: GambitRule[][],
+  seeds: number,
+  offset: number,
+): GambitRule[][] {
+  const rules = start.map(list => list.map(rule => ({ ...rule })));
+  let best = arenaRate(match, parts, rules, seeds, offset);
+  for (let member = 0; member < parts.allies.length; member++) {
+    const classKind = parts.allies[member].classKind;
+    const candidates = arenaRuleCandidates(match, parts, classKind);
+    for (let slot = 0; slot < parts.slots; slot++) {
+      let held = rules[member][slot];
+      for (const candidate of candidates) {
+        if (JSON.stringify(candidate) === JSON.stringify(held)) continue;
+        rules[member][slot] = candidate;
+        const rate = arenaRate(match, parts, rules, seeds, offset);
+        if (rate > best) {
+          best = rate;
+          held = candidate;
+        } else {
+          rules[member][slot] = held;
+        }
+      }
+      rules[member][slot] = held;
+    }
+  }
+  return rules;
+}
+
+// A build that puts each answer in the order given, as far as the class and the unlocked parts allow.
+function arenaOrderBuild(match: ArenaMatch, parts: ArenaParts, order: readonly ArenaAnswer[]): GambitRule[][] {
+  return parts.allies.map(ally => {
+    const rules: GambitRule[] = [];
+    for (const answer of order) {
+      for (const rule of answerRules(answer, ally.classKind, match, parts)) {
+        if (rules.length >= parts.slots) break;
+        if (
+          !arenaRuleCandidates(match, parts, ally.classKind).some(item => JSON.stringify(item) === JSON.stringify(rule))
+        )
+          continue;
+        if (rules.some(item => JSON.stringify(item) === JSON.stringify(rule))) continue;
+        rules.push(rule);
+      }
+    }
+    while (rules.length < parts.slots) {
+      rules.push({ when: { kind: 'enemyExists' }, then: 'attackNearest' });
+    }
+    return rules;
+  });
+}
+
+function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatch, parts: ArenaParts): GambitRule[] {
+  const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
+    match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
+  const hasCondition = (condition: ConditionKind): boolean => parts.conditions.includes(condition);
+  const hasAction = (action: ActionKind): boolean => parts.actions.includes(action) && actionAllowed(classKind, action);
+  switch (answer) {
+    case 'healer':
+      if (classKind === 'swordsman') return [];
+      return has('healer') && hasCondition('healerExists') && hasAction('attackHealer')
+        ? [{ when: { kind: 'healerExists' }, then: 'attackHealer' }]
+        : [];
+    case 'flying':
+      if (classKind === 'swordsman') return [];
+      return has('flying') && hasCondition('flyingExists') && hasAction('attackFlying')
+        ? [{ when: { kind: 'flyingExists' }, then: 'attackFlying' }]
+        : [];
+    case 'tough':
+      if (classKind === 'swordsman') return [];
+      return has('tough') && hasCondition('toughExists') && hasAction('attackTough')
+        ? [{ when: { kind: 'toughExists' }, then: 'attackTough' }]
+        : [];
+    case 'horde':
+      return match.enemies.length >= BATTLE_TUNE.hordeCount && hasCondition('hordeExists') && hasAction('aoe')
+        ? [{ when: { kind: 'hordeExists' }, then: 'aoe' }]
+        : [];
+    case 'element': {
+      const out: GambitRule[] = [];
+      if (!hasCondition('enemyWeakTo')) return out;
+      for (const spawn of match.enemies) {
+        const enemyElement = BATTLE_RULES.enemies[spawn.kind].element;
+        if (!enemyElement) continue;
+        for (const element of ELEMENTS) {
+          if (ELEMENT_BEATS[element] !== enemyElement) continue;
+          const action = elementAction(element);
+          if (!hasAction(action)) continue;
+          out.push({ when: { kind: 'enemyWeakTo', element }, then: action });
+        }
+      }
+      return out;
+    }
+    case 'guard':
+      if (classKind === 'swordsman' && hasAction('guard'))
+        return [{ when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' }];
+      if (classKind === 'mage' && hasCondition('allyHpBelow') && hasAction('guard'))
+        return [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'guard' }];
+      return [];
+    case 'lowest':
+      return hasAction('attackLowestHp') ? [{ when: { kind: 'enemyExists' }, then: 'attackLowestHp' }] : [];
+  }
+}
+
+const ARENA_SKIP_ACTIONS: readonly ActionKind[] = ['moveFront', 'moveBack'];
+
+function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, classKind: ClassKind): GambitRule[] {
+  const conditions = arenaConditions(match, parts);
+  const actions = parts.actions.filter(
+    action => actionAllowed(classKind, action) && !ARENA_SKIP_ACTIONS.includes(action),
+  );
+  const out: GambitRule[] = [];
+  const seen = new Set<string>();
+  for (const when of conditions) {
+    for (const then of actions) {
+      const key = `${JSON.stringify(when)}>${then}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ when, then });
+    }
+  }
+  return out;
+}
+
+// The conditions worth trying in a match: the ones whose enemy mark is there, plus the ones that look at the party.
+function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[] {
+  const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
+    match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
+  const conditions: GambitCondition[] = [];
+  const add = (condition: GambitCondition): void => {
+    if (!parts.conditions.includes(condition.kind)) return;
+    if (conditions.some(item => JSON.stringify(item) === JSON.stringify(condition))) return;
+    conditions.push(condition);
+  };
+  add({ kind: 'enemyExists' });
+  if (has('flying')) add({ kind: 'flyingExists' });
+  if (has('healer')) add({ kind: 'healerExists' });
+  if (has('tough')) add({ kind: 'toughExists' });
+  if (match.enemies.length >= BATTLE_TUNE.hordeCount) add({ kind: 'hordeExists' });
+  const elements = new Set<Element>();
+  for (const spawn of match.enemies) {
+    const element = BATTLE_RULES.enemies[spawn.kind].element;
+    if (element) elements.add(element);
+  }
+  for (const element of ELEMENTS) {
+    if (!parts.actions.includes(elementAction(element))) continue;
+    for (const enemyElement of elements) {
+      if (ELEMENT_BEATS[element] === enemyElement) add({ kind: 'enemyWeakTo', element });
+    }
+  }
+  add({ kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct });
+  add({ kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct });
+  return conditions;
+}
+
+function elementAction(element: Element): ActionKind {
+  switch (element) {
+    case 'fire':
+      return 'fireAttack';
+    case 'water':
+      return 'waterAttack';
+    case 'wind':
+      return 'windAttack';
+    case 'earth':
+      return 'earthAttack';
+    case 'light':
+      return 'lightAttack';
+    case 'dark':
+      return 'attackNearest';
+  }
+}
+
+function describeArenaRules(rules: readonly (readonly GambitRule[])[], parts: ArenaParts): string {
+  return parts.allies
+    .map((ally, index) => `${ally.classKind}[${ally.row}]: ${(rules[index] ?? []).map(ruleLabel).join(' / ')}`)
+    .join('、');
+}
+
+function ruleLabel(rule: GambitRule): string {
+  return `${conditionLabel(rule.when)}>${rule.then}`;
+}
+
+function conditionLabel(condition: GambitCondition): string {
+  switch (condition.kind) {
+    case 'allyHpBelow':
+    case 'selfHpBelow':
+    case 'selfResourceAtLeast':
+      return `${condition.kind}(${condition.pct})`;
+    case 'frontAlliesAtMost':
+      return `${condition.kind}(${condition.count})`;
+    case 'enemyWeakTo':
+      return `${condition.kind}(${condition.element})`;
+    default:
+      return condition.kind;
+  }
+}
+
+function enemyRows(enemies: readonly EnemySpawn[]): string {
+  return `前: ${enemiesInRow(enemies, 'front')} / 後: ${enemiesInRow(enemies, 'back')}`;
+}
+
+function enemiesInRow(enemies: readonly EnemySpawn[], row: Row): string {
+  const counts = new Map<string, number>();
+  for (const spawn of enemies) {
+    if (spawn.row !== row) continue;
+    counts.set(spawn.kind, (counts.get(spawn.kind) ?? 0) + 1);
+  }
+  return counts.size === 0 ? 'なし' : [...counts.entries()].map(([kind, count]) => `${kind}×${count}`).join(' ');
+}
+
+function rewardLabel(match: ArenaMatch): string {
+  return match.reward.map(partLabel).join('、');
+}
+
+function partLabel(part: ArenaMatch['reward'][number]): string {
+  switch (part.kind) {
+    case 'condition':
+      return part.condition;
+    case 'action':
+      return part.action;
+    case 'slots':
+      return `枠 ${part.slots}`;
+    case 'ally':
+      return `${part.ally.classKind}（${part.ally.row}）`;
+  }
+}

@@ -8,6 +8,7 @@ import { ENCOUNTER_IDS } from '../data/encounters.ts';
 import {
   GAMBITS,
   RETREAT_KINDS,
+  actionAllowed,
   type ActionKind,
   type ConditionKind,
   type GambitCondition,
@@ -19,16 +20,17 @@ import {
 } from '../data/gambits.ts';
 import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { GAMBIT_TUNE } from '../data/tune.ts';
-import { elementOfAction } from '../logic/elements.ts';
 import type { ClassKind, DungeonId, Element, EncounterId } from '../data/types.ts';
+
+export { actionAllowed };
 
 export const SAVE_KEY = 'guild-of-lanterns/gambit-page';
 const SAVE_VERSION = 1;
 
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
-// 'single' keeps the one-encounter trial; a dungeon id starts a dive.
-export type PageLocation = DungeonId | 'single';
+// 'arena' plays the arena; 'single' keeps the one-encounter trial; a dungeon id starts a dive.
+export type PageLocation = DungeonId | 'single' | 'arena';
 
 export interface PageSave {
   v: number;
@@ -111,13 +113,8 @@ export function presetRules(preset: LogicId): GambitRule[][] {
   return PARTY.map(slot => padRules(GAMBITS[preset][slot.classKind]));
 }
 
-export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean {
-  // The mage carries the area hit, the elemental skills and the small heal; the swordsman taunts, hits hard and
-  // covers; the archer aims and doubles. Another class never sees those actions.
-  if (action === 'aoe' || action === 'mend' || elementOfAction(action) !== null) return classKind === 'mage';
-  if (action === 'coverFront' || action === 'taunt' || action === 'heavyBlow') return classKind === 'swordsman';
-  if (action === 'aimedShot' || action === 'doubleShot') return classKind === 'archer';
-  return true;
+export function parseGambitRule(raw: unknown, classKind: ClassKind): GambitRule | null {
+  return parseRule(raw, classKind);
 }
 
 type PlainConditionKind = Exclude<
@@ -195,11 +192,11 @@ function isEncounter(value: string): value is EncounterId {
 }
 
 function isLocation(value: string): value is PageLocation {
-  return value === 'single' || (Object.keys(DUNGEONS) as string[]).includes(value);
+  return value === 'single' || value === 'arena' || (Object.keys(DUNGEONS) as string[]).includes(value);
 }
 
 function dungeonFloors(location: PageLocation): number {
-  const id: DungeonId = location === 'single' ? 'forest' : location;
+  const id: DungeonId = location === 'single' || location === 'arena' ? 'forest' : location;
   return DUNGEONS[id].floors.length;
 }
 
@@ -233,7 +230,7 @@ function sanitizeRetreat(raw: unknown, location: PageLocation): RetreatRule {
 function defaultSave(): PageSave {
   return {
     v: SAVE_VERSION,
-    dungeon: 'forest',
+    dungeon: 'arena',
     encounter: 'field',
     level: 1,
     rules: defaultRules(),
@@ -243,7 +240,7 @@ function defaultSave(): PageSave {
 
 export function loadPageSave(): PageSave {
   const { data } = loadStore<PageSave>(SAVE_KEY, defaultSave);
-  const dungeon = isLocation(String(data.dungeon)) ? (data.dungeon as PageLocation) : 'forest';
+  const dungeon = isLocation(String(data.dungeon)) ? (data.dungeon as PageLocation) : 'arena';
   const encounter = isEncounter(String(data.encounter)) ? (data.encounter as EncounterId) : 'field';
   const level = LEVELS.includes(data.level as (typeof LEVELS)[number]) ? data.level : 1;
   return {
