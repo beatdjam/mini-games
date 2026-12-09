@@ -52,10 +52,14 @@ export interface BattleResult {
   enemyHpRatio: number;
 }
 
+// How well a hit worked, from the multipliers its damage passed through. A blocked hit never reached its target.
+export type HitEffect = 'strong' | 'weak' | 'normal' | 'blocked';
+
 export interface BattleEventTarget {
   id: string;
   damage: number;
   heal: number;
+  effect: HitEffect;
 }
 
 // What one character did in a step. A rule index is 0-based and null when no rule held (the fallback) or an enemy
@@ -285,8 +289,10 @@ function allyAct(
         actor.mp -= tune.aoeMpCost;
         const targets: BattleEventTarget[] = [];
         for (const target of enemies) {
-          if (target.alive)
-            targets.push({ id: target.id, damage: hit(actor, target, tune, tune.aoeMul, rng, true), heal: 0 });
+          if (target.alive) {
+            const damage = hit(actor, target, tune, tune.aoeMul, rng, true);
+            targets.push({ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune, true) });
+          }
         }
         events.push({ actorId: actor.id, action: 'aoe', rule: chosen.rule, targets });
         return;
@@ -323,7 +329,20 @@ function strike(
 ): void {
   if (target && canReach(actor, target, allies, enemies)) {
     const damage = hit(actor, target, tune, 1, rng);
-    events.push({ actorId: actor.id, action, rule, targets: [{ id: target.id, damage, heal: 0 }] });
+    events.push({
+      actorId: actor.id,
+      action,
+      rule,
+      targets: [{ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune) }],
+    });
+  } else if (target) {
+    // The attack was aimed at someone the character cannot reach, such as a melee on a flying enemy.
+    events.push({
+      actorId: actor.id,
+      action,
+      rule,
+      targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked' }],
+    });
   } else {
     events.push({ actorId: actor.id, action, rule, targets: [] });
   }
@@ -331,7 +350,7 @@ function strike(
 
 // A guard or a row change: the character itself is the target of the event.
 function selfEvent(actorId: string, action: BattleEventAction, rule: number | null): BattleEvent {
-  return { actorId, action, rule, targets: [{ id: actorId, damage: 0, heal: 0 }] };
+  return { actorId, action, rule, targets: [{ id: actorId, damage: 0, heal: 0, effect: 'normal' }] };
 }
 
 function enemyAct(
@@ -351,7 +370,7 @@ function enemyAct(
         actorId: actor.id,
         action: 'heal',
         rule: null,
-        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before }],
+        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal' }],
       });
       return;
     }
@@ -363,7 +382,14 @@ function enemyAct(
       actorId: actor.id,
       action: 'enemyAttack',
       rule: null,
-      targets: [{ id: target.id, damage, heal: 0 }],
+      targets: [{ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune) }],
+    });
+  } else if (target) {
+    events.push({
+      actorId: actor.id,
+      action: 'enemyAttack',
+      rule: null,
+      targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked' }],
     });
   } else {
     events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [] });
@@ -399,6 +425,20 @@ function hit(
     target.alive = false;
   }
   return damage;
+}
+
+// How well the hit worked, from the multipliers the damage passed through. The random variance is left out: the
+// sign of the named multipliers is what the view should show. An area hit also counts as strong on a horde.
+function hitEffect(attacker: Combatant, target: Combatant, tune: BattleTune, areaHit = false): HitEffect {
+  const magic = areaHit || attacker.attack === 'magic';
+  let mul = 1;
+  if (hasTrait(target, 'tough')) mul *= magic ? tune.toughMagicMul : tune.toughPhysicalMul;
+  if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) mul *= tune.archerFlyingMul;
+  if (target.guarding) mul *= tune.guardTakenMul;
+  if (areaHit && hasTrait(target, 'horde')) return 'strong';
+  if (mul > 1) return 'strong';
+  if (mul < 1) return 'weak';
+  return 'normal';
 }
 
 // Melee reaches the back row only while the front row is empty. A swordsman can reach a flying enemy only while

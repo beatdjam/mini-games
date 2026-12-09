@@ -20,7 +20,8 @@ body{
 button,select{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:#9ad7ff}
-#glApp{max-width:1100px;margin:0 auto;padding:18px 16px 40px}
+#glApp{max-width:1280px;margin:0 auto;padding:18px 16px 40px}
+#glLayout{display:grid;grid-template-columns:minmax(460px,520px) minmax(0,1fr);gap:16px;align-items:start}
 .topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
 .title{font-size:22px;font-weight:700;letter-spacing:.06em}
 .status{font-size:12px;letter-spacing:.18em;color:#8aa0b3;text-transform:uppercase}
@@ -35,51 +36,80 @@ button:hover{border-color:#54c8ff}
 button.active{border-color:#ffcf6a;color:#ffcf6a}
 button:disabled{opacity:.4;cursor:default}
 .enemies{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
-.enemy{display:flex;align-items:center;gap:6px;border:1px solid #263241;background:#0d151e;padding:4px 8px;border-radius:3px}
-.enemy-name{font-weight:600}
+#glEnemies .enemy{display:flex;align-items:center;gap:6px;border:1px solid #263241;background:#0d151e;padding:4px 8px;border-radius:3px}
+#glEnemies .enemy-name{font-weight:600}
 .trait{font-size:11px;color:#ffcf6a;border:1px solid #5a4a26;padding:0 5px;border-radius:2px}
+#glBuilder{max-height:calc(100vh - 96px);overflow:auto}
 #glParty{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
 .member{border:1px solid #263241;background:#0d151e;padding:8px}
 .member-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
-.member-name{font-weight:600}
+.member-name{font-weight:600;border-radius:2px;padding:0 2px}
+.rule.flash,.member-name.flash{animation-name:ruleFlash;animation-timing-function:ease-out}
+@keyframes ruleFlash{0%,100%{background:transparent;box-shadow:none}30%{background:#4a3b17;box-shadow:0 0 0 1px #ffcf6a inset}}
 .member-meta{font-size:11px;color:#8aa0b3}
-.rule{display:grid;grid-template-columns:1.5em minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;margin:4px 0}
+.rule{display:grid;grid-template-columns:1.5em minmax(0,1fr) auto;grid-template-areas:'num when pct' '. then then';align-items:center;gap:4px 6px;margin:6px 0}
 .rule-num{color:#ffcf6a;font-variant-numeric:tabular-nums;text-align:right}
+.rule-num{grid-area:num}.rule-when{grid-area:when}.rule-pct{grid-area:pct}.rule-then{grid-area:then}
 .rule select{min-width:0;width:100%}
 .rule-pct{width:5.2em}
 #glBattle .controls{display:flex;flex-wrap:wrap;gap:8px}
 #glSeed{font-family:ui-monospace,monospace;color:#ffcf6a}
-#glStage{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
-.side{border:1px solid #263241;background:#0d151e;padding:8px;min-height:120px}
-.side h3{margin:0 0 6px;font-size:12px;letter-spacing:.12em;color:#8aa0b3;text-transform:uppercase}
-.side.enemy h3{color:#ff9a8a}
-.rows{display:flex;flex-direction:column;gap:6px}
-.unit-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
-.row-label{width:2.4em;font-size:11px;color:#6f8396;padding-top:4px}
-.unit{flex:1 1 120px;min-width:110px;border:1px solid #33475b;background:#111923;padding:5px 6px}
-.unit.downed{opacity:.45}
-.unit.downed .unit-name{text-decoration:line-through}
-.unit-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
-.unit-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.unit-flags{font-size:10px;color:#ffcf6a;white-space:nowrap}
+#glStage{position:relative;margin-top:12px;border:1px solid #263241;background:linear-gradient(#0d151e,#070c12);min-height:340px;overflow:hidden;border-radius:3px}
+.field-head{display:grid;grid-template-columns:1fr 1fr;padding:6px 10px;border-bottom:1px solid #263241;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.field-side.ally{color:#8aa0b3}
+.field-side.enemy{color:#ff9a8a;text-align:right}
+.field-ground{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px;min-height:300px;align-items:start}
+.field-column{display:flex;flex-direction:column;gap:10px;min-width:0}
+.field-column.ally-front,.field-column.enemy-front{border-left:1px dashed #263241;border-right:1px dashed #263241;padding:0 4px}
+.field-column.enemy-front{border-left:none}
+.field-column.ally-back{border-right:1px dashed #263241;padding-right:4px}
+.field-column.enemy-back{border-left:1px dashed #263241;padding-left:4px}
+.column-label{font-size:10px;color:#6f8396;text-align:center;letter-spacing:.08em}
+.field-unit{position:relative;border:1px solid #33475b;background:#111923;padding:6px 6px 5px;border-radius:4px;text-align:center;transition:transform .18s ease,opacity .18s ease,filter .18s ease}
+.field-unit.airborne{transform:translateY(-12px)}
+.field-unit.downed{opacity:.45;filter:grayscale(.6)}
+.field-unit.downed .unit-name{text-decoration:line-through}
+.field-unit.downed .unit-shape{transform:rotate(90deg)}
+.unit-traits{display:flex;justify-content:center;gap:3px;min-height:14px;flex-wrap:wrap}
+.trait-mark{font-size:10px;line-height:1.3;color:#ffcf6a;border:1px solid #5a4a26;border-radius:2px;padding:0 3px}
+.unit-shape{width:42px;height:42px;margin:2px auto 3px;display:flex;align-items:center;justify-content:center;border:2px solid #54c8ff;background:#0d151e;font-weight:700;font-size:15px;border-radius:6px;transition:transform .2s ease}
+.field-unit.enemy .unit-shape{border-color:#ff9a8a;border-radius:50%}
+.field-unit.ally[data-id^="archer"] .unit-shape{border-radius:50% 50% 0 0}
+.field-unit.ally[data-id^="mage"] .unit-shape{border-radius:50%}
+.unit-name{font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{height:5px;background:#263241;margin-top:3px;border-radius:2px;overflow:hidden}
 .bar span{display:block;height:100%;width:100%;transition:width .08s linear}
 .bar.hp span{background:#6bdc8a}
 .bar.gauge span{background:#54c8ff}
-.unit.downed .bar.hp span{background:#ff6b6b}
-.unit-mp{font-size:10px;color:#8aa0b3;margin-top:2px}
-.unit-action{font-size:10px;color:#b9c7d3;margin-top:3px;min-height:1.4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#glLog{height:180px;overflow:auto;margin-top:12px;padding:8px;border:1px solid #263241;background:#070c12;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c7d3}
+.field-unit.downed .bar.hp span{background:#ff6b6b}
+.rule-badge{position:absolute;top:2px;left:3px;font-size:10px;line-height:1.3;color:#ffcf6a;background:#17130a;border:1px solid #5a4a26;border-radius:2px;padding:0 2px}
+.field-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.fx-shot{position:absolute;width:9px;height:9px;border-radius:50%;background:#54c8ff;box-shadow:0 0 7px #54c8ff}
+.fx-shot.magic{background:#b58cff;box-shadow:0 0 10px #b58cff}
+.fx-line{position:absolute;height:2px;transform-origin:0 50%;border-radius:1px}
+.fx-line.ranged{background:#d6e2ee}
+.fx-line.heal{background:#6bdc8a;box-shadow:0 0 6px #6bdc8a}
+.float-num{position:absolute;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 2px #000}
+.float-num.strong{font-size:21px;color:#ffe27a}
+.float-num.normal{font-size:16px;color:#e6edf3}
+.float-num.weak{font-size:12px;color:#9aa7b3}
+.float-num.blocked{font-size:13px;color:#c8d2dc}
+#glLog{height:150px;overflow:auto;margin-top:12px;padding:8px;border:1px solid #263241;background:#070c12;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c7d3}
 .log-line{white-space:nowrap}
 #glResult,#glBatchResult{margin-top:12px;border:1px solid #5a4a26;background:#17130a;padding:10px}
 .result-title{font-size:14px;font-weight:700;letter-spacing:.1em;color:#ffcf6a;margin-bottom:4px}
 .result-line{font-size:13px}
+@media (max-width:980px){
+  #glLayout{grid-template-columns:minmax(0,1fr)}
+  #glBuilder{max-height:none;overflow:visible}
+}
 @media (max-width:700px){
   #glApp{padding:10px 10px 30px}
   #glParty{grid-template-columns:minmax(0,1fr)}
-  #glStage{grid-template-columns:minmax(0,1fr)}
   .rule{grid-template-columns:1.5em minmax(0,1fr) auto}
   .rule-then{grid-column:2 / -1}
+  .field-ground{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .field-column.ally-front,.field-column.enemy-front,.field-column.ally-back,.field-column.enemy-back{border:none;padding:0}
 }
 </style>
 </head>
@@ -93,6 +123,7 @@ button:disabled{opacity:.4;cursor:default}
     <a href="../../" data-i18n="app.back"></a>
   </header>
 
+  <div id="glLayout">
   <section class="panel" id="glBuilder">
     <h2 data-i18n="builder.title"></h2>
     <div class="row">
@@ -136,6 +167,7 @@ button:disabled{opacity:.4;cursor:default}
     <div id="glResult" hidden></div>
     <div id="glBatchResult" hidden></div>
   </section>
+  </div>
 </div>
 <script type="module" src="./src/main.ts"></script>
 </body>

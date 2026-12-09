@@ -1,0 +1,301 @@
+// The battlefield: allies on the left, enemies on the right, each side in a front row (toward the middle) and a back
+// row (outward). It only reads the battle's state and events; the battle's clock stays in logic/battle.ts.
+import { t } from '@engine/core/index.ts';
+import { VIEW_TUNE } from '../data/view.ts';
+import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../logic/battle.ts';
+import type { Row, Side } from '../data/types.ts';
+
+type ColumnKey = `${Side}-${Row}`;
+
+const COLUMNS: readonly ColumnKey[] = ['ally-back', 'ally-front', 'enemy-front', 'enemy-back'];
+
+interface UnitView {
+  root: HTMLElement;
+  traits: HTMLElement;
+  hp: HTMLElement;
+  gauge: HTMLElement;
+  rule: HTMLElement;
+  row: Row;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+// The page owns the name of a character (it counts the two swordsmen); the field only draws it.
+export type FieldLabel = (unit: Combatant, run: BattleRun) => string;
+
+export class BattleField {
+  private readonly root: HTMLElement;
+  private readonly label: FieldLabel;
+  private readonly columns = new Map<ColumnKey, HTMLElement>();
+  private readonly units = new Map<string, UnitView>();
+  private readonly combatants = new Map<string, Combatant>();
+  private fx: HTMLElement | null = null;
+
+  constructor(root: HTMLElement, label: FieldLabel) {
+    this.root = root;
+    this.label = label;
+  }
+
+  clear(): void {
+    this.columns.clear();
+    this.units.clear();
+    this.combatants.clear();
+    this.fx = null;
+    this.root.replaceChildren();
+  }
+
+  render(run: BattleRun): void {
+    this.clear();
+    const head = document.createElement('div');
+    head.className = 'field-head';
+    head.append(sideHead('ally'), sideHead('enemy'));
+
+    const ground = document.createElement('div');
+    ground.className = 'field-ground';
+    for (const key of COLUMNS) {
+      const column = document.createElement('div');
+      column.className = `field-column ${key}`;
+      const label = document.createElement('div');
+      label.className = 'column-label';
+      label.textContent = t(`row.${key.endsWith('front') ? 'front' : 'back'}`);
+      column.append(label);
+      this.columns.set(key, column);
+      ground.append(column);
+    }
+
+    const fx = document.createElement('div');
+    fx.className = 'field-fx';
+    this.fx = fx;
+
+    this.root.append(head, ground, fx);
+    for (const unit of [...run.allies, ...run.enemies]) {
+      this.combatants.set(unit.id, unit);
+      const view = this.createUnit(unit, run);
+      this.units.set(unit.id, view);
+      this.columnOf(unit).append(view.root);
+    }
+    this.update(run);
+  }
+
+  update(run: BattleRun): void {
+    for (const unit of [...run.allies, ...run.enemies]) {
+      this.combatants.set(unit.id, unit);
+      const view = this.units.get(unit.id);
+      if (!view) continue;
+      if (view.row !== unit.row) {
+        this.columnOf(unit).append(view.root);
+        view.row = unit.row;
+      }
+      view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
+      view.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
+      view.root.classList.toggle('downed', !unit.alive);
+      view.root.classList.toggle('airborne', unit.airborne);
+      view.traits.replaceChildren(...traitMarks(unit));
+      view.root.title = this.label(unit, run);
+    }
+  }
+
+  // Show the events of one step. `animate` is false for the instant run and the hundred, which draw the final state
+  // only; the rule number is still kept beside the character.
+  play(run: BattleRun, animate: boolean): void {
+    for (const event of run.events) {
+      const actor = this.units.get(event.actorId);
+      if (actor) {
+        if (event.rule === null) {
+          actor.rule.hidden = true;
+        } else {
+          actor.rule.hidden = false;
+          actor.rule.textContent = t('battle.ruleTag', { n: event.rule + 1 }).trim();
+        }
+      }
+      if (!animate) continue;
+      this.playEvent(event);
+    }
+  }
+
+  private playEvent(event: BattleEvent): void {
+    const actorView = this.units.get(event.actorId);
+    const actor = this.combatants.get(event.actorId);
+    if (!actorView || !actor) return;
+    if (event.action === 'guard' || event.action === 'moveFront' || event.action === 'moveBack') {
+      this.pulse(actorView.root);
+      return;
+    }
+    const from = this.center(actorView.root);
+    for (const target of event.targets) {
+      const targetView = this.units.get(target.id);
+      if (!targetView) continue;
+      const to = this.center(targetView.root);
+      if (event.action === 'heal') this.line('heal', from, to);
+      else if (event.action === 'aoe') this.shot('magic', from, to);
+      else if (actor.attack === 'melee') this.lunge(actorView.root, from, to);
+      else if (actor.attack === 'ranged') this.line('ranged', from, to);
+      else this.shot('magic', from, to);
+      this.floatNumber(target, targetView.root);
+    }
+  }
+
+  private createUnit(unit: Combatant, run: BattleRun): UnitView {
+    const root = document.createElement('div');
+    root.className = `field-unit ${unit.side}`;
+    root.dataset.id = unit.id;
+    root.dataset.side = unit.side;
+
+    const traits = document.createElement('div');
+    traits.className = 'unit-traits';
+    const shape = document.createElement('div');
+    shape.className = 'unit-shape';
+    shape.textContent = mark(unit);
+    const name = document.createElement('div');
+    name.className = 'unit-name';
+    name.textContent = this.label(unit, run);
+    const hp = bar('hp');
+    const gauge = bar('gauge');
+    const rule = document.createElement('span');
+    rule.className = 'rule-badge';
+    rule.hidden = true;
+
+    root.append(rule, traits, shape, name, hp.bar, gauge.bar);
+    return {
+      root,
+      traits,
+      hp: hp.fill,
+      gauge: gauge.fill,
+      rule,
+      row: unit.row,
+    };
+  }
+
+  private columnOf(unit: Combatant): HTMLElement {
+    const key: ColumnKey = `${unit.side}-${unit.row}`;
+    const column = this.columns.get(key);
+    if (!column) {
+      // A unit in an unknown row still has to land somewhere; the front column of its side is the fallback.
+      const fallback = this.columns.get(`${unit.side}-front`);
+      if (fallback) return fallback;
+    }
+    return column ?? this.root;
+  }
+
+  private center(element: HTMLElement): Point {
+    const base = this.root.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return { x: box.left - base.left + box.width / 2, y: box.top - base.top + box.height / 2 };
+  }
+
+  private shot(kind: 'magic' | 'ranged', from: Point, to: Point): void {
+    if (!this.fx) return;
+    const node = document.createElement('div');
+    node.className = `fx-shot ${kind}`;
+    node.style.left = `${from.x}px`;
+    node.style.top = `${from.y}px`;
+    this.fx.append(node);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const anim = node.animate(
+      [
+        { transform: 'translate(-50%, -50%)', opacity: 1 },
+        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px)`, opacity: 1 },
+      ],
+      { duration: VIEW_TUNE.attackSec * 1000, easing: 'ease-in' },
+    );
+    anim.onfinish = () => node.remove();
+  }
+
+  private line(kind: 'heal' | 'ranged', from: Point, to: Point): void {
+    if (!this.fx) return;
+    const node = document.createElement('div');
+    node.className = `fx-line ${kind}`;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    node.style.left = `${from.x}px`;
+    node.style.top = `${from.y}px`;
+    node.style.width = `${Math.hypot(dx, dy)}px`;
+    node.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    this.fx.append(node);
+    const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: VIEW_TUNE.attackSec * 1000,
+      easing: 'ease-out',
+    });
+    anim.onfinish = () => node.remove();
+  }
+
+  private lunge(element: HTMLElement, from: Point, to: Point): void {
+    const dx = (to.x - from.x) * 0.28;
+    const dy = (to.y - from.y) * 0.28;
+    const anim = element.animate(
+      [
+        { transform: 'translate(0, 0)' },
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: 'translate(0, 0)' },
+      ],
+      { duration: VIEW_TUNE.attackSec * 1000, easing: 'ease-out' },
+    );
+    anim.onfinish = () => element.removeAttribute('style');
+  }
+
+  private pulse(element: HTMLElement): void {
+    const anim = element.animate(
+      [{ filter: 'brightness(1)' }, { filter: 'brightness(1.5)' }, { filter: 'brightness(1)' }],
+      {
+        duration: VIEW_TUNE.attackSec * 1000,
+        easing: 'ease-out',
+      },
+    );
+    anim.onfinish = () => element.removeAttribute('style');
+  }
+
+  private floatNumber(target: BattleEventTarget, element: HTMLElement): void {
+    if (!this.fx) return;
+    if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
+    const point = this.center(element);
+    const node = document.createElement('div');
+    node.className = `float-num ${target.effect}`;
+    node.textContent =
+      target.effect === 'blocked' ? t('battle.blocked') : target.heal > 0 ? `+${target.heal}` : `-${target.damage}`;
+    node.style.left = `${point.x}px`;
+    node.style.top = `${point.y - 16}px`;
+    this.fx.append(node);
+    const anim = node.animate(
+      [
+        { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) translateY(-26px)', opacity: 0 },
+      ],
+      { duration: VIEW_TUNE.floatSec * 1000, easing: 'ease-out' },
+    );
+    anim.onfinish = () => node.remove();
+  }
+}
+
+function sideHead(side: Side): HTMLElement {
+  const head = document.createElement('div');
+  head.className = `field-side ${side}`;
+  head.textContent = side === 'ally' ? t('battle.allies') : t('battle.enemies');
+  return head;
+}
+
+function bar(kind: 'hp' | 'gauge'): { bar: HTMLElement; fill: HTMLElement } {
+  const root = document.createElement('div');
+  root.className = `bar ${kind}`;
+  const fill = document.createElement('span');
+  root.append(fill);
+  return { bar: root, fill };
+}
+
+function mark(unit: Combatant): string {
+  if (unit.classKind) return t(`field.mark.${unit.classKind}`);
+  if (unit.enemyKind) return t(`field.mark.${unit.enemyKind}`);
+  return '';
+}
+
+function traitMarks(unit: Combatant): HTMLElement[] {
+  return unit.traits.map(trait => {
+    const mark = document.createElement('span');
+    mark.className = 'trait-mark';
+    mark.textContent = t(`trait.mark.${trait}`);
+    return mark;
+  });
+}

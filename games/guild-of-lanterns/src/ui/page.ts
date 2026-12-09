@@ -6,7 +6,7 @@ import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { LOGIC_IDS, type ActionKind, type ConditionKind, type GambitCondition, type LogicId } from '../data/gambits.ts';
 import { BATTLE_TUNE } from '../data/tune.ts';
-import type { EncounterId, EnemyKind, PartySlot, Row } from '../data/types.ts';
+import type { EncounterId, EnemyKind, PartySlot } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -26,30 +26,19 @@ import {
   writePageSave,
   type PageSave,
 } from './save.ts';
-import { VIEW_TUNE } from './tune.ts';
+import { BattleField } from './field.ts';
+import { VIEW_TUNE } from '../data/view.ts';
 
 type Speed = number | 'instant';
-
-interface UnitCard {
-  root: HTMLElement;
-  row: Row;
-  hp: HTMLElement;
-  gauge: HTMLElement;
-  flags: HTMLElement;
-  action: HTMLElement;
-  mp: HTMLElement | null;
-}
-
-const ROWS: readonly Row[] = ['front', 'back'];
 
 const data: PageSave = loadPageSave();
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
 let timer: number | null = null;
+let flashTimer: number | null = null;
 let lastSeed: number | null = null;
 let labels = new Map<string, string>();
-let cards = new Map<string, UnitCard>();
-let rowBoxes = new Map<string, HTMLElement>();
+let field: BattleField | null = null;
 let started = false;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -57,6 +46,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 export function startPage(): void {
   if (started) return;
   started = true;
+  field = new BattleField($('glStage'), (unit, run) => unitLabel(unit, run));
   fillEncounterOptions();
   fillLevelOptions();
   fillPresetOptions();
@@ -134,9 +124,9 @@ function resetBattle(): void {
   stopTimer();
   currentRun = null;
   labels = new Map();
-  cards = new Map();
-  rowBoxes = new Map();
-  $('glStage').replaceChildren();
+  clearFlash();
+  if (field) field.clear();
+  else $('glStage').replaceChildren();
   $('glLog').replaceChildren();
   hide($('glResult'));
   hide($('glBatchResult'));
@@ -208,6 +198,8 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   const slot = PARTY[memberIndex];
   const row = document.createElement('div');
   row.className = 'rule';
+  row.dataset.member = String(memberIndex);
+  row.dataset.slot = String(slotIndex);
 
   const number = document.createElement('span');
   number.className = 'rule-num';
@@ -315,30 +307,43 @@ function finishRun(): void {
   stopTimer();
   while (!run.done) {
     stepBattle(run);
-    applyEvents(run);
+    applyEvents(run, false);
   }
-  updateStage(run);
+  field?.update(run);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
   showResult(battleResult(run));
 }
 
-function scheduleTick(): void {
+function scheduleTick(extraSec = 0): void {
   stopTimer();
   const run = currentRun;
   if (!run || run.done) return;
   const multiplier = speed === 'instant' ? 1 : speed;
-  const ms = (BATTLE_TUNE.dt * 1000) / multiplier;
+  const ms = (BATTLE_TUNE.dt * 1000) / multiplier + extraSec * 1000;
   timer = window.setTimeout(() => {
     timer = null;
     const active = currentRun;
     if (!active || active.done) return;
+    const wasAlive = livingIds(active);
     stepBattle(active);
-    updateStage(active);
-    applyEvents(active);
+    field?.update(active);
+    const fell = [...wasAlive].some(id => !isAlive(active, id));
+    applyEvents(active, true);
     if (active.done) showResult(battleResult(active));
-    else scheduleTick();
+    else scheduleTick(fell ? VIEW_TUNE.downSlowSec : 0);
   }, ms);
+}
+
+function livingIds(run: BattleRun): Set<string> {
+  const ids = new Set<string>();
+  for (const unit of [...run.allies, ...run.enemies]) if (unit.alive) ids.add(unit.id);
+  return ids;
+}
+
+function isAlive(run: BattleRun, id: string): boolean {
+  for (const unit of [...run.allies, ...run.enemies]) if (unit.id === id) return unit.alive;
+  return false;
 }
 
 function stopTimer(): void {
@@ -348,71 +353,9 @@ function stopTimer(): void {
 }
 
 function renderStage(run: BattleRun): void {
-  const stage = $('glStage');
-  stage.replaceChildren();
   labels = new Map();
-  cards = new Map();
-  rowBoxes = new Map();
-  stage.append(renderSide('ally', run), renderSide('enemy', run));
-  updateStage(run);
-}
-
-function renderSide(side: 'ally' | 'enemy', run: BattleRun): HTMLElement {
-  const box = document.createElement('div');
-  box.className = `side ${side}`;
-  const title = document.createElement('h3');
-  title.textContent = side === 'ally' ? t('battle.allies') : t('battle.enemies');
-  box.append(title);
-  const rows = document.createElement('div');
-  rows.className = 'rows';
-  const units = side === 'ally' ? run.allies : run.enemies;
-  for (const row of ROWS) {
-    const rowBox = document.createElement('div');
-    rowBox.className = 'unit-row';
-    rowBoxes.set(`${side}-${row}`, rowBox);
-    const label = document.createElement('div');
-    label.className = 'row-label';
-    label.textContent = t(`row.${row}`);
-    rowBox.append(label);
-    for (const unit of units) if (unit.row === row) rowBox.append(renderUnit(unit, run));
-    rows.append(rowBox);
-  }
-  box.append(rows);
-  return box;
-}
-
-function renderUnit(unit: BattleRun['allies'][number], run: BattleRun): HTMLElement {
-  const card = document.createElement('div');
-  card.className = 'unit';
-  card.dataset.id = unit.id;
-  const top = document.createElement('div');
-  top.className = 'unit-top';
-  const name = document.createElement('span');
-  name.className = 'unit-name';
-  name.textContent = unitLabel(unit, run);
-  const flags = document.createElement('span');
-  flags.className = 'unit-flags';
-  top.append(name, flags);
-  const hp = document.createElement('div');
-  hp.className = 'bar hp';
-  const hpFill = document.createElement('span');
-  hp.append(hpFill);
-  const gauge = document.createElement('div');
-  gauge.className = 'bar gauge';
-  const gaugeFill = document.createElement('span');
-  gauge.append(gaugeFill);
-  card.append(top, hp, gauge);
-  let mp: HTMLElement | null = null;
-  if (unit.classKind === 'mage') {
-    mp = document.createElement('div');
-    mp.className = 'unit-mp';
-    card.append(mp);
-  }
-  const action = document.createElement('div');
-  action.className = 'unit-action';
-  card.append(action);
-  cards.set(unit.id, { root: card, row: unit.row, hp: hpFill, gauge: gaugeFill, flags, action, mp });
-  return card;
+  for (const unit of [...run.allies, ...run.enemies]) labels.set(unit.id, unitLabel(unit, run));
+  field?.render(run);
 }
 
 function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
@@ -426,30 +369,7 @@ function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
   return unit.id;
 }
 
-function updateStage(run: BattleRun): void {
-  for (const unit of [...run.allies, ...run.enemies]) {
-    const card = cards.get(unit.id);
-    if (!card) continue;
-    if (card.row !== unit.row) {
-      const rowBox = rowBoxes.get(`${unit.side}-${unit.row}`);
-      if (rowBox) {
-        rowBox.append(card.root);
-        card.row = unit.row;
-      }
-    }
-    card.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
-    card.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
-    card.root.classList.toggle('downed', !unit.alive);
-    const flags: string[] = [];
-    if (!unit.alive) flags.push(t('battle.downed'));
-    if (unit.guarding) flags.push(t('battle.guarding'));
-    if (unit.airborne) flags.push(t('battle.airborne'));
-    card.flags.textContent = flags.join(t('list.sep'));
-    if (card.mp) card.mp.textContent = t('battle.mp', { mp: unit.mp, max: unit.maxMp });
-  }
-}
-
-function applyEvents(run: BattleRun): void {
+function applyEvents(run: BattleRun, animate: boolean): void {
   const log = $('glLog');
   for (const event of run.events) {
     const text = formatEvent(event);
@@ -457,10 +377,40 @@ function applyEvents(run: BattleRun): void {
     line.className = 'log-line';
     line.textContent = text;
     log.append(line);
-    const card = cards.get(event.actorId);
-    if (card) card.action.textContent = text;
+    if (animate) flashRule(event);
   }
+  field?.play(run, animate);
   if (run.events.length) log.scrollTop = log.scrollHeight;
+}
+
+// Light the rule row that held, or the character's name when no rule held. An enemy has no row to light.
+function flashRule(event: BattleEvent): void {
+  const run = currentRun;
+  if (!run || !run.allies.some(unit => unit.id === event.actorId)) return;
+  const memberIndex = Number(event.actorId.split('-').pop());
+  const area = $('glParty');
+  const target =
+    event.rule === null
+      ? area.querySelector<HTMLElement>(`[data-member="${memberIndex}"] .member-name`)
+      : area.querySelector<HTMLElement>(`.rule[data-member="${memberIndex}"][data-slot="${event.rule}"]`);
+  if (!target) return;
+  clearFlash();
+  target.classList.add('flash');
+  target.style.animationDuration = `${VIEW_TUNE.ruleFlashSec}s`;
+  flashTimer = window.setTimeout(() => {
+    target.classList.remove('flash');
+    flashTimer = null;
+  }, VIEW_TUNE.ruleFlashSec * 1000);
+}
+
+function clearFlash(): void {
+  if (flashTimer !== null) {
+    window.clearTimeout(flashTimer);
+    flashTimer = null;
+  }
+  $('glParty')
+    .querySelectorAll<HTMLElement>('.flash')
+    .forEach(element => element.classList.remove('flash'));
 }
 
 function formatEvent(event: BattleEvent): string {
@@ -471,6 +421,7 @@ function formatEvent(event: BattleEvent): string {
     ? event.targets
         .map(target => {
           const name = labels.get(target.id) ?? target.id;
+          if (target.effect === 'blocked') return `${name} ${t('battle.blocked')}`;
           if (target.heal > 0) return `${name} +${target.heal}`;
           if (target.damage > 0) return `${name} -${target.damage}`;
           return name;
