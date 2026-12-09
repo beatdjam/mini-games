@@ -281,6 +281,9 @@ LANG.en = {
     'arena.match.stormDeep': 'Deep Storm',
     'arena.match.mixedDeep': 'Deep Mixed',
     'arena.match.last': 'Final Match',
+    'arena.match.wornDown': 'Attrition',
+    'arena.match.wingWall': 'Wing Wall',
+    'arena.match.flood': 'Flood',
   },
   data: {},
 };

@@ -145,11 +145,11 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glEncounterRow').hidden).toBe(true);
   expect(el('#glLevelRow').hidden).toBe(true);
   expect(el('#glArena').hidden).toBe(false);
-  expect(el('#glArenaMatches').querySelectorAll('.arena-match')).toHaveLength(12);
+  expect(el('#glArenaMatches').querySelectorAll('.arena-match')).toHaveLength(15);
   const matchesBefore = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
   expect(matchesBefore[0].disabled).toBe(false);
   expect(matchesBefore[1].disabled).toBe(true);
-  expect(el('#glArenaMatches').querySelectorAll('.arena-match.locked')).toHaveLength(11);
+  expect(el('#glArenaMatches').querySelectorAll('.arena-match.locked')).toHaveLength(14);
 
   // the first build has the plain attack and two rules a character, and no flying part yet
   expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);

@@ -192,4 +192,42 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'action', action: 'doubleShot' },
     ],
   },
+  // 13: a long grind that wears the party down, where the small heal keeps it standing.
+  {
+    id: 'wornDown',
+    enemies: [
+      { kind: 'storm', row: 'front' },
+      { kind: 'golem', row: 'front' },
+      { kind: 'revenant', row: 'front' },
+      { kind: 'shaman', row: 'back' },
+      { kind: 'harpy', row: 'back' },
+    ],
+    reward: [{ kind: 'action', action: 'waterAttack' }],
+  },
+  // 14: flyers in front of a tough body and a healer, where the aimed shot reaches the back.
+  {
+    id: 'wingWall',
+    enemies: [
+      { kind: 'harpy', row: 'front' },
+      { kind: 'harpy', row: 'front' },
+      { kind: 'golem', row: 'back' },
+      { kind: 'shaman', row: 'back' },
+    ],
+    reward: [{ kind: 'condition', condition: 'allyTargeted' }],
+  },
+  // 15: a heavy charge behind a swarm, where a taunt or a guard takes the blow.
+  {
+    id: 'flood',
+    enemies: [
+      { kind: 'brute', row: 'front' },
+      { kind: 'wolf', row: 'front' },
+      { kind: 'wolf', row: 'front' },
+      { kind: 'wolf', row: 'front' },
+      { kind: 'wolf', row: 'front' },
+      { kind: 'shaman', row: 'back' },
+      { kind: 'shaman', row: 'back' },
+      { kind: 'shaman', row: 'back' },
+    ],
+    reward: [],
+  },
 ];
