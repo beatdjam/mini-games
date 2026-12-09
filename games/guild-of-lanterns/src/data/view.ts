@@ -7,4 +7,5 @@ export const VIEW_TUNE = {
   floatSec: 0.7, // s; a damage or heal number floats up and fades
   downSlowSec: 0.45, // s; extra wait on the frame where someone falls
   ruleFlashSec: 0.9, // s; a matched rule row stays lit
+  betweenSec: 1.1, // s; the pause between floors that shows the cleared floor and the retreat check
 };

@@ -42,7 +42,27 @@ export type BattleOptions = BattleGambits & {
   seed: number;
   level: number;
   rules?: BattleRules; // left out, the game's own tables are used; the comparison passes the values it is trying
+  start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
 };
+
+// One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.
+export interface AllyStart {
+  hp: number;
+  mp: number;
+  alive: boolean;
+}
+
+// A party member's values before a battle. The dive keeps the HP and MP; makeAllies builds the combatants from these.
+export interface PartyBase {
+  classKind: ClassKind;
+  row: Row;
+  attack: AttackKind;
+  maxHp: number;
+  maxMp: number;
+  atk: number;
+  def: number;
+  speed: number;
+}
 
 export interface BattleResult {
   outcome: BattleOutcome;
@@ -86,7 +106,7 @@ export interface BattleRun {
 
 export function createBattle(options: BattleOptions): BattleRun {
   const rules = options.rules ?? BATTLE_RULES;
-  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits);
+  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits, options.start);
   const enemies = makeEnemies(options.encounter, rules);
 
   const streams = createStreams(STREAM_SALT);
@@ -154,44 +174,72 @@ export function runBattle(options: BattleOptions): BattleResult {
   return battleResult(run);
 }
 
+// The party's values at a level, before any battle. The dive starts its members from these so the HP and MP it
+// carries match the battle's own numbers.
+export function partyBase(level: number, rules: BattleRules = BATTLE_RULES): PartyBase[] {
+  const grown = Math.max(0, Math.floor(level) - 1);
+  const base: PartyBase[] = [];
+  for (const slot of PARTY) {
+    const def = rules.classes[slot.classKind];
+    const growth = rules.classTune[slot.classKind];
+    base.push({
+      classKind: slot.classKind,
+      row: slot.row,
+      attack: def.attack,
+      maxHp: Math.round(def.hp + growth.hp * grown),
+      maxMp: Math.round(def.mp + growth.mp * grown),
+      atk: def.atk + growth.atk * grown,
+      def: def.def + growth.def * grown,
+      speed: def.speed + growth.speed * grown,
+    });
+  }
+  return base;
+}
+
 function makeAllies(
   level: number,
   rules: BattleRules,
   classGambits: GambitSet | undefined,
   partyGambits: readonly (readonly GambitRule[])[] | undefined,
+  starts: readonly AllyStart[] | undefined,
 ): Combatant[] {
-  const grown = Math.max(0, Math.floor(level) - 1);
+  const base = partyBase(level, rules);
   const allies: Combatant[] = [];
-  for (let i = 0; i < PARTY.length; i++) {
+  for (let i = 0; i < base.length; i++) {
+    const stats = base[i];
     const slot = PARTY[i];
-    const def = rules.classes[slot.classKind];
-    const growth = rules.classTune[slot.classKind];
-    const maxHp = Math.round(def.hp + growth.hp * grown);
-    const maxMp = Math.round(def.mp + growth.mp * grown);
+    const start = starts?.[i];
+    const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
+    const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
+    const alive = start ? start.alive && hp > 0 : true;
     allies.push({
       id: `${slot.classKind}-${i}`,
       side: 'ally',
       classKind: slot.classKind,
       enemyKind: null,
-      attack: def.attack,
+      attack: stats.attack,
       traits: [],
-      row: slot.row,
-      hp: maxHp,
-      maxHp,
-      atk: def.atk + growth.atk * grown,
-      def: def.def + growth.def * grown,
-      speed: def.speed + growth.speed * grown,
-      mp: maxMp,
-      maxMp,
+      row: stats.row,
+      hp: alive ? hp : 0,
+      maxHp: stats.maxHp,
+      atk: stats.atk,
+      def: stats.def,
+      speed: stats.speed,
+      mp: alive ? mp : 0,
+      maxMp: stats.maxMp,
       gambitRules: partyGambits?.[i] ?? classGambits?.[slot.classKind] ?? [],
       gauge: 0,
-      alive: true,
+      alive,
       guarding: false,
       airborne: false,
       airTimer: 0,
     });
   }
   return allies;
+}
+
+function clamp(value: number, max: number): number {
+  return Math.max(0, Math.min(max, Math.round(value)));
 }
 
 function makeEnemies(encounter: EncounterId, rules: BattleRules): Combatant[] {

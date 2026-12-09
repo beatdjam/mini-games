@@ -17,6 +17,8 @@ export type EnemyKind = 'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute
 
 export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute';
 
+export type DungeonId = 'forest';
+
 export interface ClassDef {
   hp: number;
   atk: number;
@@ -48,4 +50,11 @@ export interface EnemySpawn {
 export interface EncounterDef {
   name: string;
   enemies: readonly EnemySpawn[];
+}
+
+// A dungeon is an ordered list of floors. Each floor is one encounter, and a deeper floor uses a harder
+// combination of enemies.
+export interface DungeonDef {
+  name: string;
+  floors: readonly EncounterId[];
 }

@@ -38,10 +38,18 @@ button:disabled{opacity:.4;cursor:default}
 .enemies{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
 #glEnemies .enemy{display:flex;align-items:center;gap:6px;border:1px solid #263241;background:#0d151e;padding:4px 8px;border-radius:3px}
 #glEnemies .enemy-name{font-weight:600}
+.dungeon-floors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.floor-chip{font-size:11px;color:#b9c7d3;border:1px solid #263241;background:#0d151e;padding:2px 6px;border-radius:2px}
+.dive-status{margin:8px 0 0;padding:6px 8px;border:1px solid #263241;background:#0d151e;font-size:12px;color:#b9c7d3}
+.dive-status .dive-held{color:#ffcf6a;font-weight:600}
 .trait{font-size:11px;color:#ffcf6a;border:1px solid #5a4a26;padding:0 5px;border-radius:2px}
 #glBuilder{max-height:calc(100vh - 96px);overflow:auto}
 #glParty{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
 .member{border:1px solid #263241;background:#0d151e;padding:8px}
+#glRetreat{margin-top:10px}
+#glRetreat .rule{grid-template-columns:1.5em minmax(0,1fr) 5.2em;grid-template-areas:'num when value';margin-top:0}
+#glRetreat .rule-value{grid-area:value}
+.retreat-rule.hit{border-color:#ffcf6a;box-shadow:0 0 0 1px #ffcf6a inset;background:#17130a}
 .member-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
 .member-name{font-weight:600;border-radius:2px;padding:0 2px}
 .rule.flash,.member-name.flash{animation-name:ruleFlash;animation-timing-function:ease-out}
@@ -96,9 +104,15 @@ button:disabled{opacity:.4;cursor:default}
 .float-num.blocked{font-size:13px;color:#c8d2dc}
 #glLog{height:150px;overflow:auto;margin-top:12px;padding:8px;border:1px solid #263241;background:#070c12;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c7d3}
 .log-line{white-space:nowrap}
-#glResult,#glBatchResult{margin-top:12px;border:1px solid #5a4a26;background:#17130a;padding:10px}
+#glResult,#glDiveResult,#glBatchResult{margin-top:12px;border:1px solid #5a4a26;background:#17130a;padding:10px}
 .result-title{font-size:14px;font-weight:700;letter-spacing:.1em;color:#ffcf6a;margin-bottom:4px}
 .result-line{font-size:13px}
+.dive-trace{display:grid;grid-template-columns:9em minmax(0,1fr) 3.4em;align-items:center;gap:8px;margin-top:4px;font-size:12px}
+.dive-trace .bar{margin-top:0}
+.dive-trace .dive-pct{text-align:right;color:#b9c7d3;font-variant-numeric:tabular-nums}
+.dive-dist{display:grid;grid-template-columns:3.4em minmax(0,1fr) 3em;align-items:center;gap:8px;margin-top:4px;font-size:12px}
+.dive-dist .bar span{background:#ffcf6a}
+.dive-dist .dive-count{text-align:right;color:#b9c7d3;font-variant-numeric:tabular-nums}
 @media (max-width:980px){
   #glLayout{grid-template-columns:minmax(0,1fr)}
   #glBuilder{max-height:none;overflow:visible}
@@ -127,11 +141,16 @@ button:disabled{opacity:.4;cursor:default}
   <section class="panel" id="glBuilder">
     <h2 data-i18n="builder.title"></h2>
     <div class="row">
+      <label for="glDungeon" data-i18n="builder.dungeon"></label>
+      <select id="glDungeon"></select>
+    </div>
+    <div class="row" id="glEncounterRow">
       <label for="glEncounter" data-i18n="builder.encounter"></label>
       <select id="glEncounter"></select>
     </div>
     <h3 data-i18n="builder.enemies"></h3>
     <div id="glEnemies" class="enemies"></div>
+    <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
     <div class="row">
       <label for="glLevel" data-i18n="builder.level"></label>
       <select id="glLevel"></select>
@@ -142,15 +161,17 @@ button:disabled{opacity:.4;cursor:default}
       <button id="glLoadPreset" type="button" data-i18n="builder.loadPreset"></button>
     </div>
     <div id="glParty"></div>
+    <section class="member retreat" id="glRetreat"></section>
   </section>
 
   <section class="panel" id="glBattle">
     <h2 data-i18n="battle.title"></h2>
     <div class="controls">
-      <button id="glFight" type="button" data-i18n="battle.fight"></button>
+      <button id="glFight" type="button"></button>
       <button id="glAgain" type="button" data-i18n="battle.again" disabled></button>
-      <button id="glBatch" type="button" data-i18n="battle.batch"></button>
+      <button id="glBatch" type="button"></button>
     </div>
+    <div id="glDiveStatus" class="dive-status" hidden></div>
     <div class="row">
       <span data-i18n="battle.seed"></span>
       <span id="glSeed">-</span>
@@ -165,6 +186,7 @@ button:disabled{opacity:.4;cursor:default}
     <div id="glStage"></div>
     <div id="glLog"></div>
     <div id="glResult" hidden></div>
+    <div id="glDiveResult" hidden></div>
     <div id="glBatchResult" hidden></div>
   </section>
   </div>

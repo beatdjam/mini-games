@@ -99,3 +99,28 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
 };
 
 export const LOGIC_IDS: readonly LogicId[] = ['naive', 'flying', 'healer', 'tough', 'horde', 'guard', 'jack', 'focus'];
+
+// The party's one retreat row, evaluated between floors. It is a table like the character rules, so a later part can
+// add a condition without touching the dive loop.
+export type RetreatConditionKind = 'never' | 'reachedFloor' | 'allyFell' | 'allyHpBelow' | 'mageMpBelow';
+
+export type RetreatCondition =
+  | { kind: 'never' } // go as far as the party can
+  | { kind: 'reachedFloor'; floor: number } // the next floor is this number (1-based)
+  | { kind: 'allyFell' } // any ally is down
+  | { kind: 'allyHpBelow'; pct: number } // the party's total HP is at or below this share of its max
+  | { kind: 'mageMpBelow'; pct: number }; // the mage's MP is at or below this share of its max
+
+export interface RetreatRule {
+  when: RetreatCondition;
+}
+
+export const RETREAT_KINDS: readonly RetreatConditionKind[] = [
+  'never',
+  'reachedFloor',
+  'allyFell',
+  'allyHpBelow',
+  'mageMpBelow',
+];
+
+export const DEFAULT_RETREAT: RetreatRule = { when: { kind: 'never' } };

@@ -2,9 +2,19 @@
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
 import { PARTY } from '../data/classes.ts';
+import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { LOGIC_IDS, type ActionKind, type ConditionKind, type GambitCondition, type LogicId } from '../data/gambits.ts';
+import {
+  LOGIC_IDS,
+  RETREAT_KINDS,
+  type ActionKind,
+  type ConditionKind,
+  type GambitCondition,
+  type LogicId,
+  type RetreatCondition,
+  type RetreatConditionKind,
+} from '../data/gambits.ts';
 import { BATTLE_TUNE } from '../data/tune.ts';
 import type { EncounterId, EnemyKind, PartySlot } from '../data/types.ts';
 import {
@@ -15,6 +25,7 @@ import {
   type BattleEvent,
   type BattleRun,
 } from '../logic/battle.ts';
+import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
   ACTION_KINDS,
   CONDITION_KINDS,
@@ -22,8 +33,10 @@ import {
   actionAllowed,
   loadPageSave,
   makeCondition,
+  makeRetreatCondition,
   presetRules,
   writePageSave,
+  type PageLocation,
   type PageSave,
 } from './save.ts';
 import { BattleField } from './field.ts';
@@ -34,6 +47,7 @@ type Speed = number | 'instant';
 const data: PageSave = loadPageSave();
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
+let currentDive: DiveState | null = null;
 let timer: number | null = null;
 let flashTimer: number | null = null;
 let lastSeed: number | null = null;
@@ -47,16 +61,25 @@ export function startPage(): void {
   if (started) return;
   started = true;
   field = new BattleField($('glStage'), (unit, run) => unitLabel(unit, run));
+  fillDungeonOptions();
   fillEncounterOptions();
   fillLevelOptions();
   fillPresetOptions();
   wireButtons();
+  $<HTMLSelectElement>('glDungeon').value = data.dungeon;
   $<HTMLSelectElement>('glEncounter').value = data.encounter;
   $<HTMLSelectElement>('glLevel').value = String(data.level);
-  renderEnemyList();
+  renderLocation();
+  renderRetreat();
   renderParty();
   setSpeed(speed);
   updateAgain();
+}
+
+function fillDungeonOptions(): void {
+  const select = $<HTMLSelectElement>('glDungeon');
+  for (const id of DUNGEON_IDS) select.append(option(id, t(`dungeon.${id}`)));
+  select.append(option('single', t('dungeon.single')));
 }
 
 function fillEncounterOptions(): void {
@@ -82,6 +105,12 @@ function option(value: string, text: string): HTMLOptionElement {
 }
 
 function wireButtons(): void {
+  $<HTMLSelectElement>('glDungeon').addEventListener('change', () => {
+    data.dungeon = $<HTMLSelectElement>('glDungeon').value as PageLocation;
+    changed();
+    renderLocation();
+    renderRetreat();
+  });
   $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
     data.encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
     changed();
@@ -97,8 +126,8 @@ function wireButtons(): void {
     changed();
     renderParty();
   });
-  $<HTMLButtonElement>('glFight').addEventListener('click', () => startBattle(true));
-  $<HTMLButtonElement>('glAgain').addEventListener('click', () => startBattle(false));
+  $<HTMLButtonElement>('glFight').addEventListener('click', () => startRun(true));
+  $<HTMLButtonElement>('glAgain').addEventListener('click', () => startRun(false));
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
@@ -123,12 +152,19 @@ function changed(): void {
 function resetBattle(): void {
   stopTimer();
   currentRun = null;
+  currentDive = null;
   labels = new Map();
   clearFlash();
   if (field) field.clear();
   else $('glStage').replaceChildren();
   $('glLog').replaceChildren();
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
+  $('glRetreat')
+    .querySelectorAll('.hit, .flash')
+    .forEach(element => element.classList.remove('hit', 'flash'));
   hide($('glResult'));
+  hide($('glDiveResult'));
   hide($('glBatchResult'));
 }
 
@@ -139,6 +175,128 @@ function hide(box: HTMLElement): void {
 
 function updateAgain(): void {
   $<HTMLButtonElement>('glAgain').disabled = lastSeed === null;
+}
+
+function isDiveMode(): boolean {
+  return data.dungeon !== 'single';
+}
+
+function dungeonId() {
+  return data.dungeon === 'single' ? 'forest' : data.dungeon;
+}
+
+function maxFloor(): number {
+  return DUNGEONS[dungeonId()].floors.length;
+}
+
+// The build panel shows either the floors of a dungeon or the one encounter to try.
+function renderLocation(): void {
+  const dive = isDiveMode();
+  $('glEncounterRow').hidden = dive;
+  $('glEnemies').hidden = dive;
+  $('glRetreat').hidden = !dive;
+  const dungeonBox = $('glDungeonFloors');
+  dungeonBox.hidden = !dive;
+  if (dive) renderDungeonFloors();
+  else renderEnemyList();
+  labelControls();
+}
+
+function labelControls(): void {
+  $('glFight').textContent = t(isDiveMode() ? 'battle.dive' : 'battle.fight');
+  $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
+}
+
+function renderDungeonFloors(): void {
+  const box = $('glDungeonFloors');
+  box.replaceChildren();
+  const dungeon = DUNGEONS[dungeonId()];
+  dungeon.floors.forEach((encounter, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'floor-chip';
+    chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
+    box.append(chip);
+  });
+}
+
+function renderRetreat(): void {
+  const box = $('glRetreat');
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'member-head';
+  const title = document.createElement('span');
+  title.className = 'member-name';
+  title.textContent = t('builder.retreat');
+  head.append(title);
+
+  const row = document.createElement('div');
+  row.className = 'rule retreat-rule';
+  const number = document.createElement('span');
+  number.className = 'rule-num';
+  number.textContent = '↩';
+
+  const when = document.createElement('select');
+  when.className = 'rule-when';
+  when.dataset.role = 'when';
+  for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
+  when.value = data.retreat.when.kind;
+
+  const value = document.createElement('select');
+  value.className = 'rule-value';
+  value.dataset.role = 'value';
+  fillRetreatValue(value, data.retreat.when);
+
+  when.addEventListener('change', () => {
+    data.retreat.when = makeRetreatCondition(when.value as RetreatConditionKind, data.retreat.when, maxFloor());
+    fillRetreatValue(value, data.retreat.when);
+    changed();
+  });
+  value.addEventListener('change', () => {
+    const condition = data.retreat.when;
+    if (condition.kind === 'reachedFloor') data.retreat.when = { kind: condition.kind, floor: Number(value.value) };
+    else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
+      data.retreat.when = { kind: condition.kind, pct: Number(value.value) };
+    else return;
+    changed();
+  });
+
+  row.append(number, when, value);
+  box.append(head, row);
+}
+
+function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCondition): void {
+  select.replaceChildren();
+  if (condition.kind === 'reachedFloor') {
+    for (let floor = 1; floor <= maxFloor(); floor++) select.append(option(String(floor), String(floor)));
+    select.value = String(condition.floor);
+    select.hidden = false;
+    return;
+  }
+  if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow') {
+    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
+    if (!steps.includes(condition.pct)) steps.push(condition.pct);
+    steps.sort((a, b) => a - b);
+    for (const step of steps) select.append(option(String(step), `${step}%`));
+    select.value = String(condition.pct);
+    select.hidden = false;
+    return;
+  }
+  select.hidden = true;
+}
+
+function formatRetreat(condition: RetreatCondition): string {
+  switch (condition.kind) {
+    case 'never':
+      return t('retreat.never');
+    case 'reachedFloor':
+      return t('dive.retreatReached', { n: condition.floor });
+    case 'allyFell':
+      return t('retreat.allyFell');
+    case 'allyHpBelow':
+      return t('dive.retreatHp', { pct: condition.pct });
+    case 'mageMpBelow':
+      return t('dive.retreatMp', { pct: condition.pct });
+  }
 }
 
 function renderEnemyList(): void {
@@ -279,22 +437,89 @@ function setSpeed(next: Speed): void {
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.classList.toggle('active', button.dataset.speed === speedKey(next));
   });
-  if (next === 'instant' && currentRun && !currentRun.done) finishRun();
+  if (next !== 'instant') return;
+  if (currentDive && !currentDive.end) finishDive();
+  else if (currentRun && !currentRun.done) finishRun();
 }
 
 function randomSeed(): number {
   return (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
 }
 
+function startRun(newSeed: boolean): void {
+  if (isDiveMode()) startDive(newSeed);
+  else startBattle(newSeed);
+}
+
+function startDive(newSeed: boolean): void {
+  stopTimer();
+  if (newSeed || lastSeed === null) lastSeed = randomSeed();
+  const seed = lastSeed;
+  currentDive = createDive({
+    dungeon: dungeonId(),
+    seed,
+    level: data.level,
+    retreat: data.retreat,
+    partyGambits: data.rules,
+  });
+  $('glSeed').textContent = String(seed);
+  updateAgain();
+  hide($('glResult'));
+  hide($('glDiveResult'));
+  hide($('glBatchResult'));
+  $('glLog').replaceChildren();
+  $('glRetreat')
+    .querySelectorAll('.hit, .flash')
+    .forEach(element => element.classList.remove('hit', 'flash'));
+  startDiveFloor();
+}
+
+function startDiveFloor(): void {
+  const dive = currentDive;
+  if (!dive || dive.end) return;
+  currentRun = startDiveBattle(dive);
+  renderStage(currentRun);
+  renderDiveStatus();
+  if (speed === 'instant') finishDive();
+  else scheduleTick();
+}
+
+function renderDiveStatus(message?: readonly string[]): void {
+  const box = $('glDiveStatus');
+  box.replaceChildren();
+  const dive = currentDive;
+  if (!dive) {
+    box.hidden = true;
+    return;
+  }
+  const lines = message ?? [
+    t('dive.status', {
+      dungeon: t(`dungeon.${dive.dungeon}`),
+      floor: Math.min(dive.floorIndex + 1, dive.floors.length),
+      total: dive.floors.length,
+    }),
+  ];
+  for (const text of lines) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    box.append(line);
+  }
+  box.hidden = false;
+}
+
 function startBattle(newSeed: boolean): void {
   stopTimer();
+  currentDive = null;
   if (newSeed || lastSeed === null) lastSeed = randomSeed();
   const seed = lastSeed;
   currentRun = createBattle({ encounter: data.encounter, seed, level: data.level, partyGambits: data.rules });
   $('glSeed').textContent = String(seed);
   updateAgain();
   hide($('glResult'));
+  hide($('glDiveResult'));
   hide($('glBatchResult'));
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
   $('glLog').replaceChildren();
   renderStage(currentRun);
   if (speed === 'instant') finishRun();
@@ -315,6 +540,114 @@ function finishRun(): void {
   showResult(battleResult(run));
 }
 
+// One animated floor has ended: show the cleared floor and the retreat check, then wait before the next floor.
+function endDiveFloor(run: BattleRun): void {
+  const dive = currentDive;
+  if (!dive) return;
+  stopTimer();
+  const record = finishFloor(dive, run);
+  showBetween(record);
+  if (record.retreat?.held) markRetreatHit();
+  const wait = VIEW_TUNE.betweenSec * 1000;
+  if (dive.end) {
+    timer = window.setTimeout(() => {
+      timer = null;
+      showDiveResult(dive);
+    }, wait);
+  } else {
+    timer = window.setTimeout(() => {
+      timer = null;
+      startDiveFloor();
+    }, wait);
+  }
+}
+
+// The instant dive: every floor in a row, with the between-floor lines shown for the last floor only.
+function finishDive(): void {
+  const dive = currentDive;
+  if (!dive) return;
+  stopTimer();
+  while (!dive.end) {
+    let run = currentRun;
+    if (!run || run.done) {
+      run = startDiveBattle(dive);
+      currentRun = run;
+      renderStage(run);
+      renderDiveStatus();
+    }
+    while (!run.done) {
+      stepBattle(run);
+      applyEvents(run, false);
+    }
+    field?.update(run);
+    const record = finishFloor(dive, run);
+    showBetween(record);
+    if (record.retreat?.held) markRetreatHit();
+    currentRun = null;
+  }
+  showDiveResult(dive);
+}
+
+function showBetween(record: ReturnType<typeof finishFloor>): void {
+  const key = record.outcome === 'win' ? 'dive.cleared' : 'dive.failed';
+  const lines = [t(key, { n: record.floor, hp: pct(record.hpRatio) })];
+  if (record.retreat) {
+    lines.push(
+      t('dive.retreatCheck', {
+        condition: formatRetreat(record.retreat.rule.when),
+        result: t(record.retreat.held ? 'dive.held' : 'dive.notHeld'),
+      }),
+    );
+  }
+  if (record.end) {
+    const end = t(`dive.end.${record.end}`);
+    lines.push(t('dive.outcome', { outcome: end }));
+  }
+  renderDiveStatus(lines);
+}
+
+function markRetreatHit(): void {
+  const row = $('glRetreat').querySelector<HTMLElement>('.rule');
+  if (!row) return;
+  row.classList.add('hit');
+  row.classList.add('flash');
+  row.style.animationDuration = `${VIEW_TUNE.ruleFlashSec}s`;
+}
+
+function showDiveResult(dive: DiveState): void {
+  const result = diveResult(dive);
+  const box = $('glDiveResult');
+  box.replaceChildren();
+  box.append(titleLine(t('dive.resultTitle')));
+  box.append(textLine(t('dive.outcome', { outcome: t(`dive.end.${result.end}`) })));
+  box.append(textLine(t('dive.depth', { n: result.depth })));
+  box.append(textLine(t('dive.reward', { exp: result.exp, money: result.money })));
+  if (result.floors.length) {
+    box.append(textLine(t('dive.floorsTitle')));
+    for (const floor of result.floors) box.append(diveTraceRow(floor));
+  }
+  box.hidden = false;
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+function diveTraceRow(floor: ReturnType<typeof finishFloor>): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dive-trace';
+  const label = document.createElement('span');
+  label.textContent = t('dive.floorRow', { n: floor.floor, name: t(`encounter.${floor.encounter}`) });
+  const bar = document.createElement('div');
+  bar.className = 'bar hp';
+  const fill = document.createElement('span');
+  fill.style.width = `${Math.max(0, Math.min(1, floor.hpRatio)) * 100}%`;
+  bar.append(fill);
+  const text = document.createElement('span');
+  text.className = 'dive-pct';
+  text.textContent = pct(floor.hpRatio);
+  row.append(label, bar, text);
+  return row;
+}
+
 function scheduleTick(extraSec = 0): void {
   stopTimer();
   const run = currentRun;
@@ -330,8 +663,10 @@ function scheduleTick(extraSec = 0): void {
     field?.update(active);
     const fell = [...wasAlive].some(id => !isAlive(active, id));
     applyEvents(active, true);
-    if (active.done) showResult(battleResult(active));
-    else scheduleTick(fell ? VIEW_TUNE.downSlowSec : 0);
+    if (active.done) {
+      if (currentDive) endDiveFloor(active);
+      else showResult(battleResult(active));
+    } else scheduleTick(fell ? VIEW_TUNE.downSlowSec : 0);
   }, ms);
 }
 
@@ -443,7 +778,17 @@ function showResult(result: ReturnType<typeof battleResult>): void {
 
 function runBatch(): void {
   stopTimer();
+  currentRun = null;
+  currentDive = null;
+  hide($('glDiveStatus'));
+  if (isDiveMode()) runDiveBatch();
+  else runBattleBatch();
+}
+
+function runBattleBatch(): void {
+  stopTimer();
   hide($('glResult'));
+  hide($('glDiveResult'));
   const base = randomSeed();
   let wins = 0;
   let hp = 0;
@@ -464,6 +809,81 @@ function runBatch(): void {
   box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
   box.append(textLine(`${t('batch.avgHpLabel')}: ${((hp / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
   box.hidden = false;
+}
+
+// A hundred dives with different seeds: how each one ended, the depth distribution and the average reward.
+function runDiveBatch(): void {
+  stopTimer();
+  hide($('glResult'));
+  hide($('glDiveResult'));
+  const base = randomSeed();
+  const dungeon = DUNGEONS[dungeonId()];
+  const counts: Record<string, number> = { return: 0, clear: 0, wipe: 0 };
+  const depths = new Array<number>(dungeon.floors.length + 1).fill(0);
+  let depth = 0;
+  let exp = 0;
+  let money = 0;
+  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
+    const result = runDive({
+      dungeon: dungeonId(),
+      seed: (base + i) >>> 0,
+      level: data.level,
+      retreat: data.retreat,
+      partyGambits: data.rules,
+    });
+    counts[result.end] = (counts[result.end] ?? 0) + 1;
+    depths[result.depth] = (depths[result.depth] ?? 0) + 1;
+    depth += result.depth;
+    exp += result.exp;
+    money += result.money;
+  }
+  const box = $('glBatchResult');
+  box.replaceChildren();
+  box.append(titleLine(t('dive.batch.title')));
+  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
+  box.append(
+    textLine(
+      t('dive.batch.outcomes', {
+        return: rate(counts.return ?? 0),
+        clear: rate(counts.clear ?? 0),
+        wipe: rate(counts.wipe ?? 0),
+      }),
+    ),
+  );
+  box.append(textLine(t('dive.batch.avgDepth', { n: (depth / VIEW_TUNE.batchRuns).toFixed(1) })));
+  box.append(
+    textLine(
+      t('dive.batch.avgReward', {
+        exp: (exp / VIEW_TUNE.batchRuns).toFixed(1),
+        money: (money / VIEW_TUNE.batchRuns).toFixed(1),
+      }),
+    ),
+  );
+  box.append(textLine(t('dive.batch.distribution')));
+  const most = Math.max(...depths);
+  depths.forEach((count, floor) => box.append(distributionRow(floor, count, most)));
+  box.hidden = false;
+}
+
+function rate(count: number): string {
+  return `${((count / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`;
+}
+
+function distributionRow(floor: number, count: number, most: number): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dive-dist';
+  const label = document.createElement('span');
+  label.textContent = t('dive.batch.depthLabel', { n: floor });
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const fill = document.createElement('span');
+  fill.style.width = `${most === 0 ? 0 : (count / most) * 100}%`;
+  bar.append(fill);
+  const number = document.createElement('span');
+  number.className = 'dive-count';
+  number.textContent = String(count);
+  row.append(label, bar, number);
+  return row;
 }
 
 function titleLine(text: string): HTMLElement {

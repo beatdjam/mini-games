@@ -2,28 +2,39 @@
 // from an older version still opens with the fields that are there.
 import { loadStore, saveStore } from '@engine/core/index.ts';
 import { PARTY } from '../data/classes.ts';
+import { DIVE_TUNE } from '../data/dive.ts';
+import { DUNGEONS } from '../data/dungeons.ts';
 import { ENCOUNTER_IDS } from '../data/encounters.ts';
 import {
   GAMBITS,
+  RETREAT_KINDS,
   type ActionKind,
   type ConditionKind,
   type GambitCondition,
   type GambitRule,
   type LogicId,
+  type RetreatCondition,
+  type RetreatConditionKind,
+  type RetreatRule,
 } from '../data/gambits.ts';
 import { GAMBIT_TUNE } from '../data/tune.ts';
-import type { ClassKind, EncounterId } from '../data/types.ts';
+import type { ClassKind, DungeonId, EncounterId } from '../data/types.ts';
 
 export const SAVE_KEY = 'guild-of-lanterns/gambit-page';
 const SAVE_VERSION = 1;
 
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
+// 'single' keeps the one-encounter trial; a dungeon id starts a dive.
+export type PageLocation = DungeonId | 'single';
+
 export interface PageSave {
   v: number;
+  dungeon: PageLocation;
   encounter: EncounterId;
   level: number;
   rules: GambitRule[][]; // one list per PARTY slot, each GAMBIT_TUNE.slots long
+  retreat: RetreatRule; // the party's one retreat row
 }
 
 export const CONDITION_KINDS: readonly ConditionKind[] = [
@@ -127,15 +138,66 @@ function isEncounter(value: string): value is EncounterId {
   return (ENCOUNTER_IDS as readonly string[]).includes(value);
 }
 
+function isLocation(value: string): value is PageLocation {
+  return value === 'single' || (Object.keys(DUNGEONS) as string[]).includes(value);
+}
+
+function dungeonFloors(location: PageLocation): number {
+  const id: DungeonId = location === 'single' ? 'forest' : location;
+  return DUNGEONS[id].floors.length;
+}
+
+interface RawRetreat {
+  when?: { kind?: unknown; floor?: unknown; pct?: unknown };
+}
+
+function isRetreatKind(value: string): value is RetreatConditionKind {
+  return (RETREAT_KINDS as readonly string[]).includes(value);
+}
+
+function sanitizeRetreat(raw: unknown, location: PageLocation): RetreatRule {
+  if (!raw || typeof raw !== 'object') return { when: { kind: 'never' } };
+  const kind = (raw as RawRetreat).when?.kind;
+  if (typeof kind !== 'string' || !isRetreatKind(kind)) return { when: { kind: 'never' } };
+  const condition = (raw as RawRetreat).when;
+  const maxFloor = dungeonFloors(location);
+  if (kind === 'reachedFloor') {
+    const floor = condition?.floor;
+    if (typeof floor !== 'number' || !Number.isFinite(floor)) return { when: { kind: 'never' } };
+    return { when: { kind, floor: Math.max(1, Math.min(maxFloor, Math.round(floor))) } };
+  }
+  if (kind === 'allyHpBelow' || kind === 'mageMpBelow') {
+    const pct = condition?.pct;
+    if (typeof pct !== 'number' || !Number.isFinite(pct)) return { when: { kind: 'never' } };
+    return { when: { kind, pct: Math.max(1, Math.min(100, Math.round(pct))) } };
+  }
+  return { when: { kind } };
+}
+
 function defaultSave(): PageSave {
-  return { v: SAVE_VERSION, encounter: 'field', level: 1, rules: defaultRules() };
+  return {
+    v: SAVE_VERSION,
+    dungeon: 'forest',
+    encounter: 'field',
+    level: 1,
+    rules: defaultRules(),
+    retreat: { when: { kind: 'never' } },
+  };
 }
 
 export function loadPageSave(): PageSave {
   const { data } = loadStore<PageSave>(SAVE_KEY, defaultSave);
+  const dungeon = isLocation(String(data.dungeon)) ? (data.dungeon as PageLocation) : 'forest';
   const encounter = isEncounter(String(data.encounter)) ? (data.encounter as EncounterId) : 'field';
   const level = LEVELS.includes(data.level as (typeof LEVELS)[number]) ? data.level : 1;
-  return { v: SAVE_VERSION, encounter, level, rules: sanitizeRules(data.rules) };
+  return {
+    v: SAVE_VERSION,
+    dungeon,
+    encounter,
+    level,
+    rules: sanitizeRules(data.rules),
+    retreat: sanitizeRetreat(data.retreat, dungeon),
+  };
 }
 
 export function writePageSave(data: PageSave): void {
@@ -150,4 +212,32 @@ export function makeCondition(kind: ConditionKind, previous: GambitCondition): G
     return { kind, pct };
   }
   return { kind };
+}
+
+// The retreat row's condition factory: a floor or share keeps the value it had, or starts at its default.
+export function makeRetreatCondition(
+  kind: RetreatConditionKind,
+  previous: RetreatCondition,
+  maxFloor: number,
+): RetreatCondition {
+  switch (kind) {
+    case 'reachedFloor':
+      return {
+        kind,
+        floor: previous.kind === 'reachedFloor' ? previous.floor : Math.min(DIVE_TUNE.defaultRetreatFloor, maxFloor),
+      };
+    case 'allyHpBelow':
+      return {
+        kind,
+        pct: previous.kind === 'allyHpBelow' ? previous.pct : DIVE_TUNE.defaultRetreatHpPct,
+      };
+    case 'mageMpBelow':
+      return {
+        kind,
+        pct: previous.kind === 'mageMpBelow' ? previous.pct : DIVE_TUNE.defaultRetreatMpPct,
+      };
+    case 'never':
+    case 'allyFell':
+      return { kind };
+  }
 }

@@ -5,11 +5,19 @@ import '../../src/main.ts';
 
 const select = (selector: string): HTMLSelectElement => el<HTMLSelectElement>(selector);
 
-test('the page opens, builds a preset, plays one battle at once and runs a hundred', async () => {
+function change(selector: string, value: string): void {
+  const element = select(selector);
+  element.value = value;
+  element.dispatchEvent(new Event('change'));
+}
+
+test('the page opens, builds a preset, plays one battle and drops through a dive', async () => {
   expect(el('#glApp').getBoundingClientRect().width).toBeGreaterThan(0);
   expect(el('[data-i18n="app.title"]').textContent).toBe(t('app.title'));
 
-  // load the flying preset: the archer answers a flying enemy first, the mage a tough one
+  // the one-encounter trial still works: load the flying preset and watch one battle
+  change('#glDungeon', 'single');
+  expect(el('#glEncounterRow').hidden).toBe(false);
   select('#glPreset').value = 'flying';
   el<HTMLButtonElement>('#glLoadPreset').click();
   expect(select('#glParty [data-member="2"][data-slot="0"][data-role="when"]').value).toBe('flyingExists');
@@ -35,11 +43,40 @@ test('the page opens, builds a preset, plays one battle at once and runs a hundr
   const result = el('#glResult').textContent ?? '';
   expect([t('outcome.win'), t('outcome.lose'), t('outcome.draw')].some(outcome => result.includes(outcome))).toBe(true);
 
-  // a hundred runs give a win rate and an average
+  // the build panel has the dungeon and the retreat row; the encounter row steps aside
+  change('#glDungeon', 'forest');
+  expect(el('#glEncounterRow').hidden).toBe(true);
+  expect(el('#glDungeonFloors').hidden).toBe(false);
+  expect(el('#glDungeonFloors').querySelectorAll('.floor-chip')).toHaveLength(10);
+  expect(select('#glRetreat [data-role="when"]')).toBeTruthy();
+
+  // turn back after floor 1, at level 5 with the focus preset
+  change('#glLevel', '5');
+  select('#glPreset').value = 'focus';
+  el<HTMLButtonElement>('#glLoadPreset').click();
+  change('#glRetreat [data-role="when"]', 'reachedFloor');
+  change('#glRetreat [data-role="value"]', '1');
+  el<HTMLButtonElement>('#glFight').click();
+
+  // the dive returns after the first floor: the result and the lit retreat row show it
+  expect(el('#glDiveResult').hidden).toBe(false);
+  expect(el('#glRetreat .rule').classList.contains('hit')).toBe(true);
+  const dive = el('#glDiveResult').textContent ?? '';
+  expect(dive).toContain(t('dive.resultTitle'));
+  expect(dive).toContain(t('dive.end.return'));
+  expect(dive).toContain(t('dive.floorsTitle'));
+  expect(el('#glDiveResult').querySelectorAll('.dive-trace')).toHaveLength(1);
+  expect(el('#glDiveStatus').hidden).toBe(false);
+  expect(el('#glDiveStatus').textContent).toContain(t('dive.held'));
+
+  // a hundred dives give the three endings, the average depth and the distribution
   el<HTMLButtonElement>('#glBatch').click();
   expect(el('#glBatchResult').hidden).toBe(false);
   const batch = el('#glBatchResult').textContent ?? '';
-  expect(batch).toContain(t('batch.winRateLabel'));
-  expect(batch).toContain(t('batch.avgHpLabel'));
-  expect(batch).toContain('%');
+  expect(batch).toContain(t('dive.batch.title'));
+  expect(batch.toLowerCase()).toContain(t('dive.end.return'));
+  expect(batch.toLowerCase()).toContain(t('dive.end.clear'));
+  expect(batch.toLowerCase()).toContain(t('dive.end.wipe'));
+  expect(batch).toContain(t('dive.batch.distribution'));
+  expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(11);
 });
