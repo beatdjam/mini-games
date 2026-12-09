@@ -281,6 +281,9 @@ LANG.ja = {
     'arena.match.stormDeep': '嵐の深部',
     'arena.match.mixedDeep': '混成の深部',
     'arena.match.last': '最後の試合',
+    'arena.match.wornDown': '消耗の試合',
+    'arena.match.wingWall': '翼の壁',
+    'arena.match.flood': '群れの氾濫',
   },
   data: {},
 };

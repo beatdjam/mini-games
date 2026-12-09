@@ -242,6 +242,9 @@
 | 10 | `stormDeep` | ゴーレム1・嵐1・狼1 | 祈祷師2 | `allyHpBelow`・`coverFront`・`assault` |
 | 11 | `mixedDeep` | 大男1・狼1 | 鳥2・祈祷師1 | `attackLowestHp`・`heavyBlow` |
 | 12 | `last` | 亡霊1・ゴーレム1 | 鳥2・祈祷師1 | `mend`・`aimedShot`・`doubleShot` |
+| 13 | `wornDown` | 嵐1・ゴーレム1・亡霊1 | 祈祷師1・鳥1 | `waterAttack` |
+| 14 | `wingWall` | 鳥2 | ゴーレム1・祈祷師1 | `allyTargeted` |
+| 15 | `flood` | 大男1・狼4 | 祈祷師3 | なし |
 
 ## 8. 潜行（ダンジョンと連戦）
 
@@ -282,6 +285,7 @@
 
 ## 9. 比べる道具
 
+- 表を作るテスト（`test/integration/compare.test.ts`・`arena.test.ts`）は、何千回も戦闘を回して数分かかるので、`GL_TABLES=1` を付けたときだけ流す。CI では流さない。表は `.tasks/guild-compare.table.md` と `.tasks/guild-arena.table.md` に書く。
 - `src/dev/compare.ts` が、遭遇ごとに同じ種を何百回か回し、勝率と平均の残り HP を出す。
   - 組は `LOGIC_IDS` の9つ。すべての組をレベル1で回す。
   - 遭遇ごとに一番勝率が高い組を選び、その組と `naive` をレベル1〜5でも回す。勝率が並んだときは、平均の残り HP が多い組を強い組とする。
