@@ -18,6 +18,9 @@ interface UnitView {
   hp: HTMLElement;
   mp: HTMLElement | null;
   gauge: HTMLElement;
+  cast: HTMLElement | null;
+  castBar: HTMLElement | null;
+  interrupts: HTMLElement | null;
   rule: HTMLElement;
   row: Row;
 }
@@ -36,6 +39,7 @@ export class BattleField {
   private readonly columns = new Map<ColumnKey, HTMLElement>();
   private readonly units = new Map<string, UnitView>();
   private readonly combatants = new Map<string, Combatant>();
+  private readonly castLines = new Map<string, HTMLElement>();
   private fx: HTMLElement | null = null;
   private selectedId: string | null = null;
 
@@ -48,6 +52,7 @@ export class BattleField {
     this.columns.clear();
     this.units.clear();
     this.combatants.clear();
+    this.castLines.clear();
     this.fx = null;
     this.selectedId = null;
     this.root.replaceChildren();
@@ -98,12 +103,56 @@ export class BattleField {
       view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
       if (view.mp) view.mp.style.width = `${Math.max(0, Math.min(1, unit.mp / unit.maxMp)) * 100}%`;
       view.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
+      if (view.cast && view.castBar) {
+        view.cast.hidden = !unit.casting;
+        const left = unit.castTotal > 0 ? unit.castRemain / unit.castTotal : 0;
+        view.castBar.style.width = `${Math.max(0, Math.min(1, 1 - left)) * 100}%`;
+      }
+      if (view.interrupts) {
+        view.interrupts.textContent = unit.interrupts > 0 ? t('field.interrupts', { n: unit.interrupts }) : '';
+        view.interrupts.hidden = unit.interrupts === 0;
+      }
       view.root.classList.toggle('downed', !unit.alive);
       view.root.classList.toggle('airborne', unit.airborne);
+      view.root.classList.toggle('casting', unit.casting);
       view.traits.replaceChildren(...traitMarks(unit));
       view.root.title = this.label(unit, run);
     }
+    this.updateCastLines(run);
     this.highlight();
+  }
+
+  // A casting enemy keeps a line to the ally it is aiming at; the line goes when the cast does.
+  private updateCastLines(run: BattleRun): void {
+    if (!this.fx) return;
+    const live = new Set<string>();
+    for (const enemy of run.enemies) {
+      if (!enemy.alive || !enemy.casting || !enemy.castTargetId) continue;
+      const fromView = this.units.get(enemy.id);
+      const toView = this.units.get(enemy.castTargetId);
+      if (!fromView || !toView) continue;
+      live.add(enemy.id);
+      let line = this.castLines.get(enemy.id);
+      if (!line) {
+        line = document.createElement('div');
+        line.className = `fx-line cast-line ${enemy.castKind === 'charge' ? 'charge' : 'cast'}`;
+        this.fx.append(line);
+        this.castLines.set(enemy.id, line);
+      }
+      const from = this.center(fromView.root);
+      const to = this.center(toView.root);
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      line.style.left = `${from.x}px`;
+      line.style.top = `${from.y}px`;
+      line.style.width = `${Math.hypot(dx, dy)}px`;
+      line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    }
+    for (const [id, line] of this.castLines) {
+      if (live.has(id)) continue;
+      line.remove();
+      this.castLines.delete(id);
+    }
   }
 
   // Show the events of one step. `animate` is false for the instant run and the hundred, which draw the final state
@@ -139,11 +188,14 @@ export class BattleField {
       event.action === 'moveBack' ||
       event.action === 'moveBlocked' ||
       event.action === 'coverFront' ||
-      event.action === 'taunt'
+      event.action === 'taunt' ||
+      event.action === 'trip' ||
+      event.action === 'casting'
     ) {
       this.pulse(actorView.root);
       return;
     }
+    if (event.interrupted) this.mark(this.center(actorView.root), t('battle.interrupted'));
     const element = elementOfAction(event.action);
     const from = this.center(actorView.root);
     for (const target of event.targets) {
@@ -151,7 +203,7 @@ export class BattleField {
       if (!targetView) continue;
       const to = this.center(targetView.root);
       if (event.action === 'heal' || event.action === 'mend') this.line('heal', from, to);
-      else if (event.action === 'aoe') this.shot('magic', from, to);
+      else if (event.action === 'aoe' || event.action === 'enemyArea') this.shot('magic', from, to);
       else if (actor.attack === 'melee') this.lunge(actorView.root, from, to);
       else if (actor.attack === 'ranged') this.line('ranged', from, to);
       else this.shot('magic', from, to, element);
@@ -180,6 +232,13 @@ export class BattleField {
     const hp = bar('hp');
     const mp = unit.maxMp > 0 ? bar('mp') : null;
     const gauge = bar('gauge');
+    const cast = unit.side === 'enemy' ? bar('cast') : null;
+    if (cast) cast.bar.hidden = true;
+    const interrupts = unit.classKind === 'archer' ? document.createElement('span') : null;
+    if (interrupts) {
+      interrupts.className = 'interrupt-mark';
+      interrupts.hidden = true;
+    }
     const rule = document.createElement('span');
     rule.className = 'rule-badge';
     rule.hidden = true;
@@ -187,12 +246,17 @@ export class BattleField {
     root.append(rule, traits, shape, name, hp.bar);
     if (mp) root.append(mp.bar);
     root.append(gauge.bar);
+    if (cast) root.append(cast.bar);
+    if (interrupts) root.append(interrupts);
     return {
       root,
       traits,
       hp: hp.fill,
       mp: mp?.fill ?? null,
       gauge: gauge.fill,
+      cast: cast?.bar ?? null,
+      castBar: cast?.fill ?? null,
+      interrupts,
       rule,
       row: unit.row,
     };
@@ -356,7 +420,7 @@ function sideHead(side: Side): HTMLElement {
   return head;
 }
 
-function bar(kind: 'hp' | 'mp' | 'gauge'): { bar: HTMLElement; fill: HTMLElement } {
+function bar(kind: 'hp' | 'mp' | 'gauge' | 'cast'): { bar: HTMLElement; fill: HTMLElement } {
   const root = document.createElement('div');
   root.className = `bar ${kind}`;
   const fill = document.createElement('span');

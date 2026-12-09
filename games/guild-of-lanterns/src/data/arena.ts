@@ -57,6 +57,9 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     reward: [
       { kind: 'condition', condition: 'healerExists' },
       { kind: 'action', action: 'attackHealer' },
+      { kind: 'condition', condition: 'castingExists' },
+      { kind: 'action', action: 'interruptShot' },
+      { kind: 'action', action: 'slowArrow' },
     ],
   },
   {
@@ -71,6 +74,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'condition', condition: 'hordeExists' },
       { kind: 'condition', condition: 'selfResourceAtLeast' },
       { kind: 'action', action: 'aoe' },
+      { kind: 'action', action: 'trip' },
     ],
   },
   {
@@ -111,6 +115,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     reward: [
       { kind: 'condition', condition: 'toughExists' },
       { kind: 'action', action: 'attackTough' },
+      { kind: 'action', action: 'taunt' },
     ],
   },
   {
@@ -155,6 +160,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     reward: [
       { kind: 'condition', condition: 'allyHpBelow' },
       { kind: 'action', action: 'coverFront' },
+      { kind: 'action', action: 'assault' },
     ],
   },
   {
@@ -166,7 +172,10 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [{ kind: 'action', action: 'attackLowestHp' }],
+    reward: [
+      { kind: 'action', action: 'attackLowestHp' },
+      { kind: 'action', action: 'heavyBlow' },
+    ],
   },
   {
     id: 'last',
@@ -180,6 +189,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     reward: [
       { kind: 'action', action: 'mend' },
       { kind: 'action', action: 'aimedShot' },
+      { kind: 'action', action: 'doubleShot' },
     ],
   },
 ];

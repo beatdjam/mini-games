@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { GAMBITS, type ActionKind, type GambitRule } from '../../src/data/gambits.ts';
 import { BATTLE_RULES } from '../../src/data/rules.ts';
-import { AOE_TUNE, CRIT_TUNE } from '../../src/data/tune.ts';
+import { AOE_TUNE, CRIT_TUNE, SLOW_TUNE, TRIP_TUNE } from '../../src/data/tune.ts';
 import type { EncounterId, Row } from '../../src/data/types.ts';
 import {
   aoeShare,
@@ -260,6 +260,100 @@ test('the mage heals the lowest ally with the small heal', () => {
   }
   expect(event).toBeTruthy();
   expect(event?.targets[0]?.heal).toBeGreaterThan(0);
+});
+
+const CASTING_INTERRUPT: GambitRule = { when: { kind: 'castingExists' }, then: 'interruptShot' };
+
+test('an interrupting shot stops a casting enemy and counts the stop', () => {
+  const run = createBattle({
+    encounter: 'pack',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [CASTING_INTERRUPT, NEAREST], [NEAREST]],
+  });
+  // Start one shaman casting, and let the archer act next.
+  const caster = run.enemies[0];
+  caster.casting = true;
+  caster.castKind = 'cast';
+  caster.castAction = 'heal';
+  caster.castRemain = run.tune.castSec;
+  caster.castTotal = run.tune.castSec;
+  caster.castTargetId = 'wolf-4';
+  caster.gauge = 0;
+  for (const ally of run.allies) ally.gauge = 0;
+  run.allies[2].gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  const event = run.events.find(item => item.action === 'interruptShot') ?? null;
+  expect(event?.interrupted).toBe(true);
+  expect(run.allies[2].interrupts).toBe(1);
+  expect(caster.casting).toBe(false);
+  // The shot empties the gauge; the same step then adds the shaman's small fill for the first time.
+  expect(caster.gauge).toBeLessThan(caster.speed * run.tune.dt + 0.001);
+});
+
+test('a taunt takes the brute charge from the front swordsman', () => {
+  const TAUNT: GambitRule = { when: { kind: 'enemyExists' }, then: 'taunt' };
+  const run = createBattle({
+    encounter: 'brute',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [TAUNT], [NEAREST], [NEAREST]],
+  });
+  let charged = false;
+  let hit: BattleEvent | null = null;
+  while (!run.done && !hit) {
+    stepBattle(run);
+    if (run.events.some(item => item.action === 'casting' && item.actorId.startsWith('brute'))) charged = true;
+    hit =
+      run.events.find(
+        item =>
+          item.action === 'enemyAttack' &&
+          item.actorId.startsWith('brute') &&
+          item.targets[0]?.id === 'swordsman-1' &&
+          (item.targets[0]?.damage ?? 0) > 0,
+      ) ?? null;
+  }
+  expect(charged).toBe(true);
+  expect(hit).toBeTruthy();
+});
+
+test('a trip and a slow arrow both push the next enemy action later', () => {
+  const trip = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[{ when: { kind: 'enemyExists' }, then: 'trip' }], [NEAREST], [NEAREST], [NEAREST]],
+  });
+  const slow = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [{ when: { kind: 'enemyExists' }, then: 'slowArrow' }], [NEAREST]],
+  });
+  const plain = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [NEAREST], [NEAREST]],
+  });
+  for (const run of [trip, slow, plain]) {
+    run.allies[0].gauge = run.allies[0].id === 'swordsman-0' ? run.tune.gaugeMax : 0;
+    run.allies[2].gauge = run.allies[2].id === 'archer-2' ? run.tune.gaugeMax : 0;
+    run.enemies[0].gauge = 20;
+  }
+  stepBattle(plain);
+  stepBattle(trip);
+  stepBattle(slow);
+  expect(plain.enemies[0].gauge - trip.enemies[0].gauge).toBeCloseTo(TRIP_TUNE.gaugeLoss, 5);
+  const slowedId = slow.events.find(event => event.action === 'slowArrow')?.targets[0]?.id;
+  const slowed = slow.enemies.find(enemy => enemy.id === slowedId);
+  const unslowed = plain.enemies.find(enemy => enemy.id === slowedId);
+  expect(slowed?.slowTimer).toBe(SLOW_TUNE.sec);
+  expect((slowed?.gauge ?? 0) < (unslowed?.gauge ?? 0)).toBe(true);
+  expect((unslowed?.gauge ?? 0) - (slowed?.gauge ?? 0)).toBeCloseTo(
+    (unslowed?.speed ?? 0) * plain.tune.gaugePerSpeed * plain.tune.dt * (1 - SLOW_TUNE.gaugeMul),
+    5,
+  );
 });
 
 test('the last living front ally cannot step back', () => {

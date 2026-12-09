@@ -31,6 +31,7 @@ function actor(
     reach,
     airborne: false,
     targeted: false,
+    casting: false,
   };
 }
 

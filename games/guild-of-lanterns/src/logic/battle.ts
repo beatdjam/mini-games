@@ -5,7 +5,18 @@ import { PARTY } from '../data/classes.ts';
 import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { AOE_TUNE, ELEMENT_TUNE, GAMBIT_TUNE, type BattleTune, type CritTune } from '../data/tune.ts';
+import {
+  AOE_TUNE,
+  ASSAULT_TUNE,
+  ELEMENT_TUNE,
+  GAMBIT_TUNE,
+  INTERRUPT_TUNE,
+  SLOW_TUNE,
+  TAUNT_TUNE,
+  TRIP_TUNE,
+  type BattleTune,
+  type CritTune,
+} from '../data/tune.ts';
 import type {
   AttackKind,
   ClassKind,
@@ -41,9 +52,18 @@ export interface Combatant extends GambitActor {
   gauge: number;
   guarding: boolean;
   covering: boolean; // takes hits aimed at the weakest front ally until its next action
-  taunting: boolean; // draws enemy attacks to itself until its next action
+  taunting: boolean; // draws enemy attacks to itself while its taunt lasts
+  tauntTimer: number; // s left on a taunt
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   airTimer: number; // s left until it changes between airborne and landed
+  casting: boolean; // an enemy is casting or charging
+  castKind: 'cast' | 'charge' | null;
+  castAction: 'heal' | 'heavyAttack' | 'area' | null;
+  castRemain: number; // s left before the cast or charge lands
+  castTotal: number; // s the cast or charge takes in all
+  castTargetId: string | null; // the ally a heal or a charge is aimed at
+  slowTimer: number; // s left before the character's gauge fills at its usual rate
+  interrupts: number; // how many casts an archer has interrupted
 }
 
 // One source of gambit rules. The comparison and the tests pass the class sets; the page passes one list per party
@@ -108,7 +128,8 @@ export interface BattleEventTarget {
 
 // What one character did in a step. A rule index is 0-based and null when no rule held (the fallback) or an enemy
 // acted.
-export type BattleEventAction = ActionKind | 'enemyAttack' | 'heal' | 'pushFront' | 'moveBlocked';
+export type BattleEventAction =
+  ActionKind | 'enemyAttack' | 'enemyArea' | 'heal' | 'casting' | 'pushFront' | 'moveBlocked';
 
 export interface BattleEvent {
   actorId: string;
@@ -116,6 +137,7 @@ export interface BattleEvent {
   rule: number | null;
   targets: readonly BattleEventTarget[];
   noMp?: boolean; // the mage wanted the area hit but its MP was short, so it fell back to the nearest enemy
+  interrupted?: boolean; // the archer's shot ended the target's cast or charge
 }
 
 // A battle advanced by hand, one fixed step at a time: the page reads the characters and the events of each step.
@@ -161,6 +183,8 @@ export function stepBattle(run: BattleRun): void {
   run.events.length = 0;
   run.steps++;
   updateFlying(run.enemies, tune);
+  tickTimers(run.allies, tune.dt);
+  tickTimers(run.enemies, tune.dt);
   settleRows(run);
   for (const ally of run.allies) {
     if (!ally.alive) continue;
@@ -169,16 +193,24 @@ export function stepBattle(run: BattleRun): void {
       ally.gauge = 0;
       ally.guarding = false;
       ally.covering = false;
-      ally.taunting = false;
       allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit);
-      // A taunt or a cover lasts until the character's next action; so do the marks of being aimed at.
+      // A cover lasts until the character's next action; a taunt runs out on its own timer.
       ally.targeted = false;
       settleRows(run);
     }
   }
   for (const enemy of run.enemies) {
     if (!enemy.alive) continue;
+    // The gauge keeps filling under a cast, so a caster that is left alone keeps its old rhythm.
     fillGauge(enemy, tune);
+    if (enemy.casting) {
+      enemy.castRemain -= tune.dt;
+      if (enemy.castRemain <= 0) {
+        resolveCast(enemy, run.enemies, run.allies, tune, run.crit, run.rng, run.events);
+        settleRows(run);
+      }
+      continue;
+    }
     if (enemy.gauge >= tune.gaugeMax) {
       enemy.gauge = 0;
       enemy.guarding = false;
@@ -188,6 +220,23 @@ export function stepBattle(run: BattleRun): void {
     }
   }
   if (!anyAlive(run.allies) || !anyAlive(run.enemies) || run.steps * tune.dt >= tune.maxSec) run.done = true;
+}
+
+// The taunt and the slow tick down by hand; a taunt turns off when its time is up.
+function tickTimers(actors: Combatant[], dt: number): void {
+  for (const actor of actors) {
+    if (actor.tauntTimer > 0) {
+      actor.tauntTimer -= dt;
+      if (actor.tauntTimer <= 0) {
+        actor.tauntTimer = 0;
+        actor.taunting = false;
+      }
+    }
+    if (actor.slowTimer > 0) {
+      actor.slowTimer -= dt;
+      if (actor.slowTimer < 0) actor.slowTimer = 0;
+    }
+  }
 }
 
 export function battleResult(run: BattleRun): BattleResult {
@@ -285,9 +334,18 @@ function makeAllies(
       guarding: false,
       covering: false,
       taunting: false,
+      tauntTimer: 0,
       targeted: false,
       airborne: false,
       airTimer: 0,
+      casting: false,
+      castKind: null,
+      castAction: null,
+      castRemain: 0,
+      castTotal: 0,
+      castTargetId: null,
+      slowTimer: 0,
+      interrupts: 0,
     });
   }
   return allies;
@@ -329,16 +387,26 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
       guarding: false,
       covering: false,
       taunting: false,
+      tauntTimer: 0,
       targeted: false,
       airborne: flying,
       airTimer: flying ? rules.tune.flyingAirSec : 0,
+      casting: false,
+      castKind: null,
+      castAction: null,
+      castRemain: 0,
+      castTotal: 0,
+      castTargetId: null,
+      slowTimer: 0,
+      interrupts: 0,
     });
   }
   return enemies;
 }
 
 function fillGauge(actor: Combatant, tune: BattleTune): void {
-  actor.gauge += actor.speed * tune.gaugePerSpeed * tune.dt;
+  const slow = actor.slowTimer > 0 ? SLOW_TUNE.gaugeMul : 1;
+  actor.gauge += actor.speed * tune.gaugePerSpeed * tune.dt * slow;
 }
 
 // A flying enemy comes down for a while, then rises again. Melee can reach it only while it is down.
@@ -447,6 +515,7 @@ function allyAct(
       }
       actor.spirit -= tune.tauntSpiritCost;
       actor.taunting = true;
+      actor.tauntTimer = TAUNT_TUNE.sec;
       events.push(selfEvent(actor.id, 'taunt', chosen.rule));
       return;
     case 'heavyBlow':
@@ -468,6 +537,39 @@ function allyAct(
         tune.heavyBlowMul,
       );
       return;
+    case 'trip': {
+      if (actor.classKind !== 'swordsman' || actor.spirit < TRIP_TUNE.spiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      const target = nearestTarget(enemies);
+      if (!target) {
+        strike(actor, null, tune, crit, rng, 'trip', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= TRIP_TUNE.spiritCost;
+      target.gauge -= TRIP_TUNE.gaugeLoss;
+      // A tripped caster keeps casting, but its action lands a little later.
+      if (target.casting) target.castRemain += TRIP_TUNE.castDelaySec;
+      events.push(targetEvent(actor.id, target.id, 'trip', chosen.rule));
+      return;
+    }
+    case 'assault': {
+      if (actor.classKind !== 'swordsman' || actor.spirit < ASSAULT_TUNE.spiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      const target = lowestHpInRow(enemies, 'back') ?? lowestHpTarget(actor, enemies);
+      if (!target) {
+        strike(actor, null, tune, crit, rng, 'assault', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= ASSAULT_TUNE.spiritCost;
+      actor.gauge -= ASSAULT_TUNE.gaugePenalty;
+      // The assault reaches past the front row once, but a flying enemy is still up in the air.
+      strike(actor, target, tune, crit, rng, 'assault', chosen.rule, events, 1, null, false, true);
+      return;
+    }
     case 'aimedShot':
       if (actor.classKind !== 'archer' || actor.spirit < tune.aimedShotSpiritCost) {
         strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
@@ -475,17 +577,21 @@ function allyAct(
       }
       actor.spirit -= tune.aimedShotSpiritCost;
       actor.gauge -= tune.aimedShotGaugePenalty;
+      // The shot reaches past the front row; a tough body takes the extra share that offsets its guard.
+      const target = lowestHpInRow(enemies, 'back') ?? lowestHpTarget(actor, enemies);
+      const tough = target ? hasTrait(target, 'tough') : false;
       strike(
         actor,
-        lowestHpWithTrait(enemies, 'flying') ?? lowestHpTarget(actor, enemies),
+        target,
         tune,
         crit,
         rng,
         'aimedShot',
         chosen.rule,
         events,
-        tune.aimedShotMul,
+        tune.aimedShotMul * (tough ? tune.aimedShotToughMul : 1),
         null,
+        true,
         true,
       );
       return;
@@ -497,6 +603,54 @@ function allyAct(
       actor.spirit -= tune.doubleShotSpiritCost;
       events.push(doubleShotEvent(actor, enemies, tune, crit, rng, chosen.rule));
       return;
+    case 'interruptShot': {
+      if (actor.classKind !== 'archer' || actor.spirit < INTERRUPT_TUNE.spiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      const target = lowestHpCasting(actor, enemies);
+      if (!target) {
+        // Nothing is casting: the shot has no target, so the archer waits without spending spirit.
+        events.push({ actorId: actor.id, action: 'interruptShot', rule: chosen.rule, targets: [] });
+        return;
+      }
+      actor.spirit -= INTERRUPT_TUNE.spiritCost;
+      actor.interrupts++;
+      cancelCast(target);
+      target.gauge = 0;
+      const hitResult = hit(actor, target, tune, crit, 1, rng);
+      events.push({
+        actorId: actor.id,
+        action: 'interruptShot',
+        rule: chosen.rule,
+        targets: [
+          {
+            id: target.id,
+            damage: hitResult.damage,
+            heal: 0,
+            effect: hitEffect(actor, target, tune),
+            crit: hitResult.crit,
+          },
+        ],
+        interrupted: true,
+      });
+      return;
+    }
+    case 'slowArrow': {
+      if (actor.classKind !== 'archer' || actor.spirit < SLOW_TUNE.spiritCost) {
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
+        return;
+      }
+      const target = lowestHpTarget(actor, enemies);
+      if (!target) {
+        strike(actor, null, tune, crit, rng, 'slowArrow', chosen.rule, events);
+        return;
+      }
+      actor.spirit -= SLOW_TUNE.spiritCost;
+      target.slowTimer = SLOW_TUNE.sec;
+      strike(actor, target, tune, crit, rng, 'slowArrow', chosen.rule, events, SLOW_TUNE.shotMul);
+      return;
+    }
     case 'fireAttack':
     case 'waterAttack':
     case 'windAttack':
@@ -583,8 +737,9 @@ function strike(
   mul = 1,
   element: Element | null = null,
   ignoreFrontPenalty = false,
+  forceReach = false,
 ): void {
-  if (target && reachHolds(actor, target)) {
+  if (target && (forceReach ? !(actor.attack === 'melee' && target.airborne) : reachHolds(actor, target))) {
     const hitResult = hit(actor, target, tune, crit, mul, rng, false, element, ignoreFrontPenalty);
     events.push({
       actorId: actor.id,
@@ -625,6 +780,11 @@ function selfEvent(actorId: string, action: BattleEventAction, rule: number | nu
   return { actorId, action, rule, targets: [{ id: actorId, damage: 0, heal: 0, effect: 'normal', crit: false }] };
 }
 
+// A debuff whose target is someone else: the trip names the enemy it slowed.
+function targetEvent(actorId: string, targetId: string, action: BattleEventAction, rule: number | null): BattleEvent {
+  return { actorId, action, rule, targets: [{ id: targetId, damage: 0, heal: 0, effect: 'normal', crit: false }] };
+}
+
 function enemyAct(
   actor: Combatant,
   enemies: Combatant[],
@@ -637,27 +797,50 @@ function enemyAct(
   if (hasTrait(actor, 'healer')) {
     const hurt = lowestHpRatioOther(actor, enemies);
     if (hurt && hurt.hp < hurt.maxHp * tune.healerHpRatio) {
-      const before = hurt.hp;
-      hurt.hp = Math.min(hurt.maxHp, hurt.hp + Math.round(hurt.maxHp * tune.healRatio));
-      events.push({
-        actorId: actor.id,
-        action: 'heal',
-        rule: null,
-        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal', crit: false }],
-      });
+      startCast(actor, 'cast', 'heal', hurt.id, tune.castSec, events);
       return;
     }
   }
+  if (actor.enemyKind === 'brute') {
+    // The charge picks its aim at the start; a taunt can still pull it when the hit lands.
+    const target = tauntTarget(actor, allies) ?? coverTarget(actor, nearestTarget(allies), allies);
+    if (target) {
+      target.targeted = true;
+      startCast(actor, 'charge', 'heavyAttack', target.id, tune.chargeSec, events);
+    } else {
+      events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [] });
+    }
+    return;
+  }
+  if (actor.enemyKind === 'storm') {
+    startCast(actor, 'cast', 'area', null, tune.castSec, events);
+    return;
+  }
   // A taunt pulls the enemy's aim; a covering swordsman can still step in front of the weakest.
   const intended = tauntTarget(actor, allies) ?? nearestTarget(allies);
+  enemyStrike(actor, intended, allies, tune, crit, rng, events, 1, 'enemyAttack');
+}
+
+// The enemy's hit, with the cover check. The target keeps the mark until its next action, which is what the
+// allyTargeted rule reads.
+function enemyStrike(
+  actor: Combatant,
+  intended: Combatant | null,
+  allies: Combatant[],
+  tune: BattleTune,
+  crit: CritTune,
+  rng: Rng,
+  events: BattleEvent[],
+  mul: number,
+  action: 'enemyAttack',
+): void {
   const target = coverTarget(actor, intended, allies);
-  // The ally keeps the mark until its next action, which is what the allyTargeted rule reads.
   if (target) target.targeted = true;
   if (target && reachHolds(actor, target)) {
-    const hitResult = hit(actor, target, tune, crit, 1, rng);
+    const hitResult = hit(actor, target, tune, crit, mul, rng);
     events.push({
       actorId: actor.id,
-      action: 'enemyAttack',
+      action,
       rule: null,
       targets: [
         {
@@ -672,13 +855,94 @@ function enemyAct(
   } else if (target) {
     events.push({
       actorId: actor.id,
-      action: 'enemyAttack',
+      action,
       rule: null,
       targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false }],
     });
   } else {
-    events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [] });
+    events.push({ actorId: actor.id, action, rule: null, targets: [] });
   }
+}
+
+// The enemy's time-taking action starts: a heal, the brute's heavy hit, or the storm's area hit.
+function startCast(
+  actor: Combatant,
+  kind: 'cast' | 'charge',
+  action: 'heal' | 'heavyAttack' | 'area',
+  targetId: string | null,
+  sec: number,
+  events: BattleEvent[],
+): void {
+  actor.casting = true;
+  actor.castKind = kind;
+  actor.castAction = action;
+  actor.castRemain = sec;
+  actor.castTotal = sec;
+  actor.castTargetId = targetId;
+  events.push(selfEvent(actor.id, 'casting', null));
+}
+
+function cancelCast(actor: Combatant): void {
+  actor.casting = false;
+  actor.castKind = null;
+  actor.castAction = null;
+  actor.castRemain = 0;
+  actor.castTotal = 0;
+  actor.castTargetId = null;
+}
+
+// The cast or charge lands. A heal finds its target again if that one fell; a charge re-reads the taunt, so a
+// taunter can take the hit even after the charge began.
+function resolveCast(
+  actor: Combatant,
+  enemies: Combatant[],
+  allies: Combatant[],
+  tune: BattleTune,
+  crit: CritTune,
+  rng: Rng,
+  events: BattleEvent[],
+): void {
+  const action = actor.castAction;
+  const targetId = actor.castTargetId;
+  cancelCast(actor);
+  if (action === 'heal') {
+    let hurt = enemies.find(enemy => enemy.id === targetId && enemy.alive) ?? null;
+    if (!hurt) hurt = lowestHpRatioOther(actor, enemies);
+    if (!hurt || hurt.hp >= hurt.maxHp) {
+      events.push({ actorId: actor.id, action: 'heal', rule: null, targets: [] });
+      return;
+    }
+    const before = hurt.hp;
+    hurt.hp = Math.min(hurt.maxHp, hurt.hp + Math.round(hurt.maxHp * tune.healRatio));
+    events.push({
+      actorId: actor.id,
+      action: 'heal',
+      rule: null,
+      targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal', crit: false }],
+    });
+    return;
+  }
+  if (action === 'heavyAttack') {
+    const stored = allies.find(ally => ally.id === targetId && ally.alive) ?? null;
+    const intended = tauntTarget(actor, allies) ?? stored ?? nearestTarget(allies);
+    enemyStrike(actor, intended, allies, tune, crit, rng, events, tune.bruteHeavyMul, 'enemyAttack');
+    return;
+  }
+  // The storm's area hit reaches every living ally.
+  const targets: BattleEventTarget[] = [];
+  for (const ally of allies) {
+    if (!ally.alive) continue;
+    ally.targeted = true;
+    const hitResult = hit(actor, ally, tune, crit, tune.stormAreaMul, rng);
+    targets.push({
+      id: ally.id,
+      damage: hitResult.damage,
+      heal: 0,
+      effect: hitEffect(actor, ally, tune),
+      crit: hitResult.crit,
+    });
+  }
+  events.push({ actorId: actor.id, action: 'enemyArea', rule: null, targets });
 }
 
 // A physical hit is the swordsman's and the archer's; a magic hit is the mage's. The area hit uses the same magic
@@ -828,11 +1092,22 @@ function lowestHpWeakTo(attacker: Combatant, targets: Combatant[], element: Elem
   return lowest;
 }
 
-// The weakest enemy with a trait: an aimed shot finishes a wounded flyer rather than opening the largest one.
-function lowestHpWithTrait(targets: Combatant[], trait: EnemyTrait): Combatant | null {
+// The weakest living enemy in one row, whether or not the attacker can reach it: the assault and the aimed shot
+// look past the front row on purpose.
+function lowestHpInRow(targets: Combatant[], row: Row): Combatant | null {
   let lowest: Combatant | null = null;
   for (const target of targets) {
-    if (!target.alive || !hasTrait(target, trait)) continue;
+    if (!target.alive || target.row !== row) continue;
+    if (!lowest || target.hp < lowest.hp) lowest = target;
+  }
+  return lowest;
+}
+
+// The weakest casting or charging enemy the archer can reach: the interrupting shot's target.
+function lowestHpCasting(attacker: Combatant, targets: Combatant[]): Combatant | null {
+  let lowest: Combatant | null = null;
+  for (const target of targets) {
+    if (!target.alive || !target.casting || !reachHolds(attacker, target)) continue;
     if (!lowest || target.hp < lowest.hp) lowest = target;
   }
   return lowest;

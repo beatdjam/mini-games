@@ -28,6 +28,7 @@ export interface GambitActor {
   reach: number; // how far its normal attack reaches, counted by ROW_REACH
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   targeted: boolean; // an enemy aimed at this character since its last action
+  casting: boolean; // an enemy is casting or charging an action
 }
 
 export interface GambitView {
@@ -64,6 +65,8 @@ export function conditionHolds(condition: GambitCondition, view: GambitView, hor
       return !anyReachable(view.self, view.enemies);
     case 'allyTargeted':
       return anyTargeted(view.allies);
+    case 'castingExists':
+      return anyCasting(view.enemies);
     case 'selfResourceAtLeast':
       return resourceAtLeast(view.self, condition.pct);
   }
@@ -172,6 +175,11 @@ function anyWeakTo(actors: readonly GambitActor[], element: Element): boolean {
 
 function anyTargeted(actors: readonly GambitActor[]): boolean {
   for (const actor of actors) if (actor.alive && actor.targeted) return true;
+  return false;
+}
+
+function anyCasting(actors: readonly GambitActor[]): boolean {
+  for (const actor of actors) if (actor.alive && actor.casting) return true;
   return false;
 }
 

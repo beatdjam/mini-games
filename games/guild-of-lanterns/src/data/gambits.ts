@@ -16,6 +16,7 @@ export type ConditionKind =
   | 'selfInFront'
   | 'noReachableEnemy'
   | 'allyTargeted'
+  | 'castingExists'
   | 'selfResourceAtLeast';
 
 export type GambitCondition =
@@ -31,6 +32,7 @@ export type GambitCondition =
   | { kind: 'selfInFront' } // the character itself is alive in the front row
   | { kind: 'noReachableEnemy' } // no living enemy is inside the character's reach
   | { kind: 'allyTargeted' } // a living ally was aimed at by an enemy since its last action
+  | { kind: 'castingExists' } // a living enemy is casting or charging an action
   | { kind: 'selfResourceAtLeast'; pct: number }; // the character's MP or spirit is at or above this share of its max
 
 export type ActionKind =
@@ -46,8 +48,12 @@ export type ActionKind =
   | 'coverFront'
   | 'taunt'
   | 'heavyBlow'
+  | 'trip'
+  | 'assault'
   | 'aimedShot'
   | 'doubleShot'
+  | 'interruptShot'
+  | 'slowArrow'
   | 'fireAttack'
   | 'waterAttack'
   | 'windAttack'
@@ -70,8 +76,8 @@ const MAGE_SKILLS: readonly ActionKind[] = [
   'earthAttack',
   'lightAttack',
 ];
-const SWORDSMAN_SKILLS: readonly ActionKind[] = ['coverFront', 'taunt', 'heavyBlow'];
-const ARCHER_SKILLS: readonly ActionKind[] = ['aimedShot', 'doubleShot'];
+const SWORDSMAN_SKILLS: readonly ActionKind[] = ['coverFront', 'taunt', 'heavyBlow', 'trip', 'assault'];
+const ARCHER_SKILLS: readonly ActionKind[] = ['aimedShot', 'doubleShot', 'interruptShot', 'slowArrow'];
 
 export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean {
   if (MAGE_SKILLS.includes(action)) return classKind === 'mage';
@@ -92,8 +98,12 @@ const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {
   mend: 'mp',
   taunt: 'spirit',
   heavyBlow: 'spirit',
+  trip: 'spirit',
+  assault: 'spirit',
   aimedShot: 'spirit',
   doubleShot: 'spirit',
+  interruptShot: 'spirit',
+  slowArrow: 'spirit',
 };
 
 // Whether the class can run the action every time the rule holds, without a pool or a target making it fall back.
@@ -116,6 +126,7 @@ const ALWAYS_HOLDS: Record<ConditionKind, boolean> = {
   selfInFront: false,
   noReachableEnemy: false,
   allyTargeted: false,
+  castingExists: false,
   selfResourceAtLeast: false,
 };
 

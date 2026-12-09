@@ -26,7 +26,7 @@ export const CLASSES: Record<ClassKind, ClassDef> = {
   // The slow caster: its magic passes a tough enemy's guard, and its MP limits the area hit.
   mage: {
     hp: 70,
-    atk: 24,
+    atk: 21,
     def: 3,
     speed: 7,
     mp: 30,

@@ -73,6 +73,13 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
     .poll(() => document.querySelectorAll('.fx-shot.element-fire').length, { timeout: 15000 })
     .toBeGreaterThan(0);
 
+  // the storm casts its area hit: its card shows the cast bar while it waits
+  await expect
+    .poll(() => document.querySelectorAll('#glStage .field-unit.enemy .bar.cast:not([hidden])').length, {
+      timeout: 15000,
+    })
+    .toBeGreaterThan(0);
+
   // one battle with the result at once
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   expect(el('#glSeed').textContent).not.toBe('-');

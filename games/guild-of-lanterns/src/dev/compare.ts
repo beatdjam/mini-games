@@ -759,6 +759,10 @@ export const ARENA_TRIAL_OFFSET = 1000; // the search uses its own seeds, so it 
 export const ARENA_TARGET_WIN = 70; // %
 export const ARENA_NAIVE_MAX = 30; // %, after the easy matches
 export const ARENA_EASY_MATCHES = 2; // the first matches where the build with no thought may win
+export const ARENA_SKILL_SHARE = 30; // %; the share of a class's actions its own skills should reach
+export const ARENA_BIAS_RATIO = 2; // the largest class drop may be at most this many times the smallest
+
+export type ArenaClass = ClassKind;
 
 export interface ArenaRow {
   index: number;
@@ -767,10 +771,14 @@ export interface ArenaRow {
   naiveRate: number;
   spamRate: number; // the build that puts the area hit first and fires it whenever it can
   comboRate: number | null; // the horde answer with an MP threshold, only on the horde matches
+  biasDrops: Record<ArenaClass, number>; // best rate minus the rate with that class's skills removed
+  skillShare: Record<'swordsman' | 'archer', number>; // share of that class's actions that are its skills
   bestRules: readonly (readonly GambitRule[])[];
   passedBest: boolean;
   passedNaive: boolean;
 }
+
+const ARENA_CLASSES: readonly ArenaClass[] = ['swordsman', 'archer', 'mage'];
 
 // The matches that ask for the area hit: a large group, where saving it for the right moment is the choice.
 const ARENA_HORDE_MATCHES: readonly string[] = ['swarm', 'horde'];
@@ -795,7 +803,13 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
     const spamRate = arenaRate(match, parts, spamAoeRules(parts), seeds);
     const horde = ARENA_HORDE_MATCHES.includes(match.id);
     const comboRate = horde ? arenaRate(match, parts, mpAwareAoeRules(parts), seeds) : null;
-    battles += seeds * (horde ? 4 : 3);
+    const biasDrops = {} as Record<ArenaClass, number>;
+    for (const classKind of ARENA_CLASSES) {
+      const stripped = stripClassSkills(best, parts, classKind);
+      biasDrops[classKind] = bestRate - arenaRate(match, parts, stripped, seeds);
+    }
+    const skillShare = arenaSkillShare(match, parts, best, seeds);
+    battles += seeds * (horde ? 4 : 3) + seeds * (ARENA_CLASSES.length + 2);
     rows.push({
       index,
       match,
@@ -803,6 +817,8 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
       naiveRate,
       spamRate,
       comboRate,
+      biasDrops,
+      skillShare,
       bestRules: best,
       passedBest: bestRate >= ARENA_TARGET_WIN,
       passedNaive: index < ARENA_EASY_MATCHES || naiveRate < ARENA_NAIVE_MAX,
@@ -827,10 +843,40 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
       row => `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.bestRules, arenaParts(row.index))}`,
     ),
     '',
+    '## 職業を1つ抜いたときの勝率の下がり方',
+    '',
+    '一番強い組から、その職業の技（普通の攻撃以外）を普通の攻撃に置き換えて回した。値は一番強い組との勝率の差。',
+    '',
+    '| # | 試合 | 剣士を抜く | 弓使いを抜く | 魔法使いを抜く |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows.map(biasRow),
+    `| 平均 | | ${ARENA_CLASSES.map(kind => `${averageBias(rows, kind).toFixed(1)}pt`).join(' | ')} |`,
+    '',
+    '## 職業の技が当たる割合',
+    '',
+    `一番強い組で、剣士と弓使いの行動のうち、その職業の技（普通の攻撃以外）が占める割合。狙いは ${ARENA_SKILL_SHARE}% 以上。`,
+    '',
+    '| # | 試合 | 剣士 | 弓使い |',
+    '| --- | --- | --- | --- |',
+    ...rows.map(
+      row =>
+        `| ${row.index + 1} | ${row.match.id} | ${pct(row.skillShare.swordsman)} | ${pct(row.skillShare.archer)} |`,
+    ),
+    '',
     toCheckMarkdown('闘技場の狙いの確認', checks),
     '',
   ].join('\n');
   return { markdown, rows, checks, elapsedMs, battles };
+}
+
+function biasRow(row: ArenaRow): string {
+  const cells = ARENA_CLASSES.map(kind => `${row.biasDrops[kind].toFixed(1)}pt`);
+  return `| ${row.index + 1} | ${row.match.id} | ${cells.join(' | ')} |`;
+}
+
+function averageBias(rows: readonly ArenaRow[], classKind: ArenaClass): number {
+  if (rows.length === 0) return 0;
+  return rows.reduce((sum, row) => sum + row.biasDrops[classKind], 0) / rows.length;
 }
 
 function arenaRow(row: ArenaRow): string {
@@ -873,7 +919,38 @@ function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
           .map(row => `${row.index + 1}（組んだ ${pct(row.comboRate ?? 0)} / 撃ち続ける ${pct(row.spamRate)}）`)
           .join('、') || '群れの試合なし',
     },
+    biasCheck(rows),
+    skillShareCheck(rows),
   ];
+}
+
+// The drops the three classes carry should be close: no class may be more than ARENA_BIAS_RATIO times another.
+function biasCheck(rows: readonly ArenaRow[]): TargetCheck {
+  const averages = ARENA_CLASSES.map(kind => ({ kind, value: averageBias(rows, kind) }));
+  const largest = Math.max(...averages.map(item => item.value));
+  const smallest = Math.min(...averages.map(item => item.value));
+  const passed = largest <= smallest * ARENA_BIAS_RATIO;
+  const detail = averages.map(item => `${item.kind} ${item.value.toFixed(1)}pt`).join('、');
+  return {
+    label: `職業を抜いたときの勝率の下がり方の平均が、一番大きいものでも一番小さいものの ${ARENA_BIAS_RATIO} 倍以下`,
+    passed,
+    detail,
+  };
+}
+
+// The swordsman and the archer should carry their own skills in at least half the matches.
+function skillShareCheck(rows: readonly ArenaRow[]): TargetCheck {
+  const half = rows.length / 2;
+  const short: string[] = [];
+  for (const kind of ['swordsman', 'archer'] as const) {
+    const matches = rows.filter(row => row.skillShare[kind] >= ARENA_SKILL_SHARE).length;
+    if (matches < half) short.push(`${kind}（${matches} / ${rows.length} 試合）`);
+  }
+  return {
+    label: `剣士と弓使いの技が当たる割合が ${ARENA_SKILL_SHARE}% 以上の試合が半分以上`,
+    passed: short.length === 0,
+    detail: short.length === 0 ? 'どちらも届いた' : `届かない: ${short.join('、')}`,
+  };
 }
 
 function rewardDuplicates(rows: readonly ArenaRow[]): string {
@@ -946,19 +1023,73 @@ function arenaRate(
   return (wins / seeds) * 100;
 }
 
+// The same build with one class's non-plain actions replaced by the plain attack: how much that class was carrying.
+function stripClassSkills(
+  rules: readonly (readonly GambitRule[])[],
+  parts: ArenaParts,
+  classKind: ArenaClass,
+): GambitRule[][] {
+  return rules.map((list, index) =>
+    list.map(rule => {
+      if (parts.allies[index]?.classKind !== classKind) return { when: rule.when, then: rule.then };
+      if (rule.then === 'attackNearest') return { when: rule.when, then: rule.then };
+      return { when: rule.when, then: 'attackNearest' as ActionKind };
+    }),
+  );
+}
+
+// How much of a class's actions are its own skills, over the same seeds the table uses.
+function arenaSkillShare(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  rules: readonly (readonly GambitRule[])[],
+  seeds: number,
+): Record<'swordsman' | 'archer', number> {
+  const skill = { swordsman: 0, archer: 0 };
+  const normal = { swordsman: 0, archer: 0 };
+  for (let seed = 0; seed < seeds; seed++) {
+    const run = createBattle({
+      enemies: match.enemies,
+      seed,
+      level: ARENA_TUNE.level,
+      party: parts.allies,
+      partyGambits: rules as GambitRule[][],
+      slotLimit: parts.slots,
+    });
+    while (!run.done) {
+      stepBattle(run);
+      for (const event of run.events) {
+        // Only a chosen rule is the character's own action; pushes and marks carry no rule.
+        if (event.rule === null) continue;
+        const index = Number(event.actorId.split('-').pop());
+        const ally = parts.allies[index];
+        if (!ally || (ally.classKind !== 'swordsman' && ally.classKind !== 'archer')) continue;
+        if (event.action === 'attackNearest') normal[ally.classKind]++;
+        else skill[ally.classKind]++;
+      }
+    }
+  }
+  const share = (kind: 'swordsman' | 'archer'): number => {
+    const total = skill[kind] + normal[kind];
+    return total === 0 ? 0 : (skill[kind] / total) * 100;
+  };
+  return { swordsman: share('swordsman'), archer: share('archer') };
+}
+
 // Start from a few sensible orders (healer first, flyers first, and so on) and let each settle one rule at a time.
 // Trying more than one start keeps rules that only help together from being lost behind the plain attack.
 const ARENA_START_ORDERS: readonly (readonly ArenaAnswer[])[] = [
+  ['simmer', 'casting', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
+  ['casting', 'simmer', 'flying', 'healer', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
   ['healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
-  ['flying', 'healer', 'tough', 'horde', 'mpAoe', 'element', 'guard', 'lowest'],
-  ['tough', 'horde', 'mpAoe', 'element', 'healer', 'flying', 'guard', 'lowest'],
-  ['horde', 'mpAoe', 'element', 'tough', 'healer', 'flying', 'guard', 'lowest'],
-  ['element', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'guard', 'lowest'],
-  ['lowest', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'guard'],
-  ['guard', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'element', 'lowest'],
+  ['horde', 'mpAoe', 'element', 'simmer', 'casting', 'tough', 'healer', 'flying', 'guard', 'lowest'],
+  ['casting', 'simmer', 'element', 'healer', 'flying', 'tough', 'horde', 'mpAoe', 'guard', 'lowest'],
+  ['element', 'healer', 'flying', 'simmer', 'casting', 'tough', 'horde', 'mpAoe', 'guard', 'lowest'],
+  ['simmer', 'guard', 'healer', 'flying', 'casting', 'tough', 'horde', 'mpAoe', 'element', 'lowest'],
 ];
 
-type ArenaAnswer = 'healer' | 'flying' | 'tough' | 'horde' | 'mpAoe' | 'element' | 'guard' | 'lowest';
+type ArenaAnswer =
+  'healer' | 'flying' | 'tough' | 'horde' | 'mpAoe' | 'element' | 'guard' | 'lowest' | 'casting' | 'simmer';
 
 function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: number): GambitRule[][] {
   const starts = [naiveArenaRules(parts), ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, parts, order))];
@@ -1084,7 +1215,36 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
       return [];
     case 'lowest':
       return hasAction('attackLowestHp') ? [{ when: { kind: 'enemyExists' }, then: 'attackLowestHp' }] : [];
+    case 'casting': {
+      if (!hasCaster(match) || !hasCondition('castingExists')) return [];
+      if (classKind === 'archer' && hasAction('interruptShot'))
+        return [{ when: { kind: 'castingExists' }, then: 'interruptShot' }];
+      if (classKind === 'swordsman' && hasAction('trip')) return [{ when: { kind: 'castingExists' }, then: 'trip' }];
+      return [];
+    }
+    case 'simmer': {
+      const out: GambitRule[] = [];
+      if (classKind === 'swordsman') {
+        if (hasAction('trip')) out.push({ when: { kind: 'enemyExists' }, then: 'trip' });
+        if (hasAction('taunt')) out.push({ when: { kind: 'enemyExists' }, then: 'taunt' });
+        if (hasAction('assault')) out.push({ when: { kind: 'enemyExists' }, then: 'assault' });
+      }
+      if (classKind === 'archer') {
+        if (hasAction('slowArrow')) out.push({ when: { kind: 'enemyExists' }, then: 'slowArrow' });
+        if (hasAction('aimedShot') && (has('flying') || has('tough')))
+          out.push({ when: { kind: 'enemyExists' }, then: 'aimedShot' });
+      }
+      return out;
+    }
   }
+}
+
+// The enemy kinds that take time before their action lands: the healer, the brute and the storm.
+function hasCaster(match: ArenaMatch): boolean {
+  return match.enemies.some(spawn => {
+    const def = BATTLE_RULES.enemies[spawn.kind];
+    return spawn.kind === 'brute' || spawn.kind === 'storm' || def.traits.includes('healer');
+  });
 }
 
 const ARENA_SKIP_ACTIONS: readonly ActionKind[] = ['moveFront', 'moveBack'];
@@ -1122,6 +1282,7 @@ function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[
   if (has('healer')) add({ kind: 'healerExists' });
   if (has('tough')) add({ kind: 'toughExists' });
   if (match.enemies.length >= BATTLE_TUNE.hordeCount) add({ kind: 'hordeExists' });
+  if (hasCaster(match)) add({ kind: 'castingExists' });
   const elements = new Set<Element>();
   for (const spawn of match.enemies) {
     const element = BATTLE_RULES.enemies[spawn.kind].element;

@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { buildArenaReport } from '../../src/dev/compare.ts';
 import { ARENA_MATCHES, ARENA_TUNE } from '../../src/data/arena.ts';
 
-const TABLE_PATH = '.tasks/2440-feat-gl-guard-aoe-mp.table.md';
+const TABLE_PATH = '.tasks/2444-feat-gl-class-verbs.table.md';
 
-test('the arena table shows the strongest build and the build with no thought', { timeout: 180000 }, () => {
+test('the arena table shows the strongest build and the build with no thought', { timeout: 600000 }, () => {
   const report = buildArenaReport();
   mkdirSync('.tasks', { recursive: true });
   writeFileSync(TABLE_PATH, report.markdown);
@@ -24,5 +24,7 @@ test('the arena table shows the strongest build and the build with no thought', 
   expect(report.markdown).toContain(`レベルは全試合 ${ARENA_TUNE.level} に固定`);
   expect(report.markdown).toContain('一番強い組の中身');
   expect(report.markdown).toContain('範囲攻撃を撃ち続ける組の勝率');
-  expect(report.checks).toHaveLength(4);
+  expect(report.markdown).toContain('職業を1つ抜いたときの勝率の下がり方');
+  expect(report.markdown).toContain('職業の技が当たる割合');
+  expect(report.checks).toHaveLength(6);
 });

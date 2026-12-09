@@ -54,6 +54,7 @@ export const CONDITION_KINDS: readonly ConditionKind[] = [
   'selfInFront',
   'noReachableEnemy',
   'allyTargeted',
+  'castingExists',
   'selfResourceAtLeast',
 ];
 
@@ -70,8 +71,12 @@ export const ACTION_KINDS: readonly ActionKind[] = [
   'coverFront',
   'taunt',
   'heavyBlow',
+  'trip',
+  'assault',
   'aimedShot',
   'doubleShot',
+  'interruptShot',
+  'slowArrow',
   'fireAttack',
   'waterAttack',
   'windAttack',

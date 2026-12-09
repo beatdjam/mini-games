@@ -45,7 +45,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 剣士 `swordsman` | 近接 | 110 | 20 | 6 | 12 | 0 | 20 |
 | 弓使い `archer` | 遠距離 | 80 | 19 | 4 | 11 | 0 | 18 |
-| 魔法使い `mage` | 魔法 | 70 | 24 | 3 | 7 | 30 | 0 |
+| 魔法使い `mage` | 魔法 | 70 | 21 | 3 | 7 | 30 | 0 |
 
 `PARTY` は剣士2人を前列、弓使いと魔法使いを後列に置く。
 
@@ -71,7 +71,8 @@
 ### 技
 
 - 技はガンビットの行動として選ぶ。定義は `ACTION_KINDS` in `src/ui/save.ts`、戦闘での動きは `allyAct` in `src/logic/battle.ts`。
-- 剣士は挑発と強打、弓使いは狙い撃ちと連射、魔法使いは5属性の攻撃と小回復を持つ。費用と効果は6章の行動。
+- 剣士は挑発・強打・足払い・突撃・かばう、弓使いは狙い撃ち・連射・牽制射撃・足止めの矢、魔法使いは5属性の攻撃と小回復・範囲攻撃を持つ。費用と効果は6章の行動。
+- 職業ごとに盤面を変える動詞を分ける。剣士は敵の狙いを自分へ引き、弓使いは敵の動きを遅らせて後列を崩し、魔法使いは傷と属性を扱う。
 - 気力か MP が足りないときは、その技を使わず、届く敵のうち HP がいちばん低い敵を攻撃する。
 - 技は自分の職業のものだけ組める。使える技の選び分けは `actionAllowed` in `src/ui/save.ts`。
 
@@ -82,6 +83,11 @@
   - 回復役 `healer`: ほかの敵が傷つくと、攻撃の代わりにその敵を回復する。回復する割合は `BATTLE_TUNE.healRatio`、回復を始める残り HP の割合は `BATTLE_TUNE.healerHpRatio`。
   - 硬い `tough`: 物理攻撃の傷が `BATTLE_TUNE.toughPhysicalMul` 倍になる。魔法攻撃の傷は `BATTLE_TUNE.toughMagicMul` 倍になる。
   - 群れ `horde`: 弱い敵が数を多く並ぶ。範囲攻撃が複数に当たる。
+- 敵の行動には時間のかかるものがある。行動ゲージが溜まったあと、`BATTLE_TUNE.castSec` か `BATTLE_TUNE.chargeSec` だけ詠唱・溜めをしてから効く。定義は `enemyAct`・`resolveCast` in `src/logic/battle.ts`。
+  - 祈祷師の回復は詠唱あり。
+  - 大男の重い一撃は溜めあり。狙いは溜め始めに決まり、着弾のときに挑発が効いていれば挑発した剣士へ向く。傷は `BATTLE_TUNE.bruteHeavyMul` 倍。
+  - 嵐の範囲攻撃は詠唱あり。生きている味方すべてに `BATTLE_TUNE.stormAreaMul` 倍の傷を与える。
+  - 詠唱と溜めの間も行動ゲージは溜まる。止められるとゲージは空に戻る。
 - 物理攻撃の傷は、攻撃側の攻撃に `BATTLE_TUNE.physicalAtkMul` を掛け、相手の防御に `BATTLE_TUNE.physicalDefMul` を掛けて引く。
 - 魔法攻撃の傷は、攻撃側の攻撃に `BATTLE_TUNE.magicAtkMul` を掛け、相手の防御に `BATTLE_TUNE.magicDefMul` を掛けて引く。
 - どちらの傷も `BATTLE_TUNE.damageVarianceMin`〜`damageVarianceMax` の幅で振れ、最低 1 になる。
@@ -143,6 +149,7 @@
 | 自分が前列にいる `selfInFront` | 自分が生きていて前列にいる |
 | 届く敵がいない `noReachableEnemy` | 自分が届く生きている敵がいない |
 | 狙われた味方がいる `allyTargeted` | 生きている味方の誰かが、前回の自分の行動のあとに敵に狙われた |
+| 詠唱・溜め中の敵がいる `castingExists` | 生きている敵の誰かが詠唱か溜めをしている |
 | 自分の MP（気力）が n% 以上 `selfResourceAtLeast` | 魔法使いは自分の MP、剣士と弓使いは自分の気力が、最大の n% 以上 |
 
 | 行動 | すること |
@@ -157,10 +164,14 @@
 | 後列へ下がる `moveBack` | 自分の列を後列にする。前列が空になる下がり方はできない |
 | 守る `guard` | 次の自分の行動まで、受ける傷を `BATTLE_TUNE.guardTakenMul` 倍にする |
 | 前列の味方をかばう `coverFront` | 次の自分の行動まで、前列で一番 HP の低い味方が狙われると、自分がその攻撃を受ける。剣士だけ |
-| 挑発 `taunt` | 剣士が気力を `BATTLE_TUNE.tauntSpiritCost` 使い、次の自分の行動まで敵の狙いを自分に引きつける |
+| 挑発 `taunt` | 剣士が気力を `BATTLE_TUNE.tauntSpiritCost` 使い、`TAUNT_TUNE.sec` の間、敵の普通の攻撃と溜めの狙いを自分に引きつける |
 | 強打 `heavyBlow` | 剣士が気力を `BATTLE_TUNE.heavyBlowSpiritCost` 使い、届く敵のうち HP がいちばん低い敵に `BATTLE_TUNE.heavyBlowMul` の傷を与える。使ったあと行動ゲージが `BATTLE_TUNE.heavyBlowGaugePenalty` だけ戻る |
-| 狙い撃ち `aimedShot` | 弓使いが気力を `BATTLE_TUNE.aimedShotSpiritCost` 使い、飛ぶ敵のうち HP がいちばん低い敵に `BATTLE_TUNE.aimedShotMul` の傷を与える。前列でも傷が落ちず、使ったあと行動ゲージが `BATTLE_TUNE.aimedShotGaugePenalty` だけ戻る |
+| 足払い `trip` | 剣士が気力を `TRIP_TUNE.spiritCost` 使い、いちばん近い敵の行動ゲージを `TRIP_TUNE.gaugeLoss` だけ減らす。詠唱・溜め中の敵なら、その終わりを `TRIP_TUNE.castDelaySec` だけ遅らせる |
+| 突撃 `assault` | 剣士が気力を `ASSAULT_TUNE.spiritCost` 使い、後列の敵のうち HP がいちばん低い敵に1回攻撃する。飛んでいる敵には届かず、使ったあと行動ゲージが `ASSAULT_TUNE.gaugePenalty` だけ戻る |
+| 狙い撃ち `aimedShot` | 弓使いが気力を `BATTLE_TUNE.aimedShotSpiritCost` 使い、後列の敵のうち HP がいちばん低い敵に `BATTLE_TUNE.aimedShotMul` の傷を与える。硬い敵にはさらに `BATTLE_TUNE.aimedShotToughMul` 倍。前列でも傷が落ちず、使ったあと行動ゲージが `BATTLE_TUNE.aimedShotGaugePenalty` だけ戻る |
 | 連射 `doubleShot` | 弓使いが気力を `BATTLE_TUNE.doubleShotSpiritCost` 使い、届く敵のうち HP がいちばん低い敵に `BATTLE_TUNE.doubleShotMul` の攻撃を2回する |
+| 牽制射撃 `interruptShot` | 弓使いが気力を `INTERRUPT_TUNE.spiritCost` 使い、詠唱・溜め中の敵のうち HP がいちばん低い敵の詠唱を止め、行動ゲージを空に戻す。詠唱中の敵がいなければ何もしない。止めた回数は弓使いごとに数える |
+| 足止めの矢 `slowArrow` | 弓使いが気力を `SLOW_TUNE.spiritCost` 使い、届く敵のうち HP がいちばん低い敵に `SLOW_TUNE.shotMul` の傷を与え、`SLOW_TUNE.sec` の間その敵の行動ゲージの溜まりを `SLOW_TUNE.gaugeMul` 倍にする |
 | 火・水・風・土・光の攻撃 `fireAttack`・`waterAttack`・`windAttack`・`earthAttack`・`lightAttack` | 魔法使いが MP を `BATTLE_TUNE.elementMpCost` 使い、その属性で攻撃する。届く敵のうち、その属性に弱い敵で HP がいちばん低い敵を狙う |
 | 小回復 `mend` | 魔法使いが MP を `BATTLE_TUNE.mendMpCost` 使い、HP の割合がいちばん低い生きている味方を `BATTLE_TUNE.mendHealRatio` だけ回復する。誰も傷ついていなければ、HP がいちばん低い敵を攻撃する |
 
@@ -209,6 +220,7 @@
   - 最初は条件 `enemyExists`・`selfHpBelow`、行動 `attackNearest`・`guard`、1人 `ARENA_BASE.slots` 枠、仲間は剣士・弓使い・魔法使い。
   - 剣士は最初から `selfHpBelow` と `guard` を組んで、HP が減ったら守るを選べる。
   - 報酬は条件・行動・ルールの枠・仲間のいずれか。同じ部品は重ねて増やさない。
+  - 剣士と弓使いの動詞は序盤から順に渡す。足止めの矢と牽制射撃は祈祷師が出る前に、挑発は大男が出る前に渡す。
   - 組む欄には手に入れた部品だけを出し、`arenaRuleAllowed` が許さない組は保存から読み直しても落とす。
 - 試合は `startArenaBattle` で始め、`finishArenaMatch` で勝ち負けと次の試合・報酬を決める。
   - 戦闘は `BattleOptions.enemies`（試合の並び）、`BattleOptions.party`（仲間）、`BattleOptions.slotLimit`（ルールの枠）を使う。
@@ -219,17 +231,17 @@
 | # | 試合 `id` | 前 | 後 | 報酬 |
 | --- | --- | --- | --- | --- |
 | 1 | `yard` | 兵3 | なし | `flyingExists`・`attackFlying` |
-| 2 | `sky` | ゴーレム1 | 鳥2 | `healerExists`・`attackHealer` |
-| 3 | `healers` | ゴーレム1 | 鳥1・祈祷師2 | `hordeExists`・`selfResourceAtLeast`・`aoe` |
+| 2 | `sky` | ゴーレム1 | 鳥2 | `healerExists`・`attackHealer`・`castingExists`・`interruptShot`・`slowArrow` |
+| 3 | `healers` | ゴーレム1 | 鳥1・祈祷師2 | `hordeExists`・`selfResourceAtLeast`・`aoe`・`trip` |
 | 4 | `swarm` | 狼4 | 鳥2 | ルールの枠 3 |
 | 5 | `horde` | 狼4 | 祈祷師3 | `enemyWeakTo`・`fireAttack` |
-| 6 | `gale` | ゴーレム1・嵐1 | 鳥1 | `toughExists`・`attackTough` |
+| 6 | `gale` | ゴーレム1・嵐1 | 鳥1 | `toughExists`・`attackTough`・`taunt` |
 | 7 | `wall` | ゴーレム1・狼3 | なし | `lightAttack` |
 | 8 | `crypt` | 亡霊1・アンデッド1 | 祈祷師1 | 仲間: 剣士（前列） |
 | 9 | `cryptDeep` | 亡霊1・アンデッド1 | 鳥2・祈祷師1 | ルールの枠 4 |
-| 10 | `stormDeep` | ゴーレム1・嵐1・狼1 | 祈祷師2 | `allyHpBelow`・`coverFront` |
-| 11 | `mixedDeep` | 大男1・狼1 | 鳥2・祈祷師1 | `attackLowestHp` |
-| 12 | `last` | 亡霊1・ゴーレム1 | 鳥2・祈祷師1 | `mend`・`aimedShot` |
+| 10 | `stormDeep` | ゴーレム1・嵐1・狼1 | 祈祷師2 | `allyHpBelow`・`coverFront`・`assault` |
+| 11 | `mixedDeep` | 大男1・狼1 | 鳥2・祈祷師1 | `attackLowestHp`・`heavyBlow` |
+| 12 | `last` | 亡霊1・ゴーレム1 | 鳥2・祈祷師1 | `mend`・`aimedShot`・`doubleShot` |
 
 ## 8. 潜行（ダンジョンと連戦）
 
@@ -295,6 +307,8 @@
   - 表は、試合ごとの敵の並び・報酬・3つの組の勝率を並べ、一番強い組の中身も下に出す。
   - 狙いは、一番強い組がどの試合も `ARENA_TARGET_WIN` 以上、何も考えない組が `ARENA_EASY_MATCHES` より後は `ARENA_NAIVE_MAX` 未満。
   - 群れの試合では、MP のしきい値を組んだ組が撃ち続ける組より勝率が高いことも狙う。
+  - 偏りの確かめとして、一番強い組から職業ごとに普通の攻撃以外の行動を普通の攻撃に置き換え、試合ごとの勝率の下がり方を出す。3職業の平均を比べ、一番大きいものが一番小さいものの `ARENA_BIAS_RATIO` 倍以下であることを狙う。
+  - 一番強い組で、剣士と弓使いの行動のうち普通の攻撃以外が占める割合を試合ごとに出し、`ARENA_SKILL_SHARE`% 以上の試合が半分以上あることを狙う。
 
 比べる道具の闘技場の値は `src/dev/compare.ts`。すべて仮。
 
@@ -305,6 +319,8 @@
 | `ARENA_TARGET_WIN` | 70 | %; 一番強い組の狙う勝率 |
 | `ARENA_NAIVE_MAX` | 30 | %; 何も考えない組の上限 |
 | `ARENA_EASY_MATCHES` | 2 | 試合; 何も考えない組が勝ってよい試合の数 |
+| `ARENA_SKILL_SHARE` | 30 | %; 剣士と弓使いの技が当たる割合の狙い |
+| `ARENA_BIAS_RATIO` | 2 | 倍; 職業を抜いたときの勝率の下がり方の、一番大きいものと一番小さいものの比の上限 |
 
 ## 10. 値
 
@@ -337,12 +353,17 @@
 | `BATTLE_TUNE.heavyBlowGaugePenalty` | 6 | 強打のあと、行動ゲージが戻る量 |
 | `BATTLE_TUNE.aimedShotSpiritCost` | 6 | 狙い撃ちの気力 |
 | `BATTLE_TUNE.aimedShotMul` | 1.5 | 狙い撃ちの、普通の攻撃に対する倍率 |
+| `BATTLE_TUNE.aimedShotToughMul` | 1.5 | 狙い撃ちの、硬い敵に足す倍率 |
 | `BATTLE_TUNE.aimedShotGaugePenalty` | 6 | 狙い撃ちのあと、行動ゲージが戻る量 |
 | `BATTLE_TUNE.doubleShotSpiritCost` | 5 | 連射の気力 |
 | `BATTLE_TUNE.doubleShotMul` | 0.65 | 連射の、1回あたりの倍率 |
 | `BATTLE_TUNE.elementMpCost` | 8 | 属性の攻撃の MP |
 | `BATTLE_TUNE.mendMpCost` | 6 | 小回復の MP |
 | `BATTLE_TUNE.mendHealRatio` | 0.16 | 小回復が与える、相手の最大 HP に対する割合 |
+| `BATTLE_TUNE.castSec` | 1.6 | s; 詠唱の長さ |
+| `BATTLE_TUNE.chargeSec` | 1.4 | s; 溜めの長さ |
+| `BATTLE_TUNE.bruteHeavyMul` | 1.7 | 大男の溜めた一撃の、普通の攻撃に対する倍率 |
+| `BATTLE_TUNE.stormAreaMul` | 0.55 | 嵐の範囲攻撃が、味方1人に与える傷の倍率 |
 | `GAMBIT_TUNE.slots` | 3 | 1人が持てるルールの数 |
 | `GAMBIT_TUNE.lowSelfHpPct` | 30 | %; 自分の HP が低いと見る割合 |
 | `GAMBIT_TUNE.lowAllyHpPct` | 30 | %; 味方の HP が低いと見る割合 |
@@ -353,10 +374,31 @@
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
-| `AOE_TUNE.total` | 2.4 | 倍; 範囲攻撃の傷の総量（普通の攻撃に対する倍率） |
+| `AOE_TUNE.total` | 2.1 | 倍; 範囲攻撃の傷の総量（普通の攻撃に対する倍率） |
 | `AOE_TUNE.minShare` | 0.3 | 倍; 範囲攻撃で敵1体が受ける傷の下限 |
 | `AOE_TUNE.mpCost` | 15 | 範囲攻撃の MP |
 | `AOE_TUNE.gaugeCost` | 1.5 | 倍; 範囲攻撃のあと、次の行動までのゲージ |
+
+剣士の技の値は `TAUNT_TUNE`・`TRIP_TUNE`・`ASSAULT_TUNE` in `src/data/tune.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `TAUNT_TUNE.sec` | 4 | s; 挑発が敵の狙いを引きつける時間 |
+| `TRIP_TUNE.spiritCost` | 6 | 足払いの気力 |
+| `TRIP_TUNE.gaugeLoss` | 15 | 足払いが奪う行動ゲージ |
+| `TRIP_TUNE.castDelaySec` | 0.6 | s; 足払いが詠唱・溜めの終わりを遅らせる量 |
+| `ASSAULT_TUNE.spiritCost` | 6 | 突撃の気力 |
+| `ASSAULT_TUNE.gaugePenalty` | 6 | 突撃のあと、行動ゲージが戻る量 |
+
+弓使いの技の値は `INTERRUPT_TUNE`・`SLOW_TUNE` in `src/data/tune.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `INTERRUPT_TUNE.spiritCost` | 5 | 牽制射撃の気力 |
+| `SLOW_TUNE.spiritCost` | 6 | 足止めの矢の気力 |
+| `SLOW_TUNE.shotMul` | 0.7 | 足止めの矢の、普通の攻撃に対する倍率 |
+| `SLOW_TUNE.sec` | 3 | s; 足止めの矢が敵のゲージの溜まりを遅くする時間 |
+| `SLOW_TUNE.gaugeMul` | 0.7 | 倍; 遅くなっている間の、敵の行動ゲージの溜まり |
 
 属性の相性の倍率は `ELEMENT_TUNE` in `src/data/tune.ts`。すべて仮。
 
@@ -453,6 +495,8 @@
   - MP を持つキャラには MP バーを、HP と行動ゲージとは別の色で出す。MP を持たない職業には出さない。
   - MP が足りなくて範囲攻撃の代わりに近い敵を攻撃したときは、そのキャラのカードに短く「MP 不足」と出す。
   - 敵のカードには属性の印と、飛ぶ・回復役・硬い・群れの小さな印を出す。
+  - 詠唱・溜め中の敵のカードには、残り時間のバーを出す。狙う味方がいる詠唱・溜めには、その味方への線も出す。
+  - 弓使いのカードには、その戦闘で詠唱を止めた回数を出す。
   - 行動のたびに、撃った側から狙った側へ線か弾を出す。近接は踏み込み、弓は線、魔法は光る弾、範囲は全員へ、回復と小回復は緑の線にする。属性の技の弾は属性の色にする。
   - 傷と回復の数字は狙われた側の上に浮かべる。`strong` は大きく明るく、`weak` は小さく灰色、`blocked` は「届かない」にする。会心は傷の数字をさらに大きく白く縁取り、「会心」を付ける。会心の見た目は効き具合とは別にし、`strong` と重なっても会心と分かるようにする。
   - `strong` の傷の数字には、属性の色と「弱点」を添える。`weak` の傷には「いまひとつ」を添える。ログの行にも、弱点といまひとつを書く。
@@ -467,7 +511,7 @@
 - 文字のログは戦場の下に小さく置く。行動のたびに、誰が誰に何をしたかと、当たったルールの番号を出す。
 - 「100回」は同じ設定で種を変えて `VIEW_TUNE.batchRuns` 回回し、勝率と平均の残り HP を出す。描画しない。
 - 「100回潜る」は森を `VIEW_TUNE.batchRuns` 回潜り、帰還・踏破・全滅の割合、着いた深さの平均と分布、持ち帰った物の平均を出す。描画しない。
-- ページの e2e は `games/guild-of-lanterns/test/e2e/page.test.ts`。1戦の再生と届く相手の表示、相性の早見表、敵の属性の印と弱点、属性の弾、`elements` 組の条件と行動、森を選んだときの階の一覧・引き返す条件の行・潜行の結果・100回潜る、闘技場の1試合目の勝利と2試合目が開くこと、魔法使いのカードに MP バーが出ることを見る。
+- ページの e2e は `games/guild-of-lanterns/test/e2e/page.test.ts`。1戦の再生と届く相手の表示、相性の早見表、敵の属性の印と弱点、属性の弾、詠唱のバー、`elements` 組の条件と行動、森を選んだときの階の一覧・引き返す条件の行・潜行の結果・100回潜る、闘技場の1試合目の勝利と2試合目が開くこと、魔法使いのカードに MP バーが出ることを見る。
 
 ### 画面の値
 

@@ -1289,7 +1289,8 @@ function formatEvent(event: BattleEvent): string {
         })
         .join(t('list.sep'))
     : t('battle.noTarget');
-  return t('battle.event', { actor, rule, action, targets });
+  const interrupted = event.interrupted ? ` ${t('battle.interrupted')}` : '';
+  return t('battle.event', { actor, rule, action, targets }) + interrupted;
 }
 
 function showResult(result: ReturnType<typeof battleResult>): void {
