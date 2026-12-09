@@ -3,10 +3,11 @@
 import type { DungeonDef, DungeonId } from './types.ts';
 
 export const DUNGEONS: Record<DungeonId, DungeonDef> = {
-  // The first dungeon: ten floors, from plain soldiers to the large bodies.
+  // The first dungeon: five floors, from the open sky to the large body at the end. The last floor is not followed by
+  // a retreat check, so a party that keeps enough HP can clear the dungeon.
   forest: {
     name: 'forest',
-    floors: ['field', 'pack', 'sky', 'guard', 'mixed', 'brute', 'gale', 'crypt', 'mixed', 'brute'],
+    floors: ['sky', 'gale', 'gale', 'guard', 'brute'],
   },
 };
 

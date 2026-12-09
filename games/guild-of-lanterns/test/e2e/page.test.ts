@@ -72,7 +72,7 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   change('#glDungeon', 'forest');
   expect(el('#glEncounterRow').hidden).toBe(true);
   expect(el('#glDungeonFloors').hidden).toBe(false);
-  expect(el('#glDungeonFloors').querySelectorAll('.floor-chip')).toHaveLength(10);
+  expect(el('#glDungeonFloors').querySelectorAll('.floor-chip')).toHaveLength(5);
   expect(select('#glRetreat [data-role="when"]')).toBeTruthy();
 
   // turn back after floor 1, at level 5 with the focus preset
@@ -103,5 +103,5 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(batch.toLowerCase()).toContain(t('dive.end.clear'));
   expect(batch.toLowerCase()).toContain(t('dive.end.wipe'));
   expect(batch).toContain(t('dive.batch.distribution'));
-  expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(11);
+  expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(6);
 });

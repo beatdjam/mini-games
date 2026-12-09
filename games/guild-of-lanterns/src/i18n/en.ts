@@ -119,6 +119,7 @@ LANG.en = {
     'battle.event': '{actor} {rule}{action} -> {targets}',
     'battle.noTarget': 'no target',
     'battle.blocked': 'out of reach',
+    'battle.crit': 'crit',
     'battle.pushMark': 'front',
     'field.mark.swordsman': 'S',
     'field.mark.archer': 'A',

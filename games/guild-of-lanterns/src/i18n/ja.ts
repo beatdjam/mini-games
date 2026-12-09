@@ -119,6 +119,7 @@ LANG.ja = {
     'battle.event': '{actor} {rule}{action} → {targets}',
     'battle.noTarget': '対象なし',
     'battle.blocked': '届かない',
+    'battle.crit': '会心',
     'battle.pushMark': '前へ',
     'field.mark.swordsman': '剣',
     'field.mark.archer': '弓',

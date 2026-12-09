@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { GAMBITS, type ActionKind, type GambitRule } from '../../src/data/gambits.ts';
+import { BATTLE_RULES } from '../../src/data/rules.ts';
+import { CRIT_TUNE } from '../../src/data/tune.ts';
 import type { EncounterId, Row } from '../../src/data/types.ts';
 import {
   createBattle,
@@ -115,6 +117,28 @@ test('a covering swordsman takes the hit aimed at the weakest front ally', () =>
     covered = run.events.some(event => event.action === 'enemyAttack' && event.targets[0]?.id === 'swordsman-1');
   }
   expect(covered).toBe(true);
+});
+
+test('a critical hit doubles the damage and marks the event', () => {
+  const firstHit = (crit: boolean): { damage: number; crit: boolean } | null => {
+    const rules = { ...BATTLE_RULES, crit: { ...CRIT_TUNE, chance: crit ? 1 : 0 } };
+    const run = createBattle({ encounter: 'field', seed: 1, level: 5, gambits: GAMBITS.naive, rules });
+    while (!run.done) {
+      stepBattle(run);
+      for (const event of run.events) {
+        const target = event.targets[0];
+        if (target && target.damage > 0 && target.effect !== 'blocked')
+          return { damage: target.damage, crit: target.crit };
+      }
+    }
+    return null;
+  };
+  const plain = firstHit(false);
+  const critical = firstHit(true);
+  expect(plain?.crit).toBe(false);
+  expect(critical?.crit).toBe(true);
+  const doubled = (plain?.damage ?? 0) * CRIT_TUNE.mul;
+  expect(Math.abs((critical?.damage ?? 0) - doubled)).toBeLessThanOrEqual(1);
 });
 
 test('a fire skill is strong on a wind enemy', () => {

@@ -30,8 +30,8 @@ export const BATTLE_TUNE = {
   flyingAirSec: 3, // s; a flying enemy stays out of a melee's reach this long
   flyingLandSec: 0.8, // s; a flying enemy comes down into a melee's reach this long
   hordeCount: 3, // this many living enemies make the horde condition true
-  damageVarianceMin: 0, // a hit's attack is multiplied by a value in this range; the wide spread keeps one level from
-  damageVarianceMax: 2.3, // deciding a whole battle
+  damageVarianceMin: 0.85, // a hit's attack is multiplied by a value in this range; the narrow spread keeps a hit
+  damageVarianceMax: 1.15, // from deciding a whole battle, and the roll for a crit carries the rare spike
   tauntSpiritCost: 7, // spirit the swordsman spends on a taunt
   heavyBlowSpiritCost: 7, // spirit the swordsman spends on a heavy blow
   heavyBlowMul: 2.2, // a heavy blow's share of a normal hit
@@ -52,6 +52,15 @@ export const ELEMENT_TUNE = {
   weakMul: 0.7, // a hit whose attribute the target's beats
   attackMul: 1, // the mage's elemental attack against a normal attribute
 };
+
+// The critical hit: each attack has a small chance to land one, for a rare burst the planner can enjoy but not rely
+// on. Everything here is provisional (仮).
+export const CRIT_TUNE = {
+  chance: 0.1, // share of attacks that crit
+  mul: 2, // a crit's share of the same hit without it
+};
+
+export type CritTune = typeof CRIT_TUNE;
 
 export type BattleTune = typeof BATTLE_TUNE;
 

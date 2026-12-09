@@ -315,9 +315,15 @@ export class BattleField {
     if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
     const point = this.center(element);
     const node = document.createElement('div');
-    node.className = `float-num ${target.effect}`;
+    node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
     node.textContent =
-      target.effect === 'blocked' ? t('battle.blocked') : target.heal > 0 ? `+${target.heal}` : `-${target.damage}`;
+      target.effect === 'blocked'
+        ? t('battle.blocked')
+        : target.heal > 0
+          ? `+${target.heal}`
+          : target.crit
+            ? `${t('battle.crit')} -${target.damage}`
+            : `-${target.damage}`;
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 16}px`;
     this.fx.append(node);

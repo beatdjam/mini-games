@@ -796,7 +796,7 @@ function formatEvent(event: BattleEvent): string {
           const name = labels.get(target.id) ?? target.id;
           if (target.effect === 'blocked') return `${name} ${t('battle.blocked')}`;
           if (target.heal > 0) return `${name} +${target.heal}`;
-          if (target.damage > 0) return `${name} -${target.damage}`;
+          if (target.damage > 0) return `${name} -${target.damage}${target.crit ? ` ${t('battle.crit')}` : ''}`;
           return name;
         })
         .join(t('list.sep'))

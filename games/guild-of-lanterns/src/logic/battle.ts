@@ -5,7 +5,7 @@ import { PARTY } from '../data/classes.ts';
 import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { ELEMENT_TUNE, type BattleTune } from '../data/tune.ts';
+import { ELEMENT_TUNE, type BattleTune, type CritTune } from '../data/tune.ts';
 import type { AttackKind, ClassKind, Element, EncounterId, EnemyKind, EnemyTrait, Row, Side } from '../data/types.ts';
 import { elementBeats, elementMultiplier, elementOfAction } from './elements.ts';
 import { reachHolds } from './reach.ts';
@@ -85,6 +85,7 @@ export interface BattleEventTarget {
   damage: number;
   heal: number;
   effect: HitEffect;
+  crit: boolean; // the hit landed a critical; the view marks it apart from a strong hit
 }
 
 // What one character did in a step. A rule index is 0-based and null when no rule held (the fallback) or an enemy
@@ -106,6 +107,7 @@ export interface BattleRun {
   done: boolean;
   events: BattleEvent[]; // the events of the last step, cleared when the next step starts
   tune: BattleTune;
+  crit: CritTune;
   rng: Rng;
 }
 
@@ -123,6 +125,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     done: false,
     events: [],
     tune: rules.tune,
+    crit: rules.crit,
     rng: streams.stream('battle'),
   };
 }
@@ -144,7 +147,7 @@ export function stepBattle(run: BattleRun): void {
       ally.guarding = false;
       ally.covering = false;
       ally.taunting = false;
-      allyAct(ally, run.allies, run.enemies, tune, run.rng, run.events);
+      allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events);
       // A taunt or a cover lasts until the character's next action; so do the marks of being aimed at.
       ally.targeted = false;
       settleRows(run);
@@ -157,7 +160,7 @@ export function stepBattle(run: BattleRun): void {
       enemy.gauge = 0;
       enemy.guarding = false;
       enemy.covering = false;
-      enemyAct(enemy, run.enemies, run.allies, tune, run.rng, run.events);
+      enemyAct(enemy, run.enemies, run.allies, tune, run.crit, run.rng, run.events);
       settleRows(run);
     }
   }
@@ -332,6 +335,7 @@ function allyAct(
   allies: Combatant[],
   enemies: Combatant[],
   tune: BattleTune,
+  crit: CritTune,
   rng: Rng,
   events: BattleEvent[],
 ): void {
@@ -340,19 +344,19 @@ function allyAct(
   const chosen = chooseRule(actor.gambitRules, view, tune.hordeCount);
   switch (chosen.action) {
     case 'attackNearest':
-      strike(actor, nearestTarget(enemies), tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, nearestTarget(enemies), tune, crit, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackFlying':
-      strike(actor, firstWithTrait(enemies, 'flying'), tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, firstWithTrait(enemies, 'flying'), tune, crit, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackHealer':
-      strike(actor, firstWithTrait(enemies, 'healer'), tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, firstWithTrait(enemies, 'healer'), tune, crit, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackTough':
-      strike(actor, firstWithTrait(enemies, 'tough'), tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, firstWithTrait(enemies, 'tough'), tune, crit, rng, chosen.action, chosen.rule, events);
       return;
     case 'attackLowestHp':
-      strike(actor, lowestHpTarget(actor, enemies), tune, rng, chosen.action, chosen.rule, events);
+      strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, chosen.action, chosen.rule, events);
       return;
     case 'aoe':
       if (actor.classKind === 'mage' && actor.mp >= tune.aoeMpCost) {
@@ -360,15 +364,21 @@ function allyAct(
         const targets: BattleEventTarget[] = [];
         for (const target of enemies) {
           if (target.alive) {
-            const damage = hit(actor, target, tune, tune.aoeMul, rng, true);
-            targets.push({ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune, true) });
+            const hitResult = hit(actor, target, tune, crit, tune.aoeMul, rng, true);
+            targets.push({
+              id: target.id,
+              damage: hitResult.damage,
+              heal: 0,
+              effect: hitEffect(actor, target, tune, true),
+              crit: hitResult.crit,
+            });
           }
         }
         events.push({ actorId: actor.id, action: 'aoe', rule: chosen.rule, targets });
         return;
       }
       // Without the MP the mage falls back to the nearest enemy, like the last rule.
-      strike(actor, nearestTarget(enemies), tune, rng, 'attackNearest', chosen.rule, events);
+      strike(actor, nearestTarget(enemies), tune, crit, rng, 'attackNearest', chosen.rule, events);
       return;
     case 'moveFront':
       actor.row = 'front';
@@ -390,7 +400,7 @@ function allyAct(
     case 'coverFront':
       // Only the swordsman covers; another class falls back to the nearest enemy.
       if (actor.classKind !== 'swordsman') {
-        strike(actor, nearestTarget(enemies), tune, rng, 'attackNearest', chosen.rule, events);
+        strike(actor, nearestTarget(enemies), tune, crit, rng, 'attackNearest', chosen.rule, events);
         return;
       }
       actor.covering = true;
@@ -398,7 +408,7 @@ function allyAct(
       return;
     case 'taunt':
       if (actor.classKind !== 'swordsman' || actor.spirit < tune.tauntSpiritCost) {
-        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
         return;
       }
       actor.spirit -= tune.tauntSpiritCost;
@@ -407,16 +417,26 @@ function allyAct(
       return;
     case 'heavyBlow':
       if (actor.classKind !== 'swordsman' || actor.spirit < tune.heavyBlowSpiritCost) {
-        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
         return;
       }
       actor.spirit -= tune.heavyBlowSpiritCost;
       actor.gauge -= tune.heavyBlowGaugePenalty;
-      strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'heavyBlow', chosen.rule, events, tune.heavyBlowMul);
+      strike(
+        actor,
+        lowestHpTarget(actor, enemies),
+        tune,
+        crit,
+        rng,
+        'heavyBlow',
+        chosen.rule,
+        events,
+        tune.heavyBlowMul,
+      );
       return;
     case 'aimedShot':
       if (actor.classKind !== 'archer' || actor.spirit < tune.aimedShotSpiritCost) {
-        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
         return;
       }
       actor.spirit -= tune.aimedShotSpiritCost;
@@ -425,6 +445,7 @@ function allyAct(
         actor,
         lowestHpWithTrait(enemies, 'flying') ?? lowestHpTarget(actor, enemies),
         tune,
+        crit,
         rng,
         'aimedShot',
         chosen.rule,
@@ -436,11 +457,11 @@ function allyAct(
       return;
     case 'doubleShot':
       if (actor.classKind !== 'archer' || actor.spirit < tune.doubleShotSpiritCost) {
-        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
         return;
       }
       actor.spirit -= tune.doubleShotSpiritCost;
-      events.push(doubleShotEvent(actor, enemies, tune, rng, chosen.rule));
+      events.push(doubleShotEvent(actor, enemies, tune, crit, rng, chosen.rule));
       return;
     case 'fireAttack':
     case 'waterAttack':
@@ -448,7 +469,7 @@ function allyAct(
     case 'earthAttack':
     case 'lightAttack':
       if (actor.classKind !== 'mage' || actor.mp < tune.elementMpCost) {
-        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
         return;
       }
       actor.mp -= tune.elementMpCost;
@@ -457,6 +478,7 @@ function allyAct(
         actor,
         (element ? lowestHpWeakTo(actor, enemies, element) : null) ?? lowestHpTarget(actor, enemies),
         tune,
+        crit,
         rng,
         chosen.action,
         chosen.rule,
@@ -468,7 +490,7 @@ function allyAct(
     case 'mend': {
       const hurt = lowestHpRatioAlly(allies);
       if (actor.classKind !== 'mage' || actor.mp < tune.mendMpCost || !hurt || hurt.hp >= hurt.maxHp) {
-        strike(actor, lowestHpTarget(actor, enemies), tune, rng, 'attackLowestHp', chosen.rule, events);
+        strike(actor, lowestHpTarget(actor, enemies), tune, crit, rng, 'attackLowestHp', chosen.rule, events);
         return;
       }
       actor.mp -= tune.mendMpCost;
@@ -478,7 +500,7 @@ function allyAct(
         actorId: actor.id,
         action: 'mend',
         rule: chosen.rule,
-        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal' }],
+        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal', crit: false }],
       });
       return;
     }
@@ -490,6 +512,7 @@ function doubleShotEvent(
   actor: Combatant,
   enemies: Combatant[],
   tune: BattleTune,
+  crit: CritTune,
   rng: Rng,
   rule: number | null,
 ): BattleEvent {
@@ -498,11 +521,17 @@ function doubleShotEvent(
     const target = lowestHpTarget(actor, enemies);
     if (!target) break;
     if (!reachHolds(actor, target)) {
-      targets.push({ id: target.id, damage: 0, heal: 0, effect: 'blocked' });
+      targets.push({ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false });
       break;
     }
-    const damage = hit(actor, target, tune, tune.doubleShotMul, rng);
-    targets.push({ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune) });
+    const hitResult = hit(actor, target, tune, crit, tune.doubleShotMul, rng);
+    targets.push({
+      id: target.id,
+      damage: hitResult.damage,
+      heal: 0,
+      effect: hitEffect(actor, target, tune),
+      crit: hitResult.crit,
+    });
   }
   return { actorId: actor.id, action: 'doubleShot', rule, targets };
 }
@@ -512,6 +541,7 @@ function strike(
   actor: Combatant,
   target: Combatant | null,
   tune: BattleTune,
+  crit: CritTune,
   rng: Rng,
   action: ActionKind,
   rule: number | null,
@@ -521,13 +551,19 @@ function strike(
   ignoreFrontPenalty = false,
 ): void {
   if (target && reachHolds(actor, target)) {
-    const damage = hit(actor, target, tune, mul, rng, false, element, ignoreFrontPenalty);
+    const hitResult = hit(actor, target, tune, crit, mul, rng, false, element, ignoreFrontPenalty);
     events.push({
       actorId: actor.id,
       action,
       rule,
       targets: [
-        { id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune, false, element, ignoreFrontPenalty) },
+        {
+          id: target.id,
+          damage: hitResult.damage,
+          heal: 0,
+          effect: hitEffect(actor, target, tune, false, element, ignoreFrontPenalty),
+          crit: hitResult.crit,
+        },
       ],
     });
   } else if (target) {
@@ -536,7 +572,7 @@ function strike(
       actorId: actor.id,
       action,
       rule,
-      targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked' }],
+      targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false }],
     });
   } else {
     events.push({ actorId: actor.id, action, rule, targets: [] });
@@ -545,7 +581,7 @@ function strike(
 
 // A guard or a row change: the character itself is the target of the event.
 function selfEvent(actorId: string, action: BattleEventAction, rule: number | null): BattleEvent {
-  return { actorId, action, rule, targets: [{ id: actorId, damage: 0, heal: 0, effect: 'normal' }] };
+  return { actorId, action, rule, targets: [{ id: actorId, damage: 0, heal: 0, effect: 'normal', crit: false }] };
 }
 
 function enemyAct(
@@ -553,6 +589,7 @@ function enemyAct(
   enemies: Combatant[],
   allies: Combatant[],
   tune: BattleTune,
+  crit: CritTune,
   rng: Rng,
   events: BattleEvent[],
 ): void {
@@ -565,7 +602,7 @@ function enemyAct(
         actorId: actor.id,
         action: 'heal',
         rule: null,
-        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal' }],
+        targets: [{ id: hurt.id, damage: 0, heal: hurt.hp - before, effect: 'normal', crit: false }],
       });
       return;
     }
@@ -576,19 +613,27 @@ function enemyAct(
   // The ally keeps the mark until its next action, which is what the allyTargeted rule reads.
   if (target) target.targeted = true;
   if (target && reachHolds(actor, target)) {
-    const damage = hit(actor, target, tune, 1, rng);
+    const hitResult = hit(actor, target, tune, crit, 1, rng);
     events.push({
       actorId: actor.id,
       action: 'enemyAttack',
       rule: null,
-      targets: [{ id: target.id, damage, heal: 0, effect: hitEffect(actor, target, tune) }],
+      targets: [
+        {
+          id: target.id,
+          damage: hitResult.damage,
+          heal: 0,
+          effect: hitEffect(actor, target, tune),
+          crit: hitResult.crit,
+        },
+      ],
     });
   } else if (target) {
     events.push({
       actorId: actor.id,
       action: 'enemyAttack',
       rule: null,
-      targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked' }],
+      targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false }],
     });
   } else {
     events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [] });
@@ -596,17 +641,19 @@ function enemyAct(
 }
 
 // A physical hit is the swordsman's and the archer's; a magic hit is the mage's. The area hit uses the same magic
-// with a smaller share for each enemy. Returns the damage actually taken.
+// with a smaller share for each enemy. A rare critical multiplies the hit. Returns the damage actually taken and
+// whether the hit crit.
 function hit(
   attacker: Combatant,
   target: Combatant,
   tune: BattleTune,
+  crit: CritTune,
   share: number,
   rng: Rng,
   areaHit = false,
   element: Element | null = null,
   ignoreFrontPenalty = false,
-): number {
+): { damage: number; crit: boolean } {
   const magic = areaHit || attacker.attack === 'magic';
   let raw = attacker.atk * rng.rand(tune.damageVarianceMin, tune.damageVarianceMax);
   if (magic) {
@@ -622,13 +669,15 @@ function hit(
   raw *= share;
   raw *= elementMultiplier(element, target.element);
   if (target.guarding) raw *= tune.guardTakenMul;
+  const critical = rng.rand(0, 1) < crit.chance;
+  if (critical) raw *= crit.mul;
   const damage = Math.max(1, Math.round(raw));
   target.hp -= damage;
   if (target.hp <= 0) {
     target.hp = 0;
     target.alive = false;
   }
-  return damage;
+  return { damage, crit: critical };
 }
 
 // How well the hit worked, from the multipliers the damage passed through. The random variance is left out: the
