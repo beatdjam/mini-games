@@ -1,4 +1,6 @@
 // The page's own values. Everything here is provisional (仮): the battle's values live in src/data/tune.ts.
+import type { Element } from './types.ts';
+
 export const VIEW_TUNE = {
   speeds: [1, 2, 4] as const, // playback speeds, as a multiple of BATTLE_TUNE.dt a second
   batchRuns: 100, // battles the batch button runs
@@ -11,4 +13,17 @@ export const VIEW_TUNE = {
   pushSec: 0.4, // s; a pushed character slides into the front row
   pushDist: 56, // px; how far the slide starts behind the front row
   pushMarkSec: 0.8, // s; the short "front" mark above a pushed character
+};
+
+// The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here
+// is provisional (仮).
+export const ELEMENT_VIEW: { colors: Record<Element, string> } = {
+  colors: {
+    fire: '#ff8a5a',
+    water: '#5ab0ff',
+    wind: '#7ee0a8',
+    earth: '#d8b36a',
+    light: '#ffe27a',
+    dark: '#b58cff',
+  },
 };

@@ -6,6 +6,7 @@ import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../lo
 import { elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
 import type { Element, Row, Side } from '../data/types.ts';
+import { elementColor, elementChip, weaknessNotes } from './elementHints.ts';
 
 type ColumnKey = `${Side}-${Row}`;
 
@@ -154,7 +155,7 @@ export class BattleField {
       else if (actor.attack === 'melee') this.lunge(actorView.root, from, to);
       else if (actor.attack === 'ranged') this.line('ranged', from, to);
       else this.shot('magic', from, to, element);
-      this.floatNumber(target, targetView.root);
+      this.floatNumber(target, targetView.root, element);
     }
   }
 
@@ -218,7 +219,11 @@ export class BattleField {
     if (!this.fx) return;
     const node = document.createElement('div');
     node.className = `fx-shot ${kind}${element ? ` element-${element}` : ''}`;
-    if (element) node.dataset.element = element;
+    if (element) {
+      node.dataset.element = element;
+      node.style.background = elementColor(element);
+      node.style.boxShadow = `0 0 10px ${elementColor(element)}`;
+    }
     node.style.left = `${from.x}px`;
     node.style.top = `${from.y}px`;
     this.fx.append(node);
@@ -317,20 +322,19 @@ export class BattleField {
     anim.onfinish = () => node.remove();
   }
 
-  private floatNumber(target: BattleEventTarget, element: HTMLElement): void {
+  private floatNumber(target: BattleEventTarget, element: HTMLElement, attackElement: Element | null = null): void {
     if (!this.fx) return;
     if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
     const point = this.center(element);
     const node = document.createElement('div');
     node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
-    node.textContent =
-      target.effect === 'blocked'
-        ? t('battle.blocked')
-        : target.heal > 0
-          ? `+${target.heal}`
-          : target.crit
-            ? `${t('battle.crit')} -${target.damage}`
-            : `-${target.damage}`;
+    const critTag = target.crit ? ` ${t('battle.crit')}` : '';
+    if (target.effect === 'blocked') node.textContent = t('battle.blocked');
+    else if (target.heal > 0) node.textContent = `+${target.heal}`;
+    else if (target.effect === 'strong') node.textContent = `${t('battle.strong')}${critTag} -${target.damage}`;
+    else if (target.effect === 'weak') node.textContent = `${t('battle.weak')}${critTag} -${target.damage}`;
+    else node.textContent = target.crit ? `${t('battle.crit')} -${target.damage}` : `-${target.damage}`;
+    if (target.effect === 'strong' && attackElement) node.style.color = elementColor(attackElement);
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 16}px`;
     this.fx.append(node);
@@ -369,10 +373,8 @@ function mark(unit: Combatant): string {
 function traitMarks(unit: Combatant): HTMLElement[] {
   const marks: HTMLElement[] = [];
   if (unit.element) {
-    const mark = document.createElement('span');
-    mark.className = `element-mark ${unit.element}`;
-    mark.textContent = t(`element.${unit.element}`);
-    marks.push(mark);
+    marks.push(elementChip(unit.element, 'element-mark'));
+    if (unit.side === 'enemy') marks.push(...weaknessNotes(unit.element));
   }
   for (const trait of unit.traits) {
     const mark = document.createElement('span');

@@ -15,6 +15,11 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glApp').getBoundingClientRect().width).toBeGreaterThan(0);
   expect(el('[data-i18n="app.title"]').textContent).toBe(t('app.title'));
 
+  // the builder always shows the matchup chart: the ring of four, the light-dark pair, and arrows
+  expect(el('#glElementChart').querySelectorAll('.element-node')).toHaveLength(6);
+  expect(el('#glElementChart').querySelectorAll('.element-arrow')).toHaveLength(4);
+  expect(el('#glElementChart .element-pair .element-node.dark')).toBeTruthy();
+
   // the one-encounter trial still works: load the flying preset and watch one battle
   change('#glDungeon', 'single');
   expect(el('#glEncounterRow').hidden).toBe(false);
@@ -28,6 +33,7 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   change('#glEncounter', 'gale');
   expect(select('#glEncounter').querySelector('option[value="crypt"]')).toBeTruthy();
   expect(el('#glEnemies').querySelectorAll('.enemy-element.wind').length).toBeGreaterThan(0);
+  expect(el('#glEnemies .element-note.weak-to').textContent).toContain(t('element.fire'));
   select('#glPreset').value = 'elements';
   el<HTMLButtonElement>('#glLoadPreset').click();
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('enemyWeakTo');
@@ -43,6 +49,7 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]').length).toBeGreaterThan(0);
   expect(el('#glStage').querySelectorAll('.field-unit.enemy .element-mark.wind').length).toBeGreaterThan(0);
+  expect(el('#glStage .field-unit.enemy .element-note.weak-to').textContent).toContain(t('element.fire'));
 
   // clicking a character marks the enemies inside its reach (the archer reaches the flying front)
   el<HTMLElement>('#glStage [data-id="archer-2"]').click();
@@ -123,6 +130,7 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
     select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').querySelector('option[value="flyingExists"]'),
   ).toBeFalsy();
   expect(el('#glArenaEnemies').querySelectorAll('.arena-row')).toHaveLength(2);
+  expect(el('#glArenaEnemies .element-note.weak-to').textContent).toContain(t('element.wind'));
 
   // a rule that the arena starts with can be changed
   const when = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]');

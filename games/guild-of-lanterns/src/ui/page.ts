@@ -3,7 +3,7 @@
 import { el, pct, t } from '@engine/core/index.ts';
 import { PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
-import { ALLY_ELEMENTS } from '../data/elements.ts';
+import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, type ArenaPart } from '../data/arena.ts';
@@ -53,7 +53,8 @@ import {
 import { loadArenaProgress, resetArenaProgress, writeArenaProgress } from './arenaSave.ts';
 import { BattleField } from './field.ts';
 import { VIEW_TUNE } from '../data/view.ts';
-import { elementOfAction } from '../logic/elements.ts';
+import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 
 type Speed = number | 'instant';
 
@@ -80,6 +81,7 @@ export function startPage(): void {
   fillEncounterOptions();
   fillLevelOptions();
   fillPresetOptions();
+  renderElementChart();
   wireButtons();
   $<HTMLSelectElement>('glDungeon').value = data.dungeon;
   $<HTMLSelectElement>('glEncounter').value = data.encounter;
@@ -119,6 +121,73 @@ function option(value: string, text: string): HTMLOptionElement {
   return item;
 }
 
+// The matchup chart: the cycle and the straight edges ELEMENT_BEATS holds, drawn with each attribute's color.
+function renderElementChart(): void {
+  const box = $('glElementChart');
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'element-chart-head';
+  head.textContent = t('element.chart.title');
+  box.append(head);
+
+  const cycle = elementCycle();
+  if (cycle.length) box.append(elementRing(cycle));
+
+  const pairs: HTMLElement[] = [];
+  for (const from of ELEMENTS) {
+    const to = ELEMENT_BEATS[from];
+    if (!to || cycle.includes(from)) continue;
+    pairs.push(elementPair(from, to));
+  }
+  if (pairs.length) {
+    const line = document.createElement('div');
+    line.className = 'element-chart-pairs';
+    line.append(...pairs);
+    box.append(line);
+  }
+}
+
+function elementRing(cycle: readonly Element[]): HTMLElement {
+  const ring = document.createElement('div');
+  ring.className = 'element-ring';
+  const radius = 39;
+  cycle.forEach((element, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / cycle.length;
+    const node = elementNode(element);
+    node.style.left = `${50 + radius * Math.cos(angle)}%`;
+    node.style.top = `${50 + radius * Math.sin(angle)}%`;
+    ring.append(node);
+
+    const arrowAngle = angle + Math.PI / cycle.length;
+    const arrow = document.createElement('span');
+    arrow.className = 'element-arrow';
+    arrow.textContent = '➜';
+    arrow.style.left = `${50 + radius * Math.cos(arrowAngle)}%`;
+    arrow.style.top = `${50 + radius * Math.sin(arrowAngle)}%`;
+    arrow.style.transform = `translate(-50%, -50%) rotate(${(arrowAngle * 180) / Math.PI + 90}deg)`;
+    ring.append(arrow);
+  });
+  return ring;
+}
+
+function elementPair(from: Element, to: Element): HTMLElement {
+  const pair = document.createElement('span');
+  pair.className = 'element-pair';
+  const arrow = document.createElement('span');
+  arrow.className = 'element-beat';
+  arrow.textContent = '→';
+  pair.append(elementNode(from), arrow, elementNode(to));
+  return pair;
+}
+
+function elementNode(element: Element): HTMLElement {
+  const node = document.createElement('span');
+  node.className = `element-node ${element}`;
+  node.textContent = t(`element.${element}`);
+  node.style.color = elementColor(element);
+  return node;
+}
+
 function wireButtons(): void {
   $<HTMLSelectElement>('glDungeon').addEventListener('change', () => {
     data.dungeon = $<HTMLSelectElement>('glDungeon').value as PageLocation;
@@ -131,6 +200,7 @@ function wireButtons(): void {
     data.encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
     changed();
     renderEnemyList();
+    renderParty();
   });
   $<HTMLSelectElement>('glLevel').addEventListener('change', () => {
     data.level = Number($<HTMLSelectElement>('glLevel').value) || 1;
@@ -155,6 +225,7 @@ function wireButtons(): void {
     if (!arenaMatchOpen(arena.cleared, index)) return;
     arenaMatch = index;
     renderArena();
+    renderParty();
   });
   $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
 }
@@ -368,12 +439,7 @@ function enemyCard(kind: EnemyKind, count: number): HTMLElement {
   name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
   card.append(name);
   const element = ENEMIES[kind].element;
-  if (element) {
-    const chip = document.createElement('span');
-    chip.className = `enemy-element ${element}`;
-    chip.textContent = t(`element.${element}`);
-    card.append(chip);
-  }
+  if (element) card.append(elementChip(element, 'enemy-element'), ...weaknessNotes(element));
   for (const trait of ENEMIES[kind].traits) {
     const chip = document.createElement('span');
     chip.className = 'trait';
@@ -510,12 +576,7 @@ function renderEnemyList(): void {
     name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
     line.append(name);
     const element = ENEMIES[kind].element;
-    if (element) {
-      const chip = document.createElement('span');
-      chip.className = `enemy-element ${element}`;
-      chip.textContent = t(`element.${element}`);
-      line.append(chip);
-    }
+    if (element) line.append(elementChip(element, 'enemy-element'), ...weaknessNotes(element));
     for (const trait of ENEMIES[kind].traits) {
       const chip = document.createElement('span');
       chip.className = 'trait';
@@ -609,17 +670,71 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   action.dataset.member = String(memberIndex);
   action.dataset.slot = String(slotIndex);
   action.dataset.role = 'then';
-  for (const kind of actionKinds(slot.classKind)) action.append(option(kind, t(`action.${kind}`)));
+  for (const kind of actionKinds(slot.classKind)) action.append(option(kind, actionLabel(kind)));
   action.value = rule.then;
   markActionElement(action, rule.then);
+  const effect = document.createElement('span');
+  setEffectMark(effect, rule.then);
   action.addEventListener('change', () => {
     rule.then = action.value as ActionKind;
     markActionElement(action, rule.then);
+    setEffectMark(effect, rule.then);
     changed();
   });
 
-  row.append(number, when, valueSelect, action);
+  const thenWrap = document.createElement('div');
+  thenWrap.className = 'rule-then-wrap';
+  thenWrap.append(action, effect);
+
+  row.append(number, when, valueSelect, thenWrap);
   return row;
+}
+
+type EffectMark = 'strong' | 'weak';
+
+// The attributes of the opponents the builder shows: the arena's chosen match or the one encounter.
+function currentOpponents(): readonly EnemySpawn[] {
+  if (isArenaMode()) return ARENA_MATCHES[arenaMatch]?.enemies ?? [];
+  if (!isDiveMode()) return ENCOUNTERS[data.encounter].enemies;
+  return [];
+}
+
+// Whether the attribute finds a weak opponent (◎), only opponents that shrug it off (△), or neither.
+function actionEffect(element: Element | null): EffectMark | null {
+  if (!element) return null;
+  let strong = false;
+  let weak = false;
+  let neutral = false;
+  for (const spawn of currentOpponents()) {
+    const defender = ENEMIES[spawn.kind].element;
+    if (!defender) {
+      neutral = true;
+      continue;
+    }
+    const match = elementMatchups(defender);
+    if (match.strong.includes(element)) strong = true;
+    else if (match.weak.includes(element)) weak = true;
+    else neutral = true;
+  }
+  if (strong) return 'strong';
+  if (weak && !neutral) return 'weak';
+  return null;
+}
+
+function effectSymbol(mark: EffectMark | null): string {
+  return mark === 'strong' ? '◎' : mark === 'weak' ? '△' : '';
+}
+
+function actionLabel(action: ActionKind): string {
+  const mark = effectSymbol(actionEffect(elementOfAction(action)));
+  return mark ? `${t(`action.${action}`)} ${mark}` : t(`action.${action}`);
+}
+
+function setEffectMark(node: HTMLElement, action: ActionKind): void {
+  const mark = actionEffect(elementOfAction(action));
+  node.className = `rule-effect${mark ? ` ${mark}` : ''}`;
+  node.textContent = effectSymbol(mark);
+  node.hidden = mark === null;
 }
 
 type PctCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' | 'selfResourceAtLeast' }>;
@@ -661,8 +776,13 @@ function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition)
 
 function markActionElement(select: HTMLSelectElement, action: ActionKind): void {
   const element = elementOfAction(action);
-  if (element) select.dataset.element = element;
-  else delete select.dataset.element;
+  if (element) {
+    select.dataset.element = element;
+    select.style.color = elementColor(element);
+  } else {
+    delete select.dataset.element;
+    select.style.removeProperty('color');
+  }
 }
 
 function setSpeed(next: Speed): void {
@@ -1052,7 +1172,13 @@ function formatEvent(event: BattleEvent): string {
           const name = labels.get(target.id) ?? target.id;
           if (target.effect === 'blocked') return `${name} ${t('battle.blocked')}`;
           if (target.heal > 0) return `${name} +${target.heal}`;
-          if (target.damage > 0) return `${name} -${target.damage}${target.crit ? ` ${t('battle.crit')}` : ''}`;
+          if (target.damage > 0) {
+            const tags: string[] = [];
+            if (target.effect === 'strong') tags.push(t('battle.strong'));
+            if (target.effect === 'weak') tags.push(t('battle.weak'));
+            if (target.crit) tags.push(t('battle.crit'));
+            return `${name} -${target.damage}${tags.map(tag => ` ${tag}`).join('')}`;
+          }
           return name;
         })
         .join(t('list.sep'))
