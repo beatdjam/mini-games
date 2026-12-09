@@ -2,19 +2,38 @@
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
 import { PARTY } from '../data/classes.ts';
+import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
+import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { LOGIC_IDS, type ActionKind, type ConditionKind, type GambitCondition, type LogicId } from '../data/gambits.ts';
-import { BATTLE_TUNE } from '../data/tune.ts';
-import type { EncounterId, EnemyKind, PartySlot, Row } from '../data/types.ts';
+import { ARENA_MATCHES, type ArenaPart } from '../data/arena.ts';
 import {
-  battleResult,
-  createBattle,
-  runBattle,
-  stepBattle,
-  type BattleEvent,
-  type BattleRun,
-} from '../logic/battle.ts';
+  LOGIC_IDS,
+  RETREAT_KINDS,
+  type ActionKind,
+  type ConditionKind,
+  type GambitCondition,
+  type LogicId,
+  type RetreatCondition,
+  type RetreatConditionKind,
+} from '../data/gambits.ts';
+import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot } from '../data/types.ts';
+import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
+import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
+import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
+import {
+  arenaFresh,
+  arenaMatchOpen,
+  arenaMatchWon,
+  arenaParts,
+  finishArenaMatch,
+  markArenaUsed,
+  startArenaBattle,
+  type ArenaParts,
+  type ArenaProgress,
+  type ArenaSkillKind,
+} from '../logic/arena.ts';
 import {
   ACTION_KINDS,
   CONDITION_KINDS,
@@ -22,51 +41,68 @@ import {
   actionAllowed,
   loadPageSave,
   makeCondition,
+  makeRetreatCondition,
   presetRules,
   writePageSave,
+  type PageLocation,
   type PageSave,
 } from './save.ts';
-import { VIEW_TUNE } from './tune.ts';
+import { loadArenaProgress, resetArenaProgress, writeArenaProgress } from './arenaSave.ts';
+import { BattleField } from './field.ts';
+import { describeAction, describeCondition } from './describe.ts';
+import { VIEW_TUNE } from '../data/view.ts';
+import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 
 type Speed = number | 'instant';
 
-interface UnitCard {
-  root: HTMLElement;
-  row: Row;
-  hp: HTMLElement;
-  gauge: HTMLElement;
-  flags: HTMLElement;
-  action: HTMLElement;
-  mp: HTMLElement | null;
-}
-
-const ROWS: readonly Row[] = ['front', 'back'];
-
 const data: PageSave = loadPageSave();
+let arena: ArenaProgress = loadArenaProgress();
+let arenaMatch = Math.min(arena.cleared, ARENA_MATCHES.length - 1);
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
+let currentDive: DiveState | null = null;
 let timer: number | null = null;
+let flashTimer: number | null = null;
 let lastSeed: number | null = null;
 let labels = new Map<string, string>();
-let cards = new Map<string, UnitCard>();
-let rowBoxes = new Map<string, HTMLElement>();
+let field: BattleField | null = null;
 let started = false;
+// How often each rule held in the battle being fought, then in the last one shown. The counts are per party slot and
+// rule index; a batch shows the average instead. A held rule with no target counts as a miss, apart from a hit.
+interface BattleTally {
+  hits: number[][];
+  misses: number[][];
+}
+let hitTally: BattleTally | null = null;
+let shownHits: (BattleTally & { average: boolean }) | null = null;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
 export function startPage(): void {
   if (started) return;
   started = true;
+  field = new BattleField($('glStage'), (unit, run) => unitLabel(unit, run));
+  fillDungeonOptions();
   fillEncounterOptions();
   fillLevelOptions();
   fillPresetOptions();
+  renderElementChart();
   wireButtons();
+  $<HTMLSelectElement>('glDungeon').value = data.dungeon;
   $<HTMLSelectElement>('glEncounter').value = data.encounter;
   $<HTMLSelectElement>('glLevel').value = String(data.level);
-  renderEnemyList();
-  renderParty();
+  renderLocation();
+  renderRetreat();
   setSpeed(speed);
   updateAgain();
+}
+
+function fillDungeonOptions(): void {
+  const select = $<HTMLSelectElement>('glDungeon');
+  select.append(option('arena', t('dungeon.arena')));
+  for (const id of DUNGEON_IDS) select.append(option(id, t(`dungeon.${id}`)));
+  select.append(option('single', t('dungeon.single')));
 }
 
 function fillEncounterOptions(): void {
@@ -91,11 +127,86 @@ function option(value: string, text: string): HTMLOptionElement {
   return item;
 }
 
+// The matchup chart: the cycle and the straight edges ELEMENT_BEATS holds, drawn with each attribute's color.
+function renderElementChart(): void {
+  const box = $('glElementChart');
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'element-chart-head';
+  head.textContent = t('element.chart.title');
+  box.append(head);
+
+  const cycle = elementCycle();
+  if (cycle.length) box.append(elementRing(cycle));
+
+  const pairs: HTMLElement[] = [];
+  for (const from of ELEMENTS) {
+    const to = ELEMENT_BEATS[from];
+    if (!to || cycle.includes(from)) continue;
+    pairs.push(elementPair(from, to));
+  }
+  if (pairs.length) {
+    const line = document.createElement('div');
+    line.className = 'element-chart-pairs';
+    line.append(...pairs);
+    box.append(line);
+  }
+}
+
+function elementRing(cycle: readonly Element[]): HTMLElement {
+  const ring = document.createElement('div');
+  ring.className = 'element-ring';
+  const radius = 39;
+  cycle.forEach((element, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / cycle.length;
+    const node = elementNode(element);
+    node.style.left = `${50 + radius * Math.cos(angle)}%`;
+    node.style.top = `${50 + radius * Math.sin(angle)}%`;
+    ring.append(node);
+
+    const arrowAngle = angle + Math.PI / cycle.length;
+    const arrow = document.createElement('span');
+    arrow.className = 'element-arrow';
+    arrow.textContent = '➜';
+    arrow.style.left = `${50 + radius * Math.cos(arrowAngle)}%`;
+    arrow.style.top = `${50 + radius * Math.sin(arrowAngle)}%`;
+    arrow.style.transform = `translate(-50%, -50%) rotate(${(arrowAngle * 180) / Math.PI + 90}deg)`;
+    ring.append(arrow);
+  });
+  return ring;
+}
+
+function elementPair(from: Element, to: Element): HTMLElement {
+  const pair = document.createElement('span');
+  pair.className = 'element-pair';
+  const arrow = document.createElement('span');
+  arrow.className = 'element-beat';
+  arrow.textContent = '→';
+  pair.append(elementNode(from), arrow, elementNode(to));
+  return pair;
+}
+
+function elementNode(element: Element): HTMLElement {
+  const node = document.createElement('span');
+  node.className = `element-node ${element}`;
+  node.textContent = t(`element.${element}`);
+  node.style.color = elementColor(element);
+  return node;
+}
+
 function wireButtons(): void {
+  $<HTMLSelectElement>('glDungeon').addEventListener('change', () => {
+    data.dungeon = $<HTMLSelectElement>('glDungeon').value as PageLocation;
+    if (isArenaMode()) arenaMatch = Math.min(arena.cleared, ARENA_MATCHES.length - 1);
+    changed();
+    renderLocation();
+    renderRetreat();
+  });
   $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
     data.encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
     changed();
     renderEnemyList();
+    renderParty();
   });
   $<HTMLSelectElement>('glLevel').addEventListener('change', () => {
     data.level = Number($<HTMLSelectElement>('glLevel').value) || 1;
@@ -107,12 +218,22 @@ function wireButtons(): void {
     changed();
     renderParty();
   });
-  $<HTMLButtonElement>('glFight').addEventListener('click', () => startBattle(true));
-  $<HTMLButtonElement>('glAgain').addEventListener('click', () => startBattle(false));
+  $<HTMLButtonElement>('glFight').addEventListener('click', () => startRun(true));
+  $<HTMLButtonElement>('glAgain').addEventListener('click', () => startRun(false));
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
+  $('glArenaMatches').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-match]');
+    if (!button) return;
+    const index = Number(button.dataset.match);
+    if (!arenaMatchOpen(arena.cleared, index)) return;
+    arenaMatch = index;
+    renderArena();
+    renderParty();
+  });
+  $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
 }
 
 function parseSpeed(value: string | undefined): Speed {
@@ -126,19 +247,30 @@ function speedKey(value: Speed): string {
 }
 
 function changed(): void {
-  writePageSave(data);
+  if (isArenaMode()) writeArenaProgress(arena);
+  else writePageSave(data);
   resetBattle();
+  refreshRuleMarks();
 }
 
 function resetBattle(): void {
   stopTimer();
   currentRun = null;
+  currentDive = null;
+  hitTally = null;
+  shownHits = null;
   labels = new Map();
-  cards = new Map();
-  rowBoxes = new Map();
-  $('glStage').replaceChildren();
+  clearFlash();
+  if (field) field.clear();
+  else $('glStage').replaceChildren();
   $('glLog').replaceChildren();
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
+  $('glRetreat')
+    .querySelectorAll('.hit, .flash')
+    .forEach(element => element.classList.remove('hit', 'flash'));
   hide($('glResult'));
+  hide($('glDiveResult'));
   hide($('glBatchResult'));
 }
 
@@ -147,8 +279,330 @@ function hide(box: HTMLElement): void {
   box.replaceChildren();
 }
 
+// Start counting the rules that hold in the battle about to run.
+function beginHits(): void {
+  hitTally = emptyTally();
+  shownHits = null;
+  renderHits();
+}
+
+function emptyTally(): BattleTally {
+  const rows = activeRules().map(rules => rules.length);
+  return {
+    hits: rows.map(length => new Array<number>(length).fill(0)),
+    misses: rows.map(length => new Array<number>(length).fill(0)),
+  };
+}
+
 function updateAgain(): void {
   $<HTMLButtonElement>('glAgain').disabled = lastSeed === null;
+}
+
+function isArenaMode(): boolean {
+  return data.dungeon === 'arena';
+}
+
+function isDiveMode(): boolean {
+  return data.dungeon !== 'single' && data.dungeon !== 'arena';
+}
+
+function dungeonId() {
+  return data.dungeon === 'single' || data.dungeon === 'arena' ? 'forest' : data.dungeon;
+}
+
+function activeParts(): ArenaParts {
+  return arenaParts(arena.cleared);
+}
+
+function activeParty(): readonly PartySlot[] {
+  return isArenaMode() ? activeParts().allies : PARTY;
+}
+
+function activeSlots(): number {
+  return isArenaMode() ? activeParts().slots : GAMBIT_TUNE.slots;
+}
+
+function activeRules() {
+  return isArenaMode() ? arena.rules : data.rules;
+}
+
+function conditionKinds(): readonly ConditionKind[] {
+  return isArenaMode() ? activeParts().conditions : CONDITION_KINDS;
+}
+
+function actionKinds(classKind: PartySlot['classKind']): readonly ActionKind[] {
+  const kinds = isArenaMode() ? activeParts().actions : ACTION_KINDS;
+  return kinds.filter(action => actionAllowed(classKind, action));
+}
+
+function maxFloor(): number {
+  return DUNGEONS[dungeonId()].floors.length;
+}
+
+// The build panel shows the arena's matches, the floors of a dungeon or the one encounter to try.
+function renderLocation(): void {
+  const arenaMode = isArenaMode();
+  const dive = isDiveMode();
+  $('glEncounterRow').hidden = dive || arenaMode;
+  $('glEnemies').hidden = dive || arenaMode;
+  $('glRetreat').hidden = !dive;
+  $('glLevelRow').hidden = arenaMode;
+  $('glPresetRow').hidden = arenaMode;
+  $('glBatch').hidden = arenaMode;
+  $('glArena').hidden = !arenaMode;
+  const dungeonBox = $('glDungeonFloors');
+  dungeonBox.hidden = !dive;
+  if (arenaMode) renderArena();
+  else if (dive) renderDungeonFloors();
+  else renderEnemyList();
+  labelControls();
+  renderParty();
+}
+
+function labelControls(): void {
+  $('glFight').textContent = t(isArenaMode() ? 'arena.fight' : isDiveMode() ? 'battle.dive' : 'battle.fight');
+  $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
+}
+
+function renderDungeonFloors(): void {
+  const box = $('glDungeonFloors');
+  box.replaceChildren();
+  const dungeon = DUNGEONS[dungeonId()];
+  dungeon.floors.forEach((encounter, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'floor-chip';
+    chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
+    box.append(chip);
+  });
+}
+
+function resetArena(): void {
+  arena = resetArenaProgress();
+  arenaMatch = 0;
+  resetBattle();
+  renderArena();
+  renderParty();
+}
+
+function renderArena(): void {
+  if (arenaMatch >= ARENA_MATCHES.length || !arenaMatchOpen(arena.cleared, arenaMatch)) {
+    arenaMatch = Math.min(arena.cleared, ARENA_MATCHES.length - 1);
+  }
+  $('glArenaProgress').textContent = t('arena.progress', { n: arena.cleared, total: ARENA_MATCHES.length });
+  renderArenaMatches();
+  renderArenaEnemies();
+  renderArenaReward();
+}
+
+function renderArenaMatches(): void {
+  const box = $('glArenaMatches');
+  box.replaceChildren();
+  ARENA_MATCHES.forEach((match, index) => {
+    const won = arenaMatchWon(arena.cleared, index);
+    const open = arenaMatchOpen(arena.cleared, index);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'arena-match';
+    button.dataset.match = String(index);
+    button.disabled = !open;
+    if (index === arenaMatch) button.classList.add('selected');
+    if (won) button.classList.add('won');
+    if (!open) button.classList.add('locked');
+    const number = document.createElement('span');
+    number.className = 'arena-match-num';
+    number.textContent = String(index + 1);
+    const name = document.createElement('span');
+    name.className = 'arena-match-name';
+    name.textContent = t(`arena.match.${match.id}`);
+    const mark = document.createElement('span');
+    mark.className = 'arena-match-mark';
+    mark.textContent = won ? t('arena.won') : open ? '' : t('arena.locked');
+    button.append(number, name, mark);
+    box.append(button);
+  });
+}
+
+function renderArenaEnemies(): void {
+  const box = $('glArenaEnemies');
+  box.replaceChildren();
+  const match = ARENA_MATCHES[arenaMatch];
+  if (!match) return;
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `arena-row arena-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'arena-row-label';
+    label.textContent = t(`row.${row}`);
+    line.append(label);
+    const groups = enemyGroups(match.enemies, row);
+    for (const [kind, count] of groups) line.append(enemyCard(kind, count));
+    if (groups.size === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'arena-row-empty';
+      empty.textContent = t('arena.none');
+      line.append(empty);
+    }
+    box.append(line);
+  }
+}
+
+function enemyGroups(enemies: readonly EnemySpawn[], row: 'front' | 'back'): Map<EnemyKind, number> {
+  const groups = new Map<EnemyKind, number>();
+  for (const spawn of enemies) {
+    if (spawn.row !== row) continue;
+    groups.set(spawn.kind, (groups.get(spawn.kind) ?? 0) + 1);
+  }
+  return groups;
+}
+
+function enemyCard(kind: EnemyKind, count: number): HTMLElement {
+  const card = document.createElement('span');
+  card.className = 'arena-enemy';
+  const name = document.createElement('span');
+  name.className = 'arena-enemy-name';
+  name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
+  card.append(name);
+  const element = ENEMIES[kind].element;
+  if (element) card.append(elementChip(element, 'enemy-element'), ...weaknessNotes(element));
+  for (const trait of ENEMIES[kind].traits) {
+    const chip = document.createElement('span');
+    chip.className = 'trait';
+    chip.textContent = t(`trait.${trait}`);
+    card.append(chip);
+  }
+  return card;
+}
+
+function renderArenaReward(): void {
+  const box = $('glArenaReward');
+  box.replaceChildren();
+  const match = ARENA_MATCHES[arenaMatch];
+  if (!match) return;
+  const title = document.createElement('div');
+  title.className = 'arena-reward-title';
+  title.textContent = t('arena.rewardTitle');
+  box.append(title);
+  const line = document.createElement('div');
+  line.className = 'arena-reward-parts';
+  line.textContent = match.reward.map(arenaPartLabel).join(t('list.sep'));
+  box.append(line);
+  for (const part of match.reward) {
+    const text = arenaPartDescription(part);
+    if (!text) continue;
+    const desc = document.createElement('div');
+    desc.className = 'arena-reward-desc';
+    desc.textContent = text;
+    box.append(desc);
+  }
+  if (arenaMatchWon(arena.cleared, arenaMatch)) {
+    const taken = document.createElement('div');
+    taken.className = 'arena-reward-taken';
+    taken.textContent = t('arena.rewardTaken');
+    box.append(taken);
+  }
+}
+
+// The reward's skills also get their explanation, so a match says what its prize does before the fight.
+function arenaPartDescription(part: ArenaPart): string | null {
+  if (part.kind === 'condition') {
+    const condition = makeCondition(part.condition, { kind: 'enemyExists' });
+    return `${t(`condition.${part.condition}`)}: ${describeCondition(condition)}`;
+  }
+  if (part.kind === 'action') return `${t(`action.${part.action}`)}: ${describeAction(part.action)}`;
+  return null;
+}
+
+function arenaPartLabel(part: ArenaPart): string {
+  switch (part.kind) {
+    case 'condition':
+      return t(`condition.${part.condition}`);
+    case 'action':
+      return t(`action.${part.action}`);
+    case 'slots':
+      return t('arena.part.slot', { n: part.slots });
+    case 'ally':
+      return t('arena.part.ally', { className: t(`class.${part.ally.classKind}`), row: t(`row.${part.ally.row}`) });
+  }
+}
+
+function renderRetreat(): void {
+  const box = $('glRetreat');
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'member-head';
+  const title = document.createElement('span');
+  title.className = 'member-name';
+  title.textContent = t('builder.retreat');
+  head.append(title);
+
+  const row = document.createElement('div');
+  row.className = 'rule retreat-rule';
+  const number = document.createElement('span');
+  number.className = 'rule-num';
+  number.textContent = '↩';
+
+  const when = document.createElement('select');
+  when.className = 'rule-when';
+  when.dataset.role = 'when';
+  for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
+  when.value = data.retreat.when.kind;
+
+  const value = document.createElement('select');
+  value.className = 'rule-value';
+  value.dataset.role = 'value';
+  fillRetreatValue(value, data.retreat.when);
+
+  when.addEventListener('change', () => {
+    data.retreat.when = makeRetreatCondition(when.value as RetreatConditionKind, data.retreat.when, maxFloor());
+    fillRetreatValue(value, data.retreat.when);
+    changed();
+  });
+  value.addEventListener('change', () => {
+    const condition = data.retreat.when;
+    if (condition.kind === 'reachedFloor') data.retreat.when = { kind: condition.kind, floor: Number(value.value) };
+    else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
+      data.retreat.when = { kind: condition.kind, pct: Number(value.value) };
+    else return;
+    changed();
+  });
+
+  row.append(number, when, value);
+  box.append(head, row);
+}
+
+function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCondition): void {
+  select.replaceChildren();
+  if (condition.kind === 'reachedFloor') {
+    for (let floor = 1; floor <= maxFloor(); floor++) select.append(option(String(floor), String(floor)));
+    select.value = String(condition.floor);
+    select.hidden = false;
+    return;
+  }
+  if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow') {
+    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
+    if (!steps.includes(condition.pct)) steps.push(condition.pct);
+    steps.sort((a, b) => a - b);
+    for (const step of steps) select.append(option(String(step), `${step}%`));
+    select.value = String(condition.pct);
+    select.hidden = false;
+    return;
+  }
+  select.hidden = true;
+}
+
+function formatRetreat(condition: RetreatCondition): string {
+  switch (condition.kind) {
+    case 'never':
+      return t('retreat.never');
+    case 'reachedFloor':
+      return t('dive.retreatReached', { n: condition.floor });
+    case 'allyFell':
+      return t('retreat.allyFell');
+    case 'allyHpBelow':
+      return t('dive.retreatHp', { pct: condition.pct });
+    case 'mageMpBelow':
+      return t('dive.retreatMp', { pct: condition.pct });
+  }
 }
 
 function renderEnemyList(): void {
@@ -163,6 +617,8 @@ function renderEnemyList(): void {
     name.className = 'enemy-name';
     name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
     line.append(name);
+    const element = ENEMIES[kind].element;
+    if (element) line.append(elementChip(element, 'enemy-element'), ...weaknessNotes(element));
     for (const trait of ENEMIES[kind].traits) {
       const chip = document.createElement('span');
       chip.className = 'trait';
@@ -176,12 +632,13 @@ function renderEnemyList(): void {
 function renderParty(): void {
   const box = $('glParty');
   box.replaceChildren();
-  PARTY.forEach((slot, index) => box.append(renderMember(slot, index)));
+  activeParty().forEach((slot, index) => box.append(renderMember(slot, index)));
 }
 
 function memberNumber(index: number): number {
+  const party = activeParty();
   let number = 0;
-  for (let i = 0; i <= index; i++) if (PARTY[i].classKind === PARTY[index].classKind) number++;
+  for (let i = 0; i <= index; i++) if (party[i]?.classKind === party[index]?.classKind) number++;
   return number;
 }
 
@@ -198,16 +655,20 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   meta.textContent = t(`row.${slot.row}`);
   head.append(title, meta);
   section.append(head);
-  for (let slotIndex = 0; slotIndex < data.rules[memberIndex].length; slotIndex++)
-    section.append(renderRuleRow(memberIndex, slotIndex));
+  const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
+  for (let slotIndex = 0; slotIndex < activeSlots(); slotIndex++) {
+    section.append(renderRuleRow(memberIndex, slotIndex, dead[slotIndex] ?? null));
+  }
   return section;
 }
 
-function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
-  const rule = data.rules[memberIndex][slotIndex];
-  const slot = PARTY[memberIndex];
+function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleReason | null): HTMLElement {
+  const rule = activeRules()[memberIndex][slotIndex];
+  const slot = activeParty()[memberIndex];
   const row = document.createElement('div');
   row.className = 'rule';
+  row.dataset.member = String(memberIndex);
+  row.dataset.slot = String(slotIndex);
 
   const number = document.createElement('span');
   number.className = 'rule-num';
@@ -218,67 +679,304 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   when.dataset.member = String(memberIndex);
   when.dataset.slot = String(slotIndex);
   when.dataset.role = 'when';
-  for (const kind of CONDITION_KINDS) when.append(option(kind, t(`condition.${kind}`)));
+  fillConditionOptions(when, rule.when);
   when.value = rule.when.kind;
   when.addEventListener('change', () => {
     rule.when = makeCondition(when.value as ConditionKind, rule.when);
-    showPct(pctSelect, rule.when);
+    fillValueOptions(valueSelect, rule.when);
+    refreshConditionTitles(when, rule.when);
+    const used = markPartUsed('condition', rule.when.kind);
     changed();
+    if (used) renderParty();
   });
 
-  const pctSelect = document.createElement('select');
-  pctSelect.className = 'rule-pct';
-  pctSelect.dataset.role = 'pct';
-  pctSelect.dataset.member = String(memberIndex);
-  pctSelect.dataset.slot = String(slotIndex);
-  fillPctOptions(pctSelect, rule.when);
-  pctSelect.addEventListener('change', () => {
-    if (rule.when.kind !== 'allyHpBelow' && rule.when.kind !== 'selfHpBelow') return;
-    rule.when = { kind: rule.when.kind, pct: Number(pctSelect.value) };
+  const valueSelect = document.createElement('select');
+  valueSelect.className = 'rule-value';
+  valueSelect.dataset.role = 'value';
+  valueSelect.dataset.member = String(memberIndex);
+  valueSelect.dataset.slot = String(slotIndex);
+  fillValueOptions(valueSelect, rule.when);
+  valueSelect.addEventListener('change', () => {
+    if (rule.when.kind === 'frontAlliesAtMost') {
+      rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
+    } else if (rule.when.kind === 'enemyWeakTo') {
+      rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
+    } else if (
+      rule.when.kind === 'allyHpBelow' ||
+      rule.when.kind === 'selfHpBelow' ||
+      rule.when.kind === 'selfResourceAtLeast'
+    ) {
+      rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
+    } else {
+      return;
+    }
+    refreshConditionTitles(when, rule.when);
     changed();
   });
-  showPct(pctSelect, rule.when);
 
   const action = document.createElement('select');
   action.className = 'rule-then';
   action.dataset.member = String(memberIndex);
   action.dataset.slot = String(slotIndex);
   action.dataset.role = 'then';
-  for (const kind of ACTION_KINDS)
-    if (actionAllowed(slot.classKind, kind)) action.append(option(kind, t(`action.${kind}`)));
+  for (const kind of actionKinds(slot.classKind)) {
+    const item = option(kind, actionLabel(kind));
+    item.title = describeAction(kind);
+    action.append(item);
+  }
   action.value = rule.then;
+  markActionElement(action, rule.then);
+  const effect = document.createElement('span');
+  setEffectMark(effect, rule.then);
   action.addEventListener('change', () => {
     rule.then = action.value as ActionKind;
+    markActionElement(action, rule.then);
+    setEffectMark(effect, rule.then);
+    const used = markPartUsed('action', rule.then);
     changed();
+    if (used) renderParty();
   });
 
-  row.append(number, when, pctSelect, action);
+  const thenWrap = document.createElement('div');
+  thenWrap.className = 'rule-then-wrap';
+  thenWrap.append(action, effect);
+
+  const hits = document.createElement('span');
+  hits.className = 'rule-hits';
+  hits.dataset.role = 'hits';
+  hits.dataset.member = String(memberIndex);
+  hits.dataset.slot = String(slotIndex);
+
+  const misses = document.createElement('span');
+  misses.className = 'rule-miss';
+  misses.dataset.member = String(memberIndex);
+  misses.dataset.slot = String(slotIndex);
+  misses.hidden = true;
+
+  const counts = document.createElement('span');
+  counts.className = 'rule-counts';
+  counts.append(hits, misses);
+
+  const desc = document.createElement('div');
+  desc.className = 'rule-desc';
+  desc.addEventListener('click', () => desc.classList.toggle('open'));
+  updateRuleDesc(desc, rule);
+
+  const deadNote = document.createElement('span');
+  deadNote.className = 'rule-dead-note';
+
+  row.append(number, when, valueSelect, thenWrap, counts, deadNote, desc);
+  applyDeadMark(row, dead);
+  applyHitMark(hits, memberIndex, slotIndex);
+  applyMissMark(misses, memberIndex, slotIndex);
   return row;
 }
 
-type HpCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' }>;
-
-function isHpCondition(condition: GambitCondition): condition is HpCondition {
-  return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
+// The dropdown of conditions: each choice carries its own short explanation as the option title.
+function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition): void {
+  for (const kind of conditionKinds()) {
+    const item = option(kind, conditionLabel(kind));
+    item.title = describeCondition(makeCondition(kind, current));
+    select.append(item);
+  }
 }
 
-function fillPctOptions(select: HTMLSelectElement, condition: GambitCondition): void {
-  const steps: number[] = [...VIEW_TUNE.hpPctSteps];
-  const selected = isHpCondition(condition) ? condition.pct : VIEW_TUNE.hpPctSteps[0];
-  if (!steps.includes(selected)) steps.push(selected);
-  steps.sort((a, b) => a - b);
-  for (const step of steps) select.append(option(String(step), `${step}%`));
-  select.value = String(selected);
+function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition): void {
+  for (const item of select.options) {
+    const kind = item.value as ConditionKind;
+    item.textContent = conditionLabel(kind);
+    item.title = describeCondition(makeCondition(kind, current));
+  }
 }
 
-function showPct(select: HTMLSelectElement, condition: GambitCondition): void {
-  if (isHpCondition(condition)) {
-    if (!select.querySelector(`option[value="${condition.pct}"]`))
-      select.append(option(String(condition.pct), `${condition.pct}%`));
+function conditionLabel(kind: ConditionKind): string {
+  const fresh = isArenaMode() && arenaFresh(arena, 'condition', kind);
+  const name = t(`condition.${kind}`);
+  return fresh ? `${name} ${t('builder.new')}` : name;
+}
+
+// The line under a row: what the chosen condition looks for and what the chosen action does.
+function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: ActionKind }): void {
+  node.textContent = t('builder.descLine', {
+    when: describeCondition(rule.when),
+    then: describeAction(rule.then),
+  });
+}
+
+// A won skill stops being new once the player puts it in a rule. The page redraws the options after that.
+function markPartUsed(kind: ArenaSkillKind, value: string): boolean {
+  return isArenaMode() && markArenaUsed(arena, kind, value);
+}
+
+// A rule that can never be read is faint, with a note naming the line that stops it.
+function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
+  row.classList.toggle('dead', reason !== null);
+  row.style.opacity = reason ? String(VIEW_TUNE.deadRuleOpacity) : '';
+  const note = row.querySelector<HTMLElement>('.rule-dead-note');
+  if (!note) return;
+  note.hidden = reason === null;
+  if (!reason) {
+    note.textContent = '';
+    return;
+  }
+  note.textContent = t(reason.kind === 'blockedByAlways' ? 'builder.deadBlocked' : 'builder.deadSame', {
+    n: reason.line,
+  });
+  note.style.color = VIEW_TUNE.deadRuleColor;
+}
+
+// The count beside a row: the number of times it held in the last battle, or the average over a batch.
+function applyHitMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
+  const value = shownHits?.hits[memberIndex]?.[slotIndex] ?? null;
+  node.classList.remove('zero');
+  node.style.color = '';
+  if (value === null || !shownHits) {
+    node.textContent = '';
+    return;
+  }
+  node.textContent = t(shownHits.average ? 'builder.hitsAvg' : 'builder.hits', {
+    n: shownHits.average ? value.toFixed(1) : String(value),
+  });
+  if (value === 0) {
+    node.classList.add('zero');
+    node.style.color = VIEW_TUNE.zeroHitColor;
+  }
+}
+
+// A held rule that found no target: shown beside the hit count, in its own line.
+function applyMissMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
+  const value = shownHits?.misses[memberIndex]?.[slotIndex] ?? null;
+  node.hidden = value === null || value === 0;
+  if (value === null || value === 0) {
+    node.textContent = '';
+    return;
+  }
+  node.style.color = VIEW_TUNE.missColor;
+  node.textContent = t('builder.misses', { n: shownHits?.average ? value.toFixed(1) : String(value) });
+}
+
+// Re-read the rows after a rule or a setting changes: which can never be read, and the counts to clear.
+function refreshRuleMarks(): void {
+  const area = $('glParty');
+  const party = activeParty();
+  const rules = activeRules();
+  for (let memberIndex = 0; memberIndex < party.length; memberIndex++) {
+    const dead = deadRules(rules[memberIndex] ?? [], party[memberIndex].classKind);
+    for (const row of area.querySelectorAll<HTMLElement>(`.rule[data-member="${memberIndex}"]`)) {
+      const slotIndex = Number(row.dataset.slot);
+      applyDeadMark(row, dead[slotIndex] ?? null);
+      const rule = rules[memberIndex]?.[slotIndex];
+      const desc = row.querySelector<HTMLElement>('.rule-desc');
+      if (rule && desc) updateRuleDesc(desc, rule);
+    }
+  }
+  renderHits();
+}
+
+function renderHits(): void {
+  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-hits')) {
+    applyHitMark(node, Number(node.dataset.member), Number(node.dataset.slot));
+  }
+  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-miss')) {
+    applyMissMark(node, Number(node.dataset.member), Number(node.dataset.slot));
+  }
+}
+
+type EffectMark = 'strong' | 'weak';
+
+// The attributes of the opponents the builder shows: the arena's chosen match or the one encounter.
+function currentOpponents(): readonly EnemySpawn[] {
+  if (isArenaMode()) return ARENA_MATCHES[arenaMatch]?.enemies ?? [];
+  if (!isDiveMode()) return ENCOUNTERS[data.encounter].enemies;
+  return [];
+}
+
+// Whether the attribute finds a weak opponent (◎), only opponents that shrug it off (△), or neither.
+function actionEffect(element: Element | null): EffectMark | null {
+  if (!element) return null;
+  let strong = false;
+  let weak = false;
+  let neutral = false;
+  for (const spawn of currentOpponents()) {
+    const defender = ENEMIES[spawn.kind].element;
+    if (!defender) {
+      neutral = true;
+      continue;
+    }
+    const match = elementMatchups(defender);
+    if (match.strong.includes(element)) strong = true;
+    else if (match.weak.includes(element)) weak = true;
+    else neutral = true;
+  }
+  if (strong) return 'strong';
+  if (weak && !neutral) return 'weak';
+  return null;
+}
+
+function effectSymbol(mark: EffectMark | null): string {
+  return mark === 'strong' ? '◎' : mark === 'weak' ? '△' : '';
+}
+
+function actionLabel(action: ActionKind): string {
+  const mark = effectSymbol(actionEffect(elementOfAction(action)));
+  const fresh = isArenaMode() && arenaFresh(arena, 'action', action);
+  const name = t(`action.${action}`);
+  const label = mark ? `${name} ${mark}` : name;
+  return fresh ? `${label} ${t('builder.new')}` : label;
+}
+
+function setEffectMark(node: HTMLElement, action: ActionKind): void {
+  const mark = actionEffect(elementOfAction(action));
+  node.className = `rule-effect${mark ? ` ${mark}` : ''}`;
+  node.textContent = effectSymbol(mark);
+  node.hidden = mark === null;
+}
+
+type PctCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' | 'selfResourceAtLeast' }>;
+
+function isPctCondition(condition: GambitCondition): condition is PctCondition {
+  return (
+    condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow' || condition.kind === 'selfResourceAtLeast'
+  );
+}
+
+// The one value a condition can carry: a HP or resource share, a front-ally count, an element, or nothing.
+function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition): void {
+  select.replaceChildren();
+  if (condition.kind === 'frontAlliesAtMost') {
+    for (let count = 0; count <= activeParty().length; count++) select.append(option(String(count), String(count)));
+    if (!select.querySelector(`option[value="${condition.count}"]`))
+      select.append(option(String(condition.count), String(condition.count)));
+    select.value = String(condition.count);
+    select.hidden = false;
+    return;
+  }
+  if (condition.kind === 'enemyWeakTo') {
+    for (const element of ALLY_ELEMENTS) select.append(option(element, t(`element.${element}`)));
+    select.value = condition.element;
+    select.hidden = false;
+    return;
+  }
+  if (isPctCondition(condition)) {
+    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
+    if (!steps.includes(condition.pct)) steps.push(condition.pct);
+    steps.sort((a, b) => a - b);
+    for (const step of steps) select.append(option(String(step), `${step}%`));
     select.value = String(condition.pct);
     select.hidden = false;
+    return;
+  }
+  select.hidden = true;
+}
+
+function markActionElement(select: HTMLSelectElement, action: ActionKind): void {
+  const element = elementOfAction(action);
+  if (element) {
+    select.dataset.element = element;
+    select.style.color = elementColor(element);
   } else {
-    select.hidden = true;
+    delete select.dataset.element;
+    select.style.removeProperty('color');
   }
 }
 
@@ -287,22 +985,114 @@ function setSpeed(next: Speed): void {
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.classList.toggle('active', button.dataset.speed === speedKey(next));
   });
-  if (next === 'instant' && currentRun && !currentRun.done) finishRun();
+  if (next !== 'instant') return;
+  if (currentDive && !currentDive.end) finishDive();
+  else if (currentRun && !currentRun.done) finishRun();
 }
 
 function randomSeed(): number {
   return (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
 }
 
+function startRun(newSeed: boolean): void {
+  if (isArenaMode()) startArenaRun(newSeed);
+  else if (isDiveMode()) startDive(newSeed);
+  else startBattle(newSeed);
+}
+
+function startArenaRun(newSeed: boolean): void {
+  stopTimer();
+  currentDive = null;
+  beginHits();
+  if (newSeed || lastSeed === null) lastSeed = randomSeed();
+  const seed = lastSeed;
+  currentRun = startArenaBattle(arena, arenaMatch, seed);
+  $('glSeed').textContent = String(seed);
+  updateAgain();
+  hide($('glResult'));
+  hide($('glDiveResult'));
+  hide($('glBatchResult'));
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
+  $('glLog').replaceChildren();
+  $('glRetreat')
+    .querySelectorAll('.hit, .flash')
+    .forEach(element => element.classList.remove('hit', 'flash'));
+  renderStage(currentRun);
+  if (speed === 'instant') finishRun();
+  else scheduleTick();
+}
+
+function startDive(newSeed: boolean): void {
+  stopTimer();
+  if (newSeed || lastSeed === null) lastSeed = randomSeed();
+  const seed = lastSeed;
+  currentDive = createDive({
+    dungeon: dungeonId(),
+    seed,
+    level: data.level,
+    retreat: data.retreat,
+    partyGambits: data.rules,
+  });
+  $('glSeed').textContent = String(seed);
+  updateAgain();
+  hide($('glResult'));
+  hide($('glDiveResult'));
+  hide($('glBatchResult'));
+  $('glLog').replaceChildren();
+  $('glRetreat')
+    .querySelectorAll('.hit, .flash')
+    .forEach(element => element.classList.remove('hit', 'flash'));
+  startDiveFloor();
+}
+
+function startDiveFloor(): void {
+  const dive = currentDive;
+  if (!dive || dive.end) return;
+  currentRun = startDiveBattle(dive);
+  renderStage(currentRun);
+  renderDiveStatus();
+  if (speed === 'instant') finishDive();
+  else scheduleTick();
+}
+
+function renderDiveStatus(message?: readonly string[]): void {
+  const box = $('glDiveStatus');
+  box.replaceChildren();
+  const dive = currentDive;
+  if (!dive) {
+    box.hidden = true;
+    return;
+  }
+  const lines = message ?? [
+    t('dive.status', {
+      dungeon: t(`dungeon.${dive.dungeon}`),
+      floor: Math.min(dive.floorIndex + 1, dive.floors.length),
+      total: dive.floors.length,
+    }),
+  ];
+  for (const text of lines) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    box.append(line);
+  }
+  box.hidden = false;
+}
+
 function startBattle(newSeed: boolean): void {
   stopTimer();
+  currentDive = null;
+  beginHits();
   if (newSeed || lastSeed === null) lastSeed = randomSeed();
   const seed = lastSeed;
   currentRun = createBattle({ encounter: data.encounter, seed, level: data.level, partyGambits: data.rules });
   $('glSeed').textContent = String(seed);
   updateAgain();
   hide($('glResult'));
+  hide($('glDiveResult'));
   hide($('glBatchResult'));
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
   $('glLog').replaceChildren();
   renderStage(currentRun);
   if (speed === 'instant') finishRun();
@@ -315,30 +1105,192 @@ function finishRun(): void {
   stopTimer();
   while (!run.done) {
     stepBattle(run);
-    applyEvents(run);
+    applyEvents(run, false);
   }
-  updateStage(run);
+  field?.update(run);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
-  showResult(battleResult(run));
+  if (isArenaMode()) {
+    endArenaMatch(run);
+    currentRun = null;
+  } else {
+    showResult(battleResult(run));
+  }
 }
 
-function scheduleTick(): void {
+function endArenaMatch(run: BattleRun): void {
+  const index = arenaMatch;
+  const result = battleResult(run);
+  const settle = finishArenaMatch(arena, index, run);
+  publishHits();
+  if (settle.won) {
+    writeArenaProgress(arena);
+    if (settle.advanced && arena.cleared < ARENA_MATCHES.length) arenaMatch = arena.cleared;
+    renderArena();
+    renderParty();
+  }
+  showArenaResult(result, settle);
+}
+
+function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
+  const box = $('glResult');
+  box.replaceChildren();
+  box.append(titleLine(t('arena.resultTitle')));
+  box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
+  box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
+  box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
+  if (settle.won && settle.advanced) {
+    box.append(textLine(t('arena.rewardWon', { parts: settle.match.reward.map(arenaPartLabel).join(t('list.sep')) })));
+  } else if (settle.won) {
+    box.append(textLine(t('arena.replayWon')));
+  } else {
+    box.append(textLine(t('arena.loseHint')));
+  }
+  box.hidden = false;
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+// One animated floor has ended: show the cleared floor and the retreat check, then wait before the next floor.
+function endDiveFloor(run: BattleRun): void {
+  const dive = currentDive;
+  if (!dive) return;
+  stopTimer();
+  const record = finishFloor(dive, run);
+  showBetween(record);
+  if (record.retreat?.held) markRetreatHit();
+  const wait = VIEW_TUNE.betweenSec * 1000;
+  if (dive.end) {
+    timer = window.setTimeout(() => {
+      timer = null;
+      showDiveResult(dive);
+    }, wait);
+  } else {
+    timer = window.setTimeout(() => {
+      timer = null;
+      startDiveFloor();
+    }, wait);
+  }
+}
+
+// The instant dive: every floor in a row, with the between-floor lines shown for the last floor only.
+function finishDive(): void {
+  const dive = currentDive;
+  if (!dive) return;
+  stopTimer();
+  while (!dive.end) {
+    let run = currentRun;
+    if (!run || run.done) {
+      run = startDiveBattle(dive);
+      currentRun = run;
+      renderStage(run);
+      renderDiveStatus();
+    }
+    while (!run.done) {
+      stepBattle(run);
+      applyEvents(run, false);
+    }
+    field?.update(run);
+    const record = finishFloor(dive, run);
+    showBetween(record);
+    if (record.retreat?.held) markRetreatHit();
+    currentRun = null;
+  }
+  showDiveResult(dive);
+}
+
+function showBetween(record: ReturnType<typeof finishFloor>): void {
+  const key = record.outcome === 'win' ? 'dive.cleared' : 'dive.failed';
+  const lines = [t(key, { n: record.floor, hp: pct(record.hpRatio) })];
+  if (record.retreat) {
+    lines.push(
+      t('dive.retreatCheck', {
+        condition: formatRetreat(record.retreat.rule.when),
+        result: t(record.retreat.held ? 'dive.held' : 'dive.notHeld'),
+      }),
+    );
+  }
+  if (record.end) {
+    const end = t(`dive.end.${record.end}`);
+    lines.push(t('dive.outcome', { outcome: end }));
+  }
+  renderDiveStatus(lines);
+}
+
+function markRetreatHit(): void {
+  const row = $('glRetreat').querySelector<HTMLElement>('.rule');
+  if (!row) return;
+  row.classList.add('hit');
+  row.classList.add('flash');
+  row.style.animationDuration = `${VIEW_TUNE.ruleFlashSec}s`;
+}
+
+function showDiveResult(dive: DiveState): void {
+  const result = diveResult(dive);
+  const box = $('glDiveResult');
+  box.replaceChildren();
+  box.append(titleLine(t('dive.resultTitle')));
+  box.append(textLine(t('dive.outcome', { outcome: t(`dive.end.${result.end}`) })));
+  box.append(textLine(t('dive.depth', { n: result.depth })));
+  box.append(textLine(t('dive.reward', { exp: result.exp, money: result.money })));
+  if (result.floors.length) {
+    box.append(textLine(t('dive.floorsTitle')));
+    for (const floor of result.floors) box.append(diveTraceRow(floor));
+  }
+  box.hidden = false;
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+function diveTraceRow(floor: ReturnType<typeof finishFloor>): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dive-trace';
+  const label = document.createElement('span');
+  label.textContent = t('dive.floorRow', { n: floor.floor, name: t(`encounter.${floor.encounter}`) });
+  const bar = document.createElement('div');
+  bar.className = 'bar hp';
+  const fill = document.createElement('span');
+  fill.style.width = `${Math.max(0, Math.min(1, floor.hpRatio)) * 100}%`;
+  bar.append(fill);
+  const text = document.createElement('span');
+  text.className = 'dive-pct';
+  text.textContent = pct(floor.hpRatio);
+  row.append(label, bar, text);
+  return row;
+}
+
+function scheduleTick(extraSec = 0): void {
   stopTimer();
   const run = currentRun;
   if (!run || run.done) return;
   const multiplier = speed === 'instant' ? 1 : speed;
-  const ms = (BATTLE_TUNE.dt * 1000) / multiplier;
+  const ms = (BATTLE_TUNE.dt * 1000) / multiplier + extraSec * 1000;
   timer = window.setTimeout(() => {
     timer = null;
     const active = currentRun;
     if (!active || active.done) return;
+    const wasAlive = livingIds(active);
     stepBattle(active);
-    updateStage(active);
-    applyEvents(active);
-    if (active.done) showResult(battleResult(active));
-    else scheduleTick();
+    field?.update(active);
+    const fell = [...wasAlive].some(id => !isAlive(active, id));
+    applyEvents(active, true);
+    if (active.done) {
+      if (currentDive) endDiveFloor(active);
+      else if (isArenaMode()) endArenaMatch(active);
+      else showResult(battleResult(active));
+    } else scheduleTick(fell ? VIEW_TUNE.downSlowSec : 0);
   }, ms);
+}
+
+function livingIds(run: BattleRun): Set<string> {
+  const ids = new Set<string>();
+  for (const unit of [...run.allies, ...run.enemies]) if (unit.alive) ids.add(unit.id);
+  return ids;
+}
+
+function isAlive(run: BattleRun, id: string): boolean {
+  for (const unit of [...run.allies, ...run.enemies]) if (unit.id === id) return unit.alive;
+  return false;
 }
 
 function stopTimer(): void {
@@ -348,71 +1300,9 @@ function stopTimer(): void {
 }
 
 function renderStage(run: BattleRun): void {
-  const stage = $('glStage');
-  stage.replaceChildren();
   labels = new Map();
-  cards = new Map();
-  rowBoxes = new Map();
-  stage.append(renderSide('ally', run), renderSide('enemy', run));
-  updateStage(run);
-}
-
-function renderSide(side: 'ally' | 'enemy', run: BattleRun): HTMLElement {
-  const box = document.createElement('div');
-  box.className = `side ${side}`;
-  const title = document.createElement('h3');
-  title.textContent = side === 'ally' ? t('battle.allies') : t('battle.enemies');
-  box.append(title);
-  const rows = document.createElement('div');
-  rows.className = 'rows';
-  const units = side === 'ally' ? run.allies : run.enemies;
-  for (const row of ROWS) {
-    const rowBox = document.createElement('div');
-    rowBox.className = 'unit-row';
-    rowBoxes.set(`${side}-${row}`, rowBox);
-    const label = document.createElement('div');
-    label.className = 'row-label';
-    label.textContent = t(`row.${row}`);
-    rowBox.append(label);
-    for (const unit of units) if (unit.row === row) rowBox.append(renderUnit(unit, run));
-    rows.append(rowBox);
-  }
-  box.append(rows);
-  return box;
-}
-
-function renderUnit(unit: BattleRun['allies'][number], run: BattleRun): HTMLElement {
-  const card = document.createElement('div');
-  card.className = 'unit';
-  card.dataset.id = unit.id;
-  const top = document.createElement('div');
-  top.className = 'unit-top';
-  const name = document.createElement('span');
-  name.className = 'unit-name';
-  name.textContent = unitLabel(unit, run);
-  const flags = document.createElement('span');
-  flags.className = 'unit-flags';
-  top.append(name, flags);
-  const hp = document.createElement('div');
-  hp.className = 'bar hp';
-  const hpFill = document.createElement('span');
-  hp.append(hpFill);
-  const gauge = document.createElement('div');
-  gauge.className = 'bar gauge';
-  const gaugeFill = document.createElement('span');
-  gauge.append(gaugeFill);
-  card.append(top, hp, gauge);
-  let mp: HTMLElement | null = null;
-  if (unit.classKind === 'mage') {
-    mp = document.createElement('div');
-    mp.className = 'unit-mp';
-    card.append(mp);
-  }
-  const action = document.createElement('div');
-  action.className = 'unit-action';
-  card.append(action);
-  cards.set(unit.id, { root: card, row: unit.row, hp: hpFill, gauge: gaugeFill, flags, action, mp });
-  return card;
+  for (const unit of [...run.allies, ...run.enemies]) labels.set(unit.id, unitLabel(unit, run));
+  field?.render(run);
 }
 
 function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
@@ -426,30 +1316,8 @@ function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
   return unit.id;
 }
 
-function updateStage(run: BattleRun): void {
-  for (const unit of [...run.allies, ...run.enemies]) {
-    const card = cards.get(unit.id);
-    if (!card) continue;
-    if (card.row !== unit.row) {
-      const rowBox = rowBoxes.get(`${unit.side}-${unit.row}`);
-      if (rowBox) {
-        rowBox.append(card.root);
-        card.row = unit.row;
-      }
-    }
-    card.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
-    card.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
-    card.root.classList.toggle('downed', !unit.alive);
-    const flags: string[] = [];
-    if (!unit.alive) flags.push(t('battle.downed'));
-    if (unit.guarding) flags.push(t('battle.guarding'));
-    if (unit.airborne) flags.push(t('battle.airborne'));
-    card.flags.textContent = flags.join(t('list.sep'));
-    if (card.mp) card.mp.textContent = t('battle.mp', { mp: unit.mp, max: unit.maxMp });
-  }
-}
-
-function applyEvents(run: BattleRun): void {
+function applyEvents(run: BattleRun, animate: boolean): void {
+  tallyHits(run.events);
   const log = $('glLog');
   for (const event of run.events) {
     const text = formatEvent(event);
@@ -457,10 +1325,64 @@ function applyEvents(run: BattleRun): void {
     line.className = 'log-line';
     line.textContent = text;
     log.append(line);
-    const card = cards.get(event.actorId);
-    if (card) card.action.textContent = text;
+    if (animate) flashRule(event);
   }
+  field?.play(run, animate);
   if (run.events.length) log.scrollTop = log.scrollHeight;
+}
+
+// One rule held: count it for the acting member. An enemy's event has no rule number.
+function tallyHits(events: readonly BattleEvent[]): void {
+  if (hitTally) tallyInto(hitTally, events);
+}
+
+function tallyInto(tally: BattleTally, events: readonly BattleEvent[]): void {
+  for (const event of events) {
+    if (event.rule === null) continue;
+    const memberIndex = Number(event.actorId.split('-').pop());
+    const row = tally.hits[memberIndex];
+    if (!row || event.rule >= row.length) continue;
+    // A rule that fired with no target is a miss, not a hit.
+    if (event.targets.length === 0) tally.misses[memberIndex][event.rule]++;
+    else row[event.rule]++;
+  }
+}
+
+// Freeze the battle's counts into the rows, or clear them. The rows read shownHits, so a party redraw keeps them.
+function publishHits(): void {
+  shownHits = hitTally ? { hits: hitTally.hits, misses: hitTally.misses, average: false } : null;
+  hitTally = null;
+  renderHits();
+}
+
+// Light the rule row that held, or the character's name when no rule held. An enemy has no row to light.
+function flashRule(event: BattleEvent): void {
+  const run = currentRun;
+  if (!run || !run.allies.some(unit => unit.id === event.actorId)) return;
+  const memberIndex = Number(event.actorId.split('-').pop());
+  const area = $('glParty');
+  const target =
+    event.rule === null
+      ? area.querySelector<HTMLElement>(`[data-member="${memberIndex}"] .member-name`)
+      : area.querySelector<HTMLElement>(`.rule[data-member="${memberIndex}"][data-slot="${event.rule}"]`);
+  if (!target) return;
+  clearFlash();
+  target.classList.add('flash');
+  target.style.animationDuration = `${VIEW_TUNE.ruleFlashSec}s`;
+  flashTimer = window.setTimeout(() => {
+    target.classList.remove('flash');
+    flashTimer = null;
+  }, VIEW_TUNE.ruleFlashSec * 1000);
+}
+
+function clearFlash(): void {
+  if (flashTimer !== null) {
+    window.clearTimeout(flashTimer);
+    flashTimer = null;
+  }
+  $('glParty')
+    .querySelectorAll<HTMLElement>('.flash')
+    .forEach(element => element.classList.remove('flash'));
 }
 
 function formatEvent(event: BattleEvent): string {
@@ -471,16 +1393,32 @@ function formatEvent(event: BattleEvent): string {
     ? event.targets
         .map(target => {
           const name = labels.get(target.id) ?? target.id;
+          if (target.effect === 'blocked') return `${name} ${t('battle.blocked')}`;
           if (target.heal > 0) return `${name} +${target.heal}`;
-          if (target.damage > 0) return `${name} -${target.damage}`;
+          if (target.damage > 0) {
+            const tags: string[] = [];
+            if (target.effect === 'strong') tags.push(t('battle.strong'));
+            if (target.effect === 'weak') tags.push(t('battle.weak'));
+            if (target.crit) tags.push(t('battle.crit'));
+            return `${name} -${target.damage}${tags.map(tag => ` ${tag}`).join('')}`;
+          }
           return name;
         })
         .join(t('list.sep'))
     : t('battle.noTarget');
-  return t('battle.event', { actor, rule, action, targets });
+  if (event.interrupted && event.targets.length) {
+    const target = labels.get(event.targets[0].id) ?? event.targets[0].id;
+    const cast = t(`battle.cast.${event.interruptedCast ?? 'generic'}`);
+    return t('battle.interruptLog', { actor, rule, action, target, cast });
+  }
+  const effects: string[] = [];
+  if (event.delayed) effects.push(t('battle.delayed'));
+  if (event.aimMoved) effects.push(t('battle.aimMoved'));
+  return t('battle.event', { actor, rule, action, targets }) + effects.map(effect => ` ${effect}`).join('');
 }
 
 function showResult(result: ReturnType<typeof battleResult>): void {
+  publishHits();
   const box = $('glResult');
   box.replaceChildren();
   box.append(titleLine(t('result.title')));
@@ -491,21 +1429,48 @@ function showResult(result: ReturnType<typeof battleResult>): void {
 }
 
 function runBatch(): void {
+  if (isArenaMode()) return;
+  stopTimer();
+  currentRun = null;
+  currentDive = null;
+  hitTally = null;
+  shownHits = null;
+  renderHits();
+  hide($('glDiveStatus'));
+  if (isDiveMode()) runDiveBatch();
+  else runBattleBatch();
+}
+
+function runBattleBatch(): void {
   stopTimer();
   hide($('glResult'));
+  hide($('glDiveResult'));
   const base = randomSeed();
   let wins = 0;
   let hp = 0;
+  const totals = emptyTally();
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
-    const result = runBattle({
+    const run = createBattle({
       encounter: data.encounter,
       seed: (base + i) >>> 0,
       level: data.level,
       partyGambits: data.rules,
     });
+    while (!run.done) {
+      stepBattle(run);
+      tallyInto(totals, run.events);
+    }
+    const result = battleResult(run);
     if (result.outcome === 'win') wins++;
     hp += result.allyHpRatio;
   }
+  shownHits = {
+    hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    misses: totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    average: true,
+  };
+  hitTally = null;
+  renderHits();
   const box = $('glBatchResult');
   box.replaceChildren();
   box.append(titleLine(t('batch.title')));
@@ -513,6 +1478,81 @@ function runBatch(): void {
   box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
   box.append(textLine(`${t('batch.avgHpLabel')}: ${((hp / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
   box.hidden = false;
+}
+
+// A hundred dives with different seeds: how each one ended, the depth distribution and the average reward.
+function runDiveBatch(): void {
+  stopTimer();
+  hide($('glResult'));
+  hide($('glDiveResult'));
+  const base = randomSeed();
+  const dungeon = DUNGEONS[dungeonId()];
+  const counts: Record<string, number> = { return: 0, clear: 0, wipe: 0 };
+  const depths = new Array<number>(dungeon.floors.length + 1).fill(0);
+  let depth = 0;
+  let exp = 0;
+  let money = 0;
+  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
+    const result = runDive({
+      dungeon: dungeonId(),
+      seed: (base + i) >>> 0,
+      level: data.level,
+      retreat: data.retreat,
+      partyGambits: data.rules,
+    });
+    counts[result.end] = (counts[result.end] ?? 0) + 1;
+    depths[result.depth] = (depths[result.depth] ?? 0) + 1;
+    depth += result.depth;
+    exp += result.exp;
+    money += result.money;
+  }
+  const box = $('glBatchResult');
+  box.replaceChildren();
+  box.append(titleLine(t('dive.batch.title')));
+  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
+  box.append(
+    textLine(
+      t('dive.batch.outcomes', {
+        return: rate(counts.return ?? 0),
+        clear: rate(counts.clear ?? 0),
+        wipe: rate(counts.wipe ?? 0),
+      }),
+    ),
+  );
+  box.append(textLine(t('dive.batch.avgDepth', { n: (depth / VIEW_TUNE.batchRuns).toFixed(1) })));
+  box.append(
+    textLine(
+      t('dive.batch.avgReward', {
+        exp: (exp / VIEW_TUNE.batchRuns).toFixed(1),
+        money: (money / VIEW_TUNE.batchRuns).toFixed(1),
+      }),
+    ),
+  );
+  box.append(textLine(t('dive.batch.distribution')));
+  const most = Math.max(...depths);
+  depths.forEach((count, floor) => box.append(distributionRow(floor, count, most)));
+  box.hidden = false;
+}
+
+function rate(count: number): string {
+  return `${((count / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`;
+}
+
+function distributionRow(floor: number, count: number, most: number): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dive-dist';
+  const label = document.createElement('span');
+  label.textContent = t('dive.batch.depthLabel', { n: floor });
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const fill = document.createElement('span');
+  fill.style.width = `${most === 0 ? 0 : (count / most) * 100}%`;
+  bar.append(fill);
+  const number = document.createElement('span');
+  number.className = 'dive-count';
+  number.textContent = String(count);
+  row.append(label, bar, number);
+  return row;
 }
 
 function titleLine(text: string): HTMLElement {

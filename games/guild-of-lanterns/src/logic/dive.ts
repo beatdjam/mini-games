@@ -1,0 +1,265 @@
+// The dive: a chain of battles through a dungeon. HP and MP carry from floor to floor, the party rests only a little
+// between floors, and a dive that returns or clears carries home a reward for the cleared depth. It reads the battle
+// module and never draws.
+import { DIVE_TUNE } from '../data/dive.ts';
+import { DUNGEONS } from '../data/dungeons.ts';
+import { GAMBITS, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
+import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
+import type { ClassKind, DungeonId, EncounterId } from '../data/types.ts';
+import {
+  battleResult,
+  createBattle,
+  partyBase,
+  stepBattle,
+  type BattleGambits,
+  type BattleOutcome,
+  type BattleRun,
+} from './battle.ts';
+import { retreatHolds, type RetreatView } from './retreat.ts';
+
+export type DiveEnd = 'return' | 'clear' | 'wipe';
+
+// The party slot's state at the start of a floor. A downed member stays down for the rest of the dive.
+export interface DiveMember {
+  classKind: ClassKind;
+  hp: number;
+  maxHp: number;
+  mp: number;
+  maxMp: number;
+  spirit: number;
+  maxSpirit: number;
+  alive: boolean;
+}
+
+// The retreat row and whether it held after a cleared floor.
+export interface RetreatCheck {
+  rule: RetreatRule;
+  held: boolean;
+}
+
+// One floor, as the page shows it after the battle.
+export interface DiveFloor {
+  floor: number; // 1-based
+  encounter: EncounterId;
+  outcome: BattleOutcome;
+  hpRatio: number; // the party's HP over its full HP after the floor and the rest
+  allyHp: readonly number[]; // each ally's HP after the floor and the rest
+  retreat: RetreatCheck | null; // null on the last floor, a wipe or a battle that hit the time limit
+  end: DiveEnd | null; // the end this floor brought, if any
+}
+
+export interface DiveState {
+  dungeon: DungeonId;
+  floors: readonly EncounterId[];
+  floorIndex: number; // 0-based; the floor to fight next
+  members: DiveMember[];
+  level: number;
+  seed: number;
+  retreat: RetreatRule;
+  records: DiveFloor[];
+  depth: number; // floors cleared
+  end: DiveEnd | null;
+  exp: number;
+  money: number;
+  rules: BattleRules;
+  // One of the two sources, as in BattleGambits: the comparison passes class sets, the page passes one list per slot.
+  gambits?: GambitSet;
+  partyGambits?: readonly (readonly GambitRule[])[];
+}
+
+export type DiveOptions = BattleGambits & {
+  dungeon: DungeonId;
+  seed: number;
+  level: number;
+  retreat: RetreatRule;
+  rules?: BattleRules; // left out, the game's own tables are used
+};
+
+export interface DiveResult {
+  end: DiveEnd;
+  depth: number;
+  exp: number;
+  money: number;
+  hpRatio: number;
+  floors: readonly DiveFloor[];
+}
+
+// The battle's seed on a floor comes from the dive's seed and the floor number, so one dive stays reproducible.
+const FLOOR_SEED_STEP = 0x9e3779b1;
+
+export function floorSeed(seed: number, floorIndex: number): number {
+  return (seed + Math.imul(floorIndex, FLOOR_SEED_STEP)) >>> 0;
+}
+
+export function createDive(options: DiveOptions): DiveState {
+  const rules = options.rules ?? BATTLE_RULES;
+  const members: DiveMember[] = partyBase(options.level, rules).map(stats => ({
+    classKind: stats.classKind,
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    mp: stats.maxMp,
+    maxMp: stats.maxMp,
+    spirit: stats.maxSpirit,
+    maxSpirit: stats.maxSpirit,
+    alive: true,
+  }));
+  const dive: DiveState = {
+    dungeon: options.dungeon,
+    floors: DUNGEONS[options.dungeon].floors,
+    floorIndex: 0,
+    members,
+    level: options.level,
+    seed: options.seed >>> 0,
+    retreat: options.retreat,
+    records: [],
+    depth: 0,
+    end: null,
+    exp: 0,
+    money: 0,
+    rules,
+  };
+  if (options.partyGambits) dive.partyGambits = options.partyGambits;
+  else dive.gambits = options.gambits;
+  return dive;
+}
+
+// The battle for the floor the dive is on, starting from the party's carried HP and MP.
+export function startDiveBattle(dive: DiveState): BattleRun {
+  const encounter = dive.floors[dive.floorIndex];
+  const start = dive.members.map(member => ({
+    hp: member.hp,
+    mp: member.mp,
+    spirit: member.spirit,
+    alive: member.alive,
+  }));
+  const base = {
+    encounter,
+    seed: floorSeed(dive.seed, dive.floorIndex),
+    level: dive.level,
+    start,
+    rules: dive.rules,
+  };
+  return dive.partyGambits
+    ? createBattle({ ...base, partyGambits: dive.partyGambits })
+    : createBattle({ ...base, gambits: dive.gambits ?? GAMBITS.naive });
+}
+
+// Move the dive past the floor just fought: carry the party's wounds, rest a little, and read the retreat row. A wipe
+// or a clear ends the dive here; a time-limit draw brings the party home. The page shows the returned record between
+// floors and reads dive.end / dive.floorIndex to decide what comes next.
+export function finishFloor(dive: DiveState, run: BattleRun): DiveFloor {
+  const floor = dive.floorIndex + 1;
+  const encounter = dive.floors[dive.floorIndex];
+  const result = battleResult(run);
+  const anyAlive = run.allies.some(ally => ally.alive);
+
+  for (let i = 0; i < dive.members.length; i++) {
+    const member = dive.members[i];
+    const ally = run.allies[i];
+    member.hp = ally.hp;
+    member.mp = ally.mp;
+    member.spirit = ally.spirit;
+    member.alive = ally.alive;
+  }
+
+  let end: DiveEnd | null = null;
+  let retreat: RetreatCheck | null = null;
+  if (!anyAlive) {
+    end = 'wipe';
+  } else if (result.outcome !== 'win') {
+    // The battle reached its time limit with the party alive: the floor is not cleared, so the party comes home.
+    end = 'return';
+  } else {
+    dive.depth++;
+    if (dive.floorIndex + 1 >= dive.floors.length) {
+      end = 'clear';
+    } else {
+      restMembers(dive.members);
+      const view = retreatView(dive);
+      const held = retreatHolds(dive.retreat.when, view);
+      retreat = { rule: dive.retreat, held };
+      if (held) end = 'return';
+      else dive.floorIndex++;
+    }
+  }
+
+  const record: DiveFloor = {
+    floor,
+    encounter,
+    outcome: result.outcome,
+    hpRatio: partyHpRatio(dive.members),
+    allyHp: dive.members.map(member => member.hp),
+    retreat,
+    end,
+  };
+  dive.records.push(record);
+  if (end) {
+    dive.end = end;
+    if (end === 'wipe') {
+      dive.exp = 0;
+      dive.money = 0;
+    } else {
+      dive.exp = dive.depth * DIVE_TUNE.expPerFloor;
+      dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
+    }
+  }
+  return record;
+}
+
+export function runDive(options: DiveOptions): DiveResult {
+  const dive = createDive(options);
+  while (!dive.end) {
+    const run = startDiveBattle(dive);
+    while (!run.done) stepBattle(run);
+    finishFloor(dive, run);
+  }
+  return diveResult(dive);
+}
+
+export function diveResult(dive: DiveState): DiveResult {
+  return {
+    end: dive.end ?? 'return',
+    depth: dive.depth,
+    exp: dive.exp,
+    money: dive.money,
+    hpRatio: partyHpRatio(dive.members),
+    floors: dive.records,
+  };
+}
+
+function restMembers(members: DiveMember[]): void {
+  for (const member of members) {
+    if (!member.alive) continue;
+    member.hp = Math.min(member.maxHp, member.hp + Math.round(member.maxHp * DIVE_TUNE.restHp));
+    member.mp = Math.min(member.maxMp, member.mp + Math.round(member.maxMp * DIVE_TUNE.restMp));
+    member.spirit = Math.min(member.maxSpirit, member.spirit + Math.round(member.maxSpirit * DIVE_TUNE.restSpirit));
+  }
+}
+
+function retreatView(dive: DiveState): RetreatView {
+  let allyHp = 0;
+  let allyMaxHp = 0;
+  let mageMp = 0;
+  let mageMaxMp = 0;
+  let allyFell = false;
+  for (const member of dive.members) {
+    allyHp += member.hp;
+    allyMaxHp += member.maxHp;
+    if (!member.alive) allyFell = true;
+    if (member.classKind === 'mage') {
+      mageMp += member.mp;
+      mageMaxMp += member.maxMp;
+    }
+  }
+  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp };
+}
+
+function partyHpRatio(members: readonly DiveMember[]): number {
+  let hp = 0;
+  let max = 0;
+  for (const member of members) {
+    hp += member.hp;
+    max += member.maxHp;
+  }
+  return max === 0 ? 0 : hp / max;
+}

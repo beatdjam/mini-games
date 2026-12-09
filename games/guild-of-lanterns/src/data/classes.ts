@@ -10,6 +10,7 @@ export const CLASSES: Record<ClassKind, ClassDef> = {
     def: 6,
     speed: 12,
     mp: 0,
+    spirit: 20,
     attack: 'melee',
   },
   // The back line's physical attacker: it is the one that can bring down a flying enemy.
@@ -19,15 +20,17 @@ export const CLASSES: Record<ClassKind, ClassDef> = {
     def: 4,
     speed: 11,
     mp: 0,
+    spirit: 18,
     attack: 'ranged',
   },
   // The slow caster: its magic passes a tough enemy's guard, and its MP limits the area hit.
   mage: {
     hp: 70,
-    atk: 24,
+    atk: 21,
     def: 3,
     speed: 7,
     mp: 30,
+    spirit: 0,
     attack: 'magic',
   },
 };

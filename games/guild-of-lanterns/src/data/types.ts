@@ -13,9 +13,14 @@ export type AttackKind = 'melee' | 'ranged' | 'magic';
 // The traits that make an enemy answer a different gambit. An enemy may have more than one.
 export type EnemyTrait = 'flying' | 'healer' | 'tough' | 'horde';
 
-export type EnemyKind = 'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute';
+// The attributes. Fire, water, wind, earth and light are the party's; dark is the enemy's own.
+export type Element = 'fire' | 'water' | 'wind' | 'earth' | 'light' | 'dark';
 
-export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute';
+export type EnemyKind = 'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute' | 'undead' | 'storm' | 'revenant';
+
+export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute' | 'gale' | 'crypt';
+
+export type DungeonId = 'forest';
 
 export interface ClassDef {
   hp: number;
@@ -23,6 +28,7 @@ export interface ClassDef {
   def: number;
   speed: number;
   mp: number;
+  spirit: number; // swordsman and archer spend this on their skills; the mage keeps MP
   attack: AttackKind;
 }
 
@@ -37,6 +43,8 @@ export interface EnemyDef {
   def: number;
   speed: number;
   attack: AttackKind;
+  reach: number; // how far its normal attack reaches, counted by ROW_REACH
+  element: Element | null; // an enemy may have no attribute
   traits: readonly EnemyTrait[];
 }
 
@@ -48,4 +56,11 @@ export interface EnemySpawn {
 export interface EncounterDef {
   name: string;
   enemies: readonly EnemySpawn[];
+}
+
+// A dungeon is an ordered list of floors. Each floor is one encounter, and a deeper floor uses a harder
+// combination of enemies.
+export interface DungeonDef {
+  name: string;
+  floors: readonly EncounterId[];
 }

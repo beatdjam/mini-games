@@ -71,6 +71,34 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
       { kind: 'harpy', row: 'back' },
     ],
   },
+  // A gale of wind: fire cuts the large body, and the archer's aim brings it down.
+  gale: {
+    name: 'gale',
+    enemies: [
+      { kind: 'storm', row: 'front' },
+      { kind: 'harpy', row: 'back' },
+      { kind: 'harpy', row: 'back' },
+    ],
+  },
+  // The dark of the forest: light cuts the undead, and water answers the fire of the shaman.
+  crypt: {
+    name: 'crypt',
+    enemies: [
+      { kind: 'revenant', row: 'front' },
+      { kind: 'undead', row: 'front' },
+      { kind: 'undead', row: 'front' },
+      { kind: 'shaman', row: 'back' },
+    ],
+  },
 };
 
-export const ENCOUNTER_IDS: readonly EncounterId[] = ['field', 'sky', 'pack', 'guard', 'mixed', 'brute'];
+export const ENCOUNTER_IDS: readonly EncounterId[] = [
+  'field',
+  'sky',
+  'pack',
+  'guard',
+  'mixed',
+  'brute',
+  'gale',
+  'crypt',
+];

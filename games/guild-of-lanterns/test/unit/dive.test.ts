@@ -1,0 +1,92 @@
+import { expect, test } from 'vitest';
+import { DIVE_TUNE } from '../../src/data/dive.ts';
+import { GAMBITS } from '../../src/data/gambits.ts';
+import { createBattle, stepBattle } from '../../src/logic/battle.ts';
+import { createDive, finishFloor, runDive, startDiveBattle } from '../../src/logic/dive.ts';
+import { retreatHolds, type RetreatView } from '../../src/logic/retreat.ts';
+
+const NEVER = { when: { kind: 'never' } } as const;
+
+test('the same seed and settings give the same dive', () => {
+  const options = { dungeon: 'forest', seed: 123, level: 5, gambits: GAMBITS.jack, retreat: NEVER } as const;
+  expect(runDive(options)).toEqual(runDive(options));
+});
+
+test('the party starts a floor with the HP and life it carried', () => {
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    gambits: GAMBITS.naive,
+    start: [
+      { hp: 10, mp: 0, spirit: 4, alive: true },
+      { hp: 0, mp: 0, spirit: 0, alive: false },
+      { hp: 20, mp: 0, spirit: 6, alive: true },
+      { hp: 15, mp: 9, spirit: 0, alive: true },
+    ],
+  });
+  expect(run.allies[0].hp).toBe(10);
+  expect(run.allies[0].spirit).toBe(4);
+  expect(run.allies[1].alive).toBe(false);
+  expect(run.allies[1].hp).toBe(0);
+  expect(run.allies[2].spirit).toBe(6);
+  expect(run.allies[3].mp).toBe(9);
+});
+
+test('a won floor carries its wounds and rest into the next battle', () => {
+  const dive = createDive({ dungeon: 'forest', seed: 1, level: 5, gambits: GAMBITS.focus, retreat: NEVER });
+  const first = startDiveBattle(dive);
+  while (!first.done) stepBattle(first);
+  finishFloor(dive, first);
+  expect(dive.end).toBe(null);
+  const carried = dive.members.map(member => member.hp);
+  const second = startDiveBattle(dive);
+  expect(second.allies.map(ally => ally.hp)).toEqual(carried);
+});
+
+test('the retreat row reads the next floor, a fallen ally and the shares', () => {
+  const view: RetreatView = {
+    nextFloor: 3,
+    allyHp: 40,
+    allyMaxHp: 100,
+    allyFell: true,
+    mageMp: 8,
+    mageMaxMp: 20,
+  };
+  expect(retreatHolds({ kind: 'never' }, view)).toBe(false);
+  expect(retreatHolds({ kind: 'reachedFloor', floor: 3 }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'reachedFloor', floor: 4 }, view)).toBe(false);
+  expect(retreatHolds({ kind: 'allyFell' }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'allyHpBelow', pct: 40 }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'allyHpBelow', pct: 30 }, view)).toBe(false);
+  expect(retreatHolds({ kind: 'mageMpBelow', pct: 40 }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'mageMpBelow', pct: 30 }, view)).toBe(false);
+});
+
+test('a dive that turns back after the first floor carries that depth home', () => {
+  const result = runDive({
+    dungeon: 'forest',
+    seed: 1,
+    level: 5,
+    gambits: GAMBITS.focus,
+    retreat: { when: { kind: 'reachedFloor', floor: 1 } },
+  });
+  expect(result.end).toBe('return');
+  expect(result.depth).toBe(1);
+  expect(result.exp).toBe(DIVE_TUNE.expPerFloor);
+  expect(result.money).toBe(DIVE_TUNE.moneyPerFloor);
+  expect(result.floors).toHaveLength(1);
+  expect(result.floors[0].retreat?.held).toBe(true);
+});
+
+test('finishing a floor past a wipe ends the dive with no reward', () => {
+  const dive = createDive({ dungeon: 'forest', seed: 1, level: 5, gambits: GAMBITS.focus, retreat: NEVER });
+  const run = startDiveBattle(dive);
+  for (const ally of run.allies) ally.alive = false;
+  run.done = true;
+  const record = finishFloor(dive, run);
+  expect(record.end).toBe('wipe');
+  expect(dive.end).toBe('wipe');
+  expect(dive.exp).toBe(0);
+  expect(dive.money).toBe(0);
+});
