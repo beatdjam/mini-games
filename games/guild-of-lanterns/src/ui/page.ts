@@ -19,14 +19,8 @@ import {
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot } from '../data/types.ts';
-import {
-  battleResult,
-  createBattle,
-  runBattle,
-  stepBattle,
-  type BattleEvent,
-  type BattleRun,
-} from '../logic/battle.ts';
+import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
+import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
   arenaMatchOpen,
@@ -70,6 +64,10 @@ let lastSeed: number | null = null;
 let labels = new Map<string, string>();
 let field: BattleField | null = null;
 let started = false;
+// How often each rule held in the battle being fought, then in the last one shown. The counts are per party slot and
+// rule index; a batch shows the average instead.
+let hitTally: number[][] | null = null;
+let shownHits: { counts: number[][]; average: boolean } | null = null;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -244,12 +242,15 @@ function changed(): void {
   if (isArenaMode()) writeArenaProgress(arena);
   else writePageSave(data);
   resetBattle();
+  refreshRuleMarks();
 }
 
 function resetBattle(): void {
   stopTimer();
   currentRun = null;
   currentDive = null;
+  hitTally = null;
+  shownHits = null;
   labels = new Map();
   clearFlash();
   if (field) field.clear();
@@ -268,6 +269,17 @@ function resetBattle(): void {
 function hide(box: HTMLElement): void {
   box.hidden = true;
   box.replaceChildren();
+}
+
+// Start counting the rules that hold in the battle about to run.
+function beginHits(): void {
+  hitTally = emptyHits();
+  shownHits = null;
+  renderHits();
+}
+
+function emptyHits(): number[][] {
+  return activeRules().map(rules => new Array<number>(rules.length).fill(0));
 }
 
 function updateAgain(): void {
@@ -613,11 +625,14 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   meta.textContent = t(`row.${slot.row}`);
   head.append(title, meta);
   section.append(head);
-  for (let slotIndex = 0; slotIndex < activeSlots(); slotIndex++) section.append(renderRuleRow(memberIndex, slotIndex));
+  const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
+  for (let slotIndex = 0; slotIndex < activeSlots(); slotIndex++) {
+    section.append(renderRuleRow(memberIndex, slotIndex, dead[slotIndex] ?? null));
+  }
   return section;
 }
 
-function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
+function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleReason | null): HTMLElement {
   const rule = activeRules()[memberIndex][slotIndex];
   const slot = activeParty()[memberIndex];
   const row = document.createElement('div');
@@ -686,8 +701,74 @@ function renderRuleRow(memberIndex: number, slotIndex: number): HTMLElement {
   thenWrap.className = 'rule-then-wrap';
   thenWrap.append(action, effect);
 
-  row.append(number, when, valueSelect, thenWrap);
+  const hits = document.createElement('span');
+  hits.className = 'rule-hits';
+  hits.dataset.role = 'hits';
+  hits.dataset.member = String(memberIndex);
+  hits.dataset.slot = String(slotIndex);
+
+  const deadNote = document.createElement('span');
+  deadNote.className = 'rule-dead-note';
+
+  row.append(number, when, valueSelect, thenWrap, hits, deadNote);
+  applyDeadMark(row, dead);
+  applyHitMark(hits, memberIndex, slotIndex);
   return row;
+}
+
+// A rule that can never be read is faint, with a note naming the line that stops it.
+function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
+  row.classList.toggle('dead', reason !== null);
+  row.style.opacity = reason ? String(VIEW_TUNE.deadRuleOpacity) : '';
+  const note = row.querySelector<HTMLElement>('.rule-dead-note');
+  if (!note) return;
+  note.hidden = reason === null;
+  if (!reason) {
+    note.textContent = '';
+    return;
+  }
+  note.textContent = t(reason.kind === 'blockedByAlways' ? 'builder.deadBlocked' : 'builder.deadSame', {
+    n: reason.line,
+  });
+  note.style.color = VIEW_TUNE.deadRuleColor;
+}
+
+// The count beside a row: the number of times it held in the last battle, or the average over a batch.
+function applyHitMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
+  const value = shownHits?.counts[memberIndex]?.[slotIndex] ?? null;
+  node.classList.remove('zero');
+  node.style.color = '';
+  if (value === null || !shownHits) {
+    node.textContent = '';
+    return;
+  }
+  node.textContent = t(shownHits.average ? 'builder.hitsAvg' : 'builder.hits', {
+    n: shownHits.average ? value.toFixed(1) : String(value),
+  });
+  if (value === 0) {
+    node.classList.add('zero');
+    node.style.color = VIEW_TUNE.zeroHitColor;
+  }
+}
+
+// Re-read the rows after a rule or a setting changes: which can never be read, and the counts to clear.
+function refreshRuleMarks(): void {
+  const area = $('glParty');
+  const party = activeParty();
+  const rules = activeRules();
+  for (let memberIndex = 0; memberIndex < party.length; memberIndex++) {
+    const dead = deadRules(rules[memberIndex] ?? [], party[memberIndex].classKind);
+    for (const row of area.querySelectorAll<HTMLElement>(`.rule[data-member="${memberIndex}"]`)) {
+      applyDeadMark(row, dead[Number(row.dataset.slot)] ?? null);
+    }
+  }
+  renderHits();
+}
+
+function renderHits(): void {
+  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-hits')) {
+    applyHitMark(node, Number(node.dataset.member), Number(node.dataset.slot));
+  }
 }
 
 type EffectMark = 'strong' | 'weak';
@@ -808,6 +889,7 @@ function startRun(newSeed: boolean): void {
 function startArenaRun(newSeed: boolean): void {
   stopTimer();
   currentDive = null;
+  beginHits();
   if (newSeed || lastSeed === null) lastSeed = randomSeed();
   const seed = lastSeed;
   currentRun = startArenaBattle(arena, arenaMatch, seed);
@@ -886,6 +968,7 @@ function renderDiveStatus(message?: readonly string[]): void {
 function startBattle(newSeed: boolean): void {
   stopTimer();
   currentDive = null;
+  beginHits();
   if (newSeed || lastSeed === null) lastSeed = randomSeed();
   const seed = lastSeed;
   currentRun = createBattle({ encounter: data.encounter, seed, level: data.level, partyGambits: data.rules });
@@ -925,6 +1008,7 @@ function endArenaMatch(run: BattleRun): void {
   const index = arenaMatch;
   const result = battleResult(run);
   const settle = finishArenaMatch(arena, index, run);
+  publishHits();
   if (settle.won) {
     writeArenaProgress(arena);
     if (settle.advanced && arena.cleared < ARENA_MATCHES.length) arenaMatch = arena.cleared;
@@ -1119,6 +1203,7 @@ function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
 }
 
 function applyEvents(run: BattleRun, animate: boolean): void {
+  tallyHits(run.events);
   const log = $('glLog');
   for (const event of run.events) {
     const text = formatEvent(event);
@@ -1130,6 +1215,27 @@ function applyEvents(run: BattleRun, animate: boolean): void {
   }
   field?.play(run, animate);
   if (run.events.length) log.scrollTop = log.scrollHeight;
+}
+
+// One rule held: count it for the acting member. An enemy's event has no rule number.
+function tallyHits(events: readonly BattleEvent[]): void {
+  if (hitTally) tallyInto(hitTally, events);
+}
+
+function tallyInto(counts: number[][], events: readonly BattleEvent[]): void {
+  for (const event of events) {
+    if (event.rule === null) continue;
+    const memberIndex = Number(event.actorId.split('-').pop());
+    const row = counts[memberIndex];
+    if (row && event.rule < row.length) row[event.rule]++;
+  }
+}
+
+// Freeze the battle's counts into the rows, or clear them. The rows read shownHits, so a party redraw keeps them.
+function publishHits(): void {
+  shownHits = hitTally ? { counts: hitTally, average: false } : null;
+  hitTally = null;
+  renderHits();
 }
 
 // Light the rule row that held, or the character's name when no rule held. An enemy has no row to light.
@@ -1187,6 +1293,7 @@ function formatEvent(event: BattleEvent): string {
 }
 
 function showResult(result: ReturnType<typeof battleResult>): void {
+  publishHits();
   const box = $('glResult');
   box.replaceChildren();
   box.append(titleLine(t('result.title')));
@@ -1201,6 +1308,9 @@ function runBatch(): void {
   stopTimer();
   currentRun = null;
   currentDive = null;
+  hitTally = null;
+  shownHits = null;
+  renderHits();
   hide($('glDiveStatus'));
   if (isDiveMode()) runDiveBatch();
   else runBattleBatch();
@@ -1213,16 +1323,28 @@ function runBattleBatch(): void {
   const base = randomSeed();
   let wins = 0;
   let hp = 0;
+  const totals = emptyHits();
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
-    const result = runBattle({
+    const run = createBattle({
       encounter: data.encounter,
       seed: (base + i) >>> 0,
       level: data.level,
       partyGambits: data.rules,
     });
+    while (!run.done) {
+      stepBattle(run);
+      tallyInto(totals, run.events);
+    }
+    const result = battleResult(run);
     if (result.outcome === 'win') wins++;
     hp += result.allyHpRatio;
   }
+  shownHits = {
+    counts: totals.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    average: true,
+  };
+  hitTally = null;
+  renderHits();
   const box = $('glBatchResult');
   box.replaceChildren();
   box.append(titleLine(t('batch.title')));

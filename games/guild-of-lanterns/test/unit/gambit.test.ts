@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { chooseAction, conditionHolds, type GambitActor } from '../../src/logic/gambit.ts';
+import { chooseAction, conditionHolds, deadRules, type GambitActor } from '../../src/logic/gambit.ts';
 import { GAMBITS, LOGIC_IDS, type GambitRule } from '../../src/data/gambits.ts';
 import { GAMBIT_TUNE } from '../../src/data/tune.ts';
 import type { AttackKind, ClassKind, Element, EnemyTrait, Row } from '../../src/data/types.ts';
@@ -168,4 +168,36 @@ test('the reach condition sees the rows and the reach', () => {
   expect(
     conditionHolds({ kind: 'noReachableEnemy' }, { self: archer, allies: [archer], enemies: [enemyBack] }, 3),
   ).toBe(false);
+});
+
+test('a rule under "an enemy is there -> nearest" is never read', () => {
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'enemyExists' }, then: 'attackNearest' },
+    { when: { kind: 'flyingExists' }, then: 'attackFlying' },
+  ];
+  expect(deadRules(rules, 'swordsman')).toEqual([null, { kind: 'blockedByAlways', line: 1 }]);
+});
+
+test('a rule under a HP condition can still be read', () => {
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'selfHpBelow', pct: 50 }, then: 'guard' },
+    { when: { kind: 'enemyExists' }, then: 'attackNearest' },
+  ];
+  expect(deadRules(rules, 'swordsman')).toEqual([null, null]);
+});
+
+test('a rule under an MP skill can still be read', () => {
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'enemyExists' }, then: 'fireAttack' },
+    { when: { kind: 'enemyExists' }, then: 'attackNearest' },
+  ];
+  expect(deadRules(rules, 'mage')).toEqual([null, null]);
+});
+
+test('a repeated condition and action is never read', () => {
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'flyingExists' }, then: 'attackFlying' },
+    { when: { kind: 'flyingExists' }, then: 'attackFlying' },
+  ];
+  expect(deadRules(rules, 'archer')).toEqual([null, { kind: 'sameAsAbove', line: 1 }]);
 });

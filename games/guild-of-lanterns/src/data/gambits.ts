@@ -80,6 +80,49 @@ export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean
   return true;
 }
 
+// The pool an action spends. When the pool is short, the battle falls back to the nearest enemy instead, so a rule
+// with such an action does not always stop the list.
+const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {
+  aoe: 'mp',
+  fireAttack: 'mp',
+  waterAttack: 'mp',
+  windAttack: 'mp',
+  earthAttack: 'mp',
+  lightAttack: 'mp',
+  mend: 'mp',
+  taunt: 'spirit',
+  heavyBlow: 'spirit',
+  aimedShot: 'spirit',
+  doubleShot: 'spirit',
+};
+
+// Whether the class can run the action every time the rule holds, without a pool or a target making it fall back.
+export function actionAlwaysExecutable(classKind: ClassKind, action: ActionKind): boolean {
+  return actionAllowed(classKind, action) && ACTION_POOL[action] === undefined;
+}
+
+// Whether a condition holds every time the character acts while a battle is running. "An enemy is there" does: the
+// battle ends when none is left. The others depend on the party or the enemies, so a rule with them may be passed by.
+const ALWAYS_HOLDS: Record<ConditionKind, boolean> = {
+  enemyExists: true,
+  flyingExists: false,
+  healerExists: false,
+  toughExists: false,
+  hordeExists: false,
+  enemyWeakTo: false,
+  allyHpBelow: false,
+  selfHpBelow: false,
+  frontAlliesAtMost: false,
+  selfInFront: false,
+  noReachableEnemy: false,
+  allyTargeted: false,
+  selfResourceAtLeast: false,
+};
+
+export function conditionAlwaysHolds(condition: GambitCondition): boolean {
+  return ALWAYS_HOLDS[condition.kind];
+}
+
 export type GambitSet = Record<ClassKind, readonly GambitRule[]>;
 
 export type LogicId = 'naive' | 'flying' | 'healer' | 'tough' | 'horde' | 'guard' | 'jack' | 'focus' | 'elements';

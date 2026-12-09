@@ -13,6 +13,9 @@ export const VIEW_TUNE = {
   pushSec: 0.4, // s; a pushed character slides into the front row
   pushDist: 56, // px; how far the slide starts behind the front row
   pushMarkSec: 0.8, // s; the short "front" mark above a pushed character
+  deadRuleOpacity: 0.45, // 仮; how faint a rule that can never be read is shown
+  deadRuleColor: '#8aa0b3', // 仮; the note under a rule that can never be read
+  zeroHitColor: '#ff9a8a', // 仮; the count of a rule that never held in the last battle
 };
 
 // The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here

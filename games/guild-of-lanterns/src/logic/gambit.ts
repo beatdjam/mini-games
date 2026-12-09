@@ -1,6 +1,12 @@
 // Reading a gambit without a battle: the condition table lives here, so the battle loop only calls chooseAction.
 import { GAMBIT_TUNE } from '../data/tune.ts';
-import type { GambitCondition, GambitRule, ActionKind } from '../data/gambits.ts';
+import {
+  actionAlwaysExecutable,
+  conditionAlwaysHolds,
+  type GambitCondition,
+  type GambitRule,
+  type ActionKind,
+} from '../data/gambits.ts';
 import type { AttackKind, ClassKind, Element, EnemyTrait, Row } from '../data/types.ts';
 import { elementBeats } from './elements.ts';
 import { reachHolds } from './reach.ts';
@@ -90,6 +96,57 @@ export function chooseRule(
 // The action alone, for callers that do not need the rule number.
 export function chooseAction(rules: readonly GambitRule[], view: GambitView, hordeCount: number): ActionKind {
   return chooseRule(rules, view, hordeCount).action;
+}
+
+// Why a rule can never be read. The line is 1-based, as the builder numbers the rows.
+export type DeadRuleReason =
+  | { kind: 'blockedByAlways'; line: number } // a line above always holds and always runs
+  | { kind: 'sameAsAbove'; line: number }; // the same condition and action are already above
+
+// The rows that can never be read, aligned with the rule list. A rule under a condition that always holds and an
+// action that always runs is never reached; so is a rule whose condition and action repeat one above it.
+export function deadRules(rules: readonly GambitRule[], classKind: ClassKind): ReadonlyArray<DeadRuleReason | null> {
+  const out: (DeadRuleReason | null)[] = [];
+  let stoppedAt = 0; // 1-based line of the first rule that always holds and always runs
+  for (let i = 0; i < rules.length; i++) {
+    const rule = rules[i];
+    let reason: DeadRuleReason | null = null;
+    if (stoppedAt > 0) {
+      reason = { kind: 'blockedByAlways', line: stoppedAt };
+    } else {
+      for (let above = 0; above < i; above++) {
+        if (sameRule(rules[above], rule)) {
+          reason = { kind: 'sameAsAbove', line: above + 1 };
+          break;
+        }
+      }
+    }
+    out.push(reason);
+    if (stoppedAt === 0 && conditionAlwaysHolds(rule.when) && actionAlwaysExecutable(classKind, rule.then)) {
+      stoppedAt = i + 1;
+    }
+  }
+  return out;
+}
+
+function sameRule(a: GambitRule, b: GambitRule): boolean {
+  return a.then === b.then && sameCondition(a.when, b.when);
+}
+
+function sameCondition(a: GambitCondition, b: GambitCondition): boolean {
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'enemyWeakTo':
+      return b.kind === 'enemyWeakTo' && a.element === b.element;
+    case 'allyHpBelow':
+    case 'selfHpBelow':
+    case 'selfResourceAtLeast':
+      return b.kind === a.kind && a.pct === b.pct;
+    case 'frontAlliesAtMost':
+      return b.kind === 'frontAlliesAtMost' && a.count === b.count;
+    default:
+      return true;
+  }
 }
 
 function anyAlive(actors: readonly GambitActor[]): boolean {

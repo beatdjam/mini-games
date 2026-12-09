@@ -29,6 +29,11 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(select('#glParty [data-member="2"][data-slot="0"][data-role="then"]').value).toBe('attackFlying');
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('toughExists');
 
+  // the swordsman's preset starts with "an enemy is there -> nearest", so the rows below it are faint and say why
+  const stopped = el('#glParty .rule[data-member="0"][data-slot="1"]');
+  expect(stopped.classList.contains('dead')).toBe(true);
+  expect(stopped.querySelector('.rule-dead-note')?.textContent).toBe(t('builder.deadBlocked', { n: 1 }));
+
   // the gale encounter shows the wind element on its enemies, and the elements preset offers the mage skills
   change('#glEncounter', 'gale');
   expect(select('#glEncounter').querySelector('option[value="crypt"]')).toBeTruthy();
@@ -74,6 +79,12 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
   expect(el('#glResult').hidden).toBe(false);
   const result = el('#glResult').textContent ?? '';
   expect([t('outcome.win'), t('outcome.lose'), t('outcome.draw')].some(outcome => result.includes(outcome))).toBe(true);
+
+  // every row shows how often its rule held in that battle; one under an always-hitting row stays at 0 and stands out
+  expect(el('#glParty').querySelectorAll('.rule-hits')).toHaveLength(12);
+  const never = el('#glParty .rule[data-member="0"][data-slot="2"] .rule-hits');
+  expect(never.textContent).toBe(t('builder.hits', { n: '0' }));
+  expect(never.classList.contains('zero')).toBe(true);
 
   // the build panel has the dungeon and the retreat row; the encounter row steps aside
   change('#glDungeon', 'forest');
