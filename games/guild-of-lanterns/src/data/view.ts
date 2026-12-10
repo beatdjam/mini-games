@@ -110,6 +110,59 @@ export const STAGE_VIEW = {
   shakeAmp: 5, // px
 };
 
+// The build screen's board: two facing 2x3 grids with a token on each seat. Everything here is provisional (仮).
+export const BOARD_VIEW = {
+  pad: 12, // px; free space at the board's edge
+  gutter: 46, // px; the side label's column on the left
+  gapX: 10, // px; between two columns
+  gapY: 8, // px; between two rows of one side
+  middleGap: 22, // px; between the enemy grid and the party grid
+  tokenCenterRatio: 0.42, // ratio of a cell's height where a token's centre sits
+  tokenRadiusRatio: 0.36, // ratio of a cell's height; capped by `tokenMaxRadius`
+  tokenWidthRatio: 0.22, // ratio of a cell's width; capped by `tokenMaxRadius`
+  tokenMaxRadius: 34, // px
+  nameSize: 12, // px
+  seatSize: 10, // px
+  markSize: 10, // px
+  countSize: 11, // px
+  sideSize: 11, // px
+  hpBarHeight: 5, // px
+  hpBarPad: 18, // px; free space at either side of the HP band
+  hpLowRatio: 0.3, // ratio; below this the band turns red
+  selectedRing: 3, // px; the gold ring around the picked token
+  selectedGap: 4, // px; between the token and that ring
+  arrowWidth: 3, // px
+  arrowHead: 12, // px
+  arrowGap: 7, // px; free space between an arrow's end and a token
+  dimAlpha: 0.32, // 倍; how faint an enemy out of reach is drawn
+  airAlpha: 0.8, // 倍; how faint an enemy a melee cannot reach while it flies is drawn
+  airMarkScale: 1.4, // 倍; the × size against the token radius
+  airMarkWidth: 4, // px; the × line
+  emptyDash: 5, // px; the dash of an empty cell
+  background: '#0d151e', // 仮
+  cellLine: '#2a3a4a', // 仮
+  cellFill: 'rgba(120,150,180,0.05)', // 仮
+  divider: '#3a4a5a', // 仮
+  seatInk: '#6f8396', // 仮
+  sideInk: '#8aa0b3', // 仮
+  allyFill: '#16202b', // 仮
+  allyRim: '#e8c98f', // 仮
+  enemyFill: '#1a1418', // 仮
+  enemyRim: '#b98a5a', // 仮
+  tokenShadow: 'rgba(0,0,0,0.4)', // 仮
+  nameInk: '#e6edf3', // 仮
+  subInk: '#9fb0c2', // 仮
+  hpTrack: '#2a323c', // 仮
+  hpFill: '#6fd36a', // 仮
+  hpLow: '#ff6b5a', // 仮
+  arrowInk: '#54c8ff', // 仮
+  selectedInk: '#ffd25a', // 仮
+  airInk: '#ff9a8a', // 仮
+  weakInk: '#ffd25a', // 仮
+  warnInk: '#ffcf6a', // 仮
+  countInk: '#cfd8e8', // 仮
+} as const;
+
 export const VIEW_TUNE = {
   speeds: [1, 2, 4] as const, // playback speeds, as a multiple of BATTLE_TUNE.dt a second
   batchRuns: 100, // battles the batch button runs
