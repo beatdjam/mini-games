@@ -22,6 +22,10 @@ export const VIEW_TUNE = {
   tauntLineColor: '#ff9a8a', // 仮; the faint line from an enemy pulled to a taunting swordsman
   tauntLineOpacity: 0.35, // 仮; how faint that line is
   effectMarkSec: 0.8, // 仮; s; a floating effect word stays
+  reachColor: '#54c8ff', // 仮; the border of an enemy the chosen member or action reaches
+  outReachColor: '#33475b', // 仮; the border of an enemy out of that reach
+  outReachOpacity: 0.45, // 仮; how faint an enemy out of reach is shown
+  airReachColor: '#ff9a8a', // 仮; the × on an enemy a melee cannot reach while it flies
 };
 
 // The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here
