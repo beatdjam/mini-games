@@ -1,8 +1,7 @@
-// The battlefield: enemies above, allies below. Each side keeps a front row (toward the other side) and a back row.
-// The allies sit on the six seats: 1-3 in the front row and 4-6 in the back row. It only reads the battle's state and
-// events; the battle's clock stays in logic/battle.ts.
+// The battlefield holds the enemies only, in a front row (nearer, larger) and a back row (farther, smaller). The allies
+// are the member cards below the field; their lines, numbers and marks are drawn on the same overlay. It only reads the
+// battle's state and events; the battle's clock stays in logic/battle.ts.
 import { t } from '@engine/core/index.ts';
-import { BACK_SEATS, FRONT_SEATS, seatRow } from '../data/roster.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../logic/battle.ts';
 import { elementOfAction } from '../logic/elements.ts';
@@ -33,20 +32,30 @@ interface Point {
 // The page owns the name of a character (it counts the two swordsmen); the field only draws it.
 export type FieldLabel = (unit: Combatant, run: BattleRun) => string;
 
+// The page draws the ally cards, so the field asks it where each ally is. The overlay spans the fight screen, so a line
+// can run from a member card below the field to an enemy in it.
+export interface FieldHooks {
+  overlay: HTMLElement;
+  allyRoot: (id: string) => HTMLElement | null;
+}
+
 export class BattleField {
   private readonly root: HTMLElement;
   private readonly label: FieldLabel;
+  private readonly overlay: HTMLElement;
+  private readonly allyRoot: (id: string) => HTMLElement | null;
   private readonly places = new Map<string, HTMLElement>();
   private readonly units = new Map<string, UnitView>();
   private readonly combatants = new Map<string, Combatant>();
   private readonly castLines = new Map<string, HTMLElement>();
   private readonly tauntLines = new Map<string, HTMLElement>();
-  private fx: HTMLElement | null = null;
   private selectedId: string | null = null;
 
-  constructor(root: HTMLElement, label: FieldLabel) {
+  constructor(root: HTMLElement, label: FieldLabel, hooks: FieldHooks) {
     this.root = root;
     this.label = label;
+    this.overlay = hooks.overlay;
+    this.allyRoot = hooks.allyRoot;
   }
 
   clear(): void {
@@ -55,36 +64,33 @@ export class BattleField {
     this.combatants.clear();
     this.castLines.clear();
     this.tauntLines.clear();
-    this.fx = null;
     this.selectedId = null;
     this.root.replaceChildren();
+    this.overlay.replaceChildren();
   }
 
   render(run: BattleRun): void {
     this.clear();
     const head = document.createElement('div');
     head.className = 'field-head';
-    head.append(sideHead('ally'), sideHead('enemy'));
+    head.append(sideHead('enemy'));
 
     const ground = document.createElement('div');
     ground.className = 'field-ground';
-    ground.append(this.enemyZone(), this.allyZone());
+    ground.append(this.enemyZone());
 
-    const fx = document.createElement('div');
-    fx.className = 'field-fx';
-    this.fx = fx;
-
-    this.root.append(head, ground, fx);
-    for (const unit of [...run.allies, ...run.enemies]) {
+    this.root.append(head, ground);
+    for (const unit of run.enemies) {
       this.combatants.set(unit.id, unit);
       const view = this.createUnit(unit, run);
       this.units.set(unit.id, view);
       this.placeOf(unit).append(view.root);
     }
+    for (const unit of run.allies) this.combatants.set(unit.id, unit);
     this.update(run);
   }
 
-  // The enemies stand above the allies: the back row outward, the front row toward the middle.
+  // The enemies stand in front (the lower, larger row) and back (the upper, smaller row).
   private enemyZone(): HTMLElement {
     const zone = document.createElement('div');
     zone.className = 'field-enemy-zone';
@@ -103,38 +109,8 @@ export class BattleField {
     return zone;
   }
 
-  // The allies sit on the six seats: 1-3 in the front row above and 4-6 in the back row below.
-  private allyZone(): HTMLElement {
-    const zone = document.createElement('div');
-    zone.className = 'field-ally-zone';
-    for (const row of ['front', 'back'] as const) {
-      const line = document.createElement('div');
-      line.className = `field-row ally-${row}`;
-      const label = document.createElement('div');
-      label.className = 'field-row-label';
-      label.textContent = t(`row.${row}`);
-      const seats = document.createElement('div');
-      seats.className = 'field-seat-row';
-      this.places.set(`ally-row-${row}`, seats);
-      for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
-        const cell = document.createElement('div');
-        cell.className = `field-seat ally-seat-${seat}`;
-        cell.dataset.seat = String(seat);
-        const number = document.createElement('span');
-        number.className = 'field-seat-number';
-        number.textContent = String(seat);
-        cell.append(number);
-        this.places.set(`ally-seat-${seat}`, cell);
-        seats.append(cell);
-      }
-      line.append(label, seats);
-      zone.append(line);
-    }
-    return zone;
-  }
-
   update(run: BattleRun): void {
-    for (const unit of [...run.allies, ...run.enemies]) {
+    for (const unit of run.enemies) {
       this.combatants.set(unit.id, unit);
       const view = this.units.get(unit.id);
       if (!view) continue;
@@ -144,7 +120,6 @@ export class BattleField {
         view.place = place;
       }
       view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
-      if (view.mp) view.mp.style.width = `${Math.max(0, Math.min(1, unit.mp / unit.maxMp)) * 100}%`;
       view.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
       if (unit.slowTimer > 0) view.gauge.style.background = VIEW_TUNE.slowGaugeColor;
       else view.gauge.style.removeProperty('background');
@@ -169,32 +144,33 @@ export class BattleField {
       view.status.replaceChildren(...statusMarks(unit));
       view.status.hidden = view.status.childElementCount === 0;
       view.traits.replaceChildren(...traitMarks(unit));
+      view.traits.title = traitTitle(view.traits);
       view.root.title = this.label(unit, run);
     }
+    for (const unit of run.allies) this.combatants.set(unit.id, unit);
     this.updateCastLines(run);
     this.updateTauntLines(run);
     this.highlight();
   }
 
-  // A casting enemy keeps a line to the ally it is aiming at; the line goes when the cast does.
+  // A casting enemy keeps a line to the ally card it is aiming at; the line goes when the cast does.
   private updateCastLines(run: BattleRun): void {
-    if (!this.fx) return;
     const live = new Set<string>();
     for (const enemy of run.enemies) {
       if (!enemy.alive || !enemy.casting || !enemy.castTargetId) continue;
       const fromView = this.units.get(enemy.id);
-      const toView = this.units.get(enemy.castTargetId);
+      const toView = this.anchor(enemy.castTargetId);
       if (!fromView || !toView) continue;
       live.add(enemy.id);
       let line = this.castLines.get(enemy.id);
       if (!line) {
         line = document.createElement('div');
         line.className = `fx-line cast-line ${enemy.castKind === 'charge' ? 'charge' : 'cast'}`;
-        this.fx.append(line);
+        this.overlay.append(line);
         this.castLines.set(enemy.id, line);
       }
       const from = this.center(fromView.root);
-      const to = this.center(toView.root);
+      const to = this.center(toView);
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       line.style.left = `${from.x}px`;
@@ -211,11 +187,10 @@ export class BattleField {
 
   // A taunting swordsman pulls a faint line from every living enemy while the taunt lasts.
   private updateTauntLines(run: BattleRun): void {
-    if (!this.fx) return;
     const live = new Set<string>();
     for (const ally of run.allies) {
       if (!ally.alive || !ally.taunting) continue;
-      const toView = this.units.get(ally.id);
+      const toView = this.anchor(ally.id);
       if (!toView) continue;
       for (const enemy of run.enemies) {
         if (!enemy.alive) continue;
@@ -229,11 +204,11 @@ export class BattleField {
           line.className = 'fx-line taunt';
           line.style.background = VIEW_TUNE.tauntLineColor;
           line.style.opacity = String(VIEW_TUNE.tauntLineOpacity);
-          this.fx.append(line);
+          this.overlay.append(line);
           this.tauntLines.set(key, line);
         }
         const from = this.center(fromView.root);
-        const to = this.center(toView.root);
+        const to = this.center(toView);
         const dx = to.x - from.x;
         const dy = to.y - from.y;
         line.style.left = `${from.x}px`;
@@ -253,33 +228,25 @@ export class BattleField {
   // only; the rule number is still kept beside the character.
   play(run: BattleRun, animate: boolean): void {
     for (const event of run.events) {
-      const actor = this.units.get(event.actorId);
-      if (actor) {
-        if (event.rule === null) {
-          actor.rule.hidden = true;
-        } else {
-          actor.rule.hidden = false;
-          actor.rule.textContent = t('battle.ruleTag', { n: event.rule + 1 }).trim();
-        }
-      }
+      this.setRuleBadge(event.actorId, event.rule);
       if (!animate) continue;
       this.playEvent(event);
     }
   }
 
   private playEvent(event: BattleEvent): void {
-    const actorView = this.units.get(event.actorId);
+    const actorView = this.anchor(event.actorId);
     const actor = this.combatants.get(event.actorId);
     if (!actorView || !actor) return;
-    if (event.noMp) this.mark(this.center(actorView.root), t('battle.noMp'));
+    if (event.noMp) this.mark(this.center(actorView), t('battle.noMp'));
     if (event.action === 'pushFront') {
-      this.push(actorView.root, actor.side);
+      this.push(actorView, actor.side);
       return;
     }
     if (event.action === 'trip') {
-      this.pulse(actorView.root);
-      const targetView = event.targets[0] ? this.units.get(event.targets[0].id) : null;
-      if (targetView) this.effectMark(targetView.root, t('battle.delayMark'), 'delay');
+      this.pulse(actorView);
+      const targetView = event.targets[0] ? this.anchor(event.targets[0].id) : null;
+      if (targetView) this.effectMark(targetView, t('battle.delayMark'), 'delay');
       return;
     }
     if (
@@ -292,23 +259,23 @@ export class BattleField {
       event.action === 'prayer' ||
       event.action === 'casting'
     ) {
-      this.pulse(actorView.root);
+      this.pulse(actorView);
       return;
     }
     const element = elementOfAction(event.action);
-    const from = this.center(actorView.root);
+    const from = this.center(actorView);
     for (const target of event.targets) {
-      const targetView = this.units.get(target.id);
+      const targetView = this.anchor(target.id);
       if (!targetView) continue;
-      const to = this.center(targetView.root);
+      const to = this.center(targetView);
       if (event.action === 'heal' || event.action === 'mend') this.line('heal', from, to);
       else if (event.action === 'aoe' || event.action === 'enemyArea') this.shot('magic', from, to);
-      else if (actor.attack === 'melee') this.lunge(actorView.root, from, to);
+      else if (actor.attack === 'melee') this.lunge(actorView, from, to);
       else if (actor.attack === 'ranged') this.line('ranged', from, to);
       else this.shot('magic', from, to, element);
-      this.floatNumber(target, targetView.root, element);
-      if (event.interrupted) this.effectMark(targetView.root, t('battle.interruptMark'), 'interrupt');
-      if (event.aimMoved) this.effectMark(targetView.root, t('battle.aimMovedMark'), 'aim-moved');
+      this.floatNumber(target, targetView, element);
+      if (event.interrupted) this.effectMark(targetView, t('battle.interruptMark'), 'interrupt');
+      if (event.aimMoved) this.effectMark(targetView, t('battle.aimMovedMark'), 'aim-moved');
     }
   }
 
@@ -317,10 +284,7 @@ export class BattleField {
     root.className = `field-unit ${unit.side}`;
     root.dataset.id = unit.id;
     root.dataset.side = unit.side;
-    root.addEventListener('click', () => {
-      this.selectedId = this.selectedId === unit.id ? null : unit.id;
-      this.highlight();
-    });
+    root.addEventListener('click', () => this.toggleSelect(unit.id));
 
     const status = document.createElement('div');
     status.className = 'unit-status';
@@ -375,12 +339,9 @@ export class BattleField {
     };
   }
 
-  // An ally keeps its seat while it stands in that seat's row; a member pushed to the other row joins that row's line.
+  // The field draws the enemies; the page draws every ally on its member card.
   private placeKey(unit: Combatant): string {
-    if (unit.side === 'enemy') return `enemy-${unit.row}`;
-    const seat = unit.seat;
-    if (seat !== null && seatRow(seat) === unit.row) return `ally-seat-${seat}`;
-    return `ally-row-${unit.row}`;
+    return `enemy-${unit.row}`;
   }
 
   private placeOf(unit: Combatant): HTMLElement {
@@ -388,14 +349,44 @@ export class BattleField {
     return place ?? this.root;
   }
 
+  // The element a character is drawn in: an enemy's card, or an ally's member card below the field.
+  private anchor(id: string): HTMLElement | null {
+    const view = this.units.get(id);
+    if (view) return view.root;
+    return this.allyRoot(id);
+  }
+
+  private setRuleBadge(id: string, rule: number | null): void {
+    const view = this.units.get(id);
+    if (view) {
+      view.rule.hidden = rule === null;
+      if (rule !== null) view.rule.textContent = t('battle.ruleTag', { n: rule + 1 }).trim();
+      return;
+    }
+    const root = this.allyRoot(id);
+    const badge = root?.querySelector<HTMLElement>('.rule-badge');
+    if (!badge) return;
+    badge.hidden = rule === null;
+    if (rule !== null) badge.textContent = t('battle.ruleTag', { n: rule + 1 }).trim();
+  }
+
+  toggleSelect(id: string): void {
+    this.selectedId = this.selectedId === id ? null : id;
+    this.highlight();
+  }
+
+  isSelected(id: string): boolean {
+    return this.selectedId === id;
+  }
+
+  // The overlay spans the whole fight screen, so an ally card below the field is measured in the same space.
   private center(element: HTMLElement): Point {
-    const base = this.root.getBoundingClientRect();
+    const base = this.overlay.getBoundingClientRect();
     const box = element.getBoundingClientRect();
     return { x: box.left - base.left + box.width / 2, y: box.top - base.top + box.height / 2 };
   }
 
   private shot(kind: 'magic' | 'ranged', from: Point, to: Point, element: Element | null = null): void {
-    if (!this.fx) return;
     const node = document.createElement('div');
     node.className = `fx-shot ${kind}${element ? ` element-${element}` : ''}`;
     if (element) {
@@ -405,7 +396,7 @@ export class BattleField {
     }
     node.style.left = `${from.x}px`;
     node.style.top = `${from.y}px`;
-    this.fx.append(node);
+    this.overlay.append(node);
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const anim = node.animate(
@@ -419,7 +410,6 @@ export class BattleField {
   }
 
   private line(kind: 'heal' | 'ranged', from: Point, to: Point): void {
-    if (!this.fx) return;
     const node = document.createElement('div');
     node.className = `fx-line ${kind}`;
     const dx = to.x - from.x;
@@ -428,7 +418,7 @@ export class BattleField {
     node.style.top = `${from.y}px`;
     node.style.width = `${Math.hypot(dx, dy)}px`;
     node.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
-    this.fx.append(node);
+    this.overlay.append(node);
     const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: VIEW_TUNE.attackSec * 1000,
       easing: 'ease-out',
@@ -470,6 +460,10 @@ export class BattleField {
       view.root.classList.toggle('selected', selected !== null && selected.id === id);
       view.root.classList.toggle('reachable', reachable);
     }
+    for (const ally of this.combatants.values()) {
+      if (ally.side !== 'ally') continue;
+      this.allyRoot(ally.id)?.classList.toggle('selected', selected !== null && selected.id === ally.id);
+    }
   }
 
   // A pushed character slides from its old column into the front and carries a short mark.
@@ -484,13 +478,12 @@ export class BattleField {
   }
 
   private mark(point: Point, text: string): void {
-    if (!this.fx) return;
     const node = document.createElement('div');
     node.className = 'push-mark';
     node.textContent = text;
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 18}px`;
-    this.fx.append(node);
+    this.overlay.append(node);
     const anim = node.animate(
       [
         { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
@@ -503,7 +496,6 @@ export class BattleField {
 
   // A short word for a skill that just took hold: it floats up and fades, like a damage number.
   private effectMark(element: HTMLElement, text: string, kind: string): void {
-    if (!this.fx) return;
     const point = this.center(element);
     const node = document.createElement('div');
     node.className = `effect-mark ${kind}`;
@@ -511,7 +503,7 @@ export class BattleField {
     node.style.color = VIEW_TUNE.statusMarkColor;
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 22}px`;
-    this.fx.append(node);
+    this.overlay.append(node);
     const anim = node.animate(
       [
         { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
@@ -523,7 +515,6 @@ export class BattleField {
   }
 
   private floatNumber(target: BattleEventTarget, element: HTMLElement, attackElement: Element | null = null): void {
-    if (!this.fx) return;
     if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
     const point = this.center(element);
     const node = document.createElement('div');
@@ -537,7 +528,7 @@ export class BattleField {
     if (target.effect === 'strong' && attackElement) node.style.color = elementColor(attackElement);
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 16}px`;
-    this.fx.append(node);
+    this.overlay.append(node);
     const anim = node.animate(
       [
         { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
@@ -600,4 +591,12 @@ function traitMarks(unit: Combatant): HTMLElement[] {
     marks.push(mark);
   }
   return marks;
+}
+
+// The marks sit on one line; their full words stay in the card's title when they are too narrow to read.
+function traitTitle(traits: HTMLElement): string {
+  return [...traits.children]
+    .map(child => child.textContent ?? '')
+    .filter(Boolean)
+    .join(t('list.sep'));
 }
