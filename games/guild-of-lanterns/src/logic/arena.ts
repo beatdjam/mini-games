@@ -433,6 +433,8 @@ function cloneRule(rule: GambitRule): GambitRule {
       return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
     case 'enemyWeakTo':
       return { when: { kind: rule.when.kind, element: rule.when.element }, then: rule.then };
+    case 'enemyCountAtLeast':
+      return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
     default:
       return { when: { kind: rule.when.kind }, then: rule.then };
   }

@@ -169,4 +169,6 @@ export const GAMBIT_TUNE = {
   slots: 3, // rules a character may carry; a longer list is cut here
   lowSelfHpPct: 30, // a rule looks at the character's own HP below this share (%)
   lowAllyHpPct: 30, // a rule looks at any living ally's HP below this share (%)
+  enemyCounts: [2, 3, 4] as const, // 仮; the living-enemy thresholds a rule may ask for
+  enemyCountDefault: 3, // 仮; the living-enemy threshold a new rule starts at
 };

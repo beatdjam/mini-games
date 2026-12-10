@@ -1390,6 +1390,8 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
     } else if (rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow') {
       rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
+    } else if (rule.when.kind === 'enemyCountAtLeast') {
+      rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
     } else {
       return;
     }
@@ -1659,12 +1661,21 @@ function isPctCondition(condition: GambitCondition): condition is PctCondition {
   return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
 }
 
-// The one value a condition can carry: a HP share, an element, or nothing.
+// The one value a condition can carry: a HP share, an enemy count, an element, or nothing.
 function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition, memberIndex: number): void {
   select.replaceChildren();
   if (condition.kind === 'enemyWeakTo') {
     for (const element of elementChoices(memberIndex)) select.append(option(element, t(`element.${element}`)));
     select.value = condition.element;
+    select.hidden = false;
+    return;
+  }
+  if (condition.kind === 'enemyCountAtLeast') {
+    const steps: number[] = [...GAMBIT_TUNE.enemyCounts];
+    if (!steps.includes(condition.count)) steps.push(condition.count);
+    steps.sort((a, b) => a - b);
+    for (const step of steps) select.append(option(String(step), t('condition.enemyCountValue', { n: step })));
+    select.value = String(condition.count);
     select.hidden = false;
     return;
   }

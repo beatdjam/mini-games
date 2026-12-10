@@ -18,6 +18,8 @@ export function describeCondition(condition: GambitCondition): string {
   switch (condition.kind) {
     case 'nearestEnemy':
       return t('condition.desc.nearestEnemy');
+    case 'enemyCountAtLeast':
+      return t('condition.desc.enemyCountAtLeast', { n: condition.count });
     case 'lowestHpEnemy':
       return t('condition.desc.lowestHpEnemy');
     case 'healerEnemy':

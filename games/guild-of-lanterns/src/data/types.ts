@@ -14,7 +14,7 @@ export type ClassKind = 'swordsman' | 'archer' | 'mage' | 'cleric';
 export type AttackKind = 'melee' | 'ranged' | 'magic';
 
 // The traits that make an enemy answer a different gambit. An enemy may have more than one.
-export type EnemyTrait = 'flying' | 'healer' | 'tough' | 'horde';
+export type EnemyTrait = 'flying' | 'healer' | 'tough';
 
 // The attributes. Fire, water, wind, earth and light are the party's; dark is the enemy's own.
 export type Element = 'fire' | 'water' | 'wind' | 'earth' | 'light' | 'dark';

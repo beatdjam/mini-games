@@ -14,7 +14,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     element: 'earth',
     traits: [],
   },
-  // The horde: weak and fast, so an area hit thins it quickly.
+  // The wolf: weak and fast, so an area hit thins it quickly.
   wolf: {
     hp: 50,
     atk: 14,
@@ -23,7 +23,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     attack: 'melee',
     reach: 1,
     element: 'wind',
-    traits: ['horde'],
+    traits: [],
   },
   // It stays out of a swordsman's reach most of the time; an archer brings it down. It can reach the back row.
   harpy: {
