@@ -1351,57 +1351,174 @@ function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
   return unit.seat ?? index + 1;
 }
 
+// One roster card: the member's portrait, name, class, row, slots, temperament, mastery and attributes, with the
+// deploy toggle. A deployed card also names its first rule in the builder's own words.
+function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'roster-member';
+  item.dataset.rosterMember = member.id;
+  if (deployed) item.classList.add('deployed');
+  else item.classList.add('benched');
+  // The member's portrait, so the roster reads like the member cards in a fight.
+  const portrait = document.createElement('img');
+  portrait.className = 'roster-emblem';
+  portrait.src = memberPortraitUrl(member.id) ?? emblemImage(member.classKind);
+  portrait.alt = '';
+  portrait.setAttribute('aria-hidden', 'true');
+  portrait.draggable = false;
+  const body = document.createElement('div');
+  body.className = 'roster-body';
+  const head = document.createElement('div');
+  head.className = 'roster-head';
+  const name = document.createElement('span');
+  name.className = 'roster-name';
+  name.textContent = t(`member.${member.id}`);
+  const mark = document.createElement('span');
+  mark.className = 'roster-mark';
+  mark.textContent = deployed ? t('guild.deployed') : '';
+  head.append(name, mark);
+  const meta = document.createElement('div');
+  meta.className = 'roster-meta';
+  meta.textContent = memberMeta(member, deployed ? memberRow(arena, member.id) : member.row, false);
+  const temperament = document.createElement('span');
+  temperament.className = 'roster-temperament';
+  temperament.textContent = t(`temperament.${member.temperament}`);
+  const mastery = document.createElement('div');
+  mastery.className = 'roster-mastery';
+  mastery.textContent = memberMasteryLine(member);
+  const elements = memberElementChips(member, 'roster-elements');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'roster-toggle';
+  button.dataset.member = member.id;
+  button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
+  button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
+  body.append(head, meta, temperament, mastery);
+  if (elements) body.append(elements);
+  body.append(button);
+  item.append(portrait, body);
+  if (deployed) {
+    const rule = arena.rules[member.id]?.[0];
+    if (rule) {
+      const line = document.createElement('div');
+      line.className = 'roster-rule';
+      line.dataset.line = '1';
+      line.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+      line.textContent = line.dataset.ruleSentence;
+      item.append(line);
+    }
+  }
+  return item;
+}
+
+// The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
+// dotted slot. The roster only shows the seats; moving them stays on the board.
+function rosterSeats(): HTMLElement {
+  const area = document.createElement('div');
+  area.className = 'roster-seats';
+  const deployed = deployedMembers(arena);
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `roster-seat-row roster-seat-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'roster-seat-row-label';
+    label.textContent = t(`row.${row}`);
+    const grid = document.createElement('div');
+    grid.className = 'roster-seat-grid';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const cell = document.createElement('div');
+      cell.className = 'roster-seat';
+      cell.dataset.rosterSeat = String(seat);
+      const member = deployed.find(item => memberSeat(arena, item.id) === seat);
+      if (member) {
+        cell.append(rosterCard(member, true));
+      } else {
+        cell.classList.add('empty');
+        cell.textContent = `${seat} ${t('guild.formation.empty')}`;
+      }
+      grid.append(cell);
+    }
+    line.append(label, grid);
+    area.append(line);
+  }
+  return area;
+}
+
+// The members left behind, dimmed below the seats. Their cards keep the same toggle.
+function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
+  const list = document.createElement('div');
+  list.className = 'roster-bench-list';
+  list.dataset.rosterBench = '';
+  for (const id of arena.roster) {
+    if (deployed.has(id)) continue;
+    const member = ROSTER[id];
+    if (member) list.append(rosterCard(member, false));
+  }
+  if (list.childElementCount === 0) return null;
+  const section = document.createElement('section');
+  section.className = 'roster-bench';
+  const head = document.createElement('h3');
+  head.className = 'roster-bench-title';
+  head.textContent = t('guild.bench');
+  section.append(head, list);
+  return section;
+}
+
+// The deployed members' attributes: each mage's own set plus the attribute of any skill the member has learned. The
+// cleric's plain attack carries light as the class's own attribute. The count says how many members carry it.
+function deployedElementCounts(): Map<Element, number> {
+  const counts = new Map<Element, number>();
+  const parts = guildParts(arena);
+  for (const member of deployedMembers(arena)) {
+    const elements = new Set<Element>(memberElements(member));
+    if (member.classKind === 'cleric') elements.add('light');
+    for (const action of memberActions(parts, member, memberRank(arena, member.id))) {
+      const element = elementOfAction(action);
+      if (element) elements.add(element);
+    }
+    for (const element of elements) counts.set(element, (counts.get(element) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function renderRosterSummary(): void {
+  const box = $('glRosterSummary');
+  box.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'roster-summary-label';
+  label.textContent = t('guild.elementSummary');
+  box.append(label);
+  const counts = deployedElementCounts();
+  if (counts.size === 0) {
+    const none = document.createElement('span');
+    none.className = 'roster-summary-none';
+    none.textContent = t('guild.elementNone');
+    box.append(none);
+    return;
+  }
+  for (const element of ELEMENTS) {
+    const count = counts.get(element);
+    if (!count) continue;
+    const total = document.createElement('span');
+    total.className = 'roster-element-total';
+    total.dataset.element = element;
+    total.dataset.elementCount = String(count);
+    const amount = document.createElement('span');
+    amount.className = 'roster-element-count';
+    amount.textContent = t('guild.elementCount', { n: count });
+    total.append(elementChip(element, 'element-mark'), amount);
+    box.append(total);
+  }
+}
+
 function renderRoster(): void {
+  renderRosterSummary();
   const box = $('glRoster');
   box.replaceChildren();
-  for (const id of arena.roster) {
-    const member = ROSTER[id];
-    if (!member) continue;
-    const deployed = arena.party.includes(id);
-    const item = document.createElement('div');
-    item.className = 'roster-member';
-    item.dataset.rosterMember = id;
-    if (deployed) item.classList.add('deployed');
-    // The member's portrait, so the roster reads like the member cards in a fight.
-    const portrait = document.createElement('img');
-    portrait.className = 'roster-emblem';
-    portrait.src = memberPortraitUrl(id) ?? emblemImage(member.classKind);
-    portrait.alt = '';
-    portrait.setAttribute('aria-hidden', 'true');
-    portrait.draggable = false;
-    const body = document.createElement('div');
-    body.className = 'roster-body';
-    const head = document.createElement('div');
-    head.className = 'roster-head';
-    const name = document.createElement('span');
-    name.className = 'roster-name';
-    name.textContent = t(`member.${id}`);
-    const mark = document.createElement('span');
-    mark.className = 'roster-mark';
-    mark.textContent = deployed ? t('guild.deployed') : '';
-    head.append(name, mark);
-    const meta = document.createElement('div');
-    meta.className = 'roster-meta';
-    meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row, false);
-    const temperament = document.createElement('span');
-    temperament.className = 'roster-temperament';
-    temperament.textContent = t(`temperament.${member.temperament}`);
-    const mastery = document.createElement('div');
-    mastery.className = 'roster-mastery';
-    mastery.textContent = memberMasteryLine(member);
-    const elements = memberElementChips(member, 'roster-elements');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'roster-toggle';
-    button.dataset.member = id;
-    button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-    button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-    body.append(head, meta, temperament, mastery);
-    if (elements) body.append(elements);
-    body.append(button);
-    item.append(portrait, body);
-    box.append(item);
-  }
+  const deployed = deployedMembers(arena);
+  box.append(rosterSeats());
+  const bench = rosterBench(new Set(deployed.map(member => member.id)));
+  if (bench) box.append(bench);
 }
 
 function renderArchive(): void {
@@ -1705,6 +1822,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   row.className = 'rule';
   row.dataset.member = String(memberIndex);
   row.dataset.slot = String(slotIndex);
+  row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
 
   const number = document.createElement('span');
   number.className = 'rule-num';
@@ -1749,6 +1867,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
     const allowed = actionsFor(memberIndex, rule.when);
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
+    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
     markPartUsed('condition', rule.when.kind);
     changed();
     renderParty();
@@ -1766,6 +1885,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     }
     refreshConditionTitles(when, rule.when, memberIndex);
     whenWord.textContent = conditionLabel(rule.when);
+    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
     closeRulePart(whenPart, whenWord);
     changed();
   });
@@ -1809,6 +1929,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
     thenWord.textContent = actionLabel(rule.then);
+    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
     closeRulePart(thenPart, thenWord);
     const used = markPartUsed('action', rule.then);
     changed();
@@ -1927,6 +2048,11 @@ function conditionLabel(condition: GambitCondition): string {
   const fresh = isArenaMode() && arenaFresh(arena.fresh, 'condition', condition.kind);
   const name = conditionName(condition);
   return fresh ? `${name} ${t('builder.new')}` : name;
+}
+
+// A rule's first-line words, shared by the builder row and the roster's summary so both say the same thing.
+function ruleSentence(when: GambitCondition, then: ActionKind): string {
+  return `${conditionLabel(when)} ${t('builder.ruleArrow')} ${actionLabel(then)}`;
 }
 
 // The line under a row: the chosen pair read as "<whom> に <what>", then the two short explanations.

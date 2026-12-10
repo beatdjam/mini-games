@@ -124,6 +124,21 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(mageRow.textContent).toContain(t('element.fire'));
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
   expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
+  // The deployed sit in the board's seat shape, and the empty seats stay dotted.
+  expect(el('#glRoster [data-roster-seat="1"] [data-roster-member="swordsman-1"]')).toBeTruthy();
+  expect(el('#glRoster [data-roster-seat="4"] [data-roster-member="archer-1"]')).toBeTruthy();
+  expect(el('#glRoster [data-roster-seat="5"] [data-roster-member="mage-1"]')).toBeTruthy();
+  for (const seat of [2, 3, 6]) {
+    expect(el<HTMLElement>(`#glRoster [data-roster-seat="${seat}"]`).classList.contains('empty')).toBe(true);
+  }
+  // The bench waits in its own row, outside the seats.
+  expect(el('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]')).toBeTruthy();
+  expect(el('#glRoster [data-roster-seat="2"] [data-roster-member="swordsman-2"]')).toBeNull();
+  // The top line counts the elements the deployed carry: the mage's fire and water.
+  expect(el<HTMLElement>('#glRosterSummary [data-element="fire"]').dataset.elementCount).toBe('1');
+  expect(el('#glRosterSummary [data-element="fire"]').textContent).toContain(t('element.fire'));
+  expect(el<HTMLElement>('#glRosterSummary [data-element="water"]').dataset.elementCount).toBe('1');
+  noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster');
   // Make room, send the swordsman out, then bring the mage back.
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
@@ -205,6 +220,12 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   setRule(1, 1, 'selfHpBelow', 'guard');
   setRule(2, 0, 'flyingEnemy', 'attack');
   setRule(2, 1, 'selfHpBelow', 'guard');
+  // The roster's first-line summary repeats the builder row's words.
+  const firstLine = el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="0"]').dataset.ruleSentence ?? '';
+  expect(firstLine).not.toBe('');
+  showGuildTab('roster');
+  expect(el('#glRoster [data-roster-member="swordsman-1"] .roster-rule').textContent).toBe(firstLine);
+  openLeague('novice');
   fightUntilWin();
 
   setRule(0, 0, 'healerEnemy', 'attack');
@@ -252,6 +273,7 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(fourth.disabled).toBe(false);
   fourth.click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
+  noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster after the conquest');
 });
 
 test('the trial one battle and the dive still work', async () => {
