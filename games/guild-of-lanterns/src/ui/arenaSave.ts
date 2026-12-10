@@ -4,7 +4,7 @@
 import { loadStore, saveStore } from '@engine/core/index.ts';
 import type { GambitRule } from '../data/gambits.ts';
 import { ARENA_MATCHES } from '../data/arena.ts';
-import { LEAGUES } from '../data/leagues.ts';
+import { LEAGUES, REWARD_OFFER_COUNT, rewardPartKey } from '../data/leagues.ts';
 import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER } from '../data/roster.ts';
 import {
   arenaParts,
@@ -15,11 +15,12 @@ import {
   normalizeMemberRules,
   rosterFor,
   type GuildProgress,
+  type RewardOffer,
 } from '../logic/arena.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-const ARENA_SAVE_VERSION = 2;
+const ARENA_SAVE_VERSION = 3;
 
 // The parts the older builder earned, read as the part that fills the same role now. A part with no new name is
 // dropped.
@@ -50,6 +51,9 @@ interface RawSave {
   party?: unknown;
   rules?: unknown;
   fresh?: unknown;
+  chosen?: unknown;
+  rewardPool?: unknown;
+  offer?: unknown;
 }
 
 function defaultGuildSave(): GuildProgress {
@@ -61,7 +65,10 @@ export function loadGuildProgress(): GuildProgress {
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
   const roster = readRoster(data.roster, cleared, conquered);
-  const rules = readRules(data.rules, cleared, roster);
+  const chosen = readChosen(data, cleared);
+  const rewardPool = readRewardPool(data.rewardPool, chosen);
+  const offer = readOffer(data.offer, rewardPool);
+  const rules = readRules(data.rules, cleared, chosen, roster);
   const progress: GuildProgress = {
     cleared,
     conquered,
@@ -69,10 +76,51 @@ export function loadGuildProgress(): GuildProgress {
     party: readParty(data.party, roster),
     rules,
     fresh: migrateFresh(Array.isArray(data.fresh) ? data.fresh.filter(isString) : []),
+    chosen,
+    rewardPool,
+    offer,
   };
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   return progress;
+}
+
+// An older save kept its whole archive in the matches it had won. Those parts move to the chosen list so the
+// archive stays as it was; a league already conquered is not offered again.
+function readChosen(data: RawSave, cleared: number): string[] {
+  if (data.v === ARENA_SAVE_VERSION) {
+    return Array.isArray(data.chosen) ? data.chosen.filter(isString).filter(isSkillKey).filter(unique) : [];
+  }
+  const keys: string[] = [];
+  const limit = Math.max(0, Math.min(ARENA_MATCHES.length, cleared));
+  for (let i = 0; i < limit; i++) {
+    for (const part of ARENA_MATCHES[i].reward) {
+      const key = rewardPartKey(part);
+      if (key && !keys.includes(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function readRewardPool(raw: unknown, chosen: readonly string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  const keys: string[] = [];
+  for (const key of raw) {
+    if (!isString(key) || !isSkillKey(key) || chosen.includes(key) || keys.includes(key)) continue;
+    keys.push(key);
+  }
+  return keys;
+}
+
+function readOffer(raw: unknown, rewardPool: readonly string[]): RewardOffer | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as { league?: unknown; keys?: unknown };
+  if (!isString(value.league) || !LEAGUES.some(league => league.id === value.league)) return null;
+  if (!Array.isArray(value.keys)) return null;
+  const keys = value.keys.filter(isString).filter(unique);
+  if (keys.length !== REWARD_OFFER_COUNT) return null;
+  if (!keys.every(key => rewardPool.includes(key))) return null;
+  return { league: value.league, keys };
 }
 
 // The leagues whose matches are all won. The save also names them, but the cleared count is what the matches read, so
@@ -96,8 +144,13 @@ function readRoster(raw: unknown, cleared: number, conquered: readonly string[])
 
 // The rules are kept per member. An older save kept one list per party slot, so its lists go to the first member of
 // the same class. A list with a part the archive no longer holds falls back in normalize.
-function readRules(raw: unknown, cleared: number, roster: readonly string[]): Record<string, GambitRule[]> {
-  const parts = arenaParts(cleared);
+function readRules(
+  raw: unknown,
+  cleared: number,
+  chosen: readonly string[],
+  roster: readonly string[],
+): Record<string, GambitRule[]> {
+  const parts = arenaParts(cleared, chosen);
   const out: Record<string, GambitRule[]> = {};
   const lists = new Map<string, readonly unknown[]>();
   if (Array.isArray(raw)) {
@@ -169,6 +222,10 @@ function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
+function unique(value: string, at: number, list: readonly string[]): boolean {
+  return list.indexOf(value) === at;
+}
+
 export function writeGuildProgress(progress: GuildProgress): void {
   saveStore(ARENA_SAVE_KEY, {
     v: ARENA_SAVE_VERSION,
@@ -178,6 +235,9 @@ export function writeGuildProgress(progress: GuildProgress): void {
     party: progress.party,
     rules: progress.rules,
     fresh: progress.fresh,
+    chosen: progress.chosen,
+    rewardPool: progress.rewardPool,
+    offer: progress.offer,
   });
 }
 

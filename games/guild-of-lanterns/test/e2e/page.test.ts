@@ -25,6 +25,21 @@ function $guild(): HTMLElement {
   return el<HTMLElement>('#glGuild');
 }
 
+function setRule(member: number, slot: number, when: string, then: string): void {
+  change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, when);
+  change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, then);
+}
+
+// The seed changes every fight, so a match that is only likely to be won still gets there.
+function fightUntilWin(tries = 30): void {
+  for (let i = 0; i < tries; i++) {
+    el<HTMLButtonElement>('#glFight').click();
+    const result = el('#glResult').textContent ?? '';
+    if (result.includes(t('result.outcome', { outcome: t('outcome.win') }))) return;
+  }
+  throw new Error('the match did not end in a win');
+}
+
 test('the guild opens, picks the four who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
@@ -85,6 +100,53 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   expect($guild().hidden).toBe(false);
   expect(el('#glArchive').textContent).toContain(t('condition.flyingEnemy'));
   expect(el('#glArchive').textContent).toContain(t('builder.new'));
+
+  // Win the rest of the novice league with answers the first wins brought, then pick two of the three candidates.
+  el<HTMLButtonElement>('#glLeagues [data-league="novice"]').click();
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  setRule(0, 0, 'selfHpBelow', 'guard');
+  setRule(0, 1, 'nearestEnemy', 'attack');
+  setRule(1, 0, 'selfHpBelow', 'guard');
+  setRule(1, 1, 'nearestEnemy', 'attack');
+  setRule(2, 0, 'flyingEnemy', 'attack');
+  setRule(2, 1, 'selfHpBelow', 'guard');
+  setRule(3, 0, 'flyingEnemy', 'attack');
+  setRule(3, 1, 'selfHpBelow', 'guard');
+  fightUntilWin();
+
+  setRule(0, 0, 'healerEnemy', 'attack');
+  setRule(0, 1, 'selfHpBelow', 'guard');
+  setRule(1, 0, 'healerEnemy', 'attack');
+  setRule(1, 1, 'selfHpBelow', 'guard');
+  setRule(2, 0, 'flyingEnemy', 'attack');
+  setRule(2, 1, 'healerEnemy', 'attack');
+  setRule(3, 0, 'healerEnemy', 'attack');
+  setRule(3, 1, 'flyingEnemy', 'attack');
+  fightUntilWin();
+
+  // The conquest frames the new member and three candidates; two of them can be taken at once.
+  const reveal = [...el('#glResult').querySelectorAll<HTMLElement>('.arena-reveal')].find(section =>
+    (section.textContent ?? '').includes(t('guild.conquest.title')),
+  );
+  expect(reveal).toBeTruthy();
+  expect(reveal!.textContent).toContain(t('member.archer-2'));
+  const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
+  expect(candidates).toHaveLength(3);
+  expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')?.disabled).toBe(true);
+  candidates[0]!.click();
+  candidates[1]!.click();
+  const picked = [candidates[0]!.dataset.rewardKey ?? '', candidates[1]!.dataset.rewardKey ?? ''];
+  const take = reveal!.querySelector<HTMLButtonElement>('[data-reward-take]');
+  expect(take?.disabled).toBe(false);
+  take!.click();
+
+  openGuild();
+  const archiveAfter = el('#glArchive').textContent ?? '';
+  for (const key of picked) {
+    const [kind, value] = key.split(':');
+    expect(archiveAfter).toContain(t(`${kind}.${value}`));
+  }
+  expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
 });
 
 test('the trial one battle and the dive still work', async () => {

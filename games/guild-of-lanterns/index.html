@@ -73,6 +73,10 @@ button:disabled{opacity:.4;cursor:default}
 .arena-reveal-desc{color:#b9c7d3;font-size:11px;line-height:1.35;margin-top:2px}
 .arena-reveal-example{display:flex;align-items:center;gap:8px;margin-top:4px;color:#ffcf6a;font-size:11px}
 .arena-reveal-build{margin-left:auto;font-size:11px;padding:2px 8px}
+.arena-reveal-pick{font-size:11px;padding:2px 8px;margin-top:4px}
+.arena-reveal-pick.picked{border-color:#6bdc8a;color:#6bdc8a}
+.arena-reveal-take{font-size:12px;padding:3px 10px;margin-top:8px}
+.pending-reward{margin-top:8px}
 .dive-status{margin:8px 0 0;padding:6px 8px;border:1px solid #263241;background:#0d151e;font-size:12px;color:#b9c7d3}
 .dive-status .dive-held{color:#ffcf6a;font-weight:600}
 .trait{font-size:11px;color:#ffcf6a;border:1px solid #5a4a26;padding:0 5px;border-radius:2px}
@@ -243,6 +247,7 @@ button:disabled{opacity:.4;cursor:default}
     <h2 data-i18n="guild.title"></h2>
     <h3 data-i18n="guild.leagues"></h3>
     <div id="glLeagues" class="league-list"></div>
+    <div id="glPendingReward" class="pending-reward" hidden></div>
     <h3 data-i18n="guild.roster"></h3>
     <div class="row guild-deployed">
       <span data-i18n="guild.deployedLabel"></span>

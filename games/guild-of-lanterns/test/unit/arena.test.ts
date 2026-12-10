@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
-import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
+import { LEAGUES, leagueCandidateKeys, leagueMatchIndexes, matchGrantsReward } from '../../src/data/leagues.ts';
 import { ROSTER } from '../../src/data/roster.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
   arenaParts,
+  chooseLeagueReward,
   createGuildProgress,
   finishArenaMatch,
   guildParts,
@@ -105,7 +106,7 @@ test('the archive keeps its parts across leagues', () => {
 });
 
 test('a temperament keeps its denied parts out of that member rules', () => {
-  const parts = arenaParts(12);
+  const parts = arenaParts(12, ['action:heavyBlow', 'action:assault', 'action:coverFront', 'condition:allyHpBelow']);
   const cautious = ROSTER['swordsman-2']!;
   const brave = ROSTER['swordsman-1']!;
   expect(memberSlotsFor(parts, cautious)).toBe(parts.slots + 1);
@@ -192,6 +193,7 @@ test('an old arena save rebuilds the leagues, the roster and the archive', () =>
 // Each reward part comes with one way to use it, made only of the parts the player holds after that win.
 test('every reward part has a usage example from the parts held at that point', () => {
   ARENA_MATCHES.forEach((match, index) => {
+    if (!matchGrantsReward(index)) return;
     const parts = arenaParts(index + 1);
     for (const part of match.reward) {
       const example = part.example;
@@ -201,4 +203,73 @@ test('every reward part has a usage example from the parts held at that point', 
       expect(pairAllowed(example.condition, example.action)).toBe(true);
     }
   });
+});
+
+test('the novice league rewards every win, and the next league adds nothing per win', () => {
+  const progress = createGuildProgress();
+  const novice = LEAGUES[0]!;
+  const indexes = leagueMatchIndexes(novice);
+  let before = guildParts(progress);
+  for (const index of indexes) {
+    win(progress, index);
+    const after = guildParts(progress);
+    expect(after.conditions.length + after.actions.length).toBeGreaterThan(
+      before.conditions.length + before.actions.length,
+    );
+    before = after;
+  }
+  // The conquest's own slots now count, but the first horde match adds no part of its own.
+  const afterConquest = guildParts(progress);
+  win(progress, leagueMatchIndexes(LEAGUES[1]!)[0]!);
+  const afterHordeMatch = guildParts(progress);
+  expect(afterHordeMatch.conditions).toEqual(afterConquest.conditions);
+  expect(afterHordeMatch.actions).toEqual(afterConquest.actions);
+  expect(afterHordeMatch.slots).toBe(afterConquest.slots);
+});
+
+test('a conquest offers three parts and keeps the one not picked for the next candidates', () => {
+  const progress = createGuildProgress();
+  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
+
+  const offer = progress.offer;
+  expect(offer).not.toBeNull();
+  expect(offer?.keys).toHaveLength(3);
+  const first = offer!.keys[0]!;
+  const second = offer!.keys[1]!;
+  const left = offer!.keys[2]!;
+  expect(chooseLeagueReward(progress, [first, second])).toBe(true);
+  expect(progress.offer).toBeNull();
+  expect(progress.chosen).toEqual(expect.arrayContaining([first, second]));
+  expect(progress.chosen).not.toContain(left);
+  expect(progress.rewardPool).toContain(left);
+  const archive = guildParts(progress);
+  expect([...archive.conditions, ...archive.actions] as string[]).toEqual(
+    expect.arrayContaining([first.split(':')[1], second.split(':')[1]]),
+  );
+
+  // The next conquest builds its candidates from its own league first and keeps the earlier leftover after them.
+  for (const index of leagueMatchIndexes(LEAGUES[1]!)) win(progress, index);
+  const next = progress.offer;
+  expect(next).not.toBeNull();
+  expect(next!.keys).toEqual(expect.arrayContaining(leagueCandidateKeys(LEAGUES[1]!).slice(0, 3)));
+  expect(progress.rewardPool).toContain(left);
+});
+
+test('an unclaimed conquest reward is saved and opens again', () => {
+  const progress = createGuildProgress();
+  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
+  const offer = progress.offer;
+  expect(offer).not.toBeNull();
+  writeGuildProgress(progress);
+
+  const loaded = loadGuildProgress();
+  expect(loaded.offer).toEqual(offer);
+  expect(loaded.rewardPool).toEqual(progress.rewardPool);
+
+  const picked = offer!.keys.slice(0, 2);
+  expect(chooseLeagueReward(loaded, picked)).toBe(true);
+  writeGuildProgress(loaded);
+  const again = loadGuildProgress();
+  expect(again.offer).toBeNull();
+  expect(again.chosen).toEqual(expect.arrayContaining(picked));
 });
