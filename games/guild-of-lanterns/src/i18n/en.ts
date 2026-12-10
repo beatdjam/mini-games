@@ -80,9 +80,16 @@ LANG.en = {
     'trait.short.flying': '▲',
     'trait.short.healer': '＋',
     'trait.short.tough': '■',
-    'trait.desc.flying': 'Melee attacks cannot reach it while it is in the air. It comes down now and then.',
-    'trait.desc.healer': 'When another enemy is hurt, it heals that enemy instead of attacking.',
-    'trait.desc.tough': 'A physical hit is dulled at its guard; magic passes it.',
+    'trait.desc.flying':
+      'It flies for {air} s, then comes down for {land} s, over and over. Melee (the swordsman) cannot reach it while it flies. An archer normal attack does {archer}x.',
+    'trait.desc.healer':
+      'When a fellow enemy falls below {ratio}% of its max HP, it heals that enemy after a {cast} s cast. The cast can be interrupted.',
+    'trait.desc.tough':
+      'A physical hit does {physical}x and a magic hit does {magic}x. An aimed shot does an extra {aimed}x.',
+    'enemy.noTraits': 'No special traits.',
+    'enemy.moveDesc.brute':
+      'It charges for {charge} s, then lands a heavy blow for {mul}x. A taunt can turn its aim during the charge.',
+    'enemy.moveDesc.storm': 'It casts for {cast} s, then hits every ally for {mul}x each.',
     'condition.nearestEnemy': 'the nearest enemy',
     'condition.enemyCountAtLeast': 'at least n enemies',
     'condition.enemyCountValue': 'at least {n} enemies',

@@ -40,6 +40,7 @@ export interface BoardModel {
   allyLabel: string;
   enemyLabel: string;
   reachFromIndex: number | null;
+  selectedEnemySeat: number | null;
   emptyTitle: string;
   moveTitle: string;
 }
@@ -285,6 +286,7 @@ export class BuildBoard {
     const { x, y } = this.tokenCenter(rect);
     const r = this.tokenRadius(rect);
     const element = enemyElement(token.kind);
+    const selected = enemySeat(token.row, token.slot) === this.model?.selectedEnemySeat;
     ctx.save();
     if (token.reach === 'out') ctx.globalAlpha = BOARD_VIEW.dimAlpha;
     else if (token.reach === 'air') ctx.globalAlpha = BOARD_VIEW.airAlpha;
@@ -308,6 +310,7 @@ export class BuildBoard {
     }
     ctx.restore();
     if (token.reach === 'air') this.drawAir(ctx, x, y, r);
+    if (selected) this.drawSelectedRing(ctx, x, y, r);
   }
 
   private drawTokenBase(
@@ -326,13 +329,17 @@ export class BuildBoard {
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    if (selected) {
-      ctx.strokeStyle = BOARD_VIEW.selectedInk;
-      ctx.lineWidth = BOARD_VIEW.selectedRing;
-      ctx.beginPath();
-      ctx.arc(x, y, r + BOARD_VIEW.selectedGap, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    if (selected) this.drawSelectedRing(ctx, x, y, r);
+  }
+
+  private drawSelectedRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+    ctx.save();
+    ctx.strokeStyle = BOARD_VIEW.selectedInk;
+    ctx.lineWidth = BOARD_VIEW.selectedRing;
+    ctx.beginPath();
+    ctx.arc(x, y, r + BOARD_VIEW.selectedGap, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawHp(ctx: CanvasRenderingContext2D, rect: Rect, hp: number, max: number): void {
@@ -497,7 +504,10 @@ export class BuildBoard {
       node.className = 'board-token enemy';
       node.dataset.seat = String(enemySeat(token.row, token.slot));
       node.dataset.enemyKind = token.kind;
+      node.dataset.enemyRow = token.row;
+      node.dataset.enemySlot = String(token.slot);
       node.dataset.count = String(token.count);
+      if (enemySeat(token.row, token.slot) === model.selectedEnemySeat) node.classList.add('selected');
       if (token.reach) {
         const className = token.reach === 'reach' ? 'in-reach' : token.reach === 'out' ? 'out-reach' : 'air-reach';
         node.classList.add(className);

@@ -80,8 +80,15 @@ import {
 } from './save.ts';
 import { loadGuildProgress, resetGuildProgress, writeGuildProgress } from './arenaSave.ts';
 import { BattleField } from './field.ts';
-import { BuildBoard, groupSlots, type BoardAllyToken, type BoardEnemyToken, type BoardModel } from './board.ts';
-import { describeAction, describeCondition } from './describe.ts';
+import {
+  BuildBoard,
+  enemySeat,
+  groupSlots,
+  type BoardAllyToken,
+  type BoardEnemyToken,
+  type BoardModel,
+} from './board.ts';
+import { describeAction, describeCondition, describeEnemy } from './describe.ts';
 import {
   BATTLE_ENCOUNTER_BACKDROPS,
   BATTLE_LEAGUE_BACKDROPS,
@@ -115,6 +122,8 @@ let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
 let selectedMemberIndex = 0;
 let reachMemberIndex = 0;
 let reachAction: ActionKind = 'attack';
+// The enemy token whose explanation took the rules column's place. An ally's token puts the rules back.
+let enemyHelp: { seat: number; kind: EnemyKind; count: number } | null = null;
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
@@ -323,6 +332,12 @@ function wireButtons(): void {
       moveFormationTo(Number(seat.dataset.formSeat));
       return;
     }
+    const enemy = target.closest<HTMLElement>('[data-enemy-kind]');
+    if (enemy) {
+      const kind = enemy.dataset.enemyKind as EnemyKind;
+      showEnemyHelp(kind, Number(enemy.dataset.seat), Number(enemy.dataset.count) || 1);
+      return;
+    }
     const token = target.closest<HTMLElement>('[data-member-index]');
     if (!token) return;
     selectMember(Number(token.dataset.memberIndex));
@@ -496,6 +511,55 @@ function selectMember(index: number): void {
   hideRuleHelp();
   renderParty();
   renderReach();
+}
+
+// An enemy token takes over the rules column: the name, attribute and count, then one line each for its traits, its own
+// move and the attributes that beat it.
+function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
+  enemyHelp = { seat, kind, count };
+  hideRuleHelp();
+  $('glParty').hidden = true;
+  const box = $('glEnemyHelp');
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'enemy-help-head';
+  const name = document.createElement('span');
+  name.className = 'enemy-help-name';
+  name.textContent = t(`enemy.${kind}`);
+  head.append(name);
+  const def = ENEMIES[kind];
+  if (def.element) {
+    head.append(enemyHelpSeparator(), elementChip(def.element, 'enemy-help-element'));
+  }
+  head.append(enemyHelpSeparator());
+  const amount = document.createElement('span');
+  amount.className = 'enemy-help-count';
+  amount.textContent = t('board.count', { n: count });
+  head.append(amount);
+  box.append(head);
+  for (const line of describeEnemy(kind)) {
+    const node = document.createElement('div');
+    node.className = 'enemy-help-line';
+    node.textContent = line;
+    box.append(node);
+  }
+  box.hidden = false;
+  renderBoard();
+}
+
+function enemyHelpSeparator(): HTMLElement {
+  const node = document.createElement('span');
+  node.className = 'enemy-help-sep';
+  node.textContent = t('list.sep');
+  return node;
+}
+
+function hideEnemyHelp(): void {
+  enemyHelp = null;
+  $('glParty').hidden = false;
+  const box = $('glEnemyHelp');
+  box.hidden = true;
+  box.replaceChildren();
 }
 
 function activeParts(): ArenaParts {
@@ -795,7 +859,15 @@ function renderReach(): void {
 // The board reads the same state as the rule column: the seats, the opponents and what the picked action reaches.
 function renderBoard(): void {
   if (!board || isGuildMode() || screen !== 'build') return;
-  board.render(boardModel());
+  const model = boardModel();
+  if (
+    enemyHelp &&
+    !model.enemies.some(token => token.kind === enemyHelp?.kind && enemySeat(token.row, token.slot) === enemyHelp.seat)
+  ) {
+    hideEnemyHelp();
+    model.selectedEnemySeat = null;
+  }
+  board.render(model);
 }
 
 function boardModel(): BoardModel {
@@ -850,6 +922,7 @@ function boardModel(): BoardModel {
     allyLabel: t('board.side.ally'),
     enemyLabel: t('board.side.enemy'),
     reachFromIndex: reachMemberIndex,
+    selectedEnemySeat: enemyHelp?.seat ?? null,
     emptyTitle: t('guild.formation.empty'),
     moveTitle: t('guild.formation.moveHere'),
   };
@@ -1312,6 +1385,7 @@ function formatRetreat(condition: RetreatCondition): string {
 }
 
 function renderParty(): void {
+  hideEnemyHelp();
   const box = $('glParty');
   box.replaceChildren();
   clampSelection();

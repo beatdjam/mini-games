@@ -250,7 +250,9 @@ button:disabled{opacity:.4;cursor:default}
 .board-token,.board-cell,.board-seat-number{position:absolute;margin:0;padding:0;border:0;background:transparent;pointer-events:auto;font:inherit;color:transparent;overflow:hidden}
 .board-token.ally{cursor:pointer;border-radius:6px}
 .board-token.ally:hover{background:var(--gl-lamp-hairline)}
-.board-token.enemy{pointer-events:none}
+.board-token.enemy{cursor:pointer;border-radius:6px}
+.board-token.enemy:hover{background:var(--gl-lamp-hairline)}
+.board-token.enemy.selected{background:var(--gl-lamp-hairline)}
 .board-cell.empty{display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10px;color:var(--gl-dim);background:transparent;border-radius:6px;cursor:pointer}
 .board-cell.empty:hover{background:var(--gl-lamp-hairline);color:var(--gl-lamp-soft)}
 .board-seat-number{padding:0 2px;font-size:10px;line-height:1.2;color:var(--gl-dim);background:var(--gl-seat-plate);border:1px solid var(--gl-line-faint);border-radius:2px;cursor:pointer}
@@ -260,6 +262,12 @@ button:disabled{opacity:.4;cursor:default}
 #glParty{flex:1;min-height:0;overflow:hidden;display:block}
 .member{border:1px solid var(--gl-line-soft);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));border-radius:var(--gl-radius);padding:8px}
 .rule-help{margin-top:6px;border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small);line-height:1.45;color:var(--gl-muted);flex:0 0 auto}
+.enemy-help{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:6px;border:1px solid var(--gl-line-soft);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));border-radius:var(--gl-radius);padding:8px}
+.enemy-help-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px;font-weight:var(--gl-weight-heading);font-size:var(--gl-font-body);color:var(--gl-name)}
+.enemy-help-sep{color:var(--gl-dim)}
+.enemy-help-count{color:var(--gl-lamp-soft);font-variant-numeric:tabular-nums}
+.enemy-help-element{font-size:var(--gl-font-small)}
+.enemy-help-line{font-size:var(--gl-font-small);line-height:1.45;color:var(--gl-muted)}
 .retreat-rule.hit{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:var(--gl-raised)}
 .member-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
 .member-name{font-weight:var(--gl-weight-heading);font-size:var(--gl-font-body);color:var(--gl-name);border-radius:2px;padding:0 2px}
@@ -509,6 +517,7 @@ button:disabled{opacity:.4;cursor:default}
         <div class="build-rules">
           <div id="glParty"></div>
           <div id="glRuleHelp" class="rule-help" hidden></div>
+          <div id="glEnemyHelp" class="enemy-help" hidden></div>
         </div>
       </div>
     </section>

@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
-import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
@@ -340,6 +340,37 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   el<HTMLButtonElement>('#glRebuild').click();
   expect($build().hidden).toBe(false);
   expect($fight().hidden).toBe(true);
+});
+
+test('an enemy token explains its traits and an ally token brings the rules back', () => {
+  openTrial();
+  change('#glEncounter', 'brute');
+
+  // The brute's token takes the rules column and carries the trait, its own charge and its weak attribute.
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="brute"]').click();
+  const help = el<HTMLElement>('#glEnemyHelp');
+  expect(help.hidden).toBe(false);
+  expect(el<HTMLElement>('#glParty').hidden).toBe(true);
+  expect(el('#glBoard .board-token.enemy[data-enemy-kind="brute"]').classList.contains('selected')).toBe(true);
+  expect(help.textContent).toContain(t('enemy.brute'));
+  expect(help.textContent).toContain(t('element.earth'));
+  expect(help.textContent).toContain(t('board.count', { n: 1 }));
+  for (const line of describeEnemy('brute')) expect(help.textContent).toContain(line);
+
+  // A storm shows its own cast; a plain soldier says it has no special trait.
+  change('#glEncounter', 'gale');
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="storm"]').click();
+  for (const line of describeEnemy('storm')) expect(help.textContent).toContain(line);
+
+  change('#glEncounter', 'field');
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="grunt"]').click();
+  expect(help.textContent).toContain(t('enemy.noTraits'));
+
+  // Picking an ally puts that member's rules back in the same column.
+  selectMember(0);
+  expect(help.hidden).toBe(true);
+  expect(el<HTMLElement>('#glParty').hidden).toBe(false);
+  expect(el('#glBoard .board-token.enemy.selected')).toBeFalsy();
 });
 
 test('the fight shows the ready pictures of the enemies on the stage', async () => {
