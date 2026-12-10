@@ -30,6 +30,8 @@ export interface BoardEnemyToken {
   count: number;
   slot: number; // 1-3, left to right inside its row
   reach: ReachMark | null;
+  name: string; // the kind's name, with a number when the same kind stands more than once
+  arrow: boolean; // the one enemy the picked rule's condition aims at
   title: string;
 }
 
@@ -237,7 +239,7 @@ export class BuildBoard {
     const start = this.allyAnchor(fromRect);
     const fromR = this.allyRadius(fromRect);
     for (const token of model.enemies) {
-      if (token.reach !== 'reach') continue;
+      if (!token.arrow) continue;
       const rect = layout.enemy.get(enemySeat(token.row, token.slot));
       if (!rect) continue;
       const end = this.enemyAnchor(rect);
@@ -323,7 +325,10 @@ export class BuildBoard {
       node.dataset.enemyKind = token.kind;
       node.dataset.enemyRow = token.row;
       node.dataset.enemySlot = String(token.slot);
+      node.dataset.enemyName = token.name;
+      node.dataset.reach = token.reach ?? '';
       node.dataset.count = String(token.count);
+      if (token.arrow) node.dataset.arrow = 'true';
       if (enemySeat(token.row, token.slot) === model.selectedEnemySeat) node.classList.add('selected');
       if (token.reach) {
         const className = token.reach === 'reach' ? 'in-reach' : token.reach === 'out' ? 'out-reach' : 'air-reach';
@@ -348,7 +353,8 @@ export class BuildBoard {
         node.append(this.hiddenMark(`trait ${trait}`, t(`trait.${trait}`)));
       }
       node.append(this.enemyCard(token));
-      node.title = token.title;
+      node.title =
+        token.reach === 'air' ? `${token.title}${t('list.sep')}${t('builder.reach.airReason')}` : token.title;
       this.place(node, rect);
       this.layer.append(node);
     }
@@ -410,7 +416,7 @@ export class BuildBoard {
     plate.className = 'board-enemy-plate';
     const name = document.createElement('span');
     name.className = 'board-enemy-name';
-    name.textContent = t(`enemy.${token.kind}`);
+    name.textContent = token.name;
     plate.append(name);
     const element = ENEMIES[token.kind].element;
     if (element) {

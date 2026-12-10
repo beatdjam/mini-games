@@ -40,7 +40,7 @@ import {
   type BattleOutcome,
   type BattleRun,
 } from '../logic/battle.ts';
-import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
+import { conditionTarget, deadRules, type DeadRuleReason, type GambitActor } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
   archivePartUsage,
@@ -140,6 +140,8 @@ let lastArenaMatch: number | null = null;
 let selectedMemberIndex = 0;
 let reachMemberIndex = 0;
 let reachAction: ActionKind = 'attack';
+// The condition of the rule whose reach the board shows; the default attack looks for the nearest enemy.
+let reachWhen: GambitCondition | null = { kind: 'nearestEnemy' };
 // The enemy token whose explanation took the rules column's place. An ally's token puts the rules back.
 let enemyHelp: { seat: number; kind: EnemyKind; count: number } | null = null;
 let speed: Speed = 1;
@@ -388,7 +390,11 @@ function wireButtons(): void {
     const enemy = target.closest<HTMLElement>('[data-enemy-kind]');
     if (enemy) {
       const kind = enemy.dataset.enemyKind as EnemyKind;
-      showEnemyHelp(kind, Number(enemy.dataset.seat), Number(enemy.dataset.count) || 1);
+      const reach =
+        enemy.dataset.reach === 'reach' || enemy.dataset.reach === 'out' || enemy.dataset.reach === 'air'
+          ? (enemy.dataset.reach as ReachMark)
+          : null;
+      showEnemyHelp(kind, Number(enemy.dataset.seat), Number(enemy.dataset.count) || 1, enemy.dataset.enemyName, reach);
       return;
     }
     const token = target.closest<HTMLElement>('[data-member-index]');
@@ -695,14 +701,21 @@ function selectMember(index: number): void {
   selectedMemberIndex = count === 0 ? 0 : Math.max(0, Math.min(count - 1, index));
   reachMemberIndex = selectedMemberIndex;
   reachAction = 'attack';
+  reachWhen = { kind: 'nearestEnemy' };
   hideRuleHelp();
   renderParty();
   renderReach();
 }
 
 // An enemy token takes over the rules column: the name, attribute and count, then one line each for its traits, its own
-// move and the attributes that beat it.
-function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
+// move and the attributes that beat it. A target a melee cannot reach while it flies says why.
+function showEnemyHelp(
+  kind: EnemyKind,
+  seat: number,
+  count: number,
+  name = t(`enemy.${kind}`),
+  reach: ReachMark | null = null,
+): void {
   enemyHelp = { seat, kind, count };
   hideRuleHelp();
   $('glParty').hidden = true;
@@ -711,10 +724,10 @@ function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
   box.replaceChildren();
   const head = document.createElement('div');
   head.className = 'enemy-help-head';
-  const name = document.createElement('span');
-  name.className = 'enemy-help-name';
-  name.textContent = t(`enemy.${kind}`);
-  head.append(name);
+  const nameNode = document.createElement('span');
+  nameNode.className = 'enemy-help-name';
+  nameNode.textContent = name;
+  head.append(nameNode);
   const def = ENEMIES[kind];
   if (def.element) {
     head.append(enemyHelpSeparator(), elementChip(def.element, 'enemy-help-element'));
@@ -725,6 +738,12 @@ function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
   amount.textContent = t('board.count', { n: count });
   head.append(amount);
   box.append(head);
+  if (reach === 'air') {
+    const reason = document.createElement('div');
+    reason.className = 'enemy-help-line enemy-help-reason';
+    reason.textContent = t('builder.reach.airReason');
+    box.append(reason);
+  }
   for (const line of describeEnemy(kind)) {
     const node = document.createElement('div');
     node.className = 'enemy-help-line';
@@ -1133,6 +1152,12 @@ function leagueMatchRow(index: number, position: number, current: boolean): HTML
   reward.className = 'league-match-reward';
   reward.textContent = t('arena.rewardWon', { parts });
   detail.append(foes, reward);
+  if (!open) {
+    const lockReason = document.createElement('span');
+    lockReason.className = 'league-match-lock-reason';
+    lockReason.textContent = t('guild.matchLockedReason');
+    detail.append(lockReason);
+  }
   button.append(number, name, mark, detail);
   return button;
 }
@@ -1166,15 +1191,6 @@ function leagueResetRow(): HTMLElement {
   return row;
 }
 
-function enemyGroups(enemies: readonly EnemySpawn[], row: 'front' | 'back'): Map<EnemyKind, number> {
-  const groups = new Map<EnemyKind, number>();
-  for (const spawn of enemies) {
-    if (spawn.row !== row) continue;
-    groups.set(spawn.kind, (groups.get(spawn.kind) ?? 0) + 1);
-  }
-  return groups;
-}
-
 // The build screen's reach marks: the selected member and the action the player is on decide what reaches each enemy.
 function memberReachActor(index: number): ReachActor | null {
   const slot = activeParty()[index];
@@ -1189,10 +1205,125 @@ function enemyReachActor(kind: EnemyKind, row: Row): ReachActor {
   return { row, reach: def.reach, attack: def.attack, airborne: def.traits.includes('flying') };
 }
 
-function opponentReach(kind: EnemyKind, row: Row): ReachMark | null {
-  const actor = memberReachActor(reachMemberIndex);
-  if (!actor) return null;
-  return reachMark(actor, enemyReachActor(kind, row), reachAction);
+// The screen's own view of one enemy, with every field a condition may read. Damage and timing stay in the battle.
+function enemyGambitActor(kind: EnemyKind, row: Row): GambitActor {
+  const def = ENEMIES[kind];
+  return {
+    classKind: null,
+    hp: def.hp,
+    maxHp: def.hp,
+    mp: 0,
+    maxMp: 0,
+    spirit: 0,
+    maxSpirit: 0,
+    alive: true,
+    row,
+    traits: def.traits,
+    element: def.element,
+    attack: def.attack,
+    reach: def.reach,
+    airborne: def.traits.includes('flying'),
+    casting: false,
+    aimTarget: null,
+  };
+}
+
+// The selected member as a condition sees it. A rule that picks an ally or the member itself finds no enemy arrow.
+function selectedGambitActor(): GambitActor | null {
+  const slot = activeParty()[reachMemberIndex];
+  if (!slot) return null;
+  const member = activeMember(reachMemberIndex);
+  const row = member ? memberRow(arena, member.id) : slot.row;
+  return {
+    classKind: slot.classKind,
+    hp: 1,
+    maxHp: 1,
+    mp: 0,
+    maxMp: 0,
+    spirit: 0,
+    maxSpirit: 0,
+    alive: true,
+    row,
+    traits: [],
+    element: null,
+    attack: CLASSES[slot.classKind].attack,
+    reach: CLASS_TUNE[slot.classKind].reach,
+    airborne: false,
+    casting: false,
+    aimTarget: null,
+  };
+}
+
+interface EnemyPlacement {
+  kind: EnemyKind;
+  row: Row;
+  count: number;
+  slot: number;
+  name: string;
+  spawnIndexes: number[]; // positions in currentOpponents(), so a condition's pick maps back to its token
+}
+
+// One token per enemy when the row has seats for them, so a condition's pick has one token to point at. A row with more
+// enemies than seats keeps the old grouping by kind and adds the count.
+function enemyPlacements(spawns: readonly EnemySpawn[]): EnemyPlacement[] {
+  const totals = new Map<EnemyKind, number>();
+  for (const spawn of spawns) totals.set(spawn.kind, (totals.get(spawn.kind) ?? 0) + 1);
+  const seen = new Map<EnemyKind, number>();
+  const numbers = spawns.map(spawn => {
+    const number = (seen.get(spawn.kind) ?? 0) + 1;
+    seen.set(spawn.kind, number);
+    return number;
+  });
+  const placements: EnemyPlacement[] = [];
+  for (const row of ['front', 'back'] as const) {
+    const entries = spawns.map((spawn, index) => ({ spawn, index })).filter(entry => entry.spawn.row === row);
+    if (entries.length > FRONT_SEATS.length) {
+      const groups = new Map<EnemyKind, number[]>();
+      for (const entry of entries) {
+        const members = groups.get(entry.spawn.kind) ?? [];
+        members.push(entry.index);
+        groups.set(entry.spawn.kind, members);
+      }
+      const slots = groupSlots(groups.size);
+      let at = 0;
+      for (const [kind, indexes] of groups) {
+        const slot = slots[at++];
+        if (slot === undefined) continue;
+        placements.push({ kind, row, count: indexes.length, slot, name: t(`enemy.${kind}`), spawnIndexes: indexes });
+      }
+      continue;
+    }
+    const slots = groupSlots(entries.length);
+    entries.forEach((entry, at) => {
+      const slot = slots[at];
+      if (slot === undefined) return;
+      const kindName = t(`enemy.${entry.spawn.kind}`);
+      const total = totals.get(entry.spawn.kind) ?? 1;
+      const name = total > 1 ? t('board.enemyNumbered', { name: kindName, n: numbers[entry.index]! }) : kindName;
+      placements.push({
+        kind: entry.spawn.kind,
+        row,
+        count: 1,
+        slot,
+        name,
+        spawnIndexes: [entry.index],
+      });
+    });
+  }
+  return placements;
+}
+
+// The token the picked rule aims at: the condition's pick among the enemies, or none for an ally rule.
+function reachTargetToken(placements: readonly EnemyPlacement[], spawns: readonly EnemySpawn[]): EnemyPlacement | null {
+  if (!reachWhen) return null;
+  const self = selectedGambitActor();
+  if (!self) return null;
+  const actors = spawns.map(spawn => enemyGambitActor(spawn.kind, spawn.row));
+  const target = conditionTarget(reachWhen, { self, allies: [self], enemies: actors });
+  if (!target) return null;
+  const index = actors.indexOf(target);
+  if (index < 0) return null;
+  return placements.find(placement => placement.spawnIndexes.includes(index)) ?? null;
 }
 
 // The chosen action's reach only means something for an enemy; a self or ally action falls back to the normal attack.
@@ -1249,23 +1380,23 @@ function boardModel(): BoardModel {
     });
   });
 
-  const enemies: BoardEnemyToken[] = [];
-  for (const row of ['front', 'back'] as const) {
-    const groups = [...enemyGroups(currentOpponents(), row)];
-    const slots = groupSlots(groups.length);
-    groups.forEach(([kind, count], index) => {
-      const slot = slots[index];
-      if (slot === undefined) return;
-      enemies.push({
-        kind,
-        row,
-        count,
-        slot,
-        reach: opponentReach(kind, row),
-        title: boardEnemyTitle(kind, count),
-      });
-    });
-  }
+  const spawns = currentOpponents();
+  const placements = enemyPlacements(spawns);
+  const target = reachTargetToken(placements, spawns);
+  const actor = memberReachActor(reachMemberIndex);
+  const enemies: BoardEnemyToken[] = placements.map(placement => {
+    const reach = actor ? reachMark(actor, enemyReachActor(placement.kind, placement.row), reachAction) : null;
+    return {
+      kind: placement.kind,
+      row: placement.row,
+      count: placement.count,
+      slot: placement.slot,
+      reach,
+      name: placement.name,
+      arrow: placement === target && reach === 'reach',
+      title: boardEnemyTitle(placement.name, placement.kind, placement.count),
+    };
+  });
 
   return {
     allies,
@@ -1280,9 +1411,9 @@ function boardModel(): BoardModel {
 }
 
 // The token's title carries the detail the board draws small: the attribute, the traits and the weak points.
-function boardEnemyTitle(kind: EnemyKind, count: number): string {
+function boardEnemyTitle(name: string, kind: EnemyKind, count: number): string {
   const def = ENEMIES[kind];
-  const parts = [t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count })];
+  const parts = [t('builder.enemyCount', { name, n: count })];
   if (def.element) parts.push(t(`element.${def.element}`));
   for (const trait of def.traits) parts.push(t(`trait.${trait}`));
   for (const note of weaknessNotes(def.element)) {
@@ -1689,6 +1820,12 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   body.append(head, meta, temperament, mastery);
   if (elements) body.append(elements);
   body.append(button);
+  if (button.disabled) {
+    const reason = document.createElement('span');
+    reason.className = 'roster-full-reason';
+    reason.textContent = t('guild.rosterFull', { max: partySeats(arena.cleared) });
+    body.append(reason);
+  }
   item.append(portrait, body);
   if (deployed) {
     const rule = arena.rules[member.id]?.[0];
@@ -2341,6 +2478,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
     row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
     markPartUsed('condition', rule.when.kind);
+    reachMemberIndex = memberIndex;
+    reachWhen = rule.when;
+    reachAction = rule.then;
     changed();
     renderParty();
   });
@@ -2358,6 +2498,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     refreshConditionTitles(when, rule.when, memberIndex);
     whenWord.textContent = conditionLabel(rule.when);
     row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+    reachMemberIndex = memberIndex;
+    reachWhen = rule.when;
+    reachAction = rule.then;
     closeRulePart(whenPart, whenWord);
     changed();
   });
@@ -2398,6 +2541,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     rule.then = action.value as ActionKind;
     reachMemberIndex = memberIndex;
     reachAction = rule.then;
+    reachWhen = rule.when;
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
     thenWord.textContent = actionLabel(rule.then);
@@ -2464,6 +2608,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   const focusRow = (): void => {
     reachMemberIndex = memberIndex;
     reachAction = rule.then;
+    reachWhen = rule.when;
     showRuleHelp(memberIndex, slotIndex);
     renderReach();
   };

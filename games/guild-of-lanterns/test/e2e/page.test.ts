@@ -149,6 +149,8 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(mageRow.textContent).toContain(t('element.fire'));
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
   expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
+  // A full party says why the bench member cannot go out.
+  expect(el('#glRoster [data-roster-bench] .roster-full-reason').textContent).toBe(t('guild.rosterFull', { max: 3 }));
   // The deployed sit in the board's seat shape, and the empty seats stay dotted.
   expect(el('#glRoster [data-roster-seat="1"] [data-roster-member="swordsman-1"]')).toBeTruthy();
   expect(el('#glRoster [data-roster-seat="4"] [data-roster-member="archer-1"]')).toBeTruthy();
@@ -168,6 +170,7 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
   expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(false);
+  expect(el('#glRoster [data-roster-bench] .roster-full-reason')).toBeNull();
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
@@ -212,6 +215,9 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(firstMatchRow.textContent).toContain(t('arena.open'));
   expect(firstMatchRow.textContent).toContain(t('condition.flyingEnemy'));
   expect(el('#glLeagueMatches [data-match="1"]').textContent).toContain(t('arena.locked'));
+  expect(el('#glLeagueMatches [data-match="1"] .league-match-lock-reason').textContent).toBe(
+    t('guild.matchLockedReason'),
+  );
   // The match still to win wears the thin amber line, and the main button carries its name.
   expect(firstMatchRow.classList.contains('current')).toBe(true);
   expect(el('#glLeagueMatches [data-match-go="0"]').textContent).toBe(
@@ -591,15 +597,31 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect(el('#glParty [data-member="0"]').hidden).toBe(false);
   expect(el('#glParty [data-member="1"]').hidden).toBe(true);
 
-  // The front swordsman reaches the golem but not the flying harpies.
+  // The board puts one token on each enemy of the row: the golem and two harpies, the harpies numbered.
+  const enemyTokens = [...el('#glBoard').querySelectorAll<HTMLElement>('.board-token.enemy')];
+  expect(enemyTokens).toHaveLength(3);
+  expect(enemyTokens.map(token => token.dataset.enemyName)).toEqual([
+    t('enemy.golem'),
+    t('board.enemyNumbered', { name: t('enemy.harpy'), n: 1 }),
+    t('board.enemyNumbered', { name: t('enemy.harpy'), n: 2 }),
+  ]);
+  // The front swordsman reaches the golem but not the two flying harpies.
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(1);
-  expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(1);
-  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(2);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(2);
+  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(3);
+  // The arrow points at the one enemy the default rule picks: the nearest, the golem.
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
+  expect(el<HTMLElement>('#glBoard .board-token.enemy[data-arrow="true"]').dataset.enemyKind).toBe('golem');
 
-  // The archer in the back row reaches both groups.
+  // The × on a flying enemy says why a sword cannot reach it.
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="harpy"]').click();
+  expect(el('#glEnemyHelp').textContent).toContain(t('builder.reach.airReason'));
+
+  // The member in the back reaches all three tokens and still points at the one it aims at.
   selectMember(2);
-  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(2);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(3);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(0);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
 
   // The fight opens from the build; the log fills, and the screen still fits one viewport.
   el<HTMLButtonElement>('[data-speed="instant"]').click();

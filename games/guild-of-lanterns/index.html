@@ -258,6 +258,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .league-match-foe{display:grid;place-items:center;width:var(--gl-match-foe);height:var(--gl-match-foe);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
 .league-match-foe img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
 .league-match-reward{font-size:var(--gl-font-small);font-weight:800;color:var(--gl-lamp)}
+.league-match-lock-reason{font-size:var(--gl-font-tiny);font-weight:700;color:var(--gl-dim);white-space:nowrap}
 .league-match.won{border-color:var(--gl-line);color:var(--gl-name)}
 .league-match.won .league-match-mark{color:var(--gl-lamp-soft)}
 .league-match.locked{opacity:.55}
@@ -389,6 +390,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .roster-mastery{font-size:var(--gl-font-small);line-height:1.4;color:var(--gl-muted);margin:0}
 .roster-elements{display:flex;flex-wrap:wrap;gap:3px;margin:0}
 .roster-toggle{font-size:var(--gl-font-label);padding:3px 10px;margin-top:4px;align-self:flex-start}
+.roster-full-reason{font-size:var(--gl-font-tiny);line-height:1.35;color:var(--gl-dim)}
 .archive-groups{display:flex;flex-direction:column;gap:10px;line-height:1.25}
 .archive-group-title{font-size:var(--gl-font-small);letter-spacing:.12em;color:var(--gl-dim);text-transform:uppercase;margin:0 0 4px}
 .archive-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -477,6 +479,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .enemy-help-count{color:var(--gl-lamp-soft);font-variant-numeric:tabular-nums}
 .enemy-help-element{font-size:var(--gl-font-small)}
 .enemy-help-line{font-size:var(--gl-font-small);line-height:1.45;color:var(--gl-muted)}
+.enemy-help-reason{color:var(--gl-danger);font-weight:700}
 .retreat-rule.hit{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:var(--gl-raised)}
 .rule.flash,.member-name.flash{animation-name:ruleFlash;animation-timing-function:ease-out}
 @keyframes ruleFlash{0%,100%{background:transparent;box-shadow:none}30%{background:rgba(255,196,107,.16);box-shadow:0 0 0 1px var(--gl-lamp) inset}}
