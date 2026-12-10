@@ -6,7 +6,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
 import {
   LEAGUES,
   REWARD_PICK_COUNT,
@@ -130,6 +130,10 @@ let guildTab: GuildTab = 'leagues';
 let arena: GuildProgress = loadGuildProgress();
 let selectedLeague: string = firstOpenLeague().id;
 let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+// The league whose match list the guild shows, or null while no league card has been opened.
+let leagueDetail: string | null = null;
+// Whether the league list is asking before it wipes the guild's progress.
+let resetConfirming = false;
 // The match the fight on screen started, so "Again" replays it after a win moves the arena to the next match.
 let lastArenaMatch: number | null = null;
 // The member whose rules the build screen shows, and the action whose reach the opponent row marks.
@@ -321,18 +325,28 @@ function wireButtons(): void {
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
-  $('glArenaMatches').addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-match]');
-    if (!button) return;
-    const index = Number(button.dataset.match);
-    if (!arenaMatchOpen(arena.cleared, index)) return;
-    arenaMatch = index;
-    reachMemberIndex = selectedMemberIndex;
-    reachAction = 'attack';
-    renderArena();
-    renderBuildTitle();
-    renderParty();
-    renderReach();
+  $('glLeagueMatches').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const match = target.closest<HTMLButtonElement>('[data-match]');
+    if (match) {
+      const index = Number(match.dataset.match);
+      if (!leagueDetail || !arenaMatchOpen(arena.cleared, index)) return;
+      openLeagueMatch(leagueDetail, index);
+      return;
+    }
+    if (target.closest('[data-reset-yes]')) {
+      resetArena();
+      return;
+    }
+    if (target.closest('[data-reset-no]')) {
+      resetConfirming = false;
+      renderLeagueMatches();
+      return;
+    }
+    if (target.closest('#glArenaReset')) {
+      resetConfirming = true;
+      renderLeagueMatches();
+    }
   });
   $('glGuildTabs').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
@@ -343,7 +357,7 @@ function wireButtons(): void {
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
     if (!button) return;
-    openLeague(button.dataset.league ?? '');
+    showLeagueMatches(button.dataset.league ?? '');
   });
   $('glRoster').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-member]');
@@ -370,7 +384,6 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
-  $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
   $<HTMLButtonElement>('glIntroClose').addEventListener('click', () => {
     arena.introClosed = true;
     writeGuildProgress(arena);
@@ -550,17 +563,32 @@ function nextLeagueMatch(): number | null {
 function openGuild(): void {
   pageMode = 'guild';
   screen = 'build';
+  resetConfirming = false;
   resetBattle();
   renderLocation();
 }
 
-function openLeague(leagueId: string): void {
+// A league card opens its matches in the guild; the build screen waits behind a match.
+function showLeagueMatches(leagueId: string): void {
   const league = LEAGUES.find(item => item.id === leagueId);
   if (!league || !leagueOpen(arena.cleared, league)) return;
   selectedLeague = league.id;
+  leagueDetail = league.id;
+  resetConfirming = false;
+  pageMode = 'guild';
+  screen = 'build';
+  resetBattle();
+  renderLocation();
+}
+
+function openLeagueMatch(leagueId: string, index: number): void {
+  const league = LEAGUES.find(item => item.id === leagueId);
+  if (!league || !leagueOpen(arena.cleared, league) || !arenaMatchOpen(arena.cleared, index)) return;
+  selectedLeague = league.id;
+  leagueDetail = league.id;
+  arenaMatch = index;
   pageMode = 'league';
   screen = 'build';
-  arenaMatch = firstOpenMatch(arena.cleared, league.id);
   selectedMemberIndex = 0;
   reachMemberIndex = 0;
   reachAction = 'attack';
@@ -883,6 +911,7 @@ function clampSelection(): void {
 }
 
 function labelControls(): void {
+  $('glBackToGuild').textContent = t(isArenaMode() ? 'guild.backToLeague' : 'guild.back');
   $('glFight').textContent = t(isArenaMode() ? 'arena.fight' : isDiveMode() ? 'battle.dive' : 'battle.fight');
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
   $('glTestRun').textContent = t('arena.testRun');
@@ -903,7 +932,9 @@ function renderDungeonFloors(): void {
 function resetArena(): void {
   arena = resetGuildProgress();
   selectedLeague = firstOpenLeague().id;
+  leagueDetail = selectedLeague;
   arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+  resetConfirming = false;
   resetBattle();
   renderLocation();
 }
@@ -914,45 +945,119 @@ function renderArena(): void {
   if (!indexes.includes(arenaMatch) || !arenaMatchOpen(arena.cleared, arenaMatch)) {
     arenaMatch = indexes.find(index => index <= arena.cleared) ?? indexes[0] ?? 0;
   }
+  renderArenaReward();
+  $('glArena').hidden = $('glArenaReward').hidden;
+}
+
+// The opened league's matches in the guild: number and name, the enemy faces, the reward and how far each has come,
+// with "start over" below them. The build screen carries only the chosen match's reward.
+function renderLeagueMatches(): void {
+  const box = $('glLeagueMatches');
+  const split = $('glLeagueSplit');
+  const league = leagueDetail ? LEAGUES.find(item => item.id === leagueDetail) : null;
+  box.replaceChildren();
+  if (!league) {
+    box.hidden = true;
+    split.classList.remove('detail');
+    return;
+  }
+  box.hidden = false;
+  split.classList.add('detail');
   const progress = leagueProgress(arena, league);
-  $('glArenaProgress').textContent = t('guild.leagueProgress', {
+  const head = document.createElement('div');
+  head.className = 'league-matches-head';
+  head.textContent = t('guild.leagueProgress', {
     league: t(`league.${league.id}`),
     won: progress.won,
     total: progress.total,
   });
-  renderArenaMatches();
-  renderArenaReward();
+  const list = document.createElement('div');
+  list.className = 'league-match-list';
+  leagueMatchIndexes(league).forEach((index, position) => list.append(leagueMatchRow(index, position)));
+  box.append(head, list, leagueResetRow());
 }
 
-function renderArenaMatches(): void {
-  const box = $('glArenaMatches');
-  box.replaceChildren();
-  const indexes = leagueMatchIndexes(selectedLeagueData());
-  indexes.forEach((index, position) => {
-    const match = ARENA_MATCHES[index];
-    if (!match) return;
-    const won = arenaMatchWon(arena.cleared, index);
-    const open = arenaMatchOpen(arena.cleared, index);
+function matchEnemyKinds(match: ArenaMatch): EnemyKind[] {
+  const kinds: EnemyKind[] = [];
+  for (const spawn of match.enemies) {
+    if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
+  }
+  return kinds;
+}
+
+function leagueMatchRow(index: number, position: number): HTMLElement {
+  const match = ARENA_MATCHES[index];
+  const won = arenaMatchWon(arena.cleared, index);
+  const open = arenaMatchOpen(arena.cleared, index);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'league-match';
+  button.dataset.match = String(index);
+  button.disabled = !open || !match;
+  if (won) button.classList.add('won');
+  if (!open) button.classList.add('locked');
+  const number = document.createElement('span');
+  number.className = 'league-match-num';
+  number.textContent = String(position + 1);
+  const name = document.createElement('span');
+  name.className = 'league-match-name';
+  name.textContent = match ? t(`arena.match.${match.id}`) : '';
+  const mark = document.createElement('span');
+  mark.className = 'league-match-mark';
+  mark.textContent = won ? t('arena.won') : open ? t('arena.open') : t('arena.locked');
+  const detail = document.createElement('span');
+  detail.className = 'league-match-detail';
+  const foes = document.createElement('span');
+  foes.className = 'league-match-foes';
+  for (const kind of match ? matchEnemyKinds(match) : []) {
+    const tile = document.createElement('span');
+    tile.className = 'league-match-foe';
+    const image = document.createElement('img');
+    image.src = foeSourceUrl(kind);
+    image.alt = t(`enemy.${kind}`);
+    image.draggable = false;
+    tile.append(image);
+    foes.append(tile);
+  }
+  const parts =
+    match && matchGrantsReward(index) && match.reward.length > 0
+      ? match.reward.map(arenaPartLabel).join(t('list.sep'))
+      : t('arena.none');
+  const reward = document.createElement('span');
+  reward.className = 'league-match-reward';
+  reward.textContent = t('arena.rewardWon', { parts });
+  detail.append(foes, reward);
+  button.append(number, name, mark, detail);
+  return button;
+}
+
+// "Start over" waits under the match list and asks before wiping the guild's progress.
+function leagueResetRow(): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'league-reset';
+  if (resetConfirming) {
+    const ask = document.createElement('span');
+    ask.className = 'league-reset-ask';
+    ask.textContent = t('arena.resetConfirm');
+    const yes = document.createElement('button');
+    yes.type = 'button';
+    yes.id = 'glArenaResetYes';
+    yes.dataset.resetYes = '';
+    yes.textContent = t('arena.reset');
+    const no = document.createElement('button');
+    no.type = 'button';
+    no.id = 'glArenaResetNo';
+    no.dataset.resetNo = '';
+    no.textContent = t('arena.cancel');
+    row.append(ask, yes, no);
+  } else {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'arena-match';
-    button.dataset.match = String(index);
-    button.disabled = !open;
-    if (index === arenaMatch) button.classList.add('selected');
-    if (won) button.classList.add('won');
-    if (!open) button.classList.add('locked');
-    const number = document.createElement('span');
-    number.className = 'arena-match-num';
-    number.textContent = String(position + 1);
-    const name = document.createElement('span');
-    name.className = 'arena-match-name';
-    name.textContent = t(`arena.match.${match.id}`);
-    const mark = document.createElement('span');
-    mark.className = 'arena-match-mark';
-    mark.textContent = won ? t('arena.won') : open ? '' : t('arena.locked');
-    button.append(number, name, mark);
-    box.append(button);
-  });
+    button.id = 'glArenaReset';
+    button.textContent = t('arena.reset');
+    row.append(button);
+  }
+  return row;
 }
 
 function enemyGroups(enemies: readonly EnemySpawn[], row: 'front' | 'back'): Map<EnemyKind, number> {
@@ -1159,6 +1264,7 @@ function renderGuild(): void {
   renderIntro();
   $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
+  renderLeagueMatches();
   renderClearRecord();
   renderPendingReward();
   renderRoster();

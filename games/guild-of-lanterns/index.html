@@ -159,17 +159,25 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .dungeon-floors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .floor-chip{font-size:var(--gl-font-small);color:var(--gl-muted);border:1px solid var(--gl-line-faint);background:var(--gl-sunk);padding:2px 7px;border-radius:2px}
 .arena{margin:4px 0 8px;border:1px solid var(--gl-line-soft);background:var(--gl-sunk);padding:8px;border-radius:var(--gl-radius-small)}
-.arena-head{align-items:baseline;gap:10px}
-.arena-head #glArenaProgress{color:var(--gl-lamp-soft);font-weight:600}
-.arena-matches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
-.arena-match{display:grid;grid-template-columns:1.4em minmax(0,1fr) auto;align-items:center;gap:5px;text-align:left;padding:4px 6px}
-.arena-match-num{color:var(--gl-lamp);font-variant-numeric:tabular-nums;text-align:right}
-.arena-match-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.arena-match-mark{font-size:var(--gl-font-tiny);color:var(--gl-dim);white-space:nowrap}
-.arena-match.won{border-color:var(--gl-line);color:var(--gl-name)}
-.arena-match.selected{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:var(--gl-raised)}
-.arena-match.locked{opacity:.5}
 .arena-reward{border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small)}
+.league-matches{display:flex;flex-direction:column;min-height:0;gap:6px;border:1px solid var(--gl-line-soft);background:var(--gl-sunk);border-radius:var(--gl-radius);padding:8px 10px}
+.league-matches-head{font-size:var(--gl-font-small);font-weight:600;color:var(--gl-lamp-soft)}
+.league-match-list{display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden}
+.league-match{display:grid;grid-template-columns:1.4em minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:2px 8px;text-align:left;padding:5px 8px}
+.league-match-num{grid-column:1;grid-row:1;color:var(--gl-lamp);font-variant-numeric:tabular-nums;text-align:right;align-self:baseline}
+.league-match-name{grid-column:2;grid-row:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.league-match-mark{grid-column:3;grid-row:1;font-size:var(--gl-font-tiny);color:var(--gl-dim);white-space:nowrap}
+.league-match-detail{grid-column:2 / -1;grid-row:2;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.league-match-foes{display:flex;align-items:center;gap:3px;min-width:0}
+.league-match-foe{display:grid;place-items:center;width:var(--gl-league-foe);height:var(--gl-league-foe);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
+.league-match-foe img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.league-match-reward{font-size:var(--gl-font-tiny);color:var(--gl-muted)}
+.league-match.won{border-color:var(--gl-line);color:var(--gl-name)}
+.league-match.won .league-match-mark{color:var(--gl-lamp-soft)}
+.league-match.locked{opacity:.5}
+.league-reset{margin-top:auto;padding-top:6px;border-top:1px solid var(--gl-line-faint);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.league-reset-ask{font-size:var(--gl-font-small);color:var(--gl-muted)}
+.league-reset button{font-size:var(--gl-font-small);padding:3px 10px}
 .arena-reward-title{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim);text-transform:uppercase;margin-bottom:2px}
 .arena-reward-parts{color:var(--gl-lamp-soft)}
 .arena-reward-taken{color:var(--gl-muted);font-size:var(--gl-font-small);margin-top:2px}
@@ -218,6 +226,9 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .guild-panel{height:100%;overflow:auto;padding-right:2px}
 .league-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(170px,1fr));gap:var(--gl-gap)}
 .guild-panel[data-guild-panel="leagues"]{display:flex;flex-direction:column}
+.league-split{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.league-split.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:var(--gl-gap)}
+.league-split.detail > *{min-height:0}
 #glLeagues{flex:1 1 0;min-height:0}
 .league{display:grid;grid-template-columns:14px minmax(0,1fr) auto;grid-template-rows:auto auto auto 1fr;gap:3px 10px;text-align:left;padding:9px 12px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));color:var(--gl-text)}
 .league:hover{border-color:var(--gl-lamp)}
@@ -528,7 +539,9 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   .guild-body{overflow:visible}
   .guild-panel{height:auto;overflow:visible}
   .guild-panel[data-guild-panel="leagues"]{display:block}
+  .league-split,.league-split.detail{display:flex;flex-direction:column}
   #glLeagues{flex:none;grid-template-rows:none;grid-auto-rows:auto}
+  .league-matches{min-height:auto}
   #glBuild,#glBattle{height:auto;overflow:visible}
   .build-top,.build-main,.fight-top,.fight-bottom{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
   .build-top{display:flex;flex-direction:column}
@@ -544,7 +557,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   #glApp{padding:8px 10px 12px}
   .league-list,.roster-seat-grid,.roster-bench-list,.archive-list{grid-template-columns:minmax(0,1fr)}
   .clear-members{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .arena-matches{grid-template-columns:minmax(0,1fr)}
   #glParty{grid-template-columns:minmax(0,1fr)}
   .rule{grid-template-columns:1.6em minmax(0,1fr) auto}
   .formation-seats,.seat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -583,7 +595,10 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
           </ol>
         </section>
         <div id="glPendingReward" class="pending-reward" hidden></div>
-        <div id="glLeagues" class="league-list"></div>
+        <div class="league-split" id="glLeagueSplit">
+          <div id="glLeagues" class="league-list"></div>
+          <section id="glLeagueMatches" class="league-matches" hidden></section>
+        </div>
         <div class="row guild-trials">
           <button id="glTrialSingle" type="button" data-i18n="guild.trial.single"></button>
           <button id="glTrialDive" type="button" data-i18n="guild.trial.dive"></button>
@@ -618,12 +633,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
         </div>
         <div class="build-settings">
           <section id="glArena" class="arena" hidden>
-            <div class="row arena-head">
-              <span data-i18n="arena.progressLabel"></span>
-              <span id="glArenaProgress"></span>
-              <button id="glArenaReset" type="button" data-i18n="arena.reset"></button>
-            </div>
-            <div id="glArenaMatches" class="arena-matches"></div>
             <div id="glArenaReward" class="arena-reward"></div>
           </section>
           <div class="build-selects">

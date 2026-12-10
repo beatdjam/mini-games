@@ -44,9 +44,35 @@ function showGuildTab(tab: 'leagues' | 'roster' | 'archive'): void {
   el<HTMLButtonElement>(`#glGuildTabs [data-guild-tab="${tab}"]`).click();
 }
 
-function openLeague(id: string): void {
+function showLeagueMatches(id: string): void {
   showGuildTab('leagues');
   el<HTMLButtonElement>(`#glLeagues [data-league="${id}"]`).click();
+}
+
+function leagueMatch(index: number): HTMLButtonElement {
+  return el<HTMLButtonElement>(`#glLeagueMatches [data-match="${index}"]`);
+}
+
+// The league card opens its match list; the first match still to win opens the build screen.
+function openLeague(id: string): void {
+  showLeagueMatches(id);
+  const list = el('#glLeagueMatches');
+  const match =
+    list.querySelector<HTMLButtonElement>('.league-match:not([disabled]):not(.won)') ??
+    list.querySelector<HTMLButtonElement>('.league-match:not([disabled])');
+  if (!match) throw new Error(`no open match in ${id}`);
+  match.click();
+}
+
+function openLeagueMatch(id: string, index: number): void {
+  showLeagueMatches(id);
+  leagueMatch(index).click();
+}
+
+function resetLeague(id: string): void {
+  showLeagueMatches(id);
+  el<HTMLButtonElement>('#glArenaReset').click();
+  el<HTMLButtonElement>('#glArenaResetYes').click();
 }
 
 function openTrial(): void {
@@ -169,18 +195,47 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   );
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive');
 
-  // the first league opens its three matches on the build screen
-  openLeague('novice');
-  expect($guild().hidden).toBe(true);
-  expect(el('#glLayout').hidden).toBe(false);
-  expect($build().hidden).toBe(false);
-  expect($fight().hidden).toBe(true);
-  expect(el('#glArena').hidden).toBe(false);
-  const matches = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
+  // the first league opens its three matches inside the guild; a match opens its own build screen
+  showLeagueMatches('novice');
+  expect($guild().hidden).toBe(false);
+  expect(el<HTMLElement>('#glLeagueMatches').hidden).toBe(false);
+  expect(el('#glLeagues').querySelectorAll('.league')).toHaveLength(4);
+  const matches = el('#glLeagueMatches').querySelectorAll<HTMLButtonElement>('.league-match');
   expect(matches).toHaveLength(3);
   expect(matches[0]!.disabled).toBe(false);
   expect(matches[1]!.disabled).toBe(true);
   expect(matches[2]!.disabled).toBe(true);
+  // Each match names its number, the enemy faces, its reward and whether it can be fought.
+  const firstMatchRow = el('#glLeagueMatches [data-match="0"]');
+  expect(firstMatchRow.textContent).toContain(t('arena.match.yard'));
+  expect(firstMatchRow.querySelectorAll('.league-match-foe img')).toHaveLength(1);
+  expect(firstMatchRow.textContent).toContain(t('arena.open'));
+  expect(firstMatchRow.textContent).toContain(t('condition.flyingEnemy'));
+  expect(el('#glLeagueMatches [data-match="1"]').textContent).toContain(t('arena.locked'));
+  // The league panel and the match list fit 1280x800 without a scroll.
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+  noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="leagues"]'), 'leagues with a match list');
+  noScroll(el<HTMLElement>('#glLeagueMatches'), 'match list');
+  // "Start over" waits under the list and asks before it wipes the progress.
+  el<HTMLButtonElement>('#glArenaReset').click();
+  expect(el<HTMLButtonElement>('#glArenaResetYes')).toBeTruthy();
+  el<HTMLButtonElement>('#glArenaResetNo').click();
+  expect(el<HTMLButtonElement>('#glArenaReset')).toBeTruthy();
+
+  // The first match opens the build screen, which names the match and shows its reward but keeps no match cards.
+  leagueMatch(0).click();
+  expect($guild().hidden).toBe(true);
+  expect(el('#glLayout').hidden).toBe(false);
+  expect($build().hidden).toBe(false);
+  expect($fight().hidden).toBe(true);
+  expect(el('#glBuildTitle').textContent).toBe(
+    t('arena.matchHeading', { league: t('league.novice'), n: 1, name: t('arena.match.yard') }),
+  );
+  expect(el('#glBackToGuild').textContent).toBe(t('guild.backToLeague'));
+  expect(document.querySelector('#glArenaMatches')).toBeNull();
+  expect(document.querySelector('#glArenaProgress')).toBeNull();
+  expect(el<HTMLElement>('#glArena').hidden).toBe(false);
+  expect(el('#glArenaReward').textContent).toContain(t('condition.flyingEnemy'));
 
   // three members go out; the board shows a token for each, and the mage's token carries the two attributes she can cast
   expect(el('#glBoard').querySelectorAll('.board-token.ally')).toHaveLength(3);
@@ -201,14 +256,16 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(result).toContain(t('arena.match.yard'));
   expect(result).toContain(t('arena.rewardWon', { parts: '' }));
   expect(result).toContain(t('condition.flyingEnemy'));
-  const after = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
+
+  // the guild's list marks the win and opens the next match
+  showLeagueMatches('novice');
+  expect($guild().hidden).toBe(false);
+  const after = el('#glLeagueMatches').querySelectorAll<HTMLButtonElement>('.league-match');
   expect(after[0]!.classList.contains('won')).toBe(true);
   expect(after[1]!.disabled).toBe(false);
   expect(after[2]!.disabled).toBe(true);
 
   // the new part is in the guild's archive with its NEW mark
-  openGuild();
-  expect($guild().hidden).toBe(false);
   showGuildTab('archive');
   expect(el('#glArchive').textContent).toContain(t('condition.flyingEnemy'));
   expect(el('#glArchive').textContent).toContain(t('builder.new'));
@@ -345,11 +402,9 @@ test('the trial one battle and the dive still work', async () => {
 });
 
 test('the chosen seats put the members in the same seats on the field', () => {
-  openLeague('horde');
-  expect(el('#glBoard .board-token.ally[data-seat="4"][data-member="archer-1"]')).toBeTruthy();
-
   // The next open league match fights with the chosen seats, and the member cards keep those seats.
-  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  openLeagueMatch('horde', 3);
+  expect(el('#glBoard .board-token.ally[data-seat="4"][data-member="archer-1"]')).toBeTruthy();
   el<HTMLButtonElement>('[data-speed="4"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(0);
@@ -442,8 +497,7 @@ test('a rule that is never read is marked, and the mark shows the reason', () =>
 });
 
 test('the build and fight screens fit one viewport, and the build shows the reach', () => {
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  openLeagueMatch('novice', 1);
 
   // The build screen fits 1280x800 and the member picked in the seat drawing owns the rules column.
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
@@ -509,8 +563,7 @@ test('an enemy token explains its traits and an ally token brings the rules back
 });
 
 test('the fight shows the ready pictures of the enemies on the stage', async () => {
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  openLeagueMatch('novice', 1);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
 
@@ -532,8 +585,7 @@ test('the fight shows the ready pictures of the enemies on the stage', async () 
 });
 
 test('the fight loads the picture of its battlefield backdrop', async () => {
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  openLeagueMatch('novice', 1);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
 
@@ -545,7 +597,7 @@ test('the fight loads the picture of its battlefield backdrop', async () => {
 });
 
 test('a member moves to an empty seat or swaps with another member', () => {
-  openLeague('horde');
+  openLeagueMatch('horde', 3);
   // Pick the archer and put her on the empty front seat 3.
   el<HTMLElement>('#glBoard .board-token.ally[data-member="archer-1"]').click();
   el<HTMLElement>('#glBoard .board-cell.empty[data-seat="3"]').click();
@@ -560,7 +612,6 @@ test('a member moves to an empty seat or swaps with another member', () => {
   expect(el('#glBoard .board-token.ally[data-seat="5"][data-member="swordsman-2"]')).toBeTruthy();
 
   // The member card shows the archer on the seat she took.
-  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glFightSeats .seat[data-seat="3"][data-id^="archer"]')).toBeTruthy();
@@ -576,8 +627,7 @@ test('the roster, the board and the fight show the members faces', async () => {
     .toBe(true);
 
   // The build board shows the small face inside each ally token.
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  openLeagueMatch('novice', 1);
   const boardMembers = [...el('#glBoard').querySelectorAll<HTMLElement>('.board-token.ally')]
     .map(node => node.dataset.member)
     .filter((id): id is string => !!id);
@@ -633,8 +683,7 @@ test('a flying enemy rises in the air and comes down to the ground', async () =>
 
 test('the fight and the build keep their frames free of scroll with many enemies and four members', () => {
   // The horde league's swarm match: four members and six enemies.
-  openLeague('horde');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  openLeagueMatch('horde', 3);
   noScroll(el('#glBoard'), 'board');
   noScroll(el('#glParty'), 'rules');
   el<HTMLButtonElement>('[data-speed="instant"]').click();
@@ -692,8 +741,8 @@ test('the fight keeps the matchup chart and the seed in an info popup', () => {
 
 test('the battle result leads on to the next match, a rebuild, or the guild', () => {
   // Start from a fresh arena so the first match is the one to fight.
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaReset').click();
+  resetLeague('novice');
+  leagueMatch(0).click();
   el<HTMLButtonElement>('[data-speed="instant"]').click();
 
   // A win names the next match, and the main button opens its build screen.
@@ -727,10 +776,11 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
   el<HTMLButtonElement>('#glNext').click();
   expect($build().hidden).toBe(false);
   expect(el('#glBuildTitle').textContent).toContain(t('arena.match.sky'));
-  expect(el('#glArenaMatches [data-match="1"]').classList.contains('selected')).toBe(true);
+  expect(document.querySelector('#glArenaMatches')).toBeNull();
 
   // A loss makes "Rebuild" the main button and leaves the next match out.
-  el<HTMLButtonElement>('#glArenaReset').click();
+  resetLeague('novice');
+  leagueMatch(0).click();
   for (let member = 0; member < 3; member++) {
     selectMember(member);
     const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
@@ -749,16 +799,17 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
 
   el<HTMLButtonElement>('#glRebuild').click();
   expect($build().hidden).toBe(false);
-  expect(el('#glArenaMatches [data-match="0"]').classList.contains('selected')).toBe(true);
+  expect(el('#glBuildTitle').textContent).toContain(t('arena.match.yard'));
+  expect(document.querySelector('#glArenaMatches')).toBeNull();
 });
 
 test('a test run on a league build shows the averages and the win rate without clearing the match', () => {
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="0"]').click();
+  showLeagueMatches('novice');
+  const progress = el('.league-matches-head').textContent;
+  const won = el('#glLeagueMatches').querySelectorAll('.league-match.won').length;
+  leagueMatch(0).click();
   expect(el<HTMLButtonElement>('#glTestRun').hidden).toBe(false);
   expect(el('#glTestRun').textContent).toBe(t('arena.testRun'));
-  const progress = el('#glArenaProgress').textContent;
-  const won = el('#glArenaMatches').querySelectorAll('.arena-match.won').length;
 
   el<HTMLButtonElement>('#glTestRun').click();
 
@@ -775,14 +826,14 @@ test('a test run on a league build shows the averages and the win rate without c
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 
   // The test run fights for the numbers only: the cleared count and the won matches do not move.
-  expect(el('#glArenaProgress').textContent).toBe(progress);
-  expect(el('#glArenaMatches').querySelectorAll('.arena-match.won').length).toBe(won);
+  showLeagueMatches('novice');
+  expect(el('.league-matches-head').textContent).toBe(progress);
+  expect(el('#glLeagueMatches').querySelectorAll('.league-match.won').length).toBe(won);
 });
 
 test('a downed member and the member pushed into its seat keep their names apart', () => {
   // Start from a fresh roster: one swordsman in front and an archer and a mage in back.
-  openLeague('novice');
-  el<HTMLButtonElement>('#glArenaReset').click();
+  resetLeague('novice');
   openTrial();
   change('#glEncounter', 'sky');
   change('#glLevel', '2');
