@@ -2134,11 +2134,107 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const section = document.createElement('section');
   section.className = 'member gl-panel';
   section.dataset.member = String(memberIndex);
+  section.style.setProperty('--gl-rule-lift', `${VIEW_TUNE.ruleDragLift}px`);
+  section.style.setProperty('--gl-rule-drop-line', `${VIEW_TUNE.ruleDropLine}px`);
+  section.style.setProperty('--gl-rule-drop-color', VIEW_TUNE.ruleDropColor);
+  section.style.setProperty('--gl-rule-drag-shadow', VIEW_TUNE.ruleDragShadow);
   const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
   for (let slotIndex = 0; slotIndex < memberSlotCount(memberIndex); slotIndex++) {
     section.append(renderRuleRow(memberIndex, slotIndex, dead[slotIndex] ?? null));
   }
   return section;
+}
+
+// A row moves by swapping its place in the member's rule list. The save keeps the new order, and the counts follow
+// the rows they belong to instead of staying on the old line numbers.
+function moveRuleOrder(memberIndex: number, from: number, to: number): void {
+  const rules = activeRules()[memberIndex];
+  if (!rules || from === to || from < 0 || to < 0 || from >= rules.length || to >= rules.length) return;
+  const [moved] = rules.splice(from, 1);
+  if (!moved) return;
+  rules.splice(to, 0, moved);
+  if (shownHits) {
+    const moveRow = (row: number[] | undefined): void => {
+      if (!row) return;
+      const [value] = row.splice(from, 1);
+      row.splice(to, 0, value ?? 0);
+    };
+    moveRow(shownHits.hits[memberIndex]);
+    moveRow(shownHits.misses[memberIndex]);
+  }
+  if (isArenaMode()) writeGuildProgress(arena);
+  else writePageSave(data);
+  renderParty();
+  renderReach();
+  if (helpMember === memberIndex) showRuleHelp(memberIndex, helpSlot);
+}
+
+// The grip starts a pointer drag. The row itself stays in place while a thin line shows where it will land; the line
+// sits in the gap before the row under the pointer, or after the last row. Pointer capture keeps the moves coming
+// even when the pointer leaves the grip.
+function startRuleDrag(event: PointerEvent, memberIndex: number, row: HTMLElement, grip: HTMLElement): void {
+  if (event.button !== 0) return;
+  const section = row.parentElement;
+  if (!section) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const rows = [...section.querySelectorAll<HTMLElement>('.rule')];
+  const from = rows.indexOf(row);
+  if (from < 0) return;
+  const line = document.createElement('span');
+  line.className = 'rule-drop-line';
+  line.hidden = true;
+  section.append(line);
+  row.classList.add('dragging');
+  let insert = from;
+  const startY = event.clientY;
+  const at = (clientY: number): number => {
+    for (let index = 0; index < rows.length; index++) {
+      const before = rows[index];
+      if (!before) return index;
+      const rect = before.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) return index;
+    }
+    return rows.length;
+  };
+  const place = (index: number): void => {
+    const before = rows[index];
+    const previous = rows[index - 1];
+    if (before) line.style.top = `${before.offsetTop}px`;
+    else if (previous) line.style.top = `${previous.offsetTop + previous.offsetHeight}px`;
+  };
+  const onMove = (move: PointerEvent): void => {
+    if (Math.abs(move.clientY - startY) < VIEW_TUNE.ruleDragThreshold) return;
+    insert = at(move.clientY);
+    place(insert);
+    line.hidden = false;
+  };
+  const cleanup = (): void => {
+    grip.removeEventListener('pointermove', onMove);
+    grip.removeEventListener('pointerup', onUp);
+    grip.removeEventListener('pointercancel', onCancel);
+    line.remove();
+    row.classList.remove('dragging');
+    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+  };
+  const onUp = (): void => {
+    const target = insert > from ? insert - 1 : insert;
+    cleanup();
+    const last = rows.length - 1;
+    const to = Math.max(0, Math.min(last, target));
+    if (to !== from) moveRuleOrder(memberIndex, from, to);
+  };
+  const onCancel = (): void => {
+    cleanup();
+  };
+  try {
+    grip.setPointerCapture(event.pointerId);
+  } catch {
+    // A synthetic pointer in a test has no capture to take; the events still reach the grip.
+  }
+  grip.addEventListener('pointermove', onMove);
+  grip.addEventListener('pointerup', onUp);
+  grip.addEventListener('pointercancel', onCancel);
 }
 
 function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleReason | null): HTMLElement {
@@ -2152,6 +2248,51 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   const number = document.createElement('span');
   number.className = 'rule-num';
   number.textContent = String(slotIndex + 1);
+
+  // The left edge: a grip for dragging, and two small buttons for a keyboard or a tap. The first row has no "up"
+  // and the last row has no "down".
+  const grip = document.createElement('span');
+  grip.className = 'rule-grip';
+  grip.dataset.role = 'grip';
+  grip.textContent = '⋮⋮';
+  grip.title = t('builder.ruleGrip');
+  grip.setAttribute('aria-hidden', 'true');
+  grip.addEventListener('pointerdown', event => startRuleDrag(event, memberIndex, row, grip));
+  grip.addEventListener('click', event => event.stopPropagation());
+
+  const moveUp = document.createElement('button');
+  moveUp.type = 'button';
+  moveUp.className = 'rule-move';
+  moveUp.dataset.role = 'move-up';
+  moveUp.dataset.member = String(memberIndex);
+  moveUp.dataset.slot = String(slotIndex);
+  moveUp.textContent = '↑';
+  moveUp.title = t('builder.moveUp');
+  moveUp.setAttribute('aria-label', t('builder.moveUp'));
+  moveUp.disabled = slotIndex === 0;
+  moveUp.addEventListener('click', event => {
+    event.stopPropagation();
+    moveRuleOrder(memberIndex, slotIndex, slotIndex - 1);
+  });
+
+  const moveDown = document.createElement('button');
+  moveDown.type = 'button';
+  moveDown.className = 'rule-move';
+  moveDown.dataset.role = 'move-down';
+  moveDown.dataset.member = String(memberIndex);
+  moveDown.dataset.slot = String(slotIndex);
+  moveDown.textContent = '↓';
+  moveDown.title = t('builder.moveDown');
+  moveDown.setAttribute('aria-label', t('builder.moveDown'));
+  moveDown.disabled = slotIndex >= memberSlotCount(memberIndex) - 1;
+  moveDown.addEventListener('click', event => {
+    event.stopPropagation();
+    moveRuleOrder(memberIndex, slotIndex, slotIndex + 1);
+  });
+
+  const gripBox = document.createElement('div');
+  gripBox.className = 'rule-grip-box';
+  gripBox.append(grip, moveUp, moveDown);
 
   // The row reads as a sentence. Each part is a chip; pressing the chip shows its picker in place.
   const sentence = document.createElement('div');
@@ -2310,7 +2451,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     fallthrough.textContent = t('builder.fallthrough');
     row.append(fallthrough);
   }
-  row.append(number, sentence, counts, deadBadge);
+  row.append(gripBox, number, sentence, counts, deadBadge);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
   applyMissMark(misses, memberIndex, slotIndex);

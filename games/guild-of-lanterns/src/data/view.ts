@@ -282,6 +282,11 @@ export const VIEW_TUNE = {
   critColor: '#ffd25a', // 仮; a critical number and the "会心" tag
   weakColor: '#9aa7b3', // 仮; a resisted number and the "いまひとつ" tag
   interruptColor: '#7fd8ff', // 仮; the "中断！" spark and word
+  ruleDragLift: 4, // 仮; px; how far a rule row rises while it is dragged
+  ruleDropLine: 2, // 仮; px; the thin line at the place a dragged row will land
+  ruleDropColor: '#ffc46b', // 仮; the color of that line
+  ruleDragShadow: '0 8px 18px rgba(4,7,16,0.55)', // 仮; the shadow under a lifted row
+  ruleDragThreshold: 3, // 仮; px; how far the pointer must move before the drop line shows
 };
 
 // The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here

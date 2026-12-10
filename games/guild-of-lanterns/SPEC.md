@@ -777,6 +777,9 @@
   - 1人につき、リーグでは `memberSlots` の枠、それ以外は `GAMBIT_TUNE.slots` 行の条件と行動を上から番号つきで並べる。行は上から評価される。
   - 行は「番号・条件のチップ・→・行動のチップ」の1行の文として読める。チップを押すとその選択欄がその場で開き、選び直すと閉じる。
   - 行と行の間には細い縦線を引き、当てはまらなければ下の行へ進む流れを見せる。
+  - 行の左端に、つまみと上へ・下へのボタンを並べる。つまみをドラッグすると行を上下に動かせ、動かしている行は少し持ち上がり、落とす位置に細いアンバーの線を出す。一番上の行の「上へ」と一番下の行の「下へ」は押せない。
+  - ドラッグは Pointer Events で扱い、マウスとタッチの両方で動く。条件と行動の語の上ではドラッグを始めない。行の並べ替えは、その仲間の作戦の配列の順番を変えるだけにする。
+  - 並べ替えたら保存し、行の番号・読まれない行の印と理由・届く範囲の矢印・行ごとの平均の回数を新しい順番で出し直す。値は `VIEW_TUNE.ruleDragLift`・`VIEW_TUNE.ruleDropLine`・`VIEW_TUNE.ruleDropColor`・`VIEW_TUNE.ruleDragShadow`・`VIEW_TUNE.ruleDragThreshold`。
   - 条件のチップには、選んだ値も入れた文を出す。値は HP の割合なら `VIEW_TUNE.hpPctSteps`、敵の数なら `GAMBIT_TUNE.enemyCounts`、属性ならその仲間の使える属性（魔法使い以外は火・水・風・土・光）から選ぶ。
   - 条件の選択欄には、その職業が使える行動が1つ以上ある相手の選び方だけを出す。
   - 行動のチップは、選んでいる条件が選ぶ相手と同じ種類に向く行動だけを出す。条件を変えて合わなくなった行動は、その条件で使える最初の行動に置き換える。
@@ -861,6 +864,11 @@
 | `VIEW_TUNE.critColor` | `#ffd25a` | 会心の数字と「会心」の札の色 |
 | `VIEW_TUNE.weakColor` | `#9aa7b3` | いまひとつの数字と札の色 |
 | `VIEW_TUNE.interruptColor` | `#7fd8ff` | 中断の火花と「中断！」の色 |
+| `VIEW_TUNE.ruleDragLift` | 4 | px; ドラッグ中の行を持ち上げる高さ |
+| `VIEW_TUNE.ruleDropLine` | 2 | px; 落とす位置の線の太さ |
+| `VIEW_TUNE.ruleDropColor` | `#ffc46b` | 落とす位置の線の色 |
+| `VIEW_TUNE.ruleDragShadow` | `0 8px 18px rgba(4,7,16,0.55)` | ドラッグ中の行の影 |
+| `VIEW_TUNE.ruleDragThreshold` | 3 | px; 線を出し始めるまでに動かす距離 |
 
 `STAGE_VIEW` in `src/data/view.ts`。すべて仮。
 

@@ -133,6 +133,9 @@
   --gl-build-portrait:96px; /* provisional (仮): the picked member's portrait above the rules */
   --gl-build-enemy-art:96px; /* provisional (仮): an enemy picture on the build board */
   --gl-build-rule-num:34px; /* provisional (仮): a rule row's number circle */
+  --gl-rule-grip-size:14px; /* provisional (仮): a rule row's drag grip */
+  --gl-rule-move-size:18px; /* provisional (仮): a rule row's up and down buttons */
+  --gl-rule-grip-gap:2px; /* provisional (仮): between the grip and its two buttons */
 
   /* the fight screen's own sizes (provisional, 仮) */
   --gl-enemy-front-width:116px; /* provisional (仮): the nearer enemy card */
@@ -458,7 +461,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .build-rules{display:flex;flex-direction:column;min-height:0;overflow:hidden;gap:8px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:var(--gl-panel-fill);padding:var(--gl-pad)}
 #glParty{flex:0 0 auto;min-height:0;overflow:hidden;display:block}
 .member{border:1px solid var(--gl-line-soft);background:var(--gl-panel-fill);border-radius:var(--gl-radius);padding:8px}
-.build-rules .member{border:0;background:transparent;border-radius:0;padding:0}
+.build-rules .member{border:0;background:transparent;border-radius:0;padding:0;position:relative}
 .build-member{display:flex;align-items:center;gap:14px;min-width:0;flex:0 0 auto}
 .build-portrait{display:block;width:var(--gl-build-portrait);height:var(--gl-build-portrait);flex:0 0 auto;border:2px solid var(--gl-line);border-radius:50%;object-fit:cover;image-rendering:pixelated;background:radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-sunk))}
 .build-member-body{min-width:0}
@@ -476,8 +479,16 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .retreat-rule.hit{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:var(--gl-raised)}
 .rule.flash,.member-name.flash{animation-name:ruleFlash;animation-timing-function:ease-out}
 @keyframes ruleFlash{0%,100%{background:transparent;box-shadow:none}30%{background:rgba(255,196,107,.16);box-shadow:0 0 0 1px var(--gl-lamp) inset}}
-.rule{position:relative;display:grid;grid-template-columns:var(--gl-build-rule-num) minmax(0,1fr) auto;grid-template-areas:'num sentence counts';align-items:center;gap:2px 10px;margin:0;padding:10px 12px;border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:rgba(14,20,48,.4)}
+.rule{position:relative;display:grid;grid-template-columns:auto var(--gl-build-rule-num) minmax(0,1fr) auto;grid-template-areas:'grip num sentence counts';align-items:center;gap:2px 10px;margin:0;padding:10px 12px;border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:rgba(14,20,48,.4)}
 .rule + .rule{margin-top:22px}
+.rule.dragging{transform:translateY(calc(-1 * var(--gl-rule-lift)));box-shadow:var(--gl-rule-drag-shadow);background:var(--gl-raised);z-index:1}
+.rule-drop-line{position:absolute;left:0;right:0;height:var(--gl-rule-drop-line);border-radius:1px;background:var(--gl-rule-drop-color);pointer-events:none;z-index:2}
+.rule-grip-box{grid-area:grip;display:flex;align-items:center;gap:var(--gl-rule-grip-gap)}
+.rule-grip{display:flex;align-items:center;justify-content:center;width:var(--gl-rule-grip-size);height:var(--gl-rule-move-size);border-radius:4px;color:var(--gl-dim);font-size:var(--gl-font-small);font-weight:900;line-height:1;letter-spacing:-1px;cursor:grab;touch-action:none;user-select:none}
+.rule-grip:hover{color:var(--gl-lamp-soft)}
+.rule-move{display:flex;align-items:center;justify-content:center;width:var(--gl-rule-move-size);height:var(--gl-rule-move-size);padding:0;border:1px solid var(--gl-line-faint);border-radius:4px;background:transparent;color:var(--gl-muted);font:inherit;font-size:var(--gl-font-tiny);font-weight:900;line-height:1;cursor:pointer}
+.rule-move:hover:not(:disabled){border-color:var(--gl-lamp);color:var(--gl-lamp-soft)}
+.rule-move:disabled{opacity:.35;cursor:default}
 .rule[data-slot="0"]{border-color:var(--gl-lamp)}
 .rule-num{grid-area:num;display:flex;align-items:center;justify-content:center;width:var(--gl-build-rule-num);height:var(--gl-build-rule-num);border:1px solid #3a4c88;border-radius:50%;color:var(--gl-muted);font-size:17px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
 .rule[data-slot="0"] .rule-num{color:var(--gl-lamp);border-color:var(--gl-lamp)}
@@ -686,7 +697,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   .league-list,.roster-seat-grid,.roster-bench-list,.archive-list{grid-template-columns:minmax(0,1fr)}
   .clear-members{grid-template-columns:repeat(2,minmax(0,1fr))}
   #glParty{grid-template-columns:minmax(0,1fr)}
-  .rule{grid-template-columns:1.6em minmax(0,1fr) auto}
+  .rule{grid-template-columns:auto 1.6em minmax(0,1fr) auto}
   .formation-seats,.seat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .field-line .field-unit{width:auto;flex:1 1 84px}
 }

@@ -8,6 +8,7 @@ import { backdropImage, backdropReady, backdropSourceUrl } from '../../src/ui/fi
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
 import { VIEW_TUNE } from '../../src/data/view.ts';
+import { SAVE_KEY } from '../../src/ui/save.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
@@ -467,6 +468,60 @@ test('an acted plan chip lights and counts up from zero', async () => {
   await expect.poll(() => chip()?.classList.contains('gl-chip-run'), { timeout: 15000 }).toBe(true);
   await expect.poll(() => Number(chip()?.dataset.count ?? 0), { timeout: 15000 }).toBeGreaterThan(0);
   expect(chip()?.classList.contains('gl-chip-zero')).toBe(false);
+});
+
+test('the rule rows move with the up and down buttons or a drag, and the order is saved', () => {
+  openTrial();
+  change('#glEncounter', 'field');
+  setRule(0, 0, 'nearestEnemy', 'attack');
+  setRule(0, 1, 'alwaysSelf', 'guard');
+  selectMember(0);
+
+  const row = (slot: number): HTMLElement => el<HTMLElement>(`#glParty .rule[data-member="0"][data-slot="${slot}"]`);
+  const sentence = (slot: number): string => row(slot).dataset.ruleSentence ?? '';
+  const move = (slot: number, role: 'move-up' | 'move-down'): HTMLButtonElement =>
+    row(slot).querySelector<HTMLButtonElement>(`[data-role="${role}"]`)!;
+  const grip = (slot: number): HTMLElement => row(slot).querySelector<HTMLElement>('[data-role="grip"]')!;
+
+  const first = sentence(0);
+  const second = sentence(1);
+  expect(first).not.toBe(second);
+  const slots = el('#glParty').querySelectorAll('.rule[data-member="0"]').length;
+
+  // The first row cannot go up and the last row cannot go down.
+  expect(move(0, 'move-up').disabled).toBe(true);
+  expect(move(slots - 1, 'move-down').disabled).toBe(true);
+
+  // The button swaps the two rows, and the save keeps the new order.
+  move(1, 'move-up').click();
+  expect(sentence(0)).toBe(second);
+  expect(sentence(1)).toBe(first);
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
+  expect(saved.rules[0][0].when.kind).toBe('alwaysSelf');
+
+  // Leaving the build screen and opening it again keeps the order.
+  openGuild();
+  openTrial();
+  expect(sentence(0)).toBe(second);
+  expect(sentence(1)).toBe(first);
+
+  // Dragging the grip down past the next row moves it under that row.
+  const drag = grip(0);
+  const startY = row(0).getBoundingClientRect().top + row(0).getBoundingClientRect().height / 2;
+  const endY = row(1).getBoundingClientRect().top + row(1).getBoundingClientRect().height * 0.75;
+  const pointer = (type: string, clientY: number): PointerEvent =>
+    new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientY });
+  drag.dispatchEvent(pointer('pointerdown', startY));
+  drag.dispatchEvent(pointer('pointermove', endY));
+  drag.dispatchEvent(pointer('pointerup', endY));
+  expect(sentence(0)).toBe(first);
+  expect(sentence(1)).toBe(second);
+
+  // A word still opens its picker after the rows have moved.
+  expect(grip(0).textContent).toBe('⋮⋮');
+  row(0).querySelector<HTMLButtonElement>('[data-role="when-word"]')!.click();
+  const picker = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]');
+  expect(getComputedStyle(picker).display).not.toBe('none');
 });
 
 test('a rule row reads as a sentence and its chips let the player pick again', () => {
