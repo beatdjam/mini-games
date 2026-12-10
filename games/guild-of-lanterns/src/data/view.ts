@@ -88,18 +88,18 @@ export const STAGE_VIEW = {
   plateMinWidth: 104, // px
   plateMaxWidth: 180, // px
   platePad: 6, // px
-  plateFill: 'rgba(14,10,7,0.82)', // 仮
-  plateBorder: '#4a3620', // 仮
+  plateFill: 'rgba(12,16,32,0.82)', // 仮
+  plateBorder: '#5c6aa6', // 仮
   plateTarget: '#ffc46b', // 仮
   plateReach: '#54c8ff', // 仮
-  plateName: '#f3dfb2', // 仮
-  plateInk: '#120d0a', // 仮
+  plateName: '#eef0fa', // 仮
+  plateInk: '#0a0d18', // 仮
   plateTag: '#cfd8e8', // 仮
-  hpFill: '#e0d07a', // 仮
+  hpFill: '#7ae08a', // 仮
   hpLow: '#ff6b5a', // 仮
-  hpTrack: '#2b2015', // 仮
+  hpTrack: '#252c4a', // 仮
   gaugeFill: '#7fd8ff', // 仮
-  downedPlate: 'rgba(48,44,38,0.78)', // 仮
+  downedPlate: 'rgba(34,40,60,0.78)', // 仮
   weakMark: '#ffe9a0', // 仮
   castRing: '#ff9f43', // 仮
   chargeRing: '#ff8a5a', // 仮
@@ -141,27 +141,27 @@ export const BOARD_VIEW = {
   airMarkScale: 1.4, // 倍; the × size against the token radius
   airMarkWidth: 4, // px; the × line
   emptyDash: 5, // px; the dash of an empty cell
-  background: '#0b0907', // 仮
-  cellLine: '#3a2a18', // 仮
-  cellFill: 'rgba(255,196,107,0.04)', // 仮
-  divider: '#4a3620', // 仮
-  seatInk: '#8c7550', // 仮
+  background: '#0a0d18', // 仮
+  cellLine: '#2c3458', // 仮
+  cellFill: 'rgba(148,163,234,0.06)', // 仮
+  divider: '#5c6aa6', // 仮
+  seatInk: '#8a93bb', // 仮
   sideInk: '#c9a35e', // 仮
-  allyFill: '#1a120b', // 仮
+  allyFill: '#1f2745', // 仮
   allyRim: '#ffc46b', // 仮
-  enemyFill: '#150f0d', // 仮
-  enemyRim: '#8a6a3e', // 仮
-  nameInk: '#f3dfb2', // 仮
-  subInk: '#cbb791', // 仮
-  hpTrack: '#2b2015', // 仮
-  hpFill: '#6fd36a', // 仮
+  enemyFill: '#121728', // 仮
+  enemyRim: '#5c6aa6', // 仮
+  nameInk: '#eef0fa', // 仮
+  subInk: '#b8bfe0', // 仮
+  hpTrack: '#252c4a', // 仮
+  hpFill: '#7ae08a', // 仮
   hpLow: '#ff6b5a', // 仮
   arrowInk: '#54c8ff', // 仮
   selectedInk: '#ffc46b', // 仮
   airInk: '#ff9a8a', // 仮
   weakInk: '#ffd25a', // 仮
   warnInk: '#ffcf6a', // 仮
-  countInk: '#eadfc8', // 仮
+  countInk: '#eef0fa', // 仮
 } as const;
 
 export const VIEW_TUNE = {

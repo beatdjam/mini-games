@@ -2474,7 +2474,7 @@ function seatCard(
   } else {
     const span = document.createElement('span');
     span.className = 'seat-emblem';
-    span.style.background = `url(${emblemImage(classKind)}) center / 70% 70% no-repeat, radial-gradient(circle at 40% 35%, #3a2a18, #150f09)`;
+    span.style.background = `url(${emblemImage(classKind)}) center / 70% 70% no-repeat, radial-gradient(circle at 40% 35%, var(--gl-emblem), var(--gl-battle-card-bottom))`;
     emblem = span;
   }
 
