@@ -139,28 +139,28 @@ export const BOARD_VIEW = {
   airMarkScale: 1.4, // 倍; the × size against the token radius
   airMarkWidth: 4, // px; the × line
   emptyDash: 5, // px; the dash of an empty cell
-  background: '#0d151e', // 仮
-  cellLine: '#2a3a4a', // 仮
-  cellFill: 'rgba(120,150,180,0.05)', // 仮
-  divider: '#3a4a5a', // 仮
-  seatInk: '#6f8396', // 仮
-  sideInk: '#8aa0b3', // 仮
-  allyFill: '#16202b', // 仮
-  allyRim: '#e8c98f', // 仮
-  enemyFill: '#1a1418', // 仮
-  enemyRim: '#b98a5a', // 仮
+  background: '#0b0907', // 仮
+  cellLine: '#3a2a18', // 仮
+  cellFill: 'rgba(255,196,107,0.04)', // 仮
+  divider: '#4a3620', // 仮
+  seatInk: '#8c7550', // 仮
+  sideInk: '#c9a35e', // 仮
+  allyFill: '#1a120b', // 仮
+  allyRim: '#ffc46b', // 仮
+  enemyFill: '#150f0d', // 仮
+  enemyRim: '#8a6a3e', // 仮
   tokenShadow: 'rgba(0,0,0,0.4)', // 仮
-  nameInk: '#e6edf3', // 仮
-  subInk: '#9fb0c2', // 仮
-  hpTrack: '#2a323c', // 仮
+  nameInk: '#f3dfb2', // 仮
+  subInk: '#cbb791', // 仮
+  hpTrack: '#2b2015', // 仮
   hpFill: '#6fd36a', // 仮
   hpLow: '#ff6b5a', // 仮
   arrowInk: '#54c8ff', // 仮
-  selectedInk: '#ffd25a', // 仮
+  selectedInk: '#ffc46b', // 仮
   airInk: '#ff9a8a', // 仮
   weakInk: '#ffd25a', // 仮
   warnInk: '#ffcf6a', // 仮
-  countInk: '#cfd8e8', // 仮
+  countInk: '#eadfc8', // 仮
 } as const;
 
 export const VIEW_TUNE = {

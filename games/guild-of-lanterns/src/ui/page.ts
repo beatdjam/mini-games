@@ -980,8 +980,13 @@ function renderLeagues(): void {
     button.dataset.league = league.id;
     button.disabled = !open;
     if (conquered) button.classList.add('conquered');
+    else if (open) button.classList.add('open');
     if (!open) button.classList.add('locked');
     if (league.id === selectedLeague) button.classList.add('selected');
+    // The lamp lights for a league that can be played, burns brightest once conquered, and stays dark under a lock.
+    const lamp = document.createElement('span');
+    lamp.className = 'league-lamp';
+    lamp.setAttribute('aria-hidden', 'true');
     const name = document.createElement('span');
     name.className = 'league-name';
     name.textContent = t(`league.${league.id}`);
@@ -994,7 +999,7 @@ function renderLeagues(): void {
     const mark = document.createElement('span');
     mark.className = 'league-mark';
     mark.textContent = conquered ? t('guild.conquered') : open ? t('guild.open') : t('guild.locked');
-    button.append(name, theme, meta, mark);
+    button.append(lamp, name, theme, meta, mark);
     box.append(button);
   }
 }
@@ -1006,14 +1011,15 @@ function memberName(index: number): string {
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
 }
 
-function memberMeta(member: GuildMember, row: Row = member.row): string {
+function memberMeta(member: GuildMember, row: Row = member.row, withTemperament = true): string {
   const rank = memberRank(arena, member.id);
-  return [
+  const parts = [
     t(`class.${member.classKind}`),
     t(`row.${row}`),
-    t(`temperament.${member.temperament}`),
     t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member, rank) }),
-  ].join(t('guild.metaSep'));
+  ];
+  if (withTemperament) parts.splice(2, 0, t(`temperament.${member.temperament}`));
+  return parts.join(t('guild.metaSep'));
 }
 
 // The member's mastery rank and the points the next rank needs. At the league cap the line says so instead.
@@ -1069,6 +1075,13 @@ function renderRoster(): void {
     item.className = 'roster-member';
     item.dataset.rosterMember = id;
     if (deployed) item.classList.add('deployed');
+    // The class emblem the fight's member cards draw, so a member reads the same in both places.
+    const emblem = document.createElement('span');
+    emblem.className = 'roster-emblem';
+    emblem.setAttribute('aria-hidden', 'true');
+    emblem.style.setProperty('--gl-emblem-image', `url(${emblemImage(member.classKind)})`);
+    const body = document.createElement('div');
+    body.className = 'roster-body';
     const head = document.createElement('div');
     head.className = 'roster-head';
     const name = document.createElement('span');
@@ -1080,7 +1093,10 @@ function renderRoster(): void {
     head.append(name, mark);
     const meta = document.createElement('div');
     meta.className = 'roster-meta';
-    meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row);
+    meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row, false);
+    const temperament = document.createElement('span');
+    temperament.className = 'roster-temperament';
+    temperament.textContent = t(`temperament.${member.temperament}`);
     const mastery = document.createElement('div');
     mastery.className = 'roster-mastery';
     mastery.textContent = memberMasteryLine(member);
@@ -1091,9 +1107,10 @@ function renderRoster(): void {
     button.dataset.member = id;
     button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
     button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-    item.append(head, meta, mastery);
-    if (elements) item.append(elements);
-    item.append(button);
+    body.append(head, meta, temperament, mastery);
+    if (elements) body.append(elements);
+    body.append(button);
+    item.append(emblem, body);
     box.append(item);
   }
 }
@@ -1102,41 +1119,59 @@ function renderArchive(): void {
   const box = $('glArchive');
   box.replaceChildren();
   const parts = guildParts(arena);
-  for (const condition of parts.conditions) {
-    box.append(
-      archiveItem(
-        t('arena.partKind.condition'),
-        t(`condition.${condition}`),
-        describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
-        arenaFresh(arena.fresh, 'condition', condition),
+  box.append(
+    archiveGroup(
+      t('arena.partKind.condition'),
+      parts.conditions.map(condition =>
+        archiveItem(
+          t(`condition.${condition}`),
+          describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
+          arenaFresh(arena.fresh, 'condition', condition),
+        ),
       ),
-    );
-  }
-  for (const action of parts.actions) {
-    box.append(
-      archiveItem(
-        t('arena.partKind.action'),
-        t(`action.${action}`),
-        describeAction(action, currentOpponents().length || undefined),
-        arenaFresh(arena.fresh, 'action', action),
+    ),
+  );
+  box.append(
+    archiveGroup(
+      t('arena.partKind.action'),
+      parts.actions.map(action =>
+        archiveItem(
+          t(`action.${action}`),
+          describeAction(action, currentOpponents().length || undefined),
+          arenaFresh(arena.fresh, 'action', action),
+        ),
       ),
-    );
-  }
-  box.append(archiveItem(t('arena.partKind.slots'), t('guild.archive.slot', { n: parts.slots }), '', false));
+    ),
+  );
+  box.append(
+    archiveGroup(t('arena.partKind.slots'), [archiveItem(t('guild.archive.slot', { n: parts.slots }), '', false)]),
+  );
 }
 
-function archiveItem(kind: string, name: string, desc: string, fresh: boolean): HTMLElement {
+// One kind of part under its own heading, so the archive reads as three small lists.
+function archiveGroup(title: string, items: readonly HTMLElement[]): HTMLElement {
+  const group = document.createElement('section');
+  group.className = 'archive-group';
+  const head = document.createElement('h3');
+  head.className = 'archive-group-title';
+  head.textContent = title;
+  const list = document.createElement('div');
+  list.className = 'archive-list';
+  list.append(...items);
+  group.append(head, list);
+  return group;
+}
+
+function archiveItem(name: string, desc: string, fresh: boolean): HTMLElement {
   const item = document.createElement('div');
   item.className = 'archive-item';
+  if (fresh) item.classList.add('fresh');
   const head = document.createElement('div');
   head.className = 'archive-head';
-  const kindNode = document.createElement('span');
-  kindNode.className = 'archive-kind';
-  kindNode.textContent = kind;
   const nameNode = document.createElement('span');
   nameNode.className = 'archive-name';
   nameNode.textContent = name;
-  head.append(kindNode, nameNode);
+  head.append(nameNode);
   if (fresh) {
     const mark = document.createElement('span');
     mark.className = 'archive-new';
@@ -1875,7 +1910,7 @@ function conquestReveal(
 
 function memberRevealItem(member: GuildMember): HTMLElement {
   const item = document.createElement('div');
-  item.className = 'arena-reveal-part';
+  item.className = 'arena-reveal-part fresh';
   const name = document.createElement('div');
   name.className = 'arena-reveal-name';
   name.textContent = t(`member.${member.id}`);
@@ -2037,7 +2072,7 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
   box.append(head);
   for (const unlock of unlocks) {
     const item = document.createElement('div');
-    item.className = 'arena-reveal-part';
+    item.className = 'arena-reveal-part fresh';
     const name = document.createElement('div');
     name.className = 'arena-reveal-name';
     name.textContent = t(`member.${unlock.member.id}`);
@@ -2056,7 +2091,7 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
 
 function rewardRevealPart(part: ArenaPart, index: number): HTMLElement {
   const item = document.createElement('div');
-  item.className = 'arena-reveal-part';
+  item.className = 'arena-reveal-part fresh';
   const name = document.createElement('div');
   name.className = 'arena-reveal-name';
   const kind = document.createElement('span');
