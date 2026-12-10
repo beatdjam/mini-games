@@ -87,6 +87,7 @@ import { elementCycle, elementMatchups, elementOfAction } from '../logic/element
 import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem } from './monsters.ts';
+import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
 type Speed = number | 'instant';
@@ -1075,11 +1076,13 @@ function renderRoster(): void {
     item.className = 'roster-member';
     item.dataset.rosterMember = id;
     if (deployed) item.classList.add('deployed');
-    // The class emblem the fight's member cards draw, so a member reads the same in both places.
-    const emblem = document.createElement('span');
-    emblem.className = 'roster-emblem';
-    emblem.setAttribute('aria-hidden', 'true');
-    emblem.style.setProperty('--gl-emblem-image', `url(${emblemImage(member.classKind)})`);
+    // The member's portrait, so the roster reads like the member cards in a fight.
+    const portrait = document.createElement('img');
+    portrait.className = 'roster-emblem';
+    portrait.src = memberPortraitUrl(id) ?? emblemImage(member.classKind);
+    portrait.alt = '';
+    portrait.setAttribute('aria-hidden', 'true');
+    portrait.draggable = false;
     const body = document.createElement('div');
     body.className = 'roster-body';
     const head = document.createElement('div');
@@ -1110,7 +1113,7 @@ function renderRoster(): void {
     body.append(head, meta, temperament, mastery);
     if (elements) body.append(elements);
     body.append(button);
-    item.append(emblem, body);
+    item.append(portrait, body);
     box.append(item);
   }
 }
@@ -2457,9 +2460,23 @@ function seatCard(
   number.className = 'seat-number';
   number.textContent = String(seat);
 
-  const emblem = document.createElement('span');
-  emblem.className = 'seat-emblem';
-  emblem.style.background = `url(${emblemImage(classKind)}) center / 70% 70% no-repeat, radial-gradient(circle at 40% 35%, #3a2a18, #150f09)`;
+  const memberId = activeMember(index)?.id;
+  const faceUrl = memberId ? memberFaceUrl(memberId) : null;
+  let emblem: HTMLElement;
+  if (faceUrl) {
+    const image = document.createElement('img');
+    image.className = 'seat-emblem';
+    image.src = faceUrl;
+    image.alt = '';
+    image.draggable = false;
+    image.setAttribute('aria-hidden', 'true');
+    emblem = image;
+  } else {
+    const span = document.createElement('span');
+    span.className = 'seat-emblem';
+    span.style.background = `url(${emblemImage(classKind)}) center / 70% 70% no-repeat, radial-gradient(circle at 40% 35%, #3a2a18, #150f09)`;
+    emblem = span;
+  }
 
   const body = document.createElement('div');
   body.className = 'seat-body';

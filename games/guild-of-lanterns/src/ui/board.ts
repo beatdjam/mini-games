@@ -6,6 +6,7 @@ import { BOARD_VIEW, ELEMENT_VIEW, VIEW_TUNE } from '../data/view.ts';
 import type { ClassKind, Element, EnemyKind, Row } from '../data/types.ts';
 import { elementMatchups } from '../logic/elements.ts';
 import type { ReachMark } from '../logic/reach.ts';
+import { drawMemberFace, memberFaceImage } from './members.ts';
 import { drawEmblem, emblemFor } from './monsters.ts';
 
 const FONT = '"Hiragino Sans", system-ui, sans-serif';
@@ -83,6 +84,7 @@ export class BuildBoard {
   private cssW = 0;
   private cssH = 0;
   private dpr = 1;
+  private readonly faceWaiting = new Set<string>();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -241,7 +243,9 @@ export class BuildBoard {
       BOARD_VIEW.allyRim,
       token.index === this.model?.reachFromIndex,
     );
-    drawEmblem(ctx, emblemFor(token.classKind), x, y, r * 1.05, VIEW_TUNE.memberEmblemColor);
+    const face = token.memberId;
+    if (face) this.drawFace(ctx, face, x, y, r);
+    else drawEmblem(ctx, emblemFor(token.classKind), x, y, r * 1.05, VIEW_TUNE.memberEmblemColor);
     ctx.textAlign = 'center';
     ctx.fillStyle = BOARD_VIEW.nameInk;
     ctx.font = `700 ${BOARD_VIEW.nameSize}px ${FONT}`;
@@ -250,6 +254,23 @@ export class BuildBoard {
     this.drawAllyMarks(ctx, rect, token);
     if (token.note) this.drawWarn(ctx, rect, token.note);
     ctx.restore();
+  }
+
+  // Draw the member's face once it has loaded; until then ask for one redraw when it does.
+  private drawFace(ctx: CanvasRenderingContext2D, memberId: string, x: number, y: number, r: number): void {
+    if (drawMemberFace(ctx, memberId, x, y, r)) return;
+    if (this.faceWaiting.has(memberId)) return;
+    const image = memberFaceImage(memberId);
+    if (!image) return;
+    this.faceWaiting.add(memberId);
+    image.addEventListener(
+      'load',
+      () => {
+        this.faceWaiting.delete(memberId);
+        this.draw();
+      },
+      { once: true },
+    );
   }
 
   private drawEnemy(ctx: CanvasRenderingContext2D, rect: Rect, token: BoardEnemyToken): void {

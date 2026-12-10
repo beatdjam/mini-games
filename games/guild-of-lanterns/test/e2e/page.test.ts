@@ -5,6 +5,7 @@ import { el, t } from '@engine/core/index.ts';
 import '../../src/main.ts';
 import { describeAction, describeCondition } from '../../src/ui/describe.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
+import { memberFaceImage } from '../../src/ui/members.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
@@ -384,6 +385,44 @@ test('a member moves to an empty seat or swaps with another member', () => {
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glFightSeats .seat[data-seat="3"][data-id^="archer"]')).toBeTruthy();
+});
+
+test('the roster, the board and the fight show the members faces', async () => {
+  // The roster shows a portrait on every member, loaded from the member art.
+  showGuildTab('roster');
+  const portraits = [...el('#glRoster').querySelectorAll<HTMLImageElement>('img.roster-emblem')];
+  expect(portraits.length).toBeGreaterThan(0);
+  await expect
+    .poll(() => portraits.every(image => image.complete && image.naturalWidth > 0), { timeout: 15000 })
+    .toBe(true);
+
+  // The build board shows the small face inside each ally token.
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  const boardMembers = [...el('#glBoard').querySelectorAll<HTMLElement>('.board-token.ally')]
+    .map(node => node.dataset.member)
+    .filter((id): id is string => !!id);
+  expect(boardMembers.length).toBeGreaterThan(0);
+  await expect
+    .poll(
+      () =>
+        boardMembers.every(id => {
+          const image = memberFaceImage(id);
+          return !!image && image.complete && image.naturalWidth === 64;
+        }),
+      { timeout: 15000 },
+    )
+    .toBe(true);
+
+  // The fight's member cards show the same small face, and the screen still fits one viewport.
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  const seatFaces = [...el('#glFightSeats').querySelectorAll<HTMLImageElement>('img.seat-emblem')];
+  expect(seatFaces.length).toBeGreaterThan(0);
+  await expect
+    .poll(() => seatFaces.every(image => image.complete && image.naturalWidth === 64), { timeout: 15000 })
+    .toBe(true);
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
 test('the fight and the build keep their frames free of scroll with many enemies and four members', () => {
