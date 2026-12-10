@@ -337,6 +337,57 @@ test('a fired rule puts its condition and action above the acting member', async
   await expect.poll(() => chip()?.textContent ?? '', { timeout: 15000 }).toBe(expected);
 });
 
+test('a rule row reads as a sentence and its chips let the player pick again', () => {
+  openTrial();
+  change('#glEncounter', 'field');
+  setRule(0, 0, 'nearestEnemy', 'attack');
+
+  const row = (): HTMLElement => el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="0"]');
+  const word = (role: string): HTMLButtonElement =>
+    row().querySelector<HTMLButtonElement>(`[data-role="${role}-word"]`)!;
+  const picker = (role: string): HTMLSelectElement =>
+    select(`#glParty [data-member="0"][data-slot="0"][data-role="${role}"]`);
+
+  // The row reads as the condition and the action, in the same words as the fired rule's chip.
+  expect(word('when').textContent).toBe(picker('when').selectedOptions[0]?.textContent);
+  expect(word('then').textContent).toBe(picker('then').selectedOptions[0]?.textContent);
+  expect(row().querySelector('.rule-sentence')?.textContent).toContain(t('builder.ruleArrow'));
+
+  // Pressing the condition chip shows its picker in place, and a new choice rewrites the sentence.
+  word('when').click();
+  expect(getComputedStyle(picker('when')).display).not.toBe('none');
+  change('#glParty [data-member="0"][data-slot="0"][data-role="when"]', 'lowestHpEnemy');
+  expect(word('when').textContent).toBe(picker('when').selectedOptions[0]?.textContent);
+  expect(word('when').textContent).toBe(t('condition.lowestHpEnemy'));
+
+  // The action chip does the same.
+  word('then').click();
+  expect(getComputedStyle(picker('then')).display).not.toBe('none');
+  change('#glParty [data-member="0"][data-slot="0"][data-role="then"]', 'heavyBlow');
+  expect(word('then').textContent).toBe(picker('then').selectedOptions[0]?.textContent);
+  expect(row().classList.contains('dead')).toBe(false);
+});
+
+test('a rule that is never read is marked, and the mark shows the reason', () => {
+  openTrial();
+  change('#glEncounter', 'field');
+  setRule(0, 0, 'alwaysSelf', 'guard');
+  setRule(0, 1, 'nearestEnemy', 'attack');
+
+  const deadRow = (): HTMLElement => el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="1"]');
+  const mark = (): HTMLButtonElement => deadRow().querySelector<HTMLButtonElement>('[data-role="dead-mark"]')!;
+  const reason = (): HTMLElement => deadRow().querySelector<HTMLElement>('[data-role="dead-reason"]')!;
+
+  expect(deadRow().classList.contains('dead')).toBe(true);
+  expect(mark().hidden).toBe(false);
+  expect(mark().textContent).toBe(t('builder.deadMark'));
+  expect(reason().hidden).toBe(true);
+
+  mark().click();
+  expect(reason().hidden).toBe(false);
+  expect(reason().textContent).toContain(t('builder.deadBlocked', { n: 1 }));
+});
+
 test('the build and fight screens fit one viewport, and the build shows the reach', () => {
   openLeague('novice');
   el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();

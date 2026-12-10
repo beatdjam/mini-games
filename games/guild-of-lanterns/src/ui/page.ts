@@ -1543,6 +1543,10 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   number.className = 'rule-num';
   number.textContent = String(slotIndex + 1);
 
+  // The row reads as a sentence. Each part is a chip; pressing the chip shows its picker in place.
+  const sentence = document.createElement('div');
+  sentence.className = 'rule-sentence';
+
   const when = document.createElement('select');
   when.className = 'rule-when';
   when.dataset.member = String(memberIndex);
@@ -1550,6 +1554,29 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   when.dataset.role = 'when';
   fillConditionOptions(when, rule.when, memberIndex);
   when.value = rule.when.kind;
+
+  const valueSelect = document.createElement('select');
+  valueSelect.className = 'rule-value';
+  valueSelect.dataset.role = 'value';
+  valueSelect.dataset.member = String(memberIndex);
+  valueSelect.dataset.slot = String(slotIndex);
+  fillValueOptions(valueSelect, rule.when, memberIndex);
+
+  const whenPart = document.createElement('span');
+  whenPart.className = 'rule-part rule-when-part';
+  const whenWord = document.createElement('button');
+  whenWord.type = 'button';
+  whenWord.className = 'rule-word rule-word-when';
+  whenWord.dataset.role = 'when-word';
+  whenWord.dataset.member = String(memberIndex);
+  whenWord.dataset.slot = String(slotIndex);
+  whenWord.textContent = conditionLabel(rule.when);
+  whenPart.append(whenWord, when, valueSelect);
+  whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
+  whenPart.addEventListener('focusout', event => {
+    if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
+  });
+
   when.addEventListener('change', () => {
     rule.when = memberCondition(memberIndex, when.value as ConditionKind, rule.when);
     // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
@@ -1560,12 +1587,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     renderParty();
   });
 
-  const valueSelect = document.createElement('select');
-  valueSelect.className = 'rule-value';
-  valueSelect.dataset.role = 'value';
-  valueSelect.dataset.member = String(memberIndex);
-  valueSelect.dataset.slot = String(slotIndex);
-  fillValueOptions(valueSelect, rule.when, memberIndex);
   valueSelect.addEventListener('change', () => {
     if (rule.when.kind === 'enemyWeakTo') {
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
@@ -1577,6 +1598,8 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
       return;
     }
     refreshConditionTitles(when, rule.when, memberIndex);
+    whenWord.textContent = conditionLabel(rule.when);
+    closeRulePart(whenPart, whenWord);
     changed();
   });
 
@@ -1596,20 +1619,53 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   markActionElement(action, rule.then);
   const effect = document.createElement('span');
   setEffectMark(effect, rule.then);
+
+  const thenPart = document.createElement('span');
+  thenPart.className = 'rule-part rule-then-part';
+  const thenWord = document.createElement('button');
+  thenWord.type = 'button';
+  thenWord.className = 'rule-word rule-word-then';
+  thenWord.dataset.role = 'then-word';
+  thenWord.dataset.member = String(memberIndex);
+  thenWord.dataset.slot = String(slotIndex);
+  thenWord.textContent = actionLabel(rule.then);
+  thenPart.append(thenWord, action);
+  thenWord.addEventListener('click', () => openRulePart(thenPart, thenWord, action));
+  thenPart.addEventListener('focusout', event => {
+    if (!thenPart.contains(event.relatedTarget as Node | null)) closeRulePart(thenPart, thenWord);
+  });
+
   action.addEventListener('change', () => {
     rule.then = action.value as ActionKind;
     reachMemberIndex = memberIndex;
     reachAction = rule.then;
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
+    thenWord.textContent = actionLabel(rule.then);
+    closeRulePart(thenPart, thenWord);
     const used = markPartUsed('action', rule.then);
     changed();
     if (used) renderParty();
   });
 
-  const thenWrap = document.createElement('div');
-  thenWrap.className = 'rule-then-wrap';
-  thenWrap.append(action, effect);
+  const arrow = document.createElement('span');
+  arrow.className = 'rule-arrow';
+  arrow.textContent = t('builder.ruleArrow');
+  sentence.append(whenPart, arrow, thenPart, effect);
+
+  const deadMark = document.createElement('button');
+  deadMark.type = 'button';
+  deadMark.className = 'rule-dead-mark';
+  deadMark.dataset.role = 'dead-mark';
+  deadMark.textContent = t('builder.deadMark');
+  deadMark.hidden = true;
+  deadMark.addEventListener('click', event => {
+    event.stopPropagation();
+    const open = row.classList.toggle('dead-open');
+    const reason = row.querySelector<HTMLElement>('.rule-dead-reason');
+    if (reason) reason.hidden = !open;
+  });
+  sentence.append(deadMark);
 
   const hits = document.createElement('span');
   hits.className = 'rule-hits';
@@ -1627,10 +1683,12 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   counts.className = 'rule-counts';
   counts.append(hits, misses);
 
-  const deadNote = document.createElement('span');
-  deadNote.className = 'rule-dead-note';
+  const deadReason = document.createElement('span');
+  deadReason.className = 'rule-dead-reason';
+  deadReason.dataset.role = 'dead-reason';
+  deadReason.hidden = true;
 
-  row.append(number, when, valueSelect, thenWrap, counts, deadNote);
+  row.append(number, sentence, counts, deadReason);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
   applyMissMark(misses, memberIndex, slotIndex);
@@ -1645,11 +1703,30 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   return row;
 }
 
+// A chip opens its picker in place and closes again once the picker loses focus.
+function openRulePart(part: HTMLElement, word: HTMLButtonElement, select: HTMLSelectElement): void {
+  part.classList.add('open');
+  word.hidden = true;
+  select.focus();
+  try {
+    (select as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+  } catch {
+    // A browser that cannot open the list at once still shows the picker for a second press.
+  }
+}
+
+function closeRulePart(part: HTMLElement, word: HTMLButtonElement): void {
+  if (!part.classList.contains('open')) return;
+  part.classList.remove('open');
+  word.hidden = false;
+}
+
 // The dropdown of conditions: each choice carries its own short explanation as the option title.
 function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const kind of conditionKinds(memberIndex)) {
-    const item = option(kind, conditionLabel(kind));
-    item.title = describeCondition(memberCondition(memberIndex, kind, current));
+    const condition = memberCondition(memberIndex, kind, current);
+    const item = option(kind, conditionLabel(condition));
+    item.title = describeCondition(condition);
     select.append(item);
   }
 }
@@ -1657,21 +1734,38 @@ function fillConditionOptions(select: HTMLSelectElement, current: GambitConditio
 function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const item of select.options) {
     const kind = item.value as ConditionKind;
-    item.textContent = conditionLabel(kind);
-    item.title = describeCondition(memberCondition(memberIndex, kind, current));
+    const condition = memberCondition(memberIndex, kind, current);
+    item.textContent = conditionLabel(condition);
+    item.title = describeCondition(condition);
   }
 }
 
-function conditionLabel(kind: ConditionKind): string {
-  const fresh = isArenaMode() && arenaFresh(arena.fresh, 'condition', kind);
-  const name = t(`condition.${kind}`);
+// The words of a condition, with the value it carries folded in: "an ally at or below 25% HP", not a bare "n".
+function conditionName(condition: GambitCondition): string {
+  switch (condition.kind) {
+    case 'enemyCountAtLeast':
+      return t('condition.enemyCountValue', { n: condition.count });
+    case 'enemyWeakTo':
+      return t('condition.enemyWeakToValue', { element: t(`element.${condition.element}`) });
+    case 'allyHpBelow':
+      return t('condition.allyHpBelowValue', { pct: condition.pct });
+    case 'selfHpBelow':
+      return t('condition.selfHpBelowValue', { pct: condition.pct });
+    default:
+      return t(`condition.${condition.kind}`);
+  }
+}
+
+function conditionLabel(condition: GambitCondition): string {
+  const fresh = isArenaMode() && arenaFresh(arena.fresh, 'condition', condition.kind);
+  const name = conditionName(condition);
   return fresh ? `${name} ${t('builder.new')}` : name;
 }
 
 // The line under a row: the chosen pair read as "<whom> に <what>", then the two short explanations.
 function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: ActionKind }): void {
   node.textContent = t('builder.descLine', {
-    when: conditionLabel(rule.when.kind),
+    when: conditionLabel(rule.when),
     then: actionLabel(rule.then),
     whenDesc: describeCondition(rule.when),
     thenDesc: describeAction(rule.then, currentOpponents().length || undefined),
@@ -1684,7 +1778,7 @@ function ruleChipText(run: BattleRun, event: BattleEvent): string | null {
   const ally = run.allies.find(unit => unit.id === event.actorId);
   const rule = ally?.gambitRules[event.rule];
   if (!rule) return null;
-  return t('battle.ruleChip', { when: conditionLabel(rule.when.kind), then: actionLabel(rule.then) });
+  return t('battle.ruleChip', { when: conditionLabel(rule.when), then: actionLabel(rule.then) });
 }
 
 // A won skill stops being new once the player puts it in a rule. The page redraws the options after that.
@@ -1692,21 +1786,27 @@ function markPartUsed(kind: ArenaSkillKind, value: string): boolean {
   return isArenaMode() && markArenaUsed(arena.fresh, kind, value);
 }
 
-// A rule that can never be read is faint, with a note naming the line that stops it.
+// A rule that can never be read turns blue-grey with a struck-through sentence and a mark. Pressing the mark shows the
+// reason in place; the line above that stops it, or the line it repeats.
 function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
   row.classList.toggle('dead', reason !== null);
-  row.style.opacity = reason ? String(VIEW_TUNE.deadRuleOpacity) : '';
-  const note = row.querySelector<HTMLElement>('.rule-dead-note');
-  if (!note) return;
-  note.hidden = reason === null;
+  row.style.setProperty('--rule-dead-color', VIEW_TUNE.deadRuleColor);
+  const mark = row.querySelector<HTMLElement>('.rule-dead-mark');
+  const note = row.querySelector<HTMLElement>('.rule-dead-reason');
+  if (mark) mark.hidden = reason === null;
   if (!reason) {
-    note.textContent = '';
+    row.classList.remove('dead-open');
+    if (note) {
+      note.hidden = true;
+      note.textContent = '';
+    }
     return;
   }
+  if (!note) return;
   note.textContent = t(reason.kind === 'blockedByAlways' ? 'builder.deadBlocked' : 'builder.deadSame', {
     n: reason.line,
   });
-  note.style.color = VIEW_TUNE.deadRuleColor;
+  note.hidden = !row.classList.contains('dead-open');
 }
 
 // The count beside a row: the number of times it held in the last battle, or the average over a batch.
