@@ -140,6 +140,19 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(archive).toContain(t('condition.nearestEnemy'));
   expect(archive).toContain(t('action.attack'));
   expect(archive).toContain(t('guild.archive.slot', { n: 2 }));
+  // The part every member starts with names each user and its line, the bench included.
+  const nearest = el<HTMLElement>('#glArchive [data-archive-key="condition:nearestEnemy"]');
+  expect(nearest.classList.contains('unused')).toBe(false);
+  expect(nearest.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
+  expect(nearest.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
+  // A part no member uses is faint, and a part still to come keeps its lock and names where it comes from.
+  expect(el<HTMLElement>('#glArchive [data-archive-key="action:guard"]').classList.contains('unused')).toBe(true);
+  const lockedPart = el<HTMLElement>('#glArchive [data-archive-key="condition:flyingEnemy"]');
+  expect(lockedPart.classList.contains('locked')).toBe(true);
+  expect(lockedPart.textContent).toContain(
+    t('guild.archive.source', { league: t('league.novice'), match: t('arena.match.yard') }),
+  );
+  noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive');
 
   // the first league opens its three matches on the build screen
   openLeague('novice');
@@ -225,6 +238,11 @@ test('the guild opens, picks the three who go out, and wins the first league mat
     const [kind, value] = key.split(':');
     expect(archiveAfter).toContain(t(`${kind}.${value}`));
   }
+  // The rows just built leave their mark: every member that reads the healing check on its first line shows there.
+  const healer = el<HTMLElement>('#glArchive [data-archive-key="condition:healerEnemy"]');
+  expect(healer.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
+  expect(healer.textContent).toContain(t('guild.archive.usedBy', { name: t('member.archer-1'), n: 1 }));
+  noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive after the conquest');
   expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
 
   // The seat opened by the conquest lets the fourth member go out with the new archer.

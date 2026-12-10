@@ -36,6 +36,7 @@ import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRu
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
+  archivePartUsage,
   arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
@@ -59,12 +60,15 @@ import {
   memberSlotsFor,
   normalizeFormation,
   partySeats,
+  rewardPartSources,
   setMemberSeat,
   startArenaBattle,
+  type ArchivePartUsage,
   type ArenaParts,
   type ArenaSkillKind,
   type GuildProgress,
   type RewardOffer,
+  type RewardPartSource,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -1404,33 +1408,56 @@ function renderArchive(): void {
   const box = $('glArchive');
   box.replaceChildren();
   const parts = guildParts(arena);
-  box.append(
-    archiveGroup(
-      t('arena.partKind.condition'),
-      parts.conditions.map(condition =>
-        archiveItem(
-          t(`condition.${condition}`),
-          describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
-          arenaFresh(arena.fresh, 'condition', condition),
-        ),
-      ),
-    ),
+  const sources = rewardPartSources();
+  const conditions: HTMLElement[] = parts.conditions.map(condition =>
+    archiveItem({
+      key: `condition:${condition}`,
+      name: t(`condition.${condition}`),
+      desc: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
+      fresh: arenaFresh(arena.fresh, 'condition', condition),
+      usage: archivePartUsage(arena, 'condition', condition),
+    }),
   );
-  box.append(
-    archiveGroup(
-      t('arena.partKind.action'),
-      parts.actions.map(action =>
-        archiveItem(
-          t(`action.${action}`),
-          describeAction(action, currentOpponents().length || undefined),
-          arenaFresh(arena.fresh, 'action', action),
-        ),
-      ),
-    ),
+  for (const source of sources) {
+    if (source.part.kind !== 'condition') continue;
+    if (parts.conditions.includes(source.part.condition)) continue;
+    conditions.push(
+      archiveLockedItem(`condition:${source.part.condition}`, t(`condition.${source.part.condition}`), source),
+    );
+  }
+  box.append(archiveGroup(t('arena.partKind.condition'), conditions));
+  const actions: HTMLElement[] = parts.actions.map(action =>
+    archiveItem({
+      key: `action:${action}`,
+      name: t(`action.${action}`),
+      desc: describeAction(action, currentOpponents().length || undefined),
+      fresh: arenaFresh(arena.fresh, 'action', action),
+      usage: archivePartUsage(arena, 'action', action),
+    }),
   );
-  box.append(
-    archiveGroup(t('arena.partKind.slots'), [archiveItem(t('guild.archive.slot', { n: parts.slots }), '', false)]),
-  );
+  for (const source of sources) {
+    if (source.part.kind !== 'action') continue;
+    if (parts.actions.includes(source.part.action)) continue;
+    actions.push(archiveLockedItem(`action:${source.part.action}`, t(`action.${source.part.action}`), source));
+  }
+  box.append(archiveGroup(t('arena.partKind.action'), actions));
+  const slots: HTMLElement[] = [
+    archiveItem({
+      key: `slots:${parts.slots}`,
+      name: t('guild.archive.slot', { n: parts.slots }),
+      desc: '',
+      fresh: false,
+      usage: [],
+    }),
+  ];
+  for (const source of sources) {
+    if (source.part.kind !== 'slots') continue;
+    if (source.part.slots <= parts.slots) continue;
+    slots.push(
+      archiveLockedItem(`slots:${source.part.slots}`, t('guild.archive.slot', { n: source.part.slots }), source),
+    );
+  }
+  box.append(archiveGroup(t('arena.partKind.slots'), slots));
 }
 
 // One kind of part under its own heading, so the archive reads as three small lists.
@@ -1447,10 +1474,20 @@ function archiveGroup(title: string, items: readonly HTMLElement[]): HTMLElement
   return group;
 }
 
-function archiveItem(name: string, desc: string, fresh: boolean): HTMLElement {
+interface ArchiveItemOptions {
+  key: string;
+  name: string;
+  desc: string;
+  fresh: boolean;
+  usage: readonly ArchivePartUsage[];
+}
+
+function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTMLElement {
   const item = document.createElement('div');
   item.className = 'archive-item';
+  item.dataset.archiveKey = key;
   if (fresh) item.classList.add('fresh');
+  if (usage.length === 0) item.classList.add('unused');
   const head = document.createElement('div');
   head.className = 'archive-head';
   const nameNode = document.createElement('span');
@@ -1470,6 +1507,39 @@ function archiveItem(name: string, desc: string, fresh: boolean): HTMLElement {
     line.textContent = desc;
     item.append(line);
   }
+  if (usage.length > 0) {
+    const line = document.createElement('div');
+    line.className = 'archive-usage';
+    line.textContent = usage
+      .map(place => t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }))
+      .join(t('guild.archive.sep'));
+    item.append(line);
+  }
+  return item;
+}
+
+// A part still behind a lock: its name and the league and match that bring it, after the parts the guild holds.
+function archiveLockedItem(key: string, name: string, source: RewardPartSource): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'archive-item locked';
+  item.dataset.archiveKey = key;
+  const head = document.createElement('div');
+  head.className = 'archive-head';
+  const nameNode = document.createElement('span');
+  nameNode.className = 'archive-name';
+  nameNode.textContent = name;
+  const mark = document.createElement('span');
+  mark.className = 'archive-lock';
+  mark.textContent = t('guild.locked');
+  head.append(nameNode, mark);
+  const line = document.createElement('div');
+  line.className = 'archive-source';
+  const league = t(`league.${source.league.id}`);
+  const match = t(`arena.match.${source.match.id}`);
+  line.textContent = source.conquest
+    ? t('guild.archive.sourceConquest', { league, match })
+    : t('guild.archive.source', { league, match });
+  item.append(head, line);
   return item;
 }
 
