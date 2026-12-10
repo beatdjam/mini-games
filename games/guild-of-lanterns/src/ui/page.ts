@@ -11,6 +11,7 @@ import {
   LEAGUES,
   REWARD_PICK_COUNT,
   leagueMatchIndexes,
+  leagueRewardParts,
   matchGrantsReward,
   rewardPartByKey,
   type League,
@@ -99,7 +100,7 @@ import {
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
-import { emblemFor, drawEmblem } from './monsters.ts';
+import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
@@ -1157,6 +1158,74 @@ function renderPendingReward(): void {
   box.append(rewardChoiceSection(offer, t('guild.pending.title'), false));
 }
 
+// The enemy kinds a league's matches bring, in the order they first appear.
+function leagueEnemyKinds(league: League): EnemyKind[] {
+  const kinds: EnemyKind[] = [];
+  for (const index of leagueMatchIndexes(league)) {
+    for (const spawn of ARENA_MATCHES[index]?.enemies ?? []) {
+      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
+    }
+  }
+  return kinds;
+}
+
+// The enemy faces on a league's card: small pixel pictures, dark shapes alone while the league stays locked.
+function leagueFoeList(league: League, open: boolean): HTMLElement {
+  const list = document.createElement('span');
+  list.className = 'league-foes';
+  for (const kind of leagueEnemyKinds(league)) {
+    const tile = document.createElement('span');
+    tile.className = 'league-foe';
+    const image = document.createElement('img');
+    image.src = foeSourceUrl(kind);
+    image.alt = open ? t(`enemy.${kind}`) : '';
+    image.draggable = false;
+    tile.append(image);
+    list.append(tile);
+  }
+  return list;
+}
+
+// What conquering the league brings: the companion stays a dark portrait behind a question mark, and parts show by name.
+function leagueRewardPreview(league: League): HTMLElement {
+  const row = document.createElement('span');
+  row.className = 'league-reward';
+  const portrait = league.recruit ? memberPortraitUrl(league.recruit) : null;
+  if (portrait) {
+    const tile = document.createElement('span');
+    tile.className = 'league-recruit';
+    tile.title = t('guild.leagueRecruit');
+    const image = document.createElement('img');
+    image.src = portrait;
+    image.alt = '';
+    image.draggable = false;
+    const mark = document.createElement('span');
+    mark.className = 'league-recruit-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = t('guild.leagueRewardHidden');
+    tile.append(image, mark);
+    row.append(tile);
+  }
+  for (const part of leagueRewardParts(league)) {
+    const name = document.createElement('span');
+    name.className = 'league-reward-part';
+    name.textContent = arenaPartName(part);
+    row.append(name);
+  }
+  return row;
+}
+
+// One group of the card's preview: a small label with its faces or rewards beside it.
+function leaguePreviewGroup(label: string, body: HTMLElement): HTMLElement {
+  const group = document.createElement('span');
+  group.className = 'league-preview-group';
+  const text = document.createElement('span');
+  text.className = 'league-preview-label';
+  text.textContent = label;
+  group.append(text, body);
+  return group;
+}
+
 function renderLeagues(): void {
   const box = $('glLeagues');
   box.replaceChildren();
@@ -1189,7 +1258,14 @@ function renderLeagues(): void {
     const mark = document.createElement('span');
     mark.className = 'league-mark';
     mark.textContent = conquered ? t('guild.conquered') : open ? t('guild.open') : t('guild.locked');
-    button.append(lamp, name, theme, meta, mark);
+    // The card previews the fight ahead: the kinds of enemy the league brings and what conquering it gives.
+    const preview = document.createElement('span');
+    preview.className = 'league-preview';
+    preview.append(
+      leaguePreviewGroup(t('guild.leagueEnemies'), leagueFoeList(league, open)),
+      leaguePreviewGroup(t('guild.conquest.title'), leagueRewardPreview(league)),
+    );
+    button.append(lamp, name, theme, meta, mark, preview);
     box.append(button);
   }
 }

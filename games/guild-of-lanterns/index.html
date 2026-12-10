@@ -61,6 +61,8 @@
   --gl-glow:12px;
   --gl-anim-lamp:0.9s; /* s; a new part's lantern lights up */
   --gl-roster-portrait:44px; /* provisional (仮): the portrait on a guild roster card */
+  --gl-league-foe:38px; /* provisional (仮): one enemy face on a league card */
+  --gl-league-recruit:44px; /* provisional (仮): the companion's portrait on a league card */
 
   /* the fight screen's own sizes (provisional, 仮) */
   --gl-enemy-front-width:116px; /* provisional (仮): the nearer enemy card */
@@ -189,10 +191,12 @@ button:disabled{opacity:.4;cursor:default}
 .guild-tabs button.active{border-color:var(--gl-lamp);color:var(--gl-lamp-soft);background:var(--gl-raised)}
 .guild-body{min-height:0;flex:1;overflow:hidden}
 .guild-panel{height:100%;overflow:auto;padding-right:2px}
-.league-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gl-gap)}
-.league{display:grid;grid-template-columns:14px minmax(0,1fr) auto;grid-template-rows:auto auto auto;gap:2px 10px;text-align:left;padding:9px 12px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));color:var(--gl-text)}
+.league-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(170px,1fr));gap:var(--gl-gap)}
+.guild-panel[data-guild-panel="leagues"]{display:flex;flex-direction:column}
+#glLeagues{flex:1 1 0;min-height:0}
+.league{display:grid;grid-template-columns:14px minmax(0,1fr) auto;grid-template-rows:auto auto auto 1fr;gap:3px 10px;text-align:left;padding:9px 12px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));color:var(--gl-text)}
 .league:hover{border-color:var(--gl-lamp)}
-.league-lamp{grid-column:1;grid-row:1 / span 3;align-self:center;justify-self:center;width:10px;height:16px;border-radius:5px 5px 3px 3px;border:1px solid var(--gl-line-faint);background:var(--gl-unlit)}
+.league-lamp{grid-column:1;grid-row:1 / span 4;align-self:center;justify-self:center;width:10px;height:16px;border-radius:5px 5px 3px 3px;border:1px solid var(--gl-line-faint);background:var(--gl-unlit)}
 .league-lamp::before{content:'';display:block;width:4px;height:3px;margin:-4px auto 0;border-radius:2px 2px 0 0;background:var(--gl-line-soft)}
 .league.open .league-lamp{background:radial-gradient(circle at 50% 32%,var(--gl-lamp),var(--gl-lamp-shade) 68%,var(--gl-unlit));border-color:var(--gl-line-soft);box-shadow:0 0 8px var(--gl-lamp-glow)}
 .league.conquered .league-lamp{background:radial-gradient(circle at 50% 32%,var(--gl-lamp-core),var(--gl-lamp) 58%,var(--gl-lamp-deep));border-color:var(--gl-lamp);box-shadow:0 0 12px var(--gl-lamp-glow-strong)}
@@ -201,6 +205,18 @@ button:disabled{opacity:.4;cursor:default}
 .league-mark{grid-column:3;grid-row:1;font-size:var(--gl-font-small);color:var(--gl-dim);text-align:right;white-space:nowrap}
 .league-theme{grid-column:2 / -1;grid-row:2;font-size:var(--gl-font-small);color:var(--gl-muted)}
 .league-meta{grid-column:2 / -1;grid-row:3;font-size:var(--gl-font-small);color:var(--gl-dim);font-variant-numeric:tabular-nums}
+.league-preview{grid-column:2 / -1;grid-row:4;align-self:center;display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;margin-top:4px;border-top:1px solid var(--gl-line-faint);padding-top:6px}
+.league-preview-group{display:flex;align-items:center;gap:8px;min-width:0}
+.league-preview-label{flex:0 0 auto;font-size:var(--gl-font-tiny);letter-spacing:.08em;color:var(--gl-dim)}
+.league-foes{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.league-foe{display:grid;place-items:center;width:var(--gl-league-foe);height:var(--gl-league-foe);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
+.league-foe img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.league.locked .league-foe img{filter:brightness(0) invert(.32);opacity:.9}
+.league-reward{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
+.league-recruit{position:relative;display:grid;place-items:center;width:var(--gl-league-recruit);height:var(--gl-league-recruit);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
+.league-recruit img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;filter:brightness(0) invert(.3);opacity:.9}
+.league-recruit-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:var(--gl-font-body);font-weight:var(--gl-weight-heading);color:var(--gl-text);text-shadow:0 0 4px var(--gl-night)}
+.league-reward-part{font-size:var(--gl-font-tiny);line-height:1.5;color:var(--gl-muted);border:1px solid var(--gl-line-faint);border-radius:2px;background:var(--gl-sunk);padding:0 5px}
 .league.conquered{border-color:var(--gl-line)}
 .league.conquered .league-mark{color:var(--gl-lamp-soft)}
 .league.selected{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:linear-gradient(135deg,var(--gl-raised),var(--gl-panel-deep))}
@@ -437,6 +453,8 @@ button:disabled{opacity:.4;cursor:default}
   #glGuild{height:auto;overflow:visible}
   .guild-body{overflow:visible}
   .guild-panel{height:auto;overflow:visible}
+  .guild-panel[data-guild-panel="leagues"]{display:block}
+  #glLeagues{flex:none;grid-template-rows:none;grid-auto-rows:auto}
   #glBuild,#glBattle{height:auto;overflow:visible}
   .build-top,.build-main,.fight-top,.fight-bottom{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
   .build-top{display:flex;flex-direction:column}

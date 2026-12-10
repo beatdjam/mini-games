@@ -102,6 +102,17 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(leagues[1]!.disabled).toBe(true);
   expect(el('#glLeagues').querySelectorAll('.league.locked')).toHaveLength(3);
 
+  // The open league's card shows the faces of the enemy kinds its matches bring, in the arena's order.
+  const noviceFoes = [...el('#glLeagues [data-league="novice"]').querySelectorAll<HTMLImageElement>('.league-foe img')];
+  expect(noviceFoes.map(image => image.src)).toEqual(
+    (['grunt', 'golem', 'harpy', 'shaman'] as EnemyKind[]).map(kind => foeImage(kind).src),
+  );
+  // A locked league's card keeps its own kinds as dark shapes.
+  expect(el('#glLeagues [data-league="horde"]').querySelectorAll('.league-foe img')).toHaveLength(5);
+  // The four cards reach the screen's lower half and still fit 1280x800 without a scroll.
+  expect(el('#glLeagues').getBoundingClientRect().bottom).toBeGreaterThan(800 / 2);
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+
   // the roster starts with the four: two swordsmen, an archer and a mage. Only three seats are open, and the fourth
   // member waits on the bench.
   showGuildTab('roster');
