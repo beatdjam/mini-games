@@ -252,7 +252,7 @@ button:disabled{opacity:.4;cursor:default}
 .screen-nav button{font-size:var(--gl-font-small);padding:3px 10px}
 .screen-title{font-size:var(--gl-font-small);letter-spacing:.1em;color:var(--gl-dim);text-transform:uppercase}
 #glBuild,#glBattle{height:calc(100vh - 154px);overflow:hidden;margin-bottom:0}
-#glBuild{display:flex;flex-direction:column;gap:8px}
+#glBuild{display:flex;flex-direction:column;gap:8px;position:relative}
 .build-top{display:flex;align-items:flex-start;gap:8px 12px;flex:0 0 auto;min-width:0}
 .build-head{flex:0 0 220px;min-width:0}
 .build-settings{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
@@ -424,7 +424,7 @@ button:disabled{opacity:.4;cursor:default}
 .log-crit{color:var(--gl-battle-lamp-soft);font-weight:800}
 .log-interrupt{color:#7fd8ff;font-weight:800}
 .log-faint{color:#8f9aa5}
-#glResult,#glDiveResult,#glBatchResult{position:absolute;right:12px;bottom:12px;z-index:5;width:min(640px,70%);max-height:70%;overflow:auto;margin:0;border:1px solid var(--gl-line);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));padding:10px 12px;border-radius:var(--gl-radius);box-shadow:0 6px 24px #000a}
+#glResult,#glDiveResult,#glBatchResult,#glBuildBatchResult{position:absolute;right:12px;bottom:12px;z-index:5;width:min(640px,70%);max-height:70%;overflow:auto;margin:0;border:1px solid var(--gl-line);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));padding:10px 12px;border-radius:var(--gl-radius);box-shadow:0 6px 24px #000a}
 .result-title{font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);line-height:1.3;letter-spacing:.08em;color:var(--gl-lamp);margin-bottom:4px}
 .result-line{font-size:var(--gl-font-label);line-height:1.45;color:var(--gl-text)}
 .dive-trace{display:grid;grid-template-columns:9em minmax(0,1fr) 3.4em;align-items:center;gap:8px;margin-top:4px;font-size:var(--gl-font-small)}
@@ -446,7 +446,7 @@ button:disabled{opacity:.4;cursor:default}
   #glParty{overflow:visible}
   #glStage{min-height:340px}
   .field-ground{height:auto;min-height:300px}
-  #glResult,#glDiveResult,#glBatchResult{position:static;width:auto;max-height:none}
+  #glResult,#glDiveResult,#glBatchResult,#glBuildBatchResult{position:static;width:auto;max-height:none}
 }
 @media (max-width:700px){
   #glApp{padding:8px 10px 12px}
@@ -555,6 +555,7 @@ button:disabled{opacity:.4;cursor:default}
           <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
         </div>
         <div class="build-actions">
+          <button id="glTestRun" type="button" hidden></button>
           <button id="glFight" type="button"></button>
         </div>
       </div>
@@ -569,6 +570,7 @@ button:disabled{opacity:.4;cursor:default}
           <div id="glEnemyHelp" class="enemy-help" hidden></div>
         </div>
       </div>
+      <div id="glBuildBatchResult" hidden></div>
     </section>
 
     <section class="panel" id="glBattle" hidden>

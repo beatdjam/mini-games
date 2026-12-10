@@ -299,6 +299,7 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
   $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => openGuild());
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
+  $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
@@ -415,6 +416,7 @@ function resetBattle(): void {
   hide($('glResult'));
   hide($('glDiveResult'));
   hide($('glBatchResult'));
+  hide($('glBuildBatchResult'));
 }
 
 function hide(box: HTMLElement): void {
@@ -697,6 +699,7 @@ function renderBuildScreen(): void {
   $('glLevelRow').hidden = arenaMode;
   $('glPresetRow').hidden = arenaMode;
   $('glArena').hidden = !arenaMode;
+  $('glTestRun').hidden = !arenaMode;
   $('glDungeonRow').hidden = arenaMode;
   $('glDungeonFloors').hidden = !dive;
   if (arenaMode) renderArena();
@@ -793,6 +796,7 @@ function clampSelection(): void {
 function labelControls(): void {
   $('glFight').textContent = t(isArenaMode() ? 'arena.fight' : isDiveMode() ? 'battle.dive' : 'battle.fight');
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
+  $('glTestRun').textContent = t('arena.testRun');
 }
 
 function renderDungeonFloors(): void {
@@ -3083,6 +3087,38 @@ function showResult(result: ReturnType<typeof battleResult>): void {
   box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
   box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
   box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
+  box.hidden = false;
+}
+
+// The build screen's test run: fights the chosen league match VIEW_TUNE.batchRuns times with different seeds, then puts
+// the average hits beside each rule row and the share of wins in the result box. It never settles the match, so a win
+// here does not advance the guild.
+function runArenaTestRun(): void {
+  if (!isArenaMode()) return;
+  stopTimer();
+  const base = randomSeed();
+  let wins = 0;
+  const totals = emptyTally();
+  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
+    const run = startArenaBattle(arena, arenaMatch, (base + i) >>> 0);
+    while (!run.done) {
+      stepBattle(run);
+      tallyInto(totals, run.events);
+    }
+    if (battleResult(run).outcome === 'win') wins++;
+  }
+  shownHits = {
+    hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    misses: totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    average: true,
+  };
+  hitTally = null;
+  renderHits();
+  const box = $('glBuildBatchResult');
+  box.replaceChildren();
+  box.append(titleLine(t('batch.title')));
+  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
+  box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
   box.hidden = false;
 }
 

@@ -300,6 +300,7 @@ LANG.ja = {
     'arena.rewardTitle': 'この試合の報酬',
     'arena.rewardTaken': '受け取り済み',
     'arena.fight': 'この試合を戦う',
+    'arena.testRun': '試し撃ち',
     'arena.resultTitle': '試合の結果',
     'arena.nextMatch': '次は {match}',
     'arena.rewardWon': '報酬: {parts}',

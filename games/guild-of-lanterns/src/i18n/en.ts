@@ -304,6 +304,7 @@ LANG.en = {
     'arena.rewardTitle': "This match's reward",
     'arena.rewardTaken': 'Already taken',
     'arena.fight': 'Fight this match',
+    'arena.testRun': 'Test run',
     'arena.resultTitle': 'Match result',
     'arena.nextMatch': 'Next: {match}',
     'arena.rewardWon': 'Reward: {parts}',

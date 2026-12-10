@@ -8,6 +8,7 @@ import { backdropImage, backdropReady } from '../../src/ui/field.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
 import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
+import { VIEW_TUNE } from '../../src/data/view.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
@@ -653,4 +654,31 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
   el<HTMLButtonElement>('#glRebuild').click();
   expect($build().hidden).toBe(false);
   expect(el('#glArenaMatches [data-match="0"]').classList.contains('selected')).toBe(true);
+});
+
+test('a test run on a league build shows the averages and the win rate without clearing the match', () => {
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="0"]').click();
+  expect(el<HTMLButtonElement>('#glTestRun').hidden).toBe(false);
+  expect(el('#glTestRun').textContent).toBe(t('arena.testRun'));
+  const progress = el('#glArenaProgress').textContent;
+  const won = el('#glArenaMatches').querySelectorAll('.arena-match.won').length;
+
+  el<HTMLButtonElement>('#glTestRun').click();
+
+  // The result is still the build screen, with the run count and the share of wins beside the averages on the rows.
+  expect($build().hidden).toBe(false);
+  const box = el<HTMLElement>('#glBuildBatchResult');
+  expect(box.hidden).toBe(false);
+  expect(box.textContent).toContain(t('batch.title'));
+  expect(box.textContent).toContain(t('batch.runs', { n: VIEW_TUNE.batchRuns }));
+  expect(box.textContent).toContain(t('batch.winRateLabel'));
+  const hits = [...el('#glParty').querySelectorAll<HTMLElement>('.rule-hits')];
+  expect(hits.length).toBeGreaterThan(0);
+  expect(hits.some(node => /\d+\.\d/.test(node.textContent ?? ''))).toBe(true);
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+
+  // The test run fights for the numbers only: the cleared count and the won matches do not move.
+  expect(el('#glArenaProgress').textContent).toBe(progress);
+  expect(el('#glArenaMatches').querySelectorAll('.arena-match.won').length).toBe(won);
 });
