@@ -621,6 +621,34 @@ test('the fight and the build keep their frames free of scroll with many enemies
   noScroll(el('.fight-seats'), 'member cards');
 });
 
+test('the fight keeps the matchup chart and the seed in an info popup', () => {
+  openTrial();
+  change('#glDungeon', 'single');
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  // The chart and the seed stay out of the top row until the info button asks for them.
+  const info = el<HTMLElement>('#glFightInfo');
+  expect(info.hidden).toBe(true);
+  expect(el('#glElementChart').closest('#glFightInfo')).toBe(info);
+  expect(el('#glSeed').closest('#glFightInfo')).toBe(info);
+  expect(el('.fight-top').querySelector('#glElementChart')).toBeNull();
+
+  const button = el<HTMLButtonElement>('#glFightInfoButton');
+  button.click();
+  expect(info.hidden).toBe(false);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(info.querySelector('.element-chain')).not.toBeNull();
+  expect(info.querySelector('.element-chart-pairs')).not.toBeNull();
+  expect(el('#glSeed').textContent).not.toBe('-');
+  noScroll(info, 'battle info');
+
+  el<HTMLButtonElement>('#glFightInfoClose').click();
+  expect(info.hidden).toBe(true);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+});
+
 test('the battle result leads on to the next match, a rebuild, or the guild', () => {
   // Start from a fresh arena so the first match is the one to fight.
   openLeague('novice');

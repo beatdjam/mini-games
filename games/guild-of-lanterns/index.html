@@ -13,35 +13,40 @@
   color-scheme:dark;
 
   /* palette: indigo ground and frame, with lantern gold as the accent, shared by the guild, the build screen and the fight (provisional, 仮) */
-  --gl-night:#0a0d18; /* the ground behind every screen */
-  --gl-panel:#161c32; /* a raised panel */
-  --gl-panel-deep:#11152a; /* the bottom of a panel */
-  --gl-raised:#1f2745; /* a picked or lit part inside a panel */
-  --gl-sunk:#121728; /* a field or a list card */
-  --gl-line:#94a3ea; /* the rule; bright enough to show on any backdrop */
-  --gl-line-soft:#5c6aa6; /* a card's border */
-  --gl-line-faint:#2c3458; /* a divider inside a card */
-  --gl-text:#eef0fa; /* the body text */
-  --gl-muted:#b8bfe0; /* a second line of text */
-  --gl-dim:#8a93bb; /* a label, a number, a quiet mark */
-  --gl-lamp:#ffc46b; /* the lantern gold */
-  --gl-lamp-soft:#ffd25a; /* a lighter lantern gold */
-  --gl-lamp-core:#fff3d6; /* the white-hot middle of a lit lantern */
-  --gl-lamp-shade:#7a4c1c; /* the dark rim of a lit lantern */
-  --gl-lamp-deep:#8a5a24; /* the bottom of a lit lantern */
-  --gl-lamp-glow:rgba(255,180,80,.45); /* the halo of a lit lantern */
-  --gl-lamp-glow-strong:rgba(255,196,107,.8); /* the halo of a conquered lantern */
-  --gl-lamp-hairline:rgba(255,196,107,.1); /* a faint lit edge inside a card */
+  --gl-night:#0e1428; /* the ground behind every screen */
+  --gl-panel:#182242; /* a raised panel */
+  --gl-panel-deep:#121a35; /* the bottom of a panel */
+  --gl-raised:#212e5a; /* a picked or lit part inside a panel */
+  --gl-sunk:#111a31; /* a field or a list card */
+  --gl-line:#35477e; /* the rule; bright enough to show on any backdrop */
+  --gl-line-soft:#35477e; /* a card's border */
+  --gl-line-faint:#24315a; /* a divider inside a card */
+  --gl-text:#edf1ff; /* the body text */
+  --gl-muted:#a9b6dc; /* a second line of text */
+  --gl-dim:#5e6b94; /* a label, a number, a quiet mark */
+  --gl-disabled:#5e6b94; /* provisional (仮): a disabled control's words */
+  --gl-lamp:#f2b64f; /* the lantern gold */
+  --gl-lamp-soft:#ffcf6e; /* a lighter lantern gold */
+  --gl-lamp-core:#fff0c9; /* the white-hot middle of a lit lantern */
+  --gl-lamp-shade:#7a541c; /* the dark rim of a lit lantern */
+  --gl-lamp-deep:#8a6324; /* the bottom of a lit lantern */
+  --gl-lamp-glow:rgba(242,182,79,.45); /* the halo of a lit lantern */
+  --gl-lamp-glow-strong:rgba(255,207,110,.8); /* the halo of a conquered lantern */
+  --gl-lamp-hairline:rgba(255,207,110,.1); /* a faint lit edge inside a card */
   --gl-emblem:#2c3a66; /* the inside of an emblem's ring */
-  --gl-name:#eef0fa; /* a name */
+  --gl-name:#edf1ff; /* a name */
   --gl-ink-deep:#0a0d18; /* a dark edge under gold */
-  --gl-hp:#7ae08a; /* the HP bar */
+  --gl-hp:#6fd67a; /* the HP bar */
   --gl-mp:#5aa7ff; /* the MP bar */
-  --gl-spirit:#ffb86b; /* the spirit bar */
+  --gl-spirit:#f2a950; /* the spirit bar, in the gauge colour */
+  --gl-gauge-color:#f2a950; /* provisional (仮): a running gauge such as the action ring or a cast bar */
+  --gl-danger:#e65e5e; /* provisional (仮): a downed or dangerous mark */
+  --gl-target:#5ec8e6; /* provisional (仮): the arrow to a target */
   --gl-unlit:#2c3352; /* a lantern that is off */
   --gl-track:#252c4a; /* provisional (仮): the empty part of a bar */
   --gl-seat-plate:rgba(10,13,26,.78); /* provisional (仮): the plate behind a seat number on the board */
-  --gl-picked:#33406e; /* provisional (仮): the background of a picked button */
+  --gl-picked:#212e5a; /* provisional (仮): the background of a picked button */
+  --gl-element-chip:#212e5a; /* provisional (仮): the face of an attribute chip; brighter than a panel */
 
   /* type scale (provisional, 仮): headings and body share the same steps */
   --gl-font-title:22px;
@@ -90,6 +95,7 @@
   --gl-battle-top-height:56px; /* provisional (仮): the fight screen's top row */
   --gl-battle-bottom-height:176px; /* provisional (仮): the member cards and log row */
   --gl-battle-log-width:330px; /* provisional (仮): the log's column */
+  --gl-battle-info-width:280px; /* provisional (仮): the battle info popup */
   --gl-battle-effect-ink:var(--gl-ink-deep); /* provisional (仮): the dark edge of numbers and sparks */
   --gl-battle-chip-bg:var(--gl-night); /* provisional (仮): the deep indigo behind a fired rule's words */
   --gl-battle-chip-ink:#fff; /* provisional (仮): the white words on that chip */
@@ -118,7 +124,7 @@ select,button{border:1px solid var(--gl-line-soft);background:var(--gl-sunk);pad
 select:focus-visible,button:focus-visible{outline:2px solid var(--gl-lamp-soft);outline-offset:1px}
 button:hover{border-color:var(--gl-lamp);color:var(--gl-name)}
 button.active{border-color:var(--gl-lamp);color:var(--gl-lamp-soft);background:var(--gl-raised)}
-button:disabled{opacity:.4;cursor:default}
+button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .enemies{display:grid;gap:6px;margin-bottom:4px}
 .arena-enemies{display:grid;gap:6px;margin-bottom:6px}
 .arena-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -127,7 +133,7 @@ button:disabled{opacity:.4;cursor:default}
 .arena-enemy{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--gl-line-soft);background:var(--gl-sunk);padding:3px 6px;border-radius:var(--gl-radius-small)}
 .arena-enemy-name{font-weight:600;font-size:var(--gl-font-small)}
 .reach-mark{font-size:9px;line-height:1.2;border:1px solid currentColor;border-radius:2px;padding:0 3px;white-space:nowrap}
-.reach-mark.reach{color:#54c8ff}
+.reach-mark.reach{color:var(--gl-target)}
 .reach-mark.out{color:var(--gl-dim)}
 .reach-mark.air{font-weight:700}
 .arena-enemy.air-reach{border-style:dashed}
@@ -171,7 +177,7 @@ button:disabled{opacity:.4;cursor:default}
 .dive-status{margin:4px 0 0;padding:4px 8px;border:1px solid var(--gl-line-faint);background:var(--gl-sunk);font-size:var(--gl-font-small);color:var(--gl-muted);border-radius:var(--gl-radius-small)}
 .dive-status .dive-held{color:var(--gl-lamp-soft);font-weight:600}
 .trait{font-size:var(--gl-font-tiny);color:var(--gl-lamp-soft);border:1px solid var(--gl-line-soft);padding:0 5px;border-radius:2px}
-.enemy-element,.element-mark{font-size:var(--gl-font-tiny);line-height:1.3;border:1px solid currentColor;border-radius:2px;padding:0 5px}
+.enemy-element,.element-mark{font-size:var(--gl-font-tiny);line-height:1.3;border:1px solid currentColor;border-radius:2px;padding:0 5px;background:var(--gl-element-chip)}
 .element-note{font-size:10px;line-height:1.3;border:1px solid currentColor;border-radius:2px;padding:0 4px}
 .element-note.weak-to{color:var(--gl-lamp)}
 .element-note.resists{color:#9aa7b3}
@@ -183,7 +189,7 @@ button:disabled{opacity:.4;cursor:default}
 .element-chart-pairs{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;font-size:var(--gl-font-tiny)}
 .element-pair{display:inline-flex;align-items:center;gap:4px}
 .element-beat{color:var(--gl-dim)}
-.element-node{font-size:var(--gl-font-tiny);line-height:1.2;border:1px solid currentColor;border-radius:3px;padding:1px 5px;background:var(--gl-sunk);white-space:nowrap}
+.element-node{font-size:var(--gl-font-tiny);line-height:1.2;border:1px solid currentColor;border-radius:3px;padding:1px 5px;background:var(--gl-element-chip);white-space:nowrap}
 /* guild: the three lists share the top tabs and the same height */
 #glGuild{height:calc(100vh - 94px);display:flex;flex-direction:column;overflow:hidden}
 .guild-tabs{display:flex;gap:6px;border-bottom:1px solid var(--gl-line-faint);padding-bottom:8px;margin-bottom:8px;flex:0 0 auto}
@@ -353,7 +359,13 @@ button:disabled{opacity:.4;cursor:default}
 .fight-speed{margin:0;gap:5px;font-size:11px;color:var(--gl-battle-dim);flex-wrap:nowrap}
 .fight-speed button{font-size:11px;padding:2px 8px;border-color:var(--gl-battle-card-line);background:var(--gl-battle-card-bottom);color:var(--gl-battle-text)}
 .fight-speed button.active{background:var(--gl-picked);color:#fff3d6;border-color:var(--gl-battle-lamp)}
-#glSeed{font-family:ui-monospace,monospace;color:#c9a35e}
+#glSeed{font-family:ui-monospace,monospace;color:var(--gl-muted)}
+.fight-info{position:absolute;top:calc(var(--gl-battle-top-height) + var(--gl-gap));right:var(--gl-pad);z-index:6;display:flex;flex-direction:column;gap:var(--gl-gap);width:var(--gl-battle-info-width);max-width:calc(100% - 2 * var(--gl-pad));padding:var(--gl-pad);border:1px solid var(--gl-line);border-radius:var(--gl-radius);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));box-shadow:0 var(--gl-gap) var(--gl-glow) #000a}
+.fight-info-head{display:flex;align-items:baseline;gap:var(--gl-gap)}
+.fight-info-title{font-size:var(--gl-font-label);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-lamp);text-transform:uppercase}
+.fight-info-head button{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
+.fight-info .fight-chart{align-items:flex-start}
+.fight-info-seed{display:flex;align-items:baseline;gap:var(--gl-gap);font-size:var(--gl-font-tiny);color:var(--gl-dim)}
 .fight-chart{border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;overflow:hidden}
 .fight-chart .element-chart-head{display:none}
 .element-chain{display:flex;align-items:center;gap:2px}
@@ -372,7 +384,7 @@ button:disabled{opacity:.4;cursor:default}
 .bar.hp span{background:var(--gl-battle-hp)}
 .bar.mp span{background:#c58cff}
 .bar.gauge span{background:#54c8ff}
-.bar.cast span{background:var(--gl-lamp)}
+.bar.cast span{background:var(--gl-gauge-color)}
 .bar.spirit span{background:var(--gl-seat-spirit-color)}
 .rule-badge{position:absolute;top:2px;left:3px;font-size:10px;line-height:1.3;color:var(--gl-lamp);background:var(--gl-raised);border:1px solid var(--gl-line-soft);border-radius:2px;padding:0 2px}
 .fx-shot{position:absolute;width:11px;height:11px;border-radius:50%;background:#d6e2ee;box-shadow:0 0 9px #d6e2ee}
@@ -424,14 +436,14 @@ button:disabled{opacity:.4;cursor:default}
 .seat .bar{height:5px;margin-top:3px;border-radius:3px;background:var(--gl-track)}
 .seat .bar.hp span{background:linear-gradient(90deg,#6fd36a,#b6f08a)}
 .seat .bar.mp span{background:linear-gradient(90deg,var(--gl-battle-mp),#9fd0ff)}
-.seat .bar.spirit span{background:linear-gradient(90deg,#ffb86b,#ffd9a0)}
-.seat-gauge{position:relative;width:var(--gl-battle-seat-gauge);height:var(--gl-battle-seat-gauge);border-radius:50%;grid-column:3;justify-self:end;background:conic-gradient(var(--gl-battle-lamp) var(--gl-gauge,0%),var(--gl-track) 0)}
+.seat .bar.spirit span{background:linear-gradient(90deg,var(--gl-spirit),var(--gl-lamp-soft))}
+.seat-gauge{position:relative;width:var(--gl-battle-seat-gauge);height:var(--gl-battle-seat-gauge);border-radius:50%;grid-column:3;justify-self:end;background:conic-gradient(var(--gl-gauge-color) var(--gl-gauge,0%),var(--gl-track) 0)}
 .seat-gauge::after{content:'';position:absolute;inset:4px;border-radius:50%;background:var(--gl-battle-card-bottom)}
 .seat-gauge.slowed{background:conic-gradient(#b58cff var(--gl-gauge,0%),var(--gl-track) 0)}
 .seat .rule-badge{position:absolute;right:31px;top:1px;font-size:8px;padding:0 2px;border-color:var(--gl-line-soft)}
 .seat-mark{display:inline-block;margin-top:2px;margin-right:3px;font-size:8px;line-height:1.2;color:var(--gl-battle-lamp-soft);border:1px solid currentColor;border-radius:2px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .seat-interrupt{color:var(--gl-lamp)}
-.seat-down{position:absolute;right:28px;bottom:2px;font-size:8px;line-height:1.3;color:#ff9a8a;border:1px solid #ff9a8a;border-radius:2px;padding:0 3px}
+.seat-down{position:absolute;right:28px;bottom:2px;font-size:8px;line-height:1.3;color:var(--gl-danger);border:1px solid var(--gl-danger);border-radius:2px;padding:0 3px}
 .seat-empty{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--gl-dim);border-style:dashed;opacity:.5}
 #glLog{height:100%;min-height:0;overflow:auto;padding:7px 12px;border-left:1px solid var(--gl-line-faint);background:transparent;font:12px/1.6 system-ui,-apple-system,"Hiragino Sans",sans-serif;color:var(--gl-battle-muted)}
 .log-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -447,7 +459,7 @@ button:disabled{opacity:.4;cursor:default}
 .dive-trace .bar{margin-top:0}
 .dive-trace .dive-pct{text-align:right;color:var(--gl-muted);font-variant-numeric:tabular-nums}
 .dive-dist{display:grid;grid-template-columns:3.4em minmax(0,1fr) 3em;align-items:center;gap:8px;margin-top:4px;font-size:var(--gl-font-small)}
-.dive-dist .bar span{background:var(--gl-lamp)}
+.dive-dist .bar span{background:var(--gl-gauge-color)}
 .dive-dist .dive-count{text-align:right;color:var(--gl-muted);font-variant-numeric:tabular-nums}
 @media (max-width:900px){
   #glGuild{height:auto;overflow:visible}
@@ -612,13 +624,22 @@ button:disabled{opacity:.4;cursor:default}
               <button type="button" data-speed="2" data-i18n="speed.x2"></button>
               <button type="button" data-speed="4" data-i18n="speed.x4"></button>
               <button type="button" data-speed="instant" data-i18n="speed.instant"></button>
-              <span data-i18n="battle.seed"></span>
-              <span id="glSeed">-</span>
+              <button id="glFightInfoButton" type="button" class="fight-info-button" aria-expanded="false" data-i18n="battle.info"></button>
             </div>
             <div id="glDiveStatus" class="dive-status" hidden></div>
           </div>
         </div>
+      </div>
+      <div id="glFightInfo" class="fight-info" hidden>
+        <div class="fight-info-head">
+          <span class="fight-info-title" data-i18n="battle.infoTitle"></span>
+          <button id="glFightInfoClose" type="button" data-i18n="battle.infoClose"></button>
+        </div>
         <div id="glElementChart" class="element-chart fight-chart"></div>
+        <div class="fight-info-seed">
+          <span data-i18n="battle.seed"></span>
+          <span id="glSeed">-</span>
+        </div>
       </div>
       <div id="glStage"></div>
       <div class="fight-bottom">

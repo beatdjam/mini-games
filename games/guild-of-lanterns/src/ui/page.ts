@@ -301,6 +301,8 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => openGuild());
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
   $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
+  $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
+  $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
@@ -713,10 +715,25 @@ function renderBuildScreen(): void {
 
 function renderFightScreen(): void {
   $('glBatch').hidden = isArenaMode();
+  closeFightInfo();
   prepareFightActions();
   renderFightTitle();
   labelControls();
   renderFightSeats();
+}
+
+// The info popup keeps the matchup chart and the battle's seed out of the fight's top row until asked for.
+function toggleFightInfo(): void {
+  setFightInfoOpen($('glFightInfo').hidden);
+}
+
+function closeFightInfo(): void {
+  setFightInfoOpen(false);
+}
+
+function setFightInfoOpen(open: boolean): void {
+  $('glFightInfo').hidden = !open;
+  $<HTMLButtonElement>('glFightInfoButton').setAttribute('aria-expanded', String(open));
 }
 
 // Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.

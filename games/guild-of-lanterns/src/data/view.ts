@@ -285,7 +285,7 @@ export const VIEW_TUNE = {
 export const ELEMENT_VIEW: { colors: Record<Element, string> } = {
   colors: {
     fire: '#ff8a5a',
-    water: '#5ab0ff',
+    water: '#5ec8e6',
     wind: '#7ee0a8',
     earth: '#d8b36a',
     light: '#ffe27a',
