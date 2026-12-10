@@ -14,6 +14,7 @@ import {
   type League,
 } from '../data/leagues.ts';
 import {
+  FORMATION_TUNE,
   INITIAL_MEMBERS,
   ROSTER,
   ROSTER_ORDER,
@@ -21,7 +22,7 @@ import {
   temperamentAllows,
   type GuildMember,
 } from '../data/roster.ts';
-import type { ClassKind, PartySlot } from '../data/types.ts';
+import type { ClassKind, PartySlot, Row } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
 
 export interface ArenaParts {
@@ -125,7 +126,8 @@ export interface GuildProgress {
   cleared: number;
   conquered: string[]; // league ids
   roster: string[]; // member ids the guild has
-  party: string[]; // the members who go out, in roster order
+  party: string[]; // the members who go out, in formation order (front row first)
+  rows: Record<string, Row>; // the row each member stands in; missing means the class's first row
   rules: Record<string, GambitRule[]>;
   fresh: string[]; // the archive's condition and action parts not used yet
   chosen: string[]; // the condition and action parts taken at conquests
@@ -149,18 +151,25 @@ export interface ArenaSettle {
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
-  for (const id of INITIAL_MEMBERS) rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
-  return {
+  const rows: Record<string, Row> = {};
+  for (const id of INITIAL_MEMBERS) {
+    rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+    rows[id] = ROSTER[id]!.row;
+  }
+  const progress: GuildProgress = {
     cleared: 0,
     conquered: [],
     roster: [...INITIAL_MEMBERS],
     party: [...INITIAL_MEMBERS],
+    rows,
     rules,
     fresh: [],
     chosen: [],
     rewardPool: [],
     offer: null,
   };
+  normalizeFormation(progress);
+  return progress;
 }
 
 export function guildParts(progress: GuildProgress): ArenaParts {
@@ -169,6 +178,87 @@ export function guildParts(progress: GuildProgress): ArenaParts {
 
 export function deployedMembers(progress: GuildProgress): GuildMember[] {
   return progress.party.map(id => ROSTER[id]).filter((member): member is GuildMember => member !== undefined);
+}
+
+// The party as the battle reads it: each member's class and chosen row, in formation order. The battle's nearest-target
+// rule takes the front row first and then the line's own order, so this array is the whole formation.
+export function deployedSlots(progress: GuildProgress): PartySlot[] {
+  return deployedMembers(progress).map(member => ({
+    classKind: member.classKind,
+    row: memberRow(progress, member.id),
+  }));
+}
+
+// A member's row. A member with no saved row starts in the class's first row.
+export function memberRow(progress: GuildProgress, id: string): Row {
+  const row = progress.rows[id];
+  if (row === 'front' || row === 'back') return row;
+  return ROSTER[id]?.row ?? 'front';
+}
+
+export function rowMembers(progress: GuildProgress, row: Row): string[] {
+  return progress.party.filter(id => memberRow(progress, id) === row);
+}
+
+// Keep the party in formation order and the front row within its bounds: it never empties and never grows past its
+// most. A party that breaks either rule is pulled back to the nearest one that holds.
+export function normalizeFormation(progress: GuildProgress): void {
+  for (const id of progress.party) {
+    if (!progress.rows[id]) progress.rows[id] = ROSTER[id]?.row ?? 'front';
+  }
+  progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
+  let front = rowMembers(progress, 'front');
+  if (front.length < FORMATION_TUNE.frontMin) {
+    const need = FORMATION_TUNE.frontMin - front.length;
+    const back = rowMembers(progress, 'back').slice(0, need);
+    for (const id of back) progress.rows[id] = 'front';
+    progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
+    front = rowMembers(progress, 'front');
+  }
+  if (front.length > FORMATION_TUNE.frontMax) {
+    for (let i = front.length - 1; i >= FORMATION_TUNE.frontMax; i--) progress.rows[front[i]!] = 'back';
+    progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
+  }
+}
+
+// Move a member to a row: the move is refused when it would empty the front or fill it past its most. A member who
+// moves goes to the end of its new row.
+export function setMemberRow(progress: GuildProgress, id: string, row: Row): boolean {
+  if (!progress.party.includes(id)) return false;
+  const current = memberRow(progress, id);
+  if (current === row) return false;
+  const front = rowMembers(progress, 'front');
+  if (row === 'front') {
+    if (front.length >= FORMATION_TUNE.frontMax) return false;
+  } else if (front.length <= FORMATION_TUNE.frontMin) {
+    return false;
+  }
+  progress.rows[id] = row;
+  const rest = progress.party.filter(other => other !== id);
+  if (row === 'front') {
+    const firstBack = rest.findIndex(other => memberRow(progress, other) === 'back');
+    rest.splice(firstBack < 0 ? rest.length : firstBack, 0, id);
+  } else {
+    rest.push(id);
+  }
+  progress.party = rest;
+  normalizeFormation(progress);
+  return true;
+}
+
+// Swap a member with the neighbour on its side in the same row. The edge has no neighbour to swap with.
+export function moveMemberSide(progress: GuildProgress, id: string, side: 'left' | 'right'): boolean {
+  if (!progress.party.includes(id)) return false;
+  const line = rowMembers(progress, memberRow(progress, id));
+  const at = line.indexOf(id);
+  const target = side === 'left' ? at - 1 : at + 1;
+  if (at < 0 || target < 0 || target >= line.length) return false;
+  const other = line[target]!;
+  const a = progress.party.indexOf(id);
+  const b = progress.party.indexOf(other);
+  progress.party[a] = other;
+  progress.party[b] = id;
+  return true;
 }
 
 export function memberSlotsFor(parts: ArenaParts, member: GuildMember): number {
@@ -312,7 +402,7 @@ export function leagueProgress(progress: GuildProgress, league: League): { won: 
 export function startArenaBattle(progress: GuildProgress, index: number, seed: number): BattleRun {
   const parts = guildParts(progress);
   const members = deployedMembers(progress);
-  const party = members.map(member => ({ classKind: member.classKind, row: member.row }));
+  const party = deployedSlots(progress);
   const partyGambits = members.map(member => normalizeMemberRules(progress.rules[member.id] ?? [], parts, member));
   const slotLimit = members.reduce((most, member) => Math.max(most, memberSlotsFor(parts, member)), 0);
   return createBattle({

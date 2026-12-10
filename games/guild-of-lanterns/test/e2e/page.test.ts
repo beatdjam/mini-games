@@ -210,6 +210,22 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(6);
 });
 
+test('moving the archer to the front row puts her there on the field', () => {
+  openGuild();
+  const card = el('#glFormation .formation-row-back [data-member="archer-1"]');
+  const toFront = card.querySelector<HTMLButtonElement>('[data-form-move="front"]');
+  expect(toFront?.disabled).toBe(false);
+  toFront!.click();
+  expect(el('#glFormation .formation-row-front [data-member="archer-1"]')).toBeTruthy();
+
+  // The next open league match fights with the chosen formation.
+  el<HTMLButtonElement>('#glLeagues [data-league="horde"]').click();
+  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  el<HTMLButtonElement>('[data-speed="4"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glStage .field-column.ally-front [data-id^="archer"]')).toBeTruthy();
+});
+
 test('an interrupting shot stops a cast and shows the mark', async () => {
   openTrial();
   change('#glDungeon', 'single');

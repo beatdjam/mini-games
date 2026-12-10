@@ -15,7 +15,7 @@ import {
   rewardPartByKey,
   type League,
 } from '../data/leagues.ts';
-import { PARTY_MAX, ROSTER, type GuildMember } from '../data/roster.ts';
+import { FORMATION_TUNE, PARTY_MAX, ROSTER, type GuildMember } from '../data/roster.ts';
 import {
   LOGIC_IDS,
   RETREAT_KINDS,
@@ -29,7 +29,7 @@ import {
   type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
-import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot } from '../data/types.ts';
+import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row } from '../data/types.ts';
 import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
@@ -39,6 +39,7 @@ import {
   arenaMatchWon,
   chooseLeagueReward,
   deployedMembers,
+  deployedSlots,
   finishArenaMatch,
   guildParts,
   leagueConquered,
@@ -47,8 +48,12 @@ import {
   markArenaUsed,
   memberActions,
   memberConditions,
+  memberRow,
   memberRuleAllowed,
   memberSlotsFor,
+  moveMemberSide,
+  normalizeFormation,
+  setMemberRow,
   startArenaBattle,
   type ArenaParts,
   type ArenaSkillKind,
@@ -271,6 +276,11 @@ function wireButtons(): void {
     if (!button) return;
     toggleDeploy(button.dataset.member ?? '');
   });
+  $('glFormation').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-form-member]');
+    if (!button || button.disabled) return;
+    moveFormation(button.dataset.formMember ?? '', button.dataset.formMove ?? '');
+  });
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
@@ -423,7 +433,7 @@ function activeMember(index: number): GuildMember | null {
 }
 
 function activeParty(): readonly PartySlot[] {
-  if (isArenaMode()) return deployedMembers(arena).map(member => ({ classKind: member.classKind, row: member.row }));
+  if (isArenaMode()) return deployedSlots(arena);
   return PARTY;
 }
 
@@ -687,6 +697,7 @@ function renderGuild(): void {
   $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: PARTY_MAX });
   renderLeagues();
   renderPendingReward();
+  renderFormation();
   renderRoster();
   renderArchive();
 }
@@ -743,13 +754,88 @@ function memberName(index: number): string {
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
 }
 
-function memberMeta(member: GuildMember): string {
+function memberMeta(member: GuildMember, row: Row = member.row): string {
   return [
     t(`class.${member.classKind}`),
-    t(`row.${member.row}`),
+    t(`row.${row}`),
     t(`temperament.${member.temperament}`),
     t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member) }),
   ].join(t('guild.metaSep'));
+}
+
+// The four who go out, drawn as the front and back rows they will fight in. Each card changes only its own row and
+// place; a move that would bend the front row's bounds is disabled.
+function renderFormation(): void {
+  const box = $('glFormation');
+  box.replaceChildren();
+  const members = deployedMembers(arena);
+  const front = members.filter(member => memberRow(arena, member.id) === 'front');
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `formation-row formation-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'formation-row-label';
+    label.textContent = t(`row.${row}`);
+    const list = document.createElement('div');
+    list.className = 'formation-members';
+    const inRow = members.filter(member => memberRow(arena, member.id) === row);
+    inRow.forEach((member, index) => list.append(formationMember(member, row, index, inRow.length, front.length)));
+    line.append(label, list);
+    box.append(line);
+  }
+}
+
+function formationMember(member: GuildMember, row: Row, index: number, count: number, frontCount: number): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'formation-member';
+  item.dataset.member = member.id;
+  const name = document.createElement('span');
+  name.className = 'formation-member-name';
+  name.textContent = t(`member.${member.id}`);
+  const className = document.createElement('span');
+  className.className = 'formation-member-class';
+  className.textContent = t(`class.${member.classKind}`);
+
+  const rowMoves = document.createElement('div');
+  rowMoves.className = 'formation-moves';
+  rowMoves.append(
+    formationButton(
+      member.id,
+      'front',
+      t('guild.formation.front'),
+      row === 'front' || frontCount >= FORMATION_TUNE.frontMax,
+    ),
+    formationButton(
+      member.id,
+      'back',
+      t('guild.formation.back'),
+      row === 'back' || frontCount <= FORMATION_TUNE.frontMin,
+    ),
+  );
+  const sideMoves = document.createElement('div');
+  sideMoves.className = 'formation-moves';
+  sideMoves.append(
+    formationButton(member.id, 'left', t('guild.formation.left'), index === 0),
+    formationButton(member.id, 'right', t('guild.formation.right'), index >= count - 1),
+  );
+  item.append(name, className, rowMoves, sideMoves);
+
+  const note = document.createElement('div');
+  note.className = 'formation-note';
+  if (member.classKind === 'swordsman' && row === 'back') note.textContent = t('guild.formation.noReach');
+  else if (member.classKind === 'archer' && row === 'front') note.textContent = t('guild.formation.frontPenalty');
+  if (note.textContent) item.append(note);
+  return item;
+}
+
+function formationButton(member: string, move: string, text: string, disabled: boolean): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.formMember = member;
+  button.dataset.formMove = move;
+  button.textContent = text;
+  button.disabled = disabled;
+  return button;
 }
 
 function renderRoster(): void {
@@ -773,7 +859,7 @@ function renderRoster(): void {
     head.append(name, mark);
     const meta = document.createElement('div');
     meta.className = 'roster-meta';
-    meta.textContent = memberMeta(member);
+    meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'roster-toggle';
@@ -840,7 +926,8 @@ function archiveItem(kind: string, name: string, desc: string, fresh: boolean): 
   return item;
 }
 
-// Put a member in or out of the party. The guild keeps at most four out at a time and always one.
+// Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
+// at the end of its class's row, and the front row is pulled back into its bounds.
 function toggleDeploy(id: string): void {
   if (!arena.roster.includes(id)) return;
   const at = arena.party.indexOf(id);
@@ -850,8 +937,18 @@ function toggleDeploy(id: string): void {
   } else {
     if (arena.party.length >= PARTY_MAX) return;
     arena.party.push(id);
-    arena.party = arena.roster.filter(memberId => arena.party.includes(memberId));
   }
+  normalizeFormation(arena);
+  writeGuildProgress(arena);
+  renderGuild();
+}
+
+// Move one member in the formation: to the other row, or one place left or right within its row.
+function moveFormation(id: string, move: string): void {
+  let moved = false;
+  if (move === 'left' || move === 'right') moved = moveMemberSide(arena, id, move);
+  else if (move === 'front' || move === 'back') moved = setMemberRow(arena, id, move);
+  if (!moved) return;
   writeGuildProgress(arena);
   renderGuild();
 }
@@ -984,7 +1081,7 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const meta = document.createElement('span');
   meta.className = 'member-meta';
   const member = activeMember(memberIndex);
-  meta.textContent = member ? memberMeta(member) : t(`row.${slot.row}`);
+  meta.textContent = member ? memberMeta(member, memberRow(arena, member.id)) : t(`row.${slot.row}`);
   head.append(title, meta);
   section.append(head);
   const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);

@@ -11,12 +11,14 @@ import {
   conqueredLeagues,
   createGuildProgress,
   dropUsedFresh,
+  normalizeFormation,
   normalizeGuildRules,
   normalizeMemberRules,
   rosterFor,
   type GuildProgress,
   type RewardOffer,
 } from '../logic/arena.ts';
+import type { Row } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
@@ -49,6 +51,7 @@ interface RawSave {
   conquered?: unknown;
   roster?: unknown;
   party?: unknown;
+  rows?: unknown;
   rules?: unknown;
   fresh?: unknown;
   chosen?: unknown;
@@ -69,17 +72,20 @@ export function loadGuildProgress(): GuildProgress {
   const rewardPool = readRewardPool(data.rewardPool, chosen);
   const offer = readOffer(data.offer, rewardPool);
   const rules = readRules(data.rules, cleared, chosen, roster);
+  const party = readParty(data.party, roster);
   const progress: GuildProgress = {
     cleared,
     conquered,
     roster,
-    party: readParty(data.party, roster),
+    party,
+    rows: readRows(data.rows, party),
     rules,
     fresh: migrateFresh(Array.isArray(data.fresh) ? data.fresh.filter(isString) : []),
     chosen,
     rewardPool,
     offer,
   };
+  normalizeFormation(progress);
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   return progress;
@@ -184,8 +190,8 @@ function readRules(
   return out;
 }
 
-// The members who go out: the saved ones that are in the guild, up to four, at least one. A save without a usable
-// party sends the first four.
+// The members who go out: the saved ones that are in the guild, up to four, at least one, kept in the saved order so
+// the formation's line survives. A save without a usable party sends the first four.
 function readParty(raw: unknown, roster: readonly string[]): string[] {
   const ids: string[] = [];
   if (Array.isArray(raw)) {
@@ -195,7 +201,19 @@ function readParty(raw: unknown, roster: readonly string[]): string[] {
     }
   }
   if (ids.length === 0) return roster.slice(0, 4);
-  return ROSTER_ORDER.filter(id => ids.includes(id));
+  return ids;
+}
+
+// The row each member stands in. A save from before the choice has no rows, so every member starts in its class's
+// first row.
+function readRows(raw: unknown, party: readonly string[]): Record<string, Row> {
+  const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rows: Record<string, Row> = {};
+  for (const id of party) {
+    const value = source[id];
+    rows[id] = value === 'front' || value === 'back' ? value : (ROSTER[id]?.row ?? 'front');
+  }
+  return rows;
 }
 
 // The older names are read as the new part; the ones with no new name are dropped. A key that still names a part is
@@ -233,6 +251,7 @@ export function writeGuildProgress(progress: GuildProgress): void {
     conquered: progress.conquered,
     roster: progress.roster,
     party: progress.party,
+    rows: progress.rows,
     rules: progress.rules,
     fresh: progress.fresh,
     chosen: progress.chosen,

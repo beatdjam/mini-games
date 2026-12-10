@@ -27,6 +27,12 @@ export const INITIAL_MEMBERS: readonly string[] = ['swordsman-1', 'swordsman-2',
 // The most members who can go out at once.
 export const PARTY_MAX = 4;
 
+// How the party lines up before a battle. Everything here is provisional (仮).
+export const FORMATION_TUNE = {
+  frontMax: 3, // the most members who may stand in the front row
+  frontMin: 1, // the fewest; the front row never empties
+} as const;
+
 // Every member in the order the guild lists them. A league conquest adds the member its table names.
 export const ROSTER_ORDER: readonly string[] = [
   'swordsman-1',

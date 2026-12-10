@@ -2,25 +2,32 @@ import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
 import { LEAGUES, leagueCandidateKeys, leagueMatchIndexes, matchGrantsReward } from '../../src/data/leagues.ts';
-import { ROSTER } from '../../src/data/roster.ts';
+import { FORMATION_TUNE, ROSTER } from '../../src/data/roster.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
   arenaParts,
   chooseLeagueReward,
   createGuildProgress,
+  deployedSlots,
   finishArenaMatch,
   guildParts,
   leagueConquered,
   leagueOpen,
   memberActions,
+  memberRow,
   memberRuleAllowed,
   memberSlotsFor,
+  moveMemberSide,
+  normalizeFormation,
   normalizeMemberRules,
+  rowMembers,
+  setMemberRow,
   startArenaBattle,
   type GuildProgress,
 } from '../../src/logic/arena.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
+import { stepBattle } from '../../src/logic/battle.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -272,4 +279,85 @@ test('an unclaimed conquest reward is saved and opens again', () => {
   const again = loadGuildProgress();
   expect(again.offer).toBeNull();
   expect(again.chosen).toEqual(expect.arrayContaining(picked));
+});
+
+test('the front row stays between its fewest and its most', () => {
+  const progress = createGuildProgress();
+  expect(rowMembers(progress, 'front')).toHaveLength(2);
+
+  // A third member fits; a fourth is refused.
+  expect(setMemberRow(progress, 'archer-1', 'front')).toBe(true);
+  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMax);
+  expect(setMemberRow(progress, 'mage-1', 'front')).toBe(false);
+
+  // The last front member cannot step back.
+  expect(setMemberRow(progress, 'swordsman-2', 'back')).toBe(true);
+  expect(setMemberRow(progress, 'archer-1', 'back')).toBe(true);
+  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMin);
+  expect(setMemberRow(progress, 'swordsman-1', 'back')).toBe(false);
+});
+
+test('a formation outside the bounds is pulled back to the nearest one that holds', () => {
+  const progress = createGuildProgress();
+  for (const id of progress.party) progress.rows[id] = 'back';
+  normalizeFormation(progress);
+  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMin);
+
+  for (const id of progress.party) progress.rows[id] = 'front';
+  normalizeFormation(progress);
+  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMax);
+});
+
+test('a member moves left and right only inside its own row', () => {
+  const progress = createGuildProgress();
+  expect(setMemberRow(progress, 'mage-1', 'front')).toBe(true);
+  expect(rowMembers(progress, 'front')).toEqual(['swordsman-1', 'swordsman-2', 'mage-1']);
+  expect(moveMemberSide(progress, 'mage-1', 'left')).toBe(true);
+  expect(rowMembers(progress, 'front')).toEqual(['swordsman-1', 'mage-1', 'swordsman-2']);
+  expect(moveMemberSide(progress, 'swordsman-1', 'left')).toBe(false);
+});
+
+test('the formation rows and order are saved and read back', () => {
+  const progress = createGuildProgress();
+  expect(setMemberRow(progress, 'archer-1', 'front')).toBe(true);
+  expect(moveMemberSide(progress, 'archer-1', 'left')).toBe(true);
+  writeGuildProgress(progress);
+
+  const loaded = loadGuildProgress();
+  expect(loaded.party).toEqual(progress.party);
+  expect(deployedSlots(loaded)).toEqual(deployedSlots(progress));
+  expect(memberRow(loaded, 'archer-1')).toBe('front');
+});
+
+test('a swordsman in the back row does no damage, and the front line takes the enemy aim', () => {
+  const progress = createGuildProgress();
+  // The archer leads the front row, so the enemy's nearest target is the front line's first.
+  expect(setMemberRow(progress, 'archer-1', 'front')).toBe(true);
+  expect(moveMemberSide(progress, 'archer-1', 'left')).toBe(true);
+  expect(moveMemberSide(progress, 'archer-1', 'left')).toBe(true);
+  expect(setMemberRow(progress, 'swordsman-1', 'back')).toBe(true);
+
+  const run = startArenaBattle(progress, 0, 1);
+  const leader = run.allies[0]!;
+  expect(leader.id).toBe('archer-0');
+  const back = run.allies.find(ally => ally.classKind === 'swordsman' && ally.row === 'back');
+  expect(back).toBeTruthy();
+
+  let backBlocked = false;
+  let enemyTarget: string | null = null;
+  while (!run.done && (!backBlocked || !enemyTarget)) {
+    for (const ally of run.allies) ally.gauge = run.tune.gaugeMax;
+    for (const enemy of run.enemies) enemy.gauge = run.tune.gaugeMax;
+    stepBattle(run);
+    for (const event of run.events) {
+      if (event.actorId === back!.id && event.action === 'attack') {
+        backBlocked = event.targets[0]?.effect === 'blocked';
+      }
+      if (!enemyTarget && (event.action === 'enemyAttack' || event.action === 'enemyArea')) {
+        enemyTarget = event.targets[0]?.id ?? null;
+      }
+    }
+  }
+  expect(backBlocked).toBe(true);
+  expect(enemyTarget).toBe(leader.id);
 });

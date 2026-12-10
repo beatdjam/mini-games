@@ -104,6 +104,16 @@ button:disabled{opacity:.4;cursor:default}
 .league.conquered .league-mark{color:#6bdc8a}
 .league.selected{border-color:#ffcf6a;box-shadow:0 0 0 1px #ffcf6a inset}
 .league.locked{opacity:.5}
+.formation{display:grid;gap:8px;margin:4px 0 12px}
+.formation-row{display:flex;align-items:flex-start;gap:8px}
+.formation-row-label{min-width:2.4em;font-size:11px;color:#8aa0b3;padding-top:6px}
+.formation-members{display:flex;flex-wrap:wrap;gap:8px}
+.formation-member{border:1px solid #263241;background:#0d151e;padding:6px 8px;min-width:122px}
+.formation-member-name{font-weight:600;font-size:12px;margin-right:6px}
+.formation-member-class{font-size:10px;color:#8aa0b3}
+.formation-moves{display:flex;gap:4px;margin-top:4px}
+.formation-moves button{font-size:10px;padding:1px 5px}
+.formation-note{font-size:10px;color:#ffcf6a;margin-top:3px}
 .roster-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .roster-member{border:1px solid #263241;background:#0d151e;padding:8px}
 .roster-member.deployed{border-color:#5a7a4a}
@@ -253,6 +263,8 @@ button:disabled{opacity:.4;cursor:default}
       <span data-i18n="guild.deployedLabel"></span>
       <span id="glDeployed"></span>
     </div>
+    <h3 data-i18n="guild.formation"></h3>
+    <div id="glFormation" class="formation"></div>
     <div id="glRoster" class="roster-list"></div>
     <h3 data-i18n="guild.archive"></h3>
     <div id="glArchive" class="archive-list"></div>
