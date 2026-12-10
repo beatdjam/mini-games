@@ -144,6 +144,9 @@ let reachAction: ActionKind = 'attack';
 let enemyHelp: { seat: number; kind: EnemyKind; count: number } | null = null;
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
+// The run the last battle or floor left. The member cards keep its last HP and rule counts after the fight ends, until
+// the next battle begins.
+let lastRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
 let timer: number | null = null;
 let flashTimer: number | null = null;
@@ -444,6 +447,7 @@ function changed(): void {
 function resetBattle(): void {
   stopTimer();
   currentRun = null;
+  lastRun = null;
   currentDive = null;
   hitTally = null;
   shownHits = null;
@@ -476,9 +480,9 @@ function hide(box: HTMLElement): void {
   updateStageFilm();
 }
 
-// The fight's way-on buttons stay in the top row until a result moves them under the result frame.
+// The fight's way-on buttons stay in the top band until a result moves them under the result frame.
 function restoreFightActions(): void {
-  const controls = document.querySelector<HTMLElement>('#glBattle .fight-head .controls');
+  const controls = document.querySelector<HTMLElement>('#glTopFightControls');
   if (!controls) return;
   const batch = $('glBatch');
   for (const id of FIGHT_ACTION_IDS) {
@@ -517,8 +521,10 @@ function updateStageFilm(): void {
   $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
-// Start counting the rules that hold in the battle about to run.
+// Start counting the rules that hold in the battle about to run. The previous battle's last HP and counts leave the
+// member cards here.
 function beginHits(): void {
+  lastRun = null;
   hitTally = emptyTally();
   shownHits = null;
   clearFightGlow();
@@ -2888,6 +2894,7 @@ function finishRun(): void {
   }
   field?.update(run);
   renderFightSeats(run);
+  lastRun = run;
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
   if (isArenaMode()) {
@@ -3069,6 +3076,8 @@ function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
     }
     take.disabled = selected.size !== need;
   };
+  const list = document.createElement('div');
+  list.className = 'arena-reveal-grid';
   for (const key of offer.keys) {
     const part = rewardPartByKey(key);
     if (!part) continue;
@@ -3108,8 +3117,9 @@ function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
       refresh();
     });
     item.append(pick);
-    box.append(item);
+    list.append(item);
   }
+  box.append(list);
   take.addEventListener('click', () => takeReward([...selected]));
   box.append(take);
   refresh();
@@ -3162,7 +3172,10 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   close.textContent = t('arena.reveal.close');
   head.append(title, close);
   box.append(head);
-  parts.forEach((part, index) => box.append(rewardRevealPart(part, index)));
+  const grid = document.createElement('div');
+  grid.className = 'arena-reveal-grid';
+  parts.forEach((part, index) => grid.append(rewardRevealPart(part, index)));
+  box.append(grid);
   box.append(resultNote(t('arena.rewardWon', { parts: parts.map(arenaPartLabel).join(t('list.sep')) })));
   return box;
 }
@@ -3182,6 +3195,8 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
   close.textContent = t('arena.reveal.close');
   head.append(title, close);
   box.append(head);
+  const grid = document.createElement('div');
+  grid.className = 'arena-reveal-grid';
   for (const unlock of unlocks) {
     const item = document.createElement('div');
     item.className = 'arena-reveal-part fresh';
@@ -3196,8 +3211,9 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
       skills: unlock.actions.map(action => t(`action.${action}`)).join(t('list.sep')),
     });
     item.append(desc);
-    box.append(item);
+    grid.append(item);
   }
+  box.append(grid);
   return box;
 }
 
@@ -3313,6 +3329,7 @@ function finishDive(): void {
     }
     field?.update(run);
     renderFightSeats(run);
+    lastRun = run;
     const record = finishFloor(dive, run);
     showBetween(record);
     if (record.retreat?.held) markRetreatHit();
@@ -3442,8 +3459,8 @@ function renderStage(run: BattleRun): void {
 // The fight screen's plan rows: the front row on top, the back row below, one card for each member. A card carries the
 // face, name and seat, HP bar and numbers, action bar, and one chip for each rule with the count this battle chose it.
 // A member pushed into the other row joins that row; a downed member keeps its old seat as a thin line above the living
-// member pushed into it.
-function renderFightSeats(run: BattleRun | null = currentRun): void {
+// member pushed into it. After the battle ends, the last run keeps the cards at their last HP and counts.
+function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
   const box = $('glFightSeats');
   // The old card positions let a pushed card slide from its old seat to the new one.
   const before = new Map<string, DOMRect>();
@@ -3499,6 +3516,15 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
     }
     line.append(label, grid);
     box.append(line);
+  }
+  // A chip whose words wrap onto a second line drops one size step, so a narrow card still shows the whole sentence.
+  for (const chip of box.querySelectorAll<HTMLElement>('.fight-chip')) {
+    const words = chip.querySelector<HTMLElement>('.fight-chip-text');
+    if (!words) continue;
+    const lineHeight = Number.parseFloat(getComputedStyle(words).lineHeight);
+    if (lineHeight > 0 && words.getBoundingClientRect().height > lineHeight * 1.5) {
+      chip.classList.add('fight-chip-small');
+    }
   }
   if (pushed.size && speed !== 'instant') {
     for (const card of box.querySelectorAll<HTMLElement>('.seat[data-id]')) {
@@ -3754,10 +3780,10 @@ function tallyInto(tally: BattleTally, events: readonly BattleEvent[]): void {
   }
 }
 
-// Freeze the battle's counts into the rows, or clear them. The rows read shownHits, so a party redraw keeps them.
+// Freeze the battle's counts into the rows. The rows keep reading the same tally after the fight ends, so the member
+// cards hold the last battle's counts until the next battle starts. The build rows read shownHits.
 function publishHits(): void {
   shownHits = hitTally ? { hits: hitTally.hits, misses: hitTally.misses, average: false } : null;
-  hitTally = null;
   renderHits();
 }
 
