@@ -81,10 +81,11 @@ import {
 import { loadGuildProgress, resetGuildProgress, writeGuildProgress } from './arenaSave.ts';
 import { BattleField } from './field.ts';
 import { describeAction, describeCondition } from './describe.ts';
-import { VIEW_TUNE } from '../data/view.ts';
+import { VIEW_TUNE, type BattleBackdropId } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
+import { emblemFor, drawEmblem } from './monsters.ts';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
 type Speed = number | 'instant';
@@ -139,6 +140,7 @@ export function startPage(): void {
   field = new BattleField($('glStage'), (unit, run) => unitLabel(unit, run), {
     overlay: $('glFightFx'),
     allyRoot: id => document.querySelector<HTMLElement>(`#glFightSeats .seat[data-id="${id}"]`),
+    backdrop: battleBackdrop,
   });
   fillDungeonOptions();
   fillEncounterOptions();
@@ -193,7 +195,7 @@ function renderElementChart(): void {
   box.append(head);
 
   const cycle = elementCycle();
-  if (cycle.length) box.append(elementRing(cycle));
+  if (cycle.length) box.append(elementChain(cycle));
 
   const pairs: HTMLElement[] = [];
   for (const from of ELEMENTS) {
@@ -209,27 +211,20 @@ function renderElementChart(): void {
   }
 }
 
-function elementRing(cycle: readonly Element[]): HTMLElement {
-  const ring = document.createElement('div');
-  ring.className = 'element-ring';
-  const radius = 39;
-  cycle.forEach((element, index) => {
-    const angle = -Math.PI / 2 + (index * Math.PI * 2) / cycle.length;
-    const node = elementNode(element);
-    node.style.left = `${50 + radius * Math.cos(angle)}%`;
-    node.style.top = `${50 + radius * Math.sin(angle)}%`;
-    ring.append(node);
-
-    const arrowAngle = angle + Math.PI / cycle.length;
+// The cycle as one small row: fire -> wind -> earth -> water -> fire.
+function elementChain(cycle: readonly Element[]): HTMLElement {
+  const chain = document.createElement('div');
+  chain.className = 'element-chain';
+  cycle.forEach(element => {
+    chain.append(elementNode(element));
     const arrow = document.createElement('span');
     arrow.className = 'element-arrow';
-    arrow.textContent = '➜';
-    arrow.style.left = `${50 + radius * Math.cos(arrowAngle)}%`;
-    arrow.style.top = `${50 + radius * Math.sin(arrowAngle)}%`;
-    arrow.style.transform = `translate(-50%, -50%) rotate(${(arrowAngle * 180) / Math.PI + 90}deg)`;
-    ring.append(arrow);
+    arrow.textContent = '→';
+    chain.append(arrow);
   });
-  return ring;
+  const first = cycle[0];
+  if (first) chain.append(elementNode(first));
+  return chain;
 }
 
 function elementPair(from: Element, to: Element): HTMLElement {
@@ -621,7 +616,37 @@ function renderBuildTitle(): void {
 }
 
 function renderFightTitle(): void {
-  $('glFightTitle').textContent = matchHeading();
+  const parts = fightHeadingParts();
+  $('glFightLeague').textContent = parts.line;
+  $('glFightTitle').textContent = parts.title;
+}
+
+function fightHeadingParts(): { line: string; title: string } {
+  if (isArenaMode()) {
+    const league = selectedLeagueData();
+    const indexes = leagueMatchIndexes(league);
+    const match = ARENA_MATCHES[arenaMatch];
+    const position = Math.max(1, indexes.indexOf(arenaMatch) + 1);
+    return {
+      line: t('arena.matchLine', { league: t(`league.${league.id}`), n: position }),
+      title: match ? t(`arena.match.${match.id}`) : '',
+    };
+  }
+  if (isDiveMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
+  return { line: t('battle.trialTitle'), title: t(`encounter.${data.encounter}`) };
+}
+
+// A league paints its own stage; the trial and the dive borrow the nearest one.
+function battleBackdrop(): BattleBackdropId {
+  if (isArenaMode()) {
+    const id = selectedLeagueData().id;
+    if (id === 'horde' || id === 'crypt' || id === 'deep') return id;
+    return 'novice';
+  }
+  if (isDiveMode()) return 'horde';
+  if (data.encounter === 'crypt') return 'crypt';
+  if (data.encounter === 'sky' || data.encounter === 'pack' || data.encounter === 'gale') return 'horde';
+  return 'novice';
 }
 
 // The heading names the league, the match in it and the match itself; the trial names its encounter or dungeon.
@@ -2425,7 +2450,7 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
     const grid = document.createElement('div');
     grid.className = 'seat-grid';
     const rowSeats = row === 'front' ? FRONT_SEATS : BACK_SEATS;
-    const cells: ({ kind: 'cards'; entries: (typeof entries)[number][] } | { kind: 'empty' })[] = [];
+    const cells: ({ kind: 'cards'; entries: (typeof entries)[number][] } | { kind: 'empty'; seat: number })[] = [];
     const shown = new Set<number>();
     for (const seat of rowSeats) {
       const here = entries.filter(item => item.seat === seat);
@@ -2433,7 +2458,7 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
         cells.push({ kind: 'cards', entries: here });
         for (const entry of here) shown.add(entry.index);
       } else {
-        cells.push({ kind: 'empty' });
+        cells.push({ kind: 'empty', seat });
       }
     }
     // A card whose seat is outside the six cells still joins its own row after the seats.
@@ -2446,7 +2471,7 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
       if (cell.kind === 'empty') {
         const empty = document.createElement('span');
         empty.className = 'seat seat-empty';
-        empty.textContent = t('guild.formation.empty');
+        empty.textContent = `${cell.seat} ${t('guild.formation.empty')}`;
         grid.append(empty);
         continue;
       }
@@ -2487,6 +2512,34 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
   }
 }
 
+// The class emblems are drawn once per class and kept as data URLs, so a seat redraw does not redraw the canvas.
+const EMBLEM_SIZE = 42;
+const emblemImages = new Map<string, string>();
+
+function emblemImage(classKind: string): string {
+  const cached = emblemImages.get(classKind);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(EMBLEM_SIZE * dpr));
+  canvas.height = Math.max(1, Math.round(EMBLEM_SIZE * dpr));
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawEmblem(
+      ctx,
+      emblemFor(classKind),
+      EMBLEM_SIZE / 2,
+      EMBLEM_SIZE / 2,
+      EMBLEM_SIZE * 0.56,
+      VIEW_TUNE.memberEmblemColor,
+    );
+  }
+  const url = canvas.toDataURL();
+  emblemImages.set(classKind, url);
+  return url;
+}
+
 function seatCard(
   index: number,
   seat: number,
@@ -2502,43 +2555,39 @@ function seatCard(
     if (field?.isSelected(ally.id)) item.classList.add('selected');
     item.addEventListener('click', () => field?.toggleSelect(ally.id));
   }
+  const classKind = ally?.classKind ?? activeParty()[index]?.classKind ?? 'swordsman';
   const number = document.createElement('span');
   number.className = 'seat-number';
   number.textContent = String(seat);
+
+  const emblem = document.createElement('span');
+  emblem.className = 'seat-emblem';
+  emblem.style.background = `url(${emblemImage(classKind)}) center / 70% 70% no-repeat, radial-gradient(circle at 40% 35%, #3a2a18, #150f09)`;
+
+  const body = document.createElement('div');
+  body.className = 'seat-body';
   const head = document.createElement('div');
   head.className = 'seat-head';
   const name = document.createElement('span');
   name.className = 'seat-name';
   name.textContent = memberName(index);
-  const rule = document.createElement('span');
-  rule.className = 'rule-badge seat-rule';
-  rule.hidden = true;
-  if (ally) {
-    const held = lastRules.get(ally.id);
-    if (held !== undefined && held !== null) {
-      rule.hidden = false;
-      rule.textContent = t('battle.ruleTag', { n: held + 1 }).trim();
-    }
-  }
-  head.append(name, rule);
-  item.append(number, head);
+  const cls = document.createElement('span');
+  cls.className = 'seat-class';
+  cls.textContent = t(`class.${classKind}`);
+  head.append(name, cls);
+  body.append(head);
+
   const hp = document.createElement('div');
   hp.className = 'bar hp';
   const hpFill = document.createElement('span');
   hpFill.style.width = ally ? `${Math.max(0, Math.min(1, ally.hp / ally.maxHp)) * 100}%` : '100%';
   hp.append(hpFill);
-  item.append(hp);
+  body.append(hp);
+
   if (ally) {
-    const gauge = document.createElement('div');
-    gauge.className = 'bar gauge';
-    const gaugeFill = document.createElement('span');
-    gaugeFill.style.width = `${Math.max(0, Math.min(1, ally.gauge / gaugeMax)) * 100}%`;
-    if (ally.slowTimer > 0) gaugeFill.style.background = VIEW_TUNE.slowGaugeColor;
-    gauge.append(gaugeFill);
-    item.append(gauge);
     const resource = ally.maxMp > 0 ? barFrom('mp', ally.mp, ally.maxMp) : null;
-    if (resource) item.append(resource);
-    else if (ally.maxSpirit > 0) item.append(barFrom('spirit', ally.spirit, ally.maxSpirit));
+    if (resource) body.append(resource);
+    else if (ally.maxSpirit > 0) body.append(barFrom('spirit', ally.spirit, ally.maxSpirit));
     const marks: string[] = [];
     if (ally.taunting) marks.push(t('field.taunt'));
     if (ally.guarding) marks.push(t('field.guard'));
@@ -2550,20 +2599,39 @@ function seatCard(
       status.className = 'seat-mark';
       status.textContent = marks.join(t('list.sep'));
       status.style.color = VIEW_TUNE.statusMarkColor;
-      item.append(status);
+      body.append(status);
     }
     if (ally.classKind === 'archer' && ally.interrupts > 0) {
       const interrupts = document.createElement('span');
       interrupts.className = 'seat-mark seat-interrupt';
       interrupts.textContent = t('field.interrupts', { n: ally.interrupts });
-      item.append(interrupts);
+      body.append(interrupts);
     }
-    if (!ally.alive) {
-      const down = document.createElement('span');
-      down.className = 'seat-down';
-      down.textContent = t('field.downed');
-      item.append(down);
+  }
+
+  const gauge = document.createElement('div');
+  gauge.className = 'seat-gauge';
+  const gaugeRatio = ally ? Math.max(0, Math.min(1, ally.gauge / gaugeMax)) : 0;
+  gauge.style.setProperty('--gl-gauge', `${gaugeRatio * 100}%`);
+  if (ally && ally.slowTimer > 0) gauge.classList.add('slowed');
+
+  const rule = document.createElement('span');
+  rule.className = 'rule-badge seat-rule';
+  rule.hidden = true;
+  if (ally) {
+    const held = lastRules.get(ally.id);
+    if (held !== undefined && held !== null) {
+      rule.hidden = false;
+      rule.textContent = t('battle.ruleTag', { n: held + 1 }).trim();
     }
+  }
+
+  item.append(number, emblem, body, gauge, rule);
+  if (ally && !ally.alive) {
+    const down = document.createElement('span');
+    down.className = 'seat-down';
+    down.textContent = t('field.downed');
+    item.append(down);
   }
   return item;
 }
@@ -2597,14 +2665,13 @@ function applyEvents(run: BattleRun, animate: boolean): void {
   const log = $('glLog');
   const allies = new Set(run.allies.map(unit => unit.id));
   for (const event of run.events) {
-    const text = formatEvent(event);
-    const line = document.createElement('div');
-    line.className = 'log-line';
-    line.textContent = text;
-    log.append(line);
+    log.append(eventLine(event));
     // Keep the rule number on the member's card after the seat redraw; an enemy has no member card.
     if (allies.has(event.actorId)) lastRules.set(event.actorId, event.rule);
-    if (animate) flashRule(event);
+    if (animate) {
+      flashRule(event);
+      if (allies.has(event.actorId)) flashActedSeat(event.actorId);
+    }
   }
   field?.play(run, animate);
   if (run.events.length) log.scrollTop = log.scrollHeight;
@@ -2664,6 +2731,69 @@ function clearFlash(): void {
     .forEach(element => element.classList.remove('flash'));
 }
 
+// A log line with the weak point, the crit and the interrupt kept in their own colors.
+function eventLine(event: BattleEvent): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  if (event.interrupted && event.targets.length) {
+    line.classList.add('log-interrupt');
+    line.textContent = formatEvent(event);
+    return line;
+  }
+  const actor = labels.get(event.actorId) ?? event.actorId;
+  const rule = event.rule === null ? '' : t('battle.ruleTag', { n: event.rule + 1 });
+  const action = t(`action.${event.action}`);
+  line.append(document.createTextNode(`${actor} ${rule}${action} → `));
+  if (!event.targets.length) {
+    line.append(document.createTextNode(t('battle.noTarget')));
+  } else {
+    event.targets.forEach((target, index) => {
+      if (index) line.append(document.createTextNode(t('list.sep')));
+      const name = labels.get(target.id) ?? target.id;
+      if (target.effect === 'blocked') {
+        line.append(document.createTextNode(`${name} ${t('battle.blocked')}`));
+      } else if (target.heal > 0) {
+        line.append(document.createTextNode(`${name} +${target.heal}`));
+      } else if (target.damage > 0) {
+        line.append(document.createTextNode(`${name} `));
+        const number = document.createElement('span');
+        number.textContent = `-${target.damage}`;
+        const className =
+          target.effect === 'strong'
+            ? 'log-weak'
+            : target.effect === 'weak'
+              ? 'log-faint'
+              : target.crit
+                ? 'log-crit'
+                : '';
+        if (className) number.className = className;
+        line.append(number);
+        if (target.effect === 'strong') line.append(tagSpan(` ${t('battle.strong')}`, 'log-weak'));
+        if (target.crit) line.append(tagSpan(` ${t('battle.crit')}`, 'log-crit'));
+        if (target.effect === 'weak') line.append(tagSpan(` ${t('battle.weak')}`, 'log-faint'));
+      } else {
+        line.append(document.createTextNode(name));
+      }
+    });
+  }
+  if (event.delayed) line.append(tagSpan(` ${t('battle.delayed')}`, 'log-faint'));
+  if (event.aimMoved) line.append(tagSpan(` ${t('battle.aimMoved')}`, 'log-faint'));
+  return line;
+}
+
+function tagSpan(text: string, className: string): HTMLElement {
+  const span = document.createElement('span');
+  span.className = className;
+  span.textContent = text;
+  return span;
+}
+
+// The card of a member who just acted glows in the lantern color; the next seat redraw replaces it.
+function flashActedSeat(id: string): void {
+  const card = $('glFightSeats').querySelector<HTMLElement>(`.seat[data-id="${id}"]`);
+  card?.classList.add('act');
+}
+
 function formatEvent(event: BattleEvent): string {
   const actor = labels.get(event.actorId) ?? event.actorId;
   const rule = event.rule === null ? '' : t('battle.ruleTag', { n: event.rule + 1 });
@@ -2695,7 +2825,6 @@ function formatEvent(event: BattleEvent): string {
   if (event.aimMoved) effects.push(t('battle.aimMoved'));
   return t('battle.event', { actor, rule, action, targets }) + effects.map(effect => ` ${effect}`).join('');
 }
-
 function showResult(result: ReturnType<typeof battleResult>): void {
   publishHits();
   const box = $('glResult');

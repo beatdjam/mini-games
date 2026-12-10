@@ -1,6 +1,115 @@
 // The page's own values. Everything here is provisional (仮): the battle's values live in src/data/tune.ts.
 import type { Element } from './types.ts';
 
+// The four stage backgrounds, one per league. Everything here is provisional (仮).
+export type BattleBackdropId = 'novice' | 'horde' | 'crypt' | 'deep';
+
+export interface BattleBackdrop {
+  shape: 'wall' | 'forest' | 'crypt' | 'cave';
+  skyTop: string;
+  skyMid: string;
+  ground: string;
+  far: string; // the far silhouettes (wall, trees, tombs, rocks)
+  farOpacity: number;
+  fog: string;
+  fogOpacity: number;
+  light: string; // the warm pool from the party's lanterns
+  lightOpacity: number;
+}
+
+export const BATTLE_BACKDROPS: Record<BattleBackdropId, BattleBackdrop> = {
+  // The novice league: an arena's stone wall.
+  novice: {
+    shape: 'wall',
+    skyTop: '#151a24',
+    skyMid: '#241c18',
+    ground: '#2e2116',
+    far: '#20242e',
+    farOpacity: 0.7,
+    fog: 'rgba(150,160,190,0.14)',
+    fogOpacity: 1,
+    light: 'rgba(255,170,80,0.55)',
+    lightOpacity: 1,
+  },
+  // The horde and the gale: a forest.
+  horde: {
+    shape: 'forest',
+    skyTop: '#121a18',
+    skyMid: '#201c16',
+    ground: '#2a2114',
+    far: '#1b2720',
+    farOpacity: 0.72,
+    fog: 'rgba(140,170,150,0.13)',
+    fogOpacity: 1,
+    light: 'rgba(255,180,90,0.52)',
+    lightOpacity: 1,
+  },
+  // The crypt and the storm below it: a crypt forest.
+  crypt: {
+    shape: 'crypt',
+    skyTop: '#141826',
+    skyMid: '#231c1a',
+    ground: '#2e2016',
+    far: '#181c2a',
+    farOpacity: 0.78,
+    fog: 'rgba(120,130,160,0.16)',
+    fogOpacity: 1,
+    light: 'rgba(255,170,80,0.55)',
+    lightOpacity: 1,
+  },
+  // The deep matches: a cave.
+  deep: {
+    shape: 'cave',
+    skyTop: '#0f141c',
+    skyMid: '#1a1a1e',
+    ground: '#281d15',
+    far: '#151a22',
+    farOpacity: 0.82,
+    fog: 'rgba(120,140,170,0.12)',
+    fogOpacity: 1,
+    light: 'rgba(255,165,75,0.5)',
+    lightOpacity: 1,
+  },
+};
+
+// The shared stage values. Everything here is provisional (仮).
+export const STAGE_VIEW = {
+  horizonY: 0.62, // ratio of the stage height where the ground starts
+  frontY: 0.78, // ratio; the line the front row stands on
+  backY: 0.44, // ratio; the line the back row stands on
+  frontMargin: 64, // px; free space at either side of the front row
+  backMargin: 96, // px; free space at either side of the back row
+  frontHeight: 128, // px; the tallest front-row body
+  backHeight: 96, // px; the tallest back-row body
+  spacingFill: 0.78, // ratio; how much of the even spacing a body may take
+  flyLift: 0.42, // ratio of the body height a flying enemy floats above the ground
+  plateGap: 5, // px; between the ground line and the name plate
+  plateHeight: 32, // px
+  plateMinWidth: 104, // px
+  plateMaxWidth: 180, // px
+  platePad: 6, // px
+  plateFill: 'rgba(14,10,7,0.82)', // 仮
+  plateBorder: '#4a3620', // 仮
+  plateTarget: '#ffc46b', // 仮
+  plateReach: '#54c8ff', // 仮
+  plateName: '#f3dfb2', // 仮
+  plateInk: '#120d0a', // 仮
+  plateTag: '#cfd8e8', // 仮
+  hpFill: '#e0d07a', // 仮
+  hpLow: '#ff6b5a', // 仮
+  hpTrack: '#2b2015', // 仮
+  gaugeFill: '#7fd8ff', // 仮
+  downedPlate: 'rgba(48,44,38,0.78)', // 仮
+  weakMark: '#ffe9a0', // 仮
+  castRing: '#ff9f43', // 仮
+  chargeRing: '#ff8a5a', // 仮
+  sparkSec: 0.34, // s; a hit spark grows and fades
+  sinkSec: 0.45, // s; a downed enemy sinks and fades
+  sinkDrop: 26, // px; how far a downed enemy sinks
+  shakeSec: 0.24, // s; the stage shakes on a crit or a weak-point hit
+  shakeAmp: 5, // px
+};
+
 export const VIEW_TUNE = {
   speeds: [1, 2, 4] as const, // playback speeds, as a multiple of BATTLE_TUNE.dt a second
   batchRuns: 100, // battles the batch button runs
@@ -26,6 +135,10 @@ export const VIEW_TUNE = {
   outReachColor: '#33475b', // 仮; the border of an enemy out of that reach
   outReachOpacity: 0.45, // 仮; how faint an enemy out of reach is shown
   airReachColor: '#ff9a8a', // 仮; the × on an enemy a melee cannot reach while it flies
+  memberEmblemColor: '#e8c98f', // 仮; the code-drawn class emblem on a member card
+  critColor: '#ffd25a', // 仮; a critical number and the "会心" tag
+  weakColor: '#9aa7b3', // 仮; a resisted number and the "いまひとつ" tag
+  interruptColor: '#7fd8ff', // 仮; the "中断！" spark and word
 };
 
 // The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here

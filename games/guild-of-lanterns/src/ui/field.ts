@@ -1,27 +1,45 @@
-// The battlefield holds the enemies only, in a front row (nearer, larger) and a back row (farther, smaller). The allies
-// are the member cards below the field; their lines, numbers and marks are drawn on the same overlay. It only reads the
-// battle's state and events; the battle's clock stays in logic/battle.ts.
+// The battle stage: one canvas draws the league's background and the enemies as code-drawn silhouettes; a thin DOM
+// layer carries the enemy hit areas; the shared overlay draws lines, damage numbers and effect words over the whole
+// fight screen. It only reads the battle's state and events; the battle's clock stays in logic/battle.ts.
 import { t } from '@engine/core/index.ts';
-import { VIEW_TUNE } from '../data/view.ts';
+import {
+  BATTLE_BACKDROPS,
+  ELEMENT_VIEW,
+  STAGE_VIEW,
+  VIEW_TUNE,
+  type BattleBackdrop,
+  type BattleBackdropId,
+} from '../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../logic/battle.ts';
-import { elementOfAction } from '../logic/elements.ts';
+import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
-import type { Element, Side } from '../data/types.ts';
-import { elementColor, elementChip, weaknessNotes } from './elementHints.ts';
+import type { Element, EnemyKind, Row } from '../data/types.ts';
+import { drawMonster, drawSpark, MONSTER_SCALE } from './monsters.ts';
 
-interface UnitView {
+interface EnemyView {
   root: HTMLElement;
-  status: HTMLElement;
-  traits: HTMLElement;
-  hp: HTMLElement;
-  mp: HTMLElement | null;
-  gauge: HTMLElement;
-  cast: HTMLElement | null;
-  castBar: HTMLElement | null;
-  castTarget: HTMLElement | null;
-  interrupts: HTMLElement | null;
-  rule: HTMLElement;
-  place: string;
+  x: number;
+  groundY: number;
+  height: number;
+  plateWidth: number;
+  lift: number;
+  row: Row;
+  rule: number | null;
+  flashUntil: number;
+  downAt: number | null;
+  wasAlive: boolean;
+  sprite: HTMLCanvasElement | null;
+  spriteW: number;
+  spriteH: number;
+  spriteBase: number;
+}
+
+interface Spark {
+  x: number;
+  y: number;
+  r: number;
+  color: string;
+  start: number;
 }
 
 interface Point {
@@ -33,10 +51,11 @@ interface Point {
 export type FieldLabel = (unit: Combatant, run: BattleRun) => string;
 
 // The page draws the ally cards, so the field asks it where each ally is. The overlay spans the fight screen, so a line
-// can run from a member card below the field to an enemy in it.
+// can run from a member card below the stage to an enemy in it.
 export interface FieldHooks {
   overlay: HTMLElement;
   allyRoot: (id: string) => HTMLElement | null;
+  backdrop?: () => BattleBackdropId;
 }
 
 export class BattleField {
@@ -44,184 +63,123 @@ export class BattleField {
   private readonly label: FieldLabel;
   private readonly overlay: HTMLElement;
   private readonly allyRoot: (id: string) => HTMLElement | null;
-  private readonly places = new Map<string, HTMLElement>();
-  private readonly units = new Map<string, UnitView>();
+  private readonly backdropChoice: () => BattleBackdropId;
+  private readonly units = new Map<string, EnemyView>();
   private readonly combatants = new Map<string, Combatant>();
   private readonly castLines = new Map<string, HTMLElement>();
   private readonly tauntLines = new Map<string, HTMLElement>();
+  private readonly sparks: Spark[] = [];
   private selectedId: string | null = null;
+  private run: BattleRun | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private ctx: CanvasRenderingContext2D | null = null;
+  private background: HTMLCanvasElement | null = null;
+  private backgroundKey = '';
+  private backdropId: BattleBackdropId = 'novice';
+  private observer: ResizeObserver | null = null;
+  private frame = 0;
+  private shakeUntil = 0;
+  private cssW = 0;
+  private cssH = 0;
+  private dpr = 1;
 
   constructor(root: HTMLElement, label: FieldLabel, hooks: FieldHooks) {
     this.root = root;
     this.label = label;
     this.overlay = hooks.overlay;
     this.allyRoot = hooks.allyRoot;
+    this.backdropChoice = hooks.backdrop ?? (() => 'novice');
   }
 
   clear(): void {
-    this.places.clear();
+    if (this.frame) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
+    this.observer?.disconnect();
+    this.observer = null;
     this.units.clear();
     this.combatants.clear();
     this.castLines.clear();
     this.tauntLines.clear();
+    this.sparks.length = 0;
     this.selectedId = null;
+    this.run = null;
+    this.canvas = null;
+    this.ctx = null;
+    this.background = null;
+    this.backgroundKey = '';
+    this.cssW = 0;
+    this.cssH = 0;
     this.root.replaceChildren();
     this.overlay.replaceChildren();
   }
 
   render(run: BattleRun): void {
     this.clear();
-    const head = document.createElement('div');
-    head.className = 'field-head';
-    head.append(sideHead('enemy'));
+    this.run = run;
+    this.backdropId = this.backdropChoice();
+    const canvas = document.createElement('canvas');
+    canvas.className = 'stage-canvas';
+    const layer = document.createElement('div');
+    layer.className = 'stage-units';
+    this.root.append(canvas, layer);
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
 
-    const ground = document.createElement('div');
-    ground.className = 'field-ground';
-    ground.append(this.enemyZone());
-
-    this.root.append(head, ground);
     for (const unit of run.enemies) {
       this.combatants.set(unit.id, unit);
-      const view = this.createUnit(unit, run);
-      this.units.set(unit.id, view);
-      this.placeOf(unit).append(view.root);
+      const node = document.createElement('div');
+      node.className = 'field-unit enemy stage-enemy';
+      node.dataset.id = unit.id;
+      node.dataset.side = 'enemy';
+      node.addEventListener('click', () => this.toggleSelect(unit.id));
+      layer.append(node);
+      this.units.set(unit.id, {
+        root: node,
+        x: 0,
+        groundY: 0,
+        height: 0,
+        plateWidth: STAGE_VIEW.plateMinWidth,
+        lift: 0,
+        row: unit.row,
+        rule: null,
+        flashUntil: 0,
+        downAt: unit.alive ? null : performance.now(),
+        wasAlive: unit.alive,
+        sprite: null,
+        spriteW: 0,
+        spriteH: 0,
+        spriteBase: 0,
+      });
     }
     for (const unit of run.allies) this.combatants.set(unit.id, unit);
+    this.observe();
+    this.resizeCanvas();
+    this.layoutEnemies();
     this.update(run);
   }
 
-  // The enemies stand in front (the lower, larger row) and back (the upper, smaller row).
-  private enemyZone(): HTMLElement {
-    const zone = document.createElement('div');
-    zone.className = 'field-enemy-zone';
-    for (const row of ['back', 'front'] as const) {
-      const line = document.createElement('div');
-      line.className = `field-row enemy-${row}`;
-      const label = document.createElement('div');
-      label.className = 'field-row-label';
-      label.textContent = t(`row.${row}`);
-      const list = document.createElement('div');
-      list.className = 'field-line';
-      this.places.set(`enemy-${row}`, list);
-      line.append(label, list);
-      zone.append(line);
-    }
-    return zone;
-  }
-
   update(run: BattleRun): void {
+    this.run = run;
+    let relayout = false;
     for (const unit of run.enemies) {
       this.combatants.set(unit.id, unit);
       const view = this.units.get(unit.id);
       if (!view) continue;
-      const place = this.placeKey(unit);
-      if (view.place !== place) {
-        this.placeOf(unit).append(view.root);
-        view.place = place;
+      if (!unit.alive && view.wasAlive) view.downAt = performance.now();
+      if (!unit.alive && view.downAt !== null) this.ensureAnimation();
+      view.wasAlive = unit.alive;
+      if (view.row !== unit.row) {
+        view.row = unit.row;
+        relayout = true;
       }
-      view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
-      view.gauge.style.width = `${Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax)) * 100}%`;
-      if (unit.slowTimer > 0) view.gauge.style.background = VIEW_TUNE.slowGaugeColor;
-      else view.gauge.style.removeProperty('background');
-      if (view.cast && view.castBar) {
-        view.cast.hidden = !unit.casting;
-        const left = unit.castTotal > 0 ? unit.castRemain / unit.castTotal : 0;
-        view.castBar.style.width = `${Math.max(0, Math.min(1, 1 - left)) * 100}%`;
-      }
-      if (view.castTarget) {
-        const target = unit.casting && unit.castTargetId ? (this.combatants.get(unit.castTargetId) ?? null) : null;
-        view.castTarget.hidden = target === null;
-        view.castTarget.textContent = target ? t('field.castTarget', { name: this.label(target, run) }) : '';
-      }
-      if (view.interrupts) {
-        view.interrupts.textContent = unit.interrupts > 0 ? t('field.interrupts', { n: unit.interrupts }) : '';
-        view.interrupts.hidden = unit.interrupts === 0;
-      }
-      view.root.classList.toggle('downed', !unit.alive);
-      view.root.classList.toggle('airborne', unit.airborne);
-      view.root.classList.toggle('casting', unit.casting);
-      view.root.classList.toggle('slowed', unit.slowTimer > 0);
-      view.status.replaceChildren(...statusMarks(unit));
-      view.status.hidden = view.status.childElementCount === 0;
-      view.traits.replaceChildren(...traitMarks(unit));
-      view.traits.title = traitTitle(view.traits);
-      view.root.title = this.label(unit, run);
     }
     for (const unit of run.allies) this.combatants.set(unit.id, unit);
+    if (relayout) this.layoutEnemies();
     this.updateCastLines(run);
     this.updateTauntLines(run);
-    this.highlight();
-  }
-
-  // A casting enemy keeps a line to the ally card it is aiming at; the line goes when the cast does.
-  private updateCastLines(run: BattleRun): void {
-    const live = new Set<string>();
-    for (const enemy of run.enemies) {
-      if (!enemy.alive || !enemy.casting || !enemy.castTargetId) continue;
-      const fromView = this.units.get(enemy.id);
-      const toView = this.anchor(enemy.castTargetId);
-      if (!fromView || !toView) continue;
-      live.add(enemy.id);
-      let line = this.castLines.get(enemy.id);
-      if (!line) {
-        line = document.createElement('div');
-        line.className = `fx-line cast-line ${enemy.castKind === 'charge' ? 'charge' : 'cast'}`;
-        this.overlay.append(line);
-        this.castLines.set(enemy.id, line);
-      }
-      const from = this.center(fromView.root);
-      const to = this.center(toView);
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      line.style.left = `${from.x}px`;
-      line.style.top = `${from.y}px`;
-      line.style.width = `${Math.hypot(dx, dy)}px`;
-      line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
-    }
-    for (const [id, line] of this.castLines) {
-      if (live.has(id)) continue;
-      line.remove();
-      this.castLines.delete(id);
-    }
-  }
-
-  // A taunting swordsman pulls a faint line from every living enemy while the taunt lasts.
-  private updateTauntLines(run: BattleRun): void {
-    const live = new Set<string>();
-    for (const ally of run.allies) {
-      if (!ally.alive || !ally.taunting) continue;
-      const toView = this.anchor(ally.id);
-      if (!toView) continue;
-      for (const enemy of run.enemies) {
-        if (!enemy.alive) continue;
-        const fromView = this.units.get(enemy.id);
-        if (!fromView) continue;
-        const key = `${enemy.id}>${ally.id}`;
-        live.add(key);
-        let line = this.tauntLines.get(key);
-        if (!line) {
-          line = document.createElement('div');
-          line.className = 'fx-line taunt';
-          line.style.background = VIEW_TUNE.tauntLineColor;
-          line.style.opacity = String(VIEW_TUNE.tauntLineOpacity);
-          this.overlay.append(line);
-          this.tauntLines.set(key, line);
-        }
-        const from = this.center(fromView.root);
-        const to = this.center(toView);
-        const dx = to.x - from.x;
-        const dy = to.y - from.y;
-        line.style.left = `${from.x}px`;
-        line.style.top = `${from.y}px`;
-        line.style.width = `${Math.hypot(dx, dy)}px`;
-        line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
-      }
-    }
-    for (const [key, line] of this.tauntLines) {
-      if (live.has(key)) continue;
-      line.remove();
-      this.tauntLines.delete(key);
-    }
+    this.draw(performance.now());
   }
 
   // Show the events of one step. `animate` is false for the instant run and the hundred, which draw the final state
@@ -232,21 +190,36 @@ export class BattleField {
       if (!animate) continue;
       this.playEvent(event);
     }
+    if (animate) this.ensureAnimation();
+  }
+
+  toggleSelect(id: string): void {
+    this.selectedId = this.selectedId === id ? null : id;
+    this.highlight();
+  }
+
+  isSelected(id: string): boolean {
+    return this.selectedId === id;
   }
 
   private playEvent(event: BattleEvent): void {
-    const actorView = this.anchor(event.actorId);
     const actor = this.combatants.get(event.actorId);
-    if (!actorView || !actor) return;
-    if (event.noMp) this.mark(this.center(actorView), t('battle.noMp'));
+    const actorView = this.units.get(event.actorId);
+    const actorPoint = this.pointOf(event.actorId);
+    if (!actorPoint) return;
+    if (event.noMp) this.mark(actorPoint, t('battle.noMp'));
     if (event.action === 'pushFront') {
-      this.push(actorView, actor.side);
+      if (actorView) this.mark(actorPoint, t('battle.pushMark'));
+      else this.push(actorPoint);
       return;
     }
     if (event.action === 'trip') {
-      this.pulse(actorView);
-      const targetView = event.targets[0] ? this.anchor(event.targets[0].id) : null;
-      if (targetView) this.effectMark(targetView, t('battle.delayMark'), 'delay');
+      this.pulse(event.actorId);
+      const targetView = event.targets[0]?.id ?? null;
+      if (targetView) {
+        const point = this.pointOf(targetView);
+        if (point) this.effectMark(point, t('battle.delayMark'), 'delay');
+      }
       return;
     }
     if (
@@ -259,108 +232,408 @@ export class BattleField {
       event.action === 'prayer' ||
       event.action === 'casting'
     ) {
-      this.pulse(actorView);
+      this.pulse(event.actorId);
       return;
     }
+    if (!actor) return;
     const element = elementOfAction(event.action);
-    const from = this.center(actorView);
+    const from = actorPoint;
     for (const target of event.targets) {
-      const targetView = this.anchor(target.id);
-      if (!targetView) continue;
-      const to = this.center(targetView);
+      const to = this.pointOf(target.id);
+      if (!to) continue;
       if (event.action === 'heal' || event.action === 'mend') this.line('heal', from, to);
-      else if (event.action === 'aoe' || event.action === 'enemyArea') this.shot('magic', from, to);
-      else if (actor.attack === 'melee') this.lunge(actorView, from, to);
-      else if (actor.attack === 'ranged') this.line('ranged', from, to);
+      else if (event.action === 'aoe' || event.action === 'enemyArea') this.shot('magic', from, to, element);
+      else if (actor.attack === 'melee') {
+        this.slash(from, to);
+        if (actor.side === 'ally') this.lunge(this.allyRoot(actor.id), from, to);
+      } else if (actor.attack === 'ranged') this.line('ranged', from, to);
       else this.shot('magic', from, to, element);
-      this.floatNumber(target, targetView, element);
-      if (event.interrupted) this.effectMark(targetView, t('battle.interruptMark'), 'interrupt');
-      if (event.aimMoved) this.effectMark(targetView, t('battle.aimMovedMark'), 'aim-moved');
+      this.floatNumber(target, to, element);
+      if (target.damage > 0 && target.effect !== 'blocked') {
+        this.hit(target.id, target.crit || target.effect === 'strong');
+      }
+      if (event.interrupted) {
+        this.effectMark(to, t('battle.interruptMark'), 'interrupt');
+        this.spark(target.id, VIEW_TUNE.interruptColor, 26);
+      }
+      if (event.aimMoved) this.effectMark(to, t('battle.aimMovedMark'), 'aim-moved');
     }
   }
 
-  private createUnit(unit: Combatant, run: BattleRun): UnitView {
-    const root = document.createElement('div');
-    root.className = `field-unit ${unit.side}`;
-    root.dataset.id = unit.id;
-    root.dataset.side = unit.side;
-    root.addEventListener('click', () => this.toggleSelect(unit.id));
+  private observe(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    this.observer = new ResizeObserver(() => {
+      this.resizeCanvas();
+      this.layoutEnemies();
+      this.draw(performance.now());
+    });
+    this.observer.observe(this.root);
+  }
 
-    const status = document.createElement('div');
-    status.className = 'unit-status';
-    status.style.color = VIEW_TUNE.statusMarkColor;
-    status.hidden = true;
-    const traits = document.createElement('div');
-    traits.className = 'unit-traits';
-    const shape = document.createElement('div');
-    shape.className = 'unit-shape';
-    shape.textContent = mark(unit);
-    const name = document.createElement('div');
-    name.className = 'unit-name';
-    name.textContent = this.label(unit, run);
-    const hp = bar('hp');
-    const mp = unit.maxMp > 0 ? bar('mp') : null;
-    const gauge = bar('gauge');
-    const cast = unit.side === 'enemy' ? bar('cast') : null;
-    if (cast) cast.bar.hidden = true;
-    const castTarget = cast ? document.createElement('span') : null;
-    if (castTarget) {
-      castTarget.className = 'cast-target';
-      castTarget.hidden = true;
-    }
-    const interrupts = unit.classKind === 'archer' ? document.createElement('span') : null;
-    if (interrupts) {
-      interrupts.className = 'interrupt-mark';
-      interrupts.hidden = true;
-    }
-    const rule = document.createElement('span');
-    rule.className = 'rule-badge';
-    rule.hidden = true;
+  private resizeCanvas(): void {
+    const canvas = this.canvas;
+    if (!canvas) return;
+    const rect = this.root.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (w === this.cssW && h === this.cssH && canvas.width > 0) return;
+    this.cssW = w;
+    this.cssH = h;
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(w * this.dpr));
+    canvas.height = Math.max(1, Math.round(h * this.dpr));
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    this.background = null;
+    this.backgroundKey = '';
+  }
 
-    root.append(rule, status, traits, shape, name, hp.bar);
-    if (mp) root.append(mp.bar);
-    root.append(gauge.bar);
-    if (cast) root.append(cast.bar);
-    if (castTarget) root.append(castTarget);
-    if (interrupts) root.append(interrupts);
-    return {
-      root,
-      status,
-      traits,
-      hp: hp.fill,
-      mp: mp?.fill ?? null,
-      gauge: gauge.fill,
-      cast: cast?.bar ?? null,
-      castBar: cast?.fill ?? null,
-      castTarget,
-      interrupts,
-      rule,
-      place: this.placeKey(unit),
+  private layoutEnemies(): void {
+    const run = this.run;
+    if (!run) return;
+    const rows: Record<Row, Combatant[]> = { front: [], back: [] };
+    for (const unit of run.enemies) rows[unit.row].push(unit);
+    this.layoutRow(rows.back, STAGE_VIEW.backHeight, STAGE_VIEW.backY, STAGE_VIEW.backMargin);
+    this.layoutRow(rows.front, STAGE_VIEW.frontHeight, STAGE_VIEW.frontY, STAGE_VIEW.frontMargin);
+  }
+
+  private layoutRow(list: readonly Combatant[], baseHeight: number, yRatio: number, margin: number): void {
+    if (!list.length) return;
+    const usable = Math.max(1, this.cssW - margin * 2);
+    const spacing = usable / list.length;
+    const base = Math.min(baseHeight, spacing * STAGE_VIEW.spacingFill);
+    list.forEach((unit, index) => {
+      const view = this.units.get(unit.id);
+      const kind = unit.enemyKind;
+      if (!view || !kind) return;
+      const x = margin + spacing * (index + 0.5);
+      const height = base * MONSTER_SCALE[kind];
+      const groundY = this.cssH * yRatio;
+      const lift = unit.traits.includes('flying') ? height * STAGE_VIEW.flyLift : 0;
+      const plateWidth = Math.max(STAGE_VIEW.plateMinWidth, Math.min(STAGE_VIEW.plateMaxWidth, height * 1.5));
+      view.x = x;
+      view.groundY = groundY;
+      view.height = height;
+      view.plateWidth = plateWidth;
+      view.lift = lift;
+      view.sprite = this.buildSprite(kind, height);
+      view.spriteW = height * 2.3;
+      view.spriteH = height * 1.12 + height * 0.16;
+      view.spriteBase = view.spriteH - height * 0.08;
+      view.root.style.left = `${x - plateWidth / 2}px`;
+      view.root.style.top = `${groundY - height - lift - 6}px`;
+      view.root.style.width = `${plateWidth}px`;
+      view.root.style.height = `${height + lift + STAGE_VIEW.plateHeight + 12}px`;
+    });
+  }
+
+  private buildSprite(kind: EnemyKind, height: number): HTMLCanvasElement {
+    const w = height * 2.3;
+    const h = height * 1.12 + height * 0.16;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(w * this.dpr));
+    canvas.height = Math.max(1, Math.ceil(h * this.dpr));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.translate(w / 2, h - height * 0.08);
+      drawMonster(ctx, kind, height);
+    }
+    return canvas;
+  }
+
+  private draw(now: number): void {
+    const ctx = this.ctx;
+    const run = this.run;
+    if (!ctx || !run || !this.canvas || this.cssW <= 0 || this.cssH <= 0) return;
+    const w = this.cssW;
+    const h = this.cssH;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    let dx = 0;
+    let dy = 0;
+    if (now < this.shakeUntil) {
+      const left = (this.shakeUntil - now) / (STAGE_VIEW.shakeSec * 1000);
+      const amp = STAGE_VIEW.shakeAmp * Math.max(0, left);
+      dx = Math.sin(now * 0.09) * amp;
+      dy = Math.cos(now * 0.13) * amp * 0.6;
+    }
+    ctx.translate(dx, dy);
+    this.drawBackground(ctx, w, h);
+    this.drawEnemies(ctx, run, now);
+    this.drawCasting(ctx, run);
+    this.drawPlates(ctx, run);
+    this.drawSparks(ctx, now);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
+  private drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    const key = `${this.backdropId}:${w}x${h}:${this.dpr}`;
+    if (!this.background || this.backgroundKey !== key) {
+      this.background = buildBackground(this.backdropId, w, h, this.dpr);
+      this.backgroundKey = key;
+    }
+    if (this.background) ctx.drawImage(this.background, 0, 0, w, h);
+  }
+
+  private drawEnemies(ctx: CanvasRenderingContext2D, run: BattleRun, now: number): void {
+    for (const row of ['back', 'front'] as const) {
+      for (const unit of run.enemies) {
+        if (unit.row !== row) continue;
+        const view = this.units.get(unit.id);
+        if (!view || !view.sprite) continue;
+        const sink = view.downAt === null ? 0 : Math.min(1, (now - view.downAt) / (STAGE_VIEW.sinkSec * 1000));
+        if (!unit.alive && sink >= 1) continue;
+        const y = view.groundY - view.lift + (unit.alive ? 0 : sink * STAGE_VIEW.sinkDrop);
+        ctx.save();
+        ctx.globalAlpha = (row === 'back' ? 0.9 : 1) * (unit.alive ? 1 : 1 - sink);
+        // A shadow falls on the ground under the body; a flying enemy keeps it while it floats.
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(view.x, view.groundY, view.height * 0.42, view.height * 0.11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (now < view.flashUntil) ctx.filter = 'brightness(1.9)';
+        ctx.drawImage(view.sprite, view.x - view.spriteW / 2, y - view.spriteBase, view.spriteW, view.spriteH);
+        ctx.restore();
+        if (this.selectedId !== null || this.isReachable(unit.id)) this.drawReachRing(ctx, view, unit);
+      }
+    }
+  }
+
+  private drawReachRing(ctx: CanvasRenderingContext2D, view: EnemyView, unit: Combatant): void {
+    const selected = this.selectedId === unit.id;
+    const reachable = this.isReachable(unit.id);
+    if (!selected && !reachable) return;
+    ctx.save();
+    ctx.strokeStyle = selected ? VIEW_TUNE.statusMarkColor : VIEW_TUNE.reachColor;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = selected ? 0.85 : 0.6;
+    ctx.beginPath();
+    ctx.ellipse(view.x, view.groundY, view.height * 0.5, view.height * 0.16, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawCasting(ctx: CanvasRenderingContext2D, run: BattleRun): void {
+    for (const unit of run.enemies) {
+      if (!unit.alive || !unit.casting) continue;
+      const view = this.units.get(unit.id);
+      if (!view) continue;
+      const cy = view.groundY - view.lift - view.height * 0.58;
+      ctx.save();
+      ctx.strokeStyle = unit.castKind === 'charge' ? STAGE_VIEW.chargeRing : STAGE_VIEW.castRing;
+      ctx.globalAlpha = 0.85;
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(view.x, cy, view.height * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawPlates(ctx: CanvasRenderingContext2D, run: BattleRun): void {
+    for (const row of ['back', 'front'] as const) {
+      for (const unit of run.enemies) {
+        if (unit.row !== row) continue;
+        const view = this.units.get(unit.id);
+        if (!view) continue;
+        this.drawPlate(ctx, unit, view, run, !unit.alive);
+      }
+    }
+  }
+
+  private drawPlate(
+    ctx: CanvasRenderingContext2D,
+    unit: Combatant,
+    view: EnemyView,
+    run: BattleRun,
+    downed: boolean,
+  ): void {
+    const pw = view.plateWidth;
+    const px = view.x - pw / 2;
+    const py = view.groundY + STAGE_VIEW.plateGap;
+    const ph = STAGE_VIEW.plateHeight;
+    const selected = this.selectedId === unit.id;
+    const reachable = this.isReachable(unit.id);
+    const border = selected ? STAGE_VIEW.plateTarget : reachable ? STAGE_VIEW.plateReach : STAGE_VIEW.plateBorder;
+    ctx.save();
+    ctx.fillStyle = downed ? STAGE_VIEW.downedPlate : STAGE_VIEW.plateFill;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = selected || reachable ? 2 : 1;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const name = this.label(unit, run);
+    const nameColor = downed ? '#8c857a' : STAGE_VIEW.plateName;
+    ctx.font = '800 11px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+    const nameW = Math.min(pw * 0.52, ctx.measureText(name).width);
+    ctx.fillStyle = nameColor;
+    ctx.textAlign = 'left';
+    ctx.fillText(fitText(ctx, name, pw * 0.52), px + STAGE_VIEW.platePad, py + 14);
+    if (downed) {
+      ctx.strokeStyle = nameColor;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px + STAGE_VIEW.platePad, py + 10);
+      ctx.lineTo(px + STAGE_VIEW.platePad + nameW, py + 10);
+      ctx.stroke();
+    }
+
+    if (!downed) {
+      const tags: { text: string; color: string }[] = [];
+      for (const trait of unit.traits) tags.push({ text: t(`trait.short.${trait}`), color: STAGE_VIEW.plateTag });
+      if (unit.element) tags.push({ text: t(`element.${unit.element}`), color: ELEMENT_VIEW.colors[unit.element] });
+      const weak = unit.element ? elementMatchups(unit.element).strong : [];
+      const first = weak[0];
+      if (first) tags.push({ text: t('field.weakMark'), color: ELEMENT_VIEW.colors[first] });
+      let tx = px + pw - STAGE_VIEW.platePad;
+      ctx.textAlign = 'right';
+      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      for (let i = tags.length - 1; i >= 0; i--) {
+        const tag = tags[i];
+        if (!tag) continue;
+        const tw = ctx.measureText(tag.text).width + 8;
+        if (tx - tw < px + STAGE_VIEW.platePad + nameW + 6) break;
+        ctx.fillStyle = tag.color;
+        ctx.fillRect(tx - tw, py + 4, tw, 12);
+        ctx.fillStyle = STAGE_VIEW.plateInk;
+        ctx.fillText(tag.text, tx - 4, py + 13);
+        tx -= tw + 3;
+      }
+    }
+
+    const hpRatio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
+    const gaugeRatio = Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax));
+    ctx.fillStyle = STAGE_VIEW.hpTrack;
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 19, pw - STAGE_VIEW.platePad * 2, 5);
+    ctx.fillStyle = downed ? '#6a6258' : hpRatio < 0.3 ? STAGE_VIEW.hpLow : STAGE_VIEW.hpFill;
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 19, (pw - STAGE_VIEW.platePad * 2) * hpRatio, 5);
+    ctx.fillStyle = STAGE_VIEW.hpTrack;
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 26, pw - STAGE_VIEW.platePad * 2, 3);
+    ctx.fillStyle = unit.slowTimer > 0 ? VIEW_TUNE.slowGaugeColor : STAGE_VIEW.gaugeFill;
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 26, (pw - STAGE_VIEW.platePad * 2) * gaugeRatio, 3);
+
+    if (view.rule !== null) {
+      const rule = t('battle.ruleTag', { n: view.rule + 1 }).trim();
+      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      const tw = ctx.measureText(rule).width + 6;
+      ctx.fillStyle = VIEW_TUNE.statusMarkColor;
+      ctx.beginPath();
+      ctx.roundRect(px + 3, py - 12, tw, 12, 2);
+      ctx.fill();
+      ctx.fillStyle = STAGE_VIEW.plateInk;
+      ctx.textAlign = 'left';
+      ctx.fillText(rule, px + 6, py - 3);
+    }
+    ctx.restore();
+  }
+
+  private drawSparks(ctx: CanvasRenderingContext2D, now: number): void {
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const spark = this.sparks[i];
+      if (!spark) continue;
+      const p = (now - spark.start) / (STAGE_VIEW.sparkSec * 1000);
+      if (p >= 1) {
+        this.sparks.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      drawSpark(ctx, spark.x, spark.y, spark.r * (0.6 + p * 0.8), spark.color);
+      ctx.restore();
+    }
+  }
+
+  private ensureAnimation(): void {
+    if (this.frame) return;
+    const step = (now: number): void => {
+      this.frame = 0;
+      this.draw(now);
+      if (this.hasActive(now)) this.frame = requestAnimationFrame(step);
     };
+    this.frame = requestAnimationFrame(step);
   }
 
-  // The field draws the enemies; the page draws every ally on its member card.
-  private placeKey(unit: Combatant): string {
-    return `enemy-${unit.row}`;
+  private hasActive(now: number): boolean {
+    if (now < this.shakeUntil) return true;
+    if (this.sparks.length) return true;
+    for (const view of this.units.values()) {
+      if (view.downAt !== null && now - view.downAt < STAGE_VIEW.sinkSec * 1000) return true;
+    }
+    return false;
   }
 
-  private placeOf(unit: Combatant): HTMLElement {
-    const place = this.places.get(this.placeKey(unit));
-    return place ?? this.root;
+  private updateCastLines(run: BattleRun): void {
+    const live = new Set<string>();
+    for (const enemy of run.enemies) {
+      if (!enemy.alive || !enemy.casting || !enemy.castTargetId) continue;
+      const from = this.pointOf(enemy.id);
+      const to = this.pointOf(enemy.castTargetId);
+      if (!from || !to) continue;
+      live.add(enemy.id);
+      let line = this.castLines.get(enemy.id);
+      if (!line) {
+        line = document.createElement('div');
+        line.className = `fx-line cast-line ${enemy.castKind === 'charge' ? 'charge' : 'cast'}`;
+        this.overlay.append(line);
+        this.castLines.set(enemy.id, line);
+      }
+      this.placeLine(line, from, to);
+    }
+    for (const [id, line] of this.castLines) {
+      if (live.has(id)) continue;
+      line.remove();
+      this.castLines.delete(id);
+    }
   }
 
-  // The element a character is drawn in: an enemy's card, or an ally's member card below the field.
-  private anchor(id: string): HTMLElement | null {
-    const view = this.units.get(id);
-    if (view) return view.root;
-    return this.allyRoot(id);
+  private updateTauntLines(run: BattleRun): void {
+    const live = new Set<string>();
+    for (const ally of run.allies) {
+      if (!ally.alive || !ally.taunting) continue;
+      const to = this.pointOf(ally.id);
+      if (!to) continue;
+      for (const enemy of run.enemies) {
+        if (!enemy.alive) continue;
+        const from = this.pointOf(enemy.id);
+        if (!from) continue;
+        const key = `${enemy.id}>${ally.id}`;
+        live.add(key);
+        let line = this.tauntLines.get(key);
+        if (!line) {
+          line = document.createElement('div');
+          line.className = 'fx-line taunt';
+          line.style.background = VIEW_TUNE.tauntLineColor;
+          line.style.opacity = String(VIEW_TUNE.tauntLineOpacity);
+          this.overlay.append(line);
+          this.tauntLines.set(key, line);
+        }
+        this.placeLine(line, from, to);
+      }
+    }
+    for (const [key, line] of this.tauntLines) {
+      if (live.has(key)) continue;
+      line.remove();
+      this.tauntLines.delete(key);
+    }
+  }
+
+  private placeLine(line: HTMLElement, from: Point, to: Point): void {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    line.style.left = `${from.x}px`;
+    line.style.top = `${from.y}px`;
+    line.style.width = `${Math.hypot(dx, dy)}px`;
+    line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
   }
 
   private setRuleBadge(id: string, rule: number | null): void {
     const view = this.units.get(id);
     if (view) {
-      view.rule.hidden = rule === null;
-      if (rule !== null) view.rule.textContent = t('battle.ruleTag', { n: rule + 1 }).trim();
+      view.rule = rule;
       return;
     }
     const root = this.allyRoot(id);
@@ -370,20 +643,65 @@ export class BattleField {
     if (rule !== null) badge.textContent = t('battle.ruleTag', { n: rule + 1 }).trim();
   }
 
-  toggleSelect(id: string): void {
-    this.selectedId = this.selectedId === id ? null : id;
-    this.highlight();
+  private isReachable(id: string): boolean {
+    const selected = this.selectedId === null ? null : (this.combatants.get(this.selectedId) ?? null);
+    const unit = this.combatants.get(id);
+    return !!selected && !!unit && selected.side !== unit.side && reachHolds(selected, unit);
   }
 
-  isSelected(id: string): boolean {
-    return this.selectedId === id;
+  private highlight(): void {
+    for (const [id, view] of this.units) {
+      view.root.classList.toggle('selected', this.selectedId === id);
+      view.root.classList.toggle('reachable', this.isReachable(id));
+    }
+    for (const ally of this.combatants.values()) {
+      if (ally.side !== 'ally') continue;
+      this.allyRoot(ally.id)?.classList.toggle('selected', this.selectedId === ally.id);
+    }
+    this.draw(performance.now());
   }
 
-  // The overlay spans the whole fight screen, so an ally card below the field is measured in the same space.
+  // The overlay spans the whole fight screen, so an ally card below the stage is measured in the same space.
   private center(element: HTMLElement): Point {
     const base = this.overlay.getBoundingClientRect();
     const box = element.getBoundingClientRect();
     return { x: box.left - base.left + box.width / 2, y: box.top - base.top + box.height / 2 };
+  }
+
+  private pointOf(id: string): Point | null {
+    const view = this.units.get(id);
+    if (view) {
+      const base = this.overlay.getBoundingClientRect();
+      const box = this.root.getBoundingClientRect();
+      return {
+        x: box.left - base.left + view.x,
+        y: box.top - base.top + view.groundY - view.lift - view.height * 0.55,
+      };
+    }
+    const element = this.allyRoot(id);
+    return element ? this.center(element) : null;
+  }
+
+  private hit(id: string, heavy: boolean): void {
+    const view = this.units.get(id);
+    if (view) {
+      view.flashUntil = performance.now() + VIEW_TUNE.attackSec * 1000;
+      this.spark(id, STAGE_VIEW.hpFill, 22);
+    }
+    if (heavy) this.shakeUntil = performance.now() + STAGE_VIEW.shakeSec * 1000;
+    this.ensureAnimation();
+  }
+
+  private spark(id: string, color: string, r: number): void {
+    const view = this.units.get(id);
+    if (!view) return;
+    this.sparks.push({
+      x: view.x,
+      y: view.groundY - view.lift - view.height * 0.55,
+      r,
+      color,
+      start: performance.now(),
+    });
   }
 
   private shot(kind: 'magic' | 'ranged', from: Point, to: Point, element: Element | null = null): void {
@@ -391,8 +709,8 @@ export class BattleField {
     node.className = `fx-shot ${kind}${element ? ` element-${element}` : ''}`;
     if (element) {
       node.dataset.element = element;
-      node.style.background = elementColor(element);
-      node.style.boxShadow = `0 0 10px ${elementColor(element)}`;
+      node.style.background = ELEMENT_VIEW.colors[element];
+      node.style.boxShadow = `0 0 12px ${ELEMENT_VIEW.colors[element]}`;
     }
     node.style.left = `${from.x}px`;
     node.style.top = `${from.y}px`;
@@ -401,8 +719,8 @@ export class BattleField {
     const dy = to.y - from.y;
     const anim = node.animate(
       [
-        { transform: 'translate(-50%, -50%)', opacity: 1 },
-        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px)`, opacity: 1 },
+        { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 1 },
+        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 },
       ],
       { duration: VIEW_TUNE.attackSec * 1000, easing: 'ease-in' },
     );
@@ -412,12 +730,7 @@ export class BattleField {
   private line(kind: 'heal' | 'ranged', from: Point, to: Point): void {
     const node = document.createElement('div');
     node.className = `fx-line ${kind}`;
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    node.style.left = `${from.x}px`;
-    node.style.top = `${from.y}px`;
-    node.style.width = `${Math.hypot(dx, dy)}px`;
-    node.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    this.placeLine(node, from, to);
     this.overlay.append(node);
     const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: VIEW_TUNE.attackSec * 1000,
@@ -426,7 +739,34 @@ export class BattleField {
     anim.onfinish = () => node.remove();
   }
 
-  private lunge(element: HTMLElement, from: Point, to: Point): void {
+  // A short, sharp melee line from the actor to the target.
+  private slash(from: Point, to: Point): void {
+    const node = document.createElement('div');
+    node.className = 'fx-line slash';
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.min(Math.hypot(dx, dy) * 0.45, 96);
+    const angle = Math.atan2(dy, dx);
+    node.style.left = `${to.x - Math.cos(angle) * length}px`;
+    node.style.top = `${to.y - Math.sin(angle) * length}px`;
+    node.style.width = `${length}px`;
+    node.style.transform = `rotate(${angle}rad)`;
+    this.overlay.append(node);
+    const anim = node.animate(
+      [
+        { opacity: 1, transform: `rotate(${angle}rad) scaleX(0.6)` },
+        { opacity: 0, transform: `rotate(${angle}rad) scaleX(1)` },
+      ],
+      {
+        duration: VIEW_TUNE.attackSec * 1000,
+        easing: 'ease-out',
+      },
+    );
+    anim.onfinish = () => node.remove();
+  }
+
+  private lunge(element: HTMLElement | null, from: Point, to: Point): void {
+    if (!element) return;
     const dx = (to.x - from.x) * 0.28;
     const dy = (to.y - from.y) * 0.28;
     const anim = element.animate(
@@ -440,41 +780,24 @@ export class BattleField {
     anim.onfinish = () => element.removeAttribute('style');
   }
 
-  private pulse(element: HTMLElement): void {
+  private pulse(id: string): void {
+    const view = this.units.get(id);
+    if (view) {
+      view.flashUntil = performance.now() + VIEW_TUNE.attackSec * 1000;
+      this.ensureAnimation();
+      return;
+    }
+    const element = this.allyRoot(id);
+    if (!element) return;
     const anim = element.animate(
       [{ filter: 'brightness(1)' }, { filter: 'brightness(1.5)' }, { filter: 'brightness(1)' }],
-      {
-        duration: VIEW_TUNE.attackSec * 1000,
-        easing: 'ease-out',
-      },
+      { duration: VIEW_TUNE.attackSec * 1000, easing: 'ease-out' },
     );
     anim.onfinish = () => element.removeAttribute('style');
   }
 
-  // The clicked character shows the opponents inside its reach with a faint mark.
-  private highlight(): void {
-    const selected = this.selectedId === null ? null : (this.combatants.get(this.selectedId) ?? null);
-    for (const [id, view] of this.units) {
-      const unit = this.combatants.get(id);
-      const reachable = !!selected && !!unit && selected.side !== unit.side && reachHolds(selected, unit);
-      view.root.classList.toggle('selected', selected !== null && selected.id === id);
-      view.root.classList.toggle('reachable', reachable);
-    }
-    for (const ally of this.combatants.values()) {
-      if (ally.side !== 'ally') continue;
-      this.allyRoot(ally.id)?.classList.toggle('selected', selected !== null && selected.id === ally.id);
-    }
-  }
-
-  // A pushed character slides from its old column into the front and carries a short mark.
-  private push(element: HTMLElement, side: Side): void {
-    const from = side === 'ally' ? -VIEW_TUNE.pushDist : VIEW_TUNE.pushDist;
-    const anim = element.animate([{ transform: `translateX(${from}px)` }, { transform: 'translateX(0)' }], {
-      duration: VIEW_TUNE.pushSec * 1000,
-      easing: 'ease-out',
-    });
-    anim.onfinish = () => element.removeAttribute('style');
-    this.mark(this.center(element), t('battle.pushMark'));
+  private push(point: Point): void {
+    this.mark(point, t('battle.pushMark'));
   }
 
   private mark(point: Point, text: string): void {
@@ -495,44 +818,53 @@ export class BattleField {
   }
 
   // A short word for a skill that just took hold: it floats up and fades, like a damage number.
-  private effectMark(element: HTMLElement, text: string, kind: string): void {
-    const point = this.center(element);
+  private effectMark(point: Point, text: string, kind: string): void {
     const node = document.createElement('div');
     node.className = `effect-mark ${kind}`;
     node.textContent = text;
-    node.style.color = VIEW_TUNE.statusMarkColor;
+    node.style.color = kind === 'interrupt' ? VIEW_TUNE.interruptColor : VIEW_TUNE.statusMarkColor;
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 22}px`;
     this.overlay.append(node);
     const anim = node.animate(
       [
-        { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
-        { transform: 'translate(-50%, -50%) translateY(-26px)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) translateY(0) scale(0.8)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) translateY(-26px) scale(1.1)', opacity: 0 },
       ],
       { duration: VIEW_TUNE.effectMarkSec * 1000, easing: 'ease-out' },
     );
     anim.onfinish = () => node.remove();
   }
 
-  private floatNumber(target: BattleEventTarget, element: HTMLElement, attackElement: Element | null = null): void {
+  private floatNumber(target: BattleEventTarget, point: Point, attackElement: Element | null = null): void {
     if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
-    const point = this.center(element);
     const node = document.createElement('div');
     node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
-    const critTag = target.crit ? ` ${t('battle.crit')}` : '';
-    if (target.effect === 'blocked') node.textContent = t('battle.blocked');
-    else if (target.heal > 0) node.textContent = `+${target.heal}`;
-    else if (target.effect === 'strong') node.textContent = `${t('battle.strong')}${critTag} -${target.damage}`;
-    else if (target.effect === 'weak') node.textContent = `${t('battle.weak')}${critTag} -${target.damage}`;
-    else node.textContent = target.crit ? `${t('battle.crit')} -${target.damage}` : `-${target.damage}`;
-    if (target.effect === 'strong' && attackElement) node.style.color = elementColor(attackElement);
+    if (target.effect === 'blocked') {
+      node.textContent = t('battle.blocked');
+    } else if (target.heal > 0) {
+      node.textContent = `+${target.heal}`;
+    } else {
+      const value = document.createElement('span');
+      value.className = 'float-num-value';
+      value.textContent = `-${target.damage}`;
+      node.append(value);
+      if (target.crit) value.style.color = VIEW_TUNE.critColor;
+      else if (target.effect === 'strong' && attackElement) value.style.color = ELEMENT_VIEW.colors[attackElement];
+      if (target.effect === 'strong') {
+        appendFloatTag(node, `${t('battle.strong')}！`, attackElement ? ELEMENT_VIEW.colors[attackElement] : null);
+      }
+      if (target.crit) appendFloatTag(node, t('battle.crit'), VIEW_TUNE.critColor);
+      if (target.effect === 'weak') appendFloatTag(node, t('battle.weak'), VIEW_TUNE.weakColor);
+    }
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 16}px`;
     this.overlay.append(node);
     const anim = node.animate(
       [
-        { transform: 'translate(-50%, -50%) translateY(0)', opacity: 1 },
-        { transform: 'translate(-50%, -50%) translateY(-26px)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(0.6)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) scale(1.08)', opacity: 1, offset: 0.22 },
+        { transform: 'translate(-50%, -50%) translateY(-26px) scale(1)', opacity: 0 },
       ],
       { duration: VIEW_TUNE.floatSec * 1000, easing: 'ease-out' },
     );
@@ -540,63 +872,147 @@ export class BattleField {
   }
 }
 
-function sideHead(side: Side): HTMLElement {
-  const head = document.createElement('div');
-  head.className = `field-side ${side}`;
-  head.textContent = side === 'ally' ? t('battle.allies') : t('battle.enemies');
-  return head;
+function appendFloatTag(node: HTMLElement, text: string, color: string | null): void {
+  const label = document.createElement('span');
+  label.className = 'float-tag';
+  label.textContent = text;
+  if (color) label.style.color = color;
+  node.append(label);
 }
 
-function bar(kind: 'hp' | 'mp' | 'gauge' | 'cast'): { bar: HTMLElement; fill: HTMLElement } {
-  const root = document.createElement('div');
-  root.className = `bar ${kind}`;
-  const fill = document.createElement('span');
-  root.append(fill);
-  return { bar: root, fill };
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const ellipsis = '…';
+  let out = text;
+  while (out.length > 1 && ctx.measureText(`${out}${ellipsis}`).width > maxWidth) out = out.slice(0, -1);
+  return `${out}${ellipsis}`;
 }
 
-function mark(unit: Combatant): string {
-  if (unit.classKind) return t(`field.mark.${unit.classKind}`);
-  if (unit.enemyKind) return t(`field.mark.${unit.enemyKind}`);
-  return '';
+// The background is drawn once per size and league: a cold sky, far silhouettes, a warm ground pool and a fog band.
+function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number): HTMLCanvasElement {
+  const backdrop = BATTLE_BACKDROPS[id];
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(w * dpr));
+  canvas.height = Math.max(1, Math.ceil(h * dpr));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const horizon = h * STAGE_VIEW.horizonY;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, backdrop.skyTop);
+  sky.addColorStop(1, backdrop.skyMid);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  drawFarShapes(ctx, backdrop, w, horizon);
+  ctx.fillStyle = backdrop.ground;
+  ctx.fillRect(0, horizon, w, h - horizon);
+
+  const floor = ctx.createLinearGradient(0, horizon, 0, h);
+  floor.addColorStop(0, 'rgba(0,0,0,0.35)');
+  floor.addColorStop(0.4, 'rgba(0,0,0,0)');
+  floor.addColorStop(1, 'rgba(255,180,100,0.08)');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, horizon, w, h - horizon);
+
+  // The party's lanterns make a warm pool low in the middle.
+  const pool = ctx.createRadialGradient(w / 2, h * 1.05, 30, w / 2, h * 1.05, w * 0.72);
+  pool.addColorStop(0, backdrop.light);
+  pool.addColorStop(0.5, 'rgba(255,140,60,0.12)');
+  pool.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = backdrop.lightOpacity;
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  const fog = ctx.createLinearGradient(0, horizon - h * 0.14, 0, horizon + h * 0.1);
+  fog.addColorStop(0, 'rgba(120,130,160,0)');
+  fog.addColorStop(0.5, backdrop.fog);
+  fog.addColorStop(1, 'rgba(120,130,160,0)');
+  ctx.globalAlpha = backdrop.fogOpacity;
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  const vignette = ctx.createRadialGradient(w / 2, h / 2, h * 0.42, w / 2, h / 2, w * 0.76);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, w, h);
+  return canvas;
 }
 
-// The states that last a while: a taunt, a guard, a cover, or a slowed gauge.
-function statusMarks(unit: Combatant): HTMLElement[] {
-  const marks: HTMLElement[] = [];
-  const add = (text: string): void => {
-    const node = document.createElement('span');
-    node.className = 'status-mark';
-    node.textContent = text;
-    marks.push(node);
-  };
-  if (unit.taunting) add(t('field.taunt'));
-  if (unit.guarding) add(t('field.guard'));
-  if (unit.covering) add(t('field.cover'));
-  if (unit.slowTimer > 0) add(t('field.slow'));
-  if (unit.wardTimer > 0) add(t('field.ward'));
-  return marks;
-}
-
-function traitMarks(unit: Combatant): HTMLElement[] {
-  const marks: HTMLElement[] = [];
-  if (unit.element) {
-    marks.push(elementChip(unit.element, 'element-mark'));
-    if (unit.side === 'enemy') marks.push(...weaknessNotes(unit.element));
+// The far shapes stay low-contrast: a wall, two kinds of forest, or a cave.
+function drawFarShapes(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, w: number, horizon: number): void {
+  ctx.save();
+  ctx.fillStyle = backdrop.far;
+  ctx.globalAlpha = backdrop.farOpacity;
+  if (backdrop.shape === 'wall') {
+    for (let i = 0; i < 9; i++) {
+      const x = (i * w) / 9;
+      const width = w / 9 - 6;
+      const height = 80 + ((i * 53) % 70);
+      ctx.fillRect(x + 3, horizon - height, width, height);
+      // Crenellations on the top.
+      for (let j = 0; j < 3; j++) ctx.fillRect(x + 8 + j * (width / 3), horizon - height - 10, width / 5, 10);
+    }
+  } else if (backdrop.shape === 'forest') {
+    for (let i = 0; i < 14; i++) {
+      const x = (i * 97 + 40) % w;
+      const height = 150 + ((i * 53) % 90);
+      tree(ctx, x, horizon, height, w * 0.03);
+    }
+  } else if (backdrop.shape === 'crypt') {
+    for (let i = 0; i < 12; i++) {
+      const x = (i * 101 + 50) % w;
+      tree(ctx, x, horizon, 130 + ((i * 47) % 80), w * 0.026);
+    }
+    for (let i = 0; i < 7; i++) {
+      const x = (i * 173 + 90) % w;
+      ctx.fillRect(x, horizon - 42, 18, 42);
+      ctx.beginPath();
+      ctx.arc(x + 9, horizon - 42, 9, Math.PI, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // A cave: jagged spires from the ground and teeth from the ceiling.
+    for (let i = 0; i < 12; i++) {
+      const x = (i * 113 + 30) % w;
+      const height = 110 + ((i * 61) % 110);
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.03, horizon);
+      ctx.lineTo(x, horizon - height);
+      ctx.lineTo(x + w * 0.03, horizon);
+      ctx.closePath();
+      ctx.fill();
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = (i * 131 + 20) % w;
+      const height = 40 + ((i * 37) % 70);
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.02, 0);
+      ctx.lineTo(x, height);
+      ctx.lineTo(x + w * 0.02, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
-  for (const trait of unit.traits) {
-    const mark = document.createElement('span');
-    mark.className = 'trait-mark';
-    mark.textContent = t(`trait.mark.${trait}`);
-    marks.push(mark);
-  }
-  return marks;
+  ctx.restore();
 }
 
-// The marks sit on one line; their full words stay in the card's title when they are too narrow to read.
-function traitTitle(traits: HTMLElement): string {
-  return [...traits.children]
-    .map(child => child.textContent ?? '')
-    .filter(Boolean)
-    .join(t('list.sep'));
+function tree(ctx: CanvasRenderingContext2D, x: number, ground: number, height: number, halfWidth: number): void {
+  ctx.fillRect(x - halfWidth * 0.18, ground - height * 0.55, halfWidth * 0.36, height * 0.55);
+  ctx.beginPath();
+  ctx.moveTo(x - halfWidth, ground - height * 0.35);
+  ctx.lineTo(x, ground - height);
+  ctx.lineTo(x + halfWidth, ground - height * 0.35);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - halfWidth * 0.8, ground - height * 0.1);
+  ctx.lineTo(x, ground - height * 0.7);
+  ctx.lineTo(x + halfWidth * 0.8, ground - height * 0.1);
+  ctx.closePath();
+  ctx.fill();
 }
