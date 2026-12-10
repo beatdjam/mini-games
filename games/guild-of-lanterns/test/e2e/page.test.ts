@@ -812,6 +812,28 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
   expect(document.querySelector('#glArenaMatches')).toBeNull();
 });
 
+test('the build board shows an enemy picture and the test run stays clear of the board', async () => {
+  openLeagueMatch('novice', 0);
+
+  // Every opponent picture is the art file, drawn without smoothing.
+  const art = el<HTMLImageElement>('#glBoard .board-token.enemy img.board-enemy-art');
+  expect(art).toBeTruthy();
+  await expect.poll(() => art.complete && art.naturalWidth, { timeout: 15000 }).toBe(128);
+
+  el<HTMLButtonElement>('#glTestRun').click();
+
+  // The run's win rate and average time sit under the rules column, not over the board.
+  const box = el<HTMLElement>('#glBuildBatchResult');
+  expect(box.hidden).toBe(false);
+  expect(box.textContent).toContain(t('batch.winRateLabel'));
+  expect(box.querySelectorAll('.result-line').length).toBeGreaterThanOrEqual(3);
+  const board = el<HTMLElement>('#glBoard').getBoundingClientRect();
+  const result = box.getBoundingClientRect();
+  const overlaps =
+    result.right > board.left && result.left < board.right && result.bottom > board.top && result.top < board.bottom;
+  expect(overlaps).toBe(false);
+});
+
 test('a test run on a league build shows the averages and the win rate without clearing the match', () => {
   showLeagueMatches('novice');
   const progress = el('.league-matches-head').textContent;

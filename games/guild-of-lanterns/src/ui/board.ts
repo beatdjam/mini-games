@@ -1,13 +1,13 @@
-// The build screen's board: two facing 2x3 grids, a code-drawn token on each occupied cell and arrows from the picked
-// member to the enemies their attack or rule reaches. It reads the page's model and never changes the battle's rules.
+// The build screen's board: two facing 2x3 grids, a picture on every occupied seat, and arrows from the picked member to
+// the enemies their attack or rule reaches. It reads the page's model and never changes the battle's rules.
 import { t } from '@engine/core/index.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { BOARD_VIEW, ELEMENT_VIEW, VIEW_TUNE } from '../data/view.ts';
 import type { ClassKind, Element, EnemyKind, Row } from '../data/types.ts';
 import { elementMatchups } from '../logic/elements.ts';
 import type { ReachMark } from '../logic/reach.ts';
-import { drawMemberFace, memberFaceImage } from './members.ts';
-import { drawEmblem, emblemFor } from './monsters.ts';
+import { memberFaceUrl } from './members.ts';
+import { drawEmblem, emblemFor, foeSourceUrl } from './monsters.ts';
 
 const FONT = '"Hiragino Sans", system-ui, sans-serif';
 
@@ -17,12 +17,11 @@ export interface BoardAllyToken {
   seat: number;
   name: string;
   title: string;
+  meta: string | null;
   classKind: ClassKind;
   elements: readonly Element[];
   weak: boolean;
   note: string | null;
-  hp: number;
-  hpMax: number;
 }
 
 export interface BoardEnemyToken {
@@ -85,7 +84,7 @@ export class BuildBoard {
   private cssW = 0;
   private cssH = 0;
   private dpr = 1;
-  private readonly faceWaiting = new Set<string>();
+  private readonly emblemUrls = new Map<ClassKind, string>();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -126,11 +125,8 @@ export class BuildBoard {
     this.layer.replaceChildren();
     if (!model) return;
     const layout = this.layout(w, h);
-    ctx.fillStyle = BOARD_VIEW.background;
-    ctx.fillRect(0, 0, w, h);
     this.drawCells(ctx, layout, model);
     this.drawArrows(ctx, layout, model);
-    this.drawTokens(ctx, layout, model);
     this.updateDom(layout, model);
   }
 
@@ -172,10 +168,10 @@ export class BuildBoard {
     ctx.lineWidth = 1;
     ctx.setLineDash([BOARD_VIEW.emptyDash, BOARD_VIEW.emptyDash]);
     for (const [seat, rect] of layout.ally) {
-      this.drawCell(ctx, rect, seat, allySeats.has(seat));
+      this.drawCell(ctx, rect, seat, allySeats.has(seat), false);
     }
     for (const [seat, rect] of layout.enemy) {
-      this.drawCell(ctx, rect, seat, enemySeats.has(seat));
+      this.drawCell(ctx, rect, seat, enemySeats.has(seat), true);
     }
     ctx.restore();
 
@@ -195,207 +191,42 @@ export class BuildBoard {
     ctx.textBaseline = 'alphabetic';
   }
 
-  private drawCell(ctx: CanvasRenderingContext2D, rect: Rect, seat: number, occupied: boolean): void {
+  private drawCell(
+    ctx: CanvasRenderingContext2D,
+    rect: Rect,
+    seat: number,
+    occupied: boolean,
+    alwaysNumber: boolean,
+  ): void {
     if (occupied) {
       ctx.fillStyle = BOARD_VIEW.cellFill;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     }
     ctx.strokeStyle = BOARD_VIEW.cellLine;
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-    // An occupied cell gets its number from the DOM badge (the button that swaps the seats), so the canvas draws the
-    // number only on the empty cells and the two never sit on top of each other.
-    if (occupied) return;
+    // An occupied party cell gets its number from the DOM badge (the button that moves the member), so the canvas draws
+    // the number only on the empty party cells and on every opponent cell.
+    if (occupied && !alwaysNumber) return;
     ctx.fillStyle = BOARD_VIEW.seatInk;
     ctx.font = `600 ${BOARD_VIEW.seatSize}px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(String(seat), rect.x + 6, rect.y + BOARD_VIEW.seatSize + 2);
   }
 
-  private tokenRadius(rect: Rect): number {
-    return Math.min(
-      rect.h * BOARD_VIEW.tokenRadiusRatio,
-      rect.w * BOARD_VIEW.tokenWidthRatio,
-      BOARD_VIEW.tokenMaxRadius,
-    );
+  private allyAnchor(rect: Rect): { x: number; y: number } {
+    return { x: rect.x + rect.w / 2, y: rect.y + rect.h * BOARD_VIEW.allyFaceCenterRatio };
   }
 
-  private tokenCenter(rect: Rect): { x: number; y: number } {
-    return { x: rect.x + rect.w / 2, y: rect.y + rect.h * BOARD_VIEW.tokenCenterRatio };
+  private allyRadius(rect: Rect): number {
+    return Math.min(BOARD_VIEW.allyFaceRadius, rect.w / 2 - 4, rect.h * 0.4);
   }
 
-  // The name sits above the HP band, clear of it by `nameHpGap`.
-  private nameY(rect: Rect): number {
-    return rect.y + rect.h - BOARD_VIEW.hpBarBottom - BOARD_VIEW.hpBarHeight - BOARD_VIEW.nameHpGap;
+  private enemyAnchor(rect: Rect): { x: number; y: number } {
+    return { x: rect.x + rect.w / 2, y: rect.y + rect.h * BOARD_VIEW.enemyArtCenterRatio };
   }
 
-  private drawTokens(ctx: CanvasRenderingContext2D, layout: BoardLayout, model: BoardModel): void {
-    for (const token of model.allies) {
-      const rect = layout.ally.get(token.seat);
-      if (rect) this.drawAlly(ctx, rect, token);
-    }
-    for (const token of model.enemies) {
-      const rect = layout.enemy.get(enemySeat(token.row, token.slot));
-      if (rect) this.drawEnemy(ctx, rect, token);
-    }
-  }
-
-  private drawAlly(ctx: CanvasRenderingContext2D, rect: Rect, token: BoardAllyToken): void {
-    const { x, y } = this.tokenCenter(rect);
-    const r = this.tokenRadius(rect);
-    ctx.save();
-    this.drawTokenBase(
-      ctx,
-      x,
-      y,
-      r,
-      BOARD_VIEW.allyFill,
-      BOARD_VIEW.allyRim,
-      token.index === this.model?.reachFromIndex,
-    );
-    const face = token.memberId;
-    if (face) this.drawFace(ctx, face, x, y, r);
-    else drawEmblem(ctx, emblemFor(token.classKind), x, y, r * 1.05, VIEW_TUNE.memberEmblemColor);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = BOARD_VIEW.nameInk;
-    ctx.font = `700 ${BOARD_VIEW.nameSize}px ${FONT}`;
-    ctx.fillText(token.name, rect.x + rect.w / 2, this.nameY(rect), rect.w - 12);
-    this.drawHp(ctx, rect, token.hp, token.hpMax);
-    this.drawAllyMarks(ctx, rect, token);
-    if (token.note) this.drawWarn(ctx, rect, token.note);
-    ctx.restore();
-  }
-
-  // Draw the member's face once it has loaded; until then ask for one redraw when it does.
-  private drawFace(ctx: CanvasRenderingContext2D, memberId: string, x: number, y: number, r: number): void {
-    if (drawMemberFace(ctx, memberId, x, y, r)) return;
-    if (this.faceWaiting.has(memberId)) return;
-    const image = memberFaceImage(memberId);
-    if (!image) return;
-    this.faceWaiting.add(memberId);
-    image.addEventListener(
-      'load',
-      () => {
-        this.faceWaiting.delete(memberId);
-        this.draw();
-      },
-      { once: true },
-    );
-  }
-
-  private drawEnemy(ctx: CanvasRenderingContext2D, rect: Rect, token: BoardEnemyToken): void {
-    const { x, y } = this.tokenCenter(rect);
-    const r = this.tokenRadius(rect);
-    const element = enemyElement(token.kind);
-    const selected = enemySeat(token.row, token.slot) === this.model?.selectedEnemySeat;
-    ctx.save();
-    if (token.reach === 'out') ctx.globalAlpha = BOARD_VIEW.dimAlpha;
-    else if (token.reach === 'air') ctx.globalAlpha = BOARD_VIEW.airAlpha;
-    const rim = element ? ELEMENT_VIEW.colors[element] : BOARD_VIEW.enemyRim;
-    this.drawTokenBase(ctx, x, y, r, BOARD_VIEW.enemyFill, rim, false);
-    ctx.fillStyle = BOARD_VIEW.nameInk;
-    ctx.font = `900 ${Math.round(r)}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(initialOf(t(`enemy.${token.kind}`)), x, y + r * 0.06);
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = `700 ${BOARD_VIEW.nameSize}px ${FONT}`;
-    ctx.fillText(t(`enemy.${token.kind}`), rect.x + rect.w / 2, this.nameY(rect), rect.w - 12);
-    this.drawHp(ctx, rect, 1, 1);
-    this.drawEnemyMarks(ctx, rect, token);
-    if (token.count > 1) {
-      ctx.fillStyle = BOARD_VIEW.countInk;
-      ctx.font = `700 ${BOARD_VIEW.countSize}px ${FONT}`;
-      ctx.textAlign = 'left';
-      ctx.fillText(t('board.count', { n: token.count }), rect.x + 6, rect.y + BOARD_VIEW.seatSize * 2 + 6);
-    }
-    ctx.restore();
-    if (token.reach === 'air') this.drawAir(ctx, x, y, r);
-    if (selected) this.drawSelectedRing(ctx, x, y, r);
-  }
-
-  private drawTokenBase(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    r: number,
-    fill: string,
-    rim: string,
-    selected: boolean,
-  ): void {
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    if (selected) this.drawSelectedRing(ctx, x, y, r);
-  }
-
-  private drawSelectedRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-    ctx.save();
-    ctx.strokeStyle = BOARD_VIEW.selectedInk;
-    ctx.lineWidth = BOARD_VIEW.selectedRing;
-    ctx.beginPath();
-    ctx.arc(x, y, r + BOARD_VIEW.selectedGap, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawHp(ctx: CanvasRenderingContext2D, rect: Rect, hp: number, max: number): void {
-    const width = rect.w - BOARD_VIEW.hpBarPad * 2;
-    const x = rect.x + BOARD_VIEW.hpBarPad;
-    const y = rect.y + rect.h - BOARD_VIEW.hpBarHeight - BOARD_VIEW.hpBarBottom;
-    const ratio = max > 0 ? Math.max(0, Math.min(1, hp / max)) : 0;
-    ctx.fillStyle = BOARD_VIEW.hpTrack;
-    ctx.fillRect(x, y, width, BOARD_VIEW.hpBarHeight);
-    ctx.fillStyle = ratio < BOARD_VIEW.hpLowRatio ? BOARD_VIEW.hpLow : BOARD_VIEW.hpFill;
-    ctx.fillRect(x, y, width * ratio, BOARD_VIEW.hpBarHeight);
-  }
-
-  private drawAllyMarks(ctx: CanvasRenderingContext2D, rect: Rect, token: BoardAllyToken): void {
-    let x = rect.x + rect.w - 6;
-    ctx.textAlign = 'right';
-    ctx.font = `700 ${BOARD_VIEW.markSize}px ${FONT}`;
-    for (const element of token.elements) {
-      ctx.fillStyle = ELEMENT_VIEW.colors[element];
-      ctx.fillText(t(`element.${element}`), x, rect.y + BOARD_VIEW.seatSize + 3);
-      x -= ctx.measureText(t(`element.${element}`)).width + 4;
-    }
-    if (token.weak) {
-      ctx.fillStyle = BOARD_VIEW.weakInk;
-      ctx.fillText('◎', x, rect.y + BOARD_VIEW.seatSize + 3);
-    }
-  }
-
-  private drawEnemyMarks(ctx: CanvasRenderingContext2D, rect: Rect, token: BoardEnemyToken): void {
-    const def = enemyDef(token.kind);
-    let x = rect.x + rect.w - 6;
-    ctx.textAlign = 'right';
-    ctx.font = `700 ${BOARD_VIEW.markSize}px ${FONT}`;
-    const element = def.element;
-    if (element) {
-      ctx.fillStyle = ELEMENT_VIEW.colors[element];
-      ctx.fillText(t(`element.${element}`), x, rect.y + BOARD_VIEW.seatSize + 3);
-      x -= ctx.measureText(t(`element.${element}`)).width + 4;
-    }
-    ctx.fillStyle = BOARD_VIEW.subInk;
-    for (const trait of def.traits) {
-      const mark = t(`trait.short.${trait}`);
-      ctx.fillText(mark, x, rect.y + BOARD_VIEW.seatSize + 3);
-      x -= ctx.measureText(mark).width + 4;
-    }
-  }
-
-  private drawWarn(ctx: CanvasRenderingContext2D, rect: Rect, note: string): void {
-    ctx.fillStyle = BOARD_VIEW.warnInk;
-    ctx.font = `900 ${BOARD_VIEW.markSize}px ${FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillText('!', rect.x + 6, rect.y + BOARD_VIEW.seatSize * 2 + 6);
-    ctx.font = `600 ${BOARD_VIEW.markSize}px ${FONT}`;
-    ctx.fillStyle = BOARD_VIEW.subInk;
-    ctx.textAlign = 'center';
-    ctx.fillText(note, rect.x + rect.w / 2, rect.y + 6, rect.w - 24);
+  private enemyRadius(rect: Rect): number {
+    return Math.min(rect.h * BOARD_VIEW.enemyArtRadiusRatio, rect.w / 2 - 4);
   }
 
   private drawArrows(ctx: CanvasRenderingContext2D, layout: BoardLayout, model: BoardModel): void {
@@ -403,14 +234,14 @@ export class BuildBoard {
     if (!from) return;
     const fromRect = layout.ally.get(from.seat);
     if (!fromRect) return;
-    const start = this.tokenCenter(fromRect);
-    const fromR = this.tokenRadius(fromRect);
+    const start = this.allyAnchor(fromRect);
+    const fromR = this.allyRadius(fromRect);
     for (const token of model.enemies) {
       if (token.reach !== 'reach') continue;
       const rect = layout.enemy.get(enemySeat(token.row, token.slot));
       if (!rect) continue;
-      const end = this.tokenCenter(rect);
-      const endR = this.tokenRadius(rect);
+      const end = this.enemyAnchor(rect);
+      const endR = this.enemyRadius(rect);
       this.drawArrow(ctx, start, fromR, end, endR);
     }
   }
@@ -451,21 +282,6 @@ export class BuildBoard {
     ctx.restore();
   }
 
-  private drawAir(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-    const size = r * BOARD_VIEW.airMarkScale;
-    ctx.save();
-    ctx.strokeStyle = BOARD_VIEW.airInk;
-    ctx.lineWidth = BOARD_VIEW.airMarkWidth;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x - size, y - size);
-    ctx.lineTo(x + size, y + size);
-    ctx.moveTo(x + size, y - size);
-    ctx.lineTo(x - size, y + size);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   private updateDom(layout: BoardLayout, model: BoardModel): void {
     for (const token of model.allies) {
       const rect = layout.ally.get(token.seat);
@@ -491,6 +307,7 @@ export class BuildBoard {
         mark.textContent = '◎';
         button.append(mark);
       }
+      button.append(this.allyCard(token));
       if (token.index === model.reachFromIndex) button.classList.add('selected');
       button.title = token.title;
       this.place(button, rect);
@@ -530,6 +347,7 @@ export class BuildBoard {
       for (const trait of def.traits) {
         node.append(this.hiddenMark(`trait ${trait}`, t(`trait.${trait}`)));
       }
+      node.append(this.enemyCard(token));
       node.title = token.title;
       this.place(node, rect);
       this.layer.append(node);
@@ -557,6 +375,87 @@ export class BuildBoard {
     }
   }
 
+  private allyCard(token: BoardAllyToken): HTMLElement {
+    const card = document.createElement('span');
+    card.className = 'board-card';
+    const face = document.createElement('img');
+    face.className = 'board-face';
+    face.src = (token.memberId ? memberFaceUrl(token.memberId) : null) ?? this.emblemUrl(token.classKind);
+    face.alt = '';
+    face.draggable = false;
+    face.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.className = 'board-name';
+    name.textContent = token.name;
+    card.append(face, name);
+    if (token.meta) {
+      const meta = document.createElement('span');
+      meta.className = 'board-meta';
+      meta.textContent = token.meta;
+      card.append(meta);
+    }
+    return card;
+  }
+
+  private enemyCard(token: BoardEnemyToken): HTMLElement {
+    const card = document.createElement('span');
+    card.className = 'board-card enemy-card';
+    const art = document.createElement('img');
+    art.className = 'board-enemy-art';
+    art.src = foeSourceUrl(token.kind);
+    art.alt = '';
+    art.draggable = false;
+    art.setAttribute('aria-hidden', 'true');
+    const plate = document.createElement('span');
+    plate.className = 'board-enemy-plate';
+    const name = document.createElement('span');
+    name.className = 'board-enemy-name';
+    name.textContent = t(`enemy.${token.kind}`);
+    plate.append(name);
+    const element = ENEMIES[token.kind].element;
+    if (element) {
+      const tag = document.createElement('span');
+      tag.className = `board-enemy-tag ${element}`;
+      tag.textContent = t(`element.${element}`);
+      tag.style.color = ELEMENT_VIEW.colors[element];
+      plate.append(tag);
+    }
+    if (token.count > 1) {
+      const count = document.createElement('span');
+      count.className = 'board-enemy-count';
+      count.textContent = t('board.count', { n: token.count });
+      plate.append(count);
+    }
+    const seat = document.createElement('span');
+    seat.className = 'board-enemy-seat';
+    seat.textContent = String(enemySeat(token.row, token.slot));
+    card.append(art, plate, seat);
+    return card;
+  }
+
+  // A class emblem for a seat with no named member, such as the trial's fixed party.
+  private emblemUrl(classKind: ClassKind): string {
+    const cached = this.emblemUrls.get(classKind);
+    if (cached) return cached;
+    const size = BOARD_VIEW.allyFacePx;
+    const canvas = document.createElement('canvas');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(size * dpr));
+    canvas.height = Math.max(1, Math.round(size * dpr));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = BOARD_VIEW.allyFill;
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+      ctx.fill();
+      drawEmblem(ctx, emblemFor(classKind), size / 2, size / 2, size * 0.56, VIEW_TUNE.memberEmblemColor);
+    }
+    const url = canvas.toDataURL();
+    this.emblemUrls.set(classKind, url);
+    return url;
+  }
+
   private hiddenMark(className: string, text: string): HTMLElement {
     const mark = document.createElement('span');
     mark.className = `board-mark ${className}`;
@@ -570,17 +469,4 @@ export class BuildBoard {
     node.style.width = `${rect.w}px`;
     node.style.height = `${rect.h}px`;
   }
-}
-
-function enemyElement(kind: EnemyKind): Element | null {
-  return ENEMIES[kind].element;
-}
-
-function enemyDef(kind: EnemyKind): { element: Element | null; traits: readonly string[] } {
-  return ENEMIES[kind];
-}
-
-// The mark inside a token is the first letter of the name shown for it in the current language.
-function initialOf(text: string): string {
-  return Array.from(text)[0] ?? '';
 }

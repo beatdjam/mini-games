@@ -206,10 +206,11 @@ export const BOARD_VIEW = {
   gapX: 10, // px; between two columns
   gapY: 8, // px; between two rows of one side
   middleGap: 22, // px; between the enemy grid and the party grid
-  tokenCenterRatio: 0.38, // ratio of a cell's height where a token's centre sits
-  tokenRadiusRatio: 0.36, // ratio of a cell's height; capped by `tokenMaxRadius`
-  tokenWidthRatio: 0.22, // ratio of a cell's width; capped by `tokenMaxRadius`
-  tokenMaxRadius: 34, // px
+  allyFacePx: 76, // px; a party seat's face
+  allyFaceRadius: 38, // px; half of the face, for the arrow's start
+  allyFaceCenterRatio: 0.34, // ratio of a cell's height where the face's centre sits
+  enemyArtCenterRatio: 0.42, // ratio of a cell's height where the enemy picture's centre sits
+  enemyArtRadiusRatio: 0.3, // ratio of a cell's height; half the picture's height
   nameSize: 12, // px
   nameHpGap: 9, // px; from the name's baseline to the top of the HP band
   seatSize: 10, // px

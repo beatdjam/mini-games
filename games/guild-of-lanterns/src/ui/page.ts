@@ -698,6 +698,7 @@ function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
   enemyHelp = { seat, kind, count };
   hideRuleHelp();
   $('glParty').hidden = true;
+  $('glMemberHead').hidden = true;
   const box = $('glEnemyHelp');
   box.replaceChildren();
   const head = document.createElement('div');
@@ -823,6 +824,7 @@ function renderLocation(): void {
   $('glTopBuildActions').hidden = guild || screen !== 'build';
   $('glTopFightActions').hidden = guild || screen !== 'fight';
   $('glBuildTitle').hidden = guild || screen !== 'build';
+  if (guild || screen !== 'build') $('glBuildReward').hidden = true;
   $('glFightLeague').hidden = guild || screen !== 'fight';
   $('glFightTitle').hidden = guild || screen !== 'fight';
   if (guild) {
@@ -839,6 +841,7 @@ function renderBuildScreen(): void {
   const arenaMode = isArenaMode();
   const dive = isDiveMode();
   clampSelection();
+  $('glBuildTop').hidden = arenaMode;
   $('glEncounterRow').hidden = dive || arenaMode;
   $('glRetreat').hidden = !dive;
   $('glLevelRow').hidden = arenaMode;
@@ -847,6 +850,10 @@ function renderBuildScreen(): void {
   $('glTestRun').hidden = !arenaMode;
   $('glDungeonRow').hidden = arenaMode;
   $('glDungeonFloors').hidden = !dive;
+  if (!arenaMode) {
+    $('glBuildBatchResult').hidden = true;
+    $('glBuildBatchResult').replaceChildren();
+  }
   if (arenaMode) renderArena();
   else if (dive) renderDungeonFloors();
   renderBuildTitle();
@@ -892,6 +899,14 @@ function prepareFightActions(): void {
 
 function renderBuildTitle(): void {
   $('glBuildTitle').textContent = matchHeading();
+  const reward = $('glBuildReward');
+  const match = isArenaMode() ? ARENA_MATCHES[arenaMatch] : null;
+  const parts =
+    match && matchGrantsReward(arenaMatch) && match.reward.length > 0
+      ? match.reward.map(arenaPartLabel).join(t('list.sep'))
+      : '';
+  reward.textContent = parts ? t('arena.rewardWon', { parts }) : '';
+  reward.hidden = !parts;
 }
 
 function renderFightTitle(): void {
@@ -1177,12 +1192,13 @@ function boardModel(): BoardModel {
       seat,
       name: memberName(index),
       title: note ? `${memberName(index)}${t('list.sep')}${note}` : memberName(index),
+      meta: member
+        ? `${t(`class.${member.classKind}`)}${t('builder.memberMetaSep')}${t(`temperament.${member.temperament}`)}`
+        : `${t(`class.${slot.classKind}`)}${t('builder.memberMetaSep')}${t(`row.${row}`)}`,
       classKind: slot.classKind,
       elements,
       weak: member ? memberHitsWeakness(member) : false,
       note,
-      hp: CLASSES[slot.classKind].hp,
-      hpMax: CLASSES[slot.classKind].hp,
     });
   });
 
@@ -1999,11 +2015,58 @@ function renderParty(): void {
   const box = $('glParty');
   box.replaceChildren();
   clampSelection();
+  renderMemberHeader();
   activeParty().forEach((slot, index) => {
     const section = renderMember(slot, index);
     section.hidden = index !== selectedMemberIndex;
     box.append(section);
   });
+}
+
+// The right column's top: the selected member's portrait, name and line, then the words the rule rows follow.
+function renderMemberHeader(): void {
+  const box = $('glMemberHead');
+  box.replaceChildren();
+  const index = selectedMemberIndex;
+  const slot = activeParty()[index];
+  if (!slot) {
+    box.hidden = true;
+    return;
+  }
+  const member = activeMember(index);
+  const portrait = document.createElement('img');
+  portrait.className = 'build-portrait';
+  portrait.src = (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind);
+  portrait.alt = '';
+  portrait.setAttribute('aria-hidden', 'true');
+  portrait.draggable = false;
+  const body = document.createElement('div');
+  body.className = 'build-member-body';
+  const name = document.createElement('div');
+  name.className = 'build-member-name';
+  name.textContent = memberName(index);
+  const meta = document.createElement('div');
+  meta.className = 'build-member-meta';
+  const metaParts = member
+    ? [
+        t(`class.${member.classKind}`),
+        t(`row.${memberRow(arena, member.id)}`),
+        t(`temperament.${member.temperament}`),
+        t('builder.ruleSlots', { n: memberSlotCount(index) }),
+      ]
+    : [t(`class.${slot.classKind}`), t(`row.${slot.row}`), t('builder.ruleSlots', { n: memberSlotCount(index) })];
+  meta.textContent = metaParts.join(t('builder.memberMetaSep'));
+  const heading = document.createElement('div');
+  heading.className = 'build-member-heading';
+  const headingName = document.createElement('span');
+  headingName.textContent = t('builder.memberRules', { name: memberName(index) });
+  const hint = document.createElement('span');
+  hint.className = 'build-member-hint';
+  hint.textContent = t('builder.ruleOrder');
+  heading.append(headingName, hint);
+  body.append(name, meta, heading);
+  box.append(portrait, body);
+  box.hidden = false;
 }
 
 function memberNumber(index: number): number {
@@ -2017,17 +2080,6 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const section = document.createElement('section');
   section.className = 'member gl-panel';
   section.dataset.member = String(memberIndex);
-  const head = document.createElement('div');
-  head.className = 'member-head';
-  const title = document.createElement('span');
-  title.className = 'member-name';
-  title.textContent = memberName(memberIndex);
-  const meta = document.createElement('span');
-  meta.className = 'member-meta';
-  const member = activeMember(memberIndex);
-  meta.textContent = member ? memberMeta(member, memberRow(arena, member.id)) : t(`row.${slot.row}`);
-  head.append(title, meta);
-  section.append(head);
   const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
   for (let slotIndex = 0; slotIndex < memberSlotCount(memberIndex); slotIndex++) {
     section.append(renderRuleRow(memberIndex, slotIndex, dead[slotIndex] ?? null));
@@ -2172,7 +2224,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     const reason = row.querySelector<HTMLElement>('.rule-dead-reason');
     if (reason) reason.hidden = !open;
   });
-  sentence.append(deadMark);
 
   const hits = document.createElement('span');
   hits.className = 'rule-hits';
@@ -2195,7 +2246,17 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   deadReason.dataset.role = 'dead-reason';
   deadReason.hidden = true;
 
-  row.append(number, sentence, counts, deadReason);
+  const deadBadge = document.createElement('span');
+  deadBadge.className = 'rule-dead-badge';
+  deadBadge.append(deadMark, deadReason);
+
+  if (slotIndex > 0) {
+    const fallthrough = document.createElement('span');
+    fallthrough.className = 'rule-fallthrough';
+    fallthrough.textContent = t('builder.fallthrough');
+    row.append(fallthrough);
+  }
+  row.append(number, sentence, counts, deadBadge);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
   applyMissMark(misses, memberIndex, slotIndex);
@@ -3654,6 +3715,7 @@ function runArenaTestRun(): void {
   stopTimer();
   const base = randomSeed();
   let wins = 0;
+  let totalSec = 0;
   const totals = emptyTally();
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
     const run = startArenaBattle(arena, arenaMatch, (base + i) >>> 0);
@@ -3661,7 +3723,9 @@ function runArenaTestRun(): void {
       stepBattle(run);
       tallyInto(totals, run.events);
     }
-    if (battleResult(run).outcome === 'win') wins++;
+    const result = battleResult(run);
+    if (result.outcome === 'win') wins++;
+    totalSec += result.sec;
   }
   shownHits = {
     hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
@@ -3675,6 +3739,7 @@ function runArenaTestRun(): void {
   box.append(titleLine(t('batch.title')));
   box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
   box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
+  box.append(textLine(t('batch.avgTimeLabel', { sec: (totalSec / VIEW_TUNE.batchRuns).toFixed(1) })));
   box.hidden = false;
 }
 
