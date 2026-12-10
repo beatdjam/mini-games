@@ -32,6 +32,10 @@ const BACKDROP_SOURCES: Record<BattleBackdropId, string> = {
   cave: bgCave,
 };
 
+export function backdropSourceUrl(id: BattleBackdropId): string {
+  return BACKDROP_SOURCES[id];
+}
+
 // One picture per battlefield, made the first time the stage asks for it and then reused.
 const backdropImages = new Map<BattleBackdropId, HTMLImageElement>();
 
@@ -90,7 +94,6 @@ export interface FieldHooks {
   overlay: HTMLElement;
   allyRoot: (id: string) => HTMLElement | null;
   backdrop?: () => BattleBackdropId;
-  ruleChip?: (run: BattleRun, event: BattleEvent) => string | null;
 }
 
 export class BattleField {
@@ -99,12 +102,10 @@ export class BattleField {
   private readonly overlay: HTMLElement;
   private readonly allyRoot: (id: string) => HTMLElement | null;
   private readonly backdropChoice: () => BattleBackdropId;
-  private readonly ruleChipText: ((run: BattleRun, event: BattleEvent) => string | null) | null;
   private readonly units = new Map<string, EnemyView>();
   private readonly combatants = new Map<string, Combatant>();
   private readonly castLines = new Map<string, HTMLElement>();
   private readonly tauntLines = new Map<string, HTMLElement>();
-  private readonly ruleChips = new Map<string, HTMLElement>();
   private readonly sparks: Spark[] = [];
   private readonly watchedFoes = new Set<EnemyKind>();
   private readonly watchedBackdrops = new Set<BattleBackdropId>();
@@ -128,7 +129,6 @@ export class BattleField {
     this.overlay = hooks.overlay;
     this.allyRoot = hooks.allyRoot;
     this.backdropChoice = hooks.backdrop ?? (() => 'yard');
-    this.ruleChipText = hooks.ruleChip ?? null;
   }
 
   clear(): void {
@@ -142,7 +142,6 @@ export class BattleField {
     this.combatants.clear();
     this.castLines.clear();
     this.tauntLines.clear();
-    this.ruleChips.clear();
     this.sparks.length = 0;
     this.selectedId = null;
     this.run = null;
@@ -236,7 +235,6 @@ export class BattleField {
       this.setRuleBadge(event.actorId, event.rule);
       if (!animate) continue;
       this.playEvent(event);
-      this.showRuleChip(run, event);
     }
     if (animate) this.ensureAnimation();
   }
@@ -306,37 +304,6 @@ export class BattleField {
       }
       if (event.aimMoved) this.effectMark(to, t('battle.aimMovedMark'), 'aim-moved');
     }
-  }
-
-  private showRuleChip(run: BattleRun, event: BattleEvent): void {
-    const text = this.ruleChipText?.(run, event);
-    const card = this.allyRoot(event.actorId);
-    if (!text || !card) return;
-    // A new chip for the same member replaces the old one, so the fast speeds never stack them.
-    const old = this.ruleChips.get(event.actorId);
-    if (old) {
-      old.getAnimations().forEach(animation => animation.cancel());
-      old.remove();
-      this.ruleChips.delete(event.actorId);
-    }
-    const base = this.overlay.getBoundingClientRect();
-    const box = card.getBoundingClientRect();
-    const node = document.createElement('div');
-    node.className = 'rule-chip';
-    node.dataset.id = event.actorId;
-    node.textContent = text;
-    node.style.left = `${box.left - base.left + box.width / 2}px`;
-    node.style.top = `${box.top - base.top - VIEW_TUNE.ruleChipGap}px`;
-    this.overlay.append(node);
-    this.ruleChips.set(event.actorId, node);
-    const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: VIEW_TUNE.ruleChipSec * 1000,
-      easing: 'ease-in',
-    });
-    anim.onfinish = () => {
-      node.remove();
-      if (this.ruleChips.get(event.actorId) === node) this.ruleChips.delete(event.actorId);
-    };
   }
 
   private observe(): void {
@@ -607,7 +574,7 @@ export class BattleField {
 
     const name = this.label(unit, run);
     const nameColor = downed ? '#8c857a' : STAGE_VIEW.plateName;
-    ctx.font = '800 11px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+    ctx.font = `800 ${STAGE_VIEW.plateNameSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const nameW = Math.min(pw * 0.52, ctx.measureText(name).width);
     ctx.fillStyle = nameColor;
     ctx.textAlign = 'left';
@@ -630,7 +597,7 @@ export class BattleField {
       if (first) tags.push({ text: t('field.weakMark'), color: ELEMENT_VIEW.colors[first] });
       let tx = px + pw - STAGE_VIEW.platePad;
       ctx.textAlign = 'right';
-      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      ctx.font = `800 ${STAGE_VIEW.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
       for (let i = tags.length - 1; i >= 0; i--) {
         const tag = tags[i];
         if (!tag) continue;
@@ -647,17 +614,31 @@ export class BattleField {
     const hpRatio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
     const gaugeRatio = Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax));
     ctx.fillStyle = STAGE_VIEW.hpTrack;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 19, pw - STAGE_VIEW.platePad * 2, 5);
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 20, pw - STAGE_VIEW.platePad * 2, STAGE_VIEW.plateHpHeight);
     ctx.fillStyle = downed ? '#6a6258' : hpRatio < 0.3 ? STAGE_VIEW.hpLow : STAGE_VIEW.hpFill;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 19, (pw - STAGE_VIEW.platePad * 2) * hpRatio, 5);
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 20, (pw - STAGE_VIEW.platePad * 2) * hpRatio, STAGE_VIEW.plateHpHeight);
+    // The HP numbers sit under the band: the label dim, the numbers bright, so a hit reads at a glance.
+    const hpText = `${unit.hp} / ${unit.maxHp}`;
+    ctx.textAlign = 'right';
+    ctx.font = `800 ${STAGE_VIEW.plateHpSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+    const hpWidth = ctx.measureText(hpText).width;
+    ctx.fillStyle = downed ? '#8c857a' : STAGE_VIEW.plateTag;
+    ctx.fillText(t('battle.hpLabel'), px + pw - STAGE_VIEW.platePad - hpWidth - 4, py + 37);
+    ctx.fillStyle = downed ? '#8c857a' : STAGE_VIEW.plateName;
+    ctx.fillText(hpText, px + pw - STAGE_VIEW.platePad, py + 37);
     ctx.fillStyle = STAGE_VIEW.hpTrack;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 26, pw - STAGE_VIEW.platePad * 2, 3);
+    ctx.fillRect(px + STAGE_VIEW.platePad, py + 40, pw - STAGE_VIEW.platePad * 2, STAGE_VIEW.plateGaugeHeight);
     ctx.fillStyle = unit.slowTimer > 0 ? VIEW_TUNE.slowGaugeColor : STAGE_VIEW.gaugeFill;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 26, (pw - STAGE_VIEW.platePad * 2) * gaugeRatio, 3);
+    ctx.fillRect(
+      px + STAGE_VIEW.platePad,
+      py + 40,
+      (pw - STAGE_VIEW.platePad * 2) * gaugeRatio,
+      STAGE_VIEW.plateGaugeHeight,
+    );
 
     if (view.rule !== null) {
       const rule = t('battle.ruleTag', { n: view.rule + 1 }).trim();
-      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      ctx.font = `800 ${STAGE_VIEW.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
       const tw = ctx.measureText(rule).width + 6;
       ctx.fillStyle = VIEW_TUNE.statusMarkColor;
       ctx.beginPath();
@@ -670,7 +651,7 @@ export class BattleField {
     // A flying enemy on the ground carries a small tag, so a swordsman knows a melee can reach it now.
     if (!downed && unit.traits.includes('flying') && !unit.airborne) {
       const tag = t('battle.landed');
-      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      ctx.font = `800 ${STAGE_VIEW.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
       const tw = ctx.measureText(tag).width + 8;
       const tx = px + pw - tw - 3;
       ctx.fillStyle = STAGE_VIEW.plateReach;
