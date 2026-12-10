@@ -5,6 +5,7 @@ import { PARTY } from '../data/classes.ts';
 import { chooseRule, type GambitActor, type GambitView } from './gambit.ts';
 import { actionAllowed, type ActionKind, type GambitRule, type GambitSet } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
+import { SEAT_TUNE } from '../data/roster.ts';
 import {
   AOE_TUNE,
   ASSAULT_TUNE,
@@ -149,6 +150,8 @@ export interface BattleEvent {
   interruptedCast?: 'heal' | 'heavyAttack' | 'area'; // what the stopped cast would have done
   delayed?: boolean; // a trip pushed the target's next action later
   aimMoved?: boolean; // a taunt turned a charged hit from its first aim
+  fromSeat?: Seat; // pushFront only: the ally's seat before it moved; left out on an enemy
+  toSeat?: Seat; // pushFront only: the ally's seat after it moved; left out on an enemy
 }
 
 // A battle advanced by hand, one fixed step at a time: the page reads the characters and the events of each step.
@@ -1089,7 +1092,14 @@ function pushFront(actors: Combatant[], events: BattleEvent[]): void {
   for (const actor of actors) {
     if (!actor.alive || actor.row !== 'back') continue;
     actor.row = 'front';
-    events.push(selfEvent(actor.id, 'pushFront', null));
+    // A back seat moves to the front seat in its own column. An enemy has no seat and only changes rows.
+    if (actor.seat === null) {
+      events.push(selfEvent(actor.id, 'pushFront', null));
+      continue;
+    }
+    const fromSeat = actor.seat;
+    actor.seat = (fromSeat - SEAT_TUNE.frontSeats) as Seat;
+    events.push({ ...selfEvent(actor.id, 'pushFront', null), fromSeat, toSeat: actor.seat });
   }
 }
 
@@ -1122,10 +1132,20 @@ function hasOtherLivingFront(actor: Combatant, allies: Combatant[]): boolean {
   return false;
 }
 
+// The nearest target is in the front row when one lives, else in the back row. An ally's current seat orders the
+// targets within that row; an enemy has no seat, so its line keeps the order it was made in.
 function nearestTarget(targets: Combatant[]): Combatant | null {
   const row: Row = hasLivingRow(targets, 'front') ? 'front' : 'back';
-  for (const target of targets) if (target.alive && target.row === row) return target;
-  return null;
+  let nearest: Combatant | null = null;
+  for (const target of targets) {
+    if (!target.alive || target.row !== row) continue;
+    if (nearest === null) {
+      nearest = target;
+      continue;
+    }
+    if (target.seat !== null && nearest.seat !== null && target.seat < nearest.seat) nearest = target;
+  }
+  return nearest;
 }
 
 function lowestHpRatioOther(actor: Combatant, allies: Combatant[]): Combatant | null {

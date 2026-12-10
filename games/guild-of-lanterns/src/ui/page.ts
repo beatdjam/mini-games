@@ -2400,14 +2400,22 @@ function renderStage(run: BattleRun): void {
 // the downed mark each member has now. A member pushed to the other row moves to that row's cards.
 function renderFightSeats(run: BattleRun | null = currentRun): void {
   const box = $('glFightSeats');
+  // The old card positions let a pushed card slide from its old seat to the new one.
+  const before = new Map<string, DOMRect>();
+  for (const card of box.querySelectorAll<HTMLElement>('.seat[data-id]')) {
+    const id = card.dataset.id;
+    if (id) before.set(id, card.getBoundingClientRect());
+  }
+  const pushed = new Set<string>();
+  for (const event of run?.events ?? []) {
+    if (event.action === 'pushFront' && event.fromSeat && event.toSeat) pushed.add(event.actorId);
+  }
   box.replaceChildren();
   const party = activeParty();
-  const entries = party.map((slot, index) => ({
-    slot,
-    index,
-    seat: slot.seat ?? index + 1,
-    ally: run?.allies[index] ?? null,
-  }));
+  const entries = party.map((slot, index) => {
+    const ally = run?.allies[index] ?? null;
+    return { slot, index, seat: ally?.seat ?? slot.seat ?? index + 1, ally };
+  });
   for (const row of ['front', 'back'] as const) {
     const line = document.createElement('div');
     line.className = `seat-row seat-row-${row}`;
@@ -2417,22 +2425,21 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
     const grid = document.createElement('div');
     grid.className = 'seat-grid';
     const rowSeats = row === 'front' ? FRONT_SEATS : BACK_SEATS;
-    const cells: ({ kind: 'card'; entry: (typeof entries)[number] } | { kind: 'empty' })[] = [];
+    const cells: ({ kind: 'cards'; entries: (typeof entries)[number][] } | { kind: 'empty' })[] = [];
     const shown = new Set<number>();
     for (const seat of rowSeats) {
-      const entry = entries.find(item => item.seat === seat);
-      const cardRow = entry ? seatRowFor(entry.seat, entry.ally) : row;
-      if (entry && cardRow === row) {
-        cells.push({ kind: 'card', entry });
-        shown.add(entry.index);
+      const here = entries.filter(item => item.seat === seat);
+      if (here.length) {
+        cells.push({ kind: 'cards', entries: here });
+        for (const entry of here) shown.add(entry.index);
       } else {
         cells.push({ kind: 'empty' });
       }
     }
-    // A member pushed out of its own row joins this row after the seats, so the card visibly changes rows.
+    // A card whose seat is outside the six cells still joins its own row after the seats.
     for (const entry of entries) {
-      if (shown.has(entry.index) || seatRowFor(entry.seat, entry.ally) !== row) continue;
-      cells.push({ kind: 'card', entry });
+      if (shown.has(entry.index) || seatRow(entry.seat) !== row) continue;
+      cells.push({ kind: 'cards', entries: [entry] });
     }
     grid.style.gridTemplateColumns = `repeat(${Math.max(3, cells.length)}, minmax(0, 1fr))`;
     for (const cell of cells) {
@@ -2443,18 +2450,41 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
         grid.append(empty);
         continue;
       }
-      grid.append(
-        seatCard(cell.entry.index, cell.entry.seat, cell.entry.ally, run?.tune.gaugeMax ?? BATTLE_TUNE.gaugeMax),
-      );
+      const cards = cell.entries.map(entry => {
+        const card = seatCard(entry.index, entry.seat, entry.ally, run?.tune.gaugeMax ?? BATTLE_TUNE.gaugeMax);
+        // A downed member keeps its old seat beside the member pushed into it, as a thin card above the living one.
+        if (cell.entries.length > 1 && entry.ally && !entry.ally.alive) card.classList.add('seat-layered');
+        return card;
+      });
+      if (cards.length === 1) {
+        grid.append(cards[0]);
+        continue;
+      }
+      const stack = document.createElement('div');
+      stack.className = 'seat-stack';
+      stack.append(...cards);
+      grid.append(stack);
     }
     line.append(label, grid);
     box.append(line);
   }
-}
-
-function seatRowFor(seat: number, ally: BattleRun['allies'][number] | null): 'front' | 'back' {
-  if (ally) return ally.row;
-  return seatRow(seat);
+  if (pushed.size && speed !== 'instant') {
+    for (const card of box.querySelectorAll<HTMLElement>('.seat[data-id]')) {
+      const id = card.dataset.id;
+      if (!id || !pushed.has(id)) continue;
+      const from = before.get(id);
+      if (!from) continue;
+      const to = card.getBoundingClientRect();
+      const dx = from.left - to.left;
+      const dy = from.top - to.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      const anim = card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
+        duration: VIEW_TUNE.pushSec * 1000,
+        easing: 'ease-out',
+      });
+      anim.onfinish = () => card.removeAttribute('style');
+    }
+  }
 }
 
 function seatCard(

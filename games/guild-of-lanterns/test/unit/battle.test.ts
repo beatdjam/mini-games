@@ -177,6 +177,60 @@ test('the back row steps forward when the front row falls', () => {
   expect(run.events.filter(event => event.action === 'pushFront')).toHaveLength(living.length);
 });
 
+const PUSH_PARTY: readonly PartySlot[] = [
+  { classKind: 'swordsman', row: 'front', seat: 1 },
+  { classKind: 'archer', row: 'back', seat: 4 },
+  { classKind: 'mage', row: 'back', seat: 6 },
+];
+
+test('a fallen front row moves the back members to the front seats in their columns', () => {
+  const run = createBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    seed: 1,
+    level: 1,
+    party: PUSH_PARTY,
+    partyGambits: [[NEAREST], [NEAREST], [NEAREST]],
+  });
+  run.allies[0].hp = 0;
+  run.allies[0].alive = false;
+  stepBattle(run);
+  expect(run.allies[1].seat).toBe(1);
+  expect(run.allies[2].seat).toBe(3);
+  const pushes = run.events.filter(event => event.action === 'pushFront');
+  expect(pushes.map(event => [event.actorId, event.fromSeat, event.toSeat])).toEqual([
+    ['archer-1', 4, 1],
+    ['mage-2', 6, 3],
+  ]);
+});
+
+test('an enemy aims at the ally in the smaller seat after a push', () => {
+  // The array order is not the seat order, so the smaller current seat has to win.
+  const party: readonly PartySlot[] = [
+    { classKind: 'swordsman', row: 'front', seat: 1 },
+    { classKind: 'mage', row: 'back', seat: 6 },
+    { classKind: 'archer', row: 'back', seat: 4 },
+  ];
+  const run = createBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    seed: 1,
+    level: 1,
+    party,
+    partyGambits: [[NEAREST], [NEAREST], [NEAREST]],
+  });
+  run.allies[0].hp = 0;
+  run.allies[0].alive = false;
+  run.enemies[0].gauge = run.tune.gaugeMax;
+  let attack: BattleEvent | null = null;
+  while (!run.done && !attack) {
+    stepBattle(run);
+    attack = run.events.find(event => event.action === 'enemyAttack') ?? null;
+  }
+  // The archer moved from seat 4 to seat 1; the mage moved from 6 to 3.
+  expect(run.allies[2].seat).toBe(1);
+  expect(run.allies[1].seat).toBe(3);
+  expect(attack?.targets[0]?.id).toBe('archer-2');
+});
+
 test('a covering swordsman takes the hit aimed at the ally its rule names', () => {
   const COVER: GambitRule = { when: { kind: 'allyHpBelow', pct: 60 }, then: 'coverFront' };
   const run = createBattle({
