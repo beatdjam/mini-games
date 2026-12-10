@@ -1,7 +1,7 @@
 // The guild's roster: who can join the party, their class, row and temperament. Every member is provisional (仮).
 // Names and temperament sentences live in the language files under "member." and "temperament.".
 import type { ActionKind } from './gambits.ts';
-import type { ClassKind, Row } from './types.ts';
+import type { ClassKind, Row, Seat } from './types.ts';
 
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
 export type Temperament = 'cautious' | 'brave';
@@ -38,6 +38,30 @@ export const FORMATION_TUNE = {
   // The most members who may stand in the front row, by the party's seats.
   frontMaxBySeats: { 3: 2, 4: 3 } as Readonly<Record<number, number>>,
 } as const;
+
+// The six seats: 1-3 in the front row and 4-6 in the back row, drawn as three columns. Everything here is provisional (仮).
+export const SEAT_TUNE = {
+  seats: 6, // the seats a line can use
+  frontSeats: 3, // the seats that make up the front row
+  columns: 3, // the columns in a row of the seat drawing
+} as const;
+
+export const SEATS: readonly Seat[] = [1, 2, 3, 4, 5, 6] as const;
+export const FRONT_SEATS: readonly Seat[] = [1, 2, 3] as const;
+export const BACK_SEATS: readonly Seat[] = [4, 5, 6] as const;
+
+export function isSeat(value: unknown): value is Seat {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= SEAT_TUNE.seats;
+}
+
+// The row a seat belongs to. The column is kept for the skills that may later reach along it.
+export function seatRow(seat: number): Row {
+  return seat <= SEAT_TUNE.frontSeats ? 'front' : 'back';
+}
+
+export function seatColumn(seat: number): number {
+  return ((seat - 1) % SEAT_TUNE.columns) + 1;
+}
 
 // The front row's most for a party of this many seats.
 export function formationFrontMax(seats: number): number {

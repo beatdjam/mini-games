@@ -14,18 +14,23 @@ import {
   type League,
 } from '../data/leagues.ts';
 import {
+  BACK_SEATS,
   FORMATION_TUNE,
+  FRONT_SEATS,
   INITIAL_MEMBERS,
   INITIAL_PARTY,
   PARTY_TUNE,
   ROSTER,
   ROSTER_ORDER,
+  SEATS,
   formationFrontMax,
+  isSeat,
   memberSlots,
+  seatRow,
   temperamentAllows,
   type GuildMember,
 } from '../data/roster.ts';
-import type { ClassKind, PartySlot, Row } from '../data/types.ts';
+import type { ClassKind, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
 
 export interface ArenaParts {
@@ -131,8 +136,8 @@ export interface GuildProgress {
   cleared: number;
   conquered: string[]; // league ids
   roster: string[]; // member ids the guild has
-  party: string[]; // the members who go out, in formation order (front row first)
-  rows: Record<string, Row>; // the row each member stands in; missing means the class's first row
+  party: string[]; // the members who go out, in seat order
+  seats: Record<string, Seat>; // the seat each deployed member sits in
   rules: Record<string, GambitRule[]>;
   fresh: string[]; // the archive's condition and action parts not used yet
   chosen: string[]; // the condition and action parts taken at conquests
@@ -169,17 +174,16 @@ export function partySeats(cleared: number): number {
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
-  const rows: Record<string, Row> = {};
+  const seats: Record<string, Seat> = {};
   for (const id of INITIAL_MEMBERS) {
     rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
-    rows[id] = ROSTER[id]!.row;
   }
   const progress: GuildProgress = {
     cleared: 0,
     conquered: [],
     roster: [...INITIAL_MEMBERS],
     party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
-    rows,
+    seats,
     rules,
     fresh: [],
     chosen: [],
@@ -194,92 +198,123 @@ export function guildParts(progress: GuildProgress): ArenaParts {
   return arenaParts(progress.cleared, progress.chosen);
 }
 
+// The members who go out, in seat order. The page counts its party slots by this order.
 export function deployedMembers(progress: GuildProgress): GuildMember[] {
-  return progress.party.map(id => ROSTER[id]).filter((member): member is GuildMember => member !== undefined);
+  return seatOrder(progress)
+    .map(id => ROSTER[id])
+    .filter((member): member is GuildMember => member !== undefined);
 }
 
-// The party as the battle reads it: each member's class and chosen row, in formation order. The battle's nearest-target
-// rule takes the front row first and then the line's own order, so this array is the whole formation.
+// The party as the battle reads it: each member's class, row and seat, in seat order. The battle's nearest-target rule
+// takes the front row first and then the line's own order, so this array is the whole formation.
 export function deployedSlots(progress: GuildProgress): PartySlot[] {
   return deployedMembers(progress).map(member => ({
     classKind: member.classKind,
     row: memberRow(progress, member.id),
+    seat: memberSeat(progress, member.id),
   }));
 }
 
-// A member's row. A member with no saved row starts in the class's first row.
+// A member's seat. A member with no saved seat falls back to its place in the party.
+export function memberSeat(progress: GuildProgress, id: string): Seat {
+  const seat = progress.seats[id];
+  if (isSeat(seat)) return seat;
+  const at = progress.party.indexOf(id);
+  return isSeat(at + 1) ? ((at + 1) as Seat) : 1;
+}
+
 export function memberRow(progress: GuildProgress, id: string): Row {
-  const row = progress.rows[id];
-  if (row === 'front' || row === 'back') return row;
-  return ROSTER[id]?.row ?? 'front';
+  return seatRow(memberSeat(progress, id));
 }
 
 export function rowMembers(progress: GuildProgress, row: Row): string[] {
-  return progress.party.filter(id => memberRow(progress, id) === row);
+  return seatOrder(progress).filter(id => memberRow(progress, id) === row);
 }
 
-// Keep the party in formation order and the front row within its bounds: it never empties and never grows past its
-// most. A party that breaks either rule is pulled back to the nearest one that holds.
+// Keep the party in seat order and the front row within its bounds: it never empties and never grows past its most.
+// A party that breaks either rule is pulled back to the nearest seats that hold.
 export function normalizeFormation(progress: GuildProgress): void {
-  const seats = partySeats(progress.cleared);
-  if (progress.party.length > seats) progress.party = progress.party.slice(0, seats);
-  for (const id of progress.party) {
-    if (!progress.rows[id]) progress.rows[id] = ROSTER[id]?.row ?? 'front';
+  const capacity = partySeats(progress.cleared);
+  progress.party = progress.party.filter((id, at) => ROSTER[id] && progress.party.indexOf(id) === at);
+  assignMissingSeats(progress);
+  if (progress.party.length > capacity) {
+    progress.party = seatOrder(progress).slice(0, capacity);
   }
-  progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
+  for (const id of Object.keys(progress.seats)) {
+    if (!progress.party.includes(id)) delete progress.seats[id];
+  }
   let front = rowMembers(progress, 'front');
   if (front.length < FORMATION_TUNE.frontMin) {
-    const need = FORMATION_TUNE.frontMin - front.length;
-    const back = rowMembers(progress, 'back').slice(0, need);
-    for (const id of back) progress.rows[id] = 'front';
-    progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
+    const free = freeSeats(progress, FRONT_SEATS);
+    const back = rowMembers(progress, 'back');
+    for (let i = 0; i < FORMATION_TUNE.frontMin - front.length; i++) {
+      const seat = free[i];
+      const id = back[i];
+      if (seat === undefined || id === undefined) break;
+      progress.seats[id] = seat;
+    }
     front = rowMembers(progress, 'front');
   }
-  const frontMax = formationFrontMax(seats);
+  const frontMax = formationFrontMax(capacity);
   if (front.length > frontMax) {
-    for (let i = front.length - 1; i >= frontMax; i--) progress.rows[front[i]!] = 'back';
-    progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
+    const free = freeSeats(progress, BACK_SEATS);
+    const moving = front.slice().reverse();
+    for (let i = 0; i < front.length - frontMax; i++) {
+      const seat = free[i];
+      const id = moving[i];
+      if (seat === undefined || id === undefined) break;
+      progress.seats[id] = seat;
+    }
   }
+  progress.party = seatOrder(progress);
 }
 
-// Move a member to a row: the move is refused when it would empty the front or fill it past its most. A member who
-// moves goes to the end of its new row.
-export function setMemberRow(progress: GuildProgress, id: string, row: Row): boolean {
-  if (!progress.party.includes(id)) return false;
-  const current = memberRow(progress, id);
-  if (current === row) return false;
-  const front = rowMembers(progress, 'front');
-  if (row === 'front') {
-    if (front.length >= formationFrontMax(partySeats(progress.cleared))) return false;
-  } else if (front.length <= FORMATION_TUNE.frontMin) {
-    return false;
-  }
-  progress.rows[id] = row;
-  const rest = progress.party.filter(other => other !== id);
-  if (row === 'front') {
-    const firstBack = rest.findIndex(other => memberRow(progress, other) === 'back');
-    rest.splice(firstBack < 0 ? rest.length : firstBack, 0, id);
-  } else {
-    rest.push(id);
-  }
-  progress.party = rest;
-  normalizeFormation(progress);
+// Move a member to a seat. An occupied seat swaps the two members. The move is refused when it would empty the front
+// or fill it past its most. The party stays in seat order.
+export function setMemberSeat(progress: GuildProgress, id: string, seat: Seat): boolean {
+  if (!progress.party.includes(id) || !isSeat(seat)) return false;
+  const current = memberSeat(progress, id);
+  if (current === seat) return false;
+  const occupant = progress.party.find(other => other !== id && memberSeat(progress, other) === seat) ?? null;
+  const front = progress.party.filter(other => {
+    const at = other === id ? seat : other === occupant ? current : memberSeat(progress, other);
+    return seatRow(at) === 'front';
+  }).length;
+  if (front < FORMATION_TUNE.frontMin) return false;
+  if (front > formationFrontMax(partySeats(progress.cleared))) return false;
+  if (occupant) progress.seats[occupant] = current;
+  progress.seats[id] = seat;
+  progress.party = seatOrder(progress);
   return true;
 }
 
-// Swap a member with the neighbour on its side in the same row. The edge has no neighbour to swap with.
-export function moveMemberSide(progress: GuildProgress, id: string, side: 'left' | 'right'): boolean {
-  if (!progress.party.includes(id)) return false;
-  const line = rowMembers(progress, memberRow(progress, id));
-  const at = line.indexOf(id);
-  const target = side === 'left' ? at - 1 : at + 1;
-  if (at < 0 || target < 0 || target >= line.length) return false;
-  const other = line[target]!;
-  const a = progress.party.indexOf(id);
-  const b = progress.party.indexOf(other);
-  progress.party[a] = other;
-  progress.party[b] = id;
-  return true;
+// The party ids by seat. A party that has not been normalized yet still gets a stable order.
+function seatOrder(progress: GuildProgress): string[] {
+  return [...progress.party].sort((a, b) => memberSeat(progress, a) - memberSeat(progress, b));
+}
+
+// Give a seat to every deployed member: an older save or a new member may not name one. A front member takes the
+// lowest free front seat, a back member the lowest free back seat.
+function assignMissingSeats(progress: GuildProgress): void {
+  const used = new Set<Seat>();
+  for (const id of progress.party) {
+    const seat = progress.seats[id];
+    if (isSeat(seat) && !used.has(seat)) used.add(seat);
+    else delete progress.seats[id];
+  }
+  for (const id of progress.party) {
+    if (progress.seats[id]) continue;
+    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
+    if (seat === undefined) break;
+    progress.seats[id] = seat;
+    used.add(seat);
+  }
+}
+
+function freeSeats(progress: GuildProgress, seats: readonly Seat[]): Seat[] {
+  const used = new Set(Object.values(progress.seats));
+  return seats.filter(seat => !used.has(seat));
 }
 
 export function memberSlotsFor(parts: ArenaParts, member: GuildMember): number {

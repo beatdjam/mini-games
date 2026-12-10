@@ -15,7 +15,7 @@ import {
   rewardPartByKey,
   type League,
 } from '../data/leagues.ts';
-import { FORMATION_TUNE, ROSTER, formationFrontMax, type GuildMember } from '../data/roster.ts';
+import { BACK_SEATS, FRONT_SEATS, ROSTER, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
   LOGIC_IDS,
@@ -30,7 +30,7 @@ import {
   type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
-import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row } from '../data/types.ts';
+import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
@@ -51,11 +51,11 @@ import {
   memberConditions,
   memberRow,
   memberRuleAllowed,
+  memberSeat,
   memberSlotsFor,
-  moveMemberSide,
   normalizeFormation,
   partySeats,
-  setMemberRow,
+  setMemberSeat,
   startArenaBattle,
   type ArenaParts,
   type ArenaSkillKind,
@@ -303,10 +303,9 @@ function wireButtons(): void {
     toggleDeploy(button.dataset.member ?? '');
   });
   $('glFormation').addEventListener('click', event => {
-    const move = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-form-member]');
-    if (move) {
-      if (move.disabled) return;
-      moveFormation(move.dataset.formMember ?? '', move.dataset.formMove ?? '');
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-form-seat]');
+    if (target) {
+      moveFormationTo(Number(target.dataset.formSeat));
       return;
     }
     const card = (event.target as HTMLElement).closest<HTMLElement>('[data-member-index]');
@@ -950,9 +949,9 @@ function memberMeta(member: GuildMember, row: Row = member.row): string {
   ].join(t('guild.metaSep'));
 }
 
-// The four who go out, drawn as the front and back rows they will fight in. A card picks its member for the rules
-// column; in the league it also changes only its own row and place, and a move that would bend the row's bounds is
-// disabled. The trial keeps the fixed party, so its cards carry no moves.
+// The members who go out, drawn on the six seats: 1-3 in the front row and 4-6 in the back. A card picks its member for
+// the rules column; pressing a seat number or an empty seat moves the chosen member there, swapping with any occupant.
+// The trial keeps the fixed party, so its cards carry no move.
 function renderFormation(): void {
   const box = $('glFormation');
   box.replaceChildren();
@@ -961,21 +960,21 @@ function renderFormation(): void {
     return;
   }
   const members = deployedMembers(arena);
-  const front = members.filter(member => memberRow(arena, member.id) === 'front');
+  const indexes = new Map(members.map((member, index) => [member.id, index]));
   for (const row of ['front', 'back'] as const) {
     const line = document.createElement('div');
     line.className = `formation-row formation-row-${row}`;
     const label = document.createElement('span');
     label.className = 'formation-row-label';
     label.textContent = t(`row.${row}`);
-    const list = document.createElement('div');
-    list.className = 'formation-members';
-    const inRow = members.filter(member => memberRow(arena, member.id) === row);
-    inRow.forEach((member, position) => {
-      const memberIndex = members.findIndex(item => item.id === member.id);
-      list.append(formationMember(member, row, position, inRow.length, front.length, memberIndex));
-    });
-    line.append(label, list);
+    const grid = document.createElement('div');
+    grid.className = 'formation-seats';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const id = members.find(member => memberSeat(arena, member.id) === seat)?.id ?? null;
+      const member = id ? (members.find(item => item.id === id) ?? null) : null;
+      grid.append(formationSeat(seat, member, member ? (indexes.get(member.id) ?? 0) : -1, true));
+    }
+    line.append(label, grid);
     box.append(line);
   }
 }
@@ -988,101 +987,88 @@ function renderTrialFormation(box: HTMLElement): void {
     const label = document.createElement('span');
     label.className = 'formation-row-label';
     label.textContent = t(`row.${row}`);
-    const list = document.createElement('div');
-    list.className = 'formation-members';
-    party.forEach((slot, index) => {
-      if (slot.row !== row) return;
-      list.append(trialFormationMember(slot, index));
-    });
-    line.append(label, list);
+    const grid = document.createElement('div');
+    grid.className = 'formation-seats';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const index = party.findIndex((slot, at) => (slot.seat ?? at + 1) === seat);
+      grid.append(formationSeat(seat, index >= 0 ? party[index]! : null, index, false));
+    }
+    line.append(label, grid);
     box.append(line);
   }
 }
 
-function trialFormationMember(slot: PartySlot, index: number): HTMLElement {
+function formationSeat(
+  seat: number,
+  unit: GuildMember | PartySlot | null,
+  index: number,
+  movable: boolean,
+): HTMLElement {
+  const cell = document.createElement('div');
+  cell.className = 'formation-seat';
+  cell.dataset.seat = String(seat);
+  const number = document.createElement('button');
+  number.type = 'button';
+  number.className = 'formation-seat-number';
+  number.textContent = String(seat);
+  if (movable) {
+    number.dataset.formSeat = String(seat);
+    number.title = t('guild.formation.moveHere');
+  } else {
+    number.disabled = true;
+  }
+  cell.append(number);
+  if (!unit) {
+    const empty = document.createElement('button');
+    empty.type = 'button';
+    empty.className = 'formation-seat-empty';
+    empty.textContent = t('guild.formation.empty');
+    if (movable) {
+      empty.dataset.formSeat = String(seat);
+      empty.title = t('guild.formation.moveHere');
+    } else {
+      empty.disabled = true;
+    }
+    cell.append(empty);
+    return cell;
+  }
+  cell.append(formationMember(unit, index));
+  return cell;
+}
+
+function formationMember(unit: GuildMember | PartySlot, index: number): HTMLElement {
   const item = document.createElement('div');
   item.className = 'formation-member';
+  if ('id' in unit) item.dataset.member = unit.id;
   item.dataset.memberIndex = String(index);
   item.title = t('builder.selectHint');
   if (index === selectedMemberIndex) item.classList.add('selected');
   const name = document.createElement('span');
   name.className = 'formation-member-name';
-  name.textContent = memberName(index);
+  name.textContent = 'id' in unit ? t(`member.${unit.id}`) : memberName(index);
   const className = document.createElement('span');
   className.className = 'formation-member-class';
-  className.textContent = t(`class.${slot.classKind}`);
+  className.textContent = t(`class.${unit.classKind}`);
   item.append(name, className);
+  const row = seatRow(memberSeatFor(unit, index));
   const note = document.createElement('div');
   note.className = 'formation-note';
-  if (slot.classKind === 'swordsman' && slot.row === 'back') note.textContent = t('guild.formation.noReach');
-  else if (slot.classKind === 'archer' && slot.row === 'front') note.textContent = t('guild.formation.frontPenalty');
+  if (unit.classKind === 'swordsman' && row === 'back') note.textContent = t('guild.formation.noReach');
+  else if (unit.classKind === 'archer' && row === 'front') note.textContent = t('guild.formation.frontPenalty');
   if (note.textContent) item.append(note);
   return item;
 }
 
-function formationMember(
-  member: GuildMember,
-  row: Row,
-  position: number,
-  count: number,
-  frontCount: number,
-  memberIndex: number,
-): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'formation-member';
-  item.dataset.member = member.id;
-  item.dataset.memberIndex = String(memberIndex);
-  item.title = t('builder.selectHint');
-  if (memberIndex === selectedMemberIndex) item.classList.add('selected');
-  const name = document.createElement('span');
-  name.className = 'formation-member-name';
-  name.textContent = t(`member.${member.id}`);
-  const className = document.createElement('span');
-  className.className = 'formation-member-class';
-  className.textContent = t(`class.${member.classKind}`);
-
-  const frontMax = formationFrontMax(partySeats(arena.cleared));
-  const rowMoves = document.createElement('div');
-  rowMoves.className = 'formation-moves';
-  rowMoves.append(
-    formationButton(member.id, 'front', t('guild.formation.front'), row === 'front' || frontCount >= frontMax),
-    formationButton(
-      member.id,
-      'back',
-      t('guild.formation.back'),
-      row === 'back' || frontCount <= FORMATION_TUNE.frontMin,
-    ),
-  );
-  const sideMoves = document.createElement('div');
-  sideMoves.className = 'formation-moves';
-  sideMoves.append(
-    formationButton(member.id, 'left', t('guild.formation.left'), position === 0),
-    formationButton(member.id, 'right', t('guild.formation.right'), position >= count - 1),
-  );
-  item.append(name, className, rowMoves, sideMoves);
-
-  const note = document.createElement('div');
-  note.className = 'formation-note';
-  if (member.classKind === 'swordsman' && row === 'back') note.textContent = t('guild.formation.noReach');
-  else if (member.classKind === 'archer' && row === 'front') note.textContent = t('guild.formation.frontPenalty');
-  if (note.textContent) item.append(note);
-  return item;
+// A trial slot carries no guild id, so its seat comes from its place in the fixed party.
+function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
+  if ('id' in unit) return memberSeat(arena, unit.id);
+  return unit.seat ?? index + 1;
 }
 
 function updateFormationSelection(): void {
   document.querySelectorAll<HTMLElement>('#glFormation [data-member-index]').forEach(card => {
     card.classList.toggle('selected', Number(card.dataset.memberIndex) === selectedMemberIndex);
   });
-}
-
-function formationButton(member: string, move: string, text: string, disabled: boolean): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.dataset.formMember = member;
-  button.dataset.formMove = move;
-  button.textContent = text;
-  button.disabled = disabled;
-  return button;
 }
 
 function renderRoster(): void {
@@ -1191,15 +1177,15 @@ function toggleDeploy(id: string): void {
   renderGuild();
 }
 
-// Move one member in the formation: to the other row, or one place left or right within its row. The selection follows
-// the member to its new place.
-function moveFormation(id: string, move: string): void {
-  let moved = false;
-  if (move === 'left' || move === 'right') moved = moveMemberSide(arena, id, move);
-  else if (move === 'front' || move === 'back') moved = setMemberRow(arena, id, move);
-  if (!moved) return;
+// Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
+// member to its new place.
+function moveFormationTo(seat: number): void {
+  if (!isArenaMode()) return;
+  const member = activeMember(selectedMemberIndex);
+  if (!member) return;
+  if (!setMemberSeat(arena, member.id, seat as Seat)) return;
   writeGuildProgress(arena);
-  const at = deployedMembers(arena).findIndex(member => member.id === id);
+  const at = deployedMembers(arena).findIndex(item => item.id === member.id);
   if (at >= 0) {
     selectedMemberIndex = at;
     reachMemberIndex = at;
@@ -2282,33 +2268,34 @@ function renderStage(run: BattleRun): void {
   renderFightSeats(run);
 }
 
-// The fight screen's seats: the same front and back rows, with the HP and lasting marks each member has now. The
-// formation is read only here; it changes on the build screen.
+// The fight screen's seats: the same six seats, with the HP and lasting marks each member has now. The formation is read
+// only here; it changes on the build screen.
 function renderFightSeats(run: BattleRun | null = currentRun): void {
   const box = $('glFightSeats');
   box.replaceChildren();
   const party = activeParty();
+  const bySeat = new Map<number, { slot: PartySlot; index: number }>();
+  party.forEach((slot, index) => bySeat.set(slot.seat ?? index + 1, { slot, index }));
   for (const row of ['front', 'back'] as const) {
     const line = document.createElement('div');
     line.className = `seat-row seat-row-${row}`;
     const label = document.createElement('span');
     label.className = 'seat-row-label';
     label.textContent = t(`row.${row}`);
-    const list = document.createElement('div');
-    list.className = 'seat-list';
-    party.forEach((slot, index) => {
-      const ally = run?.allies[index] ?? null;
-      const seatRow = ally?.row ?? slot.row;
-      if (seatRow !== row) return;
-      list.append(seatCard(index, ally));
-    });
-    if (!list.childElementCount) {
-      const empty = document.createElement('span');
-      empty.className = 'seat-empty';
-      empty.textContent = t('arena.none');
-      list.append(empty);
+    const grid = document.createElement('div');
+    grid.className = 'seat-grid';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const entry = bySeat.get(seat);
+      if (!entry) {
+        const empty = document.createElement('span');
+        empty.className = 'seat seat-empty';
+        empty.textContent = t('guild.formation.empty');
+        grid.append(empty);
+        continue;
+      }
+      grid.append(seatCard(entry.index, run?.allies[entry.index] ?? null));
     }
-    line.append(label, list);
+    line.append(label, grid);
     box.append(line);
   }
 }

@@ -37,8 +37,8 @@ export const CLASSES: Record<ClassKind, ClassDef> = {
 
 // The same party for every encounter and every gambit: the comparison changes the gambit and the level only.
 export const PARTY: readonly PartySlot[] = [
-  { classKind: 'swordsman', row: 'front' },
-  { classKind: 'swordsman', row: 'front' },
-  { classKind: 'archer', row: 'back' },
-  { classKind: 'mage', row: 'back' },
+  { classKind: 'swordsman', row: 'front', seat: 1 },
+  { classKind: 'swordsman', row: 'front', seat: 2 },
+  { classKind: 'archer', row: 'back', seat: 4 },
+  { classKind: 'mage', row: 'back', seat: 5 },
 ];

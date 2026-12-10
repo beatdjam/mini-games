@@ -5,7 +5,7 @@ import { loadStore, saveStore } from '@engine/core/index.ts';
 import type { GambitRule } from '../data/gambits.ts';
 import { ARENA_MATCHES } from '../data/arena.ts';
 import { LEAGUES, REWARD_OFFER_COUNT, rewardPartKey } from '../data/leagues.ts';
-import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER } from '../data/roster.ts';
+import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER, isSeat } from '../data/roster.ts';
 import {
   arenaParts,
   conqueredLeagues,
@@ -19,7 +19,7 @@ import {
   type GuildProgress,
   type RewardOffer,
 } from '../logic/arena.ts';
-import type { Row } from '../data/types.ts';
+import type { Seat } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
@@ -52,6 +52,7 @@ interface RawSave {
   conquered?: unknown;
   roster?: unknown;
   party?: unknown;
+  seats?: unknown;
   rows?: unknown;
   rules?: unknown;
   fresh?: unknown;
@@ -77,13 +78,14 @@ export function loadGuildProgress(): GuildProgress {
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
   const savedParty = raw === null ? data.party : 'party' in raw ? data.party : undefined;
+  const savedSeats = raw === null ? data.seats : 'seats' in raw ? data.seats : undefined;
   const party = readParty(savedParty, roster, partySeats(cleared));
   const progress: GuildProgress = {
     cleared,
     conquered,
     roster,
     party,
-    rows: readRows(data.rows, party),
+    seats: readSeats(savedSeats, data.rows, party),
     rules,
     fresh: migrateFresh(Array.isArray(data.fresh) ? data.fresh.filter(isString) : []),
     chosen,
@@ -210,16 +212,33 @@ function readParty(raw: unknown, roster: readonly string[], seats: number): stri
   return ids;
 }
 
-// The row each member stands in. A save from before the choice has no rows, so every member starts in its class's
-// first row.
-function readRows(raw: unknown, party: readonly string[]): Record<string, Row> {
-  const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  const rows: Record<string, Row> = {};
-  for (const id of party) {
-    const value = source[id];
-    rows[id] = value === 'front' || value === 'back' ? value : (ROSTER[id]?.row ?? 'front');
+// The seat each member sits in. A save from before the seat grid has rows and a line order instead, so its front members
+// take seats from 1 and its back members from 4, in that order.
+function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]): Record<string, Seat> {
+  const seats: Record<string, Seat> = {};
+  if (rawSeats && typeof rawSeats === 'object') {
+    const used = new Set<Seat>();
+    for (const id of party) {
+      const value = (rawSeats as Record<string, unknown>)[id];
+      if (!isSeat(value) || used.has(value)) continue;
+      seats[id] = value;
+      used.add(value);
+    }
+    return seats;
   }
-  return rows;
+  const rows = rawRows && typeof rawRows === 'object' ? (rawRows as Record<string, unknown>) : {};
+  let front = 1;
+  let back = 4;
+  for (const id of party) {
+    const raw = rows[id];
+    const row = raw === 'front' || raw === 'back' ? raw : (ROSTER[id]?.row ?? 'front');
+    if (row === 'front') {
+      seats[id] = Math.min(3, front++) as Seat;
+    } else {
+      seats[id] = Math.min(6, back++) as Seat;
+    }
+  }
+  return seats;
 }
 
 // The older names are read as the new part; the ones with no new name are dropped. A key that still names a part is
@@ -257,7 +276,7 @@ export function writeGuildProgress(progress: GuildProgress): void {
     conquered: progress.conquered,
     roster: progress.roster,
     party: progress.party,
-    rows: progress.rows,
+    seats: progress.seats,
     rules: progress.rules,
     fresh: progress.fresh,
     chosen: progress.chosen,

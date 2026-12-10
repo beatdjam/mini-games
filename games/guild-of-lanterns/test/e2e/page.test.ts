@@ -262,19 +262,15 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(6);
 });
 
-test('moving the archer to the front row puts her there on the field', () => {
+test('the chosen seats put the members in the same seats on the field', () => {
   openLeague('horde');
-  const card = el('#glFormation .formation-row-back [data-member="archer-1"]');
-  const toFront = card.querySelector<HTMLButtonElement>('[data-form-move="front"]');
-  expect(toFront?.disabled).toBe(false);
-  toFront!.click();
-  expect(el('#glFormation .formation-row-front [data-member="archer-1"]')).toBeTruthy();
+  expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeTruthy();
 
-  // The next open league match fights with the chosen formation.
+  // The next open league match fights with the chosen seats.
   el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
   el<HTMLButtonElement>('[data-speed="4"]').click();
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glStage .field-column.ally-front [data-id^="archer"]')).toBeTruthy();
+  expect(el('#glStage .field-seat[data-seat="4"] [data-id^="archer"]')).toBeTruthy();
 });
 
 test('an interrupting shot stops a cast and shows the mark', async () => {
@@ -327,4 +323,26 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   el<HTMLButtonElement>('#glRebuild').click();
   expect($build().hidden).toBe(false);
   expect($fight().hidden).toBe(true);
+});
+
+test('a member moves to an empty seat or swaps with another member', () => {
+  openLeague('horde');
+  // Pick the archer and put her on the empty front seat 3.
+  el<HTMLElement>('#glFormation [data-member="archer-1"]').click();
+  el<HTMLElement>('#glFormation [data-seat="3"] .formation-seat-empty').click();
+  expect(el('#glFormation [data-seat="3"] [data-member="archer-1"]')).toBeTruthy();
+  expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeFalsy();
+
+  // Pick the mage and swap her with the swordsman on seat 2.
+  el<HTMLElement>('#glFormation [data-member="mage-1"]').click();
+  el<HTMLElement>('#glFormation [data-seat="2"] [data-form-seat="2"]').click();
+  expect(el('#glFormation [data-seat="2"] [data-member="mage-1"]')).toBeTruthy();
+  expect(el('#glFormation [data-seat="5"] [data-member="mage-1"]')).toBeFalsy();
+  expect(el('#glFormation [data-seat="5"] [data-member="swordsman-2"]')).toBeTruthy();
+
+  // The field shows the archer on the seat she took.
+  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glStage .field-seat[data-seat="3"] [data-id^="archer"]')).toBeTruthy();
 });

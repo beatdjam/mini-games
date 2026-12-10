@@ -27,6 +27,7 @@ import type {
   EnemyTrait,
   PartySlot,
   Row,
+  Seat,
   Side,
 } from '../data/types.ts';
 import { elementMultiplier, elementOfAction } from './elements.ts';
@@ -40,6 +41,7 @@ export type BattleOutcome = 'win' | 'lose' | 'draw';
 export interface Combatant extends GambitActor {
   id: string;
   side: Side;
+  seat: Seat | null; // an ally's seat in the line; enemies have none
   enemyKind: EnemyKind | null; // enemies only
   attack: AttackKind;
   traits: readonly EnemyTrait[];
@@ -316,6 +318,7 @@ function makeAllies(
     allies.push({
       id: `${slot.classKind}-${i}`,
       side: 'ally',
+      seat: allySeat(slot, allies),
       classKind: slot.classKind,
       enemyKind: null,
       attack: stats.attack,
@@ -357,6 +360,15 @@ function makeAllies(
   return allies;
 }
 
+// A slot from an older caller may not name a seat; it then fills its row's seats in order.
+function allySeat(slot: PartySlot, allies: readonly Combatant[]): Seat {
+  if (slot.seat) return slot.seat;
+  let taken = 0;
+  for (const ally of allies) if (ally.row === slot.row) taken++;
+  const first = slot.row === 'front' ? 1 : 4;
+  return Math.min(6, first + taken) as Seat;
+}
+
 function clamp(value: number, max: number): number {
   return Math.max(0, Math.min(max, Math.round(value)));
 }
@@ -370,6 +382,7 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
     enemies.push({
       id: `${spawn.kind}-${i}`,
       side: 'enemy',
+      seat: null,
       classKind: null,
       enemyKind: spawn.kind,
       attack: def.attack,
