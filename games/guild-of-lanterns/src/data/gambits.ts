@@ -140,16 +140,6 @@ export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean
   return true;
 }
 
-// The skills a class carries from the start, before any arena reward. The cleric's healing kit is the class's role, so
-// a cleric can build it as soon as it joins. The other classes still earn their skills as parts.
-const INTRINSIC_ACTIONS: Partial<Record<ClassKind, readonly ActionKind[]>> = {
-  cleric: CLERIC_SKILLS,
-};
-
-export function intrinsicActions(classKind: ClassKind): readonly ActionKind[] {
-  return INTRINSIC_ACTIONS[classKind] ?? [];
-}
-
 // The pool an action spends. When the pool is short, the battle falls back to the plain attack on the same target,
 // so a rule with such an action does not always stop the list.
 const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {

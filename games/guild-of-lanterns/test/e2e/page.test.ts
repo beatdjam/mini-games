@@ -84,6 +84,8 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   // member waits on the bench.
   showGuildTab('roster');
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
+  expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(4);
+  expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
   const mageRow = el('#glRoster [data-roster-member="mage-1"]');
   expect(mageRow.querySelectorAll('.roster-elements .element-mark')).toHaveLength(2);
   expect(mageRow.textContent).toContain(t('element.fire'));
@@ -122,6 +124,8 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   // three members go out; the mage's card shows the two attributes she can cast, and she carries one more row
   const mageCard = el('#glFormation [data-member="mage-1"]');
   expect(mageCard.querySelectorAll('.formation-elements .element-mark')).toHaveLength(2);
+  expect(el('#glFormation').querySelectorAll('.formation-mastery')).toHaveLength(3);
+  expect(el('#glFormation .formation-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
   expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);
   expect(el('#glParty').querySelectorAll('.rule[data-member="0"]')).toHaveLength(2);
   expect(el('#glParty').querySelectorAll('.rule[data-member="1"]')).toHaveLength(2);

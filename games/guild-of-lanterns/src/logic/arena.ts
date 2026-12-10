@@ -1,14 +1,7 @@
 // The arena and the guild: the leagues the matches are split into, the archive a win adds to, the roster and the
 // rules each member carries. It reads the battle module and never draws.
 import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
-import {
-  actionAllowed,
-  intrinsicActions,
-  pairAllowed,
-  type ActionKind,
-  type ConditionKind,
-  type GambitRule,
-} from '../data/gambits.ts';
+import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
 import {
   LEAGUES,
   REWARD_OFFER_COUNT,
@@ -33,20 +26,27 @@ import {
   formationFrontMax,
   isSeat,
   memberElementAllowed,
+  memberMasteryActions,
   memberSlots,
   seatRow,
   temperamentAllows,
   type GuildMember,
 } from '../data/roster.ts';
+import { MASTERY_TUNE } from '../data/tune.ts';
 import type { ClassKind, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
 import { elementOfAction } from './elements.ts';
+import { masterySlotBonus, memberMasteryRank, newMasteryActions } from './mastery.ts';
 
 export interface ArenaParts {
   conditions: readonly ConditionKind[];
   actions: readonly ActionKind[];
   slots: number;
   allies: readonly PartySlot[];
+  // The comparison fills these in so a synthetic party can use the mastery tables: one member and one rank per ally.
+  members?: readonly GuildMember[];
+  masteryRanks?: readonly number[];
+  slotLimit?: number; // the most rules a member may read; left out, the archive's slots
 }
 
 // The parts the archive holds after this many matches are cleared. Only the first league rewards a win; a conquered
@@ -148,10 +148,17 @@ export interface GuildProgress {
   party: string[]; // the members who go out, in seat order
   seats: Record<string, Seat>; // the seat each deployed member sits in
   rules: Record<string, GambitRule[]>;
+  mastery: Record<string, number>; // each member's mastery points
   fresh: string[]; // the archive's condition and action parts not used yet
   chosen: string[]; // the condition and action parts taken at conquests
   rewardPool: string[]; // the candidate keys not taken yet
   offer: RewardOffer | null; // a conquest reward waiting for the player
+}
+
+export interface MasteryUnlock {
+  member: GuildMember;
+  rank: number;
+  actions: readonly ActionKind[];
 }
 
 export interface ArenaSettle {
@@ -165,6 +172,7 @@ export interface ArenaSettle {
   rewardOffer: RewardOffer | null; // a conquest reward left for the player to choose
   autoRewards: readonly string[]; // conquest candidates granted without a choice
   alwaysRewards: readonly ArenaPart[]; // the rule slots and seats the conquests granted
+  masteryUnlocks: readonly MasteryUnlock[]; // skills the members learned as their ranks rose
 }
 
 // The party's seats after this many matches are cleared: the tune's first seats plus what the conquests opened. A
@@ -183,9 +191,11 @@ export function partySeats(cleared: number): number {
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
+  const mastery: Record<string, number> = {};
   const seats: Record<string, Seat> = {};
   for (const id of INITIAL_MEMBERS) {
     rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+    mastery[id] = 0;
   }
   const progress: GuildProgress = {
     cleared: 0,
@@ -194,6 +204,7 @@ export function createGuildProgress(): GuildProgress {
     party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
     seats,
     rules,
+    mastery,
     fresh: [],
     chosen: [],
     rewardPool: [],
@@ -205,6 +216,17 @@ export function createGuildProgress(): GuildProgress {
 
 export function guildParts(progress: GuildProgress): ArenaParts {
   return arenaParts(progress.cleared, progress.chosen);
+}
+
+// A member's mastery points and the rank the leagues let it show now.
+export function memberMasteryPoints(progress: GuildProgress, id: string): number {
+  return progress.mastery[id] ?? 0;
+}
+
+export function memberRank(progress: GuildProgress, id: string): number {
+  const member = ROSTER[id];
+  if (!member) return 1;
+  return memberMasteryRank(member, memberMasteryPoints(progress, id), progress.conquered.length);
 }
 
 // The members who go out, in seat order. The page counts its party slots by this order.
@@ -326,15 +348,15 @@ function freeSeats(progress: GuildProgress, seats: readonly Seat[]): Seat[] {
   return seats.filter(seat => !used.has(seat));
 }
 
-export function memberSlotsFor(parts: ArenaParts, member: GuildMember): number {
-  return memberSlots(parts.slots, member.temperament);
+export function memberSlotsFor(parts: ArenaParts, member: GuildMember, rank = 1): number {
+  return memberSlots(parts.slots, member.temperament) + masterySlotBonus(rank);
 }
 
-// The actions a member may put in a rule: the archive's actions, the class's own skills, the temperament's veto,
-// and the attributes the member's magic may carry.
-export function memberActions(parts: ArenaParts, member: GuildMember): ActionKind[] {
+// The actions a member may put in a rule: the archive's actions, the skills its mastery has opened, the temperament's
+// veto, and the attributes the member's magic may carry.
+export function memberActions(parts: ArenaParts, member: GuildMember, rank = 1): ActionKind[] {
   const actions = [...parts.actions];
-  for (const action of intrinsicActions(member.classKind)) {
+  for (const action of memberMasteryActions(member, rank)) {
     if (!actions.includes(action)) actions.push(action);
   }
   return actions.filter(
@@ -356,18 +378,18 @@ function memberConditionElementAllowed(member: GuildMember, condition: GambitRul
   return condition.kind !== 'enemyWeakTo' || memberElementAllowed(member, condition.element);
 }
 
-export function memberConditions(parts: ArenaParts, member: GuildMember): ConditionKind[] {
-  const actions = memberActions(parts, member);
+export function memberConditions(parts: ArenaParts, member: GuildMember, rank = 1): ConditionKind[] {
+  const actions = memberActions(parts, member, rank);
   return parts.conditions.filter(condition => actions.some(action => pairAllowed(condition, action)));
 }
 
-// A rule is usable when its parts are in the archive, the class carries the action, the temperament allows it, and
-// the action is done to the kind of character the condition picks.
-export function memberRuleAllowed(parts: ArenaParts, member: GuildMember, rule: GambitRule): boolean {
+// A rule is usable when its parts are in the archive, the member's mastery has opened the action, the temperament
+// allows it, and the action is done to the kind of character the condition picks.
+export function memberRuleAllowed(parts: ArenaParts, member: GuildMember, rule: GambitRule, rank = 1): boolean {
   return (
     parts.conditions.includes(rule.when.kind) &&
     memberConditionElementAllowed(member, rule.when) &&
-    memberActions(parts, member).includes(rule.then) &&
+    memberActions(parts, member, rank).includes(rule.then) &&
     pairAllowed(rule.when.kind, rule.then)
   );
 }
@@ -376,11 +398,12 @@ export function normalizeMemberRules(
   rules: readonly GambitRule[],
   parts: ArenaParts,
   member: GuildMember,
+  rank = 1,
 ): GambitRule[] {
-  const slots = memberSlotsFor(parts, member);
+  const slots = memberSlotsFor(parts, member, rank);
   const kept: GambitRule[] = [];
   for (const rule of rules) {
-    if (!memberRuleAllowed(parts, member, rule)) continue;
+    if (!memberRuleAllowed(parts, member, rule, rank)) continue;
     kept.push(cloneRule(rule));
     if (kept.length >= slots) break;
   }
@@ -388,14 +411,14 @@ export function normalizeMemberRules(
   return kept;
 }
 
-// Bring every member's rules up with the archive and the temperament: locked rows drop and short lists fill with the
-// plain attack.
+// Bring every member's rules up with the archive, the mastery and the temperament: locked rows drop and short lists
+// fill with the plain attack.
 export function normalizeGuildRules(progress: GuildProgress): void {
   const parts = guildParts(progress);
   for (const id of progress.roster) {
     const member = ROSTER[id];
     if (!member) continue;
-    progress.rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, member);
+    progress.rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, member, memberRank(progress, id));
   }
 }
 
@@ -483,13 +506,20 @@ export function leagueProgress(progress: GuildProgress, league: League): { won: 
   return { won: indexes.filter(index => index < progress.cleared).length, total: indexes.length };
 }
 
-// The battle a match starts. The party, each member's rule list and the largest slot count all come from the guild.
+// The battle a match starts. The party, each member's rule list, the largest slot count and the mastery stat gain all
+// come from the guild.
 export function startArenaBattle(progress: GuildProgress, index: number, seed: number): BattleRun {
   const parts = guildParts(progress);
   const members = deployedMembers(progress);
   const party = deployedSlots(progress);
-  const partyGambits = members.map(member => normalizeMemberRules(progress.rules[member.id] ?? [], parts, member));
-  const slotLimit = members.reduce((most, member) => Math.max(most, memberSlotsFor(parts, member)), 0);
+  const ranks = members.map(member => memberRank(progress, member.id));
+  const partyGambits = members.map((member, at) =>
+    normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
+  );
+  const slotLimit = members.reduce(
+    (most, member, at) => Math.max(most, memberSlotsFor(parts, member, ranks[at] ?? 1)),
+    0,
+  );
   return createBattle({
     enemies: ARENA_MATCHES[index].enemies,
     seed,
@@ -497,14 +527,23 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
     party,
     partyGambits,
     slotLimit,
+    masteryRanks: ranks,
   });
 }
 
 // After a match: only a win on the open match advances. A replay win adds nothing. A win that finishes a league
-// records the conquest, brings the member the league names, and opens the choice of that league's parts.
+// records the conquest, brings the member the league names, and opens the choice of that league's parts. Every match
+// also raises the mastery of the members who played; a conquest raises the bench a little too.
 export function finishArenaMatch(progress: GuildProgress, index: number, run: BattleRun): ArenaSettle {
   const result = battleResult(run);
   const match = ARENA_MATCHES[index];
+  const replay = index < progress.cleared;
+  const players = deployedMembers(progress).map(member => member.id);
+  const ranksBefore = new Map<string, number>();
+  for (const id of progress.roster) {
+    const member = ROSTER[id];
+    if (member) ranksBefore.set(id, memberRank(progress, id));
+  }
   let won = false;
   let advanced = false;
   if (result.outcome === 'win' && index <= progress.cleared) {
@@ -542,8 +581,30 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
         if (member) recruited.push(member);
       }
     }
-    normalizeGuildRules(progress);
   }
+  // The members who played gain by the result; a replay gives only the small share.
+  const gain = replay ? MASTERY_TUNE.replayGain : won ? MASTERY_TUNE.winGain : MASTERY_TUNE.loseGain;
+  for (const id of players) addMastery(progress, id, gain);
+  // A conquest also moves the bench, including the member it just brought.
+  if (conquered.length > 0) {
+    const benchGain = Math.round(MASTERY_TUNE.winGain * MASTERY_TUNE.benchShare);
+    for (const id of progress.roster) {
+      if (!players.includes(id)) addMastery(progress, id, benchGain);
+    }
+  }
+  for (const id of progress.roster) {
+    if (progress.mastery[id] === undefined) progress.mastery[id] = 0;
+  }
+  const masteryUnlocks: MasteryUnlock[] = [];
+  for (const id of progress.roster) {
+    const member = ROSTER[id];
+    if (!member) continue;
+    const before = ranksBefore.get(id) ?? 1;
+    const after = memberRank(progress, id);
+    const actions = newMasteryActions(member, before, after);
+    if (actions.length > 0) masteryUnlocks.push({ member, rank: after, actions });
+  }
+  normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   return {
     outcome: result.outcome,
@@ -556,7 +617,13 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
     rewardOffer,
     autoRewards,
     alwaysRewards,
+    masteryUnlocks,
   };
+}
+
+function addMastery(progress: GuildProgress, id: string, points: number): void {
+  if (!ROSTER[id]) return;
+  progress.mastery[id] = (progress.mastery[id] ?? 0) + points;
 }
 
 // The candidates a conquest puts on the table: its own league's parts first, then the ones earlier conquests left.

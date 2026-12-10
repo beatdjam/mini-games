@@ -150,6 +150,19 @@ export const CLASS_TUNE: ClassTune = {
   cleric: { hp: 7, atk: 1.8, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
 };
 
+// Each companion's mastery: the points a match gives, the ranks the points reach, and the small stat gain a rank
+// carries. Everything here is provisional (仮). A member may later replace the thresholds with its own table.
+export const MASTERY_TUNE = {
+  thresholds: [0, 4, 10, 18, 28] as const, // points each rank starts at; rank 1 is the first
+  winGain: 4, // points a member gains for winning an open match
+  loseGain: 1, // points a member gains for a loss or a draw
+  replayGain: 1, // points a member gains for playing a match already won
+  benchShare: 0.5, // a conquest gives this share of winGain to the members who stayed on the bench
+  capPerLeague: 1, // the cap is the conquered leagues times this plus one
+  slotRanks: [3, 5] as const, // the ranks that add one more rule slot
+  statPerRank: 0.03, // share added to HP and attack for each rank past the first
+} as const;
+
 // The gambit conditions that compare HP use these shares. The condition itself only carries the name of the
 // threshold, so a rule does not carry a number.
 export const GAMBIT_TUNE = {

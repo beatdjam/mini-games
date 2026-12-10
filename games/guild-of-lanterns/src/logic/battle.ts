@@ -32,6 +32,7 @@ import type {
   Side,
 } from '../data/types.ts';
 import { elementMultiplier, elementOfAction } from './elements.ts';
+import { masteryStatMul } from './mastery.ts';
 import { reachHolds } from './reach.ts';
 
 // The battle's own stream: the same seed and values give the same draws, whatever else the game runs.
@@ -90,6 +91,7 @@ export type BattleOptions = BattleGambits &
     start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
     party?: readonly PartySlot[]; // left out, the game's own PARTY is used
     slotLimit?: number; // rules a character may read; left out, GAMBIT_TUNE.slots
+    masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
   };
 
 // One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.
@@ -165,7 +167,15 @@ export interface BattleRun {
 export function createBattle(options: BattleOptions): BattleRun {
   const rules = options.rules ?? BATTLE_RULES;
   const party = options.party ?? PARTY;
-  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits, options.start, party);
+  const allies = makeAllies(
+    options.level,
+    rules,
+    options.gambits,
+    options.partyGambits,
+    options.start,
+    party,
+    options.masteryRanks,
+  );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
   const enemies = makeEnemies(spawns, rules);
 
@@ -309,6 +319,7 @@ function makeAllies(
   partyGambits: readonly (readonly GambitRule[])[] | undefined,
   starts: readonly AllyStart[] | undefined,
   party: readonly PartySlot[],
+  masteryRanks: readonly number[] | undefined,
 ): Combatant[] {
   const base = partyBase(level, rules, party);
   const allies: Combatant[] = [];
@@ -316,8 +327,12 @@ function makeAllies(
     const stats = base[i];
     const slot = party[i];
     const tune = rules.classTune[slot.classKind];
+    const rank = masteryRanks?.[i] ?? 1;
+    const statMul = masteryStatMul(rank);
+    const maxHp = Math.round(stats.maxHp * statMul);
+    const atk = stats.atk * statMul;
     const start = starts?.[i];
-    const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
+    const hp = start ? clamp(start.hp, maxHp) : maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
     const spirit = start ? clamp(start.spirit, stats.maxSpirit) : stats.maxSpirit;
     const alive = start ? start.alive && hp > 0 : true;
@@ -332,8 +347,8 @@ function makeAllies(
       element: null,
       row: stats.row,
       hp: alive ? hp : 0,
-      maxHp: stats.maxHp,
-      atk: stats.atk,
+      maxHp,
+      atk,
       def: stats.def,
       speed: stats.speed,
       mp: alive ? mp : 0,

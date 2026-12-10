@@ -19,11 +19,13 @@ import {
   type GuildProgress,
   type RewardOffer,
 } from '../logic/arena.ts';
+import { masteryRankCap, masteryRankForPoints } from '../logic/mastery.ts';
+import { MASTERY_TUNE } from '../data/tune.ts';
 import type { Seat } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-const ARENA_SAVE_VERSION = 3;
+const ARENA_SAVE_VERSION = 4;
 
 // The parts the older builder earned, read as the part that fills the same role now. A part with no new name is
 // dropped.
@@ -59,6 +61,7 @@ interface RawSave {
   chosen?: unknown;
   rewardPool?: unknown;
   offer?: unknown;
+  mastery?: unknown;
 }
 
 function defaultGuildSave(): GuildProgress {
@@ -70,10 +73,11 @@ export function loadGuildProgress(): GuildProgress {
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
   const roster = readRoster(data.roster, cleared, conquered);
+  const mastery = readMastery(data, cleared, roster);
   const chosen = readChosen(data, cleared);
   const rewardPool = readRewardPool(data.rewardPool, chosen);
   const offer = readOffer(data.offer, rewardPool);
-  const rules = readRules(data.rules, cleared, chosen, roster);
+  const rules = readRules(data.rules, cleared, chosen, roster, mastery, conquered.length);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
@@ -87,6 +91,7 @@ export function loadGuildProgress(): GuildProgress {
     party,
     seats: readSeats(savedSeats, data.rows, party),
     rules,
+    mastery,
     fresh: migrateFresh(Array.isArray(data.fresh) ? data.fresh.filter(isString) : []),
     chosen,
     rewardPool,
@@ -155,6 +160,19 @@ function readRoster(raw: unknown, cleared: number, conquered: readonly string[])
   return ROSTER_ORDER.filter(id => ids.has(id));
 }
 
+// The mastery points. A save from before mastery reads its won matches as the same points for every member; a save
+// from this version keeps each member's own value.
+function readMastery(data: RawSave, cleared: number, roster: readonly string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  const raw = data.v === ARENA_SAVE_VERSION && data.mastery && typeof data.mastery === 'object' ? data.mastery : null;
+  const fallback = data.v === ARENA_SAVE_VERSION ? 0 : cleared * MASTERY_TUNE.winGain;
+  for (const id of roster) {
+    const value = raw ? (raw as Record<string, unknown>)[id] : undefined;
+    out[id] = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : fallback;
+  }
+  return out;
+}
+
 // The rules are kept per member. An older save kept one list per party slot, so its lists go to the first member of
 // the same class. A list with a part the archive no longer holds falls back in normalize.
 function readRules(
@@ -162,6 +180,8 @@ function readRules(
   cleared: number,
   chosen: readonly string[],
   roster: readonly string[],
+  mastery: Readonly<Record<string, number>>,
+  conquered: number,
 ): Record<string, GambitRule[]> {
   const parts = arenaParts(cleared, chosen);
   const out: Record<string, GambitRule[]> = {};
@@ -192,7 +212,8 @@ function readRules(
       const rule = parseGambitRule(item, member.classKind);
       if (rule) parsed.push(rule);
     }
-    out[id] = normalizeMemberRules(parsed, parts, member);
+    const rank = Math.min(masteryRankForPoints(member, mastery[id] ?? 0), masteryRankCap(conquered));
+    out[id] = normalizeMemberRules(parsed, parts, member, rank);
   }
   return out;
 }
@@ -278,6 +299,7 @@ export function writeGuildProgress(progress: GuildProgress): void {
     party: progress.party,
     seats: progress.seats,
     rules: progress.rules,
+    mastery: progress.mastery,
     fresh: progress.fresh,
     chosen: progress.chosen,
     rewardPool: progress.rewardPool,

@@ -49,6 +49,8 @@ import {
   markArenaUsed,
   memberActions,
   memberConditions,
+  memberMasteryPoints,
+  memberRank,
   memberRow,
   memberRuleAllowed,
   memberSeat,
@@ -80,6 +82,7 @@ import { BattleField } from './field.ts';
 import { describeAction, describeCondition } from './describe.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
@@ -506,7 +509,7 @@ function activeParty(): readonly PartySlot[] {
 
 function memberSlotCount(index: number): number {
   const member = activeMember(index);
-  return member ? memberSlotsFor(activeParts(), member) : GAMBIT_TUNE.slots;
+  return member ? memberSlotsFor(activeParts(), member, memberRank(arena, member.id)) : GAMBIT_TUNE.slots;
 }
 
 function activeRules(): GambitRule[][] {
@@ -516,7 +519,7 @@ function activeRules(): GambitRule[][] {
 
 function conditionKinds(memberIndex: number): readonly ConditionKind[] {
   const member = activeMember(memberIndex);
-  if (member) return memberConditions(activeParts(), member);
+  if (member) return memberConditions(activeParts(), member, memberRank(arena, member.id));
   const classKind = activeParty()[memberIndex]?.classKind;
   if (!classKind) return [];
   const actions = availableActions(memberIndex);
@@ -525,7 +528,7 @@ function conditionKinds(memberIndex: number): readonly ConditionKind[] {
 
 function availableActions(memberIndex: number): readonly ActionKind[] {
   const member = activeMember(memberIndex);
-  if (member) return memberActions(activeParts(), member);
+  if (member) return memberActions(activeParts(), member, memberRank(arena, member.id));
   const classKind = activeParty()[memberIndex]?.classKind;
   if (!classKind) return [];
   return ACTION_KINDS.filter(action => actionAllowed(classKind, action));
@@ -821,7 +824,7 @@ function renderArenaReward(): void {
   const box = $('glArenaReward');
   box.replaceChildren();
   const match = ARENA_MATCHES[arenaMatch];
-  if (!match || !matchGrantsReward(arenaMatch)) {
+  if (!match || !matchGrantsReward(arenaMatch) || match.reward.length === 0) {
     box.hidden = true;
     return;
   }
@@ -963,12 +966,20 @@ function memberName(index: number): string {
 }
 
 function memberMeta(member: GuildMember, row: Row = member.row): string {
+  const rank = memberRank(arena, member.id);
   return [
     t(`class.${member.classKind}`),
     t(`row.${row}`),
     t(`temperament.${member.temperament}`),
-    t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member) }),
+    t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member, rank) }),
   ].join(t('guild.metaSep'));
+}
+
+// The member's mastery rank and the points the next rank needs. At the league cap the line says so instead.
+function memberMasteryLine(member: GuildMember): string {
+  const status = masteryStatus(member, memberMasteryPoints(arena, member.id), arena.conquered.length);
+  if (status.next === null) return t('guild.masteryCap', { rank: status.rank });
+  return t('guild.masteryNext', { rank: status.rank, points: status.points, next: status.next });
 }
 
 // The attributes a member may cast: only a mage names them.
@@ -1102,6 +1113,10 @@ function formationMember(unit: GuildMember | PartySlot, index: number): HTMLElem
   className.textContent = t(`class.${unit.classKind}`);
   item.append(name, className);
   if ('id' in unit) {
+    const mastery = document.createElement('span');
+    mastery.className = 'formation-mastery';
+    mastery.textContent = memberMasteryLine(unit);
+    item.append(mastery);
     const elements = memberElementChips(unit, 'formation-elements');
     if (elements) item.append(elements);
     if (memberHitsWeakness(unit)) {
@@ -1155,6 +1170,9 @@ function renderRoster(): void {
     const meta = document.createElement('div');
     meta.className = 'roster-meta';
     meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row);
+    const mastery = document.createElement('div');
+    mastery.className = 'roster-mastery';
+    mastery.textContent = memberMasteryLine(member);
     const elements = memberElementChips(member, 'roster-elements');
     const button = document.createElement('button');
     button.type = 'button';
@@ -1162,7 +1180,7 @@ function renderRoster(): void {
     button.dataset.member = id;
     button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
     button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-    item.append(head, meta);
+    item.append(head, meta, mastery);
     if (elements) item.append(elements);
     item.append(button);
     box.append(item);
@@ -1887,8 +1905,9 @@ function endArenaMatch(run: BattleRun): void {
   const result = battleResult(run);
   const settle = finishArenaMatch(arena, index, run);
   publishHits();
+  // Every match raises the mastery of who played, so the save takes the result even when the match is lost.
+  writeGuildProgress(arena);
   if (settle.won) {
-    writeGuildProgress(arena);
     const indexes = leagueMatchIndexes(selectedLeagueData());
     if (settle.advanced && indexes.includes(arena.cleared)) arenaMatch = arena.cleared;
     renderArena();
@@ -1910,6 +1929,10 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   if (settle.rewards.length) {
     revealExamples = settle.rewards.map(part => part.example);
     box.append(rewardReveal(settle.rewards));
+  }
+  // A rank the win reached shows the skills the members learned, in the same reward frame.
+  if (settle.won && settle.masteryUnlocks.length > 0) {
+    box.append(masteryReveal(settle.masteryUnlocks));
   }
   box.append(titleLine(t('arena.resultTitle')));
   box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
@@ -2110,6 +2133,40 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   return box;
 }
 
+// The skills a win's mastery ranks opened: the member, the rank, and what the rank teaches.
+function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlocks']): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  const title = document.createElement('span');
+  title.className = 'arena-reveal-title';
+  title.textContent = t('arena.masteryTitle');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'arena-reveal-close';
+  close.textContent = t('arena.reveal.close');
+  head.append(title, close);
+  box.append(head);
+  for (const unlock of unlocks) {
+    const item = document.createElement('div');
+    item.className = 'arena-reveal-part';
+    const name = document.createElement('div');
+    name.className = 'arena-reveal-name';
+    name.textContent = t(`member.${unlock.member.id}`);
+    item.append(name);
+    const desc = document.createElement('div');
+    desc.className = 'arena-reveal-desc';
+    desc.textContent = t('arena.masteryLine', {
+      rank: unlock.rank,
+      skills: unlock.actions.map(action => t(`action.${action}`)).join(t('list.sep')),
+    });
+    item.append(desc);
+    box.append(item);
+  }
+  return box;
+}
+
 function rewardRevealPart(part: ArenaPart, index: number): HTMLElement {
   const item = document.createElement('div');
   item.className = 'arena-reveal-part';
@@ -2155,7 +2212,10 @@ function applyArenaExample(index: number): void {
   const members = deployedMembers(arena);
   const memberIndex = members.findIndex(member => {
     const when = memberConditionFor(member, example.condition, { kind: 'nearestEnemy' });
-    return member.classKind === example.classKind && memberRuleAllowed(parts, member, { when, then: example.action });
+    return (
+      member.classKind === example.classKind &&
+      memberRuleAllowed(parts, member, { when, then: example.action }, memberRank(arena, member.id))
+    );
   });
   if (memberIndex < 0) return;
   const rules = activeRules()[memberIndex];

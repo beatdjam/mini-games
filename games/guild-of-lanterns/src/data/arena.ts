@@ -24,11 +24,11 @@ export interface ArenaMatch {
   reward: readonly ArenaPart[];
 }
 
-// The parts every build starts with: the plain attack, the two basic selectors, two rules a character, and three
-// allies.
+// The parts every build starts with: the plain attack, the guard and the two moves, the two basic selectors, two rules
+// a character, and three allies.
 export const ARENA_BASE = {
   conditions: ['nearestEnemy', 'selfHpBelow'] as readonly ConditionKind[],
-  actions: ['attack', 'guard'] as readonly ActionKind[],
+  actions: ['attack', 'guard', 'moveFront', 'moveBack'] as readonly ActionKind[],
   slots: 2,
   allies: [
     { classKind: 'swordsman', row: 'front' },
@@ -70,22 +70,12 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       {
         kind: 'condition',
         condition: 'healerEnemy',
-        example: { classKind: 'archer', condition: 'healerEnemy', action: 'interruptShot' },
+        example: { classKind: 'archer', condition: 'healerEnemy', action: 'attack' },
       },
       {
         kind: 'condition',
         condition: 'castingEnemy',
-        example: { classKind: 'archer', condition: 'castingEnemy', action: 'interruptShot' },
-      },
-      {
-        kind: 'action',
-        action: 'interruptShot',
-        example: { classKind: 'archer', condition: 'castingEnemy', action: 'interruptShot' },
-      },
-      {
-        kind: 'action',
-        action: 'slowArrow',
-        example: { classKind: 'archer', condition: 'flyingEnemy', action: 'slowArrow' },
+        example: { classKind: 'archer', condition: 'castingEnemy', action: 'attack' },
       },
     ],
   },
@@ -97,18 +87,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'action',
-        action: 'aoe',
-        example: { classKind: 'mage', condition: 'nearestEnemy', action: 'aoe' },
-      },
-      {
-        kind: 'action',
-        action: 'trip',
-        example: { classKind: 'swordsman', condition: 'nearestEnemy', action: 'trip' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'swarm',
@@ -150,16 +129,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
         condition: 'enemyWeakTo',
         example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'fireAttack' },
       },
-      {
-        kind: 'action',
-        action: 'fireAttack',
-        example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'fireAttack' },
-      },
-      {
-        kind: 'action',
-        action: 'heavyBlow',
-        example: { classKind: 'swordsman', condition: 'nearestEnemy', action: 'heavyBlow' },
-      },
     ],
   },
   {
@@ -176,11 +145,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
         example: { classKind: 'mage', condition: 'toughEnemy', action: 'fireAttack' },
       },
       {
-        kind: 'action',
-        action: 'taunt',
-        example: { classKind: 'swordsman', condition: 'alwaysSelf', action: 'taunt' },
-      },
-      {
         kind: 'condition',
         condition: 'alwaysSelf',
         example: { classKind: 'swordsman', condition: 'alwaysSelf', action: 'taunt' },
@@ -195,13 +159,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'wolf', row: 'front' },
       { kind: 'wolf', row: 'front' },
     ],
-    reward: [
-      {
-        kind: 'action',
-        action: 'lightAttack',
-        example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'lightAttack' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'crypt',
@@ -245,16 +203,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
         condition: 'allyHpBelow',
         example: { classKind: 'swordsman', condition: 'allyHpBelow', action: 'coverFront' },
       },
-      {
-        kind: 'action',
-        action: 'coverFront',
-        example: { classKind: 'swordsman', condition: 'allyHpBelow', action: 'coverFront' },
-      },
-      {
-        kind: 'action',
-        action: 'assault',
-        example: { classKind: 'swordsman', condition: 'nearestEnemy', action: 'assault' },
-      },
     ],
   },
   {
@@ -270,11 +218,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       {
         kind: 'condition',
         condition: 'lowestHpEnemy',
-        example: { classKind: 'archer', condition: 'lowestHpEnemy', action: 'doubleShot' },
-      },
-      {
-        kind: 'action',
-        action: 'doubleShot',
         example: { classKind: 'archer', condition: 'lowestHpEnemy', action: 'doubleShot' },
       },
     ],
@@ -294,21 +237,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
         condition: 'frontAlly',
         example: { classKind: 'mage', condition: 'frontAlly', action: 'mend' },
       },
-      {
-        kind: 'action',
-        action: 'mend',
-        example: { classKind: 'mage', condition: 'frontAlly', action: 'mend' },
-      },
-      {
-        kind: 'action',
-        action: 'aimedShot',
-        example: { classKind: 'archer', condition: 'flyingEnemy', action: 'aimedShot' },
-      },
-      {
-        kind: 'action',
-        action: 'windAttack',
-        example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'windAttack' },
-      },
     ],
   },
   // 13: a long grind that wears the party down, where the small heal keeps it standing.
@@ -322,16 +250,6 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
     ],
     reward: [
-      {
-        kind: 'action',
-        action: 'waterAttack',
-        example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'waterAttack' },
-      },
-      {
-        kind: 'action',
-        action: 'earthAttack',
-        example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'earthAttack' },
-      },
       {
         kind: 'condition',
         condition: 'enemyTargetingSelf',

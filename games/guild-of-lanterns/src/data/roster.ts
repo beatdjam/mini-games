@@ -6,12 +6,21 @@ import type { ClassKind, Element, Row, Seat } from './types.ts';
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
 export type Temperament = 'cautious' | 'brave';
 
+// One step of a member's mastery table: the rank that opens the actions, and what it teaches. Everything here is
+// provisional (仮). A later branch can add more steps at the same rank.
+export interface MasteryStep {
+  rank: number;
+  actions: readonly ActionKind[];
+}
+
 export interface GuildMember {
   id: string;
   classKind: ClassKind;
   row: Row;
   temperament: Temperament;
   elements?: readonly Element[]; // the attributes a mage may cast; another class leaves it out
+  mastery?: readonly MasteryStep[]; // what the member learns as its mastery rises
+  masteryThresholds?: readonly number[]; // the member's own rank thresholds; left out, MASTERY_TUNE.thresholds
 }
 
 // The parts a temperament keeps out: an action in this list cannot be put in that member's rules.
@@ -87,21 +96,117 @@ export const ROSTER_ORDER: readonly string[] = [
   'swordsman-3',
 ];
 
+// The skills each member learns as its mastery rises. The class skills are no longer archive rewards: a member learns
+// them here, and a table only names what the member's class, temperament and attributes allow. Everything here is
+// provisional (仮).
+export const MASTERY_STEPS: Readonly<Record<string, readonly MasteryStep[]>> = {
+  'swordsman-1': [
+    { rank: 1, actions: ['heavyBlow'] },
+    { rank: 2, actions: ['trip'] },
+    { rank: 3, actions: ['assault'] },
+    { rank: 4, actions: ['taunt'] },
+  ],
+  'swordsman-2': [
+    { rank: 1, actions: ['coverFront'] },
+    { rank: 2, actions: ['trip'] },
+    { rank: 3, actions: ['taunt'] },
+  ],
+  'swordsman-3': [
+    { rank: 1, actions: ['assault'] },
+    { rank: 2, actions: ['trip'] },
+    { rank: 3, actions: ['heavyBlow'] },
+    { rank: 4, actions: ['taunt'] },
+  ],
+  'archer-1': [
+    { rank: 1, actions: ['aimedShot'] },
+    { rank: 2, actions: ['doubleShot'] },
+    { rank: 3, actions: ['interruptShot'] },
+    { rank: 4, actions: ['slowArrow'] },
+  ],
+  'archer-2': [
+    { rank: 1, actions: ['slowArrow'] },
+    { rank: 2, actions: ['aimedShot'] },
+    { rank: 3, actions: ['interruptShot'] },
+    { rank: 4, actions: ['doubleShot'] },
+  ],
+  'mage-1': [
+    { rank: 1, actions: ['fireAttack'] },
+    { rank: 2, actions: ['waterAttack'] },
+    { rank: 3, actions: ['aoe'] },
+    { rank: 4, actions: ['mend'] },
+  ],
+  'mage-2': [
+    { rank: 1, actions: ['windAttack'] },
+    { rank: 2, actions: ['earthAttack'] },
+    { rank: 3, actions: ['lightAttack'] },
+    { rank: 4, actions: ['aoe'] },
+  ],
+  // The healer's kit is its role, so the first step keeps the heal from the start.
+  'cleric-1': [
+    { rank: 1, actions: ['heal', 'prayer'] },
+    { rank: 2, actions: ['purify'] },
+  ],
+};
+
 export const ROSTER: Record<string, GuildMember> = {
-  'swordsman-1': { id: 'swordsman-1', classKind: 'swordsman', row: 'front', temperament: 'brave' },
-  'swordsman-2': { id: 'swordsman-2', classKind: 'swordsman', row: 'front', temperament: 'cautious' },
-  'archer-1': { id: 'archer-1', classKind: 'archer', row: 'back', temperament: 'brave' },
+  'swordsman-1': {
+    id: 'swordsman-1',
+    classKind: 'swordsman',
+    row: 'front',
+    temperament: 'brave',
+    mastery: MASTERY_STEPS['swordsman-1'],
+  },
+  'swordsman-2': {
+    id: 'swordsman-2',
+    classKind: 'swordsman',
+    row: 'front',
+    temperament: 'cautious',
+    mastery: MASTERY_STEPS['swordsman-2'],
+  },
+  'archer-1': {
+    id: 'archer-1',
+    classKind: 'archer',
+    row: 'back',
+    temperament: 'brave',
+    mastery: MASTERY_STEPS['archer-1'],
+  },
   'mage-1': {
     id: 'mage-1',
     classKind: 'mage',
     row: 'back',
     temperament: 'cautious',
     elements: MAGE_ELEMENTS['mage-1'],
+    mastery: MASTERY_STEPS['mage-1'],
   },
-  'cleric-1': { id: 'cleric-1', classKind: 'cleric', row: 'back', temperament: 'cautious' },
-  'archer-2': { id: 'archer-2', classKind: 'archer', row: 'back', temperament: 'cautious' },
-  'mage-2': { id: 'mage-2', classKind: 'mage', row: 'back', temperament: 'brave', elements: MAGE_ELEMENTS['mage-2'] },
-  'swordsman-3': { id: 'swordsman-3', classKind: 'swordsman', row: 'front', temperament: 'brave' },
+  'cleric-1': {
+    id: 'cleric-1',
+    classKind: 'cleric',
+    row: 'back',
+    temperament: 'cautious',
+    mastery: MASTERY_STEPS['cleric-1'],
+  },
+  'archer-2': {
+    id: 'archer-2',
+    classKind: 'archer',
+    row: 'back',
+    temperament: 'cautious',
+    mastery: MASTERY_STEPS['archer-2'],
+  },
+  'mage-2': {
+    id: 'mage-2',
+    classKind: 'mage',
+    row: 'back',
+    temperament: 'brave',
+    elements: MAGE_ELEMENTS['mage-2'],
+    mastery: MASTERY_STEPS['mage-2'],
+  },
+  'swordsman-3': {
+    id: 'swordsman-3',
+    classKind: 'swordsman',
+    row: 'front',
+    temperament: 'brave',
+    mastery: MASTERY_STEPS['swordsman-3'],
+  },
 };
 
 // The attributes a member's magic may carry. Only a mage names them; another class carries none.
@@ -113,6 +218,18 @@ export function memberElements(member: GuildMember): readonly Element[] {
 export function memberElementAllowed(member: GuildMember, element: Element): boolean {
   if (member.classKind !== 'mage' || !member.elements) return true;
   return member.elements.includes(element);
+}
+
+// The skills the member has learned by this mastery rank. A step opens at its rank and stays open.
+export function memberMasteryActions(member: GuildMember, rank: number): ActionKind[] {
+  const actions: ActionKind[] = [];
+  for (const step of member.mastery ?? []) {
+    if (step.rank > rank) continue;
+    for (const action of step.actions) {
+      if (!actions.includes(action)) actions.push(action);
+    }
+  }
+  return actions;
 }
 
 // How many rule slots a member carries: the archive's slots plus the temperament's share.
