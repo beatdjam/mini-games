@@ -761,3 +761,58 @@ test('a test run on a league build shows the averages and the win rate without c
   expect(el('#glArenaProgress').textContent).toBe(progress);
   expect(el('#glArenaMatches').querySelectorAll('.arena-match.won').length).toBe(won);
 });
+
+test('a downed member and the member pushed into its seat keep their names apart', () => {
+  // Start from a fresh roster: one swordsman in front and an archer and a mage in back.
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaReset').click();
+  openTrial();
+  change('#glEncounter', 'sky');
+  change('#glLevel', '2');
+  select('#glPreset').value = 'naive';
+  el<HTMLButtonElement>('#glLoadPreset').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+
+  // A seat of both a downed member and the living one pushed into it.
+  const sharedSeat = (): HTMLElement | null => {
+    for (const stack of el('#glFightSeats').querySelectorAll<HTMLElement>('.seat-stack')) {
+      if (stack.querySelector('.seat-layered') && stack.querySelector('.seat:not(.seat-layered)')) return stack;
+    }
+    return null;
+  };
+  // The seed changes every fight, so a few fights find the front row falling before the back row does.
+  let stack: HTMLElement | null = null;
+  for (let i = 0; i < 12 && !stack; i++) {
+    if (!$fight().hidden) el<HTMLButtonElement>('#glRebuild').click();
+    el<HTMLButtonElement>('#glFight').click();
+    stack = sharedSeat();
+  }
+  expect(stack).not.toBeNull();
+  // The thin downed line and the full card still fit the member cards' frame at 1280x800.
+  noScroll(el('.fight-seats'), 'member cards');
+
+  // The pushed member keeps the usual face, name, HP and gauge on the full card.
+  const living = stack!.querySelector<HTMLElement>('.seat:not(.seat-layered)');
+  expect(living).not.toBeNull();
+  for (const part of ['.seat-emblem', '.seat-name', '.bar.hp', '.seat-gauge']) {
+    expect(living!.querySelector(part), part).not.toBeNull();
+  }
+
+  // Both names are drawn, and the two text boxes do not touch.
+  const names = [...stack!.querySelectorAll<HTMLElement>('.seat-name')];
+  expect(names).toHaveLength(2);
+  for (const name of names) {
+    expect((name.textContent ?? '').trim().length).toBeGreaterThan(0);
+    const box = name.getBoundingClientRect();
+    expect(box.width).toBeGreaterThan(0);
+    expect(box.height).toBeGreaterThan(0);
+  }
+  const first = names[0].getBoundingClientRect();
+  const second = names[1].getBoundingClientRect();
+  const apart =
+    first.right <= second.left ||
+    second.right <= first.left ||
+    first.bottom <= second.top ||
+    second.bottom <= first.top;
+  expect(apart).toBe(true);
+});
