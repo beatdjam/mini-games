@@ -14,6 +14,7 @@ import {
   normalizeFormation,
   normalizeGuildRules,
   normalizeMemberRules,
+  partySeats,
   rosterFor,
   type GuildProgress,
   type RewardOffer,
@@ -64,7 +65,7 @@ function defaultGuildSave(): GuildProgress {
 }
 
 export function loadGuildProgress(): GuildProgress {
-  const { data } = loadStore<RawSave>(ARENA_SAVE_KEY, defaultGuildSave);
+  const { data, raw } = loadStore<RawSave>(ARENA_SAVE_KEY, defaultGuildSave);
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
   const roster = readRoster(data.roster, cleared, conquered);
@@ -72,7 +73,11 @@ export function loadGuildProgress(): GuildProgress {
   const rewardPool = readRewardPool(data.rewardPool, chosen);
   const offer = readOffer(data.offer, rewardPool);
   const rules = readRules(data.rules, cleared, chosen, roster);
-  const party = readParty(data.party, roster);
+  // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
+  // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
+  // game has no saved object at all and starts from the default party.
+  const savedParty = raw === null ? data.party : 'party' in raw ? data.party : undefined;
+  const party = readParty(savedParty, roster, partySeats(cleared));
   const progress: GuildProgress = {
     cleared,
     conquered,
@@ -190,17 +195,18 @@ function readRules(
   return out;
 }
 
-// The members who go out: the saved ones that are in the guild, up to four, at least one, kept in the saved order so
-// the formation's line survives. A save without a usable party sends the first four.
-function readParty(raw: unknown, roster: readonly string[]): string[] {
+// The members who go out: the saved ones that are in the guild, up to the seats, at least one, kept in the saved order
+// so the formation's line survives. A save without a usable party sends the first members. An older save that sent more
+// than the seats allow loses its last members to the bench.
+function readParty(raw: unknown, roster: readonly string[], seats: number): string[] {
   const ids: string[] = [];
   if (Array.isArray(raw)) {
     for (const id of raw) {
       if (isString(id) && roster.includes(id) && !ids.includes(id)) ids.push(id);
-      if (ids.length >= 4) break;
+      if (ids.length >= seats) break;
     }
   }
-  if (ids.length === 0) return roster.slice(0, 4);
+  if (ids.length === 0) return roster.slice(0, seats);
   return ids;
 }
 

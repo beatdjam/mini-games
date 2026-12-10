@@ -16,8 +16,11 @@ import {
 import {
   FORMATION_TUNE,
   INITIAL_MEMBERS,
+  INITIAL_PARTY,
+  PARTY_TUNE,
   ROSTER,
   ROSTER_ORDER,
+  formationFrontMax,
   memberSlots,
   temperamentAllows,
   type GuildMember,
@@ -71,6 +74,8 @@ function addPart(
       return;
     case 'slots':
       setSlots(part.slots);
+      return;
+    case 'seats':
       return;
     case 'ally':
       allies.push({ ...part.ally });
@@ -145,7 +150,20 @@ export interface ArenaSettle {
   recruited: readonly GuildMember[]; // members the conquests brought
   rewardOffer: RewardOffer | null; // a conquest reward left for the player to choose
   autoRewards: readonly string[]; // conquest candidates granted without a choice
-  alwaysRewards: readonly ArenaPart[]; // the rule slots the conquests granted
+  alwaysRewards: readonly ArenaPart[]; // the rule slots and seats the conquests granted
+}
+
+// The party's seats after this many matches are cleared: the tune's first seats plus what the conquests opened. A
+// seat part adds the seats it names, so a save from before the seats still opens with the cap its leagues allow.
+export function partySeats(cleared: number): number {
+  let seats = PARTY_TUNE.seats;
+  for (const league of LEAGUES) {
+    if (!leagueConquered(cleared, league)) continue;
+    for (const part of leagueAlwaysParts(league)) {
+      if (part.kind === 'seats') seats += part.seats;
+    }
+  }
+  return seats;
 }
 
 export function createGuildProgress(): GuildProgress {
@@ -160,7 +178,7 @@ export function createGuildProgress(): GuildProgress {
     cleared: 0,
     conquered: [],
     roster: [...INITIAL_MEMBERS],
-    party: [...INITIAL_MEMBERS],
+    party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
     rows,
     rules,
     fresh: [],
@@ -203,6 +221,8 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 // Keep the party in formation order and the front row within its bounds: it never empties and never grows past its
 // most. A party that breaks either rule is pulled back to the nearest one that holds.
 export function normalizeFormation(progress: GuildProgress): void {
+  const seats = partySeats(progress.cleared);
+  if (progress.party.length > seats) progress.party = progress.party.slice(0, seats);
   for (const id of progress.party) {
     if (!progress.rows[id]) progress.rows[id] = ROSTER[id]?.row ?? 'front';
   }
@@ -215,8 +235,9 @@ export function normalizeFormation(progress: GuildProgress): void {
     progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
     front = rowMembers(progress, 'front');
   }
-  if (front.length > FORMATION_TUNE.frontMax) {
-    for (let i = front.length - 1; i >= FORMATION_TUNE.frontMax; i--) progress.rows[front[i]!] = 'back';
+  const frontMax = formationFrontMax(seats);
+  if (front.length > frontMax) {
+    for (let i = front.length - 1; i >= frontMax; i--) progress.rows[front[i]!] = 'back';
     progress.party = [...rowMembers(progress, 'front'), ...rowMembers(progress, 'back')];
   }
 }
@@ -229,7 +250,7 @@ export function setMemberRow(progress: GuildProgress, id: string, row: Row): boo
   if (current === row) return false;
   const front = rowMembers(progress, 'front');
   if (row === 'front') {
-    if (front.length >= FORMATION_TUNE.frontMax) return false;
+    if (front.length >= formationFrontMax(partySeats(progress.cleared))) return false;
   } else if (front.length <= FORMATION_TUNE.frontMin) {
     return false;
   }

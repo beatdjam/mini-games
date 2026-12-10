@@ -69,7 +69,7 @@ function fightUntilWin(tries = 30): void {
   throw new Error('the match did not end in a win');
 }
 
-test('the guild opens, picks the four who go out, and wins the first league match', () => {
+test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
 
@@ -80,15 +80,21 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   expect(leagues[1]!.disabled).toBe(true);
   expect(el('#glLeagues').querySelectorAll('.league.locked')).toHaveLength(3);
 
-  // the roster starts with the four: two swordsmen, an archer and a mage
+  // the roster starts with the four: two swordsmen, an archer and a mage. Only three seats are open, and the fourth
+  // member waits on the bench.
   showGuildTab('roster');
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
-  const bench = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
-  bench.click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 4 }));
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
+  // Make room, send the swordsman out, then bring the mage back.
+  el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
+  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(false);
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
+  el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
 
   // the archive starts with the two selectors, two actions and two rule slots
   showGuildTab('archive');
@@ -110,10 +116,11 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   expect(matches[1]!.disabled).toBe(true);
   expect(matches[2]!.disabled).toBe(true);
 
-  // four members go out; a cautious one carries one more row
-  expect(el('#glParty').querySelectorAll('.member')).toHaveLength(4);
+  // three members go out; the cautious mage carries one more row
+  expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);
   expect(el('#glParty').querySelectorAll('.rule[data-member="0"]')).toHaveLength(2);
-  expect(el('#glParty').querySelectorAll('.rule[data-member="1"]')).toHaveLength(3);
+  expect(el('#glParty').querySelectorAll('.rule[data-member="1"]')).toHaveLength(2);
+  expect(el('#glParty').querySelectorAll('.rule[data-member="2"]')).toHaveLength(3);
 
   // win the first match at once
   el<HTMLButtonElement>('[data-speed="instant"]').click();
@@ -141,30 +148,27 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
   setRule(0, 0, 'selfHpBelow', 'guard');
   setRule(0, 1, 'nearestEnemy', 'attack');
-  setRule(1, 0, 'selfHpBelow', 'guard');
-  setRule(1, 1, 'nearestEnemy', 'attack');
+  setRule(1, 0, 'flyingEnemy', 'attack');
+  setRule(1, 1, 'selfHpBelow', 'guard');
   setRule(2, 0, 'flyingEnemy', 'attack');
   setRule(2, 1, 'selfHpBelow', 'guard');
-  setRule(3, 0, 'flyingEnemy', 'attack');
-  setRule(3, 1, 'selfHpBelow', 'guard');
   fightUntilWin();
 
   setRule(0, 0, 'healerEnemy', 'attack');
   setRule(0, 1, 'selfHpBelow', 'guard');
   setRule(1, 0, 'healerEnemy', 'attack');
-  setRule(1, 1, 'selfHpBelow', 'guard');
-  setRule(2, 0, 'flyingEnemy', 'attack');
-  setRule(2, 1, 'healerEnemy', 'attack');
-  setRule(3, 0, 'healerEnemy', 'attack');
-  setRule(3, 1, 'flyingEnemy', 'attack');
+  setRule(1, 1, 'flyingEnemy', 'attack');
+  setRule(2, 0, 'healerEnemy', 'attack');
+  setRule(2, 1, 'flyingEnemy', 'attack');
   fightUntilWin();
 
-  // The conquest frames the new member and three candidates; two of them can be taken at once.
+  // The conquest frames the new member, the seat it opened and three candidates; two can be taken at once.
   const reveal = [...el('#glResult').querySelectorAll<HTMLElement>('.arena-reveal')].find(section =>
     (section.textContent ?? '').includes(t('guild.conquest.title')),
   );
   expect(reveal).toBeTruthy();
   expect(reveal!.textContent).toContain(t('member.archer-2'));
+  expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
   const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
   expect(candidates).toHaveLength(3);
   expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')?.disabled).toBe(true);
@@ -182,6 +186,14 @@ test('the guild opens, picks the four who go out, and wins the first league matc
     expect(archiveAfter).toContain(t(`${kind}.${value}`));
   }
   expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
+
+  // The seat opened by the conquest lets the fourth member go out with the new archer.
+  showGuildTab('roster');
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 4 }));
+  const fourth = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
+  expect(fourth.disabled).toBe(false);
+  fourth.click();
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
 });
 
 test('the trial one battle and the dive still work', async () => {

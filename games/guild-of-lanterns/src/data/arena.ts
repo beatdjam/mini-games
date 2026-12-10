@@ -15,6 +15,7 @@ export type ArenaPart =
   | { kind: 'condition'; condition: ConditionKind; example: ArenaExample }
   | { kind: 'action'; action: ActionKind; example: ArenaExample }
   | { kind: 'slots'; slots: number; example: ArenaExample }
+  | { kind: 'seats'; seats: number; example: ArenaExample } // seats this part adds to the party
   | { kind: 'ally'; ally: PartySlot; example: ArenaExample };
 
 export interface ArenaMatch {
@@ -123,6 +124,11 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       {
         kind: 'slots',
         slots: 3,
+        example: { classKind: 'archer', condition: 'flyingEnemy', action: 'attack' },
+      },
+      {
+        kind: 'seats',
+        seats: 1,
         example: { classKind: 'archer', condition: 'flyingEnemy', action: 'attack' },
       },
     ],

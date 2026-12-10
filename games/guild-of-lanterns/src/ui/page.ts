@@ -15,7 +15,7 @@ import {
   rewardPartByKey,
   type League,
 } from '../data/leagues.ts';
-import { FORMATION_TUNE, PARTY_MAX, ROSTER, type GuildMember } from '../data/roster.ts';
+import { FORMATION_TUNE, ROSTER, formationFrontMax, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
   LOGIC_IDS,
@@ -54,6 +54,7 @@ import {
   memberSlotsFor,
   moveMemberSide,
   normalizeFormation,
+  partySeats,
   setMemberRow,
   startArenaBattle,
   type ArenaParts,
@@ -837,6 +838,8 @@ function arenaPartLabel(part: ArenaPart): string {
       return t(`action.${part.action}`);
     case 'slots':
       return t('arena.part.slot', { n: part.slots });
+    case 'seats':
+      return t('arena.part.seat', { n: part.seats });
     case 'ally':
       return t('arena.part.ally', { className: t(`class.${part.ally.classKind}`), row: t(`row.${part.ally.row}`) });
   }
@@ -855,6 +858,8 @@ function arenaPartName(part: ArenaPart): string {
       return t(`action.${part.action}`);
     case 'slots':
       return t('arena.part.slot', { n: part.slots });
+    case 'seats':
+      return t('arena.part.seat', { n: part.seats });
     case 'ally':
       return t('arena.reveal.allyName', {
         className: t(`class.${part.ally.classKind}`),
@@ -866,7 +871,7 @@ function arenaPartName(part: ArenaPart): string {
 // The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
   renderGuildTabs();
-  $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: PARTY_MAX });
+  $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
   renderPendingReward();
   renderRoster();
@@ -1034,15 +1039,11 @@ function formationMember(
   className.className = 'formation-member-class';
   className.textContent = t(`class.${member.classKind}`);
 
+  const frontMax = formationFrontMax(partySeats(arena.cleared));
   const rowMoves = document.createElement('div');
   rowMoves.className = 'formation-moves';
   rowMoves.append(
-    formationButton(
-      member.id,
-      'front',
-      t('guild.formation.front'),
-      row === 'front' || frontCount >= FORMATION_TUNE.frontMax,
-    ),
+    formationButton(member.id, 'front', t('guild.formation.front'), row === 'front' || frontCount >= frontMax),
     formationButton(
       member.id,
       'back',
@@ -1109,7 +1110,7 @@ function renderRoster(): void {
     button.className = 'roster-toggle';
     button.dataset.member = id;
     button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-    button.disabled = !deployed && arena.party.length >= PARTY_MAX;
+    button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
     item.append(head, meta, button);
     box.append(item);
   }
@@ -1179,7 +1180,7 @@ function toggleDeploy(id: string): void {
     if (arena.party.length <= 1) return;
     arena.party.splice(at, 1);
   } else {
-    if (arena.party.length >= PARTY_MAX) return;
+    if (arena.party.length >= partySeats(arena.cleared)) return;
     arena.party.push(id);
   }
   normalizeFormation(arena);
@@ -1847,9 +1848,10 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   const box = $('glResult');
   box.replaceChildren();
   revealExamples = [];
-  // A conquest shows the member it brought and the parts to choose from, in the same frame as the new parts.
-  if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length) {
-    box.append(conquestReveal(settle.recruited, settle.rewardOffer, settle.autoRewards));
+  // A conquest shows the member it brought, any seat it opened and the parts to choose from, in the same frame as
+  // the new parts.
+  if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
+    box.append(conquestReveal(settle.recruited, settle.rewardOffer, settle.autoRewards, settle.alwaysRewards));
   }
   // A first win shows the parts it added above the result, each with one way to use it.
   if (settle.rewards.length) {
@@ -1881,6 +1883,7 @@ function conquestReveal(
   members: readonly GuildMember[],
   offer: RewardOffer | null,
   autoRewards: readonly string[],
+  alwaysRewards: readonly ArenaPart[],
 ): HTMLElement {
   const box = document.createElement('section');
   box.className = 'arena-reveal';
@@ -1896,6 +1899,8 @@ function conquestReveal(
   head.append(title, close);
   box.append(head);
   for (const member of members) box.append(memberRevealItem(member));
+  const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
+  if (seats > 0) box.append(textLine(t('guild.conquest.seats', { n: seats })));
   if (offer) {
     box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
     appendRewardChoices(box, offer);

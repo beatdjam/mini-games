@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
 import { LEAGUES, leagueCandidateKeys, leagueMatchIndexes, matchGrantsReward } from '../../src/data/leagues.ts';
-import { FORMATION_TUNE, ROSTER } from '../../src/data/roster.ts';
+import { PARTY_TUNE, ROSTER, formationFrontMax } from '../../src/data/roster.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
@@ -21,6 +21,7 @@ import {
   moveMemberSide,
   normalizeFormation,
   normalizeMemberRules,
+  partySeats,
   rowMembers,
   setMemberRow,
   startArenaBattle,
@@ -87,12 +88,64 @@ test('winning every match of a league conquers it, opens the next one and brings
   expect(last.conquered.map(league => league.id)).toEqual([first.id]);
   expect(last.recruited.map(member => member.id)).toEqual([first.recruit]);
   expect(leagueOpen(progress.cleared, LEAGUES[1]!)).toBe(true);
-  expect(progress.party).toHaveLength(4);
+  // The seat opens but the fourth member waits on the bench until the player sends them out.
+  expect(partySeats(progress.cleared)).toBe(PARTY_TUNE.seats + 1);
+  expect(progress.party).toHaveLength(PARTY_TUNE.seats);
 
   // A replay of a conquered match brings nothing back.
   const replay = win(progress, indexes[0]!);
   expect(replay.advanced).toBe(false);
   expect(replay.recruited).toHaveLength(0);
+});
+
+test('the guild sends three at first, one of each class, and keeps the fourth on the bench', () => {
+  const progress = createGuildProgress();
+  expect(partySeats(progress.cleared)).toBe(PARTY_TUNE.seats);
+  expect(progress.party).toHaveLength(PARTY_TUNE.seats);
+  expect(progress.party).not.toContain('swordsman-2');
+  expect(new Set(progress.party.map(id => ROSTER[id]!.classKind))).toEqual(new Set(['swordsman', 'archer', 'mage']));
+});
+
+test('a novice conquest opens a fourth seat for the member on the bench', () => {
+  const progress = createGuildProgress();
+  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
+  expect(partySeats(progress.cleared)).toBe(PARTY_TUNE.seats + 1);
+
+  progress.party.push('swordsman-2');
+  normalizeFormation(progress);
+  expect(progress.party).toHaveLength(PARTY_TUNE.seats + 1);
+});
+
+test('an older save with four out and no conquest leaves the last on the bench', () => {
+  store.clear();
+  store.set(
+    ARENA_SAVE_KEY,
+    JSON.stringify({
+      v: 3,
+      cleared: 0,
+      roster: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
+      party: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
+    }),
+  );
+  const loaded = loadGuildProgress();
+  expect(partySeats(loaded.cleared)).toBe(PARTY_TUNE.seats);
+  expect(loaded.party).toEqual(['swordsman-1', 'swordsman-2', 'archer-1']);
+});
+
+test('an older save that conquered the novice keeps its four out', () => {
+  store.clear();
+  store.set(
+    ARENA_SAVE_KEY,
+    JSON.stringify({
+      v: 3,
+      cleared: 3,
+      roster: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
+      party: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
+    }),
+  );
+  const loaded = loadGuildProgress();
+  expect(partySeats(loaded.cleared)).toBe(PARTY_TUNE.seats + 1);
+  expect(loaded.party).toHaveLength(PARTY_TUNE.seats + 1);
 });
 
 test('the archive keeps its parts across leagues', () => {
@@ -283,17 +336,19 @@ test('an unclaimed conquest reward is saved and opens again', () => {
 
 test('the front row stays between its fewest and its most', () => {
   const progress = createGuildProgress();
-  expect(rowMembers(progress, 'front')).toHaveLength(2);
+  // With three seats the front row starts with the swordsman and holds at most two.
+  expect(rowMembers(progress, 'front')).toHaveLength(1);
+  const frontMax = formationFrontMax(partySeats(progress.cleared));
+  expect(frontMax).toBe(2);
 
-  // A third member fits; a fourth is refused.
+  // A second member fits; a third is refused.
   expect(setMemberRow(progress, 'archer-1', 'front')).toBe(true);
-  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMax);
+  expect(rowMembers(progress, 'front')).toHaveLength(frontMax);
   expect(setMemberRow(progress, 'mage-1', 'front')).toBe(false);
 
   // The last front member cannot step back.
-  expect(setMemberRow(progress, 'swordsman-2', 'back')).toBe(true);
   expect(setMemberRow(progress, 'archer-1', 'back')).toBe(true);
-  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMin);
+  expect(rowMembers(progress, 'front')).toHaveLength(1);
   expect(setMemberRow(progress, 'swordsman-1', 'back')).toBe(false);
 });
 
@@ -301,20 +356,20 @@ test('a formation outside the bounds is pulled back to the nearest one that hold
   const progress = createGuildProgress();
   for (const id of progress.party) progress.rows[id] = 'back';
   normalizeFormation(progress);
-  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMin);
+  expect(rowMembers(progress, 'front')).toHaveLength(1);
 
   for (const id of progress.party) progress.rows[id] = 'front';
   normalizeFormation(progress);
-  expect(rowMembers(progress, 'front')).toHaveLength(FORMATION_TUNE.frontMax);
+  expect(rowMembers(progress, 'front')).toHaveLength(formationFrontMax(partySeats(progress.cleared)));
 });
 
 test('a member moves left and right only inside its own row', () => {
   const progress = createGuildProgress();
   expect(setMemberRow(progress, 'mage-1', 'front')).toBe(true);
-  expect(rowMembers(progress, 'front')).toEqual(['swordsman-1', 'swordsman-2', 'mage-1']);
+  expect(rowMembers(progress, 'front')).toEqual(['swordsman-1', 'mage-1']);
   expect(moveMemberSide(progress, 'mage-1', 'left')).toBe(true);
-  expect(rowMembers(progress, 'front')).toEqual(['swordsman-1', 'mage-1', 'swordsman-2']);
-  expect(moveMemberSide(progress, 'swordsman-1', 'left')).toBe(false);
+  expect(rowMembers(progress, 'front')).toEqual(['mage-1', 'swordsman-1']);
+  expect(moveMemberSide(progress, 'mage-1', 'left')).toBe(false);
 });
 
 test('the formation rows and order are saved and read back', () => {
@@ -333,7 +388,6 @@ test('a swordsman in the back row does no damage, and the front line takes the e
   const progress = createGuildProgress();
   // The archer leads the front row, so the enemy's nearest target is the front line's first.
   expect(setMemberRow(progress, 'archer-1', 'front')).toBe(true);
-  expect(moveMemberSide(progress, 'archer-1', 'left')).toBe(true);
   expect(moveMemberSide(progress, 'archer-1', 'left')).toBe(true);
   expect(setMemberRow(progress, 'swordsman-1', 'back')).toBe(true);
 

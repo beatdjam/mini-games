@@ -84,7 +84,7 @@ export function leagueCandidateParts(league: League): ArenaPart[] {
 }
 
 export function leagueAlwaysParts(league: League): ArenaPart[] {
-  return leagueRewardParts(league).filter(part => part.kind === 'slots');
+  return leagueRewardParts(league).filter(part => part.kind === 'slots' || part.kind === 'seats');
 }
 
 // The key the save and the archive use for a condition or an action. A part that is not a skill has no key.

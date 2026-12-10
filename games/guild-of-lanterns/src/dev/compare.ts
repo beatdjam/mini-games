@@ -15,7 +15,7 @@ import {
 } from '../data/gambits.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../data/arena.ts';
 import { LEAGUES, REWARD_OFFER_COUNT, leagueCandidateKeys, leagueMatchIndexes } from '../data/leagues.ts';
-import { INITIAL_MEMBERS, ROSTER } from '../data/roster.ts';
+import { INITIAL_MEMBERS, INITIAL_PARTY, PARTY_TUNE, ROSTER } from '../data/roster.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
@@ -875,11 +875,85 @@ export const LEAGUE_REWARD_POLISH_SEEDS = 12; // 仮
 export const LEAGUE_REWARD_POLISH_OFFSET = 5000; // 仮
 
 // The four who are in the guild from the start. A later member only adds another choice of who goes out, so a match
-// that these four can win is a match the player can win.
-const LEAGUE_REWARD_PARTY = INITIAL_MEMBERS.map(id => {
+// that these four can win is a match the player can win. The first league opens with only the three seats.
+const LEAGUE_REWARD_PARTY = [...INITIAL_PARTY, ...INITIAL_MEMBERS.filter(id => !INITIAL_PARTY.includes(id))].map(id => {
   const member = ROSTER[id]!;
   return { classKind: member.classKind, row: member.row };
 });
+
+function leagueRewardParty(leagueIndex: number): typeof LEAGUE_REWARD_PARTY {
+  return leagueIndex === 0 ? LEAGUE_REWARD_PARTY.slice(0, PARTY_TUNE.seats) : LEAGUE_REWARD_PARTY;
+}
+
+// The first league with only the seats the party starts with. It checks that three members can still win every novice
+// match with the strongest build the parts at that point allow. Everything here is provisional (仮).
+const PARTY_THREE_PARTY = INITIAL_PARTY.slice(0, PARTY_TUNE.seats).map(id => {
+  const member = ROSTER[id]!;
+  return { classKind: member.classKind, row: member.row };
+});
+
+export interface PartyThreeRow {
+  match: string;
+  bestRate: number; // %
+  bestRules: readonly (readonly GambitRule[])[];
+}
+
+export interface PartyThreeReport {
+  markdown: string;
+  rows: readonly PartyThreeRow[];
+  checks: TargetCheck[];
+  elapsedMs: number;
+  battles: number;
+}
+
+export function buildPartyThreeReport(seeds = ARENA_SEEDS): PartyThreeReport {
+  const started = Date.now();
+  const league = LEAGUES[0]!;
+  const rows: PartyThreeRow[] = [];
+  let battles = 0;
+  for (const index of leagueMatchIndexes(league)) {
+    const match = ARENA_MATCHES[index]!;
+    const parts: ArenaParts = { ...arenaParts(index), allies: PARTY_THREE_PARTY };
+    const bestRules = bestArenaBuild(match, parts, seeds);
+    const bestRate = arenaRate(match, parts, bestRules, seeds);
+    battles += seeds;
+    rows.push({ match: match.id, bestRate, bestRules });
+  }
+  const elapsedMs = Date.now() - started;
+  const weak = rows.filter(row => row.bestRate < ARENA_TARGET_WIN);
+  const checks: TargetCheck[] = [
+    {
+      label: `3人で組める一番強い組がどの試合も ${ARENA_TARGET_WIN}% 以上`,
+      passed: weak.length === 0,
+      detail:
+        weak.length === 0
+          ? 'すべての試合で届いた'
+          : `届かない: ${weak.map(row => `${row.match}（${pct(row.bestRate)}）`).join('、')}`,
+    },
+  ];
+  const markdown = [
+    '# Guild of Lanterns: 見習いリーグを3人で回す',
+    '',
+    `最初の3人（${PARTY_THREE_PARTY.map(ally => ally.classKind).join('・')}）で、各試合を ${seeds} の種で回した。`,
+    '各試合の部品は、その試合までに手に入る物だけ。一番強い組は、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
+    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上。`,
+    '',
+    '| # | 試合 | 一番強い組の勝率 |',
+    '| --- | --- | --- |',
+    ...rows.map((row, at) => `| ${at + 1} | ${row.match} | ${pct(row.bestRate)} |`),
+    '',
+    '## 一番強い組の中身',
+    '',
+    ...rows.map((row, at) => {
+      const parts: ArenaParts = { ...arenaParts(leagueMatchIndexes(league)[at]!), allies: PARTY_THREE_PARTY };
+      return `- ${at + 1}. ${row.match}: ${describeArenaRules(row.bestRules, parts)}`;
+    }),
+    '',
+    toCheckMarkdown('3人の狙いの確認', checks),
+    '',
+  ].join('\n');
+  return { markdown, rows, checks, elapsedMs, battles };
+}
 
 export interface LeagueRewardRow {
   combo: string;
@@ -913,11 +987,12 @@ export function buildLeagueRewardReport(seeds = LEAGUE_REWARD_SEEDS): LeagueRewa
       if (!match) continue;
       const cleared = leagueIndex === 0 ? index : fixedCleared;
       const parts = arenaParts(cleared, chosen);
-      let measured = bestRewardRate(match, parts, seeds);
+      const party = leagueRewardParty(leagueIndex);
+      let measured = bestRewardRate(match, parts, seeds, party);
       battles += measured.battles;
       // A cell the short search misses gets the full search before it is called a failure.
       if (measured.rate < LEAGUE_REWARD_MIN_WIN) {
-        const full = fullRewardRate(match, parts, seeds);
+        const full = fullRewardRate(match, parts, seeds, party);
         battles += full.battles;
         if (full.rate > measured.rate) measured = full;
       }
@@ -970,8 +1045,13 @@ export function buildLeagueRewardReport(seeds = LEAGUE_REWARD_SEEDS): LeagueRewa
   return { markdown, rows, checks, combinations: combos.size, elapsedMs, battles };
 }
 
-function bestRewardRate(match: ArenaMatch, parts: ArenaParts, seeds: number): { rate: number; battles: number } {
-  const withParty: ArenaParts = { ...parts, allies: LEAGUE_REWARD_PARTY };
+function bestRewardRate(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  seeds: number,
+  party: ArenaParts['allies'],
+): { rate: number; battles: number } {
+  const withParty: ArenaParts = { ...parts, allies: party };
   const starts = [
     naiveArenaRules(withParty),
     spamAoeRules(withParty),
@@ -1006,8 +1086,13 @@ function bestRewardRate(match: ArenaMatch, parts: ArenaParts, seeds: number): { 
 }
 
 // The same check with the table's full search, used only where the short search fell short.
-function fullRewardRate(match: ArenaMatch, parts: ArenaParts, seeds: number): { rate: number; battles: number } {
-  const withParty: ArenaParts = { ...parts, allies: LEAGUE_REWARD_PARTY };
+function fullRewardRate(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  seeds: number,
+  party: ArenaParts['allies'],
+): { rate: number; battles: number } {
+  const withParty: ArenaParts = { ...parts, allies: party };
   const rules = bestArenaBuild(match, withParty, seeds);
   return { rate: arenaRate(match, withParty, rules, seeds), battles: seeds };
 }
@@ -1532,6 +1617,8 @@ function partLabel(part: ArenaMatch['reward'][number]): string {
       return part.action;
     case 'slots':
       return `枠 ${part.slots}`;
+    case 'seats':
+      return `席 +${part.seats}`;
     case 'ally':
       return `${part.ally.classKind}（${part.ally.row}）`;
   }
