@@ -69,6 +69,11 @@ function fightUntilWin(tries = 30): void {
   throw new Error('the match did not end in a win');
 }
 
+function noScroll(node: HTMLElement, name: string): void {
+  expect(node.scrollHeight, `${name} scrollHeight`).toBeLessThanOrEqual(node.clientHeight);
+  expect(node.scrollWidth, `${name} scrollWidth`).toBeLessThanOrEqual(node.clientWidth);
+}
+
 test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
@@ -227,10 +232,11 @@ test('the trial one battle and the dive still work', async () => {
   expect(help.textContent).toContain(describeCondition({ kind: 'enemyWeakTo', element: 'fire' }));
   expect(help.textContent).toContain(describeAction('fireAttack'));
 
-  // play at 4x: the field shows four allies and the enemies before the first action
+  // play at 4x: the member cards show four allies and the field shows the enemies before the first action
   el<HTMLButtonElement>('[data-speed="4"]').click();
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(4);
+  expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(0);
+  expect(el('#glFightSeats').querySelectorAll('.seat[data-id]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]').length).toBeGreaterThan(0);
   await expect.poll(() => document.querySelectorAll('.float-num').length, { timeout: 15000 }).toBeGreaterThan(0);
   await expect
@@ -274,11 +280,12 @@ test('the chosen seats put the members in the same seats on the field', () => {
   openLeague('horde');
   expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeTruthy();
 
-  // The next open league match fights with the chosen seats.
+  // The next open league match fights with the chosen seats, and the member cards keep those seats.
   el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
   el<HTMLButtonElement>('[data-speed="4"]').click();
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glStage .field-seat[data-seat="4"] [data-id^="archer"]')).toBeTruthy();
+  expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(0);
+  expect(el('#glFightSeats .seat[data-seat="4"][data-id^="archer"]')).toBeTruthy();
 });
 
 test('an interrupting shot stops a cast and shows the mark', async () => {
@@ -348,9 +355,42 @@ test('a member moves to an empty seat or swaps with another member', () => {
   expect(el('#glFormation [data-seat="5"] [data-member="mage-1"]')).toBeFalsy();
   expect(el('#glFormation [data-seat="5"] [data-member="swordsman-2"]')).toBeTruthy();
 
-  // The field shows the archer on the seat she took.
+  // The member card shows the archer on the seat she took.
   el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glStage .field-seat[data-seat="3"] [data-id^="archer"]')).toBeTruthy();
+  expect(el('#glFightSeats .seat[data-seat="3"][data-id^="archer"]')).toBeTruthy();
+});
+
+test('the fight and the build keep their frames free of scroll with many enemies and four members', () => {
+  // The horde league's swarm match: four members and six enemies.
+  openLeague('horde');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  noScroll(el('#glArenaEnemies'), 'arena enemies');
+  noScroll(el('#glFormation'), 'formation');
+  noScroll(el('#glParty'), 'rules');
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glFightSeats').querySelectorAll('.seat[data-id]')).toHaveLength(4);
+  expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]')).toHaveLength(6);
+  noScroll(el('.fight-top'), 'fight top');
+  noScroll(el('#glStage'), 'field');
+  noScroll(el('.fight-seats'), 'member cards');
+  const log = el('#glLog');
+  expect(log.querySelectorAll('.log-line').length).toBeGreaterThan(0);
+  expect(log.scrollTop + log.clientHeight).toBeGreaterThanOrEqual(log.scrollHeight - 1);
+
+  // The largest encounter has eight enemies, and the trial keeps four members.
+  openTrial();
+  change('#glEncounter', 'pack');
+  noScroll(el('#glEnemies'), 'encounter list');
+  noScroll(el('#glFormation'), 'formation');
+  noScroll(el('#glParty'), 'rules');
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glFightSeats').querySelectorAll('.seat[data-id]')).toHaveLength(4);
+  expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]')).toHaveLength(8);
+  noScroll(el('.fight-top'), 'fight top');
+  noScroll(el('#glStage'), 'field');
+  noScroll(el('.fight-seats'), 'member cards');
 });

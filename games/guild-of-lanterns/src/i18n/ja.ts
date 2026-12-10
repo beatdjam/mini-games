@@ -211,6 +211,7 @@ LANG.ja = {
     'field.guard': '守',
     'field.cover': 'かばう',
     'field.ward': '祈り',
+    'field.downed': '倒れた',
     'field.castTarget': '狙い: {name}',
     'field.mark.swordsman': '剣',
     'field.mark.archer': '弓',

@@ -212,6 +212,7 @@ LANG.en = {
     'field.guard': 'Guard',
     'field.cover': 'Cover',
     'field.ward': 'Ward',
+    'field.downed': 'Down',
     'field.castTarget': 'aim: {name}',
     'field.mark.swordsman': 'S',
     'field.mark.archer': 'A',
