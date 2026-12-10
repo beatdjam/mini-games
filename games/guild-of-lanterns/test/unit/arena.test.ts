@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
-import type { GambitRule } from '../../src/data/gambits.ts';
+import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
@@ -112,4 +112,19 @@ test('an old save keeps the cleared count and reads the old part names across', 
   // The old rules no longer read, so the first rule is the plain attack.
   expect(loaded.rules[0][0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
   expect(loaded.fresh).toEqual(['condition:flyingEnemy', 'condition:healerEnemy', 'condition:lowestHpEnemy']);
+});
+
+// Each reward part comes with one way to use it, made only of the parts the player holds after that win.
+test('every reward part has a usage example from the parts held at that point', () => {
+  ARENA_MATCHES.forEach((match, index) => {
+    const parts = arenaParts(index + 1);
+    for (const part of match.reward) {
+      const example = part.example;
+      expect(parts.conditions).toContain(example.condition);
+      expect(parts.actions).toContain(example.action);
+      expect(parts.allies.some(ally => ally.classKind === example.classKind)).toBe(true);
+      expect(actionAllowed(example.classKind, example.action)).toBe(true);
+      expect(pairAllowed(example.condition, example.action)).toBe(true);
+    }
+  });
 });
