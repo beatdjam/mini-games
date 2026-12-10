@@ -1803,6 +1803,8 @@ function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTM
     line.textContent = usage
       .map(place => t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }))
       .join(t('guild.archive.sep'));
+    // the line is cut to one row so the archive fits its frame; the full list shows on hover
+    line.title = line.textContent;
     item.append(line);
   }
   return item;
