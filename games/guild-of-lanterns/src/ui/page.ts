@@ -6,11 +6,12 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
 import {
   LEAGUES,
   REWARD_PICK_COUNT,
   leagueMatchIndexes,
+  leagueRewardParts,
   matchGrantsReward,
   rewardPartByKey,
   type League,
@@ -31,10 +32,18 @@ import {
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
-import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
+import {
+  battleResult,
+  createBattle,
+  stepBattle,
+  type BattleEvent,
+  type BattleOutcome,
+  type BattleRun,
+} from '../logic/battle.ts';
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
+  archivePartUsage,
   arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
@@ -58,12 +67,15 @@ import {
   memberSlotsFor,
   normalizeFormation,
   partySeats,
+  rewardPartSources,
   setMemberSeat,
   startArenaBattle,
+  type ArchivePartUsage,
   type ArenaParts,
   type ArenaSkillKind,
   type GuildProgress,
   type RewardOffer,
+  type RewardPartSource,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -99,7 +111,7 @@ import {
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
-import { emblemFor, drawEmblem } from './monsters.ts';
+import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
@@ -118,6 +130,10 @@ let guildTab: GuildTab = 'leagues';
 let arena: GuildProgress = loadGuildProgress();
 let selectedLeague: string = firstOpenLeague().id;
 let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+// The league whose match list the guild shows, or null while no league card has been opened.
+let leagueDetail: string | null = null;
+// Whether the league list is asking before it wipes the guild's progress.
+let resetConfirming = false;
 // The match the fight on screen started, so "Again" replays it after a win moves the arena to the next match.
 let lastArenaMatch: number | null = null;
 // The member whose rules the build screen shows, and the action whose reach the opponent row marks.
@@ -149,6 +165,10 @@ let hitTally: BattleTally | null = null;
 let shownHits: (BattleTally & { average: boolean }) | null = null;
 // The examples of the parts the last first win showed, in the order the reveal panel draws them.
 let revealExamples: ArenaExample[] = [];
+// The result frame the last battle or dive left, so the small button can open it again after a close.
+let lastResultBox: HTMLElement | null = null;
+// The fight's four way-on buttons, moved into the result frame while it is on screen.
+const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -161,6 +181,7 @@ export function startPage(): void {
     overlay: $('glFightFx'),
     allyRoot: id => document.querySelector<HTMLElement>(`#glFightSeats .seat[data-id="${id}"]`),
     backdrop: battleBackdrop,
+    ruleChip: ruleChipText,
   });
   board = new BuildBoard($('glBoard'));
   fillDungeonOptions();
@@ -298,21 +319,34 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
   $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => openGuild());
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
+  $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
+  $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
+  $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
-  $('glArenaMatches').addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-match]');
-    if (!button) return;
-    const index = Number(button.dataset.match);
-    if (!arenaMatchOpen(arena.cleared, index)) return;
-    arenaMatch = index;
-    reachMemberIndex = selectedMemberIndex;
-    reachAction = 'attack';
-    renderArena();
-    renderBuildTitle();
-    renderParty();
-    renderReach();
+  $('glLeagueMatches').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const match = target.closest<HTMLButtonElement>('[data-match]');
+    if (match) {
+      const index = Number(match.dataset.match);
+      if (!leagueDetail || !arenaMatchOpen(arena.cleared, index)) return;
+      openLeagueMatch(leagueDetail, index);
+      return;
+    }
+    if (target.closest('[data-reset-yes]')) {
+      resetArena();
+      return;
+    }
+    if (target.closest('[data-reset-no]')) {
+      resetConfirming = false;
+      renderLeagueMatches();
+      return;
+    }
+    if (target.closest('#glArenaReset')) {
+      resetConfirming = true;
+      renderLeagueMatches();
+    }
   });
   $('glGuildTabs').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
@@ -323,7 +357,7 @@ function wireButtons(): void {
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
     if (!button) return;
-    openLeague(button.dataset.league ?? '');
+    showLeagueMatches(button.dataset.league ?? '');
   });
   $('glRoster').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-member]');
@@ -350,7 +384,6 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
-  $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
   $<HTMLButtonElement>('glIntroClose').addEventListener('click', () => {
     arena.introClosed = true;
     writeGuildProgress(arena);
@@ -360,6 +393,10 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    if (target.closest('.result-close')) {
+      closeResultFrame($('glResult'));
+      return;
+    }
     if (handleRewardChoice(target)) return;
     if (target.closest('.arena-reveal-close')) {
       closeRewardReveal();
@@ -368,6 +405,10 @@ function wireButtons(): void {
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) applyArenaExample(Number(build.dataset.buildExample));
   });
+  $('glDiveResult').addEventListener('click', event => {
+    if ((event.target as HTMLElement).closest('.result-close')) closeResultFrame($('glDiveResult'));
+  });
+  $<HTMLButtonElement>('glResultReopen').addEventListener('click', reopenResultFrame);
   $('glPendingReward').addEventListener('click', event => {
     handleRewardChoice(event.target as HTMLElement);
   });
@@ -414,11 +455,59 @@ function resetBattle(): void {
   hide($('glResult'));
   hide($('glDiveResult'));
   hide($('glBatchResult'));
+  hide($('glBuildBatchResult'));
 }
 
 function hide(box: HTMLElement): void {
+  if (box === $('glResult') || box === $('glDiveResult')) {
+    restoreFightActions();
+    lastResultBox = null;
+    $('glResultReopen').hidden = true;
+  }
   box.hidden = true;
   box.replaceChildren();
+  updateStageFilm();
+}
+
+// The fight's way-on buttons stay in the top row until a result moves them under the result frame.
+function restoreFightActions(): void {
+  const controls = document.querySelector<HTMLElement>('#glBattle .fight-head .controls');
+  if (!controls) return;
+  const batch = $('glBatch');
+  for (const id of FIGHT_ACTION_IDS) {
+    const button = $(id);
+    if (button.parentElement !== controls) controls.insertBefore(button, batch);
+  }
+}
+
+function resultActions(): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'result-actions';
+  for (const id of FIGHT_ACTION_IDS) {
+    const button = $(id);
+    if (!button.hidden) row.append(button);
+  }
+  return row;
+}
+
+function closeResultFrame(box: HTMLElement): void {
+  if (box.hidden) return;
+  box.hidden = true;
+  lastResultBox = box;
+  $('glResultReopen').hidden = false;
+  updateStageFilm();
+}
+
+function reopenResultFrame(): void {
+  const box = lastResultBox;
+  if (!box || box.childElementCount === 0) return;
+  box.hidden = false;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
+}
+
+function updateStageFilm(): void {
+  $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
 // Start counting the rules that hold in the battle about to run.
@@ -474,17 +563,32 @@ function nextLeagueMatch(): number | null {
 function openGuild(): void {
   pageMode = 'guild';
   screen = 'build';
+  resetConfirming = false;
   resetBattle();
   renderLocation();
 }
 
-function openLeague(leagueId: string): void {
+// A league card opens its matches in the guild; the build screen waits behind a match.
+function showLeagueMatches(leagueId: string): void {
   const league = LEAGUES.find(item => item.id === leagueId);
   if (!league || !leagueOpen(arena.cleared, league)) return;
   selectedLeague = league.id;
+  leagueDetail = league.id;
+  resetConfirming = false;
+  pageMode = 'guild';
+  screen = 'build';
+  resetBattle();
+  renderLocation();
+}
+
+function openLeagueMatch(leagueId: string, index: number): void {
+  const league = LEAGUES.find(item => item.id === leagueId);
+  if (!league || !leagueOpen(arena.cleared, league) || !arenaMatchOpen(arena.cleared, index)) return;
+  selectedLeague = league.id;
+  leagueDetail = league.id;
+  arenaMatch = index;
   pageMode = 'league';
   screen = 'build';
-  arenaMatch = firstOpenMatch(arena.cleared, league.id);
   selectedMemberIndex = 0;
   reachMemberIndex = 0;
   reachAction = 'attack';
@@ -696,6 +800,7 @@ function renderBuildScreen(): void {
   $('glLevelRow').hidden = arenaMode;
   $('glPresetRow').hidden = arenaMode;
   $('glArena').hidden = !arenaMode;
+  $('glTestRun').hidden = !arenaMode;
   $('glDungeonRow').hidden = arenaMode;
   $('glDungeonFloors').hidden = !dive;
   if (arenaMode) renderArena();
@@ -708,10 +813,25 @@ function renderBuildScreen(): void {
 
 function renderFightScreen(): void {
   $('glBatch').hidden = isArenaMode();
+  closeFightInfo();
   prepareFightActions();
   renderFightTitle();
   labelControls();
   renderFightSeats();
+}
+
+// The info popup keeps the matchup chart and the battle's seed out of the fight's top row until asked for.
+function toggleFightInfo(): void {
+  setFightInfoOpen($('glFightInfo').hidden);
+}
+
+function closeFightInfo(): void {
+  setFightInfoOpen(false);
+}
+
+function setFightInfoOpen(open: boolean): void {
+  $('glFightInfo').hidden = !open;
+  $<HTMLButtonElement>('glFightInfoButton').setAttribute('aria-expanded', String(open));
 }
 
 // Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
@@ -720,7 +840,8 @@ function prepareFightActions(): void {
   $('glGuildReturn').hidden = true;
   $('glAgain').hidden = false;
   $('glRebuild').hidden = false;
-  for (const id of ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn']) {
+  $('glResultReopen').hidden = true;
+  for (const id of FIGHT_ACTION_IDS) {
     $<HTMLButtonElement>(id).classList.remove('primary');
   }
 }
@@ -790,8 +911,10 @@ function clampSelection(): void {
 }
 
 function labelControls(): void {
+  $('glBackToGuild').textContent = t(isArenaMode() ? 'guild.backToLeague' : 'guild.back');
   $('glFight').textContent = t(isArenaMode() ? 'arena.fight' : isDiveMode() ? 'battle.dive' : 'battle.fight');
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
+  $('glTestRun').textContent = t('arena.testRun');
 }
 
 function renderDungeonFloors(): void {
@@ -809,7 +932,9 @@ function renderDungeonFloors(): void {
 function resetArena(): void {
   arena = resetGuildProgress();
   selectedLeague = firstOpenLeague().id;
+  leagueDetail = selectedLeague;
   arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+  resetConfirming = false;
   resetBattle();
   renderLocation();
 }
@@ -820,45 +945,119 @@ function renderArena(): void {
   if (!indexes.includes(arenaMatch) || !arenaMatchOpen(arena.cleared, arenaMatch)) {
     arenaMatch = indexes.find(index => index <= arena.cleared) ?? indexes[0] ?? 0;
   }
+  renderArenaReward();
+  $('glArena').hidden = $('glArenaReward').hidden;
+}
+
+// The opened league's matches in the guild: number and name, the enemy faces, the reward and how far each has come,
+// with "start over" below them. The build screen carries only the chosen match's reward.
+function renderLeagueMatches(): void {
+  const box = $('glLeagueMatches');
+  const split = $('glLeagueSplit');
+  const league = leagueDetail ? LEAGUES.find(item => item.id === leagueDetail) : null;
+  box.replaceChildren();
+  if (!league) {
+    box.hidden = true;
+    split.classList.remove('detail');
+    return;
+  }
+  box.hidden = false;
+  split.classList.add('detail');
   const progress = leagueProgress(arena, league);
-  $('glArenaProgress').textContent = t('guild.leagueProgress', {
+  const head = document.createElement('div');
+  head.className = 'league-matches-head';
+  head.textContent = t('guild.leagueProgress', {
     league: t(`league.${league.id}`),
     won: progress.won,
     total: progress.total,
   });
-  renderArenaMatches();
-  renderArenaReward();
+  const list = document.createElement('div');
+  list.className = 'league-match-list';
+  leagueMatchIndexes(league).forEach((index, position) => list.append(leagueMatchRow(index, position)));
+  box.append(head, list, leagueResetRow());
 }
 
-function renderArenaMatches(): void {
-  const box = $('glArenaMatches');
-  box.replaceChildren();
-  const indexes = leagueMatchIndexes(selectedLeagueData());
-  indexes.forEach((index, position) => {
-    const match = ARENA_MATCHES[index];
-    if (!match) return;
-    const won = arenaMatchWon(arena.cleared, index);
-    const open = arenaMatchOpen(arena.cleared, index);
+function matchEnemyKinds(match: ArenaMatch): EnemyKind[] {
+  const kinds: EnemyKind[] = [];
+  for (const spawn of match.enemies) {
+    if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
+  }
+  return kinds;
+}
+
+function leagueMatchRow(index: number, position: number): HTMLElement {
+  const match = ARENA_MATCHES[index];
+  const won = arenaMatchWon(arena.cleared, index);
+  const open = arenaMatchOpen(arena.cleared, index);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'league-match';
+  button.dataset.match = String(index);
+  button.disabled = !open || !match;
+  if (won) button.classList.add('won');
+  if (!open) button.classList.add('locked');
+  const number = document.createElement('span');
+  number.className = 'league-match-num';
+  number.textContent = String(position + 1);
+  const name = document.createElement('span');
+  name.className = 'league-match-name';
+  name.textContent = match ? t(`arena.match.${match.id}`) : '';
+  const mark = document.createElement('span');
+  mark.className = 'league-match-mark';
+  mark.textContent = won ? t('arena.won') : open ? t('arena.open') : t('arena.locked');
+  const detail = document.createElement('span');
+  detail.className = 'league-match-detail';
+  const foes = document.createElement('span');
+  foes.className = 'league-match-foes';
+  for (const kind of match ? matchEnemyKinds(match) : []) {
+    const tile = document.createElement('span');
+    tile.className = 'league-match-foe';
+    const image = document.createElement('img');
+    image.src = foeSourceUrl(kind);
+    image.alt = t(`enemy.${kind}`);
+    image.draggable = false;
+    tile.append(image);
+    foes.append(tile);
+  }
+  const parts =
+    match && matchGrantsReward(index) && match.reward.length > 0
+      ? match.reward.map(arenaPartLabel).join(t('list.sep'))
+      : t('arena.none');
+  const reward = document.createElement('span');
+  reward.className = 'league-match-reward';
+  reward.textContent = t('arena.rewardWon', { parts });
+  detail.append(foes, reward);
+  button.append(number, name, mark, detail);
+  return button;
+}
+
+// "Start over" waits under the match list and asks before wiping the guild's progress.
+function leagueResetRow(): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'league-reset';
+  if (resetConfirming) {
+    const ask = document.createElement('span');
+    ask.className = 'league-reset-ask';
+    ask.textContent = t('arena.resetConfirm');
+    const yes = document.createElement('button');
+    yes.type = 'button';
+    yes.id = 'glArenaResetYes';
+    yes.dataset.resetYes = '';
+    yes.textContent = t('arena.reset');
+    const no = document.createElement('button');
+    no.type = 'button';
+    no.id = 'glArenaResetNo';
+    no.dataset.resetNo = '';
+    no.textContent = t('arena.cancel');
+    row.append(ask, yes, no);
+  } else {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'arena-match';
-    button.dataset.match = String(index);
-    button.disabled = !open;
-    if (index === arenaMatch) button.classList.add('selected');
-    if (won) button.classList.add('won');
-    if (!open) button.classList.add('locked');
-    const number = document.createElement('span');
-    number.className = 'arena-match-num';
-    number.textContent = String(position + 1);
-    const name = document.createElement('span');
-    name.className = 'arena-match-name';
-    name.textContent = t(`arena.match.${match.id}`);
-    const mark = document.createElement('span');
-    mark.className = 'arena-match-mark';
-    mark.textContent = won ? t('arena.won') : open ? '' : t('arena.locked');
-    button.append(number, name, mark);
-    box.append(button);
-  });
+    button.id = 'glArenaReset';
+    button.textContent = t('arena.reset');
+    row.append(button);
+  }
+  return row;
 }
 
 function enemyGroups(enemies: readonly EnemySpawn[], row: 'front' | 'back'): Map<EnemyKind, number> {
@@ -1065,6 +1264,7 @@ function renderGuild(): void {
   renderIntro();
   $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
+  renderLeagueMatches();
   renderClearRecord();
   renderPendingReward();
   renderRoster();
@@ -1152,6 +1352,74 @@ function renderPendingReward(): void {
   box.append(rewardChoiceSection(offer, t('guild.pending.title'), false));
 }
 
+// The enemy kinds a league's matches bring, in the order they first appear.
+function leagueEnemyKinds(league: League): EnemyKind[] {
+  const kinds: EnemyKind[] = [];
+  for (const index of leagueMatchIndexes(league)) {
+    for (const spawn of ARENA_MATCHES[index]?.enemies ?? []) {
+      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
+    }
+  }
+  return kinds;
+}
+
+// The enemy faces on a league's card: small pixel pictures, dark shapes alone while the league stays locked.
+function leagueFoeList(league: League, open: boolean): HTMLElement {
+  const list = document.createElement('span');
+  list.className = 'league-foes';
+  for (const kind of leagueEnemyKinds(league)) {
+    const tile = document.createElement('span');
+    tile.className = 'league-foe';
+    const image = document.createElement('img');
+    image.src = foeSourceUrl(kind);
+    image.alt = open ? t(`enemy.${kind}`) : '';
+    image.draggable = false;
+    tile.append(image);
+    list.append(tile);
+  }
+  return list;
+}
+
+// What conquering the league brings: the companion stays a dark portrait behind a question mark, and parts show by name.
+function leagueRewardPreview(league: League): HTMLElement {
+  const row = document.createElement('span');
+  row.className = 'league-reward';
+  const portrait = league.recruit ? memberPortraitUrl(league.recruit) : null;
+  if (portrait) {
+    const tile = document.createElement('span');
+    tile.className = 'league-recruit';
+    tile.title = t('guild.leagueRecruit');
+    const image = document.createElement('img');
+    image.src = portrait;
+    image.alt = '';
+    image.draggable = false;
+    const mark = document.createElement('span');
+    mark.className = 'league-recruit-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = t('guild.leagueRewardHidden');
+    tile.append(image, mark);
+    row.append(tile);
+  }
+  for (const part of leagueRewardParts(league)) {
+    const name = document.createElement('span');
+    name.className = 'league-reward-part';
+    name.textContent = arenaPartName(part);
+    row.append(name);
+  }
+  return row;
+}
+
+// One group of the card's preview: a small label with its faces or rewards beside it.
+function leaguePreviewGroup(label: string, body: HTMLElement): HTMLElement {
+  const group = document.createElement('span');
+  group.className = 'league-preview-group';
+  const text = document.createElement('span');
+  text.className = 'league-preview-label';
+  text.textContent = label;
+  group.append(text, body);
+  return group;
+}
+
 function renderLeagues(): void {
   const box = $('glLeagues');
   box.replaceChildren();
@@ -1184,7 +1452,14 @@ function renderLeagues(): void {
     const mark = document.createElement('span');
     mark.className = 'league-mark';
     mark.textContent = conquered ? t('guild.conquered') : open ? t('guild.open') : t('guild.locked');
-    button.append(lamp, name, theme, meta, mark);
+    // The card previews the fight ahead: the kinds of enemy the league brings and what conquering it gives.
+    const preview = document.createElement('span');
+    preview.className = 'league-preview';
+    preview.append(
+      leaguePreviewGroup(t('guild.leagueEnemies'), leagueFoeList(league, open)),
+      leaguePreviewGroup(t('guild.conquest.title'), leagueRewardPreview(league)),
+    );
+    button.append(lamp, name, theme, meta, mark, preview);
     box.append(button);
   }
 }
@@ -1249,90 +1524,230 @@ function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
   return unit.seat ?? index + 1;
 }
 
+// One roster card: the member's portrait, name, class, row, slots, temperament, mastery and attributes, with the
+// deploy toggle. A deployed card also names its first rule in the builder's own words.
+function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'roster-member';
+  item.dataset.rosterMember = member.id;
+  if (deployed) item.classList.add('deployed');
+  else item.classList.add('benched');
+  // The member's portrait, so the roster reads like the member cards in a fight.
+  const portrait = document.createElement('img');
+  portrait.className = 'roster-emblem';
+  portrait.src = memberPortraitUrl(member.id) ?? emblemImage(member.classKind);
+  portrait.alt = '';
+  portrait.setAttribute('aria-hidden', 'true');
+  portrait.draggable = false;
+  const body = document.createElement('div');
+  body.className = 'roster-body';
+  const head = document.createElement('div');
+  head.className = 'roster-head';
+  const name = document.createElement('span');
+  name.className = 'roster-name';
+  name.textContent = t(`member.${member.id}`);
+  const mark = document.createElement('span');
+  mark.className = 'roster-mark';
+  mark.textContent = deployed ? t('guild.deployed') : '';
+  head.append(name, mark);
+  const meta = document.createElement('div');
+  meta.className = 'roster-meta';
+  meta.textContent = memberMeta(member, deployed ? memberRow(arena, member.id) : member.row, false);
+  const temperament = document.createElement('span');
+  temperament.className = 'roster-temperament';
+  temperament.textContent = t(`temperament.${member.temperament}`);
+  const mastery = document.createElement('div');
+  mastery.className = 'roster-mastery';
+  mastery.textContent = memberMasteryLine(member);
+  const elements = memberElementChips(member, 'roster-elements');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'roster-toggle';
+  button.dataset.member = member.id;
+  button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
+  button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
+  body.append(head, meta, temperament, mastery);
+  if (elements) body.append(elements);
+  body.append(button);
+  item.append(portrait, body);
+  if (deployed) {
+    const rule = arena.rules[member.id]?.[0];
+    if (rule) {
+      const line = document.createElement('div');
+      line.className = 'roster-rule';
+      line.dataset.line = '1';
+      line.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+      line.textContent = line.dataset.ruleSentence;
+      item.append(line);
+    }
+  }
+  return item;
+}
+
+// The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
+// dotted slot. The roster only shows the seats; moving them stays on the board.
+function rosterSeats(): HTMLElement {
+  const area = document.createElement('div');
+  area.className = 'roster-seats';
+  const deployed = deployedMembers(arena);
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `roster-seat-row roster-seat-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'roster-seat-row-label';
+    label.textContent = t(`row.${row}`);
+    const grid = document.createElement('div');
+    grid.className = 'roster-seat-grid';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const cell = document.createElement('div');
+      cell.className = 'roster-seat';
+      cell.dataset.rosterSeat = String(seat);
+      const member = deployed.find(item => memberSeat(arena, item.id) === seat);
+      if (member) {
+        cell.append(rosterCard(member, true));
+      } else {
+        cell.classList.add('empty');
+        cell.textContent = `${seat} ${t('guild.formation.empty')}`;
+      }
+      grid.append(cell);
+    }
+    line.append(label, grid);
+    area.append(line);
+  }
+  return area;
+}
+
+// The members left behind, dimmed below the seats. Their cards keep the same toggle.
+function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
+  const list = document.createElement('div');
+  list.className = 'roster-bench-list';
+  list.dataset.rosterBench = '';
+  for (const id of arena.roster) {
+    if (deployed.has(id)) continue;
+    const member = ROSTER[id];
+    if (member) list.append(rosterCard(member, false));
+  }
+  if (list.childElementCount === 0) return null;
+  const section = document.createElement('section');
+  section.className = 'roster-bench';
+  const head = document.createElement('h3');
+  head.className = 'roster-bench-title';
+  head.textContent = t('guild.bench');
+  section.append(head, list);
+  return section;
+}
+
+// The deployed members' attributes: each mage's own set plus the attribute of any skill the member has learned. The
+// cleric's plain attack carries light as the class's own attribute. The count says how many members carry it.
+function deployedElementCounts(): Map<Element, number> {
+  const counts = new Map<Element, number>();
+  const parts = guildParts(arena);
+  for (const member of deployedMembers(arena)) {
+    const elements = new Set<Element>(memberElements(member));
+    if (member.classKind === 'cleric') elements.add('light');
+    for (const action of memberActions(parts, member, memberRank(arena, member.id))) {
+      const element = elementOfAction(action);
+      if (element) elements.add(element);
+    }
+    for (const element of elements) counts.set(element, (counts.get(element) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function renderRosterSummary(): void {
+  const box = $('glRosterSummary');
+  box.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'roster-summary-label';
+  label.textContent = t('guild.elementSummary');
+  box.append(label);
+  const counts = deployedElementCounts();
+  if (counts.size === 0) {
+    const none = document.createElement('span');
+    none.className = 'roster-summary-none';
+    none.textContent = t('guild.elementNone');
+    box.append(none);
+    return;
+  }
+  for (const element of ELEMENTS) {
+    const count = counts.get(element);
+    if (!count) continue;
+    const total = document.createElement('span');
+    total.className = 'roster-element-total';
+    total.dataset.element = element;
+    total.dataset.elementCount = String(count);
+    const amount = document.createElement('span');
+    amount.className = 'roster-element-count';
+    amount.textContent = t('guild.elementCount', { n: count });
+    total.append(elementChip(element, 'element-mark'), amount);
+    box.append(total);
+  }
+}
+
 function renderRoster(): void {
+  renderRosterSummary();
   const box = $('glRoster');
   box.replaceChildren();
-  for (const id of arena.roster) {
-    const member = ROSTER[id];
-    if (!member) continue;
-    const deployed = arena.party.includes(id);
-    const item = document.createElement('div');
-    item.className = 'roster-member';
-    item.dataset.rosterMember = id;
-    if (deployed) item.classList.add('deployed');
-    // The member's portrait, so the roster reads like the member cards in a fight.
-    const portrait = document.createElement('img');
-    portrait.className = 'roster-emblem';
-    portrait.src = memberPortraitUrl(id) ?? emblemImage(member.classKind);
-    portrait.alt = '';
-    portrait.setAttribute('aria-hidden', 'true');
-    portrait.draggable = false;
-    const body = document.createElement('div');
-    body.className = 'roster-body';
-    const head = document.createElement('div');
-    head.className = 'roster-head';
-    const name = document.createElement('span');
-    name.className = 'roster-name';
-    name.textContent = t(`member.${id}`);
-    const mark = document.createElement('span');
-    mark.className = 'roster-mark';
-    mark.textContent = deployed ? t('guild.deployed') : '';
-    head.append(name, mark);
-    const meta = document.createElement('div');
-    meta.className = 'roster-meta';
-    meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row, false);
-    const temperament = document.createElement('span');
-    temperament.className = 'roster-temperament';
-    temperament.textContent = t(`temperament.${member.temperament}`);
-    const mastery = document.createElement('div');
-    mastery.className = 'roster-mastery';
-    mastery.textContent = memberMasteryLine(member);
-    const elements = memberElementChips(member, 'roster-elements');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'roster-toggle';
-    button.dataset.member = id;
-    button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-    button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-    body.append(head, meta, temperament, mastery);
-    if (elements) body.append(elements);
-    body.append(button);
-    item.append(portrait, body);
-    box.append(item);
-  }
+  const deployed = deployedMembers(arena);
+  box.append(rosterSeats());
+  const bench = rosterBench(new Set(deployed.map(member => member.id)));
+  if (bench) box.append(bench);
 }
 
 function renderArchive(): void {
   const box = $('glArchive');
   box.replaceChildren();
   const parts = guildParts(arena);
-  box.append(
-    archiveGroup(
-      t('arena.partKind.condition'),
-      parts.conditions.map(condition =>
-        archiveItem(
-          t(`condition.${condition}`),
-          describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
-          arenaFresh(arena.fresh, 'condition', condition),
-        ),
-      ),
-    ),
+  const sources = rewardPartSources();
+  const conditions: HTMLElement[] = parts.conditions.map(condition =>
+    archiveItem({
+      key: `condition:${condition}`,
+      name: t(`condition.${condition}`),
+      desc: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
+      fresh: arenaFresh(arena.fresh, 'condition', condition),
+      usage: archivePartUsage(arena, 'condition', condition),
+    }),
   );
-  box.append(
-    archiveGroup(
-      t('arena.partKind.action'),
-      parts.actions.map(action =>
-        archiveItem(
-          t(`action.${action}`),
-          describeAction(action, currentOpponents().length || undefined),
-          arenaFresh(arena.fresh, 'action', action),
-        ),
-      ),
-    ),
+  for (const source of sources) {
+    if (source.part.kind !== 'condition') continue;
+    if (parts.conditions.includes(source.part.condition)) continue;
+    conditions.push(
+      archiveLockedItem(`condition:${source.part.condition}`, t(`condition.${source.part.condition}`), source),
+    );
+  }
+  box.append(archiveGroup(t('arena.partKind.condition'), conditions));
+  const actions: HTMLElement[] = parts.actions.map(action =>
+    archiveItem({
+      key: `action:${action}`,
+      name: t(`action.${action}`),
+      desc: describeAction(action, currentOpponents().length || undefined),
+      fresh: arenaFresh(arena.fresh, 'action', action),
+      usage: archivePartUsage(arena, 'action', action),
+    }),
   );
-  box.append(
-    archiveGroup(t('arena.partKind.slots'), [archiveItem(t('guild.archive.slot', { n: parts.slots }), '', false)]),
-  );
+  for (const source of sources) {
+    if (source.part.kind !== 'action') continue;
+    if (parts.actions.includes(source.part.action)) continue;
+    actions.push(archiveLockedItem(`action:${source.part.action}`, t(`action.${source.part.action}`), source));
+  }
+  box.append(archiveGroup(t('arena.partKind.action'), actions));
+  const slots: HTMLElement[] = [
+    archiveItem({
+      key: `slots:${parts.slots}`,
+      name: t('guild.archive.slot', { n: parts.slots }),
+      desc: '',
+      fresh: false,
+      usage: [],
+    }),
+  ];
+  for (const source of sources) {
+    if (source.part.kind !== 'slots') continue;
+    if (source.part.slots <= parts.slots) continue;
+    slots.push(
+      archiveLockedItem(`slots:${source.part.slots}`, t('guild.archive.slot', { n: source.part.slots }), source),
+    );
+  }
+  box.append(archiveGroup(t('arena.partKind.slots'), slots));
 }
 
 // One kind of part under its own heading, so the archive reads as three small lists.
@@ -1349,10 +1764,20 @@ function archiveGroup(title: string, items: readonly HTMLElement[]): HTMLElement
   return group;
 }
 
-function archiveItem(name: string, desc: string, fresh: boolean): HTMLElement {
+interface ArchiveItemOptions {
+  key: string;
+  name: string;
+  desc: string;
+  fresh: boolean;
+  usage: readonly ArchivePartUsage[];
+}
+
+function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTMLElement {
   const item = document.createElement('div');
   item.className = 'archive-item';
+  item.dataset.archiveKey = key;
   if (fresh) item.classList.add('fresh');
+  if (usage.length === 0) item.classList.add('unused');
   const head = document.createElement('div');
   head.className = 'archive-head';
   const nameNode = document.createElement('span');
@@ -1372,6 +1797,41 @@ function archiveItem(name: string, desc: string, fresh: boolean): HTMLElement {
     line.textContent = desc;
     item.append(line);
   }
+  if (usage.length > 0) {
+    const line = document.createElement('div');
+    line.className = 'archive-usage';
+    line.textContent = usage
+      .map(place => t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }))
+      .join(t('guild.archive.sep'));
+    // the line is cut to one row so the archive fits its frame; the full list shows on hover
+    line.title = line.textContent;
+    item.append(line);
+  }
+  return item;
+}
+
+// A part still behind a lock: its name and the league and match that bring it, after the parts the guild holds.
+function archiveLockedItem(key: string, name: string, source: RewardPartSource): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'archive-item locked';
+  item.dataset.archiveKey = key;
+  const head = document.createElement('div');
+  head.className = 'archive-head';
+  const nameNode = document.createElement('span');
+  nameNode.className = 'archive-name';
+  nameNode.textContent = name;
+  const mark = document.createElement('span');
+  mark.className = 'archive-lock';
+  mark.textContent = t('guild.locked');
+  head.append(nameNode, mark);
+  const line = document.createElement('div');
+  line.className = 'archive-source';
+  const league = t(`league.${source.league.id}`);
+  const match = t(`arena.match.${source.match.id}`);
+  line.textContent = source.conquest
+    ? t('guild.archive.sourceConquest', { league, match })
+    : t('guild.archive.source', { league, match });
+  item.append(head, line);
   return item;
 }
 
@@ -1537,10 +1997,15 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   row.className = 'rule';
   row.dataset.member = String(memberIndex);
   row.dataset.slot = String(slotIndex);
+  row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
 
   const number = document.createElement('span');
   number.className = 'rule-num';
   number.textContent = String(slotIndex + 1);
+
+  // The row reads as a sentence. Each part is a chip; pressing the chip shows its picker in place.
+  const sentence = document.createElement('div');
+  sentence.className = 'rule-sentence';
 
   const when = document.createElement('select');
   when.className = 'rule-when';
@@ -1549,15 +2014,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   when.dataset.role = 'when';
   fillConditionOptions(when, rule.when, memberIndex);
   when.value = rule.when.kind;
-  when.addEventListener('change', () => {
-    rule.when = memberCondition(memberIndex, when.value as ConditionKind, rule.when);
-    // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
-    const allowed = actionsFor(memberIndex, rule.when);
-    if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
-    markPartUsed('condition', rule.when.kind);
-    changed();
-    renderParty();
-  });
 
   const valueSelect = document.createElement('select');
   valueSelect.className = 'rule-value';
@@ -1565,6 +2021,33 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   valueSelect.dataset.member = String(memberIndex);
   valueSelect.dataset.slot = String(slotIndex);
   fillValueOptions(valueSelect, rule.when, memberIndex);
+
+  const whenPart = document.createElement('span');
+  whenPart.className = 'rule-part rule-when-part';
+  const whenWord = document.createElement('button');
+  whenWord.type = 'button';
+  whenWord.className = 'rule-word rule-word-when';
+  whenWord.dataset.role = 'when-word';
+  whenWord.dataset.member = String(memberIndex);
+  whenWord.dataset.slot = String(slotIndex);
+  whenWord.textContent = conditionLabel(rule.when);
+  whenPart.append(whenWord, when, valueSelect);
+  whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
+  whenPart.addEventListener('focusout', event => {
+    if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
+  });
+
+  when.addEventListener('change', () => {
+    rule.when = memberCondition(memberIndex, when.value as ConditionKind, rule.when);
+    // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
+    const allowed = actionsFor(memberIndex, rule.when);
+    if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
+    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+    markPartUsed('condition', rule.when.kind);
+    changed();
+    renderParty();
+  });
+
   valueSelect.addEventListener('change', () => {
     if (rule.when.kind === 'enemyWeakTo') {
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
@@ -1576,6 +2059,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
       return;
     }
     refreshConditionTitles(when, rule.when, memberIndex);
+    whenWord.textContent = conditionLabel(rule.when);
+    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+    closeRulePart(whenPart, whenWord);
     changed();
   });
 
@@ -1595,20 +2081,54 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   markActionElement(action, rule.then);
   const effect = document.createElement('span');
   setEffectMark(effect, rule.then);
+
+  const thenPart = document.createElement('span');
+  thenPart.className = 'rule-part rule-then-part';
+  const thenWord = document.createElement('button');
+  thenWord.type = 'button';
+  thenWord.className = 'rule-word rule-word-then';
+  thenWord.dataset.role = 'then-word';
+  thenWord.dataset.member = String(memberIndex);
+  thenWord.dataset.slot = String(slotIndex);
+  thenWord.textContent = actionLabel(rule.then);
+  thenPart.append(thenWord, action);
+  thenWord.addEventListener('click', () => openRulePart(thenPart, thenWord, action));
+  thenPart.addEventListener('focusout', event => {
+    if (!thenPart.contains(event.relatedTarget as Node | null)) closeRulePart(thenPart, thenWord);
+  });
+
   action.addEventListener('change', () => {
     rule.then = action.value as ActionKind;
     reachMemberIndex = memberIndex;
     reachAction = rule.then;
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
+    thenWord.textContent = actionLabel(rule.then);
+    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+    closeRulePart(thenPart, thenWord);
     const used = markPartUsed('action', rule.then);
     changed();
     if (used) renderParty();
   });
 
-  const thenWrap = document.createElement('div');
-  thenWrap.className = 'rule-then-wrap';
-  thenWrap.append(action, effect);
+  const arrow = document.createElement('span');
+  arrow.className = 'rule-arrow';
+  arrow.textContent = t('builder.ruleArrow');
+  sentence.append(whenPart, arrow, thenPart, effect);
+
+  const deadMark = document.createElement('button');
+  deadMark.type = 'button';
+  deadMark.className = 'rule-dead-mark';
+  deadMark.dataset.role = 'dead-mark';
+  deadMark.textContent = t('builder.deadMark');
+  deadMark.hidden = true;
+  deadMark.addEventListener('click', event => {
+    event.stopPropagation();
+    const open = row.classList.toggle('dead-open');
+    const reason = row.querySelector<HTMLElement>('.rule-dead-reason');
+    if (reason) reason.hidden = !open;
+  });
+  sentence.append(deadMark);
 
   const hits = document.createElement('span');
   hits.className = 'rule-hits';
@@ -1626,10 +2146,12 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   counts.className = 'rule-counts';
   counts.append(hits, misses);
 
-  const deadNote = document.createElement('span');
-  deadNote.className = 'rule-dead-note';
+  const deadReason = document.createElement('span');
+  deadReason.className = 'rule-dead-reason';
+  deadReason.dataset.role = 'dead-reason';
+  deadReason.hidden = true;
 
-  row.append(number, when, valueSelect, thenWrap, counts, deadNote);
+  row.append(number, sentence, counts, deadReason);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
   applyMissMark(misses, memberIndex, slotIndex);
@@ -1644,11 +2166,30 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   return row;
 }
 
+// A chip opens its picker in place and closes again once the picker loses focus.
+function openRulePart(part: HTMLElement, word: HTMLButtonElement, select: HTMLSelectElement): void {
+  part.classList.add('open');
+  word.hidden = true;
+  select.focus();
+  try {
+    (select as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+  } catch {
+    // A browser that cannot open the list at once still shows the picker for a second press.
+  }
+}
+
+function closeRulePart(part: HTMLElement, word: HTMLButtonElement): void {
+  if (!part.classList.contains('open')) return;
+  part.classList.remove('open');
+  word.hidden = false;
+}
+
 // The dropdown of conditions: each choice carries its own short explanation as the option title.
 function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const kind of conditionKinds(memberIndex)) {
-    const item = option(kind, conditionLabel(kind));
-    item.title = describeCondition(memberCondition(memberIndex, kind, current));
+    const condition = memberCondition(memberIndex, kind, current);
+    const item = option(kind, conditionLabel(condition));
+    item.title = describeCondition(condition);
     select.append(item);
   }
 }
@@ -1656,25 +2197,56 @@ function fillConditionOptions(select: HTMLSelectElement, current: GambitConditio
 function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const item of select.options) {
     const kind = item.value as ConditionKind;
-    item.textContent = conditionLabel(kind);
-    item.title = describeCondition(memberCondition(memberIndex, kind, current));
+    const condition = memberCondition(memberIndex, kind, current);
+    item.textContent = conditionLabel(condition);
+    item.title = describeCondition(condition);
   }
 }
 
-function conditionLabel(kind: ConditionKind): string {
-  const fresh = isArenaMode() && arenaFresh(arena.fresh, 'condition', kind);
-  const name = t(`condition.${kind}`);
+// The words of a condition, with the value it carries folded in: "an ally at or below 25% HP", not a bare "n".
+function conditionName(condition: GambitCondition): string {
+  switch (condition.kind) {
+    case 'enemyCountAtLeast':
+      return t('condition.enemyCountValue', { n: condition.count });
+    case 'enemyWeakTo':
+      return t('condition.enemyWeakToValue', { element: t(`element.${condition.element}`) });
+    case 'allyHpBelow':
+      return t('condition.allyHpBelowValue', { pct: condition.pct });
+    case 'selfHpBelow':
+      return t('condition.selfHpBelowValue', { pct: condition.pct });
+    default:
+      return t(`condition.${condition.kind}`);
+  }
+}
+
+function conditionLabel(condition: GambitCondition): string {
+  const fresh = isArenaMode() && arenaFresh(arena.fresh, 'condition', condition.kind);
+  const name = conditionName(condition);
   return fresh ? `${name} ${t('builder.new')}` : name;
+}
+
+// A rule's first-line words, shared by the builder row and the roster's summary so both say the same thing.
+function ruleSentence(when: GambitCondition, then: ActionKind): string {
+  return `${conditionLabel(when)} ${t('builder.ruleArrow')} ${actionLabel(then)}`;
 }
 
 // The line under a row: the chosen pair read as "<whom> に <what>", then the two short explanations.
 function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: ActionKind }): void {
   node.textContent = t('builder.descLine', {
-    when: conditionLabel(rule.when.kind),
+    when: conditionLabel(rule.when),
     then: actionLabel(rule.then),
     whenDesc: describeCondition(rule.when),
     thenDesc: describeAction(rule.then, currentOpponents().length || undefined),
   });
+}
+
+// A rule that fired reads above the acting member in the builder's own words: the condition's label and the action's.
+function ruleChipText(run: BattleRun, event: BattleEvent): string | null {
+  if (event.rule === null) return null;
+  const ally = run.allies.find(unit => unit.id === event.actorId);
+  const rule = ally?.gambitRules[event.rule];
+  if (!rule) return null;
+  return t('battle.ruleChip', { when: conditionLabel(rule.when), then: actionLabel(rule.then) });
 }
 
 // A won skill stops being new once the player puts it in a rule. The page redraws the options after that.
@@ -1682,21 +2254,27 @@ function markPartUsed(kind: ArenaSkillKind, value: string): boolean {
   return isArenaMode() && markArenaUsed(arena.fresh, kind, value);
 }
 
-// A rule that can never be read is faint, with a note naming the line that stops it.
+// A rule that can never be read turns blue-grey with a struck-through sentence and a mark. Pressing the mark shows the
+// reason in place; the line above that stops it, or the line it repeats.
 function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
   row.classList.toggle('dead', reason !== null);
-  row.style.opacity = reason ? String(VIEW_TUNE.deadRuleOpacity) : '';
-  const note = row.querySelector<HTMLElement>('.rule-dead-note');
-  if (!note) return;
-  note.hidden = reason === null;
+  row.style.setProperty('--rule-dead-color', VIEW_TUNE.deadRuleColor);
+  const mark = row.querySelector<HTMLElement>('.rule-dead-mark');
+  const note = row.querySelector<HTMLElement>('.rule-dead-reason');
+  if (mark) mark.hidden = reason === null;
   if (!reason) {
-    note.textContent = '';
+    row.classList.remove('dead-open');
+    if (note) {
+      note.hidden = true;
+      note.textContent = '';
+    }
     return;
   }
+  if (!note) return;
   note.textContent = t(reason.kind === 'blockedByAlways' ? 'builder.deadBlocked' : 'builder.deadSame', {
     n: reason.line,
   });
-  note.style.color = VIEW_TUNE.deadRuleColor;
+  note.hidden = !row.classList.contains('dead-open');
 }
 
 // The count beside a row: the number of times it held in the last battle, or the average over a batch.
@@ -2042,41 +2620,48 @@ function endArenaMatch(run: BattleRun): void {
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
   const box = $('glResult');
+  restoreFightActions();
   box.replaceChildren();
   revealExamples = [];
+  const match = lastArenaMatch === null ? null : ARENA_MATCHES[lastArenaMatch];
+  box.append(resultHeadline(t(`result.${result.outcome}`), result.outcome));
+  box.append(resultMatchName(match ? t(`arena.match.${match.id}`) : ''));
+  const next = settle.won ? nextLeagueMatch() : null;
+  const nextMatch = next === null ? null : ARENA_MATCHES[next];
+  const facts = [
+    t('result.time', { sec: result.sec.toFixed(1) }),
+    t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
+  ];
+  if (nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) }));
+  box.append(resultFacts(facts));
   // A conquest shows the member it brought, any seat it opened and the parts to choose from, in the same frame as
   // the new parts.
   if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
     box.append(conquestReveal(settle.recruited, settle.rewardOffer, settle.autoRewards, settle.alwaysRewards));
   }
-  // A first win shows the parts it added above the result, each with one way to use it.
+  // A first win shows the parts it added, each with one way to use it.
   if (settle.rewards.length) {
     revealExamples = settle.rewards.map(part => part.example);
     box.append(rewardReveal(settle.rewards));
+  } else if (settle.won) {
+    box.append(resultNote(t('arena.replayWon')));
+  } else {
+    box.append(resultNote(t('arena.loseHint')));
   }
   // A rank the win reached shows the skills the members learned, in the same reward frame.
   if (settle.won && settle.masteryUnlocks.length > 0) {
     box.append(masteryReveal(settle.masteryUnlocks));
   }
-  box.append(titleLine(t('arena.resultTitle')));
-  box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
-  box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
-  box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
-  const next = settle.won ? nextLeagueMatch() : null;
-  const nextMatch = next === null ? null : ARENA_MATCHES[next];
-  if (nextMatch) box.append(textLine(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) })));
   for (const league of settle.conquered) {
-    box.append(textLine(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
-  }
-  if (settle.rewards.length) {
-    box.append(textLine(t('arena.rewardWon', { parts: settle.rewards.map(arenaPartLabel).join(t('list.sep')) })));
-  } else if (settle.won) {
-    box.append(textLine(t('arena.replayWon')));
-  } else {
-    box.append(textLine(t('arena.loseHint')));
+    box.append(resultNote(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
   renderArenaResultActions(settle);
+  box.append(resultActions());
+  box.append(resultCloseButton());
   box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -2281,6 +2866,7 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   head.append(title, close);
   box.append(head);
   parts.forEach((part, index) => box.append(rewardRevealPart(part, index)));
+  box.append(resultNote(t('arena.rewardWon', { parts: parts.map(arenaPartLabel).join(t('list.sep')) })));
   return box;
 }
 
@@ -2467,16 +3053,26 @@ function markRetreatHit(): void {
 function showDiveResult(dive: DiveState): void {
   const result = diveResult(dive);
   const box = $('glDiveResult');
+  restoreFightActions();
   box.replaceChildren();
-  box.append(titleLine(t('dive.resultTitle')));
-  box.append(textLine(t('dive.outcome', { outcome: t(`dive.end.${result.end}`) })));
-  box.append(textLine(t('dive.depth', { n: result.depth })));
-  box.append(textLine(t('dive.reward', { exp: result.exp, money: result.money })));
+  prepareFightActions();
+  const tone: BattleOutcome = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : 'draw';
+  box.append(resultHeadline(t(`dive.end.${result.end}`), tone));
+  box.append(resultMatchName(t(`dungeon.${dungeonId()}`)));
+  box.append(
+    resultFacts([t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })]),
+  );
   if (result.floors.length) {
-    box.append(textLine(t('dive.floorsTitle')));
+    box.append(resultNote(t('dive.floorsTitle')));
     for (const floor of result.floors) box.append(diveTraceRow(floor));
   }
+  $<HTMLButtonElement>('glAgain').classList.add('primary');
+  box.append(resultActions());
+  box.append(resultCloseButton());
   box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -2968,11 +3564,55 @@ function formatEvent(event: BattleEvent): string {
 function showResult(result: ReturnType<typeof battleResult>): void {
   publishHits();
   const box = $('glResult');
+  restoreFightActions();
   box.replaceChildren();
-  box.append(titleLine(t('result.title')));
-  box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
-  box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
-  box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
+  prepareFightActions();
+  box.append(resultHeadline(t(`result.${result.outcome}`), result.outcome));
+  box.append(resultMatchName(t(`encounter.${data.encounter}`)));
+  box.append(
+    resultFacts([
+      t('result.time', { sec: result.sec.toFixed(1) }),
+      t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
+    ]),
+  );
+  $<HTMLButtonElement>('glAgain').classList.add('primary');
+  box.append(resultActions());
+  box.append(resultCloseButton());
+  box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
+}
+
+// The build screen's test run: fights the chosen league match VIEW_TUNE.batchRuns times with different seeds, then puts
+// the average hits beside each rule row and the share of wins in the result box. It never settles the match, so a win
+// here does not advance the guild.
+function runArenaTestRun(): void {
+  if (!isArenaMode()) return;
+  stopTimer();
+  const base = randomSeed();
+  let wins = 0;
+  const totals = emptyTally();
+  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
+    const run = startArenaBattle(arena, arenaMatch, (base + i) >>> 0);
+    while (!run.done) {
+      stepBattle(run);
+      tallyInto(totals, run.events);
+    }
+    if (battleResult(run).outcome === 'win') wins++;
+  }
+  shownHits = {
+    hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    misses: totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    average: true,
+  };
+  hitTally = null;
+  renderHits();
+  const box = $('glBuildBatchResult');
+  box.replaceChildren();
+  box.append(titleLine(t('batch.title')));
+  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
+  box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
   box.hidden = false;
 }
 
@@ -3101,6 +3741,47 @@ function distributionRow(floor: number, count: number, most: number): HTMLElemen
   number.textContent = String(count);
   row.append(label, bar, number);
   return row;
+}
+
+function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
+  const line = document.createElement('div');
+  line.className = `result-headline ${tone}`;
+  line.textContent = text;
+  return line;
+}
+
+function resultMatchName(name: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-match';
+  line.textContent = name;
+  return line;
+}
+
+function resultFacts(lines: readonly string[]): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'result-facts';
+  for (const text of lines) {
+    const line = document.createElement('div');
+    line.className = 'result-line';
+    line.textContent = text;
+    box.append(line);
+  }
+  return box;
+}
+
+function resultNote(text: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-note';
+  line.textContent = text;
+  return line;
+}
+
+function resultCloseButton(): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'result-close';
+  button.textContent = t('result.close');
+  return button;
 }
 
 function titleLine(text: string): HTMLElement {

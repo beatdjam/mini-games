@@ -99,6 +99,76 @@ function addPart(
 
 export type ArenaSkillKind = 'condition' | 'action';
 
+// One place a saved rule uses an archive part: the member and the line its rule sits on, counted from one.
+export interface ArchivePartUsage {
+  memberId: string;
+  line: number;
+}
+
+// The members whose saved rules use this part, bench included, in the guild's roster order. A member that uses the
+// same part on more than one line appears once per line.
+export function archivePartUsage(progress: GuildProgress, kind: ArenaSkillKind, value: string): ArchivePartUsage[] {
+  const usage: ArchivePartUsage[] = [];
+  for (const id of ROSTER_ORDER) {
+    if (!progress.roster.includes(id)) continue;
+    const rules = progress.rules[id] ?? [];
+    rules.forEach((rule, at) => {
+      const used = kind === 'condition' ? rule.when.kind === value : rule.then === value;
+      if (used) usage.push({ memberId: id, line: at + 1 });
+    });
+  }
+  return usage;
+}
+
+// A reward part and where it comes to hand. The first league's matches carry their own rewards; a later league's
+// parts are the previous league's conquest candidates, so the source names that conquest and the match that lists them.
+export interface RewardPartSource {
+  part: ArenaPart;
+  league: League;
+  match: ArenaMatch;
+  conquest: boolean;
+}
+
+function sourcePartKey(part: ArenaPart): string {
+  switch (part.kind) {
+    case 'condition':
+      return `condition:${part.condition}`;
+    case 'action':
+      return `action:${part.action}`;
+    case 'slots':
+      return `slots:${part.slots}`;
+    case 'seats':
+      return `seats:${part.seats}`;
+    case 'ally':
+      return `ally:${part.ally.classKind}:${part.ally.row}`;
+  }
+}
+
+// Every condition, action and rule-slot part the reward tables name, once each, in the tables' order.
+export function rewardPartSources(): RewardPartSource[] {
+  const sources: RewardPartSource[] = [];
+  const seen = new Set<string>();
+  for (const league of LEAGUES) {
+    const leagueAt = LEAGUES.indexOf(league);
+    for (const id of league.matchIds) {
+      const matchAt = ARENA_MATCHES.findIndex(match => match.id === id);
+      const match = ARENA_MATCHES[matchAt];
+      if (!match) continue;
+      const direct = matchGrantsReward(matchAt);
+      const sourceLeague = direct ? league : LEAGUES[leagueAt - 1];
+      if (!sourceLeague) continue;
+      for (const part of match.reward) {
+        if (part.kind === 'seats' || part.kind === 'ally') continue;
+        const key = sourcePartKey(part);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        sources.push({ part, league: sourceLeague, match, conquest: !direct });
+      }
+    }
+  }
+  return sources;
+}
+
 function skillKey(kind: ArenaSkillKind, value: string): string {
   return `${kind}:${value}`;
 }

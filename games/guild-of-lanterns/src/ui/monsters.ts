@@ -31,6 +31,11 @@ const FOE_SOURCES: Record<EnemyKind, string> = {
 const foeImages = new Map<EnemyKind, HTMLImageElement>();
 const whiteFoes = new Map<EnemyKind, HTMLCanvasElement>();
 
+// The picture's address for a plain <img>, such as the faces on a league's card.
+export function foeSourceUrl(kind: EnemyKind): string {
+  return FOE_SOURCES[kind];
+}
+
 export function foeImage(kind: EnemyKind): HTMLImageElement {
   let image = foeImages.get(kind);
   if (!image) {

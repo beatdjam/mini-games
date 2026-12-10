@@ -256,12 +256,13 @@ export const VIEW_TUNE = {
   floatSec: 0.7, // s; a damage or heal number floats up and fades
   downSlowSec: 0.45, // s; extra wait on the frame where someone falls
   ruleFlashSec: 0.9, // s; a matched rule row stays lit
+  ruleChipSec: 1, // 仮; s; the fired rule's words above the member card stay
+  ruleChipGap: 6, // 仮; px; the space between a member card and its fired rule's words
   betweenSec: 1.1, // s; the pause between floors that shows the cleared floor and the retreat check
   pushSec: 0.4, // s; a pushed character slides into the front row
   pushDist: 56, // px; how far the slide starts behind the front row
   pushMarkSec: 0.8, // s; the short "front" mark above a pushed character
-  deadRuleOpacity: 0.45, // 仮; how faint a rule that can never be read is shown
-  deadRuleColor: '#8aa0b3', // 仮; the note under a rule that can never be read
+  deadRuleColor: '#8aa0b3', // 仮; the words and the mark of a rule that can never be read
   zeroHitColor: '#ff9a8a', // 仮; the count of a rule that never held in the last battle
   missColor: '#d8b36a', // 仮; the "missed n" count beside a rule that fired with no target
   statusMarkColor: '#ffcf6a', // 仮; the small state mark above a character and the floating effect words
@@ -284,7 +285,7 @@ export const VIEW_TUNE = {
 export const ELEMENT_VIEW: { colors: Record<Element, string> } = {
   colors: {
     fire: '#ff8a5a',
-    water: '#5ab0ff',
+    water: '#5ec8e6',
     wind: '#7ee0a8',
     earth: '#d8b36a',
     light: '#ffe27a',
