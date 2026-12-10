@@ -4,6 +4,9 @@ import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
 import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+import { foeImage } from '../../src/ui/monsters.ts';
+import { memberFaceImage } from '../../src/ui/members.ts';
+import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
   await page.viewport(1280, 800);
@@ -49,7 +52,7 @@ function openTrial(): void {
 }
 
 function selectMember(index: number): void {
-  el<HTMLElement>(`#glFormation [data-member-index="${index}"]`).click();
+  el<HTMLElement>(`#glBoard .board-token.ally[data-member-index="${index}"]`).click();
 }
 
 function setRule(member: number, slot: number, when: string, then: string): void {
@@ -126,11 +129,10 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(matches[1]!.disabled).toBe(true);
   expect(matches[2]!.disabled).toBe(true);
 
-  // three members go out; the mage's card shows the two attributes she can cast, and she carries one more row
-  const mageCard = el('#glFormation [data-member="mage-1"]');
-  expect(mageCard.querySelectorAll('.formation-elements .element-mark')).toHaveLength(2);
-  expect(el('#glFormation').querySelectorAll('.formation-mastery')).toHaveLength(3);
-  expect(el('#glFormation .formation-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
+  // three members go out; the board shows a token for each, and the mage's token carries the two attributes she can cast
+  expect(el('#glBoard').querySelectorAll('.board-token.ally')).toHaveLength(3);
+  const mageCard = el('#glBoard .board-token.ally[data-member="mage-1"]');
+  expect(mageCard.querySelectorAll('.element-mark')).toHaveLength(2);
   expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);
   expect(el('#glParty').querySelectorAll('.rule[data-member="0"]')).toHaveLength(2);
   expect(el('#glParty').querySelectorAll('.rule[data-member="1"]')).toHaveLength(2);
@@ -217,8 +219,8 @@ test('the trial one battle and the dive still work', async () => {
 
   // the gale encounter shows the wind element on its enemies, and the elements preset offers the mage skills
   change('#glEncounter', 'gale');
-  expect(el('#glEnemies').querySelectorAll('.enemy-element.wind').length).toBeGreaterThan(0);
-  expect(el('#glEnemies .element-note.weak-to').textContent).toContain(t('element.fire'));
+  expect(el('#glBoard').querySelectorAll('.enemy-element.wind').length).toBeGreaterThan(0);
+  expect(el('#glBoard .element-note.weak-to').textContent).toContain(t('element.fire'));
   select('#glPreset').value = 'elements';
   el<HTMLButtonElement>('#glLoadPreset').click();
   selectMember(3);
@@ -278,7 +280,7 @@ test('the trial one battle and the dive still work', async () => {
 
 test('the chosen seats put the members in the same seats on the field', () => {
   openLeague('horde');
-  expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeTruthy();
+  expect(el('#glBoard .board-token.ally[data-seat="4"][data-member="archer-1"]')).toBeTruthy();
 
   // The next open league match fights with the chosen seats, and the member cards keep those seats.
   el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
@@ -311,19 +313,19 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   // The build screen fits 1280x800 and the member picked in the seat drawing owns the rules column.
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
   selectMember(0);
-  expect(el('#glFormation [data-member-index="0"]').classList.contains('selected')).toBe(true);
+  expect(el('#glBoard .board-token.ally[data-member-index="0"]').classList.contains('selected')).toBe(true);
   expect(el('#glParty [data-member="0"]').hidden).toBe(false);
   expect(el('#glParty [data-member="1"]').hidden).toBe(true);
 
   // The front swordsman reaches the golem but not the flying harpies.
-  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.in-reach')).toHaveLength(1);
-  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.air-reach')).toHaveLength(1);
-  expect(el('#glArenaEnemies').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(2);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(1);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(1);
+  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(2);
 
-  // The archer in the back row reaches all three.
+  // The archer in the back row reaches both groups.
   selectMember(2);
-  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.in-reach')).toHaveLength(2);
-  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.air-reach')).toHaveLength(0);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(2);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(0);
 
   // The fight opens from the build; the log fills, and the screen still fits one viewport.
   el<HTMLButtonElement>('[data-speed="instant"]').click();
@@ -340,20 +342,43 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect($fight().hidden).toBe(true);
 });
 
+test('the fight shows the ready pictures of the enemies on the stage', async () => {
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const kinds = [...el('#glStage').querySelectorAll<HTMLElement>('.field-unit[data-side="enemy"]')].map(
+    node => node.dataset.kind,
+  );
+  expect(kinds.length).toBeGreaterThan(0);
+  await expect
+    .poll(
+      () =>
+        kinds.every(kind => {
+          if (!kind) return false;
+          const image = foeImage(kind as EnemyKind);
+          return image.complete && image.naturalWidth === 128;
+        }),
+      { timeout: 15000 },
+    )
+    .toBe(true);
+});
+
 test('a member moves to an empty seat or swaps with another member', () => {
   openLeague('horde');
   // Pick the archer and put her on the empty front seat 3.
-  el<HTMLElement>('#glFormation [data-member="archer-1"]').click();
-  el<HTMLElement>('#glFormation [data-seat="3"] .formation-seat-empty').click();
-  expect(el('#glFormation [data-seat="3"] [data-member="archer-1"]')).toBeTruthy();
-  expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeFalsy();
+  el<HTMLElement>('#glBoard .board-token.ally[data-member="archer-1"]').click();
+  el<HTMLElement>('#glBoard .board-cell.empty[data-seat="3"]').click();
+  expect(el('#glBoard .board-token.ally[data-seat="3"][data-member="archer-1"]')).toBeTruthy();
+  expect(el('#glBoard .board-token.ally[data-seat="4"][data-member="archer-1"]')).toBeFalsy();
 
   // Pick the mage and swap her with the swordsman on seat 2.
-  el<HTMLElement>('#glFormation [data-member="mage-1"]').click();
-  el<HTMLElement>('#glFormation [data-seat="2"] [data-form-seat="2"]').click();
-  expect(el('#glFormation [data-seat="2"] [data-member="mage-1"]')).toBeTruthy();
-  expect(el('#glFormation [data-seat="5"] [data-member="mage-1"]')).toBeFalsy();
-  expect(el('#glFormation [data-seat="5"] [data-member="swordsman-2"]')).toBeTruthy();
+  el<HTMLElement>('#glBoard .board-token.ally[data-member="mage-1"]').click();
+  el<HTMLElement>('#glBoard .board-seat-number[data-form-seat="2"]').click();
+  expect(el('#glBoard .board-token.ally[data-seat="2"][data-member="mage-1"]')).toBeTruthy();
+  expect(el('#glBoard .board-token.ally[data-seat="5"][data-member="mage-1"]')).toBeFalsy();
+  expect(el('#glBoard .board-token.ally[data-seat="5"][data-member="swordsman-2"]')).toBeTruthy();
 
   // The member card shows the archer on the seat she took.
   el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
@@ -362,12 +387,49 @@ test('a member moves to an empty seat or swaps with another member', () => {
   expect(el('#glFightSeats .seat[data-seat="3"][data-id^="archer"]')).toBeTruthy();
 });
 
+test('the roster, the board and the fight show the members faces', async () => {
+  // The roster shows a portrait on every member, loaded from the member art.
+  showGuildTab('roster');
+  const portraits = [...el('#glRoster').querySelectorAll<HTMLImageElement>('img.roster-emblem')];
+  expect(portraits.length).toBeGreaterThan(0);
+  await expect
+    .poll(() => portraits.every(image => image.complete && image.naturalWidth > 0), { timeout: 15000 })
+    .toBe(true);
+
+  // The build board shows the small face inside each ally token.
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  const boardMembers = [...el('#glBoard').querySelectorAll<HTMLElement>('.board-token.ally')]
+    .map(node => node.dataset.member)
+    .filter((id): id is string => !!id);
+  expect(boardMembers.length).toBeGreaterThan(0);
+  await expect
+    .poll(
+      () =>
+        boardMembers.every(id => {
+          const image = memberFaceImage(id);
+          return !!image && image.complete && image.naturalWidth === 64;
+        }),
+      { timeout: 15000 },
+    )
+    .toBe(true);
+
+  // The fight's member cards show the same small face, and the screen still fits one viewport.
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  const seatFaces = [...el('#glFightSeats').querySelectorAll<HTMLImageElement>('img.seat-emblem')];
+  expect(seatFaces.length).toBeGreaterThan(0);
+  await expect
+    .poll(() => seatFaces.every(image => image.complete && image.naturalWidth === 64), { timeout: 15000 })
+    .toBe(true);
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+});
+
 test('the fight and the build keep their frames free of scroll with many enemies and four members', () => {
   // The horde league's swarm match: four members and six enemies.
   openLeague('horde');
   el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
-  noScroll(el('#glArenaEnemies'), 'arena enemies');
-  noScroll(el('#glFormation'), 'formation');
+  noScroll(el('#glBoard'), 'board');
   noScroll(el('#glParty'), 'rules');
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
@@ -383,8 +445,7 @@ test('the fight and the build keep their frames free of scroll with many enemies
   // The largest encounter has eight enemies, and the trial keeps four members.
   openTrial();
   change('#glEncounter', 'pack');
-  noScroll(el('#glEnemies'), 'encounter list');
-  noScroll(el('#glFormation'), 'formation');
+  noScroll(el('#glBoard'), 'board');
   noScroll(el('#glParty'), 'rules');
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
