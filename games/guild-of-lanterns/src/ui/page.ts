@@ -2320,6 +2320,7 @@ function seatCard(index: number, ally: BattleRun['allies'][number] | null): HTML
     if (ally.guarding) marks.push(t('field.guard'));
     if (ally.covering) marks.push(t('field.cover'));
     if (ally.slowTimer > 0) marks.push(t('field.slow'));
+    if (ally.wardTimer > 0) marks.push(t('field.ward'));
     if (marks.length) {
       const status = document.createElement('span');
       status.className = 'seat-mark';

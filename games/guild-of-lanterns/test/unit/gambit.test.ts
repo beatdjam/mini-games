@@ -163,7 +163,7 @@ test('a condition and an action fit only when they name the same kind of charact
 });
 
 test('every comparison set fits the slot count and pairs its condition with a fitting action', () => {
-  const classes: readonly ClassKind[] = ['swordsman', 'archer', 'mage'];
+  const classes: readonly ClassKind[] = ['swordsman', 'archer', 'mage', 'cleric'];
   for (const logic of LOGIC_IDS) {
     for (const classKind of classes) {
       const rules = GAMBITS[logic][classKind];

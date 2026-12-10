@@ -5,6 +5,7 @@ import {
   GAMBITS,
   LOGIC_IDS,
   actionAllowed,
+  intrinsicActions,
   pairAllowed,
   type ActionKind,
   type ConditionKind,
@@ -156,7 +157,12 @@ function halfGrowth(): ClassTune {
       frontPenalty: row.frontPenalty,
     };
   };
-  return { swordsman: half('swordsman'), archer: half('archer'), mage: half('mage') };
+  return {
+    swordsman: half('swordsman'),
+    archer: half('archer'),
+    mage: half('mage'),
+    cleric: half('cleric'),
+  };
 }
 
 function scaleClasses(rules: BattleRules, key: 'hp' | 'atk', mul: number): BattleRules['classes'] {
@@ -165,6 +171,7 @@ function scaleClasses(rules: BattleRules, key: 'hp' | 'atk', mul: number): Battl
     swordsman: { ...c.swordsman, [key]: c.swordsman[key] * mul },
     archer: { ...c.archer, [key]: c.archer[key] * mul },
     mage: { ...c.mage, [key]: c.mage[key] * mul },
+    cleric: { ...c.cleric, [key]: c.cleric[key] * mul },
   };
 }
 
@@ -775,6 +782,8 @@ export interface ArenaRow {
   spamRate: number; // the build that puts the area hit first and fires it whenever it can
   biasDrops: Record<ArenaClass, number>; // best rate minus the rate with that class's skills removed
   skillShare: Record<'swordsman' | 'archer', number>; // share of that class's actions that are its skills
+  clericRate: number; // the best rate of a party that puts the cleric in the mage's place
+  clericRules: readonly (readonly GambitRule[])[];
   bestRules: readonly (readonly GambitRule[])[];
   passedBest: boolean;
   passedNaive: boolean;
@@ -800,13 +809,14 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
     const bestRate = arenaRate(match, parts, best, seeds);
     const naiveRate = arenaRate(match, parts, naiveArenaRules(parts), seeds);
     const spamRate = arenaRate(match, parts, spamAoeRules(parts), seeds);
+    const cleric = clericArenaBest(match, parts, seeds);
     const biasDrops = {} as Record<ArenaClass, number>;
     for (const classKind of ARENA_CLASSES) {
       const stripped = stripClassSkills(best, parts, classKind);
       biasDrops[classKind] = bestRate - arenaRate(match, parts, stripped, seeds);
     }
     const skillShare = arenaSkillShare(match, parts, best, seeds);
-    battles += seeds * 3 + seeds * (ARENA_CLASSES.length + 2);
+    battles += seeds * 3 + seeds * (ARENA_CLASSES.length + 2) + seeds;
     rows.push({
       index,
       match,
@@ -815,6 +825,8 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
       spamRate,
       biasDrops,
       skillShare,
+      clericRate: cleric.rate,
+      clericRules: cleric.rules,
       bestRules: best,
       passedBest: bestRate >= ARENA_TARGET_WIN,
       passedNaive: index < ARENA_EASY_MATCHES || naiveRate < ARENA_NAIVE_MAX,
@@ -837,6 +849,25 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
     '',
     ...rows.map(
       row => `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.bestRules, arenaParts(row.index))}`,
+    ),
+    '',
+    '## 僧侶を入れた組',
+    '',
+    '一番強い組の魔法使いを僧侶に替え、同じ手順で一番強い組を探した。値は各試合の勝率。',
+    '',
+    '| # | 試合 | 僧侶なし | 僧侶入り | 僧侶入りが上回ったか |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows.map(
+      row =>
+        `| ${row.index + 1} | ${row.match.id} | ${pct(row.bestRate)} | ${pct(row.clericRate)} | ${row.clericRate > row.bestRate ? '上回った' : ''} |`,
+    ),
+    `| 上回った試合 | | | | ${rows.filter(row => row.clericRate > row.bestRate).length} / ${rows.length} |`,
+    '',
+    '### 僧侶入りの組の中身',
+    '',
+    ...rows.map(
+      row =>
+        `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.clericRules, clericArenaParts(arenaParts(row.index)))}`,
     ),
     '',
     '## 職業を1つ抜いたときの勝率の下がり方',
@@ -863,6 +894,25 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
     '',
   ].join('\n');
   return { markdown, rows, checks, elapsedMs, battles };
+}
+
+// The cleric takes the mage's place in the back row, so the party still has a front, a physical attacker and a caster.
+// Everything here is provisional (仮).
+function clericArenaParts(parts: ArenaParts): ArenaParts {
+  return {
+    ...parts,
+    allies: parts.allies.map((ally, index) => (index === 2 ? { classKind: 'cleric', row: 'back' } : ally)),
+  };
+}
+
+function clericArenaBest(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  seeds: number,
+): { rate: number; rules: readonly (readonly GambitRule[])[] } {
+  const withCleric = clericArenaParts(parts);
+  const rules = bestArenaBuild(match, withCleric, seeds);
+  return { rate: arenaRate(match, withCleric, rules, seeds), rules };
 }
 
 // The league reward check: every way of taking two of each conquest's three candidates, and the strongest build each
@@ -1217,6 +1267,15 @@ function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
   );
 }
 
+// The actions a class can offer: the archive's actions plus its own intrinsic skills, all allowed for that class.
+function arenaActionsFor(parts: ArenaParts, classKind: ClassKind): ActionKind[] {
+  const actions = [...parts.actions];
+  for (const action of intrinsicActions(classKind)) {
+    if (!actions.includes(action)) actions.push(action);
+  }
+  return actions.filter(action => actionAllowed(classKind, action));
+}
+
 // The build that never saves the area hit: the mage puts it first and fires it whenever there is an enemy.
 function spamAoeRules(parts: ArenaParts): GambitRule[][] {
   return parts.allies.map(ally =>
@@ -1405,7 +1464,7 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
   const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
     match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
   const hasCondition = (condition: ConditionKind): boolean => parts.conditions.includes(condition);
-  const hasAction = (action: ActionKind): boolean => parts.actions.includes(action) && actionAllowed(classKind, action);
+  const hasAction = (action: ActionKind): boolean => arenaActionsFor(parts, classKind).includes(action);
   switch (answer) {
     case 'healer': {
       if (!has('healer') || !hasCondition('healerEnemy')) return [];
@@ -1437,8 +1496,8 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
         if (!enemyElement) continue;
         for (const element of ELEMENTS) {
           if (ELEMENT_BEATS[element] !== enemyElement) continue;
-          const action = elementAction(element);
-          if (!hasAction(action)) continue;
+          const action = classKind === 'cleric' ? (element === 'light' ? 'purify' : null) : elementAction(element);
+          if (!action || !hasAction(action)) continue;
           out.push({ when: { kind: 'enemyWeakTo', element }, then: action });
         }
       }
@@ -1449,6 +1508,8 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
         return [{ when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' }];
       return [];
     case 'mend':
+      if (classKind === 'cleric' && hasCondition('allyHpBelow') && hasAction('heal'))
+        return [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'heal' }];
       return classKind === 'mage' && hasCondition('allyHpBelow') && hasAction('mend')
         ? [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'mend' }]
         : [];
@@ -1482,6 +1543,7 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
         if (hasAction('aimedShot') && (has('flying') || has('tough')))
           out.push({ when: { kind: 'nearestEnemy' }, then: 'aimedShot' });
       }
+      if (classKind === 'cleric' && hasAction('purify')) out.push({ when: { kind: 'nearestEnemy' }, then: 'purify' });
       return out;
     }
   }
@@ -1499,9 +1561,7 @@ const ARENA_SKIP_ACTIONS: readonly ActionKind[] = ['moveFront', 'moveBack'];
 
 function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, classKind: ClassKind): GambitRule[] {
   const conditions = arenaConditions(match, parts);
-  const actions = parts.actions.filter(
-    action => actionAllowed(classKind, action) && !ARENA_SKIP_ACTIONS.includes(action),
-  );
+  const actions = arenaActionsFor(parts, classKind).filter(action => !ARENA_SKIP_ACTIONS.includes(action));
   const out: GambitRule[] = [];
   const seen = new Set<string>();
   for (const when of conditions) {

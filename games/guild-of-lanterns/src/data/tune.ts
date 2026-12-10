@@ -48,6 +48,18 @@ export const BATTLE_TUNE = {
   stormAreaMul: 0.55, // the storm's area hit on each living ally, as a share of its normal hit
 };
 
+// The cleric's skills: the heal, the ward and the cleansing light. The heal gives more than the mage's small heal, so
+// the cleric is the one who mends. Everything here is provisional (仮).
+export const CLERIC_TUNE = {
+  healMpCost: 7, // MP the cleric spends on the heal
+  healRatio: 0.28, // share of the target's max HP the heal gives
+  wardMpCost: 6, // MP the cleric spends on the ward
+  wardSec: 5, // s the ward keeps the target's damage down
+  wardTakenMul: 0.6, // a warded character takes this much damage
+  purifyMpCost: 8, // MP the cleric spends on the cleansing light
+  purifyMul: 1.5, // the cleansing light's share of a normal hit
+} as const;
+
 // The area hit: its total damage is a multiple of one normal hit, split across the enemies it reaches, with a cap
 // on what one enemy takes. It costs more MP and more of the next action's gauge, so the mage has to choose when to
 // spend it. Everything here is provisional (仮).
@@ -135,6 +147,7 @@ export const CLASS_TUNE: ClassTune = {
   swordsman: { hp: 11, atk: 2, def: 0.6, speed: 0.05, mp: 0, spirit: 2, reach: 1, frontPenalty: 1 },
   archer: { hp: 8, atk: 1.9, def: 0.4, speed: 0.05, mp: 0, spirit: 1.5, reach: 3, frontPenalty: 0.7 },
   mage: { hp: 7, atk: 2.4, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
+  cleric: { hp: 7, atk: 1.8, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
 };
 
 // The gambit conditions that compare HP use these shares. The condition itself only carries the name of the

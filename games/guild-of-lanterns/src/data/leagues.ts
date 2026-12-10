@@ -14,13 +14,13 @@ export interface League {
 
 export const LEAGUES: readonly League[] = [
   // The first matches: soldiers, a golem and the hall of healers.
-  { id: 'novice', matchIds: ['yard', 'sky', 'healers'], recruit: 'archer-2' },
+  { id: 'novice', matchIds: ['yard', 'sky', 'healers'], recruit: 'cleric-1' },
   // The wolves, the storm and the stone wall.
-  { id: 'horde', matchIds: ['swarm', 'horde', 'gale', 'wall'], recruit: 'mage-2' },
+  { id: 'horde', matchIds: ['swarm', 'horde', 'gale', 'wall'], recruit: 'archer-2' },
   // The crypt and the storm below it.
-  { id: 'crypt', matchIds: ['crypt', 'cryptDeep', 'stormDeep'], recruit: 'swordsman-3' },
+  { id: 'crypt', matchIds: ['crypt', 'cryptDeep', 'stormDeep'], recruit: 'mage-2' },
   // The deepest matches, ending at the flood.
-  { id: 'deep', matchIds: ['mixedDeep', 'last', 'wornDown', 'wingWall', 'flood'], recruit: null },
+  { id: 'deep', matchIds: ['mixedDeep', 'last', 'wornDown', 'wingWall', 'flood'], recruit: 'swordsman-3' },
 ];
 
 // A match's place in the arena's fixed order. A missing id reads as -1.

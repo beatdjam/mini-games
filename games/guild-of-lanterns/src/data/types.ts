@@ -9,7 +9,7 @@ export type Row = 'front' | 'back';
 // The six seats a party lines up in: 1-3 in the front row and 4-6 in the back row.
 export type Seat = 1 | 2 | 3 | 4 | 5 | 6;
 
-export type ClassKind = 'swordsman' | 'archer' | 'mage';
+export type ClassKind = 'swordsman' | 'archer' | 'mage' | 'cleric';
 
 export type AttackKind = 'melee' | 'ranged' | 'magic';
 

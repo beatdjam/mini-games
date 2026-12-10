@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { GAMBITS, type ActionKind, type GambitCondition, type GambitRule } from '../../src/data/gambits.ts';
 import { BATTLE_RULES } from '../../src/data/rules.ts';
-import { AOE_TUNE, CRIT_TUNE, SLOW_TUNE, TRIP_TUNE } from '../../src/data/tune.ts';
-import type { EncounterId, Row } from '../../src/data/types.ts';
+import { AOE_TUNE, CLERIC_TUNE, CRIT_TUNE, SLOW_TUNE, TRIP_TUNE } from '../../src/data/tune.ts';
+import type { EncounterId, PartySlot, Row } from '../../src/data/types.ts';
 import {
   aoeShare,
   createBattle,
@@ -315,6 +315,83 @@ test('the mage heals the ally its condition picks with the small heal', () => {
 });
 
 const HEALER_INTERRUPT: GambitRule = { when: { kind: 'healerEnemy' }, then: 'interruptShot' };
+
+const CLERIC_PARTY: readonly PartySlot[] = [
+  { classKind: 'swordsman', row: 'front', seat: 1 },
+  { classKind: 'cleric', row: 'back', seat: 4 },
+];
+
+test('the cleric heals the ally its condition picks', () => {
+  const HEAL: GambitRule = { when: { kind: 'allyHpBelow', pct: 60 }, then: 'heal' };
+  const run = createBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    seed: 1,
+    level: 5,
+    party: CLERIC_PARTY,
+    partyGambits: [[NEAREST], [HEAL]],
+  });
+  run.allies[0].hp = 10;
+  for (const ally of run.allies) ally.gauge = ally.id === 'cleric-1' ? run.tune.gaugeMax : 0;
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'cleric-1' && item.action === 'heal') ?? null;
+  }
+  expect(event?.targets[0]?.id).toBe('swordsman-0');
+  expect(event?.targets[0]?.heal).toBeGreaterThan(0);
+  expect(run.allies[1].mp).toBe(run.allies[1].maxMp - CLERIC_TUNE.healMpCost);
+});
+
+test('the guarding prayer leaves the chosen ally warded', () => {
+  const PRAYER: GambitRule = { when: { kind: 'allyHpBelow', pct: 100 }, then: 'prayer' };
+  const run = createBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    seed: 1,
+    level: 5,
+    party: CLERIC_PARTY,
+    partyGambits: [[NEAREST], [PRAYER]],
+  });
+  run.allies[0].hp = 10;
+  for (const ally of run.allies) ally.gauge = ally.id === 'cleric-1' ? run.tune.gaugeMax : 0;
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    event = run.events.find(item => item.actorId === 'cleric-1' && item.action === 'prayer') ?? null;
+  }
+  expect(event?.targets[0]?.id).toBe('swordsman-0');
+  expect(run.allies[0].wardTimer).toBeGreaterThan(0);
+  expect(run.allies[1].mp).toBe(run.allies[1].maxMp - CLERIC_TUNE.wardMpCost);
+});
+
+test('the cleric plain attack carries light', () => {
+  const run = createBattle({
+    enemies: [{ kind: 'undead', row: 'front' }],
+    seed: 1,
+    level: 1,
+    party: CLERIC_PARTY,
+    partyGambits: [[NEAREST], [NEAREST]],
+  });
+  run.allies[1].gauge = run.tune.gaugeMax;
+  const event = firstActorEvent(run, 'cleric');
+  expect(event?.action).toBe('attack');
+  expect(event?.targets[0]?.effect).toBe('strong');
+});
+
+test('the cleansing light spends MP and is strong on the dark', () => {
+  const PURIFY: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'purify' };
+  const run = createBattle({
+    enemies: [{ kind: 'undead', row: 'front' }],
+    seed: 1,
+    level: 1,
+    party: CLERIC_PARTY,
+    partyGambits: [[NEAREST], [PURIFY]],
+  });
+  run.allies[1].gauge = run.tune.gaugeMax;
+  const event = firstActorEvent(run, 'cleric');
+  expect(event?.action).toBe('purify');
+  expect(event?.targets[0]?.effect).toBe('strong');
+  expect(run.allies[1].mp).toBe(run.allies[1].maxMp - CLERIC_TUNE.purifyMpCost);
+});
 
 test('the healer enemy -> interrupting shot stops the shaman cast', () => {
   const run = createBattle({

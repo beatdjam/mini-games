@@ -167,7 +167,7 @@ test('the guild opens, picks the three who go out, and wins the first league mat
     (section.textContent ?? '').includes(t('guild.conquest.title')),
   );
   expect(reveal).toBeTruthy();
-  expect(reveal!.textContent).toContain(t('member.archer-2'));
+  expect(reveal!.textContent).toContain(t('member.cleric-1'));
   expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
   const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
   expect(candidates).toHaveLength(3);

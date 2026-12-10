@@ -73,6 +73,9 @@ export type ActionKind =
   | 'lightAttack'
   | 'aoe'
   | 'mend'
+  | 'heal'
+  | 'prayer'
+  | 'purify'
   | 'guard'
   | 'coverFront'
   | 'moveFront'
@@ -95,6 +98,9 @@ export const ACTION_TARGET: Record<ActionKind, TargetKind> = {
   lightAttack: 'enemy',
   aoe: 'enemy',
   mend: 'ally',
+  heal: 'ally',
+  prayer: 'ally',
+  purify: 'enemy',
   guard: 'self',
   coverFront: 'ally',
   moveFront: 'self',
@@ -124,12 +130,24 @@ const MAGE_SKILLS: readonly ActionKind[] = [
 ];
 const SWORDSMAN_SKILLS: readonly ActionKind[] = ['coverFront', 'taunt', 'heavyBlow', 'trip', 'assault'];
 const ARCHER_SKILLS: readonly ActionKind[] = ['aimedShot', 'doubleShot', 'interruptShot', 'slowArrow'];
+const CLERIC_SKILLS: readonly ActionKind[] = ['heal', 'prayer', 'purify'];
 
 export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean {
   if (MAGE_SKILLS.includes(action)) return classKind === 'mage';
   if (SWORDSMAN_SKILLS.includes(action)) return classKind === 'swordsman';
   if (ARCHER_SKILLS.includes(action)) return classKind === 'archer';
+  if (CLERIC_SKILLS.includes(action)) return classKind === 'cleric';
   return true;
+}
+
+// The skills a class carries from the start, before any arena reward. The cleric's healing kit is the class's role, so
+// a cleric can build it as soon as it joins. The other classes still earn their skills as parts.
+const INTRINSIC_ACTIONS: Partial<Record<ClassKind, readonly ActionKind[]>> = {
+  cleric: CLERIC_SKILLS,
+};
+
+export function intrinsicActions(classKind: ClassKind): readonly ActionKind[] {
+  return INTRINSIC_ACTIONS[classKind] ?? [];
 }
 
 // The pool an action spends. When the pool is short, the battle falls back to the plain attack on the same target,
@@ -142,6 +160,9 @@ const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {
   earthAttack: 'mp',
   lightAttack: 'mp',
   mend: 'mp',
+  heal: 'mp',
+  prayer: 'mp',
+  purify: 'mp',
   taunt: 'spirit',
   heavyBlow: 'spirit',
   trip: 'spirit',
@@ -194,41 +215,50 @@ const HIT_HORDE: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'aoe' };
 const MEND_LOW: GambitRule = { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'mend' };
 const WEAK_TO_FIRE: GambitRule = { when: { kind: 'enemyWeakTo', element: 'fire' }, then: 'fireAttack' };
 const WEAK_TO_LIGHT: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'lightAttack' };
+const HEAL_LOW: GambitRule = { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'heal' };
+const PURIFY_DARK: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'purify' };
 
 // The nine sets the comparison runs. Each character carries at most GAMBIT_TUNE.slots rules, so a set has to
-// choose which answers to bring: the archer's flying and healer, the mage's tough and horde, the swordsman's guard.
+// choose which answers to bring: the archer's flying and healer, the mage's tough and horde, the swordsman's guard,
+// the cleric's heal and light.
 export const GAMBITS: Record<LogicId, GambitSet> = {
   // Everyone hits the nearest enemy: the set with no answer at all.
   naive: {
     swordsman: [NEAREST],
     archer: [NEAREST],
     mage: [NEAREST],
+    cleric: [NEAREST],
   },
   // The archer brings down a flying enemy; the mage opens a tough one.
   flying: {
     swordsman: [NEAREST],
     archer: [HIT_FLYING, NEAREST],
     mage: [HIT_TOUGH, NEAREST],
+    cleric: [NEAREST],
   },
-  // The archer and the mage take the healer out first.
+  // The archer and the mage take the healer out first; the cleric keeps the party standing.
   healer: {
     swordsman: [GUARD_SELF, NEAREST],
     archer: [HIT_HEALER, HIT_FLYING, NEAREST],
     mage: [HIT_HEALER, HIT_TOUGH, NEAREST],
+    cleric: [HEAL_LOW, NEAREST],
   },
   // The mage carries the tough answer; the swordsman finishes the weakest reachable enemy.
   tough: {
     swordsman: [LOWEST, GUARD_SELF, NEAREST],
     archer: [HIT_FLYING, NEAREST],
     mage: [HIT_TOUGH, NEAREST],
+    cleric: [PURIFY_DARK, NEAREST],
   },
   // The mage's area hit leads, with the healer and the tough answer behind it.
   horde: {
     swordsman: [NEAREST],
     archer: [HIT_HEALER, NEAREST],
     mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
+    cleric: [NEAREST],
   },
-  // Everyone spends a rule on staying alive: the swordsman guards, the archer steps back, the mage mends.
+  // Everyone spends a rule on staying alive: the swordsman guards, the archer steps back, the mage mends, the cleric
+  // heals.
   guard: {
     swordsman: [
       GUARD_SELF,
@@ -237,18 +267,21 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
     ],
     archer: [BACK_OFF, HIT_HEALER, NEAREST],
     mage: [MEND_LOW, HIT_TOUGH, NEAREST],
+    cleric: [HEAL_LOW, NEAREST],
   },
   // A little of everything, spread over the party: no class carries a full answer.
   jack: {
     swordsman: [GUARD_SELF, NEAREST],
     archer: [HIT_FLYING, HIT_HEALER, NEAREST],
     mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
+    cleric: [HEAL_LOW, PURIFY_DARK, NEAREST],
   },
   // Everyone finishes the weakest enemy, so a wounded enemy does not get another turn.
   focus: {
     swordsman: [GUARD_SELF, LOWEST],
     archer: [HIT_HEALER, LOWEST],
     mage: [HIT_TOUGH, LOWEST],
+    cleric: [HEAL_LOW, LOWEST],
   },
   // The mage matches the attribute; the swordsman and the archer finish the weakest, so the set stays a forest
   // specialist instead of a universal one. The other skills are left to the builder and the unit tests.
@@ -256,6 +289,7 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
     swordsman: [GUARD_SELF, LOWEST],
     archer: [HIT_HEALER, LOWEST],
     mage: [WEAK_TO_FIRE, WEAK_TO_LIGHT, NEAREST],
+    cleric: [PURIFY_DARK, NEAREST],
   },
 };
 

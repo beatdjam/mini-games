@@ -289,6 +289,7 @@ export class BattleField {
       event.action === 'moveBlocked' ||
       event.action === 'coverFront' ||
       event.action === 'taunt' ||
+      event.action === 'prayer' ||
       event.action === 'casting'
     ) {
       this.pulse(actorView.root);
@@ -582,6 +583,7 @@ function statusMarks(unit: Combatant): HTMLElement[] {
   if (unit.guarding) add(t('field.guard'));
   if (unit.covering) add(t('field.cover'));
   if (unit.slowTimer > 0) add(t('field.slow'));
+  if (unit.wardTimer > 0) add(t('field.ward'));
   return marks;
 }
 

@@ -8,6 +8,7 @@ import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import {
   AOE_TUNE,
   ASSAULT_TUNE,
+  CLERIC_TUNE,
   ELEMENT_TUNE,
   GAMBIT_TUNE,
   INTERRUPT_TUNE,
@@ -67,6 +68,7 @@ export interface Combatant extends GambitActor {
   castTotal: number; // s the cast or charge takes in all
   castTargetId: string | null; // the ally a heal or a charge is aimed at
   slowTimer: number; // s left before the character's gauge fills at its usual rate
+  wardTimer: number; // s left before the cleric's ward stops keeping the damage down
   interrupts: number; // how many casts an archer has interrupted
 }
 
@@ -243,6 +245,10 @@ function tickTimers(actors: Combatant[], dt: number): void {
       actor.slowTimer -= dt;
       if (actor.slowTimer < 0) actor.slowTimer = 0;
     }
+    if (actor.wardTimer > 0) {
+      actor.wardTimer -= dt;
+      if (actor.wardTimer < 0) actor.wardTimer = 0;
+    }
   }
 }
 
@@ -354,6 +360,7 @@ function makeAllies(
       castTotal: 0,
       castTargetId: null,
       slowTimer: 0,
+      wardTimer: 0,
       interrupts: 0,
     });
   }
@@ -418,6 +425,7 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
       castTotal: 0,
       castTargetId: null,
       slowTimer: 0,
+      wardTimer: 0,
       interrupts: 0,
     });
   }
@@ -683,6 +691,52 @@ function allyAct(
       });
       return;
     }
+    case 'heal': {
+      // The cleric's heal is the class's own; another class cannot run it. A short MP falls back to an enemy attack,
+      // never to the ally the heal was aimed at.
+      if (!target || actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.healMpCost) {
+        strike(actor, nearestTarget(enemies), tune, crit, rng, 'attack', chosen.rule, events);
+        return;
+      }
+      if (target.hp >= target.maxHp) {
+        events.push({ actorId: actor.id, action: 'heal', rule: chosen.rule, targets: [] });
+        return;
+      }
+      actor.mp -= CLERIC_TUNE.healMpCost;
+      const before = target.hp;
+      target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * CLERIC_TUNE.healRatio));
+      events.push({
+        actorId: actor.id,
+        action: 'heal',
+        rule: chosen.rule,
+        targets: [{ id: target.id, damage: 0, heal: target.hp - before, effect: 'normal', crit: false }],
+      });
+      return;
+    }
+    case 'prayer': {
+      if (!target || actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.wardMpCost) {
+        strike(actor, nearestTarget(enemies), tune, crit, rng, 'attack', chosen.rule, events);
+        return;
+      }
+      actor.mp -= CLERIC_TUNE.wardMpCost;
+      target.wardTimer = CLERIC_TUNE.wardSec;
+      events.push({
+        actorId: actor.id,
+        action: 'prayer',
+        rule: chosen.rule,
+        targets: [{ id: target.id, damage: 0, heal: 0, effect: 'normal', crit: false }],
+      });
+      return;
+    }
+    case 'purify': {
+      if (actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.purifyMpCost) {
+        attackInstead();
+        return;
+      }
+      actor.mp -= CLERIC_TUNE.purifyMpCost;
+      strike(actor, target, tune, crit, rng, 'purify', chosen.rule, events, CLERIC_TUNE.purifyMul, 'light');
+      return;
+    }
   }
 }
 
@@ -729,8 +783,10 @@ function strike(
   ignoreFrontPenalty = false,
   forceReach = false,
 ): void {
+  // The cleric's plain attack carries light: it is the class's own attribute, not a chosen skill.
+  const attackElement = element ?? (actor.classKind === 'cleric' ? 'light' : null);
   if (target && (forceReach ? !(actor.attack === 'melee' && target.airborne) : reachHolds(actor, target))) {
-    const hitResult = hit(actor, target, tune, crit, mul, rng, false, element, ignoreFrontPenalty);
+    const hitResult = hit(actor, target, tune, crit, mul, rng, false, attackElement, ignoreFrontPenalty);
     events.push({
       actorId: actor.id,
       action,
@@ -740,7 +796,7 @@ function strike(
           id: target.id,
           damage: hitResult.damage,
           heal: 0,
-          effect: hitEffect(actor, target, tune, false, element, ignoreFrontPenalty),
+          effect: hitEffect(actor, target, tune, false, attackElement, ignoreFrontPenalty),
           crit: hitResult.crit,
         },
       ],
@@ -970,6 +1026,7 @@ function hit(
   }
   raw *= share;
   raw *= elementMultiplier(element, target.element);
+  if (target.wardTimer > 0) raw *= CLERIC_TUNE.wardTakenMul;
   if (target.guarding) raw *= tune.guardTakenMul;
   const critical = rng.rand(0, 1) < crit.chance;
   if (critical) raw *= crit.mul;
@@ -998,6 +1055,7 @@ function hitEffect(
   if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) mul *= tune.archerFlyingMul;
   if (!magic && !ignoreFrontPenalty && attacker.row === 'front') mul *= attacker.frontPenalty;
   mul *= elementMultiplier(element, target.element);
+  if (target.wardTimer > 0) mul *= CLERIC_TUNE.wardTakenMul;
   if (target.guarding) mul *= tune.guardTakenMul;
   if (areaHit && hasTrait(target, 'horde')) return 'strong';
   if (mul > 1) return 'strong';

@@ -192,7 +192,7 @@ test('the cleared count, the leagues and each member rules are saved and read ba
   const progress = createGuildProgress();
   progress.cleared = 4;
   progress.conquered = ['novice'];
-  progress.roster = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'archer-2'];
+  progress.roster = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1', 'archer-2'];
   progress.party = ['swordsman-1', 'swordsman-2', 'archer-1', 'archer-2'];
   progress.rules = {
     'swordsman-1': normalizeMemberRules([], arenaParts(progress.cleared), ROSTER['swordsman-1']!),
@@ -241,7 +241,7 @@ test('an old arena save rebuilds the leagues, the roster and the archive', () =>
   const loaded = loadGuildProgress();
   expect(loaded.cleared).toBe(3);
   expect(loaded.conquered).toEqual(['novice']);
-  expect(loaded.roster).toContain('archer-2');
+  expect(loaded.roster).toContain('cleric-1');
   // The old party lists go to the first member of the same class.
   expect(loaded.rules['swordsman-1']?.[0]).toEqual({ when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' });
   expect(loaded.rules['archer-1']?.[0]).toEqual({ when: { kind: 'flyingEnemy' }, then: 'attack' });

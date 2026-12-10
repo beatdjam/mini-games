@@ -1,7 +1,14 @@
 // The arena and the guild: the leagues the matches are split into, the archive a win adds to, the roster and the
 // rules each member carries. It reads the battle module and never draws.
 import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
-import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
+import {
+  actionAllowed,
+  intrinsicActions,
+  pairAllowed,
+  type ActionKind,
+  type ConditionKind,
+  type GambitRule,
+} from '../data/gambits.ts';
 import {
   LEAGUES,
   REWARD_OFFER_COUNT,
@@ -323,7 +330,11 @@ export function memberSlotsFor(parts: ArenaParts, member: GuildMember): number {
 
 // The actions a member may put in a rule: the archive's actions, the class's own skills, and the temperament's veto.
 export function memberActions(parts: ArenaParts, member: GuildMember): ActionKind[] {
-  return parts.actions.filter(
+  const actions = [...parts.actions];
+  for (const action of intrinsicActions(member.classKind)) {
+    if (!actions.includes(action)) actions.push(action);
+  }
+  return actions.filter(
     action => actionAllowed(member.classKind, action) && temperamentAllows(member.temperament, action),
   );
 }

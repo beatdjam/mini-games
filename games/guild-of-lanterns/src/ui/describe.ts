@@ -2,7 +2,16 @@
 // from the tune tables, so a value changes in one place. Everything here is provisional (仮).
 import { t } from '@engine/core/index.ts';
 import type { ActionKind, GambitCondition } from '../data/gambits.ts';
-import { AOE_TUNE, ASSAULT_TUNE, BATTLE_TUNE, INTERRUPT_TUNE, SLOW_TUNE, TAUNT_TUNE, TRIP_TUNE } from '../data/tune.ts';
+import {
+  AOE_TUNE,
+  ASSAULT_TUNE,
+  BATTLE_TUNE,
+  CLERIC_TUNE,
+  INTERRUPT_TUNE,
+  SLOW_TUNE,
+  TAUNT_TUNE,
+  TRIP_TUNE,
+} from '../data/tune.ts';
 import { aoeShare } from '../logic/battle.ts';
 
 export function describeCondition(condition: GambitCondition): string {
@@ -94,6 +103,19 @@ export function describeAction(action: ActionKind, enemyCount?: number): string 
         mp: BATTLE_TUNE.mendMpCost,
         heal: Math.round(BATTLE_TUNE.mendHealRatio * 100),
       });
+    case 'heal':
+      return t('action.desc.heal', {
+        mp: CLERIC_TUNE.healMpCost,
+        heal: Math.round(CLERIC_TUNE.healRatio * 100),
+      });
+    case 'prayer':
+      return t('action.desc.prayer', {
+        mp: CLERIC_TUNE.wardMpCost,
+        sec: CLERIC_TUNE.wardSec,
+        mul: CLERIC_TUNE.wardTakenMul,
+      });
+    case 'purify':
+      return t('action.desc.purify', { mp: CLERIC_TUNE.purifyMpCost, mul: CLERIC_TUNE.purifyMul });
     case 'guard':
       return t('action.desc.guard', { mul: BATTLE_TUNE.guardTakenMul });
     case 'coverFront':
