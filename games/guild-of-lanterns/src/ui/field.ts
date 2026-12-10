@@ -32,6 +32,10 @@ const BACKDROP_SOURCES: Record<BattleBackdropId, string> = {
   cave: bgCave,
 };
 
+export function backdropSourceUrl(id: BattleBackdropId): string {
+  return BACKDROP_SOURCES[id];
+}
+
 // One picture per battlefield, made the first time the stage asks for it and then reused.
 const backdropImages = new Map<BattleBackdropId, HTMLImageElement>();
 

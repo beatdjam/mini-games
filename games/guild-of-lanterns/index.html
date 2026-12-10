@@ -98,8 +98,35 @@
   --gl-roster-bench-saturate:.45; /* provisional (仮): the colour a benched member keeps */
   --gl-roster-bench-brightness:.75; /* provisional (仮): how dark a benched member sits */
   --gl-roster-bench-opacity:.7; /* provisional (仮): a benched member's fade */
-  --gl-league-foe:38px; /* provisional (仮): one enemy face on a league card */
-  --gl-league-recruit:44px; /* provisional (仮): the companion's portrait on a league card */
+  --gl-league-foe:44px; /* provisional (仮): one enemy face on a league card */
+  --gl-match-foe:40px; /* provisional (仮): one enemy face in the match list */
+  --gl-league-recruit:28px; /* provisional (仮): the companion's portrait on a league card */
+  --gl-league-art-height:120px; /* provisional (仮): the battlefield picture across a league card's top */
+  --gl-league-art-body:76px; /* provisional (仮): where a league card's words start, over the picture's foot */
+  --gl-league-detail-width:430px; /* provisional (仮): the match column beside the leagues */
+  --gl-league-gap:14px; /* provisional (仮): between the league cards */
+  --gl-league-name-size:19px; /* provisional (仮): a league card's name */
+  --gl-league-pad-x:16px; /* provisional (仮): a league card's side padding */
+  --gl-league-pad-bottom:14px; /* provisional (仮): a league card's bottom padding */
+  --gl-league-head-gap:10px; /* provisional (仮): between the lamp, the name and the state */
+  --gl-league-foe-gap:4px; /* provisional (仮): between enemy faces on a league card */
+  --gl-league-foe-top:6px; /* provisional (仮): above the enemy faces on a league card */
+  --gl-league-foot-row-gap:6px; /* provisional (仮): between the foot's lines */
+  --gl-league-reward-gap:6px; /* provisional (仮): between the conquest label and its reward */
+  --gl-league-part-gap:4px; /* provisional (仮): between reward parts */
+  --gl-match-panel-pad:16px 18px; /* provisional (仮): the match column's inner padding */
+  --gl-match-list-gap:10px; /* provisional (仮): between the rows of the match list */
+  --gl-match-num:30px; /* provisional (仮): a match row's number circle */
+  --gl-match-num-line:#3a4c88; /* provisional (仮): the edge of that number circle */
+  --gl-match-row-pad:12px 14px; /* provisional (仮): a match row's inner padding */
+  --gl-match-row-gap:6px 10px; /* provisional (仮): between a match row's blocks */
+  --gl-match-radius:10px; /* provisional (仮): a match row's corner */
+  --gl-match-row-fill:rgba(14,20,48,.4); /* provisional (仮): a match row's face */
+  --gl-match-name-size:17px; /* provisional (仮): a match row's name */
+  --gl-match-foe-gap:4px; /* provisional (仮): between the enemy faces in a match row */
+  --gl-league-action-gap:8px; /* provisional (仮): between the way in and start over */
+  --gl-league-action-pad:9px 14px; /* provisional (仮): the way into a match */
+  --gl-league-hint-pad:10px; /* provisional (仮): above the one-line how-to-play */
   --gl-archive-unused-opacity:.55; /* provisional (仮): a part no member uses in the current build */
   --gl-archive-locked-opacity:.55; /* provisional (仮): a part still behind a lock */
   --gl-build-face:76px; /* provisional (仮): a party seat's face on the build board */
@@ -212,24 +239,31 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .floor-chip{font-size:var(--gl-font-small);color:var(--gl-muted);border:0;background:var(--gl-chip-bg);padding:3px 8px;border-radius:var(--gl-radius-small)}
 .arena{margin:4px 0 8px;border:1px solid var(--gl-line-soft);background:var(--gl-sunk);padding:8px;border-radius:var(--gl-radius-small)}
 .arena-reward{border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small)}
-.league-matches{display:flex;flex-direction:column;min-height:0;gap:6px;border:1px solid var(--gl-line-soft);background:var(--gl-panel-fill);border-radius:var(--gl-radius);padding:8px 10px}
+.league-matches{display:flex;flex-direction:column;min-height:0;gap:8px;border:1px solid var(--gl-line-soft);background:var(--gl-panel-fill);border-radius:var(--gl-radius);padding:var(--gl-match-panel-pad)}
 .league-matches-head{font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold);text-transform:uppercase}
-.league-match-list{display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden}
-.league-match{display:grid;grid-template-columns:1.4em minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:2px 8px;text-align:left;padding:5px 8px}
-.league-match-num{grid-column:1;grid-row:1;color:var(--gl-lamp);font-variant-numeric:tabular-nums;text-align:right;align-self:baseline}
-.league-match-name{grid-column:2;grid-row:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.league-match-mark{grid-column:3;grid-row:1;font-size:var(--gl-font-tiny);color:var(--gl-dim);white-space:nowrap}
-.league-match-detail{grid-column:2 / -1;grid-row:2;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
-.league-match-foes{display:flex;align-items:center;gap:3px;min-width:0}
-.league-match-foe{display:grid;place-items:center;width:var(--gl-league-foe);height:var(--gl-league-foe);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
+.league-match-list{display:flex;flex-direction:column;gap:var(--gl-match-list-gap);min-height:0;overflow:hidden}
+.league-match{display:grid;grid-template-columns:var(--gl-match-num) minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:var(--gl-match-row-gap);text-align:left;padding:var(--gl-match-row-pad);border:1px solid var(--gl-line-soft);border-radius:var(--gl-match-radius);background:var(--gl-match-row-fill)}
+.league-match:hover{border-color:var(--gl-line)}
+.league-match.current{border-color:var(--gl-lamp)}
+.league-match-num{grid-column:1;grid-row:1;display:grid;place-items:center;width:var(--gl-match-num);height:var(--gl-match-num);border:1px solid var(--gl-match-num-line);border-radius:50%;color:var(--gl-muted);font-weight:900;font-variant-numeric:tabular-nums}
+.league-match.current .league-match-num{color:var(--gl-lamp)}
+.league-match-name{grid-column:2;grid-row:1;font-size:var(--gl-match-name-size);font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.league-match-mark{grid-column:3;grid-row:1;font-size:var(--gl-font-tiny);font-weight:800;color:var(--gl-dim);white-space:nowrap}
+.league-match.current .league-match-mark{color:var(--gl-lamp)}
+.league-match-detail{grid-column:2 / -1;grid-row:2;display:flex;align-items:center;flex-wrap:wrap;gap:var(--gl-match-foe-gap);min-width:0}
+.league-match-foes{display:flex;align-items:center;gap:var(--gl-match-foe-gap);min-width:0}
+.league-match-foe{display:grid;place-items:center;width:var(--gl-match-foe);height:var(--gl-match-foe);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
 .league-match-foe img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
-.league-match-reward{font-size:var(--gl-font-tiny);color:var(--gl-muted)}
+.league-match-reward{font-size:var(--gl-font-small);font-weight:800;color:var(--gl-lamp)}
 .league-match.won{border-color:var(--gl-line);color:var(--gl-name)}
 .league-match.won .league-match-mark{color:var(--gl-lamp-soft)}
-.league-match.locked{opacity:.5}
-.league-reset{margin-top:auto;padding-top:6px;border-top:1px solid var(--gl-line-faint);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.league-match.locked{opacity:.55}
+.league-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gl-league-action-gap);margin-top:var(--gl-league-action-gap)}
+.league-actions .league-go{flex:1 1 auto;min-width:0;font-size:var(--gl-font-body);font-weight:800;padding:var(--gl-league-action-pad)}
+.league-reset{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .league-reset-ask{font-size:var(--gl-font-small);color:var(--gl-muted)}
-.league-reset button{font-size:var(--gl-font-small);padding:3px 10px}
+.league-reset button{font-size:var(--gl-font-small);padding:6px 10px}
+.league-hint{margin-top:6px;border-top:1px solid var(--gl-line);padding-top:var(--gl-league-hint-pad);font-size:var(--gl-font-small);line-height:1.6;color:var(--gl-muted)}
 .arena-reward-title{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim);text-transform:uppercase;margin-bottom:2px}
 .arena-reward-parts{color:var(--gl-lamp-soft)}
 .arena-reward-taken{color:var(--gl-muted);font-size:var(--gl-font-small);margin-top:2px}
@@ -277,39 +311,49 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .guild-tabs button.active{border-color:var(--gl-btn-main-line);color:var(--gl-btn-main-ink);background:var(--gl-btn-main-bg)}
 .guild-body{min-height:0;flex:1;overflow:hidden}
 .guild-panel{height:100%;overflow:auto;padding-right:2px}
-.league-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(170px,1fr));gap:var(--gl-gap)}
+.league-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min-content;align-content:start;gap:var(--gl-league-gap)}
 .guild-panel[data-guild-panel="leagues"]{display:flex;flex-direction:column}
 .league-split{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
-.league-split.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:var(--gl-gap)}
+.league-split.detail{display:grid;grid-template-columns:minmax(0,1fr) var(--gl-league-detail-width);align-items:start;gap:var(--gl-league-gap)}
 .league-split.detail > *{min-height:0}
 #glLeagues{flex:1 1 0;min-height:0}
-.league{display:grid;grid-template-columns:14px minmax(0,1fr) auto;grid-template-rows:auto auto auto 1fr;gap:3px 10px;text-align:left;padding:9px 12px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:var(--gl-panel-fill);color:var(--gl-text)}
-.league:hover{border-color:var(--gl-lamp)}
-.league-lamp{grid-column:1;grid-row:1 / span 4;align-self:center;justify-self:center;width:10px;height:16px;border-radius:5px 5px 3px 3px;border:1px solid var(--gl-line-faint);background:var(--gl-unlit)}
+.league{position:relative;display:flex;flex-direction:column;text-align:left;padding:0;overflow:hidden;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:var(--gl-panel-fill);color:var(--gl-text)}
+.league:hover{border-color:var(--gl-line)}
+.league-art{position:absolute;left:0;top:0;right:0;height:var(--gl-league-art-height);overflow:hidden;pointer-events:none}
+.league-art img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.league-art::after{content:'';position:absolute;inset:0;background:linear-gradient(rgba(24,34,66,0),var(--gl-panel) 88%)}
+.league.locked .league-art img{filter:grayscale(.8) brightness(.55);opacity:.5}
+.league-body{position:relative;display:flex;flex-direction:column;gap:4px;min-width:0;padding:var(--gl-league-art-body) var(--gl-league-pad-x) var(--gl-league-pad-bottom)}
+.league-head{display:flex;align-items:center;gap:var(--gl-league-head-gap);min-width:0}
+.league-lamp{flex:0 0 auto;width:10px;height:16px;border-radius:5px 5px 3px 3px;border:1px solid var(--gl-line-faint);background:var(--gl-unlit)}
 .league-lamp::before{content:'';display:block;width:4px;height:3px;margin:-4px auto 0;border-radius:2px 2px 0 0;background:var(--gl-line-soft)}
 .league.open .league-lamp{background:radial-gradient(circle at 50% 32%,var(--gl-lamp),var(--gl-lamp-shade) 68%,var(--gl-unlit));border-color:var(--gl-line-soft);box-shadow:0 0 8px var(--gl-lamp-glow)}
 .league.conquered .league-lamp{background:radial-gradient(circle at 50% 32%,var(--gl-lamp-core),var(--gl-lamp) 58%,var(--gl-lamp-deep));border-color:var(--gl-lamp);box-shadow:0 0 12px var(--gl-lamp-glow-strong)}
-.league.locked .league-lamp{background:var(--gl-unlit);border-color:var(--gl-line-faint);box-shadow:none}
-.league-name{grid-column:2;grid-row:1;font-size:var(--gl-font-body);font-weight:var(--gl-weight-heading);line-height:1.35;color:var(--gl-name)}
-.league-mark{grid-column:3;grid-row:1;font-size:var(--gl-font-small);color:var(--gl-dim);text-align:right;white-space:nowrap}
-.league-theme{grid-column:2 / -1;grid-row:2;font-size:var(--gl-font-small);color:var(--gl-muted)}
-.league-meta{grid-column:2 / -1;grid-row:3;font-size:var(--gl-font-small);color:var(--gl-dim);font-variant-numeric:tabular-nums}
-.league-preview{grid-column:2 / -1;grid-row:4;align-self:center;display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;margin-top:4px;border-top:1px solid var(--gl-line-faint);padding-top:6px}
-.league-preview-group{display:flex;align-items:center;gap:8px;min-width:0}
-.league-preview-label{flex:0 0 auto;font-size:var(--gl-font-tiny);letter-spacing:.08em;color:var(--gl-dim)}
-.league-foes{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.league.locked .league-lamp{background:var(--gl-unlit);border-color:var(--gl-line-faint);box-shadow:none;filter:grayscale(1) brightness(.55)}
+.league-name{min-width:0;font-size:var(--gl-league-name-size);font-weight:var(--gl-weight-heading);line-height:1.3;color:var(--gl-name);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.league.locked .league-name{color:var(--gl-muted)}
+.league-mark{margin-left:auto;font-size:var(--gl-font-small);font-weight:800;color:var(--gl-dim);text-align:right;white-space:nowrap}
+.league.open .league-mark,.league.conquered .league-mark{color:var(--gl-lamp)}
+.league.locked .league-mark{color:var(--gl-dim)}
+.league-theme{font-size:var(--gl-font-small);color:var(--gl-muted)}
+.league.locked .league-theme{color:var(--gl-dim)}
+.league-foes{display:flex;flex-wrap:wrap;gap:var(--gl-league-foe-gap);min-width:0;margin-top:var(--gl-league-foe-top)}
 .league-foe{display:grid;place-items:center;width:var(--gl-league-foe);height:var(--gl-league-foe);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
 .league-foe img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
-.league.locked .league-foe img{filter:brightness(0) invert(.32);opacity:.9}
-.league-reward{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
-.league-recruit{position:relative;display:grid;place-items:center;width:var(--gl-league-recruit);height:var(--gl-league-recruit);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
+.league.locked .league-foe img{filter:grayscale(.8) brightness(.5);opacity:.75}
+.league-foot{display:flex;flex-direction:column;gap:var(--gl-league-foot-row-gap);margin-top:8px;font-size:var(--gl-font-small);font-weight:800}
+.league-meta{color:var(--gl-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.league-reward-group{display:flex;align-items:center;gap:var(--gl-league-reward-gap);min-width:0;white-space:nowrap}
+.league-reward-label{color:var(--gl-lamp);white-space:nowrap}
+.league-reward{display:flex;align-items:center;flex-wrap:nowrap;gap:var(--gl-league-part-gap);min-width:0;overflow:hidden}
+.league-reward-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--gl-muted)}
+.league-recruit{flex:0 0 auto;position:relative;display:grid;place-items:center;width:var(--gl-league-recruit);height:var(--gl-league-recruit);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
 .league-recruit img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;filter:brightness(0) invert(.3);opacity:.9}
-.league-recruit-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:var(--gl-font-body);font-weight:var(--gl-weight-heading);color:var(--gl-text);text-shadow:0 0 4px var(--gl-night)}
-.league-reward-part{font-size:var(--gl-font-tiny);line-height:1.5;color:var(--gl-muted);border:0;border-radius:var(--gl-radius-small);background:var(--gl-chip-bg);padding:1px 6px}
+.league-recruit-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:var(--gl-font-small);font-weight:var(--gl-weight-heading);color:var(--gl-text);text-shadow:0 0 4px var(--gl-night)}
 .league.conquered{border-color:var(--gl-line)}
 .league.conquered .league-mark{color:var(--gl-lamp-soft)}
-.league.selected{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:linear-gradient(135deg,var(--gl-raised),var(--gl-panel-deep))}
-.league.locked{opacity:.5}
+.league.selected{border-color:var(--gl-lamp);box-shadow:none;background:var(--gl-panel-fill)}
+.league.locked{cursor:default}
 .roster{display:flex;flex-direction:column;gap:var(--gl-gap)}
 .roster-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:var(--gl-font-small);color:var(--gl-muted)}
 .roster-summary-label{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim)}
@@ -357,12 +401,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .guild-deployed{color:var(--gl-muted);margin:0 0 8px}
 .guild-trials{margin-top:8px}
 .guild-trials button{font-size:var(--gl-font-label)}
-.guild-intro{border:1px solid var(--gl-line-soft);background:var(--gl-panel-fill);border-radius:var(--gl-radius);padding:8px 12px;margin-bottom:8px}
-.guild-intro-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
-.guild-intro-title{font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold);text-transform:uppercase}
-.guild-intro-head button{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
-.guild-intro-steps{margin:0;padding-left:1.4em;font-size:var(--gl-font-small);line-height:1.5;color:var(--gl-muted)}
-.guild-intro-steps li+li{margin-top:2px}
 .gl-clear{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(5,7,11,.84)}
 .clear-card{width:min(760px,100%);max-height:calc(100vh - 48px);overflow:auto;border:1px solid var(--gl-lamp);border-radius:var(--gl-radius);background:var(--gl-panel-fill);padding:20px 24px;box-shadow:0 10px 36px #000c}
 .clear-head{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
@@ -692,18 +730,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   <section class="panel gl-panel" id="glGuild" hidden>
     <div class="guild-body">
       <div class="guild-panel" data-guild-panel="leagues">
-        <section class="guild-intro gl-panel" id="glIntro">
-          <div class="guild-intro-head">
-            <span class="guild-intro-title" data-i18n="guild.intro.title"></span>
-            <button id="glIntroClose" type="button" data-i18n="guild.intro.close"></button>
-          </div>
-          <ol class="guild-intro-steps">
-            <li data-i18n="guild.intro.flow.league"></li>
-            <li data-i18n="guild.intro.flow.rules"></li>
-            <li data-i18n="guild.intro.flow.watch"></li>
-            <li data-i18n="guild.intro.flow.reward"></li>
-          </ol>
-        </section>
         <div id="glPendingReward" class="pending-reward" hidden></div>
         <div class="league-split" id="glLeagueSplit">
           <div id="glLeagues" class="league-list"></div>

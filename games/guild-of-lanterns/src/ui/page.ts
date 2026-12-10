@@ -91,7 +91,7 @@ import {
   type PageSave,
 } from './save.ts';
 import { loadGuildProgress, resetGuildProgress, writeGuildProgress } from './arenaSave.ts';
-import { BattleField } from './field.ts';
+import { BattleField, backdropSourceUrl } from './field.ts';
 import {
   BuildBoard,
   enemySeat,
@@ -331,6 +331,13 @@ function wireButtons(): void {
   });
   $('glLeagueMatches').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    const go = target.closest<HTMLButtonElement>('[data-match-go]');
+    if (go) {
+      const index = Number(go.dataset.matchGo);
+      if (!leagueDetail || !arenaMatchOpen(arena.cleared, index)) return;
+      openLeagueMatch(leagueDetail, index);
+      return;
+    }
     const match = target.closest<HTMLButtonElement>('[data-match]');
     if (match) {
       const index = Number(match.dataset.match);
@@ -388,11 +395,6 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
-  $<HTMLButtonElement>('glIntroClose').addEventListener('click', () => {
-    arena.introClosed = true;
-    writeGuildProgress(arena);
-    renderIntro();
-  });
   $<HTMLButtonElement>('glClearRecord').addEventListener('click', openClear);
   $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
   $('glResult').addEventListener('click', event => {
@@ -1009,7 +1011,8 @@ function renderArena(): void {
 }
 
 // The opened league's matches in the guild: number and name, the enemy faces, the reward and how far each has come,
-// with "start over" below them. The build screen carries only the chosen match's reward.
+// with the ways into the chosen match and a one-line how-to-play below them. The build screen carries only the chosen
+// match's reward.
 function renderLeagueMatches(): void {
   const box = $('glLeagueMatches');
   const split = $('glLeagueSplit');
@@ -1032,8 +1035,45 @@ function renderLeagueMatches(): void {
   });
   const list = document.createElement('div');
   list.className = 'league-match-list';
-  leagueMatchIndexes(league).forEach((index, position) => list.append(leagueMatchRow(index, position)));
-  box.append(head, list, leagueResetRow());
+  const current = leagueCurrentMatch(league);
+  leagueMatchIndexes(league).forEach((index, position) =>
+    list.append(leagueMatchRow(index, position, index === current)),
+  );
+  box.append(head, list, leagueActions(current), leagueHint());
+}
+
+// The next match of a league still to win: the one whose row draws the thin amber line and whose name the main button
+// carries. A league with every match won has none.
+function leagueCurrentMatch(league: League): number | null {
+  return (
+    leagueMatchIndexes(league).find(
+      index => arenaMatchOpen(arena.cleared, index) && !arenaMatchWon(arena.cleared, index),
+    ) ?? null
+  );
+}
+
+function leagueActions(current: number | null): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'league-actions';
+  const match = current === null ? null : ARENA_MATCHES[current];
+  if (match) {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'league-go gl-btn gl-btn-main';
+    go.dataset.matchGo = String(current);
+    go.textContent = t('guild.matchGo', { match: t(`arena.match.${match.id}`) });
+    row.append(go);
+  }
+  row.append(leagueResetRow());
+  return row;
+}
+
+// The one line under the match list: what a player does next and what the guild gains.
+function leagueHint(): HTMLElement {
+  const hint = document.createElement('div');
+  hint.className = 'league-hint';
+  hint.textContent = t('guild.leagueHint');
+  return hint;
 }
 
 function matchEnemyKinds(match: ArenaMatch): EnemyKind[] {
@@ -1044,7 +1084,7 @@ function matchEnemyKinds(match: ArenaMatch): EnemyKind[] {
   return kinds;
 }
 
-function leagueMatchRow(index: number, position: number): HTMLElement {
+function leagueMatchRow(index: number, position: number, current: boolean): HTMLElement {
   const match = ARENA_MATCHES[index];
   const won = arenaMatchWon(arena.cleared, index);
   const open = arenaMatchOpen(arena.cleared, index);
@@ -1055,6 +1095,7 @@ function leagueMatchRow(index: number, position: number): HTMLElement {
   button.disabled = !open || !match;
   if (won) button.classList.add('won');
   if (!open) button.classList.add('locked');
+  if (current) button.classList.add('current');
   const number = document.createElement('span');
   number.className = 'league-match-num';
   number.textContent = String(position + 1);
@@ -1321,7 +1362,6 @@ function arenaPartName(part: ArenaPart): string {
 // The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
   renderGuildTabs();
-  renderIntro();
   $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
   renderLeagueMatches();
@@ -1338,11 +1378,6 @@ function renderGuildTabs(): void {
   document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
     panel.hidden = panel.dataset.guildPanel !== guildTab;
   });
-}
-
-// The how-to-play lines above the leagues: a new guild starts with them open, and closing them is saved.
-function renderIntro(): void {
-  $('glIntro').hidden = arena.introClosed;
 }
 
 function allLeaguesConquered(): boolean {
@@ -1440,7 +1475,8 @@ function leagueFoeList(league: League, open: boolean): HTMLElement {
   return list;
 }
 
-// What conquering the league brings: the companion stays a dark portrait behind a question mark, and parts show by name.
+// What conquering the league brings: the companion stays a dark portrait behind a question mark, and the parts
+// follow as one line of names. The line keeps the full list in its title.
 function leagueRewardPreview(league: League): HTMLElement {
   const row = document.createElement('span');
   row.className = 'league-reward';
@@ -1460,24 +1496,33 @@ function leagueRewardPreview(league: League): HTMLElement {
     tile.append(image, mark);
     row.append(tile);
   }
-  for (const part of leagueRewardParts(league)) {
-    const name = document.createElement('span');
-    name.className = 'league-reward-part';
-    name.textContent = arenaPartName(part);
-    row.append(name);
+  const names = leagueRewardParts(league).map(arenaPartName);
+  if (names.length > 0) {
+    const text = document.createElement('span');
+    text.className = 'league-reward-text';
+    text.textContent = names.join(t('guild.metaSep'));
+    text.title = names.join(t('guild.metaSep'));
+    row.append(text);
   }
   return row;
 }
 
-// One group of the card's preview: a small label with its faces or rewards beside it.
-function leaguePreviewGroup(label: string, body: HTMLElement): HTMLElement {
-  const group = document.createElement('span');
-  group.className = 'league-preview-group';
-  const text = document.createElement('span');
-  text.className = 'league-preview-label';
-  text.textContent = label;
-  group.append(text, body);
-  return group;
+function leagueBackdropId(league: League): BattleBackdropId {
+  return BATTLE_LEAGUE_BACKDROPS[league.id] ?? 'yard';
+}
+
+// The league's battlefield laid under the top of its card: bright while the league can be played, grey and dark
+// under a lock.
+function leagueArt(league: League): HTMLElement {
+  const art = document.createElement('span');
+  art.className = 'league-art';
+  art.setAttribute('aria-hidden', 'true');
+  const image = document.createElement('img');
+  image.src = backdropSourceUrl(leagueBackdropId(league));
+  image.alt = '';
+  image.draggable = false;
+  art.append(image);
+  return art;
 }
 
 function renderLeagues(): void {
@@ -1503,23 +1548,32 @@ function renderLeagues(): void {
     const name = document.createElement('span');
     name.className = 'league-name';
     name.textContent = t(`league.${league.id}`);
-    const theme = document.createElement('span');
-    theme.className = 'league-theme';
-    theme.textContent = t(`league.${league.id}.theme`);
-    const meta = document.createElement('span');
-    meta.className = 'league-meta';
-    meta.textContent = t('guild.leagueMatches', { won: progress.won, total: progress.total });
     const mark = document.createElement('span');
     mark.className = 'league-mark';
     mark.textContent = conquered ? t('guild.conquered') : open ? t('guild.open') : t('guild.locked');
-    // The card previews the fight ahead: the kinds of enemy the league brings and what conquering it gives.
-    const preview = document.createElement('span');
-    preview.className = 'league-preview';
-    preview.append(
-      leaguePreviewGroup(t('guild.leagueEnemies'), leagueFoeList(league, open)),
-      leaguePreviewGroup(t('guild.conquest.title'), leagueRewardPreview(league)),
-    );
-    button.append(lamp, name, theme, meta, mark, preview);
+    const head = document.createElement('span');
+    head.className = 'league-head';
+    head.append(lamp, name, mark);
+    const theme = document.createElement('span');
+    theme.className = 'league-theme';
+    theme.textContent = t(`league.${league.id}.theme`);
+    const foot = document.createElement('span');
+    foot.className = 'league-foot';
+    const meta = document.createElement('span');
+    meta.className = 'league-meta';
+    meta.textContent = t('guild.leagueMatches', { won: progress.won, total: progress.total });
+    const reward = document.createElement('span');
+    reward.className = 'league-reward-group';
+    const rewardLabel = document.createElement('span');
+    rewardLabel.className = 'league-reward-label';
+    rewardLabel.textContent = t('guild.conquest.title');
+    reward.append(rewardLabel, leagueRewardPreview(league));
+    reward.title = reward.textContent ?? '';
+    foot.append(meta, reward);
+    const body = document.createElement('span');
+    body.className = 'league-body';
+    body.append(head, theme, leagueFoeList(league, open), foot);
+    button.append(leagueArt(league), body);
     box.append(button);
   }
 }
