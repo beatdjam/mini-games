@@ -2,7 +2,17 @@
 // from the tune tables, so a value changes in one place. Everything here is provisional (仮).
 import { t } from '@engine/core/index.ts';
 import type { ActionKind, GambitCondition } from '../data/gambits.ts';
-import { AOE_TUNE, ASSAULT_TUNE, BATTLE_TUNE, INTERRUPT_TUNE, SLOW_TUNE, TAUNT_TUNE, TRIP_TUNE } from '../data/tune.ts';
+import {
+  AOE_TUNE,
+  ASSAULT_TUNE,
+  BATTLE_TUNE,
+  CLERIC_TUNE,
+  INTERRUPT_TUNE,
+  SLOW_TUNE,
+  TAUNT_TUNE,
+  TRIP_TUNE,
+} from '../data/tune.ts';
+import { aoeShare } from '../logic/battle.ts';
 
 export function describeCondition(condition: GambitCondition): string {
   switch (condition.kind) {
@@ -35,12 +45,20 @@ export function describeCondition(condition: GambitCondition): string {
   }
 }
 
-export function describeAction(action: ActionKind): string {
+export function describeAction(action: ActionKind, enemyCount?: number): string {
   switch (action) {
     case 'attack':
       return t('action.desc.attack');
-    case 'aoe':
-      return t('action.desc.aoe', { mp: AOE_TUNE.mpCost });
+    case 'aoe': {
+      const base = t('action.desc.aoe', {
+        mp: AOE_TUNE.mpCost,
+        total: AOE_TUNE.total,
+        min: AOE_TUNE.minShare,
+        max: AOE_TUNE.maxShare,
+      });
+      if (enemyCount === undefined || enemyCount <= 0) return base;
+      return `${base} ${t('action.desc.aoeNow', { n: enemyCount, share: shareText(aoeShare(enemyCount)) })}`;
+    }
     case 'heavyBlow':
       return t('action.desc.heavyBlow', {
         spirit: BATTLE_TUNE.heavyBlowSpiritCost,
@@ -85,6 +103,19 @@ export function describeAction(action: ActionKind): string {
         mp: BATTLE_TUNE.mendMpCost,
         heal: Math.round(BATTLE_TUNE.mendHealRatio * 100),
       });
+    case 'heal':
+      return t('action.desc.heal', {
+        mp: CLERIC_TUNE.healMpCost,
+        heal: Math.round(CLERIC_TUNE.healRatio * 100),
+      });
+    case 'prayer':
+      return t('action.desc.prayer', {
+        mp: CLERIC_TUNE.wardMpCost,
+        sec: CLERIC_TUNE.wardSec,
+        mul: CLERIC_TUNE.wardTakenMul,
+      });
+    case 'purify':
+      return t('action.desc.purify', { mp: CLERIC_TUNE.purifyMpCost, mul: CLERIC_TUNE.purifyMul });
     case 'guard':
       return t('action.desc.guard', { mul: BATTLE_TUNE.guardTakenMul });
     case 'coverFront':
@@ -94,4 +125,9 @@ export function describeAction(action: ActionKind): string {
     case 'moveBack':
       return t('action.desc.moveBack');
   }
+}
+
+// A share shown to two places without trailing zeros: 0.8, 0.35, 0.53.
+function shareText(share: number): string {
+  return String(Number(share.toFixed(2)));
 }

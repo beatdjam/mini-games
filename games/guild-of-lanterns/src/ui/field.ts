@@ -1,16 +1,14 @@
-// The battlefield: allies on the left, enemies on the right, each side in a front row (toward the middle) and a back
-// row (outward). It only reads the battle's state and events; the battle's clock stays in logic/battle.ts.
+// The battlefield: enemies above, allies below. Each side keeps a front row (toward the other side) and a back row.
+// The allies sit on the six seats: 1-3 in the front row and 4-6 in the back row. It only reads the battle's state and
+// events; the battle's clock stays in logic/battle.ts.
 import { t } from '@engine/core/index.ts';
+import { BACK_SEATS, FRONT_SEATS, seatRow } from '../data/roster.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../logic/battle.ts';
 import { elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
-import type { Element, Row, Side } from '../data/types.ts';
+import type { Element, Side } from '../data/types.ts';
 import { elementColor, elementChip, weaknessNotes } from './elementHints.ts';
-
-type ColumnKey = `${Side}-${Row}`;
-
-const COLUMNS: readonly ColumnKey[] = ['ally-back', 'ally-front', 'enemy-front', 'enemy-back'];
 
 interface UnitView {
   root: HTMLElement;
@@ -24,7 +22,7 @@ interface UnitView {
   castTarget: HTMLElement | null;
   interrupts: HTMLElement | null;
   rule: HTMLElement;
-  row: Row;
+  place: string;
 }
 
 interface Point {
@@ -38,7 +36,7 @@ export type FieldLabel = (unit: Combatant, run: BattleRun) => string;
 export class BattleField {
   private readonly root: HTMLElement;
   private readonly label: FieldLabel;
-  private readonly columns = new Map<ColumnKey, HTMLElement>();
+  private readonly places = new Map<string, HTMLElement>();
   private readonly units = new Map<string, UnitView>();
   private readonly combatants = new Map<string, Combatant>();
   private readonly castLines = new Map<string, HTMLElement>();
@@ -52,7 +50,7 @@ export class BattleField {
   }
 
   clear(): void {
-    this.columns.clear();
+    this.places.clear();
     this.units.clear();
     this.combatants.clear();
     this.castLines.clear();
@@ -70,16 +68,7 @@ export class BattleField {
 
     const ground = document.createElement('div');
     ground.className = 'field-ground';
-    for (const key of COLUMNS) {
-      const column = document.createElement('div');
-      column.className = `field-column ${key}`;
-      const label = document.createElement('div');
-      label.className = 'column-label';
-      label.textContent = t(`row.${key.endsWith('front') ? 'front' : 'back'}`);
-      column.append(label);
-      this.columns.set(key, column);
-      ground.append(column);
-    }
+    ground.append(this.enemyZone(), this.allyZone());
 
     const fx = document.createElement('div');
     fx.className = 'field-fx';
@@ -90,9 +79,58 @@ export class BattleField {
       this.combatants.set(unit.id, unit);
       const view = this.createUnit(unit, run);
       this.units.set(unit.id, view);
-      this.columnOf(unit).append(view.root);
+      this.placeOf(unit).append(view.root);
     }
     this.update(run);
+  }
+
+  // The enemies stand above the allies: the back row outward, the front row toward the middle.
+  private enemyZone(): HTMLElement {
+    const zone = document.createElement('div');
+    zone.className = 'field-enemy-zone';
+    for (const row of ['back', 'front'] as const) {
+      const line = document.createElement('div');
+      line.className = `field-row enemy-${row}`;
+      const label = document.createElement('div');
+      label.className = 'field-row-label';
+      label.textContent = t(`row.${row}`);
+      const list = document.createElement('div');
+      list.className = 'field-line';
+      this.places.set(`enemy-${row}`, list);
+      line.append(label, list);
+      zone.append(line);
+    }
+    return zone;
+  }
+
+  // The allies sit on the six seats: 1-3 in the front row above and 4-6 in the back row below.
+  private allyZone(): HTMLElement {
+    const zone = document.createElement('div');
+    zone.className = 'field-ally-zone';
+    for (const row of ['front', 'back'] as const) {
+      const line = document.createElement('div');
+      line.className = `field-row ally-${row}`;
+      const label = document.createElement('div');
+      label.className = 'field-row-label';
+      label.textContent = t(`row.${row}`);
+      const seats = document.createElement('div');
+      seats.className = 'field-seat-row';
+      this.places.set(`ally-row-${row}`, seats);
+      for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+        const cell = document.createElement('div');
+        cell.className = `field-seat ally-seat-${seat}`;
+        cell.dataset.seat = String(seat);
+        const number = document.createElement('span');
+        number.className = 'field-seat-number';
+        number.textContent = String(seat);
+        cell.append(number);
+        this.places.set(`ally-seat-${seat}`, cell);
+        seats.append(cell);
+      }
+      line.append(label, seats);
+      zone.append(line);
+    }
+    return zone;
   }
 
   update(run: BattleRun): void {
@@ -100,9 +138,10 @@ export class BattleField {
       this.combatants.set(unit.id, unit);
       const view = this.units.get(unit.id);
       if (!view) continue;
-      if (view.row !== unit.row) {
-        this.columnOf(unit).append(view.root);
-        view.row = unit.row;
+      const place = this.placeKey(unit);
+      if (view.place !== place) {
+        this.placeOf(unit).append(view.root);
+        view.place = place;
       }
       view.hp.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.maxHp)) * 100}%`;
       if (view.mp) view.mp.style.width = `${Math.max(0, Math.min(1, unit.mp / unit.maxMp)) * 100}%`;
@@ -250,6 +289,7 @@ export class BattleField {
       event.action === 'moveBlocked' ||
       event.action === 'coverFront' ||
       event.action === 'taunt' ||
+      event.action === 'prayer' ||
       event.action === 'casting'
     ) {
       this.pulse(actorView.root);
@@ -331,19 +371,21 @@ export class BattleField {
       castTarget,
       interrupts,
       rule,
-      row: unit.row,
+      place: this.placeKey(unit),
     };
   }
 
-  private columnOf(unit: Combatant): HTMLElement {
-    const key: ColumnKey = `${unit.side}-${unit.row}`;
-    const column = this.columns.get(key);
-    if (!column) {
-      // A unit in an unknown row still has to land somewhere; the front column of its side is the fallback.
-      const fallback = this.columns.get(`${unit.side}-front`);
-      if (fallback) return fallback;
-    }
-    return column ?? this.root;
+  // An ally keeps its seat while it stands in that seat's row; a member pushed to the other row joins that row's line.
+  private placeKey(unit: Combatant): string {
+    if (unit.side === 'enemy') return `enemy-${unit.row}`;
+    const seat = unit.seat;
+    if (seat !== null && seatRow(seat) === unit.row) return `ally-seat-${seat}`;
+    return `ally-row-${unit.row}`;
+  }
+
+  private placeOf(unit: Combatant): HTMLElement {
+    const place = this.places.get(this.placeKey(unit));
+    return place ?? this.root;
   }
 
   private center(element: HTMLElement): Point {
@@ -541,6 +583,7 @@ function statusMarks(unit: Combatant): HTMLElement[] {
   if (unit.guarding) add(t('field.guard'));
   if (unit.covering) add(t('field.cover'));
   if (unit.slowTimer > 0) add(t('field.slow'));
+  if (unit.wardTimer > 0) add(t('field.ward'));
   return marks;
 }
 

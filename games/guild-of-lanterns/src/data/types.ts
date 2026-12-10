@@ -6,7 +6,10 @@ export type Side = 'ally' | 'enemy';
 // The two rows of a line. A melee attack reaches the back row only while the front row is empty.
 export type Row = 'front' | 'back';
 
-export type ClassKind = 'swordsman' | 'archer' | 'mage';
+// The six seats a party lines up in: 1-3 in the front row and 4-6 in the back row.
+export type Seat = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type ClassKind = 'swordsman' | 'archer' | 'mage' | 'cleric';
 
 export type AttackKind = 'melee' | 'ranged' | 'magic';
 
@@ -35,6 +38,7 @@ export interface ClassDef {
 export interface PartySlot {
   classKind: ClassKind;
   row: Row;
+  seat?: Seat; // the seat in the line; left out, the slot's place fills the rows in order
 }
 
 export interface EnemyDef {

@@ -1,4 +1,4 @@
-// The three classes and the party that fights every encounter. Every value is provisional (仮). A class grows
+// The four classes and the party that fights every encounter. Every value is provisional (仮). A class grows
 // with the level by the amounts in BATTLE_TUNE.
 import type { ClassDef, ClassKind, PartySlot } from './types.ts';
 
@@ -33,12 +33,22 @@ export const CLASSES: Record<ClassKind, ClassDef> = {
     spirit: 0,
     attack: 'magic',
   },
+  // The healer: its light attack burns the dark, and its MP carries the healing, the ward and the cleansing light.
+  cleric: {
+    hp: 70,
+    atk: 15,
+    def: 3,
+    speed: 7,
+    mp: 30,
+    spirit: 0,
+    attack: 'magic',
+  },
 };
 
 // The same party for every encounter and every gambit: the comparison changes the gambit and the level only.
 export const PARTY: readonly PartySlot[] = [
-  { classKind: 'swordsman', row: 'front' },
-  { classKind: 'swordsman', row: 'front' },
-  { classKind: 'archer', row: 'back' },
-  { classKind: 'mage', row: 'back' },
+  { classKind: 'swordsman', row: 'front', seat: 1 },
+  { classKind: 'swordsman', row: 'front', seat: 2 },
+  { classKind: 'archer', row: 'back', seat: 4 },
+  { classKind: 'mage', row: 'back', seat: 5 },
 ];

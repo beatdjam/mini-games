@@ -30,9 +30,10 @@ test.skipIf(!tables)(
     expect(report.markdown).toContain('闘技場の試合 × 組');
     expect(report.markdown).toContain(`レベルは全試合 ${ARENA_TUNE.level} に固定`);
     expect(report.markdown).toContain('一番強い組の中身');
+    expect(report.markdown).toContain('段の上限の勝率');
     expect(report.markdown).toContain('範囲攻撃を撃ち続ける組の勝率');
     expect(report.markdown).toContain('職業を1つ抜いたときの勝率の下がり方');
     expect(report.markdown).toContain('職業の技が当たる割合');
-    expect(report.checks).toHaveLength(5);
+    expect(report.checks).toHaveLength(6);
   },
 );

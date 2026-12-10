@@ -1,15 +1,23 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
-import { PARTY } from '../data/classes.ts';
+import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
-import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
-import { PARTY_MAX, ROSTER, type GuildMember } from '../data/roster.ts';
 import {
+  LEAGUES,
+  REWARD_PICK_COUNT,
+  leagueMatchIndexes,
+  matchGrantsReward,
+  rewardPartByKey,
+  type League,
+} from '../data/leagues.ts';
+import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
+import {
+  ACTION_TARGET,
   LOGIC_IDS,
   RETREAT_KINDS,
   pairAllowed,
@@ -21,8 +29,8 @@ import {
   type RetreatCondition,
   type RetreatConditionKind,
 } from '../data/gambits.ts';
-import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
-import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot } from '../data/types.ts';
+import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
@@ -30,8 +38,11 @@ import {
   arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
+  chooseLeagueReward,
   deployedMembers,
+  deployedSlots,
   finishArenaMatch,
+  firstOpenMatch,
   guildParts,
   leagueConquered,
   leagueOpen,
@@ -39,12 +50,20 @@ import {
   markArenaUsed,
   memberActions,
   memberConditions,
+  memberMasteryPoints,
+  memberRank,
+  memberRow,
   memberRuleAllowed,
+  memberSeat,
   memberSlotsFor,
+  normalizeFormation,
+  partySeats,
+  setMemberSeat,
   startArenaBattle,
   type ArenaParts,
   type ArenaSkillKind,
   type GuildProgress,
+  type RewardOffer,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -64,17 +83,29 @@ import { BattleField } from './field.ts';
 import { describeAction, describeCondition } from './describe.ts';
 import { VIEW_TUNE } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
+import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
 type Speed = number | 'instant';
 
 const data: PageSave = loadPageSave();
 // The page opens on the guild. A league opens the arena's builder, and the trial keeps the one battle and the dive.
 type PageMode = 'guild' | 'league' | 'trial';
+// The guild's three lists share the top tabs; a league or the trial opens the build screen, and the fight button opens
+// the fight screen.
+type Screen = 'build' | 'fight';
+type GuildTab = 'leagues' | 'roster' | 'archive';
 let pageMode: PageMode = 'guild';
+let screen: Screen = 'build';
+let guildTab: GuildTab = 'leagues';
 let arena: GuildProgress = loadGuildProgress();
 let selectedLeague: string = firstOpenLeague().id;
-let arenaMatch = firstOpenMatch(selectedLeague);
+let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+// The member whose rules the build screen shows, and the action whose reach the opponent row marks.
+let selectedMemberIndex = 0;
+let reachMemberIndex = 0;
+let reachAction: ActionKind = 'attack';
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
@@ -225,7 +256,9 @@ function wireButtons(): void {
     data.encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
     changed();
     renderEnemyList();
+    renderBuildTitle();
     renderParty();
+    renderReach();
   });
   $<HTMLSelectElement>('glLevel').addEventListener('change', () => {
     data.level = Number($<HTMLSelectElement>('glLevel').value) || 1;
@@ -237,8 +270,9 @@ function wireButtons(): void {
     changed();
     renderParty();
   });
-  $<HTMLButtonElement>('glFight').addEventListener('click', () => startRun(true));
+  $<HTMLButtonElement>('glFight').addEventListener('click', () => enterFight());
   $<HTMLButtonElement>('glAgain').addEventListener('click', () => startRun(false));
+  $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
@@ -249,8 +283,18 @@ function wireButtons(): void {
     const index = Number(button.dataset.match);
     if (!arenaMatchOpen(arena.cleared, index)) return;
     arenaMatch = index;
+    reachMemberIndex = selectedMemberIndex;
+    reachAction = 'attack';
     renderArena();
+    renderBuildTitle();
     renderParty();
+    renderReach();
+  });
+  $('glGuildTabs').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
+    if (!button) return;
+    guildTab = (button.dataset.guildTab as GuildTab) ?? 'leagues';
+    renderGuild();
   });
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
@@ -262,18 +306,32 @@ function wireButtons(): void {
     if (!button) return;
     toggleDeploy(button.dataset.member ?? '');
   });
+  $('glFormation').addEventListener('click', event => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-form-seat]');
+    if (target) {
+      moveFormationTo(Number(target.dataset.formSeat));
+      return;
+    }
+    const card = (event.target as HTMLElement).closest<HTMLElement>('[data-member-index]');
+    if (!card) return;
+    selectMember(Number(card.dataset.memberIndex));
+  });
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
   $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    if (handleRewardChoice(target)) return;
     if (target.closest('.arena-reveal-close')) {
       closeRewardReveal();
       return;
     }
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) applyArenaExample(Number(build.dataset.buildExample));
+  });
+  $('glPendingReward').addEventListener('click', event => {
+    handleRewardChoice(event.target as HTMLElement);
   });
   // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
   $('glParty').addEventListener('pointerdown', closeRewardReveal);
@@ -295,6 +353,7 @@ function changed(): void {
   else writePageSave(data);
   resetBattle();
   refreshRuleMarks();
+  renderReach();
 }
 
 function resetBattle(): void {
@@ -363,20 +422,13 @@ function firstOpenLeague(): League {
   return LEAGUES.find(league => !leagueConquered(arena.cleared, league)) ?? LEAGUES[LEAGUES.length - 1]!;
 }
 
-// The first match in the league still to win, or the league's first match when it is conquered.
-function firstOpenMatch(leagueId: string): number {
-  const league = LEAGUES.find(item => item.id === leagueId);
-  if (!league) return Math.min(arena.cleared, ARENA_MATCHES.length - 1);
-  const indexes = leagueMatchIndexes(league);
-  return indexes.find(index => index <= arena.cleared) ?? indexes[0] ?? 0;
-}
-
 function selectedLeagueData(): League {
   return LEAGUES.find(league => league.id === selectedLeague) ?? LEAGUES[0]!;
 }
 
 function openGuild(): void {
   pageMode = 'guild';
+  screen = 'build';
   resetBattle();
   renderLocation();
 }
@@ -386,19 +438,53 @@ function openLeague(leagueId: string): void {
   if (!league || !leagueOpen(arena.cleared, league)) return;
   selectedLeague = league.id;
   pageMode = 'league';
-  arenaMatch = firstOpenMatch(league.id);
+  screen = 'build';
+  arenaMatch = firstOpenMatch(arena.cleared, league.id);
+  selectedMemberIndex = 0;
+  reachMemberIndex = 0;
+  reachAction = 'attack';
   resetBattle();
   renderLocation();
 }
 
 function startTrial(location: PageLocation): void {
   pageMode = 'trial';
+  screen = 'build';
   data.dungeon = location;
   $<HTMLSelectElement>('glDungeon').value = location;
   writePageSave(data);
+  selectedMemberIndex = 0;
+  reachMemberIndex = 0;
+  reachAction = 'attack';
   resetBattle();
   renderLocation();
   renderRetreat();
+}
+
+// The fight button moves to the fight screen and starts the battle there. Going back to the build screen keeps the
+// chosen match and rules.
+function enterFight(): void {
+  screen = 'fight';
+  renderLocation();
+  startRun(true);
+}
+
+function openBuild(): void {
+  if (isGuildMode()) return;
+  screen = 'build';
+  resetBattle();
+  renderLocation();
+}
+
+function selectMember(index: number): void {
+  const count = activeParty().length;
+  selectedMemberIndex = count === 0 ? 0 : Math.max(0, Math.min(count - 1, index));
+  reachMemberIndex = selectedMemberIndex;
+  reachAction = 'attack';
+  hideRuleHelp();
+  renderFormation();
+  renderParty();
+  renderReach();
 }
 
 function activeParts(): ArenaParts {
@@ -410,13 +496,13 @@ function activeMember(index: number): GuildMember | null {
 }
 
 function activeParty(): readonly PartySlot[] {
-  if (isArenaMode()) return deployedMembers(arena).map(member => ({ classKind: member.classKind, row: member.row }));
+  if (isArenaMode()) return deployedSlots(arena);
   return PARTY;
 }
 
 function memberSlotCount(index: number): number {
   const member = activeMember(index);
-  return member ? memberSlotsFor(activeParts(), member) : GAMBIT_TUNE.slots;
+  return member ? memberSlotsFor(activeParts(), member, memberRank(arena, member.id)) : GAMBIT_TUNE.slots;
 }
 
 function activeRules(): GambitRule[][] {
@@ -426,7 +512,7 @@ function activeRules(): GambitRule[][] {
 
 function conditionKinds(memberIndex: number): readonly ConditionKind[] {
   const member = activeMember(memberIndex);
-  if (member) return memberConditions(activeParts(), member);
+  if (member) return memberConditions(activeParts(), member, memberRank(arena, member.id));
   const classKind = activeParty()[memberIndex]?.classKind;
   if (!classKind) return [];
   const actions = availableActions(memberIndex);
@@ -435,7 +521,7 @@ function conditionKinds(memberIndex: number): readonly ConditionKind[] {
 
 function availableActions(memberIndex: number): readonly ActionKind[] {
   const member = activeMember(memberIndex);
-  if (member) return memberActions(activeParts(), member);
+  if (member) return memberActions(activeParts(), member, memberRank(arena, member.id));
   const classKind = activeParty()[memberIndex]?.classKind;
   if (!classKind) return [];
   return ACTION_KINDS.filter(action => actionAllowed(classKind, action));
@@ -445,35 +531,117 @@ function actionsFor(memberIndex: number, condition: GambitCondition): readonly A
   return availableActions(memberIndex).filter(action => pairAllowed(condition.kind, action));
 }
 
+// The attributes a condition may name: a mage reads its own table, another class or the trial's fixed party every one.
+function elementChoices(memberIndex: number): readonly Element[] {
+  const member = activeMember(memberIndex);
+  if (!member || member.classKind !== 'mage') return ALLY_ELEMENTS;
+  const elements = memberElements(member);
+  return elements.length ? elements : ALLY_ELEMENTS;
+}
+
+// A condition bound to a member: an attribute the member cannot cast falls back to one it can.
+function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: GambitCondition): GambitCondition {
+  const condition = makeCondition(kind, previous);
+  if (condition.kind !== 'enemyWeakTo') return condition;
+  const choices = memberElementChoices(member);
+  const allowed = choices.length ? choices : ALLY_ELEMENTS;
+  return allowed.includes(condition.element) ? condition : { kind: 'enemyWeakTo', element: allowed[0] ?? 'fire' };
+}
+
+function memberCondition(memberIndex: number, kind: ConditionKind, previous: GambitCondition): GambitCondition {
+  const member = activeMember(memberIndex);
+  return member ? memberConditionFor(member, kind, previous) : makeCondition(kind, previous);
+}
+
 function maxFloor(): number {
   return DUNGEONS[dungeonId()].floors.length;
 }
 
-// The guild is the first screen. A league opens the arena's builder; the trial keeps the one battle and the dive.
+// The guild is the first screen. A league or the trial opens the build screen; the fight button opens the fight
+// screen. Both keep the guild's three lists behind the top tabs.
 function renderLocation(): void {
-  $('glGuild').hidden = !isGuildMode();
-  $('glLayout').hidden = isGuildMode();
-  if (isGuildMode()) {
+  const guild = isGuildMode();
+  $('glGuild').hidden = !guild;
+  $('glLayout').hidden = guild;
+  if (guild) {
     renderGuild();
     return;
   }
+  $('glBuild').hidden = screen !== 'build';
+  $('glBattle').hidden = screen !== 'fight';
+  $('glScreenTitle').textContent =
+    screen === 'build'
+      ? t(isDiveMode() ? 'battle.diveTitle' : 'builder.title')
+      : t(isArenaMode() ? 'battle.title' : isDiveMode() ? 'battle.diveTitle' : 'battle.trialTitle');
+  if (screen === 'build') renderBuildScreen();
+  else renderFightScreen();
+}
+
+function renderBuildScreen(): void {
   const arenaMode = isArenaMode();
   const dive = isDiveMode();
+  clampSelection();
   $('glEncounterRow').hidden = dive || arenaMode;
   $('glEnemies').hidden = dive || arenaMode;
+  $('glArenaEnemies').hidden = !arenaMode;
   $('glRetreat').hidden = !dive;
   $('glLevelRow').hidden = arenaMode;
   $('glPresetRow').hidden = arenaMode;
-  $('glBatch').hidden = arenaMode;
   $('glArena').hidden = !arenaMode;
   $('glDungeonRow').hidden = arenaMode;
-  const dungeonBox = $('glDungeonFloors');
-  dungeonBox.hidden = !dive;
+  $('glDungeonFloors').hidden = !dive;
   if (arenaMode) renderArena();
   else if (dive) renderDungeonFloors();
   else renderEnemyList();
+  renderBuildTitle();
   labelControls();
+  renderFormation();
   renderParty();
+  renderReach();
+}
+
+function renderFightScreen(): void {
+  $('glBatch').hidden = isArenaMode();
+  $('glAgain').hidden = false;
+  $('glRebuild').hidden = false;
+  renderFightTitle();
+  labelControls();
+  renderFightSeats();
+}
+
+function renderBuildTitle(): void {
+  $('glBuildTitle').textContent = matchHeading();
+}
+
+function renderFightTitle(): void {
+  $('glFightTitle').textContent = matchHeading();
+}
+
+// The heading names the league, the match in it and the match itself; the trial names its encounter or dungeon.
+function matchHeading(): string {
+  if (isArenaMode()) {
+    const league = selectedLeagueData();
+    const indexes = leagueMatchIndexes(league);
+    const match = ARENA_MATCHES[arenaMatch];
+    const position = Math.max(1, indexes.indexOf(arenaMatch) + 1);
+    return t('arena.matchHeading', {
+      league: t(`league.${league.id}`),
+      n: position,
+      name: match ? t(`arena.match.${match.id}`) : '',
+    });
+  }
+  if (isDiveMode()) return t('battle.diveHeading', { dungeon: t(`dungeon.${dungeonId()}`) });
+  return t('battle.trialHeading', { encounter: t(`encounter.${data.encounter}`) });
+}
+
+function clampSelection(): void {
+  const count = activeParty().length;
+  if (count === 0) {
+    selectedMemberIndex = 0;
+    return;
+  }
+  if (selectedMemberIndex >= count) selectedMemberIndex = count - 1;
+  if (reachMemberIndex >= count) reachMemberIndex = selectedMemberIndex;
 }
 
 function labelControls(): void {
@@ -496,7 +664,7 @@ function renderDungeonFloors(): void {
 function resetArena(): void {
   arena = resetGuildProgress();
   selectedLeague = firstOpenLeague().id;
-  arenaMatch = firstOpenMatch(selectedLeague);
+  arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
   resetBattle();
   renderLocation();
 }
@@ -562,7 +730,7 @@ function renderArenaEnemies(): void {
     label.textContent = t(`row.${row}`);
     line.append(label);
     const groups = enemyGroups(match.enemies, row);
-    for (const [kind, count] of groups) line.append(enemyCard(kind, count));
+    for (const [kind, count] of groups) line.append(enemyCard(kind, count, opponentReach(kind, row)));
     if (groups.size === 0) {
       const empty = document.createElement('span');
       empty.className = 'arena-row-empty';
@@ -582,9 +750,20 @@ function enemyGroups(enemies: readonly EnemySpawn[], row: 'front' | 'back'): Map
   return groups;
 }
 
-function enemyCard(kind: EnemyKind, count: number): HTMLElement {
+function enemyCard(kind: EnemyKind, count: number, reach: ReachMark | null = null): HTMLElement {
   const card = document.createElement('span');
   card.className = 'arena-enemy';
+  if (reach) {
+    const cardClass = reach === 'reach' ? 'in-reach' : reach === 'out' ? 'out-reach' : 'air-reach';
+    card.classList.add(cardClass);
+    card.style.borderColor = reach === 'reach' ? VIEW_TUNE.reachColor : VIEW_TUNE.outReachColor;
+    if (reach === 'out') card.style.opacity = String(VIEW_TUNE.outReachOpacity);
+    const mark = document.createElement('span');
+    mark.className = `reach-mark ${reach}`;
+    mark.textContent = t(`builder.reach.${reach}`);
+    mark.style.color = reach === 'air' ? VIEW_TUNE.airReachColor : '';
+    card.append(mark);
+  }
   const name = document.createElement('span');
   name.className = 'arena-enemy-name';
   name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
@@ -595,16 +774,54 @@ function enemyCard(kind: EnemyKind, count: number): HTMLElement {
     const chip = document.createElement('span');
     chip.className = 'trait';
     chip.textContent = t(`trait.${trait}`);
+    chip.title = t(`trait.desc.${trait}`);
     card.append(chip);
   }
   return card;
+}
+
+// The build screen's reach marks: the selected member and the action the player is on decide what reaches each enemy.
+function memberReachActor(index: number): ReachActor | null {
+  const slot = activeParty()[index];
+  if (!slot) return null;
+  const member = activeMember(index);
+  const row = member ? memberRow(arena, member.id) : slot.row;
+  return { row, reach: CLASS_TUNE[slot.classKind].reach, attack: CLASSES[slot.classKind].attack, airborne: false };
+}
+
+function enemyReachActor(kind: EnemyKind, row: Row): ReachActor {
+  const def = ENEMIES[kind];
+  return { row, reach: def.reach, attack: def.attack, airborne: def.traits.includes('flying') };
+}
+
+function opponentReach(kind: EnemyKind, row: Row): ReachMark | null {
+  const actor = memberReachActor(reachMemberIndex);
+  if (!actor) return null;
+  return reachMark(actor, enemyReachActor(kind, row), reachAction);
+}
+
+// The chosen action's reach only means something for an enemy; a self or ally action falls back to the normal attack.
+function reachActionFor(action: ActionKind): ActionKind {
+  return ACTION_TARGET[action] === 'enemy' ? action : 'attack';
+}
+
+function renderReach(): void {
+  if (isGuildMode() || screen !== 'build') return;
+  reachAction = reachActionFor(reachAction);
+  if (isArenaMode()) renderArenaEnemies();
+  else if (!isDiveMode()) renderEnemyList();
+  updateFormationSelection();
 }
 
 function renderArenaReward(): void {
   const box = $('glArenaReward');
   box.replaceChildren();
   const match = ARENA_MATCHES[arenaMatch];
-  if (!match) return;
+  if (!match || !matchGrantsReward(arenaMatch) || match.reward.length === 0) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
   const title = document.createElement('div');
   title.className = 'arena-reward-title';
   title.textContent = t('arena.rewardTitle');
@@ -627,7 +844,8 @@ function arenaPartDescription(part: ArenaPart): string | null {
     const condition = makeCondition(part.condition, { kind: 'nearestEnemy' });
     return `${t(`condition.${part.condition}`)}: ${describeCondition(condition)}`;
   }
-  if (part.kind === 'action') return `${t(`action.${part.action}`)}: ${describeAction(part.action)}`;
+  if (part.kind === 'action')
+    return `${t(`action.${part.action}`)}: ${describeAction(part.action, currentOpponents().length || undefined)}`;
   return null;
 }
 
@@ -639,6 +857,8 @@ function arenaPartLabel(part: ArenaPart): string {
       return t(`action.${part.action}`);
     case 'slots':
       return t('arena.part.slot', { n: part.slots });
+    case 'seats':
+      return t('arena.part.seat', { n: part.seats });
     case 'ally':
       return t('arena.part.ally', { className: t(`class.${part.ally.classKind}`), row: t(`row.${part.ally.row}`) });
   }
@@ -657,6 +877,8 @@ function arenaPartName(part: ArenaPart): string {
       return t(`action.${part.action}`);
     case 'slots':
       return t('arena.part.slot', { n: part.slots });
+    case 'seats':
+      return t('arena.part.seat', { n: part.seats });
     case 'ally':
       return t('arena.reveal.allyName', {
         className: t(`class.${part.ally.classKind}`),
@@ -665,12 +887,36 @@ function arenaPartName(part: ArenaPart): string {
   }
 }
 
-// The guild: the leagues, the roster and the archive. Every list reads the saved guild state.
+// The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
-  $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: PARTY_MAX });
+  renderGuildTabs();
+  $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
+  renderPendingReward();
   renderRoster();
   renderArchive();
+}
+
+function renderGuildTabs(): void {
+  document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-tab]').forEach(button => {
+    button.classList.toggle('active', button.dataset.guildTab === guildTab);
+  });
+  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
+    panel.hidden = panel.dataset.guildPanel !== guildTab;
+  });
+}
+
+// A conquest the player closed before choosing waits here until it is taken.
+function renderPendingReward(): void {
+  const box = $('glPendingReward');
+  box.replaceChildren();
+  const offer = arena.offer;
+  if (!offer) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  box.append(rewardChoiceSection(offer, t('guild.pending.title'), false));
 }
 
 function renderLeagues(): void {
@@ -712,13 +958,186 @@ function memberName(index: number): string {
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
 }
 
-function memberMeta(member: GuildMember): string {
+function memberMeta(member: GuildMember, row: Row = member.row): string {
+  const rank = memberRank(arena, member.id);
   return [
     t(`class.${member.classKind}`),
-    t(`row.${member.row}`),
+    t(`row.${row}`),
     t(`temperament.${member.temperament}`),
-    t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member) }),
+    t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member, rank) }),
   ].join(t('guild.metaSep'));
+}
+
+// The member's mastery rank and the points the next rank needs. At the league cap the line says so instead.
+function memberMasteryLine(member: GuildMember): string {
+  const status = masteryStatus(member, memberMasteryPoints(arena, member.id), arena.conquered.length);
+  if (status.next === null) return t('guild.masteryCap', { rank: status.rank });
+  return t('guild.masteryNext', { rank: status.rank, points: status.points, next: status.next });
+}
+
+// The attributes a member may cast: only a mage names them.
+function memberElementChoices(member: GuildMember): readonly Element[] {
+  return member.classKind === 'mage' ? memberElements(member) : [];
+}
+
+// The member's attributes as colored marks. A class without attributes shows none.
+function memberElementChips(member: GuildMember, className: string): HTMLElement | null {
+  const elements = memberElementChoices(member);
+  if (elements.length === 0) return null;
+  const box = document.createElement('span');
+  box.className = className;
+  box.title = t('guild.elements');
+  for (const element of elements) box.append(elementChip(element, 'element-mark'));
+  return box;
+}
+
+// Whether the member's attributes beat one of the opponents the builder shows now.
+function memberHitsWeakness(member: GuildMember): boolean {
+  const elements = memberElementChoices(member);
+  if (elements.length === 0) return false;
+  for (const spawn of currentOpponents()) {
+    const defender = ENEMIES[spawn.kind].element;
+    if (!defender) continue;
+    const match = elementMatchups(defender);
+    if (elements.some(element => match.strong.includes(element))) return true;
+  }
+  return false;
+}
+
+// The members who go out, drawn on the six seats: 1-3 in the front row and 4-6 in the back. A card picks its member for
+// the rules column; pressing a seat number or an empty seat moves the chosen member there, swapping with any occupant.
+// The trial keeps the fixed party, so its cards carry no move.
+function renderFormation(): void {
+  const box = $('glFormation');
+  box.replaceChildren();
+  if (!isArenaMode()) {
+    renderTrialFormation(box);
+    return;
+  }
+  const members = deployedMembers(arena);
+  const indexes = new Map(members.map((member, index) => [member.id, index]));
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `formation-row formation-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'formation-row-label';
+    label.textContent = t(`row.${row}`);
+    const grid = document.createElement('div');
+    grid.className = 'formation-seats';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const id = members.find(member => memberSeat(arena, member.id) === seat)?.id ?? null;
+      const member = id ? (members.find(item => item.id === id) ?? null) : null;
+      grid.append(formationSeat(seat, member, member ? (indexes.get(member.id) ?? 0) : -1, true));
+    }
+    line.append(label, grid);
+    box.append(line);
+  }
+}
+
+function renderTrialFormation(box: HTMLElement): void {
+  const party = activeParty();
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `formation-row formation-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'formation-row-label';
+    label.textContent = t(`row.${row}`);
+    const grid = document.createElement('div');
+    grid.className = 'formation-seats';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const index = party.findIndex((slot, at) => (slot.seat ?? at + 1) === seat);
+      grid.append(formationSeat(seat, index >= 0 ? party[index]! : null, index, false));
+    }
+    line.append(label, grid);
+    box.append(line);
+  }
+}
+
+function formationSeat(
+  seat: number,
+  unit: GuildMember | PartySlot | null,
+  index: number,
+  movable: boolean,
+): HTMLElement {
+  const cell = document.createElement('div');
+  cell.className = 'formation-seat';
+  cell.dataset.seat = String(seat);
+  const number = document.createElement('button');
+  number.type = 'button';
+  number.className = 'formation-seat-number';
+  number.textContent = String(seat);
+  if (movable) {
+    number.dataset.formSeat = String(seat);
+    number.title = t('guild.formation.moveHere');
+  } else {
+    number.disabled = true;
+  }
+  cell.append(number);
+  if (!unit) {
+    const empty = document.createElement('button');
+    empty.type = 'button';
+    empty.className = 'formation-seat-empty';
+    empty.textContent = t('guild.formation.empty');
+    if (movable) {
+      empty.dataset.formSeat = String(seat);
+      empty.title = t('guild.formation.moveHere');
+    } else {
+      empty.disabled = true;
+    }
+    cell.append(empty);
+    return cell;
+  }
+  cell.append(formationMember(unit, index));
+  return cell;
+}
+
+function formationMember(unit: GuildMember | PartySlot, index: number): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'formation-member';
+  if ('id' in unit) item.dataset.member = unit.id;
+  item.dataset.memberIndex = String(index);
+  item.title = t('builder.selectHint');
+  if (index === selectedMemberIndex) item.classList.add('selected');
+  const name = document.createElement('span');
+  name.className = 'formation-member-name';
+  name.textContent = 'id' in unit ? t(`member.${unit.id}`) : memberName(index);
+  const className = document.createElement('span');
+  className.className = 'formation-member-class';
+  className.textContent = t(`class.${unit.classKind}`);
+  item.append(name, className);
+  if ('id' in unit) {
+    const mastery = document.createElement('span');
+    mastery.className = 'formation-mastery';
+    mastery.textContent = memberMasteryLine(unit);
+    item.append(mastery);
+    const elements = memberElementChips(unit, 'formation-elements');
+    if (elements) item.append(elements);
+    if (memberHitsWeakness(unit)) {
+      const weakness = document.createElement('span');
+      weakness.className = 'formation-weakness';
+      weakness.textContent = t('guild.formation.weakness');
+      item.append(weakness);
+    }
+  }
+  const row = seatRow(memberSeatFor(unit, index));
+  const note = document.createElement('div');
+  note.className = 'formation-note';
+  if (unit.classKind === 'swordsman' && row === 'back') note.textContent = t('guild.formation.noReach');
+  else if (unit.classKind === 'archer' && row === 'front') note.textContent = t('guild.formation.frontPenalty');
+  if (note.textContent) item.append(note);
+  return item;
+}
+
+// A trial slot carries no guild id, so its seat comes from its place in the fixed party.
+function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
+  if ('id' in unit) return memberSeat(arena, unit.id);
+  return unit.seat ?? index + 1;
+}
+
+function updateFormationSelection(): void {
+  document.querySelectorAll<HTMLElement>('#glFormation [data-member-index]').forEach(card => {
+    card.classList.toggle('selected', Number(card.dataset.memberIndex) === selectedMemberIndex);
+  });
 }
 
 function renderRoster(): void {
@@ -730,6 +1149,7 @@ function renderRoster(): void {
     const deployed = arena.party.includes(id);
     const item = document.createElement('div');
     item.className = 'roster-member';
+    item.dataset.rosterMember = id;
     if (deployed) item.classList.add('deployed');
     const head = document.createElement('div');
     head.className = 'roster-head';
@@ -742,14 +1162,20 @@ function renderRoster(): void {
     head.append(name, mark);
     const meta = document.createElement('div');
     meta.className = 'roster-meta';
-    meta.textContent = memberMeta(member);
+    meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row);
+    const mastery = document.createElement('div');
+    mastery.className = 'roster-mastery';
+    mastery.textContent = memberMasteryLine(member);
+    const elements = memberElementChips(member, 'roster-elements');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'roster-toggle';
     button.dataset.member = id;
     button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-    button.disabled = !deployed && arena.party.length >= PARTY_MAX;
-    item.append(head, meta, button);
+    button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
+    item.append(head, meta, mastery);
+    if (elements) item.append(elements);
+    item.append(button);
     box.append(item);
   }
 }
@@ -773,7 +1199,7 @@ function renderArchive(): void {
       archiveItem(
         t('arena.partKind.action'),
         t(`action.${action}`),
-        describeAction(action),
+        describeAction(action, currentOpponents().length || undefined),
         arenaFresh(arena.fresh, 'action', action),
       ),
     );
@@ -809,7 +1235,8 @@ function archiveItem(kind: string, name: string, desc: string, fresh: boolean): 
   return item;
 }
 
-// Put a member in or out of the party. The guild keeps at most four out at a time and always one.
+// Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
+// at the end of its class's row, and the front row is pulled back into its bounds.
 function toggleDeploy(id: string): void {
   if (!arena.roster.includes(id)) return;
   const at = arena.party.indexOf(id);
@@ -817,42 +1244,31 @@ function toggleDeploy(id: string): void {
     if (arena.party.length <= 1) return;
     arena.party.splice(at, 1);
   } else {
-    if (arena.party.length >= PARTY_MAX) return;
+    if (arena.party.length >= partySeats(arena.cleared)) return;
     arena.party.push(id);
-    arena.party = arena.roster.filter(memberId => arena.party.includes(memberId));
   }
+  normalizeFormation(arena);
   writeGuildProgress(arena);
+  clampSelection();
   renderGuild();
 }
 
-// The members a conquest brought, shown above the match result in the same frame as the new parts.
-function recruitReveal(members: readonly GuildMember[]): HTMLElement {
-  const box = document.createElement('section');
-  box.className = 'arena-reveal';
-  const head = document.createElement('div');
-  head.className = 'arena-reveal-head';
-  const title = document.createElement('span');
-  title.className = 'arena-reveal-title';
-  title.textContent = t('guild.companion.title');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'arena-reveal-close';
-  close.textContent = t('arena.reveal.close');
-  head.append(title, close);
-  box.append(head);
-  for (const member of members) {
-    const item = document.createElement('div');
-    item.className = 'arena-reveal-part';
-    const name = document.createElement('div');
-    name.className = 'arena-reveal-name';
-    name.textContent = t(`member.${member.id}`);
-    const desc = document.createElement('div');
-    desc.className = 'arena-reveal-desc';
-    desc.textContent = memberMeta(member);
-    item.append(name, desc);
-    box.append(item);
+// Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
+// member to its new place.
+function moveFormationTo(seat: number): void {
+  if (!isArenaMode()) return;
+  const member = activeMember(selectedMemberIndex);
+  if (!member) return;
+  if (!setMemberSeat(arena, member.id, seat as Seat)) return;
+  writeGuildProgress(arena);
+  const at = deployedMembers(arena).findIndex(item => item.id === member.id);
+  if (at >= 0) {
+    selectedMemberIndex = at;
+    reachMemberIndex = at;
   }
-  return box;
+  renderFormation();
+  renderParty();
+  renderReach();
 }
 
 function renderRetreat(): void {
@@ -938,22 +1354,21 @@ function formatRetreat(condition: RetreatCondition): string {
 function renderEnemyList(): void {
   const box = $('glEnemies');
   box.replaceChildren();
-  const counts = new Map<EnemyKind, number>();
-  for (const spawn of ENCOUNTERS[data.encounter].enemies) counts.set(spawn.kind, (counts.get(spawn.kind) ?? 0) + 1);
-  for (const [kind, count] of counts) {
+  const spawns = ENCOUNTERS[data.encounter].enemies;
+  for (const row of ['front', 'back'] as const) {
     const line = document.createElement('div');
-    line.className = 'enemy';
-    const name = document.createElement('span');
-    name.className = 'enemy-name';
-    name.textContent = t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count });
-    line.append(name);
-    const element = ENEMIES[kind].element;
-    if (element) line.append(elementChip(element, 'enemy-element'), ...weaknessNotes(element));
-    for (const trait of ENEMIES[kind].traits) {
-      const chip = document.createElement('span');
-      chip.className = 'trait';
-      chip.textContent = t(`trait.${trait}`);
-      line.append(chip);
+    line.className = `arena-row arena-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'arena-row-label';
+    label.textContent = t(`row.${row}`);
+    line.append(label);
+    const groups = enemyGroups(spawns, row);
+    for (const [kind, count] of groups) line.append(enemyCard(kind, count, opponentReach(kind, row)));
+    if (groups.size === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'arena-row-empty';
+      empty.textContent = t('arena.none');
+      line.append(empty);
     }
     box.append(line);
   }
@@ -962,7 +1377,12 @@ function renderEnemyList(): void {
 function renderParty(): void {
   const box = $('glParty');
   box.replaceChildren();
-  activeParty().forEach((slot, index) => box.append(renderMember(slot, index)));
+  clampSelection();
+  activeParty().forEach((slot, index) => {
+    const section = renderMember(slot, index);
+    section.hidden = index !== selectedMemberIndex;
+    box.append(section);
+  });
 }
 
 function memberNumber(index: number): number {
@@ -975,6 +1395,7 @@ function memberNumber(index: number): number {
 function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const section = document.createElement('section');
   section.className = 'member';
+  section.dataset.member = String(memberIndex);
   const head = document.createElement('div');
   head.className = 'member-head';
   const title = document.createElement('span');
@@ -983,7 +1404,7 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const meta = document.createElement('span');
   meta.className = 'member-meta';
   const member = activeMember(memberIndex);
-  meta.textContent = member ? memberMeta(member) : t(`row.${slot.row}`);
+  meta.textContent = member ? memberMeta(member, memberRow(arena, member.id)) : t(`row.${slot.row}`);
   head.append(title, meta);
   section.append(head);
   const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
@@ -1012,7 +1433,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   fillConditionOptions(when, rule.when, memberIndex);
   when.value = rule.when.kind;
   when.addEventListener('change', () => {
-    rule.when = makeCondition(when.value as ConditionKind, rule.when);
+    rule.when = memberCondition(memberIndex, when.value as ConditionKind, rule.when);
     // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
     const allowed = actionsFor(memberIndex, rule.when);
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
@@ -1026,7 +1447,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   valueSelect.dataset.role = 'value';
   valueSelect.dataset.member = String(memberIndex);
   valueSelect.dataset.slot = String(slotIndex);
-  fillValueOptions(valueSelect, rule.when);
+  fillValueOptions(valueSelect, rule.when, memberIndex);
   valueSelect.addEventListener('change', () => {
     if (rule.when.kind === 'enemyWeakTo') {
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
@@ -1035,7 +1456,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     } else {
       return;
     }
-    refreshConditionTitles(when, rule.when);
+    refreshConditionTitles(when, rule.when, memberIndex);
     changed();
   });
 
@@ -1048,7 +1469,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   if (!actionOptions.includes(rule.then) && actionOptions.length) rule.then = actionOptions[0];
   for (const kind of actionOptions) {
     const item = option(kind, actionLabel(kind));
-    item.title = describeAction(kind);
+    item.title = describeAction(kind, currentOpponents().length || undefined);
     action.append(item);
   }
   action.value = rule.then;
@@ -1057,6 +1478,8 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   setEffectMark(effect, rule.then);
   action.addEventListener('change', () => {
     rule.then = action.value as ActionKind;
+    reachMemberIndex = memberIndex;
+    reachAction = rule.then;
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
     const used = markPartUsed('action', rule.then);
@@ -1084,18 +1507,21 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   counts.className = 'rule-counts';
   counts.append(hits, misses);
 
-  const desc = document.createElement('div');
-  desc.className = 'rule-desc';
-  desc.addEventListener('click', () => desc.classList.toggle('open'));
-  updateRuleDesc(desc, rule);
-
   const deadNote = document.createElement('span');
   deadNote.className = 'rule-dead-note';
 
-  row.append(number, when, valueSelect, thenWrap, counts, deadNote, desc);
+  row.append(number, when, valueSelect, thenWrap, counts, deadNote);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
   applyMissMark(misses, memberIndex, slotIndex);
+  const focusRow = (): void => {
+    reachMemberIndex = memberIndex;
+    reachAction = rule.then;
+    showRuleHelp(memberIndex, slotIndex);
+    renderReach();
+  };
+  row.addEventListener('focusin', focusRow);
+  row.addEventListener('click', focusRow);
   return row;
 }
 
@@ -1103,16 +1529,16 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
 function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const kind of conditionKinds(memberIndex)) {
     const item = option(kind, conditionLabel(kind));
-    item.title = describeCondition(makeCondition(kind, current));
+    item.title = describeCondition(memberCondition(memberIndex, kind, current));
     select.append(item);
   }
 }
 
-function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition): void {
+function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const item of select.options) {
     const kind = item.value as ConditionKind;
     item.textContent = conditionLabel(kind);
-    item.title = describeCondition(makeCondition(kind, current));
+    item.title = describeCondition(memberCondition(memberIndex, kind, current));
   }
 }
 
@@ -1128,7 +1554,7 @@ function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: 
     when: conditionLabel(rule.when.kind),
     then: actionLabel(rule.then),
     whenDesc: describeCondition(rule.when),
-    thenDesc: describeAction(rule.then),
+    thenDesc: describeAction(rule.then, currentOpponents().length || undefined),
   });
 }
 
@@ -1194,12 +1620,41 @@ function refreshRuleMarks(): void {
     for (const row of area.querySelectorAll<HTMLElement>(`.rule[data-member="${memberIndex}"]`)) {
       const slotIndex = Number(row.dataset.slot);
       applyDeadMark(row, dead[slotIndex] ?? null);
-      const rule = rules[memberIndex]?.[slotIndex];
-      const desc = row.querySelector<HTMLElement>('.rule-desc');
-      if (rule && desc) updateRuleDesc(desc, rule);
     }
   }
+  refreshRuleHelp();
   renderHits();
+}
+
+// The one explanation line under the rules column: it names the row the player is on and what the pair does.
+let helpMember = -1;
+let helpSlot = -1;
+
+function showRuleHelp(memberIndex: number, slotIndex: number): void {
+  const rule = activeRules()[memberIndex]?.[slotIndex];
+  const help = $('glRuleHelp');
+  if (!rule) {
+    help.hidden = true;
+    return;
+  }
+  helpMember = memberIndex;
+  helpSlot = slotIndex;
+  updateRuleDesc(help, rule);
+  help.hidden = false;
+}
+
+function refreshRuleHelp(): void {
+  if (helpMember < 0) return;
+  const rule = activeRules()[helpMember]?.[helpSlot];
+  if (rule) updateRuleDesc($('glRuleHelp'), rule);
+}
+
+function hideRuleHelp(): void {
+  helpMember = -1;
+  helpSlot = -1;
+  const help = $('glRuleHelp');
+  help.hidden = true;
+  help.textContent = '';
 }
 
 function renderHits(): void {
@@ -1268,10 +1723,10 @@ function isPctCondition(condition: GambitCondition): condition is PctCondition {
 }
 
 // The one value a condition can carry: a HP share, an element, or nothing.
-function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition): void {
+function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition, memberIndex: number): void {
   select.replaceChildren();
   if (condition.kind === 'enemyWeakTo') {
-    for (const element of ALLY_ELEMENTS) select.append(option(element, t(`element.${element}`)));
+    for (const element of elementChoices(memberIndex)) select.append(option(element, t(`element.${element}`)));
     select.value = condition.element;
     select.hidden = false;
     return;
@@ -1427,6 +1882,7 @@ function finishRun(): void {
     applyEvents(run, false);
   }
   field?.update(run);
+  renderFightSeats(run);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
   if (isArenaMode()) {
@@ -1442,8 +1898,9 @@ function endArenaMatch(run: BattleRun): void {
   const result = battleResult(run);
   const settle = finishArenaMatch(arena, index, run);
   publishHits();
+  // Every match raises the mastery of who played, so the save takes the result even when the match is lost.
+  writeGuildProgress(arena);
   if (settle.won) {
-    writeGuildProgress(arena);
     const indexes = leagueMatchIndexes(selectedLeagueData());
     if (settle.advanced && indexes.includes(arena.cleared)) arenaMatch = arena.cleared;
     renderArena();
@@ -1456,12 +1913,19 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   const box = $('glResult');
   box.replaceChildren();
   revealExamples = [];
-  // A conquest shows the member it brought, in the same frame as the new parts.
-  if (settle.recruited.length) box.append(recruitReveal(settle.recruited));
+  // A conquest shows the member it brought, any seat it opened and the parts to choose from, in the same frame as
+  // the new parts.
+  if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
+    box.append(conquestReveal(settle.recruited, settle.rewardOffer, settle.autoRewards, settle.alwaysRewards));
+  }
   // A first win shows the parts it added above the result, each with one way to use it.
-  if (settle.won && settle.advanced && settle.match.reward.length) {
-    revealExamples = settle.match.reward.map(part => part.example);
-    box.append(rewardReveal(settle.match.reward));
+  if (settle.rewards.length) {
+    revealExamples = settle.rewards.map(part => part.example);
+    box.append(rewardReveal(settle.rewards));
+  }
+  // A rank the win reached shows the skills the members learned, in the same reward frame.
+  if (settle.won && settle.masteryUnlocks.length > 0) {
+    box.append(masteryReveal(settle.masteryUnlocks));
   }
   box.append(titleLine(t('arena.resultTitle')));
   box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
@@ -1470,8 +1934,8 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   for (const league of settle.conquered) {
     box.append(textLine(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
-  if (settle.won && settle.advanced && settle.match.reward.length) {
-    box.append(textLine(t('arena.rewardWon', { parts: settle.match.reward.map(arenaPartLabel).join(t('list.sep')) })));
+  if (settle.rewards.length) {
+    box.append(textLine(t('arena.rewardWon', { parts: settle.rewards.map(arenaPartLabel).join(t('list.sep')) })));
   } else if (settle.won) {
     box.append(textLine(t('arena.replayWon')));
   } else {
@@ -1480,6 +1944,167 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   box.hidden = false;
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
+}
+
+// The conquest frame: the member who joins, the candidates, and the take button. A choice that was already auto
+// granted (fewer than three candidates) is named instead of offered.
+function conquestReveal(
+  members: readonly GuildMember[],
+  offer: RewardOffer | null,
+  autoRewards: readonly string[],
+  alwaysRewards: readonly ArenaPart[],
+): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  const title = document.createElement('span');
+  title.className = 'arena-reveal-title';
+  title.textContent = t('guild.conquest.title');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'arena-reveal-close';
+  close.textContent = t('arena.reveal.close');
+  head.append(title, close);
+  box.append(head);
+  for (const member of members) box.append(memberRevealItem(member));
+  const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
+  if (seats > 0) box.append(textLine(t('guild.conquest.seats', { n: seats })));
+  if (offer) {
+    box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
+    appendRewardChoices(box, offer);
+  } else if (autoRewards.length) {
+    box.append(textLine(t('guild.conquest.auto', { parts: autoRewards.map(rewardKeyLabel).join(t('list.sep')) })));
+  }
+  return box;
+}
+
+function memberRevealItem(member: GuildMember): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'arena-reveal-part';
+  const name = document.createElement('div');
+  name.className = 'arena-reveal-name';
+  name.textContent = t(`member.${member.id}`);
+  const desc = document.createElement('div');
+  desc.className = 'arena-reveal-desc';
+  desc.textContent = memberMeta(member);
+  item.append(name, desc);
+  return item;
+}
+
+function rewardChoiceSection(offer: RewardOffer, title: string, closable: boolean): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  const label = document.createElement('span');
+  label.className = 'arena-reveal-title';
+  label.textContent = title;
+  head.append(label);
+  if (closable) {
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'arena-reveal-close';
+    close.textContent = t('arena.reveal.close');
+    head.append(close);
+  }
+  box.append(head);
+  box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
+  appendRewardChoices(box, offer);
+  return box;
+}
+
+function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
+  const selected = new Set<string>();
+  const need = Math.min(REWARD_PICK_COUNT, offer.keys.length);
+  const take = document.createElement('button');
+  take.type = 'button';
+  take.className = 'arena-reveal-take';
+  take.dataset.rewardTake = '1';
+  take.textContent = t('guild.conquest.take');
+  const refresh = (): void => {
+    for (const button of box.querySelectorAll<HTMLButtonElement>('[data-reward-key]')) {
+      const key = button.dataset.rewardKey ?? '';
+      const picked = selected.has(key);
+      button.classList.toggle('picked', picked);
+      button.textContent = picked ? t('guild.conquest.picked') : t('guild.conquest.pick');
+    }
+    take.disabled = selected.size !== need;
+  };
+  for (const key of offer.keys) {
+    const part = rewardPartByKey(key);
+    if (!part) continue;
+    const item = document.createElement('div');
+    item.className = 'arena-reveal-part';
+    const name = document.createElement('div');
+    name.className = 'arena-reveal-name';
+    const kind = document.createElement('span');
+    kind.className = 'arena-reveal-kind';
+    kind.textContent = arenaPartKind(part);
+    const label = document.createElement('span');
+    label.textContent = arenaPartName(part);
+    name.append(kind, label);
+    item.append(name);
+    const desc = arenaPartDescription(part);
+    if (desc) {
+      const line = document.createElement('div');
+      line.className = 'arena-reveal-desc';
+      line.textContent = desc;
+      item.append(line);
+    }
+    const example = document.createElement('div');
+    example.className = 'arena-reveal-example';
+    example.textContent = t('arena.reveal.example', {
+      className: t(`class.${part.example.classKind}`),
+      when: t(`condition.${part.example.condition}`),
+      then: t(`action.${part.example.action}`),
+    });
+    item.append(example);
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'arena-reveal-pick';
+    pick.dataset.rewardKey = key;
+    pick.addEventListener('click', () => {
+      if (selected.has(key)) selected.delete(key);
+      else if (selected.size < need) selected.add(key);
+      refresh();
+    });
+    item.append(pick);
+    box.append(item);
+  }
+  take.addEventListener('click', () => takeReward([...selected]));
+  box.append(take);
+  refresh();
+}
+
+function handleRewardChoice(target: HTMLElement): boolean {
+  const take = target.closest<HTMLButtonElement>('[data-reward-take]');
+  if (!take) return false;
+  const box = take.closest('.arena-reveal');
+  if (!box) return false;
+  const keys: string[] = [];
+  for (const button of box.querySelectorAll<HTMLButtonElement>('[data-reward-key].picked')) {
+    if (button.dataset.rewardKey) keys.push(button.dataset.rewardKey);
+  }
+  takeReward(keys);
+  return true;
+}
+
+function takeReward(keys: readonly string[]): void {
+  if (!chooseLeagueReward(arena, keys)) return;
+  writeGuildProgress(arena);
+  closeRewardReveal();
+  if (isGuildMode()) {
+    renderGuild();
+    return;
+  }
+  renderArena();
+  renderParty();
+}
+
+function rewardKeyLabel(key: string): string {
+  const part = rewardPartByKey(key);
+  return part ? arenaPartName(part) : key;
 }
 
 // The parts a first win added: what each one is, what it does, and a rule that shows how to use it.
@@ -1498,6 +2123,40 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   head.append(title, close);
   box.append(head);
   parts.forEach((part, index) => box.append(rewardRevealPart(part, index)));
+  return box;
+}
+
+// The skills a win's mastery ranks opened: the member, the rank, and what the rank teaches.
+function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlocks']): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  const title = document.createElement('span');
+  title.className = 'arena-reveal-title';
+  title.textContent = t('arena.masteryTitle');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'arena-reveal-close';
+  close.textContent = t('arena.reveal.close');
+  head.append(title, close);
+  box.append(head);
+  for (const unlock of unlocks) {
+    const item = document.createElement('div');
+    item.className = 'arena-reveal-part';
+    const name = document.createElement('div');
+    name.className = 'arena-reveal-name';
+    name.textContent = t(`member.${unlock.member.id}`);
+    item.append(name);
+    const desc = document.createElement('div');
+    desc.className = 'arena-reveal-desc';
+    desc.textContent = t('arena.masteryLine', {
+      rank: unlock.rank,
+      skills: unlock.actions.map(action => t(`action.${action}`)).join(t('list.sep')),
+    });
+    item.append(desc);
+    box.append(item);
+  }
   return box;
 }
 
@@ -1543,18 +2202,23 @@ function applyArenaExample(index: number): void {
   const example = revealExamples[index];
   if (!example) return;
   const parts = activeParts();
-  const rule: GambitRule = { when: makeCondition(example.condition, { kind: 'nearestEnemy' }), then: example.action };
-  const memberIndex = deployedMembers(arena).findIndex(
-    member => member.classKind === example.classKind && memberRuleAllowed(parts, member, rule),
-  );
+  const members = deployedMembers(arena);
+  const memberIndex = members.findIndex(member => {
+    const when = memberConditionFor(member, example.condition, { kind: 'nearestEnemy' });
+    return (
+      member.classKind === example.classKind &&
+      memberRuleAllowed(parts, member, { when, then: example.action }, memberRank(arena, member.id))
+    );
+  });
   if (memberIndex < 0) return;
   const rules = activeRules()[memberIndex];
   if (!rules?.length) return;
   let row = rules.findIndex(item => item.when.kind === 'nearestEnemy' && item.then === 'attack');
   if (row < 0) row = rules.length - 1;
   const target = rules[row];
-  if (!target) return;
-  rules[row] = { when: makeCondition(example.condition, target.when), then: example.action };
+  const member = members[memberIndex];
+  if (!target || !member) return;
+  rules[row] = { when: memberConditionFor(member, example.condition, target.when), then: example.action };
   markPartUsed('condition', example.condition);
   markPartUsed('action', example.action);
   writeGuildProgress(arena);
@@ -1607,6 +2271,7 @@ function finishDive(): void {
       applyEvents(run, false);
     }
     field?.update(run);
+    renderFightSeats(run);
     const record = finishFloor(dive, run);
     showBetween(record);
     if (record.retreat?.held) markRetreatHit();
@@ -1688,6 +2353,7 @@ function scheduleTick(extraSec = 0): void {
     const wasAlive = livingIds(active);
     stepBattle(active);
     field?.update(active);
+    renderFightSeats(active);
     const fell = [...wasAlive].some(id => !isAlive(active, id));
     applyEvents(active, true);
     if (active.done) {
@@ -1719,6 +2385,71 @@ function renderStage(run: BattleRun): void {
   labels = new Map();
   for (const unit of [...run.allies, ...run.enemies]) labels.set(unit.id, unitLabel(unit, run));
   field?.render(run);
+  renderFightSeats(run);
+}
+
+// The fight screen's seats: the same six seats, with the HP and lasting marks each member has now. The formation is read
+// only here; it changes on the build screen.
+function renderFightSeats(run: BattleRun | null = currentRun): void {
+  const box = $('glFightSeats');
+  box.replaceChildren();
+  const party = activeParty();
+  const bySeat = new Map<number, { slot: PartySlot; index: number }>();
+  party.forEach((slot, index) => bySeat.set(slot.seat ?? index + 1, { slot, index }));
+  for (const row of ['front', 'back'] as const) {
+    const line = document.createElement('div');
+    line.className = `seat-row seat-row-${row}`;
+    const label = document.createElement('span');
+    label.className = 'seat-row-label';
+    label.textContent = t(`row.${row}`);
+    const grid = document.createElement('div');
+    grid.className = 'seat-grid';
+    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
+      const entry = bySeat.get(seat);
+      if (!entry) {
+        const empty = document.createElement('span');
+        empty.className = 'seat seat-empty';
+        empty.textContent = t('guild.formation.empty');
+        grid.append(empty);
+        continue;
+      }
+      grid.append(seatCard(entry.index, run?.allies[entry.index] ?? null));
+    }
+    line.append(label, grid);
+    box.append(line);
+  }
+}
+
+function seatCard(index: number, ally: BattleRun['allies'][number] | null): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'seat';
+  if (ally && !ally.alive) item.classList.add('downed');
+  const name = document.createElement('span');
+  name.className = 'seat-name';
+  name.textContent = memberName(index);
+  item.append(name);
+  const hp = document.createElement('div');
+  hp.className = 'bar hp';
+  const fill = document.createElement('span');
+  fill.style.width = ally ? `${Math.max(0, Math.min(1, ally.hp / ally.maxHp)) * 100}%` : '100%';
+  hp.append(fill);
+  item.append(hp);
+  if (ally) {
+    const marks: string[] = [];
+    if (ally.taunting) marks.push(t('field.taunt'));
+    if (ally.guarding) marks.push(t('field.guard'));
+    if (ally.covering) marks.push(t('field.cover'));
+    if (ally.slowTimer > 0) marks.push(t('field.slow'));
+    if (ally.wardTimer > 0) marks.push(t('field.ward'));
+    if (marks.length) {
+      const status = document.createElement('span');
+      status.className = 'seat-mark';
+      status.textContent = marks.join(t('list.sep'));
+      status.style.color = VIEW_TUNE.statusMarkColor;
+      item.append(status);
+    }
+  }
+  return item;
 }
 
 function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {

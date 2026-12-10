@@ -1,8 +1,13 @@
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
 import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+
+beforeAll(async () => {
+  await page.viewport(1280, 800);
+});
 
 const select = (selector: string): HTMLSelectElement => el<HTMLSelectElement>(selector);
 
@@ -12,8 +17,30 @@ function change(selector: string, value: string): void {
   element.dispatchEvent(new Event('change'));
 }
 
+function $guild(): HTMLElement {
+  return el<HTMLElement>('#glGuild');
+}
+
+function $build(): HTMLElement {
+  return el<HTMLElement>('#glBuild');
+}
+
+function $fight(): HTMLElement {
+  return el<HTMLElement>('#glBattle');
+}
+
 function openGuild(): void {
   if ($guild().hidden) el<HTMLButtonElement>('#glBackToGuild').click();
+}
+
+function showGuildTab(tab: 'leagues' | 'roster' | 'archive'): void {
+  openGuild();
+  el<HTMLButtonElement>(`#glGuildTabs [data-guild-tab="${tab}"]`).click();
+}
+
+function openLeague(id: string): void {
+  showGuildTab('leagues');
+  el<HTMLButtonElement>(`#glLeagues [data-league="${id}"]`).click();
 }
 
 function openTrial(): void {
@@ -21,11 +48,28 @@ function openTrial(): void {
   el<HTMLButtonElement>('#glTrialSingle').click();
 }
 
-function $guild(): HTMLElement {
-  return el<HTMLElement>('#glGuild');
+function selectMember(index: number): void {
+  el<HTMLElement>(`#glFormation [data-member-index="${index}"]`).click();
 }
 
-test('the guild opens, picks the four who go out, and wins the first league match', () => {
+function setRule(member: number, slot: number, when: string, then: string): void {
+  selectMember(member);
+  change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, when);
+  change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, then);
+}
+
+// The seed changes every fight, so a match that is only likely to be won still gets there.
+function fightUntilWin(tries = 30): void {
+  for (let i = 0; i < tries; i++) {
+    if (!$fight().hidden) el<HTMLButtonElement>('#glRebuild').click();
+    el<HTMLButtonElement>('#glFight').click();
+    const result = el('#glResult').textContent ?? '';
+    if (result.includes(t('result.outcome', { outcome: t('outcome.win') }))) return;
+  }
+  throw new Error('the match did not end in a win');
+}
+
+test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
 
@@ -36,25 +80,40 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   expect(leagues[1]!.disabled).toBe(true);
   expect(el('#glLeagues').querySelectorAll('.league.locked')).toHaveLength(3);
 
-  // the roster starts with the four: two swordsmen, an archer and a mage
+  // the roster starts with the four: two swordsmen, an archer and a mage. Only three seats are open, and the fourth
+  // member waits on the bench.
+  showGuildTab('roster');
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
-  const bench = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
-  bench.click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 4 }));
+  expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(4);
+  expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
+  const mageRow = el('#glRoster [data-roster-member="mage-1"]');
+  expect(mageRow.querySelectorAll('.roster-elements .element-mark')).toHaveLength(2);
+  expect(mageRow.textContent).toContain(t('element.fire'));
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
+  // Make room, send the swordsman out, then bring the mage back.
+  el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
+  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(false);
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
+  el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
 
   // the archive starts with the two selectors, two actions and two rule slots
+  showGuildTab('archive');
   const archive = el('#glArchive').textContent ?? '';
   expect(archive).toContain(t('condition.nearestEnemy'));
   expect(archive).toContain(t('action.attack'));
   expect(archive).toContain(t('guild.archive.slot', { n: 2 }));
 
-  // the first league opens its three matches
-  el<HTMLButtonElement>('#glLeagues [data-league="novice"]').click();
+  // the first league opens its three matches on the build screen
+  openLeague('novice');
   expect($guild().hidden).toBe(true);
   expect(el('#glLayout').hidden).toBe(false);
+  expect($build().hidden).toBe(false);
+  expect($fight().hidden).toBe(true);
   expect(el('#glArena').hidden).toBe(false);
   const matches = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
   expect(matches).toHaveLength(3);
@@ -62,14 +121,20 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   expect(matches[1]!.disabled).toBe(true);
   expect(matches[2]!.disabled).toBe(true);
 
-  // four members go out; a cautious one carries one more row
-  expect(el('#glParty').querySelectorAll('.member')).toHaveLength(4);
+  // three members go out; the mage's card shows the two attributes she can cast, and she carries one more row
+  const mageCard = el('#glFormation [data-member="mage-1"]');
+  expect(mageCard.querySelectorAll('.formation-elements .element-mark')).toHaveLength(2);
+  expect(el('#glFormation').querySelectorAll('.formation-mastery')).toHaveLength(3);
+  expect(el('#glFormation .formation-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
+  expect(el('#glParty').querySelectorAll('.member')).toHaveLength(3);
   expect(el('#glParty').querySelectorAll('.rule[data-member="0"]')).toHaveLength(2);
-  expect(el('#glParty').querySelectorAll('.rule[data-member="1"]')).toHaveLength(3);
+  expect(el('#glParty').querySelectorAll('.rule[data-member="1"]')).toHaveLength(2);
+  expect(el('#glParty').querySelectorAll('.rule[data-member="2"]')).toHaveLength(3);
 
   // win the first match at once
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
+  expect($fight().hidden).toBe(false);
   expect(el('#glResult').hidden).toBe(false);
   const result = el('#glResult').textContent ?? '';
   expect(result).toContain(t('arena.resultTitle'));
@@ -83,14 +148,66 @@ test('the guild opens, picks the four who go out, and wins the first league matc
   // the new part is in the guild's archive with its NEW mark
   openGuild();
   expect($guild().hidden).toBe(false);
+  showGuildTab('archive');
   expect(el('#glArchive').textContent).toContain(t('condition.flyingEnemy'));
   expect(el('#glArchive').textContent).toContain(t('builder.new'));
+
+  // Win the rest of the novice league with answers the first wins brought, then pick two of the three candidates.
+  openLeague('novice');
+  setRule(0, 0, 'selfHpBelow', 'guard');
+  setRule(0, 1, 'nearestEnemy', 'attack');
+  setRule(1, 0, 'flyingEnemy', 'attack');
+  setRule(1, 1, 'selfHpBelow', 'guard');
+  setRule(2, 0, 'flyingEnemy', 'attack');
+  setRule(2, 1, 'selfHpBelow', 'guard');
+  fightUntilWin();
+
+  setRule(0, 0, 'healerEnemy', 'attack');
+  setRule(0, 1, 'selfHpBelow', 'guard');
+  setRule(1, 0, 'healerEnemy', 'attack');
+  setRule(1, 1, 'flyingEnemy', 'attack');
+  setRule(2, 0, 'healerEnemy', 'attack');
+  setRule(2, 1, 'flyingEnemy', 'attack');
+  fightUntilWin();
+
+  // The conquest frames the new member, the seat it opened and three candidates; two can be taken at once.
+  const reveal = [...el('#glResult').querySelectorAll<HTMLElement>('.arena-reveal')].find(section =>
+    (section.textContent ?? '').includes(t('guild.conquest.title')),
+  );
+  expect(reveal).toBeTruthy();
+  expect(reveal!.textContent).toContain(t('member.cleric-1'));
+  expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
+  const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
+  expect(candidates).toHaveLength(3);
+  expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')?.disabled).toBe(true);
+  candidates[0]!.click();
+  candidates[1]!.click();
+  const picked = [candidates[0]!.dataset.rewardKey ?? '', candidates[1]!.dataset.rewardKey ?? ''];
+  const take = reveal!.querySelector<HTMLButtonElement>('[data-reward-take]');
+  expect(take?.disabled).toBe(false);
+  take!.click();
+
+  showGuildTab('archive');
+  const archiveAfter = el('#glArchive').textContent ?? '';
+  for (const key of picked) {
+    const [kind, value] = key.split(':');
+    expect(archiveAfter).toContain(t(`${kind}.${value}`));
+  }
+  expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
+
+  // The seat opened by the conquest lets the fourth member go out with the new archer.
+  showGuildTab('roster');
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 4 }));
+  const fourth = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
+  expect(fourth.disabled).toBe(false);
+  fourth.click();
+  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
 });
 
 test('the trial one battle and the dive still work', async () => {
   openTrial();
   expect($guild().hidden).toBe(true);
-  expect(el('#glLayout').hidden).toBe(false);
+  expect($build().hidden).toBe(false);
   expect(select('#glDungeon').value).toBe('single');
 
   // the gale encounter shows the wind element on its enemies, and the elements preset offers the mage skills
@@ -99,12 +216,16 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glEnemies .element-note.weak-to').textContent).toContain(t('element.fire'));
   select('#glPreset').value = 'elements';
   el<HTMLButtonElement>('#glLoadPreset').click();
+  selectMember(3);
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('enemyWeakTo');
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="value"]').value).toBe('fire');
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="then"]').value).toBe('fireAttack');
-  const desc = el('#glParty .rule[data-member="3"][data-slot="0"] .rule-desc');
-  expect(desc.textContent).toContain(describeCondition({ kind: 'enemyWeakTo', element: 'fire' }));
-  expect(desc.textContent).toContain(describeAction('fireAttack'));
+  // The explanation of a row appears in the one line under the rules column when the row is picked.
+  el('#glParty .rule[data-member="3"][data-slot="0"]').click();
+  const help = el('#glRuleHelp');
+  expect(help.hidden).toBe(false);
+  expect(help.textContent).toContain(describeCondition({ kind: 'enemyWeakTo', element: 'fire' }));
+  expect(help.textContent).toContain(describeAction('fireAttack'));
 
   // play at 4x: the field shows four allies and the enemies before the first action
   el<HTMLButtonElement>('[data-speed="4"]').click();
@@ -125,6 +246,7 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glParty').querySelectorAll('.rule-hits')).toHaveLength(12);
 
   // the dive: turn back after floor 1, at level 5 with the focus preset
+  el<HTMLButtonElement>('#glRebuild').click();
   change('#glDungeon', 'forest');
   expect(el('#glEncounterRow').hidden).toBe(true);
   expect(el('#glDungeonFloors').querySelectorAll('.floor-chip')).toHaveLength(5);
@@ -148,11 +270,23 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(6);
 });
 
+test('the chosen seats put the members in the same seats on the field', () => {
+  openLeague('horde');
+  expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeTruthy();
+
+  // The next open league match fights with the chosen seats.
+  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  el<HTMLButtonElement>('[data-speed="4"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glStage .field-seat[data-seat="4"] [data-id^="archer"]')).toBeTruthy();
+});
+
 test('an interrupting shot stops a cast and shows the mark', async () => {
   openTrial();
   change('#glDungeon', 'single');
   change('#glEncounter', 'gale');
   change('#glLevel', '5');
+  selectMember(2);
   change('#glParty [data-member="2"][data-slot="0"][data-role="when"]', 'castingEnemy');
   change('#glParty [data-member="2"][data-slot="0"][data-role="then"]', 'interruptShot');
 
@@ -161,4 +295,62 @@ test('an interrupting shot stops a cast and shows the mark', async () => {
   await expect
     .poll(() => document.querySelectorAll('.effect-mark.interrupt').length, { timeout: 15000 })
     .toBeGreaterThan(0);
+});
+
+test('the build and fight screens fit one viewport, and the build shows the reach', () => {
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+
+  // The build screen fits 1280x800 and the member picked in the seat drawing owns the rules column.
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+  selectMember(0);
+  expect(el('#glFormation [data-member-index="0"]').classList.contains('selected')).toBe(true);
+  expect(el('#glParty [data-member="0"]').hidden).toBe(false);
+  expect(el('#glParty [data-member="1"]').hidden).toBe(true);
+
+  // The front swordsman reaches the golem but not the flying harpies.
+  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.in-reach')).toHaveLength(1);
+  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.air-reach')).toHaveLength(1);
+  expect(el('#glArenaEnemies').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(2);
+
+  // The archer in the back row reaches all three.
+  selectMember(2);
+  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.in-reach')).toHaveLength(2);
+  expect(el('#glArenaEnemies').querySelectorAll('.arena-enemy.air-reach')).toHaveLength(0);
+
+  // The fight opens from the build; the log fills, and the screen still fits one viewport.
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect($build().hidden).toBe(true);
+  expect($fight().hidden).toBe(false);
+  expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+  expect(el('#glLog').querySelectorAll('.log-line').length).toBeGreaterThan(0);
+  expect(el('#glFightSeats').querySelectorAll('.seat').length).toBeGreaterThan(0);
+
+  // Rebuilding returns to the build screen.
+  el<HTMLButtonElement>('#glRebuild').click();
+  expect($build().hidden).toBe(false);
+  expect($fight().hidden).toBe(true);
+});
+
+test('a member moves to an empty seat or swaps with another member', () => {
+  openLeague('horde');
+  // Pick the archer and put her on the empty front seat 3.
+  el<HTMLElement>('#glFormation [data-member="archer-1"]').click();
+  el<HTMLElement>('#glFormation [data-seat="3"] .formation-seat-empty').click();
+  expect(el('#glFormation [data-seat="3"] [data-member="archer-1"]')).toBeTruthy();
+  expect(el('#glFormation [data-seat="4"] [data-member="archer-1"]')).toBeFalsy();
+
+  // Pick the mage and swap her with the swordsman on seat 2.
+  el<HTMLElement>('#glFormation [data-member="mage-1"]').click();
+  el<HTMLElement>('#glFormation [data-seat="2"] [data-form-seat="2"]').click();
+  expect(el('#glFormation [data-seat="2"] [data-member="mage-1"]')).toBeTruthy();
+  expect(el('#glFormation [data-seat="5"] [data-member="mage-1"]')).toBeFalsy();
+  expect(el('#glFormation [data-seat="5"] [data-member="swordsman-2"]')).toBeTruthy();
+
+  // The field shows the archer on the seat she took.
+  el<HTMLButtonElement>('#glArenaMatches [data-match="3"]').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glStage .field-seat[data-seat="3"] [data-id^="archer"]')).toBeTruthy();
 });

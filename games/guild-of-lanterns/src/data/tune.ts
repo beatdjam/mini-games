@@ -48,12 +48,25 @@ export const BATTLE_TUNE = {
   stormAreaMul: 0.55, // the storm's area hit on each living ally, as a share of its normal hit
 };
 
-// The area hit: its total damage is a multiple of one normal hit, split across the enemies it reaches. It costs
-// more MP and more of the next action's gauge, so the mage has to choose when to spend it. Everything here is
-// provisional (仮).
+// The cleric's skills: the heal, the ward and the cleansing light. The heal gives more than the mage's small heal, so
+// the cleric is the one who mends. Everything here is provisional (仮).
+export const CLERIC_TUNE = {
+  healMpCost: 7, // MP the cleric spends on the heal
+  healRatio: 0.28, // share of the target's max HP the heal gives
+  wardMpCost: 6, // MP the cleric spends on the ward
+  wardSec: 5, // s the ward keeps the target's damage down
+  wardTakenMul: 0.6, // a warded character takes this much damage
+  purifyMpCost: 8, // MP the cleric spends on the cleansing light
+  purifyMul: 1.5, // the cleansing light's share of a normal hit
+} as const;
+
+// The area hit: its total damage is a multiple of one normal hit, split across the enemies it reaches, with a cap
+// on what one enemy takes. It costs more MP and more of the next action's gauge, so the mage has to choose when to
+// spend it. Everything here is provisional (仮).
 export const AOE_TUNE = {
   total: 2.1, // the whole area hit, as a multiple of one normal hit
   minShare: 0.3, // one enemy always takes at least this share, so a large group does not shrug the hit off
+  maxShare: 0.8, // one enemy takes at most this share, so a small group is weaker than one plain hit
   mpCost: 15, // MP the mage spends on the area hit; the mage's pool covers two casts
   gaugeCost: 1.5, // the gauge the next action needs, as a multiple of the usual one
 } as const;
@@ -134,7 +147,21 @@ export const CLASS_TUNE: ClassTune = {
   swordsman: { hp: 11, atk: 2, def: 0.6, speed: 0.05, mp: 0, spirit: 2, reach: 1, frontPenalty: 1 },
   archer: { hp: 8, atk: 1.9, def: 0.4, speed: 0.05, mp: 0, spirit: 1.5, reach: 3, frontPenalty: 0.7 },
   mage: { hp: 7, atk: 2.4, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
+  cleric: { hp: 7, atk: 1.8, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
 };
+
+// Each companion's mastery: the points a match gives, the ranks the points reach, and the small stat gain a rank
+// carries. Everything here is provisional (仮). A member may later replace the thresholds with its own table.
+export const MASTERY_TUNE = {
+  thresholds: [0, 4, 10, 18, 28] as const, // points each rank starts at; rank 1 is the first
+  winGain: 4, // points a member gains for winning an open match
+  loseGain: 1, // points a member gains for a loss or a draw
+  replayGain: 1, // points a member gains for playing a match already won
+  benchShare: 0.5, // a conquest gives this share of winGain to the members who stayed on the bench
+  capPerLeague: 1, // the cap is the conquered leagues times this plus one
+  slotRanks: [3, 5] as const, // the ranks that add one more rule slot
+  statPerRank: 0.03, // share added to HP and attack for each rank past the first
+} as const;
 
 // The gambit conditions that compare HP use these shares. The condition itself only carries the name of the
 // threshold, so a rule does not carry a number.

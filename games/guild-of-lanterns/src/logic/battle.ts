@@ -8,6 +8,7 @@ import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import {
   AOE_TUNE,
   ASSAULT_TUNE,
+  CLERIC_TUNE,
   ELEMENT_TUNE,
   GAMBIT_TUNE,
   INTERRUPT_TUNE,
@@ -27,9 +28,11 @@ import type {
   EnemyTrait,
   PartySlot,
   Row,
+  Seat,
   Side,
 } from '../data/types.ts';
 import { elementMultiplier, elementOfAction } from './elements.ts';
+import { masteryStatMul } from './mastery.ts';
 import { reachHolds } from './reach.ts';
 
 // The battle's own stream: the same seed and values give the same draws, whatever else the game runs.
@@ -40,6 +43,7 @@ export type BattleOutcome = 'win' | 'lose' | 'draw';
 export interface Combatant extends GambitActor {
   id: string;
   side: Side;
+  seat: Seat | null; // an ally's seat in the line; enemies have none
   enemyKind: EnemyKind | null; // enemies only
   attack: AttackKind;
   traits: readonly EnemyTrait[];
@@ -65,6 +69,7 @@ export interface Combatant extends GambitActor {
   castTotal: number; // s the cast or charge takes in all
   castTargetId: string | null; // the ally a heal or a charge is aimed at
   slowTimer: number; // s left before the character's gauge fills at its usual rate
+  wardTimer: number; // s left before the cleric's ward stops keeping the damage down
   interrupts: number; // how many casts an archer has interrupted
 }
 
@@ -86,6 +91,7 @@ export type BattleOptions = BattleGambits &
     start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
     party?: readonly PartySlot[]; // left out, the game's own PARTY is used
     slotLimit?: number; // rules a character may read; left out, GAMBIT_TUNE.slots
+    masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
   };
 
 // One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.
@@ -161,7 +167,15 @@ export interface BattleRun {
 export function createBattle(options: BattleOptions): BattleRun {
   const rules = options.rules ?? BATTLE_RULES;
   const party = options.party ?? PARTY;
-  const allies = makeAllies(options.level, rules, options.gambits, options.partyGambits, options.start, party);
+  const allies = makeAllies(
+    options.level,
+    rules,
+    options.gambits,
+    options.partyGambits,
+    options.start,
+    party,
+    options.masteryRanks,
+  );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
   const enemies = makeEnemies(spawns, rules);
 
@@ -241,6 +255,10 @@ function tickTimers(actors: Combatant[], dt: number): void {
       actor.slowTimer -= dt;
       if (actor.slowTimer < 0) actor.slowTimer = 0;
     }
+    if (actor.wardTimer > 0) {
+      actor.wardTimer -= dt;
+      if (actor.wardTimer < 0) actor.wardTimer = 0;
+    }
   }
 }
 
@@ -301,6 +319,7 @@ function makeAllies(
   partyGambits: readonly (readonly GambitRule[])[] | undefined,
   starts: readonly AllyStart[] | undefined,
   party: readonly PartySlot[],
+  masteryRanks: readonly number[] | undefined,
 ): Combatant[] {
   const base = partyBase(level, rules, party);
   const allies: Combatant[] = [];
@@ -308,14 +327,19 @@ function makeAllies(
     const stats = base[i];
     const slot = party[i];
     const tune = rules.classTune[slot.classKind];
+    const rank = masteryRanks?.[i] ?? 1;
+    const statMul = masteryStatMul(rank);
+    const maxHp = Math.round(stats.maxHp * statMul);
+    const atk = stats.atk * statMul;
     const start = starts?.[i];
-    const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
+    const hp = start ? clamp(start.hp, maxHp) : maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
     const spirit = start ? clamp(start.spirit, stats.maxSpirit) : stats.maxSpirit;
     const alive = start ? start.alive && hp > 0 : true;
     allies.push({
       id: `${slot.classKind}-${i}`,
       side: 'ally',
+      seat: allySeat(slot, allies),
       classKind: slot.classKind,
       enemyKind: null,
       attack: stats.attack,
@@ -323,8 +347,8 @@ function makeAllies(
       element: null,
       row: stats.row,
       hp: alive ? hp : 0,
-      maxHp: stats.maxHp,
-      atk: stats.atk,
+      maxHp,
+      atk,
       def: stats.def,
       speed: stats.speed,
       mp: alive ? mp : 0,
@@ -351,10 +375,20 @@ function makeAllies(
       castTotal: 0,
       castTargetId: null,
       slowTimer: 0,
+      wardTimer: 0,
       interrupts: 0,
     });
   }
   return allies;
+}
+
+// A slot from an older caller may not name a seat; it then fills its row's seats in order.
+function allySeat(slot: PartySlot, allies: readonly Combatant[]): Seat {
+  if (slot.seat) return slot.seat;
+  let taken = 0;
+  for (const ally of allies) if (ally.row === slot.row) taken++;
+  const first = slot.row === 'front' ? 1 : 4;
+  return Math.min(6, first + taken) as Seat;
 }
 
 function clamp(value: number, max: number): number {
@@ -370,6 +404,7 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
     enemies.push({
       id: `${spawn.kind}-${i}`,
       side: 'enemy',
+      seat: null,
       classKind: null,
       enemyKind: spawn.kind,
       attack: def.attack,
@@ -405,6 +440,7 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
       castTotal: 0,
       castTargetId: null,
       slowTimer: 0,
+      wardTimer: 0,
       interrupts: 0,
     });
   }
@@ -670,6 +706,52 @@ function allyAct(
       });
       return;
     }
+    case 'heal': {
+      // The cleric's heal is the class's own; another class cannot run it. A short MP falls back to an enemy attack,
+      // never to the ally the heal was aimed at.
+      if (!target || actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.healMpCost) {
+        strike(actor, nearestTarget(enemies), tune, crit, rng, 'attack', chosen.rule, events);
+        return;
+      }
+      if (target.hp >= target.maxHp) {
+        events.push({ actorId: actor.id, action: 'heal', rule: chosen.rule, targets: [] });
+        return;
+      }
+      actor.mp -= CLERIC_TUNE.healMpCost;
+      const before = target.hp;
+      target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * CLERIC_TUNE.healRatio));
+      events.push({
+        actorId: actor.id,
+        action: 'heal',
+        rule: chosen.rule,
+        targets: [{ id: target.id, damage: 0, heal: target.hp - before, effect: 'normal', crit: false }],
+      });
+      return;
+    }
+    case 'prayer': {
+      if (!target || actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.wardMpCost) {
+        strike(actor, nearestTarget(enemies), tune, crit, rng, 'attack', chosen.rule, events);
+        return;
+      }
+      actor.mp -= CLERIC_TUNE.wardMpCost;
+      target.wardTimer = CLERIC_TUNE.wardSec;
+      events.push({
+        actorId: actor.id,
+        action: 'prayer',
+        rule: chosen.rule,
+        targets: [{ id: target.id, damage: 0, heal: 0, effect: 'normal', crit: false }],
+      });
+      return;
+    }
+    case 'purify': {
+      if (actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.purifyMpCost) {
+        attackInstead();
+        return;
+      }
+      actor.mp -= CLERIC_TUNE.purifyMpCost;
+      strike(actor, target, tune, crit, rng, 'purify', chosen.rule, events, CLERIC_TUNE.purifyMul, 'light');
+      return;
+    }
   }
 }
 
@@ -716,8 +798,10 @@ function strike(
   ignoreFrontPenalty = false,
   forceReach = false,
 ): void {
+  // The cleric's plain attack carries light: it is the class's own attribute, not a chosen skill.
+  const attackElement = element ?? (actor.classKind === 'cleric' ? 'light' : null);
   if (target && (forceReach ? !(actor.attack === 'melee' && target.airborne) : reachHolds(actor, target))) {
-    const hitResult = hit(actor, target, tune, crit, mul, rng, false, element, ignoreFrontPenalty);
+    const hitResult = hit(actor, target, tune, crit, mul, rng, false, attackElement, ignoreFrontPenalty);
     events.push({
       actorId: actor.id,
       action,
@@ -727,7 +811,7 @@ function strike(
           id: target.id,
           damage: hitResult.damage,
           heal: 0,
-          effect: hitEffect(actor, target, tune, false, element, ignoreFrontPenalty),
+          effect: hitEffect(actor, target, tune, false, attackElement, ignoreFrontPenalty),
           crit: hitResult.crit,
         },
       ],
@@ -746,10 +830,10 @@ function strike(
 }
 
 // The area hit's share for one enemy: the whole hit's total split across the enemies it reaches, with a floor so a
-// large group still takes a hit worth the MP.
+// large group still takes a hit worth the MP and a cap so one enemy takes less than a plain hit.
 export function aoeShare(count: number): number {
-  if (count <= 0) return AOE_TUNE.total;
-  return Math.max(AOE_TUNE.minShare, AOE_TUNE.total / count);
+  if (count <= 0) return AOE_TUNE.maxShare;
+  return Math.min(AOE_TUNE.maxShare, Math.max(AOE_TUNE.minShare, AOE_TUNE.total / count));
 }
 
 // A guard or a row change: the character itself is the target of the event.
@@ -957,6 +1041,7 @@ function hit(
   }
   raw *= share;
   raw *= elementMultiplier(element, target.element);
+  if (target.wardTimer > 0) raw *= CLERIC_TUNE.wardTakenMul;
   if (target.guarding) raw *= tune.guardTakenMul;
   const critical = rng.rand(0, 1) < crit.chance;
   if (critical) raw *= crit.mul;
@@ -985,6 +1070,7 @@ function hitEffect(
   if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) mul *= tune.archerFlyingMul;
   if (!magic && !ignoreFrontPenalty && attacker.row === 'front') mul *= attacker.frontPenalty;
   mul *= elementMultiplier(element, target.element);
+  if (target.wardTimer > 0) mul *= CLERIC_TUNE.wardTakenMul;
   if (target.guarding) mul *= tune.guardTakenMul;
   if (areaHit && hasTrait(target, 'horde')) return 'strong';
   if (mul > 1) return 'strong';

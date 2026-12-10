@@ -10,6 +10,7 @@ const ACTION_ELEMENT: Partial<Record<ActionKind, Element>> = {
   windAttack: 'wind',
   earthAttack: 'earth',
   lightAttack: 'light',
+  purify: 'light',
 };
 
 // The event actions include a few that are not skills (heal, enemyAttack); they have no attribute.

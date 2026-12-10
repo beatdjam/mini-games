@@ -4,7 +4,6 @@ import { ENCOUNTER_IDS } from '../data/encounters.ts';
 import {
   GAMBITS,
   LOGIC_IDS,
-  actionAllowed,
   pairAllowed,
   type ActionKind,
   type ConditionKind,
@@ -14,14 +13,17 @@ import {
   type RetreatRule,
 } from '../data/gambits.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../data/arena.ts';
+import { LEAGUES, REWARD_OFFER_COUNT, leagueCandidateKeys, leagueMatchIndexes } from '../data/leagues.ts';
+import { INITIAL_MEMBERS, INITIAL_PARTY, PARTY_TUNE, ROSTER, type GuildMember } from '../data/roster.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import { GAMBIT_TUNE, type ClassTune } from '../data/tune.ts';
+import { GAMBIT_TUNE, MASTERY_TUNE, type ClassTune } from '../data/tune.ts';
 import { ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { battleResult, createBattle, runBattle, stepBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
-import { arenaParts, type ArenaParts } from '../logic/arena.ts';
+import { arenaParts, memberActions, type ArenaParts } from '../logic/arena.ts';
+import { masteryRankCap, masteryRankForPoints, masterySlotBonus } from '../logic/mastery.ts';
 import type { ClassKind, DungeonId, Element, EncounterId, EnemySpawn, Row } from '../data/types.ts';
 
 // The number of seeds each cell runs. Every cell uses the same seeds, so the difference between two cells is not
@@ -154,7 +156,12 @@ function halfGrowth(): ClassTune {
       frontPenalty: row.frontPenalty,
     };
   };
-  return { swordsman: half('swordsman'), archer: half('archer'), mage: half('mage') };
+  return {
+    swordsman: half('swordsman'),
+    archer: half('archer'),
+    mage: half('mage'),
+    cleric: half('cleric'),
+  };
 }
 
 function scaleClasses(rules: BattleRules, key: 'hp' | 'atk', mul: number): BattleRules['classes'] {
@@ -163,6 +170,7 @@ function scaleClasses(rules: BattleRules, key: 'hp' | 'atk', mul: number): Battl
     swordsman: { ...c.swordsman, [key]: c.swordsman[key] * mul },
     archer: { ...c.archer, [key]: c.archer[key] * mul },
     mage: { ...c.mage, [key]: c.mage[key] * mul },
+    cleric: { ...c.cleric, [key]: c.cleric[key] * mul },
   };
 }
 
@@ -758,6 +766,7 @@ export const ARENA_SEEDS = 300;
 export const ARENA_TRIAL_SEEDS = 50;
 export const ARENA_TRIAL_OFFSET = 1000; // the search uses its own seeds, so it does not fit the table's 300
 export const ARENA_TARGET_WIN = 70; // %
+export const ARENA_MASTERY_MIN_WIN = 50; // %; a straight run must not leave a match below this
 export const ARENA_NAIVE_MAX = 30; // %, after the easy matches
 export const ARENA_EASY_MATCHES = 2; // the first matches where the build with no thought may win
 export const ARENA_SKILL_SHARE = 30; // %; the share of a class's actions its own skills should reach
@@ -769,16 +778,67 @@ export interface ArenaRow {
   index: number;
   match: ArenaMatch;
   bestRate: number;
+  capRate: number; // the strongest build with every member at the league's current rank cap
   naiveRate: number;
   spamRate: number; // the build that puts the area hit first and fires it whenever it can
   biasDrops: Record<ArenaClass, number>; // best rate minus the rate with that class's skills removed
   skillShare: Record<'swordsman' | 'archer', number>; // share of that class's actions that are its skills
+  clericRate: number; // the best rate of a party that puts the cleric in the mage's place
+  clericRules: readonly (readonly GambitRule[])[];
   bestRules: readonly (readonly GambitRule[])[];
   passedBest: boolean;
   passedNaive: boolean;
 }
 
 const ARENA_CLASSES: readonly ArenaClass[] = ['swordsman', 'archer', 'mage'];
+
+// The members the comparison sends, in the same order as the arena's party: the first three, then the bench swordsman.
+const ARENA_MEMBER_IDS: readonly string[] = [
+  ...INITIAL_PARTY,
+  ...INITIAL_MEMBERS.filter(id => !INITIAL_PARTY.includes(id)),
+];
+const ARENA_MEMBERS: readonly GuildMember[] = ARENA_MEMBER_IDS.map(id => ROSTER[id]!).filter(Boolean);
+
+// The leagues fully conquered before this match in one straight run of first wins.
+function conqueredBefore(index: number): number {
+  return LEAGUES.filter(league => {
+    const indexes = leagueMatchIndexes(league);
+    return indexes.length > 0 && indexes.every(at => at < index);
+  }).length;
+}
+
+// The party a table cell runs with: its members and the mastery rank the match would meet. 'normal' is a straight run
+// of first wins; 'cap' is the league's current highest rank.
+function withArenaMastery(parts: ArenaParts, index: number, mode: 'normal' | 'cap'): ArenaParts {
+  const members = parts.members ?? ARENA_MEMBERS.slice(0, parts.allies.length);
+  const cap = masteryRankCap(conqueredBefore(index));
+  const points = index * MASTERY_TUNE.winGain;
+  const masteryRanks = members.map(member =>
+    mode === 'cap' ? cap : Math.min(masteryRankForPoints(member, points), cap),
+  );
+  const slotLimit = parts.slots + Math.max(0, ...masteryRanks.map(rank => masterySlotBonus(rank)));
+  return { ...parts, members, masteryRanks, slotLimit };
+}
+
+function arenaMemberAt(parts: ArenaParts, index: number): GuildMember {
+  const member = parts.members?.[index];
+  if (member) return member;
+  const ally = parts.allies[index];
+  return {
+    id: `slot-${index}`,
+    classKind: ally?.classKind ?? 'swordsman',
+    row: ally?.row ?? 'front',
+    temperament: 'brave',
+  };
+}
+
+function arenaRankAt(parts: ArenaParts, index: number): number {
+  return parts.masteryRanks?.[index] ?? 1;
+}
+
+function arenaSlotLimit(parts: ArenaParts): number {
+  return parts.slotLimit ?? parts.slots;
+}
 
 export interface ArenaReport {
   markdown: string;
@@ -793,26 +853,33 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
   const rows: ArenaRow[] = [];
   let battles = 0;
   ARENA_MATCHES.forEach((match, index) => {
-    const parts = arenaParts(index);
+    const parts = withArenaMastery(arenaParts(index), index, 'normal');
     const best = bestArenaBuild(match, parts, seeds);
     const bestRate = arenaRate(match, parts, best, seeds);
+    const capParts = withArenaMastery(arenaParts(index), index, 'cap');
+    const capBest = bestArenaBuild(match, capParts, seeds);
+    const capRate = arenaRate(match, capParts, capBest, seeds);
     const naiveRate = arenaRate(match, parts, naiveArenaRules(parts), seeds);
     const spamRate = arenaRate(match, parts, spamAoeRules(parts), seeds);
+    const cleric = clericArenaBest(match, parts, seeds);
     const biasDrops = {} as Record<ArenaClass, number>;
     for (const classKind of ARENA_CLASSES) {
       const stripped = stripClassSkills(best, parts, classKind);
       biasDrops[classKind] = bestRate - arenaRate(match, parts, stripped, seeds);
     }
     const skillShare = arenaSkillShare(match, parts, best, seeds);
-    battles += seeds * 3 + seeds * (ARENA_CLASSES.length + 2);
+    battles += seeds * 5 + seeds * (ARENA_CLASSES.length + 2) + seeds;
     rows.push({
       index,
       match,
       bestRate,
+      capRate,
       naiveRate,
       spamRate,
       biasDrops,
       skillShare,
+      clericRate: cleric.rate,
+      clericRules: cleric.rules,
       bestRules: best,
       passedBest: bestRate >= ARENA_TARGET_WIN,
       passedNaive: index < ARENA_EASY_MATCHES || naiveRate < ARENA_NAIVE_MAX,
@@ -823,18 +890,39 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
   const markdown = [
     '# Guild of Lanterns: 闘技場の試合 × 組',
     '',
-    `各試合を ${seeds} の種で、その時点で組める一番強い組・何も考えない組・範囲攻撃を撃ち続ける組の3つで回した。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
-    '一番強い組は、手に入っている部品だけを使って、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
+    `各試合を ${seeds} の種で、その時点で組める一番強い組・段の上限まで育てた組・何も考えない組・範囲攻撃を撃ち続ける組の4つで回した。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
+    '一番強い組は、手に入っている部品と熟練で覚えた技だけを使って、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
+    '熟練は、その試合までを初めて勝ち進んだときの点と段にした。段の上限は制覇したリーグの数 + 1。',
     `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。`,
     '',
-    '| # | 試合 | 前 / 後 | 報酬 | 一番強い組の勝率 | 何も考えない組の勝率 | 範囲攻撃を撃ち続ける組の勝率 |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| # | 試合 | 前 / 後 | 報酬 | 一番強い組の勝率 | 段の上限の勝率 | 何も考えない組の勝率 | 範囲攻撃を撃ち続ける組の勝率 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...rows.map(arenaRow),
     '',
     '## 一番強い組の中身',
     '',
     ...rows.map(
-      row => `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.bestRules, arenaParts(row.index))}`,
+      row =>
+        `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.bestRules, withArenaMastery(arenaParts(row.index), row.index, 'normal'))}`,
+    ),
+    '',
+    '## 僧侶を入れた組',
+    '',
+    '一番強い組の魔法使いを僧侶に替え、同じ手順で一番強い組を探した。値は各試合の勝率。',
+    '',
+    '| # | 試合 | 僧侶なし | 僧侶入り | 僧侶入りが上回ったか |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows.map(
+      row =>
+        `| ${row.index + 1} | ${row.match.id} | ${pct(row.bestRate)} | ${pct(row.clericRate)} | ${row.clericRate > row.bestRate ? '上回った' : ''} |`,
+    ),
+    `| 上回った試合 | | | | ${rows.filter(row => row.clericRate > row.bestRate).length} / ${rows.length} |`,
+    '',
+    '### 僧侶入りの組の中身',
+    '',
+    ...rows.map(
+      row =>
+        `- ${row.index + 1}. ${row.match.id}: ${describeArenaRules(row.clericRules, clericArenaParts(withArenaMastery(arenaParts(row.index), row.index, 'normal')))}`,
     ),
     '',
     '## 職業を1つ抜いたときの勝率の下がり方',
@@ -863,6 +951,288 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
   return { markdown, rows, checks, elapsedMs, battles };
 }
 
+// The cleric takes the mage's place in the back row, so the party still has a front, a physical attacker and a caster.
+// Everything here is provisional (仮).
+function clericArenaParts(parts: ArenaParts): ArenaParts {
+  const members = parts.members?.map((member, index) => (index === 2 ? ROSTER['cleric-1']! : member));
+  return {
+    ...parts,
+    allies: parts.allies.map((ally, index) => (index === 2 ? { classKind: 'cleric', row: 'back' } : ally)),
+    members,
+  };
+}
+
+function clericArenaBest(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  seeds: number,
+): { rate: number; rules: readonly (readonly GambitRule[])[] } {
+  const withCleric = clericArenaParts(parts);
+  const rules = bestArenaBuild(match, withCleric, seeds);
+  return { rate: arenaRate(match, withCleric, rules, seeds), rules };
+}
+
+// The league reward check: every way of taking two of each conquest's three candidates, and the strongest build each
+// match can make from the parts held by then. Everything here is provisional (仮).
+export const LEAGUE_REWARD_SEEDS = 200;
+export const LEAGUE_REWARD_MIN_WIN = 50; // %
+export const LEAGUE_REWARD_MAX_COMBOS = 1000;
+export const LEAGUE_REWARD_TRIAL_SEEDS = 40; // 仮
+export const LEAGUE_REWARD_POLISH_SEEDS = 12; // 仮
+export const LEAGUE_REWARD_POLISH_OFFSET = 5000; // 仮
+
+// The four who are in the guild from the start. A later member only adds another choice of who goes out, so a match
+// that these four can win is a match the player can win. The first league opens with only the three seats.
+const LEAGUE_REWARD_PARTY = [...INITIAL_PARTY, ...INITIAL_MEMBERS.filter(id => !INITIAL_PARTY.includes(id))].map(id => {
+  const member = ROSTER[id]!;
+  return { classKind: member.classKind, row: member.row };
+});
+
+function leagueRewardParty(leagueIndex: number): typeof LEAGUE_REWARD_PARTY {
+  return leagueIndex === 0 ? LEAGUE_REWARD_PARTY.slice(0, PARTY_TUNE.seats) : LEAGUE_REWARD_PARTY;
+}
+
+// The first league with only the seats the party starts with. It checks that three members can still win every novice
+// match with the strongest build the parts at that point allow. Everything here is provisional (仮).
+const PARTY_THREE_PARTY = INITIAL_PARTY.slice(0, PARTY_TUNE.seats).map(id => {
+  const member = ROSTER[id]!;
+  return { classKind: member.classKind, row: member.row };
+});
+
+export interface PartyThreeRow {
+  match: string;
+  bestRate: number; // %
+  bestRules: readonly (readonly GambitRule[])[];
+}
+
+export interface PartyThreeReport {
+  markdown: string;
+  rows: readonly PartyThreeRow[];
+  checks: TargetCheck[];
+  elapsedMs: number;
+  battles: number;
+}
+
+export function buildPartyThreeReport(seeds = ARENA_SEEDS): PartyThreeReport {
+  const started = Date.now();
+  const league = LEAGUES[0]!;
+  const rows: PartyThreeRow[] = [];
+  let battles = 0;
+  for (const index of leagueMatchIndexes(league)) {
+    const match = ARENA_MATCHES[index]!;
+    const parts = withArenaMastery({ ...arenaParts(index), allies: PARTY_THREE_PARTY }, index, 'normal');
+    const bestRules = bestArenaBuild(match, parts, seeds);
+    const bestRate = arenaRate(match, parts, bestRules, seeds);
+    battles += seeds;
+    rows.push({ match: match.id, bestRate, bestRules });
+  }
+  const elapsedMs = Date.now() - started;
+  const weak = rows.filter(row => row.bestRate < ARENA_TARGET_WIN);
+  const checks: TargetCheck[] = [
+    {
+      label: `3人で組める一番強い組がどの試合も ${ARENA_TARGET_WIN}% 以上`,
+      passed: weak.length === 0,
+      detail:
+        weak.length === 0
+          ? 'すべての試合で届いた'
+          : `届かない: ${weak.map(row => `${row.match}（${pct(row.bestRate)}）`).join('、')}`,
+    },
+  ];
+  const markdown = [
+    '# Guild of Lanterns: 見習いリーグを3人で回す',
+    '',
+    `最初の3人（${PARTY_THREE_PARTY.map(ally => ally.classKind).join('・')}）で、各試合を ${seeds} の種で回した。`,
+    '各試合の部品は、その試合までに手に入る物だけ。一番強い組は、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
+    `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上。`,
+    '',
+    '| # | 試合 | 一番強い組の勝率 |',
+    '| --- | --- | --- |',
+    ...rows.map((row, at) => `| ${at + 1} | ${row.match} | ${pct(row.bestRate)} |`),
+    '',
+    '## 一番強い組の中身',
+    '',
+    ...rows.map((row, at) => {
+      const parts = withArenaMastery(
+        { ...arenaParts(leagueMatchIndexes(league)[at]!), allies: PARTY_THREE_PARTY },
+        leagueMatchIndexes(league)[at]!,
+        'normal',
+      );
+      return `- ${at + 1}. ${row.match}: ${describeArenaRules(row.bestRules, parts)}`;
+    }),
+    '',
+    toCheckMarkdown('3人の狙いの確認', checks),
+    '',
+  ].join('\n');
+  return { markdown, rows, checks, elapsedMs, battles };
+}
+
+export interface LeagueRewardRow {
+  combo: string;
+  league: string;
+  match: string;
+  bestRate: number;
+}
+
+export interface LeagueRewardReport {
+  markdown: string;
+  rows: readonly LeagueRewardRow[];
+  checks: TargetCheck[];
+  combinations: number;
+  elapsedMs: number;
+  battles: number;
+}
+
+export function buildLeagueRewardReport(seeds = LEAGUE_REWARD_SEEDS): LeagueRewardReport {
+  const started = Date.now();
+  const rows: LeagueRewardRow[] = [];
+  const combos = new Set<string>();
+  let battles = 0;
+
+  const walk = (leagueIndex: number, chosen: readonly string[], pool: readonly string[], label: string): void => {
+    const league = LEAGUES[leagueIndex];
+    if (!league) return;
+    const indexes = leagueMatchIndexes(league);
+    const fixedCleared = indexes[0] ?? 0;
+    for (const index of indexes) {
+      const match = ARENA_MATCHES[index];
+      if (!match) continue;
+      const cleared = leagueIndex === 0 ? index : fixedCleared;
+      const parts = withArenaMastery(arenaParts(cleared, chosen), index, 'normal');
+      const party = leagueRewardParty(leagueIndex);
+      let measured = bestRewardRate(match, parts, seeds, party, index);
+      battles += measured.battles;
+      // A cell the short search misses gets the full search before it is called a failure.
+      if (measured.rate < LEAGUE_REWARD_MIN_WIN) {
+        const full = fullRewardRate(match, parts, seeds, party, index);
+        battles += full.battles;
+        if (full.rate > measured.rate) measured = full;
+      }
+      rows.push({
+        combo: label || '最初から',
+        league: league.id,
+        match: match.id,
+        bestRate: measured.rate,
+      });
+    }
+    if (leagueIndex >= LEAGUES.length - 1) {
+      combos.add(label || '最初から');
+      return;
+    }
+    const candidates = [...leagueCandidateKeys(league), ...pool].filter((key, at, list) => list.indexOf(key) === at);
+    const offer = candidates.slice(0, REWARD_OFFER_COUNT);
+    if (candidates.length < REWARD_OFFER_COUNT) {
+      walk(leagueIndex + 1, [...chosen, ...candidates], [], label);
+      return;
+    }
+    for (let first = 0; first < offer.length; first++) {
+      for (let second = first + 1; second < offer.length; second++) {
+        const picked = [offer[first]!, offer[second]!];
+        const taken = new Set(picked);
+        const nextChosen = [...chosen, ...picked].filter((key, at, list) => list.indexOf(key) === at);
+        const nextPool = candidates.filter(key => !taken.has(key));
+        walk(leagueIndex + 1, nextChosen, nextPool, `${label}${label ? ' / ' : ''}${league.id}: ${picked.join('+')}`);
+      }
+    }
+  };
+  walk(0, [], [], '');
+
+  const elapsedMs = Date.now() - started;
+  const checks = leagueRewardChecks(rows, combos.size);
+  const markdown = [
+    '# Guild of Lanterns: リーグの制覇の選び方 × 試合の勝率',
+    '',
+    `各リーグの制覇で3つの候補から2つを選ぶ組み合わせをすべて試し、各試合を ${seeds} の種で回した。`,
+    `各セルは、最初の4人でその時点の部品から組める一番強い組の勝率。狙いはどの組み合わせでも ${LEAGUE_REWARD_MIN_WIN}% 以上。`,
+    '',
+    `組み合わせ: ${combos.size} 通り。`,
+    '',
+    '| 組み合わせ | リーグ | 試合 | 一番強い組の勝率 |',
+    '| --- | --- | --- | --- |',
+    ...rows.map(row => `| ${row.combo} | ${row.league} | ${row.match} | ${pct(row.bestRate)} |`),
+    '',
+    toCheckMarkdown('リーグの報酬の狙いの確認', checks),
+    '',
+  ].join('\n');
+  return { markdown, rows, checks, combinations: combos.size, elapsedMs, battles };
+}
+
+function bestRewardRate(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  seeds: number,
+  party: ArenaParts['allies'],
+  index: number,
+): { rate: number; battles: number } {
+  const withParty = withArenaMastery({ ...parts, allies: party }, index, 'normal');
+  const starts = [
+    naiveArenaRules(withParty),
+    spamAoeRules(withParty),
+    ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, withParty, order)),
+  ];
+  // Pick the start that looks best on a shorter set, then polish only it; polishing every start would take minutes.
+  let bestStart = starts[0]!;
+  let bestTrial = -1;
+  for (const rules of starts) {
+    const rate = arenaRate(match, withParty, rules, LEAGUE_REWARD_TRIAL_SEEDS, LEAGUE_REWARD_POLISH_OFFSET);
+    if (rate > bestTrial) {
+      bestTrial = rate;
+      bestStart = rules;
+    }
+  }
+  const polished = polishArenaBuild(
+    match,
+    withParty,
+    bestStart,
+    LEAGUE_REWARD_POLISH_SEEDS,
+    LEAGUE_REWARD_POLISH_OFFSET,
+  );
+  const finalists = [...starts, polished];
+  let rate = -1;
+  for (const rules of finalists) {
+    rate = Math.max(rate, arenaRate(match, withParty, rules, seeds));
+  }
+  return {
+    rate,
+    battles: starts.length * LEAGUE_REWARD_TRIAL_SEEDS + finalists.length * seeds,
+  };
+}
+
+// The same check with the table's full search, used only where the short search fell short.
+function fullRewardRate(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  seeds: number,
+  party: ArenaParts['allies'],
+  index: number,
+): { rate: number; battles: number } {
+  const withParty = withArenaMastery({ ...parts, allies: party }, index, 'normal');
+  const rules = bestArenaBuild(match, withParty, seeds);
+  return { rate: arenaRate(match, withParty, rules, seeds), battles: seeds };
+}
+
+function leagueRewardChecks(rows: readonly LeagueRewardRow[], combinations: number): TargetCheck[] {
+  const weak = rows.filter(row => row.bestRate < LEAGUE_REWARD_MIN_WIN);
+  const checks: TargetCheck[] = [
+    {
+      label: `どの組み合わせでも各試合の一番強い組が ${LEAGUE_REWARD_MIN_WIN}% 以上`,
+      passed: weak.length === 0,
+      detail:
+        weak.length === 0
+          ? 'すべての組み合わせと試合で届いた'
+          : `届かない: ${weak
+              .slice(0, 20)
+              .map(row => `${row.combo} / ${row.match}（${pct(row.bestRate)}）`)
+              .join('、')}${weak.length > 20 ? ` ほか ${weak.length - 20} 件` : ''}`,
+    },
+    {
+      label: `組み合わせが ${LEAGUE_REWARD_MAX_COMBOS} 通り以下`,
+      passed: combinations <= LEAGUE_REWARD_MAX_COMBOS,
+      detail: `${combinations} 通り`,
+    },
+  ];
+  return checks;
+}
+
 function biasRow(row: ArenaRow): string {
   const cells = ARENA_CLASSES.map(kind => `${row.biasDrops[kind].toFixed(1)}pt`);
   return `| ${row.index + 1} | ${row.match.id} | ${cells.join(' | ')} |`;
@@ -876,12 +1246,13 @@ function averageBias(rows: readonly ArenaRow[], classKind: ArenaClass): number {
 function arenaRow(row: ArenaRow): string {
   const best = `${pct(row.bestRate)}${row.passedBest ? '' : '（届かない）'}`;
   const naive = `${pct(row.naiveRate)}${row.passedNaive ? '' : '（届かない）'}`;
-  return `| ${row.index + 1} | ${row.match.id} | ${enemyRows(row.match.enemies)} | ${rewardLabel(row.match)} | ${best} | ${naive} | ${pct(row.spamRate)} |`;
+  return `| ${row.index + 1} | ${row.match.id} | ${enemyRows(row.match.enemies)} | ${rewardLabel(row.match)} | ${best} | ${pct(row.capRate)} | ${naive} | ${pct(row.spamRate)} |`;
 }
 
 function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
   const weakBest = rows.filter(row => !row.passedBest);
   const strongNaive = rows.filter(row => !row.passedNaive);
+  const stranded = rows.filter(row => row.bestRate < ARENA_MASTERY_MIN_WIN);
   return [
     {
       label: `一番強い組がどの試合も ${ARENA_TARGET_WIN}% 以上`,
@@ -890,6 +1261,14 @@ function arenaChecks(rows: readonly ArenaRow[]): TargetCheck[] {
         weakBest.length === 0
           ? 'すべての試合で届いた'
           : `届かない: ${weakBest.map(row => `${row.index + 1}（${pct(row.bestRate)}）`).join('、')}`,
+    },
+    {
+      label: `普通に遊んだ熟練で、どの試合も ${ARENA_MASTERY_MIN_WIN}% 以上`,
+      passed: stranded.length === 0,
+      detail:
+        stranded.length === 0
+          ? 'すべての試合で届いた'
+          : `届かない: ${stranded.map(row => `${row.index + 1}（${pct(row.bestRate)}）`).join('、')}`,
     },
     {
       label: `何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満`,
@@ -953,17 +1332,23 @@ function rewardDuplicates(rows: readonly ArenaRow[]): string {
 
 function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
   return parts.allies.map(() =>
-    Array.from({ length: parts.slots }, () => ({
+    Array.from({ length: arenaSlotLimit(parts) }, () => ({
       when: { kind: 'nearestEnemy' } as const,
       then: 'attack' as const,
     })),
   );
 }
 
+// The actions one party slot can offer: the archive's actions plus the skills its mastery has opened.
+function arenaActionsFor(parts: ArenaParts, index: number): ActionKind[] {
+  return memberActions(parts, arenaMemberAt(parts, index), arenaRankAt(parts, index));
+}
+
 // The build that never saves the area hit: the mage puts it first and fires it whenever there is an enemy.
 function spamAoeRules(parts: ArenaParts): GambitRule[][] {
+  const slots = arenaSlotLimit(parts);
   return parts.allies.map(ally =>
-    Array.from({ length: parts.slots }, (_, slot) => ({
+    Array.from({ length: slots }, (_, slot) => ({
       when: { kind: 'nearestEnemy' } as const,
       then: (slot === 0 && ally.classKind === 'mage' ? 'aoe' : 'attack') as ActionKind,
     })),
@@ -985,7 +1370,8 @@ function arenaRate(
       level: ARENA_TUNE.level,
       party: parts.allies,
       partyGambits: rules as GambitRule[][],
-      slotLimit: parts.slots,
+      slotLimit: arenaSlotLimit(parts),
+      masteryRanks: parts.masteryRanks,
     });
     while (!run.done) stepBattle(run);
     if (battleResult(run).outcome === 'win') wins++;
@@ -1024,7 +1410,8 @@ function arenaSkillShare(
       level: ARENA_TUNE.level,
       party: parts.allies,
       partyGambits: rules as GambitRule[][],
-      slotLimit: parts.slots,
+      slotLimit: arenaSlotLimit(parts),
+      masteryRanks: parts.masteryRanks,
     });
     while (!run.done) {
       stepBattle(run);
@@ -1072,7 +1459,7 @@ type ArenaAnswer =
   | 'casting'
   | 'simmer';
 
-function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: number): GambitRule[][] {
+export function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: number): GambitRule[][] {
   const starts = [naiveArenaRules(parts), ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, parts, order))];
   const candidates = [...starts];
   for (const start of starts) {
@@ -1099,11 +1486,11 @@ function polishArenaBuild(
   offset: number,
 ): GambitRule[][] {
   const rules = start.map(list => list.map(rule => ({ ...rule })));
+  const slots = arenaSlotLimit(parts);
   let best = arenaRate(match, parts, rules, seeds, offset);
   for (let member = 0; member < parts.allies.length; member++) {
-    const classKind = parts.allies[member].classKind;
-    const candidates = arenaRuleCandidates(match, parts, classKind);
-    for (let slot = 0; slot < parts.slots; slot++) {
+    const candidates = arenaRuleCandidates(match, parts, member);
+    for (let slot = 0; slot < slots; slot++) {
       let held = rules[member][slot];
       for (const candidate of candidates) {
         if (JSON.stringify(candidate) === JSON.stringify(held)) continue;
@@ -1124,31 +1511,31 @@ function polishArenaBuild(
 
 // A build that puts each answer in the order given, as far as the class and the unlocked parts allow.
 function arenaOrderBuild(match: ArenaMatch, parts: ArenaParts, order: readonly ArenaAnswer[]): GambitRule[][] {
-  return parts.allies.map(ally => {
+  const slots = arenaSlotLimit(parts);
+  return parts.allies.map((_ally, index) => {
     const rules: GambitRule[] = [];
     for (const answer of order) {
-      for (const rule of answerRules(answer, ally.classKind, match, parts)) {
-        if (rules.length >= parts.slots) break;
-        if (
-          !arenaRuleCandidates(match, parts, ally.classKind).some(item => JSON.stringify(item) === JSON.stringify(rule))
-        )
+      for (const rule of answerRules(answer, index, match, parts)) {
+        if (rules.length >= slots) break;
+        if (!arenaRuleCandidates(match, parts, index).some(item => JSON.stringify(item) === JSON.stringify(rule)))
           continue;
         if (rules.some(item => JSON.stringify(item) === JSON.stringify(rule))) continue;
         rules.push(rule);
       }
     }
-    while (rules.length < parts.slots) {
+    while (rules.length < slots) {
       rules.push({ when: { kind: 'nearestEnemy' }, then: 'attack' });
     }
     return rules;
   });
 }
 
-function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatch, parts: ArenaParts): GambitRule[] {
+function answerRules(answer: ArenaAnswer, index: number, match: ArenaMatch, parts: ArenaParts): GambitRule[] {
+  const classKind = parts.allies[index]?.classKind ?? 'swordsman';
   const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
     match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
   const hasCondition = (condition: ConditionKind): boolean => parts.conditions.includes(condition);
-  const hasAction = (action: ActionKind): boolean => parts.actions.includes(action) && actionAllowed(classKind, action);
+  const hasAction = (action: ActionKind): boolean => arenaActionsFor(parts, index).includes(action);
   switch (answer) {
     case 'healer': {
       if (!has('healer') || !hasCondition('healerEnemy')) return [];
@@ -1180,8 +1567,8 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
         if (!enemyElement) continue;
         for (const element of ELEMENTS) {
           if (ELEMENT_BEATS[element] !== enemyElement) continue;
-          const action = elementAction(element);
-          if (!hasAction(action)) continue;
+          const action = classKind === 'cleric' ? (element === 'light' ? 'purify' : null) : elementAction(element);
+          if (!action || !hasAction(action)) continue;
           out.push({ when: { kind: 'enemyWeakTo', element }, then: action });
         }
       }
@@ -1192,6 +1579,8 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
         return [{ when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.lowSelfHpPct }, then: 'guard' }];
       return [];
     case 'mend':
+      if (classKind === 'cleric' && hasCondition('allyHpBelow') && hasAction('heal'))
+        return [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'heal' }];
       return classKind === 'mage' && hasCondition('allyHpBelow') && hasAction('mend')
         ? [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'mend' }]
         : [];
@@ -1225,6 +1614,7 @@ function answerRules(answer: ArenaAnswer, classKind: ClassKind, match: ArenaMatc
         if (hasAction('aimedShot') && (has('flying') || has('tough')))
           out.push({ when: { kind: 'nearestEnemy' }, then: 'aimedShot' });
       }
+      if (classKind === 'cleric' && hasAction('purify')) out.push({ when: { kind: 'nearestEnemy' }, then: 'purify' });
       return out;
     }
   }
@@ -1240,11 +1630,9 @@ function hasCaster(match: ArenaMatch): boolean {
 
 const ARENA_SKIP_ACTIONS: readonly ActionKind[] = ['moveFront', 'moveBack'];
 
-function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, classKind: ClassKind): GambitRule[] {
+function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, index: number): GambitRule[] {
   const conditions = arenaConditions(match, parts);
-  const actions = parts.actions.filter(
-    action => actionAllowed(classKind, action) && !ARENA_SKIP_ACTIONS.includes(action),
-  );
+  const actions = arenaActionsFor(parts, index).filter(action => !ARENA_SKIP_ACTIONS.includes(action));
   const out: GambitRule[] = [];
   const seen = new Set<string>();
   for (const when of conditions) {
@@ -1282,7 +1670,7 @@ function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[
     if (element) elements.add(element);
   }
   for (const element of ELEMENTS) {
-    if (!parts.actions.includes(elementAction(element))) continue;
+    if (!parts.allies.some((_, at) => arenaActionsFor(parts, at).includes(elementAction(element)))) continue;
     for (const enemyElement of elements) {
       if (ELEMENT_BEATS[element] === enemyElement) add({ kind: 'enemyWeakTo', element });
     }
@@ -1360,6 +1748,8 @@ function partLabel(part: ArenaMatch['reward'][number]): string {
       return part.action;
     case 'slots':
       return `枠 ${part.slots}`;
+    case 'seats':
+      return `席 +${part.seats}`;
     case 'ally':
       return `${part.ally.classKind}（${part.ally.row}）`;
   }

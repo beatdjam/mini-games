@@ -13,6 +13,7 @@ import {
   TRIP_TUNE,
 } from '../../src/data/tune.ts';
 import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+import { aoeShare } from '../../src/logic/battle.ts';
 import { ACTION_KINDS, CONDITION_KINDS, makeCondition } from '../../src/ui/save.ts';
 
 test('every condition and action has an explanation in both languages', () => {
@@ -67,6 +68,13 @@ test('the numbers in the explanations are the tune table values', () => {
   ];
   for (const [action, value] of checks) expect(describeAction(action)).toContain(String(value));
   expect(describeAction('mend')).toContain(String(Math.round(BATTLE_TUNE.mendHealRatio * 100)));
+});
+
+test('the area hit explanation shows the share for the current enemy count', () => {
+  const six = describeAction('aoe', 6);
+  expect(six).toContain('6体');
+  expect(six).toContain(String(Number(aoeShare(6).toFixed(2))));
+  expect(describeAction('aoe')).not.toContain('今の相手');
 });
 
 // A small guard: the type of a condition is enough for a plain one, and the value ones carry their value.
