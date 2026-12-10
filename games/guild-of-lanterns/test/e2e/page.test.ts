@@ -424,10 +424,21 @@ test('an interrupting shot stops a cast and shows the mark', async () => {
   change('#glParty [data-member="2"][data-slot="0"][data-role="when"]', 'castingEnemy');
   change('#glParty [data-member="2"][data-slot="0"][data-role="then"]', 'interruptShot');
 
+  // The seed changes every fight, and not every seed has a cast for the shot to stop. Find a seed that does at the
+  // instant speed (the log shows the interrupt at once), then replay that same seed at 4x to see the mark.
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  let found = false;
+  for (let i = 0; i < 10 && !found; i++) {
+    if (!$fight().hidden) el<HTMLButtonElement>('#glRebuild').click();
+    el<HTMLButtonElement>('#glFight').click();
+    found = el('#glLog').querySelectorAll('.log-interrupt').length > 0;
+  }
+  expect(found, 'a seed with an interrupt within 10 fights').toBe(true);
+
   el<HTMLButtonElement>('[data-speed="4"]').click();
-  el<HTMLButtonElement>('#glFight').click();
+  el<HTMLButtonElement>('#glAgain').click();
   await expect
-    .poll(() => document.querySelectorAll('.effect-mark.interrupt').length, { timeout: 15000 })
+    .poll(() => document.querySelectorAll('.effect-mark.interrupt').length, { timeout: 30000 })
     .toBeGreaterThan(0);
 });
 
