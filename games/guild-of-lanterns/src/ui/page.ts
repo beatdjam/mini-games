@@ -6,7 +6,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
 import {
   LOGIC_IDS,
   RETREAT_KINDS,
@@ -77,6 +77,8 @@ interface BattleTally {
 }
 let hitTally: BattleTally | null = null;
 let shownHits: (BattleTally & { average: boolean }) | null = null;
+// The examples of the parts the last first win showed, in the order the reveal panel draws them.
+let revealExamples: ArenaExample[] = [];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -235,6 +237,18 @@ function wireButtons(): void {
     renderParty();
   });
   $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
+  $('glResult').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    if (target.closest('.arena-reveal-close')) {
+      closeRewardReveal();
+      return;
+    }
+    const build = target.closest<HTMLButtonElement>('[data-build-example]');
+    if (build) applyArenaExample(Number(build.dataset.buildExample));
+  });
+  // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
+  $('glParty').addEventListener('pointerdown', closeRewardReveal);
+  $('glParty').addEventListener('focusin', closeRewardReveal);
 }
 
 function parseSpeed(value: string | undefined): Speed {
@@ -493,14 +507,6 @@ function renderArenaReward(): void {
   line.className = 'arena-reward-parts';
   line.textContent = match.reward.map(arenaPartLabel).join(t('list.sep'));
   box.append(line);
-  for (const part of match.reward) {
-    const text = arenaPartDescription(part);
-    if (!text) continue;
-    const desc = document.createElement('div');
-    desc.className = 'arena-reward-desc';
-    desc.textContent = text;
-    box.append(desc);
-  }
   if (arenaMatchWon(arena.cleared, arenaMatch)) {
     const taken = document.createElement('div');
     taken.className = 'arena-reward-taken';
@@ -529,6 +535,27 @@ function arenaPartLabel(part: ArenaPart): string {
       return t('arena.part.slot', { n: part.slots });
     case 'ally':
       return t('arena.part.ally', { className: t(`class.${part.ally.classKind}`), row: t(`row.${part.ally.row}`) });
+  }
+}
+
+// The reveal names a part apart from its kind, so "an ally" does not read as "Ally: swordsman".
+function arenaPartKind(part: ArenaPart): string {
+  return t(`arena.partKind.${part.kind}`);
+}
+
+function arenaPartName(part: ArenaPart): string {
+  switch (part.kind) {
+    case 'condition':
+      return t(`condition.${part.condition}`);
+    case 'action':
+      return t(`action.${part.action}`);
+    case 'slots':
+      return t('arena.part.slot', { n: part.slots });
+    case 'ally':
+      return t('arena.reveal.allyName', {
+        className: t(`class.${part.ally.classKind}`),
+        row: t(`row.${part.ally.row}`),
+      });
   }
 }
 
@@ -1135,6 +1162,12 @@ function endArenaMatch(run: BattleRun): void {
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
   const box = $('glResult');
   box.replaceChildren();
+  revealExamples = [];
+  // A first win shows the parts it added above the result, each with one way to use it.
+  if (settle.won && settle.advanced && settle.match.reward.length) {
+    revealExamples = settle.match.reward.map(part => part.example);
+    box.append(rewardReveal(settle.match.reward));
+  }
   box.append(titleLine(t('arena.resultTitle')));
   box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
   box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
@@ -1149,6 +1182,85 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   box.hidden = false;
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
+}
+
+// The parts a first win added: what each one is, what it does, and a rule that shows how to use it.
+function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  const title = document.createElement('span');
+  title.className = 'arena-reveal-title';
+  title.textContent = t('arena.reveal.title');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'arena-reveal-close';
+  close.textContent = t('arena.reveal.close');
+  head.append(title, close);
+  box.append(head);
+  parts.forEach((part, index) => box.append(rewardRevealPart(part, index)));
+  return box;
+}
+
+function rewardRevealPart(part: ArenaPart, index: number): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'arena-reveal-part';
+  const name = document.createElement('div');
+  name.className = 'arena-reveal-name';
+  const kind = document.createElement('span');
+  kind.className = 'arena-reveal-kind';
+  kind.textContent = arenaPartKind(part);
+  const label = document.createElement('span');
+  label.textContent = arenaPartName(part);
+  name.append(kind, label);
+  item.append(name);
+  const desc = arenaPartDescription(part);
+  if (desc) {
+    const line = document.createElement('div');
+    line.className = 'arena-reveal-desc';
+    line.textContent = desc;
+    item.append(line);
+  }
+  const example = document.createElement('div');
+  example.className = 'arena-reveal-example';
+  const text = document.createElement('span');
+  text.textContent = t('arena.reveal.example', {
+    className: t(`class.${part.example.classKind}`),
+    when: t(`condition.${part.example.condition}`),
+    then: t(`action.${part.example.action}`),
+  });
+  const build = document.createElement('button');
+  build.type = 'button';
+  build.className = 'arena-reveal-build';
+  build.dataset.buildExample = String(index);
+  build.textContent = t('arena.reveal.build');
+  example.append(text, build);
+  item.append(example);
+  return item;
+}
+
+// The class's topmost row still at the plain attack, or its bottom row when every row is taken.
+function applyArenaExample(index: number): void {
+  const example = revealExamples[index];
+  if (!example) return;
+  const memberIndex = activeParty().findIndex(slot => slot.classKind === example.classKind);
+  if (memberIndex < 0) return;
+  const rules = arena.rules[memberIndex];
+  if (!rules?.length) return;
+  let row = rules.findIndex(rule => rule.when.kind === 'nearestEnemy' && rule.then === 'attack');
+  if (row < 0) row = rules.length - 1;
+  rules[row] = { when: makeCondition(example.condition, rules[row].when), then: example.action };
+  markPartUsed('condition', example.condition);
+  markPartUsed('action', example.action);
+  writeArenaProgress(arena);
+  renderParty();
+  closeRewardReveal();
+}
+
+function closeRewardReveal(): void {
+  $('glResult').querySelector('.arena-reveal')?.remove();
+  revealExamples = [];
 }
 
 // One animated floor has ended: show the cleared floor and the retreat check, then wait before the next floor.

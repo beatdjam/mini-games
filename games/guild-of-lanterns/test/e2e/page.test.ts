@@ -188,6 +188,25 @@ test('the page opens, builds a preset, plays one battle and drops through a dive
     'option[value="flyingEnemy"]',
   );
   expect(flyingChoice?.textContent).toContain(t('builder.new'));
+
+  // the first win also shows the new part above the result: kind, name, explanation and one way to use it
+  const reveal = el('#glResult .arena-reveal');
+  expect(reveal.textContent).toContain(t('arena.partKind.condition'));
+  expect(reveal.textContent).toContain(t('condition.flyingEnemy'));
+  expect(reveal.textContent).toContain(describeCondition({ kind: 'flyingEnemy' }));
+  expect(reveal.textContent).toContain(
+    t('arena.reveal.example', {
+      className: t('class.archer'),
+      when: t('condition.flyingEnemy'),
+      then: t('action.attack'),
+    }),
+  );
+
+  // its build button puts the example in the archer's first empty row and closes the panel
+  el<HTMLButtonElement>('#glResult .arena-reveal [data-build-example]').click();
+  expect(el('#glResult .arena-reveal')).toBeFalsy();
+  expect(select('#glParty [data-member="1"][data-slot="0"][data-role="when"]').value).toBe('flyingEnemy');
+  expect(select('#glParty [data-member="1"][data-slot="0"][data-role="then"]').value).toBe('attack');
 });
 
 test('an interrupting shot stops a cast and shows the mark', async () => {
