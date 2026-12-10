@@ -746,10 +746,10 @@ function strike(
 }
 
 // The area hit's share for one enemy: the whole hit's total split across the enemies it reaches, with a floor so a
-// large group still takes a hit worth the MP.
+// large group still takes a hit worth the MP and a cap so one enemy takes less than a plain hit.
 export function aoeShare(count: number): number {
-  if (count <= 0) return AOE_TUNE.total;
-  return Math.max(AOE_TUNE.minShare, AOE_TUNE.total / count);
+  if (count <= 0) return AOE_TUNE.maxShare;
+  return Math.min(AOE_TUNE.maxShare, Math.max(AOE_TUNE.minShare, AOE_TUNE.total / count));
 }
 
 // A guard or a row change: the character itself is the target of the event.

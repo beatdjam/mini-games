@@ -74,6 +74,10 @@ LANG.en = {
     'trait.healer': 'healer',
     'trait.tough': 'tough',
     'trait.horde': 'horde',
+    'trait.desc.flying': 'Melee attacks cannot reach it while it is in the air. It comes down now and then.',
+    'trait.desc.healer': 'When another enemy is hurt, it heals that enemy instead of attacking.',
+    'trait.desc.tough': 'A physical hit is dulled at its guard; magic passes it.',
+    'trait.desc.horde': 'A kind that comes in numbers. An area hit wears the group down together.',
     'condition.nearestEnemy': 'the nearest enemy',
     'condition.lowestHpEnemy': 'the enemy with the lowest HP',
     'condition.healerEnemy': 'a healer enemy',
@@ -121,7 +125,9 @@ LANG.en = {
     'action.moveFront': 'move to the front',
     'action.moveBack': 'move to the back',
     'action.desc.attack': 'attack the chosen one once.',
-    'action.desc.aoe': 'spend {mp} MP and damage every living enemy, not just the chosen one.',
+    'action.desc.aoe':
+      'spend {mp} MP and damage every living enemy. The total is {total} times a normal hit, split by how many enemies face it: at least {min}, at most {max} times a normal hit each.',
+    'action.desc.aoeNow': 'Now {n} enemies: {share} times a normal hit each.',
     'action.desc.heavyBlow': 'spend {spirit} spirit and hit the chosen one for {mul} times the damage.',
     'action.desc.trip': 'spend {spirit} spirit and slow the chosen one. A casting or charging one is {sec}s later.',
     'action.desc.assault':

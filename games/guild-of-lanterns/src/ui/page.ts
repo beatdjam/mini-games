@@ -757,6 +757,7 @@ function enemyCard(kind: EnemyKind, count: number, reach: ReachMark | null = nul
     const chip = document.createElement('span');
     chip.className = 'trait';
     chip.textContent = t(`trait.${trait}`);
+    chip.title = t(`trait.desc.${trait}`);
     card.append(chip);
   }
   return card;
@@ -826,7 +827,8 @@ function arenaPartDescription(part: ArenaPart): string | null {
     const condition = makeCondition(part.condition, { kind: 'nearestEnemy' });
     return `${t(`condition.${part.condition}`)}: ${describeCondition(condition)}`;
   }
-  if (part.kind === 'action') return `${t(`action.${part.action}`)}: ${describeAction(part.action)}`;
+  if (part.kind === 'action')
+    return `${t(`action.${part.action}`)}: ${describeAction(part.action, currentOpponents().length || undefined)}`;
   return null;
 }
 
@@ -1135,7 +1137,7 @@ function renderArchive(): void {
       archiveItem(
         t('arena.partKind.action'),
         t(`action.${action}`),
-        describeAction(action),
+        describeAction(action, currentOpponents().length || undefined),
         arenaFresh(arena.fresh, 'action', action),
       ),
     );
@@ -1405,7 +1407,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   if (!actionOptions.includes(rule.then) && actionOptions.length) rule.then = actionOptions[0];
   for (const kind of actionOptions) {
     const item = option(kind, actionLabel(kind));
-    item.title = describeAction(kind);
+    item.title = describeAction(kind, currentOpponents().length || undefined);
     action.append(item);
   }
   action.value = rule.then;
@@ -1490,7 +1492,7 @@ function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: 
     when: conditionLabel(rule.when.kind),
     then: actionLabel(rule.then),
     whenDesc: describeCondition(rule.when),
-    thenDesc: describeAction(rule.then),
+    thenDesc: describeAction(rule.then, currentOpponents().length || undefined),
   });
 }
 

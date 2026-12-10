@@ -71,10 +71,42 @@ test('a melee rule aimed at an airborne flyer is passed over', () => {
 const NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
 
 test('the area hit splits its total across the enemies it reaches', () => {
-  expect(aoeShare(2) * 2).toBeCloseTo(AOE_TUNE.total);
+  expect(aoeShare(1)).toBe(AOE_TUNE.maxShare);
+  expect(aoeShare(2)).toBe(AOE_TUNE.maxShare);
   expect(aoeShare(6) * 6).toBeCloseTo(AOE_TUNE.total);
   expect(aoeShare(6)).toBeLessThan(aoeShare(2));
   expect(aoeShare(100)).toBe(AOE_TUNE.minShare);
+});
+
+// The mage's first hit with no variance and no crit, so the action alone decides the damage.
+function mageDamage(action: ActionKind, enemyCount: number): number {
+  const rule: GambitRule = { when: { kind: 'nearestEnemy' }, then: action };
+  const rules = {
+    ...BATTLE_RULES,
+    crit: { ...CRIT_TUNE, chance: 0 },
+    tune: { ...BATTLE_RULES.tune, damageVarianceMin: 1, damageVarianceMax: 1 },
+  };
+  const enemies = Array.from({ length: enemyCount }, () => ({ kind: 'grunt' as const, row: 'front' as const }));
+  const run = createBattle({
+    enemies,
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [NEAREST], [rule]],
+    rules,
+  });
+  for (const ally of run.allies) ally.gauge = ally.id === 'mage-3' ? run.tune.gaugeMax : 0;
+  for (const enemy of run.enemies) enemy.gauge = 0;
+  stepBattle(run);
+  const event = run.events.find(item => item.actorId === 'mage-3' && item.action === action);
+  return event?.targets.reduce((sum, target) => sum + target.damage, 0) ?? 0;
+}
+
+test('an area hit on one enemy is weaker than a plain hit', () => {
+  expect(mageDamage('aoe', 1)).toBeLessThan(mageDamage('attack', 1));
+});
+
+test('an area hit on six enemies deals more in all than a plain hit', () => {
+  expect(mageDamage('aoe', 6)).toBeGreaterThan(mageDamage('attack', 6));
 });
 
 test('an area hit without enough MP falls back and marks the event', () => {

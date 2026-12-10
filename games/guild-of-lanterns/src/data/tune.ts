@@ -48,12 +48,13 @@ export const BATTLE_TUNE = {
   stormAreaMul: 0.55, // the storm's area hit on each living ally, as a share of its normal hit
 };
 
-// The area hit: its total damage is a multiple of one normal hit, split across the enemies it reaches. It costs
-// more MP and more of the next action's gauge, so the mage has to choose when to spend it. Everything here is
-// provisional (仮).
+// The area hit: its total damage is a multiple of one normal hit, split across the enemies it reaches, with a cap
+// on what one enemy takes. It costs more MP and more of the next action's gauge, so the mage has to choose when to
+// spend it. Everything here is provisional (仮).
 export const AOE_TUNE = {
   total: 2.1, // the whole area hit, as a multiple of one normal hit
   minShare: 0.3, // one enemy always takes at least this share, so a large group does not shrug the hit off
+  maxShare: 0.8, // one enemy takes at most this share, so a small group is weaker than one plain hit
   mpCost: 15, // MP the mage spends on the area hit; the mage's pool covers two casts
   gaugeCost: 1.5, // the gauge the next action needs, as a multiple of the usual one
 } as const;
