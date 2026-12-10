@@ -475,6 +475,14 @@ export function leagueOpen(cleared: number, league: League): boolean {
   return indexes.length > 0 && indexes[0] < cleared + 1;
 }
 
+// The first match in the league still to win, or the league's first match when it is conquered.
+export function firstOpenMatch(cleared: number, leagueId: string): number {
+  const league = LEAGUES.find(item => item.id === leagueId);
+  if (!league) return Math.min(cleared, ARENA_MATCHES.length - 1);
+  const indexes = leagueMatchIndexes(league);
+  return indexes.find(index => index >= cleared) ?? indexes[0] ?? 0;
+}
+
 export function conqueredLeagues(cleared: number): League[] {
   return LEAGUES.filter(league => leagueConquered(cleared, league));
 }

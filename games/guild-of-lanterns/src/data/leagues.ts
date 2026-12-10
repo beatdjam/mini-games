@@ -68,7 +68,7 @@ export function leagueRewardParts(league: League): readonly ArenaPart[] {
 // The order the conquest shows its candidates in. The first three are the ones a conquest can offer, so the parts
 // every match of the next league needs come first. A key missing from a league's list keeps the match's own order.
 const CANDIDATE_ORDER: Record<string, readonly string[]> = {
-  novice: ['condition:enemyWeakTo', 'condition:alwaysSelf', 'condition:toughEnemy'],
+  novice: ['condition:enemyWeakTo', 'condition:toughEnemy', 'condition:allyHpBelow'],
 };
 
 export function leagueCandidateParts(league: League): ArenaPart[] {

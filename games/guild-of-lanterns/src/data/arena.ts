@@ -24,10 +24,10 @@ export interface ArenaMatch {
   reward: readonly ArenaPart[];
 }
 
-// The parts every build starts with: the plain attack, the guard and the two moves, the two basic selectors, two rules
+// The parts every build starts with: the plain attack, the guard and the two moves, the three basic selectors, two rules
 // a character, and three allies.
 export const ARENA_BASE = {
-  conditions: ['nearestEnemy', 'selfHpBelow'] as readonly ConditionKind[],
+  conditions: ['nearestEnemy', 'selfHpBelow', 'alwaysSelf'] as readonly ConditionKind[],
   actions: ['attack', 'guard', 'moveFront', 'moveBack'] as readonly ActionKind[],
   slots: 2,
   allies: [
@@ -146,8 +146,8 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       },
       {
         kind: 'condition',
-        condition: 'alwaysSelf',
-        example: { classKind: 'swordsman', condition: 'alwaysSelf', action: 'taunt' },
+        condition: 'allyHpBelow',
+        example: { classKind: 'swordsman', condition: 'allyHpBelow', action: 'coverFront' },
       },
     ],
   },
@@ -197,13 +197,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'allyHpBelow',
-        example: { classKind: 'swordsman', condition: 'allyHpBelow', action: 'coverFront' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'mixedDeep',

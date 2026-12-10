@@ -42,6 +42,7 @@ import {
   deployedMembers,
   deployedSlots,
   finishArenaMatch,
+  firstOpenMatch,
   guildParts,
   leagueConquered,
   leagueOpen,
@@ -100,7 +101,7 @@ let screen: Screen = 'build';
 let guildTab: GuildTab = 'leagues';
 let arena: GuildProgress = loadGuildProgress();
 let selectedLeague: string = firstOpenLeague().id;
-let arenaMatch = firstOpenMatch(selectedLeague);
+let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
 // The member whose rules the build screen shows, and the action whose reach the opponent row marks.
 let selectedMemberIndex = 0;
 let reachMemberIndex = 0;
@@ -421,14 +422,6 @@ function firstOpenLeague(): League {
   return LEAGUES.find(league => !leagueConquered(arena.cleared, league)) ?? LEAGUES[LEAGUES.length - 1]!;
 }
 
-// The first match in the league still to win, or the league's first match when it is conquered.
-function firstOpenMatch(leagueId: string): number {
-  const league = LEAGUES.find(item => item.id === leagueId);
-  if (!league) return Math.min(arena.cleared, ARENA_MATCHES.length - 1);
-  const indexes = leagueMatchIndexes(league);
-  return indexes.find(index => index <= arena.cleared) ?? indexes[0] ?? 0;
-}
-
 function selectedLeagueData(): League {
   return LEAGUES.find(league => league.id === selectedLeague) ?? LEAGUES[0]!;
 }
@@ -446,7 +439,7 @@ function openLeague(leagueId: string): void {
   selectedLeague = league.id;
   pageMode = 'league';
   screen = 'build';
-  arenaMatch = firstOpenMatch(league.id);
+  arenaMatch = firstOpenMatch(arena.cleared, league.id);
   selectedMemberIndex = 0;
   reachMemberIndex = 0;
   reachAction = 'attack';
@@ -671,7 +664,7 @@ function renderDungeonFloors(): void {
 function resetArena(): void {
   arena = resetGuildProgress();
   selectedLeague = firstOpenLeague().id;
-  arenaMatch = firstOpenMatch(selectedLeague);
+  arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
   resetBattle();
   renderLocation();
 }

@@ -154,7 +154,6 @@ test('the guild opens, picks the three who go out, and wins the first league mat
 
   // Win the rest of the novice league with answers the first wins brought, then pick two of the three candidates.
   openLeague('novice');
-  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
   setRule(0, 0, 'selfHpBelow', 'guard');
   setRule(0, 1, 'nearestEnemy', 'attack');
   setRule(1, 0, 'flyingEnemy', 'attack');

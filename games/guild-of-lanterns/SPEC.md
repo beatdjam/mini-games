@@ -226,7 +226,7 @@
   - レベルは全試合 `ARENA_TUNE.level` に固定し、勝ち負けは組んだガンビットと熟練の段で決める。
   - 前半は新しい部品で解ける相手、後半は部品を組み合わせないと解けない相手にする。
 - 組める部品は、見習いリーグの試合の報酬と、リーグの制覇で選んだ部品で増える。手に入れた部品はギルドの書庫に残り、`arenaParts` が返す（9章）。
-  - 最初は条件 `nearestEnemy`・`selfHpBelow`、行動 `attack`・`guard`・`moveFront`・`moveBack`、1人 `ARENA_BASE.slots` 枠。
+  - 最初は条件 `nearestEnemy`・`selfHpBelow`・`alwaysSelf`、行動 `attack`・`guard`・`moveFront`・`moveBack`、1人 `ARENA_BASE.slots` 枠。
   - 剣士は最初から `selfHpBelow` と `guard` を組んで、HP が減ったら守るを選べる。
   - 試合の報酬は見習いリーグの試合だけ。2つ目以降の試合の部品は、その前のリーグの制覇の候補になる（8章）。
   - 報酬と候補は相手の選び方か、基本の行動。同じ部品は重ねて増やさない。ルールの枠は制覇で必ずもらう。
@@ -282,8 +282,8 @@
 
 | 制覇するリーグ | 候補（前の試合の部品） | 必ずもらう物 |
 | --- | --- | --- |
-| 見習いリーグ `novice` | `enemyWeakTo`・`alwaysSelf`・`toughEnemy` | ルールの枠 3・席 +1 |
-| 群れと強風のリーグ `horde` | `allyHpBelow` | ルールの枠 4 |
+| 見習いリーグ `novice` | `enemyWeakTo`・`toughEnemy`・`allyHpBelow` | ルールの枠 3・席 +1 |
+| 群れと強風のリーグ `horde` | なし | ルールの枠 4 |
 | 墓所と嵐のリーグ `crypt` | `lowestHpEnemy`・`frontAlly`・`enemyTargetingSelf`・`enemyTargetingAlly` | なし |
 | 深部のリーグ `deep` | 前の制覇で選ばなかった部品だけ | なし |
 

@@ -11,6 +11,7 @@ import {
   createGuildProgress,
   deployedSlots,
   finishArenaMatch,
+  firstOpenMatch,
   guildParts,
   leagueConquered,
   leagueOpen,
@@ -207,6 +208,27 @@ test('the archive keeps its basic parts across leagues and leaves the class skil
   const afterSecond = guildParts(progress);
   expect(afterSecond.conditions).toEqual(expect.arrayContaining([...afterFirst.conditions]));
   expect(afterSecond.actions).toEqual(expect.arrayContaining([...afterFirst.actions]));
+});
+
+test('the archive starts with alwaysSelf and a conquest no longer offers it', () => {
+  const progress = createGuildProgress();
+  expect(guildParts(progress).conditions).toContain('alwaysSelf');
+
+  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
+  expect(progress.offer?.keys).not.toContain('condition:alwaysSelf');
+  expect(progress.offer?.keys).toHaveLength(3);
+});
+
+test('a reopened league picks the first match still to win', () => {
+  const novice = LEAGUES[0]!;
+  const horde = LEAGUES[1]!;
+  expect(firstOpenMatch(0, novice.id)).toBe(0);
+  expect(firstOpenMatch(1, novice.id)).toBe(1);
+  expect(firstOpenMatch(2, novice.id)).toBe(2);
+  // A conquered league opens at its first match.
+  expect(firstOpenMatch(3, novice.id)).toBe(0);
+  expect(firstOpenMatch(4, horde.id)).toBe(4);
+  expect(firstOpenMatch(7, horde.id)).toBe(3);
 });
 
 test('a temperament keeps its denied parts out of that member rules', () => {
