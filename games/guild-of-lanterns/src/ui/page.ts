@@ -118,6 +118,8 @@ let guildTab: GuildTab = 'leagues';
 let arena: GuildProgress = loadGuildProgress();
 let selectedLeague: string = firstOpenLeague().id;
 let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+// The match the fight on screen started, so "Again" replays it after a win moves the arena to the next match.
+let lastArenaMatch: number | null = null;
 // The member whose rules the build screen shows, and the action whose reach the opponent row marks.
 let selectedMemberIndex = 0;
 let reachMemberIndex = 0;
@@ -291,8 +293,10 @@ function wireButtons(): void {
     renderParty();
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => enterFight());
-  $<HTMLButtonElement>('glAgain').addEventListener('click', () => startRun(false));
+  $<HTMLButtonElement>('glNext').addEventListener('click', () => openNextArenaMatch());
+  $<HTMLButtonElement>('glAgain').addEventListener('click', () => replayRun());
   $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
+  $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => openGuild());
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
@@ -461,6 +465,12 @@ function selectedLeagueData(): League {
   return LEAGUES.find(league => league.id === selectedLeague) ?? LEAGUES[0]!;
 }
 
+// The open match of the chosen league, or null when every match in it is won.
+function nextLeagueMatch(): number | null {
+  const indexes = leagueMatchIndexes(selectedLeagueData());
+  return indexes.find(index => index >= arena.cleared) ?? null;
+}
+
 function openGuild(): void {
   pageMode = 'guild';
   screen = 'build';
@@ -509,6 +519,23 @@ function openBuild(): void {
   screen = 'build';
   resetBattle();
   renderLocation();
+}
+
+// "Again" replays the match just fought; a win has already moved the arena on, so it steps back first.
+function replayRun(): void {
+  if (isArenaMode() && lastArenaMatch !== null) arenaMatch = lastArenaMatch;
+  startRun(false);
+}
+
+// "Next match" opens the build screen on the open match of the chosen league.
+function openNextArenaMatch(): void {
+  const next = nextLeagueMatch();
+  if (next === null) {
+    openGuild();
+    return;
+  }
+  arenaMatch = next;
+  openBuild();
 }
 
 function selectMember(index: number): void {
@@ -681,11 +708,21 @@ function renderBuildScreen(): void {
 
 function renderFightScreen(): void {
   $('glBatch').hidden = isArenaMode();
-  $('glAgain').hidden = false;
-  $('glRebuild').hidden = false;
+  prepareFightActions();
   renderFightTitle();
   labelControls();
   renderFightSeats();
+}
+
+// Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
+function prepareFightActions(): void {
+  $('glNext').hidden = true;
+  $('glGuildReturn').hidden = true;
+  $('glAgain').hidden = false;
+  $('glRebuild').hidden = false;
+  for (const id of ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn']) {
+    $<HTMLButtonElement>(id).classList.remove('primary');
+  }
 }
 
 function renderBuildTitle(): void {
@@ -1860,6 +1897,7 @@ function randomSeed(): number {
 }
 
 function startRun(newSeed: boolean): void {
+  prepareFightActions();
   if (isArenaMode()) startArenaRun(newSeed);
   else if (isDiveMode()) startDive(newSeed);
   else startBattle(newSeed);
@@ -1871,6 +1909,7 @@ function startArenaRun(newSeed: boolean): void {
   beginHits();
   if (newSeed || lastSeed === null) lastSeed = randomSeed();
   const seed = lastSeed;
+  lastArenaMatch = arenaMatch;
   currentRun = startArenaBattle(arena, arenaMatch, seed);
   $('glSeed').textContent = String(seed);
   updateAgain();
@@ -2023,6 +2062,9 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
   box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
   box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
+  const next = settle.won ? nextLeagueMatch() : null;
+  const nextMatch = next === null ? null : ARENA_MATCHES[next];
+  if (nextMatch) box.append(textLine(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) })));
   for (const league of settle.conquered) {
     box.append(textLine(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
@@ -2033,9 +2075,31 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   } else {
     box.append(textLine(t('arena.loseHint')));
   }
+  renderArenaResultActions(settle);
   box.hidden = false;
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
+}
+
+// The result picks the main way on: the next match, a rebuild after a loss, or the guild after a conquest.
+function renderArenaResultActions(settle: ReturnType<typeof finishArenaMatch>): void {
+  prepareFightActions();
+  $('glBatch').hidden = true;
+  if (!settle.won) {
+    $<HTMLButtonElement>('glRebuild').classList.add('primary');
+    return;
+  }
+  const next = nextLeagueMatch();
+  if (settle.conquered.length > 0 || next === null) {
+    $('glAgain').hidden = true;
+    $('glRebuild').hidden = true;
+    $('glGuildReturn').hidden = false;
+    $<HTMLButtonElement>('glGuildReturn').classList.add('primary');
+    return;
+  }
+  $('glRebuild').hidden = true;
+  $('glNext').hidden = false;
+  $<HTMLButtonElement>('glNext').classList.add('primary');
 }
 
 // The conquest frame: the member who joins, the candidates, and the take button. A choice that was already auto

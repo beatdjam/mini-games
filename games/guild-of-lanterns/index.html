@@ -317,6 +317,7 @@ button:disabled{opacity:.4;cursor:default}
 .fight-head .controls{display:flex;gap:5px;margin:0}
 .fight-head .controls button{font-size:11px;padding:2px 8px;border-color:var(--gl-battle-card-line);background:var(--gl-battle-card-bottom);color:var(--gl-battle-text)}
 .fight-head .controls button.active{border-color:var(--gl-battle-lamp);color:#fff3d6;background:var(--gl-picked)}
+.fight-head .controls button.primary{border-color:var(--gl-battle-lamp);color:#fff3d6;background:var(--gl-picked);box-shadow:0 0 8px var(--gl-lamp-glow)}
 .fight-speed{margin:0;gap:5px;font-size:11px;color:var(--gl-battle-dim);flex-wrap:nowrap}
 .fight-speed button{font-size:11px;padding:2px 8px;border-color:var(--gl-battle-card-line);background:var(--gl-battle-card-bottom);color:var(--gl-battle-text)}
 .fight-speed button.active{background:var(--gl-picked);color:#fff3d6;border-color:var(--gl-battle-lamp)}
@@ -562,8 +563,10 @@ button:disabled{opacity:.4;cursor:default}
           </div>
           <div class="fight-controls">
             <div class="controls">
+              <button id="glNext" type="button" data-i18n="battle.next" hidden></button>
               <button id="glAgain" type="button" data-i18n="battle.again" disabled></button>
               <button id="glRebuild" type="button" data-i18n="battle.rebuild"></button>
+              <button id="glGuildReturn" type="button" data-i18n="battle.guildReturn" hidden></button>
               <button id="glBatch" type="button"></button>
             </div>
             <div class="row fight-speed">

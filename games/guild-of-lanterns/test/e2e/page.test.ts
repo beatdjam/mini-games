@@ -539,3 +539,49 @@ test('the fight and the build keep their frames free of scroll with many enemies
   noScroll(el('#glStage'), 'field');
   noScroll(el('.fight-seats'), 'member cards');
 });
+
+test('the battle result leads on to the next match, a rebuild, or the guild', () => {
+  // Start from a fresh arena so the first match is the one to fight.
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaReset').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+
+  // A win names the next match, and the main button opens its build screen.
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.win') }));
+  expect(el('#glResult').textContent).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
+  expect(el<HTMLElement>('#glNext').hidden).toBe(false);
+  expect(el<HTMLButtonElement>('#glNext').classList.contains('primary')).toBe(true);
+  expect(el<HTMLButtonElement>('#glRebuild').hidden).toBe(true);
+
+  // "Again" replays the match just fought, so the next match in the result stays the same.
+  el<HTMLButtonElement>('#glAgain').click();
+  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.win') }));
+  expect(el('#glResult').textContent).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
+
+  el<HTMLButtonElement>('#glNext').click();
+  expect($build().hidden).toBe(false);
+  expect(el('#glBuildTitle').textContent).toContain(t('arena.match.sky'));
+  expect(el('#glArenaMatches [data-match="1"]').classList.contains('selected')).toBe(true);
+
+  // A loss makes "Rebuild" the main button and leaves the next match out.
+  el<HTMLButtonElement>('#glArenaReset').click();
+  for (let member = 0; member < 3; member++) {
+    selectMember(member);
+    const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
+    for (let slot = 0; slot < rows.length; slot++) {
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, 'alwaysSelf');
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, 'guard');
+    }
+  }
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.lose') }));
+  expect(el<HTMLElement>('#glRebuild').hidden).toBe(false);
+  expect(el<HTMLButtonElement>('#glRebuild').classList.contains('primary')).toBe(true);
+  expect(el<HTMLButtonElement>('#glNext').hidden).toBe(true);
+  expect(el<HTMLButtonElement>('#glAgain').classList.contains('primary')).toBe(false);
+
+  el<HTMLButtonElement>('#glRebuild').click();
+  expect($build().hidden).toBe(false);
+  expect(el('#glArenaMatches [data-match="0"]').classList.contains('selected')).toBe(true);
+});
