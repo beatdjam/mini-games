@@ -32,6 +32,7 @@ import {
   SEATS,
   formationFrontMax,
   isSeat,
+  memberElementAllowed,
   memberSlots,
   seatRow,
   temperamentAllows,
@@ -39,6 +40,7 @@ import {
 } from '../data/roster.ts';
 import type { ClassKind, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
+import { elementOfAction } from './elements.ts';
 
 export interface ArenaParts {
   conditions: readonly ConditionKind[];
@@ -328,15 +330,30 @@ export function memberSlotsFor(parts: ArenaParts, member: GuildMember): number {
   return memberSlots(parts.slots, member.temperament);
 }
 
-// The actions a member may put in a rule: the archive's actions, the class's own skills, and the temperament's veto.
+// The actions a member may put in a rule: the archive's actions, the class's own skills, the temperament's veto,
+// and the attributes the member's magic may carry.
 export function memberActions(parts: ArenaParts, member: GuildMember): ActionKind[] {
   const actions = [...parts.actions];
   for (const action of intrinsicActions(member.classKind)) {
     if (!actions.includes(action)) actions.push(action);
   }
   return actions.filter(
-    action => actionAllowed(member.classKind, action) && temperamentAllows(member.temperament, action),
+    action =>
+      actionAllowed(member.classKind, action) &&
+      temperamentAllows(member.temperament, action) &&
+      memberActionElementAllowed(member, action),
   );
+}
+
+// A mage casts only the attributes its table names; an action without an attribute is open to every class.
+function memberActionElementAllowed(member: GuildMember, action: ActionKind): boolean {
+  const element = elementOfAction(action);
+  return element === null || memberElementAllowed(member, element);
+}
+
+// A condition that names an attribute follows the same table as the mage's actions.
+function memberConditionElementAllowed(member: GuildMember, condition: GambitRule['when']): boolean {
+  return condition.kind !== 'enemyWeakTo' || memberElementAllowed(member, condition.element);
 }
 
 export function memberConditions(parts: ArenaParts, member: GuildMember): ConditionKind[] {
@@ -349,6 +366,7 @@ export function memberConditions(parts: ArenaParts, member: GuildMember): Condit
 export function memberRuleAllowed(parts: ArenaParts, member: GuildMember, rule: GambitRule): boolean {
   return (
     parts.conditions.includes(rule.when.kind) &&
+    memberConditionElementAllowed(member, rule.when) &&
     memberActions(parts, member).includes(rule.then) &&
     pairAllowed(rule.when.kind, rule.then)
   );

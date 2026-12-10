@@ -326,6 +326,8 @@ LANG.ja = {
     'guild.formation.moveHere': 'ここへ動かす',
     'guild.formation.noReach': '後列では届く敵がいない',
     'guild.formation.frontPenalty': '前列では傷が減る',
+    'guild.formation.weakness': '弱点',
+    'guild.elements': '使える属性',
     'guild.slotCount': '枠 {n}',
     'guild.metaSep': ' ・ ',
     'guild.leagueMatches': '{won} / {total} 試合',

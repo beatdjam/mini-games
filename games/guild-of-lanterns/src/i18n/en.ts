@@ -327,6 +327,8 @@ LANG.en = {
     'guild.formation.moveHere': 'Move here',
     'guild.formation.noReach': 'No enemy in reach from the back row',
     'guild.formation.frontPenalty': 'Hits weaken in the front row',
+    'guild.formation.weakness': 'Weakness',
+    'guild.elements': 'Elements',
     'guild.slotCount': 'Slots {n}',
     'guild.metaSep': ' · ',
     'guild.leagueMatches': '{won} / {total} matches',

@@ -1,7 +1,7 @@
 // The guild's roster: who can join the party, their class, row and temperament. Every member is provisional (仮).
 // Names and temperament sentences live in the language files under "member." and "temperament.".
 import type { ActionKind } from './gambits.ts';
-import type { ClassKind, Row, Seat } from './types.ts';
+import type { ClassKind, Element, Row, Seat } from './types.ts';
 
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
 export type Temperament = 'cautious' | 'brave';
@@ -11,6 +11,7 @@ export interface GuildMember {
   classKind: ClassKind;
   row: Row;
   temperament: Temperament;
+  elements?: readonly Element[]; // the attributes a mage may cast; another class leaves it out
 }
 
 // The parts a temperament keeps out: an action in this list cannot be put in that member's rules.
@@ -19,6 +20,12 @@ export const TEMPERAMENTS: Record<Temperament, { bonusSlots: number; deniedActio
   cautious: { bonusSlots: 1, deniedActions: ['assault', 'heavyBlow'] },
   // The attack skills; covering and stepping back are closed.
   brave: { bonusSlots: 0, deniedActions: ['coverFront', 'moveBack'] },
+};
+
+// The attributes each mage may cast: the two mages share the five between them. Everything here is provisional (仮).
+export const MAGE_ELEMENTS: Readonly<Record<string, readonly Element[]>> = {
+  'mage-1': ['fire', 'water'],
+  'mage-2': ['wind', 'earth', 'light'],
 };
 
 // The four who are in the guild from the start: two swordsmen, one archer, one mage.
@@ -84,12 +91,29 @@ export const ROSTER: Record<string, GuildMember> = {
   'swordsman-1': { id: 'swordsman-1', classKind: 'swordsman', row: 'front', temperament: 'brave' },
   'swordsman-2': { id: 'swordsman-2', classKind: 'swordsman', row: 'front', temperament: 'cautious' },
   'archer-1': { id: 'archer-1', classKind: 'archer', row: 'back', temperament: 'brave' },
-  'mage-1': { id: 'mage-1', classKind: 'mage', row: 'back', temperament: 'cautious' },
+  'mage-1': {
+    id: 'mage-1',
+    classKind: 'mage',
+    row: 'back',
+    temperament: 'cautious',
+    elements: MAGE_ELEMENTS['mage-1'],
+  },
   'cleric-1': { id: 'cleric-1', classKind: 'cleric', row: 'back', temperament: 'cautious' },
   'archer-2': { id: 'archer-2', classKind: 'archer', row: 'back', temperament: 'cautious' },
-  'mage-2': { id: 'mage-2', classKind: 'mage', row: 'back', temperament: 'brave' },
+  'mage-2': { id: 'mage-2', classKind: 'mage', row: 'back', temperament: 'brave', elements: MAGE_ELEMENTS['mage-2'] },
   'swordsman-3': { id: 'swordsman-3', classKind: 'swordsman', row: 'front', temperament: 'brave' },
 };
+
+// The attributes a member's magic may carry. Only a mage names them; another class carries none.
+export function memberElements(member: GuildMember): readonly Element[] {
+  return member.elements ?? [];
+}
+
+// Whether the member may use an attribute. A class other than the mage is not limited by the table.
+export function memberElementAllowed(member: GuildMember, element: Element): boolean {
+  if (member.classKind !== 'mage' || !member.elements) return true;
+  return member.elements.includes(element);
+}
 
 // How many rule slots a member carries: the archive's slots plus the temperament's share.
 export function memberSlots(archiveSlots: number, temperament: Temperament): number {

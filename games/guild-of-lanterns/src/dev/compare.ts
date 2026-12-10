@@ -16,7 +16,7 @@ import {
 } from '../data/gambits.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../data/arena.ts';
 import { LEAGUES, REWARD_OFFER_COUNT, leagueCandidateKeys, leagueMatchIndexes } from '../data/leagues.ts';
-import { INITIAL_MEMBERS, INITIAL_PARTY, PARTY_TUNE, ROSTER } from '../data/roster.ts';
+import { INITIAL_MEMBERS, INITIAL_PARTY, MAGE_ELEMENTS, PARTY_TUNE, ROSTER } from '../data/roster.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
@@ -24,6 +24,7 @@ import { GAMBIT_TUNE, type ClassTune } from '../data/tune.ts';
 import { ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { battleResult, createBattle, runBattle, stepBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
+import { elementOfAction } from '../logic/elements.ts';
 import { arenaParts, type ArenaParts } from '../logic/arena.ts';
 import type { ClassKind, DungeonId, Element, EncounterId, EnemySpawn, Row } from '../data/types.ts';
 
@@ -1267,13 +1268,22 @@ function naiveArenaRules(parts: ArenaParts): GambitRule[][] {
   );
 }
 
+// The arena's back-line caster is the starting mage, so its search follows that mage's attribute table.
+const ARENA_MAGE_ID = 'mage-1';
+
 // The actions a class can offer: the archive's actions plus its own intrinsic skills, all allowed for that class.
 function arenaActionsFor(parts: ArenaParts, classKind: ClassKind): ActionKind[] {
   const actions = [...parts.actions];
   for (const action of intrinsicActions(classKind)) {
     if (!actions.includes(action)) actions.push(action);
   }
-  return actions.filter(action => actionAllowed(classKind, action));
+  return actions.filter(action => actionAllowed(classKind, action) && arenaMageElementAllowed(classKind, action));
+}
+
+function arenaMageElementAllowed(classKind: ClassKind, action: ActionKind): boolean {
+  if (classKind !== 'mage') return true;
+  const element = elementOfAction(action);
+  return element === null || (MAGE_ELEMENTS[ARENA_MAGE_ID]?.includes(element) ?? true);
 }
 
 // The build that never saves the area hit: the mage puts it first and fires it whenever there is an enemy.

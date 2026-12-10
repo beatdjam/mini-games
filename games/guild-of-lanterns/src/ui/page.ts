@@ -15,7 +15,7 @@ import {
   rewardPartByKey,
   type League,
 } from '../data/leagues.ts';
-import { BACK_SEATS, FRONT_SEATS, ROSTER, seatRow, type GuildMember } from '../data/roster.ts';
+import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
   LOGIC_IDS,
@@ -535,6 +535,28 @@ function actionsFor(memberIndex: number, condition: GambitCondition): readonly A
   return availableActions(memberIndex).filter(action => pairAllowed(condition.kind, action));
 }
 
+// The attributes a condition may name: a mage reads its own table, another class or the trial's fixed party every one.
+function elementChoices(memberIndex: number): readonly Element[] {
+  const member = activeMember(memberIndex);
+  if (!member || member.classKind !== 'mage') return ALLY_ELEMENTS;
+  const elements = memberElements(member);
+  return elements.length ? elements : ALLY_ELEMENTS;
+}
+
+// A condition bound to a member: an attribute the member cannot cast falls back to one it can.
+function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: GambitCondition): GambitCondition {
+  const condition = makeCondition(kind, previous);
+  if (condition.kind !== 'enemyWeakTo') return condition;
+  const choices = memberElementChoices(member);
+  const allowed = choices.length ? choices : ALLY_ELEMENTS;
+  return allowed.includes(condition.element) ? condition : { kind: 'enemyWeakTo', element: allowed[0] ?? 'fire' };
+}
+
+function memberCondition(memberIndex: number, kind: ConditionKind, previous: GambitCondition): GambitCondition {
+  const member = activeMember(memberIndex);
+  return member ? memberConditionFor(member, kind, previous) : makeCondition(kind, previous);
+}
+
 function maxFloor(): number {
   return DUNGEONS[dungeonId()].floors.length;
 }
@@ -949,6 +971,35 @@ function memberMeta(member: GuildMember, row: Row = member.row): string {
   ].join(t('guild.metaSep'));
 }
 
+// The attributes a member may cast: only a mage names them.
+function memberElementChoices(member: GuildMember): readonly Element[] {
+  return member.classKind === 'mage' ? memberElements(member) : [];
+}
+
+// The member's attributes as colored marks. A class without attributes shows none.
+function memberElementChips(member: GuildMember, className: string): HTMLElement | null {
+  const elements = memberElementChoices(member);
+  if (elements.length === 0) return null;
+  const box = document.createElement('span');
+  box.className = className;
+  box.title = t('guild.elements');
+  for (const element of elements) box.append(elementChip(element, 'element-mark'));
+  return box;
+}
+
+// Whether the member's attributes beat one of the opponents the builder shows now.
+function memberHitsWeakness(member: GuildMember): boolean {
+  const elements = memberElementChoices(member);
+  if (elements.length === 0) return false;
+  for (const spawn of currentOpponents()) {
+    const defender = ENEMIES[spawn.kind].element;
+    if (!defender) continue;
+    const match = elementMatchups(defender);
+    if (elements.some(element => match.strong.includes(element))) return true;
+  }
+  return false;
+}
+
 // The members who go out, drawn on the six seats: 1-3 in the front row and 4-6 in the back. A card picks its member for
 // the rules column; pressing a seat number or an empty seat moves the chosen member there, swapping with any occupant.
 // The trial keeps the fixed party, so its cards carry no move.
@@ -1050,6 +1101,16 @@ function formationMember(unit: GuildMember | PartySlot, index: number): HTMLElem
   className.className = 'formation-member-class';
   className.textContent = t(`class.${unit.classKind}`);
   item.append(name, className);
+  if ('id' in unit) {
+    const elements = memberElementChips(unit, 'formation-elements');
+    if (elements) item.append(elements);
+    if (memberHitsWeakness(unit)) {
+      const weakness = document.createElement('span');
+      weakness.className = 'formation-weakness';
+      weakness.textContent = t('guild.formation.weakness');
+      item.append(weakness);
+    }
+  }
   const row = seatRow(memberSeatFor(unit, index));
   const note = document.createElement('div');
   note.className = 'formation-note';
@@ -1080,6 +1141,7 @@ function renderRoster(): void {
     const deployed = arena.party.includes(id);
     const item = document.createElement('div');
     item.className = 'roster-member';
+    item.dataset.rosterMember = id;
     if (deployed) item.classList.add('deployed');
     const head = document.createElement('div');
     head.className = 'roster-head';
@@ -1093,13 +1155,16 @@ function renderRoster(): void {
     const meta = document.createElement('div');
     meta.className = 'roster-meta';
     meta.textContent = memberMeta(member, deployed ? memberRow(arena, id) : member.row);
+    const elements = memberElementChips(member, 'roster-elements');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'roster-toggle';
     button.dataset.member = id;
     button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
     button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-    item.append(head, meta, button);
+    item.append(head, meta);
+    if (elements) item.append(elements);
+    item.append(button);
     box.append(item);
   }
 }
@@ -1357,7 +1422,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   fillConditionOptions(when, rule.when, memberIndex);
   when.value = rule.when.kind;
   when.addEventListener('change', () => {
-    rule.when = makeCondition(when.value as ConditionKind, rule.when);
+    rule.when = memberCondition(memberIndex, when.value as ConditionKind, rule.when);
     // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
     const allowed = actionsFor(memberIndex, rule.when);
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
@@ -1371,7 +1436,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   valueSelect.dataset.role = 'value';
   valueSelect.dataset.member = String(memberIndex);
   valueSelect.dataset.slot = String(slotIndex);
-  fillValueOptions(valueSelect, rule.when);
+  fillValueOptions(valueSelect, rule.when, memberIndex);
   valueSelect.addEventListener('change', () => {
     if (rule.when.kind === 'enemyWeakTo') {
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
@@ -1380,7 +1445,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     } else {
       return;
     }
-    refreshConditionTitles(when, rule.when);
+    refreshConditionTitles(when, rule.when, memberIndex);
     changed();
   });
 
@@ -1453,16 +1518,16 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
 function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const kind of conditionKinds(memberIndex)) {
     const item = option(kind, conditionLabel(kind));
-    item.title = describeCondition(makeCondition(kind, current));
+    item.title = describeCondition(memberCondition(memberIndex, kind, current));
     select.append(item);
   }
 }
 
-function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition): void {
+function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
   for (const item of select.options) {
     const kind = item.value as ConditionKind;
     item.textContent = conditionLabel(kind);
-    item.title = describeCondition(makeCondition(kind, current));
+    item.title = describeCondition(memberCondition(memberIndex, kind, current));
   }
 }
 
@@ -1647,10 +1712,10 @@ function isPctCondition(condition: GambitCondition): condition is PctCondition {
 }
 
 // The one value a condition can carry: a HP share, an element, or nothing.
-function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition): void {
+function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition, memberIndex: number): void {
   select.replaceChildren();
   if (condition.kind === 'enemyWeakTo') {
-    for (const element of ALLY_ELEMENTS) select.append(option(element, t(`element.${element}`)));
+    for (const element of elementChoices(memberIndex)) select.append(option(element, t(`element.${element}`)));
     select.value = condition.element;
     select.hidden = false;
     return;
@@ -2087,18 +2152,20 @@ function applyArenaExample(index: number): void {
   const example = revealExamples[index];
   if (!example) return;
   const parts = activeParts();
-  const rule: GambitRule = { when: makeCondition(example.condition, { kind: 'nearestEnemy' }), then: example.action };
-  const memberIndex = deployedMembers(arena).findIndex(
-    member => member.classKind === example.classKind && memberRuleAllowed(parts, member, rule),
-  );
+  const members = deployedMembers(arena);
+  const memberIndex = members.findIndex(member => {
+    const when = memberConditionFor(member, example.condition, { kind: 'nearestEnemy' });
+    return member.classKind === example.classKind && memberRuleAllowed(parts, member, { when, then: example.action });
+  });
   if (memberIndex < 0) return;
   const rules = activeRules()[memberIndex];
   if (!rules?.length) return;
   let row = rules.findIndex(item => item.when.kind === 'nearestEnemy' && item.then === 'attack');
   if (row < 0) row = rules.length - 1;
   const target = rules[row];
-  if (!target) return;
-  rules[row] = { when: makeCondition(example.condition, target.when), then: example.action };
+  const member = members[memberIndex];
+  if (!target || !member) return;
+  rules[row] = { when: memberConditionFor(member, example.condition, target.when), then: example.action };
   markPartUsed('condition', example.condition);
   markPartUsed('action', example.action);
   writeGuildProgress(arena);

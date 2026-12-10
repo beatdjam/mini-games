@@ -188,6 +188,29 @@ test('a temperament keeps its denied parts out of that member rules', () => {
   expect(normalizeMemberRules([heavy], parts, brave)[0]).toEqual(heavy);
 });
 
+test('a mage casts only the attributes its member table names', () => {
+  const parts = arenaParts(15, ['condition:enemyWeakTo', 'action:fireAttack', 'action:lightAttack']);
+  const mio = ROSTER['mage-1']!;
+  const sera = ROSTER['mage-2']!;
+  const archer = ROSTER['archer-1']!;
+  expect(memberActions(parts, mio)).toContain('fireAttack');
+  expect(memberActions(parts, mio)).not.toContain('lightAttack');
+  expect(memberActions(parts, sera)).toContain('lightAttack');
+  expect(memberActions(parts, sera)).not.toContain('fireAttack');
+
+  const windForMio: GambitRule = { when: { kind: 'enemyWeakTo', element: 'wind' }, then: 'fireAttack' };
+  const fireForMio: GambitRule = { when: { kind: 'enemyWeakTo', element: 'fire' }, then: 'fireAttack' };
+  expect(memberRuleAllowed(parts, mio, windForMio)).toBe(false);
+  expect(memberRuleAllowed(parts, mio, fireForMio)).toBe(true);
+
+  // Another class is not limited by the mage's table.
+  const lightForArcher: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'attack' };
+  expect(memberRuleAllowed(parts, archer, lightForArcher)).toBe(true);
+
+  // A row for a missing attribute is dropped and the list fills with the plain attack.
+  expect(normalizeMemberRules([windForMio], parts, mio)).not.toContainEqual(windForMio);
+});
+
 test('the cleared count, the leagues and each member rules are saved and read back', () => {
   const progress = createGuildProgress();
   progress.cleared = 4;
