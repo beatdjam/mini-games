@@ -698,8 +698,10 @@
 - 戦う画面
   - 上の段に、リーグの名前と何試合目か、試合の名前、速さのボタン、属性の相性の早見表を小さく並べる。早見表は `ELEMENT_BEATS` をたどった4属性の輪を1行に並べ、光→闇の組をその下に置く。
   - 上の段の右端に「もう一度」「組み直す」「100回」を並べる。試合が終わったら「もう一度」を押せる。
-  - 真ん中を1枚の canvas の舞台にする。背景は `BATTLE_BACKDROPS` のリーグごとの色と奥のシルエット（石壁・森・墓所の森・洞窟）で描く。
-  - 舞台には下からの灯りの暖色の光と、奥の霧を重ねる。背景は大きさとリーグが変わったときだけ描き直す。
+  - 真ん中を1枚の canvas の舞台にする。背景は戦場6種類（訓練場・森・高原・墓所・嵐・洞窟）の色と奥のシルエット（石壁・木・雲と崖・墓石・稲光・岩と水）で描く。暗い墓所・嵐・洞窟は、枠の藍と混ざらないよう緑灰・紫灰・青緑に寄せる。
+  - 戦場は試合ごとに `BATTLE_MATCH_BACKDROPS` で決め、割り当ての無い試合はリーグの既定（`BATTLE_LEAGUE_BACKDROPS`）にする。1戦は遭遇ごと（`BATTLE_ENCOUNTER_BACKDROPS`）、潜行は森にする。
+  - 舞台には下からの灯りの光と、奥の霧を重ねる。背景は大きさか戦場が変わったときだけ描き直す。
+  - 開発用の見本は `?dev=fields` で開き、6種類の背景を並べて見られる。トップや本編からは行けない。
   - 敵は前列を手前（下寄り・大きく）、後列を奥（上寄り・小さく、少し暗く）に並べる。飛ぶ敵は画像ごと浮かせ、足元の影も一緒に動く。
   - 敵の絵は `games/guild-of-lanterns/assets/foes/foe-<種類>.png` のドット絵（128×128、背景は透明、種類の名前は `EnemyKind` と同じ）。`src/ui/monsters.ts` が種類ごとに1回だけ画像を作って使い回し、拡大・縮小はぼかさずに描く。読み終わる前はその敵を描かず、名札だけ出す。
   - 仲間の顔は `games/guild-of-lanterns/assets/members/portrait-<id>.png` の肖像（96×96）と `face-<id>.png` の小さい顔（64×64）のドット絵（背景は透明、胸から上）。`src/ui/members.ts` が仲間の ID から URL を引き、1人1回だけ読み込む。拡大・縮小はぼかさずに描く。
@@ -863,14 +865,37 @@
 
 | 名前 | 値 | 意味 |
 | --- | --- | --- |
-| `BATTLE_BACKDROPS.novice.shape` | `wall` | 見習いリーグの奥のシルエット（闘技場の石壁） |
-| `BATTLE_BACKDROPS.horde.shape` | `forest` | 群れと強風のリーグの奥（森） |
-| `BATTLE_BACKDROPS.crypt.shape` | `crypt` | 墓所と嵐のリーグの奥（墓所の森） |
-| `BATTLE_BACKDROPS.deep.shape` | `cave` | 深部のリーグの奥（洞窟） |
+| `BATTLE_BACKDROPS.yard.shape` | `wall` | 訓練場の奥（石の闘技場の壁） |
+| `BATTLE_BACKDROPS.forest.shape` | `forest` | 森の奥（木） |
+| `BATTLE_BACKDROPS.highland.shape` | `highland` | 風の高原の奥（雲と崖） |
+| `BATTLE_BACKDROPS.crypt.shape` | `crypt` | 地下墓所の奥（木と墓石） |
+| `BATTLE_BACKDROPS.storm.shape` | `storm` | 嵐の荒野の奥（稲光） |
+| `BATTLE_BACKDROPS.cave.shape` | `cave` | 洞窟の奥（岩と地底湖） |
 | `BATTLE_BACKDROPS.<id>.skyTop`・`skyMid`・`ground` | 色 | 空と地面の縦のグラデーション |
 | `BATTLE_BACKDROPS.<id>.far`・`farOpacity` | 色・倍 | 奥のシルエットの色と薄さ |
 | `BATTLE_BACKDROPS.<id>.fog`・`fogOpacity` | 色・倍 | 地面の境目の霧 |
-| `BATTLE_BACKDROPS.<id>.light`・`lightOpacity` | 色・倍 | 下からの灯りの暖色の光 |
+| `BATTLE_BACKDROPS.<id>.light`・`lightOpacity` | 色・倍 | 下からの灯りの色と強さ |
+| `BATTLE_BACKDROPS.<id>.detail`・`detailOpacity` | 色・倍 | 雲・稲光・地底湖の色と強さ |
+
+戦場の割り当ては `BATTLE_MATCH_BACKDROPS`・`BATTLE_LEAGUE_BACKDROPS`・`BATTLE_ENCOUNTER_BACKDROPS` in `src/data/view.ts`。すべて仮。
+
+| 名前 | 値 | 意味 |
+| --- | --- | --- |
+| `BATTLE_MATCH_BACKDROPS.yard`・`healers` | `yard` | 訓練場の試合 |
+| `BATTLE_MATCH_BACKDROPS.sky`・`gale` | `highland` | 高原の試合 |
+| `BATTLE_MATCH_BACKDROPS.swarm`・`horde`・`wall` | `forest` | 森の試合 |
+| `BATTLE_MATCH_BACKDROPS.crypt`・`cryptDeep` | `crypt` | 墓所の試合 |
+| `BATTLE_MATCH_BACKDROPS.stormDeep` | `storm` | 嵐の試合 |
+| `BATTLE_MATCH_BACKDROPS.mixedDeep`・`last`・`wornDown`・`wingWall`・`flood` | `cave` | 洞窟の試合 |
+| `BATTLE_LEAGUE_BACKDROPS.novice` | `yard` | 見習いリーグの既定 |
+| `BATTLE_LEAGUE_BACKDROPS.horde` | `forest` | 群れのリーグの既定 |
+| `BATTLE_LEAGUE_BACKDROPS.crypt` | `crypt` | 墓所のリーグの既定 |
+| `BATTLE_LEAGUE_BACKDROPS.deep` | `cave` | 深部のリーグの既定 |
+| `BATTLE_ENCOUNTER_BACKDROPS.field`・`guard` | `yard` | 1戦の訓練場の遭遇 |
+| `BATTLE_ENCOUNTER_BACKDROPS.sky`・`gale` | `highland` | 1戦の高原の遭遇 |
+| `BATTLE_ENCOUNTER_BACKDROPS.pack`・`mixed` | `forest` | 1戦の森の遭遇 |
+| `BATTLE_ENCOUNTER_BACKDROPS.crypt` | `crypt` | 1戦の墓所の遭遇 |
+| `BATTLE_ENCOUNTER_BACKDROPS.brute` | `cave` | 1戦の洞窟の遭遇 |
 
 属性の色は `ELEMENT_VIEW.colors` in `src/data/view.ts`。すべて仮。
 

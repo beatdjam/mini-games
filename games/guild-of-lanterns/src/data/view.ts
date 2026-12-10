@@ -1,75 +1,154 @@
 // The page's own values. Everything here is provisional (仮): the battle's values live in src/data/tune.ts.
-import type { Element } from './types.ts';
+import type { Element, EncounterId } from './types.ts';
 
-// The four stage backgrounds, one per league. Everything here is provisional (仮).
-export type BattleBackdropId = 'novice' | 'horde' | 'crypt' | 'deep';
+// The six stage backgrounds. Everything here is provisional (仮).
+export type BattleBackdropId = 'yard' | 'forest' | 'highland' | 'crypt' | 'storm' | 'cave';
 
 export interface BattleBackdrop {
-  shape: 'wall' | 'forest' | 'crypt' | 'cave';
+  shape: 'wall' | 'forest' | 'highland' | 'crypt' | 'storm' | 'cave';
   skyTop: string;
   skyMid: string;
   ground: string;
-  far: string; // the far silhouettes (wall, trees, tombs, rocks)
+  far: string; // the far silhouettes (wall, trees, cliffs, tombs, rocks)
   farOpacity: number;
   fog: string;
   fogOpacity: number;
-  light: string; // the warm pool from the party's lanterns
+  light: string; // the pool from the party's lanterns
   lightOpacity: number;
+  detail: string; // clouds, lightning or the underground lake
+  detailOpacity: number;
 }
 
 export const BATTLE_BACKDROPS: Record<BattleBackdropId, BattleBackdrop> = {
-  // The novice league: an arena's stone wall.
-  novice: {
+  // The training yard: a stone arena in daylight.
+  yard: {
     shape: 'wall',
-    skyTop: '#151a24',
-    skyMid: '#241c18',
-    ground: '#2e2116',
-    far: '#20242e',
-    farOpacity: 0.7,
-    fog: 'rgba(150,160,190,0.14)',
+    skyTop: '#7fb6d9',
+    skyMid: '#d9c79a',
+    ground: '#c8a86a',
+    far: '#a99a80',
+    farOpacity: 0.5,
+    fog: 'rgba(255,240,220,0.1)',
     fogOpacity: 1,
-    light: 'rgba(255,170,80,0.55)',
+    light: 'rgba(255,220,150,0.22)',
     lightOpacity: 1,
+    detail: '#ece0c4',
+    detailOpacity: 0.5,
   },
-  // The horde and the gale: a forest.
-  horde: {
+  // A bright forest.
+  forest: {
     shape: 'forest',
-    skyTop: '#121a18',
-    skyMid: '#201c16',
-    ground: '#2a2114',
-    far: '#1b2720',
-    farOpacity: 0.72,
-    fog: 'rgba(140,170,150,0.13)',
+    skyTop: '#5f9a6a',
+    skyMid: '#8fbf6a',
+    ground: '#6f7f43',
+    far: '#3f6b46',
+    farOpacity: 0.6,
+    fog: 'rgba(200,230,180,0.12)',
     fogOpacity: 1,
-    light: 'rgba(255,180,90,0.52)',
+    light: 'rgba(255,225,150,0.28)',
     lightOpacity: 1,
+    detail: '#cfe8a8',
+    detailOpacity: 0.5,
   },
-  // The crypt and the storm below it: a crypt forest.
+  // The windy highland: blue sky, clouds and cliffs.
+  highland: {
+    shape: 'highland',
+    skyTop: '#6aa9d8',
+    skyMid: '#bfe0ef',
+    ground: '#7fa957',
+    far: '#7d91a0',
+    farOpacity: 0.5,
+    fog: 'rgba(230,245,255,0.12)',
+    fogOpacity: 1,
+    light: 'rgba(255,235,170,0.22)',
+    lightOpacity: 1,
+    detail: '#f2f8fc',
+    detailOpacity: 0.8,
+  },
+  // The underground crypt: green-grey stone with candle light.
   crypt: {
     shape: 'crypt',
-    skyTop: '#141826',
-    skyMid: '#231c1a',
-    ground: '#2e2016',
-    far: '#181c2a',
-    farOpacity: 0.78,
-    fog: 'rgba(120,130,160,0.16)',
+    skyTop: '#1a2320',
+    skyMid: '#343a32',
+    ground: '#3b382d',
+    far: '#232b26',
+    farOpacity: 0.75,
+    fog: 'rgba(150,170,150,0.14)',
     fogOpacity: 1,
-    light: 'rgba(255,170,80,0.55)',
+    light: 'rgba(255,190,110,0.5)',
     lightOpacity: 1,
+    detail: '#c9b98a',
+    detailOpacity: 0.5,
   },
-  // The deep matches: a cave.
-  deep: {
+  // The stormy waste: purple-grey sky and lightning.
+  storm: {
+    shape: 'storm',
+    skyTop: '#26232f',
+    skyMid: '#4a4559',
+    ground: '#3a3540',
+    far: '#2b2733',
+    farOpacity: 0.75,
+    fog: 'rgba(170,160,190,0.14)',
+    fogOpacity: 1,
+    light: 'rgba(200,190,255,0.35)',
+    lightOpacity: 1,
+    detail: '#e8e2ff',
+    detailOpacity: 0.9,
+  },
+  // The cave and its underground lake: dark rock with blue-green water.
+  cave: {
     shape: 'cave',
-    skyTop: '#0f141c',
-    skyMid: '#1a1a1e',
-    ground: '#281d15',
-    far: '#151a22',
-    farOpacity: 0.82,
-    fog: 'rgba(120,140,170,0.12)',
+    skyTop: '#121c1e',
+    skyMid: '#1f2d2c',
+    ground: '#2a2c28',
+    far: '#162322',
+    farOpacity: 0.8,
+    fog: 'rgba(130,190,190,0.12)',
     fogOpacity: 1,
-    light: 'rgba(255,165,75,0.5)',
+    light: 'rgba(120,220,210,0.32)',
     lightOpacity: 1,
+    detail: '#5fc7bd',
+    detailOpacity: 0.7,
   },
+};
+
+// The battlefield each arena match uses. Everything here is provisional (仮).
+export const BATTLE_MATCH_BACKDROPS: Partial<Record<string, BattleBackdropId>> = {
+  yard: 'yard',
+  healers: 'yard',
+  sky: 'highland',
+  gale: 'highland',
+  swarm: 'forest',
+  horde: 'forest',
+  wall: 'forest',
+  crypt: 'crypt',
+  cryptDeep: 'crypt',
+  stormDeep: 'storm',
+  mixedDeep: 'cave',
+  last: 'cave',
+  wornDown: 'cave',
+  wingWall: 'cave',
+  flood: 'cave',
+};
+
+// A league's default battlefield for a match with no entry of its own. Everything here is provisional (仮).
+export const BATTLE_LEAGUE_BACKDROPS: Partial<Record<string, BattleBackdropId>> = {
+  novice: 'yard',
+  horde: 'forest',
+  crypt: 'crypt',
+  deep: 'cave',
+};
+
+// The trial's encounters, by the field that looks closest. Everything here is provisional (仮).
+export const BATTLE_ENCOUNTER_BACKDROPS: Record<EncounterId, BattleBackdropId> = {
+  field: 'yard',
+  sky: 'highland',
+  pack: 'forest',
+  guard: 'yard',
+  mixed: 'forest',
+  brute: 'cave',
+  gale: 'highland',
+  crypt: 'crypt',
 };
 
 // The shared stage values. Everything here is provisional (仮).

@@ -82,7 +82,13 @@ import { loadGuildProgress, resetGuildProgress, writeGuildProgress } from './are
 import { BattleField } from './field.ts';
 import { BuildBoard, groupSlots, type BoardAllyToken, type BoardEnemyToken, type BoardModel } from './board.ts';
 import { describeAction, describeCondition } from './describe.ts';
-import { VIEW_TUNE, type BattleBackdropId } from '../data/view.ts';
+import {
+  BATTLE_ENCOUNTER_BACKDROPS,
+  BATTLE_LEAGUE_BACKDROPS,
+  BATTLE_MATCH_BACKDROPS,
+  VIEW_TUNE,
+  type BattleBackdropId,
+} from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
@@ -635,17 +641,16 @@ function fightHeadingParts(): { line: string; title: string } {
   return { line: t('battle.trialTitle'), title: t(`encounter.${data.encounter}`) };
 }
 
-// A league paints its own stage; the trial and the dive borrow the nearest one.
+// A match picks its own battlefield; a match with no entry uses the league's default. The trial borrows the nearest
+// encounter's field and the dive walks a forest.
 function battleBackdrop(): BattleBackdropId {
   if (isArenaMode()) {
-    const id = selectedLeagueData().id;
-    if (id === 'horde' || id === 'crypt' || id === 'deep') return id;
-    return 'novice';
+    const match = ARENA_MATCHES[arenaMatch];
+    const own = match ? BATTLE_MATCH_BACKDROPS[match.id] : undefined;
+    return own ?? BATTLE_LEAGUE_BACKDROPS[selectedLeagueData().id] ?? 'yard';
   }
-  if (isDiveMode()) return 'horde';
-  if (data.encounter === 'crypt') return 'crypt';
-  if (data.encounter === 'sky' || data.encounter === 'pack' || data.encounter === 'gale') return 'horde';
-  return 'novice';
+  if (isDiveMode()) return 'forest';
+  return BATTLE_ENCOUNTER_BACKDROPS[data.encounter] ?? 'yard';
 }
 
 // The heading names the league, the match in it and the match itself; the trial names its encounter or dungeon.

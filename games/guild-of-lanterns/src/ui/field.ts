@@ -1,4 +1,4 @@
-// The battle stage: one canvas draws the league's background and the enemies as pixel-art pictures; a thin DOM
+// The battle stage: one canvas draws the battlefield's background and the enemies as pixel-art pictures; a thin DOM
 // layer carries the enemy hit areas; the shared overlay draws lines, damage numbers and effect words over the whole
 // fight screen. It only reads the battle's state and events; the battle's clock stays in logic/battle.ts.
 import { t } from '@engine/core/index.ts';
@@ -72,7 +72,7 @@ export class BattleField {
   private ctx: CanvasRenderingContext2D | null = null;
   private background: HTMLCanvasElement | null = null;
   private backgroundKey = '';
-  private backdropId: BattleBackdropId = 'novice';
+  private backdropId: BattleBackdropId = 'yard';
   private observer: ResizeObserver | null = null;
   private frame = 0;
   private shakeUntil = 0;
@@ -85,7 +85,7 @@ export class BattleField {
     this.label = label;
     this.overlay = hooks.overlay;
     this.allyRoot = hooks.allyRoot;
-    this.backdropChoice = hooks.backdrop ?? (() => 'novice');
+    this.backdropChoice = hooks.backdrop ?? (() => 'yard');
   }
 
   clear(): void {
@@ -873,8 +873,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${out}${ellipsis}`;
 }
 
-// The background is drawn once per size and league: a cold sky, far silhouettes, a warm ground pool and a fog band.
-function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number): HTMLCanvasElement {
+// The background is drawn once per size and battlefield: a sky, far silhouettes, a ground pool and a fog band.
+export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number): HTMLCanvasElement {
   const backdrop = BATTLE_BACKDROPS[id];
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil(w * dpr));
@@ -893,6 +893,7 @@ function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number
   drawFarShapes(ctx, backdrop, w, horizon);
   ctx.fillStyle = backdrop.ground;
   ctx.fillRect(0, horizon, w, h - horizon);
+  drawGroundDetail(ctx, backdrop, w, h, horizon);
 
   const floor = ctx.createLinearGradient(0, horizon, 0, h);
   floor.addColorStop(0, 'rgba(0,0,0,0.35)');
@@ -928,7 +929,7 @@ function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number
   return canvas;
 }
 
-// The far shapes stay low-contrast: a wall, two kinds of forest, or a cave.
+// The far shapes stay low-contrast: a wall, a forest, clouds and cliffs, a crypt, lightning or a cave.
 function drawFarShapes(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, w: number, horizon: number): void {
   ctx.save();
   ctx.fillStyle = backdrop.far;
@@ -948,6 +949,36 @@ function drawFarShapes(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, 
       const height = 150 + ((i * 53) % 90);
       tree(ctx, x, horizon, height, w * 0.03);
     }
+  } else if (backdrop.shape === 'highland') {
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = backdrop.detail;
+    ctx.globalAlpha = backdrop.detailOpacity;
+    for (let i = 0; i < 7; i++) {
+      const x = (i * 151 + 60) % w;
+      const y = horizon * (0.16 + ((i * 37) % 42) / 100);
+      const rw = w * 0.08 + ((i * 29) % 34);
+      const rh = rw * 0.34;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rw, rh, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - rw * 0.5, y + rh * 0.18, rw * 0.62, rh * 0.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + rw * 0.45, y + rh * 0.22, rw * 0.56, rh * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = backdrop.far;
+    ctx.globalAlpha = backdrop.farOpacity;
+    for (let i = 0; i < 5; i++) {
+      const x = (i * w) / 4 - w * 0.05;
+      const height = 80 + ((i * 61) % 100);
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.13, horizon);
+      ctx.lineTo(x, horizon - height);
+      ctx.lineTo(x + w * 0.13, horizon);
+      ctx.closePath();
+      ctx.fill();
+    }
   } else if (backdrop.shape === 'crypt') {
     for (let i = 0; i < 12; i++) {
       const x = (i * 101 + 50) % w;
@@ -959,6 +990,41 @@ function drawFarShapes(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, 
       ctx.beginPath();
       ctx.arc(x + 9, horizon - 42, 9, Math.PI, Math.PI * 2);
       ctx.fill();
+      // A candle flame on the tomb.
+      ctx.save();
+      ctx.fillStyle = backdrop.light;
+      ctx.beginPath();
+      ctx.arc(x + 9, horizon - 48, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (backdrop.shape === 'storm') {
+    for (let i = 0; i < 6; i++) {
+      const x = (i * w) / 5;
+      const height = 50 + ((i * 43) % 60);
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.12, horizon);
+      ctx.lineTo(x, horizon - height);
+      ctx.lineTo(x + w * 0.12, horizon);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = backdrop.detail;
+    ctx.globalAlpha = backdrop.detailOpacity;
+    ctx.lineWidth = Math.max(2, w * 0.004);
+    for (let i = 0; i < 3; i++) {
+      let x = (i * w) / 3 + w * 0.12;
+      let y = horizon * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let j = 0; j < 5; j++) {
+        y += (horizon * 0.74) / 5;
+        x += (j % 2 === 0 ? 1 : -1) * w * 0.035;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
     }
   } else {
     // A cave: jagged spires from the ground and teeth from the ceiling.
@@ -983,6 +1049,24 @@ function drawFarShapes(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, 
       ctx.fill();
     }
   }
+  ctx.restore();
+}
+
+// The ground's own detail: the cave's underground lake catches the blue-green light.
+function drawGroundDetail(
+  ctx: CanvasRenderingContext2D,
+  backdrop: BattleBackdrop,
+  w: number,
+  h: number,
+  horizon: number,
+): void {
+  if (backdrop.shape !== 'cave') return;
+  ctx.save();
+  ctx.fillStyle = backdrop.detail;
+  ctx.globalAlpha = backdrop.detailOpacity;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, horizon + (h - horizon) * 0.5, w * 0.42, (h - horizon) * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
