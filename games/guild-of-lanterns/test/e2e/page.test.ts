@@ -427,7 +427,7 @@ test('an interrupting shot stops a cast and shows the mark', async () => {
     .toBeGreaterThan(0);
 });
 
-test('a fired rule puts its condition and action above the acting member', async () => {
+test('an acted plan chip lights and counts up from zero', async () => {
   openTrial();
   change('#glDungeon', 'single');
   change('#glEncounter', 'field');
@@ -439,10 +439,19 @@ test('a fired rule puts its condition and action above the acting member', async
   // The chip reads in the builder's own words: the chosen condition and action in that row.
   const when = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]').selectedOptions[0]?.textContent;
   const then = select('#glParty [data-member="0"][data-slot="0"][data-role="then"]').selectedOptions[0]?.textContent;
-  const expected = t('battle.ruleChip', { when: when ?? '', then: then ?? '' });
+  const expected = `${when ?? ''} ${t('builder.ruleArrow')} ${then ?? ''}`;
   const chip = (): HTMLElement | null =>
-    document.querySelector<HTMLElement>('#glFightFx .rule-chip[data-id="swordsman-0"]');
-  await expect.poll(() => chip()?.textContent ?? '', { timeout: 15000 }).toBe(expected);
+    document.querySelector<HTMLElement>('#glFightSeats .fight-chip[data-member="0"][data-slot="0"]');
+  expect(chip()?.querySelector('.fight-chip-text')?.textContent).toBe(expected);
+
+  // A fresh battle starts every row at zero and dim.
+  expect(chip()?.dataset.count).toBe('0');
+  expect(chip()?.classList.contains('gl-chip-zero')).toBe(true);
+
+  // When the member moves, its chip lights and the count goes up.
+  await expect.poll(() => chip()?.classList.contains('gl-chip-run'), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => Number(chip()?.dataset.count ?? 0), { timeout: 15000 }).toBeGreaterThan(0);
+  expect(chip()?.classList.contains('gl-chip-zero')).toBe(false);
 });
 
 test('a rule row reads as a sentence and its chips let the player pick again', () => {

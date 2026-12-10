@@ -167,10 +167,15 @@ export const STAGE_VIEW = {
   flyShadowHeight: 0.13, // ratio of the body height; the ground shadow's height while flying
   flyShadow: 'rgba(0,0,0,0.28)', // 仮; the ground shadow under a flying enemy
   plateGap: 5, // px; between the ground line and the name plate
-  plateHeight: 32, // px
-  plateMinWidth: 104, // px
-  plateMaxWidth: 180, // px
+  plateHeight: 44, // px
+  plateMinWidth: 120, // px
+  plateMaxWidth: 196, // px
   platePad: 6, // px
+  plateNameSize: 13, // px; the enemy's name
+  plateTagSize: 10, // px; the attribute and trait tags
+  plateHpSize: 11, // px; the HP numbers
+  plateHpHeight: 6, // px; the HP band
+  plateGaugeHeight: 3, // px; the action gauge band
   plateFill: 'rgba(12,16,32,0.82)', // 仮
   plateBorder: '#5c6aa6', // 仮
   plateTarget: '#ffc46b', // 仮
@@ -256,8 +261,6 @@ export const VIEW_TUNE = {
   floatSec: 0.7, // s; a damage or heal number floats up and fades
   downSlowSec: 0.45, // s; extra wait on the frame where someone falls
   ruleFlashSec: 0.9, // s; a matched rule row stays lit
-  ruleChipSec: 1, // 仮; s; the fired rule's words above the member card stay
-  ruleChipGap: 6, // 仮; px; the space between a member card and its fired rule's words
   betweenSec: 1.1, // s; the pause between floors that shows the cleared floor and the retreat check
   pushSec: 0.4, // s; a pushed character slides into the front row
   pushDist: 56, // px; how far the slide starts behind the front row
