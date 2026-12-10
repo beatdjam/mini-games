@@ -153,6 +153,8 @@ export interface GuildProgress {
   chosen: string[]; // the condition and action parts taken at conquests
   rewardPool: string[]; // the candidate keys not taken yet
   offer: RewardOffer | null; // a conquest reward waiting for the player
+  introClosed: boolean; // the guild's how-to-play panel is folded away
+  clearSeen: boolean; // the clear screen has been shown once
 }
 
 export interface MasteryUnlock {
@@ -209,6 +211,8 @@ export function createGuildProgress(): GuildProgress {
     chosen: [],
     rewardPool: [],
     offer: null,
+    introClosed: false,
+    clearSeen: false,
   };
   normalizeFormation(progress);
   return progress;
@@ -433,6 +437,8 @@ function cloneRule(rule: GambitRule): GambitRule {
       return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
     case 'enemyWeakTo':
       return { when: { kind: rule.when.kind, element: rule.when.element }, then: rule.then };
+    case 'enemyCountAtLeast':
+      return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
     default:
       return { when: { kind: rule.when.kind }, then: rule.then };
   }

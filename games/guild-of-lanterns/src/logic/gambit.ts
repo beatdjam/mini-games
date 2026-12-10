@@ -48,6 +48,8 @@ export function conditionTarget(condition: GambitCondition, view: GambitView): G
   switch (condition.kind) {
     case 'nearestEnemy':
       return nearestEnemy(view.enemies);
+    case 'enemyCountAtLeast':
+      return livingEnemies(view.enemies) >= condition.count ? nearestEnemy(view.enemies) : null;
     case 'lowestHpEnemy':
       return lowestHpEnemy(view.enemies);
     case 'healerEnemy':
@@ -171,6 +173,8 @@ function sameCondition(a: GambitCondition, b: GambitCondition): boolean {
   switch (a.kind) {
     case 'enemyWeakTo':
       return b.kind === 'enemyWeakTo' && a.element === b.element;
+    case 'enemyCountAtLeast':
+      return b.kind === 'enemyCountAtLeast' && a.count === b.count;
     case 'allyHpBelow':
     case 'selfHpBelow':
       return b.kind === a.kind && a.pct === b.pct;
@@ -188,6 +192,13 @@ function nearestEnemy(enemies: readonly GambitActor[]): GambitActor | null {
     if (!back) back = enemy;
   }
   return back;
+}
+
+// How many enemies are still standing.
+function livingEnemies(enemies: readonly GambitActor[]): number {
+  let count = 0;
+  for (const enemy of enemies) if (enemy.alive) count++;
+  return count;
 }
 
 // The living enemy with the lowest HP; an equal HP goes to the front row, then to the earlier one in the line-up.

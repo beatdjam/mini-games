@@ -227,6 +227,23 @@ button:disabled{opacity:.4;cursor:default}
 .guild-deployed{color:var(--gl-muted);margin:0 0 8px}
 .guild-trials{margin-top:8px}
 .guild-trials button{font-size:var(--gl-font-label)}
+.guild-intro{border:1px solid var(--gl-line-soft);background:linear-gradient(180deg,var(--gl-sunk),var(--gl-panel-deep));border-radius:var(--gl-radius);padding:8px 12px;margin-bottom:8px}
+.guild-intro-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.guild-intro-title{font-size:var(--gl-font-small);font-weight:var(--gl-weight-heading);letter-spacing:.12em;color:var(--gl-lamp);text-transform:uppercase}
+.guild-intro-head button{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
+.guild-intro-steps{margin:0;padding-left:1.4em;font-size:var(--gl-font-small);line-height:1.5;color:var(--gl-muted)}
+.guild-intro-steps li+li{margin-top:2px}
+.gl-clear{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(5,7,11,.84)}
+.clear-card{width:min(760px,100%);max-height:calc(100vh - 48px);overflow:auto;border:1px solid var(--gl-lamp);border-radius:var(--gl-radius);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));padding:20px 24px;box-shadow:0 0 40px var(--gl-lamp-glow-strong),0 0 0 1px var(--gl-lamp-hairline) inset}
+.clear-head{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+.clear-head h2{margin:0;font-size:var(--gl-font-title);line-height:1.25;letter-spacing:.1em;color:var(--gl-lamp)}
+.clear-head button{margin-left:auto;font-size:var(--gl-font-small);padding:3px 10px}
+.clear-leagues{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.clear-league{font-size:var(--gl-font-small);color:var(--gl-lamp-soft);border:1px solid var(--gl-line);border-radius:2px;background:var(--gl-raised);padding:2px 8px}
+.clear-members{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.clear-member{display:flex;justify-content:center}
+.clear-portrait{display:block;width:96px;height:96px;border:2px solid var(--gl-line);border-radius:var(--gl-radius);object-fit:cover;image-rendering:pixelated;background:radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-sunk))}
+.clear-line{margin:0;color:var(--gl-muted);font-size:var(--gl-font-body);line-height:1.5}
 /* the build and fight screens: one viewport each */
 #glLayout{min-height:0}
 .screen-nav{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -250,7 +267,9 @@ button:disabled{opacity:.4;cursor:default}
 .board-token,.board-cell,.board-seat-number{position:absolute;margin:0;padding:0;border:0;background:transparent;pointer-events:auto;font:inherit;color:transparent;overflow:hidden}
 .board-token.ally{cursor:pointer;border-radius:6px}
 .board-token.ally:hover{background:var(--gl-lamp-hairline)}
-.board-token.enemy{pointer-events:none}
+.board-token.enemy{cursor:pointer;border-radius:6px}
+.board-token.enemy:hover{background:var(--gl-lamp-hairline)}
+.board-token.enemy.selected{background:var(--gl-lamp-hairline)}
 .board-cell.empty{display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10px;color:var(--gl-dim);background:transparent;border-radius:6px;cursor:pointer}
 .board-cell.empty:hover{background:var(--gl-lamp-hairline);color:var(--gl-lamp-soft)}
 .board-seat-number{padding:0 2px;font-size:10px;line-height:1.2;color:var(--gl-dim);background:var(--gl-seat-plate);border:1px solid var(--gl-line-faint);border-radius:2px;cursor:pointer}
@@ -260,6 +279,12 @@ button:disabled{opacity:.4;cursor:default}
 #glParty{flex:1;min-height:0;overflow:hidden;display:block}
 .member{border:1px solid var(--gl-line-soft);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));border-radius:var(--gl-radius);padding:8px}
 .rule-help{margin-top:6px;border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small);line-height:1.45;color:var(--gl-muted);flex:0 0 auto}
+.enemy-help{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:6px;border:1px solid var(--gl-line-soft);background:linear-gradient(135deg,var(--gl-sunk),var(--gl-panel-deep));border-radius:var(--gl-radius);padding:8px}
+.enemy-help-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px;font-weight:var(--gl-weight-heading);font-size:var(--gl-font-body);color:var(--gl-name)}
+.enemy-help-sep{color:var(--gl-dim)}
+.enemy-help-count{color:var(--gl-lamp-soft);font-variant-numeric:tabular-nums}
+.enemy-help-element{font-size:var(--gl-font-small)}
+.enemy-help-line{font-size:var(--gl-font-small);line-height:1.45;color:var(--gl-muted)}
 .retreat-rule.hit{border-color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset;background:var(--gl-raised)}
 .member-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
 .member-name{font-weight:var(--gl-weight-heading);font-size:var(--gl-font-body);color:var(--gl-name);border-radius:2px;padding:0 2px}
@@ -292,6 +317,7 @@ button:disabled{opacity:.4;cursor:default}
 .fight-head .controls{display:flex;gap:5px;margin:0}
 .fight-head .controls button{font-size:11px;padding:2px 8px;border-color:var(--gl-battle-card-line);background:var(--gl-battle-card-bottom);color:var(--gl-battle-text)}
 .fight-head .controls button.active{border-color:var(--gl-battle-lamp);color:#fff3d6;background:var(--gl-picked)}
+.fight-head .controls button.primary{border-color:var(--gl-battle-lamp);color:#fff3d6;background:var(--gl-picked);box-shadow:0 0 8px var(--gl-lamp-glow)}
 .fight-speed{margin:0;gap:5px;font-size:11px;color:var(--gl-battle-dim);flex-wrap:nowrap}
 .fight-speed button{font-size:11px;padding:2px 8px;border-color:var(--gl-battle-card-line);background:var(--gl-battle-card-bottom);color:var(--gl-battle-text)}
 .fight-speed button.active{background:var(--gl-picked);color:#fff3d6;border-color:var(--gl-battle-lamp)}
@@ -407,6 +433,7 @@ button:disabled{opacity:.4;cursor:default}
 @media (max-width:700px){
   #glApp{padding:8px 10px 12px}
   .league-list,.roster-list,.archive-list{grid-template-columns:minmax(0,1fr)}
+  .clear-members{grid-template-columns:repeat(2,minmax(0,1fr))}
   .arena-matches{grid-template-columns:minmax(0,1fr)}
   #glParty{grid-template-columns:minmax(0,1fr)}
   .rule{grid-template-columns:1.5em minmax(0,1fr) auto 3.6em}
@@ -434,11 +461,24 @@ button:disabled{opacity:.4;cursor:default}
     </div>
     <div class="guild-body">
       <div class="guild-panel" data-guild-panel="leagues">
+        <section class="guild-intro" id="glIntro">
+          <div class="guild-intro-head">
+            <span class="guild-intro-title" data-i18n="guild.intro.title"></span>
+            <button id="glIntroClose" type="button" data-i18n="guild.intro.close"></button>
+          </div>
+          <ol class="guild-intro-steps">
+            <li data-i18n="guild.intro.flow.league"></li>
+            <li data-i18n="guild.intro.flow.rules"></li>
+            <li data-i18n="guild.intro.flow.watch"></li>
+            <li data-i18n="guild.intro.flow.reward"></li>
+          </ol>
+        </section>
         <div id="glPendingReward" class="pending-reward" hidden></div>
         <div id="glLeagues" class="league-list"></div>
         <div class="row guild-trials">
           <button id="glTrialSingle" type="button" data-i18n="guild.trial.single"></button>
           <button id="glTrialDive" type="button" data-i18n="guild.trial.dive"></button>
+          <button id="glClearRecord" type="button" data-i18n="guild.clear.record" hidden></button>
         </div>
       </div>
       <div class="guild-panel" data-guild-panel="roster" hidden>
@@ -509,6 +549,7 @@ button:disabled{opacity:.4;cursor:default}
         <div class="build-rules">
           <div id="glParty"></div>
           <div id="glRuleHelp" class="rule-help" hidden></div>
+          <div id="glEnemyHelp" class="enemy-help" hidden></div>
         </div>
       </div>
     </section>
@@ -522,8 +563,10 @@ button:disabled{opacity:.4;cursor:default}
           </div>
           <div class="fight-controls">
             <div class="controls">
+              <button id="glNext" type="button" data-i18n="battle.next" hidden></button>
               <button id="glAgain" type="button" data-i18n="battle.again" disabled></button>
               <button id="glRebuild" type="button" data-i18n="battle.rebuild"></button>
+              <button id="glGuildReturn" type="button" data-i18n="battle.guildReturn" hidden></button>
               <button id="glBatch" type="button"></button>
             </div>
             <div class="row fight-speed">
@@ -552,6 +595,18 @@ button:disabled{opacity:.4;cursor:default}
       <div id="glResult" hidden></div>
       <div id="glDiveResult" hidden></div>
       <div id="glBatchResult" hidden></div>
+    </section>
+  </div>
+
+  <div id="glClear" class="gl-clear" hidden>
+    <section class="clear-card">
+      <div class="clear-head">
+        <h2 id="glClearTitle" data-i18n="guild.clear.title"></h2>
+        <button id="glClearClose" type="button" data-i18n="guild.clear.close"></button>
+      </div>
+      <div id="glClearLeagues" class="clear-leagues"></div>
+      <div id="glClearMembers" class="clear-members"></div>
+      <p id="glClearLine" class="clear-line"></p>
     </section>
   </div>
 </div>

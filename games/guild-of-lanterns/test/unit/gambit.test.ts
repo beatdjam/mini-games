@@ -102,6 +102,15 @@ test('the nearest enemy is the front row first, then the back row', () => {
   expect(conditionTarget({ kind: 'nearestEnemy' }, view([back]))).toBe(back);
 });
 
+test('the enemy count selector asks for a number of living enemies and picks the nearest', () => {
+  const back = actor(40, 40, [], 'back');
+  const front = actor(40, 40, [], 'front');
+  const dead = actor(0, 40, [], 'front');
+  expect(conditionTarget({ kind: 'enemyCountAtLeast', count: 2 }, view([dead, back, front]))).toBe(front);
+  expect(conditionTarget({ kind: 'enemyCountAtLeast', count: 3 }, view([dead, back, front]))).toBe(null);
+  expect(conditionTarget({ kind: 'enemyCountAtLeast', count: 4 }, view([dead, back, front]))).toBe(null);
+});
+
 test('the lowest HP enemy breaks an HP tie toward the front row', () => {
   const front = actor(20, 40, [], 'front');
   const back = actor(20, 40, [], 'back');

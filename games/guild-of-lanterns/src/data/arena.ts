@@ -24,10 +24,10 @@ export interface ArenaMatch {
   reward: readonly ArenaPart[];
 }
 
-// The parts every build starts with: the plain attack, the guard and the two moves, the three basic selectors, two rules
+// The parts every build starts with: the plain attack, the guard and the two moves, the four basic selectors, two rules
 // a character, and three allies.
 export const ARENA_BASE = {
-  conditions: ['nearestEnemy', 'selfHpBelow', 'alwaysSelf'] as readonly ConditionKind[],
+  conditions: ['nearestEnemy', 'enemyCountAtLeast', 'selfHpBelow', 'alwaysSelf'] as readonly ConditionKind[],
   actions: ['attack', 'guard', 'moveFront', 'moveBack'] as readonly ActionKind[],
   slots: 2,
   allies: [

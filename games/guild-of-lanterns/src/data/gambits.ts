@@ -11,6 +11,7 @@ export type TargetKind = 'enemy' | 'ally' | 'self';
 // always returns one character or none.
 export type ConditionKind =
   | 'nearestEnemy'
+  | 'enemyCountAtLeast'
   | 'lowestHpEnemy'
   | 'healerEnemy'
   | 'flyingEnemy'
@@ -26,6 +27,7 @@ export type ConditionKind =
 
 export type GambitCondition =
   | { kind: 'nearestEnemy' }
+  | { kind: 'enemyCountAtLeast'; count: number } // the nearest living enemy while this many or more are alive
   | { kind: 'lowestHpEnemy' }
   | { kind: 'healerEnemy' }
   | { kind: 'flyingEnemy' }
@@ -41,6 +43,7 @@ export type GambitCondition =
 
 export const CONDITION_TARGET: Record<ConditionKind, TargetKind> = {
   nearestEnemy: 'enemy',
+  enemyCountAtLeast: 'enemy',
   lowestHpEnemy: 'enemy',
   healerEnemy: 'enemy',
   flyingEnemy: 'enemy',
@@ -172,6 +175,7 @@ export function actionAlwaysExecutable(classKind: ClassKind, action: ActionKind)
 // enemy" does: the battle ends when none is left. "Always itself" does. The others depend on the field.
 const ALWAYS_HOLDS: Record<ConditionKind, boolean> = {
   nearestEnemy: true,
+  enemyCountAtLeast: false,
   lowestHpEnemy: false,
   healerEnemy: false,
   flyingEnemy: false,
@@ -201,7 +205,11 @@ const BACK_OFF: GambitRule = { when: { kind: 'selfHpBelow', pct: GAMBIT_TUNE.low
 const HIT_FLYING: GambitRule = { when: { kind: 'flyingEnemy' }, then: 'attack' };
 const HIT_HEALER: GambitRule = { when: { kind: 'healerEnemy' }, then: 'attack' };
 const HIT_TOUGH: GambitRule = { when: { kind: 'toughEnemy' }, then: 'attack' };
-const HIT_HORDE: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'aoe' };
+const AOE_CROWD: GambitRule = {
+  when: { kind: 'enemyCountAtLeast', count: GAMBIT_TUNE.enemyCountDefault },
+  then: 'aoe',
+};
+const AOE_NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'aoe' };
 const MEND_LOW: GambitRule = { when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'mend' };
 const WEAK_TO_FIRE: GambitRule = { when: { kind: 'enemyWeakTo', element: 'fire' }, then: 'fireAttack' };
 const WEAK_TO_LIGHT: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'lightAttack' };
@@ -244,7 +252,7 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
   horde: {
     swordsman: [NEAREST],
     archer: [HIT_HEALER, NEAREST],
-    mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
+    mage: [AOE_CROWD, HIT_TOUGH, NEAREST],
     cleric: [NEAREST],
   },
   // Everyone spends a rule on staying alive: the swordsman guards, the archer steps back, the mage mends, the cleric
@@ -263,7 +271,7 @@ export const GAMBITS: Record<LogicId, GambitSet> = {
   jack: {
     swordsman: [GUARD_SELF, NEAREST],
     archer: [HIT_FLYING, HIT_HEALER, NEAREST],
-    mage: [HIT_HORDE, HIT_TOUGH, NEAREST],
+    mage: [AOE_NEAREST, HIT_TOUGH, NEAREST],
     cleric: [HEAL_LOW, PURIFY_DARK, NEAREST],
   },
   // Everyone finishes the weakest enemy, so a wounded enemy does not get another turn.

@@ -80,8 +80,15 @@ import {
 } from './save.ts';
 import { loadGuildProgress, resetGuildProgress, writeGuildProgress } from './arenaSave.ts';
 import { BattleField } from './field.ts';
-import { BuildBoard, groupSlots, type BoardAllyToken, type BoardEnemyToken, type BoardModel } from './board.ts';
-import { describeAction, describeCondition } from './describe.ts';
+import {
+  BuildBoard,
+  enemySeat,
+  groupSlots,
+  type BoardAllyToken,
+  type BoardEnemyToken,
+  type BoardModel,
+} from './board.ts';
+import { describeAction, describeCondition, describeEnemy } from './describe.ts';
 import {
   BATTLE_ENCOUNTER_BACKDROPS,
   BATTLE_LEAGUE_BACKDROPS,
@@ -111,10 +118,14 @@ let guildTab: GuildTab = 'leagues';
 let arena: GuildProgress = loadGuildProgress();
 let selectedLeague: string = firstOpenLeague().id;
 let arenaMatch = firstOpenMatch(arena.cleared, selectedLeague);
+// The match the fight on screen started, so "Again" replays it after a win moves the arena to the next match.
+let lastArenaMatch: number | null = null;
 // The member whose rules the build screen shows, and the action whose reach the opponent row marks.
 let selectedMemberIndex = 0;
 let reachMemberIndex = 0;
 let reachAction: ActionKind = 'attack';
+// The enemy token whose explanation took the rules column's place. An ally's token puts the rules back.
+let enemyHelp: { seat: number; kind: EnemyKind; count: number } | null = null;
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
@@ -165,6 +176,7 @@ export function startPage(): void {
   renderRetreat();
   setSpeed(speed);
   updateAgain();
+  showClearIfWon();
 }
 
 function fillDungeonOptions(): void {
@@ -281,8 +293,10 @@ function wireButtons(): void {
     renderParty();
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => enterFight());
-  $<HTMLButtonElement>('glAgain').addEventListener('click', () => startRun(false));
+  $<HTMLButtonElement>('glNext').addEventListener('click', () => openNextArenaMatch());
+  $<HTMLButtonElement>('glAgain').addEventListener('click', () => replayRun());
   $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
+  $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => openGuild());
   $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
   document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
@@ -323,6 +337,12 @@ function wireButtons(): void {
       moveFormationTo(Number(seat.dataset.formSeat));
       return;
     }
+    const enemy = target.closest<HTMLElement>('[data-enemy-kind]');
+    if (enemy) {
+      const kind = enemy.dataset.enemyKind as EnemyKind;
+      showEnemyHelp(kind, Number(enemy.dataset.seat), Number(enemy.dataset.count) || 1);
+      return;
+    }
     const token = target.closest<HTMLElement>('[data-member-index]');
     if (!token) return;
     selectMember(Number(token.dataset.memberIndex));
@@ -331,6 +351,13 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
   $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
+  $<HTMLButtonElement>('glIntroClose').addEventListener('click', () => {
+    arena.introClosed = true;
+    writeGuildProgress(arena);
+    renderIntro();
+  });
+  $<HTMLButtonElement>('glClearRecord').addEventListener('click', openClear);
+  $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     if (handleRewardChoice(target)) return;
@@ -438,6 +465,12 @@ function selectedLeagueData(): League {
   return LEAGUES.find(league => league.id === selectedLeague) ?? LEAGUES[0]!;
 }
 
+// The open match of the chosen league, or null when every match in it is won.
+function nextLeagueMatch(): number | null {
+  const indexes = leagueMatchIndexes(selectedLeagueData());
+  return indexes.find(index => index >= arena.cleared) ?? null;
+}
+
 function openGuild(): void {
   pageMode = 'guild';
   screen = 'build';
@@ -488,6 +521,23 @@ function openBuild(): void {
   renderLocation();
 }
 
+// "Again" replays the match just fought; a win has already moved the arena on, so it steps back first.
+function replayRun(): void {
+  if (isArenaMode() && lastArenaMatch !== null) arenaMatch = lastArenaMatch;
+  startRun(false);
+}
+
+// "Next match" opens the build screen on the open match of the chosen league.
+function openNextArenaMatch(): void {
+  const next = nextLeagueMatch();
+  if (next === null) {
+    openGuild();
+    return;
+  }
+  arenaMatch = next;
+  openBuild();
+}
+
 function selectMember(index: number): void {
   const count = activeParty().length;
   selectedMemberIndex = count === 0 ? 0 : Math.max(0, Math.min(count - 1, index));
@@ -496,6 +546,55 @@ function selectMember(index: number): void {
   hideRuleHelp();
   renderParty();
   renderReach();
+}
+
+// An enemy token takes over the rules column: the name, attribute and count, then one line each for its traits, its own
+// move and the attributes that beat it.
+function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
+  enemyHelp = { seat, kind, count };
+  hideRuleHelp();
+  $('glParty').hidden = true;
+  const box = $('glEnemyHelp');
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'enemy-help-head';
+  const name = document.createElement('span');
+  name.className = 'enemy-help-name';
+  name.textContent = t(`enemy.${kind}`);
+  head.append(name);
+  const def = ENEMIES[kind];
+  if (def.element) {
+    head.append(enemyHelpSeparator(), elementChip(def.element, 'enemy-help-element'));
+  }
+  head.append(enemyHelpSeparator());
+  const amount = document.createElement('span');
+  amount.className = 'enemy-help-count';
+  amount.textContent = t('board.count', { n: count });
+  head.append(amount);
+  box.append(head);
+  for (const line of describeEnemy(kind)) {
+    const node = document.createElement('div');
+    node.className = 'enemy-help-line';
+    node.textContent = line;
+    box.append(node);
+  }
+  box.hidden = false;
+  renderBoard();
+}
+
+function enemyHelpSeparator(): HTMLElement {
+  const node = document.createElement('span');
+  node.className = 'enemy-help-sep';
+  node.textContent = t('list.sep');
+  return node;
+}
+
+function hideEnemyHelp(): void {
+  enemyHelp = null;
+  $('glParty').hidden = false;
+  const box = $('glEnemyHelp');
+  box.hidden = true;
+  box.replaceChildren();
 }
 
 function activeParts(): ArenaParts {
@@ -609,11 +708,21 @@ function renderBuildScreen(): void {
 
 function renderFightScreen(): void {
   $('glBatch').hidden = isArenaMode();
-  $('glAgain').hidden = false;
-  $('glRebuild').hidden = false;
+  prepareFightActions();
   renderFightTitle();
   labelControls();
   renderFightSeats();
+}
+
+// Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
+function prepareFightActions(): void {
+  $('glNext').hidden = true;
+  $('glGuildReturn').hidden = true;
+  $('glAgain').hidden = false;
+  $('glRebuild').hidden = false;
+  for (const id of ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn']) {
+    $<HTMLButtonElement>(id).classList.remove('primary');
+  }
 }
 
 function renderBuildTitle(): void {
@@ -795,7 +904,15 @@ function renderReach(): void {
 // The board reads the same state as the rule column: the seats, the opponents and what the picked action reaches.
 function renderBoard(): void {
   if (!board || isGuildMode() || screen !== 'build') return;
-  board.render(boardModel());
+  const model = boardModel();
+  if (
+    enemyHelp &&
+    !model.enemies.some(token => token.kind === enemyHelp?.kind && enemySeat(token.row, token.slot) === enemyHelp.seat)
+  ) {
+    hideEnemyHelp();
+    model.selectedEnemySeat = null;
+  }
+  board.render(model);
 }
 
 function boardModel(): BoardModel {
@@ -850,6 +967,7 @@ function boardModel(): BoardModel {
     allyLabel: t('board.side.ally'),
     enemyLabel: t('board.side.enemy'),
     reachFromIndex: reachMemberIndex,
+    selectedEnemySeat: enemyHelp?.seat ?? null,
     emptyTitle: t('guild.formation.empty'),
     moveTitle: t('guild.formation.moveHere'),
   };
@@ -944,8 +1062,10 @@ function arenaPartName(part: ArenaPart): string {
 // The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
   renderGuildTabs();
+  renderIntro();
   $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
+  renderClearRecord();
   renderPendingReward();
   renderRoster();
   renderArchive();
@@ -958,6 +1078,65 @@ function renderGuildTabs(): void {
   document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
     panel.hidden = panel.dataset.guildPanel !== guildTab;
   });
+}
+
+// The how-to-play lines above the leagues: a new guild starts with them open, and closing them is saved.
+function renderIntro(): void {
+  $('glIntro').hidden = arena.introClosed;
+}
+
+function allLeaguesConquered(): boolean {
+  return LEAGUES.every(league => leagueConquered(arena.cleared, league));
+}
+
+function renderClearRecord(): void {
+  $('glClearRecord').hidden = !allLeaguesConquered();
+}
+
+// The clear screen waits for every league and for the deep league's conquest reward, then shows once.
+function showClearIfWon(): void {
+  if (arena.clearSeen || arena.offer || !allLeaguesConquered()) return;
+  arena.clearSeen = true;
+  writeGuildProgress(arena);
+  openClear();
+}
+
+function openClear(): void {
+  renderClearScreen();
+  $('glClear').hidden = false;
+}
+
+function closeClear(): void {
+  $('glClear').hidden = true;
+  openGuild();
+}
+
+function renderClearScreen(): void {
+  $('glClearTitle').textContent = t('guild.clear.title');
+  const leagues = $('glClearLeagues');
+  leagues.replaceChildren();
+  for (const league of LEAGUES) {
+    const item = document.createElement('span');
+    item.className = 'clear-league';
+    item.textContent = t(`league.${league.id}`);
+    leagues.append(item);
+  }
+  const members = $('glClearMembers');
+  members.replaceChildren();
+  for (const id of arena.roster) {
+    const member = ROSTER[id];
+    if (!member) continue;
+    const item = document.createElement('div');
+    item.className = 'clear-member';
+    const portrait = document.createElement('img');
+    portrait.className = 'clear-portrait';
+    portrait.src = memberPortraitUrl(id) ?? emblemImage(member.classKind);
+    portrait.alt = t(`member.${id}`);
+    portrait.draggable = false;
+    item.append(portrait);
+    members.append(item);
+  }
+  $('glClearLine').textContent = t('guild.clear.line');
 }
 
 // A conquest the player closed before choosing waits here until it is taken.
@@ -1312,6 +1491,7 @@ function formatRetreat(condition: RetreatCondition): string {
 }
 
 function renderParty(): void {
+  hideEnemyHelp();
   const box = $('glParty');
   box.replaceChildren();
   clampSelection();
@@ -1390,6 +1570,8 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
       rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
     } else if (rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow') {
       rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
+    } else if (rule.when.kind === 'enemyCountAtLeast') {
+      rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
     } else {
       return;
     }
@@ -1659,12 +1841,21 @@ function isPctCondition(condition: GambitCondition): condition is PctCondition {
   return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
 }
 
-// The one value a condition can carry: a HP share, an element, or nothing.
+// The one value a condition can carry: a HP share, an enemy count, an element, or nothing.
 function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition, memberIndex: number): void {
   select.replaceChildren();
   if (condition.kind === 'enemyWeakTo') {
     for (const element of elementChoices(memberIndex)) select.append(option(element, t(`element.${element}`)));
     select.value = condition.element;
+    select.hidden = false;
+    return;
+  }
+  if (condition.kind === 'enemyCountAtLeast') {
+    const steps: number[] = [...GAMBIT_TUNE.enemyCounts];
+    if (!steps.includes(condition.count)) steps.push(condition.count);
+    steps.sort((a, b) => a - b);
+    for (const step of steps) select.append(option(String(step), t('condition.enemyCountValue', { n: step })));
+    select.value = String(condition.count);
     select.hidden = false;
     return;
   }
@@ -1706,6 +1897,7 @@ function randomSeed(): number {
 }
 
 function startRun(newSeed: boolean): void {
+  prepareFightActions();
   if (isArenaMode()) startArenaRun(newSeed);
   else if (isDiveMode()) startDive(newSeed);
   else startBattle(newSeed);
@@ -1717,6 +1909,7 @@ function startArenaRun(newSeed: boolean): void {
   beginHits();
   if (newSeed || lastSeed === null) lastSeed = randomSeed();
   const seed = lastSeed;
+  lastArenaMatch = arenaMatch;
   currentRun = startArenaBattle(arena, arenaMatch, seed);
   $('glSeed').textContent = String(seed);
   updateAgain();
@@ -1844,6 +2037,7 @@ function endArenaMatch(run: BattleRun): void {
     renderParty();
   }
   showArenaResult(result, settle);
+  showClearIfWon();
 }
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
@@ -1868,6 +2062,9 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
   box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
   box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
+  const next = settle.won ? nextLeagueMatch() : null;
+  const nextMatch = next === null ? null : ARENA_MATCHES[next];
+  if (nextMatch) box.append(textLine(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) })));
   for (const league of settle.conquered) {
     box.append(textLine(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
@@ -1878,9 +2075,31 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   } else {
     box.append(textLine(t('arena.loseHint')));
   }
+  renderArenaResultActions(settle);
   box.hidden = false;
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
+}
+
+// The result picks the main way on: the next match, a rebuild after a loss, or the guild after a conquest.
+function renderArenaResultActions(settle: ReturnType<typeof finishArenaMatch>): void {
+  prepareFightActions();
+  $('glBatch').hidden = true;
+  if (!settle.won) {
+    $<HTMLButtonElement>('glRebuild').classList.add('primary');
+    return;
+  }
+  const next = nextLeagueMatch();
+  if (settle.conquered.length > 0 || next === null) {
+    $('glAgain').hidden = true;
+    $('glRebuild').hidden = true;
+    $('glGuildReturn').hidden = false;
+    $<HTMLButtonElement>('glGuildReturn').classList.add('primary');
+    return;
+  }
+  $('glRebuild').hidden = true;
+  $('glNext').hidden = false;
+  $<HTMLButtonElement>('glNext').classList.add('primary');
 }
 
 // The conquest frame: the member who joins, the candidates, and the take button. A choice that was already auto
@@ -2033,10 +2252,12 @@ function takeReward(keys: readonly string[]): void {
   closeRewardReveal();
   if (isGuildMode()) {
     renderGuild();
+    showClearIfWon();
     return;
   }
   renderArena();
   renderParty();
+  showClearIfWon();
 }
 
 function rewardKeyLabel(key: string): string {

@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
-import { LANG } from '@engine/core/index.ts';
+import { LANG, t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import '../../src/i18n/en.ts';
+import { ENEMIES } from '../../src/data/enemies.ts';
 import type { ActionKind, GambitCondition } from '../../src/data/gambits.ts';
 import {
   AOE_TUNE,
@@ -12,8 +13,10 @@ import {
   TAUNT_TUNE,
   TRIP_TUNE,
 } from '../../src/data/tune.ts';
-import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+import type { EnemyKind } from '../../src/data/types.ts';
+import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
 import { aoeShare } from '../../src/logic/battle.ts';
+import { elementMatchups } from '../../src/logic/elements.ts';
 import { ACTION_KINDS, CONDITION_KINDS, makeCondition } from '../../src/ui/save.ts';
 
 test('every condition and action has an explanation in both languages', () => {
@@ -81,6 +84,48 @@ test('the area hit explanation shows the share for the current enemy count', () 
 const plain: GambitCondition = { kind: 'nearestEnemy' };
 test('a condition without a value has a plain sentence', () => {
   expect(describeCondition(plain)).toContain(tText('condition.desc.nearestEnemy'));
+});
+
+test('every enemy names its traits, its own move and the attributes that beat it', () => {
+  for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
+    const lines = describeEnemy(kind);
+    const def = ENEMIES[kind];
+    expect(lines.length, kind).toBeGreaterThan(0);
+    if (def.traits.length || kind === 'brute' || kind === 'storm') {
+      expect(lines, kind).not.toContain(t('enemy.noTraits'));
+    } else {
+      expect(lines, kind).toContain(t('enemy.noTraits'));
+    }
+    const match = elementMatchups(def.element);
+    if (match.strong.length) {
+      const names = match.strong.map(element => t(`element.${element}`)).join(t('list.sep'));
+      expect(lines, kind).toContain(t('enemy.weakTo', { elements: names }));
+    }
+  }
+});
+
+test('the enemy explanations are filled from the battle tune', () => {
+  const harpy = describeEnemy('harpy').join(' ');
+  expect(harpy).toContain(String(BATTLE_TUNE.flyingAirSec));
+  expect(harpy).toContain(String(BATTLE_TUNE.flyingLandSec));
+  expect(harpy).toContain(String(BATTLE_TUNE.archerFlyingMul));
+
+  const shaman = describeEnemy('shaman').join(' ');
+  expect(shaman).toContain(String(Math.round(BATTLE_TUNE.healerHpRatio * 100)));
+  expect(shaman).toContain(String(BATTLE_TUNE.castSec));
+
+  const golem = describeEnemy('golem').join(' ');
+  expect(golem).toContain(String(BATTLE_TUNE.toughPhysicalMul));
+  expect(golem).toContain(String(BATTLE_TUNE.toughMagicMul));
+  expect(golem).toContain(String(BATTLE_TUNE.aimedShotToughMul));
+
+  const brute = describeEnemy('brute').join(' ');
+  expect(brute).toContain(String(BATTLE_TUNE.chargeSec));
+  expect(brute).toContain(String(BATTLE_TUNE.bruteHeavyMul));
+
+  const storm = describeEnemy('storm').join(' ');
+  expect(storm).toContain(String(BATTLE_TUNE.castSec));
+  expect(storm).toContain(String(BATTLE_TUNE.stormAreaMul));
 });
 
 function tText(key: string): string {

@@ -1,6 +1,7 @@
 // The sentences under a builder row: whom a condition picks and what an action does to that one. Every number comes
 // from the tune tables, so a value changes in one place. Everything here is provisional (仮).
 import { t } from '@engine/core/index.ts';
+import { ENEMIES } from '../data/enemies.ts';
 import type { ActionKind, GambitCondition } from '../data/gambits.ts';
 import {
   AOE_TUNE,
@@ -12,12 +13,16 @@ import {
   TAUNT_TUNE,
   TRIP_TUNE,
 } from '../data/tune.ts';
+import type { EnemyKind, EnemyTrait } from '../data/types.ts';
 import { aoeShare } from '../logic/battle.ts';
+import { elementMatchups } from '../logic/elements.ts';
 
 export function describeCondition(condition: GambitCondition): string {
   switch (condition.kind) {
     case 'nearestEnemy':
       return t('condition.desc.nearestEnemy');
+    case 'enemyCountAtLeast':
+      return t('condition.desc.enemyCountAtLeast', { n: condition.count });
     case 'lowestHpEnemy':
       return t('condition.desc.lowestHpEnemy');
     case 'healerEnemy':
@@ -124,6 +129,56 @@ export function describeAction(action: ActionKind, enemyCount?: number): string 
       return t('action.desc.moveFront');
     case 'moveBack':
       return t('action.desc.moveBack');
+  }
+}
+
+// The lines under an enemy's name: each trait, its own move, and the attributes that beat it. An enemy with neither a
+// trait nor a move says so. Every number comes from the tune table.
+export function describeEnemy(kind: EnemyKind): string[] {
+  const def = ENEMIES[kind];
+  const lines = def.traits.map(traitText);
+  const move = moveText(kind);
+  if (move) lines.push(move);
+  if (lines.length === 0) lines.push(t('enemy.noTraits'));
+  const match = elementMatchups(def.element);
+  if (match.strong.length) {
+    lines.push(
+      t('enemy.weakTo', { elements: match.strong.map(element => t(`element.${element}`)).join(t('list.sep')) }),
+    );
+  }
+  return lines;
+}
+
+function traitText(trait: EnemyTrait): string {
+  switch (trait) {
+    case 'flying':
+      return t('trait.desc.flying', {
+        air: BATTLE_TUNE.flyingAirSec,
+        land: BATTLE_TUNE.flyingLandSec,
+        archer: BATTLE_TUNE.archerFlyingMul,
+      });
+    case 'healer':
+      return t('trait.desc.healer', {
+        ratio: Math.round(BATTLE_TUNE.healerHpRatio * 100),
+        cast: BATTLE_TUNE.castSec,
+      });
+    case 'tough':
+      return t('trait.desc.tough', {
+        physical: BATTLE_TUNE.toughPhysicalMul,
+        magic: BATTLE_TUNE.toughMagicMul,
+        aimed: BATTLE_TUNE.aimedShotToughMul,
+      });
+  }
+}
+
+function moveText(kind: EnemyKind): string | null {
+  switch (kind) {
+    case 'brute':
+      return t('enemy.moveDesc.brute', { charge: BATTLE_TUNE.chargeSec, mul: BATTLE_TUNE.bruteHeavyMul });
+    case 'storm':
+      return t('enemy.moveDesc.storm', { cast: BATTLE_TUNE.castSec, mul: BATTLE_TUNE.stormAreaMul });
+    default:
+      return null;
   }
 }
 

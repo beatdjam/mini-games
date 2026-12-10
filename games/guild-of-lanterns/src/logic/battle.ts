@@ -1058,7 +1058,7 @@ function hit(
 }
 
 // How well the hit worked, from the multipliers the damage passed through. The random variance is left out: the
-// sign of the named multipliers is what the view should show. An area hit also counts as strong on a horde.
+// sign of the named multipliers is what the view should show.
 function hitEffect(
   attacker: Combatant,
   target: Combatant,
@@ -1075,7 +1075,6 @@ function hitEffect(
   mul *= elementMultiplier(element, target.element);
   if (target.wardTimer > 0) mul *= CLERIC_TUNE.wardTakenMul;
   if (target.guarding) mul *= tune.guardTakenMul;
-  if (areaHit && hasTrait(target, 'horde')) return 'strong';
   if (mul > 1) return 'strong';
   if (mul < 1) return 'weak';
   return 'normal';

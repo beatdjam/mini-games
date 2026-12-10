@@ -312,6 +312,20 @@ test('the cleared count, the leagues and each member rules are saved and read ba
   expect(guildParts(loaded).slots).toBe(3);
 });
 
+test('the folded how-to and the clear record are saved and read back', () => {
+  store.clear();
+  const fresh = loadGuildProgress();
+  expect(fresh.introClosed).toBe(false);
+  expect(fresh.clearSeen).toBe(false);
+
+  fresh.introClosed = true;
+  fresh.clearSeen = true;
+  writeGuildProgress(fresh);
+  const loaded = loadGuildProgress();
+  expect(loaded.introClosed).toBe(true);
+  expect(loaded.clearSeen).toBe(true);
+});
+
 test('an old arena save rebuilds the leagues, the roster and the archive', () => {
   store.clear();
   store.set(

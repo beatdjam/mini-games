@@ -15,6 +15,40 @@ import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
 import type { Element, EnemyKind, Row } from '../data/types.ts';
 import { drawMonster, drawSpark, foeImage, foeReady, MONSTER_SCALE } from './monsters.ts';
+import bgYard from '../../assets/backdrops/bg-yard.png';
+import bgForest from '../../assets/backdrops/bg-forest.png';
+import bgHighland from '../../assets/backdrops/bg-highland.png';
+import bgCrypt from '../../assets/backdrops/bg-crypt.png';
+import bgStorm from '../../assets/backdrops/bg-storm.png';
+import bgCave from '../../assets/backdrops/bg-cave.png';
+
+// One pixel-art picture per battlefield, loaded through Vite. Everything here is provisional (仮).
+const BACKDROP_SOURCES: Record<BattleBackdropId, string> = {
+  yard: bgYard,
+  forest: bgForest,
+  highland: bgHighland,
+  crypt: bgCrypt,
+  storm: bgStorm,
+  cave: bgCave,
+};
+
+// One picture per battlefield, made the first time the stage asks for it and then reused.
+const backdropImages = new Map<BattleBackdropId, HTMLImageElement>();
+
+export function backdropImage(id: BattleBackdropId): HTMLImageElement {
+  let image = backdropImages.get(id);
+  if (!image) {
+    image = new Image();
+    image.src = BACKDROP_SOURCES[id];
+    backdropImages.set(id, image);
+  }
+  return image;
+}
+
+export function backdropReady(id: BattleBackdropId): boolean {
+  const image = backdropImages.get(id);
+  return !!image && image.complete && image.naturalWidth > 0;
+}
 
 interface EnemyView {
   root: HTMLElement;
@@ -22,7 +56,11 @@ interface EnemyView {
   groundY: number;
   height: number;
   plateWidth: number;
-  lift: number;
+  lift: number; // the height drawn now, eased between the air and the ground
+  liftFrom: number;
+  liftTarget: number; // where the lift is heading: the air lift while airborne, else 0
+  liftAt: number; // when the last rise or fall started (ms)
+  shownLift: number; // the rounded lift last written to the hit area for the test hooks
   row: Row;
   rule: number | null;
   flashUntil: number;
@@ -66,6 +104,7 @@ export class BattleField {
   private readonly tauntLines = new Map<string, HTMLElement>();
   private readonly sparks: Spark[] = [];
   private readonly watchedFoes = new Set<EnemyKind>();
+  private readonly watchedBackdrops = new Set<BattleBackdropId>();
   private selectedId: string | null = null;
   private run: BattleRun | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -118,6 +157,7 @@ export class BattleField {
     this.backdropId = this.backdropChoice();
     const canvas = document.createElement('canvas');
     canvas.className = 'stage-canvas';
+    canvas.dataset.backdrop = this.backdropId;
     const layer = document.createElement('div');
     layer.className = 'stage-units';
     this.root.append(canvas, layer);
@@ -140,6 +180,10 @@ export class BattleField {
         height: 0,
         plateWidth: STAGE_VIEW.plateMinWidth,
         lift: 0,
+        liftFrom: 0,
+        liftTarget: 0,
+        liftAt: 0,
+        shownLift: -1,
         row: unit.row,
         rule: null,
         flashUntil: 0,
@@ -164,6 +208,10 @@ export class BattleField {
       if (!unit.alive && view.wasAlive) view.downAt = performance.now();
       if (!unit.alive && view.downAt !== null) this.ensureAnimation();
       view.wasAlive = unit.alive;
+      const air = unit.traits.includes('flying') && unit.airborne;
+      const airText = air ? 'true' : 'false';
+      if (view.root.dataset.airborne !== airText) view.root.dataset.airborne = airText;
+      this.setLiftTarget(view, air);
       if (view.row !== unit.row) {
         view.row = unit.row;
         relayout = true;
@@ -303,18 +351,21 @@ export class BattleField {
       const x = margin + spacing * (index + 0.5);
       const height = base * MONSTER_SCALE[kind];
       const groundY = this.cssH * yRatio;
-      const lift = unit.traits.includes('flying') ? height * STAGE_VIEW.flyLift : 0;
+      // The hit area always reaches up to the air position, so a click still lands while the enemy rises or falls.
+      const maxLift = unit.traits.includes('flying') ? height * STAGE_VIEW.flyLift : 0;
       const plateWidth = Math.max(STAGE_VIEW.plateMinWidth, Math.min(STAGE_VIEW.plateMaxWidth, height * 1.5));
+      const first = view.height === 0;
       view.x = x;
       view.groundY = groundY;
       view.height = height;
       view.plateWidth = plateWidth;
-      view.lift = lift;
+      this.setLiftTarget(view, unit.traits.includes('flying') && unit.airborne, first);
       this.watchFoe(kind);
+      view.root.dataset.airborne = unit.traits.includes('flying') && unit.airborne ? 'true' : 'false';
       view.root.style.left = `${x - plateWidth / 2}px`;
-      view.root.style.top = `${groundY - height - lift - 6}px`;
+      view.root.style.top = `${groundY - height - maxLift - 6}px`;
       view.root.style.width = `${plateWidth}px`;
-      view.root.style.height = `${height + lift + STAGE_VIEW.plateHeight + 12}px`;
+      view.root.style.height = `${height + maxLift + STAGE_VIEW.plateHeight + 12}px`;
     });
   }
 
@@ -352,12 +403,29 @@ export class BattleField {
   }
 
   private drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    const key = `${this.backdropId}:${w}x${h}:${this.dpr}`;
+    const ready = backdropReady(this.backdropId);
+    const key = `${this.backdropId}:${w}x${h}:${this.dpr}:${ready ? 'art' : 'code'}`;
     if (!this.background || this.backgroundKey !== key) {
       this.background = buildBackground(this.backdropId, w, h, this.dpr);
       this.backgroundKey = key;
     }
+    // The picture loads after the stage appears; draw once more when it arrives. Each battlefield is watched once.
+    if (!ready) this.watchBackdrop(this.backdropId);
     if (this.background) ctx.drawImage(this.background, 0, 0, w, h);
+  }
+
+  private watchBackdrop(id: BattleBackdropId): void {
+    if (this.watchedBackdrops.has(id)) return;
+    this.watchedBackdrops.add(id);
+    backdropImage(id).addEventListener(
+      'load',
+      () => {
+        this.background = null;
+        this.backgroundKey = '';
+        this.draw(performance.now());
+      },
+      { once: true },
+    );
   }
 
   private drawEnemies(ctx: CanvasRenderingContext2D, run: BattleRun, now: number): void {
@@ -367,7 +435,13 @@ export class BattleField {
         const view = this.units.get(unit.id);
         const kind = unit.enemyKind;
         if (!view || !kind) continue;
-        // The picture carries the enemy's own ground shadow; until it is loaded the enemy is left out.
+        this.advanceLift(view, now);
+        const liftNow = Math.round(view.lift);
+        if (view.shownLift !== liftNow) {
+          view.shownLift = liftNow;
+          view.root.dataset.lift = String(liftNow);
+        }
+        // Draw only with the picture in hand; until it loads the enemy is left out.
         if (!foeReady(kind)) {
           this.watchFoe(kind);
           continue;
@@ -375,6 +449,8 @@ export class BattleField {
         const sink = view.downAt === null ? 0 : Math.min(1, (now - view.downAt) / (STAGE_VIEW.sinkSec * 1000));
         if (!unit.alive && sink >= 1) continue;
         const y = view.groundY - view.lift + (unit.alive ? 0 : sink * STAGE_VIEW.sinkDrop);
+        // A flying enemy keeps its shadow on the ground while the body is up.
+        if (unit.alive && unit.traits.includes('flying')) this.drawGroundShadow(ctx, view, row === 'back' ? 0.8 : 1);
         ctx.save();
         ctx.globalAlpha = (row === 'back' ? 0.9 : 1) * (unit.alive ? 1 : 1 - sink);
         ctx.translate(view.x, y);
@@ -383,6 +459,47 @@ export class BattleField {
         if (this.selectedId !== null || this.isReachable(unit.id)) this.drawReachRing(ctx, view, unit);
       }
     }
+  }
+
+  private drawGroundShadow(ctx: CanvasRenderingContext2D, view: EnemyView, alpha: number): void {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = STAGE_VIEW.flyShadow;
+    ctx.beginPath();
+    ctx.ellipse(
+      view.x,
+      view.groundY,
+      view.height * STAGE_VIEW.flyShadowWidth * 0.5,
+      view.height * STAGE_VIEW.flyShadowHeight * 0.5,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The air lift is the target while a flying enemy is up; on the first layout it snaps so the enemy starts in place.
+  private setLiftTarget(view: EnemyView, air: boolean, snap = false): void {
+    const target = air ? view.height * STAGE_VIEW.flyLift : 0;
+    if (snap) {
+      view.lift = target;
+      view.liftFrom = target;
+      view.liftTarget = target;
+      view.liftAt = 0;
+      return;
+    }
+    if (target === view.liftTarget) return;
+    view.liftFrom = view.lift;
+    view.liftTarget = target;
+    view.liftAt = performance.now();
+    this.ensureAnimation();
+  }
+
+  private advanceLift(view: EnemyView, now: number): void {
+    if (view.lift === view.liftTarget) return;
+    const p = view.liftAt === 0 ? 1 : Math.min(1, (now - view.liftAt) / (STAGE_VIEW.flyMoveSec * 1000));
+    view.lift = p >= 1 ? view.liftTarget : view.liftFrom + (view.liftTarget - view.liftFrom) * p;
   }
 
   private drawReachRing(ctx: CanvasRenderingContext2D, view: EnemyView, unit: Combatant): void {
@@ -513,6 +630,20 @@ export class BattleField {
       ctx.textAlign = 'left';
       ctx.fillText(rule, px + 6, py - 3);
     }
+    // A flying enemy on the ground carries a small tag, so a swordsman knows a melee can reach it now.
+    if (!downed && unit.traits.includes('flying') && !unit.airborne) {
+      const tag = t('battle.landed');
+      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      const tw = ctx.measureText(tag).width + 8;
+      const tx = px + pw - tw - 3;
+      ctx.fillStyle = STAGE_VIEW.plateReach;
+      ctx.beginPath();
+      ctx.roundRect(tx, py - 12, tw, 12, 2);
+      ctx.fill();
+      ctx.fillStyle = STAGE_VIEW.plateInk;
+      ctx.textAlign = 'left';
+      ctx.fillText(tag, tx + 4, py - 3);
+    }
     ctx.restore();
   }
 
@@ -546,6 +677,7 @@ export class BattleField {
     if (now < this.shakeUntil) return true;
     if (this.sparks.length) return true;
     for (const view of this.units.values()) {
+      if (view.lift !== view.liftTarget) return true;
       if (view.downAt !== null && now - view.downAt < STAGE_VIEW.sinkSec * 1000) return true;
     }
     return false;
@@ -826,7 +958,8 @@ export class BattleField {
     const node = document.createElement('div');
     node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
     if (target.effect === 'blocked') {
-      node.textContent = t('battle.blocked');
+      const unit = this.combatants.get(target.id);
+      node.textContent = unit?.airborne ? t('battle.blockedAir') : t('battle.blocked');
     } else if (target.heal > 0) {
       node.textContent = `+${target.heal}`;
     } else {
@@ -873,7 +1006,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${out}${ellipsis}`;
 }
 
-// The background is drawn once per size and battlefield: a sky, far silhouettes, a ground pool and a fog band.
+// The background is drawn once per size and battlefield. Once the picture has loaded it is used; until then, and if it
+// cannot be read, the code-drawn sky, silhouettes and ground stand in.
 export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number): HTMLCanvasElement {
   const backdrop = BATTLE_BACKDROPS[id];
   const canvas = document.createElement('canvas');
@@ -882,6 +1016,41 @@ export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr:
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const image = backdropImage(id);
+  if (image.complete && image.naturalWidth > 0) drawBackdropArt(ctx, backdrop, image, w, h);
+  else drawCodeBackdrop(ctx, backdrop, w, h);
+  return canvas;
+}
+
+// Fit the picture to the stage's width without smoothing. A taller picture keeps its ground and loses its top; a
+// shorter one is centred and the spare top and bottom take the colours of its edges.
+function drawBackdropArt(
+  ctx: CanvasRenderingContext2D,
+  backdrop: BattleBackdrop,
+  image: HTMLImageElement,
+  w: number,
+  h: number,
+): void {
+  const scale = w / image.naturalWidth;
+  const scaledHeight = image.naturalHeight * scale;
+  ctx.imageSmoothingEnabled = false;
+  if (scaledHeight > h) {
+    const sourceHeight = h / scale;
+    const sourceY = image.naturalHeight - sourceHeight;
+    ctx.drawImage(image, 0, sourceY, image.naturalWidth, sourceHeight, 0, 0, w, h);
+  } else {
+    const y = (h - scaledHeight) / 2;
+    ctx.fillStyle = backdrop.skyTop;
+    ctx.fillRect(0, 0, w, y);
+    ctx.fillStyle = backdrop.ground;
+    ctx.fillRect(0, y + scaledHeight, w, h - (y + scaledHeight));
+    ctx.drawImage(image, 0, y, w, scaledHeight);
+  }
+  ctx.fillStyle = STAGE_VIEW.backdropFilm;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawCodeBackdrop(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, w: number, h: number): void {
   const horizon = h * STAGE_VIEW.horizonY;
 
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
@@ -926,7 +1095,6 @@ export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr:
   vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, w, h);
-  return canvas;
 }
 
 // The far shapes stay low-contrast: a wall, a forest, clouds and cliffs, a crypt, lightning or a cave.

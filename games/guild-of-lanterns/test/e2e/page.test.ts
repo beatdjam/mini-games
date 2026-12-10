@@ -3,9 +3,11 @@ import { page } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
-import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
+import { backdropImage, backdropReady } from '../../src/ui/field.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
+import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
@@ -80,6 +82,17 @@ function noScroll(node: HTMLElement, name: string): void {
 test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
+
+  // A new guild opens with the how-to-play lines above the leagues; closing them folds the panel and saves it.
+  const intro = el<HTMLElement>('#glIntro');
+  expect(intro.hidden).toBe(false);
+  expect(intro.textContent).toContain(t('guild.intro.flow.league'));
+  expect(intro.textContent).toContain(t('guild.intro.flow.rules'));
+  expect(intro.textContent).toContain(t('guild.intro.flow.watch'));
+  expect(intro.textContent).toContain(t('guild.intro.flow.reward'));
+  el<HTMLButtonElement>('#glIntroClose').click();
+  expect(intro.hidden).toBe(true);
+  expect(JSON.parse(localStorage.getItem(ARENA_SAVE_KEY) ?? '{}').introClosed).toBe(true);
 
   // four leagues: the first opens now, the rest wait
   const leagues = el('#glLeagues').querySelectorAll<HTMLButtonElement>('.league');
@@ -342,6 +355,37 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect($fight().hidden).toBe(true);
 });
 
+test('an enemy token explains its traits and an ally token brings the rules back', () => {
+  openTrial();
+  change('#glEncounter', 'brute');
+
+  // The brute's token takes the rules column and carries the trait, its own charge and its weak attribute.
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="brute"]').click();
+  const help = el<HTMLElement>('#glEnemyHelp');
+  expect(help.hidden).toBe(false);
+  expect(el<HTMLElement>('#glParty').hidden).toBe(true);
+  expect(el('#glBoard .board-token.enemy[data-enemy-kind="brute"]').classList.contains('selected')).toBe(true);
+  expect(help.textContent).toContain(t('enemy.brute'));
+  expect(help.textContent).toContain(t('element.earth'));
+  expect(help.textContent).toContain(t('board.count', { n: 1 }));
+  for (const line of describeEnemy('brute')) expect(help.textContent).toContain(line);
+
+  // A storm shows its own cast; a plain soldier says it has no special trait.
+  change('#glEncounter', 'gale');
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="storm"]').click();
+  for (const line of describeEnemy('storm')) expect(help.textContent).toContain(line);
+
+  change('#glEncounter', 'field');
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="grunt"]').click();
+  expect(help.textContent).toContain(t('enemy.noTraits'));
+
+  // Picking an ally puts that member's rules back in the same column.
+  selectMember(0);
+  expect(help.hidden).toBe(true);
+  expect(el<HTMLElement>('#glParty').hidden).toBe(false);
+  expect(el('#glBoard .board-token.enemy.selected')).toBeFalsy();
+});
+
 test('the fight shows the ready pictures of the enemies on the stage', async () => {
   openLeague('novice');
   el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
@@ -363,6 +407,19 @@ test('the fight shows the ready pictures of the enemies on the stage', async () 
       { timeout: 15000 },
     )
     .toBe(true);
+});
+
+test('the fight loads the picture of its battlefield backdrop', async () => {
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const stage = el<HTMLCanvasElement>('#glStage .stage-canvas');
+  expect(stage.dataset.backdrop).toBe('highland');
+  await expect
+    .poll(() => (backdropReady('highland') ? backdropImage('highland').naturalWidth : 0), { timeout: 15000 })
+    .toBe(416);
 });
 
 test('a member moves to an empty seat or swaps with another member', () => {
@@ -425,6 +482,33 @@ test('the roster, the board and the fight show the members faces', async () => {
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
+test('a flying enemy rises in the air and comes down to the ground', async () => {
+  openTrial();
+  change('#glDungeon', 'single');
+  change('#glEncounter', 'sky');
+  // Everyone guards, so the harpies stay alive through several flights and landings.
+  for (let member = 0; member < 4; member++) {
+    selectMember(member);
+    const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
+    for (let slot = 0; slot < rows.length; slot++) {
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, 'alwaysSelf');
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, 'guard');
+    }
+  }
+  el<HTMLButtonElement>('[data-speed="1"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const harpy = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('#glStage .field-unit[data-kind="harpy"]');
+  await expect.poll(() => harpy()?.dataset.airborne, { timeout: 15000 }).toBe('true');
+  const airborneLift = Number(harpy()?.dataset.lift ?? 0);
+  expect(airborneLift).toBeGreaterThan(0);
+
+  // While it is down the stage draws it on the ground, and a melee can reach it.
+  await expect.poll(() => harpy()?.dataset.airborne, { timeout: 15000 }).toBe('false');
+  await expect.poll(() => Number(harpy()?.dataset.lift ?? 0), { timeout: 15000 }).toBe(0);
+});
+
 test('the fight and the build keep their frames free of scroll with many enemies and four members', () => {
   // The horde league's swarm match: four members and six enemies.
   openLeague('horde');
@@ -454,4 +538,50 @@ test('the fight and the build keep their frames free of scroll with many enemies
   noScroll(el('.fight-top'), 'fight top');
   noScroll(el('#glStage'), 'field');
   noScroll(el('.fight-seats'), 'member cards');
+});
+
+test('the battle result leads on to the next match, a rebuild, or the guild', () => {
+  // Start from a fresh arena so the first match is the one to fight.
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaReset').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+
+  // A win names the next match, and the main button opens its build screen.
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.win') }));
+  expect(el('#glResult').textContent).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
+  expect(el<HTMLElement>('#glNext').hidden).toBe(false);
+  expect(el<HTMLButtonElement>('#glNext').classList.contains('primary')).toBe(true);
+  expect(el<HTMLButtonElement>('#glRebuild').hidden).toBe(true);
+
+  // "Again" replays the match just fought, so the next match in the result stays the same.
+  el<HTMLButtonElement>('#glAgain').click();
+  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.win') }));
+  expect(el('#glResult').textContent).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
+
+  el<HTMLButtonElement>('#glNext').click();
+  expect($build().hidden).toBe(false);
+  expect(el('#glBuildTitle').textContent).toContain(t('arena.match.sky'));
+  expect(el('#glArenaMatches [data-match="1"]').classList.contains('selected')).toBe(true);
+
+  // A loss makes "Rebuild" the main button and leaves the next match out.
+  el<HTMLButtonElement>('#glArenaReset').click();
+  for (let member = 0; member < 3; member++) {
+    selectMember(member);
+    const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
+    for (let slot = 0; slot < rows.length; slot++) {
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, 'alwaysSelf');
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, 'guard');
+    }
+  }
+  el<HTMLButtonElement>('#glFight').click();
+  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.lose') }));
+  expect(el<HTMLElement>('#glRebuild').hidden).toBe(false);
+  expect(el<HTMLButtonElement>('#glRebuild').classList.contains('primary')).toBe(true);
+  expect(el<HTMLButtonElement>('#glNext').hidden).toBe(true);
+  expect(el<HTMLButtonElement>('#glAgain').classList.contains('primary')).toBe(false);
+
+  el<HTMLButtonElement>('#glRebuild').click();
+  expect($build().hidden).toBe(false);
+  expect(el('#glArenaMatches [data-match="0"]').classList.contains('selected')).toBe(true);
 });

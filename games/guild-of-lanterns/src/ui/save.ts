@@ -44,6 +44,7 @@ export interface PageSave {
 
 export const CONDITION_KINDS: readonly ConditionKind[] = [
   'nearestEnemy',
+  'enemyCountAtLeast',
   'lowestHpEnemy',
   'healerEnemy',
   'flyingEnemy',
@@ -95,6 +96,8 @@ function cloneRule(rule: GambitRule): GambitRule {
       return { when: { kind: rule.when.kind, pct: rule.when.pct }, then: rule.then };
     case 'enemyWeakTo':
       return { when: { kind: rule.when.kind, element: rule.when.element }, then: rule.then };
+    case 'enemyCountAtLeast':
+      return { when: { kind: rule.when.kind, count: rule.when.count }, then: rule.then };
     default:
       return { when: { kind: rule.when.kind }, then: rule.then };
   }
@@ -118,14 +121,15 @@ export function parseGambitRule(raw: unknown, classKind: ClassKind): GambitRule 
   return parseRule(raw, classKind);
 }
 
-type PlainConditionKind = Exclude<ConditionKind, 'allyHpBelow' | 'selfHpBelow' | 'enemyWeakTo'>;
+type PlainConditionKind = Exclude<ConditionKind, 'allyHpBelow' | 'selfHpBelow' | 'enemyWeakTo' | 'enemyCountAtLeast'>;
 
 function isPlainConditionKind(value: string): value is PlainConditionKind {
   return (
     (CONDITION_KINDS as readonly string[]).includes(value) &&
     value !== 'allyHpBelow' &&
     value !== 'selfHpBelow' &&
-    value !== 'enemyWeakTo'
+    value !== 'enemyWeakTo' &&
+    value !== 'enemyCountAtLeast'
   );
 }
 
@@ -158,6 +162,12 @@ function parseRule(raw: unknown, classKind: ClassKind): GambitRule | null {
     const element = rule.when?.element;
     if (!isElement(element) || !pairAllowed(kind, rule.then)) return null;
     return { when: { kind, element }, then: rule.then };
+  }
+  if (kind === 'enemyCountAtLeast') {
+    const count = rule.when?.count;
+    if (typeof count !== 'number' || !Number.isFinite(count) || count < 1) return null;
+    if (!pairAllowed(kind, rule.then)) return null;
+    return { when: { kind, count }, then: rule.then };
   }
   if (!isPlainConditionKind(kind)) return null;
   if (!pairAllowed(kind, rule.then)) return null;
@@ -263,6 +273,10 @@ export function makeCondition(kind: ConditionKind, previous: GambitCondition): G
   if (kind === 'enemyWeakTo') {
     const element = previous.kind === 'enemyWeakTo' ? previous.element : 'fire';
     return { kind, element };
+  }
+  if (kind === 'enemyCountAtLeast') {
+    const count = previous.kind === 'enemyCountAtLeast' ? previous.count : GAMBIT_TUNE.enemyCountDefault;
+    return { kind, count };
   }
   return { kind };
 }
