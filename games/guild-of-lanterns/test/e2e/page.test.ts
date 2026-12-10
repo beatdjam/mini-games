@@ -70,7 +70,7 @@ function fightUntilWin(tries = 30): void {
     if (!$fight().hidden) el<HTMLButtonElement>('#glRebuild').click();
     el<HTMLButtonElement>('#glFight').click();
     const result = el('#glResult').textContent ?? '';
-    if (result.includes(t('result.outcome', { outcome: t('outcome.win') }))) return;
+    if (result.includes(t('result.win'))) return;
   }
   throw new Error('the match did not end in a win');
 }
@@ -197,7 +197,8 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect($fight().hidden).toBe(false);
   expect(el('#glResult').hidden).toBe(false);
   const result = el('#glResult').textContent ?? '';
-  expect(result).toContain(t('arena.resultTitle'));
+  expect(result).toContain(t('result.win'));
+  expect(result).toContain(t('arena.match.yard'));
   expect(result).toContain(t('arena.rewardWon', { parts: '' }));
   expect(result).toContain(t('condition.flyingEnemy'));
   const after = el('#glArenaMatches').querySelectorAll<HTMLButtonElement>('.arena-match');
@@ -333,8 +334,8 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glDiveResult').hidden).toBe(false);
   expect(el('#glRetreat .rule').classList.contains('hit')).toBe(true);
   const dive = el('#glDiveResult').textContent ?? '';
-  expect(dive).toContain(t('dive.resultTitle'));
   expect(dive).toContain(t('dive.end.return'));
+  expect(el('#glDiveResult .result-headline').textContent).toBe(t('dive.end.return'));
   expect(el('#glDiveStatus').textContent).toContain(t('dive.held'));
 
   // a hundred dives give the three endings and the distribution
@@ -697,15 +698,30 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
 
   // A win names the next match, and the main button opens its build screen.
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.win') }));
+  expect(el('#glResult .result-headline').textContent).toBe(t('result.win'));
   expect(el('#glResult').textContent).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
   expect(el<HTMLElement>('#glNext').hidden).toBe(false);
   expect(el<HTMLButtonElement>('#glNext').classList.contains('primary')).toBe(true);
   expect(el<HTMLButtonElement>('#glRebuild').hidden).toBe(true);
+  // The frame sits in the middle of the stage, clear of the member cards and the log, and only one button is the main one.
+  const frame = el('#glResult').getBoundingClientRect();
+  const stage = el('.fight-stage').getBoundingClientRect();
+  expect(Math.abs((frame.left + frame.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThan(2);
+  expect(Math.abs((frame.top + frame.bottom) / 2 - (stage.top + stage.bottom) / 2)).toBeLessThan(2);
+  expect(frame.bottom).toBeLessThanOrEqual(el('.fight-bottom').getBoundingClientRect().top + 1);
+  expect(el('#glResult').querySelectorAll('.result-actions .primary')).toHaveLength(1);
+  noScroll(el('#glResult'), 'result frame');
+
+  // The frame closes to show the stage and the log, and the small button opens the same frame again.
+  el<HTMLButtonElement>('#glResult .result-close').click();
+  expect(el<HTMLElement>('#glResult').hidden).toBe(true);
+  expect(el<HTMLButtonElement>('#glResultReopen').hidden).toBe(false);
+  el<HTMLButtonElement>('#glResultReopen').click();
+  expect(el<HTMLElement>('#glResult').hidden).toBe(false);
 
   // "Again" replays the match just fought, so the next match in the result stays the same.
   el<HTMLButtonElement>('#glAgain').click();
-  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.win') }));
+  expect(el('#glResult .result-headline').textContent).toBe(t('result.win'));
   expect(el('#glResult').textContent).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
 
   el<HTMLButtonElement>('#glNext').click();
@@ -724,11 +740,12 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
     }
   }
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glResult').textContent).toContain(t('result.outcome', { outcome: t('outcome.lose') }));
+  expect(el('#glResult .result-headline').textContent).toBe(t('result.lose'));
   expect(el<HTMLElement>('#glRebuild').hidden).toBe(false);
   expect(el<HTMLButtonElement>('#glRebuild').classList.contains('primary')).toBe(true);
   expect(el<HTMLButtonElement>('#glNext').hidden).toBe(true);
   expect(el<HTMLButtonElement>('#glAgain').classList.contains('primary')).toBe(false);
+  expect(el('#glResult').querySelectorAll('.result-actions .primary')).toHaveLength(1);
 
   el<HTMLButtonElement>('#glRebuild').click();
   expect($build().hidden).toBe(false);

@@ -32,7 +32,14 @@ import {
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
-import { battleResult, createBattle, stepBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
+import {
+  battleResult,
+  createBattle,
+  stepBattle,
+  type BattleEvent,
+  type BattleOutcome,
+  type BattleRun,
+} from '../logic/battle.ts';
 import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
@@ -154,6 +161,10 @@ let hitTally: BattleTally | null = null;
 let shownHits: (BattleTally & { average: boolean }) | null = null;
 // The examples of the parts the last first win showed, in the order the reveal panel draws them.
 let revealExamples: ArenaExample[] = [];
+// The result frame the last battle or dive left, so the small button can open it again after a close.
+let lastResultBox: HTMLElement | null = null;
+// The fight's four way-on buttons, moved into the result frame while it is on screen.
+const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -369,6 +380,10 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    if (target.closest('.result-close')) {
+      closeResultFrame($('glResult'));
+      return;
+    }
     if (handleRewardChoice(target)) return;
     if (target.closest('.arena-reveal-close')) {
       closeRewardReveal();
@@ -377,6 +392,10 @@ function wireButtons(): void {
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) applyArenaExample(Number(build.dataset.buildExample));
   });
+  $('glDiveResult').addEventListener('click', event => {
+    if ((event.target as HTMLElement).closest('.result-close')) closeResultFrame($('glDiveResult'));
+  });
+  $<HTMLButtonElement>('glResultReopen').addEventListener('click', reopenResultFrame);
   $('glPendingReward').addEventListener('click', event => {
     handleRewardChoice(event.target as HTMLElement);
   });
@@ -427,8 +446,55 @@ function resetBattle(): void {
 }
 
 function hide(box: HTMLElement): void {
+  if (box === $('glResult') || box === $('glDiveResult')) {
+    restoreFightActions();
+    lastResultBox = null;
+    $('glResultReopen').hidden = true;
+  }
   box.hidden = true;
   box.replaceChildren();
+  updateStageFilm();
+}
+
+// The fight's way-on buttons stay in the top row until a result moves them under the result frame.
+function restoreFightActions(): void {
+  const controls = document.querySelector<HTMLElement>('#glBattle .fight-head .controls');
+  if (!controls) return;
+  const batch = $('glBatch');
+  for (const id of FIGHT_ACTION_IDS) {
+    const button = $(id);
+    if (button.parentElement !== controls) controls.insertBefore(button, batch);
+  }
+}
+
+function resultActions(): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'result-actions';
+  for (const id of FIGHT_ACTION_IDS) {
+    const button = $(id);
+    if (!button.hidden) row.append(button);
+  }
+  return row;
+}
+
+function closeResultFrame(box: HTMLElement): void {
+  if (box.hidden) return;
+  box.hidden = true;
+  lastResultBox = box;
+  $('glResultReopen').hidden = false;
+  updateStageFilm();
+}
+
+function reopenResultFrame(): void {
+  const box = lastResultBox;
+  if (!box || box.childElementCount === 0) return;
+  box.hidden = false;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
+}
+
+function updateStageFilm(): void {
+  $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
 // Start counting the rules that hold in the battle about to run.
@@ -746,7 +812,8 @@ function prepareFightActions(): void {
   $('glGuildReturn').hidden = true;
   $('glAgain').hidden = false;
   $('glRebuild').hidden = false;
-  for (const id of ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn']) {
+  $('glResultReopen').hidden = true;
+  for (const id of FIGHT_ACTION_IDS) {
     $<HTMLButtonElement>(id).classList.remove('primary');
   }
 }
@@ -2445,41 +2512,48 @@ function endArenaMatch(run: BattleRun): void {
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
   const box = $('glResult');
+  restoreFightActions();
   box.replaceChildren();
   revealExamples = [];
+  const match = lastArenaMatch === null ? null : ARENA_MATCHES[lastArenaMatch];
+  box.append(resultHeadline(t(`result.${result.outcome}`), result.outcome));
+  box.append(resultMatchName(match ? t(`arena.match.${match.id}`) : ''));
+  const next = settle.won ? nextLeagueMatch() : null;
+  const nextMatch = next === null ? null : ARENA_MATCHES[next];
+  const facts = [
+    t('result.time', { sec: result.sec.toFixed(1) }),
+    t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
+  ];
+  if (nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) }));
+  box.append(resultFacts(facts));
   // A conquest shows the member it brought, any seat it opened and the parts to choose from, in the same frame as
   // the new parts.
   if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
     box.append(conquestReveal(settle.recruited, settle.rewardOffer, settle.autoRewards, settle.alwaysRewards));
   }
-  // A first win shows the parts it added above the result, each with one way to use it.
+  // A first win shows the parts it added, each with one way to use it.
   if (settle.rewards.length) {
     revealExamples = settle.rewards.map(part => part.example);
     box.append(rewardReveal(settle.rewards));
+  } else if (settle.won) {
+    box.append(resultNote(t('arena.replayWon')));
+  } else {
+    box.append(resultNote(t('arena.loseHint')));
   }
   // A rank the win reached shows the skills the members learned, in the same reward frame.
   if (settle.won && settle.masteryUnlocks.length > 0) {
     box.append(masteryReveal(settle.masteryUnlocks));
   }
-  box.append(titleLine(t('arena.resultTitle')));
-  box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
-  box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
-  box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
-  const next = settle.won ? nextLeagueMatch() : null;
-  const nextMatch = next === null ? null : ARENA_MATCHES[next];
-  if (nextMatch) box.append(textLine(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) })));
   for (const league of settle.conquered) {
-    box.append(textLine(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
-  }
-  if (settle.rewards.length) {
-    box.append(textLine(t('arena.rewardWon', { parts: settle.rewards.map(arenaPartLabel).join(t('list.sep')) })));
-  } else if (settle.won) {
-    box.append(textLine(t('arena.replayWon')));
-  } else {
-    box.append(textLine(t('arena.loseHint')));
+    box.append(resultNote(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
   renderArenaResultActions(settle);
+  box.append(resultActions());
+  box.append(resultCloseButton());
   box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -2684,6 +2758,7 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   head.append(title, close);
   box.append(head);
   parts.forEach((part, index) => box.append(rewardRevealPart(part, index)));
+  box.append(resultNote(t('arena.rewardWon', { parts: parts.map(arenaPartLabel).join(t('list.sep')) })));
   return box;
 }
 
@@ -2870,16 +2945,26 @@ function markRetreatHit(): void {
 function showDiveResult(dive: DiveState): void {
   const result = diveResult(dive);
   const box = $('glDiveResult');
+  restoreFightActions();
   box.replaceChildren();
-  box.append(titleLine(t('dive.resultTitle')));
-  box.append(textLine(t('dive.outcome', { outcome: t(`dive.end.${result.end}`) })));
-  box.append(textLine(t('dive.depth', { n: result.depth })));
-  box.append(textLine(t('dive.reward', { exp: result.exp, money: result.money })));
+  prepareFightActions();
+  const tone: BattleOutcome = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : 'draw';
+  box.append(resultHeadline(t(`dive.end.${result.end}`), tone));
+  box.append(resultMatchName(t(`dungeon.${dungeonId()}`)));
+  box.append(
+    resultFacts([t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })]),
+  );
   if (result.floors.length) {
-    box.append(textLine(t('dive.floorsTitle')));
+    box.append(resultNote(t('dive.floorsTitle')));
     for (const floor of result.floors) box.append(diveTraceRow(floor));
   }
+  $<HTMLButtonElement>('glAgain').classList.add('primary');
+  box.append(resultActions());
+  box.append(resultCloseButton());
   box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -3371,12 +3456,24 @@ function formatEvent(event: BattleEvent): string {
 function showResult(result: ReturnType<typeof battleResult>): void {
   publishHits();
   const box = $('glResult');
+  restoreFightActions();
   box.replaceChildren();
-  box.append(titleLine(t('result.title')));
-  box.append(textLine(t('result.outcome', { outcome: t(`outcome.${result.outcome}`) })));
-  box.append(textLine(t('result.time', { sec: result.sec.toFixed(1) })));
-  box.append(textLine(t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) })));
+  prepareFightActions();
+  box.append(resultHeadline(t(`result.${result.outcome}`), result.outcome));
+  box.append(resultMatchName(t(`encounter.${data.encounter}`)));
+  box.append(
+    resultFacts([
+      t('result.time', { sec: result.sec.toFixed(1) }),
+      t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
+    ]),
+  );
+  $<HTMLButtonElement>('glAgain').classList.add('primary');
+  box.append(resultActions());
+  box.append(resultCloseButton());
   box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
 }
 
 // The build screen's test run: fights the chosen league match VIEW_TUNE.batchRuns times with different seeds, then puts
@@ -3536,6 +3633,47 @@ function distributionRow(floor: number, count: number, most: number): HTMLElemen
   number.textContent = String(count);
   row.append(label, bar, number);
   return row;
+}
+
+function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
+  const line = document.createElement('div');
+  line.className = `result-headline ${tone}`;
+  line.textContent = text;
+  return line;
+}
+
+function resultMatchName(name: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-match';
+  line.textContent = name;
+  return line;
+}
+
+function resultFacts(lines: readonly string[]): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'result-facts';
+  for (const text of lines) {
+    const line = document.createElement('div');
+    line.className = 'result-line';
+    line.textContent = text;
+    box.append(line);
+  }
+  return box;
+}
+
+function resultNote(text: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-note';
+  line.textContent = text;
+  return line;
+}
+
+function resultCloseButton(): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'result-close';
+  button.textContent = t('result.close');
+  return button;
 }
 
 function titleLine(text: string): HTMLElement {
