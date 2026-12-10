@@ -201,6 +201,9 @@ export class BuildBoard {
     }
     ctx.strokeStyle = BOARD_VIEW.cellLine;
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    // An occupied cell gets its number from the DOM badge (the button that swaps the seats), so the canvas draws the
+    // number only on the empty cells and the two never sit on top of each other.
+    if (occupied) return;
     ctx.fillStyle = BOARD_VIEW.seatInk;
     ctx.font = `600 ${BOARD_VIEW.seatSize}px ${FONT}`;
     ctx.textAlign = 'left';
@@ -217,6 +220,11 @@ export class BuildBoard {
 
   private tokenCenter(rect: Rect): { x: number; y: number } {
     return { x: rect.x + rect.w / 2, y: rect.y + rect.h * BOARD_VIEW.tokenCenterRatio };
+  }
+
+  // The name sits above the HP band, clear of it by `nameHpGap`.
+  private nameY(rect: Rect): number {
+    return rect.y + rect.h - BOARD_VIEW.hpBarBottom - BOARD_VIEW.hpBarHeight - BOARD_VIEW.nameHpGap;
   }
 
   private drawTokens(ctx: CanvasRenderingContext2D, layout: BoardLayout, model: BoardModel): void {
@@ -249,7 +257,7 @@ export class BuildBoard {
     ctx.textAlign = 'center';
     ctx.fillStyle = BOARD_VIEW.nameInk;
     ctx.font = `700 ${BOARD_VIEW.nameSize}px ${FONT}`;
-    ctx.fillText(token.name, rect.x + rect.w / 2, rect.y + rect.h - BOARD_VIEW.hpBarHeight - 9, rect.w - 12);
+    ctx.fillText(token.name, rect.x + rect.w / 2, this.nameY(rect), rect.w - 12);
     this.drawHp(ctx, rect, token.hp, token.hpMax);
     this.drawAllyMarks(ctx, rect, token);
     if (token.note) this.drawWarn(ctx, rect, token.note);
@@ -286,15 +294,10 @@ export class BuildBoard {
     ctx.font = `900 ${Math.round(r)}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(t(`field.mark.${token.kind}`), x, y + r * 0.06);
+    ctx.fillText(initialOf(t(`enemy.${token.kind}`)), x, y + r * 0.06);
     ctx.textBaseline = 'alphabetic';
     ctx.font = `700 ${BOARD_VIEW.nameSize}px ${FONT}`;
-    ctx.fillText(
-      t(`enemy.${token.kind}`),
-      rect.x + rect.w / 2,
-      rect.y + rect.h - BOARD_VIEW.hpBarHeight - 9,
-      rect.w - 12,
-    );
+    ctx.fillText(t(`enemy.${token.kind}`), rect.x + rect.w / 2, this.nameY(rect), rect.w - 12);
     this.drawHp(ctx, rect, 1, 1);
     this.drawEnemyMarks(ctx, rect, token);
     if (token.count > 1) {
@@ -316,10 +319,6 @@ export class BuildBoard {
     rim: string,
     selected: boolean,
   ): void {
-    ctx.fillStyle = BOARD_VIEW.tokenShadow;
-    ctx.beginPath();
-    ctx.ellipse(x, y + r * 1.05, r * 0.8, r * 0.24, 0, 0, Math.PI * 2);
-    ctx.fill();
     ctx.fillStyle = fill;
     ctx.strokeStyle = rim;
     ctx.lineWidth = 2;
@@ -339,7 +338,7 @@ export class BuildBoard {
   private drawHp(ctx: CanvasRenderingContext2D, rect: Rect, hp: number, max: number): void {
     const width = rect.w - BOARD_VIEW.hpBarPad * 2;
     const x = rect.x + BOARD_VIEW.hpBarPad;
-    const y = rect.y + rect.h - BOARD_VIEW.hpBarHeight - 3;
+    const y = rect.y + rect.h - BOARD_VIEW.hpBarHeight - BOARD_VIEW.hpBarBottom;
     const ratio = max > 0 ? Math.max(0, Math.min(1, hp / max)) : 0;
     ctx.fillStyle = BOARD_VIEW.hpTrack;
     ctx.fillRect(x, y, width, BOARD_VIEW.hpBarHeight);
@@ -569,4 +568,9 @@ function enemyElement(kind: EnemyKind): Element | null {
 
 function enemyDef(kind: EnemyKind): { element: Element | null; traits: readonly string[] } {
   return ENEMIES[kind];
+}
+
+// The mark inside a token is the first letter of the name shown for it in the current language.
+function initialOf(text: string): string {
+  return Array.from(text)[0] ?? '';
 }

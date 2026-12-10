@@ -683,7 +683,7 @@
 - 組む画面
   - 上に試合の名前と、潜る場所・遭遇・レベル・用意した組の設定を出す。リーグではその上に試合の一覧と報酬を置く。
   - 中央に盤面を出す。盤面は相手の2段3列のマスを上に、味方の2段3列のマスを下に向かい合わせ、canvas と DOM で描く。値は `BOARD_VIEW`。
-    - 駒は丸に味方ならその仲間の小さい顔、敵なら頭文字、名前、HP の帯、属性と性質の小さな印を出す。確かめの並びのように仲間でない味方は職業の紋章を出す。空いた席は点線にし、席の番号をマスの角に出す。
+    - 駒は丸に味方ならその仲間の小さい顔、敵ならその言語で出す名前の頭文字、名前、HP の帯、属性と性質の小さな印を出す。確かめの並びのように仲間でない味方は職業の紋章を出す。空いた席は点線にし、席の番号をマスの角に出す。
     - 相手の同じ種類は1つの駒にまとめ、駒に数を添える。駒の `title` に名前・属性・性質・弱点・耐性を出す。
     - 味方の駒を押すと選び、選んだ駒を目立たせる。空いた席か他の仲間の席を押すと、選んだ仲間がそこへ動く。
   - 盤面の右に選んだ1人のルールを組む欄を出す。行は上から番号つきで並べる。
@@ -832,16 +832,18 @@
 | `BOARD_VIEW.gapX` | 10 | px; 列と列の間 |
 | `BOARD_VIEW.gapY` | 8 | px; 同じ側の段と段の間 |
 | `BOARD_VIEW.middleGap` | 22 | px; 相手のマスと味方のマスの間 |
-| `BOARD_VIEW.tokenCenterRatio` | 0.42 | 倍; マスの高さのうち、駒の中心を置く位置 |
+| `BOARD_VIEW.tokenCenterRatio` | 0.38 | 倍; マスの高さのうち、駒の中心を置く位置 |
 | `BOARD_VIEW.tokenRadiusRatio` | 0.36 | 倍; マスの高さに対する駒の半径 |
 | `BOARD_VIEW.tokenWidthRatio` | 0.22 | 倍; マスの幅に対する駒の半径 |
 | `BOARD_VIEW.tokenMaxRadius` | 34 | px; 駒の半径の上限 |
 | `BOARD_VIEW.nameSize` | 12 | px; 駒の名前 |
+| `BOARD_VIEW.nameHpGap` | 9 | px; 名前の基準線から HP の帯の上辺までの間 |
 | `BOARD_VIEW.seatSize` | 10 | px; 席の番号 |
 | `BOARD_VIEW.markSize` | 10 | px; 属性と性質の印 |
 | `BOARD_VIEW.countSize` | 11 | px; 相手の数 |
 | `BOARD_VIEW.sideSize` | 11 | px; 敵・味方の見出し |
 | `BOARD_VIEW.hpBarHeight` | 5 | px; HP の帯の高さ |
+| `BOARD_VIEW.hpBarBottom` | 3 | px; HP の帯とマスの下辺の間 |
 | `BOARD_VIEW.hpBarPad` | 18 | px; HP の帯の左右に空ける幅 |
 | `BOARD_VIEW.hpLowRatio` | 0.3 | 倍; HP の帯が赤になる割合 |
 | `BOARD_VIEW.selectedRing` | 3 | px; 選んだ駒の輪の太さ |

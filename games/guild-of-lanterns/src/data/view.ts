@@ -117,16 +117,18 @@ export const BOARD_VIEW = {
   gapX: 10, // px; between two columns
   gapY: 8, // px; between two rows of one side
   middleGap: 22, // px; between the enemy grid and the party grid
-  tokenCenterRatio: 0.42, // ratio of a cell's height where a token's centre sits
+  tokenCenterRatio: 0.38, // ratio of a cell's height where a token's centre sits
   tokenRadiusRatio: 0.36, // ratio of a cell's height; capped by `tokenMaxRadius`
   tokenWidthRatio: 0.22, // ratio of a cell's width; capped by `tokenMaxRadius`
   tokenMaxRadius: 34, // px
   nameSize: 12, // px
+  nameHpGap: 9, // px; from the name's baseline to the top of the HP band
   seatSize: 10, // px
   markSize: 10, // px
   countSize: 11, // px
   sideSize: 11, // px
   hpBarHeight: 5, // px
+  hpBarBottom: 3, // px; the HP band's space above the cell's bottom edge
   hpBarPad: 18, // px; free space at either side of the HP band
   hpLowRatio: 0.3, // ratio; below this the band turns red
   selectedRing: 3, // px; the gold ring around the picked token
@@ -149,7 +151,6 @@ export const BOARD_VIEW = {
   allyRim: '#ffc46b', // 仮
   enemyFill: '#150f0d', // 仮
   enemyRim: '#8a6a3e', // 仮
-  tokenShadow: 'rgba(0,0,0,0.4)', // 仮
   nameInk: '#f3dfb2', // 仮
   subInk: '#cbb791', // 仮
   hpTrack: '#2b2015', // 仮
