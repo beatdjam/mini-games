@@ -4,6 +4,7 @@ import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
 import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
+import { backdropImage, backdropReady } from '../../src/ui/field.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
 import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
@@ -406,6 +407,19 @@ test('the fight shows the ready pictures of the enemies on the stage', async () 
       { timeout: 15000 },
     )
     .toBe(true);
+});
+
+test('the fight loads the picture of its battlefield backdrop', async () => {
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const stage = el<HTMLCanvasElement>('#glStage .stage-canvas');
+  expect(stage.dataset.backdrop).toBe('highland');
+  await expect
+    .poll(() => (backdropReady('highland') ? backdropImage('highland').naturalWidth : 0), { timeout: 15000 })
+    .toBe(416);
 });
 
 test('a member moves to an empty seat or swaps with another member', () => {

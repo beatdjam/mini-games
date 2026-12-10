@@ -15,6 +15,40 @@ import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
 import type { Element, EnemyKind, Row } from '../data/types.ts';
 import { drawMonster, drawSpark, foeImage, foeReady, MONSTER_SCALE } from './monsters.ts';
+import bgYard from '../../assets/backdrops/bg-yard.png';
+import bgForest from '../../assets/backdrops/bg-forest.png';
+import bgHighland from '../../assets/backdrops/bg-highland.png';
+import bgCrypt from '../../assets/backdrops/bg-crypt.png';
+import bgStorm from '../../assets/backdrops/bg-storm.png';
+import bgCave from '../../assets/backdrops/bg-cave.png';
+
+// One pixel-art picture per battlefield, loaded through Vite. Everything here is provisional (仮).
+const BACKDROP_SOURCES: Record<BattleBackdropId, string> = {
+  yard: bgYard,
+  forest: bgForest,
+  highland: bgHighland,
+  crypt: bgCrypt,
+  storm: bgStorm,
+  cave: bgCave,
+};
+
+// One picture per battlefield, made the first time the stage asks for it and then reused.
+const backdropImages = new Map<BattleBackdropId, HTMLImageElement>();
+
+export function backdropImage(id: BattleBackdropId): HTMLImageElement {
+  let image = backdropImages.get(id);
+  if (!image) {
+    image = new Image();
+    image.src = BACKDROP_SOURCES[id];
+    backdropImages.set(id, image);
+  }
+  return image;
+}
+
+export function backdropReady(id: BattleBackdropId): boolean {
+  const image = backdropImages.get(id);
+  return !!image && image.complete && image.naturalWidth > 0;
+}
 
 interface EnemyView {
   root: HTMLElement;
@@ -70,6 +104,7 @@ export class BattleField {
   private readonly tauntLines = new Map<string, HTMLElement>();
   private readonly sparks: Spark[] = [];
   private readonly watchedFoes = new Set<EnemyKind>();
+  private readonly watchedBackdrops = new Set<BattleBackdropId>();
   private selectedId: string | null = null;
   private run: BattleRun | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -122,6 +157,7 @@ export class BattleField {
     this.backdropId = this.backdropChoice();
     const canvas = document.createElement('canvas');
     canvas.className = 'stage-canvas';
+    canvas.dataset.backdrop = this.backdropId;
     const layer = document.createElement('div');
     layer.className = 'stage-units';
     this.root.append(canvas, layer);
@@ -367,12 +403,29 @@ export class BattleField {
   }
 
   private drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    const key = `${this.backdropId}:${w}x${h}:${this.dpr}`;
+    const ready = backdropReady(this.backdropId);
+    const key = `${this.backdropId}:${w}x${h}:${this.dpr}:${ready ? 'art' : 'code'}`;
     if (!this.background || this.backgroundKey !== key) {
       this.background = buildBackground(this.backdropId, w, h, this.dpr);
       this.backgroundKey = key;
     }
+    // The picture loads after the stage appears; draw once more when it arrives. Each battlefield is watched once.
+    if (!ready) this.watchBackdrop(this.backdropId);
     if (this.background) ctx.drawImage(this.background, 0, 0, w, h);
+  }
+
+  private watchBackdrop(id: BattleBackdropId): void {
+    if (this.watchedBackdrops.has(id)) return;
+    this.watchedBackdrops.add(id);
+    backdropImage(id).addEventListener(
+      'load',
+      () => {
+        this.background = null;
+        this.backgroundKey = '';
+        this.draw(performance.now());
+      },
+      { once: true },
+    );
   }
 
   private drawEnemies(ctx: CanvasRenderingContext2D, run: BattleRun, now: number): void {
@@ -953,7 +1006,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${out}${ellipsis}`;
 }
 
-// The background is drawn once per size and battlefield: a sky, far silhouettes, a ground pool and a fog band.
+// The background is drawn once per size and battlefield. Once the picture has loaded it is used; until then, and if it
+// cannot be read, the code-drawn sky, silhouettes and ground stand in.
 export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number): HTMLCanvasElement {
   const backdrop = BATTLE_BACKDROPS[id];
   const canvas = document.createElement('canvas');
@@ -962,6 +1016,41 @@ export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr:
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const image = backdropImage(id);
+  if (image.complete && image.naturalWidth > 0) drawBackdropArt(ctx, backdrop, image, w, h);
+  else drawCodeBackdrop(ctx, backdrop, w, h);
+  return canvas;
+}
+
+// Fit the picture to the stage's width without smoothing. A taller picture keeps its ground and loses its top; a
+// shorter one is centred and the spare top and bottom take the colours of its edges.
+function drawBackdropArt(
+  ctx: CanvasRenderingContext2D,
+  backdrop: BattleBackdrop,
+  image: HTMLImageElement,
+  w: number,
+  h: number,
+): void {
+  const scale = w / image.naturalWidth;
+  const scaledHeight = image.naturalHeight * scale;
+  ctx.imageSmoothingEnabled = false;
+  if (scaledHeight > h) {
+    const sourceHeight = h / scale;
+    const sourceY = image.naturalHeight - sourceHeight;
+    ctx.drawImage(image, 0, sourceY, image.naturalWidth, sourceHeight, 0, 0, w, h);
+  } else {
+    const y = (h - scaledHeight) / 2;
+    ctx.fillStyle = backdrop.skyTop;
+    ctx.fillRect(0, 0, w, y);
+    ctx.fillStyle = backdrop.ground;
+    ctx.fillRect(0, y + scaledHeight, w, h - (y + scaledHeight));
+    ctx.drawImage(image, 0, y, w, scaledHeight);
+  }
+  ctx.fillStyle = STAGE_VIEW.backdropFilm;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawCodeBackdrop(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, w: number, h: number): void {
   const horizon = h * STAGE_VIEW.horizonY;
 
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
@@ -1006,7 +1095,6 @@ export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr:
   vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, w, h);
-  return canvas;
 }
 
 // The far shapes stay low-contrast: a wall, a forest, clouds and cliffs, a crypt, lightning or a cave.

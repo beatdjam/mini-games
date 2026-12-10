@@ -1,11 +1,20 @@
 // A development sample: the six battlefield backgrounds side by side. Open it with ?dev=fields. Everything here is
 // provisional (仮); the page and the top do not link to it.
 import { BATTLE_BACKDROPS, type BattleBackdropId } from '../data/view.ts';
-import { buildBackground } from './field.ts';
+import { backdropImage, backdropReady, buildBackground } from './field.ts';
 
 const FIELD_ORDER: readonly BattleBackdropId[] = ['yard', 'forest', 'highland', 'crypt', 'storm', 'cave'];
 const SAMPLE_WIDTH = 480;
 const SAMPLE_HEIGHT = 270;
+
+function sampleCanvas(id: BattleBackdropId, dpr: number): HTMLCanvasElement {
+  const canvas = buildBackground(id, SAMPLE_WIDTH, SAMPLE_HEIGHT, dpr);
+  canvas.className = 'field-sample-canvas';
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = 'auto';
+  return canvas;
+}
 
 export function startFieldSample(): void {
   const app = document.getElementById('glApp');
@@ -32,11 +41,11 @@ export function startFieldSample(): void {
     figure.style.overflow = 'hidden';
     figure.style.background = 'var(--gl-sunk)';
 
-    const canvas = buildBackground(id, SAMPLE_WIDTH, SAMPLE_HEIGHT, dpr);
-    canvas.className = 'field-sample-canvas';
-    canvas.style.display = 'block';
-    canvas.style.width = '100%';
-    canvas.style.height = 'auto';
+    const canvas = sampleCanvas(id, dpr);
+    // The picture arrives after the sample appears; draw the figure once more when it does.
+    if (!backdropReady(id)) {
+      backdropImage(id).addEventListener('load', () => canvas.replaceWith(sampleCanvas(id, dpr)), { once: true });
+    }
 
     const caption = document.createElement('figcaption');
     caption.className = 'field-sample-caption';

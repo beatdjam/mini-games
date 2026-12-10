@@ -191,6 +191,7 @@ export const STAGE_VIEW = {
   sinkDrop: 26, // px; how far a downed enemy sinks
   shakeSec: 0.24, // s; the stage shakes on a crit or a weak-point hit
   shakeAmp: 5, // px
+  backdropFilm: 'rgba(8,12,24,0.14)', // 仮; the thin film over the backdrop picture so the enemies stand out
 };
 
 // The build screen's board: two facing 2x3 grids with a token on each seat. Everything here is provisional (仮).
