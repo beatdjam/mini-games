@@ -256,6 +256,8 @@ export const VIEW_TUNE = {
   floatSec: 0.7, // s; a damage or heal number floats up and fades
   downSlowSec: 0.45, // s; extra wait on the frame where someone falls
   ruleFlashSec: 0.9, // s; a matched rule row stays lit
+  ruleChipSec: 1, // 仮; s; the fired rule's words above the member card stay
+  ruleChipGap: 6, // 仮; px; the space between a member card and its fired rule's words
   betweenSec: 1.1, // s; the pause between floors that shows the cleared floor and the retreat check
   pushSec: 0.4, // s; a pushed character slides into the front row
   pushDist: 56, // px; how far the slide starts behind the front row

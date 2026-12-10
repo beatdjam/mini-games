@@ -89,6 +89,8 @@
   --gl-battle-bottom-height:176px; /* provisional (仮): the member cards and log row */
   --gl-battle-log-width:330px; /* provisional (仮): the log's column */
   --gl-battle-effect-ink:var(--gl-ink-deep); /* provisional (仮): the dark edge of numbers and sparks */
+  --gl-battle-chip-bg:var(--gl-night); /* provisional (仮): the deep indigo behind a fired rule's words */
+  --gl-battle-chip-ink:#fff; /* provisional (仮): the white words on that chip */
 }
 [hidden]{display:none!important}
 *,*::before,*::after{box-sizing:border-box}
@@ -363,6 +365,8 @@ button:disabled{opacity:.4;cursor:default}
 .effect-mark{position:absolute;font-size:22px;font-weight:900;line-height:1.1;white-space:nowrap;-webkit-text-stroke:4px var(--gl-battle-effect-ink);paint-order:stroke fill;text-shadow:0 2px 0 var(--gl-battle-effect-ink)}
 .effect-mark.interrupt{font-size:28px}
 .push-mark{position:absolute;font-size:12px;font-weight:800;line-height:1.3;color:var(--gl-lamp);background:var(--gl-raised);border:1px solid var(--gl-line-soft);border-radius:2px;padding:0 4px;pointer-events:none;white-space:nowrap}
+.rule-chip{position:absolute;display:flex;align-items:center;gap:5px;transform:translate(-50%,-100%);padding:2px 7px 2px 5px;font-size:11px;font-weight:800;line-height:1.4;color:var(--gl-battle-chip-ink);background:var(--gl-battle-chip-bg);border:1px solid var(--gl-battle-card-line);border-radius:3px;white-space:nowrap;pointer-events:none}
+.rule-chip::before{content:'';flex:0 0 auto;width:5px;height:5px;border-radius:1px;background:var(--gl-battle-lamp);box-shadow:0 0 6px var(--gl-lamp-glow)}
 .fight-bottom{display:grid;grid-template-columns:minmax(0,1fr) var(--gl-battle-log-width);min-height:0;overflow:hidden;background:linear-gradient(var(--gl-battle-panel),var(--gl-battle-panel-deep));border-top:2px solid var(--gl-battle-line)}
 .fight-seats{min-height:0;overflow:hidden;padding:7px 12px;line-height:1.2}
 .fight-seats h3{display:none}

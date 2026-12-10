@@ -161,6 +161,7 @@ export function startPage(): void {
     overlay: $('glFightFx'),
     allyRoot: id => document.querySelector<HTMLElement>(`#glFightSeats .seat[data-id="${id}"]`),
     backdrop: battleBackdrop,
+    ruleChip: ruleChipText,
   });
   board = new BuildBoard($('glBoard'));
   fillDungeonOptions();
@@ -1675,6 +1676,15 @@ function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: 
     whenDesc: describeCondition(rule.when),
     thenDesc: describeAction(rule.then, currentOpponents().length || undefined),
   });
+}
+
+// A rule that fired reads above the acting member in the builder's own words: the condition's label and the action's.
+function ruleChipText(run: BattleRun, event: BattleEvent): string | null {
+  if (event.rule === null) return null;
+  const ally = run.allies.find(unit => unit.id === event.actorId);
+  const rule = ally?.gambitRules[event.rule];
+  if (!rule) return null;
+  return t('battle.ruleChip', { when: conditionLabel(rule.when.kind), then: actionLabel(rule.then) });
 }
 
 // A won skill stops being new once the player puts it in a rule. The page redraws the options after that.

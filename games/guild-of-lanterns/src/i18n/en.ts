@@ -204,6 +204,7 @@ LANG.en = {
     'battle.allies': 'Allies',
     'battle.enemies': 'Enemies',
     'battle.ruleTag': '[{n}] ',
+    'battle.ruleChip': '{when} → {then}',
     'battle.event': '{actor} {rule}{action} -> {targets}',
     'battle.noTarget': 'no target',
     'battle.blocked': 'out of reach',

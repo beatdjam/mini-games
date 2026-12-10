@@ -90,6 +90,7 @@ export interface FieldHooks {
   overlay: HTMLElement;
   allyRoot: (id: string) => HTMLElement | null;
   backdrop?: () => BattleBackdropId;
+  ruleChip?: (run: BattleRun, event: BattleEvent) => string | null;
 }
 
 export class BattleField {
@@ -98,10 +99,12 @@ export class BattleField {
   private readonly overlay: HTMLElement;
   private readonly allyRoot: (id: string) => HTMLElement | null;
   private readonly backdropChoice: () => BattleBackdropId;
+  private readonly ruleChipText: ((run: BattleRun, event: BattleEvent) => string | null) | null;
   private readonly units = new Map<string, EnemyView>();
   private readonly combatants = new Map<string, Combatant>();
   private readonly castLines = new Map<string, HTMLElement>();
   private readonly tauntLines = new Map<string, HTMLElement>();
+  private readonly ruleChips = new Map<string, HTMLElement>();
   private readonly sparks: Spark[] = [];
   private readonly watchedFoes = new Set<EnemyKind>();
   private readonly watchedBackdrops = new Set<BattleBackdropId>();
@@ -125,6 +128,7 @@ export class BattleField {
     this.overlay = hooks.overlay;
     this.allyRoot = hooks.allyRoot;
     this.backdropChoice = hooks.backdrop ?? (() => 'yard');
+    this.ruleChipText = hooks.ruleChip ?? null;
   }
 
   clear(): void {
@@ -138,6 +142,7 @@ export class BattleField {
     this.combatants.clear();
     this.castLines.clear();
     this.tauntLines.clear();
+    this.ruleChips.clear();
     this.sparks.length = 0;
     this.selectedId = null;
     this.run = null;
@@ -231,6 +236,7 @@ export class BattleField {
       this.setRuleBadge(event.actorId, event.rule);
       if (!animate) continue;
       this.playEvent(event);
+      this.showRuleChip(run, event);
     }
     if (animate) this.ensureAnimation();
   }
@@ -300,6 +306,37 @@ export class BattleField {
       }
       if (event.aimMoved) this.effectMark(to, t('battle.aimMovedMark'), 'aim-moved');
     }
+  }
+
+  private showRuleChip(run: BattleRun, event: BattleEvent): void {
+    const text = this.ruleChipText?.(run, event);
+    const card = this.allyRoot(event.actorId);
+    if (!text || !card) return;
+    // A new chip for the same member replaces the old one, so the fast speeds never stack them.
+    const old = this.ruleChips.get(event.actorId);
+    if (old) {
+      old.getAnimations().forEach(animation => animation.cancel());
+      old.remove();
+      this.ruleChips.delete(event.actorId);
+    }
+    const base = this.overlay.getBoundingClientRect();
+    const box = card.getBoundingClientRect();
+    const node = document.createElement('div');
+    node.className = 'rule-chip';
+    node.dataset.id = event.actorId;
+    node.textContent = text;
+    node.style.left = `${box.left - base.left + box.width / 2}px`;
+    node.style.top = `${box.top - base.top - VIEW_TUNE.ruleChipGap}px`;
+    this.overlay.append(node);
+    this.ruleChips.set(event.actorId, node);
+    const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: VIEW_TUNE.ruleChipSec * 1000,
+      easing: 'ease-in',
+    });
+    anim.onfinish = () => {
+      node.remove();
+      if (this.ruleChips.get(event.actorId) === node) this.ruleChips.delete(event.actorId);
+    };
   }
 
   private observe(): void {

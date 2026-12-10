@@ -319,6 +319,24 @@ test('an interrupting shot stops a cast and shows the mark', async () => {
     .toBeGreaterThan(0);
 });
 
+test('a fired rule puts its condition and action above the acting member', async () => {
+  openTrial();
+  change('#glDungeon', 'single');
+  change('#glEncounter', 'field');
+  setRule(0, 0, 'nearestEnemy', 'attack');
+
+  el<HTMLButtonElement>('[data-speed="1"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  // The chip reads in the builder's own words: the chosen condition and action in that row.
+  const when = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]').selectedOptions[0]?.textContent;
+  const then = select('#glParty [data-member="0"][data-slot="0"][data-role="then"]').selectedOptions[0]?.textContent;
+  const expected = t('battle.ruleChip', { when: when ?? '', then: then ?? '' });
+  const chip = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('#glFightFx .rule-chip[data-id="swordsman-0"]');
+  await expect.poll(() => chip()?.textContent ?? '', { timeout: 15000 }).toBe(expected);
+});
+
 test('the build and fight screens fit one viewport, and the build shows the reach', () => {
   openLeague('novice');
   el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();

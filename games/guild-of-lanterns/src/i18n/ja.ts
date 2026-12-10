@@ -200,6 +200,7 @@ LANG.ja = {
     'battle.allies': '味方',
     'battle.enemies': '敵',
     'battle.ruleTag': '[{n}] ',
+    'battle.ruleChip': '{when} → {then}',
     'battle.event': '{actor} {rule}{action} → {targets}',
     'battle.noTarget': '対象なし',
     'battle.blocked': '届かない',
