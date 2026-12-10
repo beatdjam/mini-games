@@ -204,13 +204,8 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'undead', row: 'front' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'ally',
-        ally: { classKind: 'swordsman', row: 'front' },
-        example: { classKind: 'swordsman', condition: 'selfHpBelow', action: 'guard' },
-      },
-    ],
+    // A companion joins through a league conquest now, not as a match reward.
+    reward: [],
   },
   {
     id: 'cryptDeep',

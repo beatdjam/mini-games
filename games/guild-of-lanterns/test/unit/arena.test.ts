@@ -1,17 +1,25 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
+import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
+import { ROSTER } from '../../src/data/roster.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
   arenaParts,
-  arenaRuleAllowed,
-  createArenaProgress,
+  createGuildProgress,
   finishArenaMatch,
-  normalizeArenaRules,
+  guildParts,
+  leagueConquered,
+  leagueOpen,
+  memberActions,
+  memberRuleAllowed,
+  memberSlotsFor,
+  normalizeMemberRules,
   startArenaBattle,
+  type GuildProgress,
 } from '../../src/logic/arena.ts';
-import { ARENA_SAVE_KEY, loadArenaProgress, writeArenaProgress } from '../../src/ui/arenaSave.ts';
+import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -23,80 +31,142 @@ Object.defineProperty(globalThis, 'localStorage', {
   },
 });
 
-test('a win opens the next match and adds the reward parts', () => {
-  const progress = createArenaProgress();
-  expect(arenaMatchOpen(progress.cleared, 0)).toBe(true);
-  expect(arenaMatchOpen(progress.cleared, 1)).toBe(false);
-
-  const run = startArenaBattle(progress, 0, 1);
+// The battle's side of the test: every enemy is down and the run is over.
+function win(progress: GuildProgress, index: number): ReturnType<typeof finishArenaMatch> {
+  const run = startArenaBattle(progress, index, 1);
   for (const enemy of run.enemies) {
     enemy.hp = 0;
     enemy.alive = false;
   }
   run.done = true;
-  const settle = finishArenaMatch(progress, 0, run);
+  return finishArenaMatch(progress, index, run);
+}
+
+test('a win opens the next match and adds the reward parts', () => {
+  const progress = createGuildProgress();
+  expect(arenaMatchOpen(progress.cleared, 0)).toBe(true);
+  expect(arenaMatchOpen(progress.cleared, 1)).toBe(false);
+
+  const settle = win(progress, 0);
 
   expect(settle.won).toBe(true);
   expect(settle.advanced).toBe(true);
   expect(progress.cleared).toBe(1);
   expect(arenaMatchWon(progress.cleared, 0)).toBe(true);
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(true);
-  expect(ARENA_MATCHES[0].reward.map(part => part.kind)).toContain('condition');
-  const parts = arenaParts(progress.cleared);
-  expect(parts.conditions).toContain('flyingEnemy');
+  expect(guildParts(progress).conditions).toContain('flyingEnemy');
 });
 
-test('the first parts let the swordsman guard below its HP threshold', () => {
-  const parts = arenaParts(0);
-  expect(parts.actions).toContain('guard');
-  expect(parts.actions).toContain('attack');
-  expect(parts.conditions).toContain('selfHpBelow');
-  const guard: GambitRule = { when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' };
-  expect(arenaRuleAllowed(parts, 'swordsman', guard)).toBe(true);
+test('the leagues cover every match once and open in order', () => {
+  const indexes = LEAGUES.flatMap(league => leagueMatchIndexes(league));
+  expect(indexes.slice().sort((a, b) => a - b)).toEqual(ARENA_MATCHES.map((_, index) => index));
+  expect(new Set(indexes).size).toBe(ARENA_MATCHES.length);
+  const progress = createGuildProgress();
+  expect(leagueOpen(progress.cleared, LEAGUES[0]!)).toBe(true);
+  expect(leagueOpen(progress.cleared, LEAGUES[1]!)).toBe(false);
 });
 
-test('a rule with a part that is not unlocked is not allowed and is dropped', () => {
-  const parts = arenaParts(0);
-  const locked: GambitRule = { when: { kind: 'flyingEnemy' }, then: 'attack' };
-  expect(arenaRuleAllowed(parts, 'archer', locked)).toBe(false);
+test('winning every match of a league conquers it, opens the next one and brings a companion', () => {
+  const progress = createGuildProgress();
+  const first = LEAGUES[0]!;
+  const indexes = leagueMatchIndexes(first);
+  let last = win(progress, indexes[0]!);
+  for (const index of indexes.slice(1)) last = win(progress, index);
 
-  const rules = normalizeArenaRules([[locked], [locked], [locked]], parts);
-  expect(rules[1][0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
+  expect(leagueConquered(progress.cleared, first)).toBe(true);
+  expect(progress.conquered).toContain(first.id);
+  expect(progress.roster).toContain(first.recruit);
+  expect(last.conquered.map(league => league.id)).toEqual([first.id]);
+  expect(last.recruited.map(member => member.id)).toEqual([first.recruit]);
+  expect(leagueOpen(progress.cleared, LEAGUES[1]!)).toBe(true);
+  expect(progress.party).toHaveLength(4);
 
-  const unlocked = arenaParts(1);
-  expect(arenaRuleAllowed(unlocked, 'archer', locked)).toBe(true);
+  // A replay of a conquered match brings nothing back.
+  const replay = win(progress, indexes[0]!);
+  expect(replay.advanced).toBe(false);
+  expect(replay.recruited).toHaveLength(0);
 });
 
-test('a condition and an action that do not fit are not allowed', () => {
-  const parts = arenaParts(11);
-  const wrong: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'heavyBlow' };
-  expect(arenaRuleAllowed(parts, 'swordsman', wrong)).toBe(false);
-  const right: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'coverFront' };
-  expect(arenaRuleAllowed(parts, 'swordsman', right)).toBe(true);
+test('the archive keeps its parts across leagues', () => {
+  const progress = createGuildProgress();
+  const indexes = LEAGUES.flatMap(league => leagueMatchIndexes(league));
+  win(progress, indexes[0]!);
+  win(progress, indexes[1]!);
+  win(progress, indexes[2]!);
+  const afterFirst = guildParts(progress);
+  expect(afterFirst.conditions).toContain('flyingEnemy');
+  expect(afterFirst.actions).toContain('aoe');
+
+  // Into the second league: the parts from the first are still there.
+  win(progress, indexes[3]!);
+  const afterSecond = guildParts(progress);
+  expect(afterSecond.conditions).toEqual(expect.arrayContaining([...afterFirst.conditions]));
+  expect(afterSecond.actions).toEqual(expect.arrayContaining([...afterFirst.actions]));
 });
 
-test('the cleared count and the rules are saved and read back', () => {
-  const progress = createArenaProgress();
+test('a temperament keeps its denied parts out of that member rules', () => {
+  const parts = arenaParts(12);
+  const cautious = ROSTER['swordsman-2']!;
+  const brave = ROSTER['swordsman-1']!;
+  expect(memberSlotsFor(parts, cautious)).toBe(parts.slots + 1);
+  expect(memberSlotsFor(parts, brave)).toBe(parts.slots);
+
+  const heavy: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'heavyBlow' };
+  expect(memberActions(parts, cautious)).not.toContain('heavyBlow');
+  expect(memberActions(parts, cautious)).not.toContain('assault');
+  expect(memberActions(parts, brave)).toContain('heavyBlow');
+  expect(memberRuleAllowed(parts, cautious, heavy)).toBe(false);
+  expect(memberRuleAllowed(parts, brave, heavy)).toBe(true);
+
+  const cover: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'coverFront' };
+  expect(memberRuleAllowed(parts, brave, cover)).toBe(false);
+  expect(memberRuleAllowed(parts, cautious, cover)).toBe(true);
+
+  // A denied row is dropped and a short list fills with the plain attack.
+  expect(normalizeMemberRules([heavy], parts, cautious)[0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
+  expect(normalizeMemberRules([heavy], parts, brave)[0]).toEqual(heavy);
+});
+
+test('the cleared count, the leagues and each member rules are saved and read back', () => {
+  const progress = createGuildProgress();
   progress.cleared = 4;
-  progress.rules = normalizeArenaRules(progress.rules, arenaParts(progress.cleared));
-  progress.rules[0][0] = { when: { kind: 'healerEnemy' }, then: 'attack' };
-  progress.rules[1][0] = { when: { kind: 'flyingEnemy' }, then: 'attack' };
-  writeArenaProgress(progress);
+  progress.conquered = ['novice'];
+  progress.roster = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'archer-2'];
+  progress.party = ['swordsman-1', 'swordsman-2', 'archer-1', 'archer-2'];
+  progress.rules = {
+    'swordsman-1': normalizeMemberRules([], arenaParts(progress.cleared), ROSTER['swordsman-1']!),
+    'swordsman-2': normalizeMemberRules([], arenaParts(progress.cleared), ROSTER['swordsman-2']!),
+    'archer-1': normalizeMemberRules(
+      [{ when: { kind: 'flyingEnemy' }, then: 'attack' }],
+      arenaParts(progress.cleared),
+      ROSTER['archer-1']!,
+    ),
+    'mage-1': normalizeMemberRules([], arenaParts(progress.cleared), ROSTER['mage-1']!),
+    'archer-2': normalizeMemberRules([], arenaParts(progress.cleared), ROSTER['archer-2']!),
+  };
+  writeGuildProgress(progress);
 
-  const loaded = loadArenaProgress();
+  const loaded = loadGuildProgress();
   expect(loaded.cleared).toBe(4);
-  expect(loaded.rules).toEqual(progress.rules);
-  expect(arenaParts(loaded.cleared).slots).toBe(3);
+  expect(loaded.conquered).toEqual(['novice']);
+  expect(loaded.roster).toEqual(progress.roster);
+  expect(loaded.party).toEqual(progress.party);
+  expect(loaded.rules['archer-1']).toEqual(progress.rules['archer-1']);
+  expect(guildParts(loaded).slots).toBe(3);
 });
 
-test('an old save keeps the cleared count and reads the old part names across', () => {
+test('an old arena save rebuilds the leagues, the roster and the archive', () => {
   store.clear();
   store.set(
     ARENA_SAVE_KEY,
     JSON.stringify({
       v: 1,
-      cleared: 2,
-      rules: [[{ when: { kind: 'flyingExists' }, then: 'attackFlying' }]],
+      cleared: 3,
+      rules: [
+        [{ when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' }],
+        [{ when: { kind: 'flyingEnemy' }, then: 'attack' }],
+        [{ when: { kind: 'nearestEnemy' }, then: 'attack' }],
+      ],
       fresh: [
         'condition:flyingExists',
         'action:attackFlying',
@@ -107,11 +177,16 @@ test('an old save keeps the cleared count and reads the old part names across', 
       ],
     }),
   );
-  const loaded = loadArenaProgress();
-  expect(loaded.cleared).toBe(2);
-  // The old rules no longer read, so the first rule is the plain attack.
-  expect(loaded.rules[0][0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
-  expect(loaded.fresh).toEqual(['condition:flyingEnemy', 'condition:healerEnemy', 'condition:lowestHpEnemy']);
+  const loaded = loadGuildProgress();
+  expect(loaded.cleared).toBe(3);
+  expect(loaded.conquered).toEqual(['novice']);
+  expect(loaded.roster).toContain('archer-2');
+  // The old party lists go to the first member of the same class.
+  expect(loaded.rules['swordsman-1']?.[0]).toEqual({ when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' });
+  expect(loaded.rules['archer-1']?.[0]).toEqual({ when: { kind: 'flyingEnemy' }, then: 'attack' });
+  // Parts that no longer exist are dropped, and the used ones are no longer new.
+  expect(loaded.fresh).toEqual(['condition:healerEnemy', 'condition:lowestHpEnemy']);
+  expect(loaded.party).toHaveLength(4);
 });
 
 // Each reward part comes with one way to use it, made only of the parts the player holds after that win.
@@ -122,7 +197,6 @@ test('every reward part has a usage example from the parts held at that point', 
       const example = part.example;
       expect(parts.conditions).toContain(example.condition);
       expect(parts.actions).toContain(example.action);
-      expect(parts.allies.some(ally => ally.classKind === example.classKind)).toBe(true);
       expect(actionAllowed(example.classKind, example.action)).toBe(true);
       expect(pairAllowed(example.condition, example.action)).toBe(true);
     }
