@@ -153,6 +153,8 @@ export interface GuildProgress {
   chosen: string[]; // the condition and action parts taken at conquests
   rewardPool: string[]; // the candidate keys not taken yet
   offer: RewardOffer | null; // a conquest reward waiting for the player
+  introClosed: boolean; // the guild's how-to-play panel is folded away
+  clearSeen: boolean; // the clear screen has been shown once
 }
 
 export interface MasteryUnlock {
@@ -209,6 +211,8 @@ export function createGuildProgress(): GuildProgress {
     chosen: [],
     rewardPool: [],
     offer: null,
+    introClosed: false,
+    clearSeen: false,
   };
   normalizeFormation(progress);
   return progress;

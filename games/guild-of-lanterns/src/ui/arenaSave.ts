@@ -62,6 +62,8 @@ interface RawSave {
   rewardPool?: unknown;
   offer?: unknown;
   mastery?: unknown;
+  introClosed?: unknown;
+  clearSeen?: unknown;
 }
 
 function defaultGuildSave(): GuildProgress {
@@ -96,6 +98,8 @@ export function loadGuildProgress(): GuildProgress {
     chosen,
     rewardPool,
     offer,
+    introClosed: data.introClosed === true,
+    clearSeen: data.clearSeen === true,
   };
   normalizeFormation(progress);
   normalizeGuildRules(progress);
@@ -304,6 +308,8 @@ export function writeGuildProgress(progress: GuildProgress): void {
     chosen: progress.chosen,
     rewardPool: progress.rewardPool,
     offer: progress.offer,
+    introClosed: progress.introClosed,
+    clearSeen: progress.clearSeen,
   });
 }
 

@@ -6,6 +6,7 @@ import '../../src/main.ts';
 import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
+import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
@@ -80,6 +81,17 @@ function noScroll(node: HTMLElement, name: string): void {
 test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
+
+  // A new guild opens with the how-to-play lines above the leagues; closing them folds the panel and saves it.
+  const intro = el<HTMLElement>('#glIntro');
+  expect(intro.hidden).toBe(false);
+  expect(intro.textContent).toContain(t('guild.intro.flow.league'));
+  expect(intro.textContent).toContain(t('guild.intro.flow.rules'));
+  expect(intro.textContent).toContain(t('guild.intro.flow.watch'));
+  expect(intro.textContent).toContain(t('guild.intro.flow.reward'));
+  el<HTMLButtonElement>('#glIntroClose').click();
+  expect(intro.hidden).toBe(true);
+  expect(JSON.parse(localStorage.getItem(ARENA_SAVE_KEY) ?? '{}').introClosed).toBe(true);
 
   // four leagues: the first opens now, the rest wait
   const leagues = el('#glLeagues').querySelectorAll<HTMLButtonElement>('.league');

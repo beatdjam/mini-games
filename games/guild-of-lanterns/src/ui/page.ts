@@ -174,6 +174,7 @@ export function startPage(): void {
   renderRetreat();
   setSpeed(speed);
   updateAgain();
+  showClearIfWon();
 }
 
 function fillDungeonOptions(): void {
@@ -346,6 +347,13 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
   $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
   $<HTMLButtonElement>('glArenaReset').addEventListener('click', resetArena);
+  $<HTMLButtonElement>('glIntroClose').addEventListener('click', () => {
+    arena.introClosed = true;
+    writeGuildProgress(arena);
+    renderIntro();
+  });
+  $<HTMLButtonElement>('glClearRecord').addEventListener('click', openClear);
+  $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     if (handleRewardChoice(target)) return;
@@ -1017,8 +1025,10 @@ function arenaPartName(part: ArenaPart): string {
 // The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
   renderGuildTabs();
+  renderIntro();
   $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
   renderLeagues();
+  renderClearRecord();
   renderPendingReward();
   renderRoster();
   renderArchive();
@@ -1031,6 +1041,65 @@ function renderGuildTabs(): void {
   document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
     panel.hidden = panel.dataset.guildPanel !== guildTab;
   });
+}
+
+// The how-to-play lines above the leagues: a new guild starts with them open, and closing them is saved.
+function renderIntro(): void {
+  $('glIntro').hidden = arena.introClosed;
+}
+
+function allLeaguesConquered(): boolean {
+  return LEAGUES.every(league => leagueConquered(arena.cleared, league));
+}
+
+function renderClearRecord(): void {
+  $('glClearRecord').hidden = !allLeaguesConquered();
+}
+
+// The clear screen waits for every league and for the deep league's conquest reward, then shows once.
+function showClearIfWon(): void {
+  if (arena.clearSeen || arena.offer || !allLeaguesConquered()) return;
+  arena.clearSeen = true;
+  writeGuildProgress(arena);
+  openClear();
+}
+
+function openClear(): void {
+  renderClearScreen();
+  $('glClear').hidden = false;
+}
+
+function closeClear(): void {
+  $('glClear').hidden = true;
+  openGuild();
+}
+
+function renderClearScreen(): void {
+  $('glClearTitle').textContent = t('guild.clear.title');
+  const leagues = $('glClearLeagues');
+  leagues.replaceChildren();
+  for (const league of LEAGUES) {
+    const item = document.createElement('span');
+    item.className = 'clear-league';
+    item.textContent = t(`league.${league.id}`);
+    leagues.append(item);
+  }
+  const members = $('glClearMembers');
+  members.replaceChildren();
+  for (const id of arena.roster) {
+    const member = ROSTER[id];
+    if (!member) continue;
+    const item = document.createElement('div');
+    item.className = 'clear-member';
+    const portrait = document.createElement('img');
+    portrait.className = 'clear-portrait';
+    portrait.src = memberPortraitUrl(id) ?? emblemImage(member.classKind);
+    portrait.alt = t(`member.${id}`);
+    portrait.draggable = false;
+    item.append(portrait);
+    members.append(item);
+  }
+  $('glClearLine').textContent = t('guild.clear.line');
 }
 
 // A conquest the player closed before choosing waits here until it is taken.
@@ -1929,6 +1998,7 @@ function endArenaMatch(run: BattleRun): void {
     renderParty();
   }
   showArenaResult(result, settle);
+  showClearIfWon();
 }
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
@@ -2118,10 +2188,12 @@ function takeReward(keys: readonly string[]): void {
   closeRewardReveal();
   if (isGuildMode()) {
     renderGuild();
+    showClearIfWon();
     return;
   }
   renderArena();
   renderParty();
+  showClearIfWon();
 }
 
 function rewardKeyLabel(key: string): string {
