@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
@@ -883,4 +883,20 @@ test('a downed member and the member pushed into its seat keep their names apart
     first.bottom <= second.top ||
     second.bottom <= first.top;
   expect(apart).toBe(true);
+});
+
+// A real click (not a dispatched event) on a rule's words opens its list and keeps it open, so the rule can be changed.
+test('a real click on a rule word opens its list and keeps it open', async () => {
+  openLeagueMatch('novice', 0);
+  selectMember(0);
+  for (const role of ['when', 'then']) {
+    const word = el<HTMLButtonElement>(`#glParty [data-member="0"][data-slot="0"][data-role="${role}-word"]`);
+    await userEvent.click(word);
+    const part = word.parentElement as HTMLElement;
+    const select = el<HTMLSelectElement>(`#glParty [data-member="0"][data-slot="0"][data-role="${role}"]`);
+    expect(part.classList.contains('open'), `${role} part open`).toBe(true);
+    expect(getComputedStyle(select).display, `${role} select shown`).not.toBe('none');
+    expect(document.activeElement, `${role} select focused`).toBe(select);
+    select.blur();
+  }
 });
