@@ -1,4 +1,4 @@
-// The battle stage: one canvas draws the league's background and the enemies as code-drawn silhouettes; a thin DOM
+// The battle stage: one canvas draws the league's background and the enemies as pixel-art pictures; a thin DOM
 // layer carries the enemy hit areas; the shared overlay draws lines, damage numbers and effect words over the whole
 // fight screen. It only reads the battle's state and events; the battle's clock stays in logic/battle.ts.
 import { t } from '@engine/core/index.ts';
@@ -14,7 +14,7 @@ import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../lo
 import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { reachHolds } from '../logic/reach.ts';
 import type { Element, EnemyKind, Row } from '../data/types.ts';
-import { drawMonster, drawSpark, MONSTER_SCALE } from './monsters.ts';
+import { drawMonster, drawSpark, foeImage, foeReady, MONSTER_SCALE } from './monsters.ts';
 
 interface EnemyView {
   root: HTMLElement;
@@ -28,10 +28,6 @@ interface EnemyView {
   flashUntil: number;
   downAt: number | null;
   wasAlive: boolean;
-  sprite: HTMLCanvasElement | null;
-  spriteW: number;
-  spriteH: number;
-  spriteBase: number;
 }
 
 interface Spark {
@@ -69,6 +65,7 @@ export class BattleField {
   private readonly castLines = new Map<string, HTMLElement>();
   private readonly tauntLines = new Map<string, HTMLElement>();
   private readonly sparks: Spark[] = [];
+  private readonly watchedFoes = new Set<EnemyKind>();
   private selectedId: string | null = null;
   private run: BattleRun | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -133,6 +130,7 @@ export class BattleField {
       node.className = 'field-unit enemy stage-enemy';
       node.dataset.id = unit.id;
       node.dataset.side = 'enemy';
+      if (unit.enemyKind) node.dataset.kind = unit.enemyKind;
       node.addEventListener('click', () => this.toggleSelect(unit.id));
       layer.append(node);
       this.units.set(unit.id, {
@@ -147,10 +145,6 @@ export class BattleField {
         flashUntil: 0,
         downAt: unit.alive ? null : performance.now(),
         wasAlive: unit.alive,
-        sprite: null,
-        spriteW: 0,
-        spriteH: 0,
-        spriteBase: 0,
       });
     }
     for (const unit of run.allies) this.combatants.set(unit.id, unit);
@@ -316,10 +310,7 @@ export class BattleField {
       view.height = height;
       view.plateWidth = plateWidth;
       view.lift = lift;
-      view.sprite = this.buildSprite(kind, height);
-      view.spriteW = height * 2.3;
-      view.spriteH = height * 1.12 + height * 0.16;
-      view.spriteBase = view.spriteH - height * 0.08;
+      this.watchFoe(kind);
       view.root.style.left = `${x - plateWidth / 2}px`;
       view.root.style.top = `${groundY - height - lift - 6}px`;
       view.root.style.width = `${plateWidth}px`;
@@ -327,19 +318,12 @@ export class BattleField {
     });
   }
 
-  private buildSprite(kind: EnemyKind, height: number): HTMLCanvasElement {
-    const w = height * 2.3;
-    const h = height * 1.12 + height * 0.16;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(w * this.dpr));
-    canvas.height = Math.max(1, Math.ceil(h * this.dpr));
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.translate(w / 2, h - height * 0.08);
-      drawMonster(ctx, kind, height);
-    }
-    return canvas;
+  // The pictures load after the stage appears; draw once more when one arrives. Each kind is watched only once.
+  private watchFoe(kind: EnemyKind): void {
+    const image = foeImage(kind);
+    if (this.watchedFoes.has(kind)) return;
+    this.watchedFoes.add(kind);
+    image.addEventListener('load', () => this.draw(performance.now()), { once: true });
   }
 
   private draw(now: number): void {
@@ -381,19 +365,20 @@ export class BattleField {
       for (const unit of run.enemies) {
         if (unit.row !== row) continue;
         const view = this.units.get(unit.id);
-        if (!view || !view.sprite) continue;
+        const kind = unit.enemyKind;
+        if (!view || !kind) continue;
+        // The picture carries the enemy's own ground shadow; until it is loaded the enemy is left out.
+        if (!foeReady(kind)) {
+          this.watchFoe(kind);
+          continue;
+        }
         const sink = view.downAt === null ? 0 : Math.min(1, (now - view.downAt) / (STAGE_VIEW.sinkSec * 1000));
         if (!unit.alive && sink >= 1) continue;
         const y = view.groundY - view.lift + (unit.alive ? 0 : sink * STAGE_VIEW.sinkDrop);
         ctx.save();
         ctx.globalAlpha = (row === 'back' ? 0.9 : 1) * (unit.alive ? 1 : 1 - sink);
-        // A shadow falls on the ground under the body; a flying enemy keeps it while it floats.
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.beginPath();
-        ctx.ellipse(view.x, view.groundY, view.height * 0.42, view.height * 0.11, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (now < view.flashUntil) ctx.filter = 'brightness(1.9)';
-        ctx.drawImage(view.sprite, view.x - view.spriteW / 2, y - view.spriteBase, view.spriteW, view.spriteH);
+        ctx.translate(view.x, y);
+        drawMonster(ctx, kind, view.height, now < view.flashUntil);
         ctx.restore();
         if (this.selectedId !== null || this.isReachable(unit.id)) this.drawReachRing(ctx, view, unit);
       }

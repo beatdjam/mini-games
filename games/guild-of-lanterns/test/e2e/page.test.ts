@@ -4,6 +4,8 @@ import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
 import { describeAction, describeCondition } from '../../src/ui/describe.ts';
+import { foeImage } from '../../src/ui/monsters.ts';
+import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
   await page.viewport(1280, 800);
@@ -337,6 +339,29 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   el<HTMLButtonElement>('#glRebuild').click();
   expect($build().hidden).toBe(false);
   expect($fight().hidden).toBe(true);
+});
+
+test('the fight shows the ready pictures of the enemies on the stage', async () => {
+  openLeague('novice');
+  el<HTMLButtonElement>('#glArenaMatches [data-match="1"]').click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const kinds = [...el('#glStage').querySelectorAll<HTMLElement>('.field-unit[data-side="enemy"]')].map(
+    node => node.dataset.kind,
+  );
+  expect(kinds.length).toBeGreaterThan(0);
+  await expect
+    .poll(
+      () =>
+        kinds.every(kind => {
+          if (!kind) return false;
+          const image = foeImage(kind as EnemyKind);
+          return image.complete && image.naturalWidth === 128;
+        }),
+      { timeout: 15000 },
+    )
+    .toBe(true);
 });
 
 test('a member moves to an empty seat or swaps with another member', () => {
