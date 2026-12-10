@@ -205,6 +205,8 @@ LANG.en = {
     'battle.event': '{actor} {rule}{action} -> {targets}',
     'battle.noTarget': 'no target',
     'battle.blocked': 'out of reach',
+    'battle.blockedAir': 'flying, out of reach',
+    'battle.landed': 'landed',
     'battle.crit': 'crit',
     'battle.strong': 'weak point',
     'battle.weak': 'resisted',

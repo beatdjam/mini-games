@@ -456,6 +456,33 @@ test('the roster, the board and the fight show the members faces', async () => {
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
+test('a flying enemy rises in the air and comes down to the ground', async () => {
+  openTrial();
+  change('#glDungeon', 'single');
+  change('#glEncounter', 'sky');
+  // Everyone guards, so the harpies stay alive through several flights and landings.
+  for (let member = 0; member < 4; member++) {
+    selectMember(member);
+    const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
+    for (let slot = 0; slot < rows.length; slot++) {
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, 'alwaysSelf');
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, 'guard');
+    }
+  }
+  el<HTMLButtonElement>('[data-speed="1"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const harpy = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('#glStage .field-unit[data-kind="harpy"]');
+  await expect.poll(() => harpy()?.dataset.airborne, { timeout: 15000 }).toBe('true');
+  const airborneLift = Number(harpy()?.dataset.lift ?? 0);
+  expect(airborneLift).toBeGreaterThan(0);
+
+  // While it is down the stage draws it on the ground, and a melee can reach it.
+  await expect.poll(() => harpy()?.dataset.airborne, { timeout: 15000 }).toBe('false');
+  await expect.poll(() => Number(harpy()?.dataset.lift ?? 0), { timeout: 15000 }).toBe(0);
+});
+
 test('the fight and the build keep their frames free of scroll with many enemies and four members', () => {
   // The horde league's swarm match: four members and six enemies.
   openLeague('horde');

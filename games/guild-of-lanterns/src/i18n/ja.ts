@@ -201,6 +201,8 @@ LANG.ja = {
     'battle.event': '{actor} {rule}{action} → {targets}',
     'battle.noTarget': '対象なし',
     'battle.blocked': '届かない',
+    'battle.blockedAir': '飛んでいて届かない',
+    'battle.landed': '降りた',
     'battle.crit': '会心',
     'battle.strong': '弱点',
     'battle.weak': 'いまひとつ',

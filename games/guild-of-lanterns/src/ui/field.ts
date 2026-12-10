@@ -22,7 +22,11 @@ interface EnemyView {
   groundY: number;
   height: number;
   plateWidth: number;
-  lift: number;
+  lift: number; // the height drawn now, eased between the air and the ground
+  liftFrom: number;
+  liftTarget: number; // where the lift is heading: the air lift while airborne, else 0
+  liftAt: number; // when the last rise or fall started (ms)
+  shownLift: number; // the rounded lift last written to the hit area for the test hooks
   row: Row;
   rule: number | null;
   flashUntil: number;
@@ -140,6 +144,10 @@ export class BattleField {
         height: 0,
         plateWidth: STAGE_VIEW.plateMinWidth,
         lift: 0,
+        liftFrom: 0,
+        liftTarget: 0,
+        liftAt: 0,
+        shownLift: -1,
         row: unit.row,
         rule: null,
         flashUntil: 0,
@@ -164,6 +172,10 @@ export class BattleField {
       if (!unit.alive && view.wasAlive) view.downAt = performance.now();
       if (!unit.alive && view.downAt !== null) this.ensureAnimation();
       view.wasAlive = unit.alive;
+      const air = unit.traits.includes('flying') && unit.airborne;
+      const airText = air ? 'true' : 'false';
+      if (view.root.dataset.airborne !== airText) view.root.dataset.airborne = airText;
+      this.setLiftTarget(view, air);
       if (view.row !== unit.row) {
         view.row = unit.row;
         relayout = true;
@@ -303,18 +315,21 @@ export class BattleField {
       const x = margin + spacing * (index + 0.5);
       const height = base * MONSTER_SCALE[kind];
       const groundY = this.cssH * yRatio;
-      const lift = unit.traits.includes('flying') ? height * STAGE_VIEW.flyLift : 0;
+      // The hit area always reaches up to the air position, so a click still lands while the enemy rises or falls.
+      const maxLift = unit.traits.includes('flying') ? height * STAGE_VIEW.flyLift : 0;
       const plateWidth = Math.max(STAGE_VIEW.plateMinWidth, Math.min(STAGE_VIEW.plateMaxWidth, height * 1.5));
+      const first = view.height === 0;
       view.x = x;
       view.groundY = groundY;
       view.height = height;
       view.plateWidth = plateWidth;
-      view.lift = lift;
+      this.setLiftTarget(view, unit.traits.includes('flying') && unit.airborne, first);
       this.watchFoe(kind);
+      view.root.dataset.airborne = unit.traits.includes('flying') && unit.airborne ? 'true' : 'false';
       view.root.style.left = `${x - plateWidth / 2}px`;
-      view.root.style.top = `${groundY - height - lift - 6}px`;
+      view.root.style.top = `${groundY - height - maxLift - 6}px`;
       view.root.style.width = `${plateWidth}px`;
-      view.root.style.height = `${height + lift + STAGE_VIEW.plateHeight + 12}px`;
+      view.root.style.height = `${height + maxLift + STAGE_VIEW.plateHeight + 12}px`;
     });
   }
 
@@ -367,7 +382,13 @@ export class BattleField {
         const view = this.units.get(unit.id);
         const kind = unit.enemyKind;
         if (!view || !kind) continue;
-        // The picture carries the enemy's own ground shadow; until it is loaded the enemy is left out.
+        this.advanceLift(view, now);
+        const liftNow = Math.round(view.lift);
+        if (view.shownLift !== liftNow) {
+          view.shownLift = liftNow;
+          view.root.dataset.lift = String(liftNow);
+        }
+        // Draw only with the picture in hand; until it loads the enemy is left out.
         if (!foeReady(kind)) {
           this.watchFoe(kind);
           continue;
@@ -375,6 +396,8 @@ export class BattleField {
         const sink = view.downAt === null ? 0 : Math.min(1, (now - view.downAt) / (STAGE_VIEW.sinkSec * 1000));
         if (!unit.alive && sink >= 1) continue;
         const y = view.groundY - view.lift + (unit.alive ? 0 : sink * STAGE_VIEW.sinkDrop);
+        // A flying enemy keeps its shadow on the ground while the body is up.
+        if (unit.alive && unit.traits.includes('flying')) this.drawGroundShadow(ctx, view, row === 'back' ? 0.8 : 1);
         ctx.save();
         ctx.globalAlpha = (row === 'back' ? 0.9 : 1) * (unit.alive ? 1 : 1 - sink);
         ctx.translate(view.x, y);
@@ -383,6 +406,47 @@ export class BattleField {
         if (this.selectedId !== null || this.isReachable(unit.id)) this.drawReachRing(ctx, view, unit);
       }
     }
+  }
+
+  private drawGroundShadow(ctx: CanvasRenderingContext2D, view: EnemyView, alpha: number): void {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = STAGE_VIEW.flyShadow;
+    ctx.beginPath();
+    ctx.ellipse(
+      view.x,
+      view.groundY,
+      view.height * STAGE_VIEW.flyShadowWidth * 0.5,
+      view.height * STAGE_VIEW.flyShadowHeight * 0.5,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The air lift is the target while a flying enemy is up; on the first layout it snaps so the enemy starts in place.
+  private setLiftTarget(view: EnemyView, air: boolean, snap = false): void {
+    const target = air ? view.height * STAGE_VIEW.flyLift : 0;
+    if (snap) {
+      view.lift = target;
+      view.liftFrom = target;
+      view.liftTarget = target;
+      view.liftAt = 0;
+      return;
+    }
+    if (target === view.liftTarget) return;
+    view.liftFrom = view.lift;
+    view.liftTarget = target;
+    view.liftAt = performance.now();
+    this.ensureAnimation();
+  }
+
+  private advanceLift(view: EnemyView, now: number): void {
+    if (view.lift === view.liftTarget) return;
+    const p = view.liftAt === 0 ? 1 : Math.min(1, (now - view.liftAt) / (STAGE_VIEW.flyMoveSec * 1000));
+    view.lift = p >= 1 ? view.liftTarget : view.liftFrom + (view.liftTarget - view.liftFrom) * p;
   }
 
   private drawReachRing(ctx: CanvasRenderingContext2D, view: EnemyView, unit: Combatant): void {
@@ -513,6 +577,20 @@ export class BattleField {
       ctx.textAlign = 'left';
       ctx.fillText(rule, px + 6, py - 3);
     }
+    // A flying enemy on the ground carries a small tag, so a swordsman knows a melee can reach it now.
+    if (!downed && unit.traits.includes('flying') && !unit.airborne) {
+      const tag = t('battle.landed');
+      ctx.font = '800 10px system-ui, -apple-system, "Hiragino Sans", sans-serif';
+      const tw = ctx.measureText(tag).width + 8;
+      const tx = px + pw - tw - 3;
+      ctx.fillStyle = STAGE_VIEW.plateReach;
+      ctx.beginPath();
+      ctx.roundRect(tx, py - 12, tw, 12, 2);
+      ctx.fill();
+      ctx.fillStyle = STAGE_VIEW.plateInk;
+      ctx.textAlign = 'left';
+      ctx.fillText(tag, tx + 4, py - 3);
+    }
     ctx.restore();
   }
 
@@ -546,6 +624,7 @@ export class BattleField {
     if (now < this.shakeUntil) return true;
     if (this.sparks.length) return true;
     for (const view of this.units.values()) {
+      if (view.lift !== view.liftTarget) return true;
       if (view.downAt !== null && now - view.downAt < STAGE_VIEW.sinkSec * 1000) return true;
     }
     return false;
@@ -826,7 +905,8 @@ export class BattleField {
     const node = document.createElement('div');
     node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
     if (target.effect === 'blocked') {
-      node.textContent = t('battle.blocked');
+      const unit = this.combatants.get(target.id);
+      node.textContent = unit?.airborne ? t('battle.blockedAir') : t('battle.blocked');
     } else if (target.heal > 0) {
       node.textContent = `+${target.heal}`;
     } else {

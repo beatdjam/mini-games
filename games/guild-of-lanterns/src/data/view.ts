@@ -162,6 +162,10 @@ export const STAGE_VIEW = {
   backHeight: 96, // px; the tallest back-row body
   spacingFill: 0.78, // ratio; how much of the even spacing a body may take
   flyLift: 0.42, // ratio of the body height a flying enemy floats above the ground
+  flyMoveSec: 0.18, // s; a flying enemy takes this long to rise or come down
+  flyShadowWidth: 0.5, // ratio of the body height; the ground shadow's width while flying
+  flyShadowHeight: 0.13, // ratio of the body height; the ground shadow's height while flying
+  flyShadow: 'rgba(0,0,0,0.28)', // 仮; the ground shadow under a flying enemy
   plateGap: 5, // px; between the ground line and the name plate
   plateHeight: 32, // px
   plateMinWidth: 104, // px
