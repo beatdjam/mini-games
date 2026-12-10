@@ -3,9 +3,9 @@ import { LANG } from '@engine/core/index.ts';
 LANG.ja = {
   name: '日本語',
   ui: {
-    'meta.description': 'ガンビットを組んで、自動で進む戦闘を2Dで見守る試作',
-    'app.title': 'Guild of Lanterns',
-    'app.status': '試作',
+    'meta.description': '作戦を組んで、自動で進む戦闘を2Dで見守る試作',
+    'app.titleMain': 'GUILD OF',
+    'app.titleAccent': 'LANTERNS',
     'app.back': '一覧へ',
     'builder.title': '組む',
     'builder.dungeon': '潜る場所',
@@ -22,8 +22,8 @@ LANG.ja = {
     'builder.deadSame': '上の {n} 行目と同じ組のため、ここには来ません',
     'builder.deadMark': '届かない',
     'builder.ruleArrow': '→',
-    'builder.hits': '{n} 回',
-    'builder.hitsAvg': '平均 {n} 回',
+    'builder.hits': '×{n}',
+    'builder.hitsAvg': '平均 {n}',
     'builder.misses': '空振り {n}',
     'builder.descLine': '{when} に {then} — {whenDesc} {thenDesc}',
     'builder.new': 'NEW',

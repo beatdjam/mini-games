@@ -322,7 +322,7 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
-  document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
+  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
   $('glLeagueMatches').addEventListener('click', event => {
@@ -777,16 +777,20 @@ function renderLocation(): void {
   const guild = isGuildMode();
   $('glGuild').hidden = !guild;
   $('glLayout').hidden = guild;
+  $('glGuildTabs').hidden = !guild;
+  $('glTopContext').hidden = guild;
+  $('glBackToGuild').hidden = guild;
+  $('glTopBuildActions').hidden = guild || screen !== 'build';
+  $('glTopFightActions').hidden = guild || screen !== 'fight';
+  $('glBuildTitle').hidden = guild || screen !== 'build';
+  $('glFightLeague').hidden = guild || screen !== 'fight';
+  $('glFightTitle').hidden = guild || screen !== 'fight';
   if (guild) {
     renderGuild();
     return;
   }
   $('glBuild').hidden = screen !== 'build';
   $('glBattle').hidden = screen !== 'fight';
-  $('glScreenTitle').textContent =
-    screen === 'build'
-      ? t(isDiveMode() ? 'battle.diveTitle' : 'builder.title')
-      : t(isArenaMode() ? 'battle.title' : isDiveMode() ? 'battle.diveTitle' : 'battle.trialTitle');
   if (screen === 'build') renderBuildScreen();
   else renderFightScreen();
 }
@@ -923,7 +927,7 @@ function renderDungeonFloors(): void {
   const dungeon = DUNGEONS[dungeonId()];
   dungeon.floors.forEach((encounter, index) => {
     const chip = document.createElement('span');
-    chip.className = 'floor-chip';
+    chip.className = 'floor-chip gl-chip';
     chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
     box.append(chip);
   });
@@ -965,7 +969,7 @@ function renderLeagueMatches(): void {
   split.classList.add('detail');
   const progress = leagueProgress(arena, league);
   const head = document.createElement('div');
-  head.className = 'league-matches-head';
+  head.className = 'league-matches-head gl-head';
   head.textContent = t('guild.leagueProgress', {
     league: t(`league.${league.id}`),
     won: progress.won,
@@ -1429,7 +1433,7 @@ function renderLeagues(): void {
     const open = leagueOpen(arena.cleared, league);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'league';
+    button.className = 'league gl-panel';
     button.dataset.league = league.id;
     button.disabled = !open;
     if (conquered) button.classList.add('conquered');
@@ -1528,7 +1532,7 @@ function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
 // deploy toggle. A deployed card also names its first rule in the builder's own words.
 function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const item = document.createElement('div');
-  item.className = 'roster-member';
+  item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
   if (deployed) item.classList.add('deployed');
   else item.classList.add('benched');
@@ -1774,7 +1778,7 @@ interface ArchiveItemOptions {
 
 function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTMLElement {
   const item = document.createElement('div');
-  item.className = 'archive-item';
+  item.className = 'archive-item gl-panel';
   item.dataset.archiveKey = key;
   if (fresh) item.classList.add('fresh');
   if (usage.length === 0) item.classList.add('unused');
@@ -1813,7 +1817,7 @@ function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTM
 // A part still behind a lock: its name and the league and match that bring it, after the parts the guild holds.
 function archiveLockedItem(key: string, name: string, source: RewardPartSource): HTMLElement {
   const item = document.createElement('div');
-  item.className = 'archive-item locked';
+  item.className = 'archive-item gl-panel locked';
   item.dataset.archiveKey = key;
   const head = document.createElement('div');
   head.className = 'archive-head';
@@ -1971,7 +1975,7 @@ function memberNumber(index: number): number {
 
 function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const section = document.createElement('section');
-  section.className = 'member';
+  section.className = 'member gl-panel';
   section.dataset.member = String(memberIndex);
   const head = document.createElement('div');
   head.className = 'member-head';
@@ -2026,7 +2030,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   whenPart.className = 'rule-part rule-when-part';
   const whenWord = document.createElement('button');
   whenWord.type = 'button';
-  whenWord.className = 'rule-word rule-word-when';
+  whenWord.className = 'rule-word gl-chip rule-word-when';
   whenWord.dataset.role = 'when-word';
   whenWord.dataset.member = String(memberIndex);
   whenWord.dataset.slot = String(slotIndex);
@@ -2086,7 +2090,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   thenPart.className = 'rule-part rule-then-part';
   const thenWord = document.createElement('button');
   thenWord.type = 'button';
-  thenWord.className = 'rule-word rule-word-then';
+  thenWord.className = 'rule-word gl-chip rule-word-then';
   thenWord.dataset.role = 'then-word';
   thenWord.dataset.member = String(memberIndex);
   thenWord.dataset.slot = String(slotIndex);
@@ -2261,6 +2265,9 @@ function markPartUsed(kind: ArenaSkillKind, value: string): boolean {
 function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
   row.classList.toggle('dead', reason !== null);
   row.style.setProperty('--rule-dead-color', VIEW_TUNE.deadRuleColor);
+  for (const word of row.querySelectorAll<HTMLElement>('.rule-word')) {
+    word.classList.toggle('gl-chip-zero', reason !== null);
+  }
   const mark = row.querySelector<HTMLElement>('.rule-dead-mark');
   const note = row.querySelector<HTMLElement>('.rule-dead-reason');
   if (mark) mark.hidden = reason === null;
@@ -2464,7 +2471,7 @@ function markActionElement(select: HTMLSelectElement, action: ActionKind): void 
 
 function setSpeed(next: Speed): void {
   speed = next;
-  document.querySelectorAll<HTMLButtonElement>('#glBattle [data-speed]').forEach(button => {
+  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.classList.toggle('active', button.dataset.speed === speedKey(next));
   });
   if (next !== 'instant') return;
@@ -3085,7 +3092,7 @@ function diveTraceRow(floor: ReturnType<typeof finishFloor>): HTMLElement {
   const label = document.createElement('span');
   label.textContent = t('dive.floorRow', { n: floor.floor, name: t(`encounter.${floor.encounter}`) });
   const bar = document.createElement('div');
-  bar.className = 'bar hp';
+  bar.className = 'bar gl-bar gl-bar-hp hp';
   const fill = document.createElement('span');
   fill.style.width = `${Math.max(0, Math.min(1, floor.hpRatio)) * 100}%`;
   bar.append(fill);
@@ -3316,7 +3323,7 @@ function seatCard(
   body.append(head);
 
   const hp = document.createElement('div');
-  hp.className = 'bar hp';
+  hp.className = 'bar gl-bar gl-bar-hp hp';
   const hpFill = document.createElement('span');
   hpFill.style.width = ally ? `${Math.max(0, Math.min(1, ally.hp / ally.maxHp)) * 100}%` : '100%';
   hp.append(hpFill);
@@ -3376,7 +3383,7 @@ function seatCard(
 
 function barFrom(kind: 'mp' | 'spirit', value: number, max: number): HTMLElement {
   const bar = document.createElement('div');
-  bar.className = `bar ${kind}`;
+  bar.className = `bar gl-bar ${kind}`;
   const fill = document.createElement('span');
   fill.style.width = `${Math.max(0, Math.min(1, value / max)) * 100}%`;
   bar.append(fill);
@@ -3734,7 +3741,7 @@ function distributionRow(floor: number, count: number, most: number): HTMLElemen
   const label = document.createElement('span');
   label.textContent = t('dive.batch.depthLabel', { n: floor });
   const bar = document.createElement('div');
-  bar.className = 'bar';
+  bar.className = 'bar gl-bar';
   const fill = document.createElement('span');
   fill.style.width = `${most === 0 ? 0 : (count / most) * 100}%`;
   bar.append(fill);
@@ -3788,7 +3795,7 @@ function resultCloseButton(): HTMLButtonElement {
 
 function titleLine(text: string): HTMLElement {
   const line = document.createElement('div');
-  line.className = 'result-title';
+  line.className = 'result-title gl-head';
   line.textContent = text;
   return line;
 }

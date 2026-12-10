@@ -3,9 +3,9 @@ import { LANG } from '@engine/core/index.ts';
 LANG.en = {
   name: 'English',
   ui: {
-    'meta.description': 'A prototype: build gambits and watch the automatic battle play out in 2D',
-    'app.title': 'Guild of Lanterns',
-    'app.status': 'Prototype',
+    'meta.description': 'A prototype: build rules and watch the automatic battle play out in 2D',
+    'app.titleMain': 'GUILD OF',
+    'app.titleAccent': 'LANTERNS',
     'app.back': 'Games',
     'builder.title': 'Build',
     'builder.dungeon': 'Where to dive',
@@ -22,8 +22,8 @@ LANG.en = {
     'builder.deadSame': 'The same rule as line {n} above, so this one is never read',
     'builder.deadMark': 'unreachable',
     'builder.ruleArrow': '→',
-    'builder.hits': '{n}x',
-    'builder.hitsAvg': 'avg {n}x',
+    'builder.hits': '×{n}',
+    'builder.hitsAvg': 'avg {n}',
     'builder.misses': 'missed {n}',
     'builder.descLine': '{when} -> {then} — {whenDesc} {thenDesc}',
     'builder.new': 'NEW',

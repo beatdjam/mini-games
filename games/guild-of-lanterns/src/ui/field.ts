@@ -322,7 +322,7 @@ export class BattleField {
     const base = this.overlay.getBoundingClientRect();
     const box = card.getBoundingClientRect();
     const node = document.createElement('div');
-    node.className = 'rule-chip';
+    node.className = 'rule-chip gl-chip gl-chip-run';
     node.dataset.id = event.actorId;
     node.textContent = text;
     node.style.left = `${box.left - base.left + box.width / 2}px`;
