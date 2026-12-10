@@ -1,0 +1,59 @@
+// The guild's roster: who can join the party, their class, row and temperament. Every member is provisional (仮).
+// Names and temperament sentences live in the language files under "member." and "temperament.".
+import type { ActionKind } from './gambits.ts';
+import type { ClassKind, Row } from './types.ts';
+
+// A temperament opens some parts and closes others. A cautious member carries one more rule slot.
+export type Temperament = 'cautious' | 'brave';
+
+export interface GuildMember {
+  id: string;
+  classKind: ClassKind;
+  row: Row;
+  temperament: Temperament;
+}
+
+// The parts a temperament keeps out: an action in this list cannot be put in that member's rules.
+export const TEMPERAMENTS: Record<Temperament, { bonusSlots: number; deniedActions: readonly ActionKind[] }> = {
+  // Guarding and reading HP or a cast; the heavy charge and the heavy blow are closed.
+  cautious: { bonusSlots: 1, deniedActions: ['assault', 'heavyBlow'] },
+  // The attack skills; covering and stepping back are closed.
+  brave: { bonusSlots: 0, deniedActions: ['coverFront', 'moveBack'] },
+};
+
+// The four who are in the guild from the start: two swordsmen, one archer, one mage.
+export const INITIAL_MEMBERS: readonly string[] = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'];
+
+// The most members who can go out at once.
+export const PARTY_MAX = 4;
+
+// Every member in the order the guild lists them. A league conquest adds the member its table names.
+export const ROSTER_ORDER: readonly string[] = [
+  'swordsman-1',
+  'swordsman-2',
+  'archer-1',
+  'mage-1',
+  'archer-2',
+  'mage-2',
+  'swordsman-3',
+];
+
+export const ROSTER: Record<string, GuildMember> = {
+  'swordsman-1': { id: 'swordsman-1', classKind: 'swordsman', row: 'front', temperament: 'brave' },
+  'swordsman-2': { id: 'swordsman-2', classKind: 'swordsman', row: 'front', temperament: 'cautious' },
+  'archer-1': { id: 'archer-1', classKind: 'archer', row: 'back', temperament: 'brave' },
+  'mage-1': { id: 'mage-1', classKind: 'mage', row: 'back', temperament: 'cautious' },
+  'archer-2': { id: 'archer-2', classKind: 'archer', row: 'back', temperament: 'cautious' },
+  'mage-2': { id: 'mage-2', classKind: 'mage', row: 'back', temperament: 'brave' },
+  'swordsman-3': { id: 'swordsman-3', classKind: 'swordsman', row: 'front', temperament: 'brave' },
+};
+
+// How many rule slots a member carries: the archive's slots plus the temperament's share.
+export function memberSlots(archiveSlots: number, temperament: Temperament): number {
+  return archiveSlots + TEMPERAMENTS[temperament].bonusSlots;
+}
+
+// Whether the temperament lets the member put the action in a rule.
+export function temperamentAllows(temperament: Temperament, action: ActionKind): boolean {
+  return !TEMPERAMENTS[temperament].deniedActions.includes(action);
+}
