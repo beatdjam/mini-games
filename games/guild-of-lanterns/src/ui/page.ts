@@ -2169,8 +2169,10 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
 // A chip opens its picker in place and closes again once the picker loses focus.
 function openRulePart(part: HTMLElement, word: HTMLButtonElement, select: HTMLSelectElement): void {
   part.classList.add('open');
-  word.hidden = true;
+  // Focus moves to the select before the word hides: hiding the focused word first drops the focus to nowhere, and the
+  // part's focusout then reads that as a click outside and closes the part at once.
   select.focus();
+  word.hidden = true;
   try {
     (select as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
   } catch {
