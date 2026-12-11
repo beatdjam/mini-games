@@ -796,17 +796,23 @@
 - 試聴のページ（票2519）
   - `?sound` を付けて開くと、ゲームの代わりに音の一覧を出す。ふだんの画面には出さない。
   - 効果音と曲・ジングルを1つずつ鳴らすボタン、曲を止めるボタン、効果音と BGM の音量を置く。一覧は `AUDITION_SFX`・`AUDITION_MUSIC` in `src/data/sound.ts`。
-- 音楽（票2516・2519）
+- 音楽（票2520）
   - 曲は engine の合成で作る。定義は `src/data/music.ts`、鳴らす所は `src/ui/page.ts`。音のファイルは持たない。
-  - ギルドの主題は `THEME_MELODY`・`THEME_BASS`（Dドリアン、4小節）。今の画面の曲は `THEME_PROG`・`THEME_ARP` の編曲を使う。
-  - ギルドは落ち着いたゆっくりにし、組む画面はギルドの曲から楽器を減らした静かな版にする。
-  - 戦闘は戦場ごとに `FIELD_MUSIC` の曲にする。戦場は `BATTLE_BACKDROPS` の6つで、ダンジョンは森の戦場の曲を使う。
-  - 上の段のリーグと各リーグの最後の試合は、その戦場の曲を engine の `bossArrangement` で強くした版にする。強い試合の判定は `isStrongMatch` in `src/data/music.ts`。
+  - 主題は Dドリアン4小節の旋律 `THEME_MELODY` とベース `THEME_BASS`。和音の巡りは `THEME_PROG` で、全曲がこの主題の変奏。
+  - 旋律は `mel` 層に主題とその変形だけを置く。和音の音を刻むアルペジオ（`arp`）は使わない。
+  - 旋律は爪弾く音（Karplus-Strong）か、ローパスしたサインにビブラートをかけた笛にする。和音はゆっくり立ち上がる三角波の2声のパッド、ベースはサインをローパスした丸い音にする。矩形波・ノコギリ波のアルペジオと4つ打ちのキックは使わない。
+  - 声部は旋律・ベース・パッド・打楽器の4つまでにする。層の音量は `LAYER_MIX` で決める。
+  - 曲は32〜64小節でループし、継ぎ目の前の1小節は旋律を休ませる。ループの長さは `mel.loop`（16分音符の刻み）が持つ。
+  - 音ごとに `MUSIC_TUNE.humanGain`・`MUSIC_TUNE.humanTime` の揺れを、曲ごとの種 `human` で付ける。
+  - ギルドは主題そのままにする。組む画面は主題を間引いた版にし、パッドを抜く。
+  - 戦闘は主題のフレーズを8分音符に刻んだ旋律に、同期をずらしたキックとノイズの短い音を重ねる。
+  - 6つの戦場は調を変えず、テンポ・旋律の音色・打楽器の密度・薄い環境音で分ける。森（ダンジョン）は旋律を F と A の断片だけにして短調寄りにし、風を敷く。墓所は低いドローンと金属、洞窟は水滴、嵐は強い風を敷く。
+  - 上の段のリーグと各リーグの最後の試合は、その戦場の曲を engine の `bossArrangement` で強くした版にする。旋律は同じで、打楽器を増やし、ベースを8分にし、音の密度と音量を上げる。判定は `isStrongMatch` in `src/data/music.ts`。
   - 画面と戦場から曲を引く表は `SCENE_MUSIC`・`FIELD_MUSIC`、引く関数は `sceneMusic`。ギルド・組む・戦闘・強い試合の4つと、6つの戦場を覆う。
-  - 勝利のジングルは、主題の終わりを上げた3音（A4→C5→D5）を爪弾く旋律・ベース D2・薄いパッドの3声で鳴らす。値は `JINGLE_WIN_TUNE` in `src/data/music.ts`。
+  - ジングルはすべて、爪弾く旋律・丸いベース・薄いパッドの3声で作る。旋律は主題の音の並びから切り出す。値は `JINGLE_WIN_TUNE`・`JINGLE_VOICES` in `src/data/music.ts`。
   - 勝利・敗北・制覇・全リーグのクリアに短いジングルを鳴らす。曲と長さは `JINGLES` が持ち、`JINGLES.<名前>.ms` の後に元の画面の曲へ戻る。
   - 結果の枠を開いている間は、曲を `MUSIC_TUNE.resultDuck` まで下げる。枠を閉じたら戻す。
-  - 音量は音の設定の BGM の値に従う。層の音量は `LAYER_MIX`、切り替えの速さは `MUSIC.fadeOf` で決める。
+  - 音量は音の設定の BGM の値に従う。切り替えの速さは `MUSIC.fadeOf` で決める。
 - 文字は見出し・本文・小・極小の段に分け、日本語は本文を大きめにして読めるようにする。
   - 組む画面と戦う画面は 1280×800 で縦のスクロールが出ない。幅 900 未満では中身を縦に並べる。
   - ギルドの書庫・リーグの一覧・仲間の一覧は上のタブで切り替える（11章）。
@@ -980,6 +986,8 @@
 | --- | --- | --- |
 | `MUSIC_TUNE.resultDuck` | 0.55 | 倍; 結果の枠を開いている間の曲の音量 |
 | `MUSIC_TUNE.jingleTailMs` | 400 | ms; 勝利以外のジングルの1小節に足す余白 |
+| `MUSIC_TUNE.humanGain` | 0.1 | 倍; 音ごとの音量の揺れ（±10%） |
+| `MUSIC_TUNE.humanTime` | 0.005 | s; 音ごとの開始の揺れ（±5ms） |
 
 `SOUND_ROOM` in `src/data/sfx.ts`。すべて仮。
 
@@ -991,22 +999,22 @@
 | `SOUND_ROOM.wet` | 0.32 | 倍; リバーブの戻りの音量 |
 | `SOUND_ROOM.musicSend` | 0.18 | 倍; 曲からリバーブへ送る量 |
 
-`GL_MUSIC_STYLES` in `src/data/music.ts`。すべて仮。`root` は MIDI の音の番号。
+`GL_MUSIC_STYLES` in `src/data/music.ts`。すべて仮。`root` は MIDI の音の番号。全曲 `scale` は `dorian`、和音の巡りは `THEME_PROG`。
 
-| 曲 | bpm | root | scale | パッド | アルペジオ | その他 |
+| 曲 | bpm | root | 旋律 | パッド | ベース | 打楽器・環境音 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `gl.guild` | 68 | 43 | `harmonic` | `triangle` | `triangle` | ベース `triangle`、弱いキックとハイハット |
-| `gl.build` | 60 | 43 | `harmonic` | `triangle` | `triangle` | ベースとドラムなし |
-| `gl.fieldYard` | 116 | 45 | `harmonic` | `triangle` | `square` | ベース `triangle`、4つ打ち |
-| `gl.fieldForest` | 90 | 43 | `harmonic` | `triangle` | `triangle` | ベース `triangle`、控えめなドラム |
-| `gl.fieldHighland` | 104 | 46 | `minor` | `triangle` | `square` | ベース `square` |
-| `gl.fieldCrypt` | 74 | 38 | `phrygian` | `sawtooth` | `square` | ドローンとクランク |
-| `gl.fieldStorm` | 138 | 40 | `phrygian` | `sawtooth` | `sawtooth` | ベース `sawtooth`、16分のハイハット |
-| `gl.fieldCave` | 66 | 36 | `locrian` | `triangle` | `triangle` | ドローンと風、低いオクターブ |
-| `gl.jingle.win` | 150 | 50 | `dorian` | `triangle`（薄い） | なし | 爪弾く旋律（A4→C5→D5）・ベース D2、ドラムなし |
-| `gl.jingle.lose` | 96 | 38 | `minor` | `triangle` | `triangle` | 主題を下る形にした |
-| `gl.jingle.conquest` | 132 | 48 | `harmonic` | `triangle` | `square` | 主題をファンファーレにした |
-| `gl.jingle.clear` | 100 | 43 | `harmonic` | `triangle` | `triangle` | 主題をそのまま広げた |
+| `gl.guild` | 80 | 50 | 爪弾く音、ローパス 3.2kHz、主題そのまま | 三角波2声、900Hz | サイン、300Hz、根音と5度 | なし |
+| `gl.build` | 72 | 50 | 笛（サインとビブラート）、2.2kHz、主題を間引き | なし | サイン、280Hz、根音 | なし |
+| `gl.fieldYard` | 112 | 50 | 爪弾く音、3.4kHz、主題を8分に刻む | 三角波2声、850Hz | サイン、360Hz、8分 | 同期のキック、ノイズ、8分ハイハット |
+| `gl.fieldForest` | 100 | 50 | 爪弾く音、2.6kHz、F と A の断片 | 三角波2声、700Hz | サイン、260Hz、根音 | 1小節1回のキック、風 |
+| `gl.fieldHighland` | 118 | 50 | 笛、2.4kHz、主題を8分に刻む | 三角波2声、1kHz | サイン、340Hz、同期 | キック、ノイズ、8分ハイハット |
+| `gl.fieldCrypt` | 104 | 50 | 爪弾く音、2.2kHz、主題を1オクターブ下で刻む | 三角波2声、520Hz | サイン、240Hz、根音 | まばらなキック、金属、低いドローン |
+| `gl.fieldStorm` | 120 | 50 | 笛、2.8kHz、主題を8分に刻む | 三角波2声、900Hz | サイン、420Hz、8分 | 同期のキック、オフのノイズ、忙しいハイハット、強い風 |
+| `gl.fieldCave` | 100 | 50 | 爪弾く音、2kHz、主題を1オクターブ下で刻む | 三角波2声、600Hz | サイン、240Hz、根音 | 1小節1回のキック、水滴、低いドローン |
+| `gl.jingle.win` | 150 | 50 | 爪弾く音、3.2kHz、A4→C5→D5 | 三角波2声、1.1kHz | サイン、240Hz、D2 | なし |
+| `gl.jingle.lose` | 76 | 50 | 爪弾く音、3kHz、D5→F4 と下がる | 三角波2声、1kHz | サイン、240Hz、D2 | なし |
+| `gl.jingle.conquest` | 126 | 50 | 爪弾く音、3kHz、A4→D5 の2小節 | 三角波2声、1kHz | サイン、240Hz、D2 | なし |
+| `gl.jingle.clear` | 92 | 50 | 爪弾く音、3kHz、主題の最後の2小節 | 三角波2声、1kHz | サイン、240Hz、D2 | なし |
 
 `STAGE_VIEW` in `src/data/view.ts`。すべて仮。
 

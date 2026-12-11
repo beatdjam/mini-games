@@ -16,6 +16,16 @@ import {
   BOSS_STAB_CUT,
   BOSS_STAB_PEAK,
   BOSS_STAB_STEPS,
+  DRIP_CUT,
+  DRIP_F_END,
+  DRIP_F_START,
+  DRIP_LEN,
+  DRIP_STOP,
+  DRIP_SWEEP,
+  DRIP_TICK_FREQ,
+  DRIP_TICK_LEN,
+  DRIP_TICK_VOL,
+  DRIP_VOL,
   CLANK_CUT,
   CLANK_LEN,
   CLANK_PARTIALS,
@@ -53,6 +63,8 @@ import {
   NOTE_STOP_PAD,
   PAD_ATTACK,
   PAD_DETUNE,
+  PAD_DOUBLE_DELAY,
+  PAD_DOUBLE_LEVEL,
   PAD_PEAK,
   SCALES,
   SLOW_LAYER_BARS,
@@ -106,7 +118,15 @@ export interface MelodyPart {
   peak: number;
   attack: number;
   send?: number; // room send
+  loop?: number; // steps in one pass of the line; events repeat from step 0 (defaults to one bar)
+  vibrato?: { cents: number; hz: number }; // oscillator voices only
   events: readonly MelodyEvent[];
+}
+// tiny per-note variations so a line does not sound quantised; the seed makes them the same on every run
+export interface Humanize {
+  gain: number; // fraction of the note's volume (0.1 = +-10%)
+  time: number; // seconds the note's start moves (0.005 = +-5ms)
+  seed: number;
 }
 export interface MusicStyle {
   bpm: number;
@@ -118,8 +138,11 @@ export interface MusicStyle {
   padCut: number;
   padPeak?: number;
   padAttack?: number;
+  padVoices?: number; // 1 (default) or 2: a second, very slightly detuned copy of each chord voice
+  padDetune?: number; // cents between the two pad voices
   drone?: boolean;
   wind?: boolean;
+  windLevel?: number; // multiplier on the wind swell's volume (defaults to 1)
   glitch?: boolean;
   boss?: boolean;
   arp?: MusicPart;
@@ -129,6 +152,8 @@ export interface MusicStyle {
   snare?: number[];
   hat?: number[];
   clank?: number[];
+  drip?: number[];
+  human?: Humanize;
 }
 
 export const musicState: {
@@ -148,11 +173,31 @@ export const midiHz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 export function chordOf(st: MusicStyle, degree: number): number[] {
   const sc = SCALES[st.scale],
     n = sc.length;
-  return [0, 2, 4].map(k => sc[(degree + k) % n] + 12 * Math.floor((degree + k) / n));
+  return [0, 2, 4].map(k => {
+    const at = degree + k;
+    return sc[((at % n) + n) % n] + 12 * Math.floor(at / n);
+  });
+}
+// deterministic 0..1 for a seed and an index (the same run always places the same small variations)
+function humanUnit(seed: number, index: number): number {
+  let h = (seed | 0) ^ Math.imul(index | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function humanize(st: MusicStyle, index: number): { gain: number; time: number } {
+  const h = st.human;
+  if (!h) return { gain: 1, time: 0 };
+  return {
+    gain: 1 + (humanUnit(h.seed, index) * 2 - 1) * h.gain,
+    time: (humanUnit(h.seed + 1, index) * 2 - 1) * h.time,
+  };
 }
 // what a step's layer functions need: the step in its bar, the chord of the bar and the pitch of the key
 interface StepCtx {
   st: MusicStyle;
+  step: number; // step since the song started
   s: number; // step in the bar
   bar: number;
   chord: number[]; // MIDI notes of the bar's chord
@@ -164,6 +209,7 @@ export function playStep(st: MusicStyle, step: number, t: number, d: number) {
   const bar = Math.floor(step / STEPS_PER_BAR);
   const c: StepCtx = {
     st,
+    step,
     s: step % STEPS_PER_BAR,
     bar,
     chord: chordOf(st, st.prog[bar % st.prog.length]),
@@ -183,21 +229,36 @@ export function playStep(st: MusicStyle, step: number, t: number, d: number) {
   playMel(c);
 }
 // the chord, held for the whole bar
-function playPad({ st, s, chord, root, t, d }: StepCtx) {
+function playPad({ st, step, s, chord, root, t, d }: StepCtx) {
   if (s !== 0) return;
-  chord.forEach((c, i) =>
+  const peak = (st.padPeak ?? PAD_PEAK) * humanize(st, step * 4).gain;
+  const detune = st.padDetune ?? PAD_DETUNE;
+  chord.forEach((c, i) => {
+    const freq = midiHz(root + 12 + c);
     synthNote(
       'pad',
-      midiHz(root + 12 + c),
+      freq,
       t,
       d * STEPS_PER_BAR,
       st.padWave,
-      st.padPeak ?? PAD_PEAK,
+      peak,
       st.padAttack ?? PAD_ATTACK,
       st.padCut,
-      (i - 1) * PAD_DETUNE,
-    ),
-  );
+      (i - 1) * detune,
+    );
+    if ((st.padVoices ?? 1) > 1)
+      synthNote(
+        'pad',
+        freq,
+        t + PAD_DOUBLE_DELAY,
+        d * STEPS_PER_BAR,
+        st.padWave,
+        peak * PAD_DOUBLE_LEVEL,
+        st.padAttack ?? PAD_ATTACK,
+        st.padCut,
+        (i - 1) * detune - detune * 2,
+      );
+  });
 }
 // low drone and wind swell, restarted every SLOW_LAYER_BARS bars (both sound on the pad layer)
 function playDrone({ st, s, bar, t, d }: StepCtx) {
@@ -217,7 +278,7 @@ function playDrone({ st, s, bar, t, d }: StepCtx) {
         iv ? DRONE_DETUNE : -DRONE_DETUNE,
       ),
     );
-  if (st.wind) windSwell(t, len);
+  if (st.wind) windSwell(t, len, st.windLevel ?? 1);
 }
 // boss: a chord stab on every downbeat
 function playBossStab({ st, s, chord, root, t, d }: StepCtx) {
@@ -262,26 +323,30 @@ function playGlitch({ st, chord, root, t, d }: StepCtx) {
       GLITCH_CUT,
     );
 }
-function playBass({ st, s, chord, root, t, d }: StepCtx) {
+function playBass({ st, step, s, chord, root, t, d }: StepCtx) {
   const bass = st.bass;
   const bn = bass && bass.pat[s];
   if (!bass || !bn) return;
+  const h = humanize(st, step * 4 + 1);
   synthNote(
     'bass',
     midiHz(root - 12 + chord[0] + BASS_INTERVALS[bn]),
-    t,
+    t + h.time,
     d * (bass.len ?? BASS_STEPS),
     bass.wave,
-    bass.peak ?? BASS_PEAK,
+    (bass.peak ?? BASS_PEAK) * h.gain,
     bass.attack ?? BASS_ATTACK,
     bass.cut,
   );
 }
-function playDrums({ st, s, t }: StepCtx) {
-  if (st.kick && st.kick[s]) drumKick(t);
-  if (st.snare && st.snare[s]) drumNoise(t, SNARE_LEN, SNARE_VOL, 'bandpass', SNARE_FREQ);
-  if (st.hat && st.hat[s]) drumNoise(t, HAT_LEN, HAT_VOL, 'highpass', HAT_FREQ);
-  if (st.clank && st.clank[s]) drumClank(t);
+function playDrums({ st, step, s, t }: StepCtx) {
+  const h = humanize(st, step * 4 + 2);
+  const at = t + h.time;
+  if (st.kick && st.kick[s]) drumKick(at, h.gain);
+  if (st.snare && st.snare[s]) drumNoise(at, SNARE_LEN, SNARE_VOL * h.gain, 'bandpass', SNARE_FREQ);
+  if (st.hat && st.hat[s]) drumNoise(at, HAT_LEN, HAT_VOL * h.gain, 'highpass', HAT_FREQ);
+  if (st.clank && st.clank[s]) drumClank(at, h.gain);
+  if (st.drip && st.drip[s]) drumDrip(at, h.gain);
 }
 // tension layer (silent unless the mix brings it up): always scheduled so it can fade in mid-bar
 function playTension({ s, bar, chord, root, t, d }: StepCtx) {
@@ -311,20 +376,35 @@ function playTension({ s, bar, chord, root, t, d }: StepCtx) {
       ),
     );
 }
-// the melody layer: an explicit note line, either a plucked string or an oscillator, played on the mel layer
-function playMel({ st, s, t, d }: StepCtx) {
+// the melody layer: an explicit note line, either a plucked string or an oscillator, played on the mel layer.
+// With `loop`, the line runs over that many steps and starts again at 0; without it, one bar (the older shape).
+function playMel({ st, step, t, d }: StepCtx) {
   const mel = st.mel;
   if (!mel) return;
+  const pos = step % (mel.loop ?? STEPS_PER_BAR);
+  const h = humanize(st, step * 4 + 3);
   for (const event of mel.events) {
-    if (event.at !== s) continue;
+    if (event.at !== pos) continue;
     const freq = midiHz(event.note);
     const dur = d * event.len;
-    if (mel.pluck) pluck(t, freq, dur, mel.peak, musicState.layers.mel, mel.send, mel.cut);
-    else synthNote('mel', freq, t, dur, mel.wave ?? 'triangle', mel.peak, mel.attack, mel.cut);
+    if (mel.pluck) pluck(t + h.time, freq, dur, mel.peak * h.gain, musicState.layers.mel, mel.send, mel.cut);
+    else
+      synthNote(
+        'mel',
+        freq,
+        t + h.time,
+        dur,
+        mel.wave ?? 'triangle',
+        mel.peak * h.gain,
+        mel.attack,
+        mel.cut,
+        undefined,
+        mel.vibrato,
+      );
   }
 }
 // metallic hit: two inharmonic square partials through a resonant bandpass, plus a noise tick
-export function drumClank(t: number) {
+export function drumClank(t: number, gain = 1) {
   const ac = actx;
   if (!ac) return;
   CLANK_PARTIALS.forEach(fq => {
@@ -336,7 +416,7 @@ export function drumClank(t: number) {
     f.type = 'bandpass';
     f.frequency.value = CLANK_CUT;
     f.Q.value = CLANK_Q;
-    g.gain.setValueAtTime(CLANK_VOL, t);
+    g.gain.setValueAtTime(CLANK_VOL * gain, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + CLANK_LEN);
     o.connect(f);
     f.connect(g);
@@ -344,10 +424,31 @@ export function drumClank(t: number) {
     o.start(t);
     o.stop(t + CLANK_STOP);
   });
-  drumNoise(t, CLANK_TICK_LEN, CLANK_TICK_VOL, 'bandpass', CLANK_TICK_FREQ);
+  drumNoise(t, CLANK_TICK_LEN, CLANK_TICK_VOL * gain, 'bandpass', CLANK_TICK_FREQ);
+}
+// water drop: a short sine that falls in pitch, with a tiny high noise tick
+export function drumDrip(t: number, gain = 1) {
+  const ac = actx;
+  if (!ac) return;
+  const o = ac.createOscillator(),
+    f = ac.createBiquadFilter(),
+    g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(DRIP_F_START, t);
+  o.frequency.exponentialRampToValueAtTime(DRIP_F_END, t + DRIP_SWEEP);
+  f.type = 'lowpass';
+  f.frequency.value = DRIP_CUT;
+  g.gain.setValueAtTime(DRIP_VOL * gain, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + DRIP_LEN);
+  o.connect(f);
+  f.connect(g);
+  g.connect(musicState.layers.drums);
+  o.start(t);
+  o.stop(t + DRIP_STOP);
+  drumNoise(t, DRIP_TICK_LEN, DRIP_TICK_VOL * gain, 'highpass', DRIP_TICK_FREQ);
 }
 // wind: long noise swell with a slowly sweeping lowpass
-export function windSwell(t: number, dur: number) {
+export function windSwell(t: number, dur: number, level = 1) {
   if (!actx) return;
   const s = actx.createBufferSource(),
     f = actx.createBiquadFilter(),
@@ -360,7 +461,7 @@ export function windSwell(t: number, dur: number) {
   f.frequency.linearRampToValueAtTime(WIND_CUT_PEAK, t + dur * 0.5);
   f.frequency.linearRampToValueAtTime(WIND_CUT_END, t + dur);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(WIND_PEAK, t + dur * WIND_PEAK_AT);
+  g.gain.linearRampToValueAtTime(WIND_PEAK * level, t + dur * WIND_PEAK_AT);
   g.gain.linearRampToValueAtTime(0.0001, t + dur);
   s.connect(f);
   f.connect(g);
@@ -378,6 +479,7 @@ export function synthNote(
   att: number,
   cut: number,
   detune?: number,
+  vibrato?: { cents: number; hz: number },
 ) {
   if (!actx) return;
   const o = actx.createOscillator(),
@@ -396,15 +498,25 @@ export function synthNote(
   g.connect(musicState.layers[layer]);
   o.start(t);
   o.stop(t + dur + NOTE_STOP_PAD);
+  if (vibrato) {
+    const lfo = actx.createOscillator(),
+      depth = actx.createGain();
+    lfo.frequency.value = vibrato.hz;
+    depth.gain.value = vibrato.cents;
+    lfo.connect(depth);
+    depth.connect(o.detune);
+    lfo.start(t);
+    lfo.stop(t + dur + NOTE_STOP_PAD);
+  }
 }
-export function drumKick(t: number) {
+export function drumKick(t: number, gain = 1) {
   if (!actx) return;
   const o = actx.createOscillator(),
     g = actx.createGain();
   o.type = 'sine';
   o.frequency.setValueAtTime(KICK_F_START, t);
   o.frequency.exponentialRampToValueAtTime(KICK_F_END, t + KICK_SWEEP);
-  g.gain.setValueAtTime(KICK_VOL, t);
+  g.gain.setValueAtTime(KICK_VOL * gain, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + KICK_LEN);
   o.connect(g);
   g.connect(musicState.layers.drums);

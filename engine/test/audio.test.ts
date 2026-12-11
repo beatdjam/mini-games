@@ -8,7 +8,10 @@ import {
   MUSIC,
   MUSIC_STYLES,
   type MusicStyle,
+  bossArrangement,
+  chordOf,
   musicState,
+  playStep,
   setMusic,
   setMusicMix,
 } from '../src/audio/music.ts';
@@ -73,6 +76,65 @@ test('music: the game decides the fallback style and the mix; without them nothi
   delete MUSIC_STYLES.rush;
   delete LAYER_MIX.soft;
   delete LAYER_MIX.loud;
+});
+
+test('a chord degree below the tonic stays below it', () => {
+  audioInit();
+  const st: MusicStyle = { bpm: 80, root: 50, scale: 'dorian', prog: [0, -1, 3, 4], padWave: 'sine', padCut: 800 };
+  eq(chordOf(st, 0).join(','), '0,3,7', 'Dm');
+  eq(chordOf(st, -1).join(','), '-2,2,5', 'C one octave down');
+  eq(chordOf(st, 3).join(','), '5,9,12', 'G');
+});
+
+test('the boss arrangement of a melody-led style keeps the line and adds drums, not an arp', () => {
+  audioInit();
+  const line = [{ note: 62, at: 0, len: 4 }];
+  const st: MusicStyle = {
+    bpm: 100,
+    root: 50,
+    scale: 'dorian',
+    prog: [0],
+    padWave: 'triangle',
+    padCut: 900,
+    mel: { pluck: true, cut: 3000, peak: 0.16, attack: 0, events: line },
+  };
+  const boss = bossArrangement(st);
+  eq(boss.bpm, 130, '30% faster');
+  eq(boss.mel!.events, line, 'the same melody');
+  eq(boss.arp, undefined, 'no new arp line');
+  ok(boss.kick && boss.snare && boss.hat, 'more drums');
+});
+
+test('a looping melody, a two-voice pad, human timing, vibrato and a drip all schedule without errors', () => {
+  audioInit();
+  const ac = actx;
+  ok(ac);
+  if (!ac) return;
+  const st: MusicStyle = {
+    bpm: 120,
+    root: 50,
+    scale: 'dorian',
+    prog: [0, -1, 3, 4],
+    padWave: 'triangle',
+    padCut: 800,
+    padVoices: 2,
+    padDetune: 6,
+    mel: {
+      wave: 'sine',
+      cut: 2200,
+      peak: 0.1,
+      attack: 0.05,
+      loop: 32,
+      vibrato: { cents: 7, hz: 5 },
+      events: [{ note: 62, at: 20, len: 4 }],
+    },
+    bass: { wave: 'sine', cut: 300, pat: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0] },
+    kick: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+    drip: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    human: { gain: 0.1, time: 0.005, seed: 1 },
+  };
+  for (let step = 0; step < 40; step++) playStep(st, step, ac.currentTime + 0.01, 0.1);
+  ok(true, 'played two bars without throwing');
 });
 
 test('a sound pans to the side it is given, and the middle goes through no panner', () => {

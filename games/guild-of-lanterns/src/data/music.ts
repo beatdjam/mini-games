@@ -4,14 +4,14 @@ import { LAYER_MIX, MUSIC, MUSIC_STYLES, type MusicStyle } from '@engine/audio/i
 import { leagueMatchIndexes, leagueOfMatch } from './leagues.ts';
 import type { BattleBackdropId } from './view.ts';
 
-// The theme: the chord loop and the melody pattern every arrangement keeps. arp: chord tone index (0-2, +3 = octave
-// up), -1 = rest. prog: chord degrees of the loop.
-const _ = -1;
-export const THEME_PROG: number[] = [0, 5, 3, 4]; // 仮; i - VI - iv - v
-export const THEME_ARP: number[] = [0, _, 2, _, 4, 3, _, 1, _, 2, _, 4, 5, _, 3, _]; // 仮; the lanterns' motif
+// ---- the theme ----
 
-// The guild's theme (provisional, 仮): D dorian, four bars, one note per beat. The current screens keep the older
-// THEME_PROG / THEME_ARP arrangement; later songs can be built from this line.
+const BAR = 16; // 16th-note steps in one bar
+const BEAT = 4; // steps in a quarter note
+
+// The chord loop every arrangement keeps. A negative degree is one octave below the tonic, so the C stays under the D:
+// i - VII - IV - v (Dm C G Am). The bass line follows THEME_BASS.
+export const THEME_PROG: number[] = [0, -1, 3, 4]; // 仮
 export const THEME_SCALE = 'dorian';
 export const THEME_ROOT = 62; // D4
 export const THEME_MELODY: readonly number[] = [
@@ -24,122 +24,257 @@ export const THEME_MELODY: readonly number[] = [
   // A4 G4 E4 D4
   69, 67, 64, 62,
 ];
-export const THEME_BASS: readonly number[] = [38, 36, 43, 45]; // D2 | C2 | G2 | A2
+export const THEME_BASS: readonly number[] = [38, 36, 43, 45]; // 仮; D2 | C2 | G2 | A2
 export const THEME_BASS_END = 38; // D2; the last bar resolves A2 -> D2
 
-// The guild: calm and slow, quiet enough to stay under a long visit.
+export const MUSIC_TUNE = {
+  resultDuck: 0.55, // 仮; how far the music drops while a result frame is open
+  jingleTailMs: 400, // 仮; ms added to one bar so the last note rings out
+  humanGain: 0.1, // 仮; each note's volume moves by this fraction
+  humanTime: 0.005, // 仮; s; each note's start moves by this much
+} as const;
+
+type TuneNote = { note: number; at: number; len: number };
+type Melody = NonNullable<MusicStyle['mel']>;
+type Bass = NonNullable<MusicStyle['bass']>;
+
+// One pass of the theme, one note per beat.
+function themeCycle(bar: number): TuneNote[] {
+  return THEME_MELODY.map((note, i) => ({
+    note,
+    at: (bar + Math.floor(i / 4)) * BAR + (i % 4) * BEAT,
+    len: BEAT,
+  }));
+}
+// The theme with half the notes (the build screen): beats 1 and 3 of each bar.
+function thinnedCycle(bar: number): TuneNote[] {
+  const notes: TuneNote[] = [];
+  for (let b = 0; b < 4; b++) {
+    const base = b * 4;
+    notes.push({ note: THEME_MELODY[base], at: (bar + b) * BAR, len: BEAT * 1.5 });
+    notes.push({ note: THEME_MELODY[base + 2], at: (bar + b) * BAR + BEAT * 2, len: BEAT * 1.5 });
+  }
+  return notes;
+}
+// The theme's phrase chopped short (a fight): each bar's four notes as eighth notes, then a rest.
+function choppedCycle(bar: number): TuneNote[] {
+  const notes: TuneNote[] = [];
+  for (let b = 0; b < 4; b++)
+    for (let i = 0; i < 4; i++) notes.push({ note: THEME_MELODY[b * 4 + i], at: (bar + b) * BAR + i * 2, len: 1.4 });
+  return notes;
+}
+// Fragments only (the forest dungeon): the theme's F and A, two per four bars, with no B.
+function fragmentCycle(bar: number): TuneNote[] {
+  return [
+    { note: THEME_MELODY[1], at: bar * BAR, len: BEAT * 2 },
+    { note: THEME_MELODY[2], at: bar * BAR + BEAT * 2, len: BEAT * 1.5 },
+    { note: THEME_MELODY[9], at: (bar + 2) * BAR, len: BEAT * 2 },
+    { note: THEME_MELODY[8], at: (bar + 2) * BAR + BEAT * 2, len: BEAT * 1.5 },
+  ];
+}
+function shift(notes: readonly TuneNote[], semitones: number): TuneNote[] {
+  return notes.map(n => ({ ...n, note: n.note + semitones }));
+}
+// One pass of a cycle over `bars` bars; the final bar has no melody so the loop can breathe at its seam.
+function loopOf(bars: number, cycle: (bar: number) => TuneNote[]): TuneNote[] {
+  const notes: TuneNote[] = [];
+  for (let bar = 0; bar < bars; bar += 4) notes.push(...cycle(bar));
+  const lastBar = (bars - 1) * BAR;
+  return notes.filter(n => n.at < lastBar);
+}
+
+const GUILD_BARS = 32; // 仮
+const FIELD_BARS = 48; // 仮
+const FOREST_BARS = 64; // 仮
+const GUILD_MELODY = loopOf(GUILD_BARS, themeCycle);
+const BUILD_MELODY = loopOf(GUILD_BARS, thinnedCycle);
+const BATTLE_MELODY = loopOf(FIELD_BARS, choppedCycle);
+const FOREST_MELODY = loopOf(FOREST_BARS, fragmentCycle);
+
+// A small, fixed variation in volume and timing for every note (仮). The seed keeps it the same on every run.
+const human = (seed: number) => ({ gain: MUSIC_TUNE.humanGain, time: MUSIC_TUNE.humanTime, seed });
+
+function plucked(bars: number, events: TuneNote[], cut: number, peak: number, send: number): Melody {
+  return { pluck: true, cut, peak, attack: 0, send, loop: bars * BAR, events };
+}
+function flute(bars: number, events: TuneNote[], cut: number, peak: number, attack: number, send: number): Melody {
+  return { wave: 'sine', cut, peak, attack, send, loop: bars * BAR, vibrato: { cents: 7, hz: 5 }, events };
+}
+// A round bass: a sine through a lowpass (仮).
+function roundBass(pat: number[], cut: number, peak = 0.13): Bass {
+  return { wave: 'sine', cut, peak, attack: 0.008, pat };
+}
+
+// Bass patterns (仮): one root per bar, a root and a fifth, or eighth notes. 1 root, 2 fifth, 0 rest.
+const BASS_ONE = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const BASS_TWO = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0];
+const BASS_EIGHTHS = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0];
+const BASS_SYNC = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 2, 0, 0, 1];
+
+// Drum patterns (仮): syncopated, never a four-on-the-floor kick.
+const KICK_SYNC = [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+const KICK_HIGHLAND = [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
+const KICK_SPARSE = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+const KICK_ONE = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const SNARE_BACK = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+const SNARE_OFF = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0];
+const HAT_EIGHTHS = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0];
+const HAT_BUSY = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1];
+const CLANK_SPARSE = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
+const DRIP_SPARSE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+// ---- the songs ----
+
+// The guild: the theme as it is, calm and slow, melody, bass and a thin bowed pad.
 const GUILD: MusicStyle = {
-  bpm: 68, // 仮
-  root: 43, // 仮; G2
-  scale: 'harmonic', // 仮
+  bpm: 80, // 仮
+  root: 50, // 仮; D3: the bass plays D2 and the pad D4
+  scale: 'dorian',
   prog: THEME_PROG,
   padWave: 'triangle',
-  padCut: 820, // 仮
-  arp: { wave: 'triangle', cut: 1500, echo: true, pat: THEME_ARP },
-  bass: { wave: 'triangle', cut: 300, pat: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-  hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+  padCut: 900, // 仮
+  padPeak: 0.03, // 仮
+  padAttack: 1.2, // 仮
+  padVoices: 2,
+  padDetune: 6, // 仮
+  mel: plucked(GUILD_BARS, GUILD_MELODY, 3200, 0.16, 0.22),
+  bass: roundBass(BASS_TWO, 300, 0.12),
+  human: human(2001),
 };
 
-// The build screen: the guild's song with fewer instruments (the pad and the theme alone).
+// The build screen: the thinned theme, no pad and no drums.
 const BUILD: MusicStyle = {
-  bpm: 60, // 仮
-  root: 43, // 仮
-  scale: 'harmonic',
+  bpm: 72, // 仮
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
   padWave: 'triangle',
-  padCut: 700,
-  arp: { wave: 'triangle', cut: 1250, echo: true, pat: THEME_ARP },
+  padCut: 800, // 仮
+  padPeak: 0.02, // 仮
+  padAttack: 1.2,
+  mel: flute(GUILD_BARS, BUILD_MELODY, 2200, 0.14, 0.09, 0.25),
+  bass: roundBass(BASS_ONE, 280, 0.1),
+  human: human(2002),
 };
 
-// The six battlefields: the theme at another tempo, key, scale, set of instruments and rhythm.
+// The six battlefields keep the fight's melody and differ in tempo, timbre, drums and a thin ambience.
 const YARD: MusicStyle = {
-  bpm: 116, // 仮; the training yard: light and quick
-  root: 45, // 仮; A2
-  scale: 'harmonic',
+  bpm: 112, // 仮
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
   padWave: 'triangle',
-  padCut: 1100,
-  arp: { wave: 'square', cut: 1800, pat: THEME_ARP },
-  bass: { wave: 'triangle', cut: 360, pat: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0] },
-  kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-  snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-  hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+  padCut: 850, // 仮
+  padPeak: 0.02,
+  padAttack: 0.6,
+  padVoices: 2,
+  padDetune: 5,
+  mel: plucked(FIELD_BARS, BATTLE_MELODY, 3400, 0.17, 0.16),
+  bass: roundBass(BASS_EIGHTHS, 360, 0.13),
+  kick: KICK_SYNC,
+  snare: SNARE_BACK,
+  hat: HAT_EIGHTHS,
+  human: human(2101),
 };
 
 const FOREST: MusicStyle = {
-  bpm: 90, // 仮; the forest: soft and woody
-  root: 43,
-  scale: 'harmonic',
+  bpm: 100, // 仮; the forest dungeon: fragments over wind
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
   padWave: 'triangle',
-  padCut: 900,
-  arp: { wave: 'triangle', cut: 1400, echo: true, pat: THEME_ARP },
-  bass: { wave: 'triangle', cut: 320, pat: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 2, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-  hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+  padCut: 700, // 仮
+  padPeak: 0.026,
+  padAttack: 1.6,
+  padVoices: 2,
+  padDetune: 7,
+  wind: true,
+  windLevel: 0.5, // 仮
+  mel: plucked(FOREST_BARS, FOREST_MELODY, 2600, 0.13, 0.3),
+  bass: roundBass(BASS_ONE, 260, 0.11),
+  kick: KICK_ONE,
+  human: human(2102),
 };
 
 const HIGHLAND: MusicStyle = {
-  bpm: 104, // 仮; the highland: open and windy
-  root: 46, // 仮; Bb2
-  scale: 'minor',
+  bpm: 118, // 仮
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
   padWave: 'triangle',
-  padCut: 1000,
-  arp: { wave: 'square', cut: 1700, pat: THEME_ARP },
-  bass: { wave: 'square', cut: 380, pat: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 2, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-  snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-  hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+  padCut: 1000, // 仮
+  padPeak: 0.02,
+  padAttack: 0.8,
+  padVoices: 2,
+  padDetune: 5,
+  mel: flute(FIELD_BARS, BATTLE_MELODY, 2400, 0.15, 0.06, 0.2),
+  bass: roundBass(BASS_SYNC, 340, 0.13),
+  kick: KICK_HIGHLAND,
+  snare: SNARE_BACK,
+  hat: HAT_EIGHTHS,
+  human: human(2103),
 };
 
 const CRYPT: MusicStyle = {
-  bpm: 74, // 仮; the crypt: dark and slow, a low drone and metal
-  root: 38, // 仮; D2
-  scale: 'phrygian',
+  bpm: 104, // 仮; low drone and clank
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
-  padWave: 'sawtooth',
-  padCut: 480,
+  padWave: 'triangle',
+  padCut: 520, // 仮
+  padPeak: 0.03,
+  padAttack: 1.2,
+  padVoices: 2,
+  padDetune: 8,
   drone: true,
-  arp: { wave: 'square', cut: 1000, echo: true, pat: THEME_ARP },
-  bass: { wave: 'sawtooth', cut: 260, pat: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-  clank: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+  mel: plucked(FIELD_BARS, shift(BATTLE_MELODY, -12), 2200, 0.13, 0.25),
+  bass: roundBass(BASS_ONE, 240, 0.12),
+  kick: KICK_SPARSE,
+  clank: CLANK_SPARSE,
+  human: human(2104),
 };
 
 const STORM: MusicStyle = {
-  bpm: 138, // 仮; the storm: fast and driving
-  root: 40, // 仮; E2
-  scale: 'phrygian',
+  bpm: 120, // 仮; the strongest wind and the densest drums
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
-  padWave: 'sawtooth',
-  padCut: 900,
-  arp: { wave: 'sawtooth', cut: 1600, pat: THEME_ARP },
-  bass: { wave: 'sawtooth', cut: 420, pat: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 1, 0] },
-  kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-  snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-  hat: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+  padWave: 'triangle',
+  padCut: 900, // 仮
+  padPeak: 0.03,
+  padAttack: 0.5,
+  padVoices: 2,
+  padDetune: 5,
+  wind: true,
+  windLevel: 1.5, // 仮
+  mel: flute(FIELD_BARS, BATTLE_MELODY, 2800, 0.17, 0.04, 0.16),
+  bass: roundBass(BASS_EIGHTHS, 420, 0.14),
+  kick: KICK_SYNC,
+  snare: SNARE_OFF,
+  hat: HAT_BUSY,
+  human: human(2105),
 };
 
 const CAVE: MusicStyle = {
-  bpm: 66, // 仮; the cave: scarce and hollow
-  root: 36, // 仮; C2
-  scale: 'locrian',
+  bpm: 100, // 仮; low, sparse and full of water drops
+  root: 50,
+  scale: 'dorian',
   prog: THEME_PROG,
   padWave: 'triangle',
-  padCut: 620,
+  padCut: 600, // 仮
+  padPeak: 0.025,
+  padAttack: 1.4,
+  padVoices: 2,
+  padDetune: 8,
   drone: true,
-  wind: true,
-  oct: -1,
-  arp: { wave: 'triangle', cut: 1200, echo: true, pat: THEME_ARP },
-  bass: { wave: 'triangle', cut: 260, pat: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  hat: [0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+  mel: plucked(FIELD_BARS, shift(BATTLE_MELODY, -12), 2000, 0.12, 0.35),
+  bass: roundBass(BASS_ONE, 240, 0.11),
+  kick: KICK_ONE,
+  drip: DRIP_SPARSE,
+  human: human(2106),
 };
 
-// The short jingles: victory, defeat, a league conquest, and every league cleared. Each plays one pass and the page
-// returns to the screen's song after its ms (the victory is one full bar; the others add a short tail).
+// ---- the jingles ----
 // The victory jingle (provisional, 仮): the theme's ending lifted to A4 -> C5 -> D5 and held. Three voices only:
 // a plucked melody, a D2 bass and a thin pad. One bar at bpm 150 is about 1.6 s.
 export const JINGLE_WIN_TUNE = {
@@ -156,7 +291,7 @@ export const JINGLE_WIN_TUNE = {
       { note: 74, at: 8, len: 8 }, // D5, held
     ],
   },
-  bass: { decay: 'exp', wave: 'triangle' as OscillatorType, cut: 240, peak: 0.16, attack: 0.01 }, // 仮; D2
+  bass: { decay: 'exp', wave: 'sine' as OscillatorType, cut: 240, peak: 0.16, attack: 0.01 }, // 仮; D2
   pad: { decay: 'exp', wave: 'triangle' as OscillatorType, cut: 1100, peak: 0.03, attack: 0.2 }, // 仮; thin
 } as const;
 
@@ -169,6 +304,8 @@ const JINGLE_WIN: MusicStyle = {
   padCut: JINGLE_WIN_TUNE.pad.cut,
   padPeak: JINGLE_WIN_TUNE.pad.peak,
   padAttack: JINGLE_WIN_TUNE.pad.attack,
+  padVoices: 2,
+  padDetune: 6,
   mel: {
     pluck: JINGLE_WIN_TUNE.melody.pluck,
     cut: JINGLE_WIN_TUNE.melody.cut,
@@ -187,45 +324,83 @@ const JINGLE_WIN: MusicStyle = {
   },
 };
 
-const JINGLE_LOSE: MusicStyle = {
-  bpm: 96, // 仮
-  root: 38,
-  scale: 'minor',
-  prog: [0],
-  padWave: 'triangle',
-  padCut: 600,
-  arp: { wave: 'triangle', cut: 900, echo: true, pat: [4, _, _, 2, _, _, 1, _, 0, _, _, 2, _, 1, _, 0] },
-  bass: { wave: 'triangle', cut: 260, pat: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-};
+// The other jingles share the victory's three voices (a plucked line, a round bass and a thin pad) (仮).
+const JINGLE_VOICES = {
+  pluckCut: 3000,
+  pluckPeak: 0.17,
+  send: 0.22,
+  padCut: 1000,
+  padPeak: 0.03,
+  padAttack: 0.25,
+  bassCut: 240,
+  bassPeak: 0.14,
+} as const;
 
-const JINGLE_CONQUEST: MusicStyle = {
-  bpm: 132, // 仮
-  root: 48, // 仮; C3
-  scale: 'harmonic',
-  prog: [0, 4],
-  padWave: 'triangle',
-  padCut: 1500,
-  arp: { wave: 'square', cut: 2400, pat: [0, _, 2, 4, _, 5, _, 4, 2, _, 4, _, 5, _, 4, _] },
-  bass: { wave: 'square', cut: 420, pat: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 2, 0] },
-  kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-  snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-  hat: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
-};
+function jingle(bpm: number, prog: number[], events: TuneNote[], bars: number, seed: number): MusicStyle {
+  return {
+    bpm,
+    root: 50,
+    scale: 'dorian',
+    prog,
+    padWave: 'triangle',
+    padCut: JINGLE_VOICES.padCut,
+    padPeak: JINGLE_VOICES.padPeak,
+    padAttack: JINGLE_VOICES.padAttack,
+    padVoices: 2,
+    padDetune: 6,
+    mel: {
+      pluck: true,
+      cut: JINGLE_VOICES.pluckCut,
+      peak: JINGLE_VOICES.pluckPeak,
+      attack: 0,
+      send: JINGLE_VOICES.send,
+      loop: bars * BAR,
+      events,
+    },
+    bass: {
+      wave: 'sine',
+      cut: JINGLE_VOICES.bassCut,
+      peak: JINGLE_VOICES.bassPeak,
+      attack: 0.01,
+      len: BAR,
+      pat: BASS_ONE,
+    },
+    human: human(seed),
+  };
+}
 
-const JINGLE_CLEAR: MusicStyle = {
-  bpm: 100, // 仮
-  root: 43,
-  scale: 'harmonic',
-  prog: [0, 3, 4],
-  padWave: 'triangle',
-  padCut: 1300,
-  arp: { wave: 'triangle', cut: 2000, echo: true, pat: THEME_ARP },
-  bass: { wave: 'triangle', cut: 360, pat: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-  snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-  hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
-};
+// D5 C5 A4 F4: the theme's notes falling and fading (仮).
+const JINGLE_LOSE_EVENTS: TuneNote[] = [
+  { note: 74, at: 0, len: 2 },
+  { note: 72, at: 3, len: 2 },
+  { note: 69, at: 6, len: 3 },
+  { note: 65, at: 9, len: 7 },
+];
+// A C D F G A D: the theme's notes rising twice as long as the victory (仮).
+const JINGLE_CONQUEST_EVENTS: TuneNote[] = [
+  { note: 69, at: 0, len: 2 },
+  { note: 72, at: 4, len: 2 },
+  { note: 74, at: 8, len: 2 },
+  { note: 77, at: 12, len: 2 },
+  { note: 79, at: 16, len: 2 },
+  { note: 81, at: 20, len: 4 },
+  { note: 74, at: 24, len: 6 },
+];
+// The theme's last two bars (D F A B | A G E D) (仮).
+const JINGLE_CLEAR_EVENTS: TuneNote[] = [
+  { note: 62, at: 0, len: 3 },
+  { note: 65, at: 4, len: 3 },
+  { note: 69, at: 8, len: 3 },
+  { note: 71, at: 12, len: 4 },
+  { note: 69, at: 16, len: 3 },
+  { note: 67, at: 20, len: 3 },
+  { note: 64, at: 24, len: 3 },
+  { note: 62, at: 28, len: 4 },
+];
+
+const JINGLE_LOSE = jingle(76, [0], JINGLE_LOSE_EVENTS, 1, 3201);
+const JINGLE_CONQUEST = jingle(126, [0, 4], JINGLE_CONQUEST_EVENTS, 2, 3202);
+const JINGLE_CLEAR = jingle(92, [3, 4], JINGLE_CLEAR_EVENTS, 2, 3203);
 
 export const GL_MUSIC_STYLES: Record<string, MusicStyle> = {
   'gl.guild': GUILD,
@@ -244,7 +419,7 @@ export const GL_MUSIC_STYLES: Record<string, MusicStyle> = {
 Object.assign(MUSIC_STYLES, GL_MUSIC_STYLES);
 
 // The scene a screen plays. A fight and a strong fight take the battlefield's song; strong plays the engine's boss
-// arrangement of it.
+// arrangement of it (same melody, more drums and a faster bass).
 export type MusicScene = 'guild' | 'build' | 'fight' | 'strong';
 export const SCENE_MUSIC: Record<MusicScene, string> = {
   guild: 'gl.guild',
@@ -281,26 +456,22 @@ export function sceneMusic(scene: MusicScene, field: BattleBackdropId): string {
 
 // The short jingles and how long each plays before the screen's song comes back.
 export type JingleKind = 'win' | 'lose' | 'conquest' | 'clear';
-export const MUSIC_TUNE = {
-  resultDuck: 0.55, // 仮; how far the music drops while a result frame is open
-  jingleTailMs: 400, // 仮; ms added to one bar so the last note rings out
-} as const;
 const barMs = (bpm: number, bars: number): number => (240000 / bpm) * bars;
 export const JINGLES: Record<JingleKind, { style: string; ms: number }> = {
   win: { style: 'gl.jingle.win', ms: barMs(150, 1) },
-  lose: { style: 'gl.jingle.lose', ms: barMs(96, 1) + MUSIC_TUNE.jingleTailMs },
-  conquest: { style: 'gl.jingle.conquest', ms: barMs(132, 2) + MUSIC_TUNE.jingleTailMs },
-  clear: { style: 'gl.jingle.clear', ms: barMs(100, 2) + MUSIC_TUNE.jingleTailMs },
+  lose: { style: 'gl.jingle.lose', ms: barMs(76, 1) + MUSIC_TUNE.jingleTailMs },
+  conquest: { style: 'gl.jingle.conquest', ms: barMs(126, 2) + MUSIC_TUNE.jingleTailMs },
+  clear: { style: 'gl.jingle.clear', ms: barMs(92, 2) + MUSIC_TUNE.jingleTailMs },
 };
 
-// Layer levels per scene: the guild keeps the drums faint and the build screen has none; a fight brings them in, and a
-// jingle is mostly the theme and a beat.
+// Layer levels per scene: the melody carries every song. A fight adds a thin pad and drums; a jingle is melody, bass
+// and pad. The arp and tension layers stay silent (no chord-tone arpeggio and no sawtooth ostinato).
 const GL_LAYER_MIX: Record<string, Record<string, number>> = {
-  guild: { pad: 0.9, arp: 0.5, bass: 0.3, drums: 0.25, tension: 0 },
-  build: { pad: 0.8, arp: 0.45, bass: 0, drums: 0, tension: 0 },
-  field: { pad: 0.75, arp: 0.8, bass: 0.7, drums: 0.85, tension: 0.12 },
-  boss: { pad: 0.8, arp: 1, bass: 1, drums: 1, tension: 0.35 },
-  jingle: { pad: 0.9, arp: 1, bass: 0.5, drums: 0.5, tension: 0, mel: 1 },
+  guild: { pad: 0.9, mel: 0.9, arp: 0, bass: 0.35, drums: 0, tension: 0 },
+  build: { pad: 0, mel: 1, arp: 0, bass: 0.4, drums: 0, tension: 0 },
+  field: { pad: 0.55, mel: 1, arp: 0, bass: 0.8, drums: 0.85, tension: 0 },
+  boss: { pad: 0.7, mel: 1, arp: 0, bass: 1, drums: 1, tension: 0 },
+  jingle: { pad: 0.9, mel: 1, arp: 0, bass: 0.5, drums: 0, tension: 0 },
 };
 Object.assign(LAYER_MIX, GL_LAYER_MIX);
 

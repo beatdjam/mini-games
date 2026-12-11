@@ -6,6 +6,10 @@ import {
   BOSS_ARP_CUT_DEFAULT,
   BOSS_ARP_CUT_MUL,
   BOSS_BASS_CUT,
+  BOSS_MELODY_BASS_PAT,
+  BOSS_MELODY_HAT,
+  BOSS_MELODY_KICK,
+  BOSS_MELODY_SNARE,
   BOSS_PAD_CUT_MUL,
   BOSS_TEMPO_MUL,
   BUS_GAIN,
@@ -37,8 +41,20 @@ export interface MusicConfig {
 }
 export const MUSIC: MusicConfig = { fallback: null, mixOf: () => null, fadeOf: () => MIX_FADE };
 // boss arrangement of a sector style: same key and chords, 30% faster (BOSS_TEMPO_MUL), 16th-note arp with octave jumps,
-// octave-bouncing 8th bass, full drums with 16th hats, and a chord stab on every downbeat
+// octave-bouncing 8th bass, full drums with 16th hats, and a chord stab on every downbeat.
+// A style that keeps its melody in `mel` and has no `arp` keeps that same line: a denser syncopated drum part, an
+// eighth-note bass and the same pad, with no new melodic layer (no arp and no chord stab).
 export function bossArrangement(st: MusicStyle): MusicStyle {
+  const melodyLed = st.mel !== undefined && st.arp === undefined;
+  if (melodyLed)
+    return Object.assign({}, st, {
+      bpm: Math.round(st.bpm * BOSS_TEMPO_MUL),
+      padCut: st.padCut * BOSS_PAD_CUT_MUL,
+      bass: { wave: st.bass?.wave ?? 'sine', cut: st.bass?.cut ?? BOSS_BASS_CUT, pat: BOSS_MELODY_BASS_PAT },
+      kick: BOSS_MELODY_KICK,
+      snare: BOSS_MELODY_SNARE,
+      hat: BOSS_MELODY_HAT,
+    });
   return Object.assign({}, st, {
     bpm: Math.round(st.bpm * BOSS_TEMPO_MUL),
     boss: true,
