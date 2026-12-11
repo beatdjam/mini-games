@@ -123,7 +123,6 @@
   --gl-league-foe-top:6px; /* provisional (仮): above the enemy faces on a league card */
   --gl-league-foot-row-gap:6px; /* provisional (仮): between the foot's lines */
   --gl-league-reward-gap:6px; /* provisional (仮): between the conquest label and its reward */
-  --gl-league-part-gap:4px; /* provisional (仮): between reward parts */
   --gl-match-panel-pad:16px 18px; /* provisional (仮): the match column's inner padding */
   --gl-match-list-gap:10px; /* provisional (仮): between the rows of the match list */
   --gl-match-num:30px; /* provisional (仮): a match row's number circle */
@@ -362,10 +361,10 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .league.locked .league-foe img{filter:grayscale(.8) brightness(.5);opacity:.75}
 .league-foot{display:flex;flex-direction:column;gap:var(--gl-league-foot-row-gap);margin-top:8px;font-size:var(--gl-font-small);font-weight:800}
 .league-meta{color:var(--gl-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.league-reward-group{display:flex;align-items:center;gap:var(--gl-league-reward-gap);min-width:0;white-space:nowrap}
+.league-reward-group{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gl-league-reward-gap);min-width:0}
 .league-reward-label{color:var(--gl-lamp);white-space:nowrap}
-.league-reward{display:flex;align-items:center;flex-wrap:nowrap;gap:var(--gl-league-part-gap);min-width:0;overflow:hidden}
-.league-reward-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--gl-muted)}
+.league-reward{display:contents}
+.league-reward-text{min-width:0;font-weight:700;color:var(--gl-muted)}
 .league-recruit{flex:0 0 auto;position:relative;display:grid;place-items:center;width:var(--gl-league-recruit);height:var(--gl-league-recruit);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
 .league-recruit img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;filter:brightness(0) invert(.3);opacity:.9}
 .league-recruit-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:var(--gl-font-small);font-weight:var(--gl-weight-heading);color:var(--gl-text);text-shadow:0 0 4px var(--gl-night)}
