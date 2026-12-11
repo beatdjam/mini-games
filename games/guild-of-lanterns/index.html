@@ -411,7 +411,8 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .roster-stat dt{color:var(--gl-dim)}
 .roster-stat dd{margin:0;font-weight:800;color:var(--gl-text);font-variant-numeric:tabular-nums}
 .roster-elements{display:flex;flex-wrap:wrap;gap:3px;margin:0}
-.roster-skills{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:baseline;gap:3px;min-width:0}
+.roster-skills{grid-column:1 / -1;display:flex;flex-wrap:nowrap;align-items:baseline;gap:3px;min-width:0;overflow:hidden;white-space:nowrap}
+.roster-skills>*{flex:none}
 .roster-skills-label{font-size:var(--gl-font-tiny);color:var(--gl-dim)}
 .skill-chip{font-size:var(--gl-font-tiny);line-height:1.3;padding:1px 6px}
 .roster-toggle{font-size:var(--gl-font-label);padding:3px 10px;margin-top:4px;align-self:flex-start}

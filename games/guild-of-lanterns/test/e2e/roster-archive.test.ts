@@ -113,6 +113,12 @@ test('each roster card lists the skills its member has opened, with the effect i
   // A skill a later rank opens does not show yet.
   expect(el('#glRoster [data-roster-member="mage-1"] .roster-skills [data-skill="waterAttack"]')).toBeNull();
   expect(el('#glRoster .roster-skills-label').textContent).toBe(t('guild.skills'));
+  // The skills stay on one line on every card, so a narrow bench card does not grow; the row's title names them all.
+  for (const row of el('#glRoster').querySelectorAll<HTMLElement>('.roster-skills')) {
+    const chip = row.querySelector<HTMLElement>('.skill-chip')!;
+    expect(row.offsetHeight).toBeLessThanOrEqual(chip.offsetHeight + 2);
+    expect(row.title.length).toBeGreaterThan(0);
+  }
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster');
 });
 

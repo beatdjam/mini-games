@@ -1862,6 +1862,10 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
     label.className = 'roster-skills-label';
     label.textContent = t('guild.skills');
     skills.prepend(label);
+    // One line on every card: the chips that do not fit are cut, and the row's title names them all.
+    skills.title = skillActions(memberActions(guildParts(arena), member, memberRank(arena, member.id)))
+      .map(action => t(`action.${action}`))
+      .join(' · ');
     item.append(skills);
   }
   if (deployed) {
