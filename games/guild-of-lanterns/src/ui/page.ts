@@ -6,7 +6,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
 import {
   LEAGUES,
   REWARD_PICK_COUNT,
@@ -31,16 +31,18 @@ import {
   type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import { BATTLE_RULES } from '../data/rules.ts';
 import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
+  partyBase,
   stepBattle,
   type BattleEvent,
   type BattleOutcome,
   type BattleRun,
 } from '../logic/battle.ts';
-import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
+import { conditionTarget, deadRules, type DeadRuleReason, type GambitActor } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
   archivePartUsage,
@@ -109,7 +111,7 @@ import {
   type BattleBackdropId,
 } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
-import { masteryStatus } from '../logic/mastery.ts';
+import { masteryStatMul, masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
@@ -140,10 +142,15 @@ let lastArenaMatch: number | null = null;
 let selectedMemberIndex = 0;
 let reachMemberIndex = 0;
 let reachAction: ActionKind = 'attack';
+// The condition of the rule whose reach the board shows; the default attack looks for the nearest enemy.
+let reachWhen: GambitCondition | null = { kind: 'nearestEnemy' };
 // The enemy token whose explanation took the rules column's place. An ally's token puts the rules back.
 let enemyHelp: { seat: number; kind: EnemyKind; count: number } | null = null;
 let speed: Speed = 1;
 let currentRun: BattleRun | null = null;
+// The run the last battle or floor left. The member cards keep its last HP and rule counts after the fight ends, until
+// the next battle begins.
+let lastRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
 let timer: number | null = null;
 let flashTimer: number | null = null;
@@ -385,7 +392,11 @@ function wireButtons(): void {
     const enemy = target.closest<HTMLElement>('[data-enemy-kind]');
     if (enemy) {
       const kind = enemy.dataset.enemyKind as EnemyKind;
-      showEnemyHelp(kind, Number(enemy.dataset.seat), Number(enemy.dataset.count) || 1);
+      const reach =
+        enemy.dataset.reach === 'reach' || enemy.dataset.reach === 'out' || enemy.dataset.reach === 'air'
+          ? (enemy.dataset.reach as ReachMark)
+          : null;
+      showEnemyHelp(kind, Number(enemy.dataset.seat), Number(enemy.dataset.count) || 1, enemy.dataset.enemyName, reach);
       return;
     }
     const token = target.closest<HTMLElement>('[data-member-index]');
@@ -444,6 +455,7 @@ function changed(): void {
 function resetBattle(): void {
   stopTimer();
   currentRun = null;
+  lastRun = null;
   currentDive = null;
   hitTally = null;
   shownHits = null;
@@ -476,9 +488,9 @@ function hide(box: HTMLElement): void {
   updateStageFilm();
 }
 
-// The fight's way-on buttons stay in the top row until a result moves them under the result frame.
+// The fight's way-on buttons stay in the top band until a result moves them under the result frame.
 function restoreFightActions(): void {
-  const controls = document.querySelector<HTMLElement>('#glBattle .fight-head .controls');
+  const controls = document.querySelector<HTMLElement>('#glTopFightControls');
   if (!controls) return;
   const batch = $('glBatch');
   for (const id of FIGHT_ACTION_IDS) {
@@ -517,8 +529,10 @@ function updateStageFilm(): void {
   $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
-// Start counting the rules that hold in the battle about to run.
+// Start counting the rules that hold in the battle about to run. The previous battle's last HP and counts leave the
+// member cards here.
 function beginHits(): void {
+  lastRun = null;
   hitTally = emptyTally();
   shownHits = null;
   clearFightGlow();
@@ -689,14 +703,21 @@ function selectMember(index: number): void {
   selectedMemberIndex = count === 0 ? 0 : Math.max(0, Math.min(count - 1, index));
   reachMemberIndex = selectedMemberIndex;
   reachAction = 'attack';
+  reachWhen = { kind: 'nearestEnemy' };
   hideRuleHelp();
   renderParty();
   renderReach();
 }
 
 // An enemy token takes over the rules column: the name, attribute and count, then one line each for its traits, its own
-// move and the attributes that beat it.
-function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
+// move and the attributes that beat it. A target a melee cannot reach while it flies says why.
+function showEnemyHelp(
+  kind: EnemyKind,
+  seat: number,
+  count: number,
+  name = t(`enemy.${kind}`),
+  reach: ReachMark | null = null,
+): void {
   enemyHelp = { seat, kind, count };
   hideRuleHelp();
   $('glParty').hidden = true;
@@ -705,10 +726,10 @@ function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
   box.replaceChildren();
   const head = document.createElement('div');
   head.className = 'enemy-help-head';
-  const name = document.createElement('span');
-  name.className = 'enemy-help-name';
-  name.textContent = t(`enemy.${kind}`);
-  head.append(name);
+  const nameNode = document.createElement('span');
+  nameNode.className = 'enemy-help-name';
+  nameNode.textContent = name;
+  head.append(nameNode);
   const def = ENEMIES[kind];
   if (def.element) {
     head.append(enemyHelpSeparator(), elementChip(def.element, 'enemy-help-element'));
@@ -719,6 +740,12 @@ function showEnemyHelp(kind: EnemyKind, seat: number, count: number): void {
   amount.textContent = t('board.count', { n: count });
   head.append(amount);
   box.append(head);
+  if (reach === 'air') {
+    const reason = document.createElement('div');
+    reason.className = 'enemy-help-line enemy-help-reason';
+    reason.textContent = t('builder.reach.airReason');
+    box.append(reason);
+  }
   for (const line of describeEnemy(kind)) {
     const node = document.createElement('div');
     node.className = 'enemy-help-line';
@@ -1127,6 +1154,12 @@ function leagueMatchRow(index: number, position: number, current: boolean): HTML
   reward.className = 'league-match-reward';
   reward.textContent = t('arena.rewardWon', { parts });
   detail.append(foes, reward);
+  if (!open) {
+    const lockReason = document.createElement('span');
+    lockReason.className = 'league-match-lock-reason';
+    lockReason.textContent = t('guild.matchLockedReason');
+    detail.append(lockReason);
+  }
   button.append(number, name, mark, detail);
   return button;
 }
@@ -1160,15 +1193,6 @@ function leagueResetRow(): HTMLElement {
   return row;
 }
 
-function enemyGroups(enemies: readonly EnemySpawn[], row: 'front' | 'back'): Map<EnemyKind, number> {
-  const groups = new Map<EnemyKind, number>();
-  for (const spawn of enemies) {
-    if (spawn.row !== row) continue;
-    groups.set(spawn.kind, (groups.get(spawn.kind) ?? 0) + 1);
-  }
-  return groups;
-}
-
 // The build screen's reach marks: the selected member and the action the player is on decide what reaches each enemy.
 function memberReachActor(index: number): ReachActor | null {
   const slot = activeParty()[index];
@@ -1183,10 +1207,125 @@ function enemyReachActor(kind: EnemyKind, row: Row): ReachActor {
   return { row, reach: def.reach, attack: def.attack, airborne: def.traits.includes('flying') };
 }
 
-function opponentReach(kind: EnemyKind, row: Row): ReachMark | null {
-  const actor = memberReachActor(reachMemberIndex);
-  if (!actor) return null;
-  return reachMark(actor, enemyReachActor(kind, row), reachAction);
+// The screen's own view of one enemy, with every field a condition may read. Damage and timing stay in the battle.
+function enemyGambitActor(kind: EnemyKind, row: Row): GambitActor {
+  const def = ENEMIES[kind];
+  return {
+    classKind: null,
+    hp: def.hp,
+    maxHp: def.hp,
+    mp: 0,
+    maxMp: 0,
+    spirit: 0,
+    maxSpirit: 0,
+    alive: true,
+    row,
+    traits: def.traits,
+    element: def.element,
+    attack: def.attack,
+    reach: def.reach,
+    airborne: def.traits.includes('flying'),
+    casting: false,
+    aimTarget: null,
+  };
+}
+
+// The selected member as a condition sees it. A rule that picks an ally or the member itself finds no enemy arrow.
+function selectedGambitActor(): GambitActor | null {
+  const slot = activeParty()[reachMemberIndex];
+  if (!slot) return null;
+  const member = activeMember(reachMemberIndex);
+  const row = member ? memberRow(arena, member.id) : slot.row;
+  return {
+    classKind: slot.classKind,
+    hp: 1,
+    maxHp: 1,
+    mp: 0,
+    maxMp: 0,
+    spirit: 0,
+    maxSpirit: 0,
+    alive: true,
+    row,
+    traits: [],
+    element: null,
+    attack: CLASSES[slot.classKind].attack,
+    reach: CLASS_TUNE[slot.classKind].reach,
+    airborne: false,
+    casting: false,
+    aimTarget: null,
+  };
+}
+
+interface EnemyPlacement {
+  kind: EnemyKind;
+  row: Row;
+  count: number;
+  slot: number;
+  name: string;
+  spawnIndexes: number[]; // positions in currentOpponents(), so a condition's pick maps back to its token
+}
+
+// One token per enemy when the row has seats for them, so a condition's pick has one token to point at. A row with more
+// enemies than seats keeps the old grouping by kind and adds the count.
+function enemyPlacements(spawns: readonly EnemySpawn[]): EnemyPlacement[] {
+  const totals = new Map<EnemyKind, number>();
+  for (const spawn of spawns) totals.set(spawn.kind, (totals.get(spawn.kind) ?? 0) + 1);
+  const seen = new Map<EnemyKind, number>();
+  const numbers = spawns.map(spawn => {
+    const number = (seen.get(spawn.kind) ?? 0) + 1;
+    seen.set(spawn.kind, number);
+    return number;
+  });
+  const placements: EnemyPlacement[] = [];
+  for (const row of ['front', 'back'] as const) {
+    const entries = spawns.map((spawn, index) => ({ spawn, index })).filter(entry => entry.spawn.row === row);
+    if (entries.length > FRONT_SEATS.length) {
+      const groups = new Map<EnemyKind, number[]>();
+      for (const entry of entries) {
+        const members = groups.get(entry.spawn.kind) ?? [];
+        members.push(entry.index);
+        groups.set(entry.spawn.kind, members);
+      }
+      const slots = groupSlots(groups.size);
+      let at = 0;
+      for (const [kind, indexes] of groups) {
+        const slot = slots[at++];
+        if (slot === undefined) continue;
+        placements.push({ kind, row, count: indexes.length, slot, name: t(`enemy.${kind}`), spawnIndexes: indexes });
+      }
+      continue;
+    }
+    const slots = groupSlots(entries.length);
+    entries.forEach((entry, at) => {
+      const slot = slots[at];
+      if (slot === undefined) return;
+      const kindName = t(`enemy.${entry.spawn.kind}`);
+      const total = totals.get(entry.spawn.kind) ?? 1;
+      const name = total > 1 ? t('board.enemyNumbered', { name: kindName, n: numbers[entry.index]! }) : kindName;
+      placements.push({
+        kind: entry.spawn.kind,
+        row,
+        count: 1,
+        slot,
+        name,
+        spawnIndexes: [entry.index],
+      });
+    });
+  }
+  return placements;
+}
+
+// The token the picked rule aims at: the condition's pick among the enemies, or none for an ally rule.
+function reachTargetToken(placements: readonly EnemyPlacement[], spawns: readonly EnemySpawn[]): EnemyPlacement | null {
+  if (!reachWhen) return null;
+  const self = selectedGambitActor();
+  if (!self) return null;
+  const actors = spawns.map(spawn => enemyGambitActor(spawn.kind, spawn.row));
+  const target = conditionTarget(reachWhen, { self, allies: [self], enemies: actors });
+  if (!target) return null;
+  const index = actors.indexOf(target);
+  if (index < 0) return null;
+  return placements.find(placement => placement.spawnIndexes.includes(index)) ?? null;
 }
 
 // The chosen action's reach only means something for an enemy; a self or ally action falls back to the normal attack.
@@ -1243,23 +1382,23 @@ function boardModel(): BoardModel {
     });
   });
 
-  const enemies: BoardEnemyToken[] = [];
-  for (const row of ['front', 'back'] as const) {
-    const groups = [...enemyGroups(currentOpponents(), row)];
-    const slots = groupSlots(groups.length);
-    groups.forEach(([kind, count], index) => {
-      const slot = slots[index];
-      if (slot === undefined) return;
-      enemies.push({
-        kind,
-        row,
-        count,
-        slot,
-        reach: opponentReach(kind, row),
-        title: boardEnemyTitle(kind, count),
-      });
-    });
-  }
+  const spawns = currentOpponents();
+  const placements = enemyPlacements(spawns);
+  const target = reachTargetToken(placements, spawns);
+  const actor = memberReachActor(reachMemberIndex);
+  const enemies: BoardEnemyToken[] = placements.map(placement => {
+    const reach = actor ? reachMark(actor, enemyReachActor(placement.kind, placement.row), reachAction) : null;
+    return {
+      kind: placement.kind,
+      row: placement.row,
+      count: placement.count,
+      slot: placement.slot,
+      reach,
+      name: placement.name,
+      arrow: placement === target && reach === 'reach',
+      title: boardEnemyTitle(placement.name, placement.kind, placement.count),
+    };
+  });
 
   return {
     allies,
@@ -1274,9 +1413,9 @@ function boardModel(): BoardModel {
 }
 
 // The token's title carries the detail the board draws small: the attribute, the traits and the weak points.
-function boardEnemyTitle(kind: EnemyKind, count: number): string {
+function boardEnemyTitle(name: string, kind: EnemyKind, count: number): string {
   const def = ENEMIES[kind];
-  const parts = [t('builder.enemyCount', { name: t(`enemy.${kind}`), n: count })];
+  const parts = [t('builder.enemyCount', { name, n: count })];
   if (def.element) parts.push(t(`element.${def.element}`));
   for (const trait of def.traits) parts.push(t(`trait.${trait}`));
   for (const note of weaknessNotes(def.element)) {
@@ -1638,14 +1777,39 @@ function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
   return unit.seat ?? index + 1;
 }
 
+// A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
+function memberStats(member: GuildMember): {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  mp: number;
+  spirit: number;
+} {
+  const slot = { classKind: member.classKind, row: member.row };
+  const base = partyBase(ARENA_TUNE.level, BATTLE_RULES, [slot])[0]!;
+  const mul = masteryStatMul(memberRank(arena, member.id));
+  return {
+    hp: Math.round(base.maxHp * mul),
+    atk: Math.round(base.atk * mul),
+    def: Math.round(base.def),
+    speed: Math.round(base.speed),
+    mp: base.maxMp,
+    spirit: base.maxSpirit,
+  };
+}
+
 // One roster card: the member's portrait, name, class, row, slots, temperament, mastery and attributes, with the
-// deploy toggle. A deployed card also names its first rule in the builder's own words.
+// deploy toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also
+// names its first rule in the builder's own words.
 function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
+  const partyFull = arena.party.length >= partySeats(arena.cleared);
+  const canDeploy = !deployed && !partyFull;
   if (deployed) item.classList.add('deployed');
-  else item.classList.add('benched');
+  else if (!canDeploy) item.classList.add('benched');
   // The member's portrait, so the roster reads like the member cards in a fight.
   const portrait = document.createElement('img');
   portrait.className = 'roster-emblem';
@@ -1679,10 +1843,17 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   button.className = 'roster-toggle';
   button.dataset.member = member.id;
   button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-  button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-  body.append(head, meta, temperament, mastery);
+  button.disabled = !deployed && partyFull;
+  if (canDeploy) button.classList.add('primary');
+  body.append(head, meta, temperament, mastery, rosterStats(member));
   if (elements) body.append(elements);
   body.append(button);
+  if (button.disabled) {
+    const reason = document.createElement('span');
+    reason.className = 'roster-full-reason';
+    reason.textContent = t('guild.rosterFull', { max: partySeats(arena.cleared) });
+    body.append(reason);
+  }
   item.append(portrait, body);
   if (deployed) {
     const rule = arena.rules[member.id]?.[0];
@@ -1696,6 +1867,33 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
     }
   }
   return item;
+}
+
+// The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
+function rosterStats(member: GuildMember): HTMLElement {
+  const stats = memberStats(member);
+  const box = document.createElement('dl');
+  box.className = 'roster-stats';
+  const rows: [string, string, number][] = [
+    ['hp', t('guild.stat.hp'), stats.hp],
+    ['atk', t('guild.stat.atk'), stats.atk],
+    ['def', t('guild.stat.def'), stats.def],
+    ['speed', t('guild.stat.speed'), stats.speed],
+  ];
+  if (stats.mp > 0) rows.push(['mp', t('guild.stat.mp'), stats.mp]);
+  else rows.push(['spirit', t('guild.stat.spirit'), stats.spirit]);
+  for (const [key, label, value] of rows) {
+    const cell = document.createElement('div');
+    cell.className = 'roster-stat';
+    cell.dataset.stat = key;
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const amount = document.createElement('dd');
+    amount.textContent = String(value);
+    cell.append(term, amount);
+    box.append(cell);
+  }
+  return box;
 }
 
 // The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
@@ -1731,7 +1929,8 @@ function rosterSeats(): HTMLElement {
   return area;
 }
 
-// The members left behind, dimmed below the seats. Their cards keep the same toggle.
+// The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
+// Their cards keep the same toggle.
 function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
   const list = document.createElement('div');
   list.className = 'roster-bench-list';
@@ -1914,11 +2113,12 @@ function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTM
   if (usage.length > 0) {
     const line = document.createElement('div');
     line.className = 'archive-usage';
-    line.textContent = usage
-      .map(place => t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }))
-      .join(t('guild.archive.sep'));
-    // the line is cut to one row so the archive fits its frame; the full list shows on hover
-    line.title = line.textContent;
+    const places = usage.map(place =>
+      t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }),
+    );
+    const shown = places.slice(0, 2).join(t('guild.archive.sep'));
+    line.textContent = usage.length > 2 ? `${shown} ${t('guild.archive.more', { n: usage.length - 2 })}` : shown;
+    line.title = places.join(t('guild.archive.sep'));
     item.append(line);
   }
   return item;
@@ -2134,11 +2334,107 @@ function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
   const section = document.createElement('section');
   section.className = 'member gl-panel';
   section.dataset.member = String(memberIndex);
+  section.style.setProperty('--gl-rule-lift', `${VIEW_TUNE.ruleDragLift}px`);
+  section.style.setProperty('--gl-rule-drop-line', `${VIEW_TUNE.ruleDropLine}px`);
+  section.style.setProperty('--gl-rule-drop-color', VIEW_TUNE.ruleDropColor);
+  section.style.setProperty('--gl-rule-drag-shadow', VIEW_TUNE.ruleDragShadow);
   const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
   for (let slotIndex = 0; slotIndex < memberSlotCount(memberIndex); slotIndex++) {
     section.append(renderRuleRow(memberIndex, slotIndex, dead[slotIndex] ?? null));
   }
   return section;
+}
+
+// A row moves by swapping its place in the member's rule list. The save keeps the new order, and the counts follow
+// the rows they belong to instead of staying on the old line numbers.
+function moveRuleOrder(memberIndex: number, from: number, to: number): void {
+  const rules = activeRules()[memberIndex];
+  if (!rules || from === to || from < 0 || to < 0 || from >= rules.length || to >= rules.length) return;
+  const [moved] = rules.splice(from, 1);
+  if (!moved) return;
+  rules.splice(to, 0, moved);
+  if (shownHits) {
+    const moveRow = (row: number[] | undefined): void => {
+      if (!row) return;
+      const [value] = row.splice(from, 1);
+      row.splice(to, 0, value ?? 0);
+    };
+    moveRow(shownHits.hits[memberIndex]);
+    moveRow(shownHits.misses[memberIndex]);
+  }
+  if (isArenaMode()) writeGuildProgress(arena);
+  else writePageSave(data);
+  renderParty();
+  renderReach();
+  if (helpMember === memberIndex) showRuleHelp(memberIndex, helpSlot);
+}
+
+// The grip starts a pointer drag. The row itself stays in place while a thin line shows where it will land; the line
+// sits in the gap before the row under the pointer, or after the last row. Pointer capture keeps the moves coming
+// even when the pointer leaves the grip.
+function startRuleDrag(event: PointerEvent, memberIndex: number, row: HTMLElement, grip: HTMLElement): void {
+  if (event.button !== 0) return;
+  const section = row.parentElement;
+  if (!section) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const rows = [...section.querySelectorAll<HTMLElement>('.rule')];
+  const from = rows.indexOf(row);
+  if (from < 0) return;
+  const line = document.createElement('span');
+  line.className = 'rule-drop-line';
+  line.hidden = true;
+  section.append(line);
+  row.classList.add('dragging');
+  let insert = from;
+  const startY = event.clientY;
+  const at = (clientY: number): number => {
+    for (let index = 0; index < rows.length; index++) {
+      const before = rows[index];
+      if (!before) return index;
+      const rect = before.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) return index;
+    }
+    return rows.length;
+  };
+  const place = (index: number): void => {
+    const before = rows[index];
+    const previous = rows[index - 1];
+    if (before) line.style.top = `${before.offsetTop}px`;
+    else if (previous) line.style.top = `${previous.offsetTop + previous.offsetHeight}px`;
+  };
+  const onMove = (move: PointerEvent): void => {
+    if (Math.abs(move.clientY - startY) < VIEW_TUNE.ruleDragThreshold) return;
+    insert = at(move.clientY);
+    place(insert);
+    line.hidden = false;
+  };
+  const cleanup = (): void => {
+    grip.removeEventListener('pointermove', onMove);
+    grip.removeEventListener('pointerup', onUp);
+    grip.removeEventListener('pointercancel', onCancel);
+    line.remove();
+    row.classList.remove('dragging');
+    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+  };
+  const onUp = (): void => {
+    const target = insert > from ? insert - 1 : insert;
+    cleanup();
+    const last = rows.length - 1;
+    const to = Math.max(0, Math.min(last, target));
+    if (to !== from) moveRuleOrder(memberIndex, from, to);
+  };
+  const onCancel = (): void => {
+    cleanup();
+  };
+  try {
+    grip.setPointerCapture(event.pointerId);
+  } catch {
+    // A synthetic pointer in a test has no capture to take; the events still reach the grip.
+  }
+  grip.addEventListener('pointermove', onMove);
+  grip.addEventListener('pointerup', onUp);
+  grip.addEventListener('pointercancel', onCancel);
 }
 
 function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleReason | null): HTMLElement {
@@ -2152,6 +2448,51 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   const number = document.createElement('span');
   number.className = 'rule-num';
   number.textContent = String(slotIndex + 1);
+
+  // The left edge: a grip for dragging, and two small buttons for a keyboard or a tap. The first row has no "up"
+  // and the last row has no "down".
+  const grip = document.createElement('span');
+  grip.className = 'rule-grip';
+  grip.dataset.role = 'grip';
+  grip.textContent = '⋮⋮';
+  grip.title = t('builder.ruleGrip');
+  grip.setAttribute('aria-hidden', 'true');
+  grip.addEventListener('pointerdown', event => startRuleDrag(event, memberIndex, row, grip));
+  grip.addEventListener('click', event => event.stopPropagation());
+
+  const moveUp = document.createElement('button');
+  moveUp.type = 'button';
+  moveUp.className = 'rule-move';
+  moveUp.dataset.role = 'move-up';
+  moveUp.dataset.member = String(memberIndex);
+  moveUp.dataset.slot = String(slotIndex);
+  moveUp.textContent = '↑';
+  moveUp.title = t('builder.moveUp');
+  moveUp.setAttribute('aria-label', t('builder.moveUp'));
+  moveUp.disabled = slotIndex === 0;
+  moveUp.addEventListener('click', event => {
+    event.stopPropagation();
+    moveRuleOrder(memberIndex, slotIndex, slotIndex - 1);
+  });
+
+  const moveDown = document.createElement('button');
+  moveDown.type = 'button';
+  moveDown.className = 'rule-move';
+  moveDown.dataset.role = 'move-down';
+  moveDown.dataset.member = String(memberIndex);
+  moveDown.dataset.slot = String(slotIndex);
+  moveDown.textContent = '↓';
+  moveDown.title = t('builder.moveDown');
+  moveDown.setAttribute('aria-label', t('builder.moveDown'));
+  moveDown.disabled = slotIndex >= memberSlotCount(memberIndex) - 1;
+  moveDown.addEventListener('click', event => {
+    event.stopPropagation();
+    moveRuleOrder(memberIndex, slotIndex, slotIndex + 1);
+  });
+
+  const gripBox = document.createElement('div');
+  gripBox.className = 'rule-grip-box';
+  gripBox.append(grip, moveUp, moveDown);
 
   // The row reads as a sentence. Each part is a chip; pressing the chip shows its picker in place.
   const sentence = document.createElement('div');
@@ -2194,6 +2535,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
     row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
     markPartUsed('condition', rule.when.kind);
+    reachMemberIndex = memberIndex;
+    reachWhen = rule.when;
+    reachAction = rule.then;
     changed();
     renderParty();
   });
@@ -2211,6 +2555,9 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     refreshConditionTitles(when, rule.when, memberIndex);
     whenWord.textContent = conditionLabel(rule.when);
     row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
+    reachMemberIndex = memberIndex;
+    reachWhen = rule.when;
+    reachAction = rule.then;
     closeRulePart(whenPart, whenWord);
     changed();
   });
@@ -2251,6 +2598,7 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     rule.then = action.value as ActionKind;
     reachMemberIndex = memberIndex;
     reachAction = rule.then;
+    reachWhen = rule.when;
     markActionElement(action, rule.then);
     setEffectMark(effect, rule.then);
     thenWord.textContent = actionLabel(rule.then);
@@ -2310,13 +2658,14 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     fallthrough.textContent = t('builder.fallthrough');
     row.append(fallthrough);
   }
-  row.append(number, sentence, counts, deadBadge);
+  row.append(gripBox, number, sentence, counts, deadBadge);
   applyDeadMark(row, dead);
   applyHitMark(hits, memberIndex, slotIndex);
   applyMissMark(misses, memberIndex, slotIndex);
   const focusRow = (): void => {
     reachMemberIndex = memberIndex;
     reachAction = rule.then;
+    reachWhen = rule.when;
     showRuleHelp(memberIndex, slotIndex);
     renderReach();
   };
@@ -2747,6 +3096,7 @@ function finishRun(): void {
   }
   field?.update(run);
   renderFightSeats(run);
+  lastRun = run;
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
   if (isArenaMode()) {
@@ -2928,6 +3278,8 @@ function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
     }
     take.disabled = selected.size !== need;
   };
+  const list = document.createElement('div');
+  list.className = 'arena-reveal-grid';
   for (const key of offer.keys) {
     const part = rewardPartByKey(key);
     if (!part) continue;
@@ -2967,8 +3319,9 @@ function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
       refresh();
     });
     item.append(pick);
-    box.append(item);
+    list.append(item);
   }
+  box.append(list);
   take.addEventListener('click', () => takeReward([...selected]));
   box.append(take);
   refresh();
@@ -3021,7 +3374,10 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   close.textContent = t('arena.reveal.close');
   head.append(title, close);
   box.append(head);
-  parts.forEach((part, index) => box.append(rewardRevealPart(part, index)));
+  const grid = document.createElement('div');
+  grid.className = 'arena-reveal-grid';
+  parts.forEach((part, index) => grid.append(rewardRevealPart(part, index)));
+  box.append(grid);
   box.append(resultNote(t('arena.rewardWon', { parts: parts.map(arenaPartLabel).join(t('list.sep')) })));
   return box;
 }
@@ -3041,6 +3397,8 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
   close.textContent = t('arena.reveal.close');
   head.append(title, close);
   box.append(head);
+  const grid = document.createElement('div');
+  grid.className = 'arena-reveal-grid';
   for (const unlock of unlocks) {
     const item = document.createElement('div');
     item.className = 'arena-reveal-part fresh';
@@ -3055,8 +3413,9 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
       skills: unlock.actions.map(action => t(`action.${action}`)).join(t('list.sep')),
     });
     item.append(desc);
-    box.append(item);
+    grid.append(item);
   }
+  box.append(grid);
   return box;
 }
 
@@ -3172,6 +3531,7 @@ function finishDive(): void {
     }
     field?.update(run);
     renderFightSeats(run);
+    lastRun = run;
     const record = finishFloor(dive, run);
     showBetween(record);
     if (record.retreat?.held) markRetreatHit();
@@ -3301,8 +3661,8 @@ function renderStage(run: BattleRun): void {
 // The fight screen's plan rows: the front row on top, the back row below, one card for each member. A card carries the
 // face, name and seat, HP bar and numbers, action bar, and one chip for each rule with the count this battle chose it.
 // A member pushed into the other row joins that row; a downed member keeps its old seat as a thin line above the living
-// member pushed into it.
-function renderFightSeats(run: BattleRun | null = currentRun): void {
+// member pushed into it. After the battle ends, the last run keeps the cards at their last HP and counts.
+function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
   const box = $('glFightSeats');
   // The old card positions let a pushed card slide from its old seat to the new one.
   const before = new Map<string, DOMRect>();
@@ -3338,7 +3698,8 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
     label.textContent = t(`row.${row}`);
     const grid = document.createElement('div');
     grid.className = 'seat-grid';
-    grid.style.gridTemplateColumns = `repeat(${cells.length}, minmax(0, 1fr))`;
+    // A row of one or two cards keeps each card within half the row, so a lone member does not stretch across it.
+    grid.style.gridTemplateColumns = `repeat(${Math.max(2, cells.length)}, minmax(0, 1fr))`;
     for (const cell of cells) {
       const cards = cell.entries.map(entry => {
         const rules = run?.allies[entry.index]?.gambitRules ?? activeRules()[entry.index] ?? [];
@@ -3358,6 +3719,15 @@ function renderFightSeats(run: BattleRun | null = currentRun): void {
     }
     line.append(label, grid);
     box.append(line);
+  }
+  // A chip whose words wrap onto a second line drops one size step, so a narrow card still shows the whole sentence.
+  for (const chip of box.querySelectorAll<HTMLElement>('.fight-chip')) {
+    const words = chip.querySelector<HTMLElement>('.fight-chip-text');
+    if (!words) continue;
+    const lineHeight = Number.parseFloat(getComputedStyle(words).lineHeight);
+    if (lineHeight > 0 && words.getBoundingClientRect().height > lineHeight * 1.5) {
+      chip.classList.add('fight-chip-small');
+    }
   }
   if (pushed.size && speed !== 'instant') {
     for (const card of box.querySelectorAll<HTMLElement>('.seat[data-id]')) {
@@ -3404,6 +3774,33 @@ function emblemImage(classKind: string): string {
   const url = canvas.toDataURL();
   emblemImages.set(classKind, url);
   return url;
+}
+
+// The status tags sit in the name row, so a member with many of them keeps the card's height. Two tags show and the
+// rest fold into one more tag; the title carries the whole list.
+const SEAT_MARK_LIMIT = 2;
+// A card with this many rules gets the tighter chip rows, so the third rule still fits the card's height.
+const SEAT_COMPACT_RULES = 3;
+
+function seatMarks(marks: readonly { text: string; interrupt?: boolean }[]): HTMLElement {
+  const box = document.createElement('span');
+  box.className = 'seat-marks';
+  box.title = marks.map(mark => mark.text).join(t('list.sep'));
+  for (const mark of marks.slice(0, SEAT_MARK_LIMIT)) {
+    const tag = document.createElement('span');
+    tag.className = mark.interrupt ? 'seat-mark seat-interrupt' : 'seat-mark';
+    tag.textContent = mark.text;
+    if (!mark.interrupt) tag.style.color = VIEW_TUNE.statusMarkColor;
+    box.append(tag);
+  }
+  if (marks.length > SEAT_MARK_LIMIT) {
+    const more = document.createElement('span');
+    more.className = 'seat-mark seat-mark-more';
+    more.textContent = t('battle.statusMore', { n: marks.length - SEAT_MARK_LIMIT });
+    more.style.color = VIEW_TUNE.statusMarkColor;
+    box.append(more);
+  }
+  return box;
 }
 
 function seatCard(
@@ -3454,15 +3851,6 @@ function seatCard(
   const cls = document.createElement('span');
   cls.className = 'seat-class';
   cls.textContent = t('battle.seatLabel', { row: t(`row.${seatRow(seat)}`), seat });
-  const hpLine = document.createElement('span');
-  hpLine.className = 'fight-hp';
-  const hpLabel = document.createElement('span');
-  hpLabel.className = 'fight-hp-label';
-  hpLabel.textContent = t('battle.hpLabel');
-  const hpValue = document.createElement('span');
-  hpValue.className = 'fight-hp-value';
-  hpValue.textContent = ally ? `${ally.hp} / ${ally.maxHp}` : '';
-  hpLine.append(hpLabel, hpValue);
   head.append(name, cls);
   const held = ally ? lastRules.get(ally.id) : undefined;
   if (held !== undefined && held !== null) {
@@ -3471,39 +3859,22 @@ function seatCard(
     rule.textContent = t('battle.ruleTag', { n: held + 1 }).trim();
     head.append(rule);
   }
-  head.append(hpLine);
   body.append(head);
 
-  const hp = document.createElement('div');
-  hp.className = 'bar gl-bar gl-bar-hp hp';
-  const hpFill = document.createElement('span');
-  hpFill.style.width = ally ? `${Math.max(0, Math.min(1, ally.hp / ally.maxHp)) * 100}%` : '100%';
-  hp.append(hpFill);
-  body.append(hp);
-
+  body.append(seatBar('hp', t('battle.hpLabel'), ally?.hp ?? null, ally?.maxHp ?? null));
   if (ally) {
-    const resource = ally.maxMp > 0 ? barFrom('mp', ally.mp, ally.maxMp) : null;
-    if (resource) body.append(resource);
-    else if (ally.maxSpirit > 0) body.append(barFrom('spirit', ally.spirit, ally.maxSpirit));
-    const marks: string[] = [];
-    if (ally.taunting) marks.push(t('field.taunt'));
-    if (ally.guarding) marks.push(t('field.guard'));
-    if (ally.covering) marks.push(t('field.cover'));
-    if (ally.slowTimer > 0) marks.push(t('field.slow'));
-    if (ally.wardTimer > 0) marks.push(t('field.ward'));
-    if (marks.length) {
-      const status = document.createElement('span');
-      status.className = 'seat-mark';
-      status.textContent = marks.join(t('list.sep'));
-      status.style.color = VIEW_TUNE.statusMarkColor;
-      body.append(status);
-    }
+    if (ally.maxMp > 0) body.append(seatBar('mp', t('battle.mpLabel'), ally.mp, ally.maxMp));
+    else if (ally.maxSpirit > 0) body.append(seatBar('spirit', t('battle.spiritLabel'), ally.spirit, ally.maxSpirit));
+    const marks: { text: string; interrupt?: boolean }[] = [];
+    if (ally.taunting) marks.push({ text: t('field.taunt') });
+    if (ally.guarding) marks.push({ text: t('field.guard') });
+    if (ally.covering) marks.push({ text: t('field.cover') });
+    if (ally.slowTimer > 0) marks.push({ text: t('field.slow') });
+    if (ally.wardTimer > 0) marks.push({ text: t('field.ward') });
     if (ally.classKind === 'archer' && ally.interrupts > 0) {
-      const interrupts = document.createElement('span');
-      interrupts.className = 'seat-mark seat-interrupt';
-      interrupts.textContent = t('field.interrupts', { n: ally.interrupts });
-      body.append(interrupts);
+      marks.push({ text: t('field.interrupts', { n: ally.interrupts }), interrupt: true });
     }
+    if (marks.length) head.append(seatMarks(marks));
   }
 
   const action = document.createElement('div');
@@ -3523,6 +3894,7 @@ function seatCard(
 
   const chips = document.createElement('div');
   chips.className = 'fight-rules';
+  if (rules.length >= SEAT_COMPACT_RULES) chips.classList.add('fight-rules-many');
   rules.forEach((rule, slot) => {
     const count = hitTally?.hits[index]?.[slot] ?? 0;
     const chip = document.createElement('span');
@@ -3553,13 +3925,29 @@ function seatCard(
   return item;
 }
 
-function barFrom(kind: 'mp' | 'spirit', value: number, max: number): HTMLElement {
+// One band of a member card: its short name, the numbers while it carries them, and the filled bar. HP, MP, spirit and
+// the action gauge read the same way, so a band never asks the player to guess what it shows.
+function seatBar(kind: 'hp' | 'mp' | 'spirit', label: string, value: number | null, max: number | null): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'seat-bar';
+  row.dataset.bar = kind;
+  const name = document.createElement('span');
+  name.className = kind === 'hp' ? 'seat-bar-name fight-hp-label' : 'seat-bar-name';
+  name.textContent = label;
+  row.append(name);
+  if (value !== null && max !== null) {
+    const amount = document.createElement('span');
+    amount.className = kind === 'hp' ? 'seat-bar-value fight-hp-value' : 'seat-bar-value';
+    amount.textContent = `${value} / ${max}`;
+    row.append(amount);
+  }
   const bar = document.createElement('div');
-  bar.className = `bar gl-bar ${kind}`;
+  bar.className = kind === 'hp' ? 'bar gl-bar gl-bar-hp hp' : `bar gl-bar ${kind}`;
   const fill = document.createElement('span');
-  fill.style.width = `${Math.max(0, Math.min(1, value / max)) * 100}%`;
+  fill.style.width = value !== null && max ? `${Math.max(0, Math.min(1, value / max)) * 100}%` : '100%';
   bar.append(fill);
-  return bar;
+  row.append(bar);
+  return row;
 }
 
 function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
@@ -3613,10 +4001,10 @@ function tallyInto(tally: BattleTally, events: readonly BattleEvent[]): void {
   }
 }
 
-// Freeze the battle's counts into the rows, or clear them. The rows read shownHits, so a party redraw keeps them.
+// Freeze the battle's counts into the rows. The rows keep reading the same tally after the fight ends, so the member
+// cards hold the last battle's counts until the next battle starts. The build rows read shownHits.
 function publishHits(): void {
   shownHits = hitTally ? { hits: hitTally.hits, misses: hitTally.misses, average: false } : null;
-  hitTally = null;
   renderHits();
 }
 

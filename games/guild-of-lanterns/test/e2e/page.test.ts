@@ -4,10 +4,11 @@ import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
 import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
-import { backdropImage, backdropReady, backdropSourceUrl } from '../../src/ui/field.ts';
+import { backdropImage, backdropReady, backdropSourceUrl, buildBackground } from '../../src/ui/field.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
 import { VIEW_TUNE } from '../../src/data/view.ts';
+import { SAVE_KEY } from '../../src/ui/save.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
 beforeAll(async () => {
@@ -105,6 +106,19 @@ function noScroll(node: HTMLElement, name: string): void {
   expect(node.scrollWidth, `${name} scrollWidth`).toBeLessThanOrEqual(node.clientWidth);
 }
 
+// How many different colours a row of a canvas holds. A band filled with one colour answers 1.
+function rowColorCount(canvas: HTMLCanvasElement, y: number): number {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 0;
+  const row = ctx.getImageData(0, y, canvas.width, 1).data;
+  const colors = new Set<string>();
+  for (let x = 0; x < canvas.width; x++) {
+    const i = x * 4;
+    colors.add(`${row[i]},${row[i + 1]},${row[i + 2]}`);
+  }
+  return colors.size;
+}
+
 test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
@@ -142,12 +156,28 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   showGuildTab('roster');
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
   expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(4);
+  // Every card carries its member's numbers in a small table: HP, attack, defence, speed and the class's pool.
+  for (const card of el('#glRoster').querySelectorAll<HTMLElement>('.roster-member')) {
+    expect(card.querySelectorAll('.roster-stat')).toHaveLength(5);
+    const hp = card.querySelector<HTMLElement>('[data-stat="hp"] dd')?.textContent ?? '';
+    expect(hp).toMatch(/^\d+$/);
+  }
+  const swordsmanCard = el<HTMLElement>('#glRoster [data-roster-member="swordsman-1"]');
+  expect(swordsmanCard.querySelector('[data-stat="spirit"]')).toBeTruthy();
+  expect(swordsmanCard.querySelector('[data-stat="mp"]')).toBeNull();
+  const mageCardStats = el<HTMLElement>('#glRoster [data-roster-member="mage-1"]');
+  expect(mageCardStats.querySelector('[data-stat="mp"]')).toBeTruthy();
+  expect(mageCardStats.querySelector('[data-stat="spirit"]')).toBeNull();
   expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
   const mageRow = el('#glRoster [data-roster-member="mage-1"]');
   expect(mageRow.querySelectorAll('.roster-elements .element-mark')).toHaveLength(2);
   expect(mageRow.textContent).toContain(t('element.fire'));
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
   expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
+  // A full party dims the bench and says why the member cannot go out.
+  const benchSwordsman = el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]');
+  expect(benchSwordsman.classList.contains('benched')).toBe(true);
+  expect(el('#glRoster [data-roster-bench] .roster-full-reason').textContent).toBe(t('guild.rosterFull', { max: 3 }));
   // The deployed sit in the board's seat shape, and the empty seats stay dotted.
   expect(el('#glRoster [data-roster-seat="1"] [data-roster-member="swordsman-1"]')).toBeTruthy();
   expect(el('#glRoster [data-roster-seat="4"] [data-roster-member="archer-1"]')).toBeTruthy();
@@ -166,9 +196,20 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   // Make room, send the swordsman out, then bring the mage back.
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
-  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(false);
+  const deploySwordsman = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
+  expect(deploySwordsman.disabled).toBe(false);
+  // With room to go out the bench stays bright and its button takes the main look.
+  expect(
+    el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]').classList.contains('benched'),
+  ).toBe(false);
+  expect(deploySwordsman.classList.contains('primary')).toBe(true);
+  expect(el('#glRoster [data-roster-bench] .roster-full-reason')).toBeNull();
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  // Filling the seats again dims the member left on the bench.
+  expect(
+    el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="mage-1"]').classList.contains('benched'),
+  ).toBe(true);
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
@@ -179,11 +220,20 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(archive).toContain(t('condition.nearestEnemy'));
   expect(archive).toContain(t('action.attack'));
   expect(archive).toContain(t('guild.archive.slot', { n: 2 }));
-  // The part every member starts with names each user and its line, the bench included.
+  // The part every member starts with names the first two users and counts the rest, with the whole list in its title.
   const nearest = el<HTMLElement>('#glArchive [data-archive-key="condition:nearestEnemy"]');
   expect(nearest.classList.contains('unused')).toBe(false);
-  expect(nearest.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
-  expect(nearest.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
+  const nearestUsage = nearest.querySelector<HTMLElement>('.archive-usage');
+  expect(nearestUsage).not.toBeNull();
+  const nearestPlaces = (nearestUsage!.title ?? '').split(t('guild.archive.sep'));
+  expect(nearestPlaces.length).toBeGreaterThan(2);
+  expect(nearestUsage!.textContent).toBe(
+    `${nearestPlaces.slice(0, 2).join(t('guild.archive.sep'))} ${t('guild.archive.more', {
+      n: nearestPlaces.length - 2,
+    })}`,
+  );
+  expect(nearestUsage!.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
+  expect(nearestUsage!.title).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
   // A part no member uses is faint, and a part still to come keeps its lock and names where it comes from.
   expect(el<HTMLElement>('#glArchive [data-archive-key="action:guard"]').classList.contains('unused')).toBe(true);
   const lockedPart = el<HTMLElement>('#glArchive [data-archive-key="condition:flyingEnemy"]');
@@ -211,6 +261,9 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(firstMatchRow.textContent).toContain(t('arena.open'));
   expect(firstMatchRow.textContent).toContain(t('condition.flyingEnemy'));
   expect(el('#glLeagueMatches [data-match="1"]').textContent).toContain(t('arena.locked'));
+  expect(el('#glLeagueMatches [data-match="1"] .league-match-lock-reason').textContent).toBe(
+    t('guild.matchLockedReason'),
+  );
   // The match still to win wears the thin amber line, and the main button carries its name.
   expect(firstMatchRow.classList.contains('current')).toBe(true);
   expect(el('#glLeagueMatches [data-match-go="0"]').textContent).toBe(
@@ -261,6 +314,18 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(result).toContain(t('arena.rewardWon', { parts: '' }));
   expect(result).toContain(t('condition.flyingEnemy'));
 
+  // Each band on a member card carries its short name, and HP, MP and spirit show their numbers beside the bar.
+  const bars = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.seat[data-id] .seat-bar')];
+  expect(bars.length).toBeGreaterThan(0);
+  const barNames = bars.map(bar => bar.querySelector('.seat-bar-name')?.textContent ?? '');
+  expect(barNames).toContain(t('battle.hpLabel'));
+  expect(barNames).toContain(t('battle.mpLabel'));
+  expect(barNames).toContain(t('battle.spiritLabel'));
+  for (const bar of bars) {
+    expect(bar.querySelector('.seat-bar-value')?.textContent).toMatch(/^\d+ \/ \d+$/);
+  }
+  expect(el('#glFightSeats .fight-action-label').textContent).toBe(t('battle.actionUntil'));
+
   // the guild's list marks the win and opens the next match
   showLeagueMatches('novice');
   expect($guild().hidden).toBe(false);
@@ -307,6 +372,12 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
   const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
   expect(candidates).toHaveLength(3);
+  // The frame with the conquest's member, candidates, parts and mastery still fits the fight screen without a scroll.
+  noScroll(el('#glResult'), 'conquest result frame');
+  const battle = el('#glBattle').getBoundingClientRect();
+  const frame = el('#glResult').getBoundingClientRect();
+  expect(frame.top).toBeGreaterThanOrEqual(battle.top - 1);
+  expect(frame.bottom).toBeLessThanOrEqual(battle.bottom + 1);
   expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')?.disabled).toBe(true);
   candidates[0]!.click();
   candidates[1]!.click();
@@ -469,6 +540,60 @@ test('an acted plan chip lights and counts up from zero', async () => {
   expect(chip()?.classList.contains('gl-chip-zero')).toBe(false);
 });
 
+test('the rule rows move with the up and down buttons or a drag, and the order is saved', () => {
+  openTrial();
+  change('#glEncounter', 'field');
+  setRule(0, 0, 'nearestEnemy', 'attack');
+  setRule(0, 1, 'alwaysSelf', 'guard');
+  selectMember(0);
+
+  const row = (slot: number): HTMLElement => el<HTMLElement>(`#glParty .rule[data-member="0"][data-slot="${slot}"]`);
+  const sentence = (slot: number): string => row(slot).dataset.ruleSentence ?? '';
+  const move = (slot: number, role: 'move-up' | 'move-down'): HTMLButtonElement =>
+    row(slot).querySelector<HTMLButtonElement>(`[data-role="${role}"]`)!;
+  const grip = (slot: number): HTMLElement => row(slot).querySelector<HTMLElement>('[data-role="grip"]')!;
+
+  const first = sentence(0);
+  const second = sentence(1);
+  expect(first).not.toBe(second);
+  const slots = el('#glParty').querySelectorAll('.rule[data-member="0"]').length;
+
+  // The first row cannot go up and the last row cannot go down.
+  expect(move(0, 'move-up').disabled).toBe(true);
+  expect(move(slots - 1, 'move-down').disabled).toBe(true);
+
+  // The button swaps the two rows, and the save keeps the new order.
+  move(1, 'move-up').click();
+  expect(sentence(0)).toBe(second);
+  expect(sentence(1)).toBe(first);
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
+  expect(saved.rules[0][0].when.kind).toBe('alwaysSelf');
+
+  // Leaving the build screen and opening it again keeps the order.
+  openGuild();
+  openTrial();
+  expect(sentence(0)).toBe(second);
+  expect(sentence(1)).toBe(first);
+
+  // Dragging the grip down past the next row moves it under that row.
+  const drag = grip(0);
+  const startY = row(0).getBoundingClientRect().top + row(0).getBoundingClientRect().height / 2;
+  const endY = row(1).getBoundingClientRect().top + row(1).getBoundingClientRect().height * 0.75;
+  const pointer = (type: string, clientY: number): PointerEvent =>
+    new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientY });
+  drag.dispatchEvent(pointer('pointerdown', startY));
+  drag.dispatchEvent(pointer('pointermove', endY));
+  drag.dispatchEvent(pointer('pointerup', endY));
+  expect(sentence(0)).toBe(first);
+  expect(sentence(1)).toBe(second);
+
+  // A word still opens its picker after the rows have moved.
+  expect(grip(0).textContent).toBe('⋮⋮');
+  row(0).querySelector<HTMLButtonElement>('[data-role="when-word"]')!.click();
+  const picker = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]');
+  expect(getComputedStyle(picker).display).not.toBe('none');
+});
+
 test('a rule row reads as a sentence and its chips let the player pick again', () => {
   openTrial();
   change('#glEncounter', 'field');
@@ -530,15 +655,31 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect(el('#glParty [data-member="0"]').hidden).toBe(false);
   expect(el('#glParty [data-member="1"]').hidden).toBe(true);
 
-  // The front swordsman reaches the golem but not the flying harpies.
+  // The board puts one token on each enemy of the row: the golem and two harpies, the harpies numbered.
+  const enemyTokens = [...el('#glBoard').querySelectorAll<HTMLElement>('.board-token.enemy')];
+  expect(enemyTokens).toHaveLength(3);
+  expect(enemyTokens.map(token => token.dataset.enemyName)).toEqual([
+    t('enemy.golem'),
+    t('board.enemyNumbered', { name: t('enemy.harpy'), n: 1 }),
+    t('board.enemyNumbered', { name: t('enemy.harpy'), n: 2 }),
+  ]);
+  // The front swordsman reaches the golem but not the two flying harpies.
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(1);
-  expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(1);
-  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(2);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(2);
+  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(3);
+  // The arrow points at the one enemy the default rule picks: the nearest, the golem.
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
+  expect(el<HTMLElement>('#glBoard .board-token.enemy[data-arrow="true"]').dataset.enemyKind).toBe('golem');
 
-  // The archer in the back row reaches both groups.
+  // The × on a flying enemy says why a sword cannot reach it.
+  el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="harpy"]').click();
+  expect(el('#glEnemyHelp').textContent).toContain(t('builder.reach.airReason'));
+
+  // The member in the back reaches all three tokens and still points at the one it aims at.
   selectMember(2);
-  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(2);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(3);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(0);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
 
   // The fight opens from the build; the log fills, and the screen still fits one viewport.
   el<HTMLButtonElement>('[data-speed="instant"]').click();
@@ -546,6 +687,10 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect($build().hidden).toBe(true);
   expect($fight().hidden).toBe(false);
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+  // The fight's buttons sit in the shared top band; the empty band above the stage is gone.
+  expect(document.querySelector('.fight-top')).toBeNull();
+  expect(el('#glTopFightActions').contains(el('#glAgain'))).toBe(true);
+  expect(el('#glTopFightActions').contains(el('#glRebuild'))).toBe(true);
   expect(el('#glLog').querySelectorAll('.log-line').length).toBeGreaterThan(0);
   expect(el('#glFightSeats').querySelectorAll('.seat').length).toBeGreaterThan(0);
 
@@ -618,6 +763,20 @@ test('the fight loads the picture of its battlefield backdrop', async () => {
   await expect
     .poll(() => (backdropReady('highland') ? backdropImage('highland').naturalWidth : 0), { timeout: 15000 })
     .toBe(416);
+});
+
+test('the battlefield picture covers the stage from edge to edge', async () => {
+  openLeagueMatch('novice', 1);
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const stage = el<HTMLCanvasElement>('#glStage .stage-canvas');
+  await expect.poll(() => backdropReady('highland'), { timeout: 15000 }).toBe(true);
+  // The stage draws this same picture at its own size. At 1280x800 the stage is taller than the picture's shape, so
+  // fitting its width used to leave a sky-coloured strip on top and a ground-coloured one below.
+  const drawn = buildBackground('highland', stage.clientWidth, stage.clientHeight, 1);
+  expect(rowColorCount(drawn, 0)).toBeGreaterThan(1);
+  expect(rowColorCount(drawn, drawn.height - 1)).toBeGreaterThan(1);
 });
 
 test('a member moves to an empty seat or swaps with another member', () => {
@@ -714,7 +873,14 @@ test('the fight and the build keep their frames free of scroll with many enemies
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glFightSeats').querySelectorAll('.seat[data-id]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]')).toHaveLength(6);
-  noScroll(el('.fight-top'), 'fight top');
+  // A chip in the narrow four-member row wraps its whole sentence instead of ending it with an ellipsis.
+  const chipWords = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip-text')];
+  expect(chipWords.length).toBeGreaterThan(0);
+  for (const words of chipWords) {
+    expect(getComputedStyle(words).whiteSpace).toBe('normal');
+    expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth + 1);
+  }
+  noScroll(el('.topbar'), 'top band');
   noScroll(el('#glStage'), 'field');
   noScroll(el('.fight-seats'), 'member cards');
   const log = el('#glLog');
@@ -730,7 +896,7 @@ test('the fight and the build keep their frames free of scroll with many enemies
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glFightSeats').querySelectorAll('.seat[data-id]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]')).toHaveLength(8);
-  noScroll(el('.fight-top'), 'fight top');
+  noScroll(el('.topbar'), 'top band');
   noScroll(el('#glStage'), 'field');
   noScroll(el('.fight-seats'), 'member cards');
 });
@@ -746,7 +912,7 @@ test('the fight keeps the matchup chart and the seed in an info popup', () => {
   expect(info.hidden).toBe(true);
   expect(el('#glElementChart').closest('#glFightInfo')).toBe(info);
   expect(el('#glSeed').closest('#glFightInfo')).toBe(info);
-  expect(el('.fight-top').querySelector('#glElementChart')).toBeNull();
+  expect(el('.topbar').querySelector('#glElementChart')).toBeNull();
 
   const button = el<HTMLButtonElement>('#glFightInfoButton');
   button.click();
@@ -776,12 +942,13 @@ test('the battle result leads on to the next match, a rebuild, or the guild', ()
   expect(el<HTMLElement>('#glNext').hidden).toBe(false);
   expect(el<HTMLButtonElement>('#glNext').classList.contains('primary')).toBe(true);
   expect(el<HTMLButtonElement>('#glRebuild').hidden).toBe(true);
-  // The frame sits in the middle of the stage, clear of the member cards and the log, and only one button is the main one.
+  // The frame sits in the middle of the fight screen, inside it, and only one button is the main one.
   const frame = el('#glResult').getBoundingClientRect();
-  const stage = el('.fight-stage').getBoundingClientRect();
-  expect(Math.abs((frame.left + frame.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThan(2);
-  expect(Math.abs((frame.top + frame.bottom) / 2 - (stage.top + stage.bottom) / 2)).toBeLessThan(2);
-  expect(frame.bottom).toBeLessThanOrEqual(el('.fight-bottom').getBoundingClientRect().top + 1);
+  const battle = el('#glBattle').getBoundingClientRect();
+  expect(Math.abs((frame.left + frame.right) / 2 - (battle.left + battle.right) / 2)).toBeLessThan(2);
+  expect(Math.abs((frame.top + frame.bottom) / 2 - (battle.top + battle.bottom) / 2)).toBeLessThan(2);
+  expect(frame.top).toBeGreaterThanOrEqual(battle.top - 1);
+  expect(frame.bottom).toBeLessThanOrEqual(battle.bottom + 1);
   expect(el('#glResult').querySelectorAll('.result-actions .primary')).toHaveLength(1);
   noScroll(el('#glResult'), 'result frame');
 
@@ -944,5 +1111,122 @@ test('a real click on a rule word opens its list and keeps it open', async () =>
     expect(getComputedStyle(select).display, `${role} select shown`).not.toBe('none');
     expect(document.activeElement, `${role} select focused`).toBe(select);
     select.blur();
+  }
+});
+
+test('a state tag does not change a card height, and a lone front card stays within half the row', async () => {
+  resetLeague('novice');
+  openLeagueMatch('novice', 0);
+  // Everyone guards, so a state stays on each card while the battle runs.
+  for (let member = 0; member < 3; member++) {
+    selectMember(member);
+    const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
+    for (let slot = 0; slot < rows.length; slot++) {
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, 'alwaysSelf');
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, 'guard');
+    }
+  }
+  el<HTMLButtonElement>('[data-speed="1"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const cards = (): HTMLElement[] => [...el('#glFightSeats').querySelectorAll<HTMLElement>('.seat[data-id]')];
+  // The fresh line has one swordsman in front, so the lone front card must stay within half its row.
+  const front = el<HTMLElement>('#glFightSeats .seat-row-front');
+  expect(front.querySelectorAll('.seat[data-id]')).toHaveLength(1);
+  const grid = front.querySelector<HTMLElement>('.seat-grid')!;
+  const lone = front.querySelector<HTMLElement>('.seat[data-id]')!;
+  expect(lone.getBoundingClientRect().width).toBeLessThanOrEqual(grid.getBoundingClientRect().width / 2 + 1);
+  expect(lone.getBoundingClientRect().left).toBeLessThanOrEqual(grid.getBoundingClientRect().left + 1);
+
+  // The heights before the first action stay put once the guard tags arrive.
+  const before = new Map(cards().map(card => [card.dataset.id ?? '', card.getBoundingClientRect().height]));
+  await expect
+    .poll(() => el('#glFightSeats').querySelectorAll('.seat-marks .seat-mark').length, { timeout: 15000 })
+    .toBeGreaterThan(0);
+  for (const card of cards()) {
+    const height = card.getBoundingClientRect().height;
+    expect(
+      Math.abs(height - (before.get(card.dataset.id ?? '') ?? 0)),
+      `height of ${card.dataset.id}`,
+    ).toBeLessThanOrEqual(1);
+    expect(card.scrollHeight, `scroll of ${card.dataset.id}`).toBeLessThanOrEqual(card.clientHeight);
+  }
+  el<HTMLButtonElement>('#glRebuild').click();
+});
+
+test('the result frame of a win fits all its parts and closes on the first click', () => {
+  resetLeague('novice');
+  showLeagueMatches('novice');
+  leagueMatch(0).click();
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  // The first win brings a part, so the frame shows the part cards as well as the facts and the buttons.
+  const box = el<HTMLElement>('#glResult');
+  expect(box.hidden).toBe(false);
+  expect(box.textContent).toContain(t('arena.reveal.title'));
+  noScroll(box, 'result frame');
+  const frame = box.getBoundingClientRect();
+  const battle = el('#glBattle').getBoundingClientRect();
+  expect(frame.top).toBeGreaterThanOrEqual(battle.top - 1);
+  expect(frame.bottom).toBeLessThanOrEqual(battle.bottom + 1);
+  const actions = box.querySelector<HTMLElement>('.result-actions');
+  expect(actions).not.toBeNull();
+  expect(actions!.getBoundingClientRect().bottom).toBeLessThanOrEqual(frame.bottom + 1);
+
+  // The frame's own "Close" is on top of the frame and shuts it on the first press.
+  const close = el<HTMLButtonElement>('#glResult .result-close');
+  const closeRect = close.getBoundingClientRect();
+  const hit = document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2);
+  expect(hit === close || close.contains(hit)).toBe(true);
+  close.click();
+  expect(box.hidden).toBe(true);
+});
+
+test('the member cards keep the last battle counts and HP until the next fight starts', async () => {
+  openTrial();
+  change('#glDungeon', 'single');
+  change('#glEncounter', 'field');
+  setRule(0, 0, 'nearestEnemy', 'attack');
+
+  el<HTMLButtonElement>('[data-speed="4"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  await expect.poll(() => el<HTMLElement>('#glResult').hidden, { timeout: 15000 }).toBe(false);
+
+  // Let the glow redraw that follows the last action pass, then read the cards.
+  await new Promise(resolve => setTimeout(resolve, 800));
+  const hp = [...el('#glFightSeats').querySelectorAll('.fight-hp-value')].map(node => node.textContent ?? '');
+  expect(hp.length).toBeGreaterThan(0);
+  expect(hp.every(text => /\d+\s*\/\s*\d+/.test(text))).toBe(true);
+  const counts = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip')].map(node =>
+    Number(node.dataset.count),
+  );
+  expect(counts.some(count => count > 0)).toBe(true);
+
+  // The next battle starts every chip again at zero.
+  el<HTMLButtonElement>('[data-speed="1"]').click();
+  el<HTMLButtonElement>('#glAgain').click();
+  const fresh = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip')].map(node => node.dataset.count);
+  expect(fresh.every(count => count === '0')).toBe(true);
+  el<HTMLButtonElement>('#glRebuild').click();
+});
+
+test('the trial buttons stay clear of the league cards on a short screen', async () => {
+  await page.viewport(1280, 640);
+  try {
+    openGuild();
+    showGuildTab('leagues');
+    const button = el<HTMLButtonElement>('#glTrialSingle');
+    button.scrollIntoView({ block: 'center' });
+    const rect = button.getBoundingClientRect();
+    expect(rect.width).toBeGreaterThan(0);
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    expect(hit === button || button.contains(hit)).toBe(true);
+    button.click();
+    expect($build().hidden).toBe(false);
+    expect(select('#glDungeon').value).toBe('single');
+  } finally {
+    openGuild();
+    await page.viewport(1280, 800);
   }
 });

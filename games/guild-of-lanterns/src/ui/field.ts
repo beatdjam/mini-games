@@ -1035,35 +1035,21 @@ export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr:
   if (!ctx) return canvas;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const image = backdropImage(id);
-  if (image.complete && image.naturalWidth > 0) drawBackdropArt(ctx, backdrop, image, w, h);
+  if (image.complete && image.naturalWidth > 0) drawBackdropArt(ctx, image, w, h);
   else drawCodeBackdrop(ctx, backdrop, w, h);
   return canvas;
 }
 
-// Fit the picture to the stage's width without smoothing. A taller picture keeps its ground and loses its top; a
-// shorter one is centred and the spare top and bottom take the colours of its edges.
-function drawBackdropArt(
-  ctx: CanvasRenderingContext2D,
-  backdrop: BattleBackdrop,
-  image: HTMLImageElement,
-  w: number,
-  h: number,
-): void {
-  const scale = w / image.naturalWidth;
-  const scaledHeight = image.naturalHeight * scale;
+// Scale the picture to cover the stage edge to edge without smoothing, then crop what overflows. A wider stage loses
+// the picture's sides; a taller one loses its top, so the ground stays at the stage's bottom.
+function drawBackdropArt(ctx: CanvasRenderingContext2D, image: HTMLImageElement, w: number, h: number): void {
+  const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
+  const sourceWidth = Math.min(image.naturalWidth, w / scale);
+  const sourceHeight = Math.min(image.naturalHeight, h / scale);
+  const sourceX = (image.naturalWidth - sourceWidth) / 2;
+  const sourceY = image.naturalHeight - sourceHeight;
   ctx.imageSmoothingEnabled = false;
-  if (scaledHeight > h) {
-    const sourceHeight = h / scale;
-    const sourceY = image.naturalHeight - sourceHeight;
-    ctx.drawImage(image, 0, sourceY, image.naturalWidth, sourceHeight, 0, 0, w, h);
-  } else {
-    const y = (h - scaledHeight) / 2;
-    ctx.fillStyle = backdrop.skyTop;
-    ctx.fillRect(0, 0, w, y);
-    ctx.fillStyle = backdrop.ground;
-    ctx.fillRect(0, y + scaledHeight, w, h - (y + scaledHeight));
-    ctx.drawImage(image, 0, y, w, scaledHeight);
-  }
+  ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, w, h);
   ctx.fillStyle = STAGE_VIEW.backdropFilm;
   ctx.fillRect(0, 0, w, h);
 }
