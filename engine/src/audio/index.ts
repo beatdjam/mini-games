@@ -23,3 +23,15 @@ export type { RoomSpec } from './room.ts';
 export { playVoice, playVoices } from './voice.ts';
 export type { VoiceSpec } from './voice.ts';
 export { pluck } from './pluck.ts';
+export { clearKsCache, ksBuffer, pluckCached } from './pluck.ts';
+export { grainPoints, playLayer, playLayers } from './recipe.ts';
+export type {
+  GrainPoint,
+  Layer,
+  LayerFilter,
+  LayerGain,
+  LayerGrain,
+  LayerPartial,
+  LayerPitch,
+  LayerType,
+} from './recipe.ts';

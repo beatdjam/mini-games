@@ -155,10 +155,12 @@ export function musicTick() {
 
 export type { MusicPart, MusicStyle } from './musicInstruments.ts';
 export {
+  chordFor,
   chordOf,
   drumClank,
   drumKick,
   drumNoise,
+  fmNote,
   midiHz,
   musicState,
   playStep,

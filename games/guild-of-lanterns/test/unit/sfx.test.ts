@@ -84,10 +84,10 @@ test('the audition page lists every effect and every song or jingle', () => {
   expect([...AUDITION_MUSIC].sort()).toEqual(Object.keys(GL_MUSIC_STYLES).sort());
 });
 
-test('the three rebuilt sounds stack two or more layers and decay exponentially', () => {
-  for (const layers of [SFX_LAYERS.sword, SFX_LAYERS.button]) {
+test('the rebuilt sounds stack two or more layers', () => {
+  for (const layers of [SFX_LAYERS.sword, SFX_LAYERS.fire, SFX_LAYERS.button]) {
     expect(layers.length).toBeGreaterThanOrEqual(2);
-    for (const layer of layers) expect(layer.decay).toBe('exp');
+    for (const layer of layers) expect(layer.type).toBeTruthy();
   }
   const voices = [JINGLE_WIN_TUNE.melody, JINGLE_WIN_TUNE.bass, JINGLE_WIN_TUNE.pad];
   expect(voices.length).toBeGreaterThanOrEqual(2);

@@ -21,7 +21,7 @@ export function startSoundPage(): void {
   page.className = 'sound-page';
   const head = document.createElement('div');
   head.className = 'sound-head';
-  head.append(soundVolumes(), musicStop());
+  head.append(soundVolumes(), musicStop(), soundFile());
   page.append(head);
   page.append(soundGroup('SFX', 'sfx', AUDITION_SFX, name => sfx(name)));
   page.append(soundGroup('MUSIC', 'music', AUDITION_MUSIC, name => setMusic(name)));
@@ -50,6 +50,39 @@ function soundGroup(label: string, kind: 'sfx' | 'music', names: readonly string
   }
   group.append(title, list);
   return group;
+}
+
+// A local audio file to compare with the rebuilt sounds: the file is chosen on this device and never added to the repo.
+function soundFile(): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'sound-file';
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'audio/*';
+  input.dataset.soundFile = '';
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'sound-button';
+  play.dataset.soundFilePlay = '';
+  play.textContent = 'PLAY';
+  const audio = new Audio();
+  let url: string | null = null;
+  input.addEventListener('change', () => {
+    if (url) URL.revokeObjectURL(url);
+    const file = input.files?.[0];
+    url = file ? URL.createObjectURL(file) : null;
+    if (url) audio.src = url;
+    play.disabled = !url;
+  });
+  play.disabled = true;
+  play.addEventListener('click', () => {
+    audioInit();
+    if (!url) return;
+    audio.currentTime = 0;
+    void audio.play();
+  });
+  box.append(input, play);
+  return box;
 }
 
 function musicStop(): HTMLButtonElement {

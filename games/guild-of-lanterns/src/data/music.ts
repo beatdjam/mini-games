@@ -34,18 +34,75 @@ export const MUSIC_TUNE = {
   humanTime: 0.005, // 仮; s; each note's start moves by this much
 } as const;
 
+// The guild's song (provisional, 仮): the recipe's values. The circle is Dm Dm C B♭ Dm Dm G C; the triads are
+// written in semitones because the B♭ is borrowed from outside D dorian. gainScale turns the recipe's 0..1 level
+// into the engine's note peak, which sits under the music bus.
+export const GUILD_TUNE = {
+  bpm: 80,
+  bars: 8,
+  padLead: 0.7, // s; the pad starts this far before its bar
+  padRatio: 0.5, // modulator frequency / carrier frequency
+  padAmount: 18, // Hz; modulation into the carrier
+  padAttack: 0.4, // s
+  padGain: 0.3, // recipe level
+  bassGain: 0.8, // recipe level on the bar's first beat
+  bassThirdGain: 0.5, // recipe level on the third beat
+  bassMix: [
+    { wave: 'sine' as OscillatorType, level: 0.7 },
+    { wave: 'triangle' as OscillatorType, level: 0.3 },
+  ],
+  melodyGain: 0.5, // recipe level
+  melodyPan: -0.3, // a little left
+  melodyCut: 3200, // Hz
+  melodySend: 0.22, // room send
+  gainScale: 0.16, // recipe level -> engine note peak
+} as const;
+export const GUILD_PROG_CHORDS: readonly (readonly number[])[] = [
+  [0, 3, 7], // Dm
+  [0, 3, 7], // Dm
+  [-2, 2, 5], // C
+  [-4, 0, 3], // B♭
+  [0, 3, 7], // Dm
+  [0, 3, 7], // Dm
+  [-5, -1, 2], // G
+  [-2, 2, 5], // C
+];
+// The motif (bars 1-4) and its variation (bars 5-8): the second bar's head rises to D5 and the last bar
+// holds D4 for three beats before the loop returns to the theme.
+export const GUILD_MELODY: readonly TuneNote[] = [
+  { note: 62, at: 0, len: 4 }, // D4
+  { note: 65, at: 4, len: 4 }, // F4
+  { note: 69, at: 8, len: 4 }, // A4
+  { note: 72, at: 12, len: 4 }, // C5
+  { note: 69, at: 16, len: 4 },
+  { note: 65, at: 20, len: 4 },
+  { note: 64, at: 24, len: 8 }, // E4, two beats
+  { note: 65, at: 32, len: 4 },
+  { note: 69, at: 36, len: 4 },
+  { note: 72, at: 40, len: 4 },
+  { note: 74, at: 44, len: 4 }, // D5
+  { note: 72, at: 48, len: 4 },
+  { note: 69, at: 52, len: 4 },
+  { note: 65, at: 56, len: 8 },
+  { note: 62, at: 64, len: 4 },
+  { note: 65, at: 68, len: 4 },
+  { note: 69, at: 72, len: 4 },
+  { note: 72, at: 76, len: 4 },
+  { note: 74, at: 80, len: 4 }, // the variation lifts the head
+  { note: 65, at: 84, len: 4 },
+  { note: 64, at: 88, len: 8 },
+  { note: 65, at: 96, len: 4 },
+  { note: 69, at: 100, len: 4 },
+  { note: 72, at: 104, len: 4 },
+  { note: 74, at: 108, len: 4 },
+  { note: 72, at: 112, len: 4 },
+  { note: 62, at: 116, len: 12 }, // D4 for three beats
+];
+
 type TuneNote = { note: number; at: number; len: number };
 type Melody = NonNullable<MusicStyle['mel']>;
 type Bass = NonNullable<MusicStyle['bass']>;
 
-// One pass of the theme, one note per beat.
-function themeCycle(bar: number): TuneNote[] {
-  return THEME_MELODY.map((note, i) => ({
-    note,
-    at: (bar + Math.floor(i / 4)) * BAR + (i % 4) * BEAT,
-    len: BEAT,
-  }));
-}
 // The theme with half the notes (the build screen): beats 1 and 3 of each bar.
 function thinnedCycle(bar: number): TuneNote[] {
   const notes: TuneNote[] = [];
@@ -83,11 +140,10 @@ function loopOf(bars: number, cycle: (bar: number) => TuneNote[]): TuneNote[] {
   return notes.filter(n => n.at < lastBar);
 }
 
-const GUILD_BARS = 32; // 仮
+const THEME_BARS = 32; // 仮; the build screen keeps the theme's 32-bar loop
 const FIELD_BARS = 48; // 仮
 const FOREST_BARS = 64; // 仮
-const GUILD_MELODY = loopOf(GUILD_BARS, themeCycle);
-const BUILD_MELODY = loopOf(GUILD_BARS, thinnedCycle);
+const BUILD_MELODY = loopOf(THEME_BARS, thinnedCycle);
 const BATTLE_MELODY = loopOf(FIELD_BARS, choppedCycle);
 const FOREST_MELODY = loopOf(FOREST_BARS, fragmentCycle);
 
@@ -107,7 +163,6 @@ function roundBass(pat: number[], cut: number, peak = 0.13): Bass {
 
 // Bass patterns (仮): one root per bar, a root and a fifth, or eighth notes. 1 root, 2 fifth, 0 rest.
 const BASS_ONE = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const BASS_TWO = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0];
 const BASS_EIGHTHS = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0];
 const BASS_SYNC = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 2, 0, 0, 1];
 
@@ -125,20 +180,43 @@ const DRIP_SPARSE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // ---- the songs ----
 
-// The guild: the theme as it is, calm and slow, melody, bass and a thin bowed pad.
+// The guild: the recipe's D dorian theme, a FM pad, a blended bass and a cached plucked line.
+const GUILD_BASS_PAT = [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+const GUILD_BASS_VEL = GUILD_BASS_PAT.map((_, step) =>
+  step === 8 ? GUILD_TUNE.bassThirdGain / GUILD_TUNE.bassGain : 1,
+);
 const GUILD: MusicStyle = {
-  bpm: 80, // 仮
+  bpm: GUILD_TUNE.bpm,
   root: 50, // 仮; D3: the bass plays D2 and the pad D4
   scale: 'dorian',
-  prog: THEME_PROG,
-  padWave: 'triangle',
+  prog: [0, 0, 6, 5, 0, 0, 3, 6], // the recipe's degrees; the triads are in GUILD_PROG_CHORDS
+  progChords: GUILD_PROG_CHORDS,
+  padWave: 'sine',
   padCut: 900, // 仮
-  padPeak: 0.03, // 仮
-  padAttack: 1.2, // 仮
-  padVoices: 2,
-  padDetune: 6, // 仮
-  mel: plucked(GUILD_BARS, GUILD_MELODY, 3200, 0.16, 0.22),
-  bass: roundBass(BASS_TWO, 300, 0.12),
+  padPeak: GUILD_TUNE.padGain * GUILD_TUNE.gainScale,
+  padAttack: GUILD_TUNE.padAttack,
+  padFm: { ratio: GUILD_TUNE.padRatio, amount: GUILD_TUNE.padAmount },
+  padLead: GUILD_TUNE.padLead,
+  mel: {
+    pluck: true,
+    ks: true,
+    cut: GUILD_TUNE.melodyCut,
+    peak: GUILD_TUNE.melodyGain * GUILD_TUNE.gainScale,
+    attack: 0,
+    send: GUILD_TUNE.melodySend,
+    pan: GUILD_TUNE.melodyPan,
+    loop: GUILD_TUNE.bars * BAR,
+    events: GUILD_MELODY,
+  },
+  bass: {
+    wave: 'sine',
+    cut: 300, // 仮
+    peak: GUILD_TUNE.bassGain * GUILD_TUNE.gainScale,
+    attack: 0.008,
+    pat: GUILD_BASS_PAT,
+    vel: GUILD_BASS_VEL,
+    blend: GUILD_TUNE.bassMix,
+  },
   human: human(2001),
 };
 
@@ -152,7 +230,7 @@ const BUILD: MusicStyle = {
   padCut: 800, // 仮
   padPeak: 0.02, // 仮
   padAttack: 1.2,
-  mel: flute(GUILD_BARS, BUILD_MELODY, 2200, 0.14, 0.09, 0.25),
+  mel: flute(THEME_BARS, BUILD_MELODY, 2200, 0.14, 0.09, 0.25),
   bass: roundBass(BASS_ONE, 280, 0.1),
   human: human(2002),
 };

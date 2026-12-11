@@ -1,7 +1,7 @@
 // The game's sound effects: the engine's synth recipes (engine/src/audio/audio.ts) and the values they read.
 // Every value is provisional (仮): the sounds are tuned by listening, so the numbers live here and the recipes only
 // name them.
-import { SFX, audioNow, noiseBurst, playVoices, sweepTone, tone, type VoiceSpec } from '@engine/audio/index.ts';
+import { SFX, audioNow, noiseBurst, playLayers, sweepTone, tone, type Layer } from '@engine/audio/index.ts';
 import type { Element } from './types.ts';
 
 export type SfxName =
@@ -117,13 +117,6 @@ export const SFX_TUNE = {
     arrow: { dur: 0.04, vol: 0.12, f0: 4200, f1: 2400, tone: 1200, toneEnd: 520, toneDur: 0.05, toneVol: 0.05 },
     magic: { dur: 0.16, vol: 0.11, f0: 700, f1: 300, tone: 500, toneDur: 0.12, toneVol: 0.04 },
   },
-  element: {
-    fire: { wave: 'sawtooth', f0: 880, f1: 440, dur: 0.14, vol: 0.07 },
-    water: { wave: 'sine', f0: 560, f1: 880, dur: 0.16, vol: 0.09 },
-    wind: { wave: 'triangle', f0: 980, f1: 1400, dur: 0.14, vol: 0.07 },
-    earth: { wave: 'square', f0: 220, f1: 160, dur: 0.16, vol: 0.06 },
-    light: { wave: 'sine', f0: 1320, f1: 1760, dur: 0.18, vol: 0.07 },
-  },
   accent: {
     strong: { freq: 1320, dur: 0.1, type: 'triangle' as OscillatorType, vol: 0.08, slide: 1.3 },
     crit: { f0: 1180, f1: 1760, dur: 0.14, type: 'triangle' as OscillatorType, vol: 0.06 },
@@ -182,7 +175,6 @@ export const SFX_TUNE = {
     toneVol: 0.08, // 仮; the sine and triangle together
     filterCut: 3000, // 仮; Hz, where the lowpass opens
     filterOpen: 1200, // 仮; Hz, where it starts
-    filterClose: 1800, // 仮; Hz, where it closes
     attack: 0.002, // 仮; s
     clickDur: 0.005, // 仮; s
     clickVol: 0.03, // 仮
@@ -197,108 +189,145 @@ export const SFX_TUNE = {
 // The room every sound of the game passes through (provisional, 仮): a short, dark reverb made from a synthesized
 // impulse, and a light compressor on the master.
 export const SOUND_ROOM = {
-  seconds: 1.2, // 仮; s
+  seconds: 1.6, // 仮; s; an exponentially decaying noise impulse
   decay: 2.6, // 仮
-  damping: 3200, // 仮; Hz, lowpass on the wet return
+  damping: 6000, // 仮; Hz, lowpass on the wet return
   wet: 0.32, // 仮
-  musicSend: 0.18, // 仮
+  musicSend: 0.22, // 仮
+} as const;
+// The room send of the rebuilt sounds (仮): the recipe's wet per sound, on every layer of that sound.
+export const SOUND_WET = {
+  sword: 0.18,
+  element: 0.3,
 } as const;
 
-// One layer of a rebuilt sound. Every layer uses the engine's lowpass envelope and exponential decay.
-export type SoundLayer = VoiceSpec & { decay: 'exp' };
+// One layer of a rebuilt sound: the engine's recipe row (type, filter, pitch, gain, start, dur, reverb).
+export type SoundLayer = Layer;
 // The button's body: a sine and a triangle opened by the lowpass, then a tiny noise click (provisional, 仮).
-function uiLayers(freq: number, duration: number, volume: number, detune = 0): SoundLayer[] {
+function uiLayers(freq: number, duration: number, volume: number, detune = 0): Layer[] {
   const u = SFX_TUNE.ui;
   const triangle = freq * Math.pow(2, detune / 12);
+  const voice = (type: 'sine' | 'triangle', hz: number): Layer => ({
+    type,
+    pitch: { from: hz },
+    filter: { kind: 'lowpass', from: u.filterOpen, to: u.filterCut },
+    gain: { peak: volume / 2, attack: u.attack, decayTau: duration * 0.5 },
+    dur: duration,
+    reverb: u.send,
+  });
   return [
+    voice('sine', freq),
+    voice('triangle', triangle),
     {
-      kind: 'tone',
-      wave: 'sine',
-      frequency: freq,
-      duration,
-      volume: volume / 2,
-      attack: u.attack,
-      cutoff: u.filterOpen,
-      cutoffPeak: u.filterCut,
-      cutoffEnd: u.filterClose,
-      open: u.attack,
+      type: 'noise',
+      filter: { kind: 'highpass', from: u.clickFilter },
+      gain: { peak: u.clickVol, attack: 0.0005, decayTau: u.clickDur },
+      dur: u.clickDur,
       reverb: u.send,
-      decay: 'exp',
-    },
-    {
-      kind: 'tone',
-      wave: 'triangle',
-      frequency: triangle,
-      duration,
-      volume: volume / 2,
-      attack: u.attack,
-      cutoff: u.filterOpen,
-      cutoffPeak: u.filterCut,
-      cutoffEnd: u.filterClose,
-      open: u.attack,
-      reverb: u.send,
-      decay: 'exp',
-    },
-    {
-      kind: 'noise',
-      filter: 'highpass',
-      frequency: u.clickFilter,
-      duration: u.clickDur,
-      volume: u.clickVol,
-      attack: 0.0005,
-      reverb: u.send,
-      decay: 'exp',
     },
   ];
 }
 
-// The three sounds that settle the texture (provisional, 仮). The victory jingle's layers live in src/data/music.ts.
-export const SFX_LAYERS = {
+// The fire row of the recipe and its colour changes (provisional, 仮). A row changes only the swelling sine's
+// start pitch, the lowpass and the three sparkle pitches.
+export interface ElementVoice {
+  glide: number; // Hz
+  lowpass: number; // Hz
+  sparkle: readonly [number, number, number]; // Hz
+}
+export const ELEMENT_VOICES: Record<Exclude<Element, 'dark'>, ElementVoice> = {
+  fire: { glide: 146.8, lowpass: 900, sparkle: [587, 880, 1175] },
+  water: { glide: 164.8, lowpass: 1200, sparkle: [523.25, 698.46, 880] },
+  wind: { glide: 293.66, lowpass: 2000, sparkle: [880, 1175, 1567.98] },
+  earth: { glide: 73.42, lowpass: 500, sparkle: [293.66, 349.23, 440] },
+  light: { glide: 587.33, lowpass: 2600, sparkle: [1174.66, 1567.98, 1760] },
+};
+// The recipe's five layers (provisional, 仮): the fire's swell, its 26 crackles, the rising glide, the three
+// sparkles and the low body. The totals are 1.1 s and the room send is SOUND_WET.element.
+function elementLayers(v: ElementVoice): Layer[] {
+  const wet = SOUND_WET.element;
+  const glideTo = v.glide * 1.78; // just under an octave
+  const sparkleAt = [0.55, 0.66, 0.78] as const;
+  return [
+    {
+      type: 'noise',
+      filter: { kind: 'lowpass', from: v.lowpass },
+      gain: { peak: 0.8, attack: 0.18, decayAt: 0.45, decayTau: 0.3 },
+      dur: 1.1,
+      reverb: wet,
+    },
+    {
+      type: 'grain',
+      filter: { kind: 'highpass', from: 1500 },
+      gain: { peak: 0.35 },
+      grain: { count: 26, from: 0.08, to: 0.85, lenMin: 0.004, lenMax: 0.015, seed: 26 },
+      dur: 1.1,
+      reverb: wet,
+    },
+    {
+      type: 'sine',
+      pitch: { from: v.glide, to: glideTo },
+      gain: { peak: 0.45, shape: 'sin' },
+      dur: 1.1,
+      reverb: wet,
+    },
+    {
+      type: 'sine',
+      gain: { peak: 1 },
+      partials: v.sparkle.map((hz, i) => ({ from: hz, gain: 0.22, decayTau: 0.09, at: sparkleAt[i] })),
+      dur: 1.1,
+      reverb: wet,
+    },
+    {
+      type: 'sine',
+      pitch: { from: 73.4 },
+      gain: { peak: 0.5, attack: 0.01, decayTau: 0.35 },
+      start: 0.08,
+      dur: 1.1,
+      reverb: wet,
+    },
+  ];
+}
+
+// The rebuilt sounds (provisional, 仮): the sword's three layers, the five layers of each element, and the button's
+// body. The recipe's numbers live here; the engine only plays the rows.
+export const SFX_LAYERS: Record<'sword' | Exclude<Element, 'dark'> | 'button', readonly Layer[]> = {
   sword: [
     {
-      kind: 'noise',
-      filter: 'highpass',
-      frequency: 2500,
-      duration: 0.06,
-      volume: 0.5,
-      attack: 0.001,
-      reverb: 0.15,
-      decay: 'exp',
+      type: 'noise',
+      filter: { kind: 'bandpass', from: 5000, to: 700, q: 1.4 },
+      gain: { peak: 0.9, attack: 0.002, decayTau: 0.07 },
+      dur: 0.38,
+      reverb: SOUND_WET.sword,
     },
     {
-      kind: 'tone',
-      wave: 'triangle',
-      frequency: 880, // A5
-      endFrequency: 616, // 0.7x
-      duration: 0.15,
-      sweep: 0.09,
-      volume: 0.125,
-      attack: 0.002,
-      cutoff: 6000,
-      cutoffEnd: 1500,
-      reverb: 0.15,
-      decay: 'exp',
+      type: 'triangle',
+      gain: { peak: 1, attack: 0.002 },
+      partials: [
+        { from: 2400, to: 500, gain: 0.5, decayTau: 0.05, sweep: 0.1 },
+        { from: 3600, to: 800, gain: 0.3, decayTau: 0.035, sweep: 0.1 },
+      ],
+      dur: 0.38,
+      reverb: SOUND_WET.sword,
     },
     {
-      kind: 'tone',
-      wave: 'triangle',
-      frequency: 1174.66, // D6
-      endFrequency: 822.26, // 0.7x
-      duration: 0.15,
-      sweep: 0.09,
-      volume: 0.125,
-      attack: 0.002,
-      cutoff: 6000,
-      cutoffEnd: 1500,
-      reverb: 0.15,
-      decay: 'exp',
+      type: 'sine',
+      pitch: { from: 160 },
+      gain: { peak: 0.4, attack: 0.002, decayTau: 0.03 },
+      dur: 0.38,
+      reverb: SOUND_WET.sword,
     },
   ],
+  fire: elementLayers(ELEMENT_VOICES.fire),
+  water: elementLayers(ELEMENT_VOICES.water),
+  wind: elementLayers(ELEMENT_VOICES.wind),
+  earth: elementLayers(ELEMENT_VOICES.earth),
+  light: elementLayers(ELEMENT_VOICES.light),
   button: uiLayers(SFX_TUNE.ui.buttonFreq, SFX_TUNE.ui.toneDur, SFX_TUNE.ui.toneVol),
-} as const;
+};
 
 function swordHit(t: number): void {
-  playVoices(t, SFX_LAYERS.sword);
+  playLayers(t, SFX_LAYERS.sword);
 }
 function arrowHit(t: number): void {
   const v = SFX_TUNE.hit.arrow;
@@ -311,10 +340,11 @@ function magicHit(t: number): void {
   tone(v.tone, v.toneDur, 'triangle', v.toneVol);
 }
 function elementHit(element: Element, t: number): void {
-  magicHit(t);
-  const v = SFX_TUNE.element[element as Exclude<Element, 'dark'>];
-  if (!v) return;
-  sweepTone(t, v.wave, v.f0, v.f1, v.dur, v.vol);
+  if (element === 'dark') {
+    playLayers(t, SFX_LAYERS.fire);
+    return;
+  }
+  playLayers(t, SFX_LAYERS[element]);
 }
 function jingle(notes: readonly number[], type: OscillatorType = 'triangle'): void {
   const v = SFX_TUNE.result;
@@ -330,7 +360,7 @@ function uiSound(
   volume: number = SFX_TUNE.ui.toneVol,
   detune = 0,
 ): void {
-  playVoices(audioNow(), uiLayers(freq, duration, volume, detune));
+  playLayers(audioNow(), uiLayers(freq, duration, volume, detune));
 }
 
 const RECIPES: Record<SfxName, () => void> = {

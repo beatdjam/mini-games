@@ -124,6 +124,11 @@ test('every full song loops over 32 to 64 bars and rests its melody in the final
   for (const [name, st] of Object.entries(GL_MUSIC_STYLES)) {
     if (name.startsWith('gl.jingle.')) continue;
     const bars = (st.mel!.loop ?? BAR) / BAR;
+    // the guild is the recipe's 8-bar theme and ends on its held D4, not a rest
+    if (name === 'gl.guild') {
+      expect(bars, name).toBe(8);
+      continue;
+    }
     expect(bars, name).toBeGreaterThanOrEqual(32);
     expect(bars, name).toBeLessThanOrEqual(64);
     const lastBar = (bars - 1) * BAR;
