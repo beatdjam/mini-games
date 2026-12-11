@@ -73,12 +73,22 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   showGuildTab('roster');
   expect(el('#glRoster [data-roster-member="swordsman-1"] .roster-rule').textContent).toBe(firstLine);
 
-  // The archive names the members that carry the conditions the rows just built use.
+  // The archive shows the members who hold the conditions, and the new cleric brings its own conditions with it.
   showGuildTab('archive');
   const healer = el<HTMLElement>('#glArchive [data-archive-key="condition:healerEnemy"]');
-  expect(healer.textContent).toContain(t('guild.archive.usedBy', { name: t('member.archer-1'), n: 1 }));
+  expect(healer.querySelector('.archive-usage')).toBeNull();
+  expect([...healer.querySelectorAll<HTMLImageElement>('.archive-face')].map(face => face.title)).toEqual([
+    t('member.archer-1'),
+  ]);
   const targeting = el<HTMLElement>('#glArchive [data-archive-key="condition:enemyTargetingSelf"]');
-  expect(targeting.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
+  expect([...targeting.querySelectorAll<HTMLImageElement>('.archive-face')].map(face => face.title)).toEqual([
+    t('member.swordsman-1'),
+    t('member.swordsman-2'),
+  ]);
+  const clericCondition = el<HTMLElement>('#glArchive [data-archive-key="condition:allyHpBelow"]');
+  expect([...clericCondition.querySelectorAll<HTMLImageElement>('.archive-face')].map(face => face.title)).toEqual([
+    t('member.cleric-1'),
+  ]);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive after the conquest');
   expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
 

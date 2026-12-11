@@ -15,6 +15,10 @@ test("the roster starts with four members, three seats, the bench and each membe
   // The card keeps the member's numbers and leaves the mastery rank off the screen.
   expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(0);
   expect(el('#glRoster').textContent ?? '').not.toContain('熟練');
+  // The seat shape already says who goes out, so the card carries no mark, and the buttons speak of playing and bench.
+  expect(el('#glRoster').querySelectorAll('.roster-mark')).toHaveLength(0);
+  expect(el('#glRoster [data-member="swordsman-1"]').textContent).toBe(t('guild.undeploy'));
+  expect(el('#glRoster [data-member="swordsman-2"]').textContent).toBe(t('guild.deploy'));
   // Every card carries its member's numbers in a small table: HP, attack, defence, speed and the class's pool.
   for (const card of el('#glRoster').querySelectorAll<HTMLElement>('.roster-member')) {
     expect(card.querySelectorAll('.roster-stat')).toHaveLength(5);
@@ -86,7 +90,7 @@ test("the roster starts with four members, three seats, the bench and each membe
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
 });
 
-test('the archive lists the starting parts, the members conditions, who reads them, and the locked slots', () => {
+test('the archive lists the starting parts, their holders, and the locked slots', () => {
   // The archive starts with the common and class conditions, the basic actions and two rule slots.
   showGuildTab('archive');
   const archive = el('#glArchive').textContent ?? '';
@@ -95,24 +99,29 @@ test('the archive lists the starting parts, the members conditions, who reads th
   expect(archive).toContain(t('condition.enemyCountAtLeast'));
   expect(archive).toContain(t('action.attack'));
   expect(archive).toContain(t('guild.archive.slot', { n: 2 }));
-  // The part every member starts with names the first two users and counts the rest, with the whole list in its title.
+  // The archive names who holds a part, not which rules read it.
+  expect(el('#glArchive').querySelectorAll('.archive-usage')).toHaveLength(0);
+  // A part every member holds stands for all of them in one word.
   const nearest = el<HTMLElement>('#glArchive [data-archive-key="condition:nearestEnemy"]');
-  expect(nearest.classList.contains('unused')).toBe(false);
-  const nearestUsage = nearest.querySelector<HTMLElement>('.archive-usage');
-  expect(nearestUsage).not.toBeNull();
-  const nearestPlaces = (nearestUsage!.title ?? '').split(t('guild.archive.sep'));
-  expect(nearestPlaces.length).toBeGreaterThan(2);
-  expect(nearestUsage!.textContent).toBe(
-    `${nearestPlaces.slice(0, 2).join(t('guild.archive.sep'))} ${t('guild.archive.more', {
-      n: nearestPlaces.length - 2,
-    })}`,
-  );
-  expect(nearestUsage!.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
-  expect(nearestUsage!.title).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
-  // A part no member uses is faint, and the archer's flying answer is held from the start rather than locked.
-  expect(el<HTMLElement>('#glArchive [data-archive-key="action:guard"]').classList.contains('unused')).toBe(true);
+  expect(nearest.querySelectorAll('.archive-face')).toHaveLength(0);
+  expect(nearest.querySelector<HTMLElement>('.archive-all')?.textContent).toBe(t('guild.archive.all'));
+  // A condition the swordsmen carry shows their faces, each with the member's name in its title.
+  const targeting = el<HTMLElement>('#glArchive [data-archive-key="condition:enemyTargetingSelf"]');
+  const targetingFaces = [...targeting.querySelectorAll<HTMLImageElement>('.archive-face')];
+  expect(targetingFaces.map(face => face.title)).toEqual([t('member.swordsman-1'), t('member.swordsman-2')]);
+  // An action belongs to the members who can put it in a rule: the two cautious members take the step back.
+  const back = el<HTMLElement>('#glArchive [data-archive-key="action:moveBack"]');
+  const backFaces = [...back.querySelectorAll<HTMLImageElement>('.archive-face')];
+  expect(backFaces.map(face => face.title)).toEqual([t('member.swordsman-2'), t('member.mage-1')]);
+  // No part is dimmed for going unused.
+  expect(back.classList.contains('unused')).toBe(false);
+  expect(el<HTMLElement>('#glArchive [data-archive-key="action:guard"]').classList.contains('unused')).toBe(false);
+  // The archer's flying answer is held from the start, and a condition never waits behind a reward lock. The cleric's
+  // conditions wait until the cleric joins.
   const flying = el<HTMLElement>('#glArchive [data-archive-key="condition:flyingEnemy"]');
   expect(flying.classList.contains('locked')).toBe(false);
+  expect(el('#glArchive').querySelector('[data-archive-key^="condition:"].locked')).toBeNull();
+  expect(el('#glArchive').querySelector('[data-archive-key="condition:allyHpBelow"]')).toBeNull();
   // A wider rule slot still to come keeps its lock and names where it comes from.
   const lockedPart = el<HTMLElement>('#glArchive [data-archive-key="slots:3"]');
   expect(lockedPart.classList.contains('locked')).toBe(true);

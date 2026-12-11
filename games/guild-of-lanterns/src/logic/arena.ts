@@ -113,25 +113,27 @@ function addPart(part: ArenaPart, actions: ActionKind[], allies: PartySlot[], se
 
 export type ArenaSkillKind = 'condition' | 'action';
 
-// One place a saved rule uses an archive part: the member and the line its rule sits on, counted from one.
-export interface ArchivePartUsage {
-  memberId: string;
-  line: number;
-}
-
-// The members whose saved rules use this part, bench included, in the guild's roster order. A member that uses the
-// same part on more than one line appears once per line.
-export function archivePartUsage(progress: GuildProgress, kind: ArenaSkillKind, value: string): ArchivePartUsage[] {
-  const usage: ArchivePartUsage[] = [];
+// The members who carry a part of the archive, bench included, in the guild's roster order. A condition comes from the
+// member's class and character tables; an action from the actions the member can put in a rule at its rank. A member
+// who has not joined the guild is left out.
+export function archivePartHolders(
+  progress: GuildProgress,
+  parts: ArenaParts,
+  kind: ArenaSkillKind,
+  value: string,
+): string[] {
+  const holders: string[] = [];
   for (const id of ROSTER_ORDER) {
     if (!progress.roster.includes(id)) continue;
-    const rules = progress.rules[id] ?? [];
-    rules.forEach((rule, at) => {
-      const used = kind === 'condition' ? rule.when.kind === value : rule.then === value;
-      if (used) usage.push({ memberId: id, line: at + 1 });
-    });
+    const member = ROSTER[id];
+    if (!member) continue;
+    const held =
+      kind === 'condition'
+        ? memberConditionKinds(member).some(condition => condition === value)
+        : memberActions(parts, member, memberRank(progress, id)).some(action => action === value);
+    if (held) holders.push(id);
   }
-  return usage;
+  return holders;
 }
 
 // A reward part and where it comes to hand. The first league's matches carry their own rewards; a later league's

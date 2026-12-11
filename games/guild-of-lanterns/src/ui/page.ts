@@ -45,7 +45,7 @@ import {
 import { conditionTarget, deadRules, type DeadRuleReason, type GambitActor } from '../logic/gambit.ts';
 import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
 import {
-  archivePartUsage,
+  archivePartHolders,
   arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
@@ -71,7 +71,6 @@ import {
   rewardPartSources,
   setMemberSeat,
   startArenaBattle,
-  type ArchivePartUsage,
   type ArenaParts,
   type ArenaSkillKind,
   type GuildProgress,
@@ -1803,10 +1802,7 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const name = document.createElement('span');
   name.className = 'roster-name';
   name.textContent = t(`member.${member.id}`);
-  const mark = document.createElement('span');
-  mark.className = 'roster-mark';
-  mark.textContent = deployed ? t('guild.deployed') : '';
-  head.append(name, mark);
+  head.append(name);
   const meta = document.createElement('div');
   meta.className = 'roster-meta';
   meta.textContent = memberMeta(member, deployed ? memberRow(arena, member.id) : member.row, false);
@@ -2004,16 +2000,9 @@ function renderArchive(): void {
       name: t(`condition.${condition}`),
       desc: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
       fresh: arenaFresh(arena.fresh, 'condition', condition),
-      usage: archivePartUsage(arena, 'condition', condition),
+      holders: archivePartHolders(arena, parts, 'condition', condition),
     }),
   );
-  for (const source of sources) {
-    if (source.part.kind !== 'condition') continue;
-    if (parts.conditions.includes(source.part.condition)) continue;
-    conditions.push(
-      archiveLockedItem(`condition:${source.part.condition}`, t(`condition.${source.part.condition}`), source),
-    );
-  }
   box.append(archiveGroup(t('arena.partKind.condition'), conditions));
   const actions: HTMLElement[] = parts.actions.map(action =>
     archiveItem({
@@ -2021,7 +2010,7 @@ function renderArchive(): void {
       name: t(`action.${action}`),
       desc: describeAction(action, currentOpponents().length || undefined),
       fresh: arenaFresh(arena.fresh, 'action', action),
-      usage: archivePartUsage(arena, 'action', action),
+      holders: archivePartHolders(arena, parts, 'action', action),
     }),
   );
   for (const source of sources) {
@@ -2036,7 +2025,7 @@ function renderArchive(): void {
       name: t('guild.archive.slot', { n: parts.slots }),
       desc: '',
       fresh: false,
-      usage: [],
+      holders: [],
     }),
   ];
   for (const source of sources) {
@@ -2068,21 +2057,22 @@ interface ArchiveItemOptions {
   name: string;
   desc: string;
   fresh: boolean;
-  usage: readonly ArchivePartUsage[];
+  holders: readonly string[];
 }
 
-function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTMLElement {
+function archiveItem({ key, name, desc, fresh, holders }: ArchiveItemOptions): HTMLElement {
   const item = document.createElement('div');
   item.className = 'archive-item gl-panel';
   item.dataset.archiveKey = key;
   if (fresh) item.classList.add('fresh');
-  if (usage.length === 0) item.classList.add('unused');
   const head = document.createElement('div');
   head.className = 'archive-head';
   const nameNode = document.createElement('span');
   nameNode.className = 'archive-name';
   nameNode.textContent = name;
   head.append(nameNode);
+  const held = archiveHolders(holders);
+  if (held) head.append(held);
   if (fresh) {
     const mark = document.createElement('span');
     mark.className = 'archive-new';
@@ -2096,18 +2086,32 @@ function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTM
     line.textContent = desc;
     item.append(line);
   }
-  if (usage.length > 0) {
-    const line = document.createElement('div');
-    line.className = 'archive-usage';
-    const places = usage.map(place =>
-      t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }),
-    );
-    const shown = places.slice(0, 2).join(t('guild.archive.sep'));
-    line.textContent = usage.length > 2 ? `${shown} ${t('guild.archive.more', { n: usage.length - 2 })}` : shown;
-    line.title = places.join(t('guild.archive.sep'));
-    item.append(line);
-  }
   return item;
+}
+
+// The faces of the members who carry a part, or one word when every member does. Each face keeps the member's name in
+// its title, so the card stays names and numbers.
+function archiveHolders(holders: readonly string[]): HTMLElement | null {
+  if (holders.length === 0) return null;
+  const box = document.createElement('span');
+  box.className = 'archive-holders';
+  if (holders.length >= arena.roster.length) {
+    const all = document.createElement('span');
+    all.className = 'archive-all';
+    all.textContent = t('guild.archive.all');
+    box.append(all);
+    return box;
+  }
+  for (const id of holders) {
+    const face = document.createElement('img');
+    face.className = 'archive-face';
+    face.src = memberFaceUrl(id) ?? '';
+    face.alt = '';
+    face.title = t(`member.${id}`);
+    face.draggable = false;
+    box.append(face);
+  }
+  return box;
 }
 
 // A part still behind a lock: its name and the league and match that bring it, after the parts the guild holds.
