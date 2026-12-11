@@ -15,6 +15,8 @@ import {
 } from '../data/leagues.ts';
 import {
   BACK_SEATS,
+  CLASS_CONDITIONS,
+  COMMON_CONDITIONS,
   FORMATION_TUNE,
   FRONT_SEATS,
   INITIAL_MEMBERS,
@@ -25,6 +27,7 @@ import {
   SEATS,
   formationFrontMax,
   isSeat,
+  memberConditionKinds,
   memberElementAllowed,
   memberMasteryActions,
   memberSlots,
@@ -48,39 +51,51 @@ export interface ArenaParts {
   slotLimit?: number; // the most rules a member may read; left out, the archive's slots
 }
 
-// The parts the archive holds after this many matches are cleared. Only the first league rewards a win; a conquered
-// league always grants its rule slots, and the parts picked at conquests come from the save.
-export function arenaParts(cleared: number, chosen: readonly string[] = []): ArenaParts {
-  const conditions = [...ARENA_BASE.conditions];
+// The parts the archive holds after this many matches are cleared. A condition belongs to a member, so the archive's
+// conditions are every member's conditions together. Only the first league rewards a win; a conquered league always
+// grants its rule slots, and the parts picked at conquests come from the save.
+export function arenaParts(
+  cleared: number,
+  chosen: readonly string[] = [],
+  roster: readonly string[] = rosterFor(cleared),
+): ArenaParts {
   const actions = [...ARENA_BASE.actions];
   const allies = ARENA_BASE.allies.map(ally => ({ ...ally }));
   let slots = ARENA_BASE.slots;
   const limit = Math.max(0, Math.min(ARENA_MATCHES.length, cleared));
   for (let i = 0; i < limit; i++) {
     if (!matchGrantsReward(i)) continue;
-    for (const part of ARENA_MATCHES[i].reward) addPart(part, conditions, actions, allies, value => (slots = value));
+    for (const part of ARENA_MATCHES[i].reward) addPart(part, actions, allies, value => (slots = value));
   }
   for (const league of LEAGUES) {
     if (!leagueConquered(cleared, league)) continue;
-    for (const part of leagueAlwaysParts(league)) addPart(part, conditions, actions, allies, value => (slots = value));
+    for (const part of leagueAlwaysParts(league)) addPart(part, actions, allies, value => (slots = value));
   }
   for (const key of chosen) {
     const part = rewardPartByKey(key);
-    if (part) addPart(part, conditions, actions, allies, value => (slots = value));
+    if (part) addPart(part, actions, allies, value => (slots = value));
   }
-  return { conditions, actions, slots, allies };
+  return { conditions: rosterConditions(roster), actions, slots, allies };
 }
 
-function addPart(
-  part: ArenaPart,
-  conditions: ConditionKind[],
-  actions: ActionKind[],
-  allies: PartySlot[],
-  setSlots: (slots: number) => void,
-): void {
+// Every condition the members in the guild carry, in the roster's order and without repeats.
+function rosterConditions(roster: readonly string[]): ConditionKind[] {
+  const conditions: ConditionKind[] = [];
+  for (const id of ROSTER_ORDER) {
+    if (!roster.includes(id)) continue;
+    const member = ROSTER[id];
+    if (!member) continue;
+    for (const condition of memberConditionKinds(member)) {
+      if (!conditions.includes(condition)) conditions.push(condition);
+    }
+  }
+  return conditions;
+}
+
+function addPart(part: ArenaPart, actions: ActionKind[], allies: PartySlot[], setSlots: (slots: number) => void): void {
   switch (part.kind) {
     case 'condition':
-      if (!conditions.includes(part.condition)) conditions.push(part.condition);
+      // A condition is part of a member now, not a shared reward part.
       return;
     case 'action':
       if (!actions.includes(part.action)) actions.push(part.action);
@@ -286,7 +301,7 @@ export function createGuildProgress(): GuildProgress {
 }
 
 export function guildParts(progress: GuildProgress): ArenaParts {
-  return arenaParts(progress.cleared, progress.chosen);
+  return arenaParts(progress.cleared, progress.chosen, progress.roster);
 }
 
 // The rank the conquered leagues open for every member. The arena grows no one by playing.
@@ -444,16 +459,18 @@ function memberConditionElementAllowed(member: GuildMember, condition: GambitRul
   return condition.kind !== 'enemyWeakTo' || memberElementAllowed(member, condition.element);
 }
 
+// The conditions a member may put in a rule: the common ones, its class's, its own, and only those that pair with an
+// action it can use.
 export function memberConditions(parts: ArenaParts, member: GuildMember, rank = 1): ConditionKind[] {
   const actions = memberActions(parts, member, rank);
-  return parts.conditions.filter(condition => actions.some(action => pairAllowed(condition, action)));
+  return memberConditionKinds(member).filter(condition => actions.some(action => pairAllowed(condition, action)));
 }
 
-// A rule is usable when its parts are in the archive, the member's mastery has opened the action, the temperament
+// A rule is usable when the member carries the condition, the member's mastery has opened the action, the temperament
 // allows it, and the action is done to the kind of character the condition picks.
 export function memberRuleAllowed(parts: ArenaParts, member: GuildMember, rule: GambitRule, rank = 1): boolean {
   return (
-    parts.conditions.includes(rule.when.kind) &&
+    memberConditionKinds(member).includes(rule.when.kind) &&
     memberConditionElementAllowed(member, rule.when) &&
     memberActions(parts, member, rank).includes(rule.then) &&
     pairAllowed(rule.when.kind, rule.then)
@@ -506,10 +523,11 @@ function cloneRule(rule: GambitRule): GambitRule {
   }
 }
 
-// A rule is usable when its parts are in the archive, the class carries it, and the condition fits the action.
+// A rule is usable when the class carries the condition and the action, and the condition fits the action.
 export function arenaRuleAllowed(parts: ArenaParts, classKind: ClassKind, rule: GambitRule): boolean {
+  const conditions = [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[classKind]];
   return (
-    parts.conditions.includes(rule.when.kind) &&
+    conditions.includes(rule.when.kind) &&
     parts.actions.includes(rule.then) &&
     actionAllowed(classKind, rule.then) &&
     pairAllowed(rule.when.kind, rule.then)

@@ -1,7 +1,6 @@
 // Fixed saves for the page tests: each state builds the whole guild and, when asked, writes it to localStorage before
 // a test loads the page. The shapes come from arenaSave.ts (GuildProgress) and save.ts (PageSave).
 import { ARENA_MATCHES } from '../src/data/arena.ts';
-import { LEAGUES, REWARD_PICK_COUNT, allCandidateKeys, leagueCandidateKeys } from '../src/data/leagues.ts';
 import { INITIAL_PARTY } from '../src/data/roster.ts';
 import {
   conqueredLeagues,
@@ -46,10 +45,9 @@ export function freshGuild(): GuildProgress {
   return createGuildProgress();
 }
 
-// The novice league conquered: four seats, three rule slots and two of its three parts taken.
+// The novice league conquered: four seats, three rule slots and the healer in the roster.
 export function noviceConqueredGuild(): GuildProgress {
-  const chosen = leagueCandidateKeys(LEAGUES[0]!).slice(0, REWARD_PICK_COUNT);
-  return guildAt(3, chosen);
+  return guildAt(3, []);
 }
 
 // The point just before the novice league is conquered: its last match is the one open.
@@ -57,16 +55,15 @@ export function noviceLastMatchGuild(): GuildProgress {
   return guildAt(2, []);
 }
 
-// Every league conquered: the full roster, all parts taken and the clear screen already shown.
+// Every league conquered: the full roster and the clear screen already shown.
 export function allLeaguesConqueredGuild(): GuildProgress {
-  return guildAt(ARENA_MATCHES.length, allCandidateKeys());
+  return guildAt(ARENA_MATCHES.length, []);
 }
 
-// The state the interrupting-shot test needs: the league parts that make the casting condition are in hand, the
-// conquered leagues bring the rank that opens the shot, and the first archer reads "casting enemy -> interrupting shot".
+// The state the interrupting-shot test needs: the conquered leagues bring the rank that opens the shot, and the first
+// archer reads "casting enemy -> interrupting shot".
 export function castingGuild(): GuildProgress {
-  const chosen = leagueCandidateKeys(LEAGUES[0]!).slice(0, REWARD_PICK_COUNT);
-  const progress = guildAt(7, chosen);
+  const progress = guildAt(7, []);
   progress.rules['archer-1'] = [
     { when: { kind: 'castingEnemy' }, then: 'interruptShot' },
     { when: { kind: 'nearestEnemy' }, then: 'attack' },

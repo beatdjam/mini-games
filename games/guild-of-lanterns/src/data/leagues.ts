@@ -65,12 +65,6 @@ export function leagueRewardParts(league: League): readonly ArenaPart[] {
   return parts;
 }
 
-// The order the conquest shows its candidates in. The first three are the ones a conquest can offer, so the parts
-// every match of the next league needs come first. A key missing from a league's list keeps the match's own order.
-const CANDIDATE_ORDER: Record<string, readonly string[]> = {
-  novice: ['condition:enemyWeakTo', 'condition:toughEnemy', 'condition:allyHpBelow'],
-};
-
 export function leagueCandidateParts(league: League): ArenaPart[] {
   return leagueRewardParts(league).filter(part => part.kind === 'condition' || part.kind === 'action');
 }
@@ -92,8 +86,7 @@ export function leagueCandidateKeys(league: League): string[] {
     const key = rewardPartKey(part);
     if (key && !keys.includes(key)) keys.push(key);
   }
-  const order = CANDIDATE_ORDER[league.id] ?? [];
-  return [...order.filter(key => keys.includes(key)), ...keys.filter(key => !order.includes(key))];
+  return keys;
 }
 
 // The part a saved key names, looked up among every league's candidates.

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
-import { LEAGUES, REWARD_OFFER_COUNT, REWARD_PICK_COUNT } from '../../src/data/leagues.ts';
+import { LEAGUES } from '../../src/data/leagues.ts';
 import { ROSTER } from '../../src/data/roster.ts';
 import { battleResult, stepBattle } from '../../src/logic/battle.ts';
 import {
@@ -42,7 +42,7 @@ test('a fixed-seed win opens the next league match', () => {
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(true);
 });
 
-test('the fixed-seed win that finishes the novice league brings its reward', () => {
+test('the fixed-seed win that finishes the novice league brings its member, slots and seats', () => {
   const progress = noviceLastMatchGuild();
   const run = startArenaBattle(progress, 2, NOVICE_LAST_MATCH_SEED);
   while (!run.done) stepBattle(run);
@@ -52,10 +52,10 @@ test('the fixed-seed win that finishes the novice league brings its reward', () 
   expect(settle.won).toBe(true);
   expect(settle.conquered.map(league => league.id)).toContain('novice');
   expect(leagueConquered(progress.cleared, LEAGUES[0]!)).toBe(true);
-  // The conquest brings the member it names and opens the choice of the parts the next league carries.
+  // The conquest brings the member it names, the rule slots and the seat. No condition is offered.
   expect(settle.recruited.map(member => member.id)).toContain('cleric-1');
   expect(progress.roster).toContain('cleric-1');
-  expect(settle.rewardOffer?.keys).toHaveLength(REWARD_OFFER_COUNT);
+  expect(settle.rewardOffer).toBeNull();
   expect(settle.alwaysRewards.map(part => part.kind)).toEqual(expect.arrayContaining(['slots', 'seats']));
   expect(partySeats(progress.cleared)).toBeGreaterThan(partySeats(2));
 });
@@ -67,7 +67,7 @@ test('the fixture saves hold the states their names promise', () => {
 
   const novice = noviceConqueredGuild();
   expect(leagueConquered(novice.cleared, LEAGUES[0]!)).toBe(true);
-  expect(novice.chosen).toHaveLength(REWARD_PICK_COUNT);
+  expect(novice.chosen).toEqual([]);
 
   const all = allLeaguesConqueredGuild();
   expect(all.cleared).toBe(ARENA_MATCHES.length);

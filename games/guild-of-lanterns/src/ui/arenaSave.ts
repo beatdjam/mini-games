@@ -23,7 +23,7 @@ import type { Seat } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-const ARENA_SAVE_VERSION = 5;
+const ARENA_SAVE_VERSION = 6;
 
 interface RawSave {
   v?: unknown;
@@ -48,7 +48,8 @@ function defaultGuildSave(): GuildProgress {
 
 export function loadGuildProgress(): GuildProgress {
   const { data, raw } = loadStore<RawSave>(ARENA_SAVE_KEY, defaultGuildSave);
-  // The mastery rank no longer lives in the save, so a save from an older version starts from the beginning.
+  // The conditions a member may use no longer come from the saved archive, so a save from an older version starts from
+  // the beginning.
   if (raw !== null && raw.v !== ARENA_SAVE_VERSION) return createGuildProgress();
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
@@ -137,7 +138,7 @@ function readRules(
   roster: readonly string[],
   conquered: number,
 ): Record<string, GambitRule[]> {
-  const parts = arenaParts(cleared, chosen);
+  const parts = arenaParts(cleared, chosen, roster);
   const out: Record<string, GambitRule[]> = {};
   const lists = new Map<string, readonly unknown[]>();
   if (raw && typeof raw === 'object') {

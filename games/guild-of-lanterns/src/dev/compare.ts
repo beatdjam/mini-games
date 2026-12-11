@@ -22,7 +22,7 @@ import { GAMBIT_TUNE, MASTERY_TUNE, type ClassTune } from '../data/tune.ts';
 import { ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { battleResult, createBattle, runBattle, stepBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
-import { arenaParts, memberActions, type ArenaParts } from '../logic/arena.ts';
+import { arenaParts, memberActions, memberConditions, type ArenaParts } from '../logic/arena.ts';
 import { masteryRankCap, masteryRankForPoints, masterySlotBonus } from '../logic/mastery.ts';
 import type { ClassKind, DungeonId, Element, EncounterId, EnemySpawn, Row } from '../data/types.ts';
 
@@ -1534,7 +1534,8 @@ function answerRules(answer: ArenaAnswer, index: number, match: ArenaMatch, part
   const classKind = parts.allies[index]?.classKind ?? 'swordsman';
   const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
     match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
-  const hasCondition = (condition: ConditionKind): boolean => parts.conditions.includes(condition);
+  const allowedConditions = memberConditions(parts, arenaMemberAt(parts, index), arenaRankAt(parts, index));
+  const hasCondition = (condition: ConditionKind): boolean => allowedConditions.includes(condition);
   const hasAction = (action: ActionKind): boolean => arenaActionsFor(parts, index).includes(action);
   switch (answer) {
     case 'healer': {
@@ -1631,7 +1632,7 @@ function hasCaster(match: ArenaMatch): boolean {
 const ARENA_SKIP_ACTIONS: readonly ActionKind[] = ['moveFront', 'moveBack'];
 
 function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, index: number): GambitRule[] {
-  const conditions = arenaConditions(match, parts);
+  const conditions = arenaConditions(match, parts, index);
   const actions = arenaActionsFor(parts, index).filter(action => !ARENA_SKIP_ACTIONS.includes(action));
   const out: GambitRule[] = [];
   const seen = new Set<string>();
@@ -1647,14 +1648,15 @@ function arenaRuleCandidates(match: ArenaMatch, parts: ArenaParts, index: number
   return out;
 }
 
-// The selectors worth trying in a match: the ones whose enemy mark is there, plus the ones that pick an ally or the
-// character itself.
-function arenaConditions(match: ArenaMatch, parts: ArenaParts): GambitCondition[] {
+// The selectors worth trying for one member in a match: the ones whose enemy mark is there, plus the ones that pick an
+// ally or the character itself.
+function arenaConditions(match: ArenaMatch, parts: ArenaParts, index: number): GambitCondition[] {
   const has = (trait: 'flying' | 'healer' | 'tough'): boolean =>
     match.enemies.some(spawn => BATTLE_RULES.enemies[spawn.kind].traits.includes(trait));
+  const allowed = memberConditions(parts, arenaMemberAt(parts, index), arenaRankAt(parts, index));
   const conditions: GambitCondition[] = [];
   const add = (condition: GambitCondition): void => {
-    if (!parts.conditions.includes(condition.kind)) return;
+    if (!allowed.includes(condition.kind)) return;
     if (conditions.some(item => JSON.stringify(item) === JSON.stringify(condition))) return;
     conditions.push(condition);
   };

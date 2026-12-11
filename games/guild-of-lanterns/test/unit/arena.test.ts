@@ -1,13 +1,21 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
-import { LEAGUES, leagueMatchIndexes, matchGrantsReward } from '../../src/data/leagues.ts';
-import { PARTY_TUNE, ROSTER, formationFrontMax } from '../../src/data/roster.ts';
+import { LEAGUES, leagueAlwaysParts, leagueMatchIndexes } from '../../src/data/leagues.ts';
+import {
+  CLASS_CONDITIONS,
+  COMMON_CONDITIONS,
+  MEMBER_CONDITIONS,
+  PARTY_TUNE,
+  ROSTER,
+  ROSTER_ORDER,
+  formationFrontMax,
+  memberConditionKinds,
+} from '../../src/data/roster.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
   arenaParts,
-  chooseLeagueReward,
   createGuildProgress,
   deployedSlots,
   finishArenaMatch,
@@ -16,6 +24,7 @@ import {
   leagueConquered,
   leagueOpen,
   memberActions,
+  memberConditions,
   memberRank,
   memberRuleAllowed,
   memberSeat,
@@ -52,8 +61,9 @@ function win(progress: GuildProgress, index: number): ReturnType<typeof finishAr
   return finishArenaMatch(progress, index, run);
 }
 
-test('a win opens the next match and adds the reward parts', () => {
+test('a win opens the next match and adds no shared condition', () => {
   const progress = createGuildProgress();
+  const before = guildParts(progress).conditions;
   expect(arenaMatchOpen(progress.cleared, 0)).toBe(true);
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(false);
 
@@ -64,7 +74,8 @@ test('a win opens the next match and adds the reward parts', () => {
   expect(progress.cleared).toBe(1);
   expect(arenaMatchWon(progress.cleared, 0)).toBe(true);
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(true);
-  expect(guildParts(progress).conditions).toContain('flyingEnemy');
+  expect(settle.rewards).toEqual([]);
+  expect(guildParts(progress).conditions).toEqual(before);
 });
 
 test('the leagues cover every match once and open in order', () => {
@@ -215,13 +226,18 @@ test('the archive keeps its basic parts across leagues and leaves the class skil
   expect(afterSecond.actions).toEqual(expect.arrayContaining([...afterFirst.actions]));
 });
 
-test('the archive starts with alwaysSelf and a conquest no longer offers it', () => {
+test('the archive starts with each member conditions, and a conquest opens no condition offer', () => {
   const progress = createGuildProgress();
-  expect(guildParts(progress).conditions).toContain('alwaysSelf');
+  const parts = guildParts(progress);
+  expect(parts.conditions).toEqual(expect.arrayContaining([...COMMON_CONDITIONS]));
+  expect(parts.conditions).toContain('flyingEnemy');
+  expect(parts.conditions).toContain('enemyCountAtLeast');
+  expect(parts.conditions).toContain('frontAlly');
 
   for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
-  expect(progress.offer?.keys).not.toContain('condition:alwaysSelf');
-  expect(progress.offer?.keys).toHaveLength(3);
+  expect(progress.offer).toBeNull();
+  expect(progress.rewardPool).toEqual([]);
+  expect(progress.chosen).toEqual([]);
 });
 
 test('a reopened league picks the first match still to win', () => {
@@ -237,7 +253,7 @@ test('a reopened league picks the first match still to win', () => {
 });
 
 test('a temperament keeps its denied parts out of that member rules', () => {
-  const parts = arenaParts(12, ['condition:allyHpBelow']);
+  const parts = arenaParts(12);
   const cautious = ROSTER['swordsman-2']!;
   const brave = ROSTER['swordsman-1']!;
   expect(memberSlotsFor(parts, cautious)).toBe(parts.slots + 1);
@@ -252,7 +268,7 @@ test('a temperament keeps its denied parts out of that member rules', () => {
   expect(memberRuleAllowed(parts, cautious, heavy, 2)).toBe(false);
   expect(memberRuleAllowed(parts, brave, heavy, 2)).toBe(true);
 
-  const cover: GambitRule = { when: { kind: 'allyHpBelow', pct: 30 }, then: 'coverFront' };
+  const cover: GambitRule = { when: { kind: 'frontAlly' }, then: 'coverFront' };
   expect(memberRuleAllowed(parts, brave, cover, 2)).toBe(false);
   expect(memberRuleAllowed(parts, cautious, cover, 2)).toBe(true);
 
@@ -265,7 +281,7 @@ test('a temperament keeps its denied parts out of that member rules', () => {
 });
 
 test('a mage casts only the attributes its member table names', () => {
-  const parts = arenaParts(15, ['condition:enemyWeakTo']);
+  const parts = arenaParts(15);
   const mio = ROSTER['mage-1']!;
   const sera = ROSTER['mage-2']!;
   const archer = ROSTER['archer-1']!;
@@ -279,9 +295,9 @@ test('a mage casts only the attributes its member table names', () => {
   expect(memberRuleAllowed(parts, mio, windForMio, 2)).toBe(false);
   expect(memberRuleAllowed(parts, mio, fireForMio, 2)).toBe(true);
 
-  // Another class is not limited by the mage's table.
+  // Only a mage carries the attribute selector, so another class cannot use it even with an element it could name.
   const lightForArcher: GambitRule = { when: { kind: 'enemyWeakTo', element: 'light' }, then: 'attack' };
-  expect(memberRuleAllowed(parts, archer, lightForArcher)).toBe(true);
+  expect(memberRuleAllowed(parts, archer, lightForArcher)).toBe(false);
 
   // A row for a missing attribute is dropped and the list fills with the plain attack.
   expect(normalizeMemberRules([windForMio], parts, mio, 2)).not.toContainEqual(windForMio);
@@ -357,10 +373,10 @@ test('an old arena save starts from the beginning instead of rebuilding', () => 
 // skill in an example now comes from the member's mastery rather than the archive.
 test('every reward part has a usage example from the parts held at that point', () => {
   ARENA_MATCHES.forEach((match, index) => {
-    if (!matchGrantsReward(index)) return;
     const parts = arenaParts(index + 1);
     for (const part of match.reward) {
       const example = part.example;
+      expect(['slots', 'seats', 'ally']).toContain(part.kind);
       if (part.kind === 'condition') expect(parts.conditions).toContain(example.condition);
       if (part.kind === 'action') expect(parts.actions).toContain(example.action);
       expect(actionAllowed(example.classKind, example.action)).toBe(true);
@@ -369,22 +385,26 @@ test('every reward part has a usage example from the parts held at that point', 
   });
 });
 
-test('the first league adds its conditions, and the next league adds nothing per win', () => {
+test('a match win adds no condition, and a new member brings its own conditions into the archive', () => {
   const progress = createGuildProgress();
-  const novice = LEAGUES[0]!;
-  const indexes = leagueMatchIndexes(novice);
-  win(progress, indexes[0]!);
-  expect(guildParts(progress).conditions).toContain('flyingEnemy');
-  win(progress, indexes[1]!);
-  const afterSky = guildParts(progress);
-  expect(afterSky.conditions).toEqual(expect.arrayContaining(['healerEnemy', 'castingEnemy']));
-  win(progress, indexes[2]!);
+  const start = guildParts(progress).conditions.slice();
+  expect(start).not.toContain('allyHpBelow');
+
+  win(progress, leagueMatchIndexes(LEAGUES[0]!)[0]!);
+  expect(guildParts(progress).conditions).toEqual(start);
+  win(progress, leagueMatchIndexes(LEAGUES[0]!)[1]!);
+  expect(guildParts(progress).conditions).toEqual(start);
+
+  win(progress, leagueMatchIndexes(LEAGUES[0]!)[2]!);
   const afterConquest = guildParts(progress);
+  expect(progress.roster).toContain('cleric-1');
+  expect(afterConquest.conditions).toContain('allyHpBelow');
+  expect(afterConquest.conditions).toEqual(expect.arrayContaining(start));
   for (const action of ['heavyBlow', 'trip', 'aoe', 'interruptShot', 'slowArrow']) {
     expect(afterConquest.actions).not.toContain(action);
   }
 
-  // The first horde match adds no part of its own, and the conquest's slots stay.
+  // A win in the next league adds no condition or action, and the conquest's slots stay.
   win(progress, leagueMatchIndexes(LEAGUES[1]!)[0]!);
   const afterHordeMatch = guildParts(progress);
   expect(afterHordeMatch.conditions).toEqual(afterConquest.conditions);
@@ -392,51 +412,26 @@ test('the first league adds its conditions, and the next league adds nothing per
   expect(afterHordeMatch.slots).toBe(afterConquest.slots);
 });
 
-test('a conquest offers three parts and keeps the one not picked for the next candidates', () => {
-  const progress = createGuildProgress();
-  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
-
-  const offer = progress.offer;
-  expect(offer).not.toBeNull();
-  expect(offer?.keys).toHaveLength(3);
-  const first = offer!.keys[0]!;
-  const second = offer!.keys[1]!;
-  const left = offer!.keys[2]!;
-  expect(chooseLeagueReward(progress, [first, second])).toBe(true);
-  expect(progress.offer).toBeNull();
-  expect(progress.chosen).toEqual(expect.arrayContaining([first, second]));
-  expect(progress.chosen).not.toContain(left);
-  expect(progress.rewardPool).toContain(left);
-  const archive = guildParts(progress);
-  expect([...archive.conditions, ...archive.actions] as string[]).toEqual(
-    expect.arrayContaining([first.split(':')[1], second.split(':')[1]]),
-  );
-
-  // The next conquest has fewer than three candidates, so it takes them without an offer and keeps the earlier
-  // leftover with them.
-  for (const index of leagueMatchIndexes(LEAGUES[1]!)) win(progress, index);
-  expect(progress.offer).toBeNull();
-  expect(progress.rewardPool).toEqual([]);
-  expect(progress.chosen).toEqual(expect.arrayContaining([left, 'condition:allyHpBelow']));
+test('the arena rewards carry rule slots, seats and allies but no conditions', () => {
+  for (const match of ARENA_MATCHES) {
+    for (const part of match.reward) expect(['slots', 'seats', 'ally']).toContain(part.kind);
+  }
+  for (const league of LEAGUES) {
+    for (const part of leagueAlwaysParts(league)) expect(['slots', 'seats', 'ally']).toContain(part.kind);
+  }
 });
 
-test('an unclaimed conquest reward is saved and opens again', () => {
-  const progress = createGuildProgress();
-  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
-  const offer = progress.offer;
-  expect(offer).not.toBeNull();
-  writeGuildProgress(progress);
-
-  const loaded = loadGuildProgress();
-  expect(loaded.offer).toEqual(offer);
-  expect(loaded.rewardPool).toEqual(progress.rewardPool);
-
-  const picked = offer!.keys.slice(0, 2);
-  expect(chooseLeagueReward(loaded, picked)).toBe(true);
-  writeGuildProgress(loaded);
-  const again = loadGuildProgress();
-  expect(again.offer).toBeNull();
-  expect(again.chosen).toEqual(expect.arrayContaining(picked));
+test('each member carries the common, class and character conditions from the start', () => {
+  const parts = arenaParts(15);
+  for (const id of ROSTER_ORDER) {
+    const member = ROSTER[id]!;
+    const expected = [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[member.classKind], ...(MEMBER_CONDITIONS[id] ?? [])];
+    expect(memberConditionKinds(member)).toEqual([...new Set(expected)]);
+    // At rank 4 every member has an action that pairs with the conditions it carries.
+    expect(memberConditions(parts, member, 4)).toEqual([...new Set(expected)]);
+  }
+  // The action pairing still hides a condition the member cannot use yet.
+  expect(memberConditions(parts, ROSTER['mage-1']!, 1)).not.toContain('frontAlly');
 });
 
 test('the front row stays between its fewest and its most', () => {

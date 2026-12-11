@@ -21,7 +21,7 @@ beforeAll(async () => {
   await bootPage(freshGuild());
 });
 
-test('the conquest of the novice league brings its member, a seat and two parts to choose', async () => {
+test('the conquest of the novice league brings its member, a seat and the rank skills', async () => {
   // The three novice matches, each with a fixed seed: the last one conquers the league.
   showLeagueMatches('novice');
   leagueMatch(0).click();
@@ -37,15 +37,15 @@ test('the conquest of the novice league brings its member, a seat and two parts 
   await setSeed(58);
   el<HTMLButtonElement>('#glFight').click();
 
-  // The conquest frames the new member, the seat it opened and three candidates; two can be taken at once.
+  // The conquest frames the new member and the seat it opened. No condition is offered.
   const reveal = [...el('#glResult').querySelectorAll<HTMLElement>('.arena-reveal')].find(section =>
     (section.textContent ?? '').includes(t('guild.conquest.title')),
   );
   expect(reveal).toBeTruthy();
   expect(reveal!.textContent).toContain(t('member.cleric-1'));
   expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
-  const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
-  expect(candidates).toHaveLength(3);
+  expect(reveal!.querySelectorAll('[data-reward-key]')).toHaveLength(0);
+  expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')).toBeNull();
   // The conquest names each skill the new rank opened and the stat gain every member got, one short line each.
   const unlocks = [...reveal!.querySelectorAll<HTMLElement>('.arena-reveal-line')].map(line => line.textContent ?? '');
   expect(unlocks).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
@@ -62,17 +62,10 @@ test('the conquest of the novice league brings its member, a seat and two parts 
   const frame = el('#glResult').getBoundingClientRect();
   expect(frame.top).toBeGreaterThanOrEqual(battle.top - 1);
   expect(frame.bottom).toBeLessThanOrEqual(battle.bottom + 1);
-  expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')?.disabled).toBe(true);
-  candidates[0]!.click();
-  candidates[1]!.click();
-  const picked = [candidates[0]!.dataset.rewardKey ?? '', candidates[1]!.dataset.rewardKey ?? ''];
-  const take = reveal!.querySelector<HTMLButtonElement>('[data-reward-take]');
-  expect(take?.disabled).toBe(false);
-  take!.click();
 
-  // Open a build of the conquered league and give two members the healing answer the archive should name.
+  // Open a build of the conquered league and give two members answers their class carries.
   openLeague('novice');
-  setRule(0, 0, 'healerEnemy', 'attack');
+  setRule(0, 0, 'enemyTargetingSelf', 'attack');
   setRule(1, 0, 'healerEnemy', 'attack');
   // The roster's first-line summary repeats the builder row's words.
   const firstLine = el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="0"]').dataset.ruleSentence ?? '';
@@ -80,16 +73,12 @@ test('the conquest of the novice league brings its member, a seat and two parts 
   showGuildTab('roster');
   expect(el('#glRoster [data-roster-member="swordsman-1"] .roster-rule').textContent).toBe(firstLine);
 
-  // Every taken part lands in the archive, and the rows just built leave their mark on it.
+  // The archive names the members that carry the conditions the rows just built use.
   showGuildTab('archive');
-  const archiveAfter = el('#glArchive').textContent ?? '';
-  for (const key of picked) {
-    const [kind, value] = key.split(':');
-    expect(archiveAfter).toContain(t(`${kind}.${value}`));
-  }
   const healer = el<HTMLElement>('#glArchive [data-archive-key="condition:healerEnemy"]');
-  expect(healer.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
   expect(healer.textContent).toContain(t('guild.archive.usedBy', { name: t('member.archer-1'), n: 1 }));
+  const targeting = el<HTMLElement>('#glArchive [data-archive-key="condition:enemyTargetingSelf"]');
+  expect(targeting.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive after the conquest');
   expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
 
@@ -103,7 +92,7 @@ test('the conquest of the novice league brings its member, a seat and two parts 
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster after the conquest');
 });
 
-test('a first win shows the result frame, the new part and the next match', async () => {
+test('a first win shows the result frame and the next match', async () => {
   resetLeague('novice');
   showLeagueMatches('novice');
   leagueMatch(0).click();
@@ -119,12 +108,8 @@ test('a first win shows the result frame, the new part and the next match', asyn
   const result = el('#glResult').textContent ?? '';
   expect(result).toContain(t('result.win'));
   expect(result).toContain(t('arena.match.yard'));
-  // The parts section names the new part once; the old "Reward: ..." line does not repeat it.
-  const partNames = [...el('#glResult').querySelectorAll('.arena-reveal-name')].filter(name =>
-    (name.textContent ?? '').includes(t('condition.flyingEnemy')),
-  );
-  expect(partNames).toHaveLength(1);
-  expect(result).toContain(t('condition.flyingEnemy'));
+  // This win brings no part, so the frame carries no new-part section.
+  expect(el('#glResult').querySelectorAll('.arena-reveal-name')).toHaveLength(0);
 
   // Each band on a member card carries its short name, and HP, MP and spirit show their numbers beside the bar.
   const bars = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.seat[data-id] .seat-bar')];
@@ -146,10 +131,10 @@ test('a first win shows the result frame, the new part and the next match', asyn
   expect(after[1]!.disabled).toBe(false);
   expect(after[2]!.disabled).toBe(true);
 
-  // the new part is in the guild's archive with its NEW mark
+  // The archer's flying answer is in the archive from the start, with no NEW mark from this win.
   showGuildTab('archive');
   expect(el('#glArchive').textContent).toContain(t('condition.flyingEnemy'));
-  expect(el('#glArchive').textContent).toContain(t('builder.new'));
+  expect(el('#glArchive').textContent).not.toContain(t('builder.new'));
 });
 
 test('the battle result leads on to the next match, a rebuild, or the guild', async () => {
@@ -214,7 +199,7 @@ test('the battle result leads on to the next match, a rebuild, or the guild', as
   expect(document.querySelector('#glArenaMatches')).toBeNull();
 });
 
-test('the result frame of a win fits all its parts and closes on the first click', async () => {
+test('the result frame of a win fits and closes on the first click', async () => {
   resetLeague('novice');
   showLeagueMatches('novice');
   leagueMatch(0).click();
@@ -222,10 +207,10 @@ test('the result frame of a win fits all its parts and closes on the first click
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
 
-  // The first win brings a part, so the frame shows the part cards as well as the facts and the buttons.
+  // The frame shows the facts and the buttons and fits without a scroll.
   const box = el<HTMLElement>('#glResult');
   expect(box.hidden).toBe(false);
-  expect(box.textContent).toContain(t('arena.reveal.title'));
+  expect(box.textContent).not.toContain(t('arena.reveal.title'));
   noScroll(box, 'result frame');
   const frame = box.getBoundingClientRect();
   const battle = el('#glBattle').getBoundingClientRect();

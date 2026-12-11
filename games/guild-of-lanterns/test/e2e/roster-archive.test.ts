@@ -86,11 +86,13 @@ test("the roster starts with four members, three seats, the bench and each membe
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
 });
 
-test('the archive lists the starting parts, who reads them, and the ones still locked', () => {
-  // the archive starts with the two selectors, two actions and two rule slots
+test('the archive lists the starting parts, the members conditions, who reads them, and the locked slots', () => {
+  // The archive starts with the common and class conditions, the basic actions and two rule slots.
   showGuildTab('archive');
   const archive = el('#glArchive').textContent ?? '';
   expect(archive).toContain(t('condition.nearestEnemy'));
+  expect(archive).toContain(t('condition.flyingEnemy'));
+  expect(archive).toContain(t('condition.enemyCountAtLeast'));
   expect(archive).toContain(t('action.attack'));
   expect(archive).toContain(t('guild.archive.slot', { n: 2 }));
   // The part every member starts with names the first two users and counts the rest, with the whole list in its title.
@@ -107,12 +109,15 @@ test('the archive lists the starting parts, who reads them, and the ones still l
   );
   expect(nearestUsage!.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
   expect(nearestUsage!.title).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
-  // A part no member uses is faint, and a part still to come keeps its lock and names where it comes from.
+  // A part no member uses is faint, and the archer's flying answer is held from the start rather than locked.
   expect(el<HTMLElement>('#glArchive [data-archive-key="action:guard"]').classList.contains('unused')).toBe(true);
-  const lockedPart = el<HTMLElement>('#glArchive [data-archive-key="condition:flyingEnemy"]');
+  const flying = el<HTMLElement>('#glArchive [data-archive-key="condition:flyingEnemy"]');
+  expect(flying.classList.contains('locked')).toBe(false);
+  // A wider rule slot still to come keeps its lock and names where it comes from.
+  const lockedPart = el<HTMLElement>('#glArchive [data-archive-key="slots:3"]');
   expect(lockedPart.classList.contains('locked')).toBe(true);
   expect(lockedPart.textContent).toContain(
-    t('guild.archive.source', { league: t('league.novice'), match: t('arena.match.yard') }),
+    t('guild.archive.source', { league: t('league.novice'), match: t('arena.match.swarm') }),
   );
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive');
 });

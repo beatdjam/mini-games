@@ -1,6 +1,7 @@
-// The arena: a fixed order of matches, each with its own line-up and the one part a win adds to the builder. Everything
-// here is provisional (仮). The enemy kinds, traits, elements and reach come from the battle's own tables.
+// The arena: a fixed order of matches, each with its own line-up and rewards. Everything here is provisional (仮). The
+// enemy kinds, traits, elements and reach come from the battle's own tables.
 import type { ActionKind, ConditionKind } from './gambits.ts';
+import { COMMON_CONDITIONS } from './roster.ts';
 import type { ClassKind, EnemySpawn, PartySlot } from './types.ts';
 
 // One way to use a part: a rule of a class that can run it. Both the condition and the action come from the parts the
@@ -24,10 +25,10 @@ export interface ArenaMatch {
   reward: readonly ArenaPart[];
 }
 
-// The parts every build starts with: the plain attack, the guard and the two moves, the four basic selectors, two rules
-// a character, and three allies.
+// The parts every build starts with: the plain attack, the guard and the two moves, the common conditions, two rules a
+// character, and three allies. A member adds its class's and its own conditions from the roster.
 export const ARENA_BASE = {
-  conditions: ['nearestEnemy', 'enemyCountAtLeast', 'selfHpBelow', 'alwaysSelf'] as readonly ConditionKind[],
+  conditions: COMMON_CONDITIONS,
   actions: ['attack', 'guard', 'moveFront', 'moveBack'] as readonly ActionKind[],
   slots: 2,
   allies: [
@@ -51,13 +52,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'grunt', row: 'front' },
       { kind: 'grunt', row: 'front' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'flyingEnemy',
-        example: { classKind: 'archer', condition: 'flyingEnemy', action: 'attack' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'sky',
@@ -66,18 +61,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
       { kind: 'harpy', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'healerEnemy',
-        example: { classKind: 'archer', condition: 'healerEnemy', action: 'attack' },
-      },
-      {
-        kind: 'condition',
-        condition: 'castingEnemy',
-        example: { classKind: 'archer', condition: 'castingEnemy', action: 'attack' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'healers',
@@ -123,13 +107,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'enemyWeakTo',
-        example: { classKind: 'mage', condition: 'enemyWeakTo', action: 'fireAttack' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'gale',
@@ -138,18 +116,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'storm', row: 'front' },
       { kind: 'harpy', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'toughEnemy',
-        example: { classKind: 'mage', condition: 'toughEnemy', action: 'fireAttack' },
-      },
-      {
-        kind: 'condition',
-        condition: 'allyHpBelow',
-        example: { classKind: 'swordsman', condition: 'allyHpBelow', action: 'coverFront' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'wall',
@@ -208,13 +175,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'lowestHpEnemy',
-        example: { classKind: 'archer', condition: 'lowestHpEnemy', action: 'doubleShot' },
-      },
-    ],
+    reward: [],
   },
   {
     id: 'last',
@@ -225,13 +186,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'harpy', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'frontAlly',
-        example: { classKind: 'mage', condition: 'frontAlly', action: 'mend' },
-      },
-    ],
+    reward: [],
   },
   // 13: a long grind that wears the party down, where the small heal keeps it standing.
   {
@@ -243,13 +198,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'shaman', row: 'back' },
       { kind: 'harpy', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'enemyTargetingSelf',
-        example: { classKind: 'swordsman', condition: 'enemyTargetingSelf', action: 'heavyBlow' },
-      },
-    ],
+    reward: [],
   },
   // 14: flyers in front of a tough body and a healer, where the aimed shot reaches the back.
   {
@@ -260,13 +209,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
       { kind: 'golem', row: 'back' },
       { kind: 'shaman', row: 'back' },
     ],
-    reward: [
-      {
-        kind: 'condition',
-        condition: 'enemyTargetingAlly',
-        example: { classKind: 'archer', condition: 'enemyTargetingAlly', action: 'aimedShot' },
-      },
-    ],
+    reward: [],
   },
   // 15: a heavy charge behind a swarm, where a taunt or a guard takes the blow.
   {
