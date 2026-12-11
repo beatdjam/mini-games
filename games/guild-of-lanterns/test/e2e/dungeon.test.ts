@@ -21,6 +21,9 @@ test('a conquered league opens the forest card, and an instant dive shows experi
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
   expect(el('#glDungeonFloors').querySelectorAll('.floor-chip')).toHaveLength(5);
+  // The chosen floor keeps its words readable: the gold words do not sit on a gold ground.
+  const activeFloor = el<HTMLElement>('#glDungeonFloors .floor-chip.active');
+  expect(getComputedStyle(activeFloor).color).not.toBe(getComputedStyle(activeFloor).backgroundColor);
   expect(el('#glRetreat').querySelectorAll('.rule')).toHaveLength(1);
   // The board shows the first floor's enemies before the dive starts.
   expect(el('#glBoard').querySelectorAll('.board-token.enemy')).toHaveLength(3);
