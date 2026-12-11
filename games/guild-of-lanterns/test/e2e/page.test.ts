@@ -143,6 +143,18 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   showGuildTab('roster');
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
   expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(4);
+  // Every card carries its member's numbers in a small table: HP, attack, defence, speed and the class's pool.
+  for (const card of el('#glRoster').querySelectorAll<HTMLElement>('.roster-member')) {
+    expect(card.querySelectorAll('.roster-stat')).toHaveLength(5);
+    const hp = card.querySelector<HTMLElement>('[data-stat="hp"] dd')?.textContent ?? '';
+    expect(hp).toMatch(/^\d+$/);
+  }
+  const swordsmanCard = el<HTMLElement>('#glRoster [data-roster-member="swordsman-1"]');
+  expect(swordsmanCard.querySelector('[data-stat="spirit"]')).toBeTruthy();
+  expect(swordsmanCard.querySelector('[data-stat="mp"]')).toBeNull();
+  const mageCardStats = el<HTMLElement>('#glRoster [data-roster-member="mage-1"]');
+  expect(mageCardStats.querySelector('[data-stat="mp"]')).toBeTruthy();
+  expect(mageCardStats.querySelector('[data-stat="spirit"]')).toBeNull();
   expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
   const mageRow = el('#glRoster [data-roster-member="mage-1"]');
   expect(mageRow.querySelectorAll('.roster-elements .element-mark')).toHaveLength(2);
@@ -183,11 +195,20 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(archive).toContain(t('condition.nearestEnemy'));
   expect(archive).toContain(t('action.attack'));
   expect(archive).toContain(t('guild.archive.slot', { n: 2 }));
-  // The part every member starts with names each user and its line, the bench included.
+  // The part every member starts with names the first two users and counts the rest, with the whole list in its title.
   const nearest = el<HTMLElement>('#glArchive [data-archive-key="condition:nearestEnemy"]');
   expect(nearest.classList.contains('unused')).toBe(false);
-  expect(nearest.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
-  expect(nearest.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
+  const nearestUsage = nearest.querySelector<HTMLElement>('.archive-usage');
+  expect(nearestUsage).not.toBeNull();
+  const nearestPlaces = (nearestUsage!.title ?? '').split(t('guild.archive.sep'));
+  expect(nearestPlaces.length).toBeGreaterThan(2);
+  expect(nearestUsage!.textContent).toBe(
+    `${nearestPlaces.slice(0, 2).join(t('guild.archive.sep'))} ${t('guild.archive.more', {
+      n: nearestPlaces.length - 2,
+    })}`,
+  );
+  expect(nearestUsage!.textContent).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-1'), n: 1 }));
+  expect(nearestUsage!.title).toContain(t('guild.archive.usedBy', { name: t('member.swordsman-2'), n: 1 }));
   // A part no member uses is faint, and a part still to come keeps its lock and names where it comes from.
   expect(el<HTMLElement>('#glArchive [data-archive-key="action:guard"]').classList.contains('unused')).toBe(true);
   const lockedPart = el<HTMLElement>('#glArchive [data-archive-key="condition:flyingEnemy"]');
@@ -267,6 +288,18 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(result).toContain(t('arena.match.yard'));
   expect(result).toContain(t('arena.rewardWon', { parts: '' }));
   expect(result).toContain(t('condition.flyingEnemy'));
+
+  // Each band on a member card carries its short name, and HP, MP and spirit show their numbers beside the bar.
+  const bars = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.seat[data-id] .seat-bar')];
+  expect(bars.length).toBeGreaterThan(0);
+  const barNames = bars.map(bar => bar.querySelector('.seat-bar-name')?.textContent ?? '');
+  expect(barNames).toContain(t('battle.hpLabel'));
+  expect(barNames).toContain(t('battle.mpLabel'));
+  expect(barNames).toContain(t('battle.spiritLabel'));
+  for (const bar of bars) {
+    expect(bar.querySelector('.seat-bar-value')?.textContent).toMatch(/^\d+ \/ \d+$/);
+  }
+  expect(el('#glFightSeats .fight-action-label').textContent).toBe(t('battle.actionUntil'));
 
   // the guild's list marks the win and opens the next match
   showLeagueMatches('novice');

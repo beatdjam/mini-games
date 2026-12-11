@@ -6,7 +6,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
 import {
   LEAGUES,
   REWARD_PICK_COUNT,
@@ -31,10 +31,12 @@ import {
   type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import { BATTLE_RULES } from '../data/rules.ts';
 import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
+  partyBase,
   stepBattle,
   type BattleEvent,
   type BattleOutcome,
@@ -109,7 +111,7 @@ import {
   type BattleBackdropId,
 } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
-import { masteryStatus } from '../logic/mastery.ts';
+import { masteryStatMul, masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
@@ -1775,6 +1777,28 @@ function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
   return unit.seat ?? index + 1;
 }
 
+// A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
+function memberStats(member: GuildMember): {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  mp: number;
+  spirit: number;
+} {
+  const slot = { classKind: member.classKind, row: member.row };
+  const base = partyBase(ARENA_TUNE.level, BATTLE_RULES, [slot])[0]!;
+  const mul = masteryStatMul(memberRank(arena, member.id));
+  return {
+    hp: Math.round(base.maxHp * mul),
+    atk: Math.round(base.atk * mul),
+    def: Math.round(base.def),
+    speed: Math.round(base.speed),
+    mp: base.maxMp,
+    spirit: base.maxSpirit,
+  };
+}
+
 // One roster card: the member's portrait, name, class, row, slots, temperament, mastery and attributes, with the
 // deploy toggle. A deployed card also names its first rule in the builder's own words.
 function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
@@ -1817,7 +1841,7 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   button.dataset.member = member.id;
   button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
   button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
-  body.append(head, meta, temperament, mastery);
+  body.append(head, meta, temperament, mastery, rosterStats(member));
   if (elements) body.append(elements);
   body.append(button);
   if (button.disabled) {
@@ -1839,6 +1863,33 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
     }
   }
   return item;
+}
+
+// The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
+function rosterStats(member: GuildMember): HTMLElement {
+  const stats = memberStats(member);
+  const box = document.createElement('dl');
+  box.className = 'roster-stats';
+  const rows: [string, string, number][] = [
+    ['hp', t('guild.stat.hp'), stats.hp],
+    ['atk', t('guild.stat.atk'), stats.atk],
+    ['def', t('guild.stat.def'), stats.def],
+    ['speed', t('guild.stat.speed'), stats.speed],
+  ];
+  if (stats.mp > 0) rows.push(['mp', t('guild.stat.mp'), stats.mp]);
+  else rows.push(['spirit', t('guild.stat.spirit'), stats.spirit]);
+  for (const [key, label, value] of rows) {
+    const cell = document.createElement('div');
+    cell.className = 'roster-stat';
+    cell.dataset.stat = key;
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const amount = document.createElement('dd');
+    amount.textContent = String(value);
+    cell.append(term, amount);
+    box.append(cell);
+  }
+  return box;
 }
 
 // The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
@@ -2057,11 +2108,12 @@ function archiveItem({ key, name, desc, fresh, usage }: ArchiveItemOptions): HTM
   if (usage.length > 0) {
     const line = document.createElement('div');
     line.className = 'archive-usage';
-    line.textContent = usage
-      .map(place => t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }))
-      .join(t('guild.archive.sep'));
-    // the line is cut to one row so the archive fits its frame; the full list shows on hover
-    line.title = line.textContent;
+    const places = usage.map(place =>
+      t('guild.archive.usedBy', { name: t(`member.${place.memberId}`), n: place.line }),
+    );
+    const shown = places.slice(0, 2).join(t('guild.archive.sep'));
+    line.textContent = usage.length > 2 ? `${shown} ${t('guild.archive.more', { n: usage.length - 2 })}` : shown;
+    line.title = places.join(t('guild.archive.sep'));
     item.append(line);
   }
   return item;
@@ -3766,15 +3818,6 @@ function seatCard(
   const cls = document.createElement('span');
   cls.className = 'seat-class';
   cls.textContent = t('battle.seatLabel', { row: t(`row.${seatRow(seat)}`), seat });
-  const hpLine = document.createElement('span');
-  hpLine.className = 'fight-hp';
-  const hpLabel = document.createElement('span');
-  hpLabel.className = 'fight-hp-label';
-  hpLabel.textContent = t('battle.hpLabel');
-  const hpValue = document.createElement('span');
-  hpValue.className = 'fight-hp-value';
-  hpValue.textContent = ally ? `${ally.hp} / ${ally.maxHp}` : '';
-  hpLine.append(hpLabel, hpValue);
   head.append(name, cls);
   const held = ally ? lastRules.get(ally.id) : undefined;
   if (held !== undefined && held !== null) {
@@ -3783,20 +3826,12 @@ function seatCard(
     rule.textContent = t('battle.ruleTag', { n: held + 1 }).trim();
     head.append(rule);
   }
-  head.append(hpLine);
   body.append(head);
 
-  const hp = document.createElement('div');
-  hp.className = 'bar gl-bar gl-bar-hp hp';
-  const hpFill = document.createElement('span');
-  hpFill.style.width = ally ? `${Math.max(0, Math.min(1, ally.hp / ally.maxHp)) * 100}%` : '100%';
-  hp.append(hpFill);
-  body.append(hp);
-
+  body.append(seatBar('hp', t('battle.hpLabel'), ally?.hp ?? null, ally?.maxHp ?? null));
   if (ally) {
-    const resource = ally.maxMp > 0 ? barFrom('mp', ally.mp, ally.maxMp) : null;
-    if (resource) body.append(resource);
-    else if (ally.maxSpirit > 0) body.append(barFrom('spirit', ally.spirit, ally.maxSpirit));
+    if (ally.maxMp > 0) body.append(seatBar('mp', t('battle.mpLabel'), ally.mp, ally.maxMp));
+    else if (ally.maxSpirit > 0) body.append(seatBar('spirit', t('battle.spiritLabel'), ally.spirit, ally.maxSpirit));
     const marks: string[] = [];
     if (ally.taunting) marks.push(t('field.taunt'));
     if (ally.guarding) marks.push(t('field.guard'));
@@ -3865,13 +3900,29 @@ function seatCard(
   return item;
 }
 
-function barFrom(kind: 'mp' | 'spirit', value: number, max: number): HTMLElement {
+// One band of a member card: its short name, the numbers while it carries them, and the filled bar. HP, MP, spirit and
+// the action gauge read the same way, so a band never asks the player to guess what it shows.
+function seatBar(kind: 'hp' | 'mp' | 'spirit', label: string, value: number | null, max: number | null): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'seat-bar';
+  row.dataset.bar = kind;
+  const name = document.createElement('span');
+  name.className = kind === 'hp' ? 'seat-bar-name fight-hp-label' : 'seat-bar-name';
+  name.textContent = label;
+  row.append(name);
+  if (value !== null && max !== null) {
+    const amount = document.createElement('span');
+    amount.className = kind === 'hp' ? 'seat-bar-value fight-hp-value' : 'seat-bar-value';
+    amount.textContent = `${value} / ${max}`;
+    row.append(amount);
+  }
   const bar = document.createElement('div');
-  bar.className = `bar gl-bar ${kind}`;
+  bar.className = kind === 'hp' ? 'bar gl-bar gl-bar-hp hp' : `bar gl-bar ${kind}`;
   const fill = document.createElement('span');
-  fill.style.width = `${Math.max(0, Math.min(1, value / max)) * 100}%`;
+  fill.style.width = value !== null && max ? `${Math.max(0, Math.min(1, value / max)) * 100}%` : '100%';
   bar.append(fill);
-  return bar;
+  row.append(bar);
+  return row;
 }
 
 function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
