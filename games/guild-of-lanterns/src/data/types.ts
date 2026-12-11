@@ -63,8 +63,10 @@ export interface EncounterDef {
 }
 
 // A dungeon is an ordered list of floors. Each floor is one encounter, and a deeper floor uses a harder
-// combination of enemies.
+// combination of enemies. Every dungeon has its own battle level and the league whose conquest opens it.
 export interface DungeonDef {
   name: string;
+  level: number; // the level every floor's battle runs at
+  openLeague: string; // the league id whose conquest opens the dungeon
   floors: readonly EncounterId[];
 }

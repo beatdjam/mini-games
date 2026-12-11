@@ -79,8 +79,8 @@
   --gl-top-brass-line:rgba(201,165,96,.45); /* provisional (仮): the upper of the two lines under the top band */
   --gl-top-brass-line-faint:rgba(201,165,96,.18); /* provisional (仮): the lower of those two lines */
 
-  /* the faces (provisional, 仮): one arch with a thin gold rim, wherever a member's face is shown */
-  --gl-face-arch:polygon(50% 0,100% 22%,100% 100%,0 100%,0 22%);
+  /* the faces (provisional, 仮): one rounded square with a thin gold rim, wherever a member's face is shown */
+  --gl-face-radius:4px;
   --gl-face-frame:2px;
   --gl-face-frame-thin:1px; /* a downed member's small face */
   --gl-face-frame-top:var(--gl-heading-gold);
@@ -104,6 +104,7 @@
   --gl-glow:12px;
   --gl-anim-lamp:0.9s; /* s; a new part's lantern lights up */
   --gl-roster-portrait:96px; /* provisional (仮): the portrait on a guild roster card */
+  --gl-roster-portrait-small:44px; /* provisional (仮): the portrait on a stranded or downed roster card */
   --gl-roster-seat-empty-height:132px; /* provisional (仮): an empty seat's height on the roster */
   --gl-roster-bench-saturate:.45; /* provisional (仮): the colour a benched member keeps */
   --gl-roster-bench-brightness:.75; /* provisional (仮): how dark a benched member sits */
@@ -123,7 +124,6 @@
   --gl-league-foe-top:6px; /* provisional (仮): above the enemy faces on a league card */
   --gl-league-foot-row-gap:6px; /* provisional (仮): between the foot's lines */
   --gl-league-reward-gap:6px; /* provisional (仮): between the conquest label and its reward */
-  --gl-league-part-gap:4px; /* provisional (仮): between reward parts */
   --gl-match-panel-pad:16px 18px; /* provisional (仮): the match column's inner padding */
   --gl-match-list-gap:10px; /* provisional (仮): between the rows of the match list */
   --gl-match-num:30px; /* provisional (仮): a match row's number circle */
@@ -258,6 +258,12 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .arena-enemy.air-reach{border-style:dashed}
 .dungeon-floors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .floor-chip{font-size:var(--gl-font-small);color:var(--gl-muted);border:0;background:var(--gl-chip-bg);padding:3px 8px;border-radius:var(--gl-radius-small)}
+.floor-chip.active{color:var(--gl-lamp);background:var(--gl-chip-bg);border-color:transparent;box-shadow:0 0 0 1px var(--gl-lamp) inset}
+.dive-picks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}
+.dive-picks-label{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim);text-transform:uppercase}
+.dive-pick{font-size:var(--gl-font-small);padding:2px 8px;color:var(--gl-muted)}
+.dive-pick.picked{color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset}
+.dive-pick:hover{border-color:var(--gl-lamp)}
 .arena{margin:4px 0 8px;border:1px solid var(--gl-line-soft);background:var(--gl-sunk);padding:8px;border-radius:var(--gl-radius-small)}
 .arena-reward{border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small)}
 .league-matches{display:flex;flex-direction:column;min-height:0;gap:8px;border:1px solid var(--gl-line-soft);background:var(--gl-panel-fill);border-radius:var(--gl-radius);padding:var(--gl-match-panel-pad)}
@@ -292,7 +298,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .arena-reveal{margin-bottom:10px;border:1px solid var(--gl-line);border-radius:var(--gl-radius);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));padding:10px 12px;box-shadow:0 0 0 1px var(--gl-lamp-hairline) inset}
 .arena-reveal-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
 .arena-reveal-title{color:var(--gl-heading-gold);font-weight:var(--gl-weight-heading);font-size:var(--gl-font-heading);line-height:1.3;letter-spacing:.08em;text-transform:uppercase}
-.arena-reveal-close{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
 .arena-reveal-part{border-top:1px solid var(--gl-line-faint);padding:6px 0;font-size:var(--gl-font-label)}
 .arena-reveal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px;align-items:start}
 .arena-reveal-kind{font-size:var(--gl-font-tiny);letter-spacing:.08em;color:var(--gl-dim);text-transform:uppercase;margin-right:6px}
@@ -302,16 +307,11 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .arena-reveal-lines{margin-top:6px;padding-top:6px;border-top:1px solid var(--gl-line-faint);display:flex;flex-direction:column;gap:2px}
 .arena-reveal-line{color:var(--gl-muted);font-size:var(--gl-font-small);line-height:1.45}
 .arena-reveal-build{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
-.arena-reveal-pick{font-size:var(--gl-font-small);padding:2px 8px;margin-top:4px}
-.arena-reveal-pick.picked{border-color:var(--gl-lamp);color:var(--gl-lamp-soft);background:var(--gl-raised);box-shadow:0 0 0 1px var(--gl-lamp) inset}
-.arena-reveal-take{font-size:var(--gl-font-label);padding:4px 12px;margin-top:8px;border-color:var(--gl-btn-main-line);background:var(--gl-btn-main-bg);color:var(--gl-btn-main-ink);font-weight:800}
-.arena-reveal-take:not(:disabled){box-shadow:none}
 .arena-reveal .fresh,.archive-item.fresh{animation:lampLight var(--gl-anim-lamp) ease-out}
 @keyframes lampLight{
   0%{box-shadow:0 0 0 1px var(--gl-lamp) inset,0 0 var(--gl-glow) var(--gl-lamp-glow-strong)}
   100%{box-shadow:0 0 0 1px transparent inset,0 0 0 rgba(0,0,0,0)}
 }
-.pending-reward{margin-bottom:8px}
 .dive-status{position:absolute;left:var(--gl-pad);top:var(--gl-gap);z-index:5;max-width:min(560px,70%);margin:0;padding:4px 8px;border:1px solid var(--gl-line-faint);background:var(--gl-sunk);font-size:var(--gl-font-small);color:var(--gl-muted);border-radius:var(--gl-radius-small);pointer-events:none}
 .dive-status .dive-held{color:var(--gl-lamp-soft);font-weight:600}
 .trait{font-size:var(--gl-font-tiny);color:var(--gl-lamp-soft);border:1px solid var(--gl-line-soft);padding:0 5px;border-radius:2px}
@@ -368,10 +368,10 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .league.locked .league-foe img{filter:grayscale(.8) brightness(.5);opacity:.75}
 .league-foot{display:flex;flex-direction:column;gap:var(--gl-league-foot-row-gap);margin-top:8px;font-size:var(--gl-font-small);font-weight:800}
 .league-meta{color:var(--gl-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.league-reward-group{display:flex;align-items:center;gap:var(--gl-league-reward-gap);min-width:0;white-space:nowrap}
+.league-reward-group{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gl-league-reward-gap);min-width:0}
 .league-reward-label{color:var(--gl-lamp);white-space:nowrap}
-.league-reward{display:flex;align-items:center;flex-wrap:nowrap;gap:var(--gl-league-part-gap);min-width:0;overflow:hidden}
-.league-reward-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--gl-muted)}
+.league-reward{display:contents}
+.league-reward-text{min-width:0;font-weight:700;color:var(--gl-muted)}
 .league-recruit{flex:0 0 auto;position:relative;display:grid;place-items:center;width:var(--gl-league-recruit);height:var(--gl-league-recruit);border:1px solid var(--gl-line-faint);border-radius:var(--gl-radius-small);background:radial-gradient(circle at 50% 38%,var(--gl-raised),var(--gl-sunk) 72%);overflow:hidden}
 .league-recruit img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;filter:brightness(0) invert(.3);opacity:.9}
 .league-recruit-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:var(--gl-font-small);font-weight:var(--gl-weight-heading);color:var(--gl-text);text-shadow:0 0 4px var(--gl-night)}
@@ -379,6 +379,29 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .league.conquered .league-mark{color:var(--gl-lamp-soft)}
 .league.selected{border-color:var(--gl-lamp);box-shadow:none;background:var(--gl-panel-fill)}
 .league.locked{cursor:default}
+.dungeon-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:var(--gl-league-gap)}
+.dungeon{position:relative;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:var(--gl-panel-fill);color:var(--gl-text)}
+.dungeon.locked{border-style:dashed}
+.dungeon-art{position:relative;height:var(--gl-league-art-height);overflow:hidden}
+.dungeon-art img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.dungeon-art::after{content:'';position:absolute;inset:0;background:linear-gradient(rgba(24,34,66,0),var(--gl-panel) 88%)}
+.dungeon.locked .dungeon-art img{filter:grayscale(.8) brightness(.55);opacity:.5}
+.dungeon-body{display:flex;flex-direction:column;gap:4px;min-width:0;padding:0 var(--gl-league-pad-x) var(--gl-league-pad-bottom)}
+.dungeon-head{display:flex;align-items:center;gap:8px;min-width:0}
+.dungeon-name{min-width:0;font-size:var(--gl-league-name-size);font-weight:var(--gl-weight-heading);line-height:1.3;color:var(--gl-name)}
+.dungeon-mark{margin-left:auto;font-size:var(--gl-font-small);font-weight:800;color:var(--gl-lamp);white-space:nowrap}
+.dungeon.locked .dungeon-mark{color:var(--gl-dim)}
+.dungeon-meta{font-size:var(--gl-font-small);color:var(--gl-muted)}
+.dungeon-foes{display:flex;flex-wrap:wrap;gap:var(--gl-league-foe-gap);min-width:0}
+.dungeon-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dungeon-actions button{font-size:var(--gl-font-label);padding:5px 14px}
+.dungeon-locked-line{font-size:var(--gl-font-small);color:var(--gl-dim);margin-top:8px}
+.dive-states{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding-top:8px;border-top:1px solid var(--gl-line-faint);font-size:var(--gl-font-small);color:var(--gl-muted)}
+.dive-states-title{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim)}
+.dive-state-row{display:flex;align-items:center;gap:8px;justify-content:space-between;line-height:1.45}
+.dive-state-stranded{color:var(--gl-lamp-soft)}
+.dive-resume{font-size:var(--gl-font-small);padding:2px 10px}
+.dive-note{font-size:var(--gl-font-small);color:var(--gl-lamp-soft)}
 .roster{display:flex;flex-direction:column;gap:var(--gl-gap)}
 .roster-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:var(--gl-font-small);color:var(--gl-muted)}
 .roster-summary-label{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim)}
@@ -417,6 +440,14 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .skill-chip{font-size:var(--gl-font-tiny);line-height:1.3;padding:1px 6px}
 .roster-toggle{font-size:var(--gl-font-label);padding:3px 10px;margin-top:4px;align-self:flex-start}
 .roster-full-reason{font-size:var(--gl-font-tiny);line-height:1.35;color:var(--gl-dim)}
+.roster-state{font-size:var(--gl-font-small);font-weight:700;line-height:1.35;color:var(--gl-lamp-soft)}
+.roster-state.downed{color:var(--gl-danger)}
+.roster-revive{font-size:var(--gl-font-small);padding:3px 10px;margin-top:2px;align-self:flex-start}
+.roster-member.stranded,.roster-member.downed{border-color:var(--gl-line-faint);padding:6px 8px;align-items:center}
+.roster-member.stranded .roster-emblem,.roster-member.downed .roster-emblem{filter:grayscale(.7) brightness(.7);width:var(--gl-roster-portrait-small);height:var(--gl-roster-portrait-small)}
+.roster-member.stranded .roster-stats,.roster-member.stranded .roster-skills,.roster-member.stranded .roster-elements,
+.roster-member.downed .roster-stats,.roster-member.downed .roster-skills,.roster-member.downed .roster-elements{display:none}
+.roster-member.stranded .roster-temperament,.roster-member.downed .roster-temperament{display:none}
 .archive-groups{display:flex;flex-direction:column;gap:10px;line-height:1.25}
 .archive-group-title{font-size:var(--gl-font-small);letter-spacing:.12em;color:var(--gl-dim);text-transform:uppercase;margin:0 0 4px}
 .archive-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -553,8 +584,17 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 #glBuildBatchResult{position:static;width:auto;max-height:none;overflow:visible;margin:0;border:0;border-top:1px solid var(--gl-line);background:transparent;padding:8px 0 0;border-radius:0;box-shadow:none;flex:0 0 auto}
 #glRetreat{margin-top:8px}
 #glRetreat .rule{grid-template-columns:1.5em minmax(0,1fr) 5.2em;grid-template-areas:'num when value';margin-top:0}
+#glRetreat .rule.retreat-row{grid-template-columns:1.5em minmax(0,1fr) 5.2em auto;grid-template-areas:'num when value remove'}
+#glRetreat .rule + .rule{margin-top:4px}
 #glRetreat .rule select{min-width:0;width:100%}
 #glRetreat .rule-value{grid-area:value}
+.retreat-remove{grid-area:remove;display:flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;padding:0;border:1px solid var(--gl-line-faint);border-radius:4px;background:transparent;color:var(--gl-muted);font:inherit;font-size:var(--gl-font-tiny);font-weight:900;cursor:pointer}
+.retreat-remove:hover:not(:disabled){border-color:var(--gl-lamp);color:var(--gl-lamp-soft)}
+.retreat-remove:disabled{opacity:.35;cursor:default}
+.retreat-add{margin-top:6px;font-size:var(--gl-font-small);padding:2px 10px}
+.dive-exp{margin-top:var(--gl-result-gap);border-top:1px solid var(--gl-line-faint);padding-top:4px;display:flex;flex-direction:column;gap:1px}
+.dive-exp-row{font-size:var(--gl-font-small);color:var(--gl-text);font-variant-numeric:tabular-nums}
+.dive-exp-name{color:var(--gl-muted)}
 #glBattle{display:grid;grid-template-rows:minmax(0,1fr) minmax(var(--gl-battle-bottom-height),0.55fr);gap:0;position:relative;padding:0;border-color:var(--gl-battle-line);background:var(--gl-battle-bg);color:var(--gl-battle-text);overflow:hidden}
 .fight-league{font-size:15px;font-weight:700;letter-spacing:0;color:var(--gl-muted);white-space:nowrap}
 .fight-title{font-size:15px;font-weight:700;color:var(--gl-text);text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -569,6 +609,12 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .fight-info-head button{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
 .fight-info .fight-chart{align-items:flex-start}
 .fight-info-seed{display:flex;align-items:baseline;gap:var(--gl-gap);font-size:var(--gl-font-tiny);color:var(--gl-dim)}
+.sound-settings{display:flex;flex-direction:column;gap:6px;padding-top:var(--gl-gap);border-top:1px solid var(--gl-line-faint)}
+.sound-row{display:grid;grid-template-columns:4.5em 1fr 2.6em;align-items:center;gap:6px;font-size:var(--gl-font-small);color:var(--gl-muted)}
+.sound-row input[type=range]{width:100%;accent-color:var(--gl-lamp)}
+.sound-value{text-align:right;font-variant-numeric:tabular-nums;color:var(--gl-text)}
+.sound-mute{display:flex;align-items:center;gap:6px;font-size:var(--gl-font-small);color:var(--gl-muted)}
+.sound-mute input{accent-color:var(--gl-lamp)}
 .fight-chart{border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;overflow:hidden}
 .fight-chart .element-chart-head{display:none}
 .element-chain{display:flex;align-items:center;gap:2px}
@@ -614,8 +660,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .push-mark{position:absolute;font-size:12px;font-weight:800;line-height:1.3;color:var(--gl-lamp);background:var(--gl-raised);border:1px solid var(--gl-line-soft);border-radius:2px;padding:0 4px;pointer-events:none;white-space:nowrap}
 .fight-bottom{display:grid;grid-template-columns:minmax(0,1fr) var(--gl-battle-log-width);min-height:0;overflow:hidden;background:linear-gradient(var(--gl-fight-emblem-veil-top),var(--gl-fight-emblem-veil-bottom)),var(--gl-fight-emblem) center / cover no-repeat,var(--gl-fight-emblem-ground);border-top:2px solid var(--gl-battle-line)}
 .fight-seats{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:6px 12px;line-height:1.2}
-.fight-seats-head{display:flex;align-items:baseline;gap:10px;min-width:0;margin-bottom:4px}
-.fight-seats-head h3{margin:0;font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold)}
 .seats{display:flex;flex:1;flex-direction:column;gap:var(--gl-fight-row-gap);min-width:0;min-height:0}
 .seat-row{display:flex;align-items:stretch;gap:10px;min-width:0;min-height:0;flex:1}
 .seat-row-label{min-width:2em;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font-size:9px;letter-spacing:.14em;color:var(--gl-battle-dim)}
@@ -742,12 +786,11 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   .league-split{flex:none;min-height:0}
   #glLeagues{flex:none;min-height:0;overflow:visible}
 }
-/* Every member face takes the pointed arch with a thin gold rim (provisional, 仮). */
+/* Every member face is a slightly rounded square with a thin gold rim (provisional, 仮). */
 .seat-emblem,.board-face,.build-portrait,.roster-emblem,.clear-portrait,.league-recruit,.archive-face{
   border:0;
-  border-radius:0;
+  border-radius:var(--gl-face-radius);
   padding:var(--gl-face-frame);
-  clip-path:var(--gl-face-arch);
   background:radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom)) content-box,linear-gradient(var(--gl-face-frame-top),var(--gl-face-frame-bottom)) border-box;
   object-fit:cover;
 }
@@ -756,6 +799,17 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 span.seat-emblem{
   background:var(--gl-emblem-url) center / 70% 70% no-repeat content-box,radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom)) content-box,linear-gradient(var(--gl-face-frame-top),var(--gl-face-frame-bottom)) border-box;
 }
+/* The audition page (?sound): every sound and song as a button, with the two volumes and a Stop (provisional, 仮). */
+.sound-page{max-width:1280px;margin:0 auto;padding:16px}
+.sound-head{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:12px}
+.sound-volumes{display:flex;flex-wrap:wrap;gap:12px}
+.sound-volume{display:flex;align-items:center;gap:8px;font-size:var(--gl-font-small);font-weight:700;color:var(--gl-muted)}
+.sound-value{min-width:2.5em;color:var(--gl-text);font-variant-numeric:tabular-nums}
+.sound-stop{margin-left:auto}
+.sound-group{margin-bottom:14px}
+.sound-group h2{margin:0 0 6px;font-size:var(--gl-font-heading);letter-spacing:.08em;color:var(--gl-heading-gold);text-transform:uppercase}
+.sound-list{display:flex;flex-wrap:wrap;gap:6px}
+.sound-button{font-size:var(--gl-font-small);padding:4px 8px}
 </style>
 </head>
 <body>
@@ -784,6 +838,7 @@ span.seat-emblem{
         <button type="button" data-guild-tab="leagues" data-i18n="guild.leagues"></button>
         <button type="button" data-guild-tab="roster" data-i18n="guild.roster"></button>
         <button type="button" data-guild-tab="archive" data-i18n="guild.archive"></button>
+        <button type="button" data-guild-tab="dungeons" data-i18n="guild.dungeons"></button>
       </nav>
       <button id="glBackToGuild" type="button" class="gl-btn" data-i18n="guild.back" hidden></button>
       <div class="topbar-group" id="glTopBuildActions" hidden>
@@ -811,14 +866,12 @@ span.seat-emblem{
   <section class="panel gl-panel" id="glGuild" hidden>
     <div class="guild-body">
       <div class="guild-panel" data-guild-panel="leagues">
-        <div id="glPendingReward" class="pending-reward" hidden></div>
         <div class="league-split" id="glLeagueSplit">
           <div id="glLeagues" class="league-list"></div>
           <section id="glLeagueMatches" class="league-matches gl-panel" hidden></section>
         </div>
         <div class="row guild-trials">
           <button id="glTrialSingle" type="button" data-i18n="guild.trial.single"></button>
-          <button id="glTrialDive" type="button" data-i18n="guild.trial.dive"></button>
           <button id="glClearRecord" type="button" data-i18n="guild.clear.record" hidden></button>
         </div>
       </div>
@@ -832,6 +885,10 @@ span.seat-emblem{
       </div>
       <div class="guild-panel" data-guild-panel="archive" hidden>
         <div id="glArchive" class="archive-groups"></div>
+      </div>
+      <div class="guild-panel" data-guild-panel="dungeons" hidden>
+        <div id="glDungeons" class="dungeon-list"></div>
+        <div id="glDiveStates" class="dive-states" hidden></div>
       </div>
     </div>
   </section>
@@ -866,6 +923,8 @@ span.seat-emblem{
             </div>
           </div>
           <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
+          <div id="glDivePicks" class="dive-picks" hidden></div>
+          <div id="glDiveNote" class="dive-note" hidden></div>
         </div>
       </div>
       <div class="build-main">
@@ -894,6 +953,22 @@ span.seat-emblem{
           <span data-i18n="battle.seed"></span>
           <span id="glSeed">-</span>
         </div>
+        <div class="sound-settings">
+          <label class="sound-row">
+            <span data-i18n="sound.sfx"></span>
+            <input id="glSfxVolume" type="range" min="0" max="1" step="0.05">
+            <span id="glSfxValue" class="sound-value"></span>
+          </label>
+          <label class="sound-row">
+            <span data-i18n="sound.bgm"></span>
+            <input id="glBgmVolume" type="range" min="0" max="1" step="0.05">
+            <span id="glBgmValue" class="sound-value"></span>
+          </label>
+          <label class="sound-mute">
+            <input id="glMute" type="checkbox">
+            <span data-i18n="sound.mute"></span>
+          </label>
+        </div>
       </div>
       <div class="fight-stage">
         <div id="glStage"></div>
@@ -901,9 +976,6 @@ span.seat-emblem{
       </div>
       <div class="fight-bottom">
         <div class="fight-seats">
-          <div class="fight-seats-head">
-            <h3 id="glFightSeatsHead" data-i18n="battle.actionHead"></h3>
-          </div>
           <div id="glFightSeats" class="seats"></div>
         </div>
         <div id="glLog"></div>

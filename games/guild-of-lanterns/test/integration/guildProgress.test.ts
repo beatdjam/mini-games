@@ -1,11 +1,13 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
+import { WIPE_TUNE } from '../../src/data/dive.ts';
 import { LEAGUES } from '../../src/data/leagues.ts';
 import { ROSTER } from '../../src/data/roster.ts';
 import { battleResult, stepBattle } from '../../src/logic/battle.ts';
 import {
   arenaMatchOpen,
   arenaMatchWon,
+  deployedMembers,
   finishArenaMatch,
   guildParts,
   leagueConquered,
@@ -52,12 +54,43 @@ test('the fixed-seed win that finishes the novice league brings its member, slot
   expect(settle.won).toBe(true);
   expect(settle.conquered.map(league => league.id)).toContain('novice');
   expect(leagueConquered(progress.cleared, LEAGUES[0]!)).toBe(true);
-  // The conquest brings the member it names, the rule slots and the seat. No condition is offered.
+  // The conquest brings the member it names, the rule slots and the seat.
   expect(settle.recruited.map(member => member.id)).toContain('cleric-1');
   expect(progress.roster).toContain('cleric-1');
-  expect(settle.rewardOffer).toBeNull();
   expect(settle.alwaysRewards.map(part => part.kind)).toEqual(expect.arrayContaining(['slots', 'seats']));
   expect(partySeats(progress.cleared)).toBeGreaterThan(partySeats(2));
+});
+
+test('each other match shortens a stranded member wait, and a lost member leaves the guild', () => {
+  const progress = allLeaguesConqueredGuild();
+  progress.stranded = {
+    'cleric-1': { dungeon: 'forest', floor: 2, left: WIPE_TUNE.lostAfter },
+    'swordsman-1': { dungeon: 'forest', floor: 1, left: WIPE_TUNE.lostAfter },
+  };
+  const endMatch = () => {
+    const run = startArenaBattle(progress, 0, 1);
+    for (const enemy of run.enemies) {
+      enemy.hp = 0;
+      enemy.alive = false;
+    }
+    run.done = true;
+    finishArenaMatch(progress, 0, run);
+  };
+
+  for (let i = 0; i < WIPE_TUNE.lostAfter - 1; i++) endMatch();
+  expect(progress.stranded['cleric-1']?.left).toBe(1);
+  expect(progress.roster).toContain('cleric-1');
+
+  endMatch();
+  expect(progress.stranded['cleric-1']).toBeUndefined();
+  expect(progress.roster).not.toContain('cleric-1');
+  expect(progress.rules['cleric-1']).toBeUndefined();
+
+  // The first members never leave the guild, and the party still has members to send.
+  expect(progress.stranded['swordsman-1']?.left).toBe(1);
+  expect(progress.roster).toContain('swordsman-1');
+  expect(progress.roster.length).toBeGreaterThanOrEqual(4);
+  expect(deployedMembers(progress).length).toBeGreaterThan(0);
 });
 
 test('the fixture saves hold the states their names promise', () => {
@@ -67,7 +100,6 @@ test('the fixture saves hold the states their names promise', () => {
 
   const novice = noviceConqueredGuild();
   expect(leagueConquered(novice.cleared, LEAGUES[0]!)).toBe(true);
-  expect(novice.chosen).toEqual([]);
 
   const all = allLeaguesConqueredGuild();
   expect(all.cleared).toBe(ARENA_MATCHES.length);

@@ -13,3 +13,11 @@ export const DIVE_TUNE = {
 } as const;
 
 export type DiveTune = typeof DIVE_TUNE;
+
+// What a wipe leaves behind. Everything here is provisional (仮).
+export const WIPE_TUNE = {
+  lostAfter: 5, // other dives or matches that may end while a member is stranded before it is lost
+  reviveMaterials: 10, // materials a rescued member costs to revive
+} as const;
+
+export type WipeTune = typeof WIPE_TUNE;

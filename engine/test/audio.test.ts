@@ -1,11 +1,17 @@
 import { expect, test } from 'vitest';
 import { actx, audioInit, noiseBurst, sweepTone } from '../src/audio/audio.ts';
+import { pluck } from '../src/audio/pluck.ts';
+import { setRoom } from '../src/audio/room.ts';
+import { playVoices } from '../src/audio/voice.ts';
 import {
   LAYER_MIX,
   MUSIC,
   MUSIC_STYLES,
   type MusicStyle,
+  bossArrangement,
+  chordOf,
   musicState,
+  playStep,
   setMusic,
   setMusicMix,
 } from '../src/audio/music.ts';
@@ -72,6 +78,65 @@ test('music: the game decides the fallback style and the mix; without them nothi
   delete LAYER_MIX.loud;
 });
 
+test('a chord degree below the tonic stays below it', () => {
+  audioInit();
+  const st: MusicStyle = { bpm: 80, root: 50, scale: 'dorian', prog: [0, -1, 3, 4], padWave: 'sine', padCut: 800 };
+  eq(chordOf(st, 0).join(','), '0,3,7', 'Dm');
+  eq(chordOf(st, -1).join(','), '-2,2,5', 'C one octave down');
+  eq(chordOf(st, 3).join(','), '5,9,12', 'G');
+});
+
+test('the boss arrangement of a melody-led style keeps the line and adds drums, not an arp', () => {
+  audioInit();
+  const line = [{ note: 62, at: 0, len: 4 }];
+  const st: MusicStyle = {
+    bpm: 100,
+    root: 50,
+    scale: 'dorian',
+    prog: [0],
+    padWave: 'triangle',
+    padCut: 900,
+    mel: { pluck: true, cut: 3000, peak: 0.16, attack: 0, events: line },
+  };
+  const boss = bossArrangement(st);
+  eq(boss.bpm, 130, '30% faster');
+  eq(boss.mel!.events, line, 'the same melody');
+  eq(boss.arp, undefined, 'no new arp line');
+  ok(boss.kick && boss.snare && boss.hat, 'more drums');
+});
+
+test('a looping melody, a two-voice pad, human timing, vibrato and a drip all schedule without errors', () => {
+  audioInit();
+  const ac = actx;
+  ok(ac);
+  if (!ac) return;
+  const st: MusicStyle = {
+    bpm: 120,
+    root: 50,
+    scale: 'dorian',
+    prog: [0, -1, 3, 4],
+    padWave: 'triangle',
+    padCut: 800,
+    padVoices: 2,
+    padDetune: 6,
+    mel: {
+      wave: 'sine',
+      cut: 2200,
+      peak: 0.1,
+      attack: 0.05,
+      loop: 32,
+      vibrato: { cents: 7, hz: 5 },
+      events: [{ note: 62, at: 20, len: 4 }],
+    },
+    bass: { wave: 'sine', cut: 300, pat: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0] },
+    kick: [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+    drip: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    human: { gain: 0.1, time: 0.005, seed: 1 },
+  };
+  for (let step = 0; step < 40; step++) playStep(st, step, ac.currentTime + 0.01, 0.1);
+  ok(true, 'played two bars without throwing');
+});
+
 test('a sound pans to the side it is given, and the middle goes through no panner', () => {
   audioInit();
   ok(actx);
@@ -95,5 +160,109 @@ test('a sound pans to the side it is given, and the middle goes through no panne
     expect(made.length, 'no panner for the middle').toBe(before);
   } finally {
     AudioContext.prototype.createStereoPanner = real;
+  }
+});
+
+test('the room builds a dark synthesized impulse and a lowpassed wet return', () => {
+  audioInit();
+  const convs: ConvolverNode[] = [];
+  const filters: BiquadFilterNode[] = [];
+  const realConv = AudioContext.prototype.createConvolver;
+  const realFilter = AudioContext.prototype.createBiquadFilter;
+  AudioContext.prototype.createConvolver = function (this: AudioContext) {
+    const conv = realConv.call(this);
+    convs.push(conv);
+    return conv;
+  };
+  AudioContext.prototype.createBiquadFilter = function (this: AudioContext) {
+    const filter = realFilter.call(this);
+    filters.push(filter);
+    return filter;
+  };
+  try {
+    setRoom({ seconds: 1.2, decay: 2.6, damping: 3200, wet: 0.32, musicSend: 0.18 });
+    eq(convs.length, 1, 'one convolver');
+    const buf = convs[0]!.buffer;
+    ok(buf, 'the impulse is filled in');
+    near(buf!.duration, 1.2, 0.01, 'the impulse is about 1.2 s');
+    const d = buf!.getChannelData(0);
+    ok(Math.abs(d[10]!) > Math.abs(d[d.length - 20]!), 'the tail dies away');
+    ok(
+      filters.some(f => f.type === 'lowpass' && Math.abs(f.frequency.value - 3200) < 1),
+      'the wet return is lowpassed',
+    );
+  } finally {
+    setRoom(null);
+    AudioContext.prototype.createConvolver = realConv;
+    AudioContext.prototype.createBiquadFilter = realFilter;
+  }
+});
+
+test('layered voices open a lowpass and decay exponentially', () => {
+  audioInit();
+  setRoom({ seconds: 1.2, decay: 2.6, damping: 3200, wet: 0.32, musicSend: 0.18 });
+  const ramps: number[] = [];
+  const filters: BiquadFilterNode[] = [];
+  const realRamp = AudioParam.prototype.exponentialRampToValueAtTime;
+  const realFilter = AudioContext.prototype.createBiquadFilter;
+  AudioParam.prototype.exponentialRampToValueAtTime = function (this: AudioParam, value: number, time: number) {
+    ramps.push(value);
+    return realRamp.call(this, value, time);
+  };
+  AudioContext.prototype.createBiquadFilter = function (this: AudioContext) {
+    const filter = realFilter.call(this);
+    filters.push(filter);
+    return filter;
+  };
+  try {
+    playVoices(0, [
+      {
+        kind: 'tone',
+        wave: 'triangle',
+        frequency: 880,
+        endFrequency: 616,
+        duration: 0.15,
+        sweep: 0.09,
+        volume: 0.125,
+        attack: 0.002,
+        cutoff: 6000,
+        cutoffEnd: 1500,
+        reverb: 0.15,
+        decay: 'exp',
+      },
+      { kind: 'noise', filter: 'highpass', frequency: 2500, duration: 0.06, volume: 0.5, reverb: 0.15, decay: 'exp' },
+    ]);
+    ok(ramps.includes(0.001), 'the layers decay exponentially to silence');
+    ok(
+      filters.some(f => f.type === 'lowpass'),
+      'the tone has a lowpass',
+    );
+    ok(
+      filters.some(f => f.type === 'highpass'),
+      'the noise has its own filter',
+    );
+  } finally {
+    setRoom(null);
+    AudioParam.prototype.exponentialRampToValueAtTime = realRamp;
+    AudioContext.prototype.createBiquadFilter = realFilter;
+  }
+});
+
+test('a plucked voice rings through a delay line at the note pitch', () => {
+  audioInit();
+  ok(actx, 'audio');
+  const delays: DelayNode[] = [];
+  const realDelay = AudioContext.prototype.createDelay;
+  AudioContext.prototype.createDelay = function (this: AudioContext, maxDelayTime: number) {
+    const delay = realDelay.call(this, maxDelayTime);
+    delays.push(delay);
+    return delay;
+  };
+  try {
+    pluck(0, 440, 0.4, 0.2, actx!.destination);
+    eq(delays.length, 1, 'one delay line');
+    near(delays[0]!.delayTime.value, 1 / 440, 1e-4, 'the delay is one period of the note');
+  } finally {
+    AudioContext.prototype.createDelay = realDelay;
   }
 });

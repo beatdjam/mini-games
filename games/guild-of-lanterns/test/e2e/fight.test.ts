@@ -49,8 +49,8 @@ test('the roster, the board and the fight show the members faces', async () => {
   await expect
     .poll(() => portraits.every(image => image.complete && image.naturalWidth > 0), { timeout: 15000 })
     .toBe(true);
-  // Every face is cut to the pointed arch with a gold rim.
-  for (const image of portraits) expect(getComputedStyle(image).clipPath).toContain('polygon');
+  // Every face is a rounded square with a gold rim, with no cut-out shape.
+  for (const image of portraits) expect(getComputedStyle(image).clipPath).toBe('none');
 
   // The build board shows the small face inside each ally token.
   openLeagueMatch('novice', 1);
@@ -69,7 +69,7 @@ test('the roster, the board and the fight show the members faces', async () => {
     )
     .toBe(true);
   for (const face of el('#glBoard').querySelectorAll<HTMLImageElement>('img.board-face')) {
-    expect(getComputedStyle(face).clipPath).toContain('polygon');
+    expect(getComputedStyle(face).clipPath).toBe('none');
   }
 
   // The fight's member cards show the same small face, and the screen still fits one viewport.
@@ -81,7 +81,7 @@ test('the roster, the board and the fight show the members faces', async () => {
   await expect
     .poll(() => seatFaces.every(image => image.complete && image.naturalWidth === 64), { timeout: 15000 })
     .toBe(true);
-  for (const face of seatFaces) expect(getComputedStyle(face).clipPath).toContain('polygon');
+  for (const face of seatFaces) expect(getComputedStyle(face).clipPath).toBe('none');
   // The lower band carries the panel emblem behind the plans and the log.
   expect(getComputedStyle(el('.fight-bottom')).backgroundImage).toContain('panel-emblem');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
@@ -241,13 +241,14 @@ test('an acted plan chip lights and counts up from zero', async () => {
   el<HTMLButtonElement>('[data-speed="1"]').click();
   el<HTMLButtonElement>('#glFight').click();
 
-  // The chip reads in the builder's own words: the chosen condition and action in that row.
+  // The chip keeps the row's number and action short, and its title carries the whole sentence.
   const when = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]').selectedOptions[0]?.textContent;
   const then = select('#glParty [data-member="0"][data-slot="0"][data-role="then"]').selectedOptions[0]?.textContent;
   const expected = `${when ?? ''} ${t('builder.ruleArrow')} ${then ?? ''}`;
   const chip = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('#glFightSeats .fight-chip[data-member="0"][data-slot="0"]');
-  expect(chip()?.querySelector('.fight-chip-text')?.textContent).toBe(expected);
+  expect(chip()?.querySelector('.fight-chip-text')?.textContent).toBe(`1 ${then ?? ''}`);
+  expect(chip()?.title).toBe(expected);
 
   // A fresh battle starts every row at zero and dim.
   expect(chip()?.dataset.count).toBe('0');

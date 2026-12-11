@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
-import { el, t } from '@engine/core/index.ts';
+import { defaultLang, el, setLang, t } from '@engine/core/index.ts';
 import { freshGuild } from '../fixtures.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 import { backdropSourceUrl } from '../../src/ui/field.ts';
@@ -61,5 +61,26 @@ test('the trial buttons stay clear of the league cards on a short screen', async
   } finally {
     openGuild();
     await page.viewport(1280, 800);
+  }
+});
+
+test('every league card shows its conquest reward in full in Japanese', () => {
+  setLang('ja');
+  try {
+    // Switching tabs draws the guild again with the new language's names.
+    showGuildTab('roster');
+    showGuildTab('leagues');
+    const texts = [...document.querySelectorAll<HTMLElement>('#glLeagues .league-reward-text')];
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) {
+      const league = text.closest<HTMLElement>('.league')?.dataset.league ?? 'league';
+      expect(text.scrollWidth, `${league} conquest reward`).toBeLessThanOrEqual(text.clientWidth);
+    }
+    // The longer Japanese names still let the four cards fit 1280x800 without a scroll.
+    expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
+  } finally {
+    setLang(defaultLang());
+    showGuildTab('roster');
+    showGuildTab('leagues');
   }
 });

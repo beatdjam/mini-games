@@ -22,10 +22,19 @@ export const BOSS_STAB_ATTACK = 0.005; // (s)
 export const BOSS_STAB_STEPS = 2; // length (steps)
 export const BOSS_STAB_CUT = 2200; // (Hz)
 
+// boss arrangement that keeps an explicit melody line (a style with `mel` and no `arp`): a denser, syncopated drum part
+// and an eighth-note bass, without a new melodic layer (no arp and no chord stab)
+export const BOSS_MELODY_BASS_PAT = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 1, 0];
+export const BOSS_MELODY_KICK = [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+export const BOSS_MELODY_SNARE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0];
+export const BOSS_MELODY_HAT = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0];
+
 // pad, drone and wind (all on the pad layer)
 export const PAD_PEAK = 0.045;
 export const PAD_ATTACK = 0.8; // (s)
 export const PAD_DETUNE = 9; // detune between neighbouring chord voices (cents)
+export const PAD_DOUBLE_DELAY = 0.012; // the second voice of a two-voice pad starts this late (s)
+export const PAD_DOUBLE_LEVEL = 0.7; // the second voice is this much of the first (gain)
 export const DRONE_INTERVALS = [0, 7]; // drone notes above the key root (semitones): root and fifth
 export const DRONE_PEAK = 0.06;
 export const DRONE_ATTACK = 1.5; // (s)
@@ -38,6 +47,18 @@ export const WIND_CUT_END = 250;
 export const WIND_PEAK = 0.05;
 export const WIND_PEAK_AT = 0.4; // the swell peaks at this fraction of its length
 export const WIND_STOP_PAD = 0.1; // the noise source stops this long after the swell (s)
+
+// water drop (drum layer): a short sine that falls in pitch, with a tiny noise tick
+export const DRIP_F_START = 1100; // Hz
+export const DRIP_F_END = 500;
+export const DRIP_SWEEP = 0.08; // (s)
+export const DRIP_LEN = 0.18; // (s)
+export const DRIP_VOL = 0.05;
+export const DRIP_CUT = 3000; // lowpass (Hz)
+export const DRIP_STOP = 0.2; // the oscillator stops this long after the hit (s)
+export const DRIP_TICK_LEN = 0.012; // (s)
+export const DRIP_TICK_VOL = 0.02;
+export const DRIP_TICK_FREQ = 5000; // highpass cutoff (Hz)
 
 // arp and glitch (arp layer)
 export const ARP_PEAK = 0.065;
@@ -114,6 +135,7 @@ export const NOTE_STOP_PAD = 1;
 
 export const SCALES: Record<string, number[]> = {
   minor: [0, 2, 3, 5, 7, 8, 10],
+  dorian: [0, 2, 3, 5, 7, 9, 10],
   phrygian: [0, 1, 3, 5, 7, 8, 10],
   locrian: [0, 1, 3, 5, 6, 8, 10],
   harmonic: [0, 2, 3, 5, 7, 8, 11],

@@ -1,18 +1,10 @@
 // The arena and the guild: the leagues the matches are split into, the archive a win adds to, the roster and the
 // rules each member carries. It reads the battle module and never draws.
 import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
+import { WIPE_TUNE } from '../data/dive.ts';
+import { DUNGEON_IDS, DUNGEONS } from '../data/dungeons.ts';
 import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
-import {
-  LEAGUES,
-  REWARD_OFFER_COUNT,
-  REWARD_PICK_COUNT,
-  leagueAlwaysParts,
-  leagueCandidateKeys,
-  leagueMatchIndexes,
-  matchGrantsReward,
-  rewardPartByKey,
-  type League,
-} from '../data/leagues.ts';
+import { LEAGUES, leagueAlwaysParts, leagueMatchIndexes, matchGrantsReward, type League } from '../data/leagues.ts';
 import {
   BACK_SEATS,
   CLASS_CONDITIONS,
@@ -35,8 +27,9 @@ import {
   temperamentAllows,
   type GuildMember,
 } from '../data/roster.ts';
-import type { ClassKind, PartySlot, Row, Seat } from '../data/types.ts';
+import type { ClassKind, DungeonId, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
+import type { GuildDive } from './dive.ts';
 import { elementOfAction } from './elements.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from './mastery.ts';
 
@@ -53,12 +46,8 @@ export interface ArenaParts {
 
 // The parts the archive holds after this many matches are cleared. A condition belongs to a member, so the archive's
 // conditions are every member's conditions together. Only the first league rewards a win; a conquered league always
-// grants its rule slots, and the parts picked at conquests come from the save.
-export function arenaParts(
-  cleared: number,
-  chosen: readonly string[] = [],
-  roster: readonly string[] = rosterFor(cleared),
-): ArenaParts {
+// grants its rule slots.
+export function arenaParts(cleared: number, roster: readonly string[] = rosterFor(cleared)): ArenaParts {
   const actions = [...ARENA_BASE.actions];
   const allies = ARENA_BASE.allies.map(ally => ({ ...ally }));
   let slots = ARENA_BASE.slots;
@@ -70,10 +59,6 @@ export function arenaParts(
   for (const league of LEAGUES) {
     if (!leagueConquered(cleared, league)) continue;
     for (const part of leagueAlwaysParts(league)) addPart(part, actions, allies, value => (slots = value));
-  }
-  for (const key of chosen) {
-    const part = rewardPartByKey(key);
-    if (part) addPart(part, actions, allies, value => (slots = value));
   }
   return { conditions: rosterConditions(roster), actions, slots, allies };
 }
@@ -136,8 +121,8 @@ export function archivePartHolders(
   return holders;
 }
 
-// A reward part and where it comes to hand. The first league's matches carry their own rewards; a later league's
-// parts are the previous league's conquest candidates, so the source names that conquest and the match that lists them.
+// A reward part and where it comes to hand. The first league's matches carry their own rewards; a later league's parts
+// are the previous league's conquest reward, so the source names that conquest and the match that lists them.
 export interface RewardPartSource {
   part: ArenaPart;
   league: League;
@@ -218,11 +203,12 @@ export function dropUsedFresh(rules: Record<string, readonly GambitRule[]>, fres
   fresh.splice(0, fresh.length, ...fresh.filter(key => !used.has(key)));
 }
 
-// A conquest's open choice: the parts still on the table. It stays in the save until the player takes two, so closing
-// the panel loses nothing.
-export interface RewardOffer {
-  league: string;
-  keys: string[];
+// A member left behind by a wipe: where it fell and how many other dives or matches it may wait through. A rescued
+// member waits at the guild for a revive instead.
+export interface StrandedMember {
+  dungeon: DungeonId;
+  floor: number; // 1-based floor the member fell on
+  left: number; // other dives or matches that may end before the member is lost
 }
 
 // The guild's whole state: the arena's cleared count, the conquered leagues, the members, who is out, the rules each
@@ -235,9 +221,12 @@ export interface GuildProgress {
   seats: Record<string, Seat>; // the seat each deployed member sits in
   rules: Record<string, GambitRule[]>;
   fresh: string[]; // the archive's condition and action parts not used yet
-  chosen: string[]; // the condition and action parts taken at conquests
-  rewardPool: string[]; // the candidate keys not taken yet
-  offer: RewardOffer | null; // a conquest reward waiting for the player
+  dungeons: DungeonId[]; // the dungeons the guild has opened
+  dives: GuildDive[]; // the dives in progress, one per group
+  stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
+  downed: string[]; // the rescued members waiting for a revive
+  memberExp: Record<string, number>; // the experience each member has stored
+  materials: number; // the guild's materials, the dungeons' money
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
 }
@@ -258,8 +247,6 @@ export interface ArenaSettle {
   rewards: readonly ArenaPart[]; // the parts this win added by itself
   conquered: readonly League[]; // leagues this win finished
   recruited: readonly GuildMember[]; // members the conquests brought
-  rewardOffer: RewardOffer | null; // a conquest reward left for the player to choose
-  autoRewards: readonly string[]; // conquest candidates granted without a choice
   alwaysRewards: readonly ArenaPart[]; // the rule slots and seats the conquests granted
   masteryUnlocks: readonly MasteryUnlock[]; // skills the members learned as their ranks rose
 }
@@ -277,6 +264,20 @@ export function partySeats(cleared: number): number {
   return seats;
 }
 
+// The dungeons the guild's conquered leagues have opened, in the dungeon table's order.
+export function openDungeons(progress: GuildProgress): DungeonId[] {
+  return DUNGEON_IDS.filter(id => progress.conquered.includes(DUNGEONS[id].openLeague));
+}
+
+// Keep the guild's own list of open dungeons in step with the conquered leagues.
+export function refreshOpenDungeons(progress: GuildProgress): void {
+  progress.dungeons = openDungeons(progress);
+}
+
+export function dungeonOpen(progress: GuildProgress, id: DungeonId): boolean {
+  return openDungeons(progress).includes(id);
+}
+
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
@@ -292,18 +293,31 @@ export function createGuildProgress(): GuildProgress {
     seats,
     rules,
     fresh: [],
-    chosen: [],
-    rewardPool: [],
-    offer: null,
+    dungeons: [],
+    dives: [],
+    stranded: {},
+    downed: [],
+    memberExp: {},
+    materials: 0,
     introClosed: false,
     clearSeen: false,
   };
+  refreshOpenDungeons(progress);
   normalizeFormation(progress);
   return progress;
 }
 
+// The members who are out on a dive. The arena leaves them out until they come home.
+export function divingMemberIds(progress: GuildProgress): string[] {
+  const ids: string[] = [];
+  for (const dive of progress.dives) {
+    for (const member of dive.members) ids.push(member.id);
+  }
+  return ids;
+}
+
 export function guildParts(progress: GuildProgress): ArenaParts {
-  return arenaParts(progress.cleared, progress.chosen, progress.roster);
+  return arenaParts(progress.cleared, progress.roster);
 }
 
 // The rank the conquered leagues open for every member. The arena grows no one by playing.
@@ -312,9 +326,17 @@ export function memberRank(progress: GuildProgress, id: string): number {
   return masteryRankCap(progress.conquered.length);
 }
 
-// The members who go out, in seat order. The page counts its party slots by this order.
+// The members who can go out now: in the guild, not on a dive, not stranded and not waiting for a revive.
+export function readyMemberIds(progress: GuildProgress): string[] {
+  const diving = new Set(divingMemberIds(progress));
+  return progress.roster.filter(id => !diving.has(id) && !progress.stranded[id] && !progress.downed.includes(id));
+}
+
+// The members who go out, in seat order. A member out on a dive, stranded or downed is left out until it comes home.
 export function deployedMembers(progress: GuildProgress): GuildMember[] {
+  const ready = new Set(readyMemberIds(progress));
   return seatOrder(progress)
+    .filter(id => ready.has(id))
     .map(id => ROSTER[id])
     .filter((member): member is GuildMember => member !== undefined);
 }
@@ -327,6 +349,79 @@ export function deployedSlots(progress: GuildProgress): PartySlot[] {
     row: memberRow(progress, member.id),
     seat: memberSeat(progress, member.id),
   }));
+}
+
+// Leave a wiped party on the floor it fell on. The wipe itself does not shorten anyone's wait. When no other member
+// would stay ready to rescue the party, the party comes home instead. A stranded member leaves the arena party.
+export function strandParty(
+  progress: GuildProgress,
+  dungeon: DungeonId,
+  floor: number,
+  memberIds: readonly string[],
+): boolean {
+  const leaving = new Set(memberIds);
+  const others = readyMemberIds(progress).filter(id => !leaving.has(id));
+  if (others.length === 0) return false;
+  for (const id of memberIds) {
+    if (!progress.roster.includes(id)) continue;
+    progress.stranded[id] = { dungeon, floor, left: WIPE_TUNE.lostAfter };
+  }
+  normalizeFormation(progress);
+  return true;
+}
+
+// Bring home every member stranded in this dungeon at or above the floor a party has cleared. They come home downed
+// and wait for a revive. A rescued member leaves the arena party.
+export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floor: number): string[] {
+  const rescued: string[] = [];
+  for (const [id, entry] of Object.entries(progress.stranded)) {
+    if (entry.dungeon !== dungeon || entry.floor > floor) continue;
+    delete progress.stranded[id];
+    if (progress.roster.includes(id) && !progress.downed.includes(id)) progress.downed.push(id);
+    rescued.push(id);
+  }
+  if (rescued.length > 0) normalizeFormation(progress);
+  return rescued;
+}
+
+// One other dive or match has ended: every stranded member has one less to wait. A member whose wait runs out is lost.
+// The first members never leave the guild, so their wait stops at one.
+export function endStrandedWait(progress: GuildProgress): void {
+  let lost = false;
+  for (const [id, entry] of Object.entries(progress.stranded)) {
+    if (entry.left > 1) {
+      entry.left -= 1;
+      continue;
+    }
+    if (INITIAL_MEMBERS.includes(id)) continue;
+    loseMember(progress, id);
+    lost = true;
+  }
+  if (!lost) return;
+  if (progress.party.length === 0) progress.party = progress.roster.slice(0, partySeats(progress.cleared));
+  normalizeFormation(progress);
+  normalizeGuildRules(progress);
+}
+
+// Pay the guild's materials to bring a rescued member back. A member that is not waiting, or a guild that cannot pay,
+// is refused.
+export function reviveMember(progress: GuildProgress, id: string): boolean {
+  const at = progress.downed.indexOf(id);
+  if (at < 0) return false;
+  if (progress.materials < WIPE_TUNE.reviveMaterials) return false;
+  progress.materials -= WIPE_TUNE.reviveMaterials;
+  progress.downed.splice(at, 1);
+  return true;
+}
+
+// A lost member leaves the guild and everything the guild kept for it.
+function loseMember(progress: GuildProgress, id: string): void {
+  delete progress.stranded[id];
+  progress.roster = progress.roster.filter(other => other !== id);
+  progress.party = progress.party.filter(other => other !== id);
+  delete progress.seats[id];
+  delete progress.rules[id];
+  delete progress.memberExp[id];
 }
 
 // A member's seat. A member with no saved seat falls back to its place in the party.
@@ -346,10 +441,14 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 }
 
 // Keep the party in seat order and the front row within its bounds: it never empties and never grows past its most.
-// A party that breaks either rule is pulled back to the nearest seats that hold.
+// A member who is stranded or downed leaves the party; a party that breaks another rule is pulled back to the nearest
+// seats that hold.
 export function normalizeFormation(progress: GuildProgress): void {
   const capacity = partySeats(progress.cleared);
-  progress.party = progress.party.filter((id, at) => ROSTER[id] && progress.party.indexOf(id) === at);
+  const downed = new Set(progress.downed);
+  progress.party = progress.party.filter(
+    (id, at) => ROSTER[id] && !progress.stranded[id] && !downed.has(id) && progress.party.indexOf(id) === at,
+  );
   assignMissingSeats(progress);
   if (progress.party.length > capacity) {
     progress.party = seatOrder(progress).slice(0, capacity);
@@ -651,8 +750,6 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   const conquered: League[] = [];
   const recruited: GuildMember[] = [];
   const alwaysRewards: ArenaPart[] = [];
-  let rewardOffer: RewardOffer | null = null;
-  const autoRewards: string[] = [];
   if (won) {
     for (const league of LEAGUES) {
       if (!leagueConquered(progress.cleared, league)) continue;
@@ -660,9 +757,6 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
         progress.conquered.push(league.id);
         conquered.push(league);
         alwaysRewards.push(...leagueAlwaysParts(league));
-        const opened = openLeagueReward(progress, league);
-        if (opened.offer) rewardOffer = opened.offer;
-        autoRewards.push(...opened.auto);
       }
       if (league.recruit && !progress.roster.includes(league.recruit)) {
         progress.roster.push(league.recruit);
@@ -687,6 +781,9 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   }
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
+  refreshOpenDungeons(progress);
+  // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
+  endStrandedWait(progress);
   return {
     outcome: result.outcome,
     won,
@@ -695,44 +792,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
     rewards,
     conquered,
     recruited,
-    rewardOffer,
-    autoRewards,
     alwaysRewards,
     masteryUnlocks,
   };
-}
-
-// The candidates a conquest puts on the table: its own league's parts first, then the ones earlier conquests left.
-function openLeagueReward(progress: GuildProgress, league: League): { offer: RewardOffer | null; auto: string[] } {
-  const candidates = [...leagueCandidateKeys(league), ...progress.rewardPool];
-  progress.rewardPool = candidates.filter((key, at) => candidates.indexOf(key) === at);
-  if (progress.offer) return { offer: null, auto: [] };
-  if (progress.rewardPool.length < REWARD_OFFER_COUNT) {
-    const auto = [...progress.rewardPool];
-    for (const key of auto) takeRewardPart(progress, key);
-    progress.rewardPool = [];
-    return { offer: null, auto };
-  }
-  const offer: RewardOffer = { league: league.id, keys: progress.rewardPool.slice(0, REWARD_OFFER_COUNT) };
-  progress.offer = offer;
-  return { offer, auto: [] };
-}
-
-function takeRewardPart(progress: GuildProgress, key: string): void {
-  if (!progress.chosen.includes(key)) progress.chosen.push(key);
-  if (!progress.fresh.includes(key)) progress.fresh.push(key);
-}
-
-// Take the two parts the player picked. The parts not picked stay in the pool for the next conquest.
-export function chooseLeagueReward(progress: GuildProgress, keys: readonly string[]): boolean {
-  const offer = progress.offer;
-  if (!offer) return false;
-  const picked = [...new Set(keys)];
-  if (picked.length !== Math.min(REWARD_PICK_COUNT, offer.keys.length)) return false;
-  if (!picked.every(key => offer.keys.includes(key))) return false;
-  for (const key of picked) takeRewardPart(progress, key);
-  const taken = new Set(picked);
-  progress.rewardPool = progress.rewardPool.filter(key => !taken.has(key));
-  progress.offer = null;
-  return true;
 }

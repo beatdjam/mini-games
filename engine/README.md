@@ -276,6 +276,7 @@
 - `src/audio/audio.ts`: 効果音の合成（`tone`, `noiseBurst`, `sweepTone`, `gunshot`）、`sfx(name)`、`audioInit`, `sfxVolume`
   - ゲーム側: `Object.assign(SFX, { 名前: () => {...} })` で効果音のレシピを入れる。音量は `setVolumes(sfx, bgm)`（0〜1）
 - `src/audio/music.ts`: BGM の再生（`setMusic(name, boss)`, `setMusicMix(kind)`, `musicVolume(duck)`, `musicTick`）、`SCALES`
+  - `bossArrangement(st)` は、`mel` を持ち `arp` を持たない曲では旋律をそのまま残し、打楽器と8分のベースだけを強くする
   - ゲーム側: `MUSIC_STYLES`（曲調）と `LAYER_MIX`（層の混ぜ方）に `Object.assign` で中身を入れる
   - 名前の扱いは `MUSIC` にも `Object.assign` で渡す（SPEC「音」）
     - `fallback`: 予備の曲の名前

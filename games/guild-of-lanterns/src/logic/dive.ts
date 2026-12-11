@@ -1,11 +1,12 @@
 // The dive: a chain of battles through a dungeon. HP and MP carry from floor to floor, the party rests only a little
 // between floors, and a dive that returns or clears carries home a reward for the cleared depth. It reads the battle
 // module and never draws.
+import { PARTY } from '../data/classes.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { GAMBITS, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import type { ClassKind, DungeonId, EncounterId } from '../data/types.ts';
+import type { ClassKind, DungeonId, EncounterId, PartySlot, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -15,7 +16,8 @@ import {
   type BattleOutcome,
   type BattleRun,
 } from './battle.ts';
-import { retreatHolds, type RetreatView } from './retreat.ts';
+import { masteryStatMul } from './mastery.ts';
+import { retreatRowHolds, type RetreatView } from './retreat.ts';
 
 export type DiveEnd = 'return' | 'clear' | 'wipe';
 
@@ -31,10 +33,36 @@ export interface DiveMember {
   alive: boolean;
 }
 
-// The retreat row and whether it held after a cleared floor.
+// The retreat rows and the first one that held after a cleared floor.
 export interface RetreatCheck {
-  rule: RetreatRule;
-  held: boolean;
+  rules: readonly RetreatRule[];
+  held: number | null; // 0-based row, or null when no row held
+}
+
+// One member of a dive the guild keeps: the seat the member took and the HP, MP, spirit and life it carries. The other
+// values come from the member's class and the dungeon's level.
+export interface GuildDiveMember {
+  id: string;
+  seat: Seat;
+  hp: number;
+  mp: number;
+  spirit: number;
+  alive: boolean;
+}
+
+// A dive the guild has in progress. The guild keeps one per group, so it can hold several at once. The records and the
+// reward are for the page while the dive runs; the save keeps the dive itself.
+export interface GuildDive {
+  dungeon: DungeonId;
+  floorIndex: number; // 0-based; the floor to fight next
+  seed: number;
+  members: GuildDiveMember[];
+  retreat: RetreatRule[];
+  records: DiveFloor[];
+  depth: number;
+  end: DiveEnd | null;
+  exp: number;
+  money: number;
 }
 
 // One floor, as the page shows it after the battle.
@@ -55,13 +83,16 @@ export interface DiveState {
   members: DiveMember[];
   level: number;
   seed: number;
-  retreat: RetreatRule;
+  retreat: RetreatRule[];
   records: DiveFloor[];
   depth: number; // floors cleared
   end: DiveEnd | null;
   exp: number;
   money: number;
   rules: BattleRules;
+  // The party's seats and mastery ranks. The guild dive passes them; the trial and the comparison leave them out.
+  party?: readonly PartySlot[];
+  masteryRanks?: readonly number[];
   // One of the two sources, as in BattleGambits: the comparison passes class sets, the page passes one list per slot.
   gambits?: GambitSet;
   partyGambits?: readonly (readonly GambitRule[])[];
@@ -70,9 +101,11 @@ export interface DiveState {
 export type DiveOptions = BattleGambits & {
   dungeon: DungeonId;
   seed: number;
-  level: number;
-  retreat: RetreatRule;
+  level?: number; // left out, the dungeon's own level; the comparison tool sweeps levels
+  retreat: readonly RetreatRule[];
   rules?: BattleRules; // left out, the game's own tables are used
+  party?: readonly PartySlot[]; // left out, the game's own PARTY is used
+  masteryRanks?: readonly number[];
 };
 
 export interface DiveResult {
@@ -93,24 +126,29 @@ export function floorSeed(seed: number, floorIndex: number): number {
 
 export function createDive(options: DiveOptions): DiveState {
   const rules = options.rules ?? BATTLE_RULES;
-  const members: DiveMember[] = partyBase(options.level, rules).map(stats => ({
-    classKind: stats.classKind,
-    hp: stats.maxHp,
-    maxHp: stats.maxHp,
-    mp: stats.maxMp,
-    maxMp: stats.maxMp,
-    spirit: stats.maxSpirit,
-    maxSpirit: stats.maxSpirit,
-    alive: true,
-  }));
+  const level = options.level ?? DUNGEONS[options.dungeon].level;
+  const party = options.party ?? PARTY;
+  const members: DiveMember[] = partyBase(level, rules, party).map((stats, at) => {
+    const maxHp = Math.round(stats.maxHp * masteryStatMul(options.masteryRanks?.[at] ?? 1));
+    return {
+      classKind: stats.classKind,
+      hp: maxHp,
+      maxHp,
+      mp: stats.maxMp,
+      maxMp: stats.maxMp,
+      spirit: stats.maxSpirit,
+      maxSpirit: stats.maxSpirit,
+      alive: true,
+    };
+  });
   const dive: DiveState = {
     dungeon: options.dungeon,
     floors: DUNGEONS[options.dungeon].floors,
     floorIndex: 0,
     members,
-    level: options.level,
+    level,
     seed: options.seed >>> 0,
-    retreat: options.retreat,
+    retreat: [...options.retreat],
     records: [],
     depth: 0,
     end: null,
@@ -118,6 +156,8 @@ export function createDive(options: DiveOptions): DiveState {
     money: 0,
     rules,
   };
+  if (options.party) dive.party = options.party;
+  if (options.masteryRanks) dive.masteryRanks = options.masteryRanks;
   if (options.partyGambits) dive.partyGambits = options.partyGambits;
   else dive.gambits = options.gambits;
   return dive;
@@ -139,9 +179,11 @@ export function startDiveBattle(dive: DiveState): BattleRun {
     start,
     rules: dive.rules,
   };
+  const party = dive.party ? { party: dive.party } : {};
+  const ranks = dive.masteryRanks ? { masteryRanks: dive.masteryRanks } : {};
   return dive.partyGambits
-    ? createBattle({ ...base, partyGambits: dive.partyGambits })
-    : createBattle({ ...base, gambits: dive.gambits ?? GAMBITS.naive });
+    ? createBattle({ ...base, ...party, ...ranks, partyGambits: dive.partyGambits })
+    : createBattle({ ...base, ...party, ...ranks, gambits: dive.gambits ?? GAMBITS.naive });
 }
 
 // Move the dive past the floor just fought: carry the party's wounds, rest a little, and read the retreat row. A wipe
@@ -176,9 +218,9 @@ export function finishFloor(dive: DiveState, run: BattleRun): DiveFloor {
     } else {
       restMembers(dive.members);
       const view = retreatView(dive);
-      const held = retreatHolds(dive.retreat.when, view);
-      retreat = { rule: dive.retreat, held };
-      if (held) end = 'return';
+      const held = retreatRowHolds(dive.retreat, view);
+      retreat = { rules: dive.retreat, held };
+      if (held !== null) end = 'return';
       else dive.floorIndex++;
     }
   }

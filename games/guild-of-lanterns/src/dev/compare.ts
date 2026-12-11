@@ -13,7 +13,7 @@ import {
   type RetreatRule,
 } from '../data/gambits.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../data/arena.ts';
-import { LEAGUES, REWARD_OFFER_COUNT, leagueCandidateKeys, leagueMatchIndexes } from '../data/leagues.ts';
+import { LEAGUES, leagueMatchIndexes } from '../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, PARTY_TUNE, ROSTER, type GuildMember } from '../data/roster.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
@@ -405,7 +405,7 @@ function measureDepth(logic: LogicId, level: number, seeds: number, floors: numb
       seed,
       level,
       gambits: GAMBITS[logic],
-      retreat: DIVE_RETREATS[DIVE_RETREATS.length - 1].rule,
+      retreat: [DIVE_RETREATS[DIVE_RETREATS.length - 1].rule],
     });
     depth += result.depth;
     if (result.end === 'clear') cleared++;
@@ -501,7 +501,7 @@ function measureDive(logic: LogicId, retreat: RetreatChoice, seeds: number): Div
       seed,
       level: DIVE_LEVEL,
       gambits: GAMBITS[logic],
-      retreat: retreat.rule,
+      retreat: [retreat.rule],
     });
     if (result.end === 'return') returned++;
     else if (result.end === 'clear') cleared++;
@@ -972,26 +972,6 @@ function clericArenaBest(
   return { rate: arenaRate(match, withCleric, rules, seeds), rules };
 }
 
-// The league reward check: every way of taking two of each conquest's three candidates, and the strongest build each
-// match can make from the parts held by then. Everything here is provisional (仮).
-export const LEAGUE_REWARD_SEEDS = 200;
-export const LEAGUE_REWARD_MIN_WIN = 50; // %
-export const LEAGUE_REWARD_MAX_COMBOS = 1000;
-export const LEAGUE_REWARD_TRIAL_SEEDS = 40; // 仮
-export const LEAGUE_REWARD_POLISH_SEEDS = 12; // 仮
-export const LEAGUE_REWARD_POLISH_OFFSET = 5000; // 仮
-
-// The four who are in the guild from the start. A later member only adds another choice of who goes out, so a match
-// that these four can win is a match the player can win. The first league opens with only the three seats.
-const LEAGUE_REWARD_PARTY = [...INITIAL_PARTY, ...INITIAL_MEMBERS.filter(id => !INITIAL_PARTY.includes(id))].map(id => {
-  const member = ROSTER[id]!;
-  return { classKind: member.classKind, row: member.row };
-});
-
-function leagueRewardParty(leagueIndex: number): typeof LEAGUE_REWARD_PARTY {
-  return leagueIndex === 0 ? LEAGUE_REWARD_PARTY.slice(0, PARTY_TUNE.seats) : LEAGUE_REWARD_PARTY;
-}
-
 // The first league with only the seats the party starts with. It checks that three members can still win every novice
 // match with the strongest build the parts at that point allow. Everything here is provisional (仮).
 const PARTY_THREE_PARTY = INITIAL_PARTY.slice(0, PARTY_TUNE.seats).map(id => {
@@ -1064,173 +1044,6 @@ export function buildPartyThreeReport(seeds = ARENA_SEEDS): PartyThreeReport {
     '',
   ].join('\n');
   return { markdown, rows, checks, elapsedMs, battles };
-}
-
-export interface LeagueRewardRow {
-  combo: string;
-  league: string;
-  match: string;
-  bestRate: number;
-}
-
-export interface LeagueRewardReport {
-  markdown: string;
-  rows: readonly LeagueRewardRow[];
-  checks: TargetCheck[];
-  combinations: number;
-  elapsedMs: number;
-  battles: number;
-}
-
-export function buildLeagueRewardReport(seeds = LEAGUE_REWARD_SEEDS): LeagueRewardReport {
-  const started = Date.now();
-  const rows: LeagueRewardRow[] = [];
-  const combos = new Set<string>();
-  let battles = 0;
-
-  const walk = (leagueIndex: number, chosen: readonly string[], pool: readonly string[], label: string): void => {
-    const league = LEAGUES[leagueIndex];
-    if (!league) return;
-    const indexes = leagueMatchIndexes(league);
-    const fixedCleared = indexes[0] ?? 0;
-    for (const index of indexes) {
-      const match = ARENA_MATCHES[index];
-      if (!match) continue;
-      const cleared = leagueIndex === 0 ? index : fixedCleared;
-      const parts = withArenaMastery(arenaParts(cleared, chosen), index, 'normal');
-      const party = leagueRewardParty(leagueIndex);
-      let measured = bestRewardRate(match, parts, seeds, party, index);
-      battles += measured.battles;
-      // A cell the short search misses gets the full search before it is called a failure.
-      if (measured.rate < LEAGUE_REWARD_MIN_WIN) {
-        const full = fullRewardRate(match, parts, seeds, party, index);
-        battles += full.battles;
-        if (full.rate > measured.rate) measured = full;
-      }
-      rows.push({
-        combo: label || '最初から',
-        league: league.id,
-        match: match.id,
-        bestRate: measured.rate,
-      });
-    }
-    if (leagueIndex >= LEAGUES.length - 1) {
-      combos.add(label || '最初から');
-      return;
-    }
-    const candidates = [...leagueCandidateKeys(league), ...pool].filter((key, at, list) => list.indexOf(key) === at);
-    const offer = candidates.slice(0, REWARD_OFFER_COUNT);
-    if (candidates.length < REWARD_OFFER_COUNT) {
-      walk(leagueIndex + 1, [...chosen, ...candidates], [], label);
-      return;
-    }
-    for (let first = 0; first < offer.length; first++) {
-      for (let second = first + 1; second < offer.length; second++) {
-        const picked = [offer[first]!, offer[second]!];
-        const taken = new Set(picked);
-        const nextChosen = [...chosen, ...picked].filter((key, at, list) => list.indexOf(key) === at);
-        const nextPool = candidates.filter(key => !taken.has(key));
-        walk(leagueIndex + 1, nextChosen, nextPool, `${label}${label ? ' / ' : ''}${league.id}: ${picked.join('+')}`);
-      }
-    }
-  };
-  walk(0, [], [], '');
-
-  const elapsedMs = Date.now() - started;
-  const checks = leagueRewardChecks(rows, combos.size);
-  const markdown = [
-    '# Guild of Lanterns: リーグの制覇の選び方 × 試合の勝率',
-    '',
-    `各リーグの制覇で3つの候補から2つを選ぶ組み合わせをすべて試し、各試合を ${seeds} の種で回した。`,
-    `各セルは、最初の4人でその時点の部品から組める一番強い組の勝率。狙いはどの組み合わせでも ${LEAGUE_REWARD_MIN_WIN}% 以上。`,
-    '',
-    `組み合わせ: ${combos.size} 通り。`,
-    '',
-    '| 組み合わせ | リーグ | 試合 | 一番強い組の勝率 |',
-    '| --- | --- | --- | --- |',
-    ...rows.map(row => `| ${row.combo} | ${row.league} | ${row.match} | ${pct(row.bestRate)} |`),
-    '',
-    toCheckMarkdown('リーグの報酬の狙いの確認', checks),
-    '',
-  ].join('\n');
-  return { markdown, rows, checks, combinations: combos.size, elapsedMs, battles };
-}
-
-function bestRewardRate(
-  match: ArenaMatch,
-  parts: ArenaParts,
-  seeds: number,
-  party: ArenaParts['allies'],
-  index: number,
-): { rate: number; battles: number } {
-  const withParty = withArenaMastery({ ...parts, allies: party }, index, 'normal');
-  const starts = [
-    naiveArenaRules(withParty),
-    spamAoeRules(withParty),
-    ...ARENA_START_ORDERS.map(order => arenaOrderBuild(match, withParty, order)),
-  ];
-  // Pick the start that looks best on a shorter set, then polish only it; polishing every start would take minutes.
-  let bestStart = starts[0]!;
-  let bestTrial = -1;
-  for (const rules of starts) {
-    const rate = arenaRate(match, withParty, rules, LEAGUE_REWARD_TRIAL_SEEDS, LEAGUE_REWARD_POLISH_OFFSET);
-    if (rate > bestTrial) {
-      bestTrial = rate;
-      bestStart = rules;
-    }
-  }
-  const polished = polishArenaBuild(
-    match,
-    withParty,
-    bestStart,
-    LEAGUE_REWARD_POLISH_SEEDS,
-    LEAGUE_REWARD_POLISH_OFFSET,
-  );
-  const finalists = [...starts, polished];
-  let rate = -1;
-  for (const rules of finalists) {
-    rate = Math.max(rate, arenaRate(match, withParty, rules, seeds));
-  }
-  return {
-    rate,
-    battles: starts.length * LEAGUE_REWARD_TRIAL_SEEDS + finalists.length * seeds,
-  };
-}
-
-// The same check with the table's full search, used only where the short search fell short.
-function fullRewardRate(
-  match: ArenaMatch,
-  parts: ArenaParts,
-  seeds: number,
-  party: ArenaParts['allies'],
-  index: number,
-): { rate: number; battles: number } {
-  const withParty = withArenaMastery({ ...parts, allies: party }, index, 'normal');
-  const rules = bestArenaBuild(match, withParty, seeds);
-  return { rate: arenaRate(match, withParty, rules, seeds), battles: seeds };
-}
-
-function leagueRewardChecks(rows: readonly LeagueRewardRow[], combinations: number): TargetCheck[] {
-  const weak = rows.filter(row => row.bestRate < LEAGUE_REWARD_MIN_WIN);
-  const checks: TargetCheck[] = [
-    {
-      label: `どの組み合わせでも各試合の一番強い組が ${LEAGUE_REWARD_MIN_WIN}% 以上`,
-      passed: weak.length === 0,
-      detail:
-        weak.length === 0
-          ? 'すべての組み合わせと試合で届いた'
-          : `届かない: ${weak
-              .slice(0, 20)
-              .map(row => `${row.combo} / ${row.match}（${pct(row.bestRate)}）`)
-              .join('、')}${weak.length > 20 ? ` ほか ${weak.length - 20} 件` : ''}`,
-    },
-    {
-      label: `組み合わせが ${LEAGUE_REWARD_MAX_COMBOS} 通り以下`,
-      passed: combinations <= LEAGUE_REWARD_MAX_COMBOS,
-      detail: `${combinations} 通り`,
-    },
-  ];
-  return checks;
 }
 
 function biasRow(row: ArenaRow): string {

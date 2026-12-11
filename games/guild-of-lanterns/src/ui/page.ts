@@ -1,25 +1,29 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
+import { musicVolume, setMusic, setRoom, sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
+import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../data/leagues.ts';
 import {
-  LEAGUES,
-  REWARD_PICK_COUNT,
-  leagueMatchIndexes,
-  leagueRewardParts,
-  matchGrantsReward,
-  rewardPartByKey,
-  type League,
-} from '../data/leagues.ts';
-import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
+  BACK_SEATS,
+  FORMATION_TUNE,
+  FRONT_SEATS,
+  ROSTER,
+  SEATS,
+  formationFrontMax,
+  memberElements,
+  seatRow,
+  type GuildMember,
+} from '../data/roster.ts';
 import {
   ACTION_TARGET,
   COMMON_ACTIONS,
+  DEFAULT_RETREAT,
   LOGIC_IDS,
   RETREAT_KINDS,
   pairAllowed,
@@ -30,10 +34,14 @@ import {
   type LogicId,
   type RetreatCondition,
   type RetreatConditionKind,
+  type RetreatRule,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import { SFX_GAP, SFX_TUNE, SOUND_ROOM } from '../data/sfx.ts';
+import { WIPE_TUNE } from '../data/dive.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
-import type { Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
+import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
+import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -44,15 +52,26 @@ import {
   type BattleRun,
 } from '../logic/battle.ts';
 import { conditionTarget, deadRules, type DeadRuleReason, type GambitActor } from '../logic/gambit.ts';
-import { createDive, diveResult, finishFloor, runDive, startDiveBattle, type DiveState } from '../logic/dive.ts';
+import {
+  createDive,
+  diveResult,
+  finishFloor,
+  runDive,
+  startDiveBattle,
+  type DiveEnd,
+  type DiveFloor,
+  type DiveState,
+  type GuildDive,
+} from '../logic/dive.ts';
+import { createGuildDive, finishGuildDiveFloor, guildDiveResult, startGuildDiveBattle } from '../logic/guildDive.ts';
 import {
   archivePartHolders,
   arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
-  chooseLeagueReward,
   deployedMembers,
   deployedSlots,
+  dungeonOpen,
   finishArenaMatch,
   firstOpenMatch,
   guildParts,
@@ -69,14 +88,15 @@ import {
   memberSlotsFor,
   normalizeFormation,
   partySeats,
+  readyMemberIds,
   rewardPartSources,
+  reviveMember,
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
   type ArenaSkillKind,
   type GuildProgress,
   type MasteryUnlock,
-  type RewardOffer,
   type RewardPartSource,
 } from '../logic/arena.ts';
 import {
@@ -111,6 +131,7 @@ import {
   type BattleBackdropId,
 } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
 import { masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
@@ -122,12 +143,13 @@ import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
 type Speed = number | 'instant';
 
 const data: PageSave = loadPageSave();
-// The page opens on the guild. A league opens the arena's builder, and the trial keeps the one battle and the dive.
-type PageMode = 'guild' | 'league' | 'trial';
-// The guild's three lists share the top tabs; a league or the trial opens the build screen, and the fight button opens
-// the fight screen.
+// The page opens on the guild. A league opens the arena's builder, a dungeon opens the guild's dive builder, and the
+// trial keeps the one battle.
+type PageMode = 'guild' | 'league' | 'trial' | 'dungeon';
+// The guild's lists share the top tabs; a league, a dungeon or the trial opens the build screen, and the fight button
+// opens the fight screen.
 type Screen = 'build' | 'fight';
-type GuildTab = 'leagues' | 'roster' | 'archive';
+type GuildTab = 'leagues' | 'roster' | 'archive' | 'dungeons';
 let pageMode: PageMode = 'guild';
 let screen: Screen = 'build';
 let guildTab: GuildTab = 'leagues';
@@ -154,6 +176,16 @@ let currentRun: BattleRun | null = null;
 // the next battle begins.
 let lastRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
+// The guild's dive in progress, its dungeon and the party's retreat rows. The departure screen keeps the rows until the
+// dive starts.
+let currentGuildDive: GuildDive | null = null;
+let diveDungeon: DungeonId = 'forest';
+let diveRetreat: RetreatRule[] = [cloneRetreat(DEFAULT_RETREAT)];
+let diveRescueFloor: number | null = null;
+// The departure screen's own choice of members and seats. It starts from the arena party and leaves the arena alone.
+let divePicks: string[] = [];
+let divePickSeats: Record<string, Seat> = {};
+let diveFloorView = 0;
 let timer: number | null = null;
 let flashTimer: number | null = null;
 let lastSeed: number | null = null;
@@ -179,6 +211,9 @@ let fightGlowTimer: number | null = null;
 let revealExamples: ArenaExample[] = [];
 // The result frame the last battle or dive left, so the small button can open it again after a close.
 let lastResultBox: HTMLElement | null = null;
+// The song the screen plays, so a jingle can return to it, and the timer that brings that song back.
+let baseMusic: { name: string; boss: boolean } | null = null;
+let jingleTimer: number | null = null;
 // The fight's four way-on buttons, moved into the result frame while it is on screen.
 const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
 
@@ -202,6 +237,10 @@ export function startPage(): void {
   fillPresetOptions();
   renderElementChart();
   wireButtons();
+  renderSoundSettings();
+  applySoundSettings();
+  setRoom(SOUND_ROOM);
+  unlockAudio();
   $<HTMLSelectElement>('glDungeon').value = data.dungeon;
   $<HTMLSelectElement>('glEncounter').value = data.encounter;
   $<HTMLSelectElement>('glLevel').value = String(data.level);
@@ -340,6 +379,51 @@ function wireButtons(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
+  $<HTMLInputElement>('glSfxVolume').addEventListener('input', () => {
+    data.settings.sfx = Number($<HTMLInputElement>('glSfxVolume').value);
+    applySoundSettings();
+    showSoundValues();
+  });
+  $<HTMLInputElement>('glSfxVolume').addEventListener('change', saveSoundSettings);
+  $<HTMLInputElement>('glBgmVolume').addEventListener('input', () => {
+    data.settings.bgm = Number($<HTMLInputElement>('glBgmVolume').value);
+    applySoundSettings();
+    showSoundValues();
+  });
+  $<HTMLInputElement>('glBgmVolume').addEventListener('change', saveSoundSettings);
+  $<HTMLInputElement>('glMute').addEventListener('change', () => {
+    data.settings.muted = $<HTMLInputElement>('glMute').checked;
+    applySoundSettings();
+    saveSoundSettings();
+  });
+  // The game's own buttons speak: a tab, a chip, a row's up or down, and the other buttons share one tick.
+  document.addEventListener(
+    'click',
+    event => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      const element = target.closest<HTMLElement>('button, a, select');
+      if (!element) return;
+      if (element.matches(':disabled')) return;
+      if (element.matches('.rule-move')) return; // moveRuleOrder answers with the row's own tick
+      const name = element.matches('[data-guild-tab]')
+        ? 'gl.tab'
+        : element.matches('.fight-chip, .rule-word, .gl-chip')
+          ? 'gl.chip'
+          : 'gl.button';
+      sfx(name, SFX_GAP[name]);
+    },
+    true,
+  );
+  // Reaching for a control that cannot be pressed still answers with a dull tick.
+  document.addEventListener(
+    'pointerdown',
+    event => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button:disabled')) sfx('gl.disabled', SFX_GAP['gl.disabled']);
+    },
+    true,
+  );
   $('glLeagueMatches').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const go = target.closest<HTMLButtonElement>('[data-match-go]');
@@ -381,8 +465,41 @@ function wireButtons(): void {
     if (!button) return;
     showLeagueMatches(button.dataset.league ?? '');
   });
+  $('glDungeons').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const rescue = target.closest<HTMLButtonElement>('[data-dungeon-rescue]');
+    if (rescue) {
+      openDungeonDeparture(rescue.dataset.dungeonRescue as DungeonId, true);
+      return;
+    }
+    const go = target.closest<HTMLButtonElement>('[data-dungeon-go]');
+    if (go) openDungeonDeparture(go.dataset.dungeonGo as DungeonId, false);
+  });
+  $('glDiveStates').addEventListener('click', event => {
+    const resume = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-resume]');
+    if (!resume) return;
+    resumeGuildDive(Number(resume.dataset.diveResume));
+  });
+  $('glDivePicks').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-pick]');
+    if (!button) return;
+    toggleDivePick(button.dataset.divePick ?? '');
+  });
+  $('glDungeonFloors').addEventListener('click', event => {
+    const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-dive-floor]');
+    if (!chip || !isDungeonMode() || currentGuildDive) return;
+    diveFloorView = Number(chip.dataset.diveFloor) || 0;
+    renderDungeonFloors();
+    renderBoard();
+  });
   $('glRoster').addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-member]');
+    const target = event.target as HTMLElement;
+    const revive = target.closest<HTMLButtonElement>('[data-revive]');
+    if (revive) {
+      reviveGuildMember(revive.dataset.revive ?? '');
+      return;
+    }
+    const button = target.closest<HTMLButtonElement>('[data-member]');
     if (!button) return;
     toggleDeploy(button.dataset.member ?? '');
   });
@@ -409,7 +526,6 @@ function wireButtons(): void {
   });
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
-  $<HTMLButtonElement>('glTrialDive').addEventListener('click', () => startTrial('forest'));
   $<HTMLButtonElement>('glClearRecord').addEventListener('click', openClear);
   $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
   $('glResult').addEventListener('click', event => {
@@ -418,7 +534,6 @@ function wireButtons(): void {
       closeResultFrame($('glResult'));
       return;
     }
-    if (handleRewardChoice(target)) return;
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) applyArenaExample(Number(build.dataset.buildExample));
   });
@@ -426,12 +541,83 @@ function wireButtons(): void {
     if ((event.target as HTMLElement).closest('.result-close')) closeResultFrame($('glDiveResult'));
   });
   $<HTMLButtonElement>('glResultReopen').addEventListener('click', reopenResultFrame);
-  $('glPendingReward').addEventListener('click', event => {
-    handleRewardChoice(event.target as HTMLElement);
-  });
   // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
   $('glParty').addEventListener('pointerdown', closeRewardReveal);
   $('glParty').addEventListener('focusin', closeRewardReveal);
+}
+
+function renderSoundSettings(): void {
+  $<HTMLInputElement>('glSfxVolume').value = String(data.settings.sfx);
+  $<HTMLInputElement>('glBgmVolume').value = String(data.settings.bgm);
+  $<HTMLInputElement>('glMute').checked = data.settings.muted;
+  showSoundValues();
+}
+
+// The numbers beside the two sliders, always on screen as 0..1 with two decimals.
+function showSoundValues(): void {
+  $('glSfxValue').textContent = data.settings.sfx.toFixed(2);
+  $('glBgmValue').textContent = data.settings.bgm.toFixed(2);
+}
+
+function saveSoundSettings(): void {
+  writePageSave(data);
+  sfx('gl.button', SFX_GAP['gl.button']);
+}
+
+// The engine's two volumes; a mute keeps the saved values and sends 0 to both buses.
+function applySoundSettings(): void {
+  const { sfx: effects, bgm, muted } = data.settings;
+  setVolumes(muted ? 0 : effects, muted ? 0 : bgm);
+  musicVolume(); // the music bus reads the volume the engine now holds
+}
+
+// The screen's song: the guild and the build screen have their own, and a fight takes its battlefield's. The upper
+// leagues and each league's last match play that song as the engine's boss arrangement.
+function sceneNow(): { name: string; boss: boolean } {
+  let scene: MusicScene = 'guild';
+  let field = battleBackdrop();
+  if (!isGuildMode())
+    scene = screen === 'build' ? 'build' : isArenaMode() && isStrongMatch(arenaMatch) ? 'strong' : 'fight';
+  if (isGuildMode() || screen === 'build') field = 'yard';
+  return { name: sceneMusic(scene, field), boss: scene === 'strong' };
+}
+
+function clearJingle(): void {
+  if (jingleTimer === null) return;
+  window.clearTimeout(jingleTimer);
+  jingleTimer = null;
+}
+
+// Move to the screen's song: a new scene or battle takes over from a jingle or a duck.
+function syncMusic(): void {
+  clearJingle();
+  baseMusic = sceneNow();
+  musicVolume(1);
+  setMusic(baseMusic.name, baseMusic.boss);
+}
+
+// A short jingle for a win, a loss, a conquest or the whole guild's clear; the screen's song comes back after it.
+function playJingle(kind: JingleKind): void {
+  clearJingle();
+  const jingle = JINGLES[kind];
+  const base = baseMusic ?? sceneNow();
+  musicVolume(1);
+  setMusic(jingle.style);
+  jingleTimer = window.setTimeout(() => {
+    jingleTimer = null;
+    setMusic(base.name, base.boss);
+    if (resultFrameOpen()) musicVolume(MUSIC_TUNE.resultDuck);
+  }, jingle.ms);
+}
+
+function resultFrameOpen(): boolean {
+  return !$('glResult').hidden || !$('glDiveResult').hidden;
+}
+
+// Lower the music while a result frame covers the stage, unless a jingle is already playing (its timer lowers it).
+function duckResultMusic(open: boolean): void {
+  if (jingleTimer !== null) return;
+  musicVolume(open ? MUSIC_TUNE.resultDuck : 1);
 }
 
 function parseSpeed(value: string | undefined): Speed {
@@ -439,13 +625,12 @@ function parseSpeed(value: string | undefined): Speed {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 1;
 }
-
 function speedKey(value: Speed): string {
   return value === 'instant' ? 'instant' : String(value);
 }
 
 function changed(): void {
-  if (isArenaMode()) writeGuildProgress(arena);
+  if (isArenaMode() || isDungeonMode()) writeGuildProgress(arena);
   else writePageSave(data);
   resetBattle();
   refreshRuleMarks();
@@ -457,6 +642,7 @@ function resetBattle(): void {
   currentRun = null;
   lastRun = null;
   currentDive = null;
+  currentGuildDive = null;
   hitTally = null;
   shownHits = null;
   clearFightGlow();
@@ -482,6 +668,7 @@ function hide(box: HTMLElement): void {
     restoreFightActions();
     lastResultBox = null;
     $('glResultReopen').hidden = true;
+    duckResultMusic(false);
   }
   box.hidden = true;
   box.replaceChildren();
@@ -514,6 +701,7 @@ function closeResultFrame(box: HTMLElement): void {
   box.hidden = true;
   lastResultBox = box;
   $('glResultReopen').hidden = false;
+  duckResultMusic(false);
   updateStageFilm();
 }
 
@@ -522,6 +710,7 @@ function reopenResultFrame(): void {
   if (!box || box.childElementCount === 0) return;
   box.hidden = false;
   $('glResultReopen').hidden = true;
+  duckResultMusic(true);
   updateStageFilm();
 }
 
@@ -593,15 +782,22 @@ function isDiveMode(): boolean {
   return pageMode === 'trial' && data.dungeon !== 'single';
 }
 
+// The guild's dive: the departure builder and the playback both keep this mode.
+function isDungeonMode(): boolean {
+  return pageMode === 'dungeon';
+}
+
 // The battle is still playing on the fight screen: a run is going, or a dive is between its floors, and no result
 // frame has shown yet. Leaving then asks once before the page goes back to the games list.
 function battleInProgress(): boolean {
   if (screen !== 'fight') return false;
+  if (currentGuildDive) return !currentGuildDive.end;
   if (currentDive) return !currentDive.end;
   return currentRun !== null && !currentRun.done;
 }
 
-function dungeonId() {
+function dungeonId(): DungeonId {
+  if (isDungeonMode()) return diveDungeon;
   return data.dungeon === 'single' || data.dungeon === 'arena' ? 'forest' : data.dungeon;
 }
 
@@ -624,8 +820,175 @@ function openGuild(): void {
   pageMode = 'guild';
   screen = 'build';
   resetConfirming = false;
+  diveDungeon = 'forest';
+  diveRescueFloor = null;
   resetBattle();
   renderLocation();
+}
+
+// A dungeon card or its rescue button opens the departure builder. The party is the guild's deployed one; a rescue
+// names the deepest floor the stranded members wait on.
+function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
+  if (!dungeonOpen(arena, id)) return;
+  diveDungeon = id;
+  diveRescueFloor = rescue ? deepestStrandedFloor(id) : null;
+  diveRetreat = [cloneRetreat(DEFAULT_RETREAT)];
+  diveFloorView = 0;
+  resetDivePicks();
+  pageMode = 'dungeon';
+  screen = 'build';
+  selectedMemberIndex = 0;
+  reachMemberIndex = 0;
+  reachAction = 'attack';
+  resetBattle();
+  renderLocation();
+  renderRetreat();
+}
+
+// A dive the guild kept goes back to the fight screen at the floor it stopped on.
+function resumeGuildDive(index: number): void {
+  const dive = arena.dives[index];
+  if (!dive || dive.end) return;
+  diveDungeon = dive.dungeon;
+  diveRescueFloor = null;
+  pageMode = 'dungeon';
+  screen = 'fight';
+  resetBattle();
+  currentGuildDive = dive;
+  lastSeed = dive.seed;
+  $('glSeed').textContent = String(dive.seed);
+  renderLocation();
+  startGuildDiveFloor();
+}
+
+function deepestStrandedFloor(id: DungeonId): number | null {
+  let deepest: number | null = null;
+  for (const entry of Object.values(arena.stranded)) {
+    if (entry.dungeon !== id) continue;
+    if (deepest === null || entry.floor > deepest) deepest = entry.floor;
+  }
+  return deepest;
+}
+
+// The departure's starting party: the arena's deployed members and their seats, with unavailable members left out.
+function resetDivePicks(): void {
+  divePicks = deployedMembers(arena)
+    .map(member => member.id)
+    .slice(0, partySeats(arena.cleared));
+  divePickSeats = {};
+  for (const id of divePicks) {
+    const seat = arena.seats[id];
+    if (seat !== undefined) divePickSeats[id] = seat;
+  }
+  normalizeDivePicks();
+}
+
+// Give every picked member a seat, keep the front row within its bounds, and put the picks in seat order. The same
+// rules as the arena's formation, so the departure's board reads the same way.
+function normalizeDivePicks(): void {
+  const capacity = partySeats(arena.cleared);
+  divePicks = divePicks.filter((id, at) => ROSTER[id] && divePicks.indexOf(id) === at).slice(0, capacity);
+  const used = new Set<Seat>();
+  for (const id of divePicks) {
+    const seat = divePickSeats[id];
+    if (seat === undefined || used.has(seat)) {
+      delete divePickSeats[id];
+      continue;
+    }
+    used.add(seat);
+  }
+  for (const id of divePicks) {
+    if (divePickSeats[id] !== undefined) continue;
+    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
+    if (seat === undefined) break;
+    divePickSeats[id] = seat;
+    used.add(seat);
+  }
+  let front = divePicks.filter(id => seatRow(divePickSeats[id] ?? 1) === 'front');
+  if (front.length < FORMATION_TUNE.frontMin) {
+    const free = FRONT_SEATS.filter(seat => !used.has(seat));
+    const back = divePicks.filter(id => seatRow(divePickSeats[id] ?? 1) === 'back');
+    for (let i = 0; i < FORMATION_TUNE.frontMin - front.length; i++) {
+      const seat = free[i];
+      const id = back[i];
+      if (seat === undefined || id === undefined) break;
+      divePickSeats[id] = seat;
+      used.add(seat);
+    }
+    front = divePicks.filter(id => seatRow(divePickSeats[id] ?? 1) === 'front');
+  }
+  const frontMax = formationFrontMax(capacity);
+  if (front.length > frontMax) {
+    const free = BACK_SEATS.filter(seat => !used.has(seat));
+    const moving = front.slice().reverse();
+    for (let i = 0; i < front.length - frontMax; i++) {
+      const seat = free[i];
+      const id = moving[i];
+      if (seat === undefined || id === undefined) break;
+      divePickSeats[id] = seat;
+      used.add(seat);
+    }
+  }
+  divePicks = [...divePicks].sort((a, b) => (divePickSeats[a] ?? 1) - (divePickSeats[b] ?? 1));
+}
+
+// The departure's members read out as battle slots: each seated in the row its seat belongs to.
+function divePickSlots(): PartySlot[] {
+  return divePicks.map(id => {
+    const seat = divePickSeats[id] ?? 1;
+    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
+  });
+}
+
+// Add or remove a member in the departure's party. When the party is full, the picked member takes the selected
+// member's place, so a bench member can be swapped in from the board.
+function toggleDivePick(id: string): void {
+  if (!isDungeonMode() || currentGuildDive) return;
+  if (!readyMemberIds(arena).includes(id)) return;
+  const at = divePicks.indexOf(id);
+  if (at >= 0) {
+    divePicks.splice(at, 1);
+    delete divePickSeats[id];
+  } else if (divePicks.length >= partySeats(arena.cleared)) {
+    const selected = activeMember(selectedMemberIndex);
+    const swapAt = selected ? divePicks.indexOf(selected.id) : -1;
+    if (!selected || swapAt < 0) return;
+    const seat = divePickSeats[selected.id];
+    divePicks[swapAt] = id;
+    delete divePickSeats[selected.id];
+    if (seat !== undefined) divePickSeats[id] = seat;
+  } else {
+    divePicks.push(id);
+  }
+  normalizeDivePicks();
+  clampSelection();
+  renderBuildScreen();
+}
+
+// Move the selected member to one of the departure's seats; an occupied seat swaps the two. The front row keeps its
+// bounds, as it does in the arena's formation.
+function moveDiveMemberTo(seat: Seat): void {
+  const member = activeMember(selectedMemberIndex);
+  if (!member) return;
+  const current = divePickSeats[member.id];
+  if (current === undefined || current === seat) return;
+  const occupant = divePicks.find(other => other !== member.id && divePickSeats[other] === seat);
+  const next = new Map(Object.entries(divePickSeats));
+  next.set(member.id, seat);
+  if (occupant) next.set(occupant, current);
+  const front = divePicks.filter(id => seatRow(next.get(id) ?? 1) === 'front').length;
+  if (front < FORMATION_TUNE.frontMin) return;
+  if (front > formationFrontMax(partySeats(arena.cleared))) return;
+  divePickSeats = Object.fromEntries(next) as Record<string, Seat>;
+  divePicks = [...divePicks].sort((a, b) => (divePickSeats[a] ?? 1) - (divePickSeats[b] ?? 1));
+  const at = divePicks.indexOf(member.id);
+  if (at >= 0) {
+    selectedMemberIndex = at;
+    reachMemberIndex = at;
+  }
+  renderParty();
+  renderReach();
 }
 
 // A league card opens its matches in the guild; the build screen waits behind a match.
@@ -781,12 +1144,39 @@ function activeParts(): ArenaParts {
   return guildParts(arena);
 }
 
+// The members of the guild's dive: the party before it starts, and the dive's own party while it runs. A dive takes
+// its members off the arena's deployed list, so the builder and the fight read the dive's list instead.
+function dungeonMembers(): GuildMember[] {
+  const dive = currentGuildDive;
+  if (dive) {
+    return dive.members
+      .map(member => ROSTER[member.id])
+      .filter((member): member is GuildMember => member !== undefined);
+  }
+  return divePicks.map(id => ROSTER[id]).filter((member): member is GuildMember => member !== undefined);
+}
+
+function dungeonSlots(): PartySlot[] {
+  const dive = currentGuildDive;
+  if (dive) {
+    return dive.members.map(member => ({
+      classKind: ROSTER[member.id]!.classKind,
+      row: seatRow(member.seat),
+      seat: member.seat,
+    }));
+  }
+  return divePickSlots();
+}
+
 function activeMember(index: number): GuildMember | null {
-  return isArenaMode() ? (deployedMembers(arena)[index] ?? null) : null;
+  if (isArenaMode()) return deployedMembers(arena)[index] ?? null;
+  if (isDungeonMode()) return dungeonMembers()[index] ?? null;
+  return null;
 }
 
 function activeParty(): readonly PartySlot[] {
   if (isArenaMode()) return deployedSlots(arena);
+  if (isDungeonMode()) return dungeonSlots();
   return PARTY;
 }
 
@@ -797,6 +1187,7 @@ function memberSlotCount(index: number): number {
 
 function activeRules(): GambitRule[][] {
   if (isArenaMode()) return deployedMembers(arena).map(member => arena.rules[member.id] ?? []);
+  if (isDungeonMode()) return dungeonMembers().map(member => arena.rules[member.id] ?? []);
   return data.rules;
 }
 
@@ -878,6 +1269,7 @@ function renderLocation(): void {
   $('glBuildTitle').hidden = guild || screen !== 'build';
   $('glFightLeague').hidden = guild || screen !== 'fight';
   $('glFightTitle').hidden = guild || screen !== 'fight';
+  syncMusic();
   if (guild) {
     renderGuild();
     return;
@@ -891,34 +1283,84 @@ function renderLocation(): void {
 function renderBuildScreen(): void {
   const arenaMode = isArenaMode();
   const dive = isDiveMode();
+  const guildDive = isDungeonMode();
   clampSelection();
   $('glBuildTop').hidden = arenaMode;
-  $('glEncounterRow').hidden = dive || arenaMode;
-  $('glRetreat').hidden = !dive;
-  $('glLevelRow').hidden = arenaMode;
-  $('glPresetRow').hidden = arenaMode;
+  $('glEncounterRow').hidden = dive || arenaMode || guildDive;
+  $('glRetreat').hidden = !dive && !guildDive;
+  $('glLevelRow').hidden = arenaMode || guildDive;
+  $('glPresetRow').hidden = arenaMode || guildDive;
   $('glArena').hidden = !arenaMode;
   $('glTestRun').hidden = !arenaMode;
-  $('glDungeonRow').hidden = arenaMode;
-  $('glDungeonFloors').hidden = !dive;
+  $('glDungeonRow').hidden = arenaMode || guildDive;
+  $('glDungeonFloors').hidden = !dive && !guildDive;
+  renderDiveNote();
   if (!arenaMode) {
     $('glBuildBatchResult').hidden = true;
     $('glBuildBatchResult').replaceChildren();
   }
   if (arenaMode) renderArena();
-  else if (dive) renderDungeonFloors();
+  else if (dive || guildDive) renderDungeonFloors();
+  renderDivePicks();
   renderBuildTitle();
   labelControls();
   renderParty();
   renderReach();
 }
 
+// The departure screen's one extra line: the floor a rescue party is going for.
+function renderDiveNote(): void {
+  const box = $('glDiveNote');
+  box.replaceChildren();
+  if (!isDungeonMode() || diveRescueFloor === null) {
+    box.hidden = true;
+    return;
+  }
+  box.textContent = t('guild.dungeonRescueTarget', {
+    dungeon: t(`dungeon.${diveDungeon}`),
+    floor: diveRescueFloor,
+  });
+  box.hidden = false;
+}
+
+// The departure's members as a compact row: every member who can go out now, marked when picked. A picked member is
+// pressed to leave the party, and an unpicked one joins it (or swaps with the selected member when the party is full).
+function renderDivePicks(): void {
+  const box = $('glDivePicks');
+  if (!isDungeonMode() || currentGuildDive) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  box.hidden = false;
+  box.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'dive-picks-label';
+  label.textContent = t('guild.deployedLabel');
+  box.append(label);
+  for (const id of readyMemberIds(arena)) {
+    if (!ROSTER[id]) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dive-pick gl-chip';
+    button.dataset.divePick = id;
+    button.textContent = t(`member.${id}`);
+    const picked = divePicks.includes(id);
+    button.setAttribute('aria-pressed', String(picked));
+    if (picked) button.classList.add('picked');
+    box.append(button);
+  }
+}
+
 function renderFightScreen(): void {
-  $('glBatch').hidden = isArenaMode();
+  $('glBatch').hidden = isArenaMode() || isDungeonMode();
   closeFightInfo();
   prepareFightActions();
+  if (isDungeonMode()) {
+    $('glAgain').hidden = true;
+    $('glRebuild').hidden = true;
+  }
   renderFightTitle();
-  $('glFightSeatsHead').title = t('battle.actionHint');
   labelControls();
   renderFightSeats();
 }
@@ -970,6 +1412,7 @@ function fightHeadingParts(): { line: string; title: string } {
       title: match ? t(`arena.match.${match.id}`) : '',
     };
   }
+  if (isDungeonMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
   if (isDiveMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
   return { line: t('battle.trialTitle'), title: t(`encounter.${data.encounter}`) };
 }
@@ -982,7 +1425,7 @@ function battleBackdrop(): BattleBackdropId {
     const own = match ? BATTLE_MATCH_BACKDROPS[match.id] : undefined;
     return own ?? BATTLE_LEAGUE_BACKDROPS[selectedLeagueData().id] ?? 'yard';
   }
-  if (isDiveMode()) return 'forest';
+  if (isDungeonMode() || isDiveMode()) return 'forest';
   return BATTLE_ENCOUNTER_BACKDROPS[data.encounter] ?? 'yard';
 }
 
@@ -999,6 +1442,7 @@ function matchHeading(): string {
       name: match ? t(`arena.match.${match.id}`) : '',
     });
   }
+  if (isDungeonMode()) return t('dive.departHeading', { dungeon: t(`dungeon.${dungeonId()}`) });
   if (isDiveMode()) return t('battle.diveHeading', { dungeon: t(`dungeon.${dungeonId()}`) });
   return t('battle.trialHeading', { encounter: t(`encounter.${data.encounter}`) });
 }
@@ -1015,7 +1459,9 @@ function clampSelection(): void {
 
 function labelControls(): void {
   $('glBackToGuild').textContent = t(isArenaMode() ? 'guild.backToLeague' : 'guild.back');
-  $('glFight').textContent = t(isArenaMode() ? 'arena.fight' : isDiveMode() ? 'battle.dive' : 'battle.fight');
+  $('glFight').textContent = t(
+    isArenaMode() ? 'arena.fight' : isDungeonMode() || isDiveMode() ? 'battle.dive' : 'battle.fight',
+  );
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
   $('glTestRun').textContent = t('arena.testRun');
 }
@@ -1025,9 +1471,12 @@ function renderDungeonFloors(): void {
   box.replaceChildren();
   const dungeon = DUNGEONS[dungeonId()];
   dungeon.floors.forEach((encounter, index) => {
-    const chip = document.createElement('span');
+    const chip = document.createElement('button');
+    chip.type = 'button';
     chip.className = 'floor-chip gl-chip';
+    chip.dataset.diveFloor = String(index);
     chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
+    if (isDungeonMode() && !currentGuildDive && index === diveFloorView) chip.classList.add('active');
     box.append(chip);
   });
 }
@@ -1052,9 +1501,9 @@ function renderArena(): void {
   $('glArena').hidden = $('glArenaReward').hidden;
 }
 
-// The opened league's matches in the guild: number and name, the enemy faces, the reward and how far each has come,
-// with the ways into the chosen match and a one-line how-to-play below them. The build screen carries only the chosen
-// match's reward.
+// The opened league's matches in the guild: number and name, the enemy faces, the reward when the match has one, and
+// how far each has come, with the ways into the chosen match and a one-line how-to-play below them. The build screen
+// carries only the chosen match's reward.
 function renderLeagueMatches(): void {
   const box = $('glLeagueMatches');
   const split = $('glLeagueSplit');
@@ -1161,14 +1610,13 @@ function leagueMatchRow(index: number, position: number, current: boolean): HTML
     tile.append(image);
     foes.append(tile);
   }
-  const parts =
-    match && matchGrantsReward(index) && match.reward.length > 0
-      ? match.reward.map(arenaPartLabel).join(t('list.sep'))
-      : t('arena.none');
-  const reward = document.createElement('span');
-  reward.className = 'league-match-reward';
-  reward.textContent = t('arena.rewardWon', { parts });
-  detail.append(foes, reward);
+  detail.append(foes);
+  if (match && matchGrantsReward(index) && match.reward.length > 0) {
+    const reward = document.createElement('span');
+    reward.className = 'league-match-reward';
+    reward.textContent = t('arena.rewardWon', { parts: match.reward.map(arenaPartLabel).join(t('list.sep')) });
+    detail.append(reward);
+  }
   if (!open) {
     const lockReason = document.createElement('span');
     lockReason.className = 'league-match-lock-reason';
@@ -1515,13 +1963,17 @@ function arenaPartName(part: ArenaPart): string {
 // The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
   renderGuildTabs();
-  $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
+  $('glDeployed').textContent = t('guild.deployedCount', {
+    n: deployedMembers(arena).length,
+    max: partySeats(arena.cleared),
+  });
   renderLeagues();
   renderLeagueMatches();
   renderClearRecord();
-  renderPendingReward();
   renderRoster();
   renderArchive();
+  renderDungeons();
+  renderDiveStates();
 }
 
 function renderGuildTabs(): void {
@@ -1543,7 +1995,7 @@ function renderClearRecord(): void {
 
 // The clear screen waits for every league and for the deep league's conquest reward, then shows once.
 function showClearIfWon(): void {
-  if (arena.clearSeen || arena.offer || !allLeaguesConquered()) return;
+  if (arena.clearSeen || !allLeaguesConquered()) return;
   arena.clearSeen = true;
   writeGuildProgress(arena);
   openClear();
@@ -1552,6 +2004,7 @@ function showClearIfWon(): void {
 function openClear(): void {
   renderClearScreen();
   $('glClear').hidden = false;
+  playJingle('clear');
 }
 
 function closeClear(): void {
@@ -1585,19 +2038,6 @@ function renderClearScreen(): void {
     members.append(item);
   }
   $('glClearLine').textContent = t('guild.clear.line');
-}
-
-// A conquest the player closed before choosing waits here until it is taken.
-function renderPendingReward(): void {
-  const box = $('glPendingReward');
-  box.replaceChildren();
-  const offer = arena.offer;
-  if (!offer) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  box.append(rewardChoiceSection(offer, t('guild.pending.title'), false));
 }
 
 // The enemy kinds a league's matches bring, in the order they first appear.
@@ -1731,6 +2171,167 @@ function renderLeagues(): void {
   }
 }
 
+// The enemy kinds a dungeon's floors bring, once each, in the order they first appear.
+function dungeonEnemyKinds(id: DungeonId): EnemyKind[] {
+  const kinds: EnemyKind[] = [];
+  for (const encounter of DUNGEONS[id].floors) {
+    for (const spawn of ENCOUNTERS[encounter].enemies) {
+      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
+    }
+  }
+  return kinds;
+}
+
+function dungeonFoeList(id: DungeonId, open: boolean): HTMLElement {
+  const list = document.createElement('span');
+  list.className = 'dungeon-foes';
+  for (const kind of dungeonEnemyKinds(id)) {
+    const tile = document.createElement('span');
+    tile.className = 'league-foe';
+    const image = document.createElement('img');
+    image.src = foeSourceUrl(kind);
+    image.alt = open ? t(`enemy.${kind}`) : '';
+    image.draggable = false;
+    tile.append(image);
+    list.append(tile);
+  }
+  return list;
+}
+
+// The dungeon tab: an open dungeon's card, or a locked one's condition, then the dives and stranded groups.
+function renderDungeons(): void {
+  const box = $('glDungeons');
+  box.replaceChildren();
+  for (const id of DUNGEON_IDS) {
+    const def = DUNGEONS[id];
+    const open = dungeonOpen(arena, id);
+    const card = document.createElement('div');
+    card.className = 'dungeon gl-panel';
+    card.dataset.dungeon = id;
+    if (!open) card.classList.add('locked');
+    const art = document.createElement('div');
+    art.className = 'dungeon-art';
+    art.setAttribute('aria-hidden', 'true');
+    const image = document.createElement('img');
+    image.src = backdropSourceUrl('forest');
+    image.alt = '';
+    image.draggable = false;
+    art.append(image);
+    const body = document.createElement('div');
+    body.className = 'dungeon-body';
+    const head = document.createElement('div');
+    head.className = 'dungeon-head';
+    const name = document.createElement('span');
+    name.className = 'dungeon-name';
+    name.textContent = t(`dungeon.${id}`);
+    const mark = document.createElement('span');
+    mark.className = 'dungeon-mark';
+    mark.textContent = open ? t('guild.open') : t('guild.locked');
+    head.append(name, mark);
+    const meta = document.createElement('div');
+    meta.className = 'dungeon-meta';
+    meta.textContent = t('guild.dungeonFloors', { n: def.floors.length });
+    body.append(head, meta, dungeonFoeList(id, open));
+    if (open) {
+      const actions = document.createElement('div');
+      actions.className = 'dungeon-actions';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'gl-btn gl-btn-main';
+      go.dataset.dungeonGo = id;
+      go.textContent = t('guild.dungeonGo');
+      actions.append(go);
+      if (deepestStrandedFloor(id) !== null) {
+        const rescue = document.createElement('button');
+        rescue.type = 'button';
+        rescue.className = 'gl-btn';
+        rescue.dataset.dungeonRescue = id;
+        rescue.textContent = t('guild.dungeonRescue');
+        actions.append(rescue);
+      }
+      body.append(actions);
+    } else {
+      const locked = document.createElement('div');
+      locked.className = 'dungeon-locked-line';
+      locked.textContent = t('guild.dungeonLocked', { league: t(`league.${def.openLeague}`) });
+      body.append(locked);
+    }
+    card.append(art, body);
+    box.append(card);
+  }
+}
+
+// The dives in progress and every stranded group, by dungeon and floor. The list stays empty when there is nothing.
+function renderDiveStates(): void {
+  const box = $('glDiveStates');
+  box.replaceChildren();
+  const rows: HTMLElement[] = [];
+  arena.dives.forEach((dive, index) => {
+    const names = dive.members.map(member => t(`member.${member.id}`)).join(t('list.sep'));
+    const row = stateRow(
+      t('guild.diveStateRow', {
+        dungeon: t(`dungeon.${dive.dungeon}`),
+        floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
+        total: DUNGEONS[dive.dungeon].floors.length,
+        names,
+      }),
+    );
+    const resume = document.createElement('button');
+    resume.type = 'button';
+    resume.className = 'gl-btn dive-resume';
+    resume.dataset.diveResume = String(index);
+    resume.textContent = t('guild.diveResume');
+    row.append(resume);
+    rows.push(row);
+  });
+  for (const [floor, ids] of strandedGroups()) {
+    const [dungeon, number] = floor.split(':');
+    const names = ids.map(id => t(`member.${id}`)).join(t('list.sep'));
+    rows.push(
+      stateRow(
+        t('guild.strandedGroup', {
+          dungeon: t(`dungeon.${dungeon}`),
+          floor: number,
+          names,
+        }),
+        'dive-state-stranded',
+      ),
+    );
+  }
+  if (rows.length === 0) {
+    box.hidden = true;
+    return;
+  }
+  const title = document.createElement('div');
+  title.className = 'dive-states-title';
+  title.textContent = t('guild.diveStatesTitle');
+  box.append(title, ...rows);
+  box.hidden = false;
+}
+
+function stateRow(text: string, className = ''): HTMLElement {
+  const row = document.createElement('div');
+  row.className = `dive-state-row ${className}`.trim();
+  row.textContent = text;
+  return row;
+}
+
+// The stranded members grouped by dungeon and floor, deepest last.
+function strandedGroups(): [string, string[]][] {
+  const groups = new Map<string, string[]>();
+  for (const [id, entry] of Object.entries(arena.stranded)) {
+    const key = `${entry.dungeon}:${entry.floor}`;
+    const ids = groups.get(key) ?? [];
+    ids.push(id);
+    groups.set(key, ids);
+  }
+  return [...groups.entries()].sort((a, b) => {
+    const [dungeonA, floorA] = a[0].split(':');
+    const [dungeonB, floorB] = b[0].split(':');
+    return dungeonA === dungeonB ? Number(floorA) - Number(floorB) : dungeonA.localeCompare(dungeonB);
+  });
+}
+
 function memberName(index: number): string {
   const member = activeMember(index);
   if (member) return t(`member.${member.id}`);
@@ -1778,10 +2379,26 @@ function memberHitsWeakness(member: GuildMember): boolean {
   return false;
 }
 
-// A trial slot carries no guild id, so its seat comes from its place in the fixed party.
+// A trial slot carries no guild id, so its seat comes from its place in the fixed party. A guild member reads the
+// seat of the dive being built, or the dive in progress.
 function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
-  if ('id' in unit) return memberSeat(arena, unit.id);
+  if ('id' in unit) {
+    if (isDungeonMode()) {
+      const dive = currentGuildDive;
+      const seat = dive?.members.find(member => member.id === unit.id)?.seat ?? divePickSeats[unit.id];
+      if (seat !== undefined) return seat;
+    }
+    return memberSeat(arena, unit.id);
+  }
   return unit.seat ?? index + 1;
+}
+
+// The row a member stands in on the screen it is being built for. A dive member reads the dive's seat.
+function activeMemberRow(member: GuildMember): Row {
+  if (!isDungeonMode()) return memberRow(arena, member.id);
+  const dive = currentGuildDive;
+  const seat = dive?.members.find(entry => entry.id === member.id)?.seat ?? divePickSeats[member.id];
+  return seat === undefined ? member.row : seatRow(seat);
 }
 
 // A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
@@ -1814,9 +2431,15 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
   const partyFull = arena.party.length >= partySeats(arena.cleared);
-  const canDeploy = !deployed && !partyFull;
+  const stranded = arena.stranded[member.id] ?? null;
+  const downed = arena.downed.includes(member.id);
+  const unavailable = stranded !== null || downed;
+  const inParty = arena.party.includes(member.id);
+  const canDeploy = !deployed && !partyFull && !unavailable;
   if (deployed) item.classList.add('deployed');
   else if (!canDeploy) item.classList.add('benched');
+  if (stranded) item.classList.add('stranded');
+  if (downed) item.classList.add('downed');
   // The member's portrait, so the roster reads like the member cards in a fight.
   const portrait = document.createElement('img');
   portrait.className = 'roster-emblem';
@@ -1843,13 +2466,46 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   button.type = 'button';
   button.className = 'roster-toggle';
   button.dataset.member = member.id;
-  button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-  button.disabled = !deployed && partyFull;
+  button.textContent =
+    unavailable && inParty
+      ? t('guild.undeploy')
+      : stranded
+        ? t('guild.strandedShort')
+        : downed
+          ? t('guild.downed')
+          : deployed
+            ? t('guild.undeploy')
+            : t('guild.deploy');
+  button.disabled = !deployed && !(unavailable && inParty) && (partyFull || unavailable);
   if (canDeploy) button.classList.add('primary');
   body.append(head, meta, temperament, rosterStats(member));
   if (elements) body.append(elements);
+  if (stranded) {
+    const state = document.createElement('span');
+    state.className = 'roster-state';
+    state.textContent = t('guild.stranded', {
+      dungeon: t(`dungeon.${stranded.dungeon}`),
+      floor: stranded.floor,
+      left: stranded.left,
+    });
+    body.append(state);
+  } else if (downed) {
+    const state = document.createElement('span');
+    state.className = 'roster-state downed';
+    state.textContent = t('guild.downed');
+    body.append(state);
+  }
   body.append(button);
-  if (button.disabled) {
+  if (downed) {
+    const revive = document.createElement('button');
+    revive.type = 'button';
+    revive.className = 'roster-revive gl-btn';
+    revive.dataset.revive = member.id;
+    revive.textContent = t('guild.revive', { n: WIPE_TUNE.reviveMaterials });
+    revive.disabled = arena.materials < WIPE_TUNE.reviveMaterials;
+    body.append(revive);
+  }
+  if (button.disabled && !unavailable) {
     const reason = document.createElement('span');
     reason.className = 'roster-full-reason';
     reason.textContent = t('guild.rosterFull', { max: partySeats(arena.cleared) });
@@ -2189,6 +2845,7 @@ function toggleDeploy(id: string): void {
     if (arena.party.length <= 1) return;
     arena.party.splice(at, 1);
   } else {
+    if (arena.stranded[id] || arena.downed.includes(id)) return;
     if (arena.party.length >= partySeats(arena.cleared)) return;
     arena.party.push(id);
   }
@@ -2198,9 +2855,21 @@ function toggleDeploy(id: string): void {
   renderGuild();
 }
 
+// Pay the materials to bring a downed member back, then redraw the roster.
+function reviveGuildMember(id: string): void {
+  if (!reviveMember(arena, id)) return;
+  writeGuildProgress(arena);
+  renderGuild();
+}
+
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
 // member to its new place.
 function moveFormationTo(seat: number): void {
+  if (isDungeonMode()) {
+    if (currentGuildDive) return;
+    moveDiveMemberTo(seat as Seat);
+    return;
+  }
   if (!isArenaMode()) return;
   const member = activeMember(selectedMemberIndex);
   if (!member) return;
@@ -2224,6 +2893,11 @@ function renderRetreat(): void {
   title.className = 'member-name';
   title.textContent = t('builder.retreat');
   head.append(title);
+  box.append(head);
+  if (isDungeonMode()) {
+    renderDungeonRetreatRows(box);
+    return;
+  }
 
   const row = document.createElement('div');
   row.className = 'rule retreat-rule';
@@ -2257,7 +2931,83 @@ function renderRetreat(): void {
   });
 
   row.append(number, when, value);
-  box.append(head, row);
+  box.append(row);
+}
+
+// The guild dive's retreat rows, read from the top. A row holds one condition; the value picker follows the kind.
+// Adding a row starts it at "never", and the last remaining row cannot be removed.
+function renderDungeonRetreatRows(box: HTMLElement): void {
+  diveRetreat.forEach((rule, index) => {
+    const row = document.createElement('div');
+    row.className = 'rule retreat-rule retreat-row';
+    row.dataset.slot = String(index);
+    const number = document.createElement('span');
+    number.className = 'rule-num';
+    number.textContent = String(index + 1);
+    const when = document.createElement('select');
+    when.className = 'rule-when';
+    when.dataset.role = 'when';
+    when.dataset.slot = String(index);
+    for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
+    when.value = rule.when.kind;
+    const value = document.createElement('select');
+    value.className = 'rule-value';
+    value.dataset.role = 'value';
+    value.dataset.slot = String(index);
+    fillRetreatValue(value, rule.when);
+    when.addEventListener('change', () => {
+      diveRetreat[index] = {
+        when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, maxFloor()),
+      };
+      renderRetreat();
+    });
+    value.addEventListener('change', () => {
+      const condition = diveRetreat[index]?.when;
+      if (!condition) return;
+      if (condition.kind === 'reachedFloor')
+        diveRetreat[index] = { when: { kind: condition.kind, floor: Number(value.value) } };
+      else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
+        diveRetreat[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
+      else return;
+      renderRetreat();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'retreat-remove';
+    remove.dataset.role = 'remove';
+    remove.textContent = '×';
+    remove.title = t('dive.removeRetreatRow');
+    remove.disabled = diveRetreat.length <= 1;
+    remove.addEventListener('click', () => {
+      if (diveRetreat.length <= 1) return;
+      diveRetreat.splice(index, 1);
+      renderRetreat();
+    });
+    row.append(number, when, value, remove);
+    box.append(row);
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'retreat-add gl-btn';
+  add.dataset.role = 'add';
+  add.textContent = t('dive.addRetreatRow');
+  add.addEventListener('click', () => {
+    diveRetreat.push(cloneRetreat(DEFAULT_RETREAT));
+    renderRetreat();
+  });
+  box.append(add);
+}
+
+function cloneRetreat(rule: RetreatRule): RetreatRule {
+  switch (rule.when.kind) {
+    case 'reachedFloor':
+      return { when: { kind: rule.when.kind, floor: rule.when.floor } };
+    case 'allyHpBelow':
+    case 'mageMpBelow':
+      return { when: { kind: rule.when.kind, pct: rule.when.pct } };
+    default:
+      return { when: { kind: rule.when.kind } };
+  }
 }
 
 function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCondition): void {
@@ -2335,7 +3085,7 @@ function renderMemberHeader(): void {
   const metaParts = member
     ? [
         t(`class.${member.classKind}`),
-        t(`row.${memberRow(arena, member.id)}`),
+        t(`row.${activeMemberRow(member)}`),
         t(`temperament.${member.temperament}`),
         t('builder.ruleSlots', { n: memberSlotCount(index) }),
       ]
@@ -2396,8 +3146,9 @@ function moveRuleOrder(memberIndex: number, from: number, to: number): void {
     moveRow(shownHits.hits[memberIndex]);
     moveRow(shownHits.misses[memberIndex]);
   }
-  if (isArenaMode()) writeGuildProgress(arena);
+  if (isArenaMode() || isDungeonMode()) writeGuildProgress(arena);
   else writePageSave(data);
+  sfx('gl.rowMove', SFX_GAP['gl.rowMove']);
   renderParty();
   renderReach();
   if (helpMember === memberIndex) showRuleHelp(memberIndex, helpSlot);
@@ -2925,11 +3676,17 @@ function renderHits(): void {
 
 type EffectMark = 'strong' | 'weak';
 
-// The attributes of the opponents the builder shows: the arena's chosen match or the one encounter.
+// The attributes of the opponents the builder shows: the arena's chosen match, the departure's chosen floor, or the
+// one encounter.
 function currentOpponents(): readonly EnemySpawn[] {
   if (isArenaMode()) return ARENA_MATCHES[arenaMatch]?.enemies ?? [];
-  if (!isDiveMode()) return ENCOUNTERS[data.encounter].enemies;
-  return [];
+  if (isDungeonMode()) {
+    const floors = DUNGEONS[dungeonId()].floors;
+    const encounter = floors[Math.max(0, Math.min(floors.length - 1, diveFloorView))];
+    return encounter ? ENCOUNTERS[encounter].enemies : [];
+  }
+  if (isDiveMode()) return [];
+  return ENCOUNTERS[data.encounter].enemies;
 }
 
 // Whether the attribute finds a weak opponent (◎), only opponents that shrug it off (△), or neither.
@@ -2990,7 +3747,8 @@ function setSpeed(next: Speed): void {
     button.classList.toggle('active', button.dataset.speed === speedKey(next));
   });
   if (next !== 'instant') return;
-  if (currentDive && !currentDive.end) finishDive();
+  if (currentGuildDive && !currentGuildDive.end) finishGuildDive();
+  else if (currentDive && !currentDive.end) finishDive();
   else if (currentRun && !currentRun.done) finishRun();
 }
 
@@ -3013,7 +3771,9 @@ function nextSeed(): number {
 
 function startRun(newSeed: boolean): void {
   prepareFightActions();
+  syncMusic();
   if (isArenaMode()) startArenaRun(newSeed);
+  else if (isDungeonMode()) startGuildDiveRun(newSeed);
   else if (isDiveMode()) startDive(newSeed);
   else startBattle(newSeed);
 }
@@ -3050,7 +3810,7 @@ function startDive(newSeed: boolean): void {
     dungeon: dungeonId(),
     seed,
     level: data.level,
-    retreat: data.retreat,
+    retreat: [data.retreat],
     partyGambits: data.rules,
   });
   $('glSeed').textContent = String(seed);
@@ -3074,6 +3834,72 @@ function startDiveFloor(): void {
   renderDiveStatus();
   if (speed === 'instant') finishDive();
   else scheduleTick();
+}
+
+// The guild's dive starts from the departure screen's party, seats and retreat rows. The dive joins the guild's list
+// while it runs; the end settles its reward and takes it off the list.
+function startGuildDiveRun(newSeed: boolean): void {
+  stopTimer();
+  currentDive = null;
+  if (newSeed || lastSeed === null) lastSeed = nextSeed();
+  const seed = lastSeed;
+  const dive = createGuildDive(arena, {
+    dungeon: diveDungeon,
+    seed,
+    members: divePicks,
+    seats: divePicks.map(id => divePickSeats[id] ?? 1),
+    retreat: diveRetreat,
+  });
+  if (!dive) {
+    openGuild();
+    return;
+  }
+  currentGuildDive = dive;
+  writeGuildProgress(arena);
+  $('glSeed').textContent = String(seed);
+  updateAgain();
+  hide($('glResult'));
+  hide($('glDiveResult'));
+  hide($('glBatchResult'));
+  $('glLog').replaceChildren();
+  $('glRetreat')
+    .querySelectorAll('.hit, .flash')
+    .forEach(element => element.classList.remove('hit', 'flash'));
+  startGuildDiveFloor();
+}
+
+function startGuildDiveFloor(): void {
+  const dive = currentGuildDive;
+  if (!dive || dive.end) return;
+  beginHits();
+  currentRun = startGuildDiveBattle(arena, dive);
+  renderStage(currentRun);
+  renderGuildDiveStatus();
+  if (speed === 'instant') finishGuildDive();
+  else scheduleTick();
+}
+
+function renderGuildDiveStatus(message?: readonly string[]): void {
+  const box = $('glDiveStatus');
+  box.replaceChildren();
+  const dive = currentGuildDive;
+  if (!dive) {
+    box.hidden = true;
+    return;
+  }
+  const lines = message ?? [
+    t('dive.status', {
+      dungeon: t(`dungeon.${dive.dungeon}`),
+      floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
+      total: DUNGEONS[dive.dungeon].floors.length,
+    }),
+  ];
+  for (const text of lines) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    box.append(line);
+  }
+  box.hidden = false;
 }
 
 function renderDiveStatus(message?: readonly string[]): void {
@@ -3173,18 +3999,10 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   ];
   if (nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) }));
   box.append(resultFacts(facts));
-  // A conquest shows the member it brought, any seat it opened, the parts to choose from and the skills, slots and
-  // stats its new rank opened, in the same frame as the new parts.
-  if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
-    box.append(
-      conquestReveal(
-        settle.recruited,
-        settle.rewardOffer,
-        settle.autoRewards,
-        settle.alwaysRewards,
-        settle.masteryUnlocks,
-      ),
-    );
+  // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
+  // in the same frame as the new parts.
+  if (settle.recruited.length || settle.alwaysRewards.length) {
+    box.append(conquestReveal(settle.recruited, settle.alwaysRewards, settle.masteryUnlocks));
   }
   // A first win shows the parts it added, each with one way to use it.
   if (settle.rewards.length) {
@@ -3206,6 +4024,18 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null =
+    settle.conquered.length > 0
+      ? 'conquest'
+      : result.outcome === 'win'
+        ? 'win'
+        : result.outcome === 'lose'
+          ? 'lose'
+          : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
+  playResultSfx(result.outcome);
+  playRewardSfx(settle);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -3231,13 +4061,10 @@ function renderArenaResultActions(settle: ReturnType<typeof finishArenaMatch>): 
   $<HTMLButtonElement>('glNext').classList.add('primary');
 }
 
-// The conquest frame: the member who joins, the candidates, the take button, and one short line for each skill, slot
-// and stat gain the new rank opened. A choice that was already auto granted (fewer than three candidates) is named
-// instead of offered.
+// The conquest frame: the member who joins, the seat it opened, and one short line for each skill, slot and stat gain
+// the new rank opened.
 function conquestReveal(
   members: readonly GuildMember[],
-  offer: RewardOffer | null,
-  autoRewards: readonly string[],
   alwaysRewards: readonly ArenaPart[],
   unlocks: readonly MasteryUnlock[],
 ): HTMLElement {
@@ -3255,12 +4082,6 @@ function conquestReveal(
   if (seats > 0) box.append(textLine(t('guild.conquest.seats', { n: seats })));
   const lines = masteryUnlockLines(unlocks);
   if (lines) box.append(lines);
-  if (offer) {
-    box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
-    appendRewardChoices(box, offer);
-  } else if (autoRewards.length) {
-    box.append(textLine(t('guild.conquest.auto', { parts: autoRewards.map(rewardKeyLabel).join(t('list.sep')) })));
-  }
   return box;
 }
 
@@ -3319,126 +4140,6 @@ function memberRevealItem(member: GuildMember): HTMLElement {
   desc.textContent = memberMeta(member);
   item.append(name, desc);
   return item;
-}
-
-function rewardChoiceSection(offer: RewardOffer, title: string, closable: boolean): HTMLElement {
-  const box = document.createElement('section');
-  box.className = 'arena-reveal';
-  const head = document.createElement('div');
-  head.className = 'arena-reveal-head';
-  const label = document.createElement('span');
-  label.className = 'arena-reveal-title';
-  label.textContent = title;
-  head.append(label);
-  if (closable) {
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'arena-reveal-close';
-    close.textContent = t('arena.reveal.close');
-    head.append(close);
-  }
-  box.append(head);
-  box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
-  appendRewardChoices(box, offer);
-  return box;
-}
-
-function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
-  const selected = new Set<string>();
-  const need = Math.min(REWARD_PICK_COUNT, offer.keys.length);
-  const take = document.createElement('button');
-  take.type = 'button';
-  take.className = 'arena-reveal-take';
-  take.dataset.rewardTake = '1';
-  take.textContent = t('guild.conquest.take');
-  const refresh = (): void => {
-    for (const button of box.querySelectorAll<HTMLButtonElement>('[data-reward-key]')) {
-      const key = button.dataset.rewardKey ?? '';
-      const picked = selected.has(key);
-      button.classList.toggle('picked', picked);
-      button.textContent = picked ? t('guild.conquest.picked') : t('guild.conquest.pick');
-    }
-    take.disabled = selected.size !== need;
-  };
-  const list = document.createElement('div');
-  list.className = 'arena-reveal-grid';
-  for (const key of offer.keys) {
-    const part = rewardPartByKey(key);
-    if (!part) continue;
-    const item = document.createElement('div');
-    item.className = 'arena-reveal-part';
-    const name = document.createElement('div');
-    name.className = 'arena-reveal-name';
-    const kind = document.createElement('span');
-    kind.className = 'arena-reveal-kind';
-    kind.textContent = arenaPartKind(part);
-    const label = document.createElement('span');
-    label.textContent = arenaPartName(part);
-    name.append(kind, label);
-    item.append(name);
-    const desc = arenaPartDescription(part);
-    if (desc) {
-      const line = document.createElement('div');
-      line.className = 'arena-reveal-desc';
-      line.textContent = desc;
-      item.append(line);
-    }
-    const example = document.createElement('div');
-    example.className = 'arena-reveal-example';
-    example.textContent = t('arena.reveal.example', {
-      className: t(`class.${part.example.classKind}`),
-      when: t(`condition.${part.example.condition}`),
-      then: t(`action.${part.example.action}`),
-    });
-    item.append(example);
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.className = 'arena-reveal-pick';
-    pick.dataset.rewardKey = key;
-    pick.addEventListener('click', () => {
-      if (selected.has(key)) selected.delete(key);
-      else if (selected.size < need) selected.add(key);
-      refresh();
-    });
-    item.append(pick);
-    list.append(item);
-  }
-  box.append(list);
-  take.addEventListener('click', () => takeReward([...selected]));
-  box.append(take);
-  refresh();
-}
-
-function handleRewardChoice(target: HTMLElement): boolean {
-  const take = target.closest<HTMLButtonElement>('[data-reward-take]');
-  if (!take) return false;
-  const box = take.closest('.arena-reveal');
-  if (!box) return false;
-  const keys: string[] = [];
-  for (const button of box.querySelectorAll<HTMLButtonElement>('[data-reward-key].picked')) {
-    if (button.dataset.rewardKey) keys.push(button.dataset.rewardKey);
-  }
-  takeReward(keys);
-  return true;
-}
-
-function takeReward(keys: readonly string[]): void {
-  if (!chooseLeagueReward(arena, keys)) return;
-  writeGuildProgress(arena);
-  closeRewardReveal();
-  if (isGuildMode()) {
-    renderGuild();
-    showClearIfWon();
-    return;
-  }
-  renderArena();
-  renderParty();
-  showClearIfWon();
-}
-
-function rewardKeyLabel(key: string): string {
-  const part = rewardPartByKey(key);
-  return part ? arenaPartName(part) : key;
 }
 
 // The parts a first win added: what each one is, what it does, and a rule that shows how to use it.
@@ -3509,7 +4210,10 @@ function applyArenaExample(index: number): void {
       memberRuleAllowed(parts, member, { when, then: example.action }, memberRank(arena, member.id))
     );
   });
-  if (memberIndex < 0) return;
+  if (memberIndex < 0) {
+    sfx('gl.disabled', SFX_GAP['gl.disabled']);
+    return;
+  }
   const rules = activeRules()[memberIndex];
   if (!rules?.length) return;
   let row = rules.findIndex(item => item.when.kind === 'nearestEnemy' && item.then === 'attack');
@@ -3537,7 +4241,8 @@ function endDiveFloor(run: BattleRun): void {
   stopTimer();
   const record = finishFloor(dive, run);
   showBetween(record);
-  if (record.retreat?.held) markRetreatHit();
+  playFloorSfx(record);
+  if (record.retreat && record.retreat.held !== null) markRetreatHit();
   const wait = VIEW_TUNE.betweenSec * 1000;
   if (dive.end) {
     timer = window.setTimeout(() => {
@@ -3574,20 +4279,166 @@ function finishDive(): void {
     lastRun = run;
     const record = finishFloor(dive, run);
     showBetween(record);
-    if (record.retreat?.held) markRetreatHit();
+    if (record.retreat && record.retreat.held !== null) markRetreatHit();
     currentRun = null;
   }
   showDiveResult(dive);
+}
+
+// One animated floor of the guild's dive has ended: show the cleared floor and the retreat row that held, then wait.
+function endGuildDiveFloor(run: BattleRun): void {
+  const dive = currentGuildDive;
+  if (!dive) return;
+  stopTimer();
+  const record = finishGuildDiveFloor(arena, dive, run);
+  writeGuildProgress(arena);
+  showGuildBetween(record);
+  playFloorSfx(record);
+  if (record.retreat && record.retreat.held !== null) markRetreatHit(record.retreat.held);
+  const wait = VIEW_TUNE.betweenSec * 1000;
+  if (dive.end) {
+    timer = window.setTimeout(() => {
+      timer = null;
+      showGuildDiveResult(dive);
+    }, wait);
+  } else {
+    timer = window.setTimeout(() => {
+      timer = null;
+      startGuildDiveFloor();
+    }, wait);
+  }
+}
+
+// The instant guild dive: every floor in a row, with the between-floor lines shown for the last floor only.
+function finishGuildDive(): void {
+  const dive = currentGuildDive;
+  if (!dive) return;
+  stopTimer();
+  while (!dive.end) {
+    let run = currentRun;
+    if (!run || run.done) {
+      run = startGuildDiveBattle(arena, dive);
+      currentRun = run;
+      renderStage(run);
+      renderGuildDiveStatus();
+    }
+    while (!run.done) {
+      stepBattle(run);
+      applyEvents(run, false);
+    }
+    field?.update(run);
+    renderFightSeats(run);
+    lastRun = run;
+    const record = finishGuildDiveFloor(arena, dive, run);
+    showGuildBetween(record);
+    if (record.retreat && record.retreat.held !== null) markRetreatHit(record.retreat.held);
+    currentRun = null;
+  }
+  writeGuildProgress(arena);
+  showGuildDiveResult(dive);
+}
+
+// The line after each guild floor: the cleared floor and HP, then the first retreat row that held, or that none did.
+function showGuildBetween(record: DiveFloor): void {
+  const key = record.outcome === 'win' ? 'dive.cleared' : 'dive.failed';
+  const lines = [t(key, { n: record.floor, hp: pct(record.hpRatio) })];
+  if (record.retreat) {
+    const held = record.retreat.held;
+    if (held === null) {
+      lines.push(t('dive.retreatAdvanced'));
+    } else {
+      const rule = record.retreat.rules[held];
+      lines.push(
+        t('dive.retreatRowHeld', {
+          row: held + 1,
+          condition: rule ? formatRetreat(rule.when) : '',
+        }),
+      );
+    }
+  }
+  if (record.end) lines.push(t('dive.outcome', { outcome: t(`dive.end.${record.end}`) }));
+  renderGuildDiveStatus(lines);
+}
+
+// The dive's result: how it ended, the depth, the materials, the experience each member brought home and the floors.
+function showGuildDiveResult(dive: GuildDive): void {
+  const result = guildDiveResult(arena, dive);
+  const box = $('glDiveResult');
+  restoreFightActions();
+  box.replaceChildren();
+  prepareFightActions();
+  $('glBatch').hidden = true;
+  const tone: BattleOutcome = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : 'draw';
+  box.append(resultHeadline(t(`dive.end.${result.end}`), tone));
+  box.append(resultMatchName(t(`dungeon.${dive.dungeon}`)));
+  box.append(resultFacts([t('dive.depth', { n: result.depth }), t('dive.materials', { n: result.money })]));
+  const shares = diveExpShares(dive);
+  if (shares.some(share => share.exp > 0)) {
+    box.append(resultNote(t('dive.expTitle')));
+    const list = document.createElement('div');
+    list.className = 'dive-exp';
+    for (const share of shares) {
+      const row = document.createElement('div');
+      row.className = 'dive-exp-row';
+      const name = document.createElement('span');
+      name.className = 'dive-exp-name';
+      name.textContent = `${t(`member.${share.id}`)} `;
+      const amount = document.createElement('span');
+      amount.className = 'dive-exp-value';
+      amount.textContent = String(share.exp);
+      row.append(name, amount);
+      list.append(row);
+    }
+    box.append(list);
+  }
+  if (result.end === 'wipe') {
+    box.append(resultNote(t('dive.strandedNote', { floor: dive.floorIndex + 1 })));
+  }
+  if (result.floors.length) {
+    box.append(resultNote(t('dive.floorsTitle')));
+    for (const floor of result.floors) box.append(diveTraceRow(floor));
+  }
+  $('glAgain').hidden = true;
+  $('glRebuild').hidden = true;
+  $('glGuildReturn').hidden = false;
+  $<HTMLButtonElement>('glGuildReturn').classList.add('primary');
+  box.append(resultActions());
+  box.append(resultCloseButton());
+  box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
+  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
+  playDiveEndSfx(result.end);
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+// The dive's experience split the same way the guild pays it: an even share with the remainder to the first members.
+function diveExpShares(dive: GuildDive): { id: string; exp: number }[] {
+  const count = dive.members.length;
+  if (count === 0) return [];
+  const share = Math.floor(dive.exp / count);
+  let rest = dive.exp - share * count;
+  return dive.members.map(member => {
+    const extra = rest > 0 ? 1 : 0;
+    rest -= extra;
+    return { id: member.id, exp: share + extra };
+  });
 }
 
 function showBetween(record: ReturnType<typeof finishFloor>): void {
   const key = record.outcome === 'win' ? 'dive.cleared' : 'dive.failed';
   const lines = [t(key, { n: record.floor, hp: pct(record.hpRatio) })];
   if (record.retreat) {
+    const held = record.retreat.held;
+    const rule = record.retreat.rules[held ?? 0];
     lines.push(
       t('dive.retreatCheck', {
-        condition: formatRetreat(record.retreat.rule.when),
-        result: t(record.retreat.held ? 'dive.held' : 'dive.notHeld'),
+        condition: rule ? formatRetreat(rule.when) : '',
+        result: t(held === null ? 'dive.notHeld' : 'dive.held'),
       }),
     );
   }
@@ -3598,8 +4449,9 @@ function showBetween(record: ReturnType<typeof finishFloor>): void {
   renderDiveStatus(lines);
 }
 
-function markRetreatHit(): void {
-  const row = $('glRetreat').querySelector<HTMLElement>('.rule');
+function markRetreatHit(rowIndex: number | null = null): void {
+  const rows = $('glRetreat').querySelectorAll<HTMLElement>('.rule');
+  const row = rowIndex === null ? rows[0] : rows[rowIndex];
   if (!row) return;
   row.classList.add('hit');
   row.classList.add('flash');
@@ -3629,6 +4481,10 @@ function showDiveResult(dive: DiveState): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
+  playDiveEndSfx(result.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -3661,12 +4517,15 @@ function scheduleTick(extraSec = 0): void {
     const active = currentRun;
     if (!active || active.done) return;
     const wasAlive = livingIds(active);
+    const wasAirborne = airborneIds(active);
     stepBattle(active);
     field?.update(active);
     const fell = [...wasAlive].some(id => !isAlive(active, id));
     applyEvents(active, true);
+    playStepSounds(active, wasAlive, wasAirborne);
     if (active.done) {
-      if (currentDive) endDiveFloor(active);
+      if (currentGuildDive) endGuildDiveFloor(active);
+      else if (currentDive) endDiveFloor(active);
       else if (isArenaMode()) endArenaMatch(active);
       else showResult(battleResult(active));
     } else scheduleTick(fell ? VIEW_TUNE.downSlowSec : 0);
@@ -3682,6 +4541,49 @@ function livingIds(run: BattleRun): Set<string> {
 function isAlive(run: BattleRun, id: string): boolean {
   for (const unit of [...run.allies, ...run.enemies]) if (unit.id === id) return unit.alive;
   return false;
+}
+
+function airborneIds(run: BattleRun): Map<string, boolean> {
+  const map = new Map<string, boolean>();
+  for (const enemy of run.enemies) if (enemy.alive) map.set(enemy.id, enemy.airborne);
+  return map;
+}
+
+function actorSfxInfo(run: BattleRun, id: string): SfxActor | null {
+  for (const ally of run.allies) {
+    if (ally.id === id) return { attack: ally.attack, classKind: ally.classKind, side: 'ally' };
+  }
+  for (const enemy of run.enemies) {
+    if (enemy.id === id) return { attack: enemy.attack, classKind: null, side: 'enemy' };
+  }
+  return null;
+}
+
+// The battle's own sounds: the events of this step, the two sides' fallen, and a flying enemy taking off or landing.
+// "instant" says nothing here; only the result's sound follows.
+function playStepSounds(
+  run: BattleRun,
+  beforeAlive: ReadonlySet<string>,
+  beforeAirborne: ReadonlyMap<string, boolean>,
+): void {
+  if (speed === 'instant') return;
+  playSfxCues(
+    battleSfxCues(run.events, id => actorSfxInfo(run, id), speed, run.steps),
+    (name, gap) => sfx(name, gap),
+  );
+  for (const unit of run.allies) {
+    if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.allyDown', SFX_GAP['gl.allyDown']);
+  }
+  for (const unit of run.enemies) {
+    if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.enemyDown', SFX_GAP['gl.enemyDown']);
+  }
+  for (const enemy of run.enemies) {
+    const was = beforeAirborne.get(enemy.id);
+    if (was === undefined || !enemy.alive || was === enemy.airborne) continue;
+    if (speed >= 4 && run.steps % 2 === 1) continue;
+    const name = enemy.airborne ? 'gl.takeoff' : 'gl.land';
+    sfx(name, SFX_GAP[name]);
+  }
 }
 
 function stopTimer(): void {
@@ -3919,9 +4821,9 @@ function seatCard(
 
   const action = document.createElement('div');
   action.className = 'fight-action';
-  const actionLabel = document.createElement('span');
-  actionLabel.className = 'fight-action-label';
-  actionLabel.textContent = t('battle.actionUntil');
+  const untilLabel = document.createElement('span');
+  untilLabel.className = 'fight-action-label';
+  untilLabel.textContent = t('battle.actionUntil');
   const gauge = document.createElement('div');
   gauge.className = 'seat-gauge gl-bar gl-bar-action';
   const gaugeFill = document.createElement('span');
@@ -3929,7 +4831,7 @@ function seatCard(
   gaugeFill.style.width = `${gaugeRatio * 100}%`;
   gauge.append(gaugeFill);
   if (ally && ally.slowTimer > 0) gauge.classList.add('slowed');
-  action.append(actionLabel, gauge);
+  action.append(untilLabel, gauge);
   body.append(action);
 
   const chips = document.createElement('div');
@@ -3944,9 +4846,11 @@ function seatCard(
     chip.dataset.count = String(count);
     if (count === 0) chip.classList.add('gl-chip-zero');
     if (fightChipLit(index, slot)) chip.classList.add('gl-chip-run');
+    // The chip keeps the row's number and action short; the whole sentence waits in its title.
+    chip.title = ruleSentence(rule.when, rule.then);
     const words = document.createElement('span');
     words.className = 'fight-chip-text';
-    words.textContent = ruleSentence(rule.when, rule.then);
+    words.textContent = `${slot + 1} ${actionLabel(rule.then)}`;
     const times = document.createElement('span');
     times.className = 'fight-chip-count';
     times.textContent = t('builder.hits', { n: String(count) });
@@ -4175,6 +5079,10 @@ function showResult(result: ReturnType<typeof battleResult>): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null = result.outcome === 'win' ? 'win' : result.outcome === 'lose' ? 'lose' : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
+  playResultSfx(result.outcome);
 }
 
 // The build screen's test run: fights the chosen league match VIEW_TUNE.batchRuns times with different seeds, then puts
@@ -4214,10 +5122,11 @@ function runArenaTestRun(): void {
 }
 
 function runBatch(): void {
-  if (isArenaMode()) return;
+  if (isArenaMode() || isDungeonMode()) return;
   stopTimer();
   currentRun = null;
   currentDive = null;
+  currentGuildDive = null;
   hitTally = null;
   shownHits = null;
   renderHits();
@@ -4282,7 +5191,7 @@ function runDiveBatch(): void {
       dungeon: dungeonId(),
       seed: (base + i) >>> 0,
       level: data.level,
-      retreat: data.retreat,
+      retreat: [data.retreat],
       partyGambits: data.rules,
     });
     counts[result.end] = (counts[result.end] ?? 0) + 1;
@@ -4345,6 +5254,44 @@ function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
   line.className = `result-headline ${tone}`;
   line.textContent = text;
   return line;
+}
+
+// The result's own sound: the win is the BGM jingle alone, a loss is one short jingle, and a time-up draw is a lower pair.
+function playResultSfx(outcome: BattleOutcome): void {
+  if (outcome === 'win') return; // the victory jingle already plays
+  const name = outcome === 'lose' ? 'gl.lose' : 'gl.timeout';
+  sfx(name, SFX_GAP[name]);
+}
+
+function playDiveEndSfx(end: DiveEnd): void {
+  if (end === 'clear') return; // the victory jingle already plays
+  const name = end === 'wipe' ? 'gl.wipe' : 'gl.diveReturn';
+  sfx(name, SFX_GAP[name]);
+}
+
+// A cleared floor, then the retreat row that held, a beat later so the two do not overlap.
+function playFloorSfx(record: DiveFloor): void {
+  if (speed === 'instant') return;
+  if (record.outcome === 'win') sfx('gl.floorClear', SFX_GAP['gl.floorClear']);
+  if (record.retreat && record.retreat.held !== null) {
+    window.setTimeout(() => sfx('gl.retreat', SFX_GAP['gl.retreat']), SFX_TUNE.rewardDelayMs / 2);
+  }
+}
+
+// The conquest, the companion who joins, and the skill or slot the new rank opens, each a beat after the last.
+function playRewardSfx(settle: ReturnType<typeof finishArenaMatch>): void {
+  let delay = SFX_TUNE.rewardDelayMs;
+  if (settle.conquered.length > 0) {
+    window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
+    delay += SFX_GAP['gl.conquest'];
+  }
+  if (settle.recruited.length > 0) {
+    window.setTimeout(() => sfx('gl.recruit', SFX_GAP['gl.recruit']), delay);
+    delay += SFX_GAP['gl.recruit'];
+  }
+  if (settle.masteryUnlocks.length > 0 || settle.rewards.length > 0) {
+    window.setTimeout(() => sfx('gl.skillOpen', SFX_GAP['gl.skillOpen']), delay);
+  }
 }
 
 function resultMatchName(name: string): HTMLElement {
