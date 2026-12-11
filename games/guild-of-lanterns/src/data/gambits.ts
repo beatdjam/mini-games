@@ -115,9 +115,18 @@ export interface GambitRule {
   then: ActionKind;
 }
 
+// The conditions an action may be paired with when the target kind alone would allow more. Provisional (仮).
+const ACTION_CONDITIONS: Partial<Record<ActionKind, readonly ConditionKind[]>> = {
+  // The area hit hurts every enemy, so a condition that only picks the one to fire at (a healer, a flyer) says
+  // nothing about when to use it.
+  aoe: ['enemyCountAtLeast', 'nearestEnemy'],
+};
+
 // Whether a condition and an action can be put in the same row: the condition must pick the kind of character the
-// action is done to.
+// action is done to, and the action may narrow the conditions further.
 export function pairAllowed(condition: ConditionKind, action: ActionKind): boolean {
+  const conditions = ACTION_CONDITIONS[action];
+  if (conditions) return conditions.includes(condition);
   return CONDITION_TARGET[condition] === ACTION_TARGET[action];
 }
 
