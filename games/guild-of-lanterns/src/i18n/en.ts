@@ -205,8 +205,6 @@ LANG.en = {
     'logic.focus': 'Finish the weakest',
     'logic.elements': 'Match the elements',
     'battle.title': 'Watch',
-    'battle.actionHead': 'Plans in motion',
-    'battle.actionHint': 'The lit row is the plan that just moved. The count is how often this battle chose it.',
     'battle.actionUntil': 'Until action',
     'battle.hpLabel': 'HP',
     'battle.mpLabel': 'MP',

@@ -106,10 +106,8 @@ test('a first win shows the result frame and the next match', async () => {
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect($fight().hidden).toBe(false);
-  const seatsHead = el<HTMLElement>('#glFightSeatsHead');
-  expect(seatsHead.textContent).toBe(t('battle.actionHead'));
-  expect(seatsHead.title).toBe(t('battle.actionHint'));
-  expect(el('#glBattle').textContent).not.toContain(t('battle.actionHint'));
+  // The member cards use the whole lower band now, with no heading above them.
+  expect(document.querySelector('#glFightSeatsHead')).toBeNull();
   expect(el('#glResult').hidden).toBe(false);
   const result = el('#glResult').textContent ?? '';
   expect(result).toContain(t('result.win'));

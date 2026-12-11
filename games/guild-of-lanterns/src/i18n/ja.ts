@@ -200,8 +200,6 @@ LANG.ja = {
     'logic.focus': 'HP が低い敵を狙う',
     'logic.elements': '属性を合わせる',
     'battle.title': '戦闘を見る',
-    'battle.actionHead': '作戦の動き',
-    'battle.actionHint': '光った行がいま動いた作戦。右上の数はこの戦闘で選ばれた回数',
     'battle.actionUntil': '行動まで',
     'battle.hpLabel': 'HP',
     'battle.mpLabel': 'MP',

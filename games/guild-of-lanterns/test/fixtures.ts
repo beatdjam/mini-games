@@ -58,6 +58,16 @@ export function noviceLastMatchGuild(): GuildProgress {
   return guildAt(2);
 }
 
+// Three leagues conquered, with the later swordsman brought in for the test save: the four brave members out each
+// carry five rule slots.
+export function fiveSlotGuild(): GuildProgress {
+  const progress = guildAt(10);
+  progress.roster = [...progress.roster, 'swordsman-3'];
+  progress.party = ['swordsman-1', 'archer-1', 'mage-2', 'swordsman-3'];
+  normalizeFormation(progress);
+  return progress;
+}
+
 // Every league conquered: the full roster and the clear screen already shown.
 export function allLeaguesConqueredGuild(): GuildProgress {
   return guildAt(ARENA_MATCHES.length);

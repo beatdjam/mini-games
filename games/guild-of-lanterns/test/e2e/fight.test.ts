@@ -241,13 +241,14 @@ test('an acted plan chip lights and counts up from zero', async () => {
   el<HTMLButtonElement>('[data-speed="1"]').click();
   el<HTMLButtonElement>('#glFight').click();
 
-  // The chip reads in the builder's own words: the chosen condition and action in that row.
+  // The chip keeps the row's number and action short, and its title carries the whole sentence.
   const when = select('#glParty [data-member="0"][data-slot="0"][data-role="when"]').selectedOptions[0]?.textContent;
   const then = select('#glParty [data-member="0"][data-slot="0"][data-role="then"]').selectedOptions[0]?.textContent;
   const expected = `${when ?? ''} ${t('builder.ruleArrow')} ${then ?? ''}`;
   const chip = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('#glFightSeats .fight-chip[data-member="0"][data-slot="0"]');
-  expect(chip()?.querySelector('.fight-chip-text')?.textContent).toBe(expected);
+  expect(chip()?.querySelector('.fight-chip-text')?.textContent).toBe(`1 ${then ?? ''}`);
+  expect(chip()?.title).toBe(expected);
 
   // A fresh battle starts every row at zero and dim.
   expect(chip()?.dataset.count).toBe('0');

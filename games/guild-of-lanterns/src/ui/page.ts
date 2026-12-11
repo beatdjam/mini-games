@@ -1047,7 +1047,6 @@ function renderFightScreen(): void {
     $('glRebuild').hidden = true;
   }
   renderFightTitle();
-  $('glFightSeatsHead').title = t('battle.actionHint');
   labelControls();
   renderFightSeats();
 }
@@ -4401,9 +4400,9 @@ function seatCard(
 
   const action = document.createElement('div');
   action.className = 'fight-action';
-  const actionLabel = document.createElement('span');
-  actionLabel.className = 'fight-action-label';
-  actionLabel.textContent = t('battle.actionUntil');
+  const untilLabel = document.createElement('span');
+  untilLabel.className = 'fight-action-label';
+  untilLabel.textContent = t('battle.actionUntil');
   const gauge = document.createElement('div');
   gauge.className = 'seat-gauge gl-bar gl-bar-action';
   const gaugeFill = document.createElement('span');
@@ -4411,7 +4410,7 @@ function seatCard(
   gaugeFill.style.width = `${gaugeRatio * 100}%`;
   gauge.append(gaugeFill);
   if (ally && ally.slowTimer > 0) gauge.classList.add('slowed');
-  action.append(actionLabel, gauge);
+  action.append(untilLabel, gauge);
   body.append(action);
 
   const chips = document.createElement('div');
@@ -4426,9 +4425,11 @@ function seatCard(
     chip.dataset.count = String(count);
     if (count === 0) chip.classList.add('gl-chip-zero');
     if (fightChipLit(index, slot)) chip.classList.add('gl-chip-run');
+    // The chip keeps the row's number and action short; the whole sentence waits in its title.
+    chip.title = ruleSentence(rule.when, rule.then);
     const words = document.createElement('span');
     words.className = 'fight-chip-text';
-    words.textContent = ruleSentence(rule.when, rule.then);
+    words.textContent = `${slot + 1} ${actionLabel(rule.then)}`;
     const times = document.createElement('span');
     times.className = 'fight-chip-count';
     times.textContent = t('builder.hits', { n: String(count) });
