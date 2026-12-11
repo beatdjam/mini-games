@@ -1,6 +1,7 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
+import { sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
@@ -26,6 +27,7 @@ import {
   type RetreatRule,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import { SFX_GAP, SFX_TUNE } from '../data/sfx.ts';
 import { WIPE_TUNE } from '../data/dive.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
@@ -45,6 +47,7 @@ import {
   finishFloor,
   runDive,
   startDiveBattle,
+  type DiveEnd,
   type DiveFloor,
   type DiveState,
   type GuildDive,
@@ -116,6 +119,7 @@ import {
   type BattleBackdropId,
 } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
 import { masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
@@ -214,6 +218,9 @@ export function startPage(): void {
   fillPresetOptions();
   renderElementChart();
   wireButtons();
+  renderSoundSettings();
+  applySoundSettings();
+  unlockAudio();
   $<HTMLSelectElement>('glDungeon').value = data.dungeon;
   $<HTMLSelectElement>('glEncounter').value = data.encounter;
   $<HTMLSelectElement>('glLevel').value = String(data.level);
@@ -352,6 +359,51 @@ function wireButtons(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
+  $<HTMLInputElement>('glSfxVolume').addEventListener('input', () => {
+    data.settings.sfx = Number($<HTMLInputElement>('glSfxVolume').value);
+    applySoundSettings();
+    showSoundValues();
+  });
+  $<HTMLInputElement>('glSfxVolume').addEventListener('change', saveSoundSettings);
+  $<HTMLInputElement>('glBgmVolume').addEventListener('input', () => {
+    data.settings.bgm = Number($<HTMLInputElement>('glBgmVolume').value);
+    applySoundSettings();
+    showSoundValues();
+  });
+  $<HTMLInputElement>('glBgmVolume').addEventListener('change', saveSoundSettings);
+  $<HTMLInputElement>('glMute').addEventListener('change', () => {
+    data.settings.muted = $<HTMLInputElement>('glMute').checked;
+    applySoundSettings();
+    saveSoundSettings();
+  });
+  // The game's own buttons speak: a tab, a chip, a row's up or down, and the other buttons share one tick.
+  document.addEventListener(
+    'click',
+    event => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      const element = target.closest<HTMLElement>('button, a, select');
+      if (!element) return;
+      if (element.matches(':disabled')) return;
+      if (element.matches('.rule-move')) return; // moveRuleOrder answers with the row's own tick
+      const name = element.matches('[data-guild-tab]')
+        ? 'gl.tab'
+        : element.matches('.fight-chip, .rule-word, .gl-chip')
+          ? 'gl.chip'
+          : 'gl.button';
+      sfx(name, SFX_GAP[name]);
+    },
+    true,
+  );
+  // Reaching for a control that cannot be pressed still answers with a dull tick.
+  document.addEventListener(
+    'pointerdown',
+    event => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button:disabled')) sfx('gl.disabled', SFX_GAP['gl.disabled']);
+    },
+    true,
+  );
   $('glLeagueMatches').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const go = target.closest<HTMLButtonElement>('[data-match-go]');
@@ -462,12 +514,35 @@ function wireButtons(): void {
   $('glParty').addEventListener('focusin', closeRewardReveal);
 }
 
+function renderSoundSettings(): void {
+  $<HTMLInputElement>('glSfxVolume').value = String(data.settings.sfx);
+  $<HTMLInputElement>('glBgmVolume').value = String(data.settings.bgm);
+  $<HTMLInputElement>('glMute').checked = data.settings.muted;
+  showSoundValues();
+}
+
+// The numbers beside the two sliders, always on screen as 0..1 with two decimals.
+function showSoundValues(): void {
+  $('glSfxValue').textContent = data.settings.sfx.toFixed(2);
+  $('glBgmValue').textContent = data.settings.bgm.toFixed(2);
+}
+
+function saveSoundSettings(): void {
+  writePageSave(data);
+  sfx('gl.button', SFX_GAP['gl.button']);
+}
+
+// The engine's two volumes; a mute keeps the saved values and sends 0 to both buses.
+function applySoundSettings(): void {
+  const { sfx: effects, bgm, muted } = data.settings;
+  setVolumes(muted ? 0 : effects, muted ? 0 : bgm);
+}
+
 function parseSpeed(value: string | undefined): Speed {
   if (value === 'instant') return 'instant';
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 1;
 }
-
 function speedKey(value: Speed): string {
   return value === 'instant' ? 'instant' : String(value);
 }
@@ -2806,6 +2881,7 @@ function moveRuleOrder(memberIndex: number, from: number, to: number): void {
   }
   if (isArenaMode() || isDungeonMode()) writeGuildProgress(arena);
   else writePageSave(data);
+  sfx('gl.rowMove', SFX_GAP['gl.rowMove']);
   renderParty();
   renderReach();
   if (helpMember === memberIndex) showRuleHelp(memberIndex, helpSlot);
@@ -3673,6 +3749,8 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  playResultSfx(result.outcome);
+  playRewardSfx(settle);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -3847,7 +3925,10 @@ function applyArenaExample(index: number): void {
       memberRuleAllowed(parts, member, { when, then: example.action }, memberRank(arena, member.id))
     );
   });
-  if (memberIndex < 0) return;
+  if (memberIndex < 0) {
+    sfx('gl.disabled', SFX_GAP['gl.disabled']);
+    return;
+  }
   const rules = activeRules()[memberIndex];
   if (!rules?.length) return;
   let row = rules.findIndex(item => item.when.kind === 'nearestEnemy' && item.then === 'attack');
@@ -3875,6 +3956,7 @@ function endDiveFloor(run: BattleRun): void {
   stopTimer();
   const record = finishFloor(dive, run);
   showBetween(record);
+  playFloorSfx(record);
   if (record.retreat && record.retreat.held !== null) markRetreatHit();
   const wait = VIEW_TUNE.betweenSec * 1000;
   if (dive.end) {
@@ -3926,6 +4008,7 @@ function endGuildDiveFloor(run: BattleRun): void {
   const record = finishGuildDiveFloor(arena, dive, run);
   writeGuildProgress(arena);
   showGuildBetween(record);
+  playFloorSfx(record);
   if (record.retreat && record.retreat.held !== null) markRetreatHit(record.retreat.held);
   const wait = VIEW_TUNE.betweenSec * 1000;
   if (dive.end) {
@@ -4040,6 +4123,7 @@ function showGuildDiveResult(dive: GuildDive): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  playDiveEndSfx(result.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -4109,6 +4193,7 @@ function showDiveResult(dive: DiveState): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  playDiveEndSfx(result.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
 }
@@ -4141,10 +4226,12 @@ function scheduleTick(extraSec = 0): void {
     const active = currentRun;
     if (!active || active.done) return;
     const wasAlive = livingIds(active);
+    const wasAirborne = airborneIds(active);
     stepBattle(active);
     field?.update(active);
     const fell = [...wasAlive].some(id => !isAlive(active, id));
     applyEvents(active, true);
+    playStepSounds(active, wasAlive, wasAirborne);
     if (active.done) {
       if (currentGuildDive) endGuildDiveFloor(active);
       else if (currentDive) endDiveFloor(active);
@@ -4163,6 +4250,49 @@ function livingIds(run: BattleRun): Set<string> {
 function isAlive(run: BattleRun, id: string): boolean {
   for (const unit of [...run.allies, ...run.enemies]) if (unit.id === id) return unit.alive;
   return false;
+}
+
+function airborneIds(run: BattleRun): Map<string, boolean> {
+  const map = new Map<string, boolean>();
+  for (const enemy of run.enemies) if (enemy.alive) map.set(enemy.id, enemy.airborne);
+  return map;
+}
+
+function actorSfxInfo(run: BattleRun, id: string): SfxActor | null {
+  for (const ally of run.allies) {
+    if (ally.id === id) return { attack: ally.attack, classKind: ally.classKind, side: 'ally' };
+  }
+  for (const enemy of run.enemies) {
+    if (enemy.id === id) return { attack: enemy.attack, classKind: null, side: 'enemy' };
+  }
+  return null;
+}
+
+// The battle's own sounds: the events of this step, the two sides' fallen, and a flying enemy taking off or landing.
+// "instant" says nothing here; only the result's sound follows.
+function playStepSounds(
+  run: BattleRun,
+  beforeAlive: ReadonlySet<string>,
+  beforeAirborne: ReadonlyMap<string, boolean>,
+): void {
+  if (speed === 'instant') return;
+  playSfxCues(
+    battleSfxCues(run.events, id => actorSfxInfo(run, id), speed, run.steps),
+    (name, gap) => sfx(name, gap),
+  );
+  for (const unit of run.allies) {
+    if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.allyDown', SFX_GAP['gl.allyDown']);
+  }
+  for (const unit of run.enemies) {
+    if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.enemyDown', SFX_GAP['gl.enemyDown']);
+  }
+  for (const enemy of run.enemies) {
+    const was = beforeAirborne.get(enemy.id);
+    if (was === undefined || !enemy.alive || was === enemy.airborne) continue;
+    if (speed >= 4 && run.steps % 2 === 1) continue;
+    const name = enemy.airborne ? 'gl.takeoff' : 'gl.land';
+    sfx(name, SFX_GAP[name]);
+  }
 }
 
 function stopTimer(): void {
@@ -4658,6 +4788,7 @@ function showResult(result: ReturnType<typeof battleResult>): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  playResultSfx(result.outcome);
 }
 
 // The build screen's test run: fights the chosen league match VIEW_TUNE.batchRuns times with different seeds, then puts
@@ -4829,6 +4960,42 @@ function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
   line.className = `result-headline ${tone}`;
   line.textContent = text;
   return line;
+}
+
+// The result's own sound: one short jingle for a win or a loss, and a lower pair for a time-up draw.
+function playResultSfx(outcome: BattleOutcome): void {
+  const name = outcome === 'win' ? 'gl.win' : outcome === 'lose' ? 'gl.lose' : 'gl.timeout';
+  sfx(name, SFX_GAP[name]);
+}
+
+function playDiveEndSfx(end: DiveEnd): void {
+  const name = end === 'wipe' ? 'gl.wipe' : end === 'return' ? 'gl.diveReturn' : 'gl.win';
+  sfx(name, SFX_GAP[name]);
+}
+
+// A cleared floor, then the retreat row that held, a beat later so the two do not overlap.
+function playFloorSfx(record: DiveFloor): void {
+  if (speed === 'instant') return;
+  if (record.outcome === 'win') sfx('gl.floorClear', SFX_GAP['gl.floorClear']);
+  if (record.retreat && record.retreat.held !== null) {
+    window.setTimeout(() => sfx('gl.retreat', SFX_GAP['gl.retreat']), SFX_TUNE.rewardDelayMs / 2);
+  }
+}
+
+// The conquest, the companion who joins, and the skill or slot the new rank opens, each a beat after the last.
+function playRewardSfx(settle: ReturnType<typeof finishArenaMatch>): void {
+  let delay = SFX_TUNE.rewardDelayMs;
+  if (settle.conquered.length > 0) {
+    window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
+    delay += SFX_GAP['gl.conquest'];
+  }
+  if (settle.recruited.length > 0) {
+    window.setTimeout(() => sfx('gl.recruit', SFX_GAP['gl.recruit']), delay);
+    delay += SFX_GAP['gl.recruit'];
+  }
+  if (settle.masteryUnlocks.length > 0 || settle.rewards.length > 0) {
+    window.setTimeout(() => sfx('gl.skillOpen', SFX_GAP['gl.skillOpen']), delay);
+  }
 }
 
 function resultMatchName(name: string): HTMLElement {

@@ -100,6 +100,7 @@ export function writePageSaveFixture(overrides: Partial<PageSave> = {}): void {
     level: 1,
     rules: defaultRules(),
     retreat: { when: { kind: 'never' } },
+    settings: { sfx: 0.5, bgm: 0.3, muted: false },
     ...overrides,
   });
 }

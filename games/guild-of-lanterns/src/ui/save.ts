@@ -20,6 +20,7 @@ import {
   type RetreatRule,
 } from '../data/gambits.ts';
 import { ALLY_ELEMENTS } from '../data/elements.ts';
+import { SOUND_DEFAULT, type SoundSettings } from '../data/sfx.ts';
 import { GAMBIT_TUNE } from '../data/tune.ts';
 import type { ClassKind, DungeonId, Element, EncounterId } from '../data/types.ts';
 
@@ -40,6 +41,7 @@ export interface PageSave {
   level: number;
   rules: GambitRule[][]; // one list per PARTY slot, each GAMBIT_TUNE.slots long
   retreat: RetreatRule; // the party's one retreat row
+  settings: SoundSettings; // the effects and music volumes, and whether both are muted
 }
 
 export const CONDITION_KINDS: readonly ConditionKind[] = [
@@ -238,6 +240,22 @@ function defaultSave(): PageSave {
     level: 1,
     rules: defaultRules(),
     retreat: { when: { kind: 'never' } },
+    settings: { ...SOUND_DEFAULT },
+  };
+}
+
+function volume(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(1, value));
+}
+
+function sanitizeSettings(raw: unknown): SoundSettings {
+  if (!raw || typeof raw !== 'object') return { ...SOUND_DEFAULT };
+  const value = raw as { sfx?: unknown; bgm?: unknown; muted?: unknown };
+  return {
+    sfx: volume(value.sfx, SOUND_DEFAULT.sfx),
+    bgm: volume(value.bgm, SOUND_DEFAULT.bgm),
+    muted: value.muted === true,
   };
 }
 
@@ -253,6 +271,7 @@ export function loadPageSave(): PageSave {
     level,
     rules: sanitizeRules(data.rules),
     retreat: sanitizeRetreat(data.retreat, dungeon),
+    settings: sanitizeSettings(data.settings),
   };
 }
 

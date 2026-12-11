@@ -599,6 +599,12 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .fight-info-head button{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
 .fight-info .fight-chart{align-items:flex-start}
 .fight-info-seed{display:flex;align-items:baseline;gap:var(--gl-gap);font-size:var(--gl-font-tiny);color:var(--gl-dim)}
+.sound-settings{display:flex;flex-direction:column;gap:6px;padding-top:var(--gl-gap);border-top:1px solid var(--gl-line-faint)}
+.sound-row{display:grid;grid-template-columns:4.5em 1fr 2.6em;align-items:center;gap:6px;font-size:var(--gl-font-small);color:var(--gl-muted)}
+.sound-row input[type=range]{width:100%;accent-color:var(--gl-lamp)}
+.sound-value{text-align:right;font-variant-numeric:tabular-nums;color:var(--gl-text)}
+.sound-mute{display:flex;align-items:center;gap:6px;font-size:var(--gl-font-small);color:var(--gl-muted)}
+.sound-mute input{accent-color:var(--gl-lamp)}
 .fight-chart{border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;overflow:hidden}
 .fight-chart .element-chart-head{display:none}
 .element-chain{display:flex;align-items:center;gap:2px}
@@ -925,6 +931,22 @@ span.seat-emblem{
         <div class="fight-info-seed">
           <span data-i18n="battle.seed"></span>
           <span id="glSeed">-</span>
+        </div>
+        <div class="sound-settings">
+          <label class="sound-row">
+            <span data-i18n="sound.sfx"></span>
+            <input id="glSfxVolume" type="range" min="0" max="1" step="0.05">
+            <span id="glSfxValue" class="sound-value"></span>
+          </label>
+          <label class="sound-row">
+            <span data-i18n="sound.bgm"></span>
+            <input id="glBgmVolume" type="range" min="0" max="1" step="0.05">
+            <span id="glBgmValue" class="sound-value"></span>
+          </label>
+          <label class="sound-mute">
+            <input id="glMute" type="checkbox">
+            <span data-i18n="sound.mute"></span>
+          </label>
         </div>
       </div>
       <div class="fight-stage">
