@@ -435,7 +435,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .build-selects{display:flex;flex-wrap:wrap;gap:2px 12px}
 .build-selects .row{margin:0}
 .match-title{font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold);text-transform:uppercase;margin-bottom:4px}
-.topbar-reward{color:var(--gl-lamp);font-weight:800;white-space:nowrap}
 .build-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,46%);gap:12px;flex:1;min-height:0}
 .build-board{display:flex;flex-direction:column;min-height:0;gap:6px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:var(--gl-panel-fill);padding:var(--gl-pad)}
 .board{position:relative;flex:1;min-height:0;overflow:hidden;border:0;background:transparent;border-radius:0}
@@ -595,7 +594,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .fight-seats{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:6px 12px;line-height:1.2}
 .fight-seats-head{display:flex;align-items:baseline;gap:10px;min-width:0;margin-bottom:4px}
 .fight-seats-head h3{margin:0;font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold)}
-.fight-seats-hint{min-width:0;font-size:var(--gl-font-tiny);font-weight:700;color:var(--gl-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seats{display:flex;flex:1;flex-direction:column;gap:var(--gl-fight-row-gap);min-width:0;min-height:0}
 .seat-row{display:flex;align-items:stretch;gap:10px;min-width:0;min-height:0;flex:1}
 .seat-row-label{min-width:2em;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font-size:9px;letter-spacing:.14em;color:var(--gl-battle-dim)}
@@ -733,7 +731,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
     </div>
     <div id="glTopContext" class="topbar-context" hidden>
       <span id="glBuildTitle"></span>
-      <span id="glBuildReward" class="topbar-reward" hidden></span>
       <span id="glFightLeague" class="fight-league"></span>
       <span id="glFightTitle" class="fight-title"></span>
     </div>
@@ -861,8 +858,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
       <div class="fight-bottom">
         <div class="fight-seats">
           <div class="fight-seats-head">
-            <h3 data-i18n="battle.actionHead"></h3>
-            <span class="fight-seats-hint" data-i18n="battle.actionHint"></span>
+            <h3 id="glFightSeatsHead" data-i18n="battle.actionHead"></h3>
           </div>
           <div id="glFightSeats" class="seats"></div>
         </div>

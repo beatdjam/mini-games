@@ -25,7 +25,7 @@ LANG.ja = {
     'builder.memberMetaSep': '・',
     'builder.ruleSlots': '作戦の枠 {n}',
     'builder.memberRules': '{name}の作戦',
-    'builder.ruleOrder': '上から順に見て、最初に当てはまった行で動く',
+    'builder.ruleOrder': '上から順に、最初に当てはまった行で動く',
     'builder.ruleArrow': '→',
     'builder.ruleGrip': 'ドラッグで並べ替え',
     'builder.moveUp': '上へ',

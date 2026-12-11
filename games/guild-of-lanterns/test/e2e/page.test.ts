@@ -327,11 +327,19 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect($fight().hidden).toBe(false);
+  const seatsHead = el<HTMLElement>('#glFightSeatsHead');
+  expect(seatsHead.textContent).toBe(t('battle.actionHead'));
+  expect(seatsHead.title).toBe(t('battle.actionHint'));
+  expect(el('#glBattle').textContent).not.toContain(t('battle.actionHint'));
   expect(el('#glResult').hidden).toBe(false);
   const result = el('#glResult').textContent ?? '';
   expect(result).toContain(t('result.win'));
   expect(result).toContain(t('arena.match.yard'));
-  expect(result).toContain(t('arena.rewardWon', { parts: '' }));
+  // The parts section names the new part once; the old "Reward: ..." line does not repeat it.
+  const partNames = [...el('#glResult').querySelectorAll('.arena-reveal-name')].filter(name =>
+    (name.textContent ?? '').includes(t('condition.flyingEnemy')),
+  );
+  expect(partNames).toHaveLength(1);
   expect(result).toContain(t('condition.flyingEnemy'));
 
   // Each band on a member card carries its short name, and HP, MP and spirit show their numbers beside the bar.

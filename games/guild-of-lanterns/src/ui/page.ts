@@ -415,10 +415,6 @@ function wireButtons(): void {
       return;
     }
     if (handleRewardChoice(target)) return;
-    if (target.closest('.arena-reveal-close')) {
-      closeRewardReveal();
-      return;
-    }
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) applyArenaExample(Number(build.dataset.buildExample));
   });
@@ -853,7 +849,6 @@ function renderLocation(): void {
   $('glTopBuildActions').hidden = guild || screen !== 'build';
   $('glTopFightActions').hidden = guild || screen !== 'fight';
   $('glBuildTitle').hidden = guild || screen !== 'build';
-  if (guild || screen !== 'build') $('glBuildReward').hidden = true;
   $('glFightLeague').hidden = guild || screen !== 'fight';
   $('glFightTitle').hidden = guild || screen !== 'fight';
   if (guild) {
@@ -896,6 +891,7 @@ function renderFightScreen(): void {
   closeFightInfo();
   prepareFightActions();
   renderFightTitle();
+  $('glFightSeatsHead').title = t('battle.actionHint');
   labelControls();
   renderFightSeats();
 }
@@ -928,14 +924,6 @@ function prepareFightActions(): void {
 
 function renderBuildTitle(): void {
   $('glBuildTitle').textContent = matchHeading();
-  const reward = $('glBuildReward');
-  const match = isArenaMode() ? ARENA_MATCHES[arenaMatch] : null;
-  const parts =
-    match && matchGrantsReward(arenaMatch) && match.reward.length > 0
-      ? match.reward.map(arenaPartLabel).join(t('list.sep'))
-      : '';
-  reward.textContent = parts ? t('arena.rewardWon', { parts }) : '';
-  reward.hidden = !parts;
 }
 
 function renderFightTitle(): void {
@@ -1453,10 +1441,9 @@ function renderArenaReward(): void {
 function arenaPartDescription(part: ArenaPart): string | null {
   if (part.kind === 'condition') {
     const condition = makeCondition(part.condition, { kind: 'nearestEnemy' });
-    return `${t(`condition.${part.condition}`)}: ${describeCondition(condition)}`;
+    return describeCondition(condition);
   }
-  if (part.kind === 'action')
-    return `${t(`action.${part.action}`)}: ${describeAction(part.action, currentOpponents().length || undefined)}`;
+  if (part.kind === 'action') return describeAction(part.action, currentOpponents().length || undefined);
   return null;
 }
 
@@ -2655,7 +2642,8 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   if (slotIndex > 0) {
     const fallthrough = document.createElement('span');
     fallthrough.className = 'rule-fallthrough';
-    fallthrough.textContent = t('builder.fallthrough');
+    fallthrough.textContent = '↓';
+    fallthrough.title = t('builder.fallthrough');
     row.append(fallthrough);
   }
   row.append(gripBox, number, sentence, counts, deadBadge);
@@ -3208,11 +3196,7 @@ function conquestReveal(
   const title = document.createElement('span');
   title.className = 'arena-reveal-title';
   title.textContent = t('guild.conquest.title');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'arena-reveal-close';
-  close.textContent = t('arena.reveal.close');
-  head.append(title, close);
+  head.append(title);
   box.append(head);
   for (const member of members) box.append(memberRevealItem(member));
   const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
@@ -3368,17 +3352,12 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   const title = document.createElement('span');
   title.className = 'arena-reveal-title';
   title.textContent = t('arena.reveal.title');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'arena-reveal-close';
-  close.textContent = t('arena.reveal.close');
-  head.append(title, close);
+  head.append(title);
   box.append(head);
   const grid = document.createElement('div');
   grid.className = 'arena-reveal-grid';
   parts.forEach((part, index) => grid.append(rewardRevealPart(part, index)));
   box.append(grid);
-  box.append(resultNote(t('arena.rewardWon', { parts: parts.map(arenaPartLabel).join(t('list.sep')) })));
   return box;
 }
 
@@ -3391,11 +3370,7 @@ function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlo
   const title = document.createElement('span');
   title.className = 'arena-reveal-title';
   title.textContent = t('arena.masteryTitle');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'arena-reveal-close';
-  close.textContent = t('arena.reveal.close');
-  head.append(title, close);
+  head.append(title);
   box.append(head);
   const grid = document.createElement('div');
   grid.className = 'arena-reveal-grid';
