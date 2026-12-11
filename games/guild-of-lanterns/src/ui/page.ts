@@ -19,6 +19,7 @@ import {
 import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
+  COMMON_ACTIONS,
   LOGIC_IDS,
   RETREAT_KINDS,
   pairAllowed,
@@ -818,6 +819,28 @@ function availableActions(memberIndex: number): readonly ActionKind[] {
 
 function actionsFor(memberIndex: number, condition: GambitCondition): readonly ActionKind[] {
   return availableActions(memberIndex).filter(action => pairAllowed(condition.kind, action));
+}
+
+// The skills a member carries: the actions beyond the four every class has.
+function skillActions(actions: readonly ActionKind[]): ActionKind[] {
+  return actions.filter(action => !COMMON_ACTIONS.includes(action));
+}
+
+// The member's skills as name chips. Each chip keeps its one-line effect in the title.
+function skillChips(actions: readonly ActionKind[], className: string): HTMLElement | null {
+  const skills = skillActions(actions);
+  if (skills.length === 0) return null;
+  const box = document.createElement('span');
+  box.className = className;
+  for (const action of skills) {
+    const chip = document.createElement('span');
+    chip.className = 'skill-chip gl-chip';
+    chip.dataset.skill = action;
+    chip.textContent = t(`action.${action}`);
+    chip.title = describeAction(action, currentOpponents().length || undefined);
+    box.append(chip);
+  }
+  return box;
 }
 
 // The attributes a condition may name: a mage reads its own table, another class or the trial's fixed party every one.
@@ -1833,6 +1856,14 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
     body.append(reason);
   }
   item.append(portrait, body);
+  const skills = skillChips(memberActions(guildParts(arena), member, memberRank(arena, member.id)), 'roster-skills');
+  if (skills) {
+    const label = document.createElement('span');
+    label.className = 'roster-skills-label';
+    label.textContent = t('guild.skills');
+    skills.prepend(label);
+    item.append(skills);
+  }
   if (deployed) {
     const rule = arena.rules[member.id]?.[0];
     if (rule) {
@@ -2314,7 +2345,10 @@ function renderMemberHeader(): void {
   hint.className = 'build-member-hint';
   hint.textContent = t('builder.ruleOrder');
   heading.append(headingName, hint);
-  body.append(name, meta, heading);
+  const skills = skillChips(availableActions(index), 'build-member-skills');
+  body.append(name);
+  if (skills) body.append(skills);
+  body.append(meta, heading);
   box.append(portrait, body);
   box.hidden = false;
 }
@@ -2539,10 +2573,20 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   action.dataset.role = 'then';
   const actionOptions = actionsFor(memberIndex, rule.when);
   if (!actionOptions.includes(rule.then) && actionOptions.length) rule.then = actionOptions[0];
-  for (const kind of actionOptions) {
-    const item = option(kind, actionLabel(kind));
-    item.title = describeAction(kind, currentOpponents().length || undefined);
-    action.append(item);
+  const groups: [string, readonly ActionKind[]][] = [
+    ['builder.skillGroup', actionOptions.filter(action => !COMMON_ACTIONS.includes(action))],
+    ['builder.commonGroup', actionOptions.filter(action => COMMON_ACTIONS.includes(action))],
+  ];
+  for (const [key, kinds] of groups) {
+    if (!kinds.length) continue;
+    const group = document.createElement('optgroup');
+    group.label = t(key);
+    for (const kind of kinds) {
+      const item = option(kind, actionLabel(kind));
+      item.title = describeAction(kind, currentOpponents().length || undefined);
+      group.append(item);
+    }
+    action.append(group);
   }
   action.value = rule.then;
   markActionElement(action, rule.then);

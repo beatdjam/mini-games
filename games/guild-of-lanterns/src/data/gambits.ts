@@ -152,6 +152,10 @@ export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean
   return true;
 }
 
+// The actions every class carries. The rest are the class skills above, which a member learns through mastery.
+// Provisional (仮).
+export const COMMON_ACTIONS: readonly ActionKind[] = ['attack', 'guard', 'moveFront', 'moveBack'];
+
 // The pool an action spends. When the pool is short, the battle falls back to the plain attack on the same target,
 // so a rule with such an action does not always stop the list.
 const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {
