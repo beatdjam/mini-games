@@ -84,7 +84,10 @@ test('a fixed-seed wipe carries nothing home and strands the party on the floor 
     expect(progress.stranded[id]).toEqual({ dungeon: 'forest', floor, left: WIPE_TUNE.lostAfter });
     expect(readyMemberIds(progress)).not.toContain(id);
     expect(deployedMembers(progress).map(member => member.id)).not.toContain(id);
+    expect(progress.party).not.toContain(id);
   }
+  // The members who did not dive stay ready and can be sent next.
+  expect(readyMemberIds(progress).length).toBeGreaterThan(0);
   // A stranded member cannot start another dive.
   expect(
     createGuildDive(progress, { dungeon: 'forest', seed: 1, members: [DIVE_MEMBERS[0]], retreat: [NEVER] }),
@@ -114,6 +117,20 @@ test('a rescue party that clears the stranded floor brings its members home down
   expect(progress.downed).toContain('mage-1');
   expect(readyMemberIds(progress)).not.toContain('mage-1');
   expect(deployedMembers(progress).map(member => member.id)).not.toContain('mage-1');
+  expect(progress.party).not.toContain('mage-1');
+});
+
+test('a dive keeps the seats chosen for its members', () => {
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 0,
+    members: ['archer-1', 'swordsman-1'],
+    seats: [6, 1],
+    retreat: [NEVER],
+  });
+  expect(dive).not.toBeNull();
+  expect(dive!.members.map(member => member.seat)).toEqual([6, 1]);
 });
 
 test('a member stranded on a deeper floor waits for a party that reaches it', () => {
@@ -211,6 +228,21 @@ test('a member out on a dive is left out of the arena party', () => {
   expect(deployedSlots(progress)).toHaveLength(before - 1);
   // The same member cannot be sent on a second dive while the first is out.
   expect(createGuildDive(progress, { dungeon: 'forest', seed: 1, members: [member.id], retreat: [NEVER] })).toBeNull();
+});
+
+test('a saved guild with nobody out keeps the empty party', () => {
+  store.clear();
+  const progress = allLeaguesConqueredGuild();
+  progress.party = [];
+  progress.seats = {};
+  progress.stranded = {
+    'swordsman-1': { dungeon: 'forest', floor: 2, left: WIPE_TUNE.lostAfter },
+  };
+  writeGuildProgress(progress);
+
+  const loaded = loadGuildProgress();
+  expect(loaded.party).toEqual([]);
+  expect(deployedMembers(loaded)).toEqual([]);
 });
 
 test('the open dungeons, the dives, the experience and the materials are saved and read back', () => {

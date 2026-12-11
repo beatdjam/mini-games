@@ -104,6 +104,7 @@
   --gl-glow:12px;
   --gl-anim-lamp:0.9s; /* s; a new part's lantern lights up */
   --gl-roster-portrait:96px; /* provisional (仮): the portrait on a guild roster card */
+  --gl-roster-portrait-small:44px; /* provisional (仮): the portrait on a stranded or downed roster card */
   --gl-roster-seat-empty-height:132px; /* provisional (仮): an empty seat's height on the roster */
   --gl-roster-bench-saturate:.45; /* provisional (仮): the colour a benched member keeps */
   --gl-roster-bench-brightness:.75; /* provisional (仮): how dark a benched member sits */
@@ -257,6 +258,12 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .arena-enemy.air-reach{border-style:dashed}
 .dungeon-floors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .floor-chip{font-size:var(--gl-font-small);color:var(--gl-muted);border:0;background:var(--gl-chip-bg);padding:3px 8px;border-radius:var(--gl-radius-small)}
+.floor-chip.active{color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset}
+.dive-picks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}
+.dive-picks-label{font-size:var(--gl-font-tiny);letter-spacing:.1em;color:var(--gl-dim);text-transform:uppercase}
+.dive-pick{font-size:var(--gl-font-small);padding:2px 8px;color:var(--gl-muted)}
+.dive-pick.picked{color:var(--gl-lamp);box-shadow:0 0 0 1px var(--gl-lamp) inset}
+.dive-pick:hover{border-color:var(--gl-lamp)}
 .arena{margin:4px 0 8px;border:1px solid var(--gl-line-soft);background:var(--gl-sunk);padding:8px;border-radius:var(--gl-radius-small)}
 .arena-reward{border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small)}
 .league-matches{display:flex;flex-direction:column;min-height:0;gap:8px;border:1px solid var(--gl-line-soft);background:var(--gl-panel-fill);border-radius:var(--gl-radius);padding:var(--gl-match-panel-pad)}
@@ -436,8 +443,11 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .roster-state{font-size:var(--gl-font-small);font-weight:700;line-height:1.35;color:var(--gl-lamp-soft)}
 .roster-state.downed{color:var(--gl-danger)}
 .roster-revive{font-size:var(--gl-font-small);padding:3px 10px;margin-top:2px;align-self:flex-start}
-.roster-member.stranded,.roster-member.downed{border-color:var(--gl-line-faint)}
-.roster-member.stranded .roster-emblem,.roster-member.downed .roster-emblem{filter:grayscale(.7) brightness(.7)}
+.roster-member.stranded,.roster-member.downed{border-color:var(--gl-line-faint);padding:6px 8px;align-items:center}
+.roster-member.stranded .roster-emblem,.roster-member.downed .roster-emblem{filter:grayscale(.7) brightness(.7);width:var(--gl-roster-portrait-small);height:var(--gl-roster-portrait-small)}
+.roster-member.stranded .roster-stats,.roster-member.stranded .roster-skills,.roster-member.stranded .roster-elements,
+.roster-member.downed .roster-stats,.roster-member.downed .roster-skills,.roster-member.downed .roster-elements{display:none}
+.roster-member.stranded .roster-temperament,.roster-member.downed .roster-temperament{display:none}
 .archive-groups{display:flex;flex-direction:column;gap:10px;line-height:1.25}
 .archive-group-title{font-size:var(--gl-font-small);letter-spacing:.12em;color:var(--gl-dim);text-transform:uppercase;margin:0 0 4px}
 .archive-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -902,6 +912,7 @@ span.seat-emblem{
             </div>
           </div>
           <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
+          <div id="glDivePicks" class="dive-picks" hidden></div>
           <div id="glDiveNote" class="dive-note" hidden></div>
         </div>
       </div>

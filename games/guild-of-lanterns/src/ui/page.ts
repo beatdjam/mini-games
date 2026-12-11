@@ -9,7 +9,17 @@ import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
 import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../data/leagues.ts';
-import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
+import {
+  BACK_SEATS,
+  FORMATION_TUNE,
+  FRONT_SEATS,
+  ROSTER,
+  SEATS,
+  formationFrontMax,
+  memberElements,
+  seatRow,
+  type GuildMember,
+} from '../data/roster.ts';
 import {
   ACTION_TARGET,
   COMMON_ACTIONS,
@@ -78,6 +88,7 @@ import {
   memberSlotsFor,
   normalizeFormation,
   partySeats,
+  readyMemberIds,
   rewardPartSources,
   reviveMember,
   setMemberSeat,
@@ -171,6 +182,10 @@ let currentGuildDive: GuildDive | null = null;
 let diveDungeon: DungeonId = 'forest';
 let diveRetreat: RetreatRule[] = [cloneRetreat(DEFAULT_RETREAT)];
 let diveRescueFloor: number | null = null;
+// The departure screen's own choice of members and seats. It starts from the arena party and leaves the arena alone.
+let divePicks: string[] = [];
+let divePickSeats: Record<string, Seat> = {};
+let diveFloorView = 0;
 let timer: number | null = null;
 let flashTimer: number | null = null;
 let lastSeed: number | null = null;
@@ -463,6 +478,18 @@ function wireButtons(): void {
     const resume = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-resume]');
     if (!resume) return;
     resumeGuildDive(Number(resume.dataset.diveResume));
+  });
+  $('glDivePicks').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-pick]');
+    if (!button) return;
+    toggleDivePick(button.dataset.divePick ?? '');
+  });
+  $('glDungeonFloors').addEventListener('click', event => {
+    const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-dive-floor]');
+    if (!chip || !isDungeonMode() || currentGuildDive) return;
+    diveFloorView = Number(chip.dataset.diveFloor) || 0;
+    renderDungeonFloors();
+    renderBoard();
   });
   $('glRoster').addEventListener('click', event => {
     const target = event.target as HTMLElement;
@@ -805,6 +832,8 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   diveDungeon = id;
   diveRescueFloor = rescue ? deepestStrandedFloor(id) : null;
   diveRetreat = [cloneRetreat(DEFAULT_RETREAT)];
+  diveFloorView = 0;
+  resetDivePicks();
   pageMode = 'dungeon';
   screen = 'build';
   selectedMemberIndex = 0;
@@ -838,6 +867,127 @@ function deepestStrandedFloor(id: DungeonId): number | null {
     if (deepest === null || entry.floor > deepest) deepest = entry.floor;
   }
   return deepest;
+}
+
+// The departure's starting party: the arena's deployed members and their seats, with unavailable members left out.
+function resetDivePicks(): void {
+  divePicks = deployedMembers(arena)
+    .map(member => member.id)
+    .slice(0, partySeats(arena.cleared));
+  divePickSeats = {};
+  for (const id of divePicks) {
+    const seat = arena.seats[id];
+    if (seat !== undefined) divePickSeats[id] = seat;
+  }
+  normalizeDivePicks();
+}
+
+// Give every picked member a seat, keep the front row within its bounds, and put the picks in seat order. The same
+// rules as the arena's formation, so the departure's board reads the same way.
+function normalizeDivePicks(): void {
+  const capacity = partySeats(arena.cleared);
+  divePicks = divePicks.filter((id, at) => ROSTER[id] && divePicks.indexOf(id) === at).slice(0, capacity);
+  const used = new Set<Seat>();
+  for (const id of divePicks) {
+    const seat = divePickSeats[id];
+    if (seat === undefined || used.has(seat)) {
+      delete divePickSeats[id];
+      continue;
+    }
+    used.add(seat);
+  }
+  for (const id of divePicks) {
+    if (divePickSeats[id] !== undefined) continue;
+    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
+    if (seat === undefined) break;
+    divePickSeats[id] = seat;
+    used.add(seat);
+  }
+  let front = divePicks.filter(id => seatRow(divePickSeats[id] ?? 1) === 'front');
+  if (front.length < FORMATION_TUNE.frontMin) {
+    const free = FRONT_SEATS.filter(seat => !used.has(seat));
+    const back = divePicks.filter(id => seatRow(divePickSeats[id] ?? 1) === 'back');
+    for (let i = 0; i < FORMATION_TUNE.frontMin - front.length; i++) {
+      const seat = free[i];
+      const id = back[i];
+      if (seat === undefined || id === undefined) break;
+      divePickSeats[id] = seat;
+      used.add(seat);
+    }
+    front = divePicks.filter(id => seatRow(divePickSeats[id] ?? 1) === 'front');
+  }
+  const frontMax = formationFrontMax(capacity);
+  if (front.length > frontMax) {
+    const free = BACK_SEATS.filter(seat => !used.has(seat));
+    const moving = front.slice().reverse();
+    for (let i = 0; i < front.length - frontMax; i++) {
+      const seat = free[i];
+      const id = moving[i];
+      if (seat === undefined || id === undefined) break;
+      divePickSeats[id] = seat;
+      used.add(seat);
+    }
+  }
+  divePicks = [...divePicks].sort((a, b) => (divePickSeats[a] ?? 1) - (divePickSeats[b] ?? 1));
+}
+
+// The departure's members read out as battle slots: each seated in the row its seat belongs to.
+function divePickSlots(): PartySlot[] {
+  return divePicks.map(id => {
+    const seat = divePickSeats[id] ?? 1;
+    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
+  });
+}
+
+// Add or remove a member in the departure's party. When the party is full, the picked member takes the selected
+// member's place, so a bench member can be swapped in from the board.
+function toggleDivePick(id: string): void {
+  if (!isDungeonMode() || currentGuildDive) return;
+  if (!readyMemberIds(arena).includes(id)) return;
+  const at = divePicks.indexOf(id);
+  if (at >= 0) {
+    divePicks.splice(at, 1);
+    delete divePickSeats[id];
+  } else if (divePicks.length >= partySeats(arena.cleared)) {
+    const selected = activeMember(selectedMemberIndex);
+    const swapAt = selected ? divePicks.indexOf(selected.id) : -1;
+    if (!selected || swapAt < 0) return;
+    const seat = divePickSeats[selected.id];
+    divePicks[swapAt] = id;
+    delete divePickSeats[selected.id];
+    if (seat !== undefined) divePickSeats[id] = seat;
+  } else {
+    divePicks.push(id);
+  }
+  normalizeDivePicks();
+  clampSelection();
+  renderBuildScreen();
+}
+
+// Move the selected member to one of the departure's seats; an occupied seat swaps the two. The front row keeps its
+// bounds, as it does in the arena's formation.
+function moveDiveMemberTo(seat: Seat): void {
+  const member = activeMember(selectedMemberIndex);
+  if (!member) return;
+  const current = divePickSeats[member.id];
+  if (current === undefined || current === seat) return;
+  const occupant = divePicks.find(other => other !== member.id && divePickSeats[other] === seat);
+  const next = new Map(Object.entries(divePickSeats));
+  next.set(member.id, seat);
+  if (occupant) next.set(occupant, current);
+  const front = divePicks.filter(id => seatRow(next.get(id) ?? 1) === 'front').length;
+  if (front < FORMATION_TUNE.frontMin) return;
+  if (front > formationFrontMax(partySeats(arena.cleared))) return;
+  divePickSeats = Object.fromEntries(next) as Record<string, Seat>;
+  divePicks = [...divePicks].sort((a, b) => (divePickSeats[a] ?? 1) - (divePickSeats[b] ?? 1));
+  const at = divePicks.indexOf(member.id);
+  if (at >= 0) {
+    selectedMemberIndex = at;
+    reachMemberIndex = at;
+  }
+  renderParty();
+  renderReach();
 }
 
 // A league card opens its matches in the guild; the build screen waits behind a match.
@@ -1002,7 +1152,7 @@ function dungeonMembers(): GuildMember[] {
       .map(member => ROSTER[member.id])
       .filter((member): member is GuildMember => member !== undefined);
   }
-  return deployedMembers(arena);
+  return divePicks.map(id => ROSTER[id]).filter((member): member is GuildMember => member !== undefined);
 }
 
 function dungeonSlots(): PartySlot[] {
@@ -1014,7 +1164,7 @@ function dungeonSlots(): PartySlot[] {
       seat: member.seat,
     }));
   }
-  return deployedSlots(arena);
+  return divePickSlots();
 }
 
 function activeMember(index: number): GuildMember | null {
@@ -1150,6 +1300,7 @@ function renderBuildScreen(): void {
   }
   if (arenaMode) renderArena();
   else if (dive || guildDive) renderDungeonFloors();
+  renderDivePicks();
   renderBuildTitle();
   labelControls();
   renderParty();
@@ -1169,6 +1320,35 @@ function renderDiveNote(): void {
     floor: diveRescueFloor,
   });
   box.hidden = false;
+}
+
+// The departure's members as a compact row: every member who can go out now, marked when picked. A picked member is
+// pressed to leave the party, and an unpicked one joins it (or swaps with the selected member when the party is full).
+function renderDivePicks(): void {
+  const box = $('glDivePicks');
+  if (!isDungeonMode() || currentGuildDive) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  box.hidden = false;
+  box.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'dive-picks-label';
+  label.textContent = t('guild.deployedLabel');
+  box.append(label);
+  for (const id of readyMemberIds(arena)) {
+    if (!ROSTER[id]) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dive-pick gl-chip';
+    button.dataset.divePick = id;
+    button.textContent = t(`member.${id}`);
+    const picked = divePicks.includes(id);
+    button.setAttribute('aria-pressed', String(picked));
+    if (picked) button.classList.add('picked');
+    box.append(button);
+  }
 }
 
 function renderFightScreen(): void {
@@ -1290,9 +1470,12 @@ function renderDungeonFloors(): void {
   box.replaceChildren();
   const dungeon = DUNGEONS[dungeonId()];
   dungeon.floors.forEach((encounter, index) => {
-    const chip = document.createElement('span');
+    const chip = document.createElement('button');
+    chip.type = 'button';
     chip.className = 'floor-chip gl-chip';
+    chip.dataset.diveFloor = String(index);
     chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
+    if (isDungeonMode() && !currentGuildDive && index === diveFloorView) chip.classList.add('active');
     box.append(chip);
   });
 }
@@ -1779,7 +1962,10 @@ function arenaPartName(part: ArenaPart): string {
 // The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
 function renderGuild(): void {
   renderGuildTabs();
-  $('glDeployed').textContent = t('guild.deployedCount', { n: arena.party.length, max: partySeats(arena.cleared) });
+  $('glDeployed').textContent = t('guild.deployedCount', {
+    n: deployedMembers(arena).length,
+    max: partySeats(arena.cleared),
+  });
   renderLeagues();
   renderLeagueMatches();
   renderClearRecord();
@@ -2192,10 +2378,26 @@ function memberHitsWeakness(member: GuildMember): boolean {
   return false;
 }
 
-// A trial slot carries no guild id, so its seat comes from its place in the fixed party.
+// A trial slot carries no guild id, so its seat comes from its place in the fixed party. A guild member reads the
+// seat of the dive being built, or the dive in progress.
 function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
-  if ('id' in unit) return memberSeat(arena, unit.id);
+  if ('id' in unit) {
+    if (isDungeonMode()) {
+      const dive = currentGuildDive;
+      const seat = dive?.members.find(member => member.id === unit.id)?.seat ?? divePickSeats[unit.id];
+      if (seat !== undefined) return seat;
+    }
+    return memberSeat(arena, unit.id);
+  }
   return unit.seat ?? index + 1;
+}
+
+// The row a member stands in on the screen it is being built for. A dive member reads the dive's seat.
+function activeMemberRow(member: GuildMember): Row {
+  if (!isDungeonMode()) return memberRow(arena, member.id);
+  const dive = currentGuildDive;
+  const seat = dive?.members.find(entry => entry.id === member.id)?.seat ?? divePickSeats[member.id];
+  return seat === undefined ? member.row : seatRow(seat);
 }
 
 // A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
@@ -2662,7 +2864,12 @@ function reviveGuildMember(id: string): void {
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
 // member to its new place.
 function moveFormationTo(seat: number): void {
-  if (!isArenaMode() && !isDungeonMode()) return;
+  if (isDungeonMode()) {
+    if (currentGuildDive) return;
+    moveDiveMemberTo(seat as Seat);
+    return;
+  }
+  if (!isArenaMode()) return;
   const member = activeMember(selectedMemberIndex);
   if (!member) return;
   if (!setMemberSeat(arena, member.id, seat as Seat)) return;
@@ -2877,7 +3084,7 @@ function renderMemberHeader(): void {
   const metaParts = member
     ? [
         t(`class.${member.classKind}`),
-        t(`row.${memberRow(arena, member.id)}`),
+        t(`row.${activeMemberRow(member)}`),
         t(`temperament.${member.temperament}`),
         t('builder.ruleSlots', { n: memberSlotCount(index) }),
       ]
@@ -3468,10 +3675,16 @@ function renderHits(): void {
 
 type EffectMark = 'strong' | 'weak';
 
-// The attributes of the opponents the builder shows: the arena's chosen match or the one encounter.
+// The attributes of the opponents the builder shows: the arena's chosen match, the departure's chosen floor, or the
+// one encounter.
 function currentOpponents(): readonly EnemySpawn[] {
   if (isArenaMode()) return ARENA_MATCHES[arenaMatch]?.enemies ?? [];
-  if (isDiveMode() || isDungeonMode()) return [];
+  if (isDungeonMode()) {
+    const floors = DUNGEONS[dungeonId()].floors;
+    const encounter = floors[Math.max(0, Math.min(floors.length - 1, diveFloorView))];
+    return encounter ? ENCOUNTERS[encounter].enemies : [];
+  }
+  if (isDiveMode()) return [];
   return ENCOUNTERS[data.encounter].enemies;
 }
 
@@ -3622,8 +3835,8 @@ function startDiveFloor(): void {
   else scheduleTick();
 }
 
-// The guild's dive starts from the departure screen's party and retreat rows. The dive joins the guild's list while it
-// runs; the end settles its reward and takes it off the list.
+// The guild's dive starts from the departure screen's party, seats and retreat rows. The dive joins the guild's list
+// while it runs; the end settles its reward and takes it off the list.
 function startGuildDiveRun(newSeed: boolean): void {
   stopTimer();
   currentDive = null;
@@ -3632,7 +3845,8 @@ function startGuildDiveRun(newSeed: boolean): void {
   const dive = createGuildDive(arena, {
     dungeon: diveDungeon,
     seed,
-    members: deployedMembers(arena).map(member => member.id),
+    members: divePicks,
+    seats: divePicks.map(id => divePickSeats[id] ?? 1),
     retreat: diveRetreat,
   });
   if (!dive) {
@@ -4158,7 +4372,7 @@ function showGuildDiveResult(dive: GuildDive): void {
   box.append(resultMatchName(t(`dungeon.${dive.dungeon}`)));
   box.append(resultFacts([t('dive.depth', { n: result.depth }), t('dive.materials', { n: result.money })]));
   const shares = diveExpShares(dive);
-  if (shares.length) {
+  if (shares.some(share => share.exp > 0)) {
     box.append(resultNote(t('dive.expTitle')));
     const list = document.createElement('div');
     list.className = 'dive-exp';

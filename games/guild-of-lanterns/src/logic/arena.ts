@@ -352,7 +352,7 @@ export function deployedSlots(progress: GuildProgress): PartySlot[] {
 }
 
 // Leave a wiped party on the floor it fell on. The wipe itself does not shorten anyone's wait. When no other member
-// would stay ready to rescue the party, the party comes home instead.
+// would stay ready to rescue the party, the party comes home instead. A stranded member leaves the arena party.
 export function strandParty(
   progress: GuildProgress,
   dungeon: DungeonId,
@@ -366,11 +366,12 @@ export function strandParty(
     if (!progress.roster.includes(id)) continue;
     progress.stranded[id] = { dungeon, floor, left: WIPE_TUNE.lostAfter };
   }
+  normalizeFormation(progress);
   return true;
 }
 
 // Bring home every member stranded in this dungeon at or above the floor a party has cleared. They come home downed
-// and wait for a revive.
+// and wait for a revive. A rescued member leaves the arena party.
 export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floor: number): string[] {
   const rescued: string[] = [];
   for (const [id, entry] of Object.entries(progress.stranded)) {
@@ -379,6 +380,7 @@ export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floo
     if (progress.roster.includes(id) && !progress.downed.includes(id)) progress.downed.push(id);
     rescued.push(id);
   }
+  if (rescued.length > 0) normalizeFormation(progress);
   return rescued;
 }
 
@@ -439,10 +441,14 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 }
 
 // Keep the party in seat order and the front row within its bounds: it never empties and never grows past its most.
-// A party that breaks either rule is pulled back to the nearest seats that hold.
+// A member who is stranded or downed leaves the party; a party that breaks another rule is pulled back to the nearest
+// seats that hold.
 export function normalizeFormation(progress: GuildProgress): void {
   const capacity = partySeats(progress.cleared);
-  progress.party = progress.party.filter((id, at) => ROSTER[id] && progress.party.indexOf(id) === at);
+  const downed = new Set(progress.downed);
+  progress.party = progress.party.filter(
+    (id, at) => ROSTER[id] && !progress.stranded[id] && !downed.has(id) && progress.party.indexOf(id) === at,
+  );
   assignMissingSeats(progress);
   if (progress.party.length > capacity) {
     progress.party = seatOrder(progress).slice(0, capacity);

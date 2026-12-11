@@ -143,9 +143,11 @@ function readRules(
 }
 
 // The members who go out: the saved ones that are in the guild, up to the seats, at least one, kept in the saved order
-// so the formation's line survives. A save without a usable party sends the first members. An older save that sent more
-// than the seats allow loses its last members to the bench.
+// so the formation's line survives. A save without a usable party sends the first members, but an explicitly empty
+// party stays empty. An older save that sent more than the seats allow loses its last members to the bench.
 function readParty(raw: unknown, roster: readonly string[], seats: number): string[] {
+  // An empty party is a choice: every member who was out is stranded or downed, and nobody has been sent yet.
+  if (Array.isArray(raw) && raw.length === 0) return [];
   const ids: string[] = [];
   if (Array.isArray(raw)) {
     for (const id of raw) {

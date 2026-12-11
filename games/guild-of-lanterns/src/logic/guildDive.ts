@@ -4,7 +4,7 @@
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
-import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, seatRow } from '../data/roster.ts';
+import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
 import type { RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
@@ -37,6 +37,7 @@ export interface GuildDiveOptions {
   seed: number;
   members: readonly string[]; // member ids, in the order the dive lines up
   retreat: readonly RetreatRule[];
+  seats?: readonly Seat[]; // optional seats in member order; a member without one takes its guild seat
 }
 
 // One member's full HP, MP and spirit at the dungeon's level, with the mastery rank's growth on HP.
@@ -58,13 +59,16 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   if (!openDungeons(progress).includes(options.dungeon)) return null;
   const ready = new Set(readyMemberIds(progress));
   const ids: string[] = [];
-  for (const id of options.members) {
-    if (!ROSTER[id] || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) continue;
-    if (ids.length < SEATS.length) ids.push(id);
-  }
+  const preferred: (Seat | undefined)[] = [];
+  options.members.forEach((id, at) => {
+    if (!ROSTER[id] || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) return;
+    if (ids.length >= SEATS.length) return;
+    ids.push(id);
+    preferred.push(options.seats?.[at]);
+  });
   if (ids.length === 0) return null;
 
-  const seats = diveSeats(progress, ids);
+  const seats = diveSeats(progress, ids, preferred);
   const party = ids.map((id, at) => {
     const seat = seats[at]!;
     return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
@@ -246,13 +250,14 @@ function shareExperience(progress: GuildProgress, members: readonly GuildDiveMem
   }
 }
 
-// The seats a dive lines up in. A member keeps its guild seat when it has one; the rest take the lowest free seat in
-// their own row. The dive itself never has two members in one seat.
-function diveSeats(progress: GuildProgress, ids: readonly string[]): Seat[] {
+// The seats a dive lines up in. A member keeps the seat chosen for this dive, else its guild seat; the rest take the
+// lowest free seat in their own row. The dive itself never has two members in one seat.
+function diveSeats(progress: GuildProgress, ids: readonly string[], preferred: readonly (Seat | undefined)[]): Seat[] {
   const used = new Set<Seat>();
-  const seats: (Seat | undefined)[] = ids.map(id => {
-    const seat = progress.seats[id];
-    if (seat === undefined || used.has(seat)) return undefined;
+  const seats: (Seat | undefined)[] = ids.map((id, at) => {
+    const wanted = preferred[at];
+    const seat = wanted !== undefined && isSeat(wanted) && !used.has(wanted) ? wanted : progress.seats[id];
+    if (seat === undefined || !isSeat(seat) || used.has(seat)) return undefined;
     used.add(seat);
     return seat;
   });
