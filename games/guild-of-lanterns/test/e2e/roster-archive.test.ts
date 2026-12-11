@@ -1,6 +1,8 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { freshGuild } from '../fixtures.ts';
+import { describeAction } from '../../src/ui/describe.ts';
+import type { ActionKind } from '../../src/data/gambits.ts';
 import { bootPage, noScroll, showGuildTab } from './helpers.ts';
 
 beforeAll(async () => {
@@ -88,6 +90,36 @@ test("the roster starts with four members, three seats, the bench and each membe
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+});
+
+test('each roster card lists the skills its member has opened, with the effect in the title', () => {
+  showGuildTab('roster');
+  const learned: [string, string][] = [
+    ['swordsman-1', 'heavyBlow'],
+    ['swordsman-2', 'coverFront'],
+    ['archer-1', 'aimedShot'],
+    ['mage-1', 'fireAttack'],
+  ];
+  for (const [id, skill] of learned) {
+    const card = el<HTMLElement>(`#glRoster [data-roster-member="${id}"]`);
+    const chip = card.querySelector<HTMLElement>(`.roster-skills [data-skill="${skill}"]`);
+    expect(chip?.textContent).toBe(t(`action.${skill}`));
+    expect(chip?.title).toBe(describeAction(skill as ActionKind));
+    // The four common actions stay out of the skill row.
+    for (const common of ['attack', 'guard', 'moveFront', 'moveBack']) {
+      expect(card.querySelector(`.roster-skills [data-skill="${common}"]`)).toBeNull();
+    }
+  }
+  // A skill a later rank opens does not show yet.
+  expect(el('#glRoster [data-roster-member="mage-1"] .roster-skills [data-skill="waterAttack"]')).toBeNull();
+  expect(el('#glRoster .roster-skills-label').textContent).toBe(t('guild.skills'));
+  // The skills stay on one line on every card, so a narrow bench card does not grow; the row's title names them all.
+  for (const row of el('#glRoster').querySelectorAll<HTMLElement>('.roster-skills')) {
+    const chip = row.querySelector<HTMLElement>('.skill-chip')!;
+    expect(row.offsetHeight).toBeLessThanOrEqual(chip.offsetHeight + 2);
+    expect(row.title.length).toBeGreaterThan(0);
+  }
+  noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster');
 });
 
 test('the archive lists the starting parts, their holders, and the locked slots', () => {

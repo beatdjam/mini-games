@@ -58,8 +58,9 @@ export interface Combatant extends GambitActor {
   guarding: boolean;
   covering: boolean; // takes hits aimed at the ally its cover names until its next action
   coverTargetId: string | null; // the ally a cover protects
-  taunting: boolean; // draws enemy attacks to itself while its taunt lasts
+  taunting: boolean; // draws the chosen enemy's aim to itself while its taunt lasts
   tauntTimer: number; // s left on a taunt
+  tauntTargetId: string | null; // the enemy whose aim the taunt pulls
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   airTimer: number; // s left until it changes between airborne and landed
   casting: boolean; // an enemy is casting or charging
@@ -252,6 +253,7 @@ function tickTimers(actors: Combatant[], dt: number): void {
       if (actor.tauntTimer <= 0) {
         actor.tauntTimer = 0;
         actor.taunting = false;
+        actor.tauntTargetId = null;
       }
     }
     if (actor.slowTimer > 0) {
@@ -368,6 +370,7 @@ function makeAllies(
       coverTargetId: null,
       taunting: false,
       tauntTimer: 0,
+      tauntTargetId: null,
       airborne: false,
       airTimer: 0,
       casting: false,
@@ -433,6 +436,7 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
       coverTargetId: null,
       taunting: false,
       tauntTimer: 0,
+      tauntTargetId: null,
       airborne: flying,
       airTimer: flying ? rules.tune.flyingAirSec : 0,
       casting: false,
@@ -553,13 +557,14 @@ function allyAct(
       events.push(selfEvent(actor.id, 'coverFront', chosen.rule));
       return;
     case 'taunt':
-      if (actor.classKind !== 'swordsman' || actor.spirit < tune.tauntSpiritCost) {
+      if (actor.classKind !== 'swordsman' || actor.spirit < tune.tauntSpiritCost || !target) {
         attackInstead();
         return;
       }
       actor.spirit -= tune.tauntSpiritCost;
       actor.taunting = true;
       actor.tauntTimer = TAUNT_TUNE.sec;
+      actor.tauntTargetId = target.id;
       events.push(selfEvent(actor.id, 'taunt', chosen.rule));
       return;
     case 'heavyBlow':
@@ -881,7 +886,7 @@ function enemyAct(
     startCast(actor, 'cast', 'area', null, tune.castSec, events);
     return;
   }
-  // A taunt pulls the enemy's aim; a covering swordsman can still step in front of the weakest.
+  // A taunt pulls the taunted enemy's aim; a covering swordsman can still step in front of the weakest.
   const intended = tauntTarget(actor, allies) ?? nearestTarget(allies);
   enemyStrike(actor, intended, allies, tune, crit, rng, events, 1, 'enemyAttack');
 }
@@ -1114,10 +1119,11 @@ function coverTarget(enemy: Combatant, target: Combatant | null, allies: Combata
   return target;
 }
 
-// A taunting swordsman takes the enemy's aim while the enemy can reach it.
+// A taunting swordsman takes the aim of the one enemy it taunted, while that enemy can reach it.
 function tauntTarget(enemy: Combatant, allies: Combatant[]): Combatant | null {
   for (const ally of allies) {
     if (!ally.alive || !ally.taunting) continue;
+    if (ally.tauntTargetId !== enemy.id) continue;
     if (!reachHolds(enemy, ally)) continue;
     return ally;
   }

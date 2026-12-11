@@ -89,7 +89,7 @@ export const ACTION_TARGET: Record<ActionKind, TargetKind> = {
   heavyBlow: 'enemy',
   trip: 'enemy',
   assault: 'enemy',
-  taunt: 'self',
+  taunt: 'enemy',
   aimedShot: 'enemy',
   doubleShot: 'enemy',
   interruptShot: 'enemy',
@@ -115,9 +115,18 @@ export interface GambitRule {
   then: ActionKind;
 }
 
+// The conditions an action may be paired with when the target kind alone would allow more. Provisional (仮).
+const ACTION_CONDITIONS: Partial<Record<ActionKind, readonly ConditionKind[]>> = {
+  // The area hit hurts every enemy, so a condition that only picks the one to fire at (a healer, a flyer) says
+  // nothing about when to use it.
+  aoe: ['enemyCountAtLeast', 'nearestEnemy'],
+};
+
 // Whether a condition and an action can be put in the same row: the condition must pick the kind of character the
-// action is done to.
+// action is done to, and the action may narrow the conditions further.
 export function pairAllowed(condition: ConditionKind, action: ActionKind): boolean {
+  const conditions = ACTION_CONDITIONS[action];
+  if (conditions) return conditions.includes(condition);
   return CONDITION_TARGET[condition] === ACTION_TARGET[action];
 }
 
@@ -142,6 +151,10 @@ export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean
   if (CLERIC_SKILLS.includes(action)) return classKind === 'cleric';
   return true;
 }
+
+// The actions every class carries. The rest are the class skills above, which a member learns through mastery.
+// Provisional (仮).
+export const COMMON_ACTIONS: readonly ActionKind[] = ['attack', 'guard', 'moveFront', 'moveBack'];
 
 // The pool an action spends. When the pool is short, the battle falls back to the plain attack on the same target,
 // so a rule with such an action does not always stop the list.

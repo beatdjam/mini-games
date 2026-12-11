@@ -353,23 +353,62 @@ test('a double shot makes two hits on the chosen one', () => {
   expect(event?.targets).toHaveLength(2);
 });
 
-test('a taunt pulls the enemy aim to the swordsman', () => {
-  const TAUNT: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'taunt' };
+test('a taunt pulls the chosen enemy aim to the swordsman', () => {
+  const TAUNT: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'taunt' };
   const run = createBattle({
-    encounter: 'sky',
+    enemies: [{ kind: 'grunt', row: 'front' }],
     seed: 1,
     level: 1,
-    partyGambits: [[TAUNT], [NEAREST], [NEAREST], [NEAREST]],
+    partyGambits: [[NEAREST], [TAUNT], [NEAREST], [NEAREST]],
   });
-  // The other swordsman stays in the front; a harpy in the front can reach the taunting swordsman in the back.
-  run.allies[0].row = 'back';
-  for (const enemy of run.enemies) if (enemy.enemyKind === 'harpy') enemy.row = 'front';
+  // The taunter stands in the second front seat; without the pull the grunt would hit the first front swordsman.
   let event: BattleEvent | null = null;
   while (!run.done && !event) {
     stepBattle(run);
-    event = run.events.find(item => item.action === 'enemyAttack' && item.targets[0]?.id === 'swordsman-0') ?? null;
+    event = run.events.find(item => item.action === 'enemyAttack' && item.actorId.startsWith('grunt')) ?? null;
   }
-  expect(event).toBeTruthy();
+  expect(event?.targets[0]?.id).toBe('swordsman-1');
+});
+
+test('a taunt of an enemy aiming at an ally pulls only that enemy', () => {
+  const TAUNT_ALLY: GambitRule = { when: { kind: 'enemyTargetingAlly' }, then: 'taunt' };
+  const run = createBattle({
+    enemies: [
+      { kind: 'grunt', row: 'front' },
+      { kind: 'grunt', row: 'front' },
+    ],
+    seed: 1,
+    level: 1,
+    partyGambits: [[NEAREST], [TAUNT_ALLY], [NEAREST], [NEAREST]],
+  });
+  // Both grunts aim at the first swordsman, so each one is an enemy aiming at an ally of the second swordsman.
+  for (const ally of run.allies) ally.gauge = 0;
+  for (const enemy of run.enemies) enemy.gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  expect(run.enemies.every(enemy => enemy.aimTarget === run.allies[0])).toBe(true);
+
+  // The second swordsman taunts the first grunt.
+  for (const ally of run.allies) ally.gauge = 0;
+  run.allies[1].gauge = run.tune.gaugeMax;
+  for (const enemy of run.enemies) enemy.gauge = 0;
+  stepBattle(run);
+  expect(run.events.some(item => item.actorId === 'swordsman-1' && item.action === 'taunt')).toBe(true);
+  expect(run.allies[1].tauntTargetId).toBe(run.enemies[0].id);
+
+  // The taunted grunt turns to the taunter.
+  for (const ally of run.allies) ally.gauge = 0;
+  run.enemies[0].gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  const pulled = run.events.find(item => item.actorId === run.enemies[0].id && item.action === 'enemyAttack');
+  expect(pulled?.targets[0]?.id).toBe('swordsman-1');
+
+  // The other grunt keeps its aim on the first swordsman.
+  for (const ally of run.allies) ally.gauge = 0;
+  run.enemies[0].gauge = 0;
+  run.enemies[1].gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  const kept = run.events.find(item => item.actorId === run.enemies[1].id && item.action === 'enemyAttack');
+  expect(kept?.targets[0]?.id).toBe('swordsman-0');
 });
 
 test('the mage heals the ally its condition picks with the small heal', () => {
@@ -525,7 +564,7 @@ test('a fixed seed has the interrupting shot stop the storm cast', () => {
 });
 
 test('a taunt takes the brute charge from the front swordsman', () => {
-  const TAUNT: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'taunt' };
+  const TAUNT: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'taunt' };
   const run = createBattle({
     encounter: 'brute',
     seed: 1,

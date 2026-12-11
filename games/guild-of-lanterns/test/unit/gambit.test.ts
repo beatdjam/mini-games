@@ -167,8 +167,32 @@ test('a condition and an action fit only when they name the same kind of charact
   expect(pairAllowed('allyHpBelow', 'heavyBlow')).toBe(false);
   expect(pairAllowed('selfHpBelow', 'guard')).toBe(true);
   expect(pairAllowed('nearestEnemy', 'guard')).toBe(false);
+  expect(pairAllowed('enemyTargetingAlly', 'taunt')).toBe(true);
+  expect(pairAllowed('alwaysSelf', 'taunt')).toBe(false);
   expect(ACTION_TARGET.mend).toBe('ally');
+  expect(ACTION_TARGET.taunt).toBe('enemy');
   expect(CONDITION_TARGET.nearestEnemy).toBe('enemy');
+});
+
+test('the area hit pairs with the crowd and nearest-enemy conditions only', () => {
+  expect(pairAllowed('enemyCountAtLeast', 'aoe')).toBe(true);
+  expect(pairAllowed('nearestEnemy', 'aoe')).toBe(true);
+  for (const kind of [
+    'lowestHpEnemy',
+    'healerEnemy',
+    'flyingEnemy',
+    'toughEnemy',
+    'castingEnemy',
+    'enemyWeakTo',
+    'enemyTargetingSelf',
+    'enemyTargetingAlly',
+    'allyHpBelow',
+    'frontAlly',
+    'selfHpBelow',
+    'alwaysSelf',
+  ] as const) {
+    expect(pairAllowed(kind, 'aoe')).toBe(false);
+  }
 });
 
 test('every comparison set fits the slot count and pairs its condition with a fitting action', () => {

@@ -3,7 +3,8 @@ import { userEvent } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
 import { VIEW_TUNE } from '../../src/data/view.ts';
-import { describeEnemy } from '../../src/ui/describe.ts';
+import { describeAction, describeEnemy } from '../../src/ui/describe.ts';
+import type { ActionKind } from '../../src/data/gambits.ts';
 import { SAVE_KEY } from '../../src/ui/save.ts';
 import {
   bootPage,
@@ -357,6 +358,32 @@ test('a rule that is never read is marked, and the mark shows the reason', () =>
   mark().click();
   expect(reason().hidden).toBe(false);
   expect(reason().textContent).toContain(t('builder.deadBlocked', { n: 1 }));
+});
+
+test('the chosen member shows its skills, and the action picker groups skills and common actions', () => {
+  openLeagueMatch('novice', 0);
+  selectMember(0);
+
+  // The member's header names the skills the mastery rank has opened, and keeps the common actions out.
+  const head = el('#glMemberHead');
+  const chips = [...head.querySelectorAll<HTMLElement>('.build-member-skills [data-skill]')];
+  expect(chips.map(chip => chip.dataset.skill)).toEqual(['heavyBlow']);
+  for (const chip of chips) {
+    expect(chip.textContent).toBe(t(`action.${chip.dataset.skill}`));
+    expect(chip.title).toBe(describeAction(chip.dataset.skill as ActionKind));
+  }
+  for (const common of ['attack', 'guard', 'moveFront', 'moveBack']) {
+    expect(head.querySelector(`.build-member-skills [data-skill="${common}"]`)).toBeNull();
+  }
+
+  // The action picker splits the same choice into this member's skills and the common actions.
+  const picker = select('#glParty [data-member="0"][data-slot="0"][data-role="then"]');
+  const groups = [...picker.querySelectorAll('optgroup')];
+  expect(groups.map(group => group.label)).toEqual([t('builder.skillGroup'), t('builder.commonGroup')]);
+  expect(groups.map(group => [...group.querySelectorAll('option')].map(item => item.value))).toEqual([
+    ['heavyBlow'],
+    ['attack'],
+  ]);
 });
 
 test('a state tag does not change a card height, and a lone front card stays within half the row', async () => {

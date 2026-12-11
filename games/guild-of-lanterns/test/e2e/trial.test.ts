@@ -21,8 +21,8 @@ test('the trial one battle and the dive still work', async () => {
   select('#glPreset').value = 'elements';
   el<HTMLButtonElement>('#glLoadPreset').click();
   selectMember(3);
-  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('enemyWeakTo');
-  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="value"]').value).toBe('fire');
+  expect(select('#glParty [data-member="3"][data-slot="0"][data-role="when"]').value).toBe('enemyWeakTo:fire');
+  expect(document.querySelector('#glParty [data-member="3"][data-slot="0"][data-role="value"]')).toBeNull();
   expect(select('#glParty [data-member="3"][data-slot="0"][data-role="then"]').value).toBe('fireAttack');
   // The explanation of a row appears in the one line under the rules column when the row is picked.
   el('#glParty .rule[data-member="3"][data-slot="0"]').click();
@@ -75,6 +75,28 @@ test('the trial one battle and the dive still work', async () => {
   el<HTMLButtonElement>('#glBatch').click();
   expect(el('#glBatchResult').hidden).toBe(false);
   expect(el('#glBatchResult').querySelectorAll('.dive-dist')).toHaveLength(6);
+});
+
+test('a condition with a number is picked in one step', () => {
+  openTrial();
+  change('#glEncounter', 'field');
+  selectMember(0);
+
+  const row = (): HTMLElement => el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="0"]');
+  const picker = (): HTMLSelectElement => select('#glParty [data-member="0"][data-slot="0"][data-role="when"]');
+
+  // The list has no separate value picker beside the condition.
+  expect(document.querySelector('#glParty [data-member="0"][data-slot="0"][data-role="value"]')).toBeNull();
+
+  // One pick of "HP が 50% 以下の自分" sets the condition and its share together.
+  const label = t('condition.selfHpBelowValue', { pct: 50 });
+  change('#glParty [data-member="0"][data-slot="0"][data-role="when"]', 'selfHpBelow:50');
+  expect(picker().selectedOptions[0]?.textContent).toBe(label);
+  expect(el<HTMLButtonElement>('#glParty [data-member="0"][data-slot="0"][data-role="when-word"]').textContent).toBe(
+    label,
+  );
+  expect(row().dataset.ruleSentence).toContain(label);
+  expect(document.querySelector('#glParty [data-member="0"][data-slot="0"][data-role="value"]')).toBeNull();
 });
 
 test('an interrupting shot stops a cast and shows the mark', async () => {

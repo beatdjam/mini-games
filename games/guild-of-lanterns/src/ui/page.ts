@@ -19,6 +19,7 @@ import {
 import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
+  COMMON_ACTIONS,
   LOGIC_IDS,
   RETREAT_KINDS,
   pairAllowed,
@@ -820,6 +821,28 @@ function actionsFor(memberIndex: number, condition: GambitCondition): readonly A
   return availableActions(memberIndex).filter(action => pairAllowed(condition.kind, action));
 }
 
+// The skills a member carries: the actions beyond the four every class has.
+function skillActions(actions: readonly ActionKind[]): ActionKind[] {
+  return actions.filter(action => !COMMON_ACTIONS.includes(action));
+}
+
+// The member's skills as name chips. Each chip keeps its one-line effect in the title.
+function skillChips(actions: readonly ActionKind[], className: string): HTMLElement | null {
+  const skills = skillActions(actions);
+  if (skills.length === 0) return null;
+  const box = document.createElement('span');
+  box.className = className;
+  for (const action of skills) {
+    const chip = document.createElement('span');
+    chip.className = 'skill-chip gl-chip';
+    chip.dataset.skill = action;
+    chip.textContent = t(`action.${action}`);
+    chip.title = describeAction(action, currentOpponents().length || undefined);
+    box.append(chip);
+  }
+  return box;
+}
+
 // The attributes a condition may name: a mage reads its own table, another class or the trial's fixed party every one.
 function elementChoices(memberIndex: number): readonly Element[] {
   const member = activeMember(memberIndex);
@@ -835,11 +858,6 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
   const choices = memberElementChoices(member);
   const allowed = choices.length ? choices : ALLY_ELEMENTS;
   return allowed.includes(condition.element) ? condition : { kind: 'enemyWeakTo', element: allowed[0] ?? 'fire' };
-}
-
-function memberCondition(memberIndex: number, kind: ConditionKind, previous: GambitCondition): GambitCondition {
-  const member = activeMember(memberIndex);
-  return member ? memberConditionFor(member, kind, previous) : makeCondition(kind, previous);
 }
 
 function maxFloor(): number {
@@ -1838,6 +1856,18 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
     body.append(reason);
   }
   item.append(portrait, body);
+  const skills = skillChips(memberActions(guildParts(arena), member, memberRank(arena, member.id)), 'roster-skills');
+  if (skills) {
+    const label = document.createElement('span');
+    label.className = 'roster-skills-label';
+    label.textContent = t('guild.skills');
+    skills.prepend(label);
+    // One line on every card: the chips that do not fit are cut, and the row's title names them all.
+    skills.title = skillActions(memberActions(guildParts(arena), member, memberRank(arena, member.id)))
+      .map(action => t(`action.${action}`))
+      .join(' · ');
+    item.append(skills);
+  }
   if (deployed) {
     const rule = arena.rules[member.id]?.[0];
     if (rule) {
@@ -2319,7 +2349,10 @@ function renderMemberHeader(): void {
   hint.className = 'build-member-hint';
   hint.textContent = t('builder.ruleOrder');
   heading.append(headingName, hint);
-  body.append(name, meta, heading);
+  const skills = skillChips(availableActions(index), 'build-member-skills');
+  body.append(name);
+  if (skills) body.append(skills);
+  body.append(meta, heading);
   box.append(portrait, body);
   box.hidden = false;
 }
@@ -2505,14 +2538,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   when.dataset.slot = String(slotIndex);
   when.dataset.role = 'when';
   fillConditionOptions(when, rule.when, memberIndex);
-  when.value = rule.when.kind;
-
-  const valueSelect = document.createElement('select');
-  valueSelect.className = 'rule-value';
-  valueSelect.dataset.role = 'value';
-  valueSelect.dataset.member = String(memberIndex);
-  valueSelect.dataset.slot = String(slotIndex);
-  fillValueOptions(valueSelect, rule.when, memberIndex);
 
   const whenPart = document.createElement('span');
   whenPart.className = 'rule-part rule-when-part';
@@ -2523,14 +2548,16 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   whenWord.dataset.member = String(memberIndex);
   whenWord.dataset.slot = String(slotIndex);
   whenWord.textContent = conditionLabel(rule.when);
-  whenPart.append(whenWord, when, valueSelect);
+  whenPart.append(whenWord, when);
   whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
   whenPart.addEventListener('focusout', event => {
     if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
   });
 
   when.addEventListener('change', () => {
-    rule.when = memberCondition(memberIndex, when.value as ConditionKind, rule.when);
+    const choice = conditionChoices(rule.when, memberIndex).find(condition => conditionKey(condition) === when.value);
+    if (!choice) return;
+    rule.when = choice;
     // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
     const allowed = actionsFor(memberIndex, rule.when);
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
@@ -2543,26 +2570,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
     renderParty();
   });
 
-  valueSelect.addEventListener('change', () => {
-    if (rule.when.kind === 'enemyWeakTo') {
-      rule.when = { kind: rule.when.kind, element: valueSelect.value as Element };
-    } else if (rule.when.kind === 'allyHpBelow' || rule.when.kind === 'selfHpBelow') {
-      rule.when = { kind: rule.when.kind, pct: Number(valueSelect.value) };
-    } else if (rule.when.kind === 'enemyCountAtLeast') {
-      rule.when = { kind: rule.when.kind, count: Number(valueSelect.value) };
-    } else {
-      return;
-    }
-    refreshConditionTitles(when, rule.when, memberIndex);
-    whenWord.textContent = conditionLabel(rule.when);
-    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
-    reachMemberIndex = memberIndex;
-    reachWhen = rule.when;
-    reachAction = rule.then;
-    closeRulePart(whenPart, whenWord);
-    changed();
-  });
-
   const action = document.createElement('select');
   action.className = 'rule-then';
   action.dataset.member = String(memberIndex);
@@ -2570,10 +2577,20 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   action.dataset.role = 'then';
   const actionOptions = actionsFor(memberIndex, rule.when);
   if (!actionOptions.includes(rule.then) && actionOptions.length) rule.then = actionOptions[0];
-  for (const kind of actionOptions) {
-    const item = option(kind, actionLabel(kind));
-    item.title = describeAction(kind, currentOpponents().length || undefined);
-    action.append(item);
+  const groups: [string, readonly ActionKind[]][] = [
+    ['builder.skillGroup', actionOptions.filter(action => !COMMON_ACTIONS.includes(action))],
+    ['builder.commonGroup', actionOptions.filter(action => COMMON_ACTIONS.includes(action))],
+  ];
+  for (const [key, kinds] of groups) {
+    if (!kinds.length) continue;
+    const group = document.createElement('optgroup');
+    group.label = t(key);
+    for (const kind of kinds) {
+      const item = option(kind, actionLabel(kind));
+      item.title = describeAction(kind, currentOpponents().length || undefined);
+      group.append(item);
+    }
+    action.append(group);
   }
   action.value = rule.then;
   markActionElement(action, rule.then);
@@ -2696,23 +2713,60 @@ function closeRulePart(part: HTMLElement, word: HTMLButtonElement): void {
   word.hidden = false;
 }
 
-// The dropdown of conditions: each choice carries its own short explanation as the option title.
-function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
-  for (const kind of conditionKinds(memberIndex)) {
-    const condition = memberCondition(memberIndex, kind, current);
-    const item = option(kind, conditionLabel(condition));
-    item.title = describeCondition(condition);
-    select.append(item);
+// The number steps a valued condition offers, keeping the value a saved rule carries even when the table lacks it.
+function conditionSteps(steps: readonly number[], current: number | null): number[] {
+  const values = [...steps];
+  if (current !== null && !values.includes(current)) values.push(current);
+  return values.sort((a, b) => a - b);
+}
+
+// A condition's key in the dropdown: the kind alone, or the kind with the number it carries folded in.
+function conditionKey(condition: GambitCondition): string {
+  switch (condition.kind) {
+    case 'enemyCountAtLeast':
+      return `${condition.kind}:${condition.count}`;
+    case 'enemyWeakTo':
+      return `${condition.kind}:${condition.element}`;
+    case 'allyHpBelow':
+    case 'selfHpBelow':
+      return `${condition.kind}:${condition.pct}`;
+    default:
+      return condition.kind;
   }
 }
 
-function refreshConditionTitles(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
-  for (const item of select.options) {
-    const kind = item.value as ConditionKind;
-    const condition = memberCondition(memberIndex, kind, current);
-    item.textContent = conditionLabel(condition);
-    item.title = describeCondition(condition);
+// The dropdown's choices: a condition that carries a number appears once per number, so one pick sets both.
+function conditionChoices(current: GambitCondition, memberIndex: number): GambitCondition[] {
+  const choices: GambitCondition[] = [];
+  for (const kind of conditionKinds(memberIndex)) {
+    switch (kind) {
+      case 'enemyCountAtLeast':
+        for (const count of conditionSteps(GAMBIT_TUNE.enemyCounts, current.kind === kind ? current.count : null))
+          choices.push({ kind, count });
+        break;
+      case 'enemyWeakTo':
+        for (const element of elementChoices(memberIndex)) choices.push({ kind, element });
+        break;
+      case 'allyHpBelow':
+      case 'selfHpBelow':
+        for (const pct of conditionSteps(VIEW_TUNE.hpPctSteps, current.kind === kind ? current.pct : null))
+          choices.push({ kind, pct });
+        break;
+      default:
+        choices.push(makeCondition(kind, current));
+    }
   }
+  return choices;
+}
+
+// The dropdown of conditions: each choice carries its own short explanation as the option title.
+function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
+  for (const condition of conditionChoices(current, memberIndex)) {
+    const item = option(conditionKey(condition), conditionLabel(condition));
+    item.title = describeCondition(condition);
+    select.append(item);
+  }
+  select.value = conditionKey(current);
 }
 
 // The words of a condition, with the value it carries folded in: "an ally at or below 25% HP", not a bare "n".
@@ -2917,42 +2971,6 @@ function setEffectMark(node: HTMLElement, action: ActionKind): void {
   node.className = `rule-effect${mark ? ` ${mark}` : ''}`;
   node.textContent = effectSymbol(mark);
   node.hidden = mark === null;
-}
-
-type PctCondition = Extract<GambitCondition, { kind: 'allyHpBelow' | 'selfHpBelow' }>;
-
-function isPctCondition(condition: GambitCondition): condition is PctCondition {
-  return condition.kind === 'allyHpBelow' || condition.kind === 'selfHpBelow';
-}
-
-// The one value a condition can carry: a HP share, an enemy count, an element, or nothing.
-function fillValueOptions(select: HTMLSelectElement, condition: GambitCondition, memberIndex: number): void {
-  select.replaceChildren();
-  if (condition.kind === 'enemyWeakTo') {
-    for (const element of elementChoices(memberIndex)) select.append(option(element, t(`element.${element}`)));
-    select.value = condition.element;
-    select.hidden = false;
-    return;
-  }
-  if (condition.kind === 'enemyCountAtLeast') {
-    const steps: number[] = [...GAMBIT_TUNE.enemyCounts];
-    if (!steps.includes(condition.count)) steps.push(condition.count);
-    steps.sort((a, b) => a - b);
-    for (const step of steps) select.append(option(String(step), t('condition.enemyCountValue', { n: step })));
-    select.value = String(condition.count);
-    select.hidden = false;
-    return;
-  }
-  if (isPctCondition(condition)) {
-    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
-    if (!steps.includes(condition.pct)) steps.push(condition.pct);
-    steps.sort((a, b) => a - b);
-    for (const step of steps) select.append(option(String(step), `${step}%`));
-    select.value = String(condition.pct);
-    select.hidden = false;
-    return;
-  }
-  select.hidden = true;
 }
 
 function markActionElement(select: HTMLSelectElement, action: ActionKind): void {

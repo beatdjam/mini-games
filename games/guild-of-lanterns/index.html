@@ -411,6 +411,10 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .roster-stat dt{color:var(--gl-dim)}
 .roster-stat dd{margin:0;font-weight:800;color:var(--gl-text);font-variant-numeric:tabular-nums}
 .roster-elements{display:flex;flex-wrap:wrap;gap:3px;margin:0}
+.roster-skills{grid-column:1 / -1;display:flex;flex-wrap:nowrap;align-items:baseline;gap:3px;min-width:0;overflow:hidden;white-space:nowrap}
+.roster-skills>*{flex:none}
+.roster-skills-label{font-size:var(--gl-font-tiny);color:var(--gl-dim)}
+.skill-chip{font-size:var(--gl-font-tiny);line-height:1.3;padding:1px 6px}
 .roster-toggle{font-size:var(--gl-font-label);padding:3px 10px;margin-top:4px;align-self:flex-start}
 .roster-full-reason{font-size:var(--gl-font-tiny);line-height:1.35;color:var(--gl-dim)}
 .archive-groups{display:flex;flex-direction:column;gap:10px;line-height:1.25}
@@ -492,6 +496,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .build-member-body{min-width:0}
 .build-member-name{font-size:26px;font-weight:900;line-height:1.15;color:var(--gl-name);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .build-member-meta{font-size:var(--gl-font-small);font-weight:700;color:var(--gl-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.build-member-skills{display:flex;flex-wrap:wrap;gap:3px;min-width:0;margin-top:2px}
 .build-member-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:var(--gl-font-heading);font-weight:800;letter-spacing:.08em;color:var(--gl-heading-gold)}
 .build-member-hint{font-size:var(--gl-font-small);font-weight:700;letter-spacing:0;color:var(--gl-muted)}
 .rule-help{margin-top:2px;border-top:1px solid var(--gl-line-faint);padding-top:5px;font-size:var(--gl-font-small);line-height:1.45;color:var(--gl-muted);flex:0 0 auto}
