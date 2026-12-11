@@ -165,7 +165,8 @@ LANG.en = {
     'action.desc.trip': 'spend {spirit} spirit and slow the chosen one. A casting or charging one is {sec}s later.',
     'action.desc.assault':
       'spend {spirit} spirit and hit the chosen one once. It reaches the back row but not a flyer.',
-    'action.desc.taunt': 'draw enemy attacks and charged aims to me for {sec}s. Costs {spirit} spirit.',
+    'action.desc.taunt':
+      'draw the attacks and charged aims of the chosen enemy to me for {sec}s. Costs {spirit} spirit.',
     'action.desc.aimedShot':
       'spend {spirit} spirit and hit the chosen one for {mul} times the damage. It is stronger on a tough body and the front row does not dull it.',
     'action.desc.doubleShot': 'spend {spirit} spirit and hit the chosen one twice for {mul} times the damage.',

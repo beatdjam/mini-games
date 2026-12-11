@@ -1590,8 +1590,8 @@ function answerRules(answer: ArenaAnswer, index: number, match: ArenaMatch, part
         ? [{ when: { kind: 'allyHpBelow', pct: GAMBIT_TUNE.lowAllyHpPct }, then: 'coverFront' }]
         : [];
     case 'taunt':
-      return classKind === 'swordsman' && hasCondition('alwaysSelf') && hasAction('taunt')
-        ? [{ when: { kind: 'alwaysSelf' }, then: 'taunt' }]
+      return classKind === 'swordsman' && hasCondition('enemyTargetingAlly') && hasAction('taunt')
+        ? [{ when: { kind: 'enemyTargetingAlly' }, then: 'taunt' }]
         : [];
     case 'lowest':
       return hasCondition('lowestHpEnemy') && hasAction('attack')

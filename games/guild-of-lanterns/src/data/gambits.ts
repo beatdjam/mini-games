@@ -89,7 +89,7 @@ export const ACTION_TARGET: Record<ActionKind, TargetKind> = {
   heavyBlow: 'enemy',
   trip: 'enemy',
   assault: 'enemy',
-  taunt: 'self',
+  taunt: 'enemy',
   aimedShot: 'enemy',
   doubleShot: 'enemy',
   interruptShot: 'enemy',

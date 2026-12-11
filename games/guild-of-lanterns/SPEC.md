@@ -95,7 +95,7 @@
   - 硬い `tough`: 物理攻撃の傷が `BATTLE_TUNE.toughPhysicalMul` 倍になる。魔法攻撃の傷は `BATTLE_TUNE.toughMagicMul` 倍になる。
 - 敵の行動には時間のかかるものがある。行動ゲージが溜まったあと、`BATTLE_TUNE.castSec` か `BATTLE_TUNE.chargeSec` だけ詠唱・溜めをしてから効く。定義は `enemyAct`・`resolveCast` in `src/logic/battle.ts`。
   - 祈祷師の回復は詠唱あり。
-  - 大男の重い一撃は溜めあり。狙いは溜め始めに決まり、着弾のときに挑発が効いていれば挑発した剣士へ向く。傷は `BATTLE_TUNE.bruteHeavyMul` 倍。
+  - 大男の重い一撃は溜めあり。狙いは溜め始めに決まり、着弾のときにその大男を挑発した剣士がいればその剣士へ向く。傷は `BATTLE_TUNE.bruteHeavyMul` 倍。
   - 嵐の範囲攻撃は詠唱あり。生きている味方すべてに `BATTLE_TUNE.stormAreaMul` 倍の傷を与える。
   - 詠唱と溜めの間も行動ゲージは溜まる。止められるとゲージは空に戻る。
 - 物理攻撃の傷は、攻撃側の攻撃に `BATTLE_TUNE.physicalAtkMul` を掛け、相手の防御に `BATTLE_TUNE.physicalDefMul` を掛けて引く。
@@ -169,7 +169,7 @@
 | 強打 `heavyBlow` | 敵 | 剣士が気力を `BATTLE_TUNE.heavyBlowSpiritCost` 使い、選ばれた敵に `BATTLE_TUNE.heavyBlowMul` の傷を与える。使ったあと行動ゲージが `BATTLE_TUNE.heavyBlowGaugePenalty` だけ戻る |
 | 足払い `trip` | 敵 | 剣士が気力を `TRIP_TUNE.spiritCost` 使い、選ばれた敵の行動ゲージを `TRIP_TUNE.gaugeLoss` だけ減らす。詠唱・溜め中なら終わりを `TRIP_TUNE.castDelaySec` だけ遅らせる |
 | 突撃 `assault` | 敵 | 剣士が気力を `ASSAULT_TUNE.spiritCost` 使い、選ばれた敵に1回攻撃する。後列にも届くが飛んでいる敵には届かない。使ったあと行動ゲージが `ASSAULT_TUNE.gaugePenalty` だけ戻る |
-| 挑発 `taunt` | 自分 | 剣士が気力を `BATTLE_TUNE.tauntSpiritCost` 使い、`TAUNT_TUNE.sec` の間、敵の普通の攻撃と溜めの狙いを自分に引きつける |
+| 挑発 `taunt` | 敵 | 剣士が気力を `BATTLE_TUNE.tauntSpiritCost` 使い、`TAUNT_TUNE.sec` の間、選ばれた敵1体の普通の攻撃と溜めの狙いを自分に向けさせる。ほかの敵の狙いは変えない |
 | 狙い撃ち `aimedShot` | 敵 | 弓使いが気力を `BATTLE_TUNE.aimedShotSpiritCost` 使い、選ばれた敵に `BATTLE_TUNE.aimedShotMul` の傷を与える。硬い敵にはさらに `BATTLE_TUNE.aimedShotToughMul` 倍。後列にも届き、前列でも傷が落ちず、使ったあと行動ゲージが `BATTLE_TUNE.aimedShotGaugePenalty` だけ戻る |
 | 連射 `doubleShot` | 敵 | 弓使いが気力を `BATTLE_TUNE.doubleShotSpiritCost` 使い、選ばれた敵に `BATTLE_TUNE.doubleShotMul` の攻撃を2回する |
 | 牽制射撃 `interruptShot` | 敵 | 弓使いが気力を `INTERRUPT_TUNE.spiritCost` 使い、選ばれた敵を撃つ。詠唱・溜め中なら止め、行動ゲージを空に戻す |
@@ -829,7 +829,7 @@
   - 状態が続いている間は、その仲間の札の名前の行の右に小さな印を出す。挑発中は「挑発」、守る中は「守」、かばう中は「かばう」、足止め中は「遅」、守りの祈り中は「祈り」で、足止め中は行動ゲージの色も変える。
     - 印は2つまで出し、それより多いときは残りを「+2」のように1つの印にまとめる。全部の印は `title` に出す。
     - 印がいくつ付いても札の高さは変わらない。
-  - 挑発中は、生きている敵の名札から剣士の札へ薄い線を引く。
+  - 挑発中は、挑発した敵の名札から剣士の札へ薄い線を引く。
   - 弓使いの札には、その戦闘で詠唱を止めた回数を状態の印と同じ列に「止 n」で出す。
   - 行動のたびに、撃った側から狙った側へ線か弾を出す。味方は札から戦場の敵へ、敵は戦場から狙われた札へ引く。
   - 近接は狙われた側へ短い斬撃の線、弓は矢の線、魔法は属性の色の弾、範囲は全員へ、回復と小回復は緑の線にする。

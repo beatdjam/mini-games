@@ -162,7 +162,7 @@ LANG.ja = {
     'action.desc.heavyBlow': '気力 {spirit} を使い、選ばれた相手に {mul} 倍の傷を与える。',
     'action.desc.trip': '気力 {spirit} を使い、選ばれた相手の行動を遅らせる。詠唱・溜め中なら {sec} 秒遅らせる。',
     'action.desc.assault': '気力 {spirit} を使い、選ばれた相手に1回攻撃する。後列にも届くが飛ぶ敵には届かない。',
-    'action.desc.taunt': '{sec} 秒のあいだ、敵の攻撃と溜めの狙いを自分に向ける。気力 {spirit} を使う。',
+    'action.desc.taunt': '{sec} 秒のあいだ、選ばれた敵1体の攻撃と溜めの狙いを自分に向ける。気力 {spirit} を使う。',
     'action.desc.aimedShot':
       '気力 {spirit} を使い、選ばれた相手に {mul} 倍の傷を与える。硬い敵にはさらに強く、前列でも傷が落ちない。',
     'action.desc.doubleShot': '気力 {spirit} を使い、選ばれた相手に {mul} 倍の攻撃を2回する。',

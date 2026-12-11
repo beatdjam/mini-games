@@ -858,6 +858,7 @@ export class BattleField {
       if (!to) continue;
       for (const enemy of run.enemies) {
         if (!enemy.alive) continue;
+        if (enemy.id !== ally.tauntTargetId) continue;
         const from = this.pointOf(enemy.id);
         if (!from) continue;
         const key = `${enemy.id}>${ally.id}`;

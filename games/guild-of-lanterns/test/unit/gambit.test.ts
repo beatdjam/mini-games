@@ -167,7 +167,10 @@ test('a condition and an action fit only when they name the same kind of charact
   expect(pairAllowed('allyHpBelow', 'heavyBlow')).toBe(false);
   expect(pairAllowed('selfHpBelow', 'guard')).toBe(true);
   expect(pairAllowed('nearestEnemy', 'guard')).toBe(false);
+  expect(pairAllowed('enemyTargetingAlly', 'taunt')).toBe(true);
+  expect(pairAllowed('alwaysSelf', 'taunt')).toBe(false);
   expect(ACTION_TARGET.mend).toBe('ally');
+  expect(ACTION_TARGET.taunt).toBe('enemy');
   expect(CONDITION_TARGET.nearestEnemy).toBe('enemy');
 });
 
