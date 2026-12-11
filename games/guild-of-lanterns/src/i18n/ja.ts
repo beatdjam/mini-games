@@ -7,6 +7,7 @@ LANG.ja = {
     'app.titleMain': 'GUILD OF',
     'app.titleAccent': 'LANTERNS',
     'app.back': '一覧へ',
+    'app.backConfirm': 'ゲームの一覧に戻る？',
     'builder.title': '組む',
     'builder.dungeon': '潜る場所',
     'builder.dungeonFloors': '階',

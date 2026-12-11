@@ -325,6 +325,9 @@ function wireButtons(): void {
     renderParty();
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => enterFight());
+  $('glHomeLink').addEventListener('click', event => {
+    if (battleInProgress() && !window.confirm(t('app.backConfirm'))) event.preventDefault();
+  });
   $<HTMLButtonElement>('glNext').addEventListener('click', () => openNextArenaMatch());
   $<HTMLButtonElement>('glAgain').addEventListener('click', () => replayRun());
   $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
@@ -587,6 +590,14 @@ function isArenaMode(): boolean {
 
 function isDiveMode(): boolean {
   return pageMode === 'trial' && data.dungeon !== 'single';
+}
+
+// The battle is still playing on the fight screen: a run is going, or a dive is between its floors, and no result
+// frame has shown yet. Leaving then asks once before the page goes back to the games list.
+function battleInProgress(): boolean {
+  if (screen !== 'fight') return false;
+  if (currentDive) return !currentDive.end;
+  return currentRun !== null && !currentRun.done;
 }
 
 function dungeonId() {

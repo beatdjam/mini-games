@@ -7,6 +7,7 @@ LANG.en = {
     'app.titleMain': 'GUILD OF',
     'app.titleAccent': 'LANTERNS',
     'app.back': 'Games',
+    'app.backConfirm': 'Back to the games list?',
     'builder.title': 'Build',
     'builder.dungeon': 'Where to dive',
     'builder.dungeonFloors': 'floors',
