@@ -16,9 +16,7 @@ import {
   leagueConquered,
   leagueOpen,
   memberActions,
-  memberMasteryPoints,
   memberRank,
-  memberRow,
   memberRuleAllowed,
   memberSeat,
   memberSlotsFor,
@@ -119,25 +117,45 @@ test('a novice conquest opens a fourth seat for the member on the bench', () => 
   expect(progress.party).toHaveLength(PARTY_TUNE.seats + 1);
 });
 
-test('a match raises the mastery of the players, and a conquest moves the bench', () => {
+test('a match leaves the rank alone, and a conquest opens the next rank', () => {
   const progress = createGuildProgress();
-  expect(memberMasteryPoints(progress, 'swordsman-1')).toBe(0);
+  expect(memberRank(progress, 'swordsman-1')).toBe(1);
   win(progress, leagueMatchIndexes(LEAGUES[0]!)[0]!);
-  expect(memberMasteryPoints(progress, 'swordsman-1')).toBe(4);
-  // The league cap holds the rank at 1 until the first conquest.
+  // Only a conquest moves the rank; a win on its own does not.
   expect(memberRank(progress, 'swordsman-1')).toBe(1);
 
   for (const index of leagueMatchIndexes(LEAGUES[0]!).slice(1)) win(progress, index);
-  expect(memberMasteryPoints(progress, 'swordsman-1')).toBe(12);
+  expect(progress.conquered).toHaveLength(1);
   expect(memberRank(progress, 'swordsman-1')).toBe(2);
-  // The bench did not play, but the conquest moved it a little without a rank yet.
-  expect(memberMasteryPoints(progress, 'swordsman-2')).toBe(2);
-  expect(memberRank(progress, 'swordsman-2')).toBe(1);
+  // The bench rises with the conquest too.
+  expect(memberRank(progress, 'swordsman-2')).toBe(2);
 
-  // A replay win gives the smaller share and cannot pass the league's cap.
+  // A replay win leaves the rank where the conquest left it.
   win(progress, leagueMatchIndexes(LEAGUES[0]!)[0]!);
-  expect(memberMasteryPoints(progress, 'swordsman-1')).toBe(13);
   expect(memberRank(progress, 'swordsman-1')).toBe(2);
+});
+
+test('a conquest returns the skills, rule slots and stat gain it opens', () => {
+  const progress = createGuildProgress();
+  // The horde league's matches are won; only the novice conquest is recorded yet.
+  progress.cleared = 7;
+  progress.conquered = ['novice'];
+  progress.roster.push('cleric-1');
+  const settle = win(progress, 6);
+  expect(progress.conquered).toEqual(['novice', 'horde']);
+
+  const lisa = settle.masteryUnlocks.find(unlock => unlock.member.id === 'swordsman-1');
+  expect(lisa).toBeDefined();
+  expect(lisa!.rank).toBe(3);
+  expect(lisa!.actions).toContain('assault');
+  expect(lisa!.slots).toBe(1);
+  expect(lisa!.statGain).toBeGreaterThan(0);
+  // A member whose table ends before the new rank still gains the slot and the stats.
+  const noah = settle.masteryUnlocks.find(unlock => unlock.member.id === 'cleric-1');
+  expect(noah).toBeDefined();
+  expect(noah!.actions).toEqual([]);
+  expect(noah!.slots).toBe(1);
+  expect(noah!.statGain).toBeGreaterThan(0);
 });
 
 test('a mastery rank opens the member skill and the rule slot it names', () => {
@@ -154,42 +172,29 @@ test('a mastery rank opens the member skill and the rule slot it names', () => {
 test('a member reaches the last rank even when its skill table ends earlier', () => {
   const progress = createGuildProgress();
   progress.conquered = ['novice', 'horde', 'crypt', 'deep'];
-  progress.mastery['swordsman-1'] = 28;
-  progress.mastery['cleric-1'] = 28;
   expect(memberRank(progress, 'swordsman-1')).toBe(5);
   expect(memberRank(progress, 'cleric-1')).toBe(5);
 });
 
-test('an older save with four out and no conquest leaves the last on the bench', () => {
+test('a save from an older version starts from the beginning', () => {
   store.clear();
   store.set(
     ARENA_SAVE_KEY,
     JSON.stringify({
-      v: 3,
-      cleared: 0,
-      roster: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
-      party: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
-    }),
-  );
-  const loaded = loadGuildProgress();
-  expect(partySeats(loaded.cleared)).toBe(PARTY_TUNE.seats);
-  expect(loaded.party).toEqual(['swordsman-1', 'swordsman-2', 'archer-1']);
-});
-
-test('an older save that conquered the novice keeps its four out', () => {
-  store.clear();
-  store.set(
-    ARENA_SAVE_KEY,
-    JSON.stringify({
-      v: 3,
+      v: 4,
       cleared: 3,
-      roster: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
+      roster: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1'],
       party: ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'],
+      mastery: { 'swordsman-1': 28 },
+      chosen: ['condition:enemyWeakTo', 'condition:toughEnemy'],
     }),
   );
   const loaded = loadGuildProgress();
-  expect(partySeats(loaded.cleared)).toBe(PARTY_TUNE.seats + 1);
-  expect(loaded.party).toHaveLength(PARTY_TUNE.seats + 1);
+  expect(loaded.cleared).toBe(0);
+  expect(loaded.conquered).toEqual([]);
+  expect(loaded.party).toEqual(['swordsman-1', 'archer-1', 'mage-1']);
+  expect(loaded.chosen).toEqual([]);
+  expect(memberRank(loaded, 'swordsman-1')).toBe(1);
 });
 
 test('the archive keeps its basic parts across leagues and leaves the class skills to mastery', () => {
@@ -286,7 +291,6 @@ test('the cleared count, the leagues and each member rules are saved and read ba
   const progress = createGuildProgress();
   progress.cleared = 4;
   progress.conquered = ['novice'];
-  progress.mastery['swordsman-1'] = 14;
   progress.roster = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1', 'archer-2'];
   progress.party = ['swordsman-1', 'swordsman-2', 'archer-1', 'archer-2'];
   progress.rules = {
@@ -308,7 +312,7 @@ test('the cleared count, the leagues and each member rules are saved and read ba
   expect(loaded.roster).toEqual(progress.roster);
   expect(loaded.party).toEqual(progress.party);
   expect(loaded.rules['archer-1']).toEqual(progress.rules['archer-1']);
-  expect(loaded.mastery['swordsman-1']).toBe(14);
+  expect(memberRank(loaded, 'swordsman-1')).toBe(2);
   expect(guildParts(loaded).slots).toBe(3);
 });
 
@@ -326,7 +330,7 @@ test('the folded how-to and the clear record are saved and read back', () => {
   expect(loaded.clearSeen).toBe(true);
 });
 
-test('an old arena save rebuilds the leagues, the roster and the archive', () => {
+test('an old arena save starts from the beginning instead of rebuilding', () => {
   store.clear();
   store.set(
     ARENA_SAVE_KEY,
@@ -338,29 +342,15 @@ test('an old arena save rebuilds the leagues, the roster and the archive', () =>
         [{ when: { kind: 'flyingEnemy' }, then: 'attack' }],
         [{ when: { kind: 'nearestEnemy' }, then: 'attack' }],
       ],
-      fresh: [
-        'condition:flyingExists',
-        'action:attackFlying',
-        'condition:healerExists',
-        'action:attackHealer',
-        'condition:hordeExists',
-        'action:attackLowestHp',
-      ],
+      fresh: ['condition:flyingExists', 'action:attackFlying'],
     }),
   );
   const loaded = loadGuildProgress();
-  expect(loaded.cleared).toBe(3);
-  expect(loaded.conquered).toEqual(['novice']);
-  expect(loaded.roster).toContain('cleric-1');
-  // A save from before mastery reads the three won matches as the same points for everyone.
-  expect(loaded.mastery['swordsman-1']).toBe(12);
-  expect(loaded.mastery['cleric-1']).toBe(12);
-  // The old party lists go to the first member of the same class.
-  expect(loaded.rules['swordsman-1']?.[0]).toEqual({ when: { kind: 'selfHpBelow', pct: 30 }, then: 'guard' });
-  expect(loaded.rules['archer-1']?.[0]).toEqual({ when: { kind: 'flyingEnemy' }, then: 'attack' });
-  // Parts that no longer exist are dropped, and the used ones are no longer new.
-  expect(loaded.fresh).toEqual(['condition:healerEnemy', 'condition:lowestHpEnemy']);
-  expect(loaded.party).toHaveLength(4);
+  expect(loaded.cleared).toBe(0);
+  expect(loaded.conquered).toEqual([]);
+  expect(loaded.roster).toEqual(['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1']);
+  expect(loaded.fresh).toEqual([]);
+  expect(loaded.party).toHaveLength(PARTY_TUNE.seats);
 });
 
 // Each reward part comes with one way to use it, made only of the parts the player holds after that win. A class
@@ -505,26 +495,6 @@ test('the formation seats are saved and read back', () => {
   expect(loaded.seats).toEqual(progress.seats);
   expect(deployedSlots(loaded)).toEqual(deployedSlots(progress));
   expect(memberSeat(loaded, 'archer-1')).toBe(2);
-});
-
-test('an older save with rows and a line order is read as seats', () => {
-  store.clear();
-  store.set(
-    ARENA_SAVE_KEY,
-    JSON.stringify({
-      v: 3,
-      cleared: 0,
-      roster: ['swordsman-1', 'archer-1', 'mage-1'],
-      party: ['swordsman-1', 'archer-1', 'mage-1'],
-      rows: { 'swordsman-1': 'back', 'archer-1': 'front', 'mage-1': 'back' },
-    }),
-  );
-  const loaded = loadGuildProgress();
-  // The front member takes seat 1, then the back members take seats 4 and 5 in their old order.
-  expect(memberSeat(loaded, 'archer-1')).toBe(1);
-  expect(memberSeat(loaded, 'swordsman-1')).toBe(4);
-  expect(memberSeat(loaded, 'mage-1')).toBe(5);
-  expect(memberRow(loaded, 'archer-1')).toBe('front');
 });
 
 test('a swordsman in the back row does no damage, and the lowest seat takes the enemy aim', () => {

@@ -61,7 +61,6 @@ import {
   markArenaUsed,
   memberActions,
   memberConditions,
-  memberMasteryPoints,
   memberRank,
   memberRow,
   memberRuleAllowed,
@@ -111,7 +110,7 @@ import {
   type BattleBackdropId,
 } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
-import { masteryStatMul, masteryStatus } from '../logic/mastery.ts';
+import { masteryRankCap, masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
@@ -1721,11 +1720,9 @@ function memberMeta(member: GuildMember, row: Row = member.row, withTemperament 
   return parts.join(t('guild.metaSep'));
 }
 
-// The member's mastery rank and the points the next rank needs. At the league cap the line says so instead.
-function memberMasteryLine(member: GuildMember): string {
-  const status = masteryStatus(member, memberMasteryPoints(arena, member.id), arena.conquered.length);
-  if (status.next === null) return t('guild.masteryCap', { rank: status.rank });
-  return t('guild.masteryNext', { rank: status.rank, points: status.points, next: status.next });
+// The member's mastery rank, which the conquered leagues open.
+function memberMasteryLine(): string {
+  return t('guild.masteryRank', { rank: masteryRankCap(arena.conquered.length) });
 }
 
 // The attributes a member may cast: only a mage names them.
@@ -1822,7 +1819,7 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   temperament.textContent = t(`temperament.${member.temperament}`);
   const mastery = document.createElement('div');
   mastery.className = 'roster-mastery';
-  mastery.textContent = memberMasteryLine(member);
+  mastery.textContent = memberMasteryLine();
   const elements = memberElementChips(member, 'roster-elements');
   const button = document.createElement('button');
   button.type = 'button';
@@ -3154,10 +3151,8 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   } else {
     box.append(resultNote(t('arena.loseHint')));
   }
-  // A rank the win reached shows the skills the members learned, in the same reward frame.
-  if (settle.won && settle.masteryUnlocks.length > 0) {
-    box.append(masteryReveal(settle.masteryUnlocks));
-  }
+  // The conquest's opened skills, slots and stat gains come back with the settle; the guild result screen lays them
+  // out with the rest of the reward in the next ticket.
   for (const league of settle.conquered) {
     box.append(resultNote(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
@@ -3369,39 +3364,6 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   const grid = document.createElement('div');
   grid.className = 'arena-reveal-grid';
   parts.forEach((part, index) => grid.append(rewardRevealPart(part, index)));
-  box.append(grid);
-  return box;
-}
-
-// The skills a win's mastery ranks opened: the member, the rank, and what the rank teaches.
-function masteryReveal(unlocks: ReturnType<typeof finishArenaMatch>['masteryUnlocks']): HTMLElement {
-  const box = document.createElement('section');
-  box.className = 'arena-reveal';
-  const head = document.createElement('div');
-  head.className = 'arena-reveal-head';
-  const title = document.createElement('span');
-  title.className = 'arena-reveal-title';
-  title.textContent = t('arena.masteryTitle');
-  head.append(title);
-  box.append(head);
-  const grid = document.createElement('div');
-  grid.className = 'arena-reveal-grid';
-  for (const unlock of unlocks) {
-    const item = document.createElement('div');
-    item.className = 'arena-reveal-part fresh';
-    const name = document.createElement('div');
-    name.className = 'arena-reveal-name';
-    name.textContent = t(`member.${unlock.member.id}`);
-    item.append(name);
-    const desc = document.createElement('div');
-    desc.className = 'arena-reveal-desc';
-    desc.textContent = t('arena.masteryLine', {
-      rank: unlock.rank,
-      skills: unlock.actions.map(action => t(`action.${action}`)).join(t('list.sep')),
-    });
-    item.append(desc);
-    grid.append(item);
-  }
   box.append(grid);
   return box;
 }

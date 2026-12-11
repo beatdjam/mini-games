@@ -20,7 +20,7 @@ export interface GuildMember {
   temperament: Temperament;
   elements?: readonly Element[]; // the attributes a mage may cast; another class leaves it out
   mastery?: readonly MasteryStep[]; // what the member learns as its mastery rises
-  masteryThresholds?: readonly number[]; // the member's own rank thresholds; left out, MASTERY_TUNE.thresholds
+  masteryThresholds?: readonly number[]; // kept for the dungeon; the arena's rank comes from conquests alone
 }
 
 // The parts a temperament keeps out: an action in this list cannot be put in that member's rules.

@@ -25,7 +25,7 @@ test("the roster starts with four members, three seats, the bench and each membe
   const mageCardStats = el<HTMLElement>('#glRoster [data-roster-member="mage-1"]');
   expect(mageCardStats.querySelector('[data-stat="mp"]')).toBeTruthy();
   expect(mageCardStats.querySelector('[data-stat="spirit"]')).toBeNull();
-  expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryCap', { rank: 1 }));
+  expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryRank', { rank: 1 }));
   const mageRow = el('#glRoster [data-roster-member="mage-1"]');
   expect(mageRow.querySelectorAll('.roster-elements .element-mark')).toHaveLength(2);
   expect(mageRow.textContent).toContain(t('element.fire'));
