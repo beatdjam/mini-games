@@ -25,7 +25,7 @@ LANG.en = {
     'builder.memberMetaSep': ' · ',
     'builder.ruleSlots': 'rule slots {n}',
     'builder.memberRules': "{name}'s rules",
-    'builder.ruleOrder': 'read top to bottom; the first matching row moves',
+    'builder.ruleOrder': 'top to bottom, the first match moves',
     'builder.ruleArrow': '→',
     'builder.ruleGrip': 'drag to reorder',
     'builder.moveUp': 'Move up',
