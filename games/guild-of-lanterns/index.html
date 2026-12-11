@@ -79,8 +79,8 @@
   --gl-top-brass-line:rgba(201,165,96,.45); /* provisional (仮): the upper of the two lines under the top band */
   --gl-top-brass-line-faint:rgba(201,165,96,.18); /* provisional (仮): the lower of those two lines */
 
-  /* the faces (provisional, 仮): one arch with a thin gold rim, wherever a member's face is shown */
-  --gl-face-arch:polygon(50% 0,100% 22%,100% 100%,0 100%,0 22%);
+  /* the faces (provisional, 仮): one rounded square with a thin gold rim, wherever a member's face is shown */
+  --gl-face-radius:4px;
   --gl-face-frame:2px;
   --gl-face-frame-thin:1px; /* a downed member's small face */
   --gl-face-frame-top:var(--gl-heading-gold);
@@ -776,12 +776,11 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   .league-split{flex:none;min-height:0}
   #glLeagues{flex:none;min-height:0;overflow:visible}
 }
-/* Every member face takes the pointed arch with a thin gold rim (provisional, 仮). */
+/* Every member face is a slightly rounded square with a thin gold rim (provisional, 仮). */
 .seat-emblem,.board-face,.build-portrait,.roster-emblem,.clear-portrait,.league-recruit,.archive-face{
   border:0;
-  border-radius:0;
+  border-radius:var(--gl-face-radius);
   padding:var(--gl-face-frame);
-  clip-path:var(--gl-face-arch);
   background:radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom)) content-box,linear-gradient(var(--gl-face-frame-top),var(--gl-face-frame-bottom)) border-box;
   object-fit:cover;
 }
