@@ -405,7 +405,7 @@ function measureDepth(logic: LogicId, level: number, seeds: number, floors: numb
       seed,
       level,
       gambits: GAMBITS[logic],
-      retreat: DIVE_RETREATS[DIVE_RETREATS.length - 1].rule,
+      retreat: [DIVE_RETREATS[DIVE_RETREATS.length - 1].rule],
     });
     depth += result.depth;
     if (result.end === 'clear') cleared++;
@@ -501,7 +501,7 @@ function measureDive(logic: LogicId, retreat: RetreatChoice, seeds: number): Div
       seed,
       level: DIVE_LEVEL,
       gambits: GAMBITS[logic],
-      retreat: retreat.rule,
+      retreat: [retreat.rule],
     });
     if (result.end === 'return') returned++;
     else if (result.end === 'clear') cleared++;

@@ -1,8 +1,9 @@
 // The guild's save: the arena's cleared count, the conquered leagues, the archive, the roster, who goes out and the
 // rules each member keeps. It uses the engine's store. A save from an older version starts from the beginning.
 import { loadStore, saveStore } from '@engine/core/index.ts';
-import type { GambitRule } from '../data/gambits.ts';
+import { RETREAT_KINDS, type GambitRule, type RetreatRule } from '../data/gambits.ts';
 import { ARENA_MATCHES } from '../data/arena.ts';
+import { DUNGEONS } from '../data/dungeons.ts';
 import { LEAGUES, REWARD_OFFER_COUNT } from '../data/leagues.ts';
 import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER, isSeat } from '../data/roster.ts';
 import {
@@ -14,16 +15,18 @@ import {
   normalizeGuildRules,
   normalizeMemberRules,
   partySeats,
+  refreshOpenDungeons,
   rosterFor,
   type GuildProgress,
   type RewardOffer,
 } from '../logic/arena.ts';
+import type { GuildDive, GuildDiveMember } from '../logic/dive.ts';
 import { masteryRankCap } from '../logic/mastery.ts';
-import type { Seat } from '../data/types.ts';
+import type { DungeonId, Seat } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-const ARENA_SAVE_VERSION = 6;
+const ARENA_SAVE_VERSION = 7;
 
 interface RawSave {
   v?: unknown;
@@ -38,6 +41,10 @@ interface RawSave {
   chosen?: unknown;
   rewardPool?: unknown;
   offer?: unknown;
+  dungeons?: unknown;
+  dives?: unknown;
+  memberExp?: unknown;
+  materials?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
 }
@@ -75,9 +82,14 @@ export function loadGuildProgress(): GuildProgress {
     chosen,
     rewardPool,
     offer,
+    dungeons: [],
+    dives: readDives(data.dives),
+    memberExp: readMemberExp(data.memberExp),
+    materials: readCount(data.materials),
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
   };
+  refreshOpenDungeons(progress);
   normalizeFormation(progress);
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
@@ -204,6 +216,124 @@ function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]
   return seats;
 }
 
+// The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats and the
+// retreat rows. A dive that no longer fits the dungeon table is dropped.
+function readDives(raw: unknown): GuildDive[] {
+  if (!Array.isArray(raw)) return [];
+  const dives: GuildDive[] = [];
+  for (const item of raw) {
+    const dive = readDive(item);
+    if (dive) dives.push(dive);
+  }
+  return dives;
+}
+
+function readDive(raw: unknown): GuildDive | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
+  const dungeon = value.dungeon as DungeonId;
+  const floors = DUNGEONS[dungeon].floors.length;
+  if (!Array.isArray(value.members)) return null;
+  const members: GuildDiveMember[] = [];
+  for (const entry of value.members) {
+    const member = readDiveMember(entry);
+    if (!member) return null;
+    members.push(member);
+  }
+  if (members.length === 0) return null;
+  return {
+    dungeon,
+    floorIndex: clampCount(value.floorIndex, 0, floors - 1),
+    seed: readSeed(value.seed),
+    members,
+    retreat: readRetreatRules(value.retreat, floors),
+    records: [],
+    depth: clampCount(value.depth, 0, floors),
+    end: null,
+    exp: 0,
+    money: 0,
+  };
+}
+
+function readDiveMember(raw: unknown): GuildDiveMember | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.id !== 'string' || !ROSTER[value.id] || !isSeat(value.seat)) return null;
+  const hp = readNumber(value.hp);
+  const mp = readNumber(value.mp);
+  const spirit = readNumber(value.spirit);
+  if (hp === null || mp === null || spirit === null) return null;
+  return {
+    id: value.id,
+    seat: value.seat,
+    hp: Math.max(0, Math.round(hp)),
+    mp: Math.max(0, Math.round(mp)),
+    spirit: Math.max(0, Math.round(spirit)),
+    alive: value.alive === true,
+  };
+}
+
+function readRetreatRules(raw: unknown, floors: number): RetreatRule[] {
+  if (!Array.isArray(raw)) return [{ when: { kind: 'never' } }];
+  const rules: RetreatRule[] = [];
+  for (const item of raw) {
+    const rule = readRetreatRule(item, floors);
+    if (rule) rules.push(rule);
+  }
+  return rules.length > 0 ? rules : [{ when: { kind: 'never' } }];
+}
+
+function readRetreatRule(raw: unknown, floors: number): RetreatRule | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const when = (raw as { when?: unknown }).when;
+  if (!when || typeof when !== 'object') return null;
+  const value = when as { kind?: unknown; floor?: unknown; pct?: unknown };
+  if (typeof value.kind !== 'string' || !(RETREAT_KINDS as readonly string[]).includes(value.kind)) return null;
+  if (value.kind === 'reachedFloor') {
+    const floor = readNumber(value.floor);
+    if (floor === null) return null;
+    return { when: { kind: 'reachedFloor', floor: clampCount(floor, 1, floors) } };
+  }
+  if (value.kind === 'allyHpBelow' || value.kind === 'mageMpBelow') {
+    const pct = readNumber(value.pct);
+    if (pct === null) return null;
+    return { when: { kind: value.kind, pct: clampCount(pct, 1, 100) } };
+  }
+  if (value.kind === 'allyFell' || value.kind === 'never') return { when: { kind: value.kind } };
+  return null;
+}
+
+function readMemberExp(raw: unknown): Record<string, number> {
+  const exp: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return exp;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ROSTER[id]) continue;
+    exp[id] = readCount(value);
+  }
+  return exp;
+}
+
+function readCount(value: unknown): number {
+  const number = readNumber(value);
+  return number === null ? 0 : Math.max(0, Math.floor(number));
+}
+
+function clampCount(value: unknown, min: number, max: number): number {
+  const number = readNumber(value);
+  if (number === null) return min;
+  return Math.max(min, Math.min(max, Math.round(number)));
+}
+
+function readSeed(value: unknown): number {
+  const number = readNumber(value);
+  return number === null ? 0 : number >>> 0;
+}
+
+function readNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 function isSkillKey(key: string): boolean {
   const [kind, value] = key.split(':');
   if (!value) return false;
@@ -233,6 +363,17 @@ export function writeGuildProgress(progress: GuildProgress): void {
     chosen: progress.chosen,
     rewardPool: progress.rewardPool,
     offer: progress.offer,
+    dungeons: progress.dungeons,
+    dives: progress.dives.map(dive => ({
+      dungeon: dive.dungeon,
+      floorIndex: dive.floorIndex,
+      seed: dive.seed,
+      members: dive.members,
+      retreat: dive.retreat,
+      depth: dive.depth,
+    })),
+    memberExp: progress.memberExp,
+    materials: progress.materials,
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
   });

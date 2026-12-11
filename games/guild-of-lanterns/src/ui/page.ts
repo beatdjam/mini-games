@@ -3050,7 +3050,7 @@ function startDive(newSeed: boolean): void {
     dungeon: dungeonId(),
     seed,
     level: data.level,
-    retreat: data.retreat,
+    retreat: [data.retreat],
     partyGambits: data.rules,
   });
   $('glSeed').textContent = String(seed);
@@ -3537,7 +3537,7 @@ function endDiveFloor(run: BattleRun): void {
   stopTimer();
   const record = finishFloor(dive, run);
   showBetween(record);
-  if (record.retreat?.held) markRetreatHit();
+  if (record.retreat && record.retreat.held !== null) markRetreatHit();
   const wait = VIEW_TUNE.betweenSec * 1000;
   if (dive.end) {
     timer = window.setTimeout(() => {
@@ -3574,7 +3574,7 @@ function finishDive(): void {
     lastRun = run;
     const record = finishFloor(dive, run);
     showBetween(record);
-    if (record.retreat?.held) markRetreatHit();
+    if (record.retreat && record.retreat.held !== null) markRetreatHit();
     currentRun = null;
   }
   showDiveResult(dive);
@@ -3584,10 +3584,12 @@ function showBetween(record: ReturnType<typeof finishFloor>): void {
   const key = record.outcome === 'win' ? 'dive.cleared' : 'dive.failed';
   const lines = [t(key, { n: record.floor, hp: pct(record.hpRatio) })];
   if (record.retreat) {
+    const held = record.retreat.held;
+    const rule = record.retreat.rules[held ?? 0];
     lines.push(
       t('dive.retreatCheck', {
-        condition: formatRetreat(record.retreat.rule.when),
-        result: t(record.retreat.held ? 'dive.held' : 'dive.notHeld'),
+        condition: rule ? formatRetreat(rule.when) : '',
+        result: t(held === null ? 'dive.notHeld' : 'dive.held'),
       }),
     );
   }
@@ -4282,7 +4284,7 @@ function runDiveBatch(): void {
       dungeon: dungeonId(),
       seed: (base + i) >>> 0,
       level: data.level,
-      retreat: data.retreat,
+      retreat: [data.retreat],
       partyGambits: data.rules,
     });
     counts[result.end] = (counts[result.end] ?? 0) + 1;

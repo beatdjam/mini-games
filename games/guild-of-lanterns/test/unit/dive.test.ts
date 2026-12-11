@@ -3,9 +3,9 @@ import { DIVE_TUNE } from '../../src/data/dive.ts';
 import { GAMBITS } from '../../src/data/gambits.ts';
 import { createBattle, stepBattle } from '../../src/logic/battle.ts';
 import { createDive, finishFloor, runDive, startDiveBattle } from '../../src/logic/dive.ts';
-import { retreatHolds, type RetreatView } from '../../src/logic/retreat.ts';
+import { retreatHolds, retreatRowHolds, type RetreatView } from '../../src/logic/retreat.ts';
 
-const NEVER = { when: { kind: 'never' } } as const;
+const NEVER = [{ when: { kind: 'never' } }] as const;
 
 test('the same seed and settings give the same dive', () => {
   const options = { dungeon: 'forest', seed: 123, level: 5, gambits: GAMBITS.jack, retreat: NEVER } as const;
@@ -69,14 +69,28 @@ test('a dive that turns back after the first floor carries that depth home', () 
     seed: 1,
     level: 5,
     gambits: GAMBITS.focus,
-    retreat: { when: { kind: 'reachedFloor', floor: 1 } },
+    retreat: [{ when: { kind: 'never' } }, { when: { kind: 'reachedFloor', floor: 1 } }],
   });
   expect(result.end).toBe('return');
   expect(result.depth).toBe(1);
   expect(result.exp).toBe(DIVE_TUNE.expPerFloor);
   expect(result.money).toBe(DIVE_TUNE.moneyPerFloor);
   expect(result.floors).toHaveLength(1);
-  expect(result.floors[0].retreat?.held).toBe(true);
+  expect(result.floors[0].retreat?.held).toBe(1);
+});
+
+test('the retreat rows read from the top, and the first row that holds turns the party back', () => {
+  const view: RetreatView = {
+    nextFloor: 3,
+    allyHp: 40,
+    allyMaxHp: 100,
+    allyFell: false,
+    mageMp: 8,
+    mageMaxMp: 20,
+  };
+  expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'reachedFloor', floor: 3 } }], view)).toBe(1);
+  expect(retreatRowHolds([{ when: { kind: 'reachedFloor', floor: 3 } }, { when: { kind: 'never' } }], view)).toBe(0);
+  expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'allyFell' } }], view)).toBe(null);
 });
 
 test('finishing a floor past a wipe ends the dive with no reward', () => {

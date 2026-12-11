@@ -1,6 +1,7 @@
 // The arena and the guild: the leagues the matches are split into, the archive a win adds to, the roster and the
 // rules each member carries. It reads the battle module and never draws.
 import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
+import { DUNGEON_IDS, DUNGEONS } from '../data/dungeons.ts';
 import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
 import {
   LEAGUES,
@@ -35,8 +36,9 @@ import {
   temperamentAllows,
   type GuildMember,
 } from '../data/roster.ts';
-import type { ClassKind, PartySlot, Row, Seat } from '../data/types.ts';
+import type { ClassKind, DungeonId, PartySlot, Row, Seat } from '../data/types.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from './battle.ts';
+import type { GuildDive } from './dive.ts';
 import { elementOfAction } from './elements.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from './mastery.ts';
 
@@ -238,6 +240,10 @@ export interface GuildProgress {
   chosen: string[]; // the condition and action parts taken at conquests
   rewardPool: string[]; // the candidate keys not taken yet
   offer: RewardOffer | null; // a conquest reward waiting for the player
+  dungeons: DungeonId[]; // the dungeons the guild has opened
+  dives: GuildDive[]; // the dives in progress, one per group
+  memberExp: Record<string, number>; // the experience each member has stored
+  materials: number; // the guild's materials, the dungeons' money
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
 }
@@ -277,6 +283,20 @@ export function partySeats(cleared: number): number {
   return seats;
 }
 
+// The dungeons the guild's conquered leagues have opened, in the dungeon table's order.
+export function openDungeons(progress: GuildProgress): DungeonId[] {
+  return DUNGEON_IDS.filter(id => progress.conquered.includes(DUNGEONS[id].openLeague));
+}
+
+// Keep the guild's own list of open dungeons in step with the conquered leagues.
+export function refreshOpenDungeons(progress: GuildProgress): void {
+  progress.dungeons = openDungeons(progress);
+}
+
+export function dungeonOpen(progress: GuildProgress, id: DungeonId): boolean {
+  return openDungeons(progress).includes(id);
+}
+
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
@@ -295,11 +315,25 @@ export function createGuildProgress(): GuildProgress {
     chosen: [],
     rewardPool: [],
     offer: null,
+    dungeons: [],
+    dives: [],
+    memberExp: {},
+    materials: 0,
     introClosed: false,
     clearSeen: false,
   };
+  refreshOpenDungeons(progress);
   normalizeFormation(progress);
   return progress;
+}
+
+// The members who are out on a dive. The arena leaves them out until they come home.
+export function divingMemberIds(progress: GuildProgress): string[] {
+  const ids: string[] = [];
+  for (const dive of progress.dives) {
+    for (const member of dive.members) ids.push(member.id);
+  }
+  return ids;
 }
 
 export function guildParts(progress: GuildProgress): ArenaParts {
@@ -312,9 +346,11 @@ export function memberRank(progress: GuildProgress, id: string): number {
   return masteryRankCap(progress.conquered.length);
 }
 
-// The members who go out, in seat order. The page counts its party slots by this order.
+// The members who go out, in seat order. A member out on a dive is left out until the dive comes home.
 export function deployedMembers(progress: GuildProgress): GuildMember[] {
+  const diving = new Set(divingMemberIds(progress));
   return seatOrder(progress)
+    .filter(id => !diving.has(id))
     .map(id => ROSTER[id])
     .filter((member): member is GuildMember => member !== undefined);
 }
@@ -687,6 +723,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   }
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
+  refreshOpenDungeons(progress);
   return {
     outcome: result.outcome,
     won,

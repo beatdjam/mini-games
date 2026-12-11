@@ -8,6 +8,7 @@ import {
   normalizeFormation,
   normalizeGuildRules,
   partySeats,
+  refreshOpenDungeons,
   rosterFor,
   type GuildProgress,
 } from '../src/logic/arena.ts';
@@ -33,9 +34,14 @@ function guildAt(cleared: number, chosen: readonly string[]): GuildProgress {
   progress.fresh = [];
   progress.rewardPool = [];
   progress.offer = null;
+  progress.dungeons = [];
+  progress.dives = [];
+  progress.memberExp = {};
+  progress.materials = 0;
   progress.introClosed = true;
   progress.clearSeen = cleared >= ARENA_MATCHES.length;
   normalizeGuildRules(progress);
+  refreshOpenDungeons(progress);
   normalizeFormation(progress);
   return progress;
 }

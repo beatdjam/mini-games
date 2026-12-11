@@ -1,0 +1,331 @@
+// The guild's dive: a party of guild members walks a dungeon's floors, carrying its wounds, and brings home experience
+// for the members and materials for the guild. The party, its seats and its rules come from the guild. It reads the
+// battle and the guild and never draws.
+import { DIVE_TUNE } from '../data/dive.ts';
+import { DUNGEONS } from '../data/dungeons.ts';
+import { BATTLE_RULES } from '../data/rules.ts';
+import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, seatRow } from '../data/roster.ts';
+import type { RetreatRule } from '../data/gambits.ts';
+import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
+import {
+  divingMemberIds,
+  guildParts,
+  memberRank,
+  memberSlotsFor,
+  normalizeMemberRules,
+  openDungeons,
+  type GuildProgress,
+} from './arena.ts';
+import { battleResult, createBattle, partyBase, stepBattle, type BattleRun } from './battle.ts';
+import {
+  floorSeed,
+  type DiveEnd,
+  type DiveFloor,
+  type DiveResult,
+  type GuildDive,
+  type GuildDiveMember,
+  type RetreatCheck,
+} from './dive.ts';
+import { masteryStatMul } from './mastery.ts';
+import { retreatRowHolds, type RetreatView } from './retreat.ts';
+
+export interface GuildDiveOptions {
+  dungeon: DungeonId;
+  seed: number;
+  members: readonly string[]; // member ids, in the order the dive lines up
+  retreat: readonly RetreatRule[];
+}
+
+// One member's full HP, MP and spirit at the dungeon's level, with the mastery rank's growth on HP.
+interface DiveMax {
+  hp: number;
+  mp: number;
+  spirit: number;
+}
+
+interface DiveBase {
+  party: PartySlot[];
+  ranks: number[];
+  base: readonly { maxHp: number; maxMp: number; maxSpirit: number }[];
+}
+
+// Start a dive with the guild's members. The dungeon must be open, the members must be in the guild, and nobody may
+// already be out on another dive. The dive joins the guild's list so the page can show more than one.
+export function createGuildDive(progress: GuildProgress, options: GuildDiveOptions): GuildDive | null {
+  if (!openDungeons(progress).includes(options.dungeon)) return null;
+  const diving = new Set(divingMemberIds(progress));
+  const ids: string[] = [];
+  for (const id of options.members) {
+    if (!ROSTER[id] || !progress.roster.includes(id) || diving.has(id) || ids.includes(id)) continue;
+    if (ids.length < SEATS.length) ids.push(id);
+  }
+  if (ids.length === 0) return null;
+
+  const seats = diveSeats(progress, ids);
+  const party = ids.map((id, at) => {
+    const seat = seats[at]!;
+    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
+  });
+  const ranks = ids.map(id => memberRank(progress, id));
+  const base = partyBase(DUNGEONS[options.dungeon].level, BATTLE_RULES, party);
+  const members: GuildDiveMember[] = ids.map((id, at) => ({
+    id,
+    seat: seats[at]!,
+    hp: Math.round(base[at]!.maxHp * masteryStatMul(ranks[at]!)),
+    mp: base[at]!.maxMp,
+    spirit: base[at]!.maxSpirit,
+    alive: true,
+  }));
+  const retreat = options.retreat.length > 0 ? options.retreat.map(rule => cloneRetreat(rule)) : [neverRetreat()];
+  const dive: GuildDive = {
+    dungeon: options.dungeon,
+    floorIndex: 0,
+    seed: options.seed >>> 0,
+    members,
+    retreat,
+    records: [],
+    depth: 0,
+    end: null,
+    exp: 0,
+    money: 0,
+  };
+  progress.dives.push(dive);
+  return dive;
+}
+
+// The battlefield the dive's next floor starts: the members' carried HP, MP and spirit, their seats, their rules and
+// the dungeon's own level.
+export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
+  const { party, ranks } = diveBase(progress, dive);
+  const parts = guildParts(progress);
+  const gambits = dive.members.map((member, at) => {
+    const def = ROSTER[member.id];
+    return def ? normalizeMemberRules(progress.rules[member.id] ?? [], parts, def, ranks[at] ?? 1) : [];
+  });
+  const slotLimit = dive.members.reduce((most, member, at) => {
+    const def = ROSTER[member.id];
+    return def ? Math.max(most, memberSlotsFor(parts, def, ranks[at] ?? 1)) : most;
+  }, 0);
+  return createBattle({
+    encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
+    seed: floorSeed(dive.seed, dive.floorIndex),
+    level: DUNGEONS[dive.dungeon].level,
+    party,
+    partyGambits: gambits,
+    slotLimit,
+    masteryRanks: ranks,
+    start: dive.members.map(member => ({
+      hp: member.hp,
+      mp: member.mp,
+      spirit: member.spirit,
+      alive: member.alive,
+    })),
+  });
+}
+
+// Move the dive past the floor it just fought. A wipe or a clear ends it; so does a climbed retreat row or a battle
+// that hit its time limit. The end settles the reward into the guild and takes the dive off the list.
+export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, run: BattleRun): DiveFloor {
+  const floor = dive.floorIndex + 1;
+  const encounter = DUNGEONS[dive.dungeon].floors[dive.floorIndex]!;
+  const result = battleResult(run);
+  const anyAlive = run.allies.some(ally => ally.alive);
+  for (let at = 0; at < dive.members.length; at++) {
+    const member = dive.members[at]!;
+    const ally = run.allies[at];
+    if (!ally) continue;
+    member.hp = ally.hp;
+    member.mp = ally.mp;
+    member.spirit = ally.spirit;
+    member.alive = ally.alive;
+  }
+  const maxes = diveMaxes(progress, dive);
+
+  let end: DiveEnd | null = null;
+  let retreat: RetreatCheck | null = null;
+  if (!anyAlive) {
+    end = 'wipe';
+  } else if (result.outcome !== 'win') {
+    end = 'return';
+  } else {
+    dive.depth++;
+    if (dive.floorIndex + 1 >= DUNGEONS[dive.dungeon].floors.length) {
+      end = 'clear';
+    } else {
+      restMembers(dive.members, maxes);
+      const view = retreatView(dive, maxes);
+      const held = retreatRowHolds(dive.retreat, view);
+      retreat = { rules: dive.retreat, held };
+      if (held !== null) end = 'return';
+      else dive.floorIndex++;
+    }
+  }
+
+  const record: DiveFloor = {
+    floor,
+    encounter,
+    outcome: result.outcome,
+    hpRatio: partyHpRatio(dive.members, maxes),
+    allyHp: dive.members.map(member => member.hp),
+    retreat,
+    end,
+  };
+  dive.records.push(record);
+  if (end) {
+    dive.end = end;
+    if (end === 'wipe') {
+      dive.exp = 0;
+      dive.money = 0;
+    } else {
+      dive.exp = dive.depth * DIVE_TUNE.expPerFloor;
+      dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
+    }
+    settleGuildDive(progress, dive);
+  }
+  return record;
+}
+
+// A dive run to its end, for a test or the batch button. A dungeon that is not open returns null.
+export function runGuildDive(progress: GuildProgress, options: GuildDiveOptions): DiveResult | null {
+  const dive = createGuildDive(progress, options);
+  if (!dive) return null;
+  while (!dive.end) {
+    const run = startGuildDiveBattle(progress, dive);
+    while (!run.done) stepBattle(run);
+    finishGuildDiveFloor(progress, dive, run);
+  }
+  return guildDiveResult(progress, dive);
+}
+
+export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveResult {
+  const maxes = diveMaxes(progress, dive);
+  return {
+    end: dive.end ?? 'return',
+    depth: dive.depth,
+    exp: dive.exp,
+    money: dive.money,
+    hpRatio: partyHpRatio(dive.members, maxes),
+    floors: dive.records,
+  };
+}
+
+// Pay the dive's reward into the guild. A wipe carries nothing home. The dive leaves the guild's list.
+export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void {
+  const at = progress.dives.indexOf(dive);
+  if (at < 0) return;
+  if (dive.end === 'return' || dive.end === 'clear') {
+    progress.materials += dive.money;
+    shareExperience(progress, dive.members, dive.exp);
+  }
+  progress.dives.splice(at, 1);
+}
+
+function shareExperience(progress: GuildProgress, members: readonly GuildDiveMember[], exp: number): void {
+  if (members.length === 0) return;
+  const share = Math.floor(exp / members.length);
+  let rest = exp - share * members.length;
+  for (const member of members) {
+    const extra = rest > 0 ? 1 : 0;
+    rest -= extra;
+    progress.memberExp[member.id] = (progress.memberExp[member.id] ?? 0) + share + extra;
+  }
+}
+
+// The seats a dive lines up in. A member keeps its guild seat when it has one; the rest take the lowest free seat in
+// their own row. The dive itself never has two members in one seat.
+function diveSeats(progress: GuildProgress, ids: readonly string[]): Seat[] {
+  const used = new Set<Seat>();
+  const seats: (Seat | undefined)[] = ids.map(id => {
+    const seat = progress.seats[id];
+    if (seat === undefined || used.has(seat)) return undefined;
+    used.add(seat);
+    return seat;
+  });
+  for (let at = 0; at < ids.length; at++) {
+    if (seats[at] !== undefined) continue;
+    const member = ROSTER[ids[at]!]!;
+    const preferred = member.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
+    if (seat === undefined) continue;
+    used.add(seat);
+    seats[at] = seat;
+  }
+  return seats.map((seat, at) => seat ?? SEATS[at]!);
+}
+
+function diveBase(progress: GuildProgress, dive: GuildDive): DiveBase {
+  const party: PartySlot[] = dive.members.map(member => ({
+    classKind: ROSTER[member.id]!.classKind,
+    row: seatRow(member.seat),
+    seat: member.seat,
+  }));
+  const ranks = dive.members.map(member => memberRank(progress, member.id));
+  const base = partyBase(DUNGEONS[dive.dungeon].level, BATTLE_RULES, party);
+  return { party, ranks, base };
+}
+
+function diveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
+  const { base, ranks } = diveBase(progress, dive);
+  return base.map((stats, at) => ({
+    hp: Math.round(stats.maxHp * masteryStatMul(ranks[at] ?? 1)),
+    mp: stats.maxMp,
+    spirit: stats.maxSpirit,
+  }));
+}
+
+function restMembers(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): void {
+  for (let at = 0; at < members.length; at++) {
+    const member = members[at]!;
+    const max = maxes[at]!;
+    if (!member.alive) continue;
+    member.hp = Math.min(max.hp, member.hp + Math.round(max.hp * DIVE_TUNE.restHp));
+    member.mp = Math.min(max.mp, member.mp + Math.round(max.mp * DIVE_TUNE.restMp));
+    member.spirit = Math.min(max.spirit, member.spirit + Math.round(max.spirit * DIVE_TUNE.restSpirit));
+  }
+}
+
+function retreatView(dive: GuildDive, maxes: readonly DiveMax[]): RetreatView {
+  let allyHp = 0;
+  let allyMaxHp = 0;
+  let mageMp = 0;
+  let mageMaxMp = 0;
+  let allyFell = false;
+  for (let at = 0; at < dive.members.length; at++) {
+    const member = dive.members[at]!;
+    const max = maxes[at]!;
+    allyHp += member.hp;
+    allyMaxHp += max.hp;
+    if (!member.alive) allyFell = true;
+    if (ROSTER[member.id]?.classKind === 'mage') {
+      mageMp += member.mp;
+      mageMaxMp += max.mp;
+    }
+  }
+  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp };
+}
+
+function partyHpRatio(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): number {
+  let hp = 0;
+  let max = 0;
+  for (let at = 0; at < members.length; at++) {
+    hp += members[at]!.hp;
+    max += maxes[at]!.hp;
+  }
+  return max === 0 ? 0 : hp / max;
+}
+
+function neverRetreat(): RetreatRule {
+  return { when: { kind: 'never' } };
+}
+
+function cloneRetreat(rule: RetreatRule): RetreatRule {
+  switch (rule.when.kind) {
+    case 'reachedFloor':
+      return { when: { kind: rule.when.kind, floor: rule.when.floor } };
+    case 'allyHpBelow':
+    case 'mageMpBelow':
+      return { when: { kind: rule.when.kind, pct: rule.when.pct } };
+    default:
+      return { when: { kind: rule.when.kind } };
+  }
+}

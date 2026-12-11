@@ -274,6 +274,7 @@
   - 条件と行動の候補は無く、制覇で選ぶ物はない。
   - 席は出る人数の上限を増やす。見習いリーグの制覇で `PARTY_TUNE.seats` の3から4になる。
   - 制覇すると全員の熟練の段が `MASTERY_TUNE.capPerLeague` だけ上がる。段で開いた技・ルールの枠・能力値の上がりは制覇の結果として返し、制覇の報酬に1行ずつ出す（10章・11章）。
+  - 見習いリーグを制覇すると、森 `forest` の潜行が開く（12章）。開いたダンジョンは `openDungeons` in `src/logic/arena.ts` が決める。
 
 | リーグ | 試合 `id` | テーマ | 制覇で来る仲間 |
 | --- | --- | --- | --- |
@@ -432,15 +433,21 @@
   - 制覇で開いた技・ルールの枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。ルールの枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」と森の潜行は、確かめの道具としてギルドから開ける（12章）。
-- 保存は `ARENA_SAVE_KEY`。書庫・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
+- 保存は `ARENA_SAVE_KEY`。書庫・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・仲間ごとの経験・素材・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
+  - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・今の階・HP・MP・気力・生死・引き返す条件の行を持つ（12章）。
   - 保存の版は `ARENA_SAVE_VERSION`。前の版の保存は読まずに、最初から始める。
 
 ## 12. 潜行（ダンジョンと連戦）
 
-- ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts`。
-  - 最初のダンジョンは森 `forest` で、5階。
+- ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts` と `src/logic/guildDive.ts`。
+  - 最初のダンジョンは森 `forest` で、5階。見習いリーグを制覇すると開く（8章）。
   - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男の順。
+  - 階の戦闘のレベルはダンジョンごとの `DUNGEONS.<id>.level` で決める。闘技場の `ARENA_TUNE.level` は読まない。
   - 最後の階のあとは引き返す条件を見ない。HP が残っていれば、最後の階を抜いた時点で踏破になる。
+- ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
+  - ギルドは `GuildProgress.dives` に複数の潜行を持てる。
+  - 席と作戦は闘技場の組み方と同じ。仲間ごとのルールを読み、闘技場に出ている仲間も控えも選べる。
+  - 潜っている仲間は、帰るまで闘技場の組から外す。`deployedMembers` in `src/logic/arena.ts`。
 - HP・MP・気力は階を進んでも戻らない。階の間で `DIVE_TUNE.restHp`・`DIVE_TUNE.restMp`・`DIVE_TUNE.restSpirit` の割合だけ戻る。
   - 倒れた味方は、その潜行の間は倒れたまま。蘇生は無い。
   - 各階の戦闘は、前の階の HP・MP・気力・生死を `BattleOptions.start` で受け取る。
@@ -452,17 +459,18 @@
 | 踏破 `clear` | 最後の階を抜けた |
 | 全滅 `wipe` | 味方が全員倒れた |
 
-- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値とお金を持ち帰る。全滅なら持ち帰らない。
-  - 経験値は `DIVE_TUNE.expPerFloor` × 深さ、お金は `DIVE_TUNE.moneyPerFloor` × 深さ。
-  - 経験値とお金は数字として出すだけで、育成には使わない。
+- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値と素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
+  - 経験値は `DIVE_TUNE.expPerFloor` × 深さを、潜った仲間に分けて `GuildProgress.memberExp` に貯める。経験値は貯めるだけで、レベルには使わない。
+  - `DIVE_TUNE.moneyPerFloor` × 深さを、`GuildProgress.materials` に素材として足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
-- 画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
+- 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
+  - 試作の画面の潜行は、レベルを画面から選ぶ。ギルドの潜行はダンジョンのレベルを使う。
 
 ### 引き返す条件
 
-- パーティに1つ「引き返す条件」の枠がある。キャラのガンビットの枠とは別にする。
-- 階を抜けて次の階へ入る前に評価し、当たったら帰還する。戦闘の途中では評価しない。
-- 条件は `RetreatCondition`・`retreatHolds` in `src/logic/retreat.ts`。キャラのガンビットと同じく、条件を表に足せる。
+- 潜行の組は「引き返す条件」の行を複数持てる。キャラのガンビットの枠とは別にする。
+- 階を抜けて次の階へ入る前に、行を上から順に見て、最初に当たった行で帰還する。戦闘の途中では評価しない。
+- 条件は `RetreatCondition`・`retreatHolds`・`retreatRowHolds` in `src/logic/retreat.ts`。キャラのガンビットと同じく、条件を表に足せる。
 
 | 条件 | 成り立つとき |
 | --- | --- |
@@ -682,10 +690,17 @@
 | `DIVE_TUNE.restMp` | 0.2 | 階の間で、生きている味方が最大 MP に対して取り戻す割合 |
 | `DIVE_TUNE.restSpirit` | 0.2 | 階の間で、生きている味方が最大の気力に対して取り戻す割合 |
 | `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値 |
-| `DIVE_TUNE.moneyPerFloor` | 6 | 抜けた1階あたりのお金 |
+| `DIVE_TUNE.moneyPerFloor` | 6 | 抜けた1階あたりの素材（`money`） |
 | `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階に着いた」が最初に選ぶ階 |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
+
+ダンジョンの値は `DUNGEONS` in `src/data/dungeons.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `DUNGEONS.forest.level` | 5 | レベル; 森の階の戦闘のレベル |
+| `DUNGEONS.forest.openLeague` | `novice` | 森を開くリーグ |
 
 森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・大男。
 
@@ -813,7 +828,7 @@
   - 選択肢を開いたときにも、同じ説明を `title` で出す。
   - 属性の技は、行動を選ぶと属性の色が付く。属性の攻撃には、今の相手への効き目の印を付ける。弱点の敵がいれば◎、効きにくい敵だけなら△、どちらでもなければ印を付けない。
   - 用意した組は `GAMBITS` の9つを読み込める。短い組は、最後に「いちばん近い敵 → 攻撃」を足して枠を埋める。リーグでは出さない。
-  - 引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜森の階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
+  - 試作の画面の引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜森の階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
   - 遊び方・遭遇・レベル・4人分のルール・引き返す条件は `core/store.ts` に保存し、開き直しても残す。保存のキーは `src/ui/save.ts` の `SAVE_KEY`。ギルドの保存は11章。
 - 相手の一覧と戦場の敵のカードには、属性の印に加えて、その敵に強い属性を「弱点」、その敵が効きにくくする属性を「効きにくい」として出す。属性の無い敵には出さない。
 - 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/page.ts` が描く。

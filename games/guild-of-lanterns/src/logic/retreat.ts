@@ -1,6 +1,6 @@
-// Reading the party's retreat row between floors. The condition table lives here, so the dive loop only asks whether
-// the row holds.
-import type { RetreatCondition } from '../data/gambits.ts';
+// Reading the party's retreat rows between floors. The condition table lives here, so the dive loop only asks whether
+// a row holds.
+import type { RetreatCondition, RetreatRule } from '../data/gambits.ts';
 
 // What a retreat condition may look at. The dive fills it after a floor is cleared and before the next one starts.
 export interface RetreatView {
@@ -10,6 +10,14 @@ export interface RetreatView {
   allyFell: boolean; // at least one ally is down
   mageMp: number; // the mage's total MP (0 when the mage is down)
   mageMaxMp: number;
+}
+
+// The first row that holds, read from the top. A row that holds early wins, and no row holding returns null.
+export function retreatRowHolds(rules: readonly RetreatRule[], view: RetreatView): number | null {
+  for (let i = 0; i < rules.length; i++) {
+    if (retreatHolds(rules[i]!.when, view)) return i;
+  }
+  return null;
 }
 
 export function retreatHolds(condition: RetreatCondition, view: RetreatView): boolean {

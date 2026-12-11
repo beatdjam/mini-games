@@ -7,6 +7,8 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
   // a retreat check, so a party that keeps enough HP can clear the dungeon.
   forest: {
     name: 'forest',
+    level: 5, // provisional (仮)
+    openLeague: 'novice',
     floors: ['sky', 'gale', 'gale', 'guard', 'brute'],
   },
 };
