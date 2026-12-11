@@ -1,18 +1,17 @@
 import { beforeAll, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
-import { ARENA_MATCHES } from '../../src/data/arena.ts';
+import { allLeaguesConqueredGuild } from '../fixtures.ts';
 import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
+import { bootPage } from './helpers.ts';
 
 beforeAll(async () => {
-  await page.viewport(1280, 800);
+  // A save with every league conquered, but the clear screen not shown yet.
+  const guild = allLeaguesConqueredGuild();
+  guild.clearSeen = false;
+  await bootPage(guild);
 });
 
 test('an all-conquered save opens the clear screen once, and the guild keeps a record of it', async () => {
-  // A save with every league conquered: the page reads it when the game modules start.
-  localStorage.setItem(ARENA_SAVE_KEY, JSON.stringify({ v: 4, cleared: ARENA_MATCHES.length }));
-  await import('../../src/main.ts');
-
   const clear = el<HTMLElement>('#glClear');
   expect(clear.hidden).toBe(false);
   expect(el('#glClearTitle').textContent).toBe(t('guild.clear.title'));

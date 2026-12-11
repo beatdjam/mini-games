@@ -68,6 +68,31 @@ test('a melee rule aimed at an airborne flyer is passed over', () => {
   expect(event?.targets[0]?.effect).not.toBe('blocked');
 });
 
+test('a melee is blocked while a flyer is up and lands once it comes down', () => {
+  const run = createBattle({
+    enemies: [{ kind: 'harpy', row: 'front' }],
+    seed: 7,
+    level: 1,
+    party: [{ classKind: 'swordsman', row: 'front', seat: 1 }],
+    partyGambits: [[NEAREST]],
+  });
+  // The harpy starts in the air, so the swordsman's first swing reaches nothing.
+  const first = firstActorEvent(run, 'swordsman-0');
+  expect(first?.action).toBe('attack');
+  expect(first?.targets[0]?.effect).toBe('blocked');
+  expect(run.enemies[0].airborne).toBe(true);
+
+  // It comes down on its own; the next swing, made while it is down, hits.
+  while (!run.done && run.enemies[0].airborne) stepBattle(run);
+  expect(run.enemies[0].airborne).toBe(false);
+  run.allies[0].gauge = run.tune.gaugeMax;
+  run.enemies[0].gauge = 0;
+  stepBattle(run);
+  const landed = run.events.find(event => event.actorId === 'swordsman-0' && event.action === 'attack');
+  expect(landed?.targets[0]?.effect).not.toBe('blocked');
+  expect(landed?.targets[0]?.damage).toBeGreaterThan(0);
+});
+
 const NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
 
 test('the area hit splits its total across the enemies it reaches', () => {
@@ -473,6 +498,30 @@ test('the healer enemy -> interrupting shot stops the shaman cast', () => {
   expect(caster.casting).toBe(false);
   // The shot empties the gauge; the same step then adds the shaman's small fill for the first time.
   expect(caster.gauge).toBeLessThan(caster.speed * run.tune.dt + 0.001);
+});
+
+test('a fixed seed has the interrupting shot stop the storm cast', () => {
+  const INTERRUPT: GambitRule = { when: { kind: 'castingEnemy' }, then: 'interruptShot' };
+  const run = createBattle({
+    encounter: 'gale',
+    seed: 0,
+    level: 1,
+    partyGambits: [[NEAREST], [NEAREST], [INTERRUPT, NEAREST], [NEAREST]],
+  });
+  let castSeen = false;
+  let shot: BattleEvent | null = null;
+  while (!run.done && !shot) {
+    stepBattle(run);
+    if (run.events.some(item => item.action === 'casting' && item.actorId.startsWith('storm'))) castSeen = true;
+    shot = run.events.find(item => item.action === 'interruptShot' && item.interrupted) ?? null;
+  }
+  expect(castSeen).toBe(true);
+  expect(shot?.actorId).toBe('archer-2');
+  expect(shot?.targets[0]?.id).toBe('storm-0');
+  expect(shot?.interruptedCast).toBe('area');
+  const caster = run.enemies.find(enemy => enemy.id === 'storm-0');
+  expect(caster?.casting).toBe(false);
+  expect(run.allies.find(ally => ally.id === 'archer-2')?.interrupts).toBe(1);
 });
 
 test('a taunt takes the brute charge from the front swordsman', () => {
