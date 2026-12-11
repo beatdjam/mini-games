@@ -1,7 +1,7 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
-import { sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
+import { musicVolume, setMusic, sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
@@ -30,6 +30,7 @@ import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE } from '../data/sfx.ts';
 import { WIPE_TUNE } from '../data/dive.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
+import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
   battleResult,
@@ -195,6 +196,9 @@ let fightGlowTimer: number | null = null;
 let revealExamples: ArenaExample[] = [];
 // The result frame the last battle or dive left, so the small button can open it again after a close.
 let lastResultBox: HTMLElement | null = null;
+// The song the screen plays, so a jingle can return to it, and the timer that brings that song back.
+let baseMusic: { name: string; boss: boolean } | null = null;
+let jingleTimer: number | null = null;
 // The fight's four way-on buttons, moved into the result frame while it is on screen.
 const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
 
@@ -536,6 +540,56 @@ function saveSoundSettings(): void {
 function applySoundSettings(): void {
   const { sfx: effects, bgm, muted } = data.settings;
   setVolumes(muted ? 0 : effects, muted ? 0 : bgm);
+  musicVolume(); // the music bus reads the volume the engine now holds
+}
+
+// The screen's song: the guild and the build screen have their own, and a fight takes its battlefield's. The upper
+// leagues and each league's last match play that song as the engine's boss arrangement.
+function sceneNow(): { name: string; boss: boolean } {
+  let scene: MusicScene = 'guild';
+  let field = battleBackdrop();
+  if (!isGuildMode())
+    scene = screen === 'build' ? 'build' : isArenaMode() && isStrongMatch(arenaMatch) ? 'strong' : 'fight';
+  if (isGuildMode() || screen === 'build') field = 'yard';
+  return { name: sceneMusic(scene, field), boss: scene === 'strong' };
+}
+
+function clearJingle(): void {
+  if (jingleTimer === null) return;
+  window.clearTimeout(jingleTimer);
+  jingleTimer = null;
+}
+
+// Move to the screen's song: a new scene or battle takes over from a jingle or a duck.
+function syncMusic(): void {
+  clearJingle();
+  baseMusic = sceneNow();
+  musicVolume(1);
+  setMusic(baseMusic.name, baseMusic.boss);
+}
+
+// A short jingle for a win, a loss, a conquest or the whole guild's clear; the screen's song comes back after it.
+function playJingle(kind: JingleKind): void {
+  clearJingle();
+  const jingle = JINGLES[kind];
+  const base = baseMusic ?? sceneNow();
+  musicVolume(1);
+  setMusic(jingle.style);
+  jingleTimer = window.setTimeout(() => {
+    jingleTimer = null;
+    setMusic(base.name, base.boss);
+    if (resultFrameOpen()) musicVolume(MUSIC_TUNE.resultDuck);
+  }, jingle.ms);
+}
+
+function resultFrameOpen(): boolean {
+  return !$('glResult').hidden || !$('glDiveResult').hidden;
+}
+
+// Lower the music while a result frame covers the stage, unless a jingle is already playing (its timer lowers it).
+function duckResultMusic(open: boolean): void {
+  if (jingleTimer !== null) return;
+  musicVolume(open ? MUSIC_TUNE.resultDuck : 1);
 }
 
 function parseSpeed(value: string | undefined): Speed {
@@ -586,6 +640,7 @@ function hide(box: HTMLElement): void {
     restoreFightActions();
     lastResultBox = null;
     $('glResultReopen').hidden = true;
+    duckResultMusic(false);
   }
   box.hidden = true;
   box.replaceChildren();
@@ -618,6 +673,7 @@ function closeResultFrame(box: HTMLElement): void {
   box.hidden = true;
   lastResultBox = box;
   $('glResultReopen').hidden = false;
+  duckResultMusic(false);
   updateStageFilm();
 }
 
@@ -626,6 +682,7 @@ function reopenResultFrame(): void {
   if (!box || box.childElementCount === 0) return;
   box.hidden = false;
   $('glResultReopen').hidden = true;
+  duckResultMusic(true);
   updateStageFilm();
 }
 
@@ -1061,6 +1118,7 @@ function renderLocation(): void {
   $('glBuildTitle').hidden = guild || screen !== 'build';
   $('glFightLeague').hidden = guild || screen !== 'fight';
   $('glFightTitle').hidden = guild || screen !== 'fight';
+  syncMusic();
   if (guild) {
     renderGuild();
     return;
@@ -1759,6 +1817,7 @@ function showClearIfWon(): void {
 function openClear(): void {
   renderClearScreen();
   $('glClear').hidden = false;
+  playJingle('clear');
 }
 
 function closeClear(): void {
@@ -3498,6 +3557,7 @@ function nextSeed(): number {
 
 function startRun(newSeed: boolean): void {
   prepareFightActions();
+  syncMusic();
   if (isArenaMode()) startArenaRun(newSeed);
   else if (isDungeonMode()) startGuildDiveRun(newSeed);
   else if (isDiveMode()) startDive(newSeed);
@@ -3749,6 +3809,16 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null =
+    settle.conquered.length > 0
+      ? 'conquest'
+      : result.outcome === 'win'
+        ? 'win'
+        : result.outcome === 'lose'
+          ? 'lose'
+          : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
   playResultSfx(result.outcome);
   playRewardSfx(settle);
   const log = $('glLog');
@@ -4123,6 +4193,9 @@ function showGuildDiveResult(dive: GuildDive): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
   playDiveEndSfx(result.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
@@ -4193,6 +4266,9 @@ function showDiveResult(dive: DiveState): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
   playDiveEndSfx(result.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
@@ -4788,6 +4864,9 @@ function showResult(result: ReturnType<typeof battleResult>): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
+  const jingle: JingleKind | null = result.outcome === 'win' ? 'win' : result.outcome === 'lose' ? 'lose' : null;
+  if (jingle) playJingle(jingle);
+  else duckResultMusic(true);
   playResultSfx(result.outcome);
 }
 

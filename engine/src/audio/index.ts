@@ -16,4 +16,5 @@ export {
 } from './audio.ts';
 export { actx } from './audioCore.ts';
 export { LAYER_MIX, MUSIC, MUSIC_STYLES, musicInit, musicVolume, setMusic, setMusicMix } from './music.ts';
+export type { MusicPart, MusicStyle } from './music.ts';
 export { musicState, playStep } from './musicInstruments.ts';

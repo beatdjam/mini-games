@@ -783,6 +783,15 @@
   - 当たる・倒れる・詠唱・飛ぶ・降りる・空振りの音は `SFX_GAP` の間隔で重なりを抑える。
   - 勝ち負け・時間切れ、階を抜ける・引き返す・全滅・帰還、制覇・仲間・技の報酬にそれぞれ音を鳴らす。
   - 音は合成だけで作る。定義は `src/data/sfx.ts`、鳴らす所は `src/ui/page.ts`。
+- 音楽（票2516）
+  - 曲は engine の合成で作る。定義は `src/data/music.ts`、鳴らす所は `src/ui/page.ts`。音のファイルは持たない。
+  - 主題は `THEME_PROG` と `THEME_ARP` の1つ。ギルドは落ち着いたゆっくりにし、組む画面はギルドの曲から楽器を減らした静かな版にする。
+  - 戦闘は戦場ごとに `FIELD_MUSIC` の曲にする。戦場は `BATTLE_BACKDROPS` の6つで、ダンジョンは森の戦場の曲を使う。
+  - 上の段のリーグと各リーグの最後の試合は、その戦場の曲を engine の `bossArrangement` で強くした版にする。強い試合の判定は `isStrongMatch` in `src/data/music.ts`。
+  - 画面と戦場から曲を引く表は `SCENE_MUSIC`・`FIELD_MUSIC`、引く関数は `sceneMusic`。ギルド・組む・戦闘・強い試合の4つと、6つの戦場を覆う。
+  - 勝利・敗北・制覇・全リーグのクリアに短いジングルを鳴らす。曲と長さは `JINGLES` が持ち、`JINGLES.<名前>.ms` の後に元の画面の曲へ戻る。
+  - 結果の枠を開いている間は、曲を `MUSIC_TUNE.resultDuck` まで下げる。枠を閉じたら戻す。
+  - 音量は音の設定の BGM の値に従う。層の音量は `LAYER_MIX`、切り替えの速さは `MUSIC.fadeOf` で決める。
 - 文字は見出し・本文・小・極小の段に分け、日本語は本文を大きめにして読めるようにする。
   - 組む画面と戦う画面は 1280×800 で縦のスクロールが出ない。幅 900 未満では中身を縦に並べる。
   - ギルドの書庫・リーグの一覧・仲間の一覧は上のタブで切り替える（11章）。
@@ -949,6 +958,30 @@
 | `VIEW_TUNE.ruleDropColor` | `#ffc46b` | 落とす位置の線の色 |
 | `VIEW_TUNE.ruleDragShadow` | `0 8px 18px rgba(4,7,16,0.55)` | ドラッグ中の行の影 |
 | `VIEW_TUNE.ruleDragThreshold` | 3 | px; 線を出し始めるまでに動かす距離 |
+
+`MUSIC_TUNE` in `src/data/music.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `MUSIC_TUNE.resultDuck` | 0.55 | 倍; 結果の枠を開いている間の曲の音量 |
+| `MUSIC_TUNE.jingleTailMs` | 400 | ms; ジングルの1小節に足す余白 |
+
+`GL_MUSIC_STYLES` in `src/data/music.ts`。すべて仮。`root` は MIDI の音の番号。
+
+| 曲 | bpm | root | scale | パッド | アルペジオ | その他 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gl.guild` | 68 | 43 | `harmonic` | `triangle` | `triangle` | ベース `triangle`、弱いキックとハイハット |
+| `gl.build` | 60 | 43 | `harmonic` | `triangle` | `triangle` | ベースとドラムなし |
+| `gl.fieldYard` | 116 | 45 | `harmonic` | `triangle` | `square` | ベース `triangle`、4つ打ち |
+| `gl.fieldForest` | 90 | 43 | `harmonic` | `triangle` | `triangle` | ベース `triangle`、控えめなドラム |
+| `gl.fieldHighland` | 104 | 46 | `minor` | `triangle` | `square` | ベース `square` |
+| `gl.fieldCrypt` | 74 | 38 | `phrygian` | `sawtooth` | `square` | ドローンとクランク |
+| `gl.fieldStorm` | 138 | 40 | `phrygian` | `sawtooth` | `sawtooth` | ベース `sawtooth`、16分のハイハット |
+| `gl.fieldCave` | 66 | 36 | `locrian` | `triangle` | `triangle` | ドローンと風、低いオクターブ |
+| `gl.jingle.win` | 126 | 45 | `harmonic` | `triangle` | `square` | 主題を上る形にした |
+| `gl.jingle.lose` | 96 | 38 | `minor` | `triangle` | `triangle` | 主題を下る形にした |
+| `gl.jingle.conquest` | 132 | 48 | `harmonic` | `triangle` | `square` | 主題をファンファーレにした |
+| `gl.jingle.clear` | 100 | 43 | `harmonic` | `triangle` | `triangle` | 主題をそのまま広げた |
 
 `STAGE_VIEW` in `src/data/view.ts`。すべて仮。
 
