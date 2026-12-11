@@ -695,8 +695,10 @@ function selectMember(index: number): void {
   const count = activeParty().length;
   selectedMemberIndex = count === 0 ? 0 : Math.max(0, Math.min(count - 1, index));
   reachMemberIndex = selectedMemberIndex;
-  reachAction = 'attack';
-  reachWhen = { kind: 'nearestEnemy' };
+  // The arrow follows the picked member's first rule, the row the rule column highlights, not a fixed default.
+  const first = activeRules()[selectedMemberIndex]?.[0];
+  reachAction = first?.then ?? 'attack';
+  reachWhen = first?.when ?? { kind: 'nearestEnemy' };
   hideRuleHelp();
   renderParty();
   renderReach();

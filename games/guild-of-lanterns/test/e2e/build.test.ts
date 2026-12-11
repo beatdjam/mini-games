@@ -46,6 +46,8 @@ test('the build and fight screens fit one viewport, and the build shows the reac
     t('board.enemyNumbered', { name: t('enemy.harpy'), n: 1 }),
     t('board.enemyNumbered', { name: t('enemy.harpy'), n: 2 }),
   ]);
+  // The arrow follows the picked member's first rule, so set the front swordsman's first rule to the nearest enemy.
+  setRule(0, 0, 'nearestEnemy', 'attack');
   // The front swordsman reaches the golem but not the two flying harpies.
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(1);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(2);
@@ -59,10 +61,18 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect(el('#glEnemyHelp').textContent).toContain(t('builder.reach.airReason'));
 
   // The member in the back reaches all three tokens and still points at the one it aims at.
-  selectMember(2);
+  setRule(2, 0, 'nearestEnemy', 'attack');
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(3);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(0);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
+
+  // Picking a member points the arrow by that member's first rule, not by a fixed nearest-enemy default:
+  // with "a flying enemy" on the first row, coming back to the member still points at a harpy.
+  setRule(2, 0, 'flyingEnemy', 'attack');
+  selectMember(0);
+  selectMember(2);
+  expect(el<HTMLElement>('#glBoard .board-token.enemy[data-arrow="true"]').dataset.enemyKind).toBe('harpy');
+  setRule(2, 0, 'nearestEnemy', 'attack');
 
   // The fight opens from the build; the log fills, and the screen still fits one viewport.
   await setSeed(0);
