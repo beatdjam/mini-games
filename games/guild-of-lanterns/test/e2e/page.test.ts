@@ -4,7 +4,7 @@ import { el, t } from '@engine/core/index.ts';
 // loads the language files and starts the page, as the real page does
 import '../../src/main.ts';
 import { describeAction, describeCondition, describeEnemy } from '../../src/ui/describe.ts';
-import { backdropImage, backdropReady, backdropSourceUrl } from '../../src/ui/field.ts';
+import { backdropImage, backdropReady, backdropSourceUrl, buildBackground } from '../../src/ui/field.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
 import { VIEW_TUNE } from '../../src/data/view.ts';
@@ -106,6 +106,19 @@ function noScroll(node: HTMLElement, name: string): void {
   expect(node.scrollWidth, `${name} scrollWidth`).toBeLessThanOrEqual(node.clientWidth);
 }
 
+// How many different colours a row of a canvas holds. A band filled with one colour answers 1.
+function rowColorCount(canvas: HTMLCanvasElement, y: number): number {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 0;
+  const row = ctx.getImageData(0, y, canvas.width, 1).data;
+  const colors = new Set<string>();
+  for (let x = 0; x < canvas.width; x++) {
+    const i = x * 4;
+    colors.add(`${row[i]},${row[i + 1]},${row[i + 2]}`);
+  }
+  return colors.size;
+}
+
 test('the guild opens, picks the three who go out, and wins the first league match', () => {
   expect($guild().hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
@@ -161,7 +174,9 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   expect(mageRow.textContent).toContain(t('element.fire'));
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
   expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
-  // A full party says why the bench member cannot go out.
+  // A full party dims the bench and says why the member cannot go out.
+  const benchSwordsman = el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]');
+  expect(benchSwordsman.classList.contains('benched')).toBe(true);
   expect(el('#glRoster [data-roster-bench] .roster-full-reason').textContent).toBe(t('guild.rosterFull', { max: 3 }));
   // The deployed sit in the board's seat shape, and the empty seats stay dotted.
   expect(el('#glRoster [data-roster-seat="1"] [data-roster-member="swordsman-1"]')).toBeTruthy();
@@ -181,10 +196,20 @@ test('the guild opens, picks the three who go out, and wins the first league mat
   // Make room, send the swordsman out, then bring the mage back.
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
-  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(false);
+  const deploySwordsman = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
+  expect(deploySwordsman.disabled).toBe(false);
+  // With room to go out the bench stays bright and its button takes the main look.
+  expect(
+    el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]').classList.contains('benched'),
+  ).toBe(false);
+  expect(deploySwordsman.classList.contains('primary')).toBe(true);
   expect(el('#glRoster [data-roster-bench] .roster-full-reason')).toBeNull();
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  // Filling the seats again dims the member left on the bench.
+  expect(
+    el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="mage-1"]').classList.contains('benched'),
+  ).toBe(true);
   el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
   el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
@@ -738,6 +763,20 @@ test('the fight loads the picture of its battlefield backdrop', async () => {
   await expect
     .poll(() => (backdropReady('highland') ? backdropImage('highland').naturalWidth : 0), { timeout: 15000 })
     .toBe(416);
+});
+
+test('the battlefield picture covers the stage from edge to edge', async () => {
+  openLeagueMatch('novice', 1);
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const stage = el<HTMLCanvasElement>('#glStage .stage-canvas');
+  await expect.poll(() => backdropReady('highland'), { timeout: 15000 }).toBe(true);
+  // The stage draws this same picture at its own size. At 1280x800 the stage is taller than the picture's shape, so
+  // fitting its width used to leave a sky-coloured strip on top and a ground-coloured one below.
+  const drawn = buildBackground('highland', stage.clientWidth, stage.clientHeight, 1);
+  expect(rowColorCount(drawn, 0)).toBeGreaterThan(1);
+  expect(rowColorCount(drawn, drawn.height - 1)).toBeGreaterThan(1);
 });
 
 test('a member moves to an empty seat or swaps with another member', () => {

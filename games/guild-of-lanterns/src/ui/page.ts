@@ -1800,13 +1800,16 @@ function memberStats(member: GuildMember): {
 }
 
 // One roster card: the member's portrait, name, class, row, slots, temperament, mastery and attributes, with the
-// deploy toggle. A deployed card also names its first rule in the builder's own words.
+// deploy toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also
+// names its first rule in the builder's own words.
 function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
+  const partyFull = arena.party.length >= partySeats(arena.cleared);
+  const canDeploy = !deployed && !partyFull;
   if (deployed) item.classList.add('deployed');
-  else item.classList.add('benched');
+  else if (!canDeploy) item.classList.add('benched');
   // The member's portrait, so the roster reads like the member cards in a fight.
   const portrait = document.createElement('img');
   portrait.className = 'roster-emblem';
@@ -1840,7 +1843,8 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   button.className = 'roster-toggle';
   button.dataset.member = member.id;
   button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
-  button.disabled = !deployed && arena.party.length >= partySeats(arena.cleared);
+  button.disabled = !deployed && partyFull;
+  if (canDeploy) button.classList.add('primary');
   body.append(head, meta, temperament, mastery, rosterStats(member));
   if (elements) body.append(elements);
   body.append(button);
@@ -1925,7 +1929,8 @@ function rosterSeats(): HTMLElement {
   return area;
 }
 
-// The members left behind, dimmed below the seats. Their cards keep the same toggle.
+// The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
+// Their cards keep the same toggle.
 function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
   const list = document.createElement('div');
   list.className = 'roster-bench-list';
