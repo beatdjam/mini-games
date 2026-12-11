@@ -3693,7 +3693,8 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
     label.textContent = t(`row.${row}`);
     const grid = document.createElement('div');
     grid.className = 'seat-grid';
-    grid.style.gridTemplateColumns = `repeat(${cells.length}, minmax(0, 1fr))`;
+    // A row of one or two cards keeps each card within half the row, so a lone member does not stretch across it.
+    grid.style.gridTemplateColumns = `repeat(${Math.max(2, cells.length)}, minmax(0, 1fr))`;
     for (const cell of cells) {
       const cards = cell.entries.map(entry => {
         const rules = run?.allies[entry.index]?.gambitRules ?? activeRules()[entry.index] ?? [];
@@ -3770,6 +3771,33 @@ function emblemImage(classKind: string): string {
   return url;
 }
 
+// The status tags sit in the name row, so a member with many of them keeps the card's height. Two tags show and the
+// rest fold into one more tag; the title carries the whole list.
+const SEAT_MARK_LIMIT = 2;
+// A card with this many rules gets the tighter chip rows, so the third rule still fits the card's height.
+const SEAT_COMPACT_RULES = 3;
+
+function seatMarks(marks: readonly { text: string; interrupt?: boolean }[]): HTMLElement {
+  const box = document.createElement('span');
+  box.className = 'seat-marks';
+  box.title = marks.map(mark => mark.text).join(t('list.sep'));
+  for (const mark of marks.slice(0, SEAT_MARK_LIMIT)) {
+    const tag = document.createElement('span');
+    tag.className = mark.interrupt ? 'seat-mark seat-interrupt' : 'seat-mark';
+    tag.textContent = mark.text;
+    if (!mark.interrupt) tag.style.color = VIEW_TUNE.statusMarkColor;
+    box.append(tag);
+  }
+  if (marks.length > SEAT_MARK_LIMIT) {
+    const more = document.createElement('span');
+    more.className = 'seat-mark seat-mark-more';
+    more.textContent = t('battle.statusMore', { n: marks.length - SEAT_MARK_LIMIT });
+    more.style.color = VIEW_TUNE.statusMarkColor;
+    box.append(more);
+  }
+  return box;
+}
+
 function seatCard(
   index: number,
   seat: number,
@@ -3832,25 +3860,16 @@ function seatCard(
   if (ally) {
     if (ally.maxMp > 0) body.append(seatBar('mp', t('battle.mpLabel'), ally.mp, ally.maxMp));
     else if (ally.maxSpirit > 0) body.append(seatBar('spirit', t('battle.spiritLabel'), ally.spirit, ally.maxSpirit));
-    const marks: string[] = [];
-    if (ally.taunting) marks.push(t('field.taunt'));
-    if (ally.guarding) marks.push(t('field.guard'));
-    if (ally.covering) marks.push(t('field.cover'));
-    if (ally.slowTimer > 0) marks.push(t('field.slow'));
-    if (ally.wardTimer > 0) marks.push(t('field.ward'));
-    if (marks.length) {
-      const status = document.createElement('span');
-      status.className = 'seat-mark';
-      status.textContent = marks.join(t('list.sep'));
-      status.style.color = VIEW_TUNE.statusMarkColor;
-      body.append(status);
-    }
+    const marks: { text: string; interrupt?: boolean }[] = [];
+    if (ally.taunting) marks.push({ text: t('field.taunt') });
+    if (ally.guarding) marks.push({ text: t('field.guard') });
+    if (ally.covering) marks.push({ text: t('field.cover') });
+    if (ally.slowTimer > 0) marks.push({ text: t('field.slow') });
+    if (ally.wardTimer > 0) marks.push({ text: t('field.ward') });
     if (ally.classKind === 'archer' && ally.interrupts > 0) {
-      const interrupts = document.createElement('span');
-      interrupts.className = 'seat-mark seat-interrupt';
-      interrupts.textContent = t('field.interrupts', { n: ally.interrupts });
-      body.append(interrupts);
+      marks.push({ text: t('field.interrupts', { n: ally.interrupts }), interrupt: true });
     }
+    if (marks.length) head.append(seatMarks(marks));
   }
 
   const action = document.createElement('div');
@@ -3870,6 +3889,7 @@ function seatCard(
 
   const chips = document.createElement('div');
   chips.className = 'fight-rules';
+  if (rules.length >= SEAT_COMPACT_RULES) chips.classList.add('fight-rules-many');
   rules.forEach((rule, slot) => {
     const count = hitTally?.hits[index]?.[slot] ?? 0;
     const chip = document.createElement('span');

@@ -168,6 +168,8 @@
   --gl-fight-rule-size:11px; /* provisional (仮): a plan chip's words and count */
   --gl-fight-rule-small:10px; /* provisional (仮): a plan chip's words when they do not fit */
   --gl-fight-rule-gap:4px; /* provisional (仮): between plan chips */
+  --gl-fight-mark-size:8px; /* provisional (仮): a status tag in a member card's name row */
+  --gl-fight-mark-gap:2px; /* provisional (仮): between the status tags */
   --gl-fight-act-line:2px; /* provisional (仮): the amber line at the left of the member who moved */
   --gl-fight-row-gap:8px; /* provisional (仮): between the front and back plan rows */
   --gl-battle-info-width:280px; /* provisional (仮): the battle info popup */
@@ -600,7 +602,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .seat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;flex:1;min-width:0;min-height:0}
 .seat-stack{position:relative;display:flex;flex-direction:column;gap:var(--gl-battle-seat-down-gap);min-width:0;min-height:0}
 .seat-stack>.seat-layered{order:-1;flex:0 0 auto;grid-template-columns:var(--gl-battle-seat-down-emblem) minmax(0,1fr) auto;gap:4px;padding:0 4px;opacity:.7;pointer-events:none;border-left:0}
-.seat-stack>.seat-layered .seat-class,.seat-stack>.seat-layered .seat-bar,.seat-stack>.seat-layered .bar,.seat-stack>.seat-layered .fight-action,.seat-stack>.seat-layered .fight-rules,.seat-stack>.seat-layered .seat-mark,.seat-stack>.seat-layered .seat-interrupt,.seat-stack>.seat-layered .rule-badge{display:none}
+.seat-stack>.seat-layered .seat-class,.seat-stack>.seat-layered .seat-bar,.seat-stack>.seat-layered .bar,.seat-stack>.seat-layered .fight-action,.seat-stack>.seat-layered .fight-rules,.seat-stack>.seat-layered .seat-marks,.seat-stack>.seat-layered .seat-mark,.seat-stack>.seat-layered .seat-interrupt,.seat-stack>.seat-layered .rule-badge{display:none}
 /* the seat cards share the panel height whatever the font or the number of lines in a card */
 .fight-seats .seat-grid{grid-auto-rows:minmax(0,1fr)}
 .fight-seats .seat-stack,.fight-seats .seat{overflow:hidden}
@@ -616,6 +618,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .seat-emblem{display:block;width:var(--gl-battle-seat-emblem);height:var(--gl-battle-seat-emblem);border-radius:50%;border:2px solid var(--gl-battle-card-line);object-fit:cover;image-rendering:pixelated;background:radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom));grid-column:1;align-self:center}
 .seat-body{display:flex;flex-direction:column;gap:2px;min-width:0;grid-column:2}
 .seat-head{display:flex;align-items:baseline;gap:8px;min-width:0}
+.seat-marks{display:flex;align-items:center;gap:var(--gl-fight-mark-gap);margin-left:auto;min-width:0;flex:0 0 auto;overflow:hidden}
 .seat-name{min-width:0;font-size:var(--gl-fight-name-size);font-weight:800;line-height:1.15;color:var(--gl-battle-name);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seat-class{font-size:10px;font-weight:700;color:var(--gl-battle-dim);white-space:nowrap}
 .fight-hp{display:flex;align-items:baseline;gap:4px;margin-left:auto;font-size:var(--gl-fight-hp-size);font-weight:700;white-space:nowrap}
@@ -636,12 +639,15 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .seat-gauge>span{display:block;height:100%;background:linear-gradient(var(--gl-action-top),var(--gl-gauge-color))}
 .seat-gauge.slowed>span{background:#b58cff}
 .seat .rule-badge{position:static;font-size:8px;padding:0 2px;border-color:var(--gl-line-soft);color:var(--gl-lamp)}
-.seat-mark{display:inline-block;margin-top:1px;margin-right:3px;font-size:8px;line-height:1.2;color:var(--gl-battle-lamp-soft);border:1px solid currentColor;border-radius:2px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.seat-mark{display:inline-block;min-width:0;font-size:var(--gl-fight-mark-size);line-height:1.2;color:var(--gl-battle-lamp-soft);border:1px solid currentColor;border-radius:2px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .seat-interrupt{color:var(--gl-lamp)}
 .seat-down{position:absolute;right:6px;bottom:2px;font-size:8px;line-height:1.3;color:var(--gl-danger);border:1px solid var(--gl-danger);border-radius:2px;padding:0 3px}
 .fight-rules{display:flex;flex-wrap:wrap;gap:var(--gl-fight-rule-gap);min-width:0;min-height:0;margin-top:2px}
 .fight-chip{flex:1 1 calc(50% - var(--gl-fight-rule-gap));max-width:100%;min-width:0;gap:4px;padding:3px 7px;font-size:var(--gl-fight-rule-size);font-weight:700;line-height:1.25;white-space:normal}
 .seat-row-three .fight-chip{flex-basis:calc(50% - var(--gl-fight-rule-gap));padding:2px 6px;font-size:var(--gl-fight-rule-small)}
+.fight-rules-many{gap:var(--gl-fight-mark-gap)}
+.fight-rules-many .fight-chip{padding:0 6px;font-size:var(--gl-fight-rule-small);line-height:1.2}
+.fight-rules-many .fight-chip .fight-chip-count{font-size:var(--gl-fight-rule-small)}
 .fight-chip.fight-chip-small{font-size:var(--gl-fight-rule-small)}
 .fight-chip-text{min-width:0;overflow-wrap:anywhere;white-space:normal}
 .fight-chip-count{flex:0 0 auto;font-size:var(--gl-fight-rule-size);font-weight:700;color:var(--gl-muted)}

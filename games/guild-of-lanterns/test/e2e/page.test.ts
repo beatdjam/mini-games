@@ -1075,6 +1075,46 @@ test('a real click on a rule word opens its list and keeps it open', async () =>
   }
 });
 
+test('a state tag does not change a card height, and a lone front card stays within half the row', async () => {
+  resetLeague('novice');
+  openLeagueMatch('novice', 0);
+  // Everyone guards, so a state stays on each card while the battle runs.
+  for (let member = 0; member < 3; member++) {
+    selectMember(member);
+    const rows = el('#glParty').querySelectorAll(`.rule[data-member="${member}"]`);
+    for (let slot = 0; slot < rows.length; slot++) {
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="when"]`, 'alwaysSelf');
+      change(`#glParty [data-member="${member}"][data-slot="${slot}"][data-role="then"]`, 'guard');
+    }
+  }
+  el<HTMLButtonElement>('[data-speed="1"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+
+  const cards = (): HTMLElement[] => [...el('#glFightSeats').querySelectorAll<HTMLElement>('.seat[data-id]')];
+  // The fresh line has one swordsman in front, so the lone front card must stay within half its row.
+  const front = el<HTMLElement>('#glFightSeats .seat-row-front');
+  expect(front.querySelectorAll('.seat[data-id]')).toHaveLength(1);
+  const grid = front.querySelector<HTMLElement>('.seat-grid')!;
+  const lone = front.querySelector<HTMLElement>('.seat[data-id]')!;
+  expect(lone.getBoundingClientRect().width).toBeLessThanOrEqual(grid.getBoundingClientRect().width / 2 + 1);
+  expect(lone.getBoundingClientRect().left).toBeLessThanOrEqual(grid.getBoundingClientRect().left + 1);
+
+  // The heights before the first action stay put once the guard tags arrive.
+  const before = new Map(cards().map(card => [card.dataset.id ?? '', card.getBoundingClientRect().height]));
+  await expect
+    .poll(() => el('#glFightSeats').querySelectorAll('.seat-marks .seat-mark').length, { timeout: 15000 })
+    .toBeGreaterThan(0);
+  for (const card of cards()) {
+    const height = card.getBoundingClientRect().height;
+    expect(
+      Math.abs(height - (before.get(card.dataset.id ?? '') ?? 0)),
+      `height of ${card.dataset.id}`,
+    ).toBeLessThanOrEqual(1);
+    expect(card.scrollHeight, `scroll of ${card.dataset.id}`).toBeLessThanOrEqual(card.clientHeight);
+  }
+  el<HTMLButtonElement>('#glRebuild').click();
+});
+
 test('the result frame of a win fits all its parts and closes on the first click', () => {
   resetLeague('novice');
   showLeagueMatches('novice');
