@@ -75,6 +75,7 @@ import {
   type ArenaParts,
   type ArenaSkillKind,
   type GuildProgress,
+  type MasteryUnlock,
   type RewardOffer,
   type RewardPartSource,
 } from '../logic/arena.ts';
@@ -110,7 +111,7 @@ import {
   type BattleBackdropId,
 } from '../data/view.ts';
 import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
-import { masteryRankCap, masteryStatMul } from '../logic/mastery.ts';
+import { masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
@@ -1720,11 +1721,6 @@ function memberMeta(member: GuildMember, row: Row = member.row, withTemperament 
   return parts.join(t('guild.metaSep'));
 }
 
-// The member's mastery rank, which the conquered leagues open.
-function memberMasteryLine(): string {
-  return t('guild.masteryRank', { rank: masteryRankCap(arena.conquered.length) });
-}
-
 // The attributes a member may cast: only a mage names them.
 function memberElementChoices(member: GuildMember): readonly Element[] {
   return member.classKind === 'mage' ? memberElements(member) : [];
@@ -1782,9 +1778,9 @@ function memberStats(member: GuildMember): {
   };
 }
 
-// One roster card: the member's portrait, name, class, row, slots, temperament, mastery and attributes, with the
-// deploy toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also
-// names its first rule in the builder's own words.
+// One roster card: the member's portrait, name, class, row, slots, temperament and attributes, with the deploy
+// toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also names
+// its first rule in the builder's own words.
 function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
@@ -1817,9 +1813,6 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const temperament = document.createElement('span');
   temperament.className = 'roster-temperament';
   temperament.textContent = t(`temperament.${member.temperament}`);
-  const mastery = document.createElement('div');
-  mastery.className = 'roster-mastery';
-  mastery.textContent = memberMasteryLine();
   const elements = memberElementChips(member, 'roster-elements');
   const button = document.createElement('button');
   button.type = 'button';
@@ -1828,7 +1821,7 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   button.textContent = deployed ? t('guild.undeploy') : t('guild.deploy');
   button.disabled = !deployed && partyFull;
   if (canDeploy) button.classList.add('primary');
-  body.append(head, meta, temperament, mastery, rosterStats(member));
+  body.append(head, meta, temperament, rosterStats(member));
   if (elements) body.append(elements);
   body.append(button);
   if (button.disabled) {
@@ -1853,10 +1846,19 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
 }
 
 // The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
+// Each number keeps its one-line explanation in its title, so the card stays names and numbers.
 function rosterStats(member: GuildMember): HTMLElement {
   const stats = memberStats(member);
   const box = document.createElement('dl');
   box.className = 'roster-stats';
+  const hints: Record<string, string> = {
+    hp: t('guild.statHint.hp'),
+    atk: t('guild.statHint.atk'),
+    def: t('guild.statHint.def'),
+    speed: t('guild.statHint.speed'),
+    mp: t('guild.statHint.mp'),
+    spirit: t('guild.statHint.spirit'),
+  };
   const rows: [string, string, number][] = [
     ['hp', t('guild.stat.hp'), stats.hp],
     ['atk', t('guild.stat.atk'), stats.atk],
@@ -1873,6 +1875,7 @@ function rosterStats(member: GuildMember): HTMLElement {
     term.textContent = label;
     const amount = document.createElement('dd');
     amount.textContent = String(value);
+    amount.title = hints[key] ?? '';
     cell.append(term, amount);
     box.append(cell);
   }
@@ -3137,10 +3140,18 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   ];
   if (nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) }));
   box.append(resultFacts(facts));
-  // A conquest shows the member it brought, any seat it opened and the parts to choose from, in the same frame as
-  // the new parts.
+  // A conquest shows the member it brought, any seat it opened, the parts to choose from and the skills, slots and
+  // stats its new rank opened, in the same frame as the new parts.
   if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
-    box.append(conquestReveal(settle.recruited, settle.rewardOffer, settle.autoRewards, settle.alwaysRewards));
+    box.append(
+      conquestReveal(
+        settle.recruited,
+        settle.rewardOffer,
+        settle.autoRewards,
+        settle.alwaysRewards,
+        settle.masteryUnlocks,
+      ),
+    );
   }
   // A first win shows the parts it added, each with one way to use it.
   if (settle.rewards.length) {
@@ -3151,8 +3162,7 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   } else {
     box.append(resultNote(t('arena.loseHint')));
   }
-  // The conquest's opened skills, slots and stat gains come back with the settle; the guild result screen lays them
-  // out with the rest of the reward in the next ticket.
+  // Name each league the win finished under the reward frame.
   for (const league of settle.conquered) {
     box.append(resultNote(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
   }
@@ -3188,13 +3198,15 @@ function renderArenaResultActions(settle: ReturnType<typeof finishArenaMatch>): 
   $<HTMLButtonElement>('glNext').classList.add('primary');
 }
 
-// The conquest frame: the member who joins, the candidates, and the take button. A choice that was already auto
-// granted (fewer than three candidates) is named instead of offered.
+// The conquest frame: the member who joins, the candidates, the take button, and one short line for each skill, slot
+// and stat gain the new rank opened. A choice that was already auto granted (fewer than three candidates) is named
+// instead of offered.
 function conquestReveal(
   members: readonly GuildMember[],
   offer: RewardOffer | null,
   autoRewards: readonly string[],
   alwaysRewards: readonly ArenaPart[],
+  unlocks: readonly MasteryUnlock[],
 ): HTMLElement {
   const box = document.createElement('section');
   box.className = 'arena-reveal';
@@ -3208,6 +3220,8 @@ function conquestReveal(
   for (const member of members) box.append(memberRevealItem(member));
   const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
   if (seats > 0) box.append(textLine(t('guild.conquest.seats', { n: seats })));
+  const lines = masteryUnlockLines(unlocks);
+  if (lines) box.append(lines);
   if (offer) {
     box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
     appendRewardChoices(box, offer);
@@ -3215,6 +3229,50 @@ function conquestReveal(
     box.append(textLine(t('guild.conquest.auto', { parts: autoRewards.map(rewardKeyLabel).join(t('list.sep')) })));
   }
   return box;
+}
+
+// What the conquest's new rank opened, one line per changed thing: the member's name and the skill, rule slot or stat
+// gain, with no explanation. A stat gain every member gets folds into one "all" line.
+function masteryUnlockLines(unlocks: readonly MasteryUnlock[]): HTMLElement | null {
+  const lines: string[] = [];
+  const gains = new Set<number>();
+  const statGains = new Map<string, number>();
+  for (const unlock of unlocks) {
+    const name = t(`member.${unlock.member.id}`);
+    for (const action of unlock.actions) lines.push(unlockLine(name, t(`action.${action}`)));
+    if (unlock.slots > 0) {
+      const after = memberSlotsFor(guildParts(arena), unlock.member, unlock.rank);
+      lines.push(unlockLine(name, t('guild.conquest.slots', { before: after - unlock.slots, after })));
+    }
+    if (unlock.statGain > 0) {
+      gains.add(unlock.statGain);
+      statGains.set(name, unlock.statGain);
+    }
+  }
+  if (gains.size === 1 && statGains.size === arena.roster.length) {
+    const [gain] = gains;
+    if (gain !== undefined) {
+      lines.push(unlockLine(t('guild.conquest.all'), t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
+    }
+  } else {
+    for (const [name, gain] of statGains) {
+      lines.push(unlockLine(name, t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
+    }
+  }
+  if (lines.length === 0) return null;
+  const box = document.createElement('div');
+  box.className = 'arena-reveal-lines';
+  for (const line of lines) {
+    const item = document.createElement('div');
+    item.className = 'arena-reveal-line';
+    item.textContent = line;
+    box.append(item);
+  }
+  return box;
+}
+
+function unlockLine(name: string, text: string): string {
+  return t('guild.conquest.unlock', { name, text });
 }
 
 function memberRevealItem(member: GuildMember): HTMLElement {

@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { freshGuild } from '../fixtures.ts';
+import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import {
   bootPage,
   $build,
@@ -45,7 +46,17 @@ test('the conquest of the novice league brings its member, a seat and two parts 
   expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
   const candidates = reveal!.querySelectorAll<HTMLButtonElement>('[data-reward-key]');
   expect(candidates).toHaveLength(3);
-  // The frame with the conquest's member, candidates, parts and mastery still fits the fight screen without a scroll.
+  // The conquest names each skill the new rank opened and the stat gain every member got, one short line each.
+  const unlocks = [...reveal!.querySelectorAll<HTMLElement>('.arena-reveal-line')].map(line => line.textContent ?? '');
+  expect(unlocks).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
+  expect(unlocks).toContain(`${t('member.mage-1')}: ${t('action.waterAttack')}`);
+  expect(unlocks).toContain(
+    `${t('guild.conquest.all')}: ${t('guild.conquest.stat', {
+      pct: Math.round(MASTERY_TUNE.statPerRank * 100),
+    })}`,
+  );
+  // The frame with the conquest's member, candidates, parts and rank opens still fits the fight screen without a
+  // scroll.
   noScroll(el('#glResult'), 'conquest result frame');
   const battle = el('#glBattle').getBoundingClientRect();
   const frame = el('#glResult').getBoundingClientRect();

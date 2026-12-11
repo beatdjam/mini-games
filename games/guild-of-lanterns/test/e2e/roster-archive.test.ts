@@ -12,7 +12,9 @@ test("the roster starts with four members, three seats, the bench and each membe
   // the roster starts with the four: two swordsmen, an archer and a mage. Only three seats are open, and the fourth
   // member waits on the bench.
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
-  expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(4);
+  // The card keeps the member's numbers and leaves the mastery rank off the screen.
+  expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(0);
+  expect(el('#glRoster').textContent ?? '').not.toContain('熟練');
   // Every card carries its member's numbers in a small table: HP, attack, defence, speed and the class's pool.
   for (const card of el('#glRoster').querySelectorAll<HTMLElement>('.roster-member')) {
     expect(card.querySelectorAll('.roster-stat')).toHaveLength(5);
@@ -25,7 +27,19 @@ test("the roster starts with four members, three seats, the bench and each membe
   const mageCardStats = el<HTMLElement>('#glRoster [data-roster-member="mage-1"]');
   expect(mageCardStats.querySelector('[data-stat="mp"]')).toBeTruthy();
   expect(mageCardStats.querySelector('[data-stat="spirit"]')).toBeNull();
-  expect(el('#glRoster .roster-mastery').textContent).toContain(t('guild.masteryRank', { rank: 1 }));
+  // Each number explains itself only in its title, so the card stays names and numbers.
+  const hints: [string, string][] = [
+    ['hp', t('guild.statHint.hp')],
+    ['atk', t('guild.statHint.atk')],
+    ['def', t('guild.statHint.def')],
+    ['speed', t('guild.statHint.speed')],
+    ['spirit', t('guild.statHint.spirit')],
+  ];
+  for (const [key, hint] of hints) {
+    expect(swordsmanCard.querySelector<HTMLElement>(`[data-stat="${key}"] dd`)?.title).toBe(hint);
+    expect(swordsmanCard.textContent ?? '').not.toContain(hint);
+  }
+  expect(mageCardStats.querySelector<HTMLElement>('[data-stat="mp"] dd')?.title).toBe(t('guild.statHint.mp'));
   const mageRow = el('#glRoster [data-roster-member="mage-1"]');
   expect(mageRow.querySelectorAll('.roster-elements .element-mark')).toHaveLength(2);
   expect(mageRow.textContent).toContain(t('element.fire'));
