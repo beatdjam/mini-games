@@ -8,12 +8,15 @@ import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, seatRow } from '../data/roster.
 import type { RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
-  divingMemberIds,
+  endStrandedWait,
   guildParts,
   memberRank,
   memberSlotsFor,
   normalizeMemberRules,
   openDungeons,
+  readyMemberIds,
+  rescueStranded,
+  strandParty,
   type GuildProgress,
 } from './arena.ts';
 import { battleResult, createBattle, partyBase, stepBattle, type BattleRun } from './battle.ts';
@@ -53,10 +56,10 @@ interface DiveBase {
 // already be out on another dive. The dive joins the guild's list so the page can show more than one.
 export function createGuildDive(progress: GuildProgress, options: GuildDiveOptions): GuildDive | null {
   if (!openDungeons(progress).includes(options.dungeon)) return null;
-  const diving = new Set(divingMemberIds(progress));
+  const ready = new Set(readyMemberIds(progress));
   const ids: string[] = [];
   for (const id of options.members) {
-    if (!ROSTER[id] || !progress.roster.includes(id) || diving.has(id) || ids.includes(id)) continue;
+    if (!ROSTER[id] || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) continue;
     if (ids.length < SEATS.length) ids.push(id);
   }
   if (ids.length === 0) return null;
@@ -149,6 +152,8 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     end = 'return';
   } else {
     dive.depth++;
+    // The cleared floor is reached, so the members stranded there or shallower come home.
+    rescueStranded(progress, dive.dungeon, floor);
     if (dive.floorIndex + 1 >= DUNGEONS[dive.dungeon].floors.length) {
       end = 'clear';
     } else {
@@ -209,13 +214,23 @@ export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveR
   };
 }
 
-// Pay the dive's reward into the guild. A wipe carries nothing home. The dive leaves the guild's list.
+// Pay the dive's reward into the guild. A wipe carries nothing home and leaves the party stranded on its floor, unless
+// no member would stay behind to rescue it. The dive leaves the guild's list.
 export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void {
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
+  // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
+  endStrandedWait(progress);
   if (dive.end === 'return' || dive.end === 'clear') {
     progress.materials += dive.money;
     shareExperience(progress, dive.members, dive.exp);
+  } else if (dive.end === 'wipe') {
+    strandParty(
+      progress,
+      dive.dungeon,
+      dive.floorIndex + 1,
+      dive.members.map(member => member.id),
+    );
   }
   progress.dives.splice(at, 1);
 }

@@ -3,6 +3,7 @@
 import { loadStore, saveStore } from '@engine/core/index.ts';
 import { RETREAT_KINDS, type GambitRule, type RetreatRule } from '../data/gambits.ts';
 import { ARENA_MATCHES } from '../data/arena.ts';
+import { WIPE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { LEAGUES, REWARD_OFFER_COUNT } from '../data/leagues.ts';
 import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER, isSeat } from '../data/roster.ts';
@@ -19,6 +20,7 @@ import {
   rosterFor,
   type GuildProgress,
   type RewardOffer,
+  type StrandedMember,
 } from '../logic/arena.ts';
 import type { GuildDive, GuildDiveMember } from '../logic/dive.ts';
 import { masteryRankCap } from '../logic/mastery.ts';
@@ -26,7 +28,7 @@ import type { DungeonId, Seat } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-const ARENA_SAVE_VERSION = 7;
+const ARENA_SAVE_VERSION = 8;
 
 interface RawSave {
   v?: unknown;
@@ -43,6 +45,8 @@ interface RawSave {
   offer?: unknown;
   dungeons?: unknown;
   dives?: unknown;
+  stranded?: unknown;
+  downed?: unknown;
   memberExp?: unknown;
   materials?: unknown;
   introClosed?: unknown;
@@ -71,6 +75,7 @@ export function loadGuildProgress(): GuildProgress {
   const savedParty = raw === null ? data.party : 'party' in raw ? data.party : undefined;
   const savedSeats = raw === null ? data.seats : 'seats' in raw ? data.seats : undefined;
   const party = readParty(savedParty, roster, partySeats(cleared));
+  const downed = readDowned(data.downed, roster);
   const progress: GuildProgress = {
     cleared,
     conquered,
@@ -84,6 +89,8 @@ export function loadGuildProgress(): GuildProgress {
     offer,
     dungeons: [],
     dives: readDives(data.dives),
+    stranded: readStranded(data.stranded, roster, downed),
+    downed,
     memberExp: readMemberExp(data.memberExp),
     materials: readCount(data.materials),
     introClosed: data.introClosed === true,
@@ -304,6 +311,41 @@ function readRetreatRule(raw: unknown, floors: number): RetreatRule | null {
   return null;
 }
 
+// The rescued members waiting for a revive: names still in the guild, once each.
+function readDowned(raw: unknown, roster: readonly string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isString)
+    .filter(id => roster.includes(id))
+    .filter(unique);
+}
+
+// The stranded members: each names a floor of a dungeon the game knows and the waits it has left.
+function readStranded(
+  raw: unknown,
+  roster: readonly string[],
+  downed: readonly string[],
+): Record<string, StrandedMember> {
+  const stranded: Record<string, StrandedMember> = {};
+  if (!raw || typeof raw !== 'object') return stranded;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!roster.includes(id) || downed.includes(id) || !value || typeof value !== 'object') continue;
+    const entry = value as { dungeon?: unknown; floor?: unknown; left?: unknown };
+    if (typeof entry.dungeon !== 'string' || !(entry.dungeon in DUNGEONS)) continue;
+    const dungeon = entry.dungeon as DungeonId;
+    const floor = readNumber(entry.floor);
+    const left = readNumber(entry.left);
+    if (floor === null || left === null) continue;
+    const floors = DUNGEONS[dungeon].floors.length;
+    stranded[id] = {
+      dungeon,
+      floor: clampCount(floor, 1, floors),
+      left: clampCount(left, 1, WIPE_TUNE.lostAfter),
+    };
+  }
+  return stranded;
+}
+
 function readMemberExp(raw: unknown): Record<string, number> {
   const exp: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return exp;
@@ -372,6 +414,8 @@ export function writeGuildProgress(progress: GuildProgress): void {
       retreat: dive.retreat,
       depth: dive.depth,
     })),
+    stranded: progress.stranded,
+    downed: progress.downed,
     memberExp: progress.memberExp,
     materials: progress.materials,
     introClosed: progress.introClosed,

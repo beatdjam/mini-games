@@ -1,6 +1,7 @@
 // The arena and the guild: the leagues the matches are split into, the archive a win adds to, the roster and the
 // rules each member carries. It reads the battle module and never draws.
 import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
+import { WIPE_TUNE } from '../data/dive.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../data/dungeons.ts';
 import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
 import {
@@ -227,6 +228,14 @@ export interface RewardOffer {
   keys: string[];
 }
 
+// A member left behind by a wipe: where it fell and how many other dives or matches it may wait through. A rescued
+// member waits at the guild for a revive instead.
+export interface StrandedMember {
+  dungeon: DungeonId;
+  floor: number; // 1-based floor the member fell on
+  left: number; // other dives or matches that may end before the member is lost
+}
+
 // The guild's whole state: the arena's cleared count, the conquered leagues, the members, who is out, the rules each
 // member keeps, and the archive's new parts. The save holds all of it.
 export interface GuildProgress {
@@ -242,6 +251,8 @@ export interface GuildProgress {
   offer: RewardOffer | null; // a conquest reward waiting for the player
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
+  stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
+  downed: string[]; // the rescued members waiting for a revive
   memberExp: Record<string, number>; // the experience each member has stored
   materials: number; // the guild's materials, the dungeons' money
   introClosed: boolean; // the guild's how-to-play panel is folded away
@@ -317,6 +328,8 @@ export function createGuildProgress(): GuildProgress {
     offer: null,
     dungeons: [],
     dives: [],
+    stranded: {},
+    downed: [],
     memberExp: {},
     materials: 0,
     introClosed: false,
@@ -346,11 +359,17 @@ export function memberRank(progress: GuildProgress, id: string): number {
   return masteryRankCap(progress.conquered.length);
 }
 
-// The members who go out, in seat order. A member out on a dive is left out until the dive comes home.
-export function deployedMembers(progress: GuildProgress): GuildMember[] {
+// The members who can go out now: in the guild, not on a dive, not stranded and not waiting for a revive.
+export function readyMemberIds(progress: GuildProgress): string[] {
   const diving = new Set(divingMemberIds(progress));
+  return progress.roster.filter(id => !diving.has(id) && !progress.stranded[id] && !progress.downed.includes(id));
+}
+
+// The members who go out, in seat order. A member out on a dive, stranded or downed is left out until it comes home.
+export function deployedMembers(progress: GuildProgress): GuildMember[] {
+  const ready = new Set(readyMemberIds(progress));
   return seatOrder(progress)
-    .filter(id => !diving.has(id))
+    .filter(id => ready.has(id))
     .map(id => ROSTER[id])
     .filter((member): member is GuildMember => member !== undefined);
 }
@@ -363,6 +382,77 @@ export function deployedSlots(progress: GuildProgress): PartySlot[] {
     row: memberRow(progress, member.id),
     seat: memberSeat(progress, member.id),
   }));
+}
+
+// Leave a wiped party on the floor it fell on. The wipe itself does not shorten anyone's wait. When no other member
+// would stay ready to rescue the party, the party comes home instead.
+export function strandParty(
+  progress: GuildProgress,
+  dungeon: DungeonId,
+  floor: number,
+  memberIds: readonly string[],
+): boolean {
+  const leaving = new Set(memberIds);
+  const others = readyMemberIds(progress).filter(id => !leaving.has(id));
+  if (others.length === 0) return false;
+  for (const id of memberIds) {
+    if (!progress.roster.includes(id)) continue;
+    progress.stranded[id] = { dungeon, floor, left: WIPE_TUNE.lostAfter };
+  }
+  return true;
+}
+
+// Bring home every member stranded in this dungeon at or above the floor a party has cleared. They come home downed
+// and wait for a revive.
+export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floor: number): string[] {
+  const rescued: string[] = [];
+  for (const [id, entry] of Object.entries(progress.stranded)) {
+    if (entry.dungeon !== dungeon || entry.floor > floor) continue;
+    delete progress.stranded[id];
+    if (progress.roster.includes(id) && !progress.downed.includes(id)) progress.downed.push(id);
+    rescued.push(id);
+  }
+  return rescued;
+}
+
+// One other dive or match has ended: every stranded member has one less to wait. A member whose wait runs out is lost.
+// The first members never leave the guild, so their wait stops at one.
+export function endStrandedWait(progress: GuildProgress): void {
+  let lost = false;
+  for (const [id, entry] of Object.entries(progress.stranded)) {
+    if (entry.left > 1) {
+      entry.left -= 1;
+      continue;
+    }
+    if (INITIAL_MEMBERS.includes(id)) continue;
+    loseMember(progress, id);
+    lost = true;
+  }
+  if (!lost) return;
+  if (progress.party.length === 0) progress.party = progress.roster.slice(0, partySeats(progress.cleared));
+  normalizeFormation(progress);
+  normalizeGuildRules(progress);
+}
+
+// Pay the guild's materials to bring a rescued member back. A member that is not waiting, or a guild that cannot pay,
+// is refused.
+export function reviveMember(progress: GuildProgress, id: string): boolean {
+  const at = progress.downed.indexOf(id);
+  if (at < 0) return false;
+  if (progress.materials < WIPE_TUNE.reviveMaterials) return false;
+  progress.materials -= WIPE_TUNE.reviveMaterials;
+  progress.downed.splice(at, 1);
+  return true;
+}
+
+// A lost member leaves the guild and everything the guild kept for it.
+function loseMember(progress: GuildProgress, id: string): void {
+  delete progress.stranded[id];
+  progress.roster = progress.roster.filter(other => other !== id);
+  progress.party = progress.party.filter(other => other !== id);
+  delete progress.seats[id];
+  delete progress.rules[id];
+  delete progress.memberExp[id];
 }
 
 // A member's seat. A member with no saved seat falls back to its place in the party.
@@ -724,6 +814,8 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   refreshOpenDungeons(progress);
+  // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
+  endStrandedWait(progress);
   return {
     outcome: result.outcome,
     won,
