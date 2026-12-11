@@ -10,6 +10,23 @@ const _ = -1;
 export const THEME_PROG: number[] = [0, 5, 3, 4]; // 仮; i - VI - iv - v
 export const THEME_ARP: number[] = [0, _, 2, _, 4, 3, _, 1, _, 2, _, 4, 5, _, 3, _]; // 仮; the lanterns' motif
 
+// The guild's theme (provisional, 仮): D dorian, four bars, one note per beat. The current screens keep the older
+// THEME_PROG / THEME_ARP arrangement; later songs can be built from this line.
+export const THEME_SCALE = 'dorian';
+export const THEME_ROOT = 62; // D4
+export const THEME_MELODY: readonly number[] = [
+  // D4 F4 A4 G4
+  62, 65, 69, 67,
+  // F4 E4 D4 C4
+  65, 64, 62, 60,
+  // D4 F4 A4 B4
+  62, 65, 69, 71,
+  // A4 G4 E4 D4
+  69, 67, 64, 62,
+];
+export const THEME_BASS: readonly number[] = [38, 36, 43, 45]; // D2 | C2 | G2 | A2
+export const THEME_BASS_END = 38; // D2; the last bar resolves A2 -> D2
+
 // The guild: calm and slow, quiet enough to stay under a long visit.
 const GUILD: MusicStyle = {
   bpm: 68, // 仮
@@ -122,18 +139,52 @@ const CAVE: MusicStyle = {
 };
 
 // The short jingles: victory, defeat, a league conquest, and every league cleared. Each plays one pass and the page
-// returns to the screen's song after its ms (the bar length plus a short tail).
+// returns to the screen's song after its ms (the victory is one full bar; the others add a short tail).
+// The victory jingle (provisional, 仮): the theme's ending lifted to A4 -> C5 -> D5 and held. Three voices only:
+// a plucked melody, a D2 bass and a thin pad. One bar at bpm 150 is about 1.6 s.
+export const JINGLE_WIN_TUNE = {
+  bpm: 150, // 仮
+  melody: {
+    decay: 'exp',
+    pluck: true,
+    cut: 3200, // 仮; Hz, the string loop's lowpass
+    peak: 0.18, // 仮
+    send: 0.2, // 仮
+    events: [
+      { note: 69, at: 0, len: 4 }, // A4
+      { note: 72, at: 4, len: 4 }, // C5
+      { note: 74, at: 8, len: 8 }, // D5, held
+    ],
+  },
+  bass: { decay: 'exp', wave: 'triangle' as OscillatorType, cut: 240, peak: 0.16, attack: 0.01 }, // 仮; D2
+  pad: { decay: 'exp', wave: 'triangle' as OscillatorType, cut: 1100, peak: 0.03, attack: 0.2 }, // 仮; thin
+} as const;
+
 const JINGLE_WIN: MusicStyle = {
-  bpm: 126, // 仮
-  root: 45,
-  scale: 'harmonic',
+  bpm: JINGLE_WIN_TUNE.bpm,
+  root: 50, // 仮; D3: the bass plays an octave below (D2) and the pad an octave above
+  scale: 'dorian',
   prog: [0],
-  padWave: 'triangle',
-  padCut: 1400,
-  arp: { wave: 'square', cut: 2200, pat: [0, _, 2, _, 4, _, 5, _, 4, _, 2, _, 4, 5, _, _] },
-  bass: { wave: 'triangle', cut: 380, pat: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] },
-  kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-  hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+  padWave: JINGLE_WIN_TUNE.pad.wave,
+  padCut: JINGLE_WIN_TUNE.pad.cut,
+  padPeak: JINGLE_WIN_TUNE.pad.peak,
+  padAttack: JINGLE_WIN_TUNE.pad.attack,
+  mel: {
+    pluck: JINGLE_WIN_TUNE.melody.pluck,
+    cut: JINGLE_WIN_TUNE.melody.cut,
+    peak: JINGLE_WIN_TUNE.melody.peak,
+    attack: 0,
+    send: JINGLE_WIN_TUNE.melody.send,
+    events: JINGLE_WIN_TUNE.melody.events,
+  },
+  bass: {
+    wave: JINGLE_WIN_TUNE.bass.wave,
+    cut: JINGLE_WIN_TUNE.bass.cut,
+    len: 16,
+    peak: JINGLE_WIN_TUNE.bass.peak,
+    attack: JINGLE_WIN_TUNE.bass.attack,
+    pat: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  },
 };
 
 const JINGLE_LOSE: MusicStyle = {
@@ -236,7 +287,7 @@ export const MUSIC_TUNE = {
 } as const;
 const barMs = (bpm: number, bars: number): number => (240000 / bpm) * bars;
 export const JINGLES: Record<JingleKind, { style: string; ms: number }> = {
-  win: { style: 'gl.jingle.win', ms: barMs(126, 1) + MUSIC_TUNE.jingleTailMs },
+  win: { style: 'gl.jingle.win', ms: barMs(150, 1) },
   lose: { style: 'gl.jingle.lose', ms: barMs(96, 1) + MUSIC_TUNE.jingleTailMs },
   conquest: { style: 'gl.jingle.conquest', ms: barMs(132, 2) + MUSIC_TUNE.jingleTailMs },
   clear: { style: 'gl.jingle.clear', ms: barMs(100, 2) + MUSIC_TUNE.jingleTailMs },
@@ -249,7 +300,7 @@ const GL_LAYER_MIX: Record<string, Record<string, number>> = {
   build: { pad: 0.8, arp: 0.45, bass: 0, drums: 0, tension: 0 },
   field: { pad: 0.75, arp: 0.8, bass: 0.7, drums: 0.85, tension: 0.12 },
   boss: { pad: 0.8, arp: 1, bass: 1, drums: 1, tension: 0.35 },
-  jingle: { pad: 0.9, arp: 1, bass: 0.5, drums: 0.5, tension: 0 },
+  jingle: { pad: 0.9, arp: 1, bass: 0.5, drums: 0.5, tension: 0, mel: 1 },
 };
 Object.assign(LAYER_MIX, GL_LAYER_MIX);
 

@@ -3,8 +3,11 @@ import './i18n/en.ts';
 import { ANALYTICS, defaultLang, setLang } from '@engine/core/index.ts';
 import { startPage } from './ui/page.ts';
 import { startFieldSample } from './ui/fieldSample.ts';
+import { startSoundPage } from './ui/soundPage.ts';
 
 ANALYTICS.game = 'guild-of-lanterns'; // sent with every analytics event
 setLang(defaultLang());
-if (new URLSearchParams(location.search).get('dev') === 'fields') startFieldSample();
+const params = new URLSearchParams(location.search);
+if (params.has('sound')) startSoundPage();
+else if (params.get('dev') === 'fields') startFieldSample();
 else startPage();

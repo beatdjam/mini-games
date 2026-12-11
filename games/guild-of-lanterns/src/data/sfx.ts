@@ -1,7 +1,7 @@
 // The game's sound effects: the engine's synth recipes (engine/src/audio/audio.ts) and the values they read.
 // Every value is provisional (仮): the sounds are tuned by listening, so the numbers live here and the recipes only
 // name them.
-import { SFX, audioNow, noiseBurst, sweepTone, tone } from '@engine/audio/index.ts';
+import { SFX, audioNow, noiseBurst, playVoices, sweepTone, tone, type VoiceSpec } from '@engine/audio/index.ts';
 import type { Element } from './types.ts';
 
 export type SfxName =
@@ -114,7 +114,6 @@ export const SFX_GAP: Record<SfxName, number> = {
 // All values are provisional (仮).
 export const SFX_TUNE = {
   hit: {
-    sword: { dur: 0.05, vol: 0.2, f0: 2600, f1: 900, q: 1.2, tone: 520, toneEnd: 180, toneDur: 0.07, toneVol: 0.05 },
     arrow: { dur: 0.04, vol: 0.12, f0: 4200, f1: 2400, tone: 1200, toneEnd: 520, toneDur: 0.05, toneVol: 0.05 },
     magic: { dur: 0.16, vol: 0.11, f0: 700, f1: 300, tone: 500, toneDur: 0.12, toneVol: 0.04 },
   },
@@ -172,22 +171,134 @@ export const SFX_TUNE = {
     noteVol: 0.14,
   },
   ui: {
-    buttonFreq: 660,
-    tabFreq: 520,
-    chipFreq: 880,
-    rowFreq: 740,
-    disabledFreq: 220,
-    tickDur: 0.04,
-    tickVol: 0.05,
-    disabledVol: 0.06,
+    buttonFreq: 587.33, // 仮; D5
+    tabFreq: 520, // 仮
+    chipFreq: 880, // 仮; A5
+    rowFreq: 698.46, // 仮; F5
+    disabledFreq: 220, // 仮; A3
+    tickDur: 0.04, // 仮; s
+    tickVol: 0.05, // 仮
+    toneDur: 0.04, // 仮; s
+    toneVol: 0.08, // 仮; the sine and triangle together
+    filterCut: 3000, // 仮; Hz, where the lowpass opens
+    filterOpen: 1200, // 仮; Hz, where it starts
+    filterClose: 1800, // 仮; Hz, where it closes
+    attack: 0.002, // 仮; s
+    clickDur: 0.005, // 仮; s
+    clickVol: 0.03, // 仮
+    clickFilter: 4000, // 仮; Hz, highpass
+    send: 0.05, // 仮
+    disabledDur: 0.028, // 仮; s
+    disabledDetune: 1, // 仮; semitones between the two tones
   },
   rewardDelayMs: 450,
 } as const;
 
+// The room every sound of the game passes through (provisional, 仮): a short, dark reverb made from a synthesized
+// impulse, and a light compressor on the master.
+export const SOUND_ROOM = {
+  seconds: 1.2, // 仮; s
+  decay: 2.6, // 仮
+  damping: 3200, // 仮; Hz, lowpass on the wet return
+  wet: 0.32, // 仮
+  musicSend: 0.18, // 仮
+} as const;
+
+// One layer of a rebuilt sound. Every layer uses the engine's lowpass envelope and exponential decay.
+export type SoundLayer = VoiceSpec & { decay: 'exp' };
+// The button's body: a sine and a triangle opened by the lowpass, then a tiny noise click (provisional, 仮).
+function uiLayers(freq: number, duration: number, volume: number, detune = 0): SoundLayer[] {
+  const u = SFX_TUNE.ui;
+  const triangle = freq * Math.pow(2, detune / 12);
+  return [
+    {
+      kind: 'tone',
+      wave: 'sine',
+      frequency: freq,
+      duration,
+      volume: volume / 2,
+      attack: u.attack,
+      cutoff: u.filterOpen,
+      cutoffPeak: u.filterCut,
+      cutoffEnd: u.filterClose,
+      open: u.attack,
+      reverb: u.send,
+      decay: 'exp',
+    },
+    {
+      kind: 'tone',
+      wave: 'triangle',
+      frequency: triangle,
+      duration,
+      volume: volume / 2,
+      attack: u.attack,
+      cutoff: u.filterOpen,
+      cutoffPeak: u.filterCut,
+      cutoffEnd: u.filterClose,
+      open: u.attack,
+      reverb: u.send,
+      decay: 'exp',
+    },
+    {
+      kind: 'noise',
+      filter: 'highpass',
+      frequency: u.clickFilter,
+      duration: u.clickDur,
+      volume: u.clickVol,
+      attack: 0.0005,
+      reverb: u.send,
+      decay: 'exp',
+    },
+  ];
+}
+
+// The three sounds that settle the texture (provisional, 仮). The victory jingle's layers live in src/data/music.ts.
+export const SFX_LAYERS = {
+  sword: [
+    {
+      kind: 'noise',
+      filter: 'highpass',
+      frequency: 2500,
+      duration: 0.06,
+      volume: 0.5,
+      attack: 0.001,
+      reverb: 0.15,
+      decay: 'exp',
+    },
+    {
+      kind: 'tone',
+      wave: 'triangle',
+      frequency: 880, // A5
+      endFrequency: 616, // 0.7x
+      duration: 0.15,
+      sweep: 0.09,
+      volume: 0.125,
+      attack: 0.002,
+      cutoff: 6000,
+      cutoffEnd: 1500,
+      reverb: 0.15,
+      decay: 'exp',
+    },
+    {
+      kind: 'tone',
+      wave: 'triangle',
+      frequency: 1174.66, // D6
+      endFrequency: 822.26, // 0.7x
+      duration: 0.15,
+      sweep: 0.09,
+      volume: 0.125,
+      attack: 0.002,
+      cutoff: 6000,
+      cutoffEnd: 1500,
+      reverb: 0.15,
+      decay: 'exp',
+    },
+  ],
+  button: uiLayers(SFX_TUNE.ui.buttonFreq, SFX_TUNE.ui.toneDur, SFX_TUNE.ui.toneVol),
+} as const;
+
 function swordHit(t: number): void {
-  const v = SFX_TUNE.hit.sword;
-  noiseBurst(t, v.dur, v.vol, 'bandpass', v.f0, v.f1, v.q);
-  sweepTone(t, 'square', v.tone, v.toneEnd, v.toneDur, v.toneVol);
+  playVoices(t, SFX_LAYERS.sword);
 }
 function arrowHit(t: number): void {
   const v = SFX_TUNE.hit.arrow;
@@ -211,6 +322,15 @@ function jingle(notes: readonly number[], type: OscillatorType = 'triangle'): vo
 }
 function tick(freq: number, vol: number = SFX_TUNE.ui.tickVol): void {
   tone(freq, SFX_TUNE.ui.tickDur, 'square', vol);
+}
+// The button texture: the same layers at another pitch (chip, row move), or low and sour when it cannot be pressed.
+function uiSound(
+  freq: number,
+  duration: number = SFX_TUNE.ui.toneDur,
+  volume: number = SFX_TUNE.ui.toneVol,
+  detune = 0,
+): void {
+  playVoices(audioNow(), uiLayers(freq, duration, volume, detune));
 }
 
 const RECIPES: Record<SfxName, () => void> = {
@@ -349,14 +469,12 @@ const RECIPES: Record<SfxName, () => void> = {
   'gl.retreat': () => jingle(SFX_TUNE.result.retreat, 'triangle'),
   'gl.wipe': () => jingle(SFX_TUNE.result.wipe, 'sawtooth'),
   'gl.diveReturn': () => jingle(SFX_TUNE.result.diveReturn, 'sine'),
-  'gl.button': () => tick(SFX_TUNE.ui.buttonFreq),
+  'gl.button': () => uiSound(SFX_TUNE.ui.buttonFreq),
   'gl.tab': () => tick(SFX_TUNE.ui.tabFreq),
-  'gl.chip': () => tick(SFX_TUNE.ui.chipFreq),
-  'gl.rowMove': () => {
-    tick(SFX_TUNE.ui.rowFreq);
-    tick(SFX_TUNE.ui.rowFreq * 1.5);
-  },
-  'gl.disabled': () => tick(SFX_TUNE.ui.disabledFreq, SFX_TUNE.ui.disabledVol),
+  'gl.chip': () => uiSound(SFX_TUNE.ui.chipFreq),
+  'gl.rowMove': () => uiSound(SFX_TUNE.ui.rowFreq),
+  'gl.disabled': () =>
+    uiSound(SFX_TUNE.ui.disabledFreq, SFX_TUNE.ui.disabledDur, SFX_TUNE.ui.toneVol, SFX_TUNE.ui.disabledDetune),
 };
 
 Object.assign(SFX, RECIPES);

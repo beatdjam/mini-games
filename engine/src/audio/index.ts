@@ -15,6 +15,11 @@ export {
   unlockAudio,
 } from './audio.ts';
 export { actx } from './audioCore.ts';
-export { LAYER_MIX, MUSIC, MUSIC_STYLES, musicInit, musicVolume, setMusic, setMusicMix } from './music.ts';
+export { stopMusic, LAYER_MIX, MUSIC, MUSIC_STYLES, musicInit, musicVolume, setMusic, setMusicMix } from './music.ts';
 export type { MusicPart, MusicStyle } from './music.ts';
 export { musicState, playStep } from './musicInstruments.ts';
+export { impulseResponse, setRoom } from './room.ts';
+export type { RoomSpec } from './room.ts';
+export { playVoice, playVoices } from './voice.ts';
+export type { VoiceSpec } from './voice.ts';
+export { pluck } from './pluck.ts';

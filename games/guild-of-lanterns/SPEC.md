@@ -238,7 +238,7 @@
 - 試合と制覇の報酬は、ルールの枠・席・仲間だけ。条件と行動は報酬にしない。報酬が空の試合があってよい。定義は `ARENA_MATCHES` in `src/data/arena.ts`。
   - 見習いリーグの試合の報酬はなく、2つ目以降のリーグが持つ枠と席は、その前のリーグの制覇で必ずもらう（8章）。
   - 報酬の各部品は、使い方の例 `example` を1つ持つ。例の条件と行動は、その時点の仲間が持つ物だけを指し、組める組にする。
-  - 報酬を受け取ったときは、制覇・仲間が加わる・技や枠が開く音を順に鳴らす（15章）。
+  - 報酬を受け取ったときは、制覇・仲間が加わる・技や枠が開く音を順に鳴らす（15章）。勝利はジングルだけを鳴らし、勝利の効果音は鳴らさない。
 - 試合は `startArenaBattle` で始め、`finishArenaMatch` で勝ち負けと次の試合・報酬・リーグの制覇を決める。
   - 戦闘は `BattleOptions.enemies`（試合の並び）、`BattleOptions.party`（出る仲間）、`BattleOptions.slotLimit`（仲間のうち一番多いルールの枠）、`BattleOptions.masteryRanks`（出る仲間の熟練の段）を使う。
 - 進み具合はギルドの保存に残す（11章）。
@@ -781,21 +781,29 @@
   - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `index.html` の `.topbar-brass`。
   - 仲間の顔を出す所（戦う画面の札、組む画面の盤面の駒と肖像、仲間の札、書庫の札、制覇の画面の肖像、リーグの報酬の肖像）は、角を少し丸めた四角に切り抜き、細い金の縁を付ける。角の丸みは `--gl-face-radius`、縁の太さは `--gl-face-frame`、色は `--gl-face-frame-top`・`--gl-face-frame-bottom`。丸い枠は使わない。
   - 戦う画面の下段（仲間の札とログの欄を含む帯）の地に、`games/guild-of-lanterns/assets/ui/panel-emblem.webp` の紋章を帯の真ん中に `cover` で敷く。紋章がうっすら見えるよう、地は `--gl-fight-emblem-veil-top`・`--gl-fight-emblem-veil-bottom` の膜を重ねる。敵の名札・チップ・ボタンの地は透かさない。
-- 音（票2515）
+- 音（票2515・2519）
   - 最初の操作で音を始める。開始は `unlockAudio` in `src/ui/page.ts` が engine の音を開く。
+  - マスターは、合成したインパルスのリバーブ（送り）と軽いコンプレッサーを通る。値は `SOUND_ROOM` in `src/data/sfx.ts`。
+  - 作り直した効果音の層は engine の `playVoice`・`playVoices` で重ねる。各層はローパスのエンベロープと指数の減衰、音ごとの音量とリバーブ送りを持つ。
   - 情報のポップアップに効果音と BGM の音量（0〜1）と消音を置く。値はページの保存 `PageSave.settings` に残す。最初の値は `SOUND_DEFAULT` in `src/data/sfx.ts`。
-  - 画面のボタン・タブ・チップ・行の入れ替えは短い音を鳴らし、押せない操作は低い音にする。
+  - 画面のボタン・タブ・チップ・行の入れ替えは短い音を鳴らし、押せない操作は低い音にする。ボタン・チップ・入れ替えは同じ層で音程だけを変え、押せない音は低く短く半音ずらした2音にする。
+  - 剣で斬る音は、ハイパスのノイズと、下降する三角波2音の層にする。音程のある効果音は Dドリアンの音を使い、押せない音だけ半音ずらして濁らせる。
   - 戦闘の音はイベントの対応表 `EVENT_SFX` in `src/logic/sfx.ts` で決める。味方の攻撃は職業の攻撃の種類、属性の技は属性の色付け、弱点と会心は短いアクセントを足す。
   - 「一瞬」の速さでは戦闘の音を鳴らさず、結果の音だけにする。4倍では技の音を残し、普通の攻撃の音を間引く。
   - 当たる・倒れる・詠唱・飛ぶ・降りる・空振りの音は `SFX_GAP` の間隔で重なりを抑える。
-  - 勝ち負け・時間切れ、階を抜ける・引き返す・全滅・帰還、制覇・仲間・技の報酬にそれぞれ音を鳴らす。
+  - 勝ちはジングルだけを鳴らし、勝利の効果音は鳴らさない。敗北・時間切れ、階を抜ける・引き返す・全滅・帰還、制覇・仲間・技の報酬にはそれぞれ音を鳴らす。
   - 音は合成だけで作る。定義は `src/data/sfx.ts`、鳴らす所は `src/ui/page.ts`。
-- 音楽（票2516）
+- 試聴のページ（票2519）
+  - `?sound` を付けて開くと、ゲームの代わりに音の一覧を出す。ふだんの画面には出さない。
+  - 効果音と曲・ジングルを1つずつ鳴らすボタン、曲を止めるボタン、効果音と BGM の音量を置く。一覧は `AUDITION_SFX`・`AUDITION_MUSIC` in `src/data/sound.ts`。
+- 音楽（票2516・2519）
   - 曲は engine の合成で作る。定義は `src/data/music.ts`、鳴らす所は `src/ui/page.ts`。音のファイルは持たない。
-  - 主題は `THEME_PROG` と `THEME_ARP` の1つ。ギルドは落ち着いたゆっくりにし、組む画面はギルドの曲から楽器を減らした静かな版にする。
+  - ギルドの主題は `THEME_MELODY`・`THEME_BASS`（Dドリアン、4小節）。今の画面の曲は `THEME_PROG`・`THEME_ARP` の編曲を使う。
+  - ギルドは落ち着いたゆっくりにし、組む画面はギルドの曲から楽器を減らした静かな版にする。
   - 戦闘は戦場ごとに `FIELD_MUSIC` の曲にする。戦場は `BATTLE_BACKDROPS` の6つで、ダンジョンは森の戦場の曲を使う。
   - 上の段のリーグと各リーグの最後の試合は、その戦場の曲を engine の `bossArrangement` で強くした版にする。強い試合の判定は `isStrongMatch` in `src/data/music.ts`。
   - 画面と戦場から曲を引く表は `SCENE_MUSIC`・`FIELD_MUSIC`、引く関数は `sceneMusic`。ギルド・組む・戦闘・強い試合の4つと、6つの戦場を覆う。
+  - 勝利のジングルは、主題の終わりを上げた3音（A4→C5→D5）を爪弾く旋律・ベース D2・薄いパッドの3声で鳴らす。値は `JINGLE_WIN_TUNE` in `src/data/music.ts`。
   - 勝利・敗北・制覇・全リーグのクリアに短いジングルを鳴らす。曲と長さは `JINGLES` が持ち、`JINGLES.<名前>.ms` の後に元の画面の曲へ戻る。
   - 結果の枠を開いている間は、曲を `MUSIC_TUNE.resultDuck` まで下げる。枠を閉じたら戻す。
   - 音量は音の設定の BGM の値に従う。層の音量は `LAYER_MIX`、切り替えの速さは `MUSIC.fadeOf` で決める。
@@ -971,7 +979,17 @@
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
 | `MUSIC_TUNE.resultDuck` | 0.55 | 倍; 結果の枠を開いている間の曲の音量 |
-| `MUSIC_TUNE.jingleTailMs` | 400 | ms; ジングルの1小節に足す余白 |
+| `MUSIC_TUNE.jingleTailMs` | 400 | ms; 勝利以外のジングルの1小節に足す余白 |
+
+`SOUND_ROOM` in `src/data/sfx.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `SOUND_ROOM.seconds` | 1.2 | s; 合成するインパルスの長さ |
+| `SOUND_ROOM.decay` | 2.6 | 指数; インパルスが減る速さ（大きいほど速い） |
+| `SOUND_ROOM.damping` | 3200 | Hz; リバーブの戻りに掛けるローパス |
+| `SOUND_ROOM.wet` | 0.32 | 倍; リバーブの戻りの音量 |
+| `SOUND_ROOM.musicSend` | 0.18 | 倍; 曲からリバーブへ送る量 |
 
 `GL_MUSIC_STYLES` in `src/data/music.ts`。すべて仮。`root` は MIDI の音の番号。
 
@@ -985,7 +1003,7 @@
 | `gl.fieldCrypt` | 74 | 38 | `phrygian` | `sawtooth` | `square` | ドローンとクランク |
 | `gl.fieldStorm` | 138 | 40 | `phrygian` | `sawtooth` | `sawtooth` | ベース `sawtooth`、16分のハイハット |
 | `gl.fieldCave` | 66 | 36 | `locrian` | `triangle` | `triangle` | ドローンと風、低いオクターブ |
-| `gl.jingle.win` | 126 | 45 | `harmonic` | `triangle` | `square` | 主題を上る形にした |
+| `gl.jingle.win` | 150 | 50 | `dorian` | `triangle`（薄い） | なし | 爪弾く旋律（A4→C5→D5）・ベース D2、ドラムなし |
 | `gl.jingle.lose` | 96 | 38 | `minor` | `triangle` | `triangle` | 主題を下る形にした |
 | `gl.jingle.conquest` | 132 | 48 | `harmonic` | `triangle` | `square` | 主題をファンファーレにした |
 | `gl.jingle.clear` | 100 | 43 | `harmonic` | `triangle` | `triangle` | 主題をそのまま広げた |

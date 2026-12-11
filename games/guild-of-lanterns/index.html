@@ -799,6 +799,17 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 span.seat-emblem{
   background:var(--gl-emblem-url) center / 70% 70% no-repeat content-box,radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom)) content-box,linear-gradient(var(--gl-face-frame-top),var(--gl-face-frame-bottom)) border-box;
 }
+/* The audition page (?sound): every sound and song as a button, with the two volumes and a Stop (provisional, 仮). */
+.sound-page{max-width:1280px;margin:0 auto;padding:16px}
+.sound-head{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:12px}
+.sound-volumes{display:flex;flex-wrap:wrap;gap:12px}
+.sound-volume{display:flex;align-items:center;gap:8px;font-size:var(--gl-font-small);font-weight:700;color:var(--gl-muted)}
+.sound-value{min-width:2.5em;color:var(--gl-text);font-variant-numeric:tabular-nums}
+.sound-stop{margin-left:auto}
+.sound-group{margin-bottom:14px}
+.sound-group h2{margin:0 0 6px;font-size:var(--gl-font-heading);letter-spacing:.08em;color:var(--gl-heading-gold);text-transform:uppercase}
+.sound-list{display:flex;flex-wrap:wrap;gap:6px}
+.sound-button{font-size:var(--gl-font-small);padding:4px 8px}
 </style>
 </head>
 <body>

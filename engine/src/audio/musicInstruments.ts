@@ -1,5 +1,6 @@
 import { rand, randi } from '../core/util.ts';
 import { actx, noiseBuf } from './audioCore.ts';
+import { pluck } from './pluck.ts';
 import {
   ARP_ATTACK,
   ARP_CUT_JITTER_MAX,
@@ -89,6 +90,23 @@ export interface MusicPart {
   cut: number;
   pat: number[];
   echo?: boolean;
+  len?: number; // steps; defaults to the layer's own length
+  peak?: number; // defaults to the layer's own peak
+  attack?: number; // s; defaults to the layer's own attack
+}
+export interface MelodyEvent {
+  note: number; // MIDI note
+  at: number; // step in the bar
+  len: number; // steps it rings
+}
+export interface MelodyPart {
+  pluck?: boolean; // play with the Karplus-Strong string instead of an oscillator
+  wave?: OscillatorType;
+  cut: number; // Hz; the lowpass on the voice (or on the string's loop)
+  peak: number;
+  attack: number;
+  send?: number; // room send
+  events: readonly MelodyEvent[];
 }
 export interface MusicStyle {
   bpm: number;
@@ -98,12 +116,15 @@ export interface MusicStyle {
   oct?: number;
   padWave: OscillatorType;
   padCut: number;
+  padPeak?: number;
+  padAttack?: number;
   drone?: boolean;
   wind?: boolean;
   glitch?: boolean;
   boss?: boolean;
   arp?: MusicPart;
   bass?: MusicPart;
+  mel?: MelodyPart;
   kick?: number[];
   snare?: number[];
   hat?: number[];
@@ -159,6 +180,7 @@ export function playStep(st: MusicStyle, step: number, t: number, d: number) {
   playBass(c);
   playDrums(c);
   playTension(c);
+  playMel(c);
 }
 // the chord, held for the whole bar
 function playPad({ st, s, chord, root, t, d }: StepCtx) {
@@ -170,8 +192,8 @@ function playPad({ st, s, chord, root, t, d }: StepCtx) {
       t,
       d * STEPS_PER_BAR,
       st.padWave,
-      PAD_PEAK,
-      PAD_ATTACK,
+      st.padPeak ?? PAD_PEAK,
+      st.padAttack ?? PAD_ATTACK,
       st.padCut,
       (i - 1) * PAD_DETUNE,
     ),
@@ -248,10 +270,10 @@ function playBass({ st, s, chord, root, t, d }: StepCtx) {
     'bass',
     midiHz(root - 12 + chord[0] + BASS_INTERVALS[bn]),
     t,
-    d * BASS_STEPS,
+    d * (bass.len ?? BASS_STEPS),
     bass.wave,
-    BASS_PEAK,
-    BASS_ATTACK,
+    bass.peak ?? BASS_PEAK,
+    bass.attack ?? BASS_ATTACK,
     bass.cut,
   );
 }
@@ -288,6 +310,18 @@ function playTension({ s, bar, chord, root, t, d }: StepCtx) {
         TENSION_STAB_CUT,
       ),
     );
+}
+// the melody layer: an explicit note line, either a plucked string or an oscillator, played on the mel layer
+function playMel({ st, s, t, d }: StepCtx) {
+  const mel = st.mel;
+  if (!mel) return;
+  for (const event of mel.events) {
+    if (event.at !== s) continue;
+    const freq = midiHz(event.note);
+    const dur = d * event.len;
+    if (mel.pluck) pluck(t, freq, dur, mel.peak, musicState.layers.mel, mel.send, mel.cut);
+    else synthNote('mel', freq, t, dur, mel.wave ?? 'triangle', mel.peak, mel.attack, mel.cut);
+  }
 }
 // metallic hit: two inharmonic square partials through a resonant bandpass, plus a noise tick
 export function drumClank(t: number) {

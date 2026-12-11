@@ -2,7 +2,9 @@ import { expect, test } from 'vitest';
 import { ACTION_KINDS } from '../../src/ui/save.ts';
 import type { BattleEvent } from '../../src/logic/battle.ts';
 import { EVENT_SFX, battleSfxCues, eventAccent, eventSfx, playSfxCues, type SfxActor } from '../../src/logic/sfx.ts';
-import type { SfxName } from '../../src/data/sfx.ts';
+import { SFX_GAP, SFX_LAYERS, type SfxName } from '../../src/data/sfx.ts';
+import { GL_MUSIC_STYLES, JINGLE_WIN_TUNE } from '../../src/data/music.ts';
+import { AUDITION_MUSIC, AUDITION_SFX } from '../../src/data/sound.ts';
 
 const swordsman: SfxActor = { attack: 'melee', classKind: 'swordsman', side: 'ally' };
 const archer: SfxActor = { attack: 'ranged', classKind: 'archer', side: 'ally' };
@@ -75,4 +77,19 @@ test('4x keeps the skills and lets ordinary hits through on every other step', (
   expect(battleSfxCues(hits, () => swordsman, 4, 0)).toHaveLength(1);
   expect(battleSfxCues(hits, () => swordsman, 4, 1)).toHaveLength(0);
   expect(battleSfxCues(skills, () => swordsman, 4, 1)).toHaveLength(1);
+});
+
+test('the audition page lists every effect and every song or jingle', () => {
+  expect([...AUDITION_SFX].sort()).toEqual(Object.keys(SFX_GAP).sort());
+  expect([...AUDITION_MUSIC].sort()).toEqual(Object.keys(GL_MUSIC_STYLES).sort());
+});
+
+test('the three rebuilt sounds stack two or more layers and decay exponentially', () => {
+  for (const layers of [SFX_LAYERS.sword, SFX_LAYERS.button]) {
+    expect(layers.length).toBeGreaterThanOrEqual(2);
+    for (const layer of layers) expect(layer.decay).toBe('exp');
+  }
+  const voices = [JINGLE_WIN_TUNE.melody, JINGLE_WIN_TUNE.bass, JINGLE_WIN_TUNE.pad];
+  expect(voices.length).toBeGreaterThanOrEqual(2);
+  for (const voice of voices) expect(voice.decay).toBe('exp');
 });

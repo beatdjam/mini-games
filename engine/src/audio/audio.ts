@@ -1,5 +1,6 @@
 import { rand } from '../core/util.ts';
-import { actx, noiseBuf, setActx, setBgmVolume, setNoiseBuf } from './audioCore.ts';
+import { actx, noiseBuf, sfxMaster, setActx, setBgmVolume, setNoiseBuf, setSfxMaster } from './audioCore.ts';
+import { attachRoomOut, connectSfx, DEFAULT_SFX_SEND } from './room.ts';
 import { musicInit } from './music.ts';
 // engine: Sound effects synth (Web Audio): layered noise / oscillator helpers, a gunshot voice, sfx(name) plays SFX[name] from the game
 // effects bus compressor: light, so layered shots stay punchy without clipping
@@ -11,7 +12,6 @@ const COMP_RELEASE = 0.15; // (s)
 const SFX_MASTER_GAIN = 0.32; // effects bus level at SFX volume 1
 const NOISE_BUF_SECONDS = 1.2; // length of the shared white-noise buffer (s)
 // null until the first tap / click (browsers only allow audio after one), or when Web Audio is missing
-let master: GainNode | null = null;
 export const lastSfx: Record<string, number> = {};
 export { actx, noiseBuf, bgmVolume } from './audioCore.ts';
 export function audioInit() {
@@ -32,9 +32,11 @@ export function audioInit() {
     comp.attack.value = COMP_ATTACK;
     comp.release.value = COMP_RELEASE;
     const m = ac.createGain();
-    master = m;
+    setSfxMaster(m);
     m.connect(comp);
     comp.connect(ac.destination);
+    // the room (when the game asked for one) sends the wet return into the same compressor
+    attachRoomOut(comp);
     applySfxVolume();
     const nb = ac.createBuffer(1, ac.sampleRate * NOISE_BUF_SECONDS, ac.sampleRate);
     setNoiseBuf(nb);
@@ -64,10 +66,10 @@ export function setVolumes(sfx: number, bgm: number) {
   setBgmVolume(bgm);
 }
 export function applySfxVolume() {
-  if (master) master.gain.value = SFX_MASTER_GAIN * sfxVolume;
+  if (sfxMaster) sfxMaster.gain.value = SFX_MASTER_GAIN * sfxVolume;
 }
 export function tone(freq: number, dur: number, type: OscillatorType, vol: number, slide?: number, delay?: number) {
-  if (!actx || !master) return;
+  if (!actx || !sfxMaster) return;
   const t = actx.currentTime + (delay || 0),
     o = actx.createOscillator(),
     g = actx.createGain();
@@ -77,12 +79,12 @@ export function tone(freq: number, dur: number, type: OscillatorType, vol: numbe
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g);
-  g.connect(master);
+  connectSfx(g, undefined, DEFAULT_SFX_SEND);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
 export function noise(dur: number, vol: number, freq: number, delay?: number) {
-  if (!actx || !master) return;
+  if (!actx || !sfxMaster) return;
   const t = actx.currentTime + (delay || 0),
     s = actx.createBufferSource(),
     f = actx.createBiquadFilter(),
@@ -94,26 +96,15 @@ export function noise(dur: number, vol: number, freq: number, delay?: number) {
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   s.connect(f);
   f.connect(g);
-  g.connect(master);
+  connectSfx(g, undefined, DEFAULT_SFX_SEND);
   s.start(t);
   s.stop(t + dur);
 }
 // ---- layered sound effects ----
 // A sound's place left or right: -1 is the left edge, 1 the right, 0 the middle. Sends `node` to the effects bus
-// through a stereo panner; a browser without StereoPannerNode plays it in the middle.
+// through a stereo panner (and to the room); a browser without StereoPannerNode plays it in the middle.
 function connectPanned(node: AudioNode, pan?: number) {
-  const ac = actx;
-  if (!ac || !master) return;
-  // the middle goes straight to the bus: a panner at 0 plays a mono source about 3 dB quieter (equal-power panning),
-  // which would turn down every game that gives no pan
-  if (!pan || typeof ac.createStereoPanner !== 'function') {
-    node.connect(master);
-    return;
-  }
-  const p = ac.createStereoPanner();
-  p.pan.value = Math.max(-1, Math.min(1, pan || 0));
-  node.connect(p);
-  p.connect(master);
+  connectSfx(node, pan, DEFAULT_SFX_SEND);
 }
 // noiseBurst: filtered noise with a filter sweep f0 -> f1; sweepTone: oscillator with a pitch sweep f0 -> f1.
 // Gun shots stack a transient crack, a body, a low thump and a tail, with a little random pitch per shot.
@@ -127,7 +118,7 @@ export function noiseBurst(
   q?: number,
   pan?: number,
 ) {
-  if (!actx || !master) return;
+  if (!actx || !sfxMaster) return;
   const s = actx.createBufferSource(),
     f = actx.createBiquadFilter(),
     g = actx.createGain();
@@ -154,7 +145,7 @@ export function sweepTone(
   att?: number,
   pan?: number,
 ) {
-  if (!actx || !master) return;
+  if (!actx || !sfxMaster) return;
   const o = actx.createOscillator(),
     g = actx.createGain();
   o.type = type;

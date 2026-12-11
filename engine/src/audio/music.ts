@@ -1,4 +1,4 @@
-import { actx, bgmVolume } from './audioCore.ts';
+import { actx, bgmVolume, mixOut, musicRoomSend, roomSend } from './audioCore.ts';
 import { musicState, playStep } from './musicInstruments.ts';
 import type { MusicStyle } from './musicInstruments.ts';
 import {
@@ -62,8 +62,15 @@ export function musicInit() {
   const bus = ac.createGain();
   musicState.bus = bus;
   bus.gain.value = 0;
-  bus.connect(ac.destination);
-  ['pad', 'arp', 'bass', 'drums', 'tension'].forEach(k => {
+  // with a room the music joins the same compressor (and sends a little of itself to the reverb)
+  bus.connect(mixOut ?? ac.destination);
+  if (roomSend && musicRoomSend > 0) {
+    const send = ac.createGain();
+    send.gain.value = musicRoomSend;
+    bus.connect(send);
+    send.connect(roomSend);
+  }
+  ['pad', 'arp', 'bass', 'drums', 'tension', 'mel'].forEach(k => {
     const g = ac.createGain();
     g.gain.value = 0;
     g.connect(bus);
@@ -94,6 +101,14 @@ export function setMusic(name: string, boss?: boolean) {
   const mix = MUSIC.mixOf(name, !!boss);
   if (mix !== null) setMusicMix(mix);
   musicVolume();
+}
+// stop the current song (the audition page's Stop button); a later setMusic starts it again
+export function stopMusic() {
+  musicState.want = null;
+  musicState.name = null;
+  musicState.st = null;
+  if (!actx || !musicState.bus) return;
+  musicState.bus.gain.setTargetAtTime(0, actx.currentTime, BUS_SMOOTH);
 }
 export function setMusicMix(kind: string) {
   if (!actx || !musicState.bus || musicState.mix === kind) return;

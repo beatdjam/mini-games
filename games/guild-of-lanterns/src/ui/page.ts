@@ -1,7 +1,7 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
-import { musicVolume, setMusic, sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
+import { musicVolume, setMusic, setRoom, sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
@@ -37,7 +37,7 @@ import {
   type RetreatRule,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
-import { SFX_GAP, SFX_TUNE } from '../data/sfx.ts';
+import { SFX_GAP, SFX_TUNE, SOUND_ROOM } from '../data/sfx.ts';
 import { WIPE_TUNE } from '../data/dive.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
@@ -239,6 +239,7 @@ export function startPage(): void {
   wireButtons();
   renderSoundSettings();
   applySoundSettings();
+  setRoom(SOUND_ROOM);
   unlockAudio();
   $<HTMLSelectElement>('glDungeon').value = data.dungeon;
   $<HTMLSelectElement>('glEncounter').value = data.encounter;
@@ -5255,14 +5256,16 @@ function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
   return line;
 }
 
-// The result's own sound: one short jingle for a win or a loss, and a lower pair for a time-up draw.
+// The result's own sound: the win is the BGM jingle alone, a loss is one short jingle, and a time-up draw is a lower pair.
 function playResultSfx(outcome: BattleOutcome): void {
-  const name = outcome === 'win' ? 'gl.win' : outcome === 'lose' ? 'gl.lose' : 'gl.timeout';
+  if (outcome === 'win') return; // the victory jingle already plays
+  const name = outcome === 'lose' ? 'gl.lose' : 'gl.timeout';
   sfx(name, SFX_GAP[name]);
 }
 
 function playDiveEndSfx(end: DiveEnd): void {
-  const name = end === 'wipe' ? 'gl.wipe' : end === 'return' ? 'gl.diveReturn' : 'gl.win';
+  if (end === 'clear') return; // the victory jingle already plays
+  const name = end === 'wipe' ? 'gl.wipe' : 'gl.diveReturn';
   sfx(name, SFX_GAP[name]);
 }
 
