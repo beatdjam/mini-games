@@ -751,7 +751,8 @@
   - 戦場は試合ごとに `BATTLE_MATCH_BACKDROPS` で決め、割り当ての無い試合はリーグの既定（`BATTLE_LEAGUE_BACKDROPS`）にする。1戦は遭遇ごと（`BATTLE_ENCOUNTER_BACKDROPS`）、潜行は森にする。
   - 背景は大きさか戦場が変わったときだけ描き直す。画像が後から届いたときも描き直す。
   - 開発用の見本は `?dev=fields` で開き、6種類の背景を並べて見られる。トップや本編からは行けない。
-  - 敵は前列を手前（下寄り・大きく）、後列を奥（上寄り・小さく、少し暗く）に並べる。飛ぶ敵は画像ごと浮かせ、足元の影も一緒に動く。
+  - 敵は前列を手前（下寄り・大きく）、後列を奥（上寄り・小さく、少し暗く）に並べる。飛ぶ敵は画像ごと浮かせ、足元の影も一緒に動く（票2495）。
+    - 後列の敵は、前列の敵の間へ `STAGE_VIEW.backShift` だけずらして置き、前列の敵の真上には置かない。前列と後列の数が違うときも、後列の敵はなるべく前列の敵どうしの間へ寄せる。
   - 敵の絵は `games/guild-of-lanterns/assets/foes/foe-<種類>.png` のドット絵（128×128、背景は透明、種類の名前は `EnemyKind` と同じ）。`src/ui/monsters.ts` が種類ごとに1回だけ画像を作って使い回し、拡大・縮小はぼかさずに描く。読み終わる前はその敵を描かず、名札だけ出す。
   - 仲間の顔は `games/guild-of-lanterns/assets/members/portrait-<id>.png` の肖像（96×96）と `face-<id>.png` の小さい顔（64×64）のドット絵（背景は透明、胸から上）。`src/ui/members.ts` が仲間の ID から URL を引き、1人1回だけ読み込む。拡大・縮小はぼかさずに描く。
   - 敵の下に名札を出す。名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を並べ、幅が足りない印は落とす。名前と HP の数字は太く、読める大きさにする。
@@ -812,6 +813,8 @@
     - 飛ぶ敵は、飛んでいる間は `STAGE_VIEW.flyLift` だけ浮かせ、降りている間は地面に下ろす。上がり下がりは `STAGE_VIEW.flyMoveSec` かけて補間し、足元の影は地面に残す。
     - 降りている飛ぶ敵の名札には「降りた」の札を出す。
   - 敵の名札には、名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を描く。名前と HP の数字は `STAGE_VIEW.plateNameSize`・`STAGE_VIEW.plateHpSize` の大きさにし、幅が足りない印は右から落とす。詠唱・溜め中は敵の周りに点線の輪を描き、狙っている味方の札へ線を引く。
+    - 後列の敵の名札か絵が、前列の敵の絵の頭（絵の上から `STAGE_VIEW.plateArtHeadRatio` の高さまで）にかかるときは、その敵の名札だけ絵の上側に出す。名札と絵の間は `STAGE_VIEW.plateAboveGap`。
+    - 名札どうしは重ねない。同じ列の名札の幅は、隣の敵との間隔から `STAGE_VIEW.plateSideGap` を引いた幅までに収める。
   - 倒れた敵は `STAGE_VIEW.sinkSec` かけて沈んで消え、灰色の名札だけを残す。当たった敵は画像の形のまま白く光らせ、当たりに星形の火花を出す。
   - メンバーの札には、その仲間の小さい顔・名前・席・HP の帯と数字・行動の帯・作戦の行のチップを出す。魔法使いと僧侶は MP、それ以外は気力の帯も名前と数字を添えて出す。動いた行のチップは灯りの色で `VIEW_TUNE.ruleFlashSec` だけ光り、札の左に細いアンバーの線が出る。
   - MP が足りなくて範囲攻撃の代わりに近い敵を攻撃したときは、その仲間の札に短く「MP 不足」と出す。
@@ -888,6 +891,7 @@
 | `STAGE_VIEW.frontHeight` | 128 | px; 前列の体の高さの上限 |
 | `STAGE_VIEW.backHeight` | 96 | px; 後列の体の高さの上限 |
 | `STAGE_VIEW.spacingFill` | 0.78 | 倍; 体が使ってよい、等間隔に対する幅 |
+| `STAGE_VIEW.backShift` | 0.5 | 倍; 後列の敵を、前列の敵の横へずらす幅（前列の体の間隔に対して） |
 | `STAGE_VIEW.flyLift` | 0.42 | 倍; 飛ぶ敵が地面から浮く高さ（体の高さに対して） |
 | `STAGE_VIEW.flyMoveSec` | 0.18 | s; 飛ぶ敵が浮くか降りるのに掛ける時間 |
 | `STAGE_VIEW.flyShadowWidth` | 0.5 | 倍; 飛ぶ敵の足元の影の幅（体の高さに対して） |
@@ -896,6 +900,9 @@
 | `STAGE_VIEW.plateHeight` | 44 | px; 名札の高さ |
 | `STAGE_VIEW.plateMinWidth` | 120 | px; 名札の最小の幅 |
 | `STAGE_VIEW.plateMaxWidth` | 196 | px; 名札の最大の幅 |
+| `STAGE_VIEW.plateSideGap` | 4 | px; 同じ列の名札どうしの間 |
+| `STAGE_VIEW.plateAboveGap` | 5 | px; 絵の上側に出した名札と、絵の上端の間 |
+| `STAGE_VIEW.plateArtHeadRatio` | 0.5 | 倍; 前列の敵の絵の上から、後列の名札がかかってはいけない高さまでの割合 |
 | `STAGE_VIEW.platePad` | 6 | px; 名札の内側の余白 |
 | `STAGE_VIEW.plateNameSize` | 13 | px; 敵の名前 |
 | `STAGE_VIEW.plateTagSize` | 10 | px; 属性と性質の印 |

@@ -7,7 +7,7 @@ import { describeAction, describeCondition, describeEnemy } from '../../src/ui/d
 import { backdropImage, backdropReady, backdropSourceUrl, buildBackground } from '../../src/ui/field.ts';
 import { foeImage } from '../../src/ui/monsters.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
-import { VIEW_TUNE } from '../../src/data/view.ts';
+import { STAGE_VIEW, VIEW_TUNE } from '../../src/data/view.ts';
 import { SAVE_KEY } from '../../src/ui/save.ts';
 import type { EnemyKind } from '../../src/data/types.ts';
 
@@ -104,6 +104,26 @@ function fightUntilWin(tries = 30): void {
 function noScroll(node: HTMLElement, name: string): void {
   expect(node.scrollHeight, `${name} scrollHeight`).toBeLessThanOrEqual(node.clientHeight);
   expect(node.scrollWidth, `${name} scrollWidth`).toBeLessThanOrEqual(node.clientWidth);
+}
+
+interface StageRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+// The stage writes the rectangle of an enemy's picture and name plate in the stage's own pixels.
+function stageRect(node: HTMLElement, part: 'art' | 'plate'): StageRect {
+  const left = Number(node.dataset[`${part}Left`]);
+  const top = Number(node.dataset[`${part}Top`]);
+  const width = Number(node.dataset[`${part}Width`]);
+  const height = Number(node.dataset[`${part}Height`]);
+  return { left, top, right: left + width, bottom: top + height };
+}
+
+function rectsOverlap(a: StageRect, b: StageRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 // How many different colours a row of a canvas holds. A band filled with one colour answers 1.
@@ -899,6 +919,47 @@ test('the fight and the build keep their frames free of scroll with many enemies
   noScroll(el('.topbar'), 'top band');
   noScroll(el('#glStage'), 'field');
   noScroll(el('.fight-seats'), 'member cards');
+});
+
+test('a back enemy plate keeps clear of the front pictures and of the other plates', () => {
+  const fighters = (): HTMLElement[] => [
+    ...el('#glStage').querySelectorAll<HTMLElement>('.field-unit[data-side="enemy"]'),
+  ];
+
+  // A tough front with a healer behind: the shaman's plate must miss the golem's face (the top half of its picture).
+  openTrial();
+  change('#glEncounter', 'guard');
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  const golem = fighters().find(node => node.dataset.kind === 'golem' && node.dataset.row === 'front');
+  const shaman = fighters().find(node => node.dataset.kind === 'shaman' && node.dataset.row === 'back');
+  expect(golem, 'a golem in front').toBeTruthy();
+  expect(shaman, 'a shaman behind').toBeTruthy();
+  const head = stageRect(golem!, 'art');
+  expect(head.right - head.left).toBeGreaterThan(0);
+  head.bottom = head.top + Number(golem!.dataset.artHeight) * STAGE_VIEW.plateArtHeadRatio;
+  expect(head.bottom).toBeGreaterThan(head.top);
+  const plate = stageRect(shaman!, 'plate');
+  expect(plate.right - plate.left).toBeGreaterThan(0);
+  expect(plate.bottom - plate.top).toBeGreaterThan(0);
+  expect(rectsOverlap(plate, head)).toBe(false);
+
+  // The largest encounter holds eight enemies: no two plates touch.
+  openTrial();
+  change('#glEncounter', 'pack');
+  el<HTMLButtonElement>('[data-speed="instant"]').click();
+  el<HTMLButtonElement>('#glFight').click();
+  const plates = fighters().map(node => stageRect(node, 'plate'));
+  expect(plates).toHaveLength(8);
+  for (const plate of plates) {
+    expect(plate.right - plate.left).toBeGreaterThan(0);
+    expect(plate.bottom - plate.top).toBeGreaterThan(0);
+  }
+  for (let i = 0; i < plates.length; i++) {
+    for (let j = i + 1; j < plates.length; j++) {
+      expect(rectsOverlap(plates[i]!, plates[j]!), `plates ${i} and ${j}`).toBe(false);
+    }
+  }
 });
 
 test('the fight keeps the matchup chart and the seed in an info popup', () => {

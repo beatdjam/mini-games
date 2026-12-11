@@ -60,6 +60,7 @@ interface EnemyView {
   groundY: number;
   height: number;
   plateWidth: number;
+  plateAbove: boolean; // the name plate sits above the picture so it clears a front enemy's head
   lift: number; // the height drawn now, eased between the air and the ground
   liftFrom: number;
   liftTarget: number; // where the lift is heading: the air lift while airborne, else 0
@@ -83,6 +84,17 @@ interface Spark {
 interface Point {
   x: number;
   y: number;
+}
+
+interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 // The page owns the name of a character (it counts the two swordsmen); the field only draws it.
@@ -183,6 +195,7 @@ export class BattleField {
         groundY: 0,
         height: 0,
         plateWidth: STAGE_VIEW.plateMinWidth,
+        plateAbove: false,
         lift: 0,
         liftFrom: 0,
         liftTarget: 0,
@@ -339,25 +352,78 @@ export class BattleField {
     if (!run) return;
     const rows: Record<Row, Combatant[]> = { front: [], back: [] };
     for (const unit of run.enemies) rows[unit.row].push(unit);
-    this.layoutRow(rows.back, STAGE_VIEW.backHeight, STAGE_VIEW.backY, STAGE_VIEW.backMargin);
-    this.layoutRow(rows.front, STAGE_VIEW.frontHeight, STAGE_VIEW.frontY, STAGE_VIEW.frontMargin);
+    const frontFrame = this.rowFrame(rows.front.length, STAGE_VIEW.frontMargin, STAGE_VIEW.frontHeight);
+    const backFrame = this.rowFrame(rows.back.length, STAGE_VIEW.backMargin, STAGE_VIEW.backHeight);
+    const frontXs = this.rowCenters(rows.front.length, STAGE_VIEW.frontMargin, frontFrame.spacing);
+    const backXs = this.backCenters(frontXs, frontFrame.spacing, rows.back.length);
+    this.layoutRow(rows.front, STAGE_VIEW.frontY, frontFrame.spacing, frontFrame.base, frontXs);
+    this.layoutRow(rows.back, STAGE_VIEW.backY, backFrame.spacing, backFrame.base, backXs);
+    this.placePlates();
   }
 
-  private layoutRow(list: readonly Combatant[], baseHeight: number, yRatio: number, margin: number): void {
-    if (!list.length) return;
+  private rowFrame(count: number, margin: number, baseHeight: number): { spacing: number; base: number } {
     const usable = Math.max(1, this.cssW - margin * 2);
-    const spacing = usable / list.length;
-    const base = Math.min(baseHeight, spacing * STAGE_VIEW.spacingFill);
+    const spacing = usable / Math.max(1, count);
+    return { spacing, base: Math.min(baseHeight, spacing * STAGE_VIEW.spacingFill) };
+  }
+
+  private rowCenters(count: number, margin: number, spacing: number): number[] {
+    return Array.from({ length: count }, (_, index) => margin + spacing * (index + 0.5));
+  }
+
+  // The back row takes the gaps of the front row: every slot sits half a front cell past a front body, so no back
+  // enemy stands straight above one. Each back enemy snaps to the nearest free slot; a crowd larger than the gaps
+  // falls back to its own even spacing, and the plates below take care of the rest.
+  private backCenters(frontXs: readonly number[], frontSpacing: number, count: number): number[] {
+    if (count === 0) return [];
+    const usable = Math.max(1, this.cssW - STAGE_VIEW.backMargin * 2);
+    const own = this.rowCenters(count, STAGE_VIEW.backMargin, usable / count);
+    if (!frontXs.length) return own;
+    const half = frontSpacing * STAGE_VIEW.backShift;
+    const slots = [frontXs[0]! - half, ...frontXs.map(x => x + half)];
+    const inset = STAGE_VIEW.plateMaxWidth / 2;
+    if (count > slots.length) {
+      // Too many for the front gaps: keep the row's own spacing. An odd count has one enemy at the row's middle,
+      // so the whole row stops half a back cell past it; an even count holds no middle slot already.
+      const shift = count % 2 === 1 ? (usable / count) * STAGE_VIEW.backShift : 0;
+      return own.map(x => Math.min(this.cssW - inset, Math.max(inset, x + shift)));
+    }
+    const taken = new Set<number>();
+    return own.map(x => {
+      let best = 0;
+      let bestDistance = Infinity;
+      slots.forEach((slot, index) => {
+        if (taken.has(index)) return;
+        const distance = Math.abs(slot - x);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      });
+      taken.add(best);
+      return Math.min(this.cssW - inset, Math.max(inset, slots[best]!));
+    });
+  }
+
+  private layoutRow(
+    list: readonly Combatant[],
+    yRatio: number,
+    spacing: number,
+    base: number,
+    xs: readonly number[],
+  ): void {
+    if (!list.length) return;
+    // Keep two plates of one row apart: the widest a plate may grow is the nearest gap between the row's bodies.
+    const pitch = xs.length > 1 ? Math.min(...xs.slice(1).map((next, i) => next - (xs[i] ?? 0))) : spacing;
     list.forEach((unit, index) => {
       const view = this.units.get(unit.id);
       const kind = unit.enemyKind;
       if (!view || !kind) return;
-      const x = margin + spacing * (index + 0.5);
-      const height = base * MONSTER_SCALE[kind];
+      const x = xs[index] ?? 0;
       const groundY = this.cssH * yRatio;
-      // The hit area always reaches up to the air position, so a click still lands while the enemy rises or falls.
-      const maxLift = unit.traits.includes('flying') ? height * STAGE_VIEW.flyLift : 0;
-      const plateWidth = Math.max(STAGE_VIEW.plateMinWidth, Math.min(STAGE_VIEW.plateMaxWidth, height * 1.5));
+      const height = base * MONSTER_SCALE[kind];
+      const naturalWidth = Math.min(STAGE_VIEW.plateMaxWidth, height * 1.5);
+      const plateWidth = Math.max(STAGE_VIEW.plateMinWidth, Math.min(naturalWidth, pitch - STAGE_VIEW.plateSideGap));
       const first = view.height === 0;
       view.x = x;
       view.groundY = groundY;
@@ -366,11 +432,68 @@ export class BattleField {
       this.setLiftTarget(view, unit.traits.includes('flying') && unit.airborne, first);
       this.watchFoe(kind);
       view.root.dataset.airborne = unit.traits.includes('flying') && unit.airborne ? 'true' : 'false';
+      view.root.dataset.row = unit.row;
+      view.root.dataset.artLeft = String(x - height / 2);
+      view.root.dataset.artTop = String(groundY - height);
+      view.root.dataset.artWidth = String(height);
+      view.root.dataset.artHeight = String(height);
       view.root.style.left = `${x - plateWidth / 2}px`;
-      view.root.style.top = `${groundY - height - maxLift - 6}px`;
       view.root.style.width = `${plateWidth}px`;
-      view.root.style.height = `${height + maxLift + STAGE_VIEW.plateHeight + 12}px`;
     });
+  }
+
+  // A back plate that would cover a front enemy's head (the top half of its picture) moves above its own picture,
+  // so the front face stays clear. Every plate also writes its rectangle for the tests, and its hit area grows to
+  // reach a lifted plate.
+  private placePlates(): void {
+    const run = this.run;
+    if (!run) return;
+    const heads: Rect[] = [];
+    for (const unit of run.enemies) {
+      if (unit.row !== 'front' || !unit.alive) continue;
+      const view = this.units.get(unit.id);
+      if (!view) continue;
+      const top = view.groundY - view.lift - view.height;
+      heads.push({
+        left: view.x - view.height / 2,
+        top,
+        right: view.x + view.height / 2,
+        bottom: top + view.height * STAGE_VIEW.plateArtHeadRatio,
+      });
+    }
+    const plateHeight = STAGE_VIEW.plateHeight;
+    for (const unit of run.enemies) {
+      const view = this.units.get(unit.id);
+      if (!view) continue;
+      const plateLeft = view.x - view.plateWidth / 2;
+      const belowTop = view.groundY + STAGE_VIEW.plateGap;
+      const aboveTop = view.groundY - view.lift - view.height - STAGE_VIEW.plateAboveGap - plateHeight;
+      const art: Rect = {
+        left: view.x - view.height / 2,
+        top: view.groundY - view.lift - view.height,
+        right: view.x + view.height / 2,
+        bottom: view.groundY - view.lift,
+      };
+      const below: Rect = {
+        left: plateLeft,
+        top: belowTop,
+        right: plateLeft + view.plateWidth,
+        bottom: belowTop + plateHeight,
+      };
+      const above = unit.row === 'back' && heads.some(head => overlaps(below, head) || overlaps(art, head));
+      view.plateAbove = above;
+      const top = above ? aboveTop : belowTop;
+      view.root.dataset.plateLeft = String(plateLeft);
+      view.root.dataset.plateTop = String(top);
+      view.root.dataset.plateWidth = String(view.plateWidth);
+      view.root.dataset.plateHeight = String(plateHeight);
+      view.root.dataset.plateAbove = above ? 'true' : 'false';
+      // The hit area always reaches up to the air position, and to a lifted plate, so a click still lands.
+      const maxLift = unit.traits.includes('flying') ? view.height * STAGE_VIEW.flyLift : 0;
+      const lifted = above ? plateHeight + STAGE_VIEW.plateAboveGap : 0;
+      view.root.style.top = `${view.groundY - view.height - maxLift - 6 - lifted}px`;
+      view.root.style.height = `${view.height + maxLift + plateHeight + 12 + lifted}px`;
+    }
   }
 
   // The pictures load after the stage appears; draw once more when one arrives. Each kind is watched only once.
@@ -558,8 +681,10 @@ export class BattleField {
   ): void {
     const pw = view.plateWidth;
     const px = view.x - pw / 2;
-    const py = view.groundY + STAGE_VIEW.plateGap;
     const ph = STAGE_VIEW.plateHeight;
+    const py = view.plateAbove
+      ? view.groundY - view.lift - view.height - STAGE_VIEW.plateAboveGap - ph
+      : view.groundY + STAGE_VIEW.plateGap;
     const selected = this.selectedId === unit.id;
     const reachable = this.isReachable(unit.id);
     const border = selected ? STAGE_VIEW.plateTarget : reachable ? STAGE_VIEW.plateReach : STAGE_VIEW.plateBorder;

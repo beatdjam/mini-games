@@ -161,6 +161,10 @@ export const STAGE_VIEW = {
   frontHeight: 128, // px; the tallest front-row body
   backHeight: 96, // px; the tallest back-row body
   spacingFill: 0.78, // ratio; how much of the even spacing a body may take
+  backShift: 0.5, // 仮; ratio of a front cell; how far a back-row enemy sits past a front body
+  plateSideGap: 4, // 仮; px; free space between two name plates in one row
+  plateAboveGap: 5, // 仮; px; free space between a lifted name plate and the top of its picture
+  plateArtHeadRatio: 0.5, // 仮; ratio; the top share of a front picture a back plate keeps clear of
   flyLift: 0.42, // ratio of the body height a flying enemy floats above the ground
   flyMoveSec: 0.18, // s; a flying enemy takes this long to rise or come down
   flyShadowWidth: 0.5, // ratio of the body height; the ground shadow's width while flying
