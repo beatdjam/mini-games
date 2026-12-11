@@ -131,5 +131,16 @@ ok "queue.log に済みを残す" "grep -q '票600: 済み（PR #30）' '$T/queu
 echo "[]" >"$D/gh/merged.json"
 rm -f "$T/queue.txt" "$T/queue.log"
 
+# 休止中のゲームの票は、上の表から外して「休止中のゲームの票」の節に出す
+echo "[]" >"$D/gh/open.json"
+echo "[]" >"$D/gh/merged.json"
+ticket 700-fix-sb-paused.md きゅうし fix/sb-paused
+printf '# コメント\nsb STORMBREACHER は休止中\n' >"$T/paused.txt"
+ok "休止中のゲームの票は上の表に出ない" "! page | sed -n '/^## 票/,/^## 休止中/p' | grep -q '^| 700 '"
+ok "休止中のゲームの票は休止中の節に理由と出る" "page | sed -n '/^## 休止中/,/^## レーン/p' | grep -q '^| 700 | STORMBREACHER は休止中 |'"
+ok "ほかのゲームの票は上の表のまま" "page | sed -n '/^## 票/,/^## 休止中/p' | grep -q '^| 100 '"
+rm "$T/paused.txt"
+ok "paused.txt が無ければ休止中の節は出ない" "! page | grep -q '^## 休止中'"
+
 [ "$fail" = 0 ] && echo "all ok"
 exit "$fail"

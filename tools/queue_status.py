@@ -190,6 +190,29 @@ def last_log_lines(log: Path) -> tuple[dict[str, str], dict[str, str]]:
 HOLD = re.compile(r"^#\s*保留（(.+?)）\s*[:：]\s*(\d+)")
 
 
+def paused_games(tasks: Path) -> dict[str, str]:
+    # .tasks/paused.txt: one game per line, "<short name in the ticket file name> <reason>"
+    # ("sb STORMBREACHER は休止中（2026-12-08）" -> a ticket named NNNN-feat-sb-... is a paused game's ticket)
+    paused: dict[str, str] = {}
+    path = tasks / "paused.txt"
+    if path.exists():
+        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            text = raw.split("#", 1)[0].strip()
+            if text:
+                key, _, reason = text.partition(" ")
+                paused[key] = reason.strip()
+    return paused
+
+
+def paused_reason(name: str, paused: dict[str, str]) -> str | None:
+    # the ticket file name is NNNN-<kind>-<game>-<rest>; the game is matched as a whole word between dashes
+    parts = name.split("-")
+    for key, reason in paused.items():
+        if key in parts[1:]:
+            return reason
+    return None
+
+
 def queue_order(queue: Path) -> tuple[list[str], dict[str, str], set[str]]:
     # the order the queue runs the tickets (the 保留 lines too), the reason of each held ticket
     # ("# 保留（核の体験を先に詰める・2026-11-14）: 1865 1860" -> 1865 is held, 1860 is its base),
@@ -410,12 +433,18 @@ def build(root: Path, archive: bool = False) -> str:
         "状態でまとめ（動いている・キュー待ち・レビュー待ち・PR（マージ待ち）・止まった・待ち・保留・済み）、同じ状態の中は queue.txt の順（回す順）。保留は queue.txt で `# 保留（理由）: 番号` と書いた票。",
         "",
     ]
+    paused = paused_games(tasks)
+    paused_rows: list[tuple[str, str, str]] = []
+    rows: list[tuple[str, str, str, str]] = []
     if tickets:
-        out += ["| 番号 | レーン | 状態 | 内容 |", "| --- | --- | --- | --- |"]
-        rows = []
         for p in tickets:
             name = p.name[:-3]
             num = name.split("-", 1)[0]
+            reason = paused_reason(name, paused)
+            if reason is not None:
+                # a paused game's ticket stays out of the main table, in its own section below
+                paused_rows.append((num, reason, title_of(p)))
+                continue
             lane = lane_of(latest.get(num, "")) or "/".join(kinds.get(num, [])) or "-"
             state = state_of(root, num, name, queued, latest, prs, latest_review, times, trees)
             # the held marker only fills in for a ticket that has no stronger state (PR / queue.log / worktree)
@@ -427,10 +456,25 @@ def build(root: Path, archive: bool = False) -> str:
                 continue
             rows.append((num, lane, state, title_of(p)))
         rows.sort(key=lambda row: ticket_sort_key(row[0], row[2], order_index))
+    if rows:
+        out += ["| 番号 | レーン | 状態 | 内容 |", "| --- | --- | --- | --- |"]
         for num, lane, state, title in rows:
             out.append(f"| {num} | {lane} | {state} | {title} |")
     else:
         out.append("票は無い。")
+
+    if paused_rows:
+        out += [
+            "",
+            "## 休止中のゲームの票",
+            "",
+            "`.tasks/paused.txt` に書いたゲームの票。再開するまで上の表に出さない。",
+            "",
+            "| 番号 | 理由 | 内容 |",
+            "| --- | --- | --- |",
+        ]
+        for num, reason, title in sorted(paused_rows, key=lambda row: int(row[0])):
+            out.append(f"| {num} | {reason} | {title} |")
 
     running: dict[str, list[str]] = {"browser": [], "node": [], "review": []}
     for p in tickets:
