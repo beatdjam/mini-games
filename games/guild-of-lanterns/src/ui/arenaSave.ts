@@ -5,7 +5,7 @@ import { RETREAT_KINDS, type GambitRule, type RetreatRule } from '../data/gambit
 import { ARENA_MATCHES } from '../data/arena.ts';
 import { WIPE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
-import { LEAGUES, REWARD_OFFER_COUNT } from '../data/leagues.ts';
+import { LEAGUES } from '../data/leagues.ts';
 import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER, isSeat } from '../data/roster.ts';
 import {
   arenaParts,
@@ -19,7 +19,6 @@ import {
   refreshOpenDungeons,
   rosterFor,
   type GuildProgress,
-  type RewardOffer,
   type StrandedMember,
 } from '../logic/arena.ts';
 import type { GuildDive, GuildDiveMember } from '../logic/dive.ts';
@@ -40,9 +39,6 @@ interface RawSave {
   rows?: unknown;
   rules?: unknown;
   fresh?: unknown;
-  chosen?: unknown;
-  rewardPool?: unknown;
-  offer?: unknown;
   dungeons?: unknown;
   dives?: unknown;
   stranded?: unknown;
@@ -65,10 +61,7 @@ export function loadGuildProgress(): GuildProgress {
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
   const roster = readRoster(data.roster, cleared, conquered);
-  const chosen = readChosen(data);
-  const rewardPool = readRewardPool(data.rewardPool, chosen);
-  const offer = readOffer(data.offer, rewardPool);
-  const rules = readRules(data.rules, cleared, chosen, roster, conquered.length);
+  const rules = readRules(data.rules, cleared, roster, conquered.length);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
@@ -84,9 +77,6 @@ export function loadGuildProgress(): GuildProgress {
     seats: readSeats(savedSeats, data.rows, party),
     rules,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
-    chosen,
-    rewardPool,
-    offer,
     dungeons: [],
     dives: readDives(data.dives),
     stranded: readStranded(data.stranded, roster, downed),
@@ -101,32 +91,6 @@ export function loadGuildProgress(): GuildProgress {
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   return progress;
-}
-
-// The parts taken at conquests. The save holds only keys that still name a part.
-function readChosen(data: RawSave): string[] {
-  return Array.isArray(data.chosen) ? data.chosen.filter(isString).filter(isSkillKey).filter(unique) : [];
-}
-
-function readRewardPool(raw: unknown, chosen: readonly string[]): string[] {
-  if (!Array.isArray(raw)) return [];
-  const keys: string[] = [];
-  for (const key of raw) {
-    if (!isString(key) || !isSkillKey(key) || chosen.includes(key) || keys.includes(key)) continue;
-    keys.push(key);
-  }
-  return keys;
-}
-
-function readOffer(raw: unknown, rewardPool: readonly string[]): RewardOffer | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const value = raw as { league?: unknown; keys?: unknown };
-  if (!isString(value.league) || !LEAGUES.some(league => league.id === value.league)) return null;
-  if (!Array.isArray(value.keys)) return null;
-  const keys = value.keys.filter(isString).filter(unique);
-  if (keys.length !== REWARD_OFFER_COUNT) return null;
-  if (!keys.every(key => rewardPool.includes(key))) return null;
-  return { league: value.league, keys };
 }
 
 // The leagues whose matches are all won. The save also names them, but the cleared count is what the matches read, so
@@ -153,11 +117,10 @@ function readRoster(raw: unknown, cleared: number, conquered: readonly string[])
 function readRules(
   raw: unknown,
   cleared: number,
-  chosen: readonly string[],
   roster: readonly string[],
   conquered: number,
 ): Record<string, GambitRule[]> {
-  const parts = arenaParts(cleared, chosen, roster);
+  const parts = arenaParts(cleared, roster);
   const out: Record<string, GambitRule[]> = {};
   const lists = new Map<string, readonly unknown[]>();
   if (raw && typeof raw === 'object') {
@@ -402,9 +365,6 @@ export function writeGuildProgress(progress: GuildProgress): void {
     seats: progress.seats,
     rules: progress.rules,
     fresh: progress.fresh,
-    chosen: progress.chosen,
-    rewardPool: progress.rewardPool,
-    offer: progress.offer,
     dungeons: progress.dungeons,
     dives: progress.dives.map(dive => ({
       dungeon: dive.dungeon,

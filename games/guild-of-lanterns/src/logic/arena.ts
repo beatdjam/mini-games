@@ -4,17 +4,7 @@ import { ARENA_BASE, ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart 
 import { WIPE_TUNE } from '../data/dive.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../data/dungeons.ts';
 import { actionAllowed, pairAllowed, type ActionKind, type ConditionKind, type GambitRule } from '../data/gambits.ts';
-import {
-  LEAGUES,
-  REWARD_OFFER_COUNT,
-  REWARD_PICK_COUNT,
-  leagueAlwaysParts,
-  leagueCandidateKeys,
-  leagueMatchIndexes,
-  matchGrantsReward,
-  rewardPartByKey,
-  type League,
-} from '../data/leagues.ts';
+import { LEAGUES, leagueAlwaysParts, leagueMatchIndexes, matchGrantsReward, type League } from '../data/leagues.ts';
 import {
   BACK_SEATS,
   CLASS_CONDITIONS,
@@ -56,12 +46,8 @@ export interface ArenaParts {
 
 // The parts the archive holds after this many matches are cleared. A condition belongs to a member, so the archive's
 // conditions are every member's conditions together. Only the first league rewards a win; a conquered league always
-// grants its rule slots, and the parts picked at conquests come from the save.
-export function arenaParts(
-  cleared: number,
-  chosen: readonly string[] = [],
-  roster: readonly string[] = rosterFor(cleared),
-): ArenaParts {
+// grants its rule slots.
+export function arenaParts(cleared: number, roster: readonly string[] = rosterFor(cleared)): ArenaParts {
   const actions = [...ARENA_BASE.actions];
   const allies = ARENA_BASE.allies.map(ally => ({ ...ally }));
   let slots = ARENA_BASE.slots;
@@ -73,10 +59,6 @@ export function arenaParts(
   for (const league of LEAGUES) {
     if (!leagueConquered(cleared, league)) continue;
     for (const part of leagueAlwaysParts(league)) addPart(part, actions, allies, value => (slots = value));
-  }
-  for (const key of chosen) {
-    const part = rewardPartByKey(key);
-    if (part) addPart(part, actions, allies, value => (slots = value));
   }
   return { conditions: rosterConditions(roster), actions, slots, allies };
 }
@@ -139,8 +121,8 @@ export function archivePartHolders(
   return holders;
 }
 
-// A reward part and where it comes to hand. The first league's matches carry their own rewards; a later league's
-// parts are the previous league's conquest candidates, so the source names that conquest and the match that lists them.
+// A reward part and where it comes to hand. The first league's matches carry their own rewards; a later league's parts
+// are the previous league's conquest reward, so the source names that conquest and the match that lists them.
 export interface RewardPartSource {
   part: ArenaPart;
   league: League;
@@ -221,13 +203,6 @@ export function dropUsedFresh(rules: Record<string, readonly GambitRule[]>, fres
   fresh.splice(0, fresh.length, ...fresh.filter(key => !used.has(key)));
 }
 
-// A conquest's open choice: the parts still on the table. It stays in the save until the player takes two, so closing
-// the panel loses nothing.
-export interface RewardOffer {
-  league: string;
-  keys: string[];
-}
-
 // A member left behind by a wipe: where it fell and how many other dives or matches it may wait through. A rescued
 // member waits at the guild for a revive instead.
 export interface StrandedMember {
@@ -246,9 +221,6 @@ export interface GuildProgress {
   seats: Record<string, Seat>; // the seat each deployed member sits in
   rules: Record<string, GambitRule[]>;
   fresh: string[]; // the archive's condition and action parts not used yet
-  chosen: string[]; // the condition and action parts taken at conquests
-  rewardPool: string[]; // the candidate keys not taken yet
-  offer: RewardOffer | null; // a conquest reward waiting for the player
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
@@ -275,8 +247,6 @@ export interface ArenaSettle {
   rewards: readonly ArenaPart[]; // the parts this win added by itself
   conquered: readonly League[]; // leagues this win finished
   recruited: readonly GuildMember[]; // members the conquests brought
-  rewardOffer: RewardOffer | null; // a conquest reward left for the player to choose
-  autoRewards: readonly string[]; // conquest candidates granted without a choice
   alwaysRewards: readonly ArenaPart[]; // the rule slots and seats the conquests granted
   masteryUnlocks: readonly MasteryUnlock[]; // skills the members learned as their ranks rose
 }
@@ -323,9 +293,6 @@ export function createGuildProgress(): GuildProgress {
     seats,
     rules,
     fresh: [],
-    chosen: [],
-    rewardPool: [],
-    offer: null,
     dungeons: [],
     dives: [],
     stranded: {},
@@ -350,7 +317,7 @@ export function divingMemberIds(progress: GuildProgress): string[] {
 }
 
 export function guildParts(progress: GuildProgress): ArenaParts {
-  return arenaParts(progress.cleared, progress.chosen, progress.roster);
+  return arenaParts(progress.cleared, progress.roster);
 }
 
 // The rank the conquered leagues open for every member. The arena grows no one by playing.
@@ -777,8 +744,6 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   const conquered: League[] = [];
   const recruited: GuildMember[] = [];
   const alwaysRewards: ArenaPart[] = [];
-  let rewardOffer: RewardOffer | null = null;
-  const autoRewards: string[] = [];
   if (won) {
     for (const league of LEAGUES) {
       if (!leagueConquered(progress.cleared, league)) continue;
@@ -786,9 +751,6 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
         progress.conquered.push(league.id);
         conquered.push(league);
         alwaysRewards.push(...leagueAlwaysParts(league));
-        const opened = openLeagueReward(progress, league);
-        if (opened.offer) rewardOffer = opened.offer;
-        autoRewards.push(...opened.auto);
       }
       if (league.recruit && !progress.roster.includes(league.recruit)) {
         progress.roster.push(league.recruit);
@@ -824,44 +786,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
     rewards,
     conquered,
     recruited,
-    rewardOffer,
-    autoRewards,
     alwaysRewards,
     masteryUnlocks,
   };
-}
-
-// The candidates a conquest puts on the table: its own league's parts first, then the ones earlier conquests left.
-function openLeagueReward(progress: GuildProgress, league: League): { offer: RewardOffer | null; auto: string[] } {
-  const candidates = [...leagueCandidateKeys(league), ...progress.rewardPool];
-  progress.rewardPool = candidates.filter((key, at) => candidates.indexOf(key) === at);
-  if (progress.offer) return { offer: null, auto: [] };
-  if (progress.rewardPool.length < REWARD_OFFER_COUNT) {
-    const auto = [...progress.rewardPool];
-    for (const key of auto) takeRewardPart(progress, key);
-    progress.rewardPool = [];
-    return { offer: null, auto };
-  }
-  const offer: RewardOffer = { league: league.id, keys: progress.rewardPool.slice(0, REWARD_OFFER_COUNT) };
-  progress.offer = offer;
-  return { offer, auto: [] };
-}
-
-function takeRewardPart(progress: GuildProgress, key: string): void {
-  if (!progress.chosen.includes(key)) progress.chosen.push(key);
-  if (!progress.fresh.includes(key)) progress.fresh.push(key);
-}
-
-// Take the two parts the player picked. The parts not picked stay in the pool for the next conquest.
-export function chooseLeagueReward(progress: GuildProgress, keys: readonly string[]): boolean {
-  const offer = progress.offer;
-  if (!offer) return false;
-  const picked = [...new Set(keys)];
-  if (picked.length !== Math.min(REWARD_PICK_COUNT, offer.keys.length)) return false;
-  if (!picked.every(key => offer.keys.includes(key))) return false;
-  for (const key of picked) takeRewardPart(progress, key);
-  const taken = new Set(picked);
-  progress.rewardPool = progress.rewardPool.filter(key => !taken.has(key));
-  progress.offer = null;
-  return true;
 }

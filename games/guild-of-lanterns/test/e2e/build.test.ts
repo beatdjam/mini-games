@@ -204,12 +204,13 @@ test('the guild match list opens a match on its own build screen', () => {
   expect(matches[0]!.disabled).toBe(false);
   expect(matches[1]!.disabled).toBe(true);
   expect(matches[2]!.disabled).toBe(true);
-  // Each match names its number, the enemy faces, its reward and whether it can be fought.
+  // Each match names its number, the enemy faces, its reward when it has one, and whether it can be fought.
   const firstMatchRow = el('#glLeagueMatches [data-match="0"]');
   expect(firstMatchRow.textContent).toContain(t('arena.match.yard'));
   expect(firstMatchRow.querySelectorAll('.league-match-foe img')).toHaveLength(1);
   expect(firstMatchRow.textContent).toContain(t('arena.open'));
-  expect(firstMatchRow.textContent).toContain(t('arena.rewardWon', { parts: t('arena.none') }));
+  // This match has no reward, so its row carries no reward line.
+  expect(firstMatchRow.querySelector('.league-match-reward')).toBeNull();
   expect(el('#glLeagueMatches [data-match="1"]').textContent).toContain(t('arena.locked'));
   expect(el('#glLeagueMatches [data-match="1"] .league-match-lock-reason').textContent).toBe(
     t('guild.matchLockedReason'),

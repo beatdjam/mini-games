@@ -7,15 +7,7 @@ import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
-import {
-  LEAGUES,
-  REWARD_PICK_COUNT,
-  leagueMatchIndexes,
-  leagueRewardParts,
-  matchGrantsReward,
-  rewardPartByKey,
-  type League,
-} from '../data/leagues.ts';
+import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../data/leagues.ts';
 import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
@@ -63,7 +55,6 @@ import {
   arenaFresh,
   arenaMatchOpen,
   arenaMatchWon,
-  chooseLeagueReward,
   deployedMembers,
   deployedSlots,
   dungeonOpen,
@@ -91,7 +82,6 @@ import {
   type ArenaSkillKind,
   type GuildProgress,
   type MasteryUnlock,
-  type RewardOffer,
   type RewardPartSource,
 } from '../logic/arena.ts';
 import {
@@ -460,7 +450,6 @@ function wireButtons(): void {
       closeResultFrame($('glResult'));
       return;
     }
-    if (handleRewardChoice(target)) return;
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) applyArenaExample(Number(build.dataset.buildExample));
   });
@@ -468,9 +457,6 @@ function wireButtons(): void {
     if ((event.target as HTMLElement).closest('.result-close')) closeResultFrame($('glDiveResult'));
   });
   $<HTMLButtonElement>('glResultReopen').addEventListener('click', reopenResultFrame);
-  $('glPendingReward').addEventListener('click', event => {
-    handleRewardChoice(event.target as HTMLElement);
-  });
   // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
   $('glParty').addEventListener('pointerdown', closeRewardReveal);
   $('glParty').addEventListener('focusin', closeRewardReveal);
@@ -1199,9 +1185,9 @@ function renderArena(): void {
   $('glArena').hidden = $('glArenaReward').hidden;
 }
 
-// The opened league's matches in the guild: number and name, the enemy faces, the reward and how far each has come,
-// with the ways into the chosen match and a one-line how-to-play below them. The build screen carries only the chosen
-// match's reward.
+// The opened league's matches in the guild: number and name, the enemy faces, the reward when the match has one, and
+// how far each has come, with the ways into the chosen match and a one-line how-to-play below them. The build screen
+// carries only the chosen match's reward.
 function renderLeagueMatches(): void {
   const box = $('glLeagueMatches');
   const split = $('glLeagueSplit');
@@ -1308,14 +1294,13 @@ function leagueMatchRow(index: number, position: number, current: boolean): HTML
     tile.append(image);
     foes.append(tile);
   }
-  const parts =
-    match && matchGrantsReward(index) && match.reward.length > 0
-      ? match.reward.map(arenaPartLabel).join(t('list.sep'))
-      : t('arena.none');
-  const reward = document.createElement('span');
-  reward.className = 'league-match-reward';
-  reward.textContent = t('arena.rewardWon', { parts });
-  detail.append(foes, reward);
+  detail.append(foes);
+  if (match && matchGrantsReward(index) && match.reward.length > 0) {
+    const reward = document.createElement('span');
+    reward.className = 'league-match-reward';
+    reward.textContent = t('arena.rewardWon', { parts: match.reward.map(arenaPartLabel).join(t('list.sep')) });
+    detail.append(reward);
+  }
   if (!open) {
     const lockReason = document.createElement('span');
     lockReason.className = 'league-match-lock-reason';
@@ -1666,7 +1651,6 @@ function renderGuild(): void {
   renderLeagues();
   renderLeagueMatches();
   renderClearRecord();
-  renderPendingReward();
   renderRoster();
   renderArchive();
   renderDungeons();
@@ -1692,7 +1676,7 @@ function renderClearRecord(): void {
 
 // The clear screen waits for every league and for the deep league's conquest reward, then shows once.
 function showClearIfWon(): void {
-  if (arena.clearSeen || arena.offer || !allLeaguesConquered()) return;
+  if (arena.clearSeen || !allLeaguesConquered()) return;
   arena.clearSeen = true;
   writeGuildProgress(arena);
   openClear();
@@ -1734,19 +1718,6 @@ function renderClearScreen(): void {
     members.append(item);
   }
   $('glClearLine').textContent = t('guild.clear.line');
-}
-
-// A conquest the player closed before choosing waits here until it is taken.
-function renderPendingReward(): void {
-  const box = $('glPendingReward');
-  box.replaceChildren();
-  const offer = arena.offer;
-  if (!offer) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  box.append(rewardChoiceSection(offer, t('guild.pending.title'), false));
 }
 
 // The enemy kinds a league's matches bring, in the order they first appear.
@@ -3678,18 +3649,10 @@ function showArenaResult(result: ReturnType<typeof battleResult>, settle: Return
   ];
   if (nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) }));
   box.append(resultFacts(facts));
-  // A conquest shows the member it brought, any seat it opened, the parts to choose from and the skills, slots and
-  // stats its new rank opened, in the same frame as the new parts.
-  if (settle.recruited.length || settle.rewardOffer || settle.autoRewards.length || settle.alwaysRewards.length) {
-    box.append(
-      conquestReveal(
-        settle.recruited,
-        settle.rewardOffer,
-        settle.autoRewards,
-        settle.alwaysRewards,
-        settle.masteryUnlocks,
-      ),
-    );
+  // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
+  // in the same frame as the new parts.
+  if (settle.recruited.length || settle.alwaysRewards.length) {
+    box.append(conquestReveal(settle.recruited, settle.alwaysRewards, settle.masteryUnlocks));
   }
   // A first win shows the parts it added, each with one way to use it.
   if (settle.rewards.length) {
@@ -3736,13 +3699,10 @@ function renderArenaResultActions(settle: ReturnType<typeof finishArenaMatch>): 
   $<HTMLButtonElement>('glNext').classList.add('primary');
 }
 
-// The conquest frame: the member who joins, the candidates, the take button, and one short line for each skill, slot
-// and stat gain the new rank opened. A choice that was already auto granted (fewer than three candidates) is named
-// instead of offered.
+// The conquest frame: the member who joins, the seat it opened, and one short line for each skill, slot and stat gain
+// the new rank opened.
 function conquestReveal(
   members: readonly GuildMember[],
-  offer: RewardOffer | null,
-  autoRewards: readonly string[],
   alwaysRewards: readonly ArenaPart[],
   unlocks: readonly MasteryUnlock[],
 ): HTMLElement {
@@ -3760,12 +3720,6 @@ function conquestReveal(
   if (seats > 0) box.append(textLine(t('guild.conquest.seats', { n: seats })));
   const lines = masteryUnlockLines(unlocks);
   if (lines) box.append(lines);
-  if (offer) {
-    box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
-    appendRewardChoices(box, offer);
-  } else if (autoRewards.length) {
-    box.append(textLine(t('guild.conquest.auto', { parts: autoRewards.map(rewardKeyLabel).join(t('list.sep')) })));
-  }
   return box;
 }
 
@@ -3824,126 +3778,6 @@ function memberRevealItem(member: GuildMember): HTMLElement {
   desc.textContent = memberMeta(member);
   item.append(name, desc);
   return item;
-}
-
-function rewardChoiceSection(offer: RewardOffer, title: string, closable: boolean): HTMLElement {
-  const box = document.createElement('section');
-  box.className = 'arena-reveal';
-  const head = document.createElement('div');
-  head.className = 'arena-reveal-head';
-  const label = document.createElement('span');
-  label.className = 'arena-reveal-title';
-  label.textContent = title;
-  head.append(label);
-  if (closable) {
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'arena-reveal-close';
-    close.textContent = t('arena.reveal.close');
-    head.append(close);
-  }
-  box.append(head);
-  box.append(textLine(t('guild.conquest.choose', { n: REWARD_PICK_COUNT })));
-  appendRewardChoices(box, offer);
-  return box;
-}
-
-function appendRewardChoices(box: HTMLElement, offer: RewardOffer): void {
-  const selected = new Set<string>();
-  const need = Math.min(REWARD_PICK_COUNT, offer.keys.length);
-  const take = document.createElement('button');
-  take.type = 'button';
-  take.className = 'arena-reveal-take';
-  take.dataset.rewardTake = '1';
-  take.textContent = t('guild.conquest.take');
-  const refresh = (): void => {
-    for (const button of box.querySelectorAll<HTMLButtonElement>('[data-reward-key]')) {
-      const key = button.dataset.rewardKey ?? '';
-      const picked = selected.has(key);
-      button.classList.toggle('picked', picked);
-      button.textContent = picked ? t('guild.conquest.picked') : t('guild.conquest.pick');
-    }
-    take.disabled = selected.size !== need;
-  };
-  const list = document.createElement('div');
-  list.className = 'arena-reveal-grid';
-  for (const key of offer.keys) {
-    const part = rewardPartByKey(key);
-    if (!part) continue;
-    const item = document.createElement('div');
-    item.className = 'arena-reveal-part';
-    const name = document.createElement('div');
-    name.className = 'arena-reveal-name';
-    const kind = document.createElement('span');
-    kind.className = 'arena-reveal-kind';
-    kind.textContent = arenaPartKind(part);
-    const label = document.createElement('span');
-    label.textContent = arenaPartName(part);
-    name.append(kind, label);
-    item.append(name);
-    const desc = arenaPartDescription(part);
-    if (desc) {
-      const line = document.createElement('div');
-      line.className = 'arena-reveal-desc';
-      line.textContent = desc;
-      item.append(line);
-    }
-    const example = document.createElement('div');
-    example.className = 'arena-reveal-example';
-    example.textContent = t('arena.reveal.example', {
-      className: t(`class.${part.example.classKind}`),
-      when: t(`condition.${part.example.condition}`),
-      then: t(`action.${part.example.action}`),
-    });
-    item.append(example);
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.className = 'arena-reveal-pick';
-    pick.dataset.rewardKey = key;
-    pick.addEventListener('click', () => {
-      if (selected.has(key)) selected.delete(key);
-      else if (selected.size < need) selected.add(key);
-      refresh();
-    });
-    item.append(pick);
-    list.append(item);
-  }
-  box.append(list);
-  take.addEventListener('click', () => takeReward([...selected]));
-  box.append(take);
-  refresh();
-}
-
-function handleRewardChoice(target: HTMLElement): boolean {
-  const take = target.closest<HTMLButtonElement>('[data-reward-take]');
-  if (!take) return false;
-  const box = take.closest('.arena-reveal');
-  if (!box) return false;
-  const keys: string[] = [];
-  for (const button of box.querySelectorAll<HTMLButtonElement>('[data-reward-key].picked')) {
-    if (button.dataset.rewardKey) keys.push(button.dataset.rewardKey);
-  }
-  takeReward(keys);
-  return true;
-}
-
-function takeReward(keys: readonly string[]): void {
-  if (!chooseLeagueReward(arena, keys)) return;
-  writeGuildProgress(arena);
-  closeRewardReveal();
-  if (isGuildMode()) {
-    renderGuild();
-    showClearIfWon();
-    return;
-  }
-  renderArena();
-  renderParty();
-  showClearIfWon();
-}
-
-function rewardKeyLabel(key: string): string {
-  const part = rewardPartByKey(key);
-  return part ? arenaPartName(part) : key;
 }
 
 // The parts a first win added: what each one is, what it does, and a rule that shows how to use it.

@@ -204,7 +204,6 @@ test('a save from an older version starts from the beginning', () => {
   expect(loaded.cleared).toBe(0);
   expect(loaded.conquered).toEqual([]);
   expect(loaded.party).toEqual(['swordsman-1', 'archer-1', 'mage-1']);
-  expect(loaded.chosen).toEqual([]);
   expect(memberRank(loaded, 'swordsman-1')).toBe(1);
 });
 
@@ -226,7 +225,7 @@ test('the archive keeps its basic parts across leagues and leaves the class skil
   expect(afterSecond.actions).toEqual(expect.arrayContaining([...afterFirst.actions]));
 });
 
-test('the archive starts with each member conditions, and a conquest opens no condition offer', () => {
+test('the archive starts with each member conditions, and a conquest adds no condition', () => {
   const progress = createGuildProgress();
   const parts = guildParts(progress);
   expect(parts.conditions).toEqual(expect.arrayContaining([...COMMON_CONDITIONS]));
@@ -235,9 +234,8 @@ test('the archive starts with each member conditions, and a conquest opens no co
   expect(parts.conditions).toContain('frontAlly');
 
   for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
-  expect(progress.offer).toBeNull();
-  expect(progress.rewardPool).toEqual([]);
-  expect(progress.chosen).toEqual([]);
+  const after = guildParts(progress);
+  expect(after.conditions).toEqual(expect.arrayContaining([...parts.conditions]));
 });
 
 test('a reopened league picks the first match still to win', () => {

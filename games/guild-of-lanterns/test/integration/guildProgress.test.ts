@@ -54,10 +54,9 @@ test('the fixed-seed win that finishes the novice league brings its member, slot
   expect(settle.won).toBe(true);
   expect(settle.conquered.map(league => league.id)).toContain('novice');
   expect(leagueConquered(progress.cleared, LEAGUES[0]!)).toBe(true);
-  // The conquest brings the member it names, the rule slots and the seat. No condition is offered.
+  // The conquest brings the member it names, the rule slots and the seat.
   expect(settle.recruited.map(member => member.id)).toContain('cleric-1');
   expect(progress.roster).toContain('cleric-1');
-  expect(settle.rewardOffer).toBeNull();
   expect(settle.alwaysRewards.map(part => part.kind)).toEqual(expect.arrayContaining(['slots', 'seats']));
   expect(partySeats(progress.cleared)).toBeGreaterThan(partySeats(2));
 });
@@ -101,7 +100,6 @@ test('the fixture saves hold the states their names promise', () => {
 
   const novice = noviceConqueredGuild();
   expect(leagueConquered(novice.cleared, LEAGUES[0]!)).toBe(true);
-  expect(novice.chosen).toEqual([]);
 
   const all = allLeaguesConqueredGuild();
   expect(all.cleared).toBe(ARENA_MATCHES.length);

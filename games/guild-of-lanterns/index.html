@@ -292,7 +292,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .arena-reveal{margin-bottom:10px;border:1px solid var(--gl-line);border-radius:var(--gl-radius);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));padding:10px 12px;box-shadow:0 0 0 1px var(--gl-lamp-hairline) inset}
 .arena-reveal-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
 .arena-reveal-title{color:var(--gl-heading-gold);font-weight:var(--gl-weight-heading);font-size:var(--gl-font-heading);line-height:1.3;letter-spacing:.08em;text-transform:uppercase}
-.arena-reveal-close{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
 .arena-reveal-part{border-top:1px solid var(--gl-line-faint);padding:6px 0;font-size:var(--gl-font-label)}
 .arena-reveal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px;align-items:start}
 .arena-reveal-kind{font-size:var(--gl-font-tiny);letter-spacing:.08em;color:var(--gl-dim);text-transform:uppercase;margin-right:6px}
@@ -302,16 +301,11 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .arena-reveal-lines{margin-top:6px;padding-top:6px;border-top:1px solid var(--gl-line-faint);display:flex;flex-direction:column;gap:2px}
 .arena-reveal-line{color:var(--gl-muted);font-size:var(--gl-font-small);line-height:1.45}
 .arena-reveal-build{margin-left:auto;font-size:var(--gl-font-small);padding:2px 8px}
-.arena-reveal-pick{font-size:var(--gl-font-small);padding:2px 8px;margin-top:4px}
-.arena-reveal-pick.picked{border-color:var(--gl-lamp);color:var(--gl-lamp-soft);background:var(--gl-raised);box-shadow:0 0 0 1px var(--gl-lamp) inset}
-.arena-reveal-take{font-size:var(--gl-font-label);padding:4px 12px;margin-top:8px;border-color:var(--gl-btn-main-line);background:var(--gl-btn-main-bg);color:var(--gl-btn-main-ink);font-weight:800}
-.arena-reveal-take:not(:disabled){box-shadow:none}
 .arena-reveal .fresh,.archive-item.fresh{animation:lampLight var(--gl-anim-lamp) ease-out}
 @keyframes lampLight{
   0%{box-shadow:0 0 0 1px var(--gl-lamp) inset,0 0 var(--gl-glow) var(--gl-lamp-glow-strong)}
   100%{box-shadow:0 0 0 1px transparent inset,0 0 0 rgba(0,0,0,0)}
 }
-.pending-reward{margin-bottom:8px}
 .dive-status{position:absolute;left:var(--gl-pad);top:var(--gl-gap);z-index:5;max-width:min(560px,70%);margin:0;padding:4px 8px;border:1px solid var(--gl-line-faint);background:var(--gl-sunk);font-size:var(--gl-font-small);color:var(--gl-muted);border-radius:var(--gl-radius-small);pointer-events:none}
 .dive-status .dive-held{color:var(--gl-lamp-soft);font-weight:600}
 .trait{font-size:var(--gl-font-tiny);color:var(--gl-lamp-soft);border:1px solid var(--gl-line-soft);padding:0 5px;border-radius:2px}
@@ -849,7 +843,6 @@ span.seat-emblem{
   <section class="panel gl-panel" id="glGuild" hidden>
     <div class="guild-body">
       <div class="guild-panel" data-guild-panel="leagues">
-        <div id="glPendingReward" class="pending-reward" hidden></div>
         <div class="league-split" id="glLeagueSplit">
           <div id="glLeagues" class="league-list"></div>
           <section id="glLeagueMatches" class="league-matches gl-panel" hidden></section>

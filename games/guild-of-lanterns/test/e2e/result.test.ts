@@ -37,15 +37,13 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   await setSeed(58);
   el<HTMLButtonElement>('#glFight').click();
 
-  // The conquest frames the new member and the seat it opened. No condition is offered.
+  // The conquest frames the new member and the seat it opened.
   const reveal = [...el('#glResult').querySelectorAll<HTMLElement>('.arena-reveal')].find(section =>
     (section.textContent ?? '').includes(t('guild.conquest.title')),
   );
   expect(reveal).toBeTruthy();
   expect(reveal!.textContent).toContain(t('member.cleric-1'));
   expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
-  expect(reveal!.querySelectorAll('[data-reward-key]')).toHaveLength(0);
-  expect(reveal!.querySelector<HTMLButtonElement>('[data-reward-take]')).toBeNull();
   // The conquest names each skill the new rank opened and the stat gain every member got, one short line each.
   const unlocks = [...reveal!.querySelectorAll<HTMLElement>('.arena-reveal-line')].map(line => line.textContent ?? '');
   expect(unlocks).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
@@ -55,8 +53,7 @@ test('the conquest of the novice league brings its member, a seat and the rank s
       pct: Math.round(MASTERY_TUNE.statPerRank * 100),
     })}`,
   );
-  // The frame with the conquest's member, candidates, parts and rank opens still fits the fight screen without a
-  // scroll.
+  // The frame with the conquest's member, seat and rank opens still fits the fight screen without a scroll.
   noScroll(el('#glResult'), 'conquest result frame');
   const battle = el('#glBattle').getBoundingClientRect();
   const frame = el('#glResult').getBoundingClientRect();
@@ -90,7 +87,6 @@ test('the conquest of the novice league brings its member, a seat and the rank s
     t('member.cleric-1'),
   ]);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive after the conquest');
-  expect(el<HTMLElement>('#glPendingReward').hidden).toBe(true);
 
   // The seat opened by the conquest lets the fourth member go out with the new archer.
   showGuildTab('roster');

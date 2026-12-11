@@ -15,14 +15,13 @@ import {
 import { writeGuildProgress } from '../src/ui/arenaSave.ts';
 import { defaultRules, writePageSave, type PageSave } from '../src/ui/save.ts';
 
-// The guild at a point: the matches cleared and the league parts taken. The roster, the conquered leagues, the seats
-// and the rules follow from those, as a loaded save would.
-function guildAt(cleared: number, chosen: readonly string[]): GuildProgress {
+// The guild at a point: the matches cleared. The roster, the conquered leagues, the seats and the rules follow from
+// that, as a loaded save would.
+function guildAt(cleared: number): GuildProgress {
   const progress = createGuildProgress();
   progress.cleared = cleared;
   progress.conquered = conqueredLeagues(cleared).map(league => league.id);
   progress.roster = rosterFor(cleared);
-  progress.chosen = [...chosen];
   const recruits = progress.roster.filter(id => !INITIAL_PARTY.includes(id));
   progress.party = [...INITIAL_PARTY.filter(id => progress.roster.includes(id)), ...recruits].slice(
     0,
@@ -32,8 +31,6 @@ function guildAt(cleared: number, chosen: readonly string[]): GuildProgress {
   progress.rules = {};
   for (const id of progress.roster) progress.rules[id] = [];
   progress.fresh = [];
-  progress.rewardPool = [];
-  progress.offer = null;
   progress.dungeons = [];
   progress.dives = [];
   progress.memberExp = {};
@@ -53,23 +50,23 @@ export function freshGuild(): GuildProgress {
 
 // The novice league conquered: four seats, three rule slots and the healer in the roster.
 export function noviceConqueredGuild(): GuildProgress {
-  return guildAt(3, []);
+  return guildAt(3);
 }
 
 // The point just before the novice league is conquered: its last match is the one open.
 export function noviceLastMatchGuild(): GuildProgress {
-  return guildAt(2, []);
+  return guildAt(2);
 }
 
 // Every league conquered: the full roster and the clear screen already shown.
 export function allLeaguesConqueredGuild(): GuildProgress {
-  return guildAt(ARENA_MATCHES.length, []);
+  return guildAt(ARENA_MATCHES.length);
 }
 
 // The state the interrupting-shot test needs: the conquered leagues bring the rank that opens the shot, and the first
 // archer reads "casting enemy -> interrupting shot".
 export function castingGuild(): GuildProgress {
-  const progress = guildAt(7, []);
+  const progress = guildAt(7);
   progress.rules['archer-1'] = [
     { when: { kind: 'castingEnemy' }, then: 'interruptShot' },
     { when: { kind: 'nearestEnemy' }, then: 'attack' },
