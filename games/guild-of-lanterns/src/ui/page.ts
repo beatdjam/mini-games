@@ -117,6 +117,7 @@ import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
+import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
 
 type Speed = number | 'instant';
 
@@ -156,6 +157,8 @@ let currentDive: DiveState | null = null;
 let timer: number | null = null;
 let flashTimer: number | null = null;
 let lastSeed: number | null = null;
+// The seed a test gives the next battle. A page never sets it; the battle takes it once and then draws its own.
+let nextSeedForTest: number | null = null;
 let labels = new Map<string, string>();
 // The rule each member last fired, kept beside its card until the next action replaces it. The field draws the number
 // on the card; this map carries it across the seat redraw.
@@ -164,11 +167,7 @@ let field: BattleField | null = null;
 let board: BuildBoard | null = null;
 let started = false;
 // How often each rule held in the battle being fought, then in the last one shown. The counts are per party slot and
-// rule index; a batch shows the average instead. A held rule with no target counts as a miss, apart from a hit.
-interface BattleTally {
-  hits: number[][];
-  misses: number[][];
-}
+// rule index; a batch shows the average instead.
 let hitTally: BattleTally | null = null;
 let shownHits: (BattleTally & { average: boolean }) | null = null;
 // The plan chip that just moved stays lit across the seat redraws. The key is the member index and the rule slot; the
@@ -531,7 +530,7 @@ function updateStageFilm(): void {
 // member cards here.
 function beginHits(): void {
   lastRun = null;
-  hitTally = emptyTally();
+  hitTally = emptyTallyForRows();
   shownHits = null;
   clearFightGlow();
   renderHits();
@@ -571,12 +570,8 @@ function clearFightGlow(): void {
   fightActGlows = new Map();
 }
 
-function emptyTally(): BattleTally {
-  const rows = activeRules().map(rules => rules.length);
-  return {
-    hits: rows.map(length => new Array<number>(length).fill(0)),
-    misses: rows.map(length => new Array<number>(length).fill(0)),
-  };
+function emptyTallyForRows(): BattleTally {
+  return emptyTally(activeRules().map(rules => rules.length));
 }
 
 function updateAgain(): void {
@@ -2970,6 +2965,19 @@ function randomSeed(): number {
   return (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
 }
 
+// A test decides the seed the next battle starts from, so the run is the same every time. The next battle takes it
+// once; after that the page draws its own seeds again. Not used by the game itself.
+export function setNextSeedForTest(seed: number | null): void {
+  nextSeedForTest = seed === null ? null : seed >>> 0;
+}
+
+function nextSeed(): number {
+  if (nextSeedForTest === null) return randomSeed();
+  const seed = nextSeedForTest;
+  nextSeedForTest = null;
+  return seed;
+}
+
 function startRun(newSeed: boolean): void {
   prepareFightActions();
   if (isArenaMode()) startArenaRun(newSeed);
@@ -2981,7 +2989,7 @@ function startArenaRun(newSeed: boolean): void {
   stopTimer();
   currentDive = null;
   beginHits();
-  if (newSeed || lastSeed === null) lastSeed = randomSeed();
+  if (newSeed || lastSeed === null) lastSeed = nextSeed();
   const seed = lastSeed;
   lastArenaMatch = arenaMatch;
   currentRun = startArenaBattle(arena, arenaMatch, seed);
@@ -3003,7 +3011,7 @@ function startArenaRun(newSeed: boolean): void {
 
 function startDive(newSeed: boolean): void {
   stopTimer();
-  if (newSeed || lastSeed === null) lastSeed = randomSeed();
+  if (newSeed || lastSeed === null) lastSeed = nextSeed();
   const seed = lastSeed;
   currentDive = createDive({
     dungeon: dungeonId(),
@@ -3062,7 +3070,7 @@ function startBattle(newSeed: boolean): void {
   stopTimer();
   currentDive = null;
   beginHits();
-  if (newSeed || lastSeed === null) lastSeed = randomSeed();
+  if (newSeed || lastSeed === null) lastSeed = nextSeed();
   const seed = lastSeed;
   currentRun = createBattle({ encounter: data.encounter, seed, level: data.level, partyGambits: data.rules });
   $('glSeed').textContent = String(seed);
@@ -3968,18 +3976,6 @@ function tallyHits(events: readonly BattleEvent[]): void {
   if (hitTally) tallyInto(hitTally, events);
 }
 
-function tallyInto(tally: BattleTally, events: readonly BattleEvent[]): void {
-  for (const event of events) {
-    if (event.rule === null) continue;
-    const memberIndex = Number(event.actorId.split('-').pop());
-    const row = tally.hits[memberIndex];
-    if (!row || event.rule >= row.length) continue;
-    // A rule that fired with no target is a miss, not a hit.
-    if (event.targets.length === 0) tally.misses[memberIndex][event.rule]++;
-    else row[event.rule]++;
-  }
-}
-
 // Freeze the battle's counts into the rows. The rows keep reading the same tally after the fight ends, so the member
 // cards hold the last battle's counts until the next battle starts. The build rows read shownHits.
 function publishHits(): void {
@@ -4137,7 +4133,7 @@ function runArenaTestRun(): void {
   const base = randomSeed();
   let wins = 0;
   let totalSec = 0;
-  const totals = emptyTally();
+  const totals = emptyTallyForRows();
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
     const run = startArenaBattle(arena, arenaMatch, (base + i) >>> 0);
     while (!run.done) {
@@ -4184,7 +4180,7 @@ function runBattleBatch(): void {
   const base = randomSeed();
   let wins = 0;
   let hp = 0;
-  const totals = emptyTally();
+  const totals = emptyTallyForRows();
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
     const run = createBattle({
       encounter: data.encounter,
