@@ -1,10 +1,9 @@
 // The guild's save: the arena's cleared count, the conquered leagues, the archive, the roster, who goes out and the
-// rules each member keeps. It uses the engine's store, so an older arena save opens by rebuilding the leagues and the
-// archive from the matches it had won.
+// rules each member keeps. It uses the engine's store. A save from an older version starts from the beginning.
 import { loadStore, saveStore } from '@engine/core/index.ts';
 import type { GambitRule } from '../data/gambits.ts';
 import { ARENA_MATCHES } from '../data/arena.ts';
-import { LEAGUES, REWARD_OFFER_COUNT, rewardPartKey } from '../data/leagues.ts';
+import { LEAGUES, REWARD_OFFER_COUNT } from '../data/leagues.ts';
 import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER, isSeat } from '../data/roster.ts';
 import {
   arenaParts,
@@ -19,34 +18,12 @@ import {
   type GuildProgress,
   type RewardOffer,
 } from '../logic/arena.ts';
-import { masteryRankCap, masteryRankForPoints } from '../logic/mastery.ts';
-import { MASTERY_TUNE } from '../data/tune.ts';
+import { masteryRankCap } from '../logic/mastery.ts';
 import type { Seat } from '../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './save.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-const ARENA_SAVE_VERSION = 4;
-
-// The parts the older builder earned, read as the part that fills the same role now. A part with no new name is
-// dropped.
-const LEGACY_SKILL_KEYS: Record<string, string | null> = {
-  'condition:enemyExists': 'condition:nearestEnemy',
-  'condition:flyingExists': 'condition:flyingEnemy',
-  'action:attackFlying': 'condition:flyingEnemy',
-  'condition:healerExists': 'condition:healerEnemy',
-  'action:attackHealer': 'condition:healerEnemy',
-  'condition:toughExists': 'condition:toughEnemy',
-  'action:attackTough': 'condition:toughEnemy',
-  'action:attackLowestHp': 'condition:lowestHpEnemy',
-  'condition:castingExists': 'condition:castingEnemy',
-  'condition:allyTargeted': 'condition:enemyTargetingAlly',
-  'condition:hordeExists': null,
-  'condition:selfResourceAtLeast': null,
-  'condition:frontAlliesAtMost': null,
-  'condition:selfInFront': null,
-  'condition:noReachableEnemy': null,
-  'action:attackNearest': null,
-};
+const ARENA_SAVE_VERSION = 6;
 
 interface RawSave {
   v?: unknown;
@@ -61,7 +38,6 @@ interface RawSave {
   chosen?: unknown;
   rewardPool?: unknown;
   offer?: unknown;
-  mastery?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
 }
@@ -72,14 +48,16 @@ function defaultGuildSave(): GuildProgress {
 
 export function loadGuildProgress(): GuildProgress {
   const { data, raw } = loadStore<RawSave>(ARENA_SAVE_KEY, defaultGuildSave);
+  // The conditions a member may use no longer come from the saved archive, so a save from an older version starts from
+  // the beginning.
+  if (raw !== null && raw.v !== ARENA_SAVE_VERSION) return createGuildProgress();
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
   const roster = readRoster(data.roster, cleared, conquered);
-  const mastery = readMastery(data, cleared, roster);
-  const chosen = readChosen(data, cleared);
+  const chosen = readChosen(data);
   const rewardPool = readRewardPool(data.rewardPool, chosen);
   const offer = readOffer(data.offer, rewardPool);
-  const rules = readRules(data.rules, cleared, chosen, roster, mastery, conquered.length);
+  const rules = readRules(data.rules, cleared, chosen, roster, conquered.length);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
@@ -93,8 +71,7 @@ export function loadGuildProgress(): GuildProgress {
     party,
     seats: readSeats(savedSeats, data.rows, party),
     rules,
-    mastery,
-    fresh: migrateFresh(Array.isArray(data.fresh) ? data.fresh.filter(isString) : []),
+    fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     chosen,
     rewardPool,
     offer,
@@ -107,21 +84,9 @@ export function loadGuildProgress(): GuildProgress {
   return progress;
 }
 
-// An older save kept its whole archive in the matches it had won. Those parts move to the chosen list so the
-// archive stays as it was; a league already conquered is not offered again.
-function readChosen(data: RawSave, cleared: number): string[] {
-  if (data.v === ARENA_SAVE_VERSION) {
-    return Array.isArray(data.chosen) ? data.chosen.filter(isString).filter(isSkillKey).filter(unique) : [];
-  }
-  const keys: string[] = [];
-  const limit = Math.max(0, Math.min(ARENA_MATCHES.length, cleared));
-  for (let i = 0; i < limit; i++) {
-    for (const part of ARENA_MATCHES[i].reward) {
-      const key = rewardPartKey(part);
-      if (key && !keys.includes(key)) keys.push(key);
-    }
-  }
-  return keys;
+// The parts taken at conquests. The save holds only keys that still name a part.
+function readChosen(data: RawSave): string[] {
+  return Array.isArray(data.chosen) ? data.chosen.filter(isString).filter(isSkillKey).filter(unique) : [];
 }
 
 function readRewardPool(raw: unknown, chosen: readonly string[]): string[] {
@@ -164,46 +129,19 @@ function readRoster(raw: unknown, cleared: number, conquered: readonly string[])
   return ROSTER_ORDER.filter(id => ids.has(id));
 }
 
-// The mastery points. A save from before mastery reads its won matches as the same points for every member; a save
-// from this version keeps each member's own value.
-function readMastery(data: RawSave, cleared: number, roster: readonly string[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  const raw = data.v === ARENA_SAVE_VERSION && data.mastery && typeof data.mastery === 'object' ? data.mastery : null;
-  const fallback = data.v === ARENA_SAVE_VERSION ? 0 : cleared * MASTERY_TUNE.winGain;
-  for (const id of roster) {
-    const value = raw ? (raw as Record<string, unknown>)[id] : undefined;
-    out[id] = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : fallback;
-  }
-  return out;
-}
-
-// The rules are kept per member. An older save kept one list per party slot, so its lists go to the first member of
-// the same class. A list with a part the archive no longer holds falls back in normalize.
+// The rules are kept per member. An older save kept one list per party slot, but an older save now starts fresh, so
+// only the per-member lists are read here. A list with a part the archive no longer holds falls back in normalize.
 function readRules(
   raw: unknown,
   cleared: number,
   chosen: readonly string[],
   roster: readonly string[],
-  mastery: Readonly<Record<string, number>>,
   conquered: number,
 ): Record<string, GambitRule[]> {
-  const parts = arenaParts(cleared, chosen);
+  const parts = arenaParts(cleared, chosen, roster);
   const out: Record<string, GambitRule[]> = {};
   const lists = new Map<string, readonly unknown[]>();
-  if (Array.isArray(raw)) {
-    const oldAllies = parts.allies;
-    const used = new Set<string>();
-    for (let i = 0; i < raw.length; i++) {
-      const list = raw[i];
-      if (!Array.isArray(list)) continue;
-      const classKind = oldAllies[i]?.classKind;
-      if (!classKind) continue;
-      const id = roster.find(memberId => !used.has(memberId) && ROSTER[memberId]?.classKind === classKind);
-      if (!id) continue;
-      used.add(id);
-      lists.set(id, list);
-    }
-  } else if (raw && typeof raw === 'object') {
+  if (raw && typeof raw === 'object') {
     for (const [id, list] of Object.entries(raw as Record<string, unknown>)) {
       if (Array.isArray(list)) lists.set(id, list);
     }
@@ -216,7 +154,7 @@ function readRules(
       const rule = parseGambitRule(item, member.classKind);
       if (rule) parsed.push(rule);
     }
-    const rank = Math.min(masteryRankForPoints(member, mastery[id] ?? 0), masteryRankCap(conquered));
+    const rank = masteryRankCap(conquered);
     out[id] = normalizeMemberRules(parsed, parts, member, rank);
   }
   return out;
@@ -266,18 +204,6 @@ function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]
   return seats;
 }
 
-// The older names are read as the new part; the ones with no new name are dropped. A key that still names a part is
-// kept, so a save from this version opens as it was.
-function migrateFresh(keys: readonly string[]): string[] {
-  const out: string[] = [];
-  for (const key of keys) {
-    const mapped = key in LEGACY_SKILL_KEYS ? LEGACY_SKILL_KEYS[key] : key;
-    if (!mapped || !isSkillKey(mapped)) continue;
-    if (!out.includes(mapped)) out.push(mapped);
-  }
-  return out;
-}
-
 function isSkillKey(key: string): boolean {
   const [kind, value] = key.split(':');
   if (!value) return false;
@@ -303,7 +229,6 @@ export function writeGuildProgress(progress: GuildProgress): void {
     party: progress.party,
     seats: progress.seats,
     rules: progress.rules,
-    mastery: progress.mastery,
     fresh: progress.fresh,
     chosen: progress.chosen,
     rewardPool: progress.rewardPool,

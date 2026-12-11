@@ -1,23 +1,19 @@
-// A companion's mastery: how many points it has, which rank those points reach, and what the rank opens. It reads the
-// data tables only and draws nothing.
+// A companion's mastery: the rank the conquered leagues open and what the rank opens. It reads the data tables only
+// and draws nothing.
 import { actionAllowed, type ActionKind } from '../data/gambits.ts';
 import { MASTERY_TUNE } from '../data/tune.ts';
 import { memberElementAllowed, memberMasteryActions, temperamentAllows, type GuildMember } from '../data/roster.ts';
 import { elementOfAction } from './elements.ts';
 
-export interface MasteryStatus {
-  rank: number;
-  points: number;
-  cap: number; // the highest rank the leagues open now
-  next: number | null; // the points the next rank needs, or null at the cap or the table's last rank
-}
+// The point tables are no longer read by the arena: its rank comes from the conquered leagues alone. They stay for
+// the dungeon, which may grow a member by points.
 
 // The rank thresholds the member reads: its own table, or the game's.
 export function masteryThresholds(member: GuildMember): readonly number[] {
   return member.masteryThresholds ?? MASTERY_TUNE.thresholds;
 }
 
-// The rank the points reach inside the member's table.
+// The rank the points reach inside the member's table. The arena does not call this now.
 export function masteryRankForPoints(member: GuildMember, points: number): number {
   const thresholds = masteryThresholds(member);
   let rank = 1;
@@ -27,24 +23,10 @@ export function masteryRankForPoints(member: GuildMember, points: number): numbe
   return Math.min(rank, thresholds.length);
 }
 
-// The cap the conquered leagues open: one rank plus the conquests.
+// The rank a conquest count opens: one rank plus the conquests. This is the member's whole rank in the arena.
 export function masteryRankCap(conquered: number): number {
   const cap = Math.max(0, conquered) * MASTERY_TUNE.capPerLeague + 1;
   return Math.min(cap, MASTERY_TUNE.thresholds.length);
-}
-
-// The rank a member shows now: its points, held under the league cap.
-export function memberMasteryRank(member: GuildMember, points: number, conquered: number): number {
-  return Math.min(masteryRankForPoints(member, points), masteryRankCap(conquered));
-}
-
-// The rank, the points and what the next rank needs, for the roster and the build screen.
-export function masteryStatus(member: GuildMember, points: number, conquered: number): MasteryStatus {
-  const thresholds = masteryThresholds(member);
-  const cap = masteryRankCap(conquered);
-  const rank = Math.min(masteryRankForPoints(member, points), cap);
-  const next = rank < cap && rank < thresholds.length ? (thresholds[rank] ?? null) : null;
-  return { rank, points, cap, next };
 }
 
 // How many rule slots the rank adds.

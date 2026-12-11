@@ -27,6 +27,20 @@ beforeAll(async () => {
   await bootPage(noviceConqueredGuild());
 });
 
+test('the games link sits by the title, out of the top buttons', () => {
+  openTrial();
+  const link = el<HTMLAnchorElement>('#glHomeLink');
+  // It belongs to the title block, not to the row of the screen's buttons on the right.
+  expect(link.closest('.topbar-brand')).not.toBeNull();
+  expect(link.closest('.topbar-heading')).not.toBeNull();
+  expect(link.closest('.topbar-actions')).toBeNull();
+  // It reads as a small text link, with no button frame or face.
+  expect(link.classList.contains('gl-btn')).toBe(false);
+  const title = el<HTMLElement>('.topbar .title');
+  expect(Math.abs(link.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThan(2);
+  expect(parseFloat(getComputedStyle(link).fontSize)).toBeLessThan(parseFloat(getComputedStyle(title).fontSize));
+});
+
 test('the roster, the board and the fight show the members faces', async () => {
   // The roster shows a portrait on every member, loaded from the member art.
   showGuildTab('roster');

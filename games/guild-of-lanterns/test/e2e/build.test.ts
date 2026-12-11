@@ -208,7 +208,7 @@ test('the guild match list opens a match on its own build screen', () => {
   expect(firstMatchRow.textContent).toContain(t('arena.match.yard'));
   expect(firstMatchRow.querySelectorAll('.league-match-foe img')).toHaveLength(1);
   expect(firstMatchRow.textContent).toContain(t('arena.open'));
-  expect(firstMatchRow.textContent).toContain(t('condition.flyingEnemy'));
+  expect(firstMatchRow.textContent).toContain(t('arena.rewardWon', { parts: t('arena.none') }));
   expect(el('#glLeagueMatches [data-match="1"]').textContent).toContain(t('arena.locked'));
   expect(el('#glLeagueMatches [data-match="1"] .league-match-lock-reason').textContent).toBe(
     t('guild.matchLockedReason'),
@@ -240,8 +240,9 @@ test('the guild match list opens a match on its own build screen', () => {
   expect(el('#glBackToGuild').textContent).toBe(t('guild.backToLeague'));
   expect(document.querySelector('#glArenaMatches')).toBeNull();
   expect(document.querySelector('#glArenaProgress')).toBeNull();
-  expect(el<HTMLElement>('#glArena').hidden).toBe(false);
-  expect(el('#glArenaReward').textContent).toContain(t('condition.flyingEnemy'));
+  // This match has no reward, so the reward line stays out of the build screen.
+  expect(el<HTMLElement>('#glArena').hidden).toBe(true);
+  expect(el<HTMLElement>('#glArenaReward').hidden).toBe(true);
 
   // three members go out; the board shows a token for each, and the mage's token carries the two attributes she can cast
   expect(el('#glBoard').querySelectorAll('.board-token.ally')).toHaveLength(3);

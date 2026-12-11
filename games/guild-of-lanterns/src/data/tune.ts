@@ -150,8 +150,9 @@ export const CLASS_TUNE: ClassTune = {
   cleric: { hp: 7, atk: 1.8, def: 0.3, speed: 0.05, mp: 2, spirit: 0, reach: 3, frontPenalty: 1 },
 };
 
-// Each companion's mastery: the points a match gives, the ranks the points reach, and the small stat gain a rank
-// carries. Everything here is provisional (仮). A member may later replace the thresholds with its own table.
+// Each companion's mastery: the ranks the arena opens by conquests and the small stat gain a rank carries. The point
+// thresholds and match gains are kept for the dungeon; the arena no longer reads them. Everything here is provisional
+// (仮). A member may later replace the thresholds with its own table.
 export const MASTERY_TUNE = {
   thresholds: [0, 4, 10, 18, 28] as const, // points each rank starts at; rank 1 is the first
   winGain: 4, // points a member gains for winning an open match

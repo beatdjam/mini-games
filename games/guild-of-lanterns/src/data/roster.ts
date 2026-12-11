@@ -1,6 +1,6 @@
 // The guild's roster: who can join the party, their class, row and temperament. Every member is provisional (仮).
 // Names and temperament sentences live in the language files under "member." and "temperament.".
-import type { ActionKind } from './gambits.ts';
+import type { ActionKind, ConditionKind } from './gambits.ts';
 import type { ClassKind, Element, Row, Seat } from './types.ts';
 
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
@@ -20,7 +20,7 @@ export interface GuildMember {
   temperament: Temperament;
   elements?: readonly Element[]; // the attributes a mage may cast; another class leaves it out
   mastery?: readonly MasteryStep[]; // what the member learns as its mastery rises
-  masteryThresholds?: readonly number[]; // the member's own rank thresholds; left out, MASTERY_TUNE.thresholds
+  masteryThresholds?: readonly number[]; // kept for the dungeon; the arena's rank comes from conquests alone
 }
 
 // The parts a temperament keeps out: an action in this list cannot be put in that member's rules.
@@ -36,6 +36,42 @@ export const MAGE_ELEMENTS: Readonly<Record<string, readonly Element[]>> = {
   'mage-1': ['fire', 'water'],
   'mage-2': ['wind', 'earth', 'light'],
 };
+
+// The conditions every member carries from the start. Everything here is provisional (仮).
+export const COMMON_CONDITIONS: readonly ConditionKind[] = ['nearestEnemy', 'selfHpBelow', 'alwaysSelf'];
+
+// The conditions a class carries from the start. Everything here is provisional (仮).
+export const CLASS_CONDITIONS: Readonly<Record<ClassKind, readonly ConditionKind[]>> = {
+  swordsman: ['enemyTargetingSelf', 'enemyTargetingAlly'],
+  archer: ['flyingEnemy', 'healerEnemy', 'castingEnemy'],
+  mage: ['enemyCountAtLeast', 'enemyWeakTo', 'toughEnemy'],
+  cleric: ['allyHpBelow', 'frontAlly'],
+};
+
+// One more condition each character carries from the start. Everything here is provisional (仮).
+export const MEMBER_CONDITIONS: Readonly<Record<string, readonly ConditionKind[]>> = {
+  'swordsman-1': ['lowestHpEnemy'],
+  'swordsman-2': ['frontAlly'],
+  'swordsman-3': ['toughEnemy'],
+  'archer-1': ['lowestHpEnemy'],
+  'archer-2': ['enemyTargetingAlly'],
+  'mage-1': ['frontAlly'],
+  'mage-2': ['lowestHpEnemy'],
+  'cleric-1': ['enemyTargetingAlly'],
+};
+
+// The conditions a member carries: the common ones, the class's, and the character's own, in that order.
+export function memberConditionKinds(member: GuildMember): ConditionKind[] {
+  const conditions: ConditionKind[] = [];
+  for (const condition of [
+    ...COMMON_CONDITIONS,
+    ...CLASS_CONDITIONS[member.classKind],
+    ...(MEMBER_CONDITIONS[member.id] ?? []),
+  ]) {
+    if (!conditions.includes(condition)) conditions.push(condition);
+  }
+  return conditions;
+}
 
 // The four who are in the guild from the start: two swordsmen, one archer, one mage.
 export const INITIAL_MEMBERS: readonly string[] = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1'];
