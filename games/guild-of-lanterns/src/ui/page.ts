@@ -115,6 +115,7 @@ import { masteryStatMul, masteryStatus } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
+import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 
 type Speed = number | 'instant';
@@ -195,6 +196,7 @@ export function startPage(): void {
     backdrop: battleBackdrop,
   });
   board = new BuildBoard($('glBoard'));
+  $('glBattle').style.setProperty('--gl-fight-emblem', `url(${panelEmblemUrl})`);
   fillDungeonOptions();
   fillEncounterOptions();
   fillLevelOptions();
@@ -3812,7 +3814,7 @@ function seatCard(
   } else {
     const span = document.createElement('span');
     span.className = 'seat-emblem';
-    span.style.background = `url(${emblemImage(classKind)}) center / 70% 70% no-repeat, radial-gradient(circle at 40% 35%, var(--gl-emblem), var(--gl-battle-card-bottom))`;
+    span.style.setProperty('--gl-emblem-url', `url(${emblemImage(classKind)})`);
     emblem = span;
   }
 

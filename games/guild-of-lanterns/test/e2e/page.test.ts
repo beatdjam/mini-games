@@ -836,6 +836,8 @@ test('the roster, the board and the fight show the members faces', async () => {
   await expect
     .poll(() => portraits.every(image => image.complete && image.naturalWidth > 0), { timeout: 15000 })
     .toBe(true);
+  // Every face is cut to the pointed arch with a gold rim.
+  for (const image of portraits) expect(getComputedStyle(image).clipPath).toContain('polygon');
 
   // The build board shows the small face inside each ally token.
   openLeagueMatch('novice', 1);
@@ -853,6 +855,9 @@ test('the roster, the board and the fight show the members faces', async () => {
       { timeout: 15000 },
     )
     .toBe(true);
+  for (const face of el('#glBoard').querySelectorAll<HTMLImageElement>('img.board-face')) {
+    expect(getComputedStyle(face).clipPath).toContain('polygon');
+  }
 
   // The fight's member cards show the same small face, and the screen still fits one viewport.
   el<HTMLButtonElement>('[data-speed="instant"]').click();
@@ -862,6 +867,9 @@ test('the roster, the board and the fight show the members faces', async () => {
   await expect
     .poll(() => seatFaces.every(image => image.complete && image.naturalWidth === 64), { timeout: 15000 })
     .toBe(true);
+  for (const face of seatFaces) expect(getComputedStyle(face).clipPath).toContain('polygon');
+  // The lower band carries the panel emblem behind the plans and the log.
+  expect(getComputedStyle(el('.fight-bottom')).backgroundImage).toContain('panel-emblem');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 

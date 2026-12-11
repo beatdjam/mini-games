@@ -75,6 +75,16 @@
   --gl-lamp-glow-size:14px;
   --gl-title-size:22px;
   --gl-title-spacing:.04em;
+  --gl-top-brass:rgba(201,165,96,.75); /* provisional (仮): the stepped line at the top band's two ends */
+  --gl-top-brass-line:rgba(201,165,96,.45); /* provisional (仮): the upper of the two lines under the top band */
+  --gl-top-brass-line-faint:rgba(201,165,96,.18); /* provisional (仮): the lower of those two lines */
+
+  /* the faces (provisional, 仮): one arch with a thin gold rim, wherever a member's face is shown */
+  --gl-face-arch:polygon(50% 0,100% 22%,100% 100%,0 100%,0 22%);
+  --gl-face-frame:2px;
+  --gl-face-frame-thin:1px; /* a downed member's small face */
+  --gl-face-frame-top:var(--gl-heading-gold);
+  --gl-face-frame-bottom:var(--gl-lamp-shade);
 
   /* type scale (provisional, 仮): headings and body share the same steps */
   --gl-font-title:22px;
@@ -163,6 +173,10 @@
   --gl-battle-seat-down-gap:2px; /* provisional (仮): between the downed line and the member pushed into its seat */
   --gl-battle-bottom-height:248px; /* provisional (仮): the plan rows and log row */
   --gl-battle-log-width:300px; /* provisional (仮): the log's column */
+  --gl-fight-emblem:none; /* provisional (仮): the panel emblem's URL, set where the fight starts */
+  --gl-fight-emblem-veil-top:rgba(24,34,66,.55); /* provisional (仮): the film over the emblem's middle */
+  --gl-fight-emblem-veil-bottom:rgba(18,26,56,.62); /* provisional (仮): the film over the emblem's foot */
+  --gl-fight-emblem-ground:#131a3a; /* provisional (仮): the ground behind the emblem */
   --gl-fight-name-size:17px; /* provisional (仮): a member's name in the plan rows */
   --gl-fight-hp-size:12px; /* provisional (仮): the HP numbers in the plan rows */
   --gl-fight-rule-size:11px; /* provisional (仮): a plan chip's words and count */
@@ -197,7 +211,8 @@ button,select{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--gl-lamp-soft)}
 #glApp{max-width:1280px;margin:0 auto;padding:0 16px 16px}
-.topbar{height:var(--gl-top-height);display:flex;align-items:center;gap:var(--gl-top-gap);margin:0 -16px var(--gl-top-gap);padding:0 var(--gl-top-pad);border-bottom:1px solid var(--gl-line);background:var(--gl-panel-deep);overflow:hidden}
+.topbar{position:relative;height:var(--gl-top-height);display:flex;align-items:center;gap:var(--gl-top-gap);margin:0 -16px var(--gl-top-gap);padding:0 var(--gl-top-pad);border-bottom:1px solid var(--gl-line);background:var(--gl-panel-deep);overflow:hidden}
+.topbar-brass{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
 .topbar-brand{display:flex;align-items:center;gap:14px;min-width:0;flex:0 0 auto}
 .lamp{position:relative;flex:0 0 auto;width:var(--gl-lamp-width);height:var(--gl-lamp-height)}
 .lamp::before{content:'';position:absolute;left:5px;top:6px;width:12px;height:18px;border-radius:5px 5px 3px 3px;background:radial-gradient(circle at 50% 60%,var(--gl-lamp-core),var(--gl-lamp) 45%,var(--gl-lamp-deep) 80%);box-shadow:0 0 var(--gl-lamp-glow-size) var(--gl-lamp)}
@@ -590,7 +605,7 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .effect-mark{position:absolute;font-size:22px;font-weight:900;line-height:1.1;white-space:nowrap;-webkit-text-stroke:4px var(--gl-battle-effect-ink);paint-order:stroke fill;text-shadow:0 2px 0 var(--gl-battle-effect-ink)}
 .effect-mark.interrupt{font-size:28px}
 .push-mark{position:absolute;font-size:12px;font-weight:800;line-height:1.3;color:var(--gl-lamp);background:var(--gl-raised);border:1px solid var(--gl-line-soft);border-radius:2px;padding:0 4px;pointer-events:none;white-space:nowrap}
-.fight-bottom{display:grid;grid-template-columns:minmax(0,1fr) var(--gl-battle-log-width);min-height:0;overflow:hidden;background:linear-gradient(var(--gl-battle-panel),var(--gl-battle-panel-deep));border-top:2px solid var(--gl-battle-line)}
+.fight-bottom{display:grid;grid-template-columns:minmax(0,1fr) var(--gl-battle-log-width);min-height:0;overflow:hidden;background:linear-gradient(var(--gl-fight-emblem-veil-top),var(--gl-fight-emblem-veil-bottom)),var(--gl-fight-emblem) center / cover no-repeat,var(--gl-fight-emblem-ground);border-top:2px solid var(--gl-battle-line)}
 .fight-seats{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:6px 12px;line-height:1.2}
 .fight-seats-head{display:flex;align-items:baseline;gap:10px;min-width:0;margin-bottom:4px}
 .fight-seats-head h3{margin:0;font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold)}
@@ -720,11 +735,30 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   .league-split{flex:none;min-height:0}
   #glLeagues{flex:none;min-height:0;overflow:visible}
 }
+/* Every member face takes the pointed arch with a thin gold rim (provisional, 仮). */
+.seat-emblem,.board-face,.build-portrait,.roster-emblem,.clear-portrait,.league-recruit{
+  border:0;
+  border-radius:0;
+  padding:var(--gl-face-frame);
+  clip-path:var(--gl-face-arch);
+  background:radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom)) content-box,linear-gradient(var(--gl-face-frame-top),var(--gl-face-frame-bottom)) border-box;
+  object-fit:cover;
+}
+.seat-stack>.seat-layered .seat-emblem{padding:var(--gl-face-frame-thin)}
+span.seat-emblem{
+  background:var(--gl-emblem-url) center / 70% 70% no-repeat content-box,radial-gradient(circle at 40% 35%,var(--gl-emblem),var(--gl-battle-card-bottom)) content-box,linear-gradient(var(--gl-face-frame-top),var(--gl-face-frame-bottom)) border-box;
+}
 </style>
 </head>
 <body>
 <div id="glApp">
   <header class="topbar">
+    <svg class="topbar-brass" aria-hidden="true" viewBox="0 0 1280 58" preserveAspectRatio="none">
+      <polyline points="6,52 6,40 12,40 12,34 18,34 18,6" fill="none" stroke="var(--gl-top-brass)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      <polyline points="1274,52 1274,40 1268,40 1268,34 1262,34 1262,6" fill="none" stroke="var(--gl-top-brass)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      <line x1="24" y1="55.5" x2="1256" y2="55.5" stroke="var(--gl-top-brass-line)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <line x1="24" y1="52.5" x2="1256" y2="52.5" stroke="var(--gl-top-brass-line-faint)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    </svg>
     <div class="topbar-brand">
       <span class="lamp" aria-hidden="true"></span>
       <div class="title"><span data-i18n="app.titleMain"></span> <b data-i18n="app.titleAccent"></b></div>
