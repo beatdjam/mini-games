@@ -376,6 +376,7 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
+  $<HTMLButtonElement>('glSoundButton').addEventListener('click', toggleSoundMenu);
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
@@ -394,6 +395,7 @@ function wireButtons(): void {
   $<HTMLInputElement>('glMute').addEventListener('change', () => {
     data.settings.muted = $<HTMLInputElement>('glMute').checked;
     applySoundSettings();
+    renderMuteState();
     saveSoundSettings();
   });
   // The game's own buttons speak: a tab, a chip, a row's up or down, and the other buttons share one tick.
@@ -550,7 +552,24 @@ function renderSoundSettings(): void {
   $<HTMLInputElement>('glSfxVolume').value = String(data.settings.sfx);
   $<HTMLInputElement>('glBgmVolume').value = String(data.settings.bgm);
   $<HTMLInputElement>('glMute').checked = data.settings.muted;
+  renderMuteState();
   showSoundValues();
+}
+
+// The sound button crosses a slash over its mark while both volumes are muted.
+function renderMuteState(): void {
+  const muted = data.settings.muted;
+  const button = $<HTMLButtonElement>('glSoundButton');
+  button.classList.toggle('muted', muted);
+  button.setAttribute('aria-pressed', String(muted));
+}
+
+// The top band's sound button opens the small popup with the mute and the two volumes. The battle info popup shares the
+// same corner, so opening one puts the other away.
+function toggleSoundMenu(): void {
+  const open = $('glSoundMenu').hidden;
+  if (open) closeFightInfo();
+  setSoundMenuOpen(open);
 }
 
 // The numbers beside the two sliders, always on screen as 0..1 with two decimals.
@@ -1376,8 +1395,14 @@ function closeFightInfo(): void {
 }
 
 function setFightInfoOpen(open: boolean): void {
+  if (open) setSoundMenuOpen(false);
   $('glFightInfo').hidden = !open;
   $<HTMLButtonElement>('glFightInfoButton').setAttribute('aria-expanded', String(open));
+}
+
+function setSoundMenuOpen(open: boolean): void {
+  $('glSoundMenu').hidden = !open;
+  $<HTMLButtonElement>('glSoundButton').setAttribute('aria-expanded', String(open));
 }
 
 // Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.

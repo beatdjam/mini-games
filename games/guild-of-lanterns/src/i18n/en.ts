@@ -230,6 +230,7 @@ LANG.en = {
     'sound.sfx': 'Sound',
     'sound.bgm': 'Music',
     'sound.mute': 'Mute',
+    'sound.settings': 'Sound settings',
     'battle.allies': 'Allies',
     'battle.enemies': 'Enemies',
     'battle.ruleTag': '[{n}] ',
