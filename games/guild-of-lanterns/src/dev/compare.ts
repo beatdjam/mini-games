@@ -22,7 +22,7 @@ import { GAMBIT_TUNE, MASTERY_TUNE, type ClassTune } from '../data/tune.ts';
 import { ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
 import { battleResult, createBattle, runBattle, stepBattle } from '../logic/battle.ts';
 import { runDive } from '../logic/dive.ts';
-import { arenaParts, memberActions, memberConditions, type ArenaParts } from '../logic/arena.ts';
+import { arenaParts, memberActions, memberConditions, partySeats, type ArenaParts } from '../logic/arena.ts';
 import { masteryRankCap, masteryRankForPoints, masterySlotBonus } from '../logic/mastery.ts';
 import type { ClassKind, DungeonId, Element, EncounterId, EnemySpawn, Row } from '../data/types.ts';
 
@@ -808,16 +808,19 @@ function conqueredBefore(index: number): number {
 }
 
 // The party a table cell runs with: its members and the mastery rank the match would meet. 'normal' is a straight run
-// of first wins; 'cap' is the league's current highest rank.
+// of first wins; 'cap' is the league's current highest rank. The party fills the seats the match has opened.
 function withArenaMastery(parts: ArenaParts, index: number, mode: 'normal' | 'cap'): ArenaParts {
-  const members = parts.members ?? ARENA_MEMBERS.slice(0, parts.allies.length);
+  const members = parts.members ?? ARENA_MEMBERS.slice(0, Math.min(partySeats(index), ARENA_MEMBERS.length));
+  const allies = parts.members
+    ? parts.allies
+    : members.map(member => ({ classKind: member.classKind, row: member.row }));
   const cap = masteryRankCap(conqueredBefore(index));
   const points = index * MASTERY_TUNE.winGain;
   const masteryRanks = members.map(member =>
     mode === 'cap' ? cap : Math.min(masteryRankForPoints(member, points), cap),
   );
   const slotLimit = parts.slots + Math.max(0, ...masteryRanks.map(rank => masterySlotBonus(rank)));
-  return { ...parts, members, masteryRanks, slotLimit };
+  return { ...parts, allies, members, masteryRanks, slotLimit };
 }
 
 function arenaMemberAt(parts: ArenaParts, index: number): GuildMember {
@@ -974,10 +977,8 @@ function clericArenaBest(
 
 // The first league with only the seats the party starts with. It checks that three members can still win every novice
 // match with the strongest build the parts at that point allow. Everything here is provisional (仮).
-const PARTY_THREE_PARTY = INITIAL_PARTY.slice(0, PARTY_TUNE.seats).map(id => {
-  const member = ROSTER[id]!;
-  return { classKind: member.classKind, row: member.row };
-});
+const PARTY_THREE_MEMBERS = INITIAL_PARTY.slice(0, PARTY_TUNE.seats).map(id => ROSTER[id]!);
+const PARTY_THREE_PARTY = PARTY_THREE_MEMBERS.map(member => ({ classKind: member.classKind, row: member.row }));
 
 export interface PartyThreeRow {
   match: string;
@@ -1000,7 +1001,11 @@ export function buildPartyThreeReport(seeds = ARENA_SEEDS): PartyThreeReport {
   let battles = 0;
   for (const index of leagueMatchIndexes(league)) {
     const match = ARENA_MATCHES[index]!;
-    const parts = withArenaMastery({ ...arenaParts(index), allies: PARTY_THREE_PARTY }, index, 'normal');
+    const parts = withArenaMastery(
+      { ...arenaParts(index), allies: PARTY_THREE_PARTY, members: PARTY_THREE_MEMBERS },
+      index,
+      'normal',
+    );
     const bestRules = bestArenaBuild(match, parts, seeds);
     const bestRate = arenaRate(match, parts, bestRules, seeds);
     battles += seeds;
@@ -1033,7 +1038,11 @@ export function buildPartyThreeReport(seeds = ARENA_SEEDS): PartyThreeReport {
     '',
     ...rows.map((row, at) => {
       const parts = withArenaMastery(
-        { ...arenaParts(leagueMatchIndexes(league)[at]!), allies: PARTY_THREE_PARTY },
+        {
+          ...arenaParts(leagueMatchIndexes(league)[at]!),
+          allies: PARTY_THREE_PARTY,
+          members: PARTY_THREE_MEMBERS,
+        },
         leagueMatchIndexes(league)[at]!,
         'normal',
       );
@@ -1168,14 +1177,22 @@ function spamAoeRules(parts: ArenaParts): GambitRule[][] {
   );
 }
 
-function arenaRate(
+interface ArenaCell {
+  winRate: number; // %
+  avgHp: number; // the party's remaining HP over its full HP (%)
+}
+
+// A build's two numbers: the wins it takes, and the HP it keeps. The HP share tells two builds that win or lose the same
+// apart, so a search does not stop as soon as every start loses.
+function arenaCell(
   match: ArenaMatch,
   parts: ArenaParts,
   rules: readonly (readonly GambitRule[])[],
   seeds: number,
   offset = 0,
-): number {
+): ArenaCell {
   let wins = 0;
+  let hp = 0;
   for (let seed = offset; seed < offset + seeds; seed++) {
     const run = createBattle({
       enemies: match.enemies,
@@ -1187,9 +1204,25 @@ function arenaRate(
       masteryRanks: parts.masteryRanks,
     });
     while (!run.done) stepBattle(run);
-    if (battleResult(run).outcome === 'win') wins++;
+    const result = battleResult(run);
+    if (result.outcome === 'win') wins++;
+    hp += result.allyHpRatio;
   }
-  return (wins / seeds) * 100;
+  return { winRate: (wins / seeds) * 100, avgHp: (hp / seeds) * 100 };
+}
+
+function strongerArena(cell: ArenaCell, held: ArenaCell): boolean {
+  return cell.winRate > held.winRate || (cell.winRate === held.winRate && cell.avgHp > held.avgHp);
+}
+
+function arenaRate(
+  match: ArenaMatch,
+  parts: ArenaParts,
+  rules: readonly (readonly GambitRule[])[],
+  seeds: number,
+  offset = 0,
+): number {
+  return arenaCell(match, parts, rules, seeds, offset).winRate;
 }
 
 // The same build with one class's non-plain actions replaced by the plain attack: how much that class was carrying.
@@ -1279,18 +1312,19 @@ export function bestArenaBuild(match: ArenaMatch, parts: ArenaParts, seeds: numb
     candidates.push(polishArenaBuild(match, parts, start, ARENA_TRIAL_SEEDS, ARENA_TRIAL_OFFSET));
   }
   let best = candidates[0];
-  let bestRate = -1;
+  let bestCell: ArenaCell = { winRate: -1, avgHp: -1 };
   for (const rules of candidates) {
-    const rate = arenaRate(match, parts, rules, seeds);
-    if (rate > bestRate) {
+    const cell = arenaCell(match, parts, rules, seeds);
+    if (strongerArena(cell, bestCell)) {
       best = rules;
-      bestRate = rate;
+      bestCell = cell;
     }
   }
   return best;
 }
 
-// One pass over every slot: try every unlocked rule there and keep it when the win rate rises.
+// One pass over every slot: try every unlocked rule there and keep it when the build gets stronger. A tie in win rate
+// goes to the build that keeps more HP, so a losing start can still move towards the answer.
 function polishArenaBuild(
   match: ArenaMatch,
   parts: ArenaParts,
@@ -1300,7 +1334,7 @@ function polishArenaBuild(
 ): GambitRule[][] {
   const rules = start.map(list => list.map(rule => ({ ...rule })));
   const slots = arenaSlotLimit(parts);
-  let best = arenaRate(match, parts, rules, seeds, offset);
+  let best = arenaCell(match, parts, rules, seeds, offset);
   for (let member = 0; member < parts.allies.length; member++) {
     const candidates = arenaRuleCandidates(match, parts, member);
     for (let slot = 0; slot < slots; slot++) {
@@ -1308,9 +1342,9 @@ function polishArenaBuild(
       for (const candidate of candidates) {
         if (JSON.stringify(candidate) === JSON.stringify(held)) continue;
         rules[member][slot] = candidate;
-        const rate = arenaRate(match, parts, rules, seeds, offset);
-        if (rate > best) {
-          best = rate;
+        const cell = arenaCell(match, parts, rules, seeds, offset);
+        if (strongerArena(cell, best)) {
+          best = cell;
           held = candidate;
         } else {
           rules[member][slot] = held;
