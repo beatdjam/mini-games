@@ -1,6 +1,5 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
-import { closeRulePart, openRulePart } from './parts/rulePart.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, setMusic, setRoom, sfx, unlockAudio } from '@engine/audio/index.ts';
 import { PARTY } from '../data/classes.ts';
@@ -12,7 +11,6 @@ import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.
 import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
 import { ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
-  COMMON_ACTIONS,
   DEFAULT_RETREAT,
   LOGIC_IDS,
   pairAllowed,
@@ -34,7 +32,6 @@ import {
   type BattleOutcome,
   type BattleRun,
 } from '../logic/battle.ts';
-import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import {
   createDive,
   diveResult,
@@ -56,7 +53,6 @@ import {
   finishArenaMatch,
   guildParts,
   leagueOpen,
-  markArenaUsed,
   memberActions,
   memberConditions,
   memberRank,
@@ -66,7 +62,6 @@ import {
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
-  type ArenaSkillKind,
   type MasteryUnlock,
 } from '../logic/arena.ts';
 import {
@@ -138,11 +133,10 @@ import {
   VIEW_TUNE,
   type BattleBackdropId,
 } from '../data/view.ts';
-import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
-import { elementChip, elementColor } from './elementHints.ts';
+import { elementChip } from './elementHints.ts';
 import { seatBar } from './parts/bars.ts';
-import { fightChip, skillChips } from './parts/chips.ts';
+import { fightChip } from './parts/chips.ts';
 import { renderElementChart } from './parts/elementChart.ts';
 import { faceImage } from './parts/faces.ts';
 import { heading } from './parts/headings.ts';
@@ -156,7 +150,7 @@ import {
   toggleSoundMenu,
 } from './parts/soundSettings.ts';
 import { emblemImage } from './parts/emblems.ts';
-import { memberFaceUrl, memberPortraitUrl } from './members.ts';
+import { memberFaceUrl } from './members.ts';
 import { closeClear, openClear, renderGuild, showClearIfWon, wireGuildTabs, type GuildPanes } from './screens/guild.ts';
 import {
   arenaPartName,
@@ -180,6 +174,17 @@ import {
   resetDivePicks,
   toggleDivePick,
 } from './screens/departure.ts';
+import {
+  actionLabel,
+  hideRuleHelp as clearRuleHelp,
+  markPartUsed,
+  refreshRuleMarks as paintRuleMarks,
+  renderHits as paintHits,
+  renderParty as paintParty,
+  ruleSentence,
+  type RuleTextInput,
+  type RulesInput,
+} from './screens/rules.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -1015,10 +1020,6 @@ function availableActions(memberIndex: number): readonly ActionKind[] {
   return ACTION_KINDS.filter(action => actionAllowed(classKind, action));
 }
 
-function actionsFor(memberIndex: number, condition: GambitCondition): readonly ActionKind[] {
-  return availableActions(memberIndex).filter(action => pairAllowed(condition.kind, action));
-}
-
 // The attributes a condition may name: a mage reads its own table, another class or the trial's fixed party every one.
 function elementChoices(memberIndex: number): readonly Element[] {
   const member = activeMember(memberIndex);
@@ -1279,7 +1280,7 @@ const guildPanes: GuildPanes = {
   roster: () =>
     renderRoster({
       opponentCount: currentOpponents().length,
-      ruleSentence: rule => ruleSentence(rule.when, rule.then),
+      ruleSentence: rule => ruleSentence(rule.when, rule.then, ruleTextInput()),
     }),
   archive: () => renderArchive({ opponentCount: currentOpponents().length }),
   dungeons: renderDungeons,
@@ -1328,65 +1329,56 @@ function moveFormationTo(seat: number): void {
   renderReach();
 }
 
-function renderParty(): void {
-  hideEnemyHelp();
-  const box = $('glParty');
-  box.replaceChildren();
-  clampSelection();
-  renderMemberHeader();
-  activeParty().forEach((slot, index) => {
-    const section = renderMember(slot, index);
-    section.hidden = index !== selectedMemberIndex();
-    box.append(section);
-  });
+// The rule column and the board share the page's state; the screen reads it through this input.
+function rulesInput(): RulesInput {
+  return {
+    party: activeParty(),
+    selected: selectedMemberIndex(),
+    memberAt: activeMember,
+    rulesAt: index => activeRules()[index] ?? [],
+    slotCount: memberSlotCount,
+    conditionKindsAt: conditionKinds,
+    elementsAt: elementChoices,
+    actionsAt: availableActions,
+    memberRowOf: activeMemberRow,
+    memberNameAt: memberName,
+    text: ruleTextInput(),
+    hits: shownHits,
+    repaint: renderParty,
+    refresh: () => {
+      renderParty();
+      renderReach();
+    },
+    onChanged: changed,
+    onReach: renderReach,
+  };
 }
 
-// The right column's top: the selected member's portrait, name and line, then the words the rule rows follow.
-function renderMemberHeader(): void {
-  const box = $('glMemberHead');
-  box.replaceChildren();
-  const index = selectedMemberIndex();
-  const slot = activeParty()[index];
-  if (!slot) {
-    box.hidden = true;
-    return;
-  }
-  const member = activeMember(index);
-  const portrait = faceImage({
-    className: 'build-portrait',
-    src: (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind),
-    hidden: true,
-  });
-  const body = document.createElement('div');
-  body.className = 'build-member-body';
-  const name = document.createElement('div');
-  name.className = 'build-member-name';
-  name.textContent = memberName(index);
-  const meta = document.createElement('div');
-  meta.className = 'build-member-meta';
-  const metaParts = member
-    ? [
-        t(`class.${member.classKind}`),
-        t(`row.${activeMemberRow(member)}`),
-        t(`temperament.${member.temperament}`),
-        t('builder.ruleSlots', { n: memberSlotCount(index) }),
-      ]
-    : [t(`class.${slot.classKind}`), t(`row.${slot.row}`), t('builder.ruleSlots', { n: memberSlotCount(index) })];
-  meta.textContent = metaParts.join(t('builder.memberMetaSep'));
-  const heading = document.createElement('div');
-  heading.className = 'build-member-heading';
-  const headingName = document.createElement('span');
-  headingName.textContent = t('builder.memberRules', { name: memberName(index) });
-  const hint = document.createElement('span');
-  hint.className = 'build-member-hint';
-  hint.textContent = t('builder.ruleOrder');
-  heading.append(headingName, hint);
-  const skills = skillChips(availableActions(index), 'build-member-skills', currentOpponents().length);
-  body.append(name);
-  if (skills) body.append(skills);
-  body.append(meta, heading);
-  box.append(portrait, body);
-  box.hidden = false;
+function ruleTextInput(): RuleTextInput {
+  return {
+    opponents: currentOpponents(),
+    conditionFresh: kind => isArenaMode() && arenaFresh(guildArena().fresh, 'condition', kind),
+    actionFresh: action => isArenaMode() && arenaFresh(guildArena().fresh, 'action', action),
+  };
+}
+
+// The enemy help takes the rule column's place; drawing the rows always brings them back.
+function renderParty(): void {
+  hideEnemyHelp();
+  clampSelection();
+  paintParty(rulesInput());
+}
+
+function renderHits(): void {
+  paintHits(rulesInput());
+}
+
+function refreshRuleMarks(): void {
+  paintRuleMarks(rulesInput());
+}
+
+function hideRuleHelp(): void {
+  clearRuleHelp();
 }
 
 function memberNumber(index: number): number {
@@ -1395,548 +1387,6 @@ function memberNumber(index: number): number {
   for (let i = 0; i <= index; i++) if (party[i]?.classKind === party[index]?.classKind) number++;
   return number;
 }
-
-function renderMember(slot: PartySlot, memberIndex: number): HTMLElement {
-  const section = document.createElement('section');
-  section.className = 'member gl-panel';
-  section.dataset.member = String(memberIndex);
-  section.style.setProperty('--gl-rule-lift', `${VIEW_TUNE.ruleDragLift}px`);
-  section.style.setProperty('--gl-rule-drop-line', `${VIEW_TUNE.ruleDropLine}px`);
-  section.style.setProperty('--gl-rule-drop-color', VIEW_TUNE.ruleDropColor);
-  section.style.setProperty('--gl-rule-drag-shadow', VIEW_TUNE.ruleDragShadow);
-  const dead = deadRules(activeRules()[memberIndex] ?? [], slot.classKind);
-  for (let slotIndex = 0; slotIndex < memberSlotCount(memberIndex); slotIndex++) {
-    section.append(renderRuleRow(memberIndex, slotIndex, dead[slotIndex] ?? null));
-  }
-  return section;
-}
-
-// A row moves by swapping its place in the member's rule list. The save keeps the new order, and the counts follow
-// the rows they belong to instead of staying on the old line numbers.
-function moveRuleOrder(memberIndex: number, from: number, to: number): void {
-  const rules = activeRules()[memberIndex];
-  if (!rules || from === to || from < 0 || to < 0 || from >= rules.length || to >= rules.length) return;
-  const [moved] = rules.splice(from, 1);
-  if (!moved) return;
-  rules.splice(to, 0, moved);
-  if (shownHits) {
-    const moveRow = (row: number[] | undefined): void => {
-      if (!row) return;
-      const [value] = row.splice(from, 1);
-      row.splice(to, 0, value ?? 0);
-    };
-    moveRow(shownHits.hits[memberIndex]);
-    moveRow(shownHits.misses[memberIndex]);
-  }
-  if (isArenaMode() || isDungeonMode()) writeGuildProgress(guildArena());
-  else writePageSave(pageData());
-  sfx('gl.rowMove', SFX_GAP['gl.rowMove']);
-  renderParty();
-  renderReach();
-  if (helpMember === memberIndex) showRuleHelp(memberIndex, helpSlot);
-}
-
-// The grip starts a pointer drag. The row itself stays in place while a thin line shows where it will land; the line
-// sits in the gap before the row under the pointer, or after the last row. Pointer capture keeps the moves coming
-// even when the pointer leaves the grip.
-function startRuleDrag(event: PointerEvent, memberIndex: number, row: HTMLElement, grip: HTMLElement): void {
-  if (event.button !== 0) return;
-  const section = row.parentElement;
-  if (!section) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const rows = [...section.querySelectorAll<HTMLElement>('.rule')];
-  const from = rows.indexOf(row);
-  if (from < 0) return;
-  const line = document.createElement('span');
-  line.className = 'rule-drop-line';
-  line.hidden = true;
-  section.append(line);
-  row.classList.add('dragging');
-  let insert = from;
-  const startY = event.clientY;
-  const at = (clientY: number): number => {
-    for (let index = 0; index < rows.length; index++) {
-      const before = rows[index];
-      if (!before) return index;
-      const rect = before.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) return index;
-    }
-    return rows.length;
-  };
-  const place = (index: number): void => {
-    const before = rows[index];
-    const previous = rows[index - 1];
-    if (before) line.style.top = `${before.offsetTop}px`;
-    else if (previous) line.style.top = `${previous.offsetTop + previous.offsetHeight}px`;
-  };
-  const onMove = (move: PointerEvent): void => {
-    if (Math.abs(move.clientY - startY) < VIEW_TUNE.ruleDragThreshold) return;
-    insert = at(move.clientY);
-    place(insert);
-    line.hidden = false;
-  };
-  const cleanup = (): void => {
-    grip.removeEventListener('pointermove', onMove);
-    grip.removeEventListener('pointerup', onUp);
-    grip.removeEventListener('pointercancel', onCancel);
-    line.remove();
-    row.classList.remove('dragging');
-    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
-  };
-  const onUp = (): void => {
-    const target = insert > from ? insert - 1 : insert;
-    cleanup();
-    const last = rows.length - 1;
-    const to = Math.max(0, Math.min(last, target));
-    if (to !== from) moveRuleOrder(memberIndex, from, to);
-  };
-  const onCancel = (): void => {
-    cleanup();
-  };
-  try {
-    grip.setPointerCapture(event.pointerId);
-  } catch {
-    // A synthetic pointer in a test has no capture to take; the events still reach the grip.
-  }
-  grip.addEventListener('pointermove', onMove);
-  grip.addEventListener('pointerup', onUp);
-  grip.addEventListener('pointercancel', onCancel);
-}
-
-function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleReason | null): HTMLElement {
-  const rule = activeRules()[memberIndex][slotIndex];
-  const row = document.createElement('div');
-  row.className = 'rule';
-  row.dataset.member = String(memberIndex);
-  row.dataset.slot = String(slotIndex);
-  row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
-
-  const number = document.createElement('span');
-  number.className = 'rule-num';
-  number.textContent = String(slotIndex + 1);
-
-  // The left edge: a grip for dragging, and two small buttons for a keyboard or a tap. The first row has no "up"
-  // and the last row has no "down".
-  const grip = document.createElement('span');
-  grip.className = 'rule-grip';
-  grip.dataset.role = 'grip';
-  grip.textContent = '⋮⋮';
-  grip.title = t('builder.ruleGrip');
-  grip.setAttribute('aria-hidden', 'true');
-  grip.addEventListener('pointerdown', event => startRuleDrag(event, memberIndex, row, grip));
-  grip.addEventListener('click', event => event.stopPropagation());
-
-  const moveUp = document.createElement('button');
-  moveUp.type = 'button';
-  moveUp.className = 'rule-move';
-  moveUp.dataset.role = 'move-up';
-  moveUp.dataset.member = String(memberIndex);
-  moveUp.dataset.slot = String(slotIndex);
-  moveUp.textContent = '↑';
-  moveUp.title = t('builder.moveUp');
-  moveUp.setAttribute('aria-label', t('builder.moveUp'));
-  moveUp.disabled = slotIndex === 0;
-  moveUp.addEventListener('click', event => {
-    event.stopPropagation();
-    moveRuleOrder(memberIndex, slotIndex, slotIndex - 1);
-  });
-
-  const moveDown = document.createElement('button');
-  moveDown.type = 'button';
-  moveDown.className = 'rule-move';
-  moveDown.dataset.role = 'move-down';
-  moveDown.dataset.member = String(memberIndex);
-  moveDown.dataset.slot = String(slotIndex);
-  moveDown.textContent = '↓';
-  moveDown.title = t('builder.moveDown');
-  moveDown.setAttribute('aria-label', t('builder.moveDown'));
-  moveDown.disabled = slotIndex >= memberSlotCount(memberIndex) - 1;
-  moveDown.addEventListener('click', event => {
-    event.stopPropagation();
-    moveRuleOrder(memberIndex, slotIndex, slotIndex + 1);
-  });
-
-  const gripBox = document.createElement('div');
-  gripBox.className = 'rule-grip-box';
-  gripBox.append(grip, moveUp, moveDown);
-
-  // The row reads as a sentence. Each part is a chip; pressing the chip shows its picker in place.
-  const sentence = document.createElement('div');
-  sentence.className = 'rule-sentence';
-
-  const when = document.createElement('select');
-  when.className = 'rule-when';
-  when.dataset.member = String(memberIndex);
-  when.dataset.slot = String(slotIndex);
-  when.dataset.role = 'when';
-  fillConditionOptions(when, rule.when, memberIndex);
-
-  const whenPart = document.createElement('span');
-  whenPart.className = 'rule-part rule-when-part';
-  const whenWord = document.createElement('button');
-  whenWord.type = 'button';
-  whenWord.className = 'rule-word gl-chip rule-word-when';
-  whenWord.dataset.role = 'when-word';
-  whenWord.dataset.member = String(memberIndex);
-  whenWord.dataset.slot = String(slotIndex);
-  whenWord.textContent = conditionLabel(rule.when);
-  whenPart.append(whenWord, when);
-  whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
-  whenPart.addEventListener('focusout', event => {
-    if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
-  });
-
-  when.addEventListener('change', () => {
-    const choice = conditionChoices(rule.when, memberIndex).find(condition => conditionKey(condition) === when.value);
-    if (!choice) return;
-    rule.when = choice;
-    // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
-    const allowed = actionsFor(memberIndex, rule.when);
-    if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
-    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
-    markPartUsed('condition', rule.when.kind);
-    setReachMemberIndex(memberIndex);
-    setReachWhen(rule.when);
-    setReachAction(rule.then);
-    changed();
-    renderParty();
-  });
-
-  const action = document.createElement('select');
-  action.className = 'rule-then';
-  action.dataset.member = String(memberIndex);
-  action.dataset.slot = String(slotIndex);
-  action.dataset.role = 'then';
-  const actionOptions = actionsFor(memberIndex, rule.when);
-  if (!actionOptions.includes(rule.then) && actionOptions.length) rule.then = actionOptions[0];
-  const groups: [string, readonly ActionKind[]][] = [
-    ['builder.skillGroup', actionOptions.filter(action => !COMMON_ACTIONS.includes(action))],
-    ['builder.commonGroup', actionOptions.filter(action => COMMON_ACTIONS.includes(action))],
-  ];
-  for (const [key, kinds] of groups) {
-    if (!kinds.length) continue;
-    const group = document.createElement('optgroup');
-    group.label = t(key);
-    for (const kind of kinds) {
-      const item = option(kind, actionLabel(kind));
-      item.title = describeAction(kind, currentOpponents().length || undefined);
-      group.append(item);
-    }
-    action.append(group);
-  }
-  action.value = rule.then;
-  markActionElement(action, rule.then);
-  const effect = document.createElement('span');
-  setEffectMark(effect, rule.then);
-
-  const thenPart = document.createElement('span');
-  thenPart.className = 'rule-part rule-then-part';
-  const thenWord = document.createElement('button');
-  thenWord.type = 'button';
-  thenWord.className = 'rule-word gl-chip rule-word-then';
-  thenWord.dataset.role = 'then-word';
-  thenWord.dataset.member = String(memberIndex);
-  thenWord.dataset.slot = String(slotIndex);
-  thenWord.textContent = actionLabel(rule.then);
-  thenPart.append(thenWord, action);
-  thenWord.addEventListener('click', () => openRulePart(thenPart, thenWord, action));
-  thenPart.addEventListener('focusout', event => {
-    if (!thenPart.contains(event.relatedTarget as Node | null)) closeRulePart(thenPart, thenWord);
-  });
-
-  action.addEventListener('change', () => {
-    rule.then = action.value as ActionKind;
-    setReachMemberIndex(memberIndex);
-    setReachAction(rule.then);
-    setReachWhen(rule.when);
-    markActionElement(action, rule.then);
-    setEffectMark(effect, rule.then);
-    thenWord.textContent = actionLabel(rule.then);
-    row.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
-    closeRulePart(thenPart, thenWord);
-    const used = markPartUsed('action', rule.then);
-    changed();
-    if (used) renderParty();
-  });
-
-  const arrow = document.createElement('span');
-  arrow.className = 'rule-arrow';
-  arrow.textContent = t('builder.ruleArrow');
-  sentence.append(whenPart, arrow, thenPart, effect);
-
-  const deadMark = document.createElement('button');
-  deadMark.type = 'button';
-  deadMark.className = 'rule-dead-mark';
-  deadMark.dataset.role = 'dead-mark';
-  deadMark.textContent = t('builder.deadMark');
-  deadMark.hidden = true;
-  deadMark.addEventListener('click', event => {
-    event.stopPropagation();
-    const open = row.classList.toggle('dead-open');
-    const reason = row.querySelector<HTMLElement>('.rule-dead-reason');
-    if (reason) reason.hidden = !open;
-  });
-
-  const hits = document.createElement('span');
-  hits.className = 'rule-hits';
-  hits.dataset.role = 'hits';
-  hits.dataset.member = String(memberIndex);
-  hits.dataset.slot = String(slotIndex);
-
-  const misses = document.createElement('span');
-  misses.className = 'rule-miss';
-  misses.dataset.member = String(memberIndex);
-  misses.dataset.slot = String(slotIndex);
-  misses.hidden = true;
-
-  const counts = document.createElement('span');
-  counts.className = 'rule-counts';
-  counts.append(hits, misses);
-
-  const deadReason = document.createElement('span');
-  deadReason.className = 'rule-dead-reason';
-  deadReason.dataset.role = 'dead-reason';
-  deadReason.hidden = true;
-
-  const deadBadge = document.createElement('span');
-  deadBadge.className = 'rule-dead-badge';
-  deadBadge.append(deadMark, deadReason);
-
-  if (slotIndex > 0) {
-    const fallthrough = document.createElement('span');
-    fallthrough.className = 'rule-fallthrough';
-    fallthrough.textContent = '↓';
-    fallthrough.title = t('builder.fallthrough');
-    row.append(fallthrough);
-  }
-  row.append(gripBox, number, sentence, counts, deadBadge);
-  applyDeadMark(row, dead);
-  applyHitMark(hits, memberIndex, slotIndex);
-  applyMissMark(misses, memberIndex, slotIndex);
-  const focusRow = (): void => {
-    setReachMemberIndex(memberIndex);
-    setReachAction(rule.then);
-    setReachWhen(rule.when);
-    showRuleHelp(memberIndex, slotIndex);
-    renderReach();
-  };
-  row.addEventListener('focusin', focusRow);
-  row.addEventListener('click', focusRow);
-  return row;
-}
-
-// The number steps a valued condition offers, keeping the value a saved rule carries even when the table lacks it.
-function conditionSteps(steps: readonly number[], current: number | null): number[] {
-  const values = [...steps];
-  if (current !== null && !values.includes(current)) values.push(current);
-  return values.sort((a, b) => a - b);
-}
-
-// A condition's key in the dropdown: the kind alone, or the kind with the number it carries folded in.
-function conditionKey(condition: GambitCondition): string {
-  switch (condition.kind) {
-    case 'enemyCountAtLeast':
-      return `${condition.kind}:${condition.count}`;
-    case 'enemyWeakTo':
-      return `${condition.kind}:${condition.element}`;
-    case 'allyHpBelow':
-    case 'selfHpBelow':
-      return `${condition.kind}:${condition.pct}`;
-    default:
-      return condition.kind;
-  }
-}
-
-// The dropdown's choices: a condition that carries a number appears once per number, so one pick sets both.
-function conditionChoices(current: GambitCondition, memberIndex: number): GambitCondition[] {
-  const choices: GambitCondition[] = [];
-  for (const kind of conditionKinds(memberIndex)) {
-    switch (kind) {
-      case 'enemyCountAtLeast':
-        for (const count of conditionSteps(GAMBIT_TUNE.enemyCounts, current.kind === kind ? current.count : null))
-          choices.push({ kind, count });
-        break;
-      case 'enemyWeakTo':
-        for (const element of elementChoices(memberIndex)) choices.push({ kind, element });
-        break;
-      case 'allyHpBelow':
-      case 'selfHpBelow':
-        for (const pct of conditionSteps(VIEW_TUNE.hpPctSteps, current.kind === kind ? current.pct : null))
-          choices.push({ kind, pct });
-        break;
-      default:
-        choices.push(makeCondition(kind, current));
-    }
-  }
-  return choices;
-}
-
-// The dropdown of conditions: each choice carries its own short explanation as the option title.
-function fillConditionOptions(select: HTMLSelectElement, current: GambitCondition, memberIndex: number): void {
-  for (const condition of conditionChoices(current, memberIndex)) {
-    const item = option(conditionKey(condition), conditionLabel(condition));
-    item.title = describeCondition(condition);
-    select.append(item);
-  }
-  select.value = conditionKey(current);
-}
-
-// The words of a condition, with the value it carries folded in: "an ally at or below 25% HP", not a bare "n".
-function conditionName(condition: GambitCondition): string {
-  switch (condition.kind) {
-    case 'enemyCountAtLeast':
-      return t('condition.enemyCountValue', { n: condition.count });
-    case 'enemyWeakTo':
-      return t('condition.enemyWeakToValue', { element: t(`element.${condition.element}`) });
-    case 'allyHpBelow':
-      return t('condition.allyHpBelowValue', { pct: condition.pct });
-    case 'selfHpBelow':
-      return t('condition.selfHpBelowValue', { pct: condition.pct });
-    default:
-      return t(`condition.${condition.kind}`);
-  }
-}
-
-function conditionLabel(condition: GambitCondition): string {
-  const fresh = isArenaMode() && arenaFresh(guildArena().fresh, 'condition', condition.kind);
-  const name = conditionName(condition);
-  return fresh ? `${name} ${t('builder.new')}` : name;
-}
-
-// A rule's first-line words, shared by the builder row and the roster's summary so both say the same thing.
-function ruleSentence(when: GambitCondition, then: ActionKind): string {
-  return `${conditionLabel(when)} ${t('builder.ruleArrow')} ${actionLabel(then)}`;
-}
-
-// The line under a row: the chosen pair read as "<whom> に <what>", then the two short explanations.
-function updateRuleDesc(node: HTMLElement, rule: { when: GambitCondition; then: ActionKind }): void {
-  node.textContent = t('builder.descLine', {
-    when: conditionLabel(rule.when),
-    then: actionLabel(rule.then),
-    whenDesc: describeCondition(rule.when),
-    thenDesc: describeAction(rule.then, currentOpponents().length || undefined),
-  });
-}
-
-// A won skill stops being new once the player puts it in a rule. The page redraws the options after that.
-function markPartUsed(kind: ArenaSkillKind, value: string): boolean {
-  return isArenaMode() && markArenaUsed(guildArena().fresh, kind, value);
-}
-
-// A rule that can never be read turns blue-grey with a struck-through sentence and a mark. Pressing the mark shows the
-// reason in place; the line above that stops it, or the line it repeats.
-function applyDeadMark(row: HTMLElement, reason: DeadRuleReason | null): void {
-  row.classList.toggle('dead', reason !== null);
-  row.style.setProperty('--rule-dead-color', VIEW_TUNE.deadRuleColor);
-  for (const word of row.querySelectorAll<HTMLElement>('.rule-word')) {
-    word.classList.toggle('gl-chip-zero', reason !== null);
-  }
-  const mark = row.querySelector<HTMLElement>('.rule-dead-mark');
-  const note = row.querySelector<HTMLElement>('.rule-dead-reason');
-  if (mark) mark.hidden = reason === null;
-  if (!reason) {
-    row.classList.remove('dead-open');
-    if (note) {
-      note.hidden = true;
-      note.textContent = '';
-    }
-    return;
-  }
-  if (!note) return;
-  note.textContent = t(reason.kind === 'blockedByAlways' ? 'builder.deadBlocked' : 'builder.deadSame', {
-    n: reason.line,
-  });
-  note.hidden = !row.classList.contains('dead-open');
-}
-
-// The count beside a row: the number of times it held in the last battle, or the average over a batch.
-function applyHitMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
-  const value = shownHits?.hits[memberIndex]?.[slotIndex] ?? null;
-  node.classList.remove('zero');
-  node.style.color = '';
-  if (value === null || !shownHits) {
-    node.textContent = '';
-    return;
-  }
-  node.textContent = t(shownHits.average ? 'builder.hitsAvg' : 'builder.hits', {
-    n: shownHits.average ? value.toFixed(1) : String(value),
-  });
-  if (value === 0) {
-    node.classList.add('zero');
-    node.style.color = VIEW_TUNE.zeroHitColor;
-  }
-}
-
-// A held rule that found no target: shown beside the hit count, in its own line.
-function applyMissMark(node: HTMLElement, memberIndex: number, slotIndex: number): void {
-  const value = shownHits?.misses[memberIndex]?.[slotIndex] ?? null;
-  node.hidden = value === null || value === 0;
-  if (value === null || value === 0) {
-    node.textContent = '';
-    return;
-  }
-  node.style.color = VIEW_TUNE.missColor;
-  node.textContent = t('builder.misses', { n: shownHits?.average ? value.toFixed(1) : String(value) });
-}
-
-// Re-read the rows after a rule or a setting changes: which can never be read, and the counts to clear.
-function refreshRuleMarks(): void {
-  const area = $('glParty');
-  const party = activeParty();
-  const rules = activeRules();
-  for (let memberIndex = 0; memberIndex < party.length; memberIndex++) {
-    const dead = deadRules(rules[memberIndex] ?? [], party[memberIndex].classKind);
-    for (const row of area.querySelectorAll<HTMLElement>(`.rule[data-member="${memberIndex}"]`)) {
-      const slotIndex = Number(row.dataset.slot);
-      applyDeadMark(row, dead[slotIndex] ?? null);
-    }
-  }
-  refreshRuleHelp();
-  renderHits();
-}
-
-// The one explanation line under the rules column: it names the row the player is on and what the pair does.
-let helpMember = -1;
-let helpSlot = -1;
-
-function showRuleHelp(memberIndex: number, slotIndex: number): void {
-  const rule = activeRules()[memberIndex]?.[slotIndex];
-  const help = $('glRuleHelp');
-  if (!rule) {
-    help.hidden = true;
-    return;
-  }
-  helpMember = memberIndex;
-  helpSlot = slotIndex;
-  updateRuleDesc(help, rule);
-  help.hidden = false;
-}
-
-function refreshRuleHelp(): void {
-  if (helpMember < 0) return;
-  const rule = activeRules()[helpMember]?.[helpSlot];
-  if (rule) updateRuleDesc($('glRuleHelp'), rule);
-}
-
-function hideRuleHelp(): void {
-  helpMember = -1;
-  helpSlot = -1;
-  const help = $('glRuleHelp');
-  help.hidden = true;
-  help.textContent = '';
-}
-
-function renderHits(): void {
-  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-hits')) {
-    applyHitMark(node, Number(node.dataset.member), Number(node.dataset.slot));
-  }
-  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-miss')) {
-    applyMissMark(node, Number(node.dataset.member), Number(node.dataset.slot));
-  }
-}
-
-type EffectMark = 'strong' | 'weak';
 
 // The attributes of the opponents the builder shows: the arena's chosen match, the departure's chosen floor, or the
 // one encounter.
@@ -1949,58 +1399,6 @@ function currentOpponents(): readonly EnemySpawn[] {
   }
   if (isDiveMode()) return [];
   return ENCOUNTERS[pageData().encounter].enemies;
-}
-
-// Whether the attribute finds a weak opponent (◎), only opponents that shrug it off (△), or neither.
-function actionEffect(element: Element | null): EffectMark | null {
-  if (!element) return null;
-  let strong = false;
-  let weak = false;
-  let neutral = false;
-  for (const spawn of currentOpponents()) {
-    const defender = ENEMIES[spawn.kind].element;
-    if (!defender) {
-      neutral = true;
-      continue;
-    }
-    const match = elementMatchups(defender);
-    if (match.strong.includes(element)) strong = true;
-    else if (match.weak.includes(element)) weak = true;
-    else neutral = true;
-  }
-  if (strong) return 'strong';
-  if (weak && !neutral) return 'weak';
-  return null;
-}
-
-function effectSymbol(mark: EffectMark | null): string {
-  return mark === 'strong' ? '◎' : mark === 'weak' ? '△' : '';
-}
-
-function actionLabel(action: ActionKind): string {
-  const mark = effectSymbol(actionEffect(elementOfAction(action)));
-  const fresh = isArenaMode() && arenaFresh(guildArena().fresh, 'action', action);
-  const name = t(`action.${action}`);
-  const label = mark ? `${name} ${mark}` : name;
-  return fresh ? `${label} ${t('builder.new')}` : label;
-}
-
-function setEffectMark(node: HTMLElement, action: ActionKind): void {
-  const mark = actionEffect(elementOfAction(action));
-  node.className = `rule-effect${mark ? ` ${mark}` : ''}`;
-  node.textContent = effectSymbol(mark);
-  node.hidden = mark === null;
-}
-
-function markActionElement(select: HTMLSelectElement, action: ActionKind): void {
-  const element = elementOfAction(action);
-  if (element) {
-    select.dataset.element = element;
-    select.style.color = elementColor(element);
-  } else {
-    delete select.dataset.element;
-    select.style.removeProperty('color');
-  }
 }
 
 function setSpeed(next: Speed): void {
@@ -3087,8 +2485,8 @@ function seatCard(
       fightChip({
         index,
         slot,
-        text: `${slot + 1} ${actionLabel(rule.then)}`,
-        title: ruleSentence(rule.when, rule.then),
+        text: `${slot + 1} ${actionLabel(rule.then, ruleTextInput())}`,
+        title: ruleSentence(rule.when, rule.then, ruleTextInput()),
         count,
         lit: fightChipLit(index, slot),
       }),
