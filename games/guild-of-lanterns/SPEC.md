@@ -767,7 +767,7 @@
 ## 15. 画面（試作）
 
 - ページは `games/guild-of-lanterns/index.html` と `src/main.ts`。開発サーバーでは `http://localhost:8765/games/guild-of-lanterns/` で開く。トップページの一覧にはまだ出さない。
-- 画面はギルド・組む・戦うの3つ。ギルドでリーグの試合かダンジョンを選ぶか、確かめの道具を開くと組む画面、組む画面の「戦う」か「潜る」で戦う画面へ移る。定義は `src/ui/page.ts`、保存は `src/ui/save.ts` と `src/ui/arenaSave.ts`。
+- 画面はギルド・組む・戦うの3つ。ギルドでリーグの試合かダンジョンを選ぶか、確かめの道具を開くと組む画面、組む画面の「戦う」か「潜る」で戦う画面へ移る。画面の移り変わりは `src/ui/page.ts`、戦う画面の枠は `src/ui/screens/fight.ts`、保存は `src/ui/save.ts` と `src/ui/arenaSave.ts`。
   - 3つの画面は、藍の地と枠に灯りの金を差し色として使う配色に、同じ枠・ボタン・タブ・札でそろえる。灯りの金は印・枠・主なボタンの点に使い、面には使わない。
   - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `index.html` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/page.ts`。
     - 「一覧へ」は枠も地の色も付けない小さい文字のリンクにし、操作のボタンの並びには置かない。リンク先はゲームの一覧。
@@ -928,7 +928,7 @@
   - 試作の画面の引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜森の階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
   - 遊び方・遭遇・レベル・4人分のルール・引き返す条件・音の設定は `core/store.ts` に保存し、開き直しても残す。保存のキーは `src/ui/save.ts` の `SAVE_KEY`。ギルドの保存は11章。
 - 相手の一覧と戦場の敵のカードには、属性の印に加えて、その敵に強い属性を「弱点」、その敵が効きにくくする属性を「効きにくい」として出す。属性の無い敵には出さない。
-- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/page.ts` が描く。
+- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
   - 画面は4人分のルールを `BattleOptions.partyGambits` で渡す。比べる道具は職業ごとの `GAMBITS` を渡す。
   - 「戦う」は新しい種で1回回す。「もう一度」は直前の種で、さっき戦った試合を同じ設定で回す。種は「情報」のポップアップに出す。森を選んでいるときは「潜る」と「100回潜る」になり、リーグでは「この試合を戦う」になる。
   - 試作の画面の潜るは、`createDive` で潜行を作り、階ごとに `startDiveBattle` の戦闘を同じ戦場で再生する。階を抜けたら `finishFloor` で次へ進む。
