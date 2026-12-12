@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   ELEMENT_VOICES,
   SFX_ACCENT,
+  SFX_FALL_TONE,
   SFX_LAYERS,
   SFX_UI,
   SOUND_ROOM,
@@ -150,6 +151,52 @@ test('the sword and every element keep their tones still and far under the noise
   }
 });
 
+test('the falls keep only the short, quiet descent the recipe allows', () => {
+  for (const name of ['gl.enemyDown', 'gl.allyDown'] as const) {
+    const descents = SFX_LAYERS[name].filter(layer => layer.pitch?.to !== undefined);
+    expect(descents, name).toHaveLength(1);
+    const descent = descents[0]!;
+    expect(descent.gain.peak, name).toBeLessThanOrEqual(SFX_FALL_TONE.peak);
+    expect(descent.dur, name).toBeLessThanOrEqual(SFX_FALL_TONE.sec);
+    expect(descent.pitch!.to!, name).toBeLessThan(descent.pitch!.from);
+  }
+});
+
+test('the other sweeps hold their pitch still', () => {
+  // v2 leaves only these moves: the row slide, the held cast rise, water's drops and the fall's descent.
+  const allowed = new Set(['gl.rowMove', 'gl.cast', 'gl.hitWater', 'gl.enemyDown', 'gl.allyDown']);
+  for (const [name, layers] of Object.entries(SFX_LAYERS)) {
+    if (allowed.has(name)) continue;
+    for (const layer of layers) {
+      expect(layer.pitch?.to, name).toBeUndefined();
+      for (const partial of layer.partials ?? []) expect(partial.to, name).toBeUndefined();
+    }
+  }
+});
+
+test('every table with noise keeps its tones at or under a third of it', () => {
+  for (const [name, layers] of Object.entries(SFX_LAYERS)) {
+    const noisePeak = Math.max(0, ...layers.filter(layer => layer.type === 'noise').map(layer => layer.gain.peak));
+    // the UI, the jingles, recovery and the taunt carry no noise, so there is no noise to hide a tone under
+    if (noisePeak === 0) continue;
+    const tonePeak = Math.max(
+      0,
+      ...layers
+        .filter(layer => layer.type === 'sine' || layer.type === 'triangle')
+        .map(layer => {
+          const tones: number[] = [];
+          if (layer.pitch) tones.push(layer.pitch.from);
+          for (const partial of layer.partials ?? []) tones.push(partial.from);
+          // the low body and the core are under 200 Hz: the tone that made the laser sound lives above it
+          if (!tones.some(hz => hz >= 200)) return 0;
+          const partialPeak = Math.max(...(layer.partials ?? [{ gain: 1 }]).map(partial => partial.gain));
+          return layer.gain.peak * partialPeak;
+        }),
+    );
+    expect(tonePeak, name).toBeLessThanOrEqual(noisePeak / 3);
+  }
+});
+
 test('the screen sounds keep the recipe tones and their peaks inside 0.10..0.15', () => {
   expect(SFX_UI.button.hz).toBe(660);
   expect(SFX_UI.tab.hz).toBe(520);
@@ -241,10 +288,14 @@ test('the rest of the recipe keeps its layer counts and key values', () => {
     gain: { peak: 0.35 },
   });
   expect(SFX_LAYERS['gl.miss']).toHaveLength(1);
-  // the two falls, the low skills and the guard
+  // the two falls keep the noise thud and only a short, quiet descent; the low skills and the guard
   expect(SFX_LAYERS['gl.enemyDown'][0]!.pitch).toMatchObject({ from: 320, to: 70 });
+  expect(SFX_LAYERS['gl.enemyDown'][0]!.gain).toMatchObject({ peak: 0.09, decayTau: 0.08 });
+  expect(SFX_LAYERS['gl.enemyDown'][0]!.dur).toBe(SFX_FALL_TONE.sec);
   expect(SFX_LAYERS['gl.enemyDown']).toHaveLength(3);
   expect(SFX_LAYERS['gl.allyDown'][0]!.pitch).toMatchObject({ from: 240, to: 55 });
+  expect(SFX_LAYERS['gl.allyDown'][0]!.gain).toMatchObject({ peak: 0.05, decayTau: 0.11 });
+  expect(SFX_LAYERS['gl.allyDown'][0]!.dur).toBe(SFX_FALL_TONE.sec);
   expect(SFX_LAYERS['gl.allyDown'][0]!.reverb).toBe(SOUND_WET.downAlly);
   expect(SFX_LAYERS['gl.trip']).toHaveLength(2);
   expect(SFX_LAYERS['gl.trip'][1]!.start).toBe(0.18);
@@ -252,9 +303,10 @@ test('the rest of the recipe keeps its layer counts and key values', () => {
   expect(SFX_LAYERS['gl.taunt'][1]!.start).toBe(0.14);
   expect(SFX_LAYERS['gl.taunt'][0]!.pitch?.from).toBeCloseTo(466.16, 1);
   expect(SFX_LAYERS['gl.coverFront']).toHaveLength(2);
+  expect(SFX_LAYERS['gl.coverFront'][1]!.gain.peak).toBe(0.09);
   expect(SFX_LAYERS['gl.guard'][0]!.fm).toMatchObject({ ratio: 2.0 });
   expect(SFX_LAYERS['gl.guard'][0]!.pitch?.from).toBe(392);
-  // two-note recovery, the prayer's pad and bell, and the purified glide with no noise
+  // two-note recovery, the prayer's pad and bell, and the purified chord swell and sparkles with no noise
   expect(SFX_LAYERS['gl.heal']).toHaveLength(2);
   expect(SFX_LAYERS['gl.heal'][0]!.pitch?.from).toBeCloseTo(587.33, 1);
   expect(SFX_LAYERS['gl.heal'][1]!.pitch?.from).toBeCloseTo(880, 1);
@@ -262,21 +314,50 @@ test('the rest of the recipe keeps its layer counts and key values', () => {
   expect(SFX_LAYERS['gl.prayer'][1]!.start).toBe(0.3);
   expect(SFX_LAYERS['gl.purify']).toHaveLength(2);
   expect(SFX_LAYERS['gl.purify'].some(layer => layer.type === 'noise')).toBe(false);
+  expect(SFX_LAYERS['gl.purify'][0]!.partials?.map(p => p.from)).toEqual([
+    expect.closeTo(587.33, 1),
+    expect.closeTo(698.46, 1),
+    expect.closeTo(880, 1),
+  ]);
   expect(SFX_LAYERS['gl.purify'][1]!.partials?.map(p => p.from)).toEqual([1568, 2093]);
+  expect(SFX_LAYERS['gl.purify'][1]!.partials?.map(p => p.gain)).toEqual([0.08, 0.08]);
+  expect(SFX_LAYERS['gl.purify'][1]!.partials?.map(p => p.at)).toEqual([0.3, 0.42]);
   // the held cast, the wingbeat and the landing
   expect(SFX_LAYERS['gl.cast']).toHaveLength(2);
   expect(SFX_LAYERS['gl.cast'][0]!.pitch).toMatchObject({ from: 110, to: 220, sweep: 0.5 });
   expect(SFX_LAYERS['gl.takeoff'][0]!.tremolo).toEqual({ hz: 12.5, depth: 0.6 });
   expect(SFX_LAYERS['gl.takeoff'][0]!.filter).toMatchObject({ from: 600, to: 1800 });
   expect(SFX_LAYERS['gl.land'][0]!.filter).toMatchObject({ from: 1800, to: 600 });
-  expect(SFX_LAYERS['gl.castStop'][0]!.pitch).toMatchObject({ from: 800, to: 200, sweep: 0.12 });
+  expect(SFX_LAYERS['gl.castStop']).toHaveLength(2);
+  expect(SFX_LAYERS['gl.castStop'][0]).toMatchObject({ type: 'noise', gain: { peak: 0.2 } });
+  expect(SFX_LAYERS['gl.castStop'][1]!.pitch).toEqual({ from: 300 });
   // the time-up pair, the defeat, and the reward and dive sounds
   expect(SFX_LAYERS['gl.timeout']).toHaveLength(4);
   expect(SFX_LAYERS['gl.timeout'].slice(0, 3).map(layer => layer.start)).toEqual([0, 0.18, 0.36]);
-  expect(SFX_LAYERS['gl.lose'][0]!.pitch?.from).toBeCloseTo(220, 1);
-  expect(SFX_LAYERS['gl.lose'][0]!.pitch?.to).toBeCloseTo(110, 1);
+  expect(SFX_LAYERS['gl.lose']).toHaveLength(2);
+  expect(SFX_LAYERS['gl.lose'][0]!.pitch?.from).toBeCloseTo(110, 1);
+  expect(SFX_LAYERS['gl.lose'][0]!.pitch?.to).toBeUndefined();
+  expect(SFX_LAYERS['gl.lose'].some(layer => layer.type === 'noise')).toBe(false);
+  expect(SFX_LAYERS['gl.lose'][1]!.partials?.map(p => p.from)).toEqual([
+    expect.closeTo(146.83, 1),
+    expect.closeTo(174.61, 1),
+    expect.closeTo(220, 1),
+  ]);
   expect(SFX_LAYERS['gl.recruit'].filter(layer => layer.type === 'ks')).toHaveLength(3);
-  expect(SFX_LAYERS['gl.skillOpen'][0]!.pitch).toMatchObject({ from: 440, to: 880, sweep: 0.4 });
+  expect(SFX_LAYERS['gl.skillOpen']).toHaveLength(2);
+  expect(SFX_LAYERS['gl.skillOpen'][0]!.partials?.map(p => p.from)).toEqual([
+    expect.closeTo(293.66, 1),
+    expect.closeTo(349.23, 1),
+    expect.closeTo(440, 1),
+  ]);
+  expect(SFX_LAYERS['gl.skillOpen'][1]!.partials?.map(p => p.from)).toEqual([1320, 1760]);
+  expect(SFX_LAYERS['gl.skillOpen'][1]!.partials?.map(p => p.gain)).toEqual([0.1, 0.1]);
+  expect(SFX_LAYERS['gl.aimedShot'][0]).toMatchObject({
+    type: 'sine',
+    pitch: { from: 1568 },
+    gain: { peak: 0.05 },
+    dur: 0.03,
+  });
   expect(SFX_LAYERS['gl.floorClear'][0]!.filter).toMatchObject({ from: 2000, to: 200 });
   expect(SFX_LAYERS['gl.retreat'][0]!.filter).toMatchObject({ from: 200, to: 2000 });
   expect(SFX_LAYERS['gl.diveReturn']).toHaveLength(3);
