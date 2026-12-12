@@ -121,7 +121,6 @@ import {
   enemyHelp,
   firstOpenLeague,
   guildArena,
-  guildTab,
   lastArenaMatch,
   leagueDetail,
   loadPageState,
@@ -143,7 +142,6 @@ import {
   setDiveRescueFloor,
   setDiveRetreat,
   setEnemyHelp,
-  setGuildTab,
   setLastArenaMatch,
   setLeagueDetail,
   setPageMode,
@@ -154,7 +152,6 @@ import {
   setScreen,
   setSelectedLeague,
   setSelectedMemberIndex,
-  type GuildTab,
 } from './app/state.ts';
 import { BattleField, backdropSourceUrl } from './field.ts';
 import {
@@ -191,8 +188,10 @@ import {
   showSoundValues,
   toggleSoundMenu,
 } from './parts/soundSettings.ts';
-import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
+import { foeSourceUrl } from './monsters.ts';
+import { emblemImage } from './parts/emblems.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
+import { closeClear, openClear, renderGuild, showClearIfWon, wireGuildTabs, type GuildPanes } from './screens/guild.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -270,7 +269,7 @@ export function startPage(): void {
   renderRetreat();
   setSpeed(speed);
   updateAgain();
-  showClearIfWon();
+  showClearIfWon(playClearJingle);
 }
 
 function fillDungeonOptions(): void {
@@ -420,12 +419,7 @@ function wireButtons(): void {
       renderLeagueMatches();
     }
   });
-  $('glGuildTabs').addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
-    if (!button) return;
-    setGuildTab((button.dataset.guildTab as GuildTab) ?? 'leagues');
-    renderGuild();
-  });
+  wireGuildTabs(guildPanes);
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
     if (!button) return;
@@ -492,8 +486,8 @@ function wireButtons(): void {
   });
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
-  $<HTMLButtonElement>('glClearRecord').addEventListener('click', openClear);
-  $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
+  $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(playClearJingle));
+  $<HTMLButtonElement>('glClearClose').addEventListener('click', () => closeClear(openGuild));
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     if (target.closest('.result-close')) {
@@ -550,6 +544,11 @@ function playJingle(kind: JingleKind): void {
     jingleTimer = null;
     musicVolume(resultFrameOpen() ? MUSIC_TUNE.resultDuck : 1);
   }, jingle.ms);
+}
+
+// The clear screen's own entrance, passed to the guild frame so the frame does not know the music.
+function playClearJingle(): void {
+  playJingle('clear');
 }
 
 function resultFrameOpen(): boolean {
@@ -1196,7 +1195,7 @@ function renderLocation(): void {
   $('glFightTitle').hidden = guild || screen() !== 'fight';
   syncMusic();
   if (guild) {
-    renderGuild();
+    renderGuild(guildPanes);
     return;
   }
   $('glBuild').hidden = screen() !== 'build';
@@ -1885,85 +1884,15 @@ function arenaPartName(part: ArenaPart): string {
   }
 }
 
-// The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
-function renderGuild(): void {
-  renderGuildTabs();
-  $('glDeployed').textContent = t('guild.deployedCount', {
-    n: deployedMembers(guildArena()).length,
-    max: partySeats(guildArena().cleared),
-  });
-  renderLeagues();
-  renderLeagueMatches();
-  renderClearRecord();
-  renderRoster();
-  renderArchive();
-  renderDungeons();
-  renderDiveStates();
-}
-
-function renderGuildTabs(): void {
-  document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-tab]').forEach(button => {
-    button.classList.toggle('active', button.dataset.guildTab === guildTab());
-  });
-  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
-    panel.hidden = panel.dataset.guildPanel !== guildTab();
-  });
-}
-
-function allLeaguesConquered(): boolean {
-  return LEAGUES.every(league => leagueConquered(guildArena().cleared, league));
-}
-
-function renderClearRecord(): void {
-  $('glClearRecord').hidden = !allLeaguesConquered();
-}
-
-// The clear screen waits for every league and for the deep league's conquest reward, then shows once.
-function showClearIfWon(): void {
-  if (guildArena().clearSeen || !allLeaguesConquered()) return;
-  guildArena().clearSeen = true;
-  writeGuildProgress(guildArena());
-  openClear();
-}
-
-function openClear(): void {
-  renderClearScreen();
-  $('glClear').hidden = false;
-  playJingle('clear');
-}
-
-function closeClear(): void {
-  $('glClear').hidden = true;
-  openGuild();
-}
-
-function renderClearScreen(): void {
-  $('glClearTitle').textContent = t('guild.clear.title');
-  const leagues = $('glClearLeagues');
-  leagues.replaceChildren();
-  for (const league of LEAGUES) {
-    const item = document.createElement('span');
-    item.className = 'clear-league';
-    item.textContent = t(`league.${league.id}`);
-    leagues.append(item);
-  }
-  const members = $('glClearMembers');
-  members.replaceChildren();
-  for (const id of guildArena().roster) {
-    const member = ROSTER[id];
-    if (!member) continue;
-    const item = document.createElement('div');
-    item.className = 'clear-member';
-    const portrait = faceImage({
-      className: 'clear-portrait',
-      src: memberPortraitUrl(id) ?? emblemImage(member.classKind),
-      alt: t(`member.${id}`),
-    });
-    item.append(portrait);
-    members.append(item);
-  }
-  $('glClearLine').textContent = t('guild.clear.line');
-}
+// The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
+const guildPanes: GuildPanes = {
+  leagues: renderLeagues,
+  matches: renderLeagueMatches,
+  roster: renderRoster,
+  archive: renderArchive,
+  dungeons: renderDungeons,
+  dives: renderDiveStates,
+};
 
 // The enemy kinds a league's matches bring, in the order they first appear.
 function leagueEnemyKinds(league: League): EnemyKind[] {
@@ -2746,14 +2675,14 @@ function toggleDeploy(id: string): void {
   normalizeFormation(guildArena());
   writeGuildProgress(guildArena());
   clampSelection();
-  renderGuild();
+  renderGuild(guildPanes);
 }
 
 // Pay the materials to bring a downed member back, then redraw the roster.
 function reviveGuildMember(id: string): void {
   if (!reviveMember(guildArena(), id)) return;
   writeGuildProgress(guildArena());
-  renderGuild();
+  renderGuild(guildPanes);
 }
 
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
@@ -3884,7 +3813,7 @@ function endArenaMatch(run: BattleRun): void {
     renderParty();
   }
   showArenaResult(result, settle);
-  showClearIfWon();
+  showClearIfWon(playClearJingle);
 }
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
@@ -4603,34 +4532,6 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
       anim.onfinish = () => card.removeAttribute('style');
     }
   }
-}
-
-// The class emblems are drawn once per class and kept as data URLs, so a seat redraw does not redraw the canvas.
-const EMBLEM_SIZE = 42;
-const emblemImages = new Map<string, string>();
-
-function emblemImage(classKind: string): string {
-  const cached = emblemImages.get(classKind);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(EMBLEM_SIZE * dpr));
-  canvas.height = Math.max(1, Math.round(EMBLEM_SIZE * dpr));
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawEmblem(
-      ctx,
-      emblemFor(classKind),
-      EMBLEM_SIZE / 2,
-      EMBLEM_SIZE / 2,
-      EMBLEM_SIZE * 0.56,
-      VIEW_TUNE.memberEmblemColor,
-    );
-  }
-  const url = canvas.toDataURL();
-  emblemImages.set(classKind, url);
-  return url;
 }
 
 // The status tags sit in the name row, so a member with many of them keeps the card's height. Two tags show and the

@@ -397,7 +397,7 @@
 
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はギルド。定義は `src/ui/page.ts`、保存は `src/ui/arenaSave.ts`。
+- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、一覧の定義は `src/ui/page.ts`、保存は `src/ui/arenaSave.ts`。
   - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョンを切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
   - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
