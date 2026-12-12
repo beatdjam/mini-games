@@ -1,4 +1,4 @@
-// The guild screen's frame: the four top tabs and the clear screen. The lists behind each tab still live in page.ts
+// The guild screen's frame: the four top tabs and the clear screen. The lists behind each tab come from the screens
 // and arrive as the painters below; the frame draws only the tab that is showing.
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
@@ -74,7 +74,7 @@ export function guildClearModel(arena: GuildProgress): GuildClearModel {
   };
 }
 
-// The lists still drawn by page.ts, one painter per pane. The frame calls only the open tab's painters.
+// The lists the frame's tabs draw, one painter per pane. The frame calls only the open tab's painters.
 export interface GuildPanes {
   leagues(): void;
   matches(): void;
