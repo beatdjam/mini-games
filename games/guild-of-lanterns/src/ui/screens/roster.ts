@@ -1,0 +1,489 @@
+// The guild's roster tab: the deployed members in their seats, the bench below them, and each card's deploy or revive
+// button. The choices are pure models; the draw functions below make the DOM from them.
+import { el, t } from '@engine/core/index.ts';
+import { ARENA_TUNE } from '../../data/arena.ts';
+import { WIPE_TUNE } from '../../data/dive.ts';
+import { ELEMENTS } from '../../data/elements.ts';
+import type { GambitRule } from '../../data/gambits.ts';
+import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, type GuildMember } from '../../data/roster.ts';
+import { BATTLE_RULES } from '../../data/rules.ts';
+import type { Element, Row } from '../../data/types.ts';
+import {
+  deployedMembers,
+  guildParts,
+  memberActions,
+  memberRank,
+  memberRow,
+  memberSeat,
+  memberSlotsFor,
+  normalizeFormation,
+  partySeats,
+  reviveMember,
+  type GuildProgress,
+} from '../../logic/arena.ts';
+import { partyBase } from '../../logic/battle.ts';
+import { elementOfAction } from '../../logic/elements.ts';
+import { masteryStatMul } from '../../logic/mastery.ts';
+import { guildArena } from '../app/state.ts';
+import { writeGuildProgress } from '../arenaSave.ts';
+import { elementChip } from '../elementHints.ts';
+import { skillActions, skillChips } from '../parts/chips.ts';
+import { emblemImage } from '../parts/emblems.ts';
+import { faceImage } from '../parts/faces.ts';
+import { heading } from '../parts/headings.ts';
+import { memberPortraitUrl } from '../members.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed';
+
+export interface RosterToggleModel {
+  label: string;
+  disabled: boolean;
+  primary: boolean;
+}
+
+export interface RosterReviveModel {
+  label: string;
+  disabled: boolean;
+}
+
+export interface RosterStateLineModel {
+  text: string;
+  downed: boolean;
+}
+
+export interface RosterCardModel {
+  id: string;
+  state: RosterCardState;
+  inParty: boolean;
+  dimmed: boolean;
+  toggle: RosterToggleModel;
+  revive: RosterReviveModel | null;
+  fullReason: string | null;
+  stateLine: RosterStateLineModel | null;
+}
+
+export interface RosterSeatModel {
+  seat: number;
+  card: RosterCardModel | null;
+}
+
+export interface RosterSeatRowModel {
+  row: Row;
+  label: string;
+  seats: RosterSeatModel[];
+}
+
+export interface RosterModel {
+  rows: RosterSeatRowModel[];
+  bench: RosterCardModel[];
+}
+
+// What the draw needs from the build screen: how many opponents the skills' effect lines name, and the builder's words
+// for a card's first rule.
+export interface RosterRenderOptions {
+  opponentCount: number;
+  ruleSentence: (rule: GambitRule) => string;
+}
+
+// The roster's choices: who sits in each front and back seat, the bench in the guild's order, and each card's state and
+// buttons.
+export function rosterModel(arena: GuildProgress): RosterModel {
+  const deployed = deployedMembers(arena);
+  const rows = (['front', 'back'] as const).map(row => ({
+    row,
+    label: t(`row.${row}`),
+    seats: (row === 'front' ? FRONT_SEATS : BACK_SEATS).map(seat => {
+      const member = deployed.find(item => memberSeat(arena, item.id) === seat);
+      return { seat, card: member ? rosterCardModel(arena, member.id, true) : null };
+    }),
+  }));
+  const out = new Set(deployed.map(member => member.id));
+  const bench = arena.roster.filter(id => !out.has(id) && ROSTER[id]).map(id => rosterCardModel(arena, id, false));
+  return { rows, bench };
+}
+
+// One card's choices: whether it is out, stranded or downed, whether it dims, and which buttons it carries.
+export function rosterCardModel(arena: GuildProgress, id: string, deployed: boolean): RosterCardModel {
+  const stranded = arena.stranded[id] ?? null;
+  const downed = arena.downed.includes(id);
+  const unavailable = stranded !== null || downed;
+  const inParty = arena.party.includes(id);
+  const partyFull = arena.party.length >= partySeats(arena.cleared);
+  const canDeploy = !deployed && !partyFull && !unavailable;
+  const state: RosterCardState = deployed ? 'deployed' : stranded ? 'stranded' : downed ? 'downed' : 'bench';
+  const label =
+    unavailable && inParty
+      ? t('guild.undeploy')
+      : stranded
+        ? t('guild.strandedShort')
+        : downed
+          ? t('guild.downed')
+          : deployed
+            ? t('guild.undeploy')
+            : t('guild.deploy');
+  const disabled = !deployed && !(unavailable && inParty) && (partyFull || unavailable);
+  return {
+    id,
+    state,
+    inParty,
+    dimmed: !deployed && !canDeploy,
+    toggle: { label, disabled, primary: canDeploy },
+    revive: downed
+      ? {
+          label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
+          disabled: arena.materials < WIPE_TUNE.reviveMaterials,
+        }
+      : null,
+    fullReason: disabled && !unavailable ? t('guild.rosterFull', { max: partySeats(arena.cleared) }) : null,
+    stateLine: stranded
+      ? {
+          text: t('guild.stranded', {
+            dungeon: t(`dungeon.${stranded.dungeon}`),
+            floor: stranded.floor,
+            left: stranded.left,
+          }),
+          downed: false,
+        }
+      : downed
+        ? { text: t('guild.downed'), downed: true }
+        : null,
+  };
+}
+
+export function renderRoster(options: RosterRenderOptions): void {
+  renderRosterSummary();
+  const arena = guildArena();
+  const model = rosterModel(arena);
+  const box = $('glRoster');
+  box.replaceChildren();
+  box.append(rosterSeats(model, arena, options));
+  const bench = rosterBench(model.bench, arena, options);
+  if (bench) box.append(bench);
+}
+
+// The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
+// dotted slot. The roster only shows the seats; moving them stays on the board.
+function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRenderOptions): HTMLElement {
+  const area = document.createElement('div');
+  area.className = 'roster-seats';
+  for (const row of model.rows) {
+    const line = document.createElement('div');
+    line.className = `roster-seat-row roster-seat-row-${row.row}`;
+    const label = document.createElement('span');
+    label.className = 'roster-seat-row-label';
+    label.textContent = row.label;
+    const grid = document.createElement('div');
+    grid.className = 'roster-seat-grid';
+    for (const seat of row.seats) {
+      const cell = document.createElement('div');
+      cell.className = 'roster-seat';
+      cell.dataset.rosterSeat = String(seat.seat);
+      const member = seat.card ? ROSTER[seat.card.id] : undefined;
+      if (seat.card && member) {
+        cell.append(rosterCard(arena, seat.card, member, options));
+      } else {
+        cell.classList.add('empty');
+        cell.textContent = `${seat.seat} ${t('guild.formation.empty')}`;
+      }
+      grid.append(cell);
+    }
+    line.append(label, grid);
+    area.append(line);
+  }
+  return area;
+}
+
+// The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
+// Their cards keep the same toggle.
+function rosterBench(
+  bench: readonly RosterCardModel[],
+  arena: GuildProgress,
+  options: RosterRenderOptions,
+): HTMLElement | null {
+  const list = document.createElement('div');
+  list.className = 'roster-bench-list';
+  list.dataset.rosterBench = '';
+  for (const card of bench) {
+    const member = ROSTER[card.id];
+    if (member) list.append(rosterCard(arena, card, member, options));
+  }
+  if (list.childElementCount === 0) return null;
+  const section = document.createElement('section');
+  section.className = 'roster-bench';
+  section.append(heading(t('guild.bench'), 'roster-bench-title', 'h3'), list);
+  return section;
+}
+
+// One roster card: the member's portrait, name, class, row, slots, temperament and attributes, with the deploy
+// toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also names
+// its first rule in the builder's own words.
+function rosterCard(
+  arena: GuildProgress,
+  card: RosterCardModel,
+  member: GuildMember,
+  options: RosterRenderOptions,
+): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'roster-member gl-panel';
+  item.dataset.rosterMember = member.id;
+  if (card.state === 'deployed') item.classList.add('deployed');
+  else if (card.dimmed) item.classList.add('benched');
+  if (card.state === 'stranded') item.classList.add('stranded');
+  if (card.state === 'downed') item.classList.add('downed');
+  // The member's portrait, so the roster reads like the member cards in a fight.
+  const portrait = faceImage({
+    className: 'roster-emblem',
+    src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+    hidden: true,
+  });
+  const body = document.createElement('div');
+  body.className = 'roster-body';
+  const head = document.createElement('div');
+  head.className = 'roster-head';
+  const name = document.createElement('span');
+  name.className = 'roster-name';
+  name.textContent = t(`member.${member.id}`);
+  head.append(name);
+  const meta = document.createElement('div');
+  meta.className = 'roster-meta';
+  meta.textContent = memberMeta(
+    arena,
+    member,
+    card.state === 'deployed' ? memberRow(arena, member.id) : member.row,
+    false,
+  );
+  const temperament = document.createElement('span');
+  temperament.className = 'roster-temperament';
+  temperament.textContent = t(`temperament.${member.temperament}`);
+  const elements = memberElementChips(member, 'roster-elements');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'roster-toggle';
+  button.dataset.member = member.id;
+  button.textContent = card.toggle.label;
+  button.disabled = card.toggle.disabled;
+  if (card.toggle.primary) button.classList.add('primary');
+  body.append(head, meta, temperament, rosterStats(arena, member));
+  if (elements) body.append(elements);
+  if (card.stateLine) {
+    const state = document.createElement('span');
+    state.className = card.stateLine.downed ? 'roster-state downed' : 'roster-state';
+    state.textContent = card.stateLine.text;
+    body.append(state);
+  }
+  body.append(button);
+  if (card.revive) {
+    const revive = document.createElement('button');
+    revive.type = 'button';
+    revive.className = 'roster-revive gl-btn';
+    revive.dataset.revive = member.id;
+    revive.textContent = card.revive.label;
+    revive.disabled = card.revive.disabled;
+    body.append(revive);
+  }
+  if (card.fullReason) {
+    const reason = document.createElement('span');
+    reason.className = 'roster-full-reason';
+    reason.textContent = card.fullReason;
+    body.append(reason);
+  }
+  item.append(portrait, body);
+  const skills = skillChips(
+    memberActions(guildParts(arena), member, memberRank(arena, member.id)),
+    'roster-skills',
+    options.opponentCount,
+  );
+  if (skills) {
+    const label = document.createElement('span');
+    label.className = 'roster-skills-label';
+    label.textContent = t('guild.skills');
+    skills.prepend(label);
+    // One line on every card: the chips that do not fit are cut, and the row's title names them all.
+    skills.title = skillActions(memberActions(guildParts(arena), member, memberRank(arena, member.id)))
+      .map(action => t(`action.${action}`))
+      .join(' · ');
+    item.append(skills);
+  }
+  if (card.state === 'deployed') {
+    const rule = arena.rules[member.id]?.[0];
+    if (rule) {
+      const line = document.createElement('div');
+      line.className = 'roster-rule';
+      line.dataset.line = '1';
+      line.dataset.ruleSentence = options.ruleSentence(rule);
+      line.textContent = line.dataset.ruleSentence;
+      item.append(line);
+    }
+  }
+  return item;
+}
+
+// The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
+// Each number keeps its one-line explanation in its title, so the card stays names and numbers.
+function rosterStats(arena: GuildProgress, member: GuildMember): HTMLElement {
+  const stats = memberStats(arena, member);
+  const box = document.createElement('dl');
+  box.className = 'roster-stats';
+  const hints: Record<string, string> = {
+    hp: t('guild.statHint.hp'),
+    atk: t('guild.statHint.atk'),
+    def: t('guild.statHint.def'),
+    speed: t('guild.statHint.speed'),
+    mp: t('guild.statHint.mp'),
+    spirit: t('guild.statHint.spirit'),
+  };
+  const rows: [string, string, number][] = [
+    ['hp', t('guild.stat.hp'), stats.hp],
+    ['atk', t('guild.stat.atk'), stats.atk],
+    ['def', t('guild.stat.def'), stats.def],
+    ['speed', t('guild.stat.speed'), stats.speed],
+  ];
+  if (stats.mp > 0) rows.push(['mp', t('guild.stat.mp'), stats.mp]);
+  else rows.push(['spirit', t('guild.stat.spirit'), stats.spirit]);
+  for (const [key, label, value] of rows) {
+    const cell = document.createElement('div');
+    cell.className = 'roster-stat';
+    cell.dataset.stat = key;
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const amount = document.createElement('dd');
+    amount.textContent = String(value);
+    amount.title = hints[key] ?? '';
+    cell.append(term, amount);
+    box.append(cell);
+  }
+  return box;
+}
+
+// The deployed members' attributes: each mage's own set plus the attribute of any skill the member has learned. The
+// cleric's plain attack carries light as the class's own attribute. The count says how many members carry it.
+function deployedElementCounts(arena: GuildProgress): Map<Element, number> {
+  const counts = new Map<Element, number>();
+  const parts = guildParts(arena);
+  for (const member of deployedMembers(arena)) {
+    const elements = new Set<Element>(memberElements(member));
+    if (member.classKind === 'cleric') elements.add('light');
+    for (const action of memberActions(parts, member, memberRank(arena, member.id))) {
+      const element = elementOfAction(action);
+      if (element) elements.add(element);
+    }
+    for (const element of elements) counts.set(element, (counts.get(element) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function renderRosterSummary(): void {
+  const box = $('glRosterSummary');
+  box.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'roster-summary-label';
+  label.textContent = t('guild.elementSummary');
+  box.append(label);
+  const counts = deployedElementCounts(guildArena());
+  if (counts.size === 0) {
+    const none = document.createElement('span');
+    none.className = 'roster-summary-none';
+    none.textContent = t('guild.elementNone');
+    box.append(none);
+    return;
+  }
+  for (const element of ELEMENTS) {
+    const count = counts.get(element);
+    if (!count) continue;
+    const total = document.createElement('span');
+    total.className = 'roster-element-total';
+    total.dataset.element = element;
+    total.dataset.elementCount = String(count);
+    const amount = document.createElement('span');
+    amount.className = 'roster-element-count';
+    amount.textContent = t('guild.elementCount', { n: count });
+    total.append(elementChip(element, 'element-mark'), amount);
+    box.append(total);
+  }
+}
+
+export function memberMeta(
+  arena: GuildProgress,
+  member: GuildMember,
+  row: Row = member.row,
+  withTemperament = true,
+): string {
+  const rank = memberRank(arena, member.id);
+  const parts = [
+    t(`class.${member.classKind}`),
+    t(`row.${row}`),
+    t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member, rank) }),
+  ];
+  if (withTemperament) parts.splice(2, 0, t(`temperament.${member.temperament}`));
+  return parts.join(t('guild.metaSep'));
+}
+
+// The attributes a member may cast: only a mage names them.
+export function memberElementChoices(member: GuildMember): readonly Element[] {
+  return member.classKind === 'mage' ? memberElements(member) : [];
+}
+
+// The member's attributes as colored marks. A class without attributes shows none.
+function memberElementChips(member: GuildMember, className: string): HTMLElement | null {
+  const elements = memberElementChoices(member);
+  if (elements.length === 0) return null;
+  const box = document.createElement('span');
+  box.className = className;
+  box.title = t('guild.elements');
+  for (const element of elements) box.append(elementChip(element, 'element-mark'));
+  return box;
+}
+
+// A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
+function memberStats(
+  arena: GuildProgress,
+  member: GuildMember,
+): {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  mp: number;
+  spirit: number;
+} {
+  const slot = { classKind: member.classKind, row: member.row };
+  const base = partyBase(ARENA_TUNE.level, BATTLE_RULES, [slot])[0]!;
+  const mul = masteryStatMul(memberRank(arena, member.id));
+  return {
+    hp: Math.round(base.maxHp * mul),
+    atk: Math.round(base.atk * mul),
+    def: Math.round(base.def),
+    speed: Math.round(base.speed),
+    mp: base.maxMp,
+    spirit: base.maxSpirit,
+  };
+}
+
+// Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
+// at the end of its class's row, and the front row is pulled back into its bounds.
+export function toggleDeploy(id: string, refresh: () => void): void {
+  const arena = guildArena();
+  if (!arena.roster.includes(id)) return;
+  const at = arena.party.indexOf(id);
+  if (at >= 0) {
+    if (arena.party.length <= 1) return;
+    arena.party.splice(at, 1);
+  } else {
+    if (arena.stranded[id] || arena.downed.includes(id)) return;
+    if (arena.party.length >= partySeats(arena.cleared)) return;
+    arena.party.push(id);
+  }
+  normalizeFormation(arena);
+  writeGuildProgress(arena);
+  refresh();
+}
+
+// Pay the materials to bring a downed member back, then redraw the roster.
+export function reviveGuildMember(id: string, refresh: () => void): void {
+  const arena = guildArena();
+  if (!reviveMember(arena, id)) return;
+  writeGuildProgress(arena);
+  refresh();
+}

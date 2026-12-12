@@ -4,10 +4,10 @@ import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, setMusic, setRoom, sfx, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
-import { ALLY_ELEMENTS, ELEMENTS } from '../data/elements.ts';
+import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
 import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
 import {
   BACK_SEATS,
@@ -37,14 +37,11 @@ import {
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
-import { WIPE_TUNE } from '../data/dive.ts';
-import { BATTLE_RULES } from '../data/rules.ts';
 import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
-  partyBase,
   stepBattle,
   type BattleEvent,
   type BattleOutcome,
@@ -81,11 +78,9 @@ import {
   memberRuleAllowed,
   memberSeat,
   memberSlotsFor,
-  normalizeFormation,
   partySeats,
   readyMemberIds,
   rewardPartSources,
-  reviveMember,
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
@@ -165,10 +160,9 @@ import {
 } from '../data/view.ts';
 import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
-import { masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { seatBar } from './parts/bars.ts';
-import { fightChip, skillActions, skillChips } from './parts/chips.ts';
+import { fightChip, skillChips } from './parts/chips.ts';
 import { renderElementChart } from './parts/elementChart.ts';
 import { faceImage } from './parts/faces.ts';
 import { heading } from './parts/headings.ts';
@@ -193,6 +187,7 @@ import {
   renderLeagues,
   resetArena,
 } from './screens/leagues.ts';
+import { memberElementChoices, memberMeta, renderRoster, reviveGuildMember, toggleDeploy } from './screens/roster.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -457,12 +452,15 @@ function wireButtons(): void {
     const target = event.target as HTMLElement;
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
-      reviveGuildMember(revive.dataset.revive ?? '');
+      reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(guildPanes));
       return;
     }
     const button = target.closest<HTMLButtonElement>('[data-member]');
     if (!button) return;
-    toggleDeploy(button.dataset.member ?? '');
+    toggleDeploy(button.dataset.member ?? '', () => {
+      clampSelection();
+      renderGuild(guildPanes);
+    });
   });
   $('glBoard').addEventListener('click', event => {
     const target = event.target as HTMLElement;
@@ -1668,7 +1666,11 @@ function arenaPartKind(part: ArenaPart): string {
 const guildPanes: GuildPanes = {
   leagues: renderLeagues,
   matches: renderLeagueMatches,
-  roster: renderRoster,
+  roster: () =>
+    renderRoster({
+      opponentCount: currentOpponents().length,
+      ruleSentence: rule => ruleSentence(rule.when, rule.then),
+    }),
   archive: renderArchive,
   dungeons: renderDungeons,
   dives: renderDiveStates,
@@ -1831,33 +1833,6 @@ function memberName(index: number): string {
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
 }
 
-function memberMeta(member: GuildMember, row: Row = member.row, withTemperament = true): string {
-  const rank = memberRank(guildArena(), member.id);
-  const parts = [
-    t(`class.${member.classKind}`),
-    t(`row.${row}`),
-    t('guild.slotCount', { n: memberSlotsFor(guildParts(guildArena()), member, rank) }),
-  ];
-  if (withTemperament) parts.splice(2, 0, t(`temperament.${member.temperament}`));
-  return parts.join(t('guild.metaSep'));
-}
-
-// The attributes a member may cast: only a mage names them.
-function memberElementChoices(member: GuildMember): readonly Element[] {
-  return member.classKind === 'mage' ? memberElements(member) : [];
-}
-
-// The member's attributes as colored marks. A class without attributes shows none.
-function memberElementChips(member: GuildMember, className: string): HTMLElement | null {
-  const elements = memberElementChoices(member);
-  if (elements.length === 0) return null;
-  const box = document.createElement('span');
-  box.className = className;
-  box.title = t('guild.elements');
-  for (const element of elements) box.append(elementChip(element, 'element-mark'));
-  return box;
-}
-
 // Whether the member's attributes beat one of the opponents the builder shows now.
 function memberHitsWeakness(member: GuildMember): boolean {
   const elements = memberElementChoices(member);
@@ -1891,291 +1866,6 @@ function activeMemberRow(member: GuildMember): Row {
   const dive = currentGuildDive;
   const seat = dive?.members.find(entry => entry.id === member.id)?.seat ?? divePickSeats()[member.id];
   return seat === undefined ? member.row : seatRow(seat);
-}
-
-// A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
-function memberStats(member: GuildMember): {
-  hp: number;
-  atk: number;
-  def: number;
-  speed: number;
-  mp: number;
-  spirit: number;
-} {
-  const slot = { classKind: member.classKind, row: member.row };
-  const base = partyBase(ARENA_TUNE.level, BATTLE_RULES, [slot])[0]!;
-  const mul = masteryStatMul(memberRank(guildArena(), member.id));
-  return {
-    hp: Math.round(base.maxHp * mul),
-    atk: Math.round(base.atk * mul),
-    def: Math.round(base.def),
-    speed: Math.round(base.speed),
-    mp: base.maxMp,
-    spirit: base.maxSpirit,
-  };
-}
-
-// One roster card: the member's portrait, name, class, row, slots, temperament and attributes, with the deploy
-// toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also names
-// its first rule in the builder's own words.
-function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'roster-member gl-panel';
-  item.dataset.rosterMember = member.id;
-  const partyFull = guildArena().party.length >= partySeats(guildArena().cleared);
-  const stranded = guildArena().stranded[member.id] ?? null;
-  const downed = guildArena().downed.includes(member.id);
-  const unavailable = stranded !== null || downed;
-  const inParty = guildArena().party.includes(member.id);
-  const canDeploy = !deployed && !partyFull && !unavailable;
-  if (deployed) item.classList.add('deployed');
-  else if (!canDeploy) item.classList.add('benched');
-  if (stranded) item.classList.add('stranded');
-  if (downed) item.classList.add('downed');
-  // The member's portrait, so the roster reads like the member cards in a fight.
-  const portrait = faceImage({
-    className: 'roster-emblem',
-    src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
-    hidden: true,
-  });
-  const body = document.createElement('div');
-  body.className = 'roster-body';
-  const head = document.createElement('div');
-  head.className = 'roster-head';
-  const name = document.createElement('span');
-  name.className = 'roster-name';
-  name.textContent = t(`member.${member.id}`);
-  head.append(name);
-  const meta = document.createElement('div');
-  meta.className = 'roster-meta';
-  meta.textContent = memberMeta(member, deployed ? memberRow(guildArena(), member.id) : member.row, false);
-  const temperament = document.createElement('span');
-  temperament.className = 'roster-temperament';
-  temperament.textContent = t(`temperament.${member.temperament}`);
-  const elements = memberElementChips(member, 'roster-elements');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'roster-toggle';
-  button.dataset.member = member.id;
-  button.textContent =
-    unavailable && inParty
-      ? t('guild.undeploy')
-      : stranded
-        ? t('guild.strandedShort')
-        : downed
-          ? t('guild.downed')
-          : deployed
-            ? t('guild.undeploy')
-            : t('guild.deploy');
-  button.disabled = !deployed && !(unavailable && inParty) && (partyFull || unavailable);
-  if (canDeploy) button.classList.add('primary');
-  body.append(head, meta, temperament, rosterStats(member));
-  if (elements) body.append(elements);
-  if (stranded) {
-    const state = document.createElement('span');
-    state.className = 'roster-state';
-    state.textContent = t('guild.stranded', {
-      dungeon: t(`dungeon.${stranded.dungeon}`),
-      floor: stranded.floor,
-      left: stranded.left,
-    });
-    body.append(state);
-  } else if (downed) {
-    const state = document.createElement('span');
-    state.className = 'roster-state downed';
-    state.textContent = t('guild.downed');
-    body.append(state);
-  }
-  body.append(button);
-  if (downed) {
-    const revive = document.createElement('button');
-    revive.type = 'button';
-    revive.className = 'roster-revive gl-btn';
-    revive.dataset.revive = member.id;
-    revive.textContent = t('guild.revive', { n: WIPE_TUNE.reviveMaterials });
-    revive.disabled = guildArena().materials < WIPE_TUNE.reviveMaterials;
-    body.append(revive);
-  }
-  if (button.disabled && !unavailable) {
-    const reason = document.createElement('span');
-    reason.className = 'roster-full-reason';
-    reason.textContent = t('guild.rosterFull', { max: partySeats(guildArena().cleared) });
-    body.append(reason);
-  }
-  item.append(portrait, body);
-  const skills = skillChips(
-    memberActions(guildParts(guildArena()), member, memberRank(guildArena(), member.id)),
-    'roster-skills',
-    currentOpponents().length,
-  );
-  if (skills) {
-    const label = document.createElement('span');
-    label.className = 'roster-skills-label';
-    label.textContent = t('guild.skills');
-    skills.prepend(label);
-    // One line on every card: the chips that do not fit are cut, and the row's title names them all.
-    skills.title = skillActions(memberActions(guildParts(guildArena()), member, memberRank(guildArena(), member.id)))
-      .map(action => t(`action.${action}`))
-      .join(' · ');
-    item.append(skills);
-  }
-  if (deployed) {
-    const rule = guildArena().rules[member.id]?.[0];
-    if (rule) {
-      const line = document.createElement('div');
-      line.className = 'roster-rule';
-      line.dataset.line = '1';
-      line.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
-      line.textContent = line.dataset.ruleSentence;
-      item.append(line);
-    }
-  }
-  return item;
-}
-
-// The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
-// Each number keeps its one-line explanation in its title, so the card stays names and numbers.
-function rosterStats(member: GuildMember): HTMLElement {
-  const stats = memberStats(member);
-  const box = document.createElement('dl');
-  box.className = 'roster-stats';
-  const hints: Record<string, string> = {
-    hp: t('guild.statHint.hp'),
-    atk: t('guild.statHint.atk'),
-    def: t('guild.statHint.def'),
-    speed: t('guild.statHint.speed'),
-    mp: t('guild.statHint.mp'),
-    spirit: t('guild.statHint.spirit'),
-  };
-  const rows: [string, string, number][] = [
-    ['hp', t('guild.stat.hp'), stats.hp],
-    ['atk', t('guild.stat.atk'), stats.atk],
-    ['def', t('guild.stat.def'), stats.def],
-    ['speed', t('guild.stat.speed'), stats.speed],
-  ];
-  if (stats.mp > 0) rows.push(['mp', t('guild.stat.mp'), stats.mp]);
-  else rows.push(['spirit', t('guild.stat.spirit'), stats.spirit]);
-  for (const [key, label, value] of rows) {
-    const cell = document.createElement('div');
-    cell.className = 'roster-stat';
-    cell.dataset.stat = key;
-    const term = document.createElement('dt');
-    term.textContent = label;
-    const amount = document.createElement('dd');
-    amount.textContent = String(value);
-    amount.title = hints[key] ?? '';
-    cell.append(term, amount);
-    box.append(cell);
-  }
-  return box;
-}
-
-// The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
-// dotted slot. The roster only shows the seats; moving them stays on the board.
-function rosterSeats(): HTMLElement {
-  const area = document.createElement('div');
-  area.className = 'roster-seats';
-  const deployed = deployedMembers(guildArena());
-  for (const row of ['front', 'back'] as const) {
-    const line = document.createElement('div');
-    line.className = `roster-seat-row roster-seat-row-${row}`;
-    const label = document.createElement('span');
-    label.className = 'roster-seat-row-label';
-    label.textContent = t(`row.${row}`);
-    const grid = document.createElement('div');
-    grid.className = 'roster-seat-grid';
-    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
-      const cell = document.createElement('div');
-      cell.className = 'roster-seat';
-      cell.dataset.rosterSeat = String(seat);
-      const member = deployed.find(item => memberSeat(guildArena(), item.id) === seat);
-      if (member) {
-        cell.append(rosterCard(member, true));
-      } else {
-        cell.classList.add('empty');
-        cell.textContent = `${seat} ${t('guild.formation.empty')}`;
-      }
-      grid.append(cell);
-    }
-    line.append(label, grid);
-    area.append(line);
-  }
-  return area;
-}
-
-// The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
-// Their cards keep the same toggle.
-function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
-  const list = document.createElement('div');
-  list.className = 'roster-bench-list';
-  list.dataset.rosterBench = '';
-  for (const id of guildArena().roster) {
-    if (deployed.has(id)) continue;
-    const member = ROSTER[id];
-    if (member) list.append(rosterCard(member, false));
-  }
-  if (list.childElementCount === 0) return null;
-  const section = document.createElement('section');
-  section.className = 'roster-bench';
-  section.append(heading(t('guild.bench'), 'roster-bench-title', 'h3'), list);
-  return section;
-}
-
-// The deployed members' attributes: each mage's own set plus the attribute of any skill the member has learned. The
-// cleric's plain attack carries light as the class's own attribute. The count says how many members carry it.
-function deployedElementCounts(): Map<Element, number> {
-  const counts = new Map<Element, number>();
-  const parts = guildParts(guildArena());
-  for (const member of deployedMembers(guildArena())) {
-    const elements = new Set<Element>(memberElements(member));
-    if (member.classKind === 'cleric') elements.add('light');
-    for (const action of memberActions(parts, member, memberRank(guildArena(), member.id))) {
-      const element = elementOfAction(action);
-      if (element) elements.add(element);
-    }
-    for (const element of elements) counts.set(element, (counts.get(element) ?? 0) + 1);
-  }
-  return counts;
-}
-
-function renderRosterSummary(): void {
-  const box = $('glRosterSummary');
-  box.replaceChildren();
-  const label = document.createElement('span');
-  label.className = 'roster-summary-label';
-  label.textContent = t('guild.elementSummary');
-  box.append(label);
-  const counts = deployedElementCounts();
-  if (counts.size === 0) {
-    const none = document.createElement('span');
-    none.className = 'roster-summary-none';
-    none.textContent = t('guild.elementNone');
-    box.append(none);
-    return;
-  }
-  for (const element of ELEMENTS) {
-    const count = counts.get(element);
-    if (!count) continue;
-    const total = document.createElement('span');
-    total.className = 'roster-element-total';
-    total.dataset.element = element;
-    total.dataset.elementCount = String(count);
-    const amount = document.createElement('span');
-    amount.className = 'roster-element-count';
-    amount.textContent = t('guild.elementCount', { n: count });
-    total.append(elementChip(element, 'element-mark'), amount);
-    box.append(total);
-  }
-}
-
-function renderRoster(): void {
-  renderRosterSummary();
-  const box = $('glRoster');
-  box.replaceChildren();
-  const deployed = deployedMembers(guildArena());
-  box.append(rosterSeats());
-  const bench = rosterBench(new Set(deployed.map(member => member.id)));
-  if (bench) box.append(bench);
 }
 
 function renderArchive(): void {
@@ -2317,32 +2007,6 @@ function archiveLockedItem(key: string, name: string, source: RewardPartSource):
     : t('guild.archive.source', { league, match });
   item.append(head, line);
   return item;
-}
-
-// Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
-// at the end of its class's row, and the front row is pulled back into its bounds.
-function toggleDeploy(id: string): void {
-  if (!guildArena().roster.includes(id)) return;
-  const at = guildArena().party.indexOf(id);
-  if (at >= 0) {
-    if (guildArena().party.length <= 1) return;
-    guildArena().party.splice(at, 1);
-  } else {
-    if (guildArena().stranded[id] || guildArena().downed.includes(id)) return;
-    if (guildArena().party.length >= partySeats(guildArena().cleared)) return;
-    guildArena().party.push(id);
-  }
-  normalizeFormation(guildArena());
-  writeGuildProgress(guildArena());
-  clampSelection();
-  renderGuild(guildPanes);
-}
-
-// Pay the materials to bring a downed member back, then redraw the roster.
-function reviveGuildMember(id: string): void {
-  if (!reviveMember(guildArena(), id)) return;
-  writeGuildProgress(guildArena());
-  renderGuild(guildPanes);
 }
 
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
@@ -3628,7 +3292,7 @@ function memberRevealItem(member: GuildMember): HTMLElement {
   name.textContent = t(`member.${member.id}`);
   const desc = document.createElement('div');
   desc.className = 'arena-reveal-desc';
-  desc.textContent = memberMeta(member);
+  desc.textContent = memberMeta(guildArena(), member);
   item.append(name, desc);
   return item;
 }
