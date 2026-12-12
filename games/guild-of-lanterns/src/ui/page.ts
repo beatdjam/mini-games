@@ -61,7 +61,6 @@ import {
 } from '../logic/dive.ts';
 import { createGuildDive, finishGuildDiveFloor, guildDiveResult, startGuildDiveBattle } from '../logic/guildDive.ts';
 import {
-  archivePartHolders,
   arenaFresh,
   arenaMatchOpen,
   deployedMembers,
@@ -80,13 +79,11 @@ import {
   memberSlotsFor,
   partySeats,
   readyMemberIds,
-  rewardPartSources,
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
   type ArenaSkillKind,
   type MasteryUnlock,
-  type RewardPartSource,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -188,6 +185,7 @@ import {
   resetArena,
 } from './screens/leagues.ts';
 import { memberElementChoices, memberMeta, renderRoster, reviveGuildMember, toggleDeploy } from './screens/roster.ts';
+import { renderArchive } from './screens/archive.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -1671,7 +1669,7 @@ const guildPanes: GuildPanes = {
       opponentCount: currentOpponents().length,
       ruleSentence: rule => ruleSentence(rule.when, rule.then),
     }),
-  archive: renderArchive,
+  archive: () => renderArchive({ opponentCount: currentOpponents().length }),
   dungeons: renderDungeons,
   dives: renderDiveStates,
 };
@@ -1866,147 +1864,6 @@ function activeMemberRow(member: GuildMember): Row {
   const dive = currentGuildDive;
   const seat = dive?.members.find(entry => entry.id === member.id)?.seat ?? divePickSeats()[member.id];
   return seat === undefined ? member.row : seatRow(seat);
-}
-
-function renderArchive(): void {
-  const box = $('glArchive');
-  box.replaceChildren();
-  const parts = guildParts(guildArena());
-  const sources = rewardPartSources();
-  const conditions: HTMLElement[] = parts.conditions.map(condition =>
-    archiveItem({
-      key: `condition:${condition}`,
-      name: t(`condition.${condition}`),
-      desc: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
-      fresh: arenaFresh(guildArena().fresh, 'condition', condition),
-      holders: archivePartHolders(guildArena(), parts, 'condition', condition),
-    }),
-  );
-  box.append(archiveGroup(t('arena.partKind.condition'), conditions));
-  const actions: HTMLElement[] = parts.actions.map(action =>
-    archiveItem({
-      key: `action:${action}`,
-      name: t(`action.${action}`),
-      desc: describeAction(action, currentOpponents().length || undefined),
-      fresh: arenaFresh(guildArena().fresh, 'action', action),
-      holders: archivePartHolders(guildArena(), parts, 'action', action),
-    }),
-  );
-  for (const source of sources) {
-    if (source.part.kind !== 'action') continue;
-    if (parts.actions.includes(source.part.action)) continue;
-    actions.push(archiveLockedItem(`action:${source.part.action}`, t(`action.${source.part.action}`), source));
-  }
-  box.append(archiveGroup(t('arena.partKind.action'), actions));
-  const slots: HTMLElement[] = [
-    archiveItem({
-      key: `slots:${parts.slots}`,
-      name: t('guild.archive.slot', { n: parts.slots }),
-      desc: '',
-      fresh: false,
-      holders: [],
-    }),
-  ];
-  for (const source of sources) {
-    if (source.part.kind !== 'slots') continue;
-    if (source.part.slots <= parts.slots) continue;
-    slots.push(
-      archiveLockedItem(`slots:${source.part.slots}`, t('guild.archive.slot', { n: source.part.slots }), source),
-    );
-  }
-  box.append(archiveGroup(t('arena.partKind.slots'), slots));
-}
-
-// One kind of part under its own heading, so the archive reads as three small lists.
-function archiveGroup(title: string, items: readonly HTMLElement[]): HTMLElement {
-  const group = document.createElement('section');
-  group.className = 'archive-group';
-  const list = document.createElement('div');
-  list.className = 'archive-list';
-  list.append(...items);
-  group.append(heading(title, 'archive-group-title', 'h3'), list);
-  return group;
-}
-
-interface ArchiveItemOptions {
-  key: string;
-  name: string;
-  desc: string;
-  fresh: boolean;
-  holders: readonly string[];
-}
-
-function archiveItem({ key, name, desc, fresh, holders }: ArchiveItemOptions): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'archive-item gl-panel';
-  item.dataset.archiveKey = key;
-  if (fresh) item.classList.add('fresh');
-  const head = document.createElement('div');
-  head.className = 'archive-head';
-  const nameNode = document.createElement('span');
-  nameNode.className = 'archive-name';
-  nameNode.textContent = name;
-  head.append(nameNode);
-  const held = archiveHolders(holders);
-  if (held) head.append(held);
-  if (fresh) {
-    const mark = document.createElement('span');
-    mark.className = 'archive-new';
-    mark.textContent = t('builder.new');
-    head.append(mark);
-  }
-  item.append(head);
-  if (desc) {
-    const line = document.createElement('div');
-    line.className = 'archive-desc';
-    line.textContent = desc;
-    item.append(line);
-  }
-  return item;
-}
-
-// The faces of the members who carry a part, or one word when every member does. Each face keeps the member's name in
-// its title, so the card stays names and numbers.
-function archiveHolders(holders: readonly string[]): HTMLElement | null {
-  if (holders.length === 0) return null;
-  const box = document.createElement('span');
-  box.className = 'archive-holders';
-  if (holders.length >= guildArena().roster.length) {
-    const all = document.createElement('span');
-    all.className = 'archive-all';
-    all.textContent = t('guild.archive.all');
-    box.append(all);
-    return box;
-  }
-  for (const id of holders) {
-    box.append(faceImage({ className: 'archive-face', src: memberFaceUrl(id) ?? '', title: t(`member.${id}`) }));
-  }
-  return box;
-}
-
-// A part still behind a lock: its name and the league and match that bring it, after the parts the guild holds.
-function archiveLockedItem(key: string, name: string, source: RewardPartSource): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'archive-item gl-panel locked';
-  item.dataset.archiveKey = key;
-  const head = document.createElement('div');
-  head.className = 'archive-head';
-  const nameNode = document.createElement('span');
-  nameNode.className = 'archive-name';
-  nameNode.textContent = name;
-  const mark = document.createElement('span');
-  mark.className = 'archive-lock';
-  mark.textContent = t('guild.locked');
-  head.append(nameNode, mark);
-  const line = document.createElement('div');
-  line.className = 'archive-source';
-  const league = t(`league.${source.league.id}`);
-  const match = t(`arena.match.${source.match.id}`);
-  line.textContent = source.conquest
-    ? t('guild.archive.sourceConquest', { league, match })
-    : t('guild.archive.source', { league, match });
-  item.append(head, line);
-  return item;
 }
 
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
