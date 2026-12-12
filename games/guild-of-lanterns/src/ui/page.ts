@@ -9,23 +9,12 @@ import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
 import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
-import {
-  BACK_SEATS,
-  FORMATION_TUNE,
-  FRONT_SEATS,
-  ROSTER,
-  SEATS,
-  formationFrontMax,
-  memberElements,
-  seatRow,
-  type GuildMember,
-} from '../data/roster.ts';
+import { FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
   COMMON_ACTIONS,
   DEFAULT_RETREAT,
   LOGIC_IDS,
-  RETREAT_KINDS,
   pairAllowed,
   type ActionKind,
   type ConditionKind,
@@ -33,7 +22,6 @@ import {
   type GambitRule,
   type LogicId,
   type RetreatCondition,
-  type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
@@ -77,8 +65,6 @@ import {
   memberRuleAllowed,
   memberSeat,
   memberSlotsFor,
-  partySeats,
-  readyMemberIds,
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
@@ -91,7 +77,6 @@ import {
   LEVELS,
   actionAllowed,
   makeCondition,
-  makeRetreatCondition,
   presetRules,
   writePageSave,
   type PageLocation,
@@ -104,7 +89,6 @@ import {
   diveFloorView,
   divePickSeats,
   divePicks,
-  diveRescueFloor,
   diveRetreat,
   enemyHelp,
   guildArena,
@@ -122,8 +106,6 @@ import {
   setArenaMatch,
   setDiveDungeon,
   setDiveFloorView,
-  setDivePickSeats,
-  setDivePicks,
   setDiveRescueFloor,
   setDiveRetreat,
   setEnemyHelp,
@@ -138,7 +120,7 @@ import {
   setSelectedLeague,
   setSelectedMemberIndex,
 } from './app/state.ts';
-import { BattleField, backdropSourceUrl } from './field.ts';
+import { BattleField } from './field.ts';
 import {
   BuildBoard,
   enemySeat,
@@ -172,7 +154,6 @@ import {
   showSoundValues,
   toggleSoundMenu,
 } from './parts/soundSettings.ts';
-import { foeSourceUrl } from './monsters.ts';
 import { emblemImage } from './parts/emblems.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import { closeClear, openClear, renderGuild, showClearIfWon, wireGuildTabs, type GuildPanes } from './screens/guild.ts';
@@ -186,6 +167,17 @@ import {
 } from './screens/leagues.ts';
 import { memberElementChoices, memberMeta, renderRoster, reviveGuildMember, toggleDeploy } from './screens/roster.ts';
 import { renderArchive } from './screens/archive.ts';
+import { deepestStrandedFloor, renderDiveStates, renderDungeons } from './screens/dungeons.ts';
+import {
+  divePickSlots,
+  moveDiveMemberTo,
+  renderDiveNote,
+  renderDivePicks,
+  renderDungeonFloors,
+  renderRetreat,
+  resetDivePicks,
+  toggleDivePick,
+} from './screens/departure.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -260,7 +252,7 @@ export function startPage(): void {
   $<HTMLSelectElement>('glEncounter').value = pageData().encounter;
   $<HTMLSelectElement>('glLevel').value = String(pageData().level);
   renderLocation();
-  renderRetreat();
+  renderRetreat(changed);
   setSpeed(speed);
   updateAgain();
   showClearIfWon(playClearJingle);
@@ -300,7 +292,7 @@ function wireButtons(): void {
     if (isArenaMode()) setArenaMatch(Math.min(guildArena().cleared, ARENA_MATCHES.length - 1));
     changed();
     renderLocation();
-    renderRetreat();
+    renderRetreat(changed);
   });
   $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
     pageData().encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
@@ -437,13 +429,20 @@ function wireButtons(): void {
   $('glDivePicks').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-pick]');
     if (!button) return;
-    toggleDivePick(button.dataset.divePick ?? '');
+    toggleDivePick(button.dataset.divePick ?? '', {
+      selectedId: activeMember(selectedMemberIndex())?.id ?? null,
+      diving: currentGuildDive !== null,
+      refresh: () => {
+        clampSelection();
+        renderBuildScreen();
+      },
+    });
   });
   $('glDungeonFloors').addEventListener('click', event => {
     const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-dive-floor]');
     if (!chip || !isDungeonMode() || currentGuildDive) return;
     setDiveFloorView(Number(chip.dataset.diveFloor) || 0);
-    renderDungeonFloors();
+    renderDungeonFloors(currentGuildDive !== null);
     renderBoard();
   });
   $('glRoster').addEventListener('click', event => {
@@ -764,7 +763,7 @@ function openGuild(): void {
 function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   if (!dungeonOpen(guildArena(), id)) return;
   setDiveDungeon(id);
-  setDiveRescueFloor(rescue ? deepestStrandedFloor(id) : null);
+  setDiveRescueFloor(rescue ? deepestStrandedFloor(guildArena(), id) : null);
   setDiveRetreat([cloneRetreat(DEFAULT_RETREAT)]);
   setDiveFloorView(0);
   resetDivePicks();
@@ -775,7 +774,7 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   setReachAction('attack');
   resetBattle();
   renderLocation();
-  renderRetreat();
+  renderRetreat(changed);
 }
 
 // A dive the guild kept goes back to the fight screen at the floor it stopped on.
@@ -792,142 +791,6 @@ function resumeGuildDive(index: number): void {
   $('glSeed').textContent = String(dive.seed);
   renderLocation();
   startGuildDiveFloor();
-}
-
-function deepestStrandedFloor(id: DungeonId): number | null {
-  let deepest: number | null = null;
-  for (const entry of Object.values(guildArena().stranded)) {
-    if (entry.dungeon !== id) continue;
-    if (deepest === null || entry.floor > deepest) deepest = entry.floor;
-  }
-  return deepest;
-}
-
-// The departure's starting party: the arena's deployed members and their seats, with unavailable members left out.
-function resetDivePicks(): void {
-  setDivePicks(
-    deployedMembers(guildArena())
-      .map(member => member.id)
-      .slice(0, partySeats(guildArena().cleared)),
-  );
-  setDivePickSeats({});
-  for (const id of divePicks()) {
-    const seat = guildArena().seats[id];
-    if (seat !== undefined) divePickSeats()[id] = seat;
-  }
-  normalizeDivePicks();
-}
-
-// Give every picked member a seat, keep the front row within its bounds, and put the picks in seat order. The same
-// rules as the arena's formation, so the departure's board reads the same way.
-function normalizeDivePicks(): void {
-  const capacity = partySeats(guildArena().cleared);
-  setDivePicks(
-    divePicks()
-      .filter((id, at) => ROSTER[id] && divePicks().indexOf(id) === at)
-      .slice(0, capacity),
-  );
-  const used = new Set<Seat>();
-  for (const id of divePicks()) {
-    const seat = divePickSeats()[id];
-    if (seat === undefined || used.has(seat)) {
-      delete divePickSeats()[id];
-      continue;
-    }
-    used.add(seat);
-  }
-  for (const id of divePicks()) {
-    if (divePickSeats()[id] !== undefined) continue;
-    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
-    const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
-    if (seat === undefined) break;
-    divePickSeats()[id] = seat;
-    used.add(seat);
-  }
-  let front = divePicks().filter(id => seatRow(divePickSeats()[id] ?? 1) === 'front');
-  if (front.length < FORMATION_TUNE.frontMin) {
-    const free = FRONT_SEATS.filter(seat => !used.has(seat));
-    const back = divePicks().filter(id => seatRow(divePickSeats()[id] ?? 1) === 'back');
-    for (let i = 0; i < FORMATION_TUNE.frontMin - front.length; i++) {
-      const seat = free[i];
-      const id = back[i];
-      if (seat === undefined || id === undefined) break;
-      divePickSeats()[id] = seat;
-      used.add(seat);
-    }
-    front = divePicks().filter(id => seatRow(divePickSeats()[id] ?? 1) === 'front');
-  }
-  const frontMax = formationFrontMax(capacity);
-  if (front.length > frontMax) {
-    const free = BACK_SEATS.filter(seat => !used.has(seat));
-    const moving = front.slice().reverse();
-    for (let i = 0; i < front.length - frontMax; i++) {
-      const seat = free[i];
-      const id = moving[i];
-      if (seat === undefined || id === undefined) break;
-      divePickSeats()[id] = seat;
-      used.add(seat);
-    }
-  }
-  setDivePicks([...divePicks()].sort((a, b) => (divePickSeats()[a] ?? 1) - (divePickSeats()[b] ?? 1)));
-}
-
-// The departure's members read out as battle slots: each seated in the row its seat belongs to.
-function divePickSlots(): PartySlot[] {
-  return divePicks().map(id => {
-    const seat = divePickSeats()[id] ?? 1;
-    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
-  });
-}
-
-// Add or remove a member in the departure's party. When the party is full, the picked member takes the selected
-// member's place, so a bench member can be swapped in from the board.
-function toggleDivePick(id: string): void {
-  if (!isDungeonMode() || currentGuildDive) return;
-  if (!readyMemberIds(guildArena()).includes(id)) return;
-  const at = divePicks().indexOf(id);
-  if (at >= 0) {
-    divePicks().splice(at, 1);
-    delete divePickSeats()[id];
-  } else if (divePicks().length >= partySeats(guildArena().cleared)) {
-    const selected = activeMember(selectedMemberIndex());
-    const swapAt = selected ? divePicks().indexOf(selected.id) : -1;
-    if (!selected || swapAt < 0) return;
-    const seat = divePickSeats()[selected.id];
-    divePicks()[swapAt] = id;
-    delete divePickSeats()[selected.id];
-    if (seat !== undefined) divePickSeats()[id] = seat;
-  } else {
-    divePicks().push(id);
-  }
-  normalizeDivePicks();
-  clampSelection();
-  renderBuildScreen();
-}
-
-// Move the selected member to one of the departure's seats; an occupied seat swaps the two. The front row keeps its
-// bounds, as it does in the arena's formation.
-function moveDiveMemberTo(seat: Seat): void {
-  const member = activeMember(selectedMemberIndex());
-  if (!member) return;
-  const current = divePickSeats()[member.id];
-  if (current === undefined || current === seat) return;
-  const occupant = divePicks().find(other => other !== member.id && divePickSeats()[other] === seat);
-  const next = new Map(Object.entries(divePickSeats()));
-  next.set(member.id, seat);
-  if (occupant) next.set(occupant, current);
-  const front = divePicks().filter(id => seatRow(next.get(id) ?? 1) === 'front').length;
-  if (front < FORMATION_TUNE.frontMin) return;
-  if (front > formationFrontMax(partySeats(guildArena().cleared))) return;
-  setDivePickSeats(Object.fromEntries(next) as Record<string, Seat>);
-  setDivePicks([...divePicks()].sort((a, b) => (divePickSeats()[a] ?? 1) - (divePickSeats()[b] ?? 1)));
-  const at = divePicks().indexOf(member.id);
-  if (at >= 0) {
-    setSelectedMemberIndex(at);
-    setReachMemberIndex(at);
-  }
-  renderParty();
-  renderReach();
 }
 
 // A league card opens its matches in the guild; the build screen waits behind a match.
@@ -969,7 +832,7 @@ function startTrial(location: PageLocation): void {
   setReachAction('attack');
   resetBattle();
   renderLocation();
-  renderRetreat();
+  renderRetreat(changed);
 }
 
 // The fight button moves to the fight screen and starts the battle there. Going back to the build screen keeps the
@@ -1171,10 +1034,6 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
   return allowed.includes(condition.element) ? condition : { kind: 'enemyWeakTo', element: allowed[0] ?? 'fire' };
 }
 
-function maxFloor(): number {
-  return DUNGEONS[dungeonId()].floors.length;
-}
-
 // The guild is the first screen. A league or the trial opens the build screen; the fight button opens the fight
 // screen. Both keep the guild's three lists behind the top tabs.
 function renderLocation(): void {
@@ -1220,56 +1079,12 @@ function renderBuildScreen(): void {
     $('glBuildBatchResult').replaceChildren();
   }
   if (arenaMode) renderArena();
-  else if (dive || guildDive) renderDungeonFloors();
-  renderDivePicks();
+  else if (dive || guildDive) renderDungeonFloors(currentGuildDive !== null);
+  renderDivePicks(currentGuildDive !== null);
   renderBuildTitle();
   labelControls();
   renderParty();
   renderReach();
-}
-
-// The departure screen's one extra line: the floor a rescue party is going for.
-function renderDiveNote(): void {
-  const box = $('glDiveNote');
-  box.replaceChildren();
-  if (!isDungeonMode() || diveRescueFloor() === null) {
-    box.hidden = true;
-    return;
-  }
-  box.textContent = t('guild.dungeonRescueTarget', {
-    dungeon: t(`dungeon.${diveDungeon()}`),
-    floor: diveRescueFloor(),
-  });
-  box.hidden = false;
-}
-
-// The departure's members as a compact row: every member who can go out now, marked when picked. A picked member is
-// pressed to leave the party, and an unpicked one joins it (or swaps with the selected member when the party is full).
-function renderDivePicks(): void {
-  const box = $('glDivePicks');
-  if (!isDungeonMode() || currentGuildDive) {
-    box.hidden = true;
-    box.replaceChildren();
-    return;
-  }
-  box.hidden = false;
-  box.replaceChildren();
-  const label = document.createElement('span');
-  label.className = 'dive-picks-label';
-  label.textContent = t('guild.deployedLabel');
-  box.append(label);
-  for (const id of readyMemberIds(guildArena())) {
-    if (!ROSTER[id]) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'dive-pick gl-chip';
-    button.dataset.divePick = id;
-    button.textContent = t(`member.${id}`);
-    const picked = divePicks().includes(id);
-    button.setAttribute('aria-pressed', String(picked));
-    if (picked) button.classList.add('picked');
-    box.append(button);
-  }
 }
 
 function renderFightScreen(): void {
@@ -1385,21 +1200,6 @@ function labelControls(): void {
   );
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
   $('glTestRun').textContent = t('arena.testRun');
-}
-
-function renderDungeonFloors(): void {
-  const box = $('glDungeonFloors');
-  box.replaceChildren();
-  const dungeon = DUNGEONS[dungeonId()];
-  dungeon.floors.forEach((encounter, index) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'floor-chip gl-chip';
-    chip.dataset.diveFloor = String(index);
-    chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
-    if (isDungeonMode() && !currentGuildDive && index === diveFloorView()) chip.classList.add('active');
-    box.append(chip);
-  });
 }
 
 function renderArena(): void {
@@ -1674,156 +1474,6 @@ const guildPanes: GuildPanes = {
   dives: renderDiveStates,
 };
 
-// The enemy kinds a dungeon's floors bring, once each, in the order they first appear.
-function dungeonEnemyKinds(id: DungeonId): EnemyKind[] {
-  const kinds: EnemyKind[] = [];
-  for (const encounter of DUNGEONS[id].floors) {
-    for (const spawn of ENCOUNTERS[encounter].enemies) {
-      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
-    }
-  }
-  return kinds;
-}
-
-function dungeonFoeList(id: DungeonId, open: boolean): HTMLElement {
-  const list = document.createElement('span');
-  list.className = 'dungeon-foes';
-  for (const kind of dungeonEnemyKinds(id)) {
-    const tile = document.createElement('span');
-    tile.className = 'league-foe';
-    tile.append(faceImage({ src: foeSourceUrl(kind), alt: open ? t(`enemy.${kind}`) : '' }));
-    list.append(tile);
-  }
-  return list;
-}
-
-// The dungeon tab: an open dungeon's card, or a locked one's condition, then the dives and stranded groups.
-function renderDungeons(): void {
-  const box = $('glDungeons');
-  box.replaceChildren();
-  for (const id of DUNGEON_IDS) {
-    const def = DUNGEONS[id];
-    const open = dungeonOpen(guildArena(), id);
-    const card = document.createElement('div');
-    card.className = 'dungeon gl-panel';
-    card.dataset.dungeon = id;
-    if (!open) card.classList.add('locked');
-    const art = document.createElement('div');
-    art.className = 'dungeon-art';
-    art.setAttribute('aria-hidden', 'true');
-    art.append(faceImage({ src: backdropSourceUrl('forest') }));
-    const body = document.createElement('div');
-    body.className = 'dungeon-body';
-    const head = document.createElement('div');
-    head.className = 'dungeon-head';
-    const name = document.createElement('span');
-    name.className = 'dungeon-name';
-    name.textContent = t(`dungeon.${id}`);
-    const mark = document.createElement('span');
-    mark.className = 'dungeon-mark';
-    mark.textContent = open ? t('guild.open') : t('guild.locked');
-    head.append(name, mark);
-    const meta = document.createElement('div');
-    meta.className = 'dungeon-meta';
-    meta.textContent = t('guild.dungeonFloors', { n: def.floors.length });
-    body.append(head, meta, dungeonFoeList(id, open));
-    if (open) {
-      const actions = document.createElement('div');
-      actions.className = 'dungeon-actions';
-      const go = document.createElement('button');
-      go.type = 'button';
-      go.className = 'gl-btn gl-btn-main';
-      go.dataset.dungeonGo = id;
-      go.textContent = t('guild.dungeonGo');
-      actions.append(go);
-      if (deepestStrandedFloor(id) !== null) {
-        const rescue = document.createElement('button');
-        rescue.type = 'button';
-        rescue.className = 'gl-btn';
-        rescue.dataset.dungeonRescue = id;
-        rescue.textContent = t('guild.dungeonRescue');
-        actions.append(rescue);
-      }
-      body.append(actions);
-    } else {
-      const locked = document.createElement('div');
-      locked.className = 'dungeon-locked-line';
-      locked.textContent = t('guild.dungeonLocked', { league: t(`league.${def.openLeague}`) });
-      body.append(locked);
-    }
-    card.append(art, body);
-    box.append(card);
-  }
-}
-
-// The dives in progress and every stranded group, by dungeon and floor. The list stays empty when there is nothing.
-function renderDiveStates(): void {
-  const box = $('glDiveStates');
-  box.replaceChildren();
-  const rows: HTMLElement[] = [];
-  guildArena().dives.forEach((dive, index) => {
-    const names = dive.members.map(member => t(`member.${member.id}`)).join(t('list.sep'));
-    const row = stateRow(
-      t('guild.diveStateRow', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
-        total: DUNGEONS[dive.dungeon].floors.length,
-        names,
-      }),
-    );
-    const resume = document.createElement('button');
-    resume.type = 'button';
-    resume.className = 'gl-btn dive-resume';
-    resume.dataset.diveResume = String(index);
-    resume.textContent = t('guild.diveResume');
-    row.append(resume);
-    rows.push(row);
-  });
-  for (const [floor, ids] of strandedGroups()) {
-    const [dungeon, number] = floor.split(':');
-    const names = ids.map(id => t(`member.${id}`)).join(t('list.sep'));
-    rows.push(
-      stateRow(
-        t('guild.strandedGroup', {
-          dungeon: t(`dungeon.${dungeon}`),
-          floor: number,
-          names,
-        }),
-        'dive-state-stranded',
-      ),
-    );
-  }
-  if (rows.length === 0) {
-    box.hidden = true;
-    return;
-  }
-  box.append(heading(t('guild.diveStatesTitle'), 'dive-states-title'), ...rows);
-  box.hidden = false;
-}
-
-function stateRow(text: string, className = ''): HTMLElement {
-  const row = document.createElement('div');
-  row.className = `dive-state-row ${className}`.trim();
-  row.textContent = text;
-  return row;
-}
-
-// The stranded members grouped by dungeon and floor, deepest last.
-function strandedGroups(): [string, string[]][] {
-  const groups = new Map<string, string[]>();
-  for (const [id, entry] of Object.entries(guildArena().stranded)) {
-    const key = `${entry.dungeon}:${entry.floor}`;
-    const ids = groups.get(key) ?? [];
-    ids.push(id);
-    groups.set(key, ids);
-  }
-  return [...groups.entries()].sort((a, b) => {
-    const [dungeonA, floorA] = a[0].split(':');
-    const [dungeonB, floorB] = b[0].split(':');
-    return dungeonA === dungeonB ? Number(floorA) - Number(floorB) : dungeonA.localeCompare(dungeonB);
-  });
-}
-
 function memberName(index: number): string {
   const member = activeMember(index);
   if (member) return t(`member.${member.id}`);
@@ -1871,7 +1521,12 @@ function activeMemberRow(member: GuildMember): Row {
 function moveFormationTo(seat: number): void {
   if (isDungeonMode()) {
     if (currentGuildDive) return;
-    moveDiveMemberTo(seat as Seat);
+    const member = activeMember(selectedMemberIndex());
+    if (!member) return;
+    moveDiveMemberTo(member.id, seat as Seat, () => {
+      renderParty();
+      renderReach();
+    });
     return;
   }
   if (!isArenaMode()) return;
@@ -1886,158 +1541,6 @@ function moveFormationTo(seat: number): void {
   }
   renderParty();
   renderReach();
-}
-
-function renderRetreat(): void {
-  const box = $('glRetreat');
-  box.replaceChildren();
-  const head = document.createElement('div');
-  head.className = 'member-head';
-  const title = document.createElement('span');
-  title.className = 'member-name';
-  title.textContent = t('builder.retreat');
-  head.append(title);
-  box.append(head);
-  if (isDungeonMode()) {
-    renderDungeonRetreatRows(box);
-    return;
-  }
-
-  const row = document.createElement('div');
-  row.className = 'rule retreat-rule';
-  const number = document.createElement('span');
-  number.className = 'rule-num';
-  number.textContent = '↩';
-
-  const when = document.createElement('select');
-  when.className = 'rule-when';
-  when.dataset.role = 'when';
-  for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
-  when.value = pageData().retreat.when.kind;
-
-  const value = document.createElement('select');
-  value.className = 'rule-value';
-  value.dataset.role = 'value';
-  fillRetreatValue(value, pageData().retreat.when);
-
-  when.addEventListener('change', () => {
-    pageData().retreat.when = makeRetreatCondition(
-      when.value as RetreatConditionKind,
-      pageData().retreat.when,
-      maxFloor(),
-    );
-    fillRetreatValue(value, pageData().retreat.when);
-    changed();
-  });
-  value.addEventListener('change', () => {
-    const condition = pageData().retreat.when;
-    if (condition.kind === 'reachedFloor')
-      pageData().retreat.when = { kind: condition.kind, floor: Number(value.value) };
-    else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
-      pageData().retreat.when = { kind: condition.kind, pct: Number(value.value) };
-    else return;
-    changed();
-  });
-
-  row.append(number, when, value);
-  box.append(row);
-}
-
-// The guild dive's retreat rows, read from the top. A row holds one condition; the value picker follows the kind.
-// Adding a row starts it at "never", and the last remaining row cannot be removed.
-function renderDungeonRetreatRows(box: HTMLElement): void {
-  diveRetreat().forEach((rule, index) => {
-    const row = document.createElement('div');
-    row.className = 'rule retreat-rule retreat-row';
-    row.dataset.slot = String(index);
-    const number = document.createElement('span');
-    number.className = 'rule-num';
-    number.textContent = String(index + 1);
-    const when = document.createElement('select');
-    when.className = 'rule-when';
-    when.dataset.role = 'when';
-    when.dataset.slot = String(index);
-    for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
-    when.value = rule.when.kind;
-    const value = document.createElement('select');
-    value.className = 'rule-value';
-    value.dataset.role = 'value';
-    value.dataset.slot = String(index);
-    fillRetreatValue(value, rule.when);
-    const whenPart = document.createElement('span');
-    whenPart.className = 'rule-part retreat-when-part';
-    const whenWord = document.createElement('button');
-    whenWord.type = 'button';
-    whenWord.className = 'rule-word gl-chip retreat-word';
-    whenWord.dataset.role = 'when-word';
-    whenWord.dataset.slot = String(index);
-    whenWord.textContent = formatRetreat(rule.when);
-    whenPart.append(whenWord, when, value);
-    whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
-    whenPart.addEventListener('focusout', event => {
-      if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
-    });
-    when.addEventListener('change', () => {
-      diveRetreat()[index] = {
-        when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, maxFloor()),
-      };
-      renderRetreat();
-    });
-    value.addEventListener('change', () => {
-      const condition = diveRetreat()[index]?.when;
-      if (!condition) return;
-      if (condition.kind === 'reachedFloor')
-        diveRetreat()[index] = { when: { kind: condition.kind, floor: Number(value.value) } };
-      else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
-        diveRetreat()[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
-      else return;
-      renderRetreat();
-    });
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'retreat-remove';
-    remove.dataset.role = 'remove';
-    remove.textContent = '×';
-    remove.title = t('dive.removeRetreatRow');
-    remove.disabled = diveRetreat().length <= 1;
-    remove.addEventListener('click', () => {
-      if (diveRetreat().length <= 1) return;
-      diveRetreat().splice(index, 1);
-      renderRetreat();
-    });
-    row.append(number, whenPart, remove);
-    box.append(row);
-  });
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'retreat-add gl-btn';
-  add.dataset.role = 'add';
-  add.textContent = t('dive.addRetreatRow');
-  add.addEventListener('click', () => {
-    diveRetreat().push(cloneRetreat(DEFAULT_RETREAT));
-    renderRetreat();
-  });
-  box.append(add);
-}
-
-function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCondition): void {
-  select.replaceChildren();
-  if (condition.kind === 'reachedFloor') {
-    for (let floor = 1; floor <= maxFloor(); floor++) select.append(option(String(floor), String(floor)));
-    select.value = String(condition.floor);
-    select.hidden = false;
-    return;
-  }
-  if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow') {
-    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
-    if (!steps.includes(condition.pct)) steps.push(condition.pct);
-    steps.sort((a, b) => a - b);
-    for (const step of steps) select.append(option(String(step), `${step}%`));
-    select.value = String(condition.pct);
-    select.hidden = false;
-    return;
-  }
-  select.hidden = true;
 }
 
 function formatRetreat(condition: RetreatCondition): string {
