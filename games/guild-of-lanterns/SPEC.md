@@ -928,7 +928,7 @@
   - 試作の画面の引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜森の階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
   - 遊び方・遭遇・レベル・4人分のルール・引き返す条件・音の設定は `core/store.ts` に保存し、開き直しても残す。保存のキーは `src/ui/save.ts` の `SAVE_KEY`。ギルドの保存は11章。
 - 相手の一覧と戦場の敵のカードには、属性の印に加えて、その敵に強い属性を「弱点」、その敵が効きにくくする属性を「効きにくい」として出す。属性の無い敵には出さない。
-- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
+- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。刻み・種・集計・音の合図・光は `src/ui/fight/session.ts` の `FightSession` が持ち、戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
   - 画面は4人分のルールを `BattleOptions.partyGambits` で渡す。比べる道具は職業ごとの `GAMBITS` を渡す。
   - 「戦う」は新しい種で1回回す。「もう一度」は直前の種で、さっき戦った試合を同じ設定で回す。種は「情報」のポップアップに出す。森を選んでいるときは「潜る」と「100回潜る」になり、リーグでは「この試合を戦う」になる。
   - 試作の画面の潜るは、`createDive` で潜行を作り、階ごとに `startDiveBattle` の戦闘を同じ戦場で再生する。階を抜けたら `finishFloor` で次へ進む。

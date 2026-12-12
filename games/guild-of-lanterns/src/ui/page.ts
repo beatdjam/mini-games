@@ -21,7 +21,7 @@ import {
   type LogicId,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
-import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
+import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx } from '../data/sfx.ts';
 import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
@@ -133,7 +133,6 @@ import {
   VIEW_TUNE,
   type BattleBackdropId,
 } from '../data/view.ts';
-import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
 import { elementChip } from './elementHints.ts';
 import { renderElementChart } from './parts/elementChart.ts';
 import { heading } from './parts/headings.ts';
@@ -181,41 +180,17 @@ import {
 import { closeFightInfo, renderFightScreen as paintFightScreen, toggleFightInfo } from './screens/fight.ts';
 import { renderFightSeats as paintFightSeats } from './fight/seats.ts';
 import { eventLine } from './fight/events.ts';
+import { FightSession, parseSpeed, randomSeed, type Speed } from './fight/session.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { type ReachMark } from '../logic/reach.ts';
-import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
+import { emptyTally, tallyInto } from '../logic/tally.ts';
 
-type Speed = number | 'instant';
-
-let speed: Speed = 1;
-let currentRun: BattleRun | null = null;
-// The run the last battle or floor left. The member cards keep its last HP and rule counts after the fight ends, until
-// the next battle begins.
-let lastRun: BattleRun | null = null;
 let currentDive: DiveState | null = null;
 // The guild's dive in progress. The departure screen keeps its rows until the dive starts.
 let currentGuildDive: GuildDive | null = null;
-let timer: number | null = null;
-let flashTimer: number | null = null;
-let lastSeed: number | null = null;
-// The seed a test gives the next battle. A page never sets it; the battle takes it once and then draws its own.
-let nextSeedForTest: number | null = null;
-let labels = new Map<string, string>();
-// The rule each member last fired, kept beside its card until the next action replaces it. The field draws the number
-// on the card; this map carries it across the seat redraw.
-let lastRules = new Map<string, number | null>();
 let field: BattleField | null = null;
 let board: BuildBoard | null = null;
 let started = false;
-// How often each rule held in the battle being fought, then in the last one shown. The counts are per party slot and
-// rule index; a batch shows the average instead.
-let hitTally: BattleTally | null = null;
-let shownHits: (BattleTally & { average: boolean }) | null = null;
-// The plan chip that just moved stays lit across the seat redraws. The key is the member index and the rule slot; the
-// value is the time it stops. The left line follows the member, even when no rule held.
-let fightChipGlows = new Map<string, number>();
-let fightActGlows = new Map<number, number>();
-let fightGlowTimer: number | null = null;
 // The examples of the parts the last first win showed, in the order the reveal panel draws them.
 let revealExamples: ArenaExample[] = [];
 // The result frame the last battle or dive left, so the small button can open it again after a close.
@@ -225,6 +200,36 @@ let baseMusic: { name: string; boss: boolean } | null = null;
 let jingleTimer: number | null = null;
 // The fight's four way-on buttons, moved into the result frame while it is on screen.
 const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
+
+// The fight's playback: the page creates the run for the mode and settles it here, and the session owns the step timer,
+// the seeds, the names, the counts and the chip lights.
+const fight = new FightSession({
+  label: unitLabel,
+  activeRows: () => activeRules().map(rules => rules.length),
+  hitsChanged: () => renderHits(),
+  draw: run => {
+    field?.render(run);
+    renderFightSeats(run);
+  },
+  drawSeats: run => renderFightSeats(run),
+  updateStage: run => field?.update(run),
+  playStage: (run, animate) => field?.play(run, animate),
+  logEvent: (event, labels, animate) => {
+    $('glLog').append(eventLine(event, labels));
+    // Keep the rule number on the member's card after the seat redraw; an enemy has no member card.
+    if (animate) flashRule(event);
+  },
+  logged: () => {
+    const log = $('glLog');
+    log.scrollTop = log.scrollHeight;
+  },
+  settle: run => {
+    if (currentGuildDive) endGuildDiveFloor(run);
+    else if (currentDive) endDiveFloor(run);
+    else if (isArenaMode()) endArenaMatch(run);
+    else showResult(battleResult(run));
+  },
+});
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -256,7 +261,7 @@ export function startPage(): void {
   $<HTMLSelectElement>('glLevel').value = String(pageData().level);
   renderLocation();
   renderRetreat(changed);
-  setSpeed(speed);
+  setSpeed(fight.speed);
   updateAgain();
   showClearIfWon(playClearJingle);
 }
@@ -560,11 +565,6 @@ function duckResultMusic(open: boolean): void {
   musicVolume(open ? MUSIC_TUNE.resultDuck : 1);
 }
 
-function parseSpeed(value: string | undefined): Speed {
-  if (value === 'instant') return 'instant';
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? number : 1;
-}
 function speedKey(value: Speed): string {
   return value === 'instant' ? 'instant' : String(value);
 }
@@ -578,17 +578,9 @@ function changed(): void {
 }
 
 function resetBattle(): void {
-  stopTimer();
-  currentRun = null;
-  lastRun = null;
+  fight.clear();
   currentDive = null;
   currentGuildDive = null;
-  hitTally = null;
-  shownHits = null;
-  clearFightGlow();
-  labels = new Map();
-  lastRules = new Map();
-  clearFlash();
   if (field) field.clear();
   else $('glStage').replaceChildren();
   $('glLog').replaceChildren();
@@ -658,56 +650,9 @@ function updateStageFilm(): void {
   $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
-// Start counting the rules that hold in the battle about to run. The previous battle's last HP and counts leave the
-// member cards here.
-function beginHits(): void {
-  lastRun = null;
-  hitTally = emptyTallyForRows();
-  shownHits = null;
-  clearFightGlow();
-  renderHits();
-}
-
-// A moved plan lights its chip and the member's left line for the same short time as a rule row in the builder.
-function markFightMove(event: BattleEvent): void {
-  const memberIndex = Number(event.actorId.split('-').pop());
-  const until = performance.now() + VIEW_TUNE.ruleFlashSec * 1000;
-  fightActGlows.set(memberIndex, until);
-  if (event.rule !== null) fightChipGlows.set(`${memberIndex}:${event.rule}`, until);
-  if (fightGlowTimer !== null) window.clearTimeout(fightGlowTimer);
-  fightGlowTimer = window.setTimeout(() => {
-    fightGlowTimer = null;
-    fightChipGlows = new Map();
-    fightActGlows = new Map();
-    renderFightSeats();
-  }, VIEW_TUNE.ruleFlashSec * 1000);
-}
-
-function fightChipLit(memberIndex: number, slotIndex: number): boolean {
-  const until = fightChipGlows.get(`${memberIndex}:${slotIndex}`);
-  return until !== undefined && until > performance.now();
-}
-
-function fightMemberActing(memberIndex: number): boolean {
-  const until = fightActGlows.get(memberIndex);
-  return until !== undefined && until > performance.now();
-}
-
-function clearFightGlow(): void {
-  if (fightGlowTimer !== null) {
-    window.clearTimeout(fightGlowTimer);
-    fightGlowTimer = null;
-  }
-  fightChipGlows = new Map();
-  fightActGlows = new Map();
-}
-
-function emptyTallyForRows(): BattleTally {
-  return emptyTally(activeRules().map(rules => rules.length));
-}
-
+// "Again" is for a battle that has a seed to start from again.
 function updateAgain(): void {
-  $<HTMLButtonElement>('glAgain').disabled = lastSeed === null;
+  $<HTMLButtonElement>('glAgain').disabled = fight.lastSeed === null;
 }
 
 function isGuildMode(): boolean {
@@ -733,7 +678,7 @@ function battleInProgress(): boolean {
   if (screen() !== 'fight') return false;
   if (currentGuildDive) return !currentGuildDive.end;
   if (currentDive) return !currentDive.end;
-  return currentRun !== null && !currentRun.done;
+  return fight.inProgress();
 }
 
 function dungeonId(): DungeonId {
@@ -790,7 +735,7 @@ function resumeGuildDive(index: number): void {
   setScreen('fight');
   resetBattle();
   currentGuildDive = dive;
-  lastSeed = dive.seed;
+  fight.restoreSeed(dive.seed);
   $('glSeed').textContent = String(dive.seed);
   renderLocation();
   startGuildDiveFloor();
@@ -1316,7 +1261,7 @@ function rulesInput(): RulesInput {
     memberRowOf: activeMemberRow,
     memberNameAt: memberName,
     text: ruleTextInput(),
-    hits: shownHits,
+    hits: fight.shownHits,
     repaint: renderParty,
     refresh: () => {
       renderParty();
@@ -1375,31 +1320,20 @@ function currentOpponents(): readonly EnemySpawn[] {
 }
 
 function setSpeed(next: Speed): void {
-  speed = next;
+  fight.setSpeed(next);
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.classList.toggle('active', button.dataset.speed === speedKey(next));
   });
   if (next !== 'instant') return;
   if (currentGuildDive && !currentGuildDive.end) finishGuildDive();
   else if (currentDive && !currentDive.end) finishDive();
-  else if (currentRun && !currentRun.done) finishRun();
-}
-
-function randomSeed(): number {
-  return (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
+  else if (fight.inProgress()) fight.finish();
 }
 
 // A test decides the seed the next battle starts from, so the run is the same every time. The next battle takes it
 // once; after that the page draws its own seeds again. Not used by the game itself.
 export function setNextSeedForTest(seed: number | null): void {
-  nextSeedForTest = seed === null ? null : seed >>> 0;
-}
-
-function nextSeed(): number {
-  if (nextSeedForTest === null) return randomSeed();
-  const seed = nextSeedForTest;
-  nextSeedForTest = null;
-  return seed;
+  fight.setNextSeedForTest(seed);
 }
 
 function startRun(newSeed: boolean): void {
@@ -1412,13 +1346,10 @@ function startRun(newSeed: boolean): void {
 }
 
 function startArenaRun(newSeed: boolean): void {
-  stopTimer();
   currentDive = null;
-  beginHits();
-  if (newSeed || lastSeed === null) lastSeed = nextSeed();
-  const seed = lastSeed;
+  const seed = fight.takeSeed(newSeed);
   setLastArenaMatch(arenaMatch());
-  currentRun = startArenaBattle(guildArena(), arenaMatch(), seed);
+  const run = startArenaBattle(guildArena(), arenaMatch(), seed);
   $('glSeed').textContent = String(seed);
   updateAgain();
   hide($('glResult'));
@@ -1430,15 +1361,13 @@ function startArenaRun(newSeed: boolean): void {
   $('glRetreat')
     .querySelectorAll('.hit, .flash')
     .forEach(element => element.classList.remove('hit', 'flash'));
-  renderStage(currentRun);
-  if (speed === 'instant') finishRun();
-  else scheduleTick();
+  fight.begin(run);
+  if (fight.speed === 'instant') fight.finish();
+  else fight.tick();
 }
 
 function startDive(newSeed: boolean): void {
-  stopTimer();
-  if (newSeed || lastSeed === null) lastSeed = nextSeed();
-  const seed = lastSeed;
+  const seed = fight.takeSeed(newSeed);
   currentDive = createDive({
     dungeon: dungeonId(),
     seed,
@@ -1461,21 +1390,18 @@ function startDive(newSeed: boolean): void {
 function startDiveFloor(): void {
   const dive = currentDive;
   if (!dive || dive.end) return;
-  beginHits();
-  currentRun = startDiveBattle(dive);
-  renderStage(currentRun);
+  const run = startDiveBattle(dive);
+  fight.begin(run);
   renderDiveStatus();
-  if (speed === 'instant') finishDive();
-  else scheduleTick();
+  if (fight.speed === 'instant') finishDive();
+  else fight.tick();
 }
 
 // The guild's dive starts from the departure screen's party, seats and retreat rows. The dive joins the guild's list
 // while it runs; the end settles its reward and takes it off the list.
 function startGuildDiveRun(newSeed: boolean): void {
-  stopTimer();
   currentDive = null;
-  if (newSeed || lastSeed === null) lastSeed = nextSeed();
-  const seed = lastSeed;
+  const seed = fight.takeSeed(newSeed);
   const dive = createGuildDive(guildArena(), {
     dungeon: diveDungeon(),
     seed,
@@ -1504,12 +1430,11 @@ function startGuildDiveRun(newSeed: boolean): void {
 function startGuildDiveFloor(): void {
   const dive = currentGuildDive;
   if (!dive || dive.end) return;
-  beginHits();
-  currentRun = startGuildDiveBattle(guildArena(), dive);
-  renderStage(currentRun);
+  const run = startGuildDiveBattle(guildArena(), dive);
+  fight.begin(run);
   renderGuildDiveStatus();
-  if (speed === 'instant') finishGuildDive();
-  else scheduleTick();
+  if (fight.speed === 'instant') finishGuildDive();
+  else fight.tick();
 }
 
 function renderGuildDiveStatus(message?: readonly string[]): void {
@@ -1559,12 +1484,9 @@ function renderDiveStatus(message?: readonly string[]): void {
 }
 
 function startBattle(newSeed: boolean): void {
-  stopTimer();
   currentDive = null;
-  beginHits();
-  if (newSeed || lastSeed === null) lastSeed = nextSeed();
-  const seed = lastSeed;
-  currentRun = createBattle({
+  const seed = fight.takeSeed(newSeed);
+  const run = createBattle({
     encounter: pageData().encounter,
     seed,
     level: pageData().level,
@@ -1578,30 +1500,9 @@ function startBattle(newSeed: boolean): void {
   $('glDiveStatus').replaceChildren();
   $('glDiveStatus').hidden = true;
   $('glLog').replaceChildren();
-  renderStage(currentRun);
-  if (speed === 'instant') finishRun();
-  else scheduleTick();
-}
-
-function finishRun(): void {
-  const run = currentRun;
-  if (!run) return;
-  stopTimer();
-  while (!run.done) {
-    stepBattle(run);
-    applyEvents(run, false);
-  }
-  field?.update(run);
-  renderFightSeats(run);
-  lastRun = run;
-  const log = $('glLog');
-  log.scrollTop = log.scrollHeight;
-  if (isArenaMode()) {
-    endArenaMatch(run);
-    currentRun = null;
-  } else {
-    showResult(battleResult(run));
-  }
+  fight.begin(run);
+  if (fight.speed === 'instant') fight.finish();
+  else fight.tick();
 }
 
 function endArenaMatch(run: BattleRun): void {
@@ -1871,49 +1772,35 @@ function closeRewardReveal(): void {
 function endDiveFloor(run: BattleRun): void {
   const dive = currentDive;
   if (!dive) return;
-  stopTimer();
+  fight.stopTimer();
   const record = finishFloor(dive, run);
   showBetween(record);
   playFloorSfx(record);
   if (record.retreat && record.retreat.held !== null) markRetreatHit();
   const wait = VIEW_TUNE.betweenSec * 1000;
-  if (dive.end) {
-    timer = window.setTimeout(() => {
-      timer = null;
-      showDiveResult(dive);
-    }, wait);
-  } else {
-    timer = window.setTimeout(() => {
-      timer = null;
-      startDiveFloor();
-    }, wait);
-  }
+  if (dive.end) fight.wait(wait, () => showDiveResult(dive));
+  else fight.wait(wait, startDiveFloor);
 }
 
 // The instant dive: every floor in a row, with the between-floor lines shown for the last floor only.
 function finishDive(): void {
   const dive = currentDive;
   if (!dive) return;
-  stopTimer();
+  fight.stopTimer();
   while (!dive.end) {
-    let run = currentRun;
+    let run = fight.run;
     if (!run || run.done) {
       run = startDiveBattle(dive);
-      currentRun = run;
-      renderStage(run);
+      fight.showRun(run);
       renderDiveStatus();
     }
-    while (!run.done) {
-      stepBattle(run);
-      applyEvents(run, false);
-    }
+    fight.runToEnd(run);
     field?.update(run);
     renderFightSeats(run);
-    lastRun = run;
     const record = finishFloor(dive, run);
     showBetween(record);
     if (record.retreat && record.retreat.held !== null) markRetreatHit();
-    currentRun = null;
+    fight.dropRun();
   }
   showDiveResult(dive);
 }
@@ -1922,50 +1809,36 @@ function finishDive(): void {
 function endGuildDiveFloor(run: BattleRun): void {
   const dive = currentGuildDive;
   if (!dive) return;
-  stopTimer();
+  fight.stopTimer();
   const record = finishGuildDiveFloor(guildArena(), dive, run);
   writeGuildProgress(guildArena());
   showGuildBetween(record);
   playFloorSfx(record);
   if (record.retreat && record.retreat.held !== null) markRetreatHit(record.retreat.held);
   const wait = VIEW_TUNE.betweenSec * 1000;
-  if (dive.end) {
-    timer = window.setTimeout(() => {
-      timer = null;
-      showGuildDiveResult(dive);
-    }, wait);
-  } else {
-    timer = window.setTimeout(() => {
-      timer = null;
-      startGuildDiveFloor();
-    }, wait);
-  }
+  if (dive.end) fight.wait(wait, () => showGuildDiveResult(dive));
+  else fight.wait(wait, startGuildDiveFloor);
 }
 
 // The instant guild dive: every floor in a row, with the between-floor lines shown for the last floor only.
 function finishGuildDive(): void {
   const dive = currentGuildDive;
   if (!dive) return;
-  stopTimer();
+  fight.stopTimer();
   while (!dive.end) {
-    let run = currentRun;
+    let run = fight.run;
     if (!run || run.done) {
       run = startGuildDiveBattle(guildArena(), dive);
-      currentRun = run;
-      renderStage(run);
+      fight.showRun(run);
       renderGuildDiveStatus();
     }
-    while (!run.done) {
-      stepBattle(run);
-      applyEvents(run, false);
-    }
+    fight.runToEnd(run);
     field?.update(run);
     renderFightSeats(run);
-    lastRun = run;
     const record = finishGuildDiveFloor(guildArena(), dive, run);
     showGuildBetween(record);
     if (record.retreat && record.retreat.held !== null) markRetreatHit(record.retreat.held);
-    currentRun = null;
+    fight.dropRun();
   }
   writeGuildProgress(guildArena());
   showGuildDiveResult(dive);
@@ -2139,113 +2012,8 @@ function diveTraceRow(floor: ReturnType<typeof finishFloor>): HTMLElement {
   return row;
 }
 
-function scheduleTick(extraSec = 0): void {
-  stopTimer();
-  const run = currentRun;
-  if (!run || run.done) return;
-  const multiplier = speed === 'instant' ? 1 : speed;
-  const ms = (BATTLE_TUNE.dt * 1000) / multiplier + extraSec * 1000;
-  timer = window.setTimeout(() => {
-    timer = null;
-    const active = currentRun;
-    if (!active || active.done) return;
-    const wasAlive = livingIds(active);
-    const wasAirborne = airborneIds(active);
-    const wasCasting = castingIds(active);
-    stepBattle(active);
-    field?.update(active);
-    const fell = [...wasAlive].some(id => !isAlive(active, id));
-    applyEvents(active, true);
-    playStepSounds(active, wasAlive, wasAirborne, wasCasting);
-    if (active.done) {
-      if (currentGuildDive) endGuildDiveFloor(active);
-      else if (currentDive) endDiveFloor(active);
-      else if (isArenaMode()) endArenaMatch(active);
-      else showResult(battleResult(active));
-    } else scheduleTick(fell ? VIEW_TUNE.downSlowSec : 0);
-  }, ms);
-}
-
-function livingIds(run: BattleRun): Set<string> {
-  const ids = new Set<string>();
-  for (const unit of [...run.allies, ...run.enemies]) if (unit.alive) ids.add(unit.id);
-  return ids;
-}
-
-function isAlive(run: BattleRun, id: string): boolean {
-  for (const unit of [...run.allies, ...run.enemies]) if (unit.id === id) return unit.alive;
-  return false;
-}
-
-function airborneIds(run: BattleRun): Map<string, boolean> {
-  const map = new Map<string, boolean>();
-  for (const enemy of run.enemies) if (enemy.alive) map.set(enemy.id, enemy.airborne);
-  return map;
-}
-
-function castingIds(run: BattleRun): Map<string, boolean> {
-  const map = new Map<string, boolean>();
-  for (const enemy of run.enemies) if (enemy.alive) map.set(enemy.id, enemy.casting);
-  return map;
-}
-
-function actorSfxInfo(run: BattleRun, id: string): SfxActor | null {
-  for (const ally of run.allies) {
-    if (ally.id === id) return { attack: ally.attack, classKind: ally.classKind, side: 'ally' };
-  }
-  for (const enemy of run.enemies) {
-    if (enemy.id === id) return { attack: enemy.attack, classKind: null, side: 'enemy' };
-  }
-  return null;
-}
-
-// The battle's own sounds: the events of this step, the two sides' fallen, and a flying enemy taking off or landing.
-// "instant" says nothing here; only the result's sound follows.
-function playStepSounds(
-  run: BattleRun,
-  beforeAlive: ReadonlySet<string>,
-  beforeAirborne: ReadonlyMap<string, boolean>,
-  beforeCasting: ReadonlyMap<string, boolean>,
-): void {
-  if (speed === 'instant') return;
-  playSfxCues(
-    battleSfxCues(run.events, id => actorSfxInfo(run, id), speed, run.steps),
-    (name, gap, accent) => playSfx(name, gap, accent),
-  );
-  for (const enemy of run.enemies) {
-    if (beforeCasting.get(enemy.id) === true && !enemy.casting) stopCast();
-  }
-  for (const unit of run.allies) {
-    if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.allyDown', SFX_GAP['gl.allyDown']);
-  }
-  for (const unit of run.enemies) {
-    if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.enemyDown', SFX_GAP['gl.enemyDown']);
-  }
-  for (const enemy of run.enemies) {
-    const was = beforeAirborne.get(enemy.id);
-    if (was === undefined || !enemy.alive || was === enemy.airborne) continue;
-    if (speed >= 4 && run.steps % 2 === 1) continue;
-    const name = enemy.airborne ? 'gl.takeoff' : 'gl.land';
-    sfx(name, SFX_GAP[name]);
-  }
-}
-
-function stopTimer(): void {
-  if (timer === null) return;
-  window.clearTimeout(timer);
-  timer = null;
-}
-
-function renderStage(run: BattleRun): void {
-  labels = new Map();
-  lastRules = new Map();
-  for (const unit of [...run.allies, ...run.enemies]) labels.set(unit.id, unitLabel(unit, run));
-  field?.render(run);
-  renderFightSeats(run);
-}
-
 // The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.
-function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
+function renderFightSeats(run: BattleRun | null = fight.run ?? fight.lastRun): void {
   paintFightSeats({
     party: activeParty(),
     allies: run?.allies ?? null,
@@ -2254,15 +2022,15 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
     memberAt: activeMember,
     memberNameAt: memberName,
     rulesAt: index => activeRules()[index] ?? [],
-    hits: hitTally,
-    litChip: fightChipLit,
-    acting: fightMemberActing,
-    lastRuleAt: id => lastRules.get(id),
+    hits: fight.hits,
+    litChip: (memberIndex, slotIndex) => fight.chipLit(memberIndex, slotIndex),
+    acting: memberIndex => fight.memberActing(memberIndex),
+    lastRuleAt: id => fight.lastRuleAt(id),
     selected: id => field?.isSelected(id) ?? false,
     onToggleSelect: id => field?.toggleSelect(id),
     text: ruleTextInput(),
     gaugeMax: run?.tune.gaugeMax ?? BATTLE_TUNE.gaugeMax,
-    animate: speed !== 'instant',
+    animate: fight.speed !== 'instant',
   });
 }
 
@@ -2281,40 +2049,16 @@ function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
   return unit.id;
 }
 
-function applyEvents(run: BattleRun, animate: boolean): void {
-  tallyHits(run.events);
-  const log = $('glLog');
-  const allies = new Set(run.allies.map(unit => unit.id));
-  for (const event of run.events) {
-    log.append(eventLine(event, labels));
-    // Keep the rule number on the member's card after the seat redraw; an enemy has no member card.
-    if (allies.has(event.actorId)) lastRules.set(event.actorId, event.rule);
-    if (animate) flashRule(event);
-  }
-  if (animate) {
-    for (const event of run.events) if (allies.has(event.actorId)) markFightMove(event);
-    // Redraw after the tally so the chips show this step's counts, then light the row that just moved.
-    renderFightSeats(run);
-  }
-  field?.play(run, animate);
-  if (run.events.length) log.scrollTop = log.scrollHeight;
-}
-
-// One rule held: count it for the acting member. An enemy's event has no rule number.
-function tallyHits(events: readonly BattleEvent[]): void {
-  if (hitTally) tallyInto(hitTally, events);
-}
-
 // Freeze the battle's counts into the rows. The rows keep reading the same tally after the fight ends, so the member
-// cards hold the last battle's counts until the next battle starts. The build rows read shownHits.
+// cards hold the last battle's counts until the next battle starts. The build rows read the shown counts.
 function publishHits(): void {
-  shownHits = hitTally ? { hits: hitTally.hits, misses: hitTally.misses, average: false } : null;
+  fight.publishHits();
   renderHits();
 }
 
 // Light the rule row that held, or the character's name when no rule held. An enemy has no row to light.
 function flashRule(event: BattleEvent): void {
-  const run = currentRun;
+  const run = fight.run;
   if (!run || !run.allies.some(unit => unit.id === event.actorId)) return;
   const memberIndex = Number(event.actorId.split('-').pop());
   const area = $('glParty');
@@ -2323,23 +2067,7 @@ function flashRule(event: BattleEvent): void {
       ? area.querySelector<HTMLElement>(`[data-member="${memberIndex}"] .member-name`)
       : area.querySelector<HTMLElement>(`.rule[data-member="${memberIndex}"][data-slot="${event.rule}"]`);
   if (!target) return;
-  clearFlash();
-  target.classList.add('flash');
-  target.style.animationDuration = `${VIEW_TUNE.ruleFlashSec}s`;
-  flashTimer = window.setTimeout(() => {
-    target.classList.remove('flash');
-    flashTimer = null;
-  }, VIEW_TUNE.ruleFlashSec * 1000);
-}
-
-function clearFlash(): void {
-  if (flashTimer !== null) {
-    window.clearTimeout(flashTimer);
-    flashTimer = null;
-  }
-  $('glParty')
-    .querySelectorAll<HTMLElement>('.flash')
-    .forEach(element => element.classList.remove('flash'));
+  fight.flash(target, VIEW_TUNE.ruleFlashSec);
 }
 
 function showResult(result: ReturnType<typeof battleResult>): void {
@@ -2374,11 +2102,11 @@ function showResult(result: ReturnType<typeof battleResult>): void {
 // here does not advance the guild.
 function runArenaTestRun(): void {
   if (!isArenaMode()) return;
-  stopTimer();
+  fight.stopTimer();
   const base = randomSeed();
   let wins = 0;
   let totalSec = 0;
-  const totals = emptyTallyForRows();
+  const totals = emptyTally(activeRules().map(rules => rules.length));
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
     const run = startArenaBattle(guildArena(), arenaMatch(), (base + i) >>> 0);
     while (!run.done) {
@@ -2389,12 +2117,10 @@ function runArenaTestRun(): void {
     if (result.outcome === 'win') wins++;
     totalSec += result.sec;
   }
-  shownHits = {
-    hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-    misses: totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-    average: true,
-  };
-  hitTally = null;
+  fight.showAverage(
+    totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+  );
   renderHits();
   const box = $('glBuildBatchResult');
   box.replaceChildren();
@@ -2407,12 +2133,11 @@ function runArenaTestRun(): void {
 
 function runBatch(): void {
   if (isArenaMode() || isDungeonMode()) return;
-  stopTimer();
-  currentRun = null;
+  fight.stopTimer();
+  fight.dropRun();
   currentDive = null;
   currentGuildDive = null;
-  hitTally = null;
-  shownHits = null;
+  fight.clearHits();
   renderHits();
   hide($('glDiveStatus'));
   if (isDiveMode()) runDiveBatch();
@@ -2420,13 +2145,13 @@ function runBatch(): void {
 }
 
 function runBattleBatch(): void {
-  stopTimer();
+  fight.stopTimer();
   hide($('glResult'));
   hide($('glDiveResult'));
   const base = randomSeed();
   let wins = 0;
   let hp = 0;
-  const totals = emptyTallyForRows();
+  const totals = emptyTally(activeRules().map(rules => rules.length));
   for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
     const run = createBattle({
       encounter: pageData().encounter,
@@ -2442,12 +2167,10 @@ function runBattleBatch(): void {
     if (result.outcome === 'win') wins++;
     hp += result.allyHpRatio;
   }
-  shownHits = {
-    hits: totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-    misses: totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-    average: true,
-  };
-  hitTally = null;
+  fight.showAverage(
+    totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+    totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
+  );
   renderHits();
   const box = $('glBatchResult');
   box.replaceChildren();
@@ -2460,7 +2183,7 @@ function runBattleBatch(): void {
 
 // A hundred dives with different seeds: how each one ended, the depth distribution and the average reward.
 function runDiveBatch(): void {
-  stopTimer();
+  fight.stopTimer();
   hide($('glResult'));
   hide($('glDiveResult'));
   const base = randomSeed();
@@ -2554,7 +2277,7 @@ function playDiveEndSfx(end: DiveEnd): void {
 
 // A cleared floor, then the retreat row that held, a beat later so the two do not overlap.
 function playFloorSfx(record: DiveFloor): void {
-  if (speed === 'instant') return;
+  if (fight.speed === 'instant') return;
   if (record.outcome === 'win') sfx('gl.floorClear', SFX_GAP['gl.floorClear']);
   if (record.retreat && record.retreat.held !== null) {
     window.setTimeout(() => sfx('gl.retreat', SFX_GAP['gl.retreat']), SFX_TUNE.rewardDelayMs / 2);
