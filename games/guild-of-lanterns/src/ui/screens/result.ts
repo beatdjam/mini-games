@@ -1,0 +1,779 @@
+// The result frame: the battle's win or loss, the league's rewards and conquest, the dive's floors, and the small
+// button that opens the frame again. The words and rows come from pure models; the draws below make the DOM from them.
+// The frame also owns the fight's four way-on buttons while it shows: it moves them under itself and puts them back.
+import { el, pct, t } from '@engine/core/index.ts';
+import { musicVolume, sfx } from '@engine/audio/index.ts';
+import type { ArenaExample, ArenaMatch, ArenaPart } from '../../data/arena.ts';
+import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
+import type { GuildMember } from '../../data/roster.ts';
+import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
+import type { DungeonId, EncounterId } from '../../data/types.ts';
+import {
+  guildParts,
+  memberSlotsFor,
+  type ArenaSettle,
+  type GuildProgress,
+  type MasteryUnlock,
+} from '../../logic/arena.ts';
+import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
+import type { DiveEnd, DiveFloor, DiveResult, GuildDive } from '../../logic/dive.ts';
+import { guildDiveResult } from '../../logic/guildDive.ts';
+import { describeAction, describeCondition } from '../describe.ts';
+import { heading } from '../parts/headings.ts';
+import { makeCondition } from '../save.ts';
+import { arenaPartName } from './leagues.ts';
+import { memberMeta } from './roster.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+// The fight's four way-on buttons, moved into the result frame while it is on screen.
+const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
+export type FightActionId = (typeof FIGHT_ACTION_IDS)[number];
+
+// Which buttons a result shows and which one leads on. The other buttons are hidden and lose the main style.
+export interface FightActionsModel {
+  visible: FightActionId[];
+  primary: FightActionId | null;
+}
+
+export interface ResultHeadlineModel {
+  text: string;
+  tone: BattleOutcome;
+}
+
+// The battle result's words: the headline, the encounter's name and the time and the two sides' remaining HP.
+export interface BattleResultModel {
+  headline: ResultHeadlineModel;
+  match: string;
+  facts: string[];
+}
+
+export function resultHeadlineModel(outcome: BattleOutcome): ResultHeadlineModel {
+  return { text: t(`result.${outcome}`), tone: outcome };
+}
+
+// A dive's headline keeps the battle's three tones: a clear is a win, a wipe a loss, a return a draw.
+export function diveHeadlineModel(end: DiveEnd): ResultHeadlineModel {
+  return {
+    text: t(`dive.end.${end}`),
+    tone: end === 'clear' ? 'win' : end === 'wipe' ? 'lose' : 'draw',
+  };
+}
+
+// The battle's two facts, as the result frame shows them.
+export function resultFactsModel(result: BattleResult): string[] {
+  return [
+    t('result.time', { sec: result.sec.toFixed(1) }),
+    t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
+  ];
+}
+
+export function battleResultModel(result: BattleResult, encounter: EncounterId): BattleResultModel {
+  return {
+    headline: resultHeadlineModel(result.outcome),
+    match: t(`encounter.${encounter}`),
+    facts: resultFactsModel(result),
+  };
+}
+
+export interface ConquestMemberModel {
+  name: string;
+  meta: string;
+}
+
+// The conquest's frame: the member it brought, the seat it opened and one short line per skill, slot or stat gain.
+export interface ConquestModel {
+  title: string;
+  members: ConquestMemberModel[];
+  seats: string | null;
+  unlockLines: string[];
+}
+
+export function conquestModel(
+  arena: GuildProgress,
+  members: readonly GuildMember[],
+  alwaysRewards: readonly ArenaPart[],
+  unlocks: readonly MasteryUnlock[],
+): ConquestModel {
+  const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
+  return {
+    title: t('guild.conquest.title'),
+    members: members.map(member => ({
+      name: t(`member.${member.id}`),
+      meta: memberMeta(arena, member),
+    })),
+    seats: seats > 0 ? t('guild.conquest.seats', { n: seats }) : null,
+    unlockLines: masteryUnlockLines(arena, unlocks),
+  };
+}
+
+// What the conquest's new rank opened, one line per changed thing: the member's name and the skill, rule slot or stat
+// gain, with no explanation. A stat gain every member gets folds into one "all" line.
+export function masteryUnlockLines(arena: GuildProgress, unlocks: readonly MasteryUnlock[]): string[] {
+  const lines: string[] = [];
+  const gains = new Set<number>();
+  const statGains = new Map<string, number>();
+  for (const unlock of unlocks) {
+    const name = t(`member.${unlock.member.id}`);
+    for (const action of unlock.actions) lines.push(unlockLine(name, t(`action.${action}`)));
+    if (unlock.slots > 0) {
+      const after = memberSlotsFor(guildParts(arena), unlock.member, unlock.rank);
+      lines.push(unlockLine(name, t('guild.conquest.slots', { before: after - unlock.slots, after })));
+    }
+    if (unlock.statGain > 0) {
+      gains.add(unlock.statGain);
+      statGains.set(name, unlock.statGain);
+    }
+  }
+  if (gains.size === 1 && statGains.size === arena.roster.length) {
+    const [gain] = gains;
+    if (gain !== undefined) {
+      lines.push(unlockLine(t('guild.conquest.all'), t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
+    }
+  } else {
+    for (const [name, gain] of statGains) {
+      lines.push(unlockLine(name, t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
+    }
+  }
+  return lines;
+}
+
+function unlockLine(name: string, text: string): string {
+  return t('guild.conquest.unlock', { name, text });
+}
+
+// One part a first win added: its kind, its name, what it does, and a rule that shows how to use it.
+export interface RewardPartModel {
+  kind: string;
+  name: string;
+  description: string | null;
+  example: string;
+  index: number;
+  exampleAt: ArenaExample;
+}
+
+export interface RewardModel {
+  title: string;
+  parts: RewardPartModel[];
+}
+
+export function rewardModel(parts: readonly ArenaPart[], opponentCount: number): RewardModel {
+  return {
+    title: t('arena.reveal.title'),
+    parts: parts.map((part, index) => ({
+      kind: arenaPartKind(part),
+      name: arenaPartName(part),
+      description: arenaPartDescription(part, opponentCount),
+      example: t('arena.reveal.example', {
+        className: t(`class.${part.example.classKind}`),
+        when: t(`condition.${part.example.condition}`),
+        then: t(`action.${part.example.action}`),
+      }),
+      index,
+      exampleAt: part.example,
+    })),
+  };
+}
+
+// The reward's skills also get their explanation, so a match says what its prize does before the fight.
+export function arenaPartDescription(part: ArenaPart, opponentCount = 0): string | null {
+  if (part.kind === 'condition') {
+    const condition = makeCondition(part.condition, { kind: 'nearestEnemy' });
+    return describeCondition(condition);
+  }
+  if (part.kind === 'action') return describeAction(part.action, opponentCount || undefined);
+  return null;
+}
+
+// The reveal names a part's kind apart from its name, so "an ally" does not read as "Ally: swordsman".
+function arenaPartKind(part: ArenaPart): string {
+  return t(`arena.partKind.${part.kind}`);
+}
+
+// The sound the reward's frame schedules: the conquest jingle and the companions, then the new skills.
+export interface ArenaResultSound {
+  conquered: boolean;
+  recruited: number;
+  unlocks: number;
+  rewards: number;
+}
+
+// The league match's result: the battle's words, the next match, the conquest and the parts the win added.
+export interface ArenaResultModel {
+  headline: ResultHeadlineModel;
+  match: string;
+  facts: string[];
+  conquest: ConquestModel | null;
+  reward: RewardModel | null;
+  notes: string[];
+  actions: FightActionsModel;
+  jingle: JingleKind | null;
+  sound: ArenaResultSound;
+}
+
+export interface ArenaResultInput {
+  arena: GuildProgress;
+  result: BattleResult;
+  settle: ArenaSettle;
+  // The match the result shows and the open match the win leads to, if any.
+  match: ArenaMatch | null;
+  nextMatch: ArenaMatch | null;
+  // How many opponents the build shows, for a skill's explanation.
+  opponentCount: number;
+}
+
+export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
+  const facts = resultFactsModel(input.result);
+  if (input.nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${input.nextMatch.id}`) }));
+  const conquest =
+    input.settle.recruited.length || input.settle.alwaysRewards.length
+      ? conquestModel(input.arena, input.settle.recruited, input.settle.alwaysRewards, input.settle.masteryUnlocks)
+      : null;
+  const reward = input.settle.rewards.length ? rewardModel(input.settle.rewards, input.opponentCount) : null;
+  const notes: string[] = [];
+  if (!reward) notes.push(input.settle.won ? t('arena.replayWon') : t('arena.loseHint'));
+  // Name each league the win finished under the reward frame.
+  for (const league of input.settle.conquered) {
+    notes.push(t('guild.conqueredLine', { league: t(`league.${league.id}`) }));
+  }
+  return {
+    headline: resultHeadlineModel(input.result.outcome),
+    match: input.match ? t(`arena.match.${input.match.id}`) : '',
+    facts,
+    conquest,
+    reward,
+    notes,
+    actions: arenaActionsModel(input.settle, input.nextMatch !== null),
+    jingle:
+      input.settle.conquered.length > 0
+        ? 'conquest'
+        : input.result.outcome === 'win'
+          ? 'win'
+          : input.result.outcome === 'lose'
+            ? 'lose'
+            : null,
+    sound: {
+      conquered: input.settle.conquered.length > 0,
+      recruited: input.settle.recruited.length,
+      unlocks: input.settle.masteryUnlocks.length,
+      rewards: input.settle.rewards.length,
+    },
+  };
+}
+
+// The result picks the main way on: the next match, a rebuild after a loss, or the guild after a conquest.
+export function arenaActionsModel(settle: ArenaSettle, hasNext: boolean): FightActionsModel {
+  if (!settle.won) return { visible: ['glAgain', 'glRebuild'], primary: 'glRebuild' };
+  if (settle.conquered.length > 0 || !hasNext) {
+    return { visible: ['glGuildReturn'], primary: 'glGuildReturn' };
+  }
+  return { visible: ['glAgain', 'glNext'], primary: 'glNext' };
+}
+
+// One row of the dive's floors: the floor and its encounter, its remaining HP as a bar and a number.
+export interface DiveFloorRowModel {
+  label: string;
+  hp: string;
+  width: string;
+}
+
+export function diveFloorRows(floors: readonly DiveFloor[]): DiveFloorRowModel[] {
+  return floors.map(floor => ({
+    label: t('dive.floorRow', { n: floor.floor, name: t(`encounter.${floor.encounter}`) }),
+    hp: pct(floor.hpRatio),
+    width: `${Math.max(0, Math.min(1, floor.hpRatio)) * 100}%`,
+  }));
+}
+
+// The trial dive's result: how it ended, the depth and reward, and each floor's remaining HP.
+export interface DiveResultModel {
+  end: DiveEnd;
+  headline: ResultHeadlineModel;
+  match: string;
+  facts: string[];
+  floorsTitle: string | null;
+  floors: DiveFloorRowModel[];
+  actions: FightActionsModel;
+  jingle: JingleKind | null;
+}
+
+export function diveResultModel(result: DiveResult, dungeon: DungeonId): DiveResultModel {
+  return {
+    end: result.end,
+    headline: diveHeadlineModel(result.end),
+    match: t(`dungeon.${dungeon}`),
+    facts: [t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })],
+    floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
+    floors: diveFloorRows(result.floors),
+    actions: { visible: ['glAgain', 'glRebuild'], primary: 'glAgain' },
+    jingle: result.end === 'clear' ? 'win' : null,
+  };
+}
+
+export interface DiveExpShareModel {
+  name: string;
+  exp: number;
+}
+
+// The guild dive's result: the same floors, plus the materials, the experience each member brought home and the
+// stranded floor after a wipe.
+export interface GuildDiveResultModel extends DiveResultModel {
+  expTitle: string | null;
+  expShares: DiveExpShareModel[];
+  stranded: string | null;
+}
+
+export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): GuildDiveResultModel {
+  const result = guildDiveResult(arena, dive);
+  const shares = diveExpShares(dive);
+  return {
+    end: result.end,
+    headline: diveHeadlineModel(result.end),
+    match: t(`dungeon.${dive.dungeon}`),
+    facts: [t('dive.depth', { n: result.depth }), t('dive.materials', { n: result.money })],
+    floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
+    floors: diveFloorRows(result.floors),
+    actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
+    jingle: result.end === 'clear' ? 'win' : null,
+    expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
+    expShares: shares.map(share => ({ name: `${t(`member.${share.id}`)} `, exp: share.exp })),
+    stranded: result.end === 'wipe' ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
+  };
+}
+
+// The dive's experience split the same way the guild pays it: an even share with the remainder to the first members.
+export function diveExpShares(dive: GuildDive): { id: string; exp: number }[] {
+  const count = dive.members.length;
+  if (count === 0) return [];
+  const share = Math.floor(dive.exp / count);
+  let rest = dive.exp - share * count;
+  return dive.members.map(member => {
+    const extra = rest > 0 ? 1 : 0;
+    rest -= extra;
+    return { id: member.id, exp: share + extra };
+  });
+}
+
+// The result frame's music: a jingle plays over the screen's song, and the frame ducks the song while it covers the
+// stage. The page keeps the jingle's timer, so it says here whether a jingle already holds the music down.
+export interface ResultAudio {
+  jinglePlaying(): boolean;
+  playJingle(kind: JingleKind): void;
+}
+
+let resultAudio: ResultAudio = { jinglePlaying: () => false, playJingle: () => {} };
+
+export function setResultAudio(audio: ResultAudio): void {
+  resultAudio = audio;
+}
+
+// The examples of the parts the last first win showed, in the order the reveal panel draws them.
+let revealExamples: ArenaExample[] = [];
+// The result frame the last battle or dive left, so the small button can open it again after a close.
+let lastResultBox: HTMLElement | null = null;
+
+export function resultFrameOpen(): boolean {
+  return !$('glResult').hidden || !$('glDiveResult').hidden;
+}
+
+// A jingle ended: bring the song back, still down while the result frame covers the stage.
+export function restoreResultMusic(): void {
+  musicVolume(resultFrameOpen() ? MUSIC_TUNE.resultDuck : 1);
+}
+
+// The result frame is up: the way-on buttons move under it and the frame sits over the stage.
+function openResultFrame(box: HTMLElement): void {
+  box.hidden = false;
+  lastResultBox = box;
+  $('glResultReopen').hidden = true;
+  updateStageFilm();
+}
+
+// The frame's close leaves the stage and the log visible; the small button can open the same frame again.
+export function closeResultFrame(box: HTMLElement): void {
+  if (box.hidden) return;
+  box.hidden = true;
+  lastResultBox = box;
+  $('glResultReopen').hidden = false;
+  duckResultMusic(false);
+  updateStageFilm();
+}
+
+export function reopenResultFrame(): void {
+  const box = lastResultBox;
+  if (!box || box.childElementCount === 0) return;
+  box.hidden = false;
+  $('glResultReopen').hidden = true;
+  duckResultMusic(true);
+  updateStageFilm();
+}
+
+// Clear a result frame and forget it: the next battle hides the last frame and opens onto the stage.
+export function hideResultFrame(box: HTMLElement): void {
+  restoreFightActions();
+  lastResultBox = null;
+  $('glResultReopen').hidden = true;
+  duckResultMusic(false);
+  box.hidden = true;
+  box.replaceChildren();
+  updateStageFilm();
+}
+
+export function updateStageFilm(): void {
+  $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
+}
+
+// Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
+export function prepareFightActions(): void {
+  $('glNext').hidden = true;
+  $('glGuildReturn').hidden = true;
+  $('glAgain').hidden = false;
+  $('glRebuild').hidden = false;
+  $('glResultReopen').hidden = true;
+  for (const id of FIGHT_ACTION_IDS) {
+    $<HTMLButtonElement>(id).classList.remove('primary');
+  }
+}
+
+// The fight's way-on buttons stay in the top band until a result moves them under the result frame.
+export function restoreFightActions(): void {
+  const controls = document.querySelector<HTMLElement>('#glTopFightControls');
+  if (!controls) return;
+  const batch = $('glBatch');
+  for (const id of FIGHT_ACTION_IDS) {
+    const button = $(id);
+    if (button.parentElement !== controls) controls.insertBefore(button, batch);
+  }
+}
+
+function applyFightActions(model: FightActionsModel): void {
+  for (const id of FIGHT_ACTION_IDS) $(id).hidden = !model.visible.includes(id);
+  if (model.primary) $<HTMLButtonElement>(model.primary).classList.add('primary');
+}
+
+function resultActions(): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'result-actions';
+  for (const id of FIGHT_ACTION_IDS) {
+    const button = $(id);
+    if (!button.hidden) row.append(button);
+  }
+  return row;
+}
+
+export function showBattleResult(model: BattleResultModel): void {
+  const box = $('glResult');
+  restoreFightActions();
+  box.replaceChildren();
+  prepareFightActions();
+  box.append(resultHeadline(model.headline));
+  box.append(resultMatchName(model.match));
+  box.append(resultFacts(model.facts));
+  applyFightActions({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
+  box.append(resultActions());
+  box.append(resultCloseButton());
+  openResultFrame(box);
+  const jingle: JingleKind | null =
+    model.headline.tone === 'win' ? 'win' : model.headline.tone === 'lose' ? 'lose' : null;
+  playOutcomeSound(jingle);
+  playResultSfx(model.headline.tone);
+}
+
+export function showArenaResult(model: ArenaResultModel): void {
+  const box = $('glResult');
+  restoreFightActions();
+  box.replaceChildren();
+  revealExamples = [];
+  box.append(resultHeadline(model.headline));
+  box.append(resultMatchName(model.match));
+  box.append(resultFacts(model.facts));
+  // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
+  // in the same frame as the new parts.
+  if (model.conquest) box.append(conquestReveal(model.conquest));
+  // A first win shows the parts it added, each with one way to use it.
+  if (model.reward) {
+    revealExamples = model.reward.parts.map(part => part.exampleAt);
+    box.append(rewardReveal(model.reward));
+  }
+  for (const note of model.notes) box.append(resultNote(note));
+  prepareFightActions();
+  $('glBatch').hidden = true;
+  applyFightActions(model.actions);
+  box.append(resultActions());
+  box.append(resultCloseButton());
+  openResultFrame(box);
+  playOutcomeSound(model.jingle);
+  playResultSfx(model.headline.tone);
+  playRewardSfx(model.sound);
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+export function showDiveResult(model: DiveResultModel): void {
+  const box = $('glDiveResult');
+  restoreFightActions();
+  box.replaceChildren();
+  prepareFightActions();
+  box.append(resultHeadline(model.headline));
+  box.append(resultMatchName(model.match));
+  box.append(resultFacts(model.facts));
+  if (model.floorsTitle) {
+    box.append(resultNote(model.floorsTitle));
+    for (const floor of model.floors) box.append(diveTraceRow(floor));
+  }
+  applyFightActions(model.actions);
+  box.append(resultActions());
+  box.append(resultCloseButton());
+  openResultFrame(box);
+  playOutcomeSound(model.jingle);
+  playDiveEndSfx(model.end);
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+export function showGuildDiveResult(model: GuildDiveResultModel): void {
+  const box = $('glDiveResult');
+  restoreFightActions();
+  box.replaceChildren();
+  prepareFightActions();
+  $('glBatch').hidden = true;
+  box.append(resultHeadline(model.headline));
+  box.append(resultMatchName(model.match));
+  box.append(resultFacts(model.facts));
+  if (model.expTitle) {
+    box.append(resultNote(model.expTitle));
+    const list = document.createElement('div');
+    list.className = 'dive-exp';
+    for (const share of model.expShares) list.append(diveExpRow(share));
+    box.append(list);
+  }
+  if (model.stranded) box.append(resultNote(model.stranded));
+  if (model.floorsTitle) {
+    box.append(resultNote(model.floorsTitle));
+    for (const floor of model.floors) box.append(diveTraceRow(floor));
+  }
+  applyFightActions(model.actions);
+  box.append(resultActions());
+  box.append(resultCloseButton());
+  openResultFrame(box);
+  playOutcomeSound(model.jingle);
+  playDiveEndSfx(model.end);
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+// The example the result frame's nth "build this" button applies, or undefined after the frame changed.
+export function revealExampleAt(index: number): ArenaExample | undefined {
+  return revealExamples[index];
+}
+
+export function closeRewardReveal(): void {
+  $('glResult').querySelector('.arena-reveal')?.remove();
+  revealExamples = [];
+}
+
+// The conquest frame: the member who joins, the seat it opened, and one short line for each skill, slot and stat gain
+// the new rank opened.
+function conquestReveal(model: ConquestModel): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  head.append(heading(model.title, 'arena-reveal-title', 'span'));
+  box.append(head);
+  for (const member of model.members) box.append(memberRevealItem(member));
+  if (model.seats) box.append(textLine(model.seats));
+  if (model.unlockLines.length) box.append(unlockLinesBox(model.unlockLines));
+  return box;
+}
+
+function memberRevealItem(member: ConquestMemberModel): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'arena-reveal-part fresh';
+  const name = document.createElement('div');
+  name.className = 'arena-reveal-name';
+  name.textContent = member.name;
+  const desc = document.createElement('div');
+  desc.className = 'arena-reveal-desc';
+  desc.textContent = member.meta;
+  item.append(name, desc);
+  return item;
+}
+
+function unlockLinesBox(lines: readonly string[]): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'arena-reveal-lines';
+  for (const line of lines) {
+    const item = document.createElement('div');
+    item.className = 'arena-reveal-line';
+    item.textContent = line;
+    box.append(item);
+  }
+  return box;
+}
+
+// The parts a first win added: what each one is, what it does, and a rule that shows how to use it.
+function rewardReveal(model: RewardModel): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'arena-reveal';
+  const head = document.createElement('div');
+  head.className = 'arena-reveal-head';
+  head.append(heading(model.title, 'arena-reveal-title', 'span'));
+  box.append(head);
+  const grid = document.createElement('div');
+  grid.className = 'arena-reveal-grid';
+  for (const part of model.parts) grid.append(rewardRevealPart(part));
+  box.append(grid);
+  return box;
+}
+
+function rewardRevealPart(part: RewardPartModel): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'arena-reveal-part fresh';
+  const name = document.createElement('div');
+  name.className = 'arena-reveal-name';
+  const kind = document.createElement('span');
+  kind.className = 'arena-reveal-kind';
+  kind.textContent = part.kind;
+  const label = document.createElement('span');
+  label.textContent = part.name;
+  name.append(kind, label);
+  item.append(name);
+  if (part.description) {
+    const line = document.createElement('div');
+    line.className = 'arena-reveal-desc';
+    line.textContent = part.description;
+    item.append(line);
+  }
+  const example = document.createElement('div');
+  example.className = 'arena-reveal-example';
+  const text = document.createElement('span');
+  text.textContent = part.example;
+  const build = document.createElement('button');
+  build.type = 'button';
+  build.className = 'arena-reveal-build';
+  build.dataset.buildExample = String(part.index);
+  build.textContent = t('arena.reveal.build');
+  example.append(text, build);
+  item.append(example);
+  return item;
+}
+
+function diveExpRow(share: DiveExpShareModel): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dive-exp-row';
+  const name = document.createElement('span');
+  name.className = 'dive-exp-name';
+  name.textContent = share.name;
+  const amount = document.createElement('span');
+  amount.className = 'dive-exp-value';
+  amount.textContent = String(share.exp);
+  row.append(name, amount);
+  return row;
+}
+
+function diveTraceRow(floor: DiveFloorRowModel): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dive-trace';
+  const label = document.createElement('span');
+  label.textContent = floor.label;
+  const bar = document.createElement('div');
+  bar.className = 'bar gl-bar gl-bar-hp hp';
+  const fill = document.createElement('span');
+  fill.style.width = floor.width;
+  bar.append(fill);
+  const text = document.createElement('span');
+  text.className = 'dive-pct';
+  text.textContent = floor.hp;
+  row.append(label, bar, text);
+  return row;
+}
+
+function resultHeadline(model: ResultHeadlineModel): HTMLElement {
+  const line = document.createElement('div');
+  line.className = `result-headline ${model.tone}`;
+  line.textContent = model.text;
+  return line;
+}
+
+function resultMatchName(name: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-match';
+  line.textContent = name;
+  return line;
+}
+
+function resultFacts(lines: readonly string[]): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'result-facts';
+  for (const text of lines) {
+    const line = document.createElement('div');
+    line.className = 'result-line';
+    line.textContent = text;
+    box.append(line);
+  }
+  return box;
+}
+
+function resultNote(text: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-note';
+  line.textContent = text;
+  return line;
+}
+
+function resultCloseButton(): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'result-close';
+  button.textContent = t('result.close');
+  return button;
+}
+
+function textLine(text: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-line';
+  line.textContent = text;
+  return line;
+}
+
+// The frame ducks the screen's song while it covers the stage, unless a jingle is already playing (its timer restores
+// the volume when it ends).
+function duckResultMusic(open: boolean): void {
+  if (resultAudio.jinglePlaying()) return;
+  musicVolume(open ? MUSIC_TUNE.resultDuck : 1);
+}
+
+function playOutcomeSound(jingle: JingleKind | null): void {
+  if (jingle) resultAudio.playJingle(jingle);
+  else duckResultMusic(true);
+}
+
+// The result's own sound: a win and a loss are the jingle's effect, and a time-up draw is the lower pair.
+function playResultSfx(outcome: BattleOutcome): void {
+  if (outcome !== 'draw') return;
+  sfx('gl.timeout', SFX_GAP['gl.timeout']);
+}
+
+function playDiveEndSfx(end: DiveEnd): void {
+  if (end === 'clear') return; // the victory jingle already plays
+  const name = end === 'wipe' ? 'gl.wipe' : 'gl.diveReturn';
+  sfx(name, SFX_GAP[name]);
+}
+
+// The conquest, the companion who joins, and the skill or slot the new rank opens, each a beat after the last.
+function playRewardSfx(sound: ArenaResultSound): void {
+  let delay = SFX_TUNE.rewardDelayMs;
+  if (sound.conquered) {
+    // the conquest jingle already plays the fanfare; only the companions and the skills follow it
+    if (!resultAudio.jinglePlaying()) window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
+    delay += SFX_GAP['gl.conquest'];
+  }
+  if (sound.recruited > 0) {
+    window.setTimeout(() => sfx('gl.recruit', SFX_GAP['gl.recruit']), delay);
+    delay += SFX_GAP['gl.recruit'];
+  }
+  if (sound.unlocks > 0 || sound.rewards > 0) {
+    window.setTimeout(() => sfx('gl.skillOpen', SFX_GAP['gl.skillOpen']), delay);
+  }
+}

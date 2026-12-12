@@ -1,0 +1,215 @@
+import { expect, test } from 'vitest';
+import { pct, t } from '@engine/core/index.ts';
+import '../../src/i18n/ja.ts';
+import { ARENA_MATCHES, type ArenaPart } from '../../src/data/arena.ts';
+import { LEAGUES } from '../../src/data/leagues.ts';
+import { MASTERY_TUNE } from '../../src/data/tune.ts';
+import type { BattleResult } from '../../src/logic/battle.ts';
+import { startArenaBattle } from '../../src/logic/arena.ts';
+import { createGuildDive } from '../../src/logic/guildDive.ts';
+import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
+import { finishArenaMatch } from '../../src/logic/arena.ts';
+import { battleResult } from '../../src/logic/battle.ts';
+import { noviceLastMatchGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
+import {
+  arenaActionsModel,
+  arenaResultModel,
+  battleResultModel,
+  diveFloorRows,
+  diveResultModel,
+  guildDiveResultModel,
+  rewardModel,
+  type ArenaResultInput,
+} from '../../src/ui/screens/result.ts';
+
+const winResult: BattleResult = {
+  outcome: 'win',
+  sec: 12.34,
+  steps: 617,
+  allyHpRatio: 0.5,
+  enemyHpRatio: 0,
+};
+
+// A battle whose enemies are all down, as the arena settles a win.
+function wonRun(progress: ReturnType<typeof freshGuild>, index: number) {
+  const run = startArenaBattle(progress, index, 1);
+  for (const enemy of run.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  run.done = true;
+  return run;
+}
+
+function floor(n: number, hpRatio: number): DiveFloor {
+  return { floor: n, encounter: 'sky', outcome: 'win', hpRatio, allyHp: [], retreat: null, end: null };
+}
+
+test('the battle result names the outcome, the encounter, the time and both sides’ HP', () => {
+  const model = battleResultModel(winResult, 'field');
+  expect(model.headline).toEqual({ text: t('result.win'), tone: 'win' });
+  expect(model.match).toBe(t('encounter.field'));
+  expect(model.facts).toEqual([t('result.time', { sec: '12.3' }), t('result.hp', { ally: pct(0.5), enemy: pct(0) })]);
+});
+
+test('a won league match leads on to the next match and repeats the first-win hint', () => {
+  const progress = freshGuild();
+  const run = wonRun(progress, 0);
+  const result = battleResult(run);
+  const settle = finishArenaMatch(progress, 0, run);
+  const input: ArenaResultInput = {
+    arena: progress,
+    result,
+    settle,
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: ARENA_MATCHES[1] ?? null,
+    opponentCount: 3,
+  };
+  const model = arenaResultModel(input);
+  expect(model.headline).toEqual({ text: t('result.win'), tone: 'win' });
+  expect(model.match).toBe(t('arena.match.yard'));
+  expect(model.facts).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
+  expect(model.conquest).toBeNull();
+  expect(model.reward).toBeNull();
+  expect(model.notes).toEqual([t('arena.replayWon')]);
+  expect(model.actions).toEqual({ visible: ['glAgain', 'glNext'], primary: 'glNext' });
+  expect(model.jingle).toBe('win');
+});
+
+test('the conquest names the member, the seat and each skill the new rank opened', () => {
+  const progress = noviceLastMatchGuild();
+  const run = wonRun(progress, 2);
+  const settle = finishArenaMatch(progress, 2, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[2] ?? null,
+    nextMatch: ARENA_MATCHES[3] ?? null,
+    opponentCount: 4,
+  });
+  expect(settle.conquered.map(league => league.id)).toEqual(['novice']);
+  expect(model.conquest).not.toBeNull();
+  expect(model.conquest!.title).toBe(t('guild.conquest.title'));
+  expect(model.conquest!.members.map(member => member.name)).toContain(t('member.cleric-1'));
+  expect(model.conquest!.seats).toBe(t('guild.conquest.seats', { n: 1 }));
+  expect(model.conquest!.unlockLines).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
+  expect(model.conquest!.unlockLines).toContain(
+    `${t('guild.conquest.all')}: ${t('guild.conquest.stat', { pct: Math.round(MASTERY_TUNE.statPerRank * 100) })}`,
+  );
+  expect(model.notes).toContain(t('guild.conqueredLine', { league: t('league.novice') }));
+  expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+  expect(model.jingle).toBe('conquest');
+});
+
+test('a loss makes Rebuild the main button and leaves the next match out', () => {
+  const lose: BattleResult = { ...winResult, outcome: 'lose', allyHpRatio: 0, enemyHpRatio: 0.4 };
+  const progress = freshGuild();
+  const run = wonRun(progress, 0);
+  const settle = finishArenaMatch(progress, 0, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: lose,
+    settle: { ...settle, won: false, advanced: false },
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: null,
+    opponentCount: 3,
+  });
+  expect(model.notes).toEqual([t('arena.loseHint')]);
+  expect(model.actions).toEqual({ visible: ['glAgain', 'glRebuild'], primary: 'glRebuild' });
+  expect(model.jingle).toBe('lose');
+});
+
+test('the action model shows the guild after a conquest even when a match is open', () => {
+  const progress = freshGuild();
+  const run = wonRun(progress, 0);
+  const settle = { ...finishArenaMatch(progress, 0, run), conquered: [LEAGUES[0]!] };
+  expect(arenaActionsModel(settle, true)).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+});
+
+test('the reward rows name each part, what it does and one rule that uses it', () => {
+  const parts = ARENA_MATCHES[3]?.reward ?? [];
+  const model = rewardModel(parts, 6);
+  expect(model.title).toBe(t('arena.reveal.title'));
+  expect(model.parts.map(part => part.kind)).toEqual([t('arena.partKind.slots'), t('arena.partKind.seats')]);
+  expect(model.parts.map(part => part.name)).toEqual([t('arena.part.slot', { n: 3 }), t('arena.part.seat', { n: 1 })]);
+  expect(model.parts.map(part => part.description)).toEqual([null, null]);
+  expect(model.parts[0]?.example).toBe(
+    t('arena.reveal.example', {
+      className: t('class.archer'),
+      when: t('condition.flyingEnemy'),
+      then: t('action.attack'),
+    }),
+  );
+  expect(model.parts.map(part => part.index)).toEqual([0, 1]);
+});
+
+test('a condition part’s row also says what the condition does', () => {
+  const part: ArenaPart = {
+    kind: 'condition',
+    condition: 'flyingEnemy',
+    example: { classKind: 'archer', condition: 'flyingEnemy', action: 'attack' },
+  };
+  const model = rewardModel([part], 4);
+  expect(model.parts[0]?.kind).toBe(t('arena.partKind.condition'));
+  expect(model.parts[0]?.name).toBe(t('condition.flyingEnemy'));
+  expect(model.parts[0]?.description).toBeTruthy();
+});
+
+test('a floor row keeps its label, its HP number and a bar held between 0 and 100%', () => {
+  const rows = diveFloorRows([floor(1, 0.5), floor(2, 1.2)]);
+  expect(rows[0]).toEqual({ label: t('dive.floorRow', { n: 1, name: t('encounter.sky') }), hp: '50%', width: '50%' });
+  expect(rows[1]?.hp).toBe('120%');
+  expect(rows[1]?.width).toBe('100%');
+});
+
+test('the trial dive’s result shows the depth and reward, and Again leads on', () => {
+  const result: DiveResult = {
+    end: 'clear',
+    depth: 3,
+    exp: 30,
+    money: 12,
+    hpRatio: 0.5,
+    floors: [floor(1, 0.8), floor(2, 0.5)],
+  };
+  const model = diveResultModel(result, 'forest');
+  expect(model.headline).toEqual({ text: t('dive.end.clear'), tone: 'win' });
+  expect(model.match).toBe(t('dungeon.forest'));
+  expect(model.facts).toEqual([t('dive.depth', { n: 3 }), t('dive.reward', { exp: 30, money: 12 })]);
+  expect(model.floorsTitle).toBe(t('dive.floorsTitle'));
+  expect(model.floors).toHaveLength(2);
+  expect(model.actions).toEqual({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
+  expect(model.jingle).toBe('win');
+});
+
+test('the guild dive pays an even experience share and names the stranded floor after a wipe', () => {
+  const progress = noviceConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.party.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'clear';
+  dive!.depth = 2;
+  dive!.exp = 30;
+  dive!.money = 12;
+  dive!.records = [floor(1, 0.8), floor(2, 0.4)];
+  const model = guildDiveResultModel(progress, dive!);
+  expect(model.facts).toEqual([t('dive.depth', { n: 2 }), t('dive.materials', { n: 12 })]);
+  expect(model.expTitle).toBe(t('dive.expTitle'));
+  expect(model.expShares.map(share => share.exp)).toEqual([10, 10, 10]);
+  expect(model.expShares.map(share => share.name)).toEqual(dive!.members.map(member => `${t(`member.${member.id}`)} `));
+  expect(model.stranded).toBeNull();
+  expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+
+  dive!.end = 'wipe';
+  dive!.floorIndex = 1;
+  dive!.exp = 0;
+  dive!.money = 0;
+  const wiped = guildDiveResultModel(progress, dive!);
+  expect(wiped.expTitle).toBeNull();
+  expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));
+  expect(wiped.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+});

@@ -7,7 +7,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
+import { ARENA_MATCHES } from '../data/arena.ts';
 import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
 import { ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
@@ -22,28 +22,19 @@ import {
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx } from '../data/sfx.ts';
-import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
+import { JINGLES, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
-import {
-  battleResult,
-  createBattle,
-  stepBattle,
-  type BattleEvent,
-  type BattleOutcome,
-  type BattleRun,
-} from '../logic/battle.ts';
+import { battleResult, createBattle, type BattleEvent, type BattleRun } from '../logic/battle.ts';
 import {
   createDive,
   diveResult,
   finishFloor,
-  runDive,
   startDiveBattle,
-  type DiveEnd,
   type DiveFloor,
   type DiveState,
   type GuildDive,
 } from '../logic/dive.ts';
-import { createGuildDive, finishGuildDiveFloor, guildDiveResult, startGuildDiveBattle } from '../logic/guildDive.ts';
+import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../logic/guildDive.ts';
 import {
   arenaFresh,
   arenaMatchOpen,
@@ -62,7 +53,6 @@ import {
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
-  type MasteryUnlock,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -125,7 +115,7 @@ import {
   type BoardInput,
   type BuildHeadingMode,
 } from './build/model.ts';
-import { describeAction, describeCondition, describeEnemy } from './describe.ts';
+import { describeEnemy } from './describe.ts';
 import {
   BATTLE_ENCOUNTER_BACKDROPS,
   BATTLE_LEAGUE_BACKDROPS,
@@ -135,7 +125,6 @@ import {
 } from '../data/view.ts';
 import { elementChip } from './elementHints.ts';
 import { renderElementChart } from './parts/elementChart.ts';
-import { heading } from './parts/headings.ts';
 import {
   applySoundSettings,
   renderMuteState,
@@ -146,14 +135,13 @@ import {
 } from './parts/soundSettings.ts';
 import { closeClear, openClear, renderGuild, showClearIfWon, wireGuildTabs, type GuildPanes } from './screens/guild.ts';
 import {
-  arenaPartName,
   leagueNextMatch,
   renderArenaReward,
   renderLeagueMatches,
   renderLeagues,
   resetArena,
 } from './screens/leagues.ts';
-import { memberElementChoices, memberMeta, renderRoster, reviveGuildMember, toggleDeploy } from './screens/roster.ts';
+import { memberElementChoices, renderRoster, reviveGuildMember, toggleDeploy } from './screens/roster.ts';
 import { renderArchive } from './screens/archive.ts';
 import { deepestStrandedFloor, renderDiveStates, renderDungeons } from './screens/dungeons.ts';
 import {
@@ -178,12 +166,30 @@ import {
   type RulesInput,
 } from './screens/rules.ts';
 import { closeFightInfo, renderFightScreen as paintFightScreen, toggleFightInfo } from './screens/fight.ts';
+import {
+  arenaResultModel,
+  battleResultModel,
+  closeResultFrame,
+  closeRewardReveal,
+  diveResultModel,
+  guildDiveResultModel,
+  hideResultFrame,
+  prepareFightActions,
+  reopenResultFrame,
+  restoreResultMusic,
+  revealExampleAt,
+  setResultAudio,
+  showArenaResult as paintArenaResult,
+  showBattleResult,
+  showDiveResult as paintDiveResult,
+  showGuildDiveResult as paintGuildDiveResult,
+} from './screens/result.ts';
+import { runArenaTestRun, runBatch, type BatchInput } from './app/batch.ts';
 import { renderFightSeats as paintFightSeats } from './fight/seats.ts';
 import { eventLine } from './fight/events.ts';
-import { FightSession, parseSpeed, randomSeed, type Speed } from './fight/session.ts';
+import { FightSession, parseSpeed, type Speed } from './fight/session.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { type ReachMark } from '../logic/reach.ts';
-import { emptyTally, tallyInto } from '../logic/tally.ts';
 
 let currentDive: DiveState | null = null;
 // The guild's dive in progress. The departure screen keeps its rows until the dive starts.
@@ -191,15 +197,9 @@ let currentGuildDive: GuildDive | null = null;
 let field: BattleField | null = null;
 let board: BuildBoard | null = null;
 let started = false;
-// The examples of the parts the last first win showed, in the order the reveal panel draws them.
-let revealExamples: ArenaExample[] = [];
-// The result frame the last battle or dive left, so the small button can open it again after a close.
-let lastResultBox: HTMLElement | null = null;
 // The song the screen plays, so a jingle can return to it, and the timer that brings that song back.
 let baseMusic: { name: string; boss: boolean } | null = null;
 let jingleTimer: number | null = null;
-// The fight's four way-on buttons, moved into the result frame while it is on screen.
-const FIGHT_ACTION_IDS = ['glNext', 'glAgain', 'glRebuild', 'glGuildReturn'] as const;
 
 // The fight's playback: the page creates the run for the mode and settles it here, and the session owns the step timer,
 // the seeds, the names, the counts and the chip lights.
@@ -236,6 +236,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 export function startPage(): void {
   if (started) return;
   started = true;
+  // The result frame ducks the scene's song, and its jingle is the page's own timer.
+  setResultAudio({ jinglePlaying: () => jingleTimer !== null, playJingle });
   loadPageState();
   // The guild replaced the arena, so an older save's arena setting opens the one-battle trial instead.
   if (pageData().dungeon === 'arena') pageData().dungeon = 'single';
@@ -327,8 +329,8 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glAgain').addEventListener('click', () => replayRun());
   $<HTMLButtonElement>('glRebuild').addEventListener('click', () => openBuild());
   $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => openGuild());
-  $<HTMLButtonElement>('glBatch').addEventListener('click', runBatch);
-  $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
+  $<HTMLButtonElement>('glBatch').addEventListener('click', () => runBatch(batchInput()));
+  $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(batchInput()));
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
   $<HTMLButtonElement>('glSoundButton').addEventListener('click', () => toggleSoundMenu(closeFightInfo));
@@ -546,23 +548,13 @@ function playJingle(kind: JingleKind): void {
   playSfx(jingle.sound, SFX_GAP[jingle.sound]);
   jingleTimer = window.setTimeout(() => {
     jingleTimer = null;
-    musicVolume(resultFrameOpen() ? MUSIC_TUNE.resultDuck : 1);
+    restoreResultMusic();
   }, jingle.ms);
 }
 
 // The clear screen's own entrance, passed to the guild frame so the frame does not know the music.
 function playClearJingle(): void {
   playJingle('clear');
-}
-
-function resultFrameOpen(): boolean {
-  return !$('glResult').hidden || !$('glDiveResult').hidden;
-}
-
-// Lower the music while a result frame covers the stage, unless a jingle is already playing (its timer lowers it).
-function duckResultMusic(open: boolean): void {
-  if (jingleTimer !== null) return;
-  musicVolume(open ? MUSIC_TUNE.resultDuck : 1);
 }
 
 function speedKey(value: Speed): string {
@@ -589,65 +581,16 @@ function resetBattle(): void {
   $('glRetreat')
     .querySelectorAll('.hit, .flash')
     .forEach(element => element.classList.remove('hit', 'flash'));
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  hide($('glBatchResult'));
-  hide($('glBuildBatchResult'));
+  hideResultFrame($('glResult'));
+  hideResultFrame($('glDiveResult'));
+  hideBox($('glBatchResult'));
+  hideBox($('glBuildBatchResult'));
 }
 
-function hide(box: HTMLElement): void {
-  if (box === $('glResult') || box === $('glDiveResult')) {
-    restoreFightActions();
-    lastResultBox = null;
-    $('glResultReopen').hidden = true;
-    duckResultMusic(false);
-  }
+// A box the page keeps beside the result frame: the batch results have no music or buttons to put back.
+function hideBox(box: HTMLElement): void {
   box.hidden = true;
   box.replaceChildren();
-  updateStageFilm();
-}
-
-// The fight's way-on buttons stay in the top band until a result moves them under the result frame.
-function restoreFightActions(): void {
-  const controls = document.querySelector<HTMLElement>('#glTopFightControls');
-  if (!controls) return;
-  const batch = $('glBatch');
-  for (const id of FIGHT_ACTION_IDS) {
-    const button = $(id);
-    if (button.parentElement !== controls) controls.insertBefore(button, batch);
-  }
-}
-
-function resultActions(): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'result-actions';
-  for (const id of FIGHT_ACTION_IDS) {
-    const button = $(id);
-    if (!button.hidden) row.append(button);
-  }
-  return row;
-}
-
-function closeResultFrame(box: HTMLElement): void {
-  if (box.hidden) return;
-  box.hidden = true;
-  lastResultBox = box;
-  $('glResultReopen').hidden = false;
-  duckResultMusic(false);
-  updateStageFilm();
-}
-
-function reopenResultFrame(): void {
-  const box = lastResultBox;
-  if (!box || box.childElementCount === 0) return;
-  box.hidden = false;
-  $('glResultReopen').hidden = true;
-  duckResultMusic(true);
-  updateStageFilm();
-}
-
-function updateStageFilm(): void {
-  $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
 // "Again" is for a battle that has a seed to start from again.
@@ -1042,18 +985,6 @@ function renderFightScreen(): void {
   });
 }
 
-// Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
-function prepareFightActions(): void {
-  $('glNext').hidden = true;
-  $('glGuildReturn').hidden = true;
-  $('glAgain').hidden = false;
-  $('glRebuild').hidden = false;
-  $('glResultReopen').hidden = true;
-  for (const id of FIGHT_ACTION_IDS) {
-    $<HTMLButtonElement>(id).classList.remove('primary');
-  }
-}
-
 function renderBuildTitle(): void {
   const mode: BuildHeadingMode = isArenaMode()
     ? 'league'
@@ -1174,21 +1105,6 @@ function boardInput(): BoardInput {
     reachWhen: reachWhen(),
     selectedEnemySeat: enemyHelp()?.seat ?? null,
   };
-}
-
-// The reward's skills also get their explanation, so a match says what its prize does before the fight.
-function arenaPartDescription(part: ArenaPart): string | null {
-  if (part.kind === 'condition') {
-    const condition = makeCondition(part.condition, { kind: 'nearestEnemy' });
-    return describeCondition(condition);
-  }
-  if (part.kind === 'action') return describeAction(part.action, currentOpponents().length || undefined);
-  return null;
-}
-
-// The reveal names a part's kind apart from its name, so "an ally" does not read as "Ally: swordsman".
-function arenaPartKind(part: ArenaPart): string {
-  return t(`arena.partKind.${part.kind}`);
 }
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
@@ -1352,9 +1268,9 @@ function startArenaRun(newSeed: boolean): void {
   const run = startArenaBattle(guildArena(), arenaMatch(), seed);
   $('glSeed').textContent = String(seed);
   updateAgain();
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  hide($('glBatchResult'));
+  hideResultFrame($('glResult'));
+  hideResultFrame($('glDiveResult'));
+  hideBox($('glBatchResult'));
   $('glDiveStatus').replaceChildren();
   $('glDiveStatus').hidden = true;
   $('glLog').replaceChildren();
@@ -1377,9 +1293,9 @@ function startDive(newSeed: boolean): void {
   });
   $('glSeed').textContent = String(seed);
   updateAgain();
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  hide($('glBatchResult'));
+  hideResultFrame($('glResult'));
+  hideResultFrame($('glDiveResult'));
+  hideBox($('glBatchResult'));
   $('glLog').replaceChildren();
   $('glRetreat')
     .querySelectorAll('.hit, .flash')
@@ -1417,9 +1333,9 @@ function startGuildDiveRun(newSeed: boolean): void {
   writeGuildProgress(guildArena());
   $('glSeed').textContent = String(seed);
   updateAgain();
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  hide($('glBatchResult'));
+  hideResultFrame($('glResult'));
+  hideResultFrame($('glDiveResult'));
+  hideBox($('glBatchResult'));
   $('glLog').replaceChildren();
   $('glRetreat')
     .querySelectorAll('.hit, .flash')
@@ -1494,9 +1410,9 @@ function startBattle(newSeed: boolean): void {
   });
   $('glSeed').textContent = String(seed);
   updateAgain();
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  hide($('glBatchResult'));
+  hideResultFrame($('glResult'));
+  hideResultFrame($('glDiveResult'));
+  hideBox($('glBatchResult'));
   $('glDiveStatus').replaceChildren();
   $('glDiveStatus').hidden = true;
   $('glLog').replaceChildren();
@@ -1523,217 +1439,25 @@ function endArenaMatch(run: BattleRun): void {
 }
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
-  const box = $('glResult');
-  restoreFightActions();
-  box.replaceChildren();
-  revealExamples = [];
   const last = lastArenaMatch();
   const match = last === null ? null : ARENA_MATCHES[last];
-  box.append(resultHeadline(t(`result.${result.outcome}`), result.outcome));
-  box.append(resultMatchName(match ? t(`arena.match.${match.id}`) : ''));
   const next = settle.won ? nextLeagueMatch() : null;
   const nextMatch = next === null ? null : ARENA_MATCHES[next];
-  const facts = [
-    t('result.time', { sec: result.sec.toFixed(1) }),
-    t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
-  ];
-  if (nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${nextMatch.id}`) }));
-  box.append(resultFacts(facts));
-  // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
-  // in the same frame as the new parts.
-  if (settle.recruited.length || settle.alwaysRewards.length) {
-    box.append(conquestReveal(settle.recruited, settle.alwaysRewards, settle.masteryUnlocks));
-  }
-  // A first win shows the parts it added, each with one way to use it.
-  if (settle.rewards.length) {
-    revealExamples = settle.rewards.map(part => part.example);
-    box.append(rewardReveal(settle.rewards));
-  } else if (settle.won) {
-    box.append(resultNote(t('arena.replayWon')));
-  } else {
-    box.append(resultNote(t('arena.loseHint')));
-  }
-  // Name each league the win finished under the reward frame.
-  for (const league of settle.conquered) {
-    box.append(resultNote(t('guild.conqueredLine', { league: t(`league.${league.id}`) })));
-  }
-  renderArenaResultActions(settle);
-  box.append(resultActions());
-  box.append(resultCloseButton());
-  box.hidden = false;
-  lastResultBox = box;
-  $('glResultReopen').hidden = true;
-  updateStageFilm();
-  const jingle: JingleKind | null =
-    settle.conquered.length > 0
-      ? 'conquest'
-      : result.outcome === 'win'
-        ? 'win'
-        : result.outcome === 'lose'
-          ? 'lose'
-          : null;
-  if (jingle) playJingle(jingle);
-  else duckResultMusic(true);
-  playResultSfx(result.outcome);
-  playRewardSfx(settle);
-  const log = $('glLog');
-  log.scrollTop = log.scrollHeight;
-}
-
-// The result picks the main way on: the next match, a rebuild after a loss, or the guild after a conquest.
-function renderArenaResultActions(settle: ReturnType<typeof finishArenaMatch>): void {
-  prepareFightActions();
-  $('glBatch').hidden = true;
-  if (!settle.won) {
-    $<HTMLButtonElement>('glRebuild').classList.add('primary');
-    return;
-  }
-  const next = nextLeagueMatch();
-  if (settle.conquered.length > 0 || next === null) {
-    $('glAgain').hidden = true;
-    $('glRebuild').hidden = true;
-    $('glGuildReturn').hidden = false;
-    $<HTMLButtonElement>('glGuildReturn').classList.add('primary');
-    return;
-  }
-  $('glRebuild').hidden = true;
-  $('glNext').hidden = false;
-  $<HTMLButtonElement>('glNext').classList.add('primary');
-}
-
-// The conquest frame: the member who joins, the seat it opened, and one short line for each skill, slot and stat gain
-// the new rank opened.
-function conquestReveal(
-  members: readonly GuildMember[],
-  alwaysRewards: readonly ArenaPart[],
-  unlocks: readonly MasteryUnlock[],
-): HTMLElement {
-  const box = document.createElement('section');
-  box.className = 'arena-reveal';
-  const head = document.createElement('div');
-  head.className = 'arena-reveal-head';
-  head.append(heading(t('guild.conquest.title'), 'arena-reveal-title', 'span'));
-  box.append(head);
-  for (const member of members) box.append(memberRevealItem(member));
-  const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
-  if (seats > 0) box.append(textLine(t('guild.conquest.seats', { n: seats })));
-  const lines = masteryUnlockLines(unlocks);
-  if (lines) box.append(lines);
-  return box;
-}
-
-// What the conquest's new rank opened, one line per changed thing: the member's name and the skill, rule slot or stat
-// gain, with no explanation. A stat gain every member gets folds into one "all" line.
-function masteryUnlockLines(unlocks: readonly MasteryUnlock[]): HTMLElement | null {
-  const lines: string[] = [];
-  const gains = new Set<number>();
-  const statGains = new Map<string, number>();
-  for (const unlock of unlocks) {
-    const name = t(`member.${unlock.member.id}`);
-    for (const action of unlock.actions) lines.push(unlockLine(name, t(`action.${action}`)));
-    if (unlock.slots > 0) {
-      const after = memberSlotsFor(guildParts(guildArena()), unlock.member, unlock.rank);
-      lines.push(unlockLine(name, t('guild.conquest.slots', { before: after - unlock.slots, after })));
-    }
-    if (unlock.statGain > 0) {
-      gains.add(unlock.statGain);
-      statGains.set(name, unlock.statGain);
-    }
-  }
-  if (gains.size === 1 && statGains.size === guildArena().roster.length) {
-    const [gain] = gains;
-    if (gain !== undefined) {
-      lines.push(unlockLine(t('guild.conquest.all'), t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
-    }
-  } else {
-    for (const [name, gain] of statGains) {
-      lines.push(unlockLine(name, t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
-    }
-  }
-  if (lines.length === 0) return null;
-  const box = document.createElement('div');
-  box.className = 'arena-reveal-lines';
-  for (const line of lines) {
-    const item = document.createElement('div');
-    item.className = 'arena-reveal-line';
-    item.textContent = line;
-    box.append(item);
-  }
-  return box;
-}
-
-function unlockLine(name: string, text: string): string {
-  return t('guild.conquest.unlock', { name, text });
-}
-
-function memberRevealItem(member: GuildMember): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'arena-reveal-part fresh';
-  const name = document.createElement('div');
-  name.className = 'arena-reveal-name';
-  name.textContent = t(`member.${member.id}`);
-  const desc = document.createElement('div');
-  desc.className = 'arena-reveal-desc';
-  desc.textContent = memberMeta(guildArena(), member);
-  item.append(name, desc);
-  return item;
-}
-
-// The parts a first win added: what each one is, what it does, and a rule that shows how to use it.
-function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
-  const box = document.createElement('section');
-  box.className = 'arena-reveal';
-  const head = document.createElement('div');
-  head.className = 'arena-reveal-head';
-  head.append(heading(t('arena.reveal.title'), 'arena-reveal-title', 'span'));
-  box.append(head);
-  const grid = document.createElement('div');
-  grid.className = 'arena-reveal-grid';
-  parts.forEach((part, index) => grid.append(rewardRevealPart(part, index)));
-  box.append(grid);
-  return box;
-}
-
-function rewardRevealPart(part: ArenaPart, index: number): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'arena-reveal-part fresh';
-  const name = document.createElement('div');
-  name.className = 'arena-reveal-name';
-  const kind = document.createElement('span');
-  kind.className = 'arena-reveal-kind';
-  kind.textContent = arenaPartKind(part);
-  const label = document.createElement('span');
-  label.textContent = arenaPartName(part);
-  name.append(kind, label);
-  item.append(name);
-  const desc = arenaPartDescription(part);
-  if (desc) {
-    const line = document.createElement('div');
-    line.className = 'arena-reveal-desc';
-    line.textContent = desc;
-    item.append(line);
-  }
-  const example = document.createElement('div');
-  example.className = 'arena-reveal-example';
-  const text = document.createElement('span');
-  text.textContent = t('arena.reveal.example', {
-    className: t(`class.${part.example.classKind}`),
-    when: t(`condition.${part.example.condition}`),
-    then: t(`action.${part.example.action}`),
-  });
-  const build = document.createElement('button');
-  build.type = 'button';
-  build.className = 'arena-reveal-build';
-  build.dataset.buildExample = String(index);
-  build.textContent = t('arena.reveal.build');
-  example.append(text, build);
-  item.append(example);
-  return item;
+  paintArenaResult(
+    arenaResultModel({
+      arena: guildArena(),
+      result,
+      settle,
+      match,
+      nextMatch,
+      opponentCount: currentOpponents().length,
+    }),
+  );
 }
 
 // The class's topmost row still at the plain attack, or its bottom row when every row is taken.
 function applyArenaExample(index: number): void {
-  const example = revealExamples[index];
+  const example = revealExampleAt(index);
   if (!example) return;
   const parts = activeParts();
   const members = deployedMembers(guildArena());
@@ -1761,11 +1485,6 @@ function applyArenaExample(index: number): void {
   writeGuildProgress(guildArena());
   renderParty();
   closeRewardReveal();
-}
-
-function closeRewardReveal(): void {
-  $('glResult').querySelector('.arena-reveal')?.remove();
-  revealExamples = [];
 }
 
 // One animated floor has ended: show the cleared floor and the retreat check, then wait before the next floor.
@@ -1868,71 +1587,7 @@ function showGuildBetween(record: DiveFloor): void {
 
 // The dive's result: how it ended, the depth, the materials, the experience each member brought home and the floors.
 function showGuildDiveResult(dive: GuildDive): void {
-  const result = guildDiveResult(guildArena(), dive);
-  const box = $('glDiveResult');
-  restoreFightActions();
-  box.replaceChildren();
-  prepareFightActions();
-  $('glBatch').hidden = true;
-  const tone: BattleOutcome = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : 'draw';
-  box.append(resultHeadline(t(`dive.end.${result.end}`), tone));
-  box.append(resultMatchName(t(`dungeon.${dive.dungeon}`)));
-  box.append(resultFacts([t('dive.depth', { n: result.depth }), t('dive.materials', { n: result.money })]));
-  const shares = diveExpShares(dive);
-  if (shares.some(share => share.exp > 0)) {
-    box.append(resultNote(t('dive.expTitle')));
-    const list = document.createElement('div');
-    list.className = 'dive-exp';
-    for (const share of shares) {
-      const row = document.createElement('div');
-      row.className = 'dive-exp-row';
-      const name = document.createElement('span');
-      name.className = 'dive-exp-name';
-      name.textContent = `${t(`member.${share.id}`)} `;
-      const amount = document.createElement('span');
-      amount.className = 'dive-exp-value';
-      amount.textContent = String(share.exp);
-      row.append(name, amount);
-      list.append(row);
-    }
-    box.append(list);
-  }
-  if (result.end === 'wipe') {
-    box.append(resultNote(t('dive.strandedNote', { floor: dive.floorIndex + 1 })));
-  }
-  if (result.floors.length) {
-    box.append(resultNote(t('dive.floorsTitle')));
-    for (const floor of result.floors) box.append(diveTraceRow(floor));
-  }
-  $('glAgain').hidden = true;
-  $('glRebuild').hidden = true;
-  $('glGuildReturn').hidden = false;
-  $<HTMLButtonElement>('glGuildReturn').classList.add('primary');
-  box.append(resultActions());
-  box.append(resultCloseButton());
-  box.hidden = false;
-  lastResultBox = box;
-  $('glResultReopen').hidden = true;
-  updateStageFilm();
-  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : null;
-  if (jingle) playJingle(jingle);
-  else duckResultMusic(true);
-  playDiveEndSfx(result.end);
-  const log = $('glLog');
-  log.scrollTop = log.scrollHeight;
-}
-
-// The dive's experience split the same way the guild pays it: an even share with the remainder to the first members.
-function diveExpShares(dive: GuildDive): { id: string; exp: number }[] {
-  const count = dive.members.length;
-  if (count === 0) return [];
-  const share = Math.floor(dive.exp / count);
-  let rest = dive.exp - share * count;
-  return dive.members.map(member => {
-    const extra = rest > 0 ? 1 : 0;
-    rest -= extra;
-    return { id: member.id, exp: share + extra };
-  });
+  paintGuildDiveResult(guildDiveResultModel(guildArena(), dive));
 }
 
 function showBetween(record: ReturnType<typeof finishFloor>): void {
@@ -1965,51 +1620,7 @@ function markRetreatHit(rowIndex: number | null = null): void {
 }
 
 function showDiveResult(dive: DiveState): void {
-  const result = diveResult(dive);
-  const box = $('glDiveResult');
-  restoreFightActions();
-  box.replaceChildren();
-  prepareFightActions();
-  const tone: BattleOutcome = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : 'draw';
-  box.append(resultHeadline(t(`dive.end.${result.end}`), tone));
-  box.append(resultMatchName(t(`dungeon.${dungeonId()}`)));
-  box.append(
-    resultFacts([t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })]),
-  );
-  if (result.floors.length) {
-    box.append(resultNote(t('dive.floorsTitle')));
-    for (const floor of result.floors) box.append(diveTraceRow(floor));
-  }
-  $<HTMLButtonElement>('glAgain').classList.add('primary');
-  box.append(resultActions());
-  box.append(resultCloseButton());
-  box.hidden = false;
-  lastResultBox = box;
-  $('glResultReopen').hidden = true;
-  updateStageFilm();
-  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : null;
-  if (jingle) playJingle(jingle);
-  else duckResultMusic(true);
-  playDiveEndSfx(result.end);
-  const log = $('glLog');
-  log.scrollTop = log.scrollHeight;
-}
-
-function diveTraceRow(floor: ReturnType<typeof finishFloor>): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'dive-trace';
-  const label = document.createElement('span');
-  label.textContent = t('dive.floorRow', { n: floor.floor, name: t(`encounter.${floor.encounter}`) });
-  const bar = document.createElement('div');
-  bar.className = 'bar gl-bar gl-bar-hp hp';
-  const fill = document.createElement('span');
-  fill.style.width = `${Math.max(0, Math.min(1, floor.hpRatio)) * 100}%`;
-  bar.append(fill);
-  const text = document.createElement('span');
-  text.className = 'dive-pct';
-  text.textContent = pct(floor.hpRatio);
-  row.append(label, bar, text);
-  return row;
+  paintDiveResult(diveResultModel(diveResult(dive), dungeonId()));
 }
 
 // The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.
@@ -2072,207 +1683,24 @@ function flashRule(event: BattleEvent): void {
 
 function showResult(result: ReturnType<typeof battleResult>): void {
   publishHits();
-  const box = $('glResult');
-  restoreFightActions();
-  box.replaceChildren();
-  prepareFightActions();
-  box.append(resultHeadline(t(`result.${result.outcome}`), result.outcome));
-  box.append(resultMatchName(t(`encounter.${pageData().encounter}`)));
-  box.append(
-    resultFacts([
-      t('result.time', { sec: result.sec.toFixed(1) }),
-      t('result.hp', { ally: pct(result.allyHpRatio), enemy: pct(result.enemyHpRatio) }),
-    ]),
-  );
-  $<HTMLButtonElement>('glAgain').classList.add('primary');
-  box.append(resultActions());
-  box.append(resultCloseButton());
-  box.hidden = false;
-  lastResultBox = box;
-  $('glResultReopen').hidden = true;
-  updateStageFilm();
-  const jingle: JingleKind | null = result.outcome === 'win' ? 'win' : result.outcome === 'lose' ? 'lose' : null;
-  if (jingle) playJingle(jingle);
-  else duckResultMusic(true);
-  playResultSfx(result.outcome);
+  showBattleResult(battleResultModel(result, pageData().encounter));
 }
 
-// The build screen's test run: fights the chosen league match VIEW_TUNE.batchRuns times with different seeds, then puts
-// the average hits beside each rule row and the share of wins in the result box. It never settles the match, so a win
-// here does not advance the guild.
-function runArenaTestRun(): void {
-  if (!isArenaMode()) return;
-  fight.stopTimer();
-  const base = randomSeed();
-  let wins = 0;
-  let totalSec = 0;
-  const totals = emptyTally(activeRules().map(rules => rules.length));
-  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
-    const run = startArenaBattle(guildArena(), arenaMatch(), (base + i) >>> 0);
-    while (!run.done) {
-      stepBattle(run);
-      tallyInto(totals, run.events);
-    }
-    const result = battleResult(run);
-    if (result.outcome === 'win') wins++;
-    totalSec += result.sec;
-  }
-  fight.showAverage(
-    totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-    totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-  );
-  renderHits();
-  const box = $('glBuildBatchResult');
-  box.replaceChildren();
-  box.append(titleLine(t('batch.title')));
-  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
-  box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
-  box.append(textLine(t('batch.avgTimeLabel', { sec: (totalSec / VIEW_TUNE.batchRuns).toFixed(1) })));
-  box.hidden = false;
-}
-
-function runBatch(): void {
-  if (isArenaMode() || isDungeonMode()) return;
-  fight.stopTimer();
-  fight.dropRun();
-  currentDive = null;
-  currentGuildDive = null;
-  fight.clearHits();
-  renderHits();
-  hide($('glDiveStatus'));
-  if (isDiveMode()) runDiveBatch();
-  else runBattleBatch();
-}
-
-function runBattleBatch(): void {
-  fight.stopTimer();
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  const base = randomSeed();
-  let wins = 0;
-  let hp = 0;
-  const totals = emptyTally(activeRules().map(rules => rules.length));
-  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
-    const run = createBattle({
-      encounter: pageData().encounter,
-      seed: (base + i) >>> 0,
-      level: pageData().level,
-      partyGambits: pageData().rules,
-    });
-    while (!run.done) {
-      stepBattle(run);
-      tallyInto(totals, run.events);
-    }
-    const result = battleResult(run);
-    if (result.outcome === 'win') wins++;
-    hp += result.allyHpRatio;
-  }
-  fight.showAverage(
-    totals.hits.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-    totals.misses.map(row => row.map(count => count / VIEW_TUNE.batchRuns)),
-  );
-  renderHits();
-  const box = $('glBatchResult');
-  box.replaceChildren();
-  box.append(titleLine(t('batch.title')));
-  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
-  box.append(textLine(`${t('batch.winRateLabel')}: ${((wins / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
-  box.append(textLine(`${t('batch.avgHpLabel')}: ${((hp / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`));
-  box.hidden = false;
-}
-
-// A hundred dives with different seeds: how each one ended, the depth distribution and the average reward.
-function runDiveBatch(): void {
-  fight.stopTimer();
-  hide($('glResult'));
-  hide($('glDiveResult'));
-  const base = randomSeed();
-  const dungeon = DUNGEONS[dungeonId()];
-  const counts: Record<string, number> = { return: 0, clear: 0, wipe: 0 };
-  const depths = new Array<number>(dungeon.floors.length + 1).fill(0);
-  let depth = 0;
-  let exp = 0;
-  let money = 0;
-  for (let i = 0; i < VIEW_TUNE.batchRuns; i++) {
-    const result = runDive({
-      dungeon: dungeonId(),
-      seed: (base + i) >>> 0,
-      level: pageData().level,
-      retreat: [pageData().retreat],
-      partyGambits: pageData().rules,
-    });
-    counts[result.end] = (counts[result.end] ?? 0) + 1;
-    depths[result.depth] = (depths[result.depth] ?? 0) + 1;
-    depth += result.depth;
-    exp += result.exp;
-    money += result.money;
-  }
-  const box = $('glBatchResult');
-  box.replaceChildren();
-  box.append(titleLine(t('dive.batch.title')));
-  box.append(textLine(t('batch.runs', { n: VIEW_TUNE.batchRuns })));
-  box.append(
-    textLine(
-      t('dive.batch.outcomes', {
-        return: rate(counts.return ?? 0),
-        clear: rate(counts.clear ?? 0),
-        wipe: rate(counts.wipe ?? 0),
-      }),
-    ),
-  );
-  box.append(textLine(t('dive.batch.avgDepth', { n: (depth / VIEW_TUNE.batchRuns).toFixed(1) })));
-  box.append(
-    textLine(
-      t('dive.batch.avgReward', {
-        exp: (exp / VIEW_TUNE.batchRuns).toFixed(1),
-        money: (money / VIEW_TUNE.batchRuns).toFixed(1),
-      }),
-    ),
-  );
-  box.append(textLine(t('dive.batch.distribution')));
-  const most = Math.max(...depths);
-  depths.forEach((count, floor) => box.append(distributionRow(floor, count, most)));
-  box.hidden = false;
-}
-
-function rate(count: number): string {
-  return `${((count / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`;
-}
-
-function distributionRow(floor: number, count: number, most: number): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'dive-dist';
-  const label = document.createElement('span');
-  label.textContent = t('dive.batch.depthLabel', { n: floor });
-  const bar = document.createElement('div');
-  bar.className = 'bar gl-bar';
-  const fill = document.createElement('span');
-  fill.style.width = `${most === 0 ? 0 : (count / most) * 100}%`;
-  bar.append(fill);
-  const number = document.createElement('span');
-  number.className = 'dive-count';
-  number.textContent = String(count);
-  row.append(label, bar, number);
-  return row;
-}
-
-function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
-  const line = document.createElement('div');
-  line.className = `result-headline ${tone}`;
-  line.textContent = text;
-  return line;
-}
-
-// The result's own sound: a win and a loss are the jingle's effect, and a time-up draw is the lower pair.
-function playResultSfx(outcome: BattleOutcome): void {
-  if (outcome !== 'draw') return;
-  sfx('gl.timeout', SFX_GAP['gl.timeout']);
-}
-
-function playDiveEndSfx(end: DiveEnd): void {
-  if (end === 'clear') return; // the victory jingle already plays
-  const name = end === 'wipe' ? 'gl.wipe' : 'gl.diveReturn';
-  sfx(name, SFX_GAP[name]);
+// The page's side of a hundred-run test: the playback, the rule counts, and the dive the test forgets.
+function batchInput(): BatchInput {
+  return {
+    session: fight,
+    rules: activeRules,
+    hitsChanged: renderHits,
+    clearDive: () => {
+      currentDive = null;
+      currentGuildDive = null;
+    },
+    arena: isArenaMode(),
+    dungeonMode: isDungeonMode(),
+    dive: isDiveMode(),
+    dungeonId: dungeonId(),
+  };
 }
 
 // A cleared floor, then the retreat row that held, a beat later so the two do not overlap.
@@ -2282,66 +1710,4 @@ function playFloorSfx(record: DiveFloor): void {
   if (record.retreat && record.retreat.held !== null) {
     window.setTimeout(() => sfx('gl.retreat', SFX_GAP['gl.retreat']), SFX_TUNE.rewardDelayMs / 2);
   }
-}
-
-// The conquest, the companion who joins, and the skill or slot the new rank opens, each a beat after the last.
-function playRewardSfx(settle: ReturnType<typeof finishArenaMatch>): void {
-  let delay = SFX_TUNE.rewardDelayMs;
-  if (settle.conquered.length > 0) {
-    // the conquest jingle already plays the fanfare; only the companions and the skills follow it
-    if (jingleTimer === null) window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
-    delay += SFX_GAP['gl.conquest'];
-  }
-  if (settle.recruited.length > 0) {
-    window.setTimeout(() => sfx('gl.recruit', SFX_GAP['gl.recruit']), delay);
-    delay += SFX_GAP['gl.recruit'];
-  }
-  if (settle.masteryUnlocks.length > 0 || settle.rewards.length > 0) {
-    window.setTimeout(() => sfx('gl.skillOpen', SFX_GAP['gl.skillOpen']), delay);
-  }
-}
-
-function resultMatchName(name: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-match';
-  line.textContent = name;
-  return line;
-}
-
-function resultFacts(lines: readonly string[]): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'result-facts';
-  for (const text of lines) {
-    const line = document.createElement('div');
-    line.className = 'result-line';
-    line.textContent = text;
-    box.append(line);
-  }
-  return box;
-}
-
-function resultNote(text: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-note';
-  line.textContent = text;
-  return line;
-}
-
-function resultCloseButton(): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'result-close';
-  button.textContent = t('result.close');
-  return button;
-}
-
-function titleLine(text: string): HTMLElement {
-  return heading(text, 'result-title gl-head');
-}
-
-function textLine(text: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-line';
-  line.textContent = text;
-  return line;
 }
