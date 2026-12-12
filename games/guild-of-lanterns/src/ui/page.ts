@@ -4655,6 +4655,9 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
     // A row of one or two cards keeps each card within half the row, so a lone member does not stretch across it.
     grid.style.gridTemplateColumns = `repeat(${Math.max(2, cells.length)}, minmax(0, 1fr))`;
     for (const cell of cells) {
+      // When every member sharing a seat has fallen, no card stays at full size: the small cards line up side by side.
+      const allDowned =
+        cell.entries.length > 1 && cell.entries.every(entry => entry.ally !== null && !entry.ally.alive);
       const cards = cell.entries.map(entry => {
         const rules = run?.allies[entry.index]?.gambitRules ?? activeRules()[entry.index] ?? [];
         const card = seatCard(entry.index, entry.seat, entry.ally, run?.tune.gaugeMax ?? BATTLE_TUNE.gaugeMax, rules);
@@ -4668,6 +4671,8 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
       }
       const stack = document.createElement('div');
       stack.className = 'seat-stack';
+      // Two fallen members in one seat are drawn as two small cards beside each other, not one over the other.
+      if (allDowned) stack.classList.add('seat-stack-downed');
       stack.append(...cards);
       grid.append(stack);
     }
