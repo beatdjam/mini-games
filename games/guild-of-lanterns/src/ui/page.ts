@@ -1,10 +1,10 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
 import { el, pct, t } from '@engine/core/index.ts';
-import { musicVolume, setMusic, setRoom, sfx, setVolumes, unlockAudio } from '@engine/audio/index.ts';
+import { musicVolume, setMusic, setRoom, sfx, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
-import { ALLY_ELEMENTS, ELEMENTS, ELEMENT_BEATS } from '../data/elements.ts';
+import { ALLY_ELEMENTS, ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
@@ -173,10 +173,24 @@ import {
   VIEW_TUNE,
   type BattleBackdropId,
 } from '../data/view.ts';
-import { elementCycle, elementMatchups, elementOfAction } from '../logic/elements.ts';
+import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
 import { masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
+import { seatBar } from './parts/bars.ts';
+import { fightChip, skillActions, skillChips } from './parts/chips.ts';
+import { renderElementChart } from './parts/elementChart.ts';
+import { faceImage } from './parts/faces.ts';
+import { heading } from './parts/headings.ts';
+import {
+  applySoundSettings,
+  renderMuteState,
+  renderSoundSettings,
+  saveSoundSettings,
+  setSoundMenuOpen,
+  showSoundValues,
+  toggleSoundMenu,
+} from './parts/soundSettings.ts';
 import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
@@ -243,7 +257,7 @@ export function startPage(): void {
   fillEncounterOptions();
   fillLevelOptions();
   fillPresetOptions();
-  renderElementChart();
+  renderElementChart($('glElementChart'));
   wireButtons();
   renderSoundSettings();
   applySoundSettings();
@@ -287,66 +301,6 @@ function option(value: string, text: string): HTMLOptionElement {
   return item;
 }
 
-// The matchup chart: the cycle and the straight edges ELEMENT_BEATS holds, drawn with each attribute's color.
-function renderElementChart(): void {
-  const box = $('glElementChart');
-  box.replaceChildren();
-  const head = document.createElement('div');
-  head.className = 'element-chart-head';
-  head.textContent = t('element.chart.title');
-  box.append(head);
-
-  const cycle = elementCycle();
-  if (cycle.length) box.append(elementChain(cycle));
-
-  const pairs: HTMLElement[] = [];
-  for (const from of ELEMENTS) {
-    const to = ELEMENT_BEATS[from];
-    if (!to || cycle.includes(from)) continue;
-    pairs.push(elementPair(from, to));
-  }
-  if (pairs.length) {
-    const line = document.createElement('div');
-    line.className = 'element-chart-pairs';
-    line.append(...pairs);
-    box.append(line);
-  }
-}
-
-// The cycle as one small row: fire -> wind -> earth -> water -> fire.
-function elementChain(cycle: readonly Element[]): HTMLElement {
-  const chain = document.createElement('div');
-  chain.className = 'element-chain';
-  cycle.forEach(element => {
-    chain.append(elementNode(element));
-    const arrow = document.createElement('span');
-    arrow.className = 'element-arrow';
-    arrow.textContent = '→';
-    chain.append(arrow);
-  });
-  const first = cycle[0];
-  if (first) chain.append(elementNode(first));
-  return chain;
-}
-
-function elementPair(from: Element, to: Element): HTMLElement {
-  const pair = document.createElement('span');
-  pair.className = 'element-pair';
-  const arrow = document.createElement('span');
-  arrow.className = 'element-beat';
-  arrow.textContent = '→';
-  pair.append(elementNode(from), arrow, elementNode(to));
-  return pair;
-}
-
-function elementNode(element: Element): HTMLElement {
-  const node = document.createElement('span');
-  node.className = `element-node ${element}`;
-  node.textContent = t(`element.${element}`);
-  node.style.color = elementColor(element);
-  return node;
-}
-
 function wireButtons(): void {
   $<HTMLSelectElement>('glDungeon').addEventListener('change', () => {
     pageData().dungeon = $<HTMLSelectElement>('glDungeon').value as PageLocation;
@@ -384,7 +338,7 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
-  $<HTMLButtonElement>('glSoundButton').addEventListener('click', toggleSoundMenu);
+  $<HTMLButtonElement>('glSoundButton').addEventListener('click', () => toggleSoundMenu(closeFightInfo));
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
@@ -556,48 +510,6 @@ function wireButtons(): void {
   // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
   $('glParty').addEventListener('pointerdown', closeRewardReveal);
   $('glParty').addEventListener('focusin', closeRewardReveal);
-}
-
-function renderSoundSettings(): void {
-  $<HTMLInputElement>('glSfxVolume').value = String(pageData().settings.sfx);
-  $<HTMLInputElement>('glBgmVolume').value = String(pageData().settings.bgm);
-  $<HTMLInputElement>('glMute').checked = pageData().settings.muted;
-  renderMuteState();
-  showSoundValues();
-}
-
-// The sound button crosses a slash over its mark while both volumes are muted.
-function renderMuteState(): void {
-  const muted = pageData().settings.muted;
-  const button = $<HTMLButtonElement>('glSoundButton');
-  button.classList.toggle('muted', muted);
-  button.setAttribute('aria-pressed', String(muted));
-}
-
-// The top band's sound button opens the small popup with the mute and the two volumes. The battle info popup shares the
-// same corner, so opening one puts the other away.
-function toggleSoundMenu(): void {
-  const open = $('glSoundMenu').hidden;
-  if (open) closeFightInfo();
-  setSoundMenuOpen(open);
-}
-
-// The numbers beside the two sliders, always on screen as 0..1 with two decimals.
-function showSoundValues(): void {
-  $('glSfxValue').textContent = pageData().settings.sfx.toFixed(2);
-  $('glBgmValue').textContent = pageData().settings.bgm.toFixed(2);
-}
-
-function saveSoundSettings(): void {
-  writePageSave(pageData());
-  sfx('gl.button', SFX_GAP['gl.button']);
-}
-
-// The engine's two volumes; a mute keeps the saved values and sends 0 to both buses.
-function applySoundSettings(): void {
-  const { sfx: effects, bgm, muted } = pageData().settings;
-  setVolumes(muted ? 0 : effects, muted ? 0 : bgm);
-  musicVolume(); // the music bus reads the volume the engine now holds
 }
 
 // The screen's song: the guild, the build screen and the dungeon have their own, and a fight takes its battlefield's
@@ -1247,28 +1159,6 @@ function actionsFor(memberIndex: number, condition: GambitCondition): readonly A
   return availableActions(memberIndex).filter(action => pairAllowed(condition.kind, action));
 }
 
-// The skills a member carries: the actions beyond the four every class has.
-function skillActions(actions: readonly ActionKind[]): ActionKind[] {
-  return actions.filter(action => !COMMON_ACTIONS.includes(action));
-}
-
-// The member's skills as name chips. Each chip keeps its one-line effect in the title.
-function skillChips(actions: readonly ActionKind[], className: string): HTMLElement | null {
-  const skills = skillActions(actions);
-  if (skills.length === 0) return null;
-  const box = document.createElement('span');
-  box.className = className;
-  for (const action of skills) {
-    const chip = document.createElement('span');
-    chip.className = 'skill-chip gl-chip';
-    chip.dataset.skill = action;
-    chip.textContent = t(`action.${action}`);
-    chip.title = describeAction(action, currentOpponents().length || undefined);
-    box.append(chip);
-  }
-  return box;
-}
-
 // The attributes a condition may name: a mage reads its own table, another class or the trial's fixed party every one.
 function elementChoices(memberIndex: number): readonly Element[] {
   const member = activeMember(memberIndex);
@@ -1415,11 +1305,6 @@ function setFightInfoOpen(open: boolean): void {
   $<HTMLButtonElement>('glFightInfoButton').setAttribute('aria-expanded', String(open));
 }
 
-function setSoundMenuOpen(open: boolean): void {
-  $('glSoundMenu').hidden = !open;
-  $<HTMLButtonElement>('glSoundButton').setAttribute('aria-expanded', String(open));
-}
-
 // Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
 function prepareFightActions(): void {
   $('glNext').hidden = true;
@@ -1558,13 +1443,14 @@ function renderLeagueMatches(): void {
   box.hidden = false;
   split.classList.add('detail');
   const progress = leagueProgress(guildArena(), league);
-  const head = document.createElement('div');
-  head.className = 'league-matches-head gl-head';
-  head.textContent = t('guild.leagueProgress', {
-    league: t(`league.${league.id}`),
-    won: progress.won,
-    total: progress.total,
-  });
+  const head = heading(
+    t('guild.leagueProgress', {
+      league: t(`league.${league.id}`),
+      won: progress.won,
+      total: progress.total,
+    }),
+    'league-matches-head gl-head',
+  );
   const list = document.createElement('div');
   list.className = 'league-match-list';
   const current = leagueCurrentMatch(league);
@@ -1644,11 +1530,7 @@ function leagueMatchRow(index: number, position: number, current: boolean): HTML
   for (const kind of match ? matchEnemyKinds(match) : []) {
     const tile = document.createElement('span');
     tile.className = 'league-match-foe';
-    const image = document.createElement('img');
-    image.src = foeSourceUrl(kind);
-    image.alt = t(`enemy.${kind}`);
-    image.draggable = false;
-    tile.append(image);
+    tile.append(faceImage({ src: foeSourceUrl(kind), alt: t(`enemy.${kind}`) }));
     foes.append(tile);
   }
   detail.append(foes);
@@ -2072,11 +1954,11 @@ function renderClearScreen(): void {
     if (!member) continue;
     const item = document.createElement('div');
     item.className = 'clear-member';
-    const portrait = document.createElement('img');
-    portrait.className = 'clear-portrait';
-    portrait.src = memberPortraitUrl(id) ?? emblemImage(member.classKind);
-    portrait.alt = t(`member.${id}`);
-    portrait.draggable = false;
+    const portrait = faceImage({
+      className: 'clear-portrait',
+      src: memberPortraitUrl(id) ?? emblemImage(member.classKind),
+      alt: t(`member.${id}`),
+    });
     item.append(portrait);
     members.append(item);
   }
@@ -2101,11 +1983,7 @@ function leagueFoeList(league: League, open: boolean): HTMLElement {
   for (const kind of leagueEnemyKinds(league)) {
     const tile = document.createElement('span');
     tile.className = 'league-foe';
-    const image = document.createElement('img');
-    image.src = foeSourceUrl(kind);
-    image.alt = open ? t(`enemy.${kind}`) : '';
-    image.draggable = false;
-    tile.append(image);
+    tile.append(faceImage({ src: foeSourceUrl(kind), alt: open ? t(`enemy.${kind}`) : '' }));
     list.append(tile);
   }
   return list;
@@ -2121,10 +1999,7 @@ function leagueRewardPreview(league: League): HTMLElement {
     const tile = document.createElement('span');
     tile.className = 'league-recruit';
     tile.title = t('guild.leagueRecruit');
-    const image = document.createElement('img');
-    image.src = portrait;
-    image.alt = '';
-    image.draggable = false;
+    const image = faceImage({ src: portrait });
     const mark = document.createElement('span');
     mark.className = 'league-recruit-mark';
     mark.setAttribute('aria-hidden', 'true');
@@ -2153,11 +2028,7 @@ function leagueArt(league: League): HTMLElement {
   const art = document.createElement('span');
   art.className = 'league-art';
   art.setAttribute('aria-hidden', 'true');
-  const image = document.createElement('img');
-  image.src = backdropSourceUrl(leagueBackdropId(league));
-  image.alt = '';
-  image.draggable = false;
-  art.append(image);
+  art.append(faceImage({ src: backdropSourceUrl(leagueBackdropId(league)) }));
   return art;
 }
 
@@ -2231,11 +2102,7 @@ function dungeonFoeList(id: DungeonId, open: boolean): HTMLElement {
   for (const kind of dungeonEnemyKinds(id)) {
     const tile = document.createElement('span');
     tile.className = 'league-foe';
-    const image = document.createElement('img');
-    image.src = foeSourceUrl(kind);
-    image.alt = open ? t(`enemy.${kind}`) : '';
-    image.draggable = false;
-    tile.append(image);
+    tile.append(faceImage({ src: foeSourceUrl(kind), alt: open ? t(`enemy.${kind}`) : '' }));
     list.append(tile);
   }
   return list;
@@ -2255,11 +2122,7 @@ function renderDungeons(): void {
     const art = document.createElement('div');
     art.className = 'dungeon-art';
     art.setAttribute('aria-hidden', 'true');
-    const image = document.createElement('img');
-    image.src = backdropSourceUrl('forest');
-    image.alt = '';
-    image.draggable = false;
-    art.append(image);
+    art.append(faceImage({ src: backdropSourceUrl('forest') }));
     const body = document.createElement('div');
     body.className = 'dungeon-body';
     const head = document.createElement('div');
@@ -2345,10 +2208,7 @@ function renderDiveStates(): void {
     box.hidden = true;
     return;
   }
-  const title = document.createElement('div');
-  title.className = 'dive-states-title';
-  title.textContent = t('guild.diveStatesTitle');
-  box.append(title, ...rows);
+  box.append(heading(t('guild.diveStatesTitle'), 'dive-states-title'), ...rows);
   box.hidden = false;
 }
 
@@ -2484,12 +2344,11 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   if (stranded) item.classList.add('stranded');
   if (downed) item.classList.add('downed');
   // The member's portrait, so the roster reads like the member cards in a fight.
-  const portrait = document.createElement('img');
-  portrait.className = 'roster-emblem';
-  portrait.src = memberPortraitUrl(member.id) ?? emblemImage(member.classKind);
-  portrait.alt = '';
-  portrait.setAttribute('aria-hidden', 'true');
-  portrait.draggable = false;
+  const portrait = faceImage({
+    className: 'roster-emblem',
+    src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+    hidden: true,
+  });
   const body = document.createElement('div');
   body.className = 'roster-body';
   const head = document.createElement('div');
@@ -2558,6 +2417,7 @@ function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
   const skills = skillChips(
     memberActions(guildParts(guildArena()), member, memberRank(guildArena(), member.id)),
     'roster-skills',
+    currentOpponents().length,
   );
   if (skills) {
     const label = document.createElement('span');
@@ -2668,10 +2528,7 @@ function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
   if (list.childElementCount === 0) return null;
   const section = document.createElement('section');
   section.className = 'roster-bench';
-  const head = document.createElement('h3');
-  head.className = 'roster-bench-title';
-  head.textContent = t('guild.bench');
-  section.append(head, list);
+  section.append(heading(t('guild.bench'), 'roster-bench-title', 'h3'), list);
   return section;
 }
 
@@ -2785,13 +2642,10 @@ function renderArchive(): void {
 function archiveGroup(title: string, items: readonly HTMLElement[]): HTMLElement {
   const group = document.createElement('section');
   group.className = 'archive-group';
-  const head = document.createElement('h3');
-  head.className = 'archive-group-title';
-  head.textContent = title;
   const list = document.createElement('div');
   list.className = 'archive-list';
   list.append(...items);
-  group.append(head, list);
+  group.append(heading(title, 'archive-group-title', 'h3'), list);
   return group;
 }
 
@@ -2846,13 +2700,7 @@ function archiveHolders(holders: readonly string[]): HTMLElement | null {
     return box;
   }
   for (const id of holders) {
-    const face = document.createElement('img');
-    face.className = 'archive-face';
-    face.src = memberFaceUrl(id) ?? '';
-    face.alt = '';
-    face.title = t(`member.${id}`);
-    face.draggable = false;
-    box.append(face);
+    box.append(faceImage({ className: 'archive-face', src: memberFaceUrl(id) ?? '', title: t(`member.${id}`) }));
   }
   return box;
 }
@@ -3108,12 +2956,11 @@ function renderMemberHeader(): void {
     return;
   }
   const member = activeMember(index);
-  const portrait = document.createElement('img');
-  portrait.className = 'build-portrait';
-  portrait.src = (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind);
-  portrait.alt = '';
-  portrait.setAttribute('aria-hidden', 'true');
-  portrait.draggable = false;
+  const portrait = faceImage({
+    className: 'build-portrait',
+    src: (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind),
+    hidden: true,
+  });
   const body = document.createElement('div');
   body.className = 'build-member-body';
   const name = document.createElement('div');
@@ -3138,7 +2985,7 @@ function renderMemberHeader(): void {
   hint.className = 'build-member-hint';
   hint.textContent = t('builder.ruleOrder');
   heading.append(headingName, hint);
-  const skills = skillChips(availableActions(index), 'build-member-skills');
+  const skills = skillChips(availableActions(index), 'build-member-skills', currentOpponents().length);
   body.append(name);
   if (skills) body.append(skills);
   body.append(meta, heading);
@@ -4117,10 +3964,7 @@ function conquestReveal(
   box.className = 'arena-reveal';
   const head = document.createElement('div');
   head.className = 'arena-reveal-head';
-  const title = document.createElement('span');
-  title.className = 'arena-reveal-title';
-  title.textContent = t('guild.conquest.title');
-  head.append(title);
+  head.append(heading(t('guild.conquest.title'), 'arena-reveal-title', 'span'));
   box.append(head);
   for (const member of members) box.append(memberRevealItem(member));
   const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
@@ -4193,10 +4037,7 @@ function rewardReveal(parts: readonly ArenaPart[]): HTMLElement {
   box.className = 'arena-reveal';
   const head = document.createElement('div');
   head.className = 'arena-reveal-head';
-  const title = document.createElement('span');
-  title.className = 'arena-reveal-title';
-  title.textContent = t('arena.reveal.title');
-  head.append(title);
+  head.append(heading(t('arena.reveal.title'), 'arena-reveal-title', 'span'));
   box.append(head);
   const grid = document.createElement('div');
   grid.className = 'arena-reveal-grid';
@@ -4830,13 +4671,7 @@ function seatCard(
   const faceUrl = memberId ? memberFaceUrl(memberId) : null;
   let emblem: HTMLElement;
   if (faceUrl) {
-    const image = document.createElement('img');
-    image.className = 'seat-emblem';
-    image.src = faceUrl;
-    image.alt = '';
-    image.draggable = false;
-    image.setAttribute('aria-hidden', 'true');
-    emblem = image;
+    emblem = faceImage({ className: 'seat-emblem', src: faceUrl, hidden: true });
   } else {
     const span = document.createElement('span');
     span.className = 'seat-emblem';
@@ -4900,23 +4735,16 @@ function seatCard(
   if (rules.length >= SEAT_COMPACT_RULES) chips.classList.add('fight-rules-many');
   rules.forEach((rule, slot) => {
     const count = hitTally?.hits[index]?.[slot] ?? 0;
-    const chip = document.createElement('span');
-    chip.className = 'fight-chip gl-chip';
-    chip.dataset.member = String(index);
-    chip.dataset.slot = String(slot);
-    chip.dataset.count = String(count);
-    if (count === 0) chip.classList.add('gl-chip-zero');
-    if (fightChipLit(index, slot)) chip.classList.add('gl-chip-run');
-    // The chip keeps the row's number and action short; the whole sentence waits in its title.
-    chip.title = ruleSentence(rule.when, rule.then);
-    const words = document.createElement('span');
-    words.className = 'fight-chip-text';
-    words.textContent = `${slot + 1} ${actionLabel(rule.then)}`;
-    const times = document.createElement('span');
-    times.className = 'fight-chip-count';
-    times.textContent = t('builder.hits', { n: String(count) });
-    chip.append(words, times);
-    chips.append(chip);
+    chips.append(
+      fightChip({
+        index,
+        slot,
+        text: `${slot + 1} ${actionLabel(rule.then)}`,
+        title: ruleSentence(rule.when, rule.then),
+        count,
+        lit: fightChipLit(index, slot),
+      }),
+    );
   });
   body.append(chips);
 
@@ -4928,31 +4756,6 @@ function seatCard(
     item.append(down);
   }
   return item;
-}
-
-// One band of a member card: its short name, the numbers while it carries them, and the filled bar. HP, MP, spirit and
-// the action gauge read the same way, so a band never asks the player to guess what it shows.
-function seatBar(kind: 'hp' | 'mp' | 'spirit', label: string, value: number | null, max: number | null): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'seat-bar';
-  row.dataset.bar = kind;
-  const name = document.createElement('span');
-  name.className = kind === 'hp' ? 'seat-bar-name fight-hp-label' : 'seat-bar-name';
-  name.textContent = label;
-  row.append(name);
-  if (value !== null && max !== null) {
-    const amount = document.createElement('span');
-    amount.className = kind === 'hp' ? 'seat-bar-value fight-hp-value' : 'seat-bar-value';
-    amount.textContent = `${value} / ${max}`;
-    row.append(amount);
-  }
-  const bar = document.createElement('div');
-  bar.className = kind === 'hp' ? 'bar gl-bar gl-bar-hp hp' : `bar gl-bar ${kind}`;
-  const fill = document.createElement('span');
-  fill.style.width = value !== null && max ? `${Math.max(0, Math.min(1, value / max)) * 100}%` : '100%';
-  bar.append(fill);
-  row.append(bar);
-  return row;
 }
 
 function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
@@ -5390,10 +5193,7 @@ function resultCloseButton(): HTMLButtonElement {
 }
 
 function titleLine(text: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-title gl-head';
-  line.textContent = text;
-  return line;
+  return heading(text, 'result-title gl-head');
 }
 
 function textLine(text: string): HTMLElement {
