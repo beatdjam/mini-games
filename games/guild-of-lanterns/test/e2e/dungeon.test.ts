@@ -28,6 +28,23 @@ test('a conquered league opens the forest card, and an instant dive shows experi
   // The board shows the first floor's enemies before the dive starts.
   expect(el('#glBoard').querySelectorAll('.board-token.enemy')).toHaveLength(3);
   expect(el('#glBoard .board-token.enemy[data-enemy-kind="golem"]')).toBeTruthy();
+  // The party seats keep the arena's height, so the face, name and class line stay inside their seat.
+  for (const token of el('#glBoard').querySelectorAll<HTMLElement>('.board-token.ally')) {
+    const seat = token.getBoundingClientRect();
+    for (const part of token.querySelectorAll<HTMLElement>('.board-face, .board-name, .board-meta')) {
+      const box = part.getBoundingClientRect();
+      expect(box.top, `${part.className} top`).toBeGreaterThanOrEqual(seat.top - 0.5);
+      expect(box.bottom, `${part.className} bottom`).toBeLessThanOrEqual(seat.bottom + 0.5);
+      expect(box.left, `${part.className} left`).toBeGreaterThanOrEqual(seat.left - 0.5);
+      expect(box.right, `${part.className} right`).toBeLessThanOrEqual(seat.right + 0.5);
+    }
+  }
+  // A retreat condition reads as a chip like a rule row: its pickers stay hidden until the chip is pressed.
+  for (const picker of el('#glRetreat').querySelectorAll<HTMLSelectElement>('select')) {
+    expect(getComputedStyle(picker).display, `${picker.dataset.role} stays a chip`).toBe('none');
+  }
+  el<HTMLButtonElement>('#glRetreat [data-role="when-word"]').click();
+  expect(getComputedStyle(el('#glRetreat [data-role="when"]')).display).not.toBe('none');
   noScroll(el<HTMLElement>('#glBuild'), 'dungeon departure');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
   change('#glRetreat [data-role="when"]', 'reachedFloor');

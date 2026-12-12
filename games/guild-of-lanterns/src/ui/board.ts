@@ -432,10 +432,7 @@ export class BuildBoard {
       count.textContent = t('board.count', { n: token.count });
       plate.append(count);
     }
-    const seat = document.createElement('span');
-    seat.className = 'board-enemy-seat';
-    seat.textContent = String(enemySeat(token.row, token.slot));
-    card.append(art, plate, seat);
+    card.append(art, plate);
     return card;
   }
 

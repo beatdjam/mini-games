@@ -2981,6 +2981,19 @@ function renderDungeonRetreatRows(box: HTMLElement): void {
     value.dataset.role = 'value';
     value.dataset.slot = String(index);
     fillRetreatValue(value, rule.when);
+    const whenPart = document.createElement('span');
+    whenPart.className = 'rule-part retreat-when-part';
+    const whenWord = document.createElement('button');
+    whenWord.type = 'button';
+    whenWord.className = 'rule-word gl-chip retreat-word';
+    whenWord.dataset.role = 'when-word';
+    whenWord.dataset.slot = String(index);
+    whenWord.textContent = formatRetreat(rule.when);
+    whenPart.append(whenWord, when, value);
+    whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
+    whenPart.addEventListener('focusout', event => {
+      if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
+    });
     when.addEventListener('change', () => {
       diveRetreat[index] = {
         when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, maxFloor()),
@@ -3009,7 +3022,7 @@ function renderDungeonRetreatRows(box: HTMLElement): void {
       diveRetreat.splice(index, 1);
       renderRetreat();
     });
-    row.append(number, when, value, remove);
+    row.append(number, whenPart, remove);
     box.append(row);
   });
   const add = document.createElement('button');
