@@ -187,6 +187,7 @@
   --gl-fight-act-line:2px; /* provisional (仮): the amber line at the left of the member who moved */
   --gl-fight-row-gap:8px; /* provisional (仮): between the front and back plan rows */
   --gl-battle-info-width:280px; /* provisional (仮): the battle info popup */
+  --gl-sound-width:240px; /* provisional (仮): the sound popup */
   --gl-battle-effect-ink:var(--gl-ink-deep); /* provisional (仮): the dark edge of numbers and sparks */
 
   /* the result frame over the stage (provisional, 仮) */
@@ -210,7 +211,7 @@ body{
 button,select{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--gl-lamp-soft)}
-#glApp{max-width:1280px;margin:0 auto;padding:0 16px 16px}
+#glApp{position:relative;max-width:1280px;margin:0 auto;padding:0 16px 16px}
 .topbar{position:relative;height:var(--gl-top-height);display:flex;align-items:center;gap:var(--gl-top-gap);margin:0 -16px var(--gl-top-gap);padding:0 var(--gl-top-pad);border-bottom:1px solid var(--gl-line);background:var(--gl-panel-deep);overflow:hidden}
 .topbar-brass{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
 .topbar-brand{display:flex;align-items:center;gap:14px;min-width:0;flex:0 0 auto}
@@ -615,6 +616,11 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .sound-value{text-align:right;font-variant-numeric:tabular-nums;color:var(--gl-text)}
 .sound-mute{display:flex;align-items:center;gap:6px;font-size:var(--gl-font-small);color:var(--gl-muted)}
 .sound-mute input{accent-color:var(--gl-lamp)}
+.sound-menu-button{position:relative;min-width:30px;padding:5px 8px;font-weight:800;line-height:1}
+.sound-menu-button.muted{color:var(--gl-muted)}
+.sound-menu-button.muted::after{content:'';position:absolute;left:5px;right:5px;top:50%;height:2px;border-radius:1px;background:var(--gl-danger);transform:rotate(-38deg);transform-origin:center}
+.sound-menu-popup{position:absolute;top:calc(var(--gl-top-height) + var(--gl-top-gap));right:16px;z-index:8;width:var(--gl-sound-width);max-width:calc(100% - 32px);padding:var(--gl-gap);border:1px solid var(--gl-line);border-radius:var(--gl-radius);background:linear-gradient(180deg,var(--gl-panel),var(--gl-panel-deep));box-shadow:0 var(--gl-gap) var(--gl-glow) #000a}
+.sound-menu-popup .sound-settings{padding-top:0;border-top:0}
 .fight-chart{border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;overflow:hidden}
 .fight-chart .element-chart-head{display:none}
 .element-chain{display:flex;align-items:center;gap:2px}
@@ -667,6 +673,9 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .seat-stack{position:relative;display:flex;flex-direction:column;gap:var(--gl-battle-seat-down-gap);min-width:0;min-height:0}
 .seat-stack>.seat-layered{order:-1;flex:0 0 auto;grid-template-columns:var(--gl-battle-seat-down-emblem) minmax(0,1fr) auto;gap:4px;padding:0 4px;opacity:.7;pointer-events:none;border-left:0}
 .seat-stack>.seat-layered .seat-class,.seat-stack>.seat-layered .seat-bar,.seat-stack>.seat-layered .bar,.seat-stack>.seat-layered .fight-action,.seat-stack>.seat-layered .fight-rules,.seat-stack>.seat-layered .seat-marks,.seat-stack>.seat-layered .seat-mark,.seat-stack>.seat-layered .seat-interrupt,.seat-stack>.seat-layered .rule-badge{display:none}
+/* every member in a shared seat has fallen: the small cards line up side by side instead of one over the other */
+.seat-stack.seat-stack-downed{flex-direction:row;flex-wrap:wrap}
+.seat-stack-downed>.seat-layered{flex:1 1 0;min-width:0}
 /* the seat cards share the panel height whatever the font or the number of lines in a card */
 .fight-seats .seat-grid{grid-auto-rows:minmax(0,1fr)}
 .fight-seats .seat-stack,.fight-seats .seat{overflow:hidden}
@@ -861,8 +870,28 @@ span.seat-emblem{
           <button id="glResultReopen" type="button" class="gl-btn" data-i18n="result.reopen" hidden></button>
         </div>
       </div>
+      <button id="glSoundButton" type="button" class="gl-btn sound-menu-button" aria-expanded="false" aria-pressed="false" data-i18n-aria="sound.settings">♪</button>
     </div>
   </header>
+
+  <div id="glSoundMenu" class="sound-menu-popup" hidden>
+    <div class="sound-settings">
+      <label class="sound-row">
+        <span data-i18n="sound.sfx"></span>
+        <input id="glSfxVolume" type="range" min="0" max="1" step="0.05">
+        <span id="glSfxValue" class="sound-value"></span>
+      </label>
+      <label class="sound-row">
+        <span data-i18n="sound.bgm"></span>
+        <input id="glBgmVolume" type="range" min="0" max="1" step="0.05">
+        <span id="glBgmValue" class="sound-value"></span>
+      </label>
+      <label class="sound-mute">
+        <input id="glMute" type="checkbox">
+        <span data-i18n="sound.mute"></span>
+      </label>
+    </div>
+  </div>
 
   <section class="panel gl-panel" id="glGuild" hidden>
     <div class="guild-body">
@@ -953,22 +982,6 @@ span.seat-emblem{
         <div class="fight-info-seed">
           <span data-i18n="battle.seed"></span>
           <span id="glSeed">-</span>
-        </div>
-        <div class="sound-settings">
-          <label class="sound-row">
-            <span data-i18n="sound.sfx"></span>
-            <input id="glSfxVolume" type="range" min="0" max="1" step="0.05">
-            <span id="glSfxValue" class="sound-value"></span>
-          </label>
-          <label class="sound-row">
-            <span data-i18n="sound.bgm"></span>
-            <input id="glBgmVolume" type="range" min="0" max="1" step="0.05">
-            <span id="glBgmValue" class="sound-value"></span>
-          </label>
-          <label class="sound-mute">
-            <input id="glMute" type="checkbox">
-            <span data-i18n="sound.mute"></span>
-          </label>
         </div>
       </div>
       <div class="fight-stage">

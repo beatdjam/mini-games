@@ -225,6 +225,7 @@ LANG.ja = {
     'sound.sfx': '効果音',
     'sound.bgm': 'BGM',
     'sound.mute': '消音',
+    'sound.settings': '音の設定',
     'battle.allies': '味方',
     'battle.enemies': '敵',
     'battle.ruleTag': '[{n}] ',

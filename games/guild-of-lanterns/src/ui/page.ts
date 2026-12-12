@@ -376,6 +376,7 @@ function wireButtons(): void {
   $<HTMLButtonElement>('glTestRun').addEventListener('click', runArenaTestRun);
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
+  $<HTMLButtonElement>('glSoundButton').addEventListener('click', toggleSoundMenu);
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => setSpeed(parseSpeed(button.dataset.speed)));
   });
@@ -394,6 +395,7 @@ function wireButtons(): void {
   $<HTMLInputElement>('glMute').addEventListener('change', () => {
     data.settings.muted = $<HTMLInputElement>('glMute').checked;
     applySoundSettings();
+    renderMuteState();
     saveSoundSettings();
   });
   // The game's own buttons speak: a tab, a chip, a row's up or down, and the other buttons share one tick.
@@ -550,7 +552,24 @@ function renderSoundSettings(): void {
   $<HTMLInputElement>('glSfxVolume').value = String(data.settings.sfx);
   $<HTMLInputElement>('glBgmVolume').value = String(data.settings.bgm);
   $<HTMLInputElement>('glMute').checked = data.settings.muted;
+  renderMuteState();
   showSoundValues();
+}
+
+// The sound button crosses a slash over its mark while both volumes are muted.
+function renderMuteState(): void {
+  const muted = data.settings.muted;
+  const button = $<HTMLButtonElement>('glSoundButton');
+  button.classList.toggle('muted', muted);
+  button.setAttribute('aria-pressed', String(muted));
+}
+
+// The top band's sound button opens the small popup with the mute and the two volumes. The battle info popup shares the
+// same corner, so opening one puts the other away.
+function toggleSoundMenu(): void {
+  const open = $('glSoundMenu').hidden;
+  if (open) closeFightInfo();
+  setSoundMenuOpen(open);
 }
 
 // The numbers beside the two sliders, always on screen as 0..1 with two decimals.
@@ -1376,8 +1395,14 @@ function closeFightInfo(): void {
 }
 
 function setFightInfoOpen(open: boolean): void {
+  if (open) setSoundMenuOpen(false);
   $('glFightInfo').hidden = !open;
   $<HTMLButtonElement>('glFightInfoButton').setAttribute('aria-expanded', String(open));
+}
+
+function setSoundMenuOpen(open: boolean): void {
+  $('glSoundMenu').hidden = !open;
+  $<HTMLButtonElement>('glSoundButton').setAttribute('aria-expanded', String(open));
 }
 
 // Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
@@ -4655,6 +4680,9 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
     // A row of one or two cards keeps each card within half the row, so a lone member does not stretch across it.
     grid.style.gridTemplateColumns = `repeat(${Math.max(2, cells.length)}, minmax(0, 1fr))`;
     for (const cell of cells) {
+      // When every member sharing a seat has fallen, no card stays at full size: the small cards line up side by side.
+      const allDowned =
+        cell.entries.length > 1 && cell.entries.every(entry => entry.ally !== null && !entry.ally.alive);
       const cards = cell.entries.map(entry => {
         const rules = run?.allies[entry.index]?.gambitRules ?? activeRules()[entry.index] ?? [];
         const card = seatCard(entry.index, entry.seat, entry.ally, run?.tune.gaugeMax ?? BATTLE_TUNE.gaugeMax, rules);
@@ -4668,6 +4696,8 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
       }
       const stack = document.createElement('div');
       stack.className = 'seat-stack';
+      // Two fallen members in one seat are drawn as two small cards beside each other, not one over the other.
+      if (allDowned) stack.classList.add('seat-stack-downed');
       stack.append(...cards);
       grid.append(stack);
     }
