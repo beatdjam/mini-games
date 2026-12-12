@@ -571,15 +571,16 @@ function applySoundSettings(): void {
   musicVolume(); // the music bus reads the volume the engine now holds
 }
 
-// The screen's song: the guild and the build screen have their own, and a fight takes its battlefield's. The upper
-// leagues and each league's last match play that song as the engine's boss arrangement.
+// The screen's song: the guild, the build screen and the dungeon have their own, and a fight takes its battlefield's
+// colour. A strong fight is the fight's own strong arrangement, not the engine's boss arrangement.
 function sceneNow(): { name: string; boss: boolean } {
   let scene: MusicScene = 'guild';
-  let field = battleBackdrop();
-  if (!isGuildMode())
-    scene = screen === 'build' ? 'build' : isArenaMode() && isStrongMatch(arenaMatch) ? 'strong' : 'fight';
-  if (isGuildMode() || screen === 'build') field = 'yard';
-  return { name: sceneMusic(scene, field), boss: scene === 'strong' };
+  if (!isGuildMode()) {
+    if (isDungeonMode() || isDiveMode()) scene = 'dungeon';
+    else if (screen === 'build') scene = 'build';
+    else scene = isArenaMode() && isStrongMatch(arenaMatch) ? 'strong' : 'fight';
+  }
+  return { name: sceneMusic(scene, battleBackdrop()), boss: false };
 }
 
 function clearJingle(): void {

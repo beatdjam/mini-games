@@ -85,8 +85,9 @@ export function musicInit() {
     send.gain.value = musicRoomSend;
     bus.connect(send);
     send.connect(roomSend);
+    musicState.room = send;
   }
-  ['pad', 'arp', 'bass', 'drums', 'tension', 'mel'].forEach(k => {
+  ['pad', 'arp', 'bass', 'drums', 'tension', 'mel', 'amb'].forEach(k => {
     const g = ac.createGain();
     g.gain.value = 0;
     g.connect(bus);
@@ -114,6 +115,9 @@ export function setMusic(name: string, boss?: boolean) {
   musicState.st = boss ? bossArrangement(base) : base;
   musicState.step = 0;
   musicState.next = actx.currentTime + START_DELAY;
+  // a song can ask for its own room send (a deep cave, a dry yard); others keep the game's music send
+  if (musicState.room)
+    musicState.room.gain.setTargetAtTime(musicState.st.send ?? musicRoomSend, actx.currentTime, BUS_SMOOTH);
   const mix = MUSIC.mixOf(name, !!boss);
   if (mix !== null) setMusicMix(mix);
   musicVolume();

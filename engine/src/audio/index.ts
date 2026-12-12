@@ -18,6 +18,7 @@ export {
 export { actx } from './audioCore.ts';
 export { stopMusic, LAYER_MIX, MUSIC, MUSIC_STYLES, musicInit, musicVolume, setMusic, setMusicMix } from './music.ts';
 export type { MusicPart, MusicStyle } from './music.ts';
+export type { AmbienceSpec, AmbientBed, DrumKit, MelodyEvent, MelodyPart } from './musicInstruments.ts';
 export { musicState, playStep } from './musicInstruments.ts';
 export { impulseResponse, setRoom } from './room.ts';
 export type { RoomSpec } from './room.ts';
