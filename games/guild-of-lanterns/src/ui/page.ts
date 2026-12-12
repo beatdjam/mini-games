@@ -3,16 +3,15 @@
 import { closeRulePart, openRulePart } from './parts/rulePart.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, setMusic, setRoom, sfx, unlockAudio } from '@engine/audio/index.ts';
-import { CLASSES, PARTY } from '../data/classes.ts';
+import { PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
 import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
-import { FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
+import { ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
-  ACTION_TARGET,
   COMMON_ACTIONS,
   DEFAULT_RETREAT,
   LOGIC_IDS,
@@ -23,7 +22,7 @@ import {
   type GambitRule,
   type LogicId,
 } from '../data/gambits.ts';
-import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
+import { BATTLE_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
 import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
@@ -35,7 +34,7 @@ import {
   type BattleOutcome,
   type BattleRun,
 } from '../logic/battle.ts';
-import { conditionTarget, deadRules, type DeadRuleReason, type GambitActor } from '../logic/gambit.ts';
+import { deadRules, type DeadRuleReason } from '../logic/gambit.ts';
 import {
   createDive,
   diveResult,
@@ -63,7 +62,6 @@ import {
   memberRank,
   memberRow,
   memberRuleAllowed,
-  memberSeat,
   memberSlotsFor,
   setMemberSeat,
   startArenaBattle,
@@ -121,14 +119,17 @@ import {
   setSelectedMemberIndex,
 } from './app/state.ts';
 import { BattleField } from './field.ts';
+import { BuildBoard } from './board.ts';
 import {
-  BuildBoard,
+  allySeat,
+  boardModel,
+  buildHeading,
   enemySeat,
-  groupSlots,
-  type BoardAllyToken,
-  type BoardEnemyToken,
-  type BoardModel,
-} from './board.ts';
+  memberFirstRule,
+  reachActionFor,
+  type BoardInput,
+  type BuildHeadingMode,
+} from './build/model.ts';
 import { describeAction, describeCondition, describeEnemy } from './describe.ts';
 import {
   BATTLE_ENCOUNTER_BACKDROPS,
@@ -139,7 +140,7 @@ import {
 } from '../data/view.ts';
 import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
-import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
+import { elementChip, elementColor } from './elementHints.ts';
 import { seatBar } from './parts/bars.ts';
 import { fightChip, skillChips } from './parts/chips.ts';
 import { renderElementChart } from './parts/elementChart.ts';
@@ -180,7 +181,7 @@ import {
   toggleDivePick,
 } from './screens/departure.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
-import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
+import { type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
 
 type Speed = number | 'instant';
@@ -874,9 +875,9 @@ function selectMember(index: number): void {
   setSelectedMemberIndex(count === 0 ? 0 : Math.max(0, Math.min(count - 1, index)));
   setReachMemberIndex(selectedMemberIndex());
   // The arrow follows the picked member's first rule, the row the rule column highlights, not a fixed default.
-  const first = activeRules()[selectedMemberIndex()]?.[0];
-  setReachAction(first?.then ?? 'attack');
-  setReachWhen(first?.when ?? { kind: 'nearestEnemy' });
+  const first = memberFirstRule(activeRules(), selectedMemberIndex());
+  setReachAction(first.action);
+  setReachWhen(first.when);
   hideRuleHelp();
   renderParty();
   renderReach();
@@ -1129,7 +1130,20 @@ function prepareFightActions(): void {
 }
 
 function renderBuildTitle(): void {
-  $('glBuildTitle').textContent = matchHeading();
+  const mode: BuildHeadingMode = isArenaMode()
+    ? 'league'
+    : isDungeonMode()
+      ? 'dungeon'
+      : isDiveMode()
+        ? 'dive'
+        : 'trial';
+  $('glBuildTitle').textContent = buildHeading({
+    mode,
+    league: isArenaMode() ? selectedLeagueData() : null,
+    matchIndex: arenaMatch(),
+    dungeonId: dungeonId(),
+    encounter: pageData().encounter,
+  });
 }
 
 function renderFightTitle(): void {
@@ -1166,24 +1180,6 @@ function battleBackdrop(): BattleBackdropId {
   return BATTLE_ENCOUNTER_BACKDROPS[pageData().encounter] ?? 'yard';
 }
 
-// The heading names the league, the match in it and the match itself; the trial names its encounter or dungeon.
-function matchHeading(): string {
-  if (isArenaMode()) {
-    const league = selectedLeagueData();
-    const indexes = leagueMatchIndexes(league);
-    const match = ARENA_MATCHES[arenaMatch()];
-    const position = Math.max(1, indexes.indexOf(arenaMatch()) + 1);
-    return t('arena.matchHeading', {
-      league: t(`league.${league.id}`),
-      n: position,
-      name: match ? t(`arena.match.${match.id}`) : '',
-    });
-  }
-  if (isDungeonMode()) return t('dive.departHeading', { dungeon: t(`dungeon.${dungeonId()}`) });
-  if (isDiveMode()) return t('battle.diveHeading', { dungeon: t(`dungeon.${dungeonId()}`) });
-  return t('battle.trialHeading', { encounter: t(`encounter.${pageData().encounter}`) });
-}
-
 function clampSelection(): void {
   const count = activeParty().length;
   if (count === 0) {
@@ -1213,147 +1209,6 @@ function renderArena(): void {
   $('glArena').hidden = $('glArenaReward').hidden;
 }
 
-// The build screen's reach marks: the selected member and the action the player is on decide what reaches each enemy.
-function memberReachActor(index: number): ReachActor | null {
-  const slot = activeParty()[index];
-  if (!slot) return null;
-  const member = activeMember(index);
-  const row = member ? memberRow(guildArena(), member.id) : slot.row;
-  return { row, reach: CLASS_TUNE[slot.classKind].reach, attack: CLASSES[slot.classKind].attack, airborne: false };
-}
-
-function enemyReachActor(kind: EnemyKind, row: Row): ReachActor {
-  const def = ENEMIES[kind];
-  return { row, reach: def.reach, attack: def.attack, airborne: def.traits.includes('flying') };
-}
-
-// The screen's own view of one enemy, with every field a condition may read. Damage and timing stay in the battle.
-function enemyGambitActor(kind: EnemyKind, row: Row): GambitActor {
-  const def = ENEMIES[kind];
-  return {
-    classKind: null,
-    hp: def.hp,
-    maxHp: def.hp,
-    mp: 0,
-    maxMp: 0,
-    spirit: 0,
-    maxSpirit: 0,
-    alive: true,
-    row,
-    traits: def.traits,
-    element: def.element,
-    attack: def.attack,
-    reach: def.reach,
-    airborne: def.traits.includes('flying'),
-    casting: false,
-    aimTarget: null,
-  };
-}
-
-// The selected member as a condition sees it. A rule that picks an ally or the member itself finds no enemy arrow.
-function selectedGambitActor(): GambitActor | null {
-  const slot = activeParty()[reachMemberIndex()];
-  if (!slot) return null;
-  const member = activeMember(reachMemberIndex());
-  const row = member ? memberRow(guildArena(), member.id) : slot.row;
-  return {
-    classKind: slot.classKind,
-    hp: 1,
-    maxHp: 1,
-    mp: 0,
-    maxMp: 0,
-    spirit: 0,
-    maxSpirit: 0,
-    alive: true,
-    row,
-    traits: [],
-    element: null,
-    attack: CLASSES[slot.classKind].attack,
-    reach: CLASS_TUNE[slot.classKind].reach,
-    airborne: false,
-    casting: false,
-    aimTarget: null,
-  };
-}
-
-interface EnemyPlacement {
-  kind: EnemyKind;
-  row: Row;
-  count: number;
-  slot: number;
-  name: string;
-  spawnIndexes: number[]; // positions in currentOpponents(), so a condition's pick maps back to its token
-}
-
-// One token per enemy when the row has seats for them, so a condition's pick has one token to point at. A row with more
-// enemies than seats keeps the old grouping by kind and adds the count.
-function enemyPlacements(spawns: readonly EnemySpawn[]): EnemyPlacement[] {
-  const totals = new Map<EnemyKind, number>();
-  for (const spawn of spawns) totals.set(spawn.kind, (totals.get(spawn.kind) ?? 0) + 1);
-  const seen = new Map<EnemyKind, number>();
-  const numbers = spawns.map(spawn => {
-    const number = (seen.get(spawn.kind) ?? 0) + 1;
-    seen.set(spawn.kind, number);
-    return number;
-  });
-  const placements: EnemyPlacement[] = [];
-  for (const row of ['front', 'back'] as const) {
-    const entries = spawns.map((spawn, index) => ({ spawn, index })).filter(entry => entry.spawn.row === row);
-    if (entries.length > FRONT_SEATS.length) {
-      const groups = new Map<EnemyKind, number[]>();
-      for (const entry of entries) {
-        const members = groups.get(entry.spawn.kind) ?? [];
-        members.push(entry.index);
-        groups.set(entry.spawn.kind, members);
-      }
-      const slots = groupSlots(groups.size);
-      let at = 0;
-      for (const [kind, indexes] of groups) {
-        const slot = slots[at++];
-        if (slot === undefined) continue;
-        placements.push({ kind, row, count: indexes.length, slot, name: t(`enemy.${kind}`), spawnIndexes: indexes });
-      }
-      continue;
-    }
-    const slots = groupSlots(entries.length);
-    entries.forEach((entry, at) => {
-      const slot = slots[at];
-      if (slot === undefined) return;
-      const kindName = t(`enemy.${entry.spawn.kind}`);
-      const total = totals.get(entry.spawn.kind) ?? 1;
-      const name = total > 1 ? t('board.enemyNumbered', { name: kindName, n: numbers[entry.index]! }) : kindName;
-      placements.push({
-        kind: entry.spawn.kind,
-        row,
-        count: 1,
-        slot,
-        name,
-        spawnIndexes: [entry.index],
-      });
-    });
-  }
-  return placements;
-}
-
-// The token the picked rule aims at: the condition's pick among the enemies, or none for an ally rule.
-function reachTargetToken(placements: readonly EnemyPlacement[], spawns: readonly EnemySpawn[]): EnemyPlacement | null {
-  const condition = reachWhen();
-  if (!condition) return null;
-  const self = selectedGambitActor();
-  if (!self) return null;
-  const actors = spawns.map(spawn => enemyGambitActor(spawn.kind, spawn.row));
-  const target = conditionTarget(condition, { self, allies: [self], enemies: actors });
-  if (!target) return null;
-  const index = actors.indexOf(target);
-  if (index < 0) return null;
-  return placements.find(placement => placement.spawnIndexes.includes(index)) ?? null;
-}
-
-// The chosen action's reach only means something for an enemy; a self or ally action falls back to the normal attack.
-function reachActionFor(action: ActionKind): ActionKind {
-  return ACTION_TARGET[action] === 'enemy' ? action : 'attack';
-}
-
 function renderReach(): void {
   if (isGuildMode() || screen() !== 'build') return;
   setReachAction(reachActionFor(reachAction()));
@@ -1363,7 +1218,7 @@ function renderReach(): void {
 // The board reads the same state as the rule column: the seats, the opponents and what the picked action reaches.
 function renderBoard(): void {
   if (!board || isGuildMode() || screen() !== 'build') return;
-  const model = boardModel();
+  const model = boardModel(boardInput());
   const help = enemyHelp();
   if (
     help &&
@@ -1375,75 +1230,31 @@ function renderBoard(): void {
   board.render(model);
 }
 
-function boardModel(): BoardModel {
-  const allies: BoardAllyToken[] = [];
-  activeParty().forEach((slot, index) => {
-    const seat = memberSeatFor(slot, index);
-    const row = seatRow(seat);
-    const member = activeMember(index);
-    const elements = member ? memberElementChoices(member) : [];
-    const note =
-      slot.classKind === 'swordsman' && row === 'back'
-        ? t('guild.formation.noReach')
-        : slot.classKind === 'archer' && row === 'front'
-          ? t('guild.formation.frontPenalty')
-          : null;
-    allies.push({
-      index,
-      memberId: member?.id ?? null,
-      seat,
-      name: memberName(index),
-      title: note ? `${memberName(index)}${t('list.sep')}${note}` : memberName(index),
-      meta: member
-        ? `${t(`class.${member.classKind}`)}${t('builder.memberMetaSep')}${t(`temperament.${member.temperament}`)}`
-        : `${t(`class.${slot.classKind}`)}${t('builder.memberMetaSep')}${t(`row.${row}`)}`,
-      classKind: slot.classKind,
-      elements,
-      weak: member ? memberHitsWeakness(member) : false,
-      note,
-    });
-  });
-
-  const spawns = currentOpponents();
-  const placements = enemyPlacements(spawns);
-  const target = reachTargetToken(placements, spawns);
-  const actor = memberReachActor(reachMemberIndex());
-  const enemies: BoardEnemyToken[] = placements.map(placement => {
-    const reach = actor ? reachMark(actor, enemyReachActor(placement.kind, placement.row), reachAction()) : null;
-    return {
-      kind: placement.kind,
-      row: placement.row,
-      count: placement.count,
-      slot: placement.slot,
-      reach,
-      name: placement.name,
-      arrow: placement === target && reach === 'reach',
-      title: boardEnemyTitle(placement.name, placement.kind, placement.count),
-    };
-  });
-
-  return {
-    allies,
-    enemies,
-    allyLabel: t('board.side.ally'),
-    enemyLabel: t('board.side.enemy'),
-    reachFromIndex: reachMemberIndex(),
-    selectedEnemySeat: enemyHelp()?.seat ?? null,
-    emptyTitle: t('guild.formation.empty'),
-    moveTitle: t('guild.formation.moveHere'),
-  };
-}
-
-// The token's title carries the detail the board draws small: the attribute, the traits and the weak points.
-function boardEnemyTitle(name: string, kind: EnemyKind, count: number): string {
-  const def = ENEMIES[kind];
-  const parts = [t('builder.enemyCount', { name, n: count })];
-  if (def.element) parts.push(t(`element.${def.element}`));
-  for (const trait of def.traits) parts.push(t(`trait.${trait}`));
-  for (const note of weaknessNotes(def.element)) {
-    if (note.textContent) parts.push(note.textContent);
+// The state the model takes: the party as the screen shows it, the opponents, and the member and rule the marks follow.
+function boardInput(): BoardInput {
+  const dungeon = isDungeonMode();
+  const diveSeats: Record<string, Seat> = dungeon ? { ...divePickSeats() } : {};
+  if (dungeon) {
+    for (const member of currentGuildDive?.members ?? []) diveSeats[member.id] = member.seat;
   }
-  return parts.join(t('list.sep'));
+  return {
+    allies: activeParty().map((slot, index) => {
+      const member = activeMember(index);
+      return {
+        slot,
+        member,
+        seat: allySeat(slot, index, { arena: guildArena(), dungeon, diveSeats }),
+        reachRow: member ? memberRow(guildArena(), member.id) : slot.row,
+        name: memberName(index),
+        elements: member ? memberElementChoices(member) : [],
+      };
+    }),
+    opponents: currentOpponents(),
+    reachMemberIndex: reachMemberIndex(),
+    reachAction: reachAction(),
+    reachWhen: reachWhen(),
+    selectedEnemySeat: enemyHelp()?.seat ?? null,
+  };
 }
 
 // The reward's skills also get their explanation, so a match says what its prize does before the fight.
@@ -1480,33 +1291,6 @@ function memberName(index: number): string {
   if (member) return t(`member.${member.id}`);
   const slot = activeParty()[index];
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
-}
-
-// Whether the member's attributes beat one of the opponents the builder shows now.
-function memberHitsWeakness(member: GuildMember): boolean {
-  const elements = memberElementChoices(member);
-  if (elements.length === 0) return false;
-  for (const spawn of currentOpponents()) {
-    const defender = ENEMIES[spawn.kind].element;
-    if (!defender) continue;
-    const match = elementMatchups(defender);
-    if (elements.some(element => match.strong.includes(element))) return true;
-  }
-  return false;
-}
-
-// A trial slot carries no guild id, so its seat comes from its place in the fixed party. A guild member reads the
-// seat of the dive being built, or the dive in progress.
-function memberSeatFor(unit: GuildMember | PartySlot, index: number): number {
-  if ('id' in unit) {
-    if (isDungeonMode()) {
-      const dive = currentGuildDive;
-      const seat = dive?.members.find(member => member.id === unit.id)?.seat ?? divePickSeats()[unit.id];
-      if (seat !== undefined) return seat;
-    }
-    return memberSeat(guildArena(), unit.id);
-  }
-  return unit.seat ?? index + 1;
 }
 
 // The row a member stands in on the screen it is being built for. A dive member reads the dive's seat.
