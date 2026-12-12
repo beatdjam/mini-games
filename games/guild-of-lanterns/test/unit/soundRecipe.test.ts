@@ -10,25 +10,29 @@ import {
 } from '../../src/data/sfx.ts';
 
 // The rebuilt sounds keep the recipe's numbers: layer count, frequencies, time constants, levels and wet.
-test('the sword keeps the recipe wind, metal pair and body', () => {
+test('the sword keeps the recipe wind, fixed metal partials, body and blade weight', () => {
   const sword = SFX_LAYERS['gl.hitSword'];
-  expect(sword).toHaveLength(3);
+  expect(sword).toHaveLength(4);
   const wind = sword[0]!;
   expect(wind.type).toBe('noise');
-  expect(wind.filter).toEqual({ kind: 'bandpass', from: 5000, to: 700, q: 1.4 });
-  expect(wind.gain).toMatchObject({ peak: 0.9, decayTau: 0.07 });
+  expect(wind.filter).toEqual({ kind: 'bandpass', from: 4500, to: 800, q: 1.4 });
+  expect(wind.gain).toMatchObject({ peak: 0.9, decayTau: 0.06 });
   const metal = sword[1]!;
   expect(metal.type).toBe('triangle');
-  expect(metal.partials?.map(p => p.from)).toEqual([2400, 3600]);
-  expect(metal.partials?.map(p => p.to)).toEqual([500, 800]);
-  expect(metal.partials?.map(p => p.gain)).toEqual([0.5, 0.3]);
-  expect(metal.partials?.map(p => p.decayTau)).toEqual([0.05, 0.035]);
+  expect(metal.partials?.map(p => p.from)).toEqual([2630, 3910, 5270]);
+  expect(metal.partials?.map(p => p.to)).toEqual([undefined, undefined, undefined]);
+  expect(metal.partials?.map(p => p.gain)).toEqual([0.16, 0.1, 0.06]);
+  expect(metal.partials?.map(p => p.decayTau)).toEqual([0.03, 0.02, 0.015]);
   const body = sword[2]!;
   expect(body.type).toBe('sine');
-  expect(body.pitch?.from).toBe(160);
-  expect(body.gain).toMatchObject({ peak: 0.4, decayTau: 0.03 });
+  expect(body.pitch?.from).toBe(150);
+  expect(body.gain).toMatchObject({ peak: 0.45, decayTau: 0.035 });
+  const blade = sword[3]!;
+  expect(blade.type).toBe('noise');
+  expect(blade.filter).toEqual({ kind: 'lowpass', from: 700 });
+  expect(blade.gain).toMatchObject({ peak: 0.25, decayTau: 0.04 });
   for (const layer of sword) {
-    expect(layer.dur).toBe(0.38);
+    expect(layer.dur).toBe(0.35);
     expect(layer.reverb).toBe(SOUND_WET.sword);
   }
   expect(SOUND_WET.sword).toBe(0.18);
@@ -46,25 +50,32 @@ test('the arrow keeps the recipe wind, wood knock and high tick', () => {
   expect(arrow[2]!.gain.peak).toBe(0.2);
 });
 
-test('the element keeps the recipe swell, scatter, glide, sparkles and body', () => {
+test('the element keeps the recipe swell, scatter, pad, sparkles and body', () => {
   const fire = SFX_LAYERS['gl.hitFire'];
   expect(fire).toHaveLength(5);
   const swell = fire[0]!;
   expect(swell.type).toBe('noise');
   expect(swell.filter).toEqual({ kind: 'lowpass', from: 900 });
-  expect(swell.gain).toMatchObject({ peak: 0.8, attack: 0.18, decayAt: 0.45, decayTau: 0.3 });
+  expect(swell.gain).toMatchObject({ peak: 0.95, attack: 0.18, decayAt: 0.45, decayTau: 0.3 });
   const crackle = fire[1]!;
   expect(crackle.type).toBe('grain');
   expect(crackle.filter).toEqual({ kind: 'highpass', from: 1500 });
   expect(crackle.grain).toMatchObject({ count: 26, from: 0.08, to: 0.85, lenMin: 0.004, lenMax: 0.015 });
-  const glide = fire[2]!;
-  expect(glide.pitch?.from).toBe(146.8);
-  expect(glide.gain).toMatchObject({ peak: 0.45, shape: 'sin' });
+  const padChord = fire[2]!;
+  expect(padChord.type).toBe('sine');
+  expect(padChord.pitch).toBeUndefined();
+  expect(padChord.partials?.map(p => p.from)).toEqual([
+    expect.closeTo(146.83, 1),
+    expect.closeTo(174.61, 1),
+    expect.closeTo(220, 1),
+  ]);
+  expect(padChord.partials?.map(p => p.gain)).toEqual([1 / 3, 1 / 3, 1 / 3]);
+  expect(padChord.gain).toMatchObject({ peak: 0.2, attack: 0.25 });
   const sparkle = fire[3]!;
   expect(sparkle.partials?.map(p => p.from)).toEqual([587, 880, 1175]);
-  expect(sparkle.partials?.map(p => p.at)).toEqual([0.55, 0.66, 0.78]);
-  expect(sparkle.partials?.map(p => p.gain)).toEqual([0.22, 0.22, 0.22]);
-  expect(sparkle.partials?.map(p => p.decayTau)).toEqual([0.09, 0.09, 0.09]);
+  expect(sparkle.partials?.map(p => p.at)).toEqual([0.65, 0.76, 0.88]);
+  expect(sparkle.partials?.map(p => p.gain)).toEqual([0.1, 0.1, 0.1]);
+  expect(sparkle.partials?.map(p => p.decayTau)).toEqual([0.05, 0.05, 0.05]);
   const low = fire[4]!;
   expect(low.pitch?.from).toBe(73.4);
   expect(low.start).toBe(0.08);
@@ -74,7 +85,7 @@ test('the element keeps the recipe swell, scatter, glide, sparkles and body', ()
     expect(layer.reverb).toBe(SOUND_WET.element);
   }
   expect(SOUND_WET.element).toBe(0.3);
-  // the other elements change the swell, the glide and the sparkles; water also swaps the crackles for drops
+  // the other elements change the swell, the pad chord and the sparkles; water also swaps the crackles for drops
   for (const element of ['water', 'wind', 'earth', 'light'] as const) {
     const layers =
       SFX_LAYERS[
@@ -89,7 +100,11 @@ test('the element keeps the recipe swell, scatter, glide, sparkles and body', ()
     const voice = ELEMENT_VOICES[element];
     expect(layers, element).toHaveLength(5);
     expect(layers[0]!.filter?.from, element).toBe(voice.noise === 'bandpass' ? voice.lowpass / 2 : voice.lowpass);
-    expect(layers[2]!.pitch?.from, element).toBe(voice.glide);
+    expect(
+      layers[2]!.partials?.map(p => p.from),
+      element,
+    ).toEqual([...voice.pad]);
+    expect(layers[2]!.pitch, element).toBeUndefined();
     if (voice.sparkle)
       expect(
         layers[3]!.partials?.map(p => p.from),
@@ -103,6 +118,36 @@ test('the element keeps the recipe swell, scatter, glide, sparkles and body', ()
   expect(SFX_LAYERS['gl.hitEarth'][3]!.gain.peak).toBe(0.6);
   expect(SFX_LAYERS['gl.hitLight'][0]!.reverb).toBe(0.4);
   expect(SFX_LAYERS['gl.hitLight'][3]!.partials?.[0]!.decayTau).toBe(0.16);
+});
+
+test('the sword and every element keep their tones still and far under the noise', () => {
+  const tables = [
+    SFX_LAYERS['gl.hitSword'],
+    SFX_LAYERS['gl.hitFire'],
+    SFX_LAYERS['gl.hitWater'],
+    SFX_LAYERS['gl.hitWind'],
+    SFX_LAYERS['gl.hitEarth'],
+    SFX_LAYERS['gl.hitLight'],
+  ];
+  for (const layers of tables) {
+    // a pure tone keeps its pitch; the motion is left to the noise's filter
+    for (const layer of layers) {
+      if (layer.pitch?.to !== undefined) expect(layer.pitch.to, layer.type).toBe(layer.pitch.from);
+    }
+    const noisePeak = Math.max(...layers.filter(layer => layer.type === 'noise').map(layer => layer.gain.peak));
+    const tonePeaks = layers
+      .filter(layer => layer.type === 'sine' || layer.type === 'triangle')
+      .map(layer => {
+        const tones: number[] = [];
+        if (layer.pitch) tones.push(layer.pitch.from);
+        for (const partial of layer.partials ?? []) tones.push(partial.from);
+        // the low body and the core are under 200 Hz: the tone that made the laser sound lives above it
+        if (!tones.some(hz => hz >= 200)) return 0;
+        const partialPeak = Math.max(...(layer.partials ?? [{ gain: 1 }]).map(partial => partial.gain));
+        return layer.gain.peak * partialPeak;
+      });
+    expect(Math.max(...tonePeaks)).toBeLessThanOrEqual(noisePeak / 3);
+  }
 });
 
 test('the screen sounds keep the recipe tones and their peaks inside 0.10..0.15', () => {
@@ -123,11 +168,13 @@ test('the composed sounds point at the source table instead of copying its value
   const sword = SFX_LAYERS['gl.hitSword'];
   const arrow = SFX_LAYERS['gl.hitArrow'];
   const fire = SFX_LAYERS['gl.hitFire'];
-  // heavy blow keeps the sword's own layers and only stretches the metal
-  expect(SFX_LAYERS['gl.heavyBlow']).toHaveLength(4);
+  // heavy blow keeps the sword's own layers and only stretches the metal's decay
+  expect(SFX_LAYERS['gl.heavyBlow']).toHaveLength(sword.length + 1);
   expect(SFX_LAYERS['gl.heavyBlow'][0]).toBe(sword[0]);
-  expect(SFX_LAYERS['gl.heavyBlow'][1]!.partials?.map(p => p.decayTau)).toEqual([0.2, 0.2]);
+  expect(SFX_LAYERS['gl.heavyBlow'][1]!.partials?.map(p => p.decayTau)).toEqual([0.2, 0.2, 0.2]);
   expect(SFX_LAYERS['gl.heavyBlow'][2]).toBe(sword[2]);
+  expect(SFX_LAYERS['gl.heavyBlow'][3]).toBe(sword[3]);
+  expect(SFX_LAYERS['gl.heavyBlow'][4]!.pitch?.from).toBe(80);
   // assault arrives with the sword's core
   expect(SFX_LAYERS['gl.assault'][1]!.pitch?.from).toBe(sword[2]!.pitch?.from);
   expect(SFX_LAYERS['gl.assault'][1]!.start).toBe(0.28);

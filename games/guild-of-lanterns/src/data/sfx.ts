@@ -173,13 +173,21 @@ export type AccentKind = 'strong' | 'crit';
 const CAST_AUTO_STOP_SEC = 3; // 仮; the audition page lets the held cast sound this long
 
 const note = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
+const G2 = note(43);
+const B2 = note(47);
 const D2 = note(38);
 const D3 = note(50);
+const F3 = note(53);
 const A2 = note(45);
 const A3 = note(57);
 const G3 = note(55);
+const AS3 = note(58); // B♭3
+const C4 = note(60);
 const D4 = note(62);
+const E4 = note(64);
 const F4 = note(65);
+const FS4 = note(66); // F♯4
+const G4 = note(67);
 const A4 = note(69);
 const BB3 = 466.16; // the recipe's B♭3: the one note deliberately outside D dorian
 const D5 = note(74);
@@ -245,13 +253,12 @@ export function strongHit(base: readonly Layer[]): Layer[] {
 // One layer of a rebuilt sound: the engine's recipe row (type, filter, pitch, gain, start, dur, reverb).
 export type SoundLayer = Layer;
 
-// The fire row of the recipe and its colour changes (provisional, 仮). A row changes the swelling noise, the glide and
-// the sparkles; the water swaps the crackles for three drops and the earth swaps the sparkles for one low sine.
+// The fire row of the recipe and its colour changes (provisional, 仮). A row changes the swelling noise, the swell pad
+// and the sparkles; the water swaps the crackles for three drops and the earth swaps the sparkles for one low sine.
 export interface ElementVoice {
-  glide: number; // Hz
+  pad: readonly number[]; // Hz; the swell pad's chord, the root carrying the element
   lowpass: number; // Hz
   sparkle: readonly [number, number, number] | null; // Hz; null: one low sine instead
-  sweep: number; // s; the glide's rise
   sparkleTau: number; // s
   wet: number; // 0..1
   noise: 'lowpass' | 'bandpass'; // the swell's filter
@@ -260,54 +267,49 @@ export interface ElementVoice {
 }
 export const ELEMENT_VOICES: Record<Exclude<Element, 'dark'>, ElementVoice> = {
   fire: {
-    glide: 146.8,
+    pad: [D3, F3, A3], // Dm
     lowpass: 900,
     sparkle: [587, 880, 1175],
-    sweep: 1.1,
-    sparkleTau: 0.09,
+    sparkleTau: 0.05,
     wet: SOUND_WET.element,
     noise: 'lowpass',
     drops: false,
     total: 1.1,
   },
   water: {
-    glide: 196,
+    pad: [G3, AS3, D4], // Gm
     lowpass: 600,
     sparkle: [784, 988, 1175],
-    sweep: 1.1,
-    sparkleTau: 0.09,
+    sparkleTau: 0.05,
     wet: SOUND_WET.element,
     noise: 'lowpass',
     drops: true,
     total: 1.1,
   },
   wind: {
-    glide: 262,
+    pad: [C4, E4, G4], // C
     lowpass: 1400,
     sparkle: [880, 1175, 1568],
-    sweep: 0.7,
-    sparkleTau: 0.09,
+    sparkleTau: 0.05,
     wet: SOUND_WET.element,
     noise: 'bandpass',
     drops: false,
     total: 1.1,
   },
   earth: {
-    glide: 98,
+    pad: [G2, B2, D3], // G
     lowpass: 450,
     sparkle: null,
-    sweep: 0.8,
-    sparkleTau: 0.09,
+    sparkleTau: 0.05,
     wet: SOUND_WET.element,
     noise: 'lowpass',
     drops: false,
     total: 0.8,
   },
   light: {
-    glide: 294,
+    pad: [D4, FS4, A4], // D
     lowpass: 2000,
     sparkle: [1175, 1568, 2093],
-    sweep: 1.1,
     sparkleTau: 0.16,
     wet: 0.4,
     noise: 'lowpass',
@@ -315,19 +317,19 @@ export const ELEMENT_VOICES: Record<Exclude<Element, 'dark'>, ElementVoice> = {
     total: 1.1,
   },
 };
-// The recipe's five layers (provisional, 仮): the swell, the crackles (or the water's drops), the rising glide, the
-// three sparkles (or the earth's low sine) and the low body.
+// Where the three sparkles of the magic sound begin after the swell (provisional, 仮).
+const SPARKLE_AT = [0.65, 0.76, 0.88] as const;
+// The recipe's five layers (provisional, 仮): the swell, the crackles (or the water's drops), the pad chord, the
+// three sparkles (or the earth's low sine) and the low body. No layer moves its pitch; the motion stays in the noise.
 function elementLayers(v: ElementVoice): Layer[] {
   const wet = v.wet;
-  const glideTo = v.glide * 1.78; // just under an octave
-  const sparkleAt = [0.55, 0.66, 0.78] as const;
   const swell: Layer = {
     type: 'noise',
     filter:
       v.noise === 'bandpass'
         ? { kind: 'bandpass', from: v.lowpass / 2, to: v.lowpass * 1.5 }
         : { kind: 'lowpass', from: v.lowpass },
-    gain: { peak: 0.8, attack: 0.18, decayAt: 0.45, decayTau: 0.3 },
+    gain: { peak: 0.95, attack: 0.18, decayAt: 0.45, decayTau: 0.3 },
     dur: v.total,
     reverb: wet,
   };
@@ -347,11 +349,18 @@ function elementLayers(v: ElementVoice): Layer[] {
         dur: v.total,
         reverb: wet,
       };
+  const padChord: Layer = {
+    type: 'sine',
+    partials: v.pad.map(from => ({ from, gain: 1 / v.pad.length })),
+    gain: { peak: 0.2, attack: 0.25 },
+    dur: v.total,
+    reverb: wet,
+  };
   const sparkle: Layer = v.sparkle
     ? {
         type: 'sine',
         gain: { peak: 1 },
-        partials: v.sparkle.map((hz, i) => ({ from: hz, gain: 0.22, decayTau: v.sparkleTau, at: sparkleAt[i] })),
+        partials: v.sparkle.map((hz, i) => ({ from: hz, gain: 0.1, decayTau: v.sparkleTau, at: SPARKLE_AT[i] })),
         dur: v.total,
         reverb: wet,
       }
@@ -365,13 +374,7 @@ function elementLayers(v: ElementVoice): Layer[] {
   return [
     swell,
     scatter,
-    {
-      type: 'sine',
-      pitch: { from: v.glide, to: glideTo, sweep: v.sweep },
-      gain: { peak: 0.45, shape: 'sin' },
-      dur: v.total,
-      reverb: wet,
-    },
+    padChord,
     sparkle,
     {
       type: 'sine',
@@ -394,26 +397,34 @@ const ELEMENT_LAYERS: Record<Exclude<Element, 'dark'>, readonly Layer[]> = {
 const SWORD: readonly Layer[] = [
   {
     type: 'noise',
-    filter: { kind: 'bandpass', from: 5000, to: 700, q: 1.4 },
-    gain: { peak: 0.9, attack: 0.002, decayTau: 0.07 },
-    dur: 0.38,
+    filter: { kind: 'bandpass', from: 4500, to: 800, q: 1.4 },
+    gain: { peak: 0.9, attack: 0.002, decayTau: 0.06 },
+    dur: 0.35,
     reverb: SOUND_WET.sword,
   },
   {
     type: 'triangle',
     gain: { peak: 1, attack: 0.002 },
     partials: [
-      { from: 2400, to: 500, gain: 0.5, decayTau: 0.05, sweep: 0.1 },
-      { from: 3600, to: 800, gain: 0.3, decayTau: 0.035, sweep: 0.1 },
+      { from: 2630, gain: 0.16, decayTau: 0.03 },
+      { from: 3910, gain: 0.1, decayTau: 0.02 },
+      { from: 5270, gain: 0.06, decayTau: 0.015 },
     ],
-    dur: 0.38,
+    dur: 0.35,
     reverb: SOUND_WET.sword,
   },
   {
     type: 'sine',
-    pitch: { from: 160 },
-    gain: { peak: 0.4, attack: 0.002, decayTau: 0.03 },
-    dur: 0.38,
+    pitch: { from: 150 },
+    gain: { peak: 0.45, attack: 0.002, decayTau: 0.035 },
+    dur: 0.35,
+    reverb: SOUND_WET.sword,
+  },
+  {
+    type: 'noise',
+    filter: { kind: 'lowpass', from: 700 },
+    gain: { peak: 0.25, attack: 0.002, decayTau: 0.04 },
+    dur: 0.35,
     reverb: SOUND_WET.sword,
   },
 ];
@@ -500,10 +511,17 @@ const ALLY_DOWN: readonly Layer[] = [
   },
 ];
 const HEAVY_BLOW: readonly Layer[] = [
-  SWORD[0],
+  SWORD[0]!,
   { ...SWORD[1]!, partials: SWORD[1]!.partials!.map(partial => ({ ...partial, decayTau: 0.2 })) },
-  SWORD[2],
-  { type: 'sine', pitch: { from: 80 }, gain: { peak: 0.5, attack: 0.002, decayTau: 0.06 }, dur: 0.38, reverb: 0 },
+  SWORD[2]!,
+  SWORD[3]!,
+  {
+    type: 'sine',
+    pitch: { from: 80 },
+    gain: { peak: 0.5, attack: 0.002, decayTau: 0.06 },
+    dur: SWORD[0]!.dur,
+    reverb: 0,
+  },
 ];
 const TRIP: readonly Layer[] = [
   {
