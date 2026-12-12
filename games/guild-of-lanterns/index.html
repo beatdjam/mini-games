@@ -481,15 +481,19 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 #glLayout{min-height:0}
 #glBuild,#glBattle{height:calc(100vh - 86px);overflow:hidden;margin-bottom:0}
 #glBuild{display:flex;flex-direction:column;gap:8px;position:relative;padding:0;border:0;background:transparent}
-.build-top{display:flex;align-items:flex-start;gap:8px 12px;flex:0 0 auto;min-width:0}
-.build-head{flex:0 0 220px;min-width:0}
-.build-settings{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.build-top{flex:0 0 auto;min-width:0}
+.build-settings{min-width:0;display:flex;flex-direction:column;gap:4px}
+.build-floors-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+.build-title{flex:0 0 auto;margin:0}
+.build-floors-row .dungeon-floors{margin-bottom:0}
 .build-settings .arena{margin:0;padding:6px 8px;border:0;background:transparent;border-radius:0}
 .build-selects{display:flex;flex-wrap:wrap;gap:2px 12px}
 .build-selects .row{margin:0}
 .match-title{font-size:var(--gl-font-heading);font-weight:var(--gl-weight-heading);letter-spacing:.08em;color:var(--gl-heading-gold);text-transform:uppercase;margin-bottom:4px}
 .build-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,46%);gap:12px;flex:1;min-height:0}
 .build-board{display:flex;flex-direction:column;min-height:0;gap:6px;border:1px solid var(--gl-line-soft);border-radius:var(--gl-radius);background:var(--gl-panel-fill);padding:var(--gl-pad)}
+.build-side{display:flex;flex-direction:column;min-height:0;gap:8px}
+.build-side>.build-rules{flex:1 1 auto}
 .board{position:relative;flex:1;min-height:0;overflow:hidden;border:0;background:transparent;border-radius:0}
 .board-canvas{position:absolute;inset:0;display:block;pointer-events:none}
 .board-layer{position:absolute;inset:0;pointer-events:none}
@@ -513,7 +517,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .board-enemy-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .board-enemy-tag{flex:0 0 auto;font-size:var(--gl-font-tiny);font-weight:800;line-height:1.4;border:1px solid currentColor;border-radius:4px;padding:0 4px;background:var(--gl-sunk)}
 .board-enemy-count{flex:0 0 auto;font-size:var(--gl-font-tiny);font-weight:800;color:var(--gl-muted)}
-.board-enemy-seat{position:absolute;left:6px;top:2px;font-size:var(--gl-font-tiny);font-weight:800;color:var(--gl-dim)}
 .board-cell.empty{display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10px;color:var(--gl-dim);background:transparent;border-radius:6px;cursor:pointer}
 .board-cell.empty:hover{background:var(--gl-lamp-hairline);color:var(--gl-lamp-soft)}
 .board-seat-number{padding:0 2px;font-size:10px;line-height:1.2;color:var(--gl-dim);background:var(--gl-seat-plate);border:1px solid var(--gl-line-faint);border-radius:2px;cursor:pointer}
@@ -583,11 +586,13 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
 .rule-effect.strong{color:var(--gl-lamp-soft)}
 .rule-effect.weak{color:#9aa7b3}
 #glBuildBatchResult{position:static;width:auto;max-height:none;overflow:visible;margin:0;border:0;border-top:1px solid var(--gl-line);background:transparent;padding:8px 0 0;border-radius:0;box-shadow:none;flex:0 0 auto}
-#glRetreat{margin-top:8px}
+#glRetreat{margin-top:0;flex:0 0 auto;padding:var(--gl-pad);border-radius:var(--gl-radius)}
 #glRetreat .rule{grid-template-columns:1.5em minmax(0,1fr) 5.2em;grid-template-areas:'num when value';margin-top:0}
-#glRetreat .rule.retreat-row{grid-template-columns:1.5em minmax(0,1fr) 5.2em auto;grid-template-areas:'num when value remove'}
+#glRetreat .rule.retreat-row{grid-template-columns:var(--gl-build-rule-num) minmax(0,1fr) auto;grid-template-areas:'num when remove'}
 #glRetreat .rule + .rule{margin-top:4px}
 #glRetreat .rule select{min-width:0;width:100%}
+#glRetreat .retreat-when-part{grid-area:when}
+#glRetreat .retreat-when-part.open>select{flex:1 1 0;width:auto}
 #glRetreat .rule-value{grid-area:value}
 .retreat-remove{grid-area:remove;display:flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;padding:0;border:1px solid var(--gl-line-faint);border-radius:4px;background:transparent;color:var(--gl-muted);font:inherit;font-size:var(--gl-font-tiny);font-weight:900;cursor:pointer}
 .retreat-remove:hover:not(:disabled){border-color:var(--gl-lamp);color:var(--gl-lamp-soft)}
@@ -770,7 +775,6 @@ button:disabled{opacity:.4;color:var(--gl-disabled);cursor:default}
   #glBuild,#glBattle{height:auto;overflow:visible}
   .build-top,.build-main,.fight-bottom{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
   .build-top{display:flex;flex-direction:column}
-  .build-head{flex:none}
   .build-main{grid-template-columns:minmax(0,1fr)}
   .board{min-height:420px}
   #glParty{overflow:visible}
@@ -926,10 +930,11 @@ span.seat-emblem{
   <div id="glLayout" hidden>
     <section class="panel gl-panel" id="glBuild" hidden>
       <div class="build-top" id="glBuildTop">
-        <div class="build-head">
-          <h2 class="gl-head" data-i18n="builder.title"></h2>
-        </div>
         <div class="build-settings">
+          <div class="build-floors-row">
+            <h2 class="gl-head build-title" data-i18n="builder.title"></h2>
+            <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
+          </div>
           <section id="glArena" class="arena gl-panel" hidden>
             <div id="glArenaReward" class="arena-reward"></div>
           </section>
@@ -952,7 +957,6 @@ span.seat-emblem{
               <button id="glLoadPreset" type="button" data-i18n="builder.loadPreset"></button>
             </div>
           </div>
-          <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
           <div id="glDivePicks" class="dive-picks" hidden></div>
           <div id="glDiveNote" class="dive-note" hidden></div>
         </div>
@@ -960,14 +964,16 @@ span.seat-emblem{
       <div class="build-main">
         <div class="build-board">
           <div id="glBoard" class="board"></div>
-          <section class="member retreat" id="glRetreat"></section>
         </div>
-        <div class="build-rules">
-          <div id="glMemberHead" class="build-member" hidden></div>
-          <div id="glParty"></div>
-          <div id="glRuleHelp" class="rule-help" hidden></div>
-          <div id="glEnemyHelp" class="enemy-help gl-panel" hidden></div>
-          <div id="glBuildBatchResult" hidden></div>
+        <div class="build-side">
+          <div class="build-rules">
+            <div id="glMemberHead" class="build-member" hidden></div>
+            <div id="glParty"></div>
+            <div id="glRuleHelp" class="rule-help" hidden></div>
+            <div id="glEnemyHelp" class="enemy-help gl-panel" hidden></div>
+            <div id="glBuildBatchResult" hidden></div>
+          </div>
+          <section class="member retreat" id="glRetreat"></section>
         </div>
       </div>
     </section>
