@@ -169,6 +169,9 @@ export const SFX_ACCENT = {
 } as const;
 export type AccentKind = 'strong' | 'crit';
 
+// The most a fall's tone may still move its pitch (provisional, 仮): v2 keeps one short, quiet descent under the thud.
+export const SFX_FALL_TONE = { peak: 0.15, sec: 0.2 } as const;
+
 // The cast's held rise: stopped by stopCast, which also plays the stop sound (provisional, 仮).
 const CAST_AUTO_STOP_SEC = 3; // 仮; the audition page lets the held cast sound this long
 
@@ -466,8 +469,8 @@ const ENEMY_DOWN: readonly Layer[] = [
   {
     type: 'triangle',
     pitch: { from: 320, to: 70 },
-    gain: { peak: 0.4, attack: 0.002, decayTau: 0.16 },
-    dur: 0.5,
+    gain: { peak: 0.09, attack: 0.002, decayTau: 0.08 },
+    dur: SFX_FALL_TONE.sec,
     reverb: 0,
   },
   {
@@ -490,8 +493,8 @@ const ALLY_DOWN: readonly Layer[] = [
   {
     type: 'triangle',
     pitch: { from: 240, to: 55 },
-    gain: { peak: 0.3, attack: 0.002, decayTau: 0.22 },
-    dur: 0.7,
+    gain: { peak: 0.05, attack: 0.002, decayTau: 0.11 },
+    dur: SFX_FALL_TONE.sec,
     reverb: SOUND_WET.downAlly,
   },
   {
@@ -559,10 +562,16 @@ const COVER: readonly Layer[] = [
     dur: 0.15,
     reverb: 0,
   },
-  { type: 'sine', pitch: { from: 220 }, gain: { peak: 0.3, attack: 0.002, decayTau: 0.08 }, dur: 0.15, reverb: 0 },
+  { type: 'sine', pitch: { from: 220 }, gain: { peak: 0.09, attack: 0.002, decayTau: 0.08 }, dur: 0.15, reverb: 0 },
 ];
 const AIMED_SHOT: readonly Layer[] = [
-  { type: 'sine', pitch: { from: 1568 }, gain: { peak: 0.08, attack: 0.002, decayTau: 0.03 }, dur: 0.05, reverb: 0 },
+  {
+    type: 'sine',
+    pitch: { from: 1568 },
+    gain: { peak: 0.05, attack: 0.002, decayTau: 0.03 },
+    dur: 0.03,
+    reverb: 0,
+  },
   ...offset(ARROW, 0.25),
 ];
 const DOUBLE_SHOT: readonly Layer[] = [
@@ -573,9 +582,16 @@ const DOUBLE_SHOT: readonly Layer[] = [
 const INTERRUPT_SHOT: readonly Layer[] = [ARROW[0]!];
 const CAST_STOP: readonly Layer[] = [
   {
+    type: 'noise',
+    filter: { kind: 'lowpass', from: 900 },
+    gain: { peak: 0.2, attack: 0.002, decayTau: 0.04 },
+    dur: 0.12,
+    reverb: 0,
+  },
+  {
     type: 'sine',
-    pitch: { from: 800, to: 200, sweep: 0.12 },
-    gain: { peak: 0.25, attack: 0.002, decayTau: 0.06 },
+    pitch: { from: 300 },
+    gain: { peak: 0.06, attack: 0.002, decayTau: 0.05 },
     dur: 0.12,
     reverb: 0,
   },
@@ -628,19 +644,13 @@ const HEAL: readonly Layer[] = [
 ];
 const PRAYER: readonly Layer[] = [pad([D4, F4, A4, note(64)], 0, 1, 0.18, 0), bell(D5, 0.3, 0.4, 0.12, 0.6, 0)];
 const PURIFY: readonly Layer[] = [
+  pad([D5, F5, A5], 0, 0.8, 0.12, 0),
   {
     type: 'sine',
-    pitch: { from: 1047, to: 1568, sweep: 0.5 },
-    gain: { peak: 0.18, attack: 0.002, decayTau: 0.3 },
-    dur: 0.5,
-    reverb: 0,
-  },
-  {
-    type: 'sine',
-    gain: { peak: 0.12 },
+    gain: { peak: 1 },
     partials: [
-      { from: 1568, gain: 1, decayTau: 0.12, at: 0.5 },
-      { from: 2093, gain: 1, decayTau: 0.12, at: 0.6 },
+      { from: 1568, gain: 0.08, decayTau: 0.08, at: 0.3 },
+      { from: 2093, gain: 0.08, decayTau: 0.08, at: 0.42 },
     ],
     dur: 0.8,
     reverb: 0,
@@ -698,25 +708,12 @@ const WIN: readonly Layer[] = [
 const LOSE: readonly Layer[] = [
   {
     type: 'triangle',
-    pitch: { from: A3, to: A2, sweep: 1.2 },
-    gain: { peak: 0.3, attack: 0.002, decayTau: 0.5 },
-    dur: 1.2,
-    reverb: SOUND_WET.lose,
-  },
-  {
-    type: 'sine',
-    pitch: { from: D3 },
-    gain: { peak: 0.25, attack: 0.002, decayTau: 0.6 },
+    pitch: { from: A2 },
+    gain: { peak: 0.25, attack: 0.002, decayTau: 0.25 },
     dur: 1.4,
     reverb: SOUND_WET.lose,
   },
-  {
-    type: 'noise',
-    filter: { kind: 'lowpass', from: 400 },
-    gain: { peak: 0.1, attack: 0.002, decayTau: 0.4 },
-    dur: 1.4,
-    reverb: SOUND_WET.lose,
-  },
+  pad([D3, F3, A3], 0, 1.4, 0.12, SOUND_WET.lose),
 ];
 const TIMEOUT: readonly Layer[] = [
   ...[0, 0.18, 0.36].map(start => ({
@@ -760,21 +757,15 @@ const RECRUIT: readonly Layer[] = [
   bell(A4, 0.24, 0.5, 0.15, 0.76, 0),
 ];
 const SKILL_OPEN: readonly Layer[] = [
+  pad([D4, F4, A4], 0, 0.9, 0.15, 0),
   {
     type: 'sine',
-    pitch: { from: 440, to: 880, sweep: 0.4 },
-    gain: { peak: 0.2, attack: 0.002, decayTau: 0.2 },
-    dur: 0.4,
-    reverb: 0,
-  },
-  {
-    type: 'sine',
-    gain: { peak: 0.15 },
+    gain: { peak: 1 },
     partials: [
-      { from: 1320, gain: 1, decayTau: 0.15, at: 0.4 },
-      { from: 1760, gain: 1, decayTau: 0.15, at: 0.5 },
+      { from: 1320, gain: 0.1, decayTau: 0.1, at: 0.4 },
+      { from: 1760, gain: 0.1, decayTau: 0.1, at: 0.5 },
     ],
-    dur: 0.5,
+    dur: 0.9,
     reverb: 0,
   },
 ];
@@ -809,7 +800,9 @@ const WIPE: readonly Layer[] = [
   ...LOSE.map(layer => ({
     ...layer,
     pitch: layer.pitch
-      ? { ...layer.pitch, from: layer.pitch.from * 0.5, to: (layer.pitch.to ?? layer.pitch.from) * 0.5 }
+      ? layer.pitch.to === undefined
+        ? { ...layer.pitch, from: layer.pitch.from * 0.5 }
+        : { ...layer.pitch, from: layer.pitch.from * 0.5, to: layer.pitch.to * 0.5 }
       : undefined,
     gain: { ...layer.gain },
     start: (layer.start ?? 0) * 1.4,
