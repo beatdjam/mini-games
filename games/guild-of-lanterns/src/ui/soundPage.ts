@@ -1,18 +1,10 @@
 // The audition page (?sound): a development screen with every effect and every song or jingle, a Stop for the music
 // and the two volumes. It is not part of the game screens; main.ts opens it only when the URL asks for it.
-import {
-  audioInit,
-  musicVolume,
-  setMusic,
-  setRoom,
-  setVolumes,
-  sfx,
-  stopMusic,
-  unlockAudio,
-} from '@engine/audio/index.ts';
+import { audioInit, setMusic, setRoom, sfx, stopMusic, unlockAudio } from '@engine/audio/index.ts';
 import { BATTLE_FIELDS } from '../data/music.ts';
 import { AUDITION_MUSIC, AUDITION_SFX } from '../data/sound.ts';
-import { SOUND_DEFAULT, SOUND_ROOM } from '../data/sfx.ts';
+import { SOUND_ROOM } from '../data/sfx.ts';
+import { soundVolumes } from './parts/soundSettings.ts';
 
 export function startSoundPage(): void {
   setRoom(SOUND_ROOM);
@@ -128,47 +120,4 @@ function musicStop(): HTMLButtonElement {
     stopMusic();
   });
   return button;
-}
-
-function soundVolumes(): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'sound-volumes';
-  let effects = SOUND_DEFAULT.sfx;
-  let music = SOUND_DEFAULT.bgm;
-  const apply = () => {
-    setVolumes(effects, music);
-    musicVolume();
-    sfxValue.textContent = effects.toFixed(2);
-    bgmValue.textContent = music.toFixed(2);
-  };
-  const { row: sfxRow, value: sfxValue } = volumeRow('SFX', effects, next => {
-    effects = next;
-    apply();
-  });
-  const { row: bgmRow, value: bgmValue } = volumeRow('BGM', music, next => {
-    music = next;
-    apply();
-  });
-  box.append(sfxRow, bgmRow);
-  apply();
-  return box;
-}
-
-function volumeRow(label: string, value: number, onInput: (next: number) => void) {
-  const row = document.createElement('label');
-  row.className = 'sound-volume';
-  const name = document.createElement('span');
-  name.textContent = label;
-  const input = document.createElement('input');
-  input.type = 'range';
-  input.min = '0';
-  input.max = '1';
-  input.step = '0.01';
-  input.value = String(value);
-  const shown = document.createElement('span');
-  shown.className = 'sound-value';
-  shown.textContent = value.toFixed(2);
-  input.addEventListener('input', () => onInput(Number(input.value)));
-  row.append(name, input, shown);
-  return { row, value: shown };
 }
