@@ -1,5 +1,6 @@
 // The departure screen: the dungeon's floor chips, the members who can go out, and the retreat rows. The choices are
 // pure models; the draw functions below make the DOM from them.
+import { closeRulePart, openRulePart } from '../parts/rulePart.ts';
 import { el, t } from '@engine/core/index.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import {
@@ -339,6 +340,22 @@ export function renderRetreat(onChange: () => void): void {
   box.append(row);
 }
 
+// The retreat condition in words, for the chip and the dive log.
+export function formatRetreat(condition: RetreatCondition): string {
+  switch (condition.kind) {
+    case 'never':
+      return t('retreat.never');
+    case 'reachedFloor':
+      return t('dive.retreatReached', { n: condition.floor });
+    case 'allyFell':
+      return t('retreat.allyFell');
+    case 'allyHpBelow':
+      return t('dive.retreatHp', { pct: condition.pct });
+    case 'mageMpBelow':
+      return t('dive.retreatMp', { pct: condition.pct });
+  }
+}
+
 // The guild dive's retreat rows, read from the top. A row holds one condition; the value picker follows the kind.
 // Adding a row starts it at "never", and the last remaining row cannot be removed.
 function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void {
@@ -360,6 +377,20 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
     value.dataset.role = 'value';
     value.dataset.slot = String(index);
     fillRetreatValue(value, rule.when);
+    // The row reads as one chip, like a plan row; the chip opens the kind and value pickers in place.
+    const whenPart = document.createElement('span');
+    whenPart.className = 'rule-part retreat-when-part';
+    const whenWord = document.createElement('button');
+    whenWord.type = 'button';
+    whenWord.className = 'rule-word gl-chip retreat-word';
+    whenWord.dataset.role = 'when-word';
+    whenWord.dataset.slot = String(index);
+    whenWord.textContent = formatRetreat(rule.when);
+    whenPart.append(whenWord, when, value);
+    whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
+    whenPart.addEventListener('focusout', event => {
+      if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
+    });
     when.addEventListener('change', () => {
       diveRetreat()[index] = {
         when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, maxFloor()),
@@ -388,7 +419,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
       diveRetreat().splice(index, 1);
       renderRetreat(onChange);
     });
-    row.append(number, when, value, remove);
+    row.append(number, whenPart, remove);
     box.append(row);
   });
   const add = document.createElement('button');

@@ -1,5 +1,6 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
+import { closeRulePart, openRulePart } from './parts/rulePart.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, setMusic, setRoom, sfx, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
@@ -21,7 +22,6 @@ import {
   type GambitCondition,
   type GambitRule,
   type LogicId,
-  type RetreatCondition,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
@@ -169,6 +169,7 @@ import { memberElementChoices, memberMeta, renderRoster, reviveGuildMember, togg
 import { renderArchive } from './screens/archive.ts';
 import { deepestStrandedFloor, renderDiveStates, renderDungeons } from './screens/dungeons.ts';
 import {
+  formatRetreat,
   divePickSlots,
   moveDiveMemberTo,
   renderDiveNote,
@@ -1543,21 +1544,6 @@ function moveFormationTo(seat: number): void {
   renderReach();
 }
 
-function formatRetreat(condition: RetreatCondition): string {
-  switch (condition.kind) {
-    case 'never':
-      return t('retreat.never');
-    case 'reachedFloor':
-      return t('dive.retreatReached', { n: condition.floor });
-    case 'allyFell':
-      return t('retreat.allyFell');
-    case 'allyHpBelow':
-      return t('dive.retreatHp', { pct: condition.pct });
-    case 'mageMpBelow':
-      return t('dive.retreatMp', { pct: condition.pct });
-  }
-}
-
 function renderParty(): void {
   hideEnemyHelp();
   const box = $('glParty');
@@ -1954,26 +1940,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   row.addEventListener('focusin', focusRow);
   row.addEventListener('click', focusRow);
   return row;
-}
-
-// A chip opens its picker in place and closes again once the picker loses focus.
-function openRulePart(part: HTMLElement, word: HTMLButtonElement, select: HTMLSelectElement): void {
-  part.classList.add('open');
-  // Focus moves to the select before the word hides: hiding the focused word first drops the focus to nowhere, and the
-  // part's focusout then reads that as a click outside and closes the part at once.
-  select.focus();
-  word.hidden = true;
-  try {
-    (select as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
-  } catch {
-    // A browser that cannot open the list at once still shows the picker for a second press.
-  }
-}
-
-function closeRulePart(part: HTMLElement, word: HTMLButtonElement): void {
-  if (!part.classList.contains('open')) return;
-  part.classList.remove('open');
-  word.hidden = false;
 }
 
 // The number steps a valued condition offers, keeping the value a saved rule carries even when the table lacks it.
