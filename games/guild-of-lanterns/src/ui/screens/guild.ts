@@ -1,0 +1,182 @@
+// The guild screen's frame: the four top tabs and the clear screen. The lists behind each tab still live in page.ts
+// and arrive as the painters below; the frame draws only the tab that is showing.
+import { el, t } from '@engine/core/index.ts';
+import { LEAGUES } from '../../data/leagues.ts';
+import { ROSTER } from '../../data/roster.ts';
+import { deployedMembers, leagueConquered, partySeats, type GuildProgress } from '../../logic/arena.ts';
+import { guildArena, guildTab, setGuildTab, type GuildTab } from '../app/state.ts';
+import { writeGuildProgress } from '../arenaSave.ts';
+import { emblemImage } from '../parts/emblems.ts';
+import { faceImage } from '../parts/faces.ts';
+import { memberPortraitUrl } from '../members.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+// The tab order in the top bar, as the HTML lays it out.
+export const GUILD_TABS: readonly GuildTab[] = ['leagues', 'roster', 'archive', 'dungeons'];
+
+export interface GuildTabItem {
+  id: GuildTab;
+  active: boolean;
+}
+
+export interface GuildFrameModel {
+  tab: GuildTab;
+  tabs: GuildTabItem[];
+  deployed: string;
+  showClearRecord: boolean;
+}
+
+// The frame's choices: which tab is open, the roster's count line, and the clear record's button once every league is
+// conquered.
+export function guildFrameModel(arena: GuildProgress, tab: GuildTab): GuildFrameModel {
+  return {
+    tab,
+    tabs: GUILD_TABS.map(id => ({ id, active: id === tab })),
+    deployed: t('guild.deployedCount', {
+      n: deployedMembers(arena).length,
+      max: partySeats(arena.cleared),
+    }),
+    showClearRecord: allLeaguesConquered(arena),
+  };
+}
+
+export function allLeaguesConquered(arena: GuildProgress): boolean {
+  return LEAGUES.every(league => leagueConquered(arena.cleared, league));
+}
+
+export interface GuildClearMember {
+  id: string;
+  classKind: string;
+  alt: string;
+}
+
+export interface GuildClearModel {
+  title: string;
+  leagues: string[];
+  members: GuildClearMember[];
+  line: string;
+}
+
+// The clear screen's content: the four league names and the portraits of every member the leagues brought.
+export function guildClearModel(arena: GuildProgress): GuildClearModel {
+  const members: GuildClearMember[] = [];
+  for (const id of arena.roster) {
+    const member = ROSTER[id];
+    if (!member) continue;
+    members.push({ id, classKind: member.classKind, alt: t(`member.${id}`) });
+  }
+  return {
+    title: t('guild.clear.title'),
+    leagues: LEAGUES.map(league => t(`league.${league.id}`)),
+    members,
+    line: t('guild.clear.line'),
+  };
+}
+
+// The lists still drawn by page.ts, one painter per pane. The frame calls only the open tab's painters.
+export interface GuildPanes {
+  leagues(): void;
+  matches(): void;
+  roster(): void;
+  archive(): void;
+  dungeons(): void;
+  dives(): void;
+}
+
+export function renderGuild(panes: GuildPanes): void {
+  const model = guildFrameModel(guildArena(), guildTab());
+  renderGuildTabs(model);
+  renderClearRecord(model.showClearRecord);
+  switch (model.tab) {
+    case 'leagues':
+      panes.leagues();
+      panes.matches();
+      break;
+    case 'roster':
+      $('glDeployed').textContent = model.deployed;
+      panes.roster();
+      break;
+    case 'archive':
+      panes.archive();
+      break;
+    case 'dungeons':
+      panes.dungeons();
+      panes.dives();
+      break;
+  }
+}
+
+// The tab click: keep the chosen tab in the page state, then draw just that tab's pane.
+export function wireGuildTabs(panes: GuildPanes): void {
+  $('glGuildTabs').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
+    if (!button) return;
+    setGuildTab((button.dataset.guildTab as GuildTab) ?? 'leagues');
+    renderGuild(panes);
+  });
+}
+
+function renderGuildTabs(model: GuildFrameModel): void {
+  document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-tab]').forEach(button => {
+    button.classList.toggle(
+      'active',
+      model.tabs.some(item => item.id === button.dataset.guildTab && item.active),
+    );
+  });
+  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
+    panel.hidden = panel.dataset.guildPanel !== model.tab;
+  });
+}
+
+function renderClearRecord(show: boolean): void {
+  $('glClearRecord').hidden = !show;
+}
+
+// The clear screen waits for every league, then shows once.
+export function showClearIfWon(playClearJingle: () => void): void {
+  const arena = guildArena();
+  if (arena.clearSeen || !allLeaguesConquered(arena)) return;
+  arena.clearSeen = true;
+  writeGuildProgress(arena);
+  openClear(playClearJingle);
+}
+
+export function openClear(playClearJingle: () => void): void {
+  renderClearScreen();
+  $('glClear').hidden = false;
+  playClearJingle();
+}
+
+// Hiding the screen is the frame's; going back to the guild is the page's next step.
+export function closeClear(backToGuild: () => void): void {
+  $('glClear').hidden = true;
+  backToGuild();
+}
+
+function renderClearScreen(): void {
+  const model = guildClearModel(guildArena());
+  $('glClearTitle').textContent = model.title;
+  const leagues = $('glClearLeagues');
+  leagues.replaceChildren();
+  for (const name of model.leagues) {
+    const item = document.createElement('span');
+    item.className = 'clear-league';
+    item.textContent = name;
+    leagues.append(item);
+  }
+  const members = $('glClearMembers');
+  members.replaceChildren();
+  for (const member of model.members) {
+    const item = document.createElement('div');
+    item.className = 'clear-member';
+    const portrait = faceImage({
+      className: 'clear-portrait',
+      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      alt: member.alt,
+    });
+    item.append(portrait);
+    members.append(item);
+  }
+  $('glClearLine').textContent = model.line;
+}

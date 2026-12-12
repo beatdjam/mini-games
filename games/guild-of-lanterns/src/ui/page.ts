@@ -1,50 +1,35 @@
 // The page: build a gambit for each party member, then watch one battle at a fixed step or run a hundred. It reads
 // the battle's state and never changes the battle's rules or values.
+import { closeRulePart, openRulePart } from './parts/rulePart.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, setMusic, setRoom, sfx, unlockAudio } from '@engine/audio/index.ts';
 import { CLASSES, PARTY } from '../data/classes.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
-import { ALLY_ELEMENTS, ELEMENTS } from '../data/elements.ts';
+import { ALLY_ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
-import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../data/leagues.ts';
-import {
-  BACK_SEATS,
-  FORMATION_TUNE,
-  FRONT_SEATS,
-  ROSTER,
-  SEATS,
-  formationFrontMax,
-  memberElements,
-  seatRow,
-  type GuildMember,
-} from '../data/roster.ts';
+import { ARENA_MATCHES, type ArenaExample, type ArenaPart } from '../data/arena.ts';
+import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
+import { FRONT_SEATS, ROSTER, memberElements, seatRow, type GuildMember } from '../data/roster.ts';
 import {
   ACTION_TARGET,
   COMMON_ACTIONS,
   DEFAULT_RETREAT,
   LOGIC_IDS,
-  RETREAT_KINDS,
   pairAllowed,
   type ActionKind,
   type ConditionKind,
   type GambitCondition,
   type GambitRule,
   type LogicId,
-  type RetreatCondition,
-  type RetreatConditionKind,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
-import { WIPE_TUNE } from '../data/dive.ts';
-import { BATTLE_RULES } from '../data/rules.ts';
 import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
 import type { DungeonId, Element, EncounterId, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
-  partyBase,
   stepBattle,
   type BattleEvent,
   type BattleOutcome,
@@ -64,19 +49,14 @@ import {
 } from '../logic/dive.ts';
 import { createGuildDive, finishGuildDiveFloor, guildDiveResult, startGuildDiveBattle } from '../logic/guildDive.ts';
 import {
-  archivePartHolders,
   arenaFresh,
   arenaMatchOpen,
-  arenaMatchWon,
   deployedMembers,
   deployedSlots,
   dungeonOpen,
   finishArenaMatch,
-  firstOpenMatch,
   guildParts,
-  leagueConquered,
   leagueOpen,
-  leagueProgress,
   markArenaUsed,
   memberActions,
   memberConditions,
@@ -85,17 +65,11 @@ import {
   memberRuleAllowed,
   memberSeat,
   memberSlotsFor,
-  normalizeFormation,
-  partySeats,
-  readyMemberIds,
-  rewardPartSources,
-  reviveMember,
   setMemberSeat,
   startArenaBattle,
   type ArenaParts,
   type ArenaSkillKind,
   type MasteryUnlock,
-  type RewardPartSource,
 } from '../logic/arena.ts';
 import {
   ACTION_KINDS,
@@ -103,12 +77,11 @@ import {
   LEVELS,
   actionAllowed,
   makeCondition,
-  makeRetreatCondition,
   presetRules,
   writePageSave,
   type PageLocation,
 } from './save.ts';
-import { resetGuildProgress, writeGuildProgress } from './arenaSave.ts';
+import { writeGuildProgress } from './arenaSave.ts';
 import {
   arenaMatch,
   cloneRetreat,
@@ -116,12 +89,9 @@ import {
   diveFloorView,
   divePickSeats,
   divePicks,
-  diveRescueFloor,
   diveRetreat,
   enemyHelp,
-  firstOpenLeague,
   guildArena,
-  guildTab,
   lastArenaMatch,
   leagueDetail,
   loadPageState,
@@ -130,20 +100,15 @@ import {
   reachAction,
   reachMemberIndex,
   reachWhen,
-  resetConfirming,
   screen,
   selectedLeague,
   selectedMemberIndex,
-  setArena,
   setArenaMatch,
   setDiveDungeon,
   setDiveFloorView,
-  setDivePickSeats,
-  setDivePicks,
   setDiveRescueFloor,
   setDiveRetreat,
   setEnemyHelp,
-  setGuildTab,
   setLastArenaMatch,
   setLeagueDetail,
   setPageMode,
@@ -154,9 +119,8 @@ import {
   setScreen,
   setSelectedLeague,
   setSelectedMemberIndex,
-  type GuildTab,
 } from './app/state.ts';
-import { BattleField, backdropSourceUrl } from './field.ts';
+import { BattleField } from './field.ts';
 import {
   BuildBoard,
   enemySeat,
@@ -175,10 +139,9 @@ import {
 } from '../data/view.ts';
 import { elementMatchups, elementOfAction } from '../logic/elements.ts';
 import { battleSfxCues, playSfxCues, type SfxActor } from '../logic/sfx.ts';
-import { masteryStatMul } from '../logic/mastery.ts';
 import { elementChip, elementColor, weaknessNotes } from './elementHints.ts';
 import { seatBar } from './parts/bars.ts';
-import { fightChip, skillActions, skillChips } from './parts/chips.ts';
+import { fightChip, skillChips } from './parts/chips.ts';
 import { renderElementChart } from './parts/elementChart.ts';
 import { faceImage } from './parts/faces.ts';
 import { heading } from './parts/headings.ts';
@@ -191,8 +154,31 @@ import {
   showSoundValues,
   toggleSoundMenu,
 } from './parts/soundSettings.ts';
-import { emblemFor, drawEmblem, foeSourceUrl } from './monsters.ts';
+import { emblemImage } from './parts/emblems.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
+import { closeClear, openClear, renderGuild, showClearIfWon, wireGuildTabs, type GuildPanes } from './screens/guild.ts';
+import {
+  arenaPartName,
+  leagueNextMatch,
+  renderArenaReward,
+  renderLeagueMatches,
+  renderLeagues,
+  resetArena,
+} from './screens/leagues.ts';
+import { memberElementChoices, memberMeta, renderRoster, reviveGuildMember, toggleDeploy } from './screens/roster.ts';
+import { renderArchive } from './screens/archive.ts';
+import { deepestStrandedFloor, renderDiveStates, renderDungeons } from './screens/dungeons.ts';
+import {
+  formatRetreat,
+  divePickSlots,
+  moveDiveMemberTo,
+  renderDiveNote,
+  renderDivePicks,
+  renderDungeonFloors,
+  renderRetreat,
+  resetDivePicks,
+  toggleDivePick,
+} from './screens/departure.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -267,10 +253,10 @@ export function startPage(): void {
   $<HTMLSelectElement>('glEncounter').value = pageData().encounter;
   $<HTMLSelectElement>('glLevel').value = String(pageData().level);
   renderLocation();
-  renderRetreat();
+  renderRetreat(changed);
   setSpeed(speed);
   updateAgain();
-  showClearIfWon();
+  showClearIfWon(playClearJingle);
 }
 
 function fillDungeonOptions(): void {
@@ -307,7 +293,7 @@ function wireButtons(): void {
     if (isArenaMode()) setArenaMatch(Math.min(guildArena().cleared, ARENA_MATCHES.length - 1));
     changed();
     renderLocation();
-    renderRetreat();
+    renderRetreat(changed);
   });
   $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
     pageData().encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
@@ -407,7 +393,7 @@ function wireButtons(): void {
       return;
     }
     if (target.closest('[data-reset-yes]')) {
-      resetArena();
+      resetArena(resetBattle, renderLocation);
       return;
     }
     if (target.closest('[data-reset-no]')) {
@@ -420,12 +406,7 @@ function wireButtons(): void {
       renderLeagueMatches();
     }
   });
-  $('glGuildTabs').addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
-    if (!button) return;
-    setGuildTab((button.dataset.guildTab as GuildTab) ?? 'leagues');
-    renderGuild();
-  });
+  wireGuildTabs(guildPanes);
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
     if (!button) return;
@@ -449,25 +430,35 @@ function wireButtons(): void {
   $('glDivePicks').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-pick]');
     if (!button) return;
-    toggleDivePick(button.dataset.divePick ?? '');
+    toggleDivePick(button.dataset.divePick ?? '', {
+      selectedId: activeMember(selectedMemberIndex())?.id ?? null,
+      diving: currentGuildDive !== null,
+      refresh: () => {
+        clampSelection();
+        renderBuildScreen();
+      },
+    });
   });
   $('glDungeonFloors').addEventListener('click', event => {
     const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-dive-floor]');
     if (!chip || !isDungeonMode() || currentGuildDive) return;
     setDiveFloorView(Number(chip.dataset.diveFloor) || 0);
-    renderDungeonFloors();
+    renderDungeonFloors(currentGuildDive !== null);
     renderBoard();
   });
   $('glRoster').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
-      reviveGuildMember(revive.dataset.revive ?? '');
+      reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(guildPanes));
       return;
     }
     const button = target.closest<HTMLButtonElement>('[data-member]');
     if (!button) return;
-    toggleDeploy(button.dataset.member ?? '');
+    toggleDeploy(button.dataset.member ?? '', () => {
+      clampSelection();
+      renderGuild(guildPanes);
+    });
   });
   $('glBoard').addEventListener('click', event => {
     const target = event.target as HTMLElement;
@@ -492,8 +483,8 @@ function wireButtons(): void {
   });
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', openGuild);
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => startTrial('single'));
-  $<HTMLButtonElement>('glClearRecord').addEventListener('click', openClear);
-  $<HTMLButtonElement>('glClearClose').addEventListener('click', closeClear);
+  $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(playClearJingle));
+  $<HTMLButtonElement>('glClearClose').addEventListener('click', () => closeClear(openGuild));
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     if (target.closest('.result-close')) {
@@ -550,6 +541,11 @@ function playJingle(kind: JingleKind): void {
     jingleTimer = null;
     musicVolume(resultFrameOpen() ? MUSIC_TUNE.resultDuck : 1);
   }, jingle.ms);
+}
+
+// The clear screen's own entrance, passed to the guild frame so the frame does not know the music.
+function playClearJingle(): void {
+  playJingle('clear');
 }
 
 function resultFrameOpen(): boolean {
@@ -750,8 +746,7 @@ function selectedLeagueData(): League {
 
 // The open match of the chosen league, or null when every match in it is won.
 function nextLeagueMatch(): number | null {
-  const indexes = leagueMatchIndexes(selectedLeagueData());
-  return indexes.find(index => index >= guildArena().cleared) ?? null;
+  return leagueNextMatch(guildArena(), selectedLeagueData());
 }
 
 function openGuild(): void {
@@ -769,7 +764,7 @@ function openGuild(): void {
 function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   if (!dungeonOpen(guildArena(), id)) return;
   setDiveDungeon(id);
-  setDiveRescueFloor(rescue ? deepestStrandedFloor(id) : null);
+  setDiveRescueFloor(rescue ? deepestStrandedFloor(guildArena(), id) : null);
   setDiveRetreat([cloneRetreat(DEFAULT_RETREAT)]);
   setDiveFloorView(0);
   resetDivePicks();
@@ -780,7 +775,7 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   setReachAction('attack');
   resetBattle();
   renderLocation();
-  renderRetreat();
+  renderRetreat(changed);
 }
 
 // A dive the guild kept goes back to the fight screen at the floor it stopped on.
@@ -797,142 +792,6 @@ function resumeGuildDive(index: number): void {
   $('glSeed').textContent = String(dive.seed);
   renderLocation();
   startGuildDiveFloor();
-}
-
-function deepestStrandedFloor(id: DungeonId): number | null {
-  let deepest: number | null = null;
-  for (const entry of Object.values(guildArena().stranded)) {
-    if (entry.dungeon !== id) continue;
-    if (deepest === null || entry.floor > deepest) deepest = entry.floor;
-  }
-  return deepest;
-}
-
-// The departure's starting party: the arena's deployed members and their seats, with unavailable members left out.
-function resetDivePicks(): void {
-  setDivePicks(
-    deployedMembers(guildArena())
-      .map(member => member.id)
-      .slice(0, partySeats(guildArena().cleared)),
-  );
-  setDivePickSeats({});
-  for (const id of divePicks()) {
-    const seat = guildArena().seats[id];
-    if (seat !== undefined) divePickSeats()[id] = seat;
-  }
-  normalizeDivePicks();
-}
-
-// Give every picked member a seat, keep the front row within its bounds, and put the picks in seat order. The same
-// rules as the arena's formation, so the departure's board reads the same way.
-function normalizeDivePicks(): void {
-  const capacity = partySeats(guildArena().cleared);
-  setDivePicks(
-    divePicks()
-      .filter((id, at) => ROSTER[id] && divePicks().indexOf(id) === at)
-      .slice(0, capacity),
-  );
-  const used = new Set<Seat>();
-  for (const id of divePicks()) {
-    const seat = divePickSeats()[id];
-    if (seat === undefined || used.has(seat)) {
-      delete divePickSeats()[id];
-      continue;
-    }
-    used.add(seat);
-  }
-  for (const id of divePicks()) {
-    if (divePickSeats()[id] !== undefined) continue;
-    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
-    const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
-    if (seat === undefined) break;
-    divePickSeats()[id] = seat;
-    used.add(seat);
-  }
-  let front = divePicks().filter(id => seatRow(divePickSeats()[id] ?? 1) === 'front');
-  if (front.length < FORMATION_TUNE.frontMin) {
-    const free = FRONT_SEATS.filter(seat => !used.has(seat));
-    const back = divePicks().filter(id => seatRow(divePickSeats()[id] ?? 1) === 'back');
-    for (let i = 0; i < FORMATION_TUNE.frontMin - front.length; i++) {
-      const seat = free[i];
-      const id = back[i];
-      if (seat === undefined || id === undefined) break;
-      divePickSeats()[id] = seat;
-      used.add(seat);
-    }
-    front = divePicks().filter(id => seatRow(divePickSeats()[id] ?? 1) === 'front');
-  }
-  const frontMax = formationFrontMax(capacity);
-  if (front.length > frontMax) {
-    const free = BACK_SEATS.filter(seat => !used.has(seat));
-    const moving = front.slice().reverse();
-    for (let i = 0; i < front.length - frontMax; i++) {
-      const seat = free[i];
-      const id = moving[i];
-      if (seat === undefined || id === undefined) break;
-      divePickSeats()[id] = seat;
-      used.add(seat);
-    }
-  }
-  setDivePicks([...divePicks()].sort((a, b) => (divePickSeats()[a] ?? 1) - (divePickSeats()[b] ?? 1)));
-}
-
-// The departure's members read out as battle slots: each seated in the row its seat belongs to.
-function divePickSlots(): PartySlot[] {
-  return divePicks().map(id => {
-    const seat = divePickSeats()[id] ?? 1;
-    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
-  });
-}
-
-// Add or remove a member in the departure's party. When the party is full, the picked member takes the selected
-// member's place, so a bench member can be swapped in from the board.
-function toggleDivePick(id: string): void {
-  if (!isDungeonMode() || currentGuildDive) return;
-  if (!readyMemberIds(guildArena()).includes(id)) return;
-  const at = divePicks().indexOf(id);
-  if (at >= 0) {
-    divePicks().splice(at, 1);
-    delete divePickSeats()[id];
-  } else if (divePicks().length >= partySeats(guildArena().cleared)) {
-    const selected = activeMember(selectedMemberIndex());
-    const swapAt = selected ? divePicks().indexOf(selected.id) : -1;
-    if (!selected || swapAt < 0) return;
-    const seat = divePickSeats()[selected.id];
-    divePicks()[swapAt] = id;
-    delete divePickSeats()[selected.id];
-    if (seat !== undefined) divePickSeats()[id] = seat;
-  } else {
-    divePicks().push(id);
-  }
-  normalizeDivePicks();
-  clampSelection();
-  renderBuildScreen();
-}
-
-// Move the selected member to one of the departure's seats; an occupied seat swaps the two. The front row keeps its
-// bounds, as it does in the arena's formation.
-function moveDiveMemberTo(seat: Seat): void {
-  const member = activeMember(selectedMemberIndex());
-  if (!member) return;
-  const current = divePickSeats()[member.id];
-  if (current === undefined || current === seat) return;
-  const occupant = divePicks().find(other => other !== member.id && divePickSeats()[other] === seat);
-  const next = new Map(Object.entries(divePickSeats()));
-  next.set(member.id, seat);
-  if (occupant) next.set(occupant, current);
-  const front = divePicks().filter(id => seatRow(next.get(id) ?? 1) === 'front').length;
-  if (front < FORMATION_TUNE.frontMin) return;
-  if (front > formationFrontMax(partySeats(guildArena().cleared))) return;
-  setDivePickSeats(Object.fromEntries(next) as Record<string, Seat>);
-  setDivePicks([...divePicks()].sort((a, b) => (divePickSeats()[a] ?? 1) - (divePickSeats()[b] ?? 1)));
-  const at = divePicks().indexOf(member.id);
-  if (at >= 0) {
-    setSelectedMemberIndex(at);
-    setReachMemberIndex(at);
-  }
-  renderParty();
-  renderReach();
 }
 
 // A league card opens its matches in the guild; the build screen waits behind a match.
@@ -974,7 +833,7 @@ function startTrial(location: PageLocation): void {
   setReachAction('attack');
   resetBattle();
   renderLocation();
-  renderRetreat();
+  renderRetreat(changed);
 }
 
 // The fight button moves to the fight screen and starts the battle there. Going back to the build screen keeps the
@@ -1176,10 +1035,6 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
   return allowed.includes(condition.element) ? condition : { kind: 'enemyWeakTo', element: allowed[0] ?? 'fire' };
 }
 
-function maxFloor(): number {
-  return DUNGEONS[dungeonId()].floors.length;
-}
-
 // The guild is the first screen. A league or the trial opens the build screen; the fight button opens the fight
 // screen. Both keep the guild's three lists behind the top tabs.
 function renderLocation(): void {
@@ -1196,7 +1051,7 @@ function renderLocation(): void {
   $('glFightTitle').hidden = guild || screen() !== 'fight';
   syncMusic();
   if (guild) {
-    renderGuild();
+    renderGuild(guildPanes);
     return;
   }
   $('glBuild').hidden = screen() !== 'build';
@@ -1225,56 +1080,12 @@ function renderBuildScreen(): void {
     $('glBuildBatchResult').replaceChildren();
   }
   if (arenaMode) renderArena();
-  else if (dive || guildDive) renderDungeonFloors();
-  renderDivePicks();
+  else if (dive || guildDive) renderDungeonFloors(currentGuildDive !== null);
+  renderDivePicks(currentGuildDive !== null);
   renderBuildTitle();
   labelControls();
   renderParty();
   renderReach();
-}
-
-// The departure screen's one extra line: the floor a rescue party is going for.
-function renderDiveNote(): void {
-  const box = $('glDiveNote');
-  box.replaceChildren();
-  if (!isDungeonMode() || diveRescueFloor() === null) {
-    box.hidden = true;
-    return;
-  }
-  box.textContent = t('guild.dungeonRescueTarget', {
-    dungeon: t(`dungeon.${diveDungeon()}`),
-    floor: diveRescueFloor(),
-  });
-  box.hidden = false;
-}
-
-// The departure's members as a compact row: every member who can go out now, marked when picked. A picked member is
-// pressed to leave the party, and an unpicked one joins it (or swaps with the selected member when the party is full).
-function renderDivePicks(): void {
-  const box = $('glDivePicks');
-  if (!isDungeonMode() || currentGuildDive) {
-    box.hidden = true;
-    box.replaceChildren();
-    return;
-  }
-  box.hidden = false;
-  box.replaceChildren();
-  const label = document.createElement('span');
-  label.className = 'dive-picks-label';
-  label.textContent = t('guild.deployedLabel');
-  box.append(label);
-  for (const id of readyMemberIds(guildArena())) {
-    if (!ROSTER[id]) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'dive-pick gl-chip';
-    button.dataset.divePick = id;
-    button.textContent = t(`member.${id}`);
-    const picked = divePicks().includes(id);
-    button.setAttribute('aria-pressed', String(picked));
-    if (picked) button.classList.add('picked');
-    box.append(button);
-  }
 }
 
 function renderFightScreen(): void {
@@ -1392,31 +1203,6 @@ function labelControls(): void {
   $('glTestRun').textContent = t('arena.testRun');
 }
 
-function renderDungeonFloors(): void {
-  const box = $('glDungeonFloors');
-  box.replaceChildren();
-  const dungeon = DUNGEONS[dungeonId()];
-  dungeon.floors.forEach((encounter, index) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'floor-chip gl-chip';
-    chip.dataset.diveFloor = String(index);
-    chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
-    if (isDungeonMode() && !currentGuildDive && index === diveFloorView()) chip.classList.add('active');
-    box.append(chip);
-  });
-}
-
-function resetArena(): void {
-  setArena(resetGuildProgress());
-  setSelectedLeague(firstOpenLeague().id);
-  setLeagueDetail(selectedLeague());
-  setArenaMatch(firstOpenMatch(guildArena().cleared, selectedLeague()));
-  setResetConfirming(false);
-  resetBattle();
-  renderLocation();
-}
-
 function renderArena(): void {
   const league = selectedLeagueData();
   const indexes = leagueMatchIndexes(league);
@@ -1425,158 +1211,6 @@ function renderArena(): void {
   }
   renderArenaReward();
   $('glArena').hidden = $('glArenaReward').hidden;
-}
-
-// The opened league's matches in the guild: number and name, the enemy faces, the reward when the match has one, and
-// how far each has come, with the ways into the chosen match and a one-line how-to-play below them. The build screen
-// carries only the chosen match's reward.
-function renderLeagueMatches(): void {
-  const box = $('glLeagueMatches');
-  const split = $('glLeagueSplit');
-  const league = leagueDetail() ? LEAGUES.find(item => item.id === leagueDetail()) : null;
-  box.replaceChildren();
-  if (!league) {
-    box.hidden = true;
-    split.classList.remove('detail');
-    return;
-  }
-  box.hidden = false;
-  split.classList.add('detail');
-  const progress = leagueProgress(guildArena(), league);
-  const head = heading(
-    t('guild.leagueProgress', {
-      league: t(`league.${league.id}`),
-      won: progress.won,
-      total: progress.total,
-    }),
-    'league-matches-head gl-head',
-  );
-  const list = document.createElement('div');
-  list.className = 'league-match-list';
-  const current = leagueCurrentMatch(league);
-  leagueMatchIndexes(league).forEach((index, position) =>
-    list.append(leagueMatchRow(index, position, index === current)),
-  );
-  box.append(head, list, leagueActions(current), leagueHint());
-}
-
-// The next match of a league still to win: the one whose row draws the thin amber line and whose name the main button
-// carries. A league with every match won has none.
-function leagueCurrentMatch(league: League): number | null {
-  return (
-    leagueMatchIndexes(league).find(
-      index => arenaMatchOpen(guildArena().cleared, index) && !arenaMatchWon(guildArena().cleared, index),
-    ) ?? null
-  );
-}
-
-function leagueActions(current: number | null): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'league-actions';
-  const match = current === null ? null : ARENA_MATCHES[current];
-  if (match) {
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'league-go gl-btn gl-btn-main';
-    go.dataset.matchGo = String(current);
-    go.textContent = t('guild.matchGo', { match: t(`arena.match.${match.id}`) });
-    row.append(go);
-  }
-  row.append(leagueResetRow());
-  return row;
-}
-
-// The one line under the match list: what a player does next and what the guild gains.
-function leagueHint(): HTMLElement {
-  const hint = document.createElement('div');
-  hint.className = 'league-hint';
-  hint.textContent = t('guild.leagueHint');
-  return hint;
-}
-
-function matchEnemyKinds(match: ArenaMatch): EnemyKind[] {
-  const kinds: EnemyKind[] = [];
-  for (const spawn of match.enemies) {
-    if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
-  }
-  return kinds;
-}
-
-function leagueMatchRow(index: number, position: number, current: boolean): HTMLElement {
-  const match = ARENA_MATCHES[index];
-  const won = arenaMatchWon(guildArena().cleared, index);
-  const open = arenaMatchOpen(guildArena().cleared, index);
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'league-match';
-  button.dataset.match = String(index);
-  button.disabled = !open || !match;
-  if (won) button.classList.add('won');
-  if (!open) button.classList.add('locked');
-  if (current) button.classList.add('current');
-  const number = document.createElement('span');
-  number.className = 'league-match-num';
-  number.textContent = String(position + 1);
-  const name = document.createElement('span');
-  name.className = 'league-match-name';
-  name.textContent = match ? t(`arena.match.${match.id}`) : '';
-  const mark = document.createElement('span');
-  mark.className = 'league-match-mark';
-  mark.textContent = won ? t('arena.won') : open ? t('arena.open') : t('arena.locked');
-  const detail = document.createElement('span');
-  detail.className = 'league-match-detail';
-  const foes = document.createElement('span');
-  foes.className = 'league-match-foes';
-  for (const kind of match ? matchEnemyKinds(match) : []) {
-    const tile = document.createElement('span');
-    tile.className = 'league-match-foe';
-    tile.append(faceImage({ src: foeSourceUrl(kind), alt: t(`enemy.${kind}`) }));
-    foes.append(tile);
-  }
-  detail.append(foes);
-  if (match && matchGrantsReward(index) && match.reward.length > 0) {
-    const reward = document.createElement('span');
-    reward.className = 'league-match-reward';
-    reward.textContent = t('arena.rewardWon', { parts: match.reward.map(arenaPartLabel).join(t('list.sep')) });
-    detail.append(reward);
-  }
-  if (!open) {
-    const lockReason = document.createElement('span');
-    lockReason.className = 'league-match-lock-reason';
-    lockReason.textContent = t('guild.matchLockedReason');
-    detail.append(lockReason);
-  }
-  button.append(number, name, mark, detail);
-  return button;
-}
-
-// "Start over" waits under the match list and asks before wiping the guild's progress.
-function leagueResetRow(): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'league-reset';
-  if (resetConfirming()) {
-    const ask = document.createElement('span');
-    ask.className = 'league-reset-ask';
-    ask.textContent = t('arena.resetConfirm');
-    const yes = document.createElement('button');
-    yes.type = 'button';
-    yes.id = 'glArenaResetYes';
-    yes.dataset.resetYes = '';
-    yes.textContent = t('arena.reset');
-    const no = document.createElement('button');
-    no.type = 'button';
-    no.id = 'glArenaResetNo';
-    no.dataset.resetNo = '';
-    no.textContent = t('arena.cancel');
-    row.append(ask, yes, no);
-  } else {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'glArenaReset';
-    button.textContent = t('arena.reset');
-    row.append(button);
-  }
-  return row;
 }
 
 // The build screen's reach marks: the selected member and the action the player is on decide what reaches each enemy.
@@ -1812,31 +1446,6 @@ function boardEnemyTitle(name: string, kind: EnemyKind, count: number): string {
   return parts.join(t('list.sep'));
 }
 
-function renderArenaReward(): void {
-  const box = $('glArenaReward');
-  box.replaceChildren();
-  const match = ARENA_MATCHES[arenaMatch()];
-  if (!match || !matchGrantsReward(arenaMatch()) || match.reward.length === 0) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  const title = document.createElement('div');
-  title.className = 'arena-reward-title';
-  title.textContent = t('arena.rewardTitle');
-  box.append(title);
-  const line = document.createElement('div');
-  line.className = 'arena-reward-parts';
-  line.textContent = match.reward.map(arenaPartLabel).join(t('list.sep'));
-  box.append(line);
-  if (arenaMatchWon(guildArena().cleared, arenaMatch())) {
-    const taken = document.createElement('div');
-    taken.className = 'arena-reward-taken';
-    taken.textContent = t('arena.rewardTaken');
-    box.append(taken);
-  }
-}
-
 // The reward's skills also get their explanation, so a match says what its prize does before the fight.
 function arenaPartDescription(part: ArenaPart): string | null {
   if (part.kind === 'condition') {
@@ -1847,426 +1456,30 @@ function arenaPartDescription(part: ArenaPart): string | null {
   return null;
 }
 
-function arenaPartLabel(part: ArenaPart): string {
-  switch (part.kind) {
-    case 'condition':
-      return t(`condition.${part.condition}`);
-    case 'action':
-      return t(`action.${part.action}`);
-    case 'slots':
-      return t('arena.part.slot', { n: part.slots });
-    case 'seats':
-      return t('arena.part.seat', { n: part.seats });
-    case 'ally':
-      return t('arena.part.ally', { className: t(`class.${part.ally.classKind}`), row: t(`row.${part.ally.row}`) });
-  }
-}
-
-// The reveal names a part apart from its kind, so "an ally" does not read as "Ally: swordsman".
+// The reveal names a part's kind apart from its name, so "an ally" does not read as "Ally: swordsman".
 function arenaPartKind(part: ArenaPart): string {
   return t(`arena.partKind.${part.kind}`);
 }
 
-function arenaPartName(part: ArenaPart): string {
-  switch (part.kind) {
-    case 'condition':
-      return t(`condition.${part.condition}`);
-    case 'action':
-      return t(`action.${part.action}`);
-    case 'slots':
-      return t('arena.part.slot', { n: part.slots });
-    case 'seats':
-      return t('arena.part.seat', { n: part.seats });
-    case 'ally':
-      return t('arena.reveal.allyName', {
-        className: t(`class.${part.ally.classKind}`),
-        row: t(`row.${part.ally.row}`),
-      });
-  }
-}
-
-// The guild: the leagues, the roster and the archive behind the top tabs. Every list reads the saved guild state.
-function renderGuild(): void {
-  renderGuildTabs();
-  $('glDeployed').textContent = t('guild.deployedCount', {
-    n: deployedMembers(guildArena()).length,
-    max: partySeats(guildArena().cleared),
-  });
-  renderLeagues();
-  renderLeagueMatches();
-  renderClearRecord();
-  renderRoster();
-  renderArchive();
-  renderDungeons();
-  renderDiveStates();
-}
-
-function renderGuildTabs(): void {
-  document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-tab]').forEach(button => {
-    button.classList.toggle('active', button.dataset.guildTab === guildTab());
-  });
-  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
-    panel.hidden = panel.dataset.guildPanel !== guildTab();
-  });
-}
-
-function allLeaguesConquered(): boolean {
-  return LEAGUES.every(league => leagueConquered(guildArena().cleared, league));
-}
-
-function renderClearRecord(): void {
-  $('glClearRecord').hidden = !allLeaguesConquered();
-}
-
-// The clear screen waits for every league and for the deep league's conquest reward, then shows once.
-function showClearIfWon(): void {
-  if (guildArena().clearSeen || !allLeaguesConquered()) return;
-  guildArena().clearSeen = true;
-  writeGuildProgress(guildArena());
-  openClear();
-}
-
-function openClear(): void {
-  renderClearScreen();
-  $('glClear').hidden = false;
-  playJingle('clear');
-}
-
-function closeClear(): void {
-  $('glClear').hidden = true;
-  openGuild();
-}
-
-function renderClearScreen(): void {
-  $('glClearTitle').textContent = t('guild.clear.title');
-  const leagues = $('glClearLeagues');
-  leagues.replaceChildren();
-  for (const league of LEAGUES) {
-    const item = document.createElement('span');
-    item.className = 'clear-league';
-    item.textContent = t(`league.${league.id}`);
-    leagues.append(item);
-  }
-  const members = $('glClearMembers');
-  members.replaceChildren();
-  for (const id of guildArena().roster) {
-    const member = ROSTER[id];
-    if (!member) continue;
-    const item = document.createElement('div');
-    item.className = 'clear-member';
-    const portrait = faceImage({
-      className: 'clear-portrait',
-      src: memberPortraitUrl(id) ?? emblemImage(member.classKind),
-      alt: t(`member.${id}`),
-    });
-    item.append(portrait);
-    members.append(item);
-  }
-  $('glClearLine').textContent = t('guild.clear.line');
-}
-
-// The enemy kinds a league's matches bring, in the order they first appear.
-function leagueEnemyKinds(league: League): EnemyKind[] {
-  const kinds: EnemyKind[] = [];
-  for (const index of leagueMatchIndexes(league)) {
-    for (const spawn of ARENA_MATCHES[index]?.enemies ?? []) {
-      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
-    }
-  }
-  return kinds;
-}
-
-// The enemy faces on a league's card: small pixel pictures, dark shapes alone while the league stays locked.
-function leagueFoeList(league: League, open: boolean): HTMLElement {
-  const list = document.createElement('span');
-  list.className = 'league-foes';
-  for (const kind of leagueEnemyKinds(league)) {
-    const tile = document.createElement('span');
-    tile.className = 'league-foe';
-    tile.append(faceImage({ src: foeSourceUrl(kind), alt: open ? t(`enemy.${kind}`) : '' }));
-    list.append(tile);
-  }
-  return list;
-}
-
-// What conquering the league brings: the companion stays a dark portrait behind a question mark, and the parts
-// follow as one line of names. The line keeps the full list in its title.
-function leagueRewardPreview(league: League): HTMLElement {
-  const row = document.createElement('span');
-  row.className = 'league-reward';
-  const portrait = league.recruit ? memberPortraitUrl(league.recruit) : null;
-  if (portrait) {
-    const tile = document.createElement('span');
-    tile.className = 'league-recruit';
-    tile.title = t('guild.leagueRecruit');
-    const image = faceImage({ src: portrait });
-    const mark = document.createElement('span');
-    mark.className = 'league-recruit-mark';
-    mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = t('guild.leagueRewardHidden');
-    tile.append(image, mark);
-    row.append(tile);
-  }
-  const names = leagueRewardParts(league).map(arenaPartName);
-  if (names.length > 0) {
-    const text = document.createElement('span');
-    text.className = 'league-reward-text';
-    text.textContent = names.join(t('guild.metaSep'));
-    text.title = names.join(t('guild.metaSep'));
-    row.append(text);
-  }
-  return row;
-}
-
-function leagueBackdropId(league: League): BattleBackdropId {
-  return BATTLE_LEAGUE_BACKDROPS[league.id] ?? 'yard';
-}
-
-// The league's battlefield laid under the top of its card: bright while the league can be played, grey and dark
-// under a lock.
-function leagueArt(league: League): HTMLElement {
-  const art = document.createElement('span');
-  art.className = 'league-art';
-  art.setAttribute('aria-hidden', 'true');
-  art.append(faceImage({ src: backdropSourceUrl(leagueBackdropId(league)) }));
-  return art;
-}
-
-function renderLeagues(): void {
-  const box = $('glLeagues');
-  box.replaceChildren();
-  for (const league of LEAGUES) {
-    const progress = leagueProgress(guildArena(), league);
-    const conquered = leagueConquered(guildArena().cleared, league);
-    const open = leagueOpen(guildArena().cleared, league);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'league gl-panel';
-    button.dataset.league = league.id;
-    button.disabled = !open;
-    if (conquered) button.classList.add('conquered');
-    else if (open) button.classList.add('open');
-    if (!open) button.classList.add('locked');
-    if (league.id === selectedLeague()) button.classList.add('selected');
-    // The lamp lights for a league that can be played, burns brightest once conquered, and stays dark under a lock.
-    const lamp = document.createElement('span');
-    lamp.className = 'league-lamp';
-    lamp.setAttribute('aria-hidden', 'true');
-    const name = document.createElement('span');
-    name.className = 'league-name';
-    name.textContent = t(`league.${league.id}`);
-    const mark = document.createElement('span');
-    mark.className = 'league-mark';
-    mark.textContent = conquered ? t('guild.conquered') : open ? t('guild.open') : t('guild.locked');
-    const head = document.createElement('span');
-    head.className = 'league-head';
-    head.append(lamp, name, mark);
-    const theme = document.createElement('span');
-    theme.className = 'league-theme';
-    theme.textContent = t(`league.${league.id}.theme`);
-    const foot = document.createElement('span');
-    foot.className = 'league-foot';
-    const meta = document.createElement('span');
-    meta.className = 'league-meta';
-    meta.textContent = t('guild.leagueMatches', { won: progress.won, total: progress.total });
-    const reward = document.createElement('span');
-    reward.className = 'league-reward-group';
-    const rewardLabel = document.createElement('span');
-    rewardLabel.className = 'league-reward-label';
-    rewardLabel.textContent = t('guild.conquest.title');
-    reward.append(rewardLabel, leagueRewardPreview(league));
-    reward.title = reward.textContent ?? '';
-    foot.append(meta, reward);
-    const body = document.createElement('span');
-    body.className = 'league-body';
-    body.append(head, theme, leagueFoeList(league, open), foot);
-    button.append(leagueArt(league), body);
-    box.append(button);
-  }
-}
-
-// The enemy kinds a dungeon's floors bring, once each, in the order they first appear.
-function dungeonEnemyKinds(id: DungeonId): EnemyKind[] {
-  const kinds: EnemyKind[] = [];
-  for (const encounter of DUNGEONS[id].floors) {
-    for (const spawn of ENCOUNTERS[encounter].enemies) {
-      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
-    }
-  }
-  return kinds;
-}
-
-function dungeonFoeList(id: DungeonId, open: boolean): HTMLElement {
-  const list = document.createElement('span');
-  list.className = 'dungeon-foes';
-  for (const kind of dungeonEnemyKinds(id)) {
-    const tile = document.createElement('span');
-    tile.className = 'league-foe';
-    tile.append(faceImage({ src: foeSourceUrl(kind), alt: open ? t(`enemy.${kind}`) : '' }));
-    list.append(tile);
-  }
-  return list;
-}
-
-// The dungeon tab: an open dungeon's card, or a locked one's condition, then the dives and stranded groups.
-function renderDungeons(): void {
-  const box = $('glDungeons');
-  box.replaceChildren();
-  for (const id of DUNGEON_IDS) {
-    const def = DUNGEONS[id];
-    const open = dungeonOpen(guildArena(), id);
-    const card = document.createElement('div');
-    card.className = 'dungeon gl-panel';
-    card.dataset.dungeon = id;
-    if (!open) card.classList.add('locked');
-    const art = document.createElement('div');
-    art.className = 'dungeon-art';
-    art.setAttribute('aria-hidden', 'true');
-    art.append(faceImage({ src: backdropSourceUrl('forest') }));
-    const body = document.createElement('div');
-    body.className = 'dungeon-body';
-    const head = document.createElement('div');
-    head.className = 'dungeon-head';
-    const name = document.createElement('span');
-    name.className = 'dungeon-name';
-    name.textContent = t(`dungeon.${id}`);
-    const mark = document.createElement('span');
-    mark.className = 'dungeon-mark';
-    mark.textContent = open ? t('guild.open') : t('guild.locked');
-    head.append(name, mark);
-    const meta = document.createElement('div');
-    meta.className = 'dungeon-meta';
-    meta.textContent = t('guild.dungeonFloors', { n: def.floors.length });
-    body.append(head, meta, dungeonFoeList(id, open));
-    if (open) {
-      const actions = document.createElement('div');
-      actions.className = 'dungeon-actions';
-      const go = document.createElement('button');
-      go.type = 'button';
-      go.className = 'gl-btn gl-btn-main';
-      go.dataset.dungeonGo = id;
-      go.textContent = t('guild.dungeonGo');
-      actions.append(go);
-      if (deepestStrandedFloor(id) !== null) {
-        const rescue = document.createElement('button');
-        rescue.type = 'button';
-        rescue.className = 'gl-btn';
-        rescue.dataset.dungeonRescue = id;
-        rescue.textContent = t('guild.dungeonRescue');
-        actions.append(rescue);
-      }
-      body.append(actions);
-    } else {
-      const locked = document.createElement('div');
-      locked.className = 'dungeon-locked-line';
-      locked.textContent = t('guild.dungeonLocked', { league: t(`league.${def.openLeague}`) });
-      body.append(locked);
-    }
-    card.append(art, body);
-    box.append(card);
-  }
-}
-
-// The dives in progress and every stranded group, by dungeon and floor. The list stays empty when there is nothing.
-function renderDiveStates(): void {
-  const box = $('glDiveStates');
-  box.replaceChildren();
-  const rows: HTMLElement[] = [];
-  guildArena().dives.forEach((dive, index) => {
-    const names = dive.members.map(member => t(`member.${member.id}`)).join(t('list.sep'));
-    const row = stateRow(
-      t('guild.diveStateRow', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
-        total: DUNGEONS[dive.dungeon].floors.length,
-        names,
-      }),
-    );
-    const resume = document.createElement('button');
-    resume.type = 'button';
-    resume.className = 'gl-btn dive-resume';
-    resume.dataset.diveResume = String(index);
-    resume.textContent = t('guild.diveResume');
-    row.append(resume);
-    rows.push(row);
-  });
-  for (const [floor, ids] of strandedGroups()) {
-    const [dungeon, number] = floor.split(':');
-    const names = ids.map(id => t(`member.${id}`)).join(t('list.sep'));
-    rows.push(
-      stateRow(
-        t('guild.strandedGroup', {
-          dungeon: t(`dungeon.${dungeon}`),
-          floor: number,
-          names,
-        }),
-        'dive-state-stranded',
-      ),
-    );
-  }
-  if (rows.length === 0) {
-    box.hidden = true;
-    return;
-  }
-  box.append(heading(t('guild.diveStatesTitle'), 'dive-states-title'), ...rows);
-  box.hidden = false;
-}
-
-function stateRow(text: string, className = ''): HTMLElement {
-  const row = document.createElement('div');
-  row.className = `dive-state-row ${className}`.trim();
-  row.textContent = text;
-  return row;
-}
-
-// The stranded members grouped by dungeon and floor, deepest last.
-function strandedGroups(): [string, string[]][] {
-  const groups = new Map<string, string[]>();
-  for (const [id, entry] of Object.entries(guildArena().stranded)) {
-    const key = `${entry.dungeon}:${entry.floor}`;
-    const ids = groups.get(key) ?? [];
-    ids.push(id);
-    groups.set(key, ids);
-  }
-  return [...groups.entries()].sort((a, b) => {
-    const [dungeonA, floorA] = a[0].split(':');
-    const [dungeonB, floorB] = b[0].split(':');
-    return dungeonA === dungeonB ? Number(floorA) - Number(floorB) : dungeonA.localeCompare(dungeonB);
-  });
-}
+// The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
+const guildPanes: GuildPanes = {
+  leagues: renderLeagues,
+  matches: renderLeagueMatches,
+  roster: () =>
+    renderRoster({
+      opponentCount: currentOpponents().length,
+      ruleSentence: rule => ruleSentence(rule.when, rule.then),
+    }),
+  archive: () => renderArchive({ opponentCount: currentOpponents().length }),
+  dungeons: renderDungeons,
+  dives: renderDiveStates,
+};
 
 function memberName(index: number): string {
   const member = activeMember(index);
   if (member) return t(`member.${member.id}`);
   const slot = activeParty()[index];
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
-}
-
-function memberMeta(member: GuildMember, row: Row = member.row, withTemperament = true): string {
-  const rank = memberRank(guildArena(), member.id);
-  const parts = [
-    t(`class.${member.classKind}`),
-    t(`row.${row}`),
-    t('guild.slotCount', { n: memberSlotsFor(guildParts(guildArena()), member, rank) }),
-  ];
-  if (withTemperament) parts.splice(2, 0, t(`temperament.${member.temperament}`));
-  return parts.join(t('guild.metaSep'));
-}
-
-// The attributes a member may cast: only a mage names them.
-function memberElementChoices(member: GuildMember): readonly Element[] {
-  return member.classKind === 'mage' ? memberElements(member) : [];
-}
-
-// The member's attributes as colored marks. A class without attributes shows none.
-function memberElementChips(member: GuildMember, className: string): HTMLElement | null {
-  const elements = memberElementChoices(member);
-  if (elements.length === 0) return null;
-  const box = document.createElement('span');
-  box.className = className;
-  box.title = t('guild.elements');
-  for (const element of elements) box.append(elementChip(element, 'element-mark'));
-  return box;
 }
 
 // Whether the member's attributes beat one of the opponents the builder shows now.
@@ -2304,464 +1517,17 @@ function activeMemberRow(member: GuildMember): Row {
   return seat === undefined ? member.row : seatRow(seat);
 }
 
-// A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
-function memberStats(member: GuildMember): {
-  hp: number;
-  atk: number;
-  def: number;
-  speed: number;
-  mp: number;
-  spirit: number;
-} {
-  const slot = { classKind: member.classKind, row: member.row };
-  const base = partyBase(ARENA_TUNE.level, BATTLE_RULES, [slot])[0]!;
-  const mul = masteryStatMul(memberRank(guildArena(), member.id));
-  return {
-    hp: Math.round(base.maxHp * mul),
-    atk: Math.round(base.atk * mul),
-    def: Math.round(base.def),
-    speed: Math.round(base.speed),
-    mp: base.maxMp,
-    spirit: base.maxSpirit,
-  };
-}
-
-// One roster card: the member's portrait, name, class, row, slots, temperament and attributes, with the deploy
-// toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also names
-// its first rule in the builder's own words.
-function rosterCard(member: GuildMember, deployed: boolean): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'roster-member gl-panel';
-  item.dataset.rosterMember = member.id;
-  const partyFull = guildArena().party.length >= partySeats(guildArena().cleared);
-  const stranded = guildArena().stranded[member.id] ?? null;
-  const downed = guildArena().downed.includes(member.id);
-  const unavailable = stranded !== null || downed;
-  const inParty = guildArena().party.includes(member.id);
-  const canDeploy = !deployed && !partyFull && !unavailable;
-  if (deployed) item.classList.add('deployed');
-  else if (!canDeploy) item.classList.add('benched');
-  if (stranded) item.classList.add('stranded');
-  if (downed) item.classList.add('downed');
-  // The member's portrait, so the roster reads like the member cards in a fight.
-  const portrait = faceImage({
-    className: 'roster-emblem',
-    src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
-    hidden: true,
-  });
-  const body = document.createElement('div');
-  body.className = 'roster-body';
-  const head = document.createElement('div');
-  head.className = 'roster-head';
-  const name = document.createElement('span');
-  name.className = 'roster-name';
-  name.textContent = t(`member.${member.id}`);
-  head.append(name);
-  const meta = document.createElement('div');
-  meta.className = 'roster-meta';
-  meta.textContent = memberMeta(member, deployed ? memberRow(guildArena(), member.id) : member.row, false);
-  const temperament = document.createElement('span');
-  temperament.className = 'roster-temperament';
-  temperament.textContent = t(`temperament.${member.temperament}`);
-  const elements = memberElementChips(member, 'roster-elements');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'roster-toggle';
-  button.dataset.member = member.id;
-  button.textContent =
-    unavailable && inParty
-      ? t('guild.undeploy')
-      : stranded
-        ? t('guild.strandedShort')
-        : downed
-          ? t('guild.downed')
-          : deployed
-            ? t('guild.undeploy')
-            : t('guild.deploy');
-  button.disabled = !deployed && !(unavailable && inParty) && (partyFull || unavailable);
-  if (canDeploy) button.classList.add('primary');
-  body.append(head, meta, temperament, rosterStats(member));
-  if (elements) body.append(elements);
-  if (stranded) {
-    const state = document.createElement('span');
-    state.className = 'roster-state';
-    state.textContent = t('guild.stranded', {
-      dungeon: t(`dungeon.${stranded.dungeon}`),
-      floor: stranded.floor,
-      left: stranded.left,
-    });
-    body.append(state);
-  } else if (downed) {
-    const state = document.createElement('span');
-    state.className = 'roster-state downed';
-    state.textContent = t('guild.downed');
-    body.append(state);
-  }
-  body.append(button);
-  if (downed) {
-    const revive = document.createElement('button');
-    revive.type = 'button';
-    revive.className = 'roster-revive gl-btn';
-    revive.dataset.revive = member.id;
-    revive.textContent = t('guild.revive', { n: WIPE_TUNE.reviveMaterials });
-    revive.disabled = guildArena().materials < WIPE_TUNE.reviveMaterials;
-    body.append(revive);
-  }
-  if (button.disabled && !unavailable) {
-    const reason = document.createElement('span');
-    reason.className = 'roster-full-reason';
-    reason.textContent = t('guild.rosterFull', { max: partySeats(guildArena().cleared) });
-    body.append(reason);
-  }
-  item.append(portrait, body);
-  const skills = skillChips(
-    memberActions(guildParts(guildArena()), member, memberRank(guildArena(), member.id)),
-    'roster-skills',
-    currentOpponents().length,
-  );
-  if (skills) {
-    const label = document.createElement('span');
-    label.className = 'roster-skills-label';
-    label.textContent = t('guild.skills');
-    skills.prepend(label);
-    // One line on every card: the chips that do not fit are cut, and the row's title names them all.
-    skills.title = skillActions(memberActions(guildParts(guildArena()), member, memberRank(guildArena(), member.id)))
-      .map(action => t(`action.${action}`))
-      .join(' · ');
-    item.append(skills);
-  }
-  if (deployed) {
-    const rule = guildArena().rules[member.id]?.[0];
-    if (rule) {
-      const line = document.createElement('div');
-      line.className = 'roster-rule';
-      line.dataset.line = '1';
-      line.dataset.ruleSentence = ruleSentence(rule.when, rule.then);
-      line.textContent = line.dataset.ruleSentence;
-      item.append(line);
-    }
-  }
-  return item;
-}
-
-// The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
-// Each number keeps its one-line explanation in its title, so the card stays names and numbers.
-function rosterStats(member: GuildMember): HTMLElement {
-  const stats = memberStats(member);
-  const box = document.createElement('dl');
-  box.className = 'roster-stats';
-  const hints: Record<string, string> = {
-    hp: t('guild.statHint.hp'),
-    atk: t('guild.statHint.atk'),
-    def: t('guild.statHint.def'),
-    speed: t('guild.statHint.speed'),
-    mp: t('guild.statHint.mp'),
-    spirit: t('guild.statHint.spirit'),
-  };
-  const rows: [string, string, number][] = [
-    ['hp', t('guild.stat.hp'), stats.hp],
-    ['atk', t('guild.stat.atk'), stats.atk],
-    ['def', t('guild.stat.def'), stats.def],
-    ['speed', t('guild.stat.speed'), stats.speed],
-  ];
-  if (stats.mp > 0) rows.push(['mp', t('guild.stat.mp'), stats.mp]);
-  else rows.push(['spirit', t('guild.stat.spirit'), stats.spirit]);
-  for (const [key, label, value] of rows) {
-    const cell = document.createElement('div');
-    cell.className = 'roster-stat';
-    cell.dataset.stat = key;
-    const term = document.createElement('dt');
-    term.textContent = label;
-    const amount = document.createElement('dd');
-    amount.textContent = String(value);
-    amount.title = hints[key] ?? '';
-    cell.append(term, amount);
-    box.append(cell);
-  }
-  return box;
-}
-
-// The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
-// dotted slot. The roster only shows the seats; moving them stays on the board.
-function rosterSeats(): HTMLElement {
-  const area = document.createElement('div');
-  area.className = 'roster-seats';
-  const deployed = deployedMembers(guildArena());
-  for (const row of ['front', 'back'] as const) {
-    const line = document.createElement('div');
-    line.className = `roster-seat-row roster-seat-row-${row}`;
-    const label = document.createElement('span');
-    label.className = 'roster-seat-row-label';
-    label.textContent = t(`row.${row}`);
-    const grid = document.createElement('div');
-    grid.className = 'roster-seat-grid';
-    for (const seat of row === 'front' ? FRONT_SEATS : BACK_SEATS) {
-      const cell = document.createElement('div');
-      cell.className = 'roster-seat';
-      cell.dataset.rosterSeat = String(seat);
-      const member = deployed.find(item => memberSeat(guildArena(), item.id) === seat);
-      if (member) {
-        cell.append(rosterCard(member, true));
-      } else {
-        cell.classList.add('empty');
-        cell.textContent = `${seat} ${t('guild.formation.empty')}`;
-      }
-      grid.append(cell);
-    }
-    line.append(label, grid);
-    area.append(line);
-  }
-  return area;
-}
-
-// The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
-// Their cards keep the same toggle.
-function rosterBench(deployed: ReadonlySet<string>): HTMLElement | null {
-  const list = document.createElement('div');
-  list.className = 'roster-bench-list';
-  list.dataset.rosterBench = '';
-  for (const id of guildArena().roster) {
-    if (deployed.has(id)) continue;
-    const member = ROSTER[id];
-    if (member) list.append(rosterCard(member, false));
-  }
-  if (list.childElementCount === 0) return null;
-  const section = document.createElement('section');
-  section.className = 'roster-bench';
-  section.append(heading(t('guild.bench'), 'roster-bench-title', 'h3'), list);
-  return section;
-}
-
-// The deployed members' attributes: each mage's own set plus the attribute of any skill the member has learned. The
-// cleric's plain attack carries light as the class's own attribute. The count says how many members carry it.
-function deployedElementCounts(): Map<Element, number> {
-  const counts = new Map<Element, number>();
-  const parts = guildParts(guildArena());
-  for (const member of deployedMembers(guildArena())) {
-    const elements = new Set<Element>(memberElements(member));
-    if (member.classKind === 'cleric') elements.add('light');
-    for (const action of memberActions(parts, member, memberRank(guildArena(), member.id))) {
-      const element = elementOfAction(action);
-      if (element) elements.add(element);
-    }
-    for (const element of elements) counts.set(element, (counts.get(element) ?? 0) + 1);
-  }
-  return counts;
-}
-
-function renderRosterSummary(): void {
-  const box = $('glRosterSummary');
-  box.replaceChildren();
-  const label = document.createElement('span');
-  label.className = 'roster-summary-label';
-  label.textContent = t('guild.elementSummary');
-  box.append(label);
-  const counts = deployedElementCounts();
-  if (counts.size === 0) {
-    const none = document.createElement('span');
-    none.className = 'roster-summary-none';
-    none.textContent = t('guild.elementNone');
-    box.append(none);
-    return;
-  }
-  for (const element of ELEMENTS) {
-    const count = counts.get(element);
-    if (!count) continue;
-    const total = document.createElement('span');
-    total.className = 'roster-element-total';
-    total.dataset.element = element;
-    total.dataset.elementCount = String(count);
-    const amount = document.createElement('span');
-    amount.className = 'roster-element-count';
-    amount.textContent = t('guild.elementCount', { n: count });
-    total.append(elementChip(element, 'element-mark'), amount);
-    box.append(total);
-  }
-}
-
-function renderRoster(): void {
-  renderRosterSummary();
-  const box = $('glRoster');
-  box.replaceChildren();
-  const deployed = deployedMembers(guildArena());
-  box.append(rosterSeats());
-  const bench = rosterBench(new Set(deployed.map(member => member.id)));
-  if (bench) box.append(bench);
-}
-
-function renderArchive(): void {
-  const box = $('glArchive');
-  box.replaceChildren();
-  const parts = guildParts(guildArena());
-  const sources = rewardPartSources();
-  const conditions: HTMLElement[] = parts.conditions.map(condition =>
-    archiveItem({
-      key: `condition:${condition}`,
-      name: t(`condition.${condition}`),
-      desc: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
-      fresh: arenaFresh(guildArena().fresh, 'condition', condition),
-      holders: archivePartHolders(guildArena(), parts, 'condition', condition),
-    }),
-  );
-  box.append(archiveGroup(t('arena.partKind.condition'), conditions));
-  const actions: HTMLElement[] = parts.actions.map(action =>
-    archiveItem({
-      key: `action:${action}`,
-      name: t(`action.${action}`),
-      desc: describeAction(action, currentOpponents().length || undefined),
-      fresh: arenaFresh(guildArena().fresh, 'action', action),
-      holders: archivePartHolders(guildArena(), parts, 'action', action),
-    }),
-  );
-  for (const source of sources) {
-    if (source.part.kind !== 'action') continue;
-    if (parts.actions.includes(source.part.action)) continue;
-    actions.push(archiveLockedItem(`action:${source.part.action}`, t(`action.${source.part.action}`), source));
-  }
-  box.append(archiveGroup(t('arena.partKind.action'), actions));
-  const slots: HTMLElement[] = [
-    archiveItem({
-      key: `slots:${parts.slots}`,
-      name: t('guild.archive.slot', { n: parts.slots }),
-      desc: '',
-      fresh: false,
-      holders: [],
-    }),
-  ];
-  for (const source of sources) {
-    if (source.part.kind !== 'slots') continue;
-    if (source.part.slots <= parts.slots) continue;
-    slots.push(
-      archiveLockedItem(`slots:${source.part.slots}`, t('guild.archive.slot', { n: source.part.slots }), source),
-    );
-  }
-  box.append(archiveGroup(t('arena.partKind.slots'), slots));
-}
-
-// One kind of part under its own heading, so the archive reads as three small lists.
-function archiveGroup(title: string, items: readonly HTMLElement[]): HTMLElement {
-  const group = document.createElement('section');
-  group.className = 'archive-group';
-  const list = document.createElement('div');
-  list.className = 'archive-list';
-  list.append(...items);
-  group.append(heading(title, 'archive-group-title', 'h3'), list);
-  return group;
-}
-
-interface ArchiveItemOptions {
-  key: string;
-  name: string;
-  desc: string;
-  fresh: boolean;
-  holders: readonly string[];
-}
-
-function archiveItem({ key, name, desc, fresh, holders }: ArchiveItemOptions): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'archive-item gl-panel';
-  item.dataset.archiveKey = key;
-  if (fresh) item.classList.add('fresh');
-  const head = document.createElement('div');
-  head.className = 'archive-head';
-  const nameNode = document.createElement('span');
-  nameNode.className = 'archive-name';
-  nameNode.textContent = name;
-  head.append(nameNode);
-  const held = archiveHolders(holders);
-  if (held) head.append(held);
-  if (fresh) {
-    const mark = document.createElement('span');
-    mark.className = 'archive-new';
-    mark.textContent = t('builder.new');
-    head.append(mark);
-  }
-  item.append(head);
-  if (desc) {
-    const line = document.createElement('div');
-    line.className = 'archive-desc';
-    line.textContent = desc;
-    item.append(line);
-  }
-  return item;
-}
-
-// The faces of the members who carry a part, or one word when every member does. Each face keeps the member's name in
-// its title, so the card stays names and numbers.
-function archiveHolders(holders: readonly string[]): HTMLElement | null {
-  if (holders.length === 0) return null;
-  const box = document.createElement('span');
-  box.className = 'archive-holders';
-  if (holders.length >= guildArena().roster.length) {
-    const all = document.createElement('span');
-    all.className = 'archive-all';
-    all.textContent = t('guild.archive.all');
-    box.append(all);
-    return box;
-  }
-  for (const id of holders) {
-    box.append(faceImage({ className: 'archive-face', src: memberFaceUrl(id) ?? '', title: t(`member.${id}`) }));
-  }
-  return box;
-}
-
-// A part still behind a lock: its name and the league and match that bring it, after the parts the guild holds.
-function archiveLockedItem(key: string, name: string, source: RewardPartSource): HTMLElement {
-  const item = document.createElement('div');
-  item.className = 'archive-item gl-panel locked';
-  item.dataset.archiveKey = key;
-  const head = document.createElement('div');
-  head.className = 'archive-head';
-  const nameNode = document.createElement('span');
-  nameNode.className = 'archive-name';
-  nameNode.textContent = name;
-  const mark = document.createElement('span');
-  mark.className = 'archive-lock';
-  mark.textContent = t('guild.locked');
-  head.append(nameNode, mark);
-  const line = document.createElement('div');
-  line.className = 'archive-source';
-  const league = t(`league.${source.league.id}`);
-  const match = t(`arena.match.${source.match.id}`);
-  line.textContent = source.conquest
-    ? t('guild.archive.sourceConquest', { league, match })
-    : t('guild.archive.source', { league, match });
-  item.append(head, line);
-  return item;
-}
-
-// Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
-// at the end of its class's row, and the front row is pulled back into its bounds.
-function toggleDeploy(id: string): void {
-  if (!guildArena().roster.includes(id)) return;
-  const at = guildArena().party.indexOf(id);
-  if (at >= 0) {
-    if (guildArena().party.length <= 1) return;
-    guildArena().party.splice(at, 1);
-  } else {
-    if (guildArena().stranded[id] || guildArena().downed.includes(id)) return;
-    if (guildArena().party.length >= partySeats(guildArena().cleared)) return;
-    guildArena().party.push(id);
-  }
-  normalizeFormation(guildArena());
-  writeGuildProgress(guildArena());
-  clampSelection();
-  renderGuild();
-}
-
-// Pay the materials to bring a downed member back, then redraw the roster.
-function reviveGuildMember(id: string): void {
-  if (!reviveMember(guildArena(), id)) return;
-  writeGuildProgress(guildArena());
-  renderGuild();
-}
-
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
 // member to its new place.
 function moveFormationTo(seat: number): void {
   if (isDungeonMode()) {
     if (currentGuildDive) return;
-    moveDiveMemberTo(seat as Seat);
+    const member = activeMember(selectedMemberIndex());
+    if (!member) return;
+    moveDiveMemberTo(member.id, seat as Seat, () => {
+      renderParty();
+      renderReach();
+    });
     return;
   }
   if (!isArenaMode()) return;
@@ -2776,173 +1542,6 @@ function moveFormationTo(seat: number): void {
   }
   renderParty();
   renderReach();
-}
-
-function renderRetreat(): void {
-  const box = $('glRetreat');
-  box.replaceChildren();
-  const head = document.createElement('div');
-  head.className = 'member-head';
-  const title = document.createElement('span');
-  title.className = 'member-name';
-  title.textContent = t('builder.retreat');
-  head.append(title);
-  box.append(head);
-  if (isDungeonMode()) {
-    renderDungeonRetreatRows(box);
-    return;
-  }
-
-  const row = document.createElement('div');
-  row.className = 'rule retreat-rule';
-  const number = document.createElement('span');
-  number.className = 'rule-num';
-  number.textContent = '↩';
-
-  const when = document.createElement('select');
-  when.className = 'rule-when';
-  when.dataset.role = 'when';
-  for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
-  when.value = pageData().retreat.when.kind;
-
-  const value = document.createElement('select');
-  value.className = 'rule-value';
-  value.dataset.role = 'value';
-  fillRetreatValue(value, pageData().retreat.when);
-
-  when.addEventListener('change', () => {
-    pageData().retreat.when = makeRetreatCondition(
-      when.value as RetreatConditionKind,
-      pageData().retreat.when,
-      maxFloor(),
-    );
-    fillRetreatValue(value, pageData().retreat.when);
-    changed();
-  });
-  value.addEventListener('change', () => {
-    const condition = pageData().retreat.when;
-    if (condition.kind === 'reachedFloor')
-      pageData().retreat.when = { kind: condition.kind, floor: Number(value.value) };
-    else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
-      pageData().retreat.when = { kind: condition.kind, pct: Number(value.value) };
-    else return;
-    changed();
-  });
-
-  row.append(number, when, value);
-  box.append(row);
-}
-
-// The guild dive's retreat rows, read from the top. A row holds one condition; the value picker follows the kind.
-// Adding a row starts it at "never", and the last remaining row cannot be removed.
-function renderDungeonRetreatRows(box: HTMLElement): void {
-  diveRetreat().forEach((rule, index) => {
-    const row = document.createElement('div');
-    row.className = 'rule retreat-rule retreat-row';
-    row.dataset.slot = String(index);
-    const number = document.createElement('span');
-    number.className = 'rule-num';
-    number.textContent = String(index + 1);
-    const when = document.createElement('select');
-    when.className = 'rule-when';
-    when.dataset.role = 'when';
-    when.dataset.slot = String(index);
-    for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
-    when.value = rule.when.kind;
-    const value = document.createElement('select');
-    value.className = 'rule-value';
-    value.dataset.role = 'value';
-    value.dataset.slot = String(index);
-    fillRetreatValue(value, rule.when);
-    const whenPart = document.createElement('span');
-    whenPart.className = 'rule-part retreat-when-part';
-    const whenWord = document.createElement('button');
-    whenWord.type = 'button';
-    whenWord.className = 'rule-word gl-chip retreat-word';
-    whenWord.dataset.role = 'when-word';
-    whenWord.dataset.slot = String(index);
-    whenWord.textContent = formatRetreat(rule.when);
-    whenPart.append(whenWord, when, value);
-    whenWord.addEventListener('click', () => openRulePart(whenPart, whenWord, when));
-    whenPart.addEventListener('focusout', event => {
-      if (!whenPart.contains(event.relatedTarget as Node | null)) closeRulePart(whenPart, whenWord);
-    });
-    when.addEventListener('change', () => {
-      diveRetreat()[index] = {
-        when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, maxFloor()),
-      };
-      renderRetreat();
-    });
-    value.addEventListener('change', () => {
-      const condition = diveRetreat()[index]?.when;
-      if (!condition) return;
-      if (condition.kind === 'reachedFloor')
-        diveRetreat()[index] = { when: { kind: condition.kind, floor: Number(value.value) } };
-      else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
-        diveRetreat()[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
-      else return;
-      renderRetreat();
-    });
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'retreat-remove';
-    remove.dataset.role = 'remove';
-    remove.textContent = '×';
-    remove.title = t('dive.removeRetreatRow');
-    remove.disabled = diveRetreat().length <= 1;
-    remove.addEventListener('click', () => {
-      if (diveRetreat().length <= 1) return;
-      diveRetreat().splice(index, 1);
-      renderRetreat();
-    });
-    row.append(number, whenPart, remove);
-    box.append(row);
-  });
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'retreat-add gl-btn';
-  add.dataset.role = 'add';
-  add.textContent = t('dive.addRetreatRow');
-  add.addEventListener('click', () => {
-    diveRetreat().push(cloneRetreat(DEFAULT_RETREAT));
-    renderRetreat();
-  });
-  box.append(add);
-}
-
-function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCondition): void {
-  select.replaceChildren();
-  if (condition.kind === 'reachedFloor') {
-    for (let floor = 1; floor <= maxFloor(); floor++) select.append(option(String(floor), String(floor)));
-    select.value = String(condition.floor);
-    select.hidden = false;
-    return;
-  }
-  if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow') {
-    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
-    if (!steps.includes(condition.pct)) steps.push(condition.pct);
-    steps.sort((a, b) => a - b);
-    for (const step of steps) select.append(option(String(step), `${step}%`));
-    select.value = String(condition.pct);
-    select.hidden = false;
-    return;
-  }
-  select.hidden = true;
-}
-
-function formatRetreat(condition: RetreatCondition): string {
-  switch (condition.kind) {
-    case 'never':
-      return t('retreat.never');
-    case 'reachedFloor':
-      return t('dive.retreatReached', { n: condition.floor });
-    case 'allyFell':
-      return t('retreat.allyFell');
-    case 'allyHpBelow':
-      return t('dive.retreatHp', { pct: condition.pct });
-    case 'mageMpBelow':
-      return t('dive.retreatMp', { pct: condition.pct });
-  }
 }
 
 function renderParty(): void {
@@ -3341,26 +1940,6 @@ function renderRuleRow(memberIndex: number, slotIndex: number, dead: DeadRuleRea
   row.addEventListener('focusin', focusRow);
   row.addEventListener('click', focusRow);
   return row;
-}
-
-// A chip opens its picker in place and closes again once the picker loses focus.
-function openRulePart(part: HTMLElement, word: HTMLButtonElement, select: HTMLSelectElement): void {
-  part.classList.add('open');
-  // Focus moves to the select before the word hides: hiding the focused word first drops the focus to nowhere, and the
-  // part's focusout then reads that as a click outside and closes the part at once.
-  select.focus();
-  word.hidden = true;
-  try {
-    (select as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
-  } catch {
-    // A browser that cannot open the list at once still shows the picker for a second press.
-  }
-}
-
-function closeRulePart(part: HTMLElement, word: HTMLButtonElement): void {
-  if (!part.classList.contains('open')) return;
-  part.classList.remove('open');
-  word.hidden = false;
 }
 
 // The number steps a valued condition offers, keeping the value a saved rule carries even when the table lacks it.
@@ -3884,7 +2463,7 @@ function endArenaMatch(run: BattleRun): void {
     renderParty();
   }
   showArenaResult(result, settle);
-  showClearIfWon();
+  showClearIfWon(playClearJingle);
 }
 
 function showArenaResult(result: ReturnType<typeof battleResult>, settle: ReturnType<typeof finishArenaMatch>): void {
@@ -4039,7 +2618,7 @@ function memberRevealItem(member: GuildMember): HTMLElement {
   name.textContent = t(`member.${member.id}`);
   const desc = document.createElement('div');
   desc.className = 'arena-reveal-desc';
-  desc.textContent = memberMeta(member);
+  desc.textContent = memberMeta(guildArena(), member);
   item.append(name, desc);
   return item;
 }
@@ -4603,34 +3182,6 @@ function renderFightSeats(run: BattleRun | null = currentRun ?? lastRun): void {
       anim.onfinish = () => card.removeAttribute('style');
     }
   }
-}
-
-// The class emblems are drawn once per class and kept as data URLs, so a seat redraw does not redraw the canvas.
-const EMBLEM_SIZE = 42;
-const emblemImages = new Map<string, string>();
-
-function emblemImage(classKind: string): string {
-  const cached = emblemImages.get(classKind);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(EMBLEM_SIZE * dpr));
-  canvas.height = Math.max(1, Math.round(EMBLEM_SIZE * dpr));
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawEmblem(
-      ctx,
-      emblemFor(classKind),
-      EMBLEM_SIZE / 2,
-      EMBLEM_SIZE / 2,
-      EMBLEM_SIZE * 0.56,
-      VIEW_TUNE.memberEmblemColor,
-    );
-  }
-  const url = canvas.toDataURL();
-  emblemImages.set(classKind, url);
-  return url;
 }
 
 // The status tags sit in the name row, so a member with many of them keeps the card's height. Two tags show and the
