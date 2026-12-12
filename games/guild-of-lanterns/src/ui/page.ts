@@ -7,8 +7,8 @@ import { DUNGEONS, DUNGEON_IDS } from '../data/dungeons.ts';
 import { ALLY_ELEMENTS, ELEMENTS } from '../data/elements.ts';
 import { ENCOUNTERS, ENCOUNTER_IDS } from '../data/encounters.ts';
 import { ENEMIES } from '../data/enemies.ts';
-import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaMatch, type ArenaPart } from '../data/arena.ts';
-import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../data/leagues.ts';
+import { ARENA_MATCHES, ARENA_TUNE, type ArenaExample, type ArenaPart } from '../data/arena.ts';
+import { LEAGUES, leagueMatchIndexes, type League } from '../data/leagues.ts';
 import {
   BACK_SEATS,
   FORMATION_TUNE,
@@ -67,16 +67,12 @@ import {
   archivePartHolders,
   arenaFresh,
   arenaMatchOpen,
-  arenaMatchWon,
   deployedMembers,
   deployedSlots,
   dungeonOpen,
   finishArenaMatch,
-  firstOpenMatch,
   guildParts,
-  leagueConquered,
   leagueOpen,
-  leagueProgress,
   markArenaUsed,
   memberActions,
   memberConditions,
@@ -108,7 +104,7 @@ import {
   writePageSave,
   type PageLocation,
 } from './save.ts';
-import { resetGuildProgress, writeGuildProgress } from './arenaSave.ts';
+import { writeGuildProgress } from './arenaSave.ts';
 import {
   arenaMatch,
   cloneRetreat,
@@ -119,7 +115,6 @@ import {
   diveRescueFloor,
   diveRetreat,
   enemyHelp,
-  firstOpenLeague,
   guildArena,
   lastArenaMatch,
   leagueDetail,
@@ -129,11 +124,9 @@ import {
   reachAction,
   reachMemberIndex,
   reachWhen,
-  resetConfirming,
   screen,
   selectedLeague,
   selectedMemberIndex,
-  setArena,
   setArenaMatch,
   setDiveDungeon,
   setDiveFloorView,
@@ -192,6 +185,14 @@ import { foeSourceUrl } from './monsters.ts';
 import { emblemImage } from './parts/emblems.ts';
 import { memberFaceUrl, memberPortraitUrl } from './members.ts';
 import { closeClear, openClear, renderGuild, showClearIfWon, wireGuildTabs, type GuildPanes } from './screens/guild.ts';
+import {
+  arenaPartName,
+  leagueNextMatch,
+  renderArenaReward,
+  renderLeagueMatches,
+  renderLeagues,
+  resetArena,
+} from './screens/leagues.ts';
 import panelEmblemUrl from '../../assets/ui/panel-emblem.webp';
 import { reachMark, type ReachActor, type ReachMark } from '../logic/reach.ts';
 import { emptyTally, tallyInto, type BattleTally } from '../logic/tally.ts';
@@ -406,7 +407,7 @@ function wireButtons(): void {
       return;
     }
     if (target.closest('[data-reset-yes]')) {
-      resetArena();
+      resetArena(resetBattle, renderLocation);
       return;
     }
     if (target.closest('[data-reset-no]')) {
@@ -749,8 +750,7 @@ function selectedLeagueData(): League {
 
 // The open match of the chosen league, or null when every match in it is won.
 function nextLeagueMatch(): number | null {
-  const indexes = leagueMatchIndexes(selectedLeagueData());
-  return indexes.find(index => index >= guildArena().cleared) ?? null;
+  return leagueNextMatch(guildArena(), selectedLeagueData());
 }
 
 function openGuild(): void {
@@ -1406,16 +1406,6 @@ function renderDungeonFloors(): void {
   });
 }
 
-function resetArena(): void {
-  setArena(resetGuildProgress());
-  setSelectedLeague(firstOpenLeague().id);
-  setLeagueDetail(selectedLeague());
-  setArenaMatch(firstOpenMatch(guildArena().cleared, selectedLeague()));
-  setResetConfirming(false);
-  resetBattle();
-  renderLocation();
-}
-
 function renderArena(): void {
   const league = selectedLeagueData();
   const indexes = leagueMatchIndexes(league);
@@ -1424,158 +1414,6 @@ function renderArena(): void {
   }
   renderArenaReward();
   $('glArena').hidden = $('glArenaReward').hidden;
-}
-
-// The opened league's matches in the guild: number and name, the enemy faces, the reward when the match has one, and
-// how far each has come, with the ways into the chosen match and a one-line how-to-play below them. The build screen
-// carries only the chosen match's reward.
-function renderLeagueMatches(): void {
-  const box = $('glLeagueMatches');
-  const split = $('glLeagueSplit');
-  const league = leagueDetail() ? LEAGUES.find(item => item.id === leagueDetail()) : null;
-  box.replaceChildren();
-  if (!league) {
-    box.hidden = true;
-    split.classList.remove('detail');
-    return;
-  }
-  box.hidden = false;
-  split.classList.add('detail');
-  const progress = leagueProgress(guildArena(), league);
-  const head = heading(
-    t('guild.leagueProgress', {
-      league: t(`league.${league.id}`),
-      won: progress.won,
-      total: progress.total,
-    }),
-    'league-matches-head gl-head',
-  );
-  const list = document.createElement('div');
-  list.className = 'league-match-list';
-  const current = leagueCurrentMatch(league);
-  leagueMatchIndexes(league).forEach((index, position) =>
-    list.append(leagueMatchRow(index, position, index === current)),
-  );
-  box.append(head, list, leagueActions(current), leagueHint());
-}
-
-// The next match of a league still to win: the one whose row draws the thin amber line and whose name the main button
-// carries. A league with every match won has none.
-function leagueCurrentMatch(league: League): number | null {
-  return (
-    leagueMatchIndexes(league).find(
-      index => arenaMatchOpen(guildArena().cleared, index) && !arenaMatchWon(guildArena().cleared, index),
-    ) ?? null
-  );
-}
-
-function leagueActions(current: number | null): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'league-actions';
-  const match = current === null ? null : ARENA_MATCHES[current];
-  if (match) {
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'league-go gl-btn gl-btn-main';
-    go.dataset.matchGo = String(current);
-    go.textContent = t('guild.matchGo', { match: t(`arena.match.${match.id}`) });
-    row.append(go);
-  }
-  row.append(leagueResetRow());
-  return row;
-}
-
-// The one line under the match list: what a player does next and what the guild gains.
-function leagueHint(): HTMLElement {
-  const hint = document.createElement('div');
-  hint.className = 'league-hint';
-  hint.textContent = t('guild.leagueHint');
-  return hint;
-}
-
-function matchEnemyKinds(match: ArenaMatch): EnemyKind[] {
-  const kinds: EnemyKind[] = [];
-  for (const spawn of match.enemies) {
-    if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
-  }
-  return kinds;
-}
-
-function leagueMatchRow(index: number, position: number, current: boolean): HTMLElement {
-  const match = ARENA_MATCHES[index];
-  const won = arenaMatchWon(guildArena().cleared, index);
-  const open = arenaMatchOpen(guildArena().cleared, index);
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'league-match';
-  button.dataset.match = String(index);
-  button.disabled = !open || !match;
-  if (won) button.classList.add('won');
-  if (!open) button.classList.add('locked');
-  if (current) button.classList.add('current');
-  const number = document.createElement('span');
-  number.className = 'league-match-num';
-  number.textContent = String(position + 1);
-  const name = document.createElement('span');
-  name.className = 'league-match-name';
-  name.textContent = match ? t(`arena.match.${match.id}`) : '';
-  const mark = document.createElement('span');
-  mark.className = 'league-match-mark';
-  mark.textContent = won ? t('arena.won') : open ? t('arena.open') : t('arena.locked');
-  const detail = document.createElement('span');
-  detail.className = 'league-match-detail';
-  const foes = document.createElement('span');
-  foes.className = 'league-match-foes';
-  for (const kind of match ? matchEnemyKinds(match) : []) {
-    const tile = document.createElement('span');
-    tile.className = 'league-match-foe';
-    tile.append(faceImage({ src: foeSourceUrl(kind), alt: t(`enemy.${kind}`) }));
-    foes.append(tile);
-  }
-  detail.append(foes);
-  if (match && matchGrantsReward(index) && match.reward.length > 0) {
-    const reward = document.createElement('span');
-    reward.className = 'league-match-reward';
-    reward.textContent = t('arena.rewardWon', { parts: match.reward.map(arenaPartLabel).join(t('list.sep')) });
-    detail.append(reward);
-  }
-  if (!open) {
-    const lockReason = document.createElement('span');
-    lockReason.className = 'league-match-lock-reason';
-    lockReason.textContent = t('guild.matchLockedReason');
-    detail.append(lockReason);
-  }
-  button.append(number, name, mark, detail);
-  return button;
-}
-
-// "Start over" waits under the match list and asks before wiping the guild's progress.
-function leagueResetRow(): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'league-reset';
-  if (resetConfirming()) {
-    const ask = document.createElement('span');
-    ask.className = 'league-reset-ask';
-    ask.textContent = t('arena.resetConfirm');
-    const yes = document.createElement('button');
-    yes.type = 'button';
-    yes.id = 'glArenaResetYes';
-    yes.dataset.resetYes = '';
-    yes.textContent = t('arena.reset');
-    const no = document.createElement('button');
-    no.type = 'button';
-    no.id = 'glArenaResetNo';
-    no.dataset.resetNo = '';
-    no.textContent = t('arena.cancel');
-    row.append(ask, yes, no);
-  } else {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'glArenaReset';
-    button.textContent = t('arena.reset');
-    row.append(button);
-  }
-  return row;
 }
 
 // The build screen's reach marks: the selected member and the action the player is on decide what reaches each enemy.
@@ -1811,31 +1649,6 @@ function boardEnemyTitle(name: string, kind: EnemyKind, count: number): string {
   return parts.join(t('list.sep'));
 }
 
-function renderArenaReward(): void {
-  const box = $('glArenaReward');
-  box.replaceChildren();
-  const match = ARENA_MATCHES[arenaMatch()];
-  if (!match || !matchGrantsReward(arenaMatch()) || match.reward.length === 0) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  const title = document.createElement('div');
-  title.className = 'arena-reward-title';
-  title.textContent = t('arena.rewardTitle');
-  box.append(title);
-  const line = document.createElement('div');
-  line.className = 'arena-reward-parts';
-  line.textContent = match.reward.map(arenaPartLabel).join(t('list.sep'));
-  box.append(line);
-  if (arenaMatchWon(guildArena().cleared, arenaMatch())) {
-    const taken = document.createElement('div');
-    taken.className = 'arena-reward-taken';
-    taken.textContent = t('arena.rewardTaken');
-    box.append(taken);
-  }
-}
-
 // The reward's skills also get their explanation, so a match says what its prize does before the fight.
 function arenaPartDescription(part: ArenaPart): string | null {
   if (part.kind === 'condition') {
@@ -1846,42 +1659,9 @@ function arenaPartDescription(part: ArenaPart): string | null {
   return null;
 }
 
-function arenaPartLabel(part: ArenaPart): string {
-  switch (part.kind) {
-    case 'condition':
-      return t(`condition.${part.condition}`);
-    case 'action':
-      return t(`action.${part.action}`);
-    case 'slots':
-      return t('arena.part.slot', { n: part.slots });
-    case 'seats':
-      return t('arena.part.seat', { n: part.seats });
-    case 'ally':
-      return t('arena.part.ally', { className: t(`class.${part.ally.classKind}`), row: t(`row.${part.ally.row}`) });
-  }
-}
-
-// The reveal names a part apart from its kind, so "an ally" does not read as "Ally: swordsman".
+// The reveal names a part's kind apart from its name, so "an ally" does not read as "Ally: swordsman".
 function arenaPartKind(part: ArenaPart): string {
   return t(`arena.partKind.${part.kind}`);
-}
-
-function arenaPartName(part: ArenaPart): string {
-  switch (part.kind) {
-    case 'condition':
-      return t(`condition.${part.condition}`);
-    case 'action':
-      return t(`action.${part.action}`);
-    case 'slots':
-      return t('arena.part.slot', { n: part.slots });
-    case 'seats':
-      return t('arena.part.seat', { n: part.seats });
-    case 'ally':
-      return t('arena.reveal.allyName', {
-        className: t(`class.${part.ally.classKind}`),
-        row: t(`row.${part.ally.row}`),
-      });
-  }
 }
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
@@ -1893,126 +1673,6 @@ const guildPanes: GuildPanes = {
   dungeons: renderDungeons,
   dives: renderDiveStates,
 };
-
-// The enemy kinds a league's matches bring, in the order they first appear.
-function leagueEnemyKinds(league: League): EnemyKind[] {
-  const kinds: EnemyKind[] = [];
-  for (const index of leagueMatchIndexes(league)) {
-    for (const spawn of ARENA_MATCHES[index]?.enemies ?? []) {
-      if (!kinds.includes(spawn.kind)) kinds.push(spawn.kind);
-    }
-  }
-  return kinds;
-}
-
-// The enemy faces on a league's card: small pixel pictures, dark shapes alone while the league stays locked.
-function leagueFoeList(league: League, open: boolean): HTMLElement {
-  const list = document.createElement('span');
-  list.className = 'league-foes';
-  for (const kind of leagueEnemyKinds(league)) {
-    const tile = document.createElement('span');
-    tile.className = 'league-foe';
-    tile.append(faceImage({ src: foeSourceUrl(kind), alt: open ? t(`enemy.${kind}`) : '' }));
-    list.append(tile);
-  }
-  return list;
-}
-
-// What conquering the league brings: the companion stays a dark portrait behind a question mark, and the parts
-// follow as one line of names. The line keeps the full list in its title.
-function leagueRewardPreview(league: League): HTMLElement {
-  const row = document.createElement('span');
-  row.className = 'league-reward';
-  const portrait = league.recruit ? memberPortraitUrl(league.recruit) : null;
-  if (portrait) {
-    const tile = document.createElement('span');
-    tile.className = 'league-recruit';
-    tile.title = t('guild.leagueRecruit');
-    const image = faceImage({ src: portrait });
-    const mark = document.createElement('span');
-    mark.className = 'league-recruit-mark';
-    mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = t('guild.leagueRewardHidden');
-    tile.append(image, mark);
-    row.append(tile);
-  }
-  const names = leagueRewardParts(league).map(arenaPartName);
-  if (names.length > 0) {
-    const text = document.createElement('span');
-    text.className = 'league-reward-text';
-    text.textContent = names.join(t('guild.metaSep'));
-    text.title = names.join(t('guild.metaSep'));
-    row.append(text);
-  }
-  return row;
-}
-
-function leagueBackdropId(league: League): BattleBackdropId {
-  return BATTLE_LEAGUE_BACKDROPS[league.id] ?? 'yard';
-}
-
-// The league's battlefield laid under the top of its card: bright while the league can be played, grey and dark
-// under a lock.
-function leagueArt(league: League): HTMLElement {
-  const art = document.createElement('span');
-  art.className = 'league-art';
-  art.setAttribute('aria-hidden', 'true');
-  art.append(faceImage({ src: backdropSourceUrl(leagueBackdropId(league)) }));
-  return art;
-}
-
-function renderLeagues(): void {
-  const box = $('glLeagues');
-  box.replaceChildren();
-  for (const league of LEAGUES) {
-    const progress = leagueProgress(guildArena(), league);
-    const conquered = leagueConquered(guildArena().cleared, league);
-    const open = leagueOpen(guildArena().cleared, league);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'league gl-panel';
-    button.dataset.league = league.id;
-    button.disabled = !open;
-    if (conquered) button.classList.add('conquered');
-    else if (open) button.classList.add('open');
-    if (!open) button.classList.add('locked');
-    if (league.id === selectedLeague()) button.classList.add('selected');
-    // The lamp lights for a league that can be played, burns brightest once conquered, and stays dark under a lock.
-    const lamp = document.createElement('span');
-    lamp.className = 'league-lamp';
-    lamp.setAttribute('aria-hidden', 'true');
-    const name = document.createElement('span');
-    name.className = 'league-name';
-    name.textContent = t(`league.${league.id}`);
-    const mark = document.createElement('span');
-    mark.className = 'league-mark';
-    mark.textContent = conquered ? t('guild.conquered') : open ? t('guild.open') : t('guild.locked');
-    const head = document.createElement('span');
-    head.className = 'league-head';
-    head.append(lamp, name, mark);
-    const theme = document.createElement('span');
-    theme.className = 'league-theme';
-    theme.textContent = t(`league.${league.id}.theme`);
-    const foot = document.createElement('span');
-    foot.className = 'league-foot';
-    const meta = document.createElement('span');
-    meta.className = 'league-meta';
-    meta.textContent = t('guild.leagueMatches', { won: progress.won, total: progress.total });
-    const reward = document.createElement('span');
-    reward.className = 'league-reward-group';
-    const rewardLabel = document.createElement('span');
-    rewardLabel.className = 'league-reward-label';
-    rewardLabel.textContent = t('guild.conquest.title');
-    reward.append(rewardLabel, leagueRewardPreview(league));
-    reward.title = reward.textContent ?? '';
-    foot.append(meta, reward);
-    const body = document.createElement('span');
-    body.className = 'league-body';
-    body.append(head, theme, leagueFoeList(league, open), foot);
-    button.append(leagueArt(league), body);
-    box.append(button);
-  }
-}
 
 // The enemy kinds a dungeon's floors bring, once each, in the order they first appear.
 function dungeonEnemyKinds(id: DungeonId): EnemyKind[] {
