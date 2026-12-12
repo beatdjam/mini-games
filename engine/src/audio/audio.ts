@@ -1,5 +1,6 @@
 import { rand } from '../core/util.ts';
 import { actx, noiseBuf, sfxMaster, setActx, setBgmVolume, setNoiseBuf, setSfxMaster } from './audioCore.ts';
+import { playLayers, type Layer } from './recipe.ts';
 import { attachRoomOut, connectSfx, DEFAULT_SFX_SEND } from './room.ts';
 import { musicInit } from './music.ts';
 // engine: Sound effects synth (Web Audio): layered noise / oscillator helpers, a gunshot voice, sfx(name) plays SFX[name] from the game
@@ -191,4 +192,12 @@ export function sfx(name: string, gap?: number) {
   if (gap && lastSfx[name] && now - lastSfx[name] < gap) return;
   lastSfx[name] = now;
   SFX[name]();
+}
+// a variant of a named sound with its own layer table (the strong hit's boost): same gap rule as sfx
+export function sfxLayers(name: string, gap: number | undefined, layers: readonly Layer[]) {
+  if (!actx) return;
+  const now = performance.now();
+  if (gap && lastSfx[name] && now - lastSfx[name] < gap) return;
+  lastSfx[name] = now;
+  playLayers(actx.currentTime, layers);
 }

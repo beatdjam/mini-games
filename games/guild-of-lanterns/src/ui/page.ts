@@ -37,7 +37,7 @@ import {
   type RetreatRule,
 } from '../data/gambits.ts';
 import { BATTLE_TUNE, CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
-import { SFX_GAP, SFX_TUNE, SOUND_ROOM } from '../data/sfx.ts';
+import { SFX_GAP, SFX_TUNE, SOUND_ROOM, playSfx, stopCast } from '../data/sfx.ts';
 import { WIPE_TUNE } from '../data/dive.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import { JINGLES, MUSIC_TUNE, isStrongMatch, sceneMusic, type JingleKind, type MusicScene } from '../data/music.ts';
@@ -571,15 +571,16 @@ function applySoundSettings(): void {
   musicVolume(); // the music bus reads the volume the engine now holds
 }
 
-// The screen's song: the guild and the build screen have their own, and a fight takes its battlefield's. The upper
-// leagues and each league's last match play that song as the engine's boss arrangement.
+// The screen's song: the guild, the build screen and the dungeon have their own, and a fight takes its battlefield's
+// colour. A strong fight is the fight's own strong arrangement, not the engine's boss arrangement.
 function sceneNow(): { name: string; boss: boolean } {
   let scene: MusicScene = 'guild';
-  let field = battleBackdrop();
-  if (!isGuildMode())
-    scene = screen === 'build' ? 'build' : isArenaMode() && isStrongMatch(arenaMatch) ? 'strong' : 'fight';
-  if (isGuildMode() || screen === 'build') field = 'yard';
-  return { name: sceneMusic(scene, field), boss: scene === 'strong' };
+  if (!isGuildMode()) {
+    if (isDungeonMode() || isDiveMode()) scene = 'dungeon';
+    else if (screen === 'build') scene = 'build';
+    else scene = isArenaMode() && isStrongMatch(arenaMatch) ? 'strong' : 'fight';
+  }
+  return { name: sceneMusic(scene, battleBackdrop()), boss: false };
 }
 
 function clearJingle(): void {
@@ -596,17 +597,17 @@ function syncMusic(): void {
   setMusic(baseMusic.name, baseMusic.boss);
 }
 
-// A short jingle for a win, a loss, a conquest or the whole guild's clear; the screen's song comes back after it.
+// A short jingle for a win, a loss, a conquest or the whole guild's clear: the recipe's effect over the screen's own
+// song, kept down for the jingle's length and brought back after it.
 function playJingle(kind: JingleKind): void {
   clearJingle();
   const jingle = JINGLES[kind];
-  const base = baseMusic ?? sceneNow();
-  musicVolume(1);
-  setMusic(jingle.style);
+  baseMusic = baseMusic ?? sceneNow();
+  musicVolume(0);
+  playSfx(jingle.sound, SFX_GAP[jingle.sound]);
   jingleTimer = window.setTimeout(() => {
     jingleTimer = null;
-    setMusic(base.name, base.boss);
-    if (resultFrameOpen()) musicVolume(MUSIC_TUNE.resultDuck);
+    musicVolume(resultFrameOpen() ? MUSIC_TUNE.resultDuck : 1);
   }, jingle.ms);
 }
 
@@ -4408,7 +4409,7 @@ function showGuildDiveResult(dive: GuildDive): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
-  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : null;
+  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : null;
   if (jingle) playJingle(jingle);
   else duckResultMusic(true);
   playDiveEndSfx(result.end);
@@ -4481,7 +4482,7 @@ function showDiveResult(dive: DiveState): void {
   lastResultBox = box;
   $('glResultReopen').hidden = true;
   updateStageFilm();
-  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : result.end === 'wipe' ? 'lose' : null;
+  const jingle: JingleKind | null = result.end === 'clear' ? 'win' : null;
   if (jingle) playJingle(jingle);
   else duckResultMusic(true);
   playDiveEndSfx(result.end);
@@ -4518,11 +4519,12 @@ function scheduleTick(extraSec = 0): void {
     if (!active || active.done) return;
     const wasAlive = livingIds(active);
     const wasAirborne = airborneIds(active);
+    const wasCasting = castingIds(active);
     stepBattle(active);
     field?.update(active);
     const fell = [...wasAlive].some(id => !isAlive(active, id));
     applyEvents(active, true);
-    playStepSounds(active, wasAlive, wasAirborne);
+    playStepSounds(active, wasAlive, wasAirborne, wasCasting);
     if (active.done) {
       if (currentGuildDive) endGuildDiveFloor(active);
       else if (currentDive) endDiveFloor(active);
@@ -4549,6 +4551,12 @@ function airborneIds(run: BattleRun): Map<string, boolean> {
   return map;
 }
 
+function castingIds(run: BattleRun): Map<string, boolean> {
+  const map = new Map<string, boolean>();
+  for (const enemy of run.enemies) if (enemy.alive) map.set(enemy.id, enemy.casting);
+  return map;
+}
+
 function actorSfxInfo(run: BattleRun, id: string): SfxActor | null {
   for (const ally of run.allies) {
     if (ally.id === id) return { attack: ally.attack, classKind: ally.classKind, side: 'ally' };
@@ -4565,12 +4573,16 @@ function playStepSounds(
   run: BattleRun,
   beforeAlive: ReadonlySet<string>,
   beforeAirborne: ReadonlyMap<string, boolean>,
+  beforeCasting: ReadonlyMap<string, boolean>,
 ): void {
   if (speed === 'instant') return;
   playSfxCues(
     battleSfxCues(run.events, id => actorSfxInfo(run, id), speed, run.steps),
-    (name, gap) => sfx(name, gap),
+    (name, gap, accent) => playSfx(name, gap, accent),
   );
+  for (const enemy of run.enemies) {
+    if (beforeCasting.get(enemy.id) === true && !enemy.casting) stopCast();
+  }
   for (const unit of run.allies) {
     if (beforeAlive.has(unit.id) && !unit.alive) sfx('gl.allyDown', SFX_GAP['gl.allyDown']);
   }
@@ -5256,11 +5268,10 @@ function resultHeadline(text: string, tone: BattleOutcome): HTMLElement {
   return line;
 }
 
-// The result's own sound: the win is the BGM jingle alone, a loss is one short jingle, and a time-up draw is a lower pair.
+// The result's own sound: a win and a loss are the jingle's effect, and a time-up draw is the lower pair.
 function playResultSfx(outcome: BattleOutcome): void {
-  if (outcome === 'win') return; // the victory jingle already plays
-  const name = outcome === 'lose' ? 'gl.lose' : 'gl.timeout';
-  sfx(name, SFX_GAP[name]);
+  if (outcome !== 'draw') return;
+  sfx('gl.timeout', SFX_GAP['gl.timeout']);
 }
 
 function playDiveEndSfx(end: DiveEnd): void {
@@ -5282,7 +5293,8 @@ function playFloorSfx(record: DiveFloor): void {
 function playRewardSfx(settle: ReturnType<typeof finishArenaMatch>): void {
   let delay = SFX_TUNE.rewardDelayMs;
   if (settle.conquered.length > 0) {
-    window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
+    // the conquest jingle already plays the fanfare; only the companions and the skills follow it
+    if (jingleTimer === null) window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
     delay += SFX_GAP['gl.conquest'];
   }
   if (settle.recruited.length > 0) {

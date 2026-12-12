@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { actx, audioInit, noiseBurst, sweepTone } from '../src/audio/audio.ts';
-import { pluck } from '../src/audio/pluck.ts';
+import { clearKsCache, pluck, pluckCached } from '../src/audio/pluck.ts';
+import { grainPoints, playLayers, type Layer } from '../src/audio/recipe.ts';
 import { setRoom } from '../src/audio/room.ts';
 import { playVoices } from '../src/audio/voice.ts';
 import {
@@ -265,4 +266,112 @@ test('a plucked voice rings through a delay line at the note pitch', () => {
   } finally {
     AudioContext.prototype.createDelay = realDelay;
   }
+});
+
+test('a cached string is computed once for its pitch and replayed from the buffer', () => {
+  audioInit();
+  ok(actx, 'audio');
+  clearKsCache();
+  let made = 0;
+  const realBuffer = AudioContext.prototype.createBuffer;
+  AudioContext.prototype.createBuffer = function (this: AudioContext, channels: number, length: number, rate: number) {
+    made++;
+    return realBuffer.call(this, channels, length, rate);
+  };
+  try {
+    pluckCached(0, 1234.56, 0.4, 0.2, actx!.destination);
+    pluckCached(0.1, 1234.56, 0.4, 0.2, actx!.destination);
+    eq(made, 1, 'the second play reuses the pitch buffer');
+    pluckCached(0.2, 987.65, 0.4, 0.2, actx!.destination);
+    eq(made, 2, 'a new pitch gets its own buffer');
+  } finally {
+    clearKsCache();
+    AudioContext.prototype.createBuffer = realBuffer;
+  }
+});
+
+test('a recipe layer sweeps a bandpass, decays by a time constant and shapes a sine hill', () => {
+  audioInit();
+  const filters: BiquadFilterNode[] = [];
+  const targets: number[] = [];
+  const curves: Float32Array[] = [];
+  const realFilter = AudioContext.prototype.createBiquadFilter;
+  const realTarget = AudioParam.prototype.setTargetAtTime;
+  const realCurve = AudioParam.prototype.setValueCurveAtTime;
+  AudioContext.prototype.createBiquadFilter = function (this: AudioContext) {
+    const filter = realFilter.call(this);
+    filters.push(filter);
+    return filter;
+  };
+  AudioParam.prototype.setTargetAtTime = function (this: AudioParam, value: number, time: number, tau: number) {
+    targets.push(tau);
+    return realTarget.call(this, value, time, tau);
+  };
+  AudioParam.prototype.setValueCurveAtTime = function (
+    this: AudioParam,
+    values: Float32Array,
+    time: number,
+    dur: number,
+  ) {
+    curves.push(values);
+    return realCurve.call(this, values, time, dur);
+  };
+  try {
+    const layers: Layer[] = [
+      {
+        type: 'noise',
+        filter: { kind: 'bandpass', from: 5000, to: 700, q: 1.4 },
+        gain: { peak: 0.9, attack: 0.002, decayTau: 0.07 },
+        dur: 0.38,
+      },
+      {
+        type: 'sine',
+        pitch: { from: 146.8, to: 261.3 },
+        gain: { peak: 0.45, shape: 'sin' },
+        dur: 1.1,
+      },
+    ];
+    playLayers(0, layers);
+    const band = filters.find(f => f.type === 'bandpass');
+    ok(band, 'the wind has a bandpass');
+    near(band!.Q.value, 1.4, 1e-6, 'the bandpass keeps its Q');
+    ok(targets.includes(0.07), 'the noise decays with the recipe time constant');
+    ok(curves.length > 0, 'the sine hill is a value curve');
+    const curve = curves[0]!;
+    near(curve[32]!, 0.45, 0.01, 'the hill peaks at the layer gain');
+    ok(curve[0]! < 0.01 && curve[curve.length - 1]! < 0.01, 'the hill starts and ends near silence');
+  } finally {
+    AudioContext.prototype.createBiquadFilter = realFilter;
+    AudioParam.prototype.setTargetAtTime = realTarget;
+    AudioParam.prototype.setValueCurveAtTime = realCurve;
+  }
+});
+
+test('an FM layer puts a modulator beside its carrier, and a scatter keeps its seed', () => {
+  audioInit();
+  const oscillators: OscillatorNode[] = [];
+  const realOscillator = AudioContext.prototype.createOscillator;
+  AudioContext.prototype.createOscillator = function (this: AudioContext) {
+    const osc = realOscillator.call(this);
+    oscillators.push(osc);
+    return osc;
+  };
+  try {
+    playLayers(0, [
+      {
+        type: 'fm',
+        pitch: { from: 220 },
+        gain: { peak: 0.1, attack: 0.01 },
+        fm: { ratio: 0.5, amount: 18 },
+        dur: 0.5,
+      },
+    ]);
+    eq(oscillators.length, 2, 'a carrier and a modulator');
+    near(oscillators[1]!.frequency.value, 110, 1e-6, 'the modulator runs at the ratio');
+  } finally {
+    AudioContext.prototype.createOscillator = realOscillator;
+  }
+  const grain = { count: 26, from: 0.08, to: 0.85, lenMin: 0.004, lenMax: 0.015, seed: 26 };
+  eq(JSON.stringify(grainPoints(grain)), JSON.stringify(grainPoints(grain)), 'the same seed places the same grains');
+  ok(JSON.stringify(grainPoints(grain)) !== JSON.stringify(grainPoints({ ...grain, seed: 27 })), 'a new seed moves');
 });

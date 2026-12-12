@@ -66,19 +66,22 @@ function applyRoom() {
   // the music bus joins the same compressor through mixOut
   setMixOut(out);
 }
-// send an already connected voice to the room by `amount` (0..1)
-export function connectRoom(node: AudioNode, amount?: number) {
+// send an already connected voice to the room by `amount` (0..1); returns the send gain it added (for cleanup)
+export function connectRoom(node: AudioNode, amount?: number): GainNode | null {
   const ac = actx;
-  if (!ac || !roomSend || !amount) return;
+  if (!ac || !roomSend || !amount) return null;
   const g = ac.createGain();
   g.gain.value = amount;
   node.connect(g);
   g.connect(roomSend);
+  return g;
 }
-// connect a sound's output to the effects bus, panned if asked, and to the room's send
-export function connectSfx(node: AudioNode, pan?: number, send?: number) {
+// connect a sound's output to the effects bus, panned if asked, and to the room's send.
+// Returns a cleanup that disconnects the nodes this added, so a short recipe layer leaves no silence behind.
+export function connectSfx(node: AudioNode, pan?: number, send?: number): () => void {
   const ac = actx;
-  if (!ac || !sfxMaster) return;
+  if (!ac || !sfxMaster) return () => {};
+  let panner: StereoPannerNode | null = null;
   if (!pan || typeof ac.createStereoPanner !== 'function') {
     node.connect(sfxMaster);
   } else {
@@ -87,6 +90,12 @@ export function connectSfx(node: AudioNode, pan?: number, send?: number) {
     p.pan.value = Math.max(-1, Math.min(1, pan));
     node.connect(p);
     p.connect(sfxMaster);
+    panner = p;
   }
-  connectRoom(node, send);
+  const room = connectRoom(node, send);
+  return () => {
+    node.disconnect();
+    panner?.disconnect();
+    room?.disconnect();
+  };
 }

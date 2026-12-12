@@ -1,6 +1,6 @@
 import { rand, randi } from '../core/util.ts';
 import { actx, noiseBuf } from './audioCore.ts';
-import { pluck } from './pluck.ts';
+import { pluck, pluckCached } from './pluck.ts';
 import {
   ARP_ATTACK,
   ARP_CUT_JITTER_MAX,
@@ -105,19 +105,50 @@ export interface MusicPart {
   len?: number; // steps; defaults to the layer's own length
   peak?: number; // defaults to the layer's own peak
   attack?: number; // s; defaults to the layer's own attack
+  blend?: readonly { wave: OscillatorType; level: number }[]; // two waves on one note (sine + triangle)
+  vel?: readonly number[]; // per-step level multiplier (a half-volume third beat)
 }
 export interface MelodyEvent {
   note: number; // MIDI note
   at: number; // step in the bar
   len: number; // steps it rings
 }
+// a drum kit's own tuning (an empty kit keeps the engine's defaults, so older styles sound the same)
+export interface DrumKit {
+  gain?: number; // multiplier on every drum hit's level (defaults to 1)
+  kick?: { from: number; to: number; sweep: number; len: number }; // Hz, Hz, s, s
+  snare?: { cut: number; len: number }; // bandpass centre (Hz), length (s)
+  hat?: { cut: number; len: number }; // highpass cutoff (Hz), length (s)
+}
+// a continuous ambient bed (wind, rain, leaves, water): looped noise through a filter with a slow modulation
+export interface AmbientBed {
+  filter: 'lowpass' | 'bandpass' | 'highpass';
+  cut: number; // Hz
+  q?: number;
+  peak: number; // level of the bed on the ambience layer
+  bars?: number; // the bed runs this many bars before it starts again (defaults to 2)
+  modHz?: number; // slow amplitude (and cutoff) modulation (Hz)
+  modDepth?: number; // 0..1 of the peak the modulation swings
+  sweep?: number; // Hz the cutoff swings by
+}
+// the thin ambience around a fight or a dungeon: seeded one-shots and continuous beds (both optional)
+export interface AmbienceSpec {
+  seed: number; // fixed seed: the irregular sounds fall on the same steps every run
+  birds?: { from: number; to: number; peak: number; len: number };
+  drips?: { from: number; to: number; peak: number; len: number };
+  thunder?: { cut: number; peak: number; len: number };
+  bells?: { peak: number; notes: readonly number[] };
+  beds?: readonly AmbientBed[];
+}
 export interface MelodyPart {
   pluck?: boolean; // play with the Karplus-Strong string instead of an oscillator
+  ks?: boolean; // pluck from the cached string buffer instead of the delay-line string
   wave?: OscillatorType;
   cut: number; // Hz; the lowpass on the voice (or on the string's loop)
   peak: number;
   attack: number;
   send?: number; // room send
+  pan?: number; // -1 left, 1 right
   loop?: number; // steps in one pass of the line; events repeat from step 0 (defaults to one bar)
   vibrato?: { cents: number; hz: number }; // oscillator voices only
   events: readonly MelodyEvent[];
@@ -133,6 +164,7 @@ export interface MusicStyle {
   root: number;
   scale: string;
   prog: number[];
+  progChords?: readonly (readonly number[])[]; // explicit triads per bar (semitones above the root), overriding prog
   oct?: number;
   padWave: OscillatorType;
   padCut: number;
@@ -140,6 +172,9 @@ export interface MusicStyle {
   padAttack?: number;
   padVoices?: number; // 1 (default) or 2: a second, very slightly detuned copy of each chord voice
   padDetune?: number; // cents between the two pad voices
+  padFm?: { ratio: number; amount: number }; // FM pad: modulator at ratio, amount Hz into the carrier
+  padLead?: number; // s; the pad starts this far before its bar so the chord meets the bar smoothly
+  send?: number; // how much of this song goes to the room (defaults to the game's music send)
   drone?: boolean;
   wind?: boolean;
   windLevel?: number; // multiplier on the wind swell's volume (defaults to 1)
@@ -153,6 +188,8 @@ export interface MusicStyle {
   hat?: number[];
   clank?: number[];
   drip?: number[];
+  kit?: DrumKit;
+  ambience?: AmbienceSpec;
   human?: Humanize;
 }
 
@@ -163,11 +200,24 @@ export const musicState: {
   step: number;
   next: number;
   bus: GainNode | null;
+  room: GainNode | null; // the music bus's send to the room; a song's `send` moves it
   layers: Record<string, GainNode>;
   mix: string | null;
   duck: number;
   timer: ReturnType<typeof setInterval> | null;
-} = { want: null, name: null, st: null, step: 0, next: 0, bus: null, layers: {}, mix: null, duck: 1, timer: null };
+} = {
+  want: null,
+  name: null,
+  st: null,
+  step: 0,
+  next: 0,
+  bus: null,
+  room: null,
+  layers: {},
+  mix: null,
+  duck: 1,
+  timer: null,
+};
 export const midiHz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
 export function chordOf(st: MusicStyle, degree: number): number[] {
@@ -177,6 +227,12 @@ export function chordOf(st: MusicStyle, degree: number): number[] {
     const at = degree + k;
     return sc[((at % n) + n) % n] + 12 * Math.floor(at / n);
   });
+}
+// the chord of a bar: the style's explicit triads when it has them, else a degree of its scale
+export function chordFor(st: MusicStyle, bar: number): readonly number[] {
+  const chords = st.progChords;
+  if (chords && chords.length) return chords[((bar % chords.length) + chords.length) % chords.length];
+  return chordOf(st, st.prog[bar % st.prog.length]);
 }
 // deterministic 0..1 for a seed and an index (the same run always places the same small variations)
 function humanUnit(seed: number, index: number): number {
@@ -200,7 +256,7 @@ interface StepCtx {
   step: number; // step since the song started
   s: number; // step in the bar
   bar: number;
-  chord: number[]; // MIDI notes of the bar's chord
+  chord: readonly number[]; // MIDI notes of the bar's chord
   root: number; // MIDI note of the key's tonic, shifted by the style's octave
   t: number; // start time of the step (s)
   d: number; // length of a step (s)
@@ -212,7 +268,7 @@ export function playStep(st: MusicStyle, step: number, t: number, d: number) {
     step,
     s: step % STEPS_PER_BAR,
     bar,
-    chord: chordOf(st, st.prog[bar % st.prog.length]),
+    chord: chordFor(st, bar),
     root: st.root + 12 * (st.oct || 0),
     t,
     d,
@@ -227,37 +283,57 @@ export function playStep(st: MusicStyle, step: number, t: number, d: number) {
   playDrums(c);
   playTension(c);
   playMel(c);
+  playAmbience(c);
 }
-// the chord, held for the whole bar
-function playPad({ st, step, s, chord, root, t, d }: StepCtx) {
+// the chord, held for the whole bar. A style with padLead also schedules the next bar's pad that far before
+// its bar, so the new chord is already sounding when the bar turns over and the seam disappears.
+function playPad({ st, step, s, bar, t, d }: StepCtx) {
   if (s !== 0) return;
-  const peak = (st.padPeak ?? PAD_PEAK) * humanize(st, step * 4).gain;
+  const lead = st.padLead ?? 0;
+  if (bar === 0) padBar(st, bar, t, d, step * 4);
+  if (!lead) {
+    if (bar !== 0) padBar(st, bar, t, d, step * 4);
+    return;
+  }
+  padBar(st, bar + 1, t + d * STEPS_PER_BAR - lead, d, bar * STEPS_PER_BAR);
+}
+function padBar(st: MusicStyle, bar: number, t: number, d: number, humanIndex: number) {
+  const chord = chordFor(st, bar);
+  const dur = d * STEPS_PER_BAR + (st.padLead ?? 0);
+  const peak = (st.padPeak ?? PAD_PEAK) * humanize(st, humanIndex).gain;
   const detune = st.padDetune ?? PAD_DETUNE;
   chord.forEach((c, i) => {
-    const freq = midiHz(root + 12 + c);
-    synthNote(
-      'pad',
-      freq,
-      t,
-      d * STEPS_PER_BAR,
-      st.padWave,
-      peak,
-      st.padAttack ?? PAD_ATTACK,
-      st.padCut,
-      (i - 1) * detune,
-    );
-    if ((st.padVoices ?? 1) > 1)
-      synthNote(
-        'pad',
-        freq,
-        t + PAD_DOUBLE_DELAY,
-        d * STEPS_PER_BAR,
-        st.padWave,
-        peak * PAD_DOUBLE_LEVEL,
-        st.padAttack ?? PAD_ATTACK,
-        st.padCut,
-        (i - 1) * detune - detune * 2,
-      );
+    const freq = midiHz(st.root + 12 + c);
+    if (st.padFm)
+      fmNote('pad', freq, t, dur, peak, st.padAttack ?? PAD_ATTACK, st.padCut, st.padFm.ratio, st.padFm.amount);
+    else synthNote('pad', freq, t, dur, st.padWave, peak, st.padAttack ?? PAD_ATTACK, st.padCut, (i - 1) * detune);
+    if ((st.padVoices ?? 1) > 1) {
+      const cents = (i - 1) * detune - detune * 2;
+      if (st.padFm)
+        fmNote(
+          'pad',
+          freq * Math.pow(2, cents / 1200),
+          t + PAD_DOUBLE_DELAY,
+          dur,
+          peak * PAD_DOUBLE_LEVEL,
+          st.padAttack ?? PAD_ATTACK,
+          st.padCut,
+          st.padFm.ratio,
+          st.padFm.amount,
+        );
+      else
+        synthNote(
+          'pad',
+          freq,
+          t + PAD_DOUBLE_DELAY,
+          dur,
+          st.padWave,
+          peak * PAD_DOUBLE_LEVEL,
+          st.padAttack ?? PAD_ATTACK,
+          st.padCut,
+          cents,
+        );
+    }
   });
 }
 // low drone and wind swell, restarted every SLOW_LAYER_BARS bars (both sound on the pad layer)
@@ -328,25 +404,56 @@ function playBass({ st, step, s, chord, root, t, d }: StepCtx) {
   const bn = bass && bass.pat[s];
   if (!bass || !bn) return;
   const h = humanize(st, step * 4 + 1);
-  synthNote(
-    'bass',
-    midiHz(root - 12 + chord[0] + BASS_INTERVALS[bn]),
-    t + h.time,
-    d * (bass.len ?? BASS_STEPS),
-    bass.wave,
-    (bass.peak ?? BASS_PEAK) * h.gain,
-    bass.attack ?? BASS_ATTACK,
-    bass.cut,
-  );
+  const freq = midiHz(root - 12 + chord[0] + BASS_INTERVALS[bn]);
+  const peak = (bass.peak ?? BASS_PEAK) * h.gain * (bass.vel?.[s] ?? 1);
+  const dur = d * (bass.len ?? BASS_STEPS);
+  const att = bass.attack ?? BASS_ATTACK;
+  if (bass.blend) {
+    for (const voice of bass.blend)
+      synthNote('bass', freq, t + h.time, dur, voice.wave, peak * voice.level, att, bass.cut);
+    return;
+  }
+  synthNote('bass', freq, t + h.time, dur, bass.wave, peak, att, bass.cut);
 }
 function playDrums({ st, step, s, t }: StepCtx) {
   const h = humanize(st, step * 4 + 2);
   const at = t + h.time;
-  if (st.kick && st.kick[s]) drumKick(at, h.gain);
-  if (st.snare && st.snare[s]) drumNoise(at, SNARE_LEN, SNARE_VOL * h.gain, 'bandpass', SNARE_FREQ);
-  if (st.hat && st.hat[s]) drumNoise(at, HAT_LEN, HAT_VOL * h.gain, 'highpass', HAT_FREQ);
-  if (st.clank && st.clank[s]) drumClank(at, h.gain);
-  if (st.drip && st.drip[s]) drumDrip(at, h.gain);
+  const kit = st.kit;
+  const gain = h.gain * (kit?.gain ?? 1);
+  if (st.kick && st.kick[s]) drumKick(at, gain, kit?.kick);
+  if (st.snare && st.snare[s])
+    drumNoise(at, kit?.snare?.len ?? SNARE_LEN, SNARE_VOL * gain, 'bandpass', kit?.snare?.cut ?? SNARE_FREQ);
+  if (st.hat && st.hat[s])
+    drumNoise(at, kit?.hat?.len ?? HAT_LEN, HAT_VOL * gain, 'highpass', kit?.hat?.cut ?? HAT_FREQ);
+  if (st.clank && st.clank[s]) drumClank(at, gain);
+  if (st.drip && st.drip[s]) drumDrip(at, gain);
+}
+// the thin ambience: continuous beds that restart every few bars, plus seeded one-shots so the irregular sounds are
+// the same on every run. Everything goes to the ambience layer, which the mix brings in with the song.
+function playAmbience({ st, s, bar, t, d }: StepCtx) {
+  const amb = st.ambience;
+  if (!amb) return;
+  for (const bed of amb.beds ?? []) {
+    const bars = bed.bars ?? SLOW_LAYER_BARS;
+    if (s === 0 && bar % bars === 0) ambienceBed(bed, t, d * STEPS_PER_BAR * bars);
+  }
+  const unit = (i: number) => humanUnit(amb.seed, bar * 16 + i);
+  if (amb.birds && unit(0) < 0.55) {
+    const at = Math.floor(unit(1) * STEPS_PER_BAR);
+    if (s === at) ambBird(t, amb.birds);
+    if (unit(2) < 0.35) {
+      const at2 = Math.floor(unit(3) * STEPS_PER_BAR);
+      if (s === at2) ambBird(t, amb.birds);
+    }
+  }
+  if (amb.drips && bar % 2 === 0 && unit(4) < 0.8 && s === Math.floor(unit(5) * STEPS_PER_BAR)) ambDrip(t, amb.drips);
+  if (amb.thunder && bar % 8 === 0 && unit(6) < 0.75 && s === Math.floor(unit(7) * STEPS_PER_BAR))
+    ambThunder(t, amb.thunder);
+  if (amb.bells && bar % 4 === 0 && unit(8) < 0.9) {
+    const at = Math.floor(unit(9) * STEPS_PER_BAR);
+    if (s === at) ambBell(t, amb.bells);
+    if (s === (at + 2) % STEPS_PER_BAR) ambBell(t + 0.02, amb.bells);
+  }
 }
 // tension layer (silent unless the mix brings it up): always scheduled so it can fade in mid-bar
 function playTension({ s, bar, chord, root, t, d }: StepCtx) {
@@ -387,8 +494,11 @@ function playMel({ st, step, t, d }: StepCtx) {
     if (event.at !== pos) continue;
     const freq = midiHz(event.note);
     const dur = d * event.len;
-    if (mel.pluck) pluck(t + h.time, freq, dur, mel.peak * h.gain, musicState.layers.mel, mel.send, mel.cut);
-    else
+    const dest = melDest(mel.pan);
+    if (mel.pluck) {
+      if (mel.ks) pluckCached(t + h.time, freq, dur, mel.peak * h.gain, dest, mel.send, mel.cut);
+      else pluck(t + h.time, freq, dur, mel.peak * h.gain, dest, mel.send, mel.cut);
+    } else
       synthNote(
         'mel',
         freq,
@@ -402,6 +512,21 @@ function playMel({ st, step, t, d }: StepCtx) {
         mel.vibrato,
       );
   }
+}
+// a melody's output: the mel layer through one shared panner when the line asks for a side
+const melPanners = new Map<number, StereoPannerNode>();
+function melDest(pan?: number): AudioNode {
+  const layer = musicState.layers.mel;
+  const ac = actx;
+  if (!pan || !ac || typeof ac.createStereoPanner !== 'function') return layer;
+  const at = Math.max(-1, Math.min(1, pan));
+  const found = melPanners.get(at);
+  if (found) return found;
+  const p = ac.createStereoPanner();
+  p.pan.value = at;
+  p.connect(layer);
+  melPanners.set(at, p);
+  return p;
 }
 // metallic hit: two inharmonic square partials through a resonant bandpass, plus a noise tick
 export function drumClank(t: number, gain = 1) {
@@ -469,6 +594,164 @@ export function windSwell(t: number, dur: number, level = 1) {
   s.start(t);
   s.stop(t + dur + WIND_STOP_PAD);
 }
+// a short sine that rises then falls (a bird's chirp) on the ambience layer
+function ambBird(t: number, spec: { from: number; to: number; peak: number; len: number }) {
+  const ac = actx;
+  if (!ac) return;
+  const half = spec.len / 2;
+  [
+    { at: t, from: spec.from, to: spec.to },
+    { at: t + half, from: spec.to, to: spec.from },
+  ].forEach(({ at, from, to }) => {
+    const o = ac.createOscillator(),
+      g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + half);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(spec.peak, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, at + half);
+    o.connect(g);
+    g.connect(musicState.layers.amb);
+    o.start(at);
+    o.stop(at + half + 0.01);
+  });
+}
+// a falling sine drop on the ambience layer
+function ambDrip(t: number, spec: { from: number; to: number; peak: number; len: number }) {
+  const ac = actx;
+  if (!ac) return;
+  const o = ac.createOscillator(),
+    g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(spec.from, t);
+  o.frequency.exponentialRampToValueAtTime(spec.to, t + spec.len);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(spec.peak, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.001, t + spec.len);
+  o.connect(g);
+  g.connect(musicState.layers.amb);
+  o.start(t);
+  o.stop(t + spec.len + 0.02);
+}
+// a low, long noise rumble on the ambience layer
+function ambThunder(t: number, spec: { cut: number; peak: number; len: number }) {
+  const ac = actx;
+  if (!ac || !noiseBuf) return;
+  const s = ac.createBufferSource(),
+    f = ac.createBiquadFilter(),
+    g = ac.createGain();
+  s.buffer = noiseBuf;
+  s.loop = true;
+  f.type = 'lowpass';
+  f.frequency.value = spec.cut;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(spec.peak, t + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.001, t + spec.len);
+  s.connect(f);
+  f.connect(g);
+  g.connect(musicState.layers.amb);
+  s.start(t);
+  s.stop(t + spec.len + 0.02);
+}
+// a short bell sparkle on the ambience layer (the lake's glints)
+function ambBell(t: number, spec: { peak: number; notes: readonly number[] }) {
+  const ac = actx;
+  if (!ac) return;
+  spec.notes.forEach((hz, i) => {
+    const o = ac.createOscillator(),
+      g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.value = hz;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(spec.peak, t + 0.01 + i * 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18 + i * 0.04);
+    o.connect(g);
+    g.connect(musicState.layers.amb);
+    o.start(t);
+    o.stop(t + 0.24 + i * 0.04);
+  });
+}
+// a continuous noise bed: a filter with a slow amplitude (and cutoff) swing, faded in and out at its seams
+function ambienceBed(bed: AmbientBed, t: number, dur: number) {
+  const ac = actx;
+  if (!ac || !noiseBuf) return;
+  const s = ac.createBufferSource(),
+    f = ac.createBiquadFilter(),
+    mod = ac.createGain(),
+    env = ac.createGain();
+  s.buffer = noiseBuf;
+  s.loop = true;
+  f.type = bed.filter;
+  f.frequency.value = bed.cut;
+  f.Q.value = bed.q ?? 1;
+  const depth = bed.modDepth ?? 0;
+  mod.gain.value = bed.peak * (1 - depth / 2);
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(1, t + 0.5);
+  env.gain.setValueAtTime(1, t + dur - 0.5);
+  env.gain.linearRampToValueAtTime(0.0001, t + dur);
+  s.connect(f);
+  f.connect(mod);
+  mod.connect(env);
+  env.connect(musicState.layers.amb);
+  if (bed.modHz && depth > 0) {
+    const lfo = ac.createOscillator(),
+      amp = ac.createGain();
+    lfo.frequency.value = bed.modHz;
+    amp.gain.value = bed.peak * (depth / 2);
+    lfo.connect(amp);
+    amp.connect(mod.gain);
+    if (bed.sweep) {
+      const freq = ac.createGain();
+      freq.gain.value = bed.sweep / 2;
+      lfo.connect(freq);
+      freq.connect(f.frequency);
+    }
+    lfo.start(t);
+    lfo.stop(t + dur + 0.02);
+  }
+  s.start(t);
+  s.stop(t + dur + 0.02);
+}
+// an FM voice: a sine carrier whose frequency a second sine bends through a gain (the pad's metal colour)
+export function fmNote(
+  layer: string,
+  freq: number,
+  t: number,
+  dur: number,
+  peak: number,
+  att: number,
+  cut: number,
+  ratio: number,
+  amount: number,
+) {
+  if (!actx) return;
+  const carrier = actx.createOscillator(),
+    mod = actx.createOscillator(),
+    depth = actx.createGain(),
+    f = actx.createBiquadFilter(),
+    g = actx.createGain();
+  carrier.type = 'sine';
+  carrier.frequency.value = freq;
+  mod.type = 'sine';
+  mod.frequency.value = freq * ratio;
+  depth.gain.value = amount;
+  mod.connect(depth);
+  depth.connect(carrier.frequency);
+  f.type = 'lowpass';
+  f.frequency.value = cut;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + att);
+  g.gain.setTargetAtTime(0.0001, t + Math.max(att, dur * NOTE_DECAY_AT), dur * NOTE_DECAY_TC + NOTE_DECAY_TC_MIN);
+  carrier.connect(f);
+  f.connect(g);
+  g.connect(musicState.layers[layer]);
+  carrier.start(t);
+  mod.start(t);
+  carrier.stop(t + dur + NOTE_STOP_PAD);
+  mod.stop(t + dur + NOTE_STOP_PAD);
+}
 export function synthNote(
   layer: string,
   freq: number,
@@ -509,19 +792,20 @@ export function synthNote(
     lfo.stop(t + dur + NOTE_STOP_PAD);
   }
 }
-export function drumKick(t: number, gain = 1) {
+export function drumKick(t: number, gain = 1, spec?: { from: number; to: number; sweep: number; len: number }) {
   if (!actx) return;
   const o = actx.createOscillator(),
     g = actx.createGain();
   o.type = 'sine';
-  o.frequency.setValueAtTime(KICK_F_START, t);
-  o.frequency.exponentialRampToValueAtTime(KICK_F_END, t + KICK_SWEEP);
+  o.frequency.setValueAtTime(spec?.from ?? KICK_F_START, t);
+  o.frequency.exponentialRampToValueAtTime(spec?.to ?? KICK_F_END, t + (spec?.sweep ?? KICK_SWEEP));
+  const len = spec?.len ?? KICK_LEN;
   g.gain.setValueAtTime(KICK_VOL * gain, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + KICK_LEN);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
   o.connect(g);
   g.connect(musicState.layers.drums);
   o.start(t);
-  o.stop(t + KICK_STOP);
+  o.stop(t + Math.max(KICK_STOP, len, spec?.sweep ?? 0) + 0.02);
 }
 export function drumNoise(t: number, dur: number, vol: number, type: BiquadFilterType, freq: number, layer?: string) {
   if (!actx) return;

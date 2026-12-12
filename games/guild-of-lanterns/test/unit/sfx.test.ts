@@ -3,7 +3,7 @@ import { ACTION_KINDS } from '../../src/ui/save.ts';
 import type { BattleEvent } from '../../src/logic/battle.ts';
 import { EVENT_SFX, battleSfxCues, eventAccent, eventSfx, playSfxCues, type SfxActor } from '../../src/logic/sfx.ts';
 import { SFX_GAP, SFX_LAYERS, type SfxName } from '../../src/data/sfx.ts';
-import { GL_MUSIC_STYLES, JINGLE_WIN_TUNE } from '../../src/data/music.ts';
+import { GL_MUSIC_STYLES } from '../../src/data/music.ts';
 import { AUDITION_MUSIC, AUDITION_SFX } from '../../src/data/sound.ts';
 
 const swordsman: SfxActor = { attack: 'melee', classKind: 'swordsman', side: 'ally' };
@@ -84,12 +84,26 @@ test('the audition page lists every effect and every song or jingle', () => {
   expect([...AUDITION_MUSIC].sort()).toEqual(Object.keys(GL_MUSIC_STYLES).sort());
 });
 
-test('the three rebuilt sounds stack two or more layers and decay exponentially', () => {
-  for (const layers of [SFX_LAYERS.sword, SFX_LAYERS.button]) {
+test('every effect has a table, and the rebuilt sounds stack two or more layers', () => {
+  expect(Object.keys(SFX_LAYERS).sort()).toEqual(Object.keys(SFX_GAP).sort());
+  for (const layers of [SFX_LAYERS['gl.hitSword'], SFX_LAYERS['gl.hitFire'], SFX_LAYERS['gl.win']]) {
     expect(layers.length).toBeGreaterThanOrEqual(2);
-    for (const layer of layers) expect(layer.decay).toBe('exp');
+    for (const layer of layers) expect(layer.type).toBeTruthy();
   }
-  const voices = [JINGLE_WIN_TUNE.melody, JINGLE_WIN_TUNE.bass, JINGLE_WIN_TUNE.pad];
-  expect(voices.length).toBeGreaterThanOrEqual(2);
-  for (const voice of voices) expect(voice.decay).toBe('exp');
+  const win = SFX_LAYERS['gl.win'];
+  expect(win.length).toBeGreaterThanOrEqual(2);
+  for (const layer of win) expect(layer.type).toBeTruthy();
+});
+
+test('a weak-point or critical hit carries the boost, and an interrupted shot stops a cast', () => {
+  expect(battleSfxCues([strike('attack', 'strong')], () => swordsman, 1)).toMatchObject([
+    { name: 'gl.hitSword', accent: 'strong' },
+  ]);
+  const crit = strike('attack');
+  crit.targets[0]!.crit = true;
+  expect(battleSfxCues([crit], () => swordsman, 1)).toMatchObject([{ name: 'gl.hitSword', accent: 'crit' }]);
+  const stop = strike('interruptShot');
+  stop.interrupted = true;
+  const names = battleSfxCues([stop], () => archer, 1).map(cue => cue.name);
+  expect(names).toEqual(['gl.interruptShot', 'gl.castStop']);
 });
