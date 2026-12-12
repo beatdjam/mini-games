@@ -1,0 +1,321 @@
+// The page's buttons: which press on which screen root does what. The page keeps the state and draws, so the wiring
+// receives the page's functions instead of importing them, and the import runs one way from boot.ts to here.
+import { sfx } from '@engine/audio/index.ts';
+import { el, t } from '@engine/core/index.ts';
+import { ARENA_MATCHES } from '../../data/arena.ts';
+import type { LogicId } from '../../data/gambits.ts';
+import type { GuildMember } from '../../data/roster.ts';
+import { SFX_GAP } from '../../data/sfx.ts';
+import type { DungeonId, EncounterId, EnemyKind } from '../../data/types.ts';
+import { arenaMatchOpen } from '../../logic/arena.ts';
+import type { GuildDive } from '../../logic/dive.ts';
+import type { ReachMark } from '../../logic/reach.ts';
+import { parseSpeed, type Speed } from '../fight/session.ts';
+import {
+  applySoundSettings,
+  renderMuteState,
+  saveSoundSettings,
+  showSoundValues,
+  toggleSoundMenu,
+} from '../parts/soundSettings.ts';
+import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
+import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
+import { reviveGuildMember, toggleDeploy } from '../screens/roster.ts';
+import { closeFightInfo, toggleFightInfo } from '../screens/fight.ts';
+import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
+import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
+import { presetRules, type PageLocation } from '../save.ts';
+import { runArenaTestRun, runBatch, type BatchInput } from './batch.ts';
+import {
+  guildArena,
+  leagueDetail,
+  pageData,
+  selectedMemberIndex,
+  setArenaMatch,
+  setDiveFloorView,
+  setResetConfirming,
+} from './state.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+// The page's own functions the wiring calls. The page keeps the state, so every callback comes in as an argument.
+export interface Wiring {
+  isArenaMode(): boolean;
+  isDungeonMode(): boolean;
+  battleInProgress(): boolean;
+  currentGuildDive(): GuildDive | null;
+  guildPanes: GuildPanes;
+  changed(): void;
+  resetBattle(): void;
+  batchInput(): BatchInput;
+  renderLocation(): void;
+  renderBuildTitle(): void;
+  renderBuildScreen(): void;
+  renderParty(): void;
+  renderReach(): void;
+  renderBoard(): void;
+  clampSelection(): void;
+  enterFight(): void;
+  openNextArenaMatch(): void;
+  replayRun(): void;
+  openBuild(): void;
+  openGuild(): void;
+  showLeagueMatches(leagueId: string): void;
+  openLeagueMatch(leagueId: string, index: number): void;
+  openDungeonDeparture(id: DungeonId, rescue: boolean): void;
+  resumeGuildDive(index: number): void;
+  startTrial(location: PageLocation): void;
+  selectMember(index: number): void;
+  showEnemyHelp(kind: EnemyKind, seat: number, count: number, name?: string, reach?: ReachMark | null): void;
+  moveFormationTo(seat: number): void;
+  applyArenaExample(index: number): void;
+  activeMember(index: number): GuildMember | null;
+  setSpeed(next: Speed): void;
+  playClearJingle(): void;
+}
+
+export function wireButtons(w: Wiring): void {
+  wireBuildRoot(w);
+  wireFightRoot(w);
+  wireGuildRoot(w);
+  wireSoundMenu();
+  wireControlSounds();
+}
+
+// The build screen's own choices, its board and the buttons that open or leave it.
+function wireBuildRoot(w: Wiring): void {
+  $<HTMLSelectElement>('glDungeon').addEventListener('change', () => {
+    pageData().dungeon = $<HTMLSelectElement>('glDungeon').value as PageLocation;
+    if (w.isArenaMode()) setArenaMatch(Math.min(guildArena().cleared, ARENA_MATCHES.length - 1));
+    w.changed();
+    w.renderLocation();
+    renderRetreat(w.changed);
+  });
+  $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
+    pageData().encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
+    w.changed();
+    w.renderBuildTitle();
+    w.renderParty();
+    w.renderReach();
+  });
+  $<HTMLSelectElement>('glLevel').addEventListener('change', () => {
+    pageData().level = Number($<HTMLSelectElement>('glLevel').value) || 1;
+    w.changed();
+  });
+  $<HTMLButtonElement>('glLoadPreset').addEventListener('click', () => {
+    const preset = $<HTMLSelectElement>('glPreset').value as LogicId;
+    pageData().rules = presetRules(preset);
+    w.changed();
+    w.renderParty();
+  });
+  $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
+  $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
+  $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.openGuild());
+  $('glDivePicks').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-pick]');
+    if (!button) return;
+    toggleDivePick(button.dataset.divePick ?? '', {
+      selectedId: w.activeMember(selectedMemberIndex())?.id ?? null,
+      diving: w.currentGuildDive() !== null,
+      refresh: () => {
+        w.clampSelection();
+        w.renderBuildScreen();
+      },
+    });
+  });
+  $('glDungeonFloors').addEventListener('click', event => {
+    const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-dive-floor]');
+    if (!chip || !w.isDungeonMode() || w.currentGuildDive()) return;
+    setDiveFloorView(Number(chip.dataset.diveFloor) || 0);
+    renderDungeonFloors(w.currentGuildDive() !== null);
+    w.renderBoard();
+  });
+  $('glBoard').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const seat = target.closest<HTMLElement>('[data-form-seat]');
+    if (seat) {
+      w.moveFormationTo(Number(seat.dataset.formSeat));
+      return;
+    }
+    const enemy = target.closest<HTMLElement>('[data-enemy-kind]');
+    if (enemy) {
+      const kind = enemy.dataset.enemyKind as EnemyKind;
+      const reach =
+        enemy.dataset.reach === 'reach' || enemy.dataset.reach === 'out' || enemy.dataset.reach === 'air'
+          ? (enemy.dataset.reach as ReachMark)
+          : null;
+      w.showEnemyHelp(
+        kind,
+        Number(enemy.dataset.seat),
+        Number(enemy.dataset.count) || 1,
+        enemy.dataset.enemyName,
+        reach,
+      );
+      return;
+    }
+    const token = target.closest<HTMLElement>('[data-member-index]');
+    if (!token) return;
+    w.selectMember(Number(token.dataset.memberIndex));
+  });
+  // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
+  $('glParty').addEventListener('pointerdown', closeRewardReveal);
+  $('glParty').addEventListener('focusin', closeRewardReveal);
+}
+
+// The fight screen's top bar, its playback buttons, its sound and speed, and the two result frames.
+function wireFightRoot(w: Wiring): void {
+  $('glHomeLink').addEventListener('click', event => {
+    if (w.battleInProgress() && !window.confirm(t('app.backConfirm'))) event.preventDefault();
+  });
+  $<HTMLButtonElement>('glNext').addEventListener('click', () => w.openNextArenaMatch());
+  $<HTMLButtonElement>('glAgain').addEventListener('click', () => w.replayRun());
+  $<HTMLButtonElement>('glRebuild').addEventListener('click', () => w.openBuild());
+  $<HTMLButtonElement>('glGuildReturn').addEventListener('click', () => w.openGuild());
+  $<HTMLButtonElement>('glBatch').addEventListener('click', () => runBatch(w.batchInput()));
+  $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
+  $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
+  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
+    button.addEventListener('click', () => w.setSpeed(parseSpeed(button.dataset.speed)));
+  });
+  $('glResult').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    if (target.closest('.result-close')) {
+      closeResultFrame($('glResult'));
+      return;
+    }
+    const build = target.closest<HTMLButtonElement>('[data-build-example]');
+    if (build) w.applyArenaExample(Number(build.dataset.buildExample));
+  });
+  $('glDiveResult').addEventListener('click', event => {
+    if ((event.target as HTMLElement).closest('.result-close')) closeResultFrame($('glDiveResult'));
+  });
+  $<HTMLButtonElement>('glResultReopen').addEventListener('click', reopenResultFrame);
+}
+
+// The guild's tabs and the four lists behind them, the trial and the clear screen.
+function wireGuildRoot(w: Wiring): void {
+  wireGuildTabs(w.guildPanes);
+  $('glLeagues').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
+    if (!button) return;
+    w.showLeagueMatches(button.dataset.league ?? '');
+  });
+  $('glLeagueMatches').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const go = target.closest<HTMLButtonElement>('[data-match-go]');
+    if (go) {
+      const index = Number(go.dataset.matchGo);
+      const detail = leagueDetail();
+      if (!detail || !arenaMatchOpen(guildArena().cleared, index)) return;
+      w.openLeagueMatch(detail, index);
+      return;
+    }
+    const match = target.closest<HTMLButtonElement>('[data-match]');
+    if (match) {
+      const index = Number(match.dataset.match);
+      const detail = leagueDetail();
+      if (!detail || !arenaMatchOpen(guildArena().cleared, index)) return;
+      w.openLeagueMatch(detail, index);
+      return;
+    }
+    if (target.closest('[data-reset-yes]')) {
+      resetArena(w.resetBattle, w.renderLocation);
+      return;
+    }
+    if (target.closest('[data-reset-no]')) {
+      setResetConfirming(false);
+      renderLeagueMatches();
+      return;
+    }
+    if (target.closest('#glArenaReset')) {
+      setResetConfirming(true);
+      renderLeagueMatches();
+    }
+  });
+  $('glDungeons').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const rescue = target.closest<HTMLButtonElement>('[data-dungeon-rescue]');
+    if (rescue) {
+      w.openDungeonDeparture(rescue.dataset.dungeonRescue as DungeonId, true);
+      return;
+    }
+    const go = target.closest<HTMLButtonElement>('[data-dungeon-go]');
+    if (go) w.openDungeonDeparture(go.dataset.dungeonGo as DungeonId, false);
+  });
+  $('glDiveStates').addEventListener('click', event => {
+    const resume = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-resume]');
+    if (!resume) return;
+    w.resumeGuildDive(Number(resume.dataset.diveResume));
+  });
+  $('glRoster').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const revive = target.closest<HTMLButtonElement>('[data-revive]');
+    if (revive) {
+      reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));
+      return;
+    }
+    const button = target.closest<HTMLButtonElement>('[data-member]');
+    if (!button) return;
+    toggleDeploy(button.dataset.member ?? '', () => {
+      w.clampSelection();
+      renderGuild(w.guildPanes);
+    });
+  });
+  $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => w.startTrial('single'));
+  $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(w.playClearJingle));
+  $<HTMLButtonElement>('glClearClose').addEventListener('click', () => closeClear(w.openGuild));
+}
+
+// The sound menu: the button that opens it and the three settings.
+function wireSoundMenu(): void {
+  $<HTMLButtonElement>('glSoundButton').addEventListener('click', () => toggleSoundMenu(closeFightInfo));
+  $<HTMLInputElement>('glSfxVolume').addEventListener('input', () => {
+    pageData().settings.sfx = Number($<HTMLInputElement>('glSfxVolume').value);
+    applySoundSettings();
+    showSoundValues();
+  });
+  $<HTMLInputElement>('glSfxVolume').addEventListener('change', saveSoundSettings);
+  $<HTMLInputElement>('glBgmVolume').addEventListener('input', () => {
+    pageData().settings.bgm = Number($<HTMLInputElement>('glBgmVolume').value);
+    applySoundSettings();
+    showSoundValues();
+  });
+  $<HTMLInputElement>('glBgmVolume').addEventListener('change', saveSoundSettings);
+  $<HTMLInputElement>('glMute').addEventListener('change', () => {
+    pageData().settings.muted = $<HTMLInputElement>('glMute').checked;
+    applySoundSettings();
+    renderMuteState();
+    saveSoundSettings();
+  });
+}
+
+// The game's own buttons speak: a tab, a chip, a row's up or down, and the other buttons share one tick.
+function wireControlSounds(): void {
+  document.addEventListener(
+    'click',
+    event => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      const element = target.closest<HTMLElement>('button, a, select');
+      if (!element) return;
+      if (element.matches(':disabled')) return;
+      if (element.matches('.rule-move')) return; // moveRuleOrder answers with the row's own tick
+      const name = element.matches('[data-guild-tab]')
+        ? 'gl.tab'
+        : element.matches('.fight-chip, .rule-word, .gl-chip')
+          ? 'gl.chip'
+          : 'gl.button';
+      sfx(name, SFX_GAP[name]);
+    },
+    true,
+  );
+  // Reaching for a control that cannot be pressed still answers with a dull tick.
+  document.addEventListener(
+    'pointerdown',
+    event => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button:disabled')) sfx('gl.disabled', SFX_GAP['gl.disabled']);
+    },
+    true,
+  );
+}

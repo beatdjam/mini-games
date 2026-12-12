@@ -397,7 +397,7 @@
 
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、ほかの一覧は `src/ui/page.ts`、保存は `src/ui/arenaSave.ts`。
+- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
   - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョンを切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
   - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
@@ -767,11 +767,11 @@
 ## 15. 画面（試作）
 
 - ページは `games/guild-of-lanterns/index.html` と `src/main.ts`。開発サーバーでは `http://localhost:8765/games/guild-of-lanterns/` で開く。トップページの一覧にはまだ出さない。
-- 画面はギルド・組む・戦うの3つ。ギルドでリーグの試合かダンジョンを選ぶか、確かめの道具を開くと組む画面、組む画面の「戦う」か「潜る」で戦う画面へ移る。定義は `src/ui/page.ts`、保存は `src/ui/save.ts` と `src/ui/arenaSave.ts`。
+- 画面はギルド・組む・戦うの3つ。ギルドでリーグの試合かダンジョンを選ぶか、確かめの道具を開くと組む画面、組む画面の「戦う」か「潜る」で戦う画面へ移る。画面の移り変わりは `src/ui/app/boot.ts`、戦う画面の枠は `src/ui/screens/fight.ts`、保存は `src/ui/save.ts` と `src/ui/arenaSave.ts`。
   - 3つの画面は、藍の地と枠に灯りの金を差し色として使う配色に、同じ枠・ボタン・タブ・札でそろえる。灯りの金は印・枠・主なボタンの点に使い、面には使わない。
-  - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `index.html` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/page.ts`。
+  - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `index.html` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/app/boot.ts`。
     - 「一覧へ」は枠も地の色も付けない小さい文字のリンクにし、操作のボタンの並びには置かない。リンク先はゲームの一覧。
-    - 戦闘を再生している途中（結果を出す前）に「一覧へ」を押したときは、ブラウザの確認を1回出し、取り消したら画面に残る。判定は `battleInProgress` in `src/ui/page.ts`。
+    - 戦闘を再生している途中（結果を出す前）に「一覧へ」を押したときは、ブラウザの確認を1回出し、取り消したら画面に残る。判定は `battleInProgress` in `src/ui/app/boot.ts`。
     - 題名は「GUILD OF」を白、「LANTERNS」を灯りの金で出す。
     - 枠は細い1本にし、パネルの中に枠付きの箱を重ねない。区切りは線と余白で示す。
     - 光るのは戦う画面でいま動いている作戦のチップだけにする。選んでいる物は細いアンバーの線で示し、光らせない。
@@ -783,7 +783,7 @@
   - 仲間の顔を出す所（戦う画面の札、組む画面の盤面の駒と肖像、仲間の札、作戦の一覧の札、制覇の画面の肖像、リーグの報酬の肖像）は、角を少し丸めた四角に切り抜き、細い金の縁を付ける。角の丸みは `--gl-face-radius`、縁の太さは `--gl-face-frame`、色は `--gl-face-frame-top`・`--gl-face-frame-bottom`。丸い枠は使わない。
   - 戦う画面の下段（仲間の札とログの欄を含む帯）の地に、`games/guild-of-lanterns/assets/ui/panel-emblem.webp` の紋章を帯の真ん中に `cover` で敷く。紋章がうっすら見えるよう、地は `--gl-fight-emblem-veil-top`・`--gl-fight-emblem-veil-bottom` の膜を重ねる。敵の名札・チップ・ボタンの地は透かさない。
 - 音（票2515・2519・2522・2527）
-  - 最初の操作で音を始める。開始は `unlockAudio` in `src/ui/page.ts` が engine の音を開く。
+  - 最初の操作で音を始める。開始は `unlockAudio` in `src/ui/app/boot.ts` が engine の音を開く。
   - マスターは、合成したインパルスのリバーブ（送り）と軽いコンプレッサーを通る。値は `SOUND_ROOM` in `src/data/sfx.ts`。
   - 効果音は名前ごとに層の表を持ち、engine の `playLayers` が各行を鳴らす。行は `type`・`filter`・`pitch`・`gain`・`start`・`dur`・`reverb` を持ち、定義は `SFX_LAYERS` in `src/data/sfx.ts`。
   - 層の `type` は `noise`・`sine`・`triangle`・`fm`・`ks`・`grain`。`grain` は決めた種で置いたノイズの短い破片を並べ、`ks` は音程ごとに1回計算した爪弾く音のバッファを使う。
@@ -809,14 +809,14 @@
   - 当たる・倒れる・詠唱・飛ぶ・降りる・空振りの音は `SFX_GAP` の間隔で重なりを抑える。
   - 勝利・敗北・制覇・全リーグのクリアのジングルは効果音の表で作り、鳴っている間は画面の曲を下げる。曲と長さは `JINGLES`・`JINGLE_MS` in `src/data/music.ts`。
   - 敗北・時間切れ、階を抜ける・引き返す・全滅・帰還、制覇・仲間・技の報酬にはそれぞれ音を鳴らす。制覇のファンファーレはジングルと同じ音なので、報酬では重ねない。
-  - 音は合成だけで作る。定義は `src/data/sfx.ts`、鳴らす所は `src/ui/page.ts`。
+  - 音は合成だけで作る。定義は `src/data/sfx.ts`、鳴らす所は `src/ui/app/boot.ts` と `src/ui/app/wiring.ts`。
 - 試聴のページ（票2519）
   - `?sound` を付けて開くと、ゲームの代わりに音の一覧を出す。ふだんの画面には出さない。
   - 効果音と曲を1つずつ鳴らすボタン、曲を止めるボタン、効果音と BGM の音量を置く。一覧は `AUDITION_SFX`・`AUDITION_MUSIC` in `src/data/sound.ts`。ジングルは効果音の側に並ぶ。
   - 戦場6つと強さ（普通・強い）を選ぶ欄と鳴らすボタンを置き、戦闘の曲を色付けごとに鳴らせる。選ぶ値は `BATTLE_FIELDS` in `src/data/music.ts`。
   - 手元の音源ファイルを選ぶ欄と鳴らすボタンを置き、作り直した音と並べて聴き比べられるようにする。ファイルは選んだ端末の中だけにあり、リポジトリには置かない。
 - 音楽（票2523）
-  - 曲は engine の合成で作る。定義は `src/data/music.ts`、鳴らす所は `src/ui/page.ts`。音のファイルは持たない。
+  - 曲は engine の合成で作る。定義は `src/data/music.ts`、鳴らす所は `src/ui/app/boot.ts`。音のファイルは持たない。
   - 主題は Dドリアンのギルド曲 `GUILD_MELODY` と和音 `GUILD_PROG_CHORDS`。組む画面・戦闘・強い試合・ダンジョンは、この主題の旋律と和音から作る。
   - 旋律は `mel` 層に置き、和音の音を刻むアルペジオ（`arp`）は使わない。声部は旋律・ベース・パッド・打楽器の4つまで。
   - 曲は32小節でループし、継ぎ目の前の1小節は旋律を休ませる。ギルドだけは8小節でループし、最後の小節も旋律を鳴らす。ループの長さは `mel.loop`（16分音符の刻み）が持つ。
@@ -928,7 +928,7 @@
   - 試作の画面の引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜森の階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
   - 遊び方・遭遇・レベル・4人分のルール・引き返す条件・音の設定は `core/store.ts` に保存し、開き直しても残す。保存のキーは `src/ui/save.ts` の `SAVE_KEY`。ギルドの保存は11章。
 - 相手の一覧と戦場の敵のカードには、属性の印に加えて、その敵に強い属性を「弱点」、その敵が効きにくくする属性を「効きにくい」として出す。属性の無い敵には出さない。
-- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/page.ts` が描く。
+- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。刻み・種・集計・音の合図・光は `src/ui/fight/session.ts` の `FightSession` が持ち、戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
   - 画面は4人分のルールを `BattleOptions.partyGambits` で渡す。比べる道具は職業ごとの `GAMBITS` を渡す。
   - 「戦う」は新しい種で1回回す。「もう一度」は直前の種で、さっき戦った試合を同じ設定で回す。種は「情報」のポップアップに出す。森を選んでいるときは「潜る」と「100回潜る」になり、リーグでは「この試合を戦う」になる。
   - 試作の画面の潜るは、`createDive` で潜行を作り、階ごとに `startDiveBattle` の戦闘を同じ戦場で再生する。階を抜けたら `finishFloor` で次へ進む。

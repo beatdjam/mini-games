@@ -3,48 +3,13 @@
 import { t } from '@engine/core/index.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { BOARD_VIEW, ELEMENT_VIEW, VIEW_TUNE } from '../data/view.ts';
-import type { ClassKind, Element, EnemyKind, Row } from '../data/types.ts';
+import type { ClassKind } from '../data/types.ts';
 import { elementMatchups } from '../logic/elements.ts';
-import type { ReachMark } from '../logic/reach.ts';
+import { enemySeat, type BoardAllyToken, type BoardEnemyToken, type BoardModel } from './build/model.ts';
 import { memberFaceUrl } from './members.ts';
 import { drawEmblem, emblemFor, foeSourceUrl } from './monsters.ts';
 
 const FONT = '"Hiragino Sans", system-ui, sans-serif';
-
-export interface BoardAllyToken {
-  index: number;
-  memberId: string | null;
-  seat: number;
-  name: string;
-  title: string;
-  meta: string | null;
-  classKind: ClassKind;
-  elements: readonly Element[];
-  weak: boolean;
-  note: string | null;
-}
-
-export interface BoardEnemyToken {
-  kind: EnemyKind;
-  row: Row;
-  count: number;
-  slot: number; // 1-3, left to right inside its row
-  reach: ReachMark | null;
-  name: string; // the kind's name, with a number when the same kind stands more than once
-  arrow: boolean; // the one enemy the picked rule's condition aims at
-  title: string;
-}
-
-export interface BoardModel {
-  allies: readonly BoardAllyToken[];
-  enemies: readonly BoardEnemyToken[];
-  allyLabel: string;
-  enemyLabel: string;
-  reachFromIndex: number | null;
-  selectedEnemySeat: number | null;
-  emptyTitle: string;
-  moveTitle: string;
-}
 
 interface Rect {
   x: number;
@@ -61,19 +26,6 @@ interface BoardLayout {
   enemyLabelY: number;
   allyLabelY: number;
   dividerY: number;
-}
-
-// The six slots of a row, centred: one group in the middle, two at the ends, three across.
-export function groupSlots(count: number): number[] {
-  if (count <= 0) return [];
-  if (count === 1) return [2];
-  if (count === 2) return [1, 3];
-  return [1, 2, 3];
-}
-
-// The enemy seat number for a group in a row: front row 1-3 (nearest the party), back row 4-6.
-export function enemySeat(row: Row, slot: number): number {
-  return row === 'front' ? slot : slot + 3;
 }
 
 export class BuildBoard {
