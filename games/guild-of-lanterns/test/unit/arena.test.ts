@@ -187,6 +187,15 @@ test('a member reaches the last rank even when its skill table ends earlier', ()
   expect(memberRank(progress, 'cleric-1')).toBe(5);
 });
 
+test('the guild save is written under its key with the current version', () => {
+  store.clear();
+  writeGuildProgress(createGuildProgress());
+  expect(ARENA_SAVE_KEY).toBe('guild-of-lanterns/arena');
+  const saved = JSON.parse(store.get(ARENA_SAVE_KEY) ?? '{}') as { v?: number; cleared?: number };
+  expect(saved.v).toBe(8);
+  expect(saved.cleared).toBe(0);
+});
+
 test('a save from an older version starts from the beginning', () => {
   store.clear();
   store.set(

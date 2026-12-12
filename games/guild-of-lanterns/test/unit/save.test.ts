@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { defaultRules, loadPageSave, parseGambitRule, SAVE_KEY } from '../../src/ui/save.ts';
+import { defaultRules, loadPageSave, parseGambitRule, SAVE_KEY, writePageSave } from '../../src/ui/save.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -9,6 +9,24 @@ Object.defineProperty(globalThis, 'localStorage', {
     setItem: (key: string, value: string) => void store.set(key, value),
     removeItem: (key: string) => void store.delete(key),
   },
+});
+
+test('the page save is written under its key with the current version', () => {
+  store.clear();
+  writePageSave({
+    v: 1,
+    dungeon: 'arena',
+    encounter: 'field',
+    level: 2,
+    rules: defaultRules(),
+    retreat: { when: { kind: 'never' } },
+    settings: { sfx: 0.5, bgm: 0.3, muted: false },
+  });
+  expect(SAVE_KEY).toBe('guild-of-lanterns/gambit-page');
+  const saved = JSON.parse(store.get(SAVE_KEY) ?? '{}') as { v?: number; level?: number; dungeon?: string };
+  expect(saved.v).toBe(1);
+  expect(saved.level).toBe(2);
+  expect(saved.dungeon).toBe('arena');
 });
 
 test('a rule with an action that does not fit its condition is not read', () => {
