@@ -10,6 +10,7 @@ export {
   noiseBurst,
   setVolumes,
   sfx,
+  sfxLayers,
   sweepTone,
   tone,
   unlockAudio,
@@ -24,9 +25,10 @@ export { playVoice, playVoices } from './voice.ts';
 export type { VoiceSpec } from './voice.ts';
 export { pluck } from './pluck.ts';
 export { clearKsCache, ksBuffer, pluckCached } from './pluck.ts';
-export { grainPoints, playLayer, playLayers } from './recipe.ts';
+export { grainPoints, playHeldLayers, playLayer, playLayers } from './recipe.ts';
 export type {
   GrainPoint,
+  HeldHandle,
   Layer,
   LayerFilter,
   LayerGain,

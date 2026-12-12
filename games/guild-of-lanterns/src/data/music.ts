@@ -2,6 +2,7 @@
 // tuned by listening, so the numbers live here and the player (engine/src/audio/music.ts) only reads the styles.
 import { LAYER_MIX, MUSIC, MUSIC_STYLES, type MusicStyle } from '@engine/audio/index.ts';
 import { leagueMatchIndexes, leagueOfMatch } from './leagues.ts';
+import type { SfxName } from './sfx.ts';
 import type { BattleBackdropId } from './view.ts';
 
 // ---- the theme ----
@@ -29,9 +30,15 @@ export const THEME_BASS_END = 38; // D2; the last bar resolves A2 -> D2
 
 export const MUSIC_TUNE = {
   resultDuck: 0.55, // 仮; how far the music drops while a result frame is open
-  jingleTailMs: 400, // 仮; ms added to one bar so the last note rings out
   humanGain: 0.1, // 仮; each note's volume moves by this fraction
   humanTime: 0.005, // 仮; s; each note's start moves by this much
+} as const;
+
+// How long the screen's music stays down while a jingle's effect plays (provisional, 仮; the recipe's lengths).
+export const JINGLE_MS = {
+  win: 1200,
+  lose: 1400,
+  conquest: 2000,
 } as const;
 
 // The guild's song (provisional, 仮): the recipe's values. The circle is Dm Dm C B♭ Dm Dm G C; the triads are
@@ -352,134 +359,6 @@ const CAVE: MusicStyle = {
   human: human(2106),
 };
 
-// ---- the jingles ----
-// The victory jingle (provisional, 仮): the theme's ending lifted to A4 -> C5 -> D5 and held. Three voices only:
-// a plucked melody, a D2 bass and a thin pad. One bar at bpm 150 is about 1.6 s.
-export const JINGLE_WIN_TUNE = {
-  bpm: 150, // 仮
-  melody: {
-    decay: 'exp',
-    pluck: true,
-    cut: 3200, // 仮; Hz, the string loop's lowpass
-    peak: 0.18, // 仮
-    send: 0.2, // 仮
-    events: [
-      { note: 69, at: 0, len: 4 }, // A4
-      { note: 72, at: 4, len: 4 }, // C5
-      { note: 74, at: 8, len: 8 }, // D5, held
-    ],
-  },
-  bass: { decay: 'exp', wave: 'sine' as OscillatorType, cut: 240, peak: 0.16, attack: 0.01 }, // 仮; D2
-  pad: { decay: 'exp', wave: 'triangle' as OscillatorType, cut: 1100, peak: 0.03, attack: 0.2 }, // 仮; thin
-} as const;
-
-const JINGLE_WIN: MusicStyle = {
-  bpm: JINGLE_WIN_TUNE.bpm,
-  root: 50, // 仮; D3: the bass plays an octave below (D2) and the pad an octave above
-  scale: 'dorian',
-  prog: [0],
-  padWave: JINGLE_WIN_TUNE.pad.wave,
-  padCut: JINGLE_WIN_TUNE.pad.cut,
-  padPeak: JINGLE_WIN_TUNE.pad.peak,
-  padAttack: JINGLE_WIN_TUNE.pad.attack,
-  padVoices: 2,
-  padDetune: 6,
-  mel: {
-    pluck: JINGLE_WIN_TUNE.melody.pluck,
-    cut: JINGLE_WIN_TUNE.melody.cut,
-    peak: JINGLE_WIN_TUNE.melody.peak,
-    attack: 0,
-    send: JINGLE_WIN_TUNE.melody.send,
-    events: JINGLE_WIN_TUNE.melody.events,
-  },
-  bass: {
-    wave: JINGLE_WIN_TUNE.bass.wave,
-    cut: JINGLE_WIN_TUNE.bass.cut,
-    len: 16,
-    peak: JINGLE_WIN_TUNE.bass.peak,
-    attack: JINGLE_WIN_TUNE.bass.attack,
-    pat: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  },
-};
-
-// The other jingles share the victory's three voices (a plucked line, a round bass and a thin pad) (仮).
-const JINGLE_VOICES = {
-  pluckCut: 3000,
-  pluckPeak: 0.17,
-  send: 0.22,
-  padCut: 1000,
-  padPeak: 0.03,
-  padAttack: 0.25,
-  bassCut: 240,
-  bassPeak: 0.14,
-} as const;
-
-function jingle(bpm: number, prog: number[], events: TuneNote[], bars: number, seed: number): MusicStyle {
-  return {
-    bpm,
-    root: 50,
-    scale: 'dorian',
-    prog,
-    padWave: 'triangle',
-    padCut: JINGLE_VOICES.padCut,
-    padPeak: JINGLE_VOICES.padPeak,
-    padAttack: JINGLE_VOICES.padAttack,
-    padVoices: 2,
-    padDetune: 6,
-    mel: {
-      pluck: true,
-      cut: JINGLE_VOICES.pluckCut,
-      peak: JINGLE_VOICES.pluckPeak,
-      attack: 0,
-      send: JINGLE_VOICES.send,
-      loop: bars * BAR,
-      events,
-    },
-    bass: {
-      wave: 'sine',
-      cut: JINGLE_VOICES.bassCut,
-      peak: JINGLE_VOICES.bassPeak,
-      attack: 0.01,
-      len: BAR,
-      pat: BASS_ONE,
-    },
-    human: human(seed),
-  };
-}
-
-// D5 C5 A4 F4: the theme's notes falling and fading (仮).
-const JINGLE_LOSE_EVENTS: TuneNote[] = [
-  { note: 74, at: 0, len: 2 },
-  { note: 72, at: 3, len: 2 },
-  { note: 69, at: 6, len: 3 },
-  { note: 65, at: 9, len: 7 },
-];
-// A C D F G A D: the theme's notes rising twice as long as the victory (仮).
-const JINGLE_CONQUEST_EVENTS: TuneNote[] = [
-  { note: 69, at: 0, len: 2 },
-  { note: 72, at: 4, len: 2 },
-  { note: 74, at: 8, len: 2 },
-  { note: 77, at: 12, len: 2 },
-  { note: 79, at: 16, len: 2 },
-  { note: 81, at: 20, len: 4 },
-  { note: 74, at: 24, len: 6 },
-];
-// The theme's last two bars (D F A B | A G E D) (仮).
-const JINGLE_CLEAR_EVENTS: TuneNote[] = [
-  { note: 62, at: 0, len: 3 },
-  { note: 65, at: 4, len: 3 },
-  { note: 69, at: 8, len: 3 },
-  { note: 71, at: 12, len: 4 },
-  { note: 69, at: 16, len: 3 },
-  { note: 67, at: 20, len: 3 },
-  { note: 64, at: 24, len: 3 },
-  { note: 62, at: 28, len: 4 },
-];
-
-const JINGLE_LOSE = jingle(76, [0], JINGLE_LOSE_EVENTS, 1, 3201);
-const JINGLE_CONQUEST = jingle(126, [0, 4], JINGLE_CONQUEST_EVENTS, 2, 3202);
-const JINGLE_CLEAR = jingle(92, [3, 4], JINGLE_CLEAR_EVENTS, 2, 3203);
-
 export const GL_MUSIC_STYLES: Record<string, MusicStyle> = {
   'gl.guild': GUILD,
   'gl.build': BUILD,
@@ -489,10 +368,6 @@ export const GL_MUSIC_STYLES: Record<string, MusicStyle> = {
   'gl.fieldCrypt': CRYPT,
   'gl.fieldStorm': STORM,
   'gl.fieldCave': CAVE,
-  'gl.jingle.win': JINGLE_WIN,
-  'gl.jingle.lose': JINGLE_LOSE,
-  'gl.jingle.conquest': JINGLE_CONQUEST,
-  'gl.jingle.clear': JINGLE_CLEAR,
 };
 Object.assign(MUSIC_STYLES, GL_MUSIC_STYLES);
 
@@ -532,14 +407,13 @@ export function sceneMusic(scene: MusicScene, field: BattleBackdropId): string {
   return FIELD_MUSIC[field];
 }
 
-// The short jingles and how long each plays before the screen's song comes back.
+// The short jingles are effects now, not songs: the screen's own music stays down for `ms` and comes back.
 export type JingleKind = 'win' | 'lose' | 'conquest' | 'clear';
-const barMs = (bpm: number, bars: number): number => (240000 / bpm) * bars;
-export const JINGLES: Record<JingleKind, { style: string; ms: number }> = {
-  win: { style: 'gl.jingle.win', ms: barMs(150, 1) },
-  lose: { style: 'gl.jingle.lose', ms: barMs(76, 1) + MUSIC_TUNE.jingleTailMs },
-  conquest: { style: 'gl.jingle.conquest', ms: barMs(126, 2) + MUSIC_TUNE.jingleTailMs },
-  clear: { style: 'gl.jingle.clear', ms: barMs(92, 2) + MUSIC_TUNE.jingleTailMs },
+export const JINGLES: Record<JingleKind, { sound: SfxName; ms: number }> = {
+  win: { sound: 'gl.win', ms: JINGLE_MS.win },
+  lose: { sound: 'gl.lose', ms: JINGLE_MS.lose },
+  conquest: { sound: 'gl.conquest', ms: JINGLE_MS.conquest },
+  clear: { sound: 'gl.conquest', ms: JINGLE_MS.conquest },
 };
 
 // Layer levels per scene: the melody carries every song. A fight adds a thin pad and drums; a jingle is melody, bass
@@ -549,25 +423,21 @@ const GL_LAYER_MIX: Record<string, Record<string, number>> = {
   build: { pad: 0, mel: 1, arp: 0, bass: 0.4, drums: 0, tension: 0 },
   field: { pad: 0.55, mel: 1, arp: 0, bass: 0.8, drums: 0.85, tension: 0 },
   boss: { pad: 0.7, mel: 1, arp: 0, bass: 1, drums: 1, tension: 0 },
-  jingle: { pad: 0.9, mel: 1, arp: 0, bass: 0.5, drums: 0, tension: 0 },
 };
 Object.assign(LAYER_MIX, GL_LAYER_MIX);
 
 const FADE_DEFAULT = 1.2; // 仮; the other mixes fade in at this time constant (s)
 const FADE_SLOW = 2.5; // 仮; the guild and build mixes come in slowly (time constant, s)
-const FADE_JINGLE = 0.15; // 仮; a jingle comes in at once (time constant, s)
 Object.assign(MUSIC, {
   fallback: 'gl.guild',
   mixOf: (name: string, boss: boolean) => {
     if (boss) return 'boss';
     if (name === 'gl.guild') return 'guild';
     if (name === 'gl.build') return 'build';
-    if (name.startsWith('gl.jingle.')) return 'jingle';
     return 'field';
   },
   fadeOf: (mix: string) => {
     if (mix === 'guild' || mix === 'build') return FADE_SLOW;
-    if (mix === 'jingle') return FADE_JINGLE;
     return FADE_DEFAULT;
   },
 });

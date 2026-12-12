@@ -3,6 +3,7 @@ import { MUSIC_STYLES, type MusicStyle } from '@engine/audio/index.ts';
 import '../../../sector-dive/src/data/music.ts'; // its table fills MUSIC_STYLES too, for the comparison below
 import { BATTLE_BACKDROPS, type BattleBackdropId } from '../../src/data/view.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
+import { SFX_GAP } from '../../src/data/sfx.ts';
 import {
   FIELD_MUSIC,
   GL_MUSIC_STYLES,
@@ -77,9 +78,9 @@ test('each league ends on a strong match, and the upper leagues are strong throu
   }
 });
 
-test('every jingle names a song that exists and lasts a moment', () => {
+test('every jingle names an effect that exists and lasts a moment', () => {
   for (const [kind, jingle] of Object.entries(JINGLES)) {
-    expect(MUSIC_STYLES[jingle.style], kind).toBeDefined();
+    expect(SFX_GAP[jingle.sound], kind).toBeGreaterThan(0);
     expect(jingle.ms, kind).toBeGreaterThan(0);
   }
 });
@@ -122,7 +123,6 @@ test('no song has more than four voices', () => {
 
 test('every full song loops over 32 to 64 bars and rests its melody in the final bar', () => {
   for (const [name, st] of Object.entries(GL_MUSIC_STYLES)) {
-    if (name.startsWith('gl.jingle.')) continue;
     const bars = (st.mel!.loop ?? BAR) / BAR;
     // the guild is the recipe's 8-bar theme and ends on its held D4, not a rest
     if (name === 'gl.guild') {

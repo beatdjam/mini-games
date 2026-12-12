@@ -46,6 +46,7 @@ export interface Layer {
   partials?: readonly LayerPartial[]; // two or more voices inside one layer (a metal pair, a sparkle chord)
   fm?: { ratio: number; amount: number }; // modulator at pitch*ratio, amount Hz into the carrier
   grain?: LayerGrain;
+  tremolo?: { hz: number; depth: number }; // amplitude modulation (the wingbeat)
   start?: number; // s
   dur: number; // s
   reverb?: number; // 0..1 send to the room
@@ -109,6 +110,28 @@ function filterNode(ac: AudioContext, start: number, dur: number, spec: LayerFil
   if (spec.to !== undefined) f.frequency.exponentialRampToValueAtTime(Math.max(30, spec.to), start + dur);
   return f;
 }
+// amplitude modulation: an LFO bends a gain around 1 - depth/2, so a noise sweep can beat like a wingbeat
+function tremoloNode(ac: AudioContext, start: number, dur: number, spec: NonNullable<Layer['tremolo']>) {
+  const t = ac.createGain();
+  t.gain.value = 1 - spec.depth / 2;
+  const lfo = ac.createOscillator();
+  const depth = ac.createGain();
+  lfo.type = 'sine';
+  lfo.frequency.value = spec.hz;
+  depth.gain.value = spec.depth / 2;
+  lfo.connect(depth);
+  depth.connect(t.gain);
+  lfo.start(start);
+  lfo.stop(start + dur + 0.02);
+  return {
+    node: t,
+    stop: () => {
+      lfo.disconnect();
+      depth.disconnect();
+      t.disconnect();
+    },
+  };
+}
 // ---- the layers ----
 function playTone(
   start: number,
@@ -139,12 +162,15 @@ function playTone(
     o.connect(f);
     f.connect(g);
   } else o.connect(g);
-  const detach = connectSfx(g, layer.pan, layer.reverb ?? DEFAULT_SFX_SEND);
+  const trem = layer.tremolo ? tremoloNode(ac, start, layer.dur, layer.tremolo) : null;
+  if (trem) g.connect(trem.node);
+  const detach = connectSfx(trem?.node ?? g, layer.pan, layer.reverb ?? DEFAULT_SFX_SEND);
   o.onended = () => {
     detach();
     o.disconnect();
     f?.disconnect();
     g.disconnect();
+    trem?.stop();
   };
   o.start(start);
   o.stop(start + layer.dur + 0.02);
@@ -190,12 +216,15 @@ function playNoise(start: number, layer: Layer) {
     s.connect(f);
     f.connect(g);
   } else s.connect(g);
-  const detach = connectSfx(g, layer.pan, layer.reverb ?? DEFAULT_SFX_SEND);
+  const trem = layer.tremolo ? tremoloNode(ac, start, layer.dur, layer.tremolo) : null;
+  if (trem) g.connect(trem.node);
+  const detach = connectSfx(trem?.node ?? g, layer.pan, layer.reverb ?? DEFAULT_SFX_SEND);
   s.onended = () => {
     detach();
     s.disconnect();
     f?.disconnect();
     g.disconnect();
+    trem?.stop();
   };
   s.start(start, Math.random() * 0.5);
   s.stop(start + layer.dur + 0.02);
@@ -254,4 +283,65 @@ export function playLayer(t: number, layer: Layer) {
 // a sound made of layers played together
 export function playLayers(t: number, layers: readonly Layer[]) {
   layers.forEach(layer => playLayer(t, layer));
+}
+// A held sound: each layer rises over its own length and then keeps sounding until the returned stop runs. The cast
+// and charge voice uses this; stopping it cuts the sound at once so the "cast stopped" sound can take over.
+export type HeldHandle = () => void;
+function heldLayer(start: number, layer: Layer): HeldHandle {
+  const ac = actx;
+  if (!ac) return () => {};
+  const attack = layer.gain.attack ?? 0.1;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.linearRampToValueAtTime(layer.gain.peak, start + attack);
+  let source: AudioScheduledSourceNode;
+  let f: BiquadFilterNode | null = null;
+  let trem: { node: GainNode; stop: () => void } | null = null;
+  if (layer.type === 'noise') {
+    const s = ac.createBufferSource();
+    if (noiseBuf) s.buffer = noiseBuf;
+    s.loop = true;
+    source = s;
+    if (layer.filter) {
+      f = filterNode(ac, start, layer.dur, layer.filter);
+      s.connect(f);
+      f.connect(g);
+    } else s.connect(g);
+    s.start(start);
+  } else {
+    const o = ac.createOscillator();
+    o.type = layer.type === 'triangle' ? 'triangle' : 'sine';
+    o.frequency.setValueAtTime(layer.pitch?.from ?? 220, start);
+    if (layer.pitch?.to !== undefined)
+      o.frequency.exponentialRampToValueAtTime(Math.max(20, layer.pitch.to), start + (layer.pitch.sweep ?? layer.dur));
+    source = o;
+    if (layer.filter) {
+      f = filterNode(ac, start, layer.dur, layer.filter);
+      o.connect(f);
+      f.connect(g);
+    } else o.connect(g);
+    o.start(start);
+  }
+  if (layer.tremolo) {
+    trem = tremoloNode(ac, start, layer.dur, layer.tremolo);
+    g.connect(trem.node);
+  }
+  const detach = connectSfx(trem?.node ?? g, layer.pan, layer.reverb ?? DEFAULT_SFX_SEND);
+  source.onended = () => {
+    detach();
+    source.disconnect();
+    f?.disconnect();
+    g.disconnect();
+    trem?.stop();
+  };
+  return () => {
+    const now = ac.currentTime;
+    g.gain.cancelScheduledValues(now);
+    g.gain.setTargetAtTime(0.0001, now, 0.01);
+    source.stop(now + 0.12);
+  };
+}
+export function playHeldLayers(t: number, layers: readonly Layer[]): HeldHandle {
+  const stops = layers.map(layer => heldLayer(t + (layer.start ?? 0), layer));
+  return () => stops.forEach(stop => stop());
 }

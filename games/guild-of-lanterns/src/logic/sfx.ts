@@ -1,7 +1,7 @@
 // Which sound each battle event plays. The event-to-name table is the game's one place for this choice; the page
 // plays the cues through the engine's sfx. The recipes and their values live in src/data/sfx.ts.
 import type { AttackKind, ClassKind, Element, Side } from '../data/types.ts';
-import type { SfxName } from '../data/sfx.ts';
+import type { AccentKind, SfxName } from '../data/sfx.ts';
 import { SFX_GAP } from '../data/sfx.ts';
 import type { BattleEvent, BattleEventAction } from './battle.ts';
 import { elementOfAction } from './elements.ts';
@@ -19,6 +19,7 @@ export interface SfxActor {
 export interface SfxCue {
   name: SfxName;
   gap: number;
+  accent: AccentKind | null;
 }
 
 const ATTACK_SFX: Record<AttackKind, SfxName> = {
@@ -140,8 +141,8 @@ const HIGH_PRIORITY: ReadonlySet<SfxName> = new Set([
   'gl.timeout',
 ]);
 
-function cueOf(name: SfxName): SfxCue {
-  return { name, gap: SFX_GAP[name] };
+function cueOf(name: SfxName, accent: AccentKind | null = null): SfxCue {
+  return { name, gap: SFX_GAP[name], accent };
 }
 
 // The cues one battle step plays. "instant" plays nothing at all (the result's own sound follows); 4x keeps the
@@ -154,14 +155,13 @@ export function battleSfxCues(
 ): SfxCue[] {
   if (speed === 'instant') return [];
   const cues: SfxCue[] = [];
-  const accents = new Set<SfxName>();
   for (const event of events) {
     const name = eventSfx(event, actorOf(event.actorId));
-    if (name) cues.push(cueOf(name));
     const accent = eventAccent(event);
-    if (accent) accents.add(accent);
+    const kind: AccentKind | null = accent === 'gl.crit' ? 'crit' : accent === 'gl.strong' ? 'strong' : null;
+    if (name) cues.push(cueOf(name, kind));
+    if (event.action === 'interruptShot' && event.interrupted) cues.push(cueOf('gl.castStop'));
   }
-  for (const name of accents) cues.push(cueOf(name));
   if (typeof speed === 'number' && speed >= 4) {
     const even = step % 2 === 0;
     let plainPlayed = false;
@@ -176,7 +176,10 @@ export function battleSfxCues(
 }
 
 // Hands the cues to the player (the engine's sfx in the page, a counter in a test). Returns how many played.
-export function playSfxCues(cues: readonly SfxCue[], play: (name: SfxName, gap: number) => void): number {
-  for (const cue of cues) play(cue.name, cue.gap);
+export function playSfxCues(
+  cues: readonly SfxCue[],
+  play: (name: SfxName, gap: number, accent: AccentKind | null) => void,
+): number {
+  for (const cue of cues) play(cue.name, cue.gap, cue.accent);
   return cues.length;
 }

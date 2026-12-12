@@ -29,6 +29,7 @@ export const AUDITION_SFX: readonly SfxName[] = [
   'gl.prayer',
   'gl.purify',
   'gl.cast',
+  'gl.castStop',
   'gl.takeoff',
   'gl.land',
   'gl.step',
@@ -60,8 +61,4 @@ export const AUDITION_MUSIC: readonly string[] = [
   'gl.fieldCrypt',
   'gl.fieldStorm',
   'gl.fieldCave',
-  'gl.jingle.win',
-  'gl.jingle.lose',
-  'gl.jingle.conquest',
-  'gl.jingle.clear',
 ];
