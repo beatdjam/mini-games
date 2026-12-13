@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { buildArenaReport } from '../../src/dev/compare.ts';
-import { ARENA_MATCHES, ARENA_TUNE } from '../../src/data/arena.ts';
+import { ARENA_MATCHES } from '../../src/data/arena.ts';
 
 const TABLE_PATH = '.tasks/guild-arena.table.md';
 
@@ -28,7 +28,7 @@ test.skipIf(!tables)(
       expect(row.bestRules.length).toBeGreaterThan(0);
     }
     expect(report.markdown).toContain('闘技場の試合 × 組');
-    expect(report.markdown).toContain(`レベルは全試合 ${ARENA_TUNE.level} に固定`);
+    expect(report.markdown).toContain('敵はリーグと試合ごとのレベルで戦う');
     expect(report.markdown).toContain('一番強い組の中身');
     expect(report.markdown).toContain('段の上限の勝率');
     expect(report.markdown).toContain('範囲攻撃を撃ち続ける組の勝率');

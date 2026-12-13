@@ -38,11 +38,6 @@ export const ARENA_BASE = {
   ] as readonly PartySlot[],
 };
 
-// The arena fixes every level, so a match is decided by the build alone.
-export const ARENA_TUNE = {
-  level: 3,
-} as const;
-
 // The matches open in this order. A reward lands before the next match where its part answers the enemy.
 export const ARENA_MATCHES: readonly ArenaMatch[] = [
   {

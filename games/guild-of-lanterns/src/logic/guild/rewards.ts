@@ -12,15 +12,19 @@ import {
   type GuildMember,
 } from '../../data/roster.ts';
 import type { PartySlot } from '../../data/types.ts';
+import type { GrowthKind } from '../../data/growth.ts';
 
 export interface ArenaParts {
   conditions: readonly ConditionKind[];
   actions: readonly ActionKind[];
   slots: number;
   allies: readonly PartySlot[];
-  // The comparison fills these in so a synthetic party can use the mastery tables: one member and one rank per ally.
+  // The comparison fills these in so a synthetic party can use the mastery tables and each ally its own level and
+  // growth: one member, one rank, one level and one pace per ally.
   members?: readonly GuildMember[];
   masteryRanks?: readonly number[];
+  levels?: readonly number[];
+  growthKinds?: readonly GrowthKind[];
   slotLimit?: number; // the most rules a member may read; left out, the archive's slots
 }
 

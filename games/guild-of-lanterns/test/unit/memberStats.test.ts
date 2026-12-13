@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest';
-import { ARENA_TUNE } from '../../src/data/arena.ts';
 import { CLASSES } from '../../src/data/classes.ts';
 import { GAMBITS } from '../../src/data/gambits.ts';
+import type { GrowthKind } from '../../src/data/growth.ts';
 import { ROSTER } from '../../src/data/roster.ts';
 import type { ClassKind, PartySlot } from '../../src/data/types.ts';
 import { createBattle, partyBase } from '../../src/logic/battle.ts';
-import { memberRank, type GuildProgress } from '../../src/logic/arena.ts';
+import { memberGrowthKind, memberLevel, memberRank, type GuildProgress } from '../../src/logic/arena.ts';
 import { memberStats } from '../../src/logic/memberStats.ts';
 import { freshGuild, fiveSlotGuild, noviceConqueredGuild } from '../fixtures.ts';
 import { memberStatValues } from '../../src/ui/screens/roster.ts';
@@ -17,12 +17,13 @@ function slotFor(classKind: ClassKind): PartySlot {
 }
 
 // One match's ally at a level and rank, the way a match builds it.
-function battleAlly(classKind: ClassKind, level: number, rank: number) {
+function battleAlly(classKind: ClassKind, level: number, rank: number, growth: GrowthKind = 'normal') {
   const run = createBattle({
     enemies: [{ kind: 'grunt', row: 'front' }],
     gambits: GAMBITS.jack,
     seed: 1,
-    level,
+    levels: [level],
+    growth: [growth],
     party: [slotFor(classKind)],
     masteryRanks: [rank],
   });
@@ -68,7 +69,7 @@ test('the card shows whole numbers rounded from the values a match uses', () => 
   for (const arena of guilds) {
     for (const member of members.filter(member => arena.roster.includes(member.id))) {
       const rank = memberRank(arena, member.id);
-      const ally = battleAlly(member.classKind, ARENA_TUNE.level, rank);
+      const ally = battleAlly(member.classKind, memberLevel(arena, member.id), rank, memberGrowthKind(member.id));
       const shown = memberStatValues(arena, member);
       expect(shown.hp).toBe(ally.maxHp);
       expect(shown.atk).toBe(Math.round(ally.atk));
@@ -83,8 +84,8 @@ test('the card shows whole numbers rounded from the values a match uses', () => 
 test('the card rounds only its own numbers and leaves the battle value as it was', () => {
   const guild = freshGuild();
   const archer = ROSTER['archer-1']!;
-  const stats = memberStats(archer.classKind, ARENA_TUNE.level, memberRank(guild, archer.id));
+  const stats = memberStats(archer.classKind, memberLevel(guild, archer.id), memberRank(guild, archer.id));
   const shown = memberStatValues(guild, archer);
-  expect(stats.atk).toBe(22.8);
-  expect(shown.atk).toBe(23);
+  expect(stats.atk).toBe(26.6);
+  expect(shown.atk).toBe(27);
 });

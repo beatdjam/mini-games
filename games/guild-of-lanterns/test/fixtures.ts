@@ -1,10 +1,12 @@
 // Fixed saves for the page tests: each state builds the whole guild and, when asked, writes it to localStorage before
 // a test loads the page. The shapes come from arenaSave.ts (GuildProgress) and save.ts (PageSave).
 import { ARENA_MATCHES } from '../src/data/arena.ts';
+import { LEAGUES } from '../src/data/leagues.ts';
 import { INITIAL_PARTY } from '../src/data/roster.ts';
 import {
   conqueredLeagues,
   createGuildProgress,
+  guildLevelCap,
   normalizeFormation,
   normalizeGuildRules,
   partySeats,
@@ -12,6 +14,7 @@ import {
   rosterFor,
   type GuildProgress,
 } from '../src/logic/arena.ts';
+import { experienceForLevel } from '../src/logic/growth.ts';
 import { writeGuildProgress } from '../src/ui/arenaSave.ts';
 import { defaultRules, writePageSave, type PageSave } from '../src/ui/save.ts';
 
@@ -34,6 +37,14 @@ function guildAt(cleared: number): GuildProgress {
   progress.dungeons = [];
   progress.dives = [];
   progress.memberExp = {};
+  // The first members start at the new guild's cap; a league's conquest brings its member at the cap before it.
+  const startExp = experienceForLevel(guildLevelCap(0));
+  for (const id of progress.roster) progress.memberExp[id] = startExp;
+  for (let at = 0; at < LEAGUES.length; at++) {
+    const recruit = LEAGUES[at]!.recruit;
+    if (recruit && progress.roster.includes(recruit))
+      progress.memberExp[recruit] = experienceForLevel(guildLevelCap(at));
+  }
   progress.materials = 0;
   progress.introClosed = true;
   progress.clearSeen = cleared >= ARENA_MATCHES.length;
@@ -63,6 +74,7 @@ export function noviceLastMatchGuild(): GuildProgress {
 export function fiveSlotGuild(): GuildProgress {
   const progress = guildAt(10);
   progress.roster = [...progress.roster, 'swordsman-3'];
+  progress.memberExp['swordsman-3'] = experienceForLevel(guildLevelCap(3));
   progress.party = ['swordsman-1', 'archer-1', 'mage-2', 'swordsman-3'];
   normalizeFormation(progress);
   return progress;

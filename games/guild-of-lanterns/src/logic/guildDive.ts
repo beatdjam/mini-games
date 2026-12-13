@@ -10,6 +10,8 @@ import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
   endStrandedWait,
   guildParts,
+  memberGrowthKind,
+  memberLevel,
   memberRank,
   memberSlotsFor,
   normalizeMemberRules,
@@ -19,7 +21,7 @@ import {
   strandParty,
   type GuildProgress,
 } from './arena.ts';
-import { battleResult, createBattle, partyBase, stepBattle, type BattleRun } from './battle.ts';
+import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
 import {
   floorSeed,
   type DiveEnd,
@@ -29,7 +31,9 @@ import {
   type GuildDiveMember,
   type RetreatCheck,
 } from './dive.ts';
+import { clampExperience, memberLevelCap } from './growth.ts';
 import { masteryStatMul } from './mastery.ts';
+import { memberStats } from './memberStats.ts';
 import { retreatRowHolds, type RetreatView } from './retreat.ts';
 
 export interface GuildDiveOptions {
@@ -40,7 +44,7 @@ export interface GuildDiveOptions {
   seats?: readonly Seat[]; // optional seats in member order; a member without one takes its guild seat
 }
 
-// One member's full HP, MP and spirit at the dungeon's level, with the mastery rank's growth on HP.
+// One member's full HP, MP and spirit at its own level, with the mastery rank's growth on HP.
 interface DiveMax {
   hp: number;
   mp: number;
@@ -50,7 +54,6 @@ interface DiveMax {
 interface DiveBase {
   party: PartySlot[];
   ranks: number[];
-  base: readonly { maxHp: number; maxMp: number; maxSpirit: number }[];
 }
 
 // Start a dive with the guild's members. The dungeon must be open, the members must be in the guild, and nobody may
@@ -69,18 +72,13 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   if (ids.length === 0) return null;
 
   const seats = diveSeats(progress, ids, preferred);
-  const party = ids.map((id, at) => {
-    const seat = seats[at]!;
-    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
-  });
-  const ranks = ids.map(id => memberRank(progress, id));
-  const base = partyBase(DUNGEONS[options.dungeon].level, BATTLE_RULES, party);
+  const maxes = memberMaxes(progress, ids);
   const members: GuildDiveMember[] = ids.map((id, at) => ({
     id,
     seat: seats[at]!,
-    hp: Math.round(base[at]!.maxHp * masteryStatMul(ranks[at]!)),
-    mp: base[at]!.maxMp,
-    spirit: base[at]!.maxSpirit,
+    hp: maxes[at]!.hp,
+    mp: maxes[at]!.mp,
+    spirit: maxes[at]!.spirit,
     alive: true,
   }));
   const retreat = options.retreat.length > 0 ? options.retreat.map(rule => cloneRetreat(rule)) : [neverRetreat()];
@@ -100,8 +98,8 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   return dive;
 }
 
-// The battlefield the dive's next floor starts: the members' carried HP, MP and spirit, their seats, their rules and
-// the dungeon's own level.
+// The battlefield the dive's next floor starts: the members' carried HP, MP and spirit, their seats, their rules,
+// their own levels and growth, and the dungeon's own level for the enemies.
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
   const parts = guildParts(progress);
@@ -116,7 +114,9 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
   return createBattle({
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
     seed: floorSeed(dive.seed, dive.floorIndex),
-    level: DUNGEONS[dive.dungeon].level,
+    levels: dive.members.map(member => memberLevel(progress, member.id)),
+    growth: dive.members.map(member => memberGrowthKind(member.id)),
+    enemyLevel: DUNGEONS[dive.dungeon].level,
     party,
     partyGambits: gambits,
     slotLimit,
@@ -246,7 +246,10 @@ function shareExperience(progress: GuildProgress, members: readonly GuildDiveMem
   for (const member of members) {
     const extra = rest > 0 ? 1 : 0;
     rest -= extra;
-    progress.memberExp[member.id] = (progress.memberExp[member.id] ?? 0) + share + extra;
+    // A member at its cap takes no more experience in; the rest of the share is dropped.
+    const cap = memberLevelCap(progress.conquered.length, member.id);
+    const held = progress.memberExp[member.id] ?? 0;
+    progress.memberExp[member.id] = clampExperience(held + share + extra, cap);
   }
 }
 
@@ -280,17 +283,27 @@ function diveBase(progress: GuildProgress, dive: GuildDive): DiveBase {
     seat: member.seat,
   }));
   const ranks = dive.members.map(member => memberRank(progress, member.id));
-  const base = partyBase(DUNGEONS[dive.dungeon].level, BATTLE_RULES, party);
-  return { party, ranks, base };
+  return { party, ranks };
+}
+
+// A member's full values: its class growth over its own level and pace, and the mastery gain on HP. The battle starts
+// the member from these, so the dive's carried HP matches the battle's own numbers.
+function memberMaxes(progress: GuildProgress, ids: readonly string[]): DiveMax[] {
+  return ids.map(id => {
+    const stats = memberStats(ROSTER[id]!.classKind, memberLevel(progress, id), 1, BATTLE_RULES, memberGrowthKind(id));
+    return {
+      hp: Math.round(stats.maxHp * masteryStatMul(memberRank(progress, id))),
+      mp: stats.maxMp,
+      spirit: stats.maxSpirit,
+    };
+  });
 }
 
 function diveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
-  const { base, ranks } = diveBase(progress, dive);
-  return base.map((stats, at) => ({
-    hp: Math.round(stats.maxHp * masteryStatMul(ranks[at] ?? 1)),
-    mp: stats.maxMp,
-    spirit: stats.maxSpirit,
-  }));
+  return memberMaxes(
+    progress,
+    dive.members.map(member => member.id),
+  );
 }
 
 function restMembers(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): void {

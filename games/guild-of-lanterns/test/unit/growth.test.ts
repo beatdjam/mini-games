@@ -1,0 +1,132 @@
+import { expect, test } from 'vitest';
+import { ARENA_MATCHES } from '../../src/data/arena.ts';
+import { ENEMIES } from '../../src/data/enemies.ts';
+import { GROWTH_TUNE } from '../../src/data/growth.ts';
+import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
+import { ROSTER } from '../../src/data/roster.ts';
+import {
+  arenaEnemyLevel,
+  createGuildProgress,
+  finishArenaMatch,
+  memberGrowthKind,
+  memberLevel,
+  startArenaBattle,
+  type GuildProgress,
+} from '../../src/logic/arena.ts';
+import {
+  clampExperience,
+  enemyStats,
+  experienceForLevel,
+  experienceStep,
+  growthWeight,
+  guildLevelCap,
+  levelForExperience,
+  memberLevelCap,
+} from '../../src/logic/growth.ts';
+import { runGuildDive } from '../../src/logic/guildDive.ts';
+import { memberStats } from '../../src/logic/memberStats.ts';
+import { allLeaguesConqueredGuild } from '../fixtures.ts';
+
+const NEVER = { when: { kind: 'never' } } as const;
+
+// The battle's side of the test: every enemy is down and the run is over.
+function win(progress: GuildProgress, index: number): ReturnType<typeof finishArenaMatch> {
+  const run = startArenaBattle(progress, index, 1);
+  for (const enemy of run.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  run.done = true;
+  return finishArenaMatch(progress, index, run);
+}
+
+test('the experience a level asks grows, and the level comes back from it', () => {
+  expect(experienceForLevel(1)).toBe(0);
+  expect(levelForExperience(0)).toBe(1);
+  for (const level of [2, 3, 5, 10, 20, GROWTH_TUNE.maxLevel]) {
+    const exp = experienceForLevel(level);
+    expect(levelForExperience(exp)).toBe(level);
+    expect(levelForExperience(exp - 1)).toBe(level - 1);
+    expect(experienceStep(level)).toBeGreaterThan(experienceStep(level - 1));
+  }
+});
+
+test('a conquered league raises the guild cap, and a member holds to it', () => {
+  for (let conquered = 0; conquered < GROWTH_TUNE.guildLevelCap.length; conquered++) {
+    expect(guildLevelCap(conquered)).toBe(GROWTH_TUNE.guildLevelCap[conquered]);
+  }
+  expect(guildLevelCap(GROWTH_TUNE.guildLevelCap.length + 3)).toBe(GROWTH_TUNE.maxLevel);
+  // The first members start at the first cap, and the personal cap leaves them the deepest one.
+  expect(memberLevelCap(0, 'swordsman-1')).toBe(GROWTH_TUNE.guildLevelCap[0]);
+  expect(memberLevelCap(GROWTH_TUNE.guildLevelCap.length - 1, 'swordsman-1')).toBe(GROWTH_TUNE.maxLevel);
+  // Experience at the deepest cap stays capped by the guild's own.
+  const raised = clampExperience(experienceForLevel(GROWTH_TUNE.maxLevel), guildLevelCap(0));
+  expect(levelForExperience(raised)).toBe(guildLevelCap(0));
+});
+
+test('a conquest raises the cap and brings its member at the cap before it', () => {
+  const progress = createGuildProgress();
+  expect(memberLevel(progress, 'swordsman-1')).toBe(guildLevelCap(0));
+
+  for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
+
+  expect(progress.conquered).toEqual(['novice']);
+  expect(guildLevelCap(progress.conquered.length)).toBe(10);
+  // The member the conquest brought joins at the level the guild had before it.
+  expect(progress.roster).toContain('cleric-1');
+  expect(memberLevel(progress, 'cleric-1')).toBe(guildLevelCap(0));
+  expect(memberLevel(progress, 'swordsman-1')).toBe(guildLevelCap(0));
+});
+
+test('an early member grows faster at low levels and a late one at high levels', () => {
+  expect(growthWeight('early', 5)).toBeGreaterThan(growthWeight('normal', 5));
+  expect(growthWeight('late', 5)).toBeLessThan(growthWeight('normal', 5));
+  expect(growthWeight('early', 25)).toBeLessThan(growthWeight('normal', 25));
+  expect(growthWeight('late', 25)).toBeGreaterThan(growthWeight('normal', 25));
+
+  const early = memberStats('swordsman', 5, 1, undefined, 'early');
+  const late = memberStats('swordsman', 5, 1, undefined, 'late');
+  expect(early.maxHp).toBeGreaterThan(late.maxHp);
+  expect(early.atk).toBeGreaterThan(late.atk);
+  // The roster's own table carries a pace for every member.
+  for (const member of Object.values(ROSTER)) expect(memberGrowthKind(member.id)).toBeTruthy();
+});
+
+test('a dive pays no experience to a member already at its cap', () => {
+  const progress = allLeaguesConqueredGuild();
+  const ids = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'];
+  const cap = memberLevelCap(progress.conquered.length, ids[0]!);
+  for (const id of ids) progress.memberExp[id] = experienceForLevel(cap);
+  const before = ids.map(id => progress.memberExp[id]);
+
+  const result = runGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 0,
+    members: ids,
+    retreat: [NEVER, { when: { kind: 'reachedFloor', floor: 1 } }],
+  });
+
+  expect(result).not.toBeNull();
+  expect(result!.end).toBe('return');
+  expect(result!.depth).toBe(1);
+  expect(ids.map(id => progress.memberExp[id])).toEqual(before);
+});
+
+test('the arena sends each member at its own level and the enemies at the match level', () => {
+  const progress = createGuildProgress();
+  const index = 4; // the horde league's second match
+  expect(ARENA_MATCHES[index]?.id).toBe('horde');
+  expect(arenaEnemyLevel(index)).toBe(9);
+
+  const run = startArenaBattle(progress, index, 1);
+  const member = ROSTER['swordsman-1']!;
+  expect(run.allies[0]?.maxHp).toBe(
+    memberStats(member.classKind, memberLevel(progress, member.id), 1, undefined, memberGrowthKind(member.id)).maxHp,
+  );
+
+  const def = ENEMIES[run.enemies[0]!.enemyKind!];
+  expect(run.enemies[0]?.maxHp).toBe(enemyStats(def, 9).hp);
+  // The first match fights at the table's own level, which leaves its values as written.
+  expect(arenaEnemyLevel(0)).toBe(3);
+  expect(enemyStats(def, 3).hp).toBe(def.hp);
+});

@@ -2,10 +2,12 @@
 // spawns, and the seeded stream the battle draws from.
 import { createStreams } from '@engine/core/index.ts';
 import { PARTY } from '../../data/classes.ts';
+import { ENEMY_GROWTH, type GrowthKind } from '../../data/growth.ts';
 import { BATTLE_RULES, type BattleRules } from '../../data/rules.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
 import type { EnemySpawn, PartySlot, Seat } from '../../data/types.ts';
 import type { GambitRule, GambitSet } from '../../data/gambits.ts';
+import { enemyStats } from '../growth.ts';
 import { memberStats } from '../memberStats.ts';
 import type { AllyStart, BattleOptions, BattleRun, Combatant, PartyBase } from './types.ts';
 
@@ -16,7 +18,9 @@ export function createBattle(options: BattleOptions): BattleRun {
   const rules = options.rules ?? BATTLE_RULES;
   const party = options.party ?? PARTY;
   const allies = makeAllies(
-    options.level,
+    options.level ?? 1,
+    options.levels,
+    options.growth,
     rules,
     options.gambits,
     options.partyGambits,
@@ -25,7 +29,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     options.masteryRanks,
   );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
-  const enemies = makeEnemies(spawns, rules);
+  const enemies = makeEnemies(spawns, rules, options.enemyLevel ?? ENEMY_GROWTH.tableLevel);
 
   const streams = createStreams(STREAM_SALT);
   streams.seed(options.seed);
@@ -63,6 +67,8 @@ export function partyBase(
 
 function makeAllies(
   level: number,
+  levels: readonly number[] | undefined,
+  growth: readonly GrowthKind[] | undefined,
   rules: BattleRules,
   classGambits: GambitSet | undefined,
   partyGambits: readonly (readonly GambitRule[])[] | undefined,
@@ -75,7 +81,7 @@ function makeAllies(
     const slot = party[i];
     const tune = rules.classTune[slot.classKind];
     const rank = masteryRanks?.[i] ?? 1;
-    const stats = memberStats(slot.classKind, level, rank, rules);
+    const stats = memberStats(slot.classKind, levels?.[i] ?? level, rank, rules, growth?.[i] ?? 'normal');
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
@@ -141,11 +147,12 @@ function clamp(value: number, max: number): number {
   return Math.max(0, Math.min(max, Math.round(value)));
 }
 
-function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combatant[] {
+function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules, level: number): Combatant[] {
   const enemies: Combatant[] = [];
   for (let i = 0; i < spawns.length; i++) {
     const spawn = spawns[i];
     const def = rules.enemies[spawn.kind];
+    const stats = enemyStats(def, level);
     const flying = def.traits.includes('flying');
     enemies.push({
       id: `${spawn.kind}-${i}`,
@@ -157,11 +164,11 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules): Combata
       traits: def.traits,
       element: def.element,
       row: spawn.row,
-      hp: def.hp,
-      maxHp: def.hp,
-      atk: def.atk,
-      def: def.def,
-      speed: def.speed,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      atk: stats.atk,
+      def: stats.def,
+      speed: stats.speed,
       mp: 0,
       maxMp: 0,
       spirit: 0,

@@ -30,7 +30,7 @@
   - 敵は席を持たないので、列だけが前列になる。並び順は変えない。
   - 後列へ下がるは、前列が空になるならできない。前列には必ず誰かがいる。
   - 押し出しは `pushFront` の出来事にし、動く前と後の席を持つ。画面では押し出されたキャラが前の段の席へ `VIEW_TUNE.pushSec` の時間で動く。
-- 味方は `PARTY` の4人、またはギルドから出る仲間。レベルは全員に同じだけ掛かる。
+- 味方は `PARTY` の4人、またはギルドから出る仲間。味方のレベルは1人ずつ `BattleOptions.levels`・伸び方は `BattleOptions.growth` で渡す。敵は `BattleOptions.enemyLevel` のレベルで戦う。
 - 出る仲間の席は、戦闘の入力 `BattleOptions.party` の並びで渡す。席の番号の小さい順に並べる。
   - 敵の「いちばん近い味方」は、前列を先に、同じ列では今の席の番号が小さい順に選ぶ。味方の「いちばん近い敵」も同じ。
   - 前列の人数の決まりは11章のギルドの画面。
@@ -44,6 +44,7 @@
   - 魔法使いは後列から魔法で攻撃する。届く距離は `CLASS_TUNE.reach`。範囲攻撃は MP を使い、次の行動までのゲージが多い。
   - 僧侶は後列から光の属性の魔法で攻撃する。届く距離は `CLASS_TUNE.reach`。回復・守りの祈り・浄化の光に MP を使う。
 - レベルの伸びは職業ごとに `CLASS_TUNE` in `src/data/tune.ts`。レベル1を基準に、レベルが1上がるごとに表の値を足す。
+  - 仲間の伸び方（早熟・普通・大器晩成）は、この伸びを各レベルに配る割合を変える（10章）。
   - 伸びは、HP・攻撃・防御のどれもおおよそ1割になるようにしてある。
   - MP は魔法使いと僧侶だけ、気力は剣士と弓使いだけ増える。技の費用は3章。
   - 剣士と弓使いは技に気力を使い、魔法使いと僧侶は技に MP を使う。
@@ -104,6 +105,7 @@
 - どちらのダメージも `BATTLE_TUNE.damageVarianceMin`〜`damageVarianceMax` の幅で振れ、最低 1 になる。
 - 敵の届く距離は `ENEMIES.<kind>.reach` で、行の距離より遠い相手には届かない。
 - 敵の属性は `ENEMIES.<kind>.element`。相性は3章。
+- 敵の値は `ENEMY_GROWTH.tableLevel` のレベルの値として `ENEMIES` の表に置く。レベルが1つ上がるごとに、表の値に `ENEMY_GROWTH` の割合を足す。計算は `enemyStats` in `src/logic/growth.ts`。
 
 | 敵 | 性質 | 属性 | 攻撃 | 届く距離 | HP | 攻撃 | 防御 | 速さ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -228,7 +230,7 @@
 - 闘技場は決まった順の試合を勝ち抜く本筋の遊び。試合・敵の並び・報酬は `ARENA_MATCHES` in `src/data/arena.ts`、進行は `src/logic/arena.ts`。
   - 試合はテーマ別のリーグに分かれ、リーグの中で順に開く（8章）。
   - 試合の数と並びは `ARENA_MATCHES` で決まる。勝つと次の試合が開き、開いた試合と勝った試合は何度でも戦い直せる。
-  - レベルは全試合 `ARENA_TUNE.level` に固定し、勝ち負けは組んだガンビットと熟練の段で決める。
+  - 敵のレベルはリーグごとの `ARENA_ENEMY_LEVELS` で決める。リーグの最初の試合が `start`、次の試合ごとに `step` を足し、`max` で止める。仲間はそれぞれ自分のレベルで戦う（10章）。
   - 前半は新しい作戦で解ける相手、後半は作戦を組み合わせないと解けない相手にする。
 - 条件は仲間が最初から持つ。作戦の一覧の条件は、今いる仲間（出る仲間も控えも）が持つ条件の合わせになる。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS`・`MEMBER_CONDITIONS` in `src/data/roster.ts`、合わせ方は `arenaParts`（9章）。
   - 全員が共通の3つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
@@ -240,7 +242,7 @@
   - 報酬の各作戦は、使い方の例 `example` を1つ持つ。例の条件と行動は、その時点の仲間が持つ物だけを指し、組める組にする。
   - 報酬を受け取ったときは、制覇・仲間が加わる・技や作戦の枠が開く音を順に鳴らす（15章）。勝利は勝利のジングルだけを鳴らす。
 - 試合は `startArenaBattle` で始め、`finishArenaMatch` で勝ち負けと次の試合・報酬・リーグの制覇を決める。
-  - 戦闘は `BattleOptions.enemies`（試合の並び）、`BattleOptions.party`（出る仲間）、`BattleOptions.slotLimit`（仲間のうち一番多い作戦の枠）、`BattleOptions.masteryRanks`（出る仲間の熟練の段）を使う。
+  - 戦闘は `BattleOptions.enemies`（試合の並び）、`BattleOptions.party`（出る仲間）、`BattleOptions.levels`・`BattleOptions.growth`（仲間ごとのレベルと伸び方）、`BattleOptions.enemyLevel`（試合の敵のレベル）、`BattleOptions.slotLimit`（仲間のうち一番多い作戦の枠）、`BattleOptions.masteryRanks`（出る仲間の熟練の段）を使う。
 - 進み具合はギルドの保存に残す（11章）。
 
 ### 試合と報酬
@@ -372,6 +374,23 @@
 | ミオ `mage-1` | 火・水 |
 | セラ `mage-2` | 風・土・光 |
 
+### 育成
+
+- 仲間は経験から出るレベルを持つ。経験はダンジョンでだけ入り、闘技場では入らない（12章）。定義は `experienceForLevel`・`levelForExperience` in `src/logic/growth.ts`。
+  - 次のレベルまでの経験は `GROWTH_TUNE.expBase` × レベルの `GROWTH_TUNE.expPower` 乗を四捨五入した値。
+  - 経験は `GuildProgress.memberExp` に仲間ごとに貯める（11章）。
+- ギルドの上限のレベルは、制覇したリーグの数で `GROWTH_TUNE.guildLevelCap` から決める。仲間のレベルはこの上限までしか上がらない。
+  - 最初の仲間は、`GROWTH_TUNE.guildLevelCap` の最初のレベルに当たる経験から始める。
+  - リーグの制覇で加わる仲間は、その制覇の前の上限のレベルに当たる経験を持って加わる。
+  - 上限に届いた仲間には経験がそれ以上入らない。入らなかった分は捨てる。`clampExperience` in `src/logic/growth.ts`。
+- 仲間ごとに伸び方を持つ。定義は `GROWTH_PACE`・`MEMBER_GROWTH` in `src/data/growth.ts`。
+  - 早熟は `turnAt` のレベルまで伸びが大きく、そのあとは小さい。大器晩成はその逆で、普通はどのレベルも同じ割合。
+  - 伸び方は2章の職業の伸びを各レベルに配る割合になる。どの伸び方も、最も深い上限のレベルでは普通とほぼ同じ値になる。
+  - 個人の成長の上限は `MEMBER_GROWTH` の `cap`。今の8人は全員、最も深いギルドの上限まで育つ。スカウトはまだ作らない。
+- 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
+  - 仲間の画面の能力の小さな表も、その仲間のレベルで出す（11章）。
+  - 敵のレベルは、闘技場が7章、潜行が12章。
+
 ### 熟練
 
 - 仲間の熟練の段は、制覇したリーグの数だけで決まる。試合に出ても点では変わらない。計算は `masteryRankCap` in `src/logic/mastery.ts`。
@@ -416,7 +435,7 @@
     - 閉じるとギルドへ戻る。出したことは保存し、次に開いたときは勝手に出さない。
     - すべてのリーグを制覇したギルドには、クリアの画面を開き直す「クリアの記録」のボタンを置く。
   - 仲間のタブは、出る仲間を席の形に並べ、控えを分ける。札には肖像・名前・職業・列・使える枠の数・気質・使える属性の色の印・能力の小さな表と、出場と控えを切り替えるボタンを出す。
-    - 能力の小さな表には、今の熟練での HP・攻撃・防御・速さと、魔法使いと僧侶は MP、剣士と弓使いは気力の上限を出す。値は闘技場と同じレベル（`ARENA_TUNE.level`）の職業の伸びと熟練の伸びで計算する。数字にはマウスを載せたときだけ出る1行の説明（`title`）を付ける。定義は `memberStats` in `src/logic/memberStats.ts`・`memberStatValues`・`rosterStats` in `src/ui/screens/roster.ts`。
+    - 能力の小さな表には、今の熟練での HP・攻撃・防御・速さと、魔法使いと僧侶は MP、剣士と弓使いは気力の上限を出す。値はその仲間のレベルと伸び方（10章）の職業の伸びと熟練の伸びで計算する。数字にはマウスを載せたときだけ出る1行の説明（`title`）を付ける。定義は `memberStats` in `src/logic/memberStats.ts`・`memberStatValues`・`rosterStats` in `src/ui/screens/roster.ts`。
     - 札には「技」の行を1つ置き、その仲間が今覚えている技（`COMMON_ACTIONS` を除く行動）を名前のチップで並べる。効き目はマウスを載せたときの `title` に出す。まだ開いていない技は出さない。定義は `skillChips` in `src/ui/parts/chips.ts`。
     - 出る仲間は前列1〜3・後列4〜6の席に置き、空いた席は点線で出す。肖像は `--gl-roster-portrait` の大きさで丸く切り抜き、席の入れ替えは組む画面の盤面だけで行う。定義は `renderRoster`・`rosterCard`・`rosterSeats`。
     - 出る仲間の札の下に、その人のルールの1行目を組む画面の行と同じ文で出す。定義は `ruleSentence`。
@@ -453,7 +472,7 @@
 - ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts` と `src/logic/guildDive.ts`。
   - 最初のダンジョンは森 `forest` で、5階。見習いリーグを制覇すると開く（8章）。
   - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男の順。
-  - 階の戦闘のレベルはダンジョンごとの `DUNGEONS.<id>.level` で決める。闘技場の `ARENA_TUNE.level` は読まない。
+  - 階の戦闘の敵のレベルはダンジョンごとの `DUNGEONS.<id>.level` で決める。仲間はそれぞれ自分のレベルで戦う（10章）。
   - 最後の階のあとは引き返す条件を見ない。HP が残っていれば、最後の階を抜いた時点で踏破になる。
 - ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
   - ギルドは `GuildProgress.dives` に複数の潜行を持てる。
@@ -471,7 +490,7 @@
 | 全滅 `wipe` | 味方が全員倒れた |
 
 - 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値と素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
-  - 経験値は `DIVE_TUNE.expPerFloor` × 深さを、潜った仲間に分けて `GuildProgress.memberExp` に貯める。経験値は貯めるだけで、レベルには使わない。
+  - 経験値は `DIVE_TUNE.expPerFloor` × 深さを、潜った仲間に分けて `GuildProgress.memberExp` に貯め、レベルになる（10章）。上限に届いた仲間には入らず、その分は捨てる。
   - `DIVE_TUNE.moneyPerFloor` × 深さを、`GuildProgress.materials` に素材として足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
@@ -544,7 +563,7 @@
   - 表は、着いた深さの平均、踏破の割合、深さの分布を並べる。
   - 狙いは、深さが坂になること（どの組も1レベルごとに伸び、1レベルで `DEPTH_MAX_RISE` 階を超えて跳ばない）、同じレベルで一番強い組が何も考えない組より `DEPTH_LOGIC_GAP` 階以上深いこと、どこかのレベルと組で踏破が出ること。
   - 深さの坂を出すため、ダンジョンの階の並びと長さを調整してよい。
-- 同じ道具が、闘技場の表も出す。各試合を `ARENA_SEEDS` の種で、その時点の作戦と熟練で組める一番強い組・段の上限まで育てた組・何も考えない組・範囲攻撃を撃ち続ける組で回す。
+- 同じ道具が、闘技場の表も出す。各試合を `ARENA_SEEDS` の種で、その時点の作戦と熟練で組める一番強い組・段の上限まで育てた組・何も考えない組・範囲攻撃を撃ち続ける組で回す。仲間はその時点のギルドの上限のレベル、敵は `ARENA_ENEMY_LEVELS` のレベルで回す。
   - 組は、その試合までに開いた席の数だけ、`INITIAL_PARTY` の順に、そのあと `INITIAL_MEMBERS` の残りを続けて出す。
   - 一番強い組は、いくつかの答えの並びから始めて1枠ずつ差し替え、勝率が上がる組を探す。勝率が並んだときは、残った HP の割合が多い組を採る。探索は表と別の種で行い、最後は表の種で選ぶ。
   - 熟練は、その試合までを初めて勝ち進んだときの点から段を決め、制覇したリーグの上限で切る。段の上限の組は、その試合の上限の段を全員に使う。
@@ -552,7 +571,7 @@
   - 表の魔法使いは最初の仲間 `mage-1` とし、`MAGE_ELEMENTS` の属性だけを組む。
   - 表は、試合ごとの敵の並び・報酬・一番強い組の勝率・段の上限の勝率・何も考えない組・範囲攻撃を撃ち続ける組を並べ、一番強い組の中身も下に出す。
   - 狙いは、一番強い組がどの試合も `ARENA_TARGET_WIN` 以上、何も考えない組が `ARENA_EASY_MATCHES` より後は `ARENA_NAIVE_MAX` 未満、普通に遊んだ熟練でどの試合も `ARENA_MASTERY_MIN_WIN` 以上。
-  - 詰む試合があるときは、`MASTERY_STEPS` の技の段を1回だけ前に寄せ、表を出し直す。
+  - 詰む試合があるときは、`ARENA_ENEMY_LEVELS` のレベルを下げるか、`MASTERY_STEPS` の技の段を1回だけ前に寄せ、表を出し直す。
   - 偏りの確かめとして、一番強い組から職業ごとに普通の攻撃以外の行動を普通の攻撃に置き換え、試合ごとの勝率の下がり方を出す。3職業の平均を比べ、一番大きいものが一番小さいものの `ARENA_BIAS_RATIO` 倍以下であることを狙う。
   - 一番強い組で、剣士と弓使いの行動のうち普通の攻撃以外が占める割合を試合ごとに出し、`ARENA_SKILL_SHARE`% 以上の試合が半分以上あることを狙う。
   - 一番強い組の魔法使いを僧侶に替えた組も同じ手順で探し、試合ごとの勝率と、僧侶入りが僧侶なしを上回った試合の数を出す。
@@ -715,6 +734,57 @@
 | 魔法使い `mage` | 7 | 2.4 | 0.3 | 0.05 | 2 | 0 |
 | 僧侶 `cleric` | 7 | 1.8 | 0.3 | 0.05 | 2 | 0 |
 
+育成の値は `GROWTH_TUNE` in `src/data/growth.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `GROWTH_TUNE.expBase` | 20 | 経験; 次のレベルまでの経験の基準 |
+| `GROWTH_TUNE.expPower` | 1.5 | べき; 次のレベルまでの経験に掛けるレベルの指数 |
+| `GROWTH_TUNE.maxLevel` | 30 | レベル; 経験から出せる最も高いレベル |
+| `GROWTH_TUNE.guildLevelCap` | 5 / 10 / 15 / 20 / 30 | レベル; 制覇したリーグの数ごとのギルドの上限 |
+
+伸び方は `GROWTH_PACE` in `src/data/growth.ts`。すべて仮。
+
+| 伸び方 | `first` | `after` | `turnAt` |
+| --- | --- | --- | --- |
+| 早熟 `early` | 1.4 | 0.6 | 10 |
+| 普通 `normal` | 1 | 1 | 10 |
+| 大器晩成 `late` | 0.6 | 1.4 | 10 |
+
+`first`・`after` は、レベルごとに足す職業の伸びの倍率。`turnAt` は `first` を使う最後のレベル。
+
+仲間ごとの伸び方と個人の成長の上限は `MEMBER_GROWTH` in `src/data/growth.ts`。すべて仮。
+
+| 仲間 | 伸び方 | 個人の上限 |
+| --- | --- | --- |
+| `swordsman-1` | 早熟 | 30 |
+| `swordsman-2` | 大器晩成 | 30 |
+| `archer-1` | 普通 | 30 |
+| `mage-1` | 早熟 | 30 |
+| `cleric-1` | 普通 | 30 |
+| `archer-2` | 大器晩成 | 30 |
+| `mage-2` | 大器晩成 | 30 |
+| `swordsman-3` | 普通 | 30 |
+
+敵の値の伸びは `ENEMY_GROWTH` in `src/data/growth.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `ENEMY_GROWTH.tableLevel` | 3 | レベル; `ENEMIES` の表の値のレベル |
+| `ENEMY_GROWTH.hp` | 0.1 | 倍; 1レベルごとに足す、表の HP に対する割合 |
+| `ENEMY_GROWTH.atk` | 0.1 | 倍; 1レベルごとに足す、表の攻撃に対する割合 |
+| `ENEMY_GROWTH.def` | 0.1 | 倍; 1レベルごとに足す、表の防御に対する割合 |
+| `ENEMY_GROWTH.speed` | 0.005 | 倍; 1レベルごとに足す、表の速さに対する割合 |
+
+闘技場の敵のレベルは `ARENA_ENEMY_LEVELS` in `src/data/growth.ts`。すべて仮。
+
+| リーグ | `start` | `step` | `max` |
+| --- | --- | --- | --- |
+| 見習いリーグ `novice` | 3 | 1 | 5 |
+| 群れと強風のリーグ `horde` | 8 | 1 | 10 |
+| 墓所と嵐のリーグ `crypt` | 13 | 1 | 15 |
+| 深部のリーグ `deep` | 15 | 1 | 17 |
+
 潜行の値は `DIVE_TUNE` in `src/data/dive.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
@@ -739,16 +809,15 @@
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
-| `DUNGEONS.forest.level` | 5 | レベル; 森の階の戦闘のレベル |
+| `DUNGEONS.forest.level` | 5 | レベル; 森の階の敵のレベル |
 | `DUNGEONS.forest.openLeague` | `novice` | 森を開くリーグ |
 
 森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・大男。
 
-闘技場の値は `ARENA_TUNE` と `ARENA_BASE` in `src/data/arena.ts`。すべて仮。
+闘技場の値は `ARENA_BASE` in `src/data/arena.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
-| `ARENA_TUNE.level` | 3 | レベル; 闘技場の全試合のレベル |
 | `ARENA_BASE.slots` | 2 | 作戦の枠; 1人が最初に持てるルールの数 |
 | `PARTY_TUNE.seats` | 3 | 人; 見習いリーグの制覇前に出せる仲間の数 |
 | `TEMPERAMENTS.cautious.bonusSlots` | 1 | 作戦の枠; 慎重の仲間が作戦の一覧に足す数 |

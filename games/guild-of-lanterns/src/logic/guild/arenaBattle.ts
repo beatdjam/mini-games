@@ -1,15 +1,17 @@
 // A match: the party, each member's rules and the mastery ranks the battle starts with, and what a win adds on the way
 // back. It reads the battle module and never draws.
-import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
+import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
 import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
 import { ROSTER, ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
+import { arenaEnemyLevel, experienceForLevel, guildLevelCap, memberGrowthKind } from '../growth.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from '../mastery.ts';
 import { memberSlotsFor, normalizeMemberRules } from './party.ts';
 import {
   deployedMembers,
   deployedSlots,
   guildParts,
+  memberLevel,
   memberRank,
   normalizeGuildRules,
   refreshOpenDungeons,
@@ -30,13 +32,15 @@ export interface ArenaSettle {
   masteryUnlocks: readonly MasteryUnlock[]; // skills the members learned as their ranks rose
 }
 
-// The battle a match starts. The party, each member's rule list, the largest slot count and the mastery stat gain all
-// come from the guild.
+// The battle a match starts. The party, each member's rule list, the largest slot count, each member's own level and
+// growth, and the mastery stat gain all come from the guild; the enemies fight at the match's league level.
 export function startArenaBattle(progress: GuildProgress, index: number, seed: number): BattleRun {
   const parts = guildParts(progress);
   const members = deployedMembers(progress);
   const party = deployedSlots(progress);
   const ranks = members.map(member => memberRank(progress, member.id));
+  const levels = members.map(member => memberLevel(progress, member.id));
+  const growth = members.map(member => memberGrowthKind(member.id));
   const partyGambits = members.map((member, at) =>
     normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
   );
@@ -47,7 +51,9 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
   return createBattle({
     enemies: ARENA_MATCHES[index].enemies,
     seed,
-    level: ARENA_TUNE.level,
+    levels,
+    growth,
+    enemyLevel: arenaEnemyLevel(index),
     party,
     partyGambits,
     slotLimit,
@@ -90,6 +96,9 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
       if (league.recruit && !progress.roster.includes(league.recruit)) {
         progress.roster.push(league.recruit);
         progress.roster = ROSTER_ORDER.filter(id => progress.roster.includes(id));
+        // The member joins at the cap this conquest raised: the cap before it, one league back.
+        const joined = experienceForLevel(guildLevelCap(progress.conquered.length - 1));
+        progress.memberExp[league.recruit] = Math.max(progress.memberExp[league.recruit] ?? 0, joined);
         const member = ROSTER[league.recruit];
         if (member) recruited.push(member);
       }

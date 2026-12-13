@@ -49,6 +49,8 @@ test('the forest stays shut until the novice league is conquered', () => {
 
 test('a dive that comes home shares experience among its members and adds the money as materials', () => {
   const progress = allLeaguesConqueredGuild();
+  const beforeById = DIVE_MEMBERS.map(id => progress.memberExp[id] ?? 0);
+  const before = beforeById.reduce((sum, exp) => sum + exp, 0);
   const result = runGuildDive(progress, {
     dungeon: 'forest',
     seed: 0,
@@ -64,19 +66,20 @@ test('a dive that comes home shares experience among its members and adds the mo
   expect(result!.floors[0]?.retreat?.held).toBe(1);
 
   expect(progress.materials).toBe(DIVE_TUNE.moneyPerFloor);
-  const gained = DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0);
+  const gained = DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0) - before;
   expect(gained).toBe(result!.exp);
-  for (const id of DIVE_MEMBERS) expect(progress.memberExp[id]).toBeGreaterThan(0);
+  DIVE_MEMBERS.forEach((id, at) => expect(progress.memberExp[id]).toBeGreaterThan(beforeById[at]!));
   expect(progress.dives).toHaveLength(0);
 });
 
 test('a fixed-seed wipe carries nothing home and strands the party on the floor it fell on', () => {
   const progress = allLeaguesConqueredGuild();
+  const before = DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0);
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(result).not.toBeNull();
   expect(result!.end).toBe('wipe');
   expect(progress.materials).toBe(0);
-  expect(DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0)).toBe(0);
+  expect(DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0)).toBe(before);
   expect(progress.dives).toHaveLength(0);
 
   const floor = result!.depth + 1;

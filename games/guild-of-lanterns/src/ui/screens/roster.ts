@@ -1,7 +1,6 @@
 // The guild's roster tab: the deployed members in their seats, the bench below them, and each card's deploy or revive
 // button. The choices are pure models; the draw functions below make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
-import { ARENA_TUNE } from '../../data/arena.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { ELEMENTS } from '../../data/elements.ts';
 import type { GambitRule } from '../../data/gambits.ts';
@@ -11,6 +10,8 @@ import {
   deployedMembers,
   guildParts,
   memberActions,
+  memberGrowthKind,
+  memberLevel,
   memberRank,
   memberRow,
   memberSeat,
@@ -434,8 +435,8 @@ function memberElementChips(member: GuildMember, className: string): HTMLElement
   return box;
 }
 
-// A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
-// The card shows them as whole numbers; the battle keeps the raw attack and defence they round from.
+// A member's values with its class growth at the member's own level and pace and its own mastery gain, as a match sends
+// them. The card shows them as whole numbers; the battle keeps the raw attack and defence they round from.
 export function memberStatValues(
   arena: GuildProgress,
   member: GuildMember,
@@ -447,7 +448,13 @@ export function memberStatValues(
   mp: number;
   spirit: number;
 } {
-  const stats = memberStats(member.classKind, ARENA_TUNE.level, memberRank(arena, member.id));
+  const stats = memberStats(
+    member.classKind,
+    memberLevel(arena, member.id),
+    memberRank(arena, member.id),
+    undefined,
+    memberGrowthKind(member.id),
+  );
   return {
     hp: Math.round(stats.maxHp),
     atk: Math.round(stats.atk),
