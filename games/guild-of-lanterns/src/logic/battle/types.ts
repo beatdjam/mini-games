@@ -1,0 +1,147 @@
+// The shapes one battle passes around: a character, its run, the events of a step and the result. Nothing here runs.
+import type { Rng } from '@engine/core/index.ts';
+import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
+import type { GambitActor } from '../gambit.ts';
+import type { BattleRules } from '../../data/rules.ts';
+import type { BattleTune, CritTune } from '../../data/tune.ts';
+import type {
+  AttackKind,
+  ClassKind,
+  EncounterId,
+  EnemyKind,
+  EnemySpawn,
+  EnemyTrait,
+  PartySlot,
+  Row,
+  Seat,
+  Side,
+} from '../../data/types.ts';
+
+export type BattleOutcome = 'win' | 'lose' | 'draw';
+
+export interface Combatant extends GambitActor {
+  id: string;
+  side: Side;
+  seat: Seat | null; // an ally's seat in the line; enemies have none
+  enemyKind: EnemyKind | null; // enemies only
+  attack: AttackKind;
+  traits: readonly EnemyTrait[];
+  atk: number;
+  def: number;
+  speed: number;
+  reach: number; // how far its normal attack reaches, counted by ROW_REACH
+  frontPenalty: number; // share of a physical hit it keeps while it stands in the front row
+  gambitRules: readonly GambitRule[]; // the rules this character reads, in order
+  gauge: number;
+  guarding: boolean;
+  covering: boolean; // takes hits aimed at the ally its cover names until its next action
+  coverTargetId: string | null; // the ally a cover protects
+  taunting: boolean; // draws the chosen enemy's aim to itself while its taunt lasts
+  tauntTimer: number; // s left on a taunt
+  tauntTargetId: string | null; // the enemy whose aim the taunt pulls
+  airborne: boolean; // a flying enemy is out of a melee's reach while it is up
+  airTimer: number; // s left until it changes between airborne and landed
+  casting: boolean; // an enemy is casting or charging
+  aimTarget: GambitActor | null; // the character this enemy is aiming at now
+  castKind: 'cast' | 'charge' | null;
+  castAction: 'heal' | 'heavyAttack' | 'area' | null;
+  castRemain: number; // s left before the cast or charge lands
+  castTotal: number; // s the cast or charge takes in all
+  castTargetId: string | null; // the ally a heal or a charge is aimed at
+  slowTimer: number; // s left before the character's gauge fills at its usual rate
+  wardTimer: number; // s left before the cleric's ward stops keeping the damage down
+  interrupts: number; // how many casts an archer has interrupted
+}
+
+// One source of gambit rules. The comparison and the tests pass the class sets; the page passes one list per party
+// slot, so the two swordsmen can carry different rules.
+export type BattleGambits =
+  { gambits: GambitSet; partyGambits?: never } | { partyGambits: readonly (readonly GambitRule[])[]; gambits?: never };
+
+// The enemies come either from an encounter in the game's table or from a list of spawns (the arena writes its own
+// line-ups).
+export type BattleEnemies =
+  { encounter: EncounterId; enemies?: never } | { enemies: readonly EnemySpawn[]; encounter?: never };
+
+export type BattleOptions = BattleGambits &
+  BattleEnemies & {
+    seed: number;
+    level: number;
+    rules?: BattleRules; // left out, the game's own tables are used; the comparison passes the values it is trying
+    start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
+    party?: readonly PartySlot[]; // left out, the game's own PARTY is used
+    slotLimit?: number; // rules a character may read; left out, GAMBIT_TUNE.slots
+    masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
+  };
+
+// One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.
+export interface AllyStart {
+  hp: number;
+  mp: number;
+  spirit: number;
+  alive: boolean;
+}
+
+// A party member's values before a battle. The dive keeps the HP and MP; makeAllies builds the combatants from these.
+export interface PartyBase {
+  classKind: ClassKind;
+  row: Row;
+  attack: AttackKind;
+  maxHp: number;
+  maxMp: number;
+  maxSpirit: number;
+  atk: number;
+  def: number;
+  speed: number;
+}
+
+export interface BattleResult {
+  outcome: BattleOutcome;
+  sec: number;
+  steps: number;
+  allyHpRatio: number; // the party's remaining HP over its full HP (0-1)
+  enemyHpRatio: number;
+}
+
+// How well a hit worked, from the multipliers its damage passed through. A blocked hit never reached its target.
+export type HitEffect = 'strong' | 'weak' | 'normal' | 'blocked';
+
+export interface BattleEventTarget {
+  id: string;
+  damage: number;
+  heal: number;
+  effect: HitEffect;
+  crit: boolean; // the hit landed a critical; the view marks it apart from a strong hit
+}
+
+// What one character did in a step. A rule index is 0-based and null when no rule held (the fallback) or an enemy
+// acted.
+export type BattleEventAction =
+  ActionKind | 'enemyAttack' | 'enemyArea' | 'heal' | 'casting' | 'pushFront' | 'moveBlocked';
+
+export interface BattleEvent {
+  actorId: string;
+  action: BattleEventAction;
+  rule: number | null;
+  targets: readonly BattleEventTarget[];
+  noMp?: boolean; // the mage wanted the area hit but its MP was short, so it fell back to the nearest enemy
+  interrupted?: boolean; // the archer's shot ended the target's cast or charge
+  interruptedCast?: 'heal' | 'heavyAttack' | 'area'; // what the stopped cast would have done
+  delayed?: boolean; // a trip pushed the target's next action later
+  aimMoved?: boolean; // a taunt turned a charged hit from its first aim
+  fromSeat?: Seat; // pushFront only: the ally's seat before it moved; left out on an enemy
+  toSeat?: Seat; // pushFront only: the ally's seat after it moved; left out on an enemy
+}
+
+// A battle advanced by hand, one fixed step at a time: the page reads the characters and the events of each step.
+export interface BattleRun {
+  allies: Combatant[];
+  enemies: Combatant[];
+  steps: number;
+  done: boolean;
+  events: BattleEvent[]; // the events of the last step, cleared when the next step starts
+  tune: BattleTune;
+  crit: CritTune;
+  slotLimit: number; // rules a character may read
+  rng: Rng;
+}
