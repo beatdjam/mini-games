@@ -75,6 +75,28 @@ module.exports = {
       from: { path: SB_PORTABLE },
       to: { path: '^games/', pathNot: SB_PORTABLE },
     },
+    // GUILD OF LANTERNS's layers (only that game: the other games have a data/ folder too)
+    {
+      name: 'gl-data',
+      severity: 'error',
+      comment: 'guild-of-lanterns: data holds definitions only, so it must not read logic or the ui',
+      from: { path: '^games/guild-of-lanterns/src/data/' },
+      to: { path: '^games/guild-of-lanterns/src/(logic|ui)/' },
+    },
+    {
+      name: 'gl-logic',
+      severity: 'error',
+      comment: 'guild-of-lanterns: logic runs without a page, so it must not read the ui or the engine DOM layer',
+      from: { path: '^games/guild-of-lanterns/src/logic/' },
+      to: { path: ['^games/guild-of-lanterns/src/ui/', '^engine/src/ui/'] },
+    },
+    {
+      name: 'gl-no-dev',
+      severity: 'error',
+      comment: 'guild-of-lanterns: the page does not read the dev hooks; only the tests do',
+      from: { path: '^games/guild-of-lanterns/src/', pathNot: '^games/guild-of-lanterns/src/dev/' },
+      to: { path: '^games/guild-of-lanterns/src/dev/' },
+    },
     {
       name: 'no-circular',
       severity: 'error',

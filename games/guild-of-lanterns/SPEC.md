@@ -416,7 +416,7 @@
     - 閉じるとギルドへ戻る。出したことは保存し、次に開いたときは勝手に出さない。
     - すべてのリーグを制覇したギルドには、クリアの画面を開き直す「クリアの記録」のボタンを置く。
   - 仲間のタブは、出る仲間を席の形に並べ、控えを分ける。札には肖像・名前・職業・列・使える枠の数・気質・使える属性の色の印・能力の小さな表と、出場と控えを切り替えるボタンを出す。
-    - 能力の小さな表には、今の熟練での HP・攻撃・防御・速さと、魔法使いと僧侶は MP、剣士と弓使いは気力の上限を出す。値は闘技場と同じレベル（`ARENA_TUNE.level`）の職業の伸びと熟練の伸びで計算する。数字にはマウスを載せたときだけ出る1行の説明（`title`）を付ける。定義は `memberStats`・`rosterStats` in `src/ui/screens/roster.ts`。
+    - 能力の小さな表には、今の熟練での HP・攻撃・防御・速さと、魔法使いと僧侶は MP、剣士と弓使いは気力の上限を出す。値は闘技場と同じレベル（`ARENA_TUNE.level`）の職業の伸びと熟練の伸びで計算する。数字にはマウスを載せたときだけ出る1行の説明（`title`）を付ける。定義は `memberStats` in `src/logic/memberStats.ts`・`memberStatValues`・`rosterStats` in `src/ui/screens/roster.ts`。
     - 札には「技」の行を1つ置き、その仲間が今覚えている技（`COMMON_ACTIONS` を除く行動）を名前のチップで並べる。効き目はマウスを載せたときの `title` に出す。まだ開いていない技は出さない。定義は `skillChips` in `src/ui/parts/chips.ts`。
     - 出る仲間は前列1〜3・後列4〜6の席に置き、空いた席は点線で出す。肖像は `--gl-roster-portrait` の大きさで丸く切り抜き、席の入れ替えは組む画面の盤面だけで行う。定義は `renderRoster`・`rosterCard`・`rosterSeats`。
     - 出る仲間の札の下に、その人のルールの1行目を組む画面の行と同じ文で出す。定義は `ruleSentence`。
@@ -769,17 +769,17 @@
 - ページは `games/guild-of-lanterns/index.html` と `src/main.ts`。開発サーバーでは `http://localhost:8765/games/guild-of-lanterns/` で開く。トップページの一覧にはまだ出さない。
 - 画面はギルド・組む・戦うの3つ。ギルドでリーグの試合かダンジョンを選ぶか、確かめの道具を開くと組む画面、組む画面の「戦う」か「潜る」で戦う画面へ移る。画面の移り変わりは `src/ui/app/boot.ts`、戦う画面の枠は `src/ui/screens/fight.ts`、保存は `src/ui/save.ts` と `src/ui/arenaSave.ts`。
   - 3つの画面は、藍の地と枠に灯りの金を差し色として使う配色に、同じ枠・ボタン・タブ・札でそろえる。灯りの金は印・枠・主なボタンの点に使い、面には使わない。
-  - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `index.html` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/app/boot.ts`。
+  - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `src/styles/base.css` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/app/boot.ts`。
     - 「一覧へ」は枠も地の色も付けない小さい文字のリンクにし、操作のボタンの並びには置かない。リンク先はゲームの一覧。
     - 戦闘を再生している途中（結果を出す前）に「一覧へ」を押したときは、ブラウザの確認を1回出し、取り消したら画面に残る。判定は `battleInProgress` in `src/ui/app/boot.ts`。
     - 題名は「GUILD OF」を白、「LANTERNS」を灯りの金で出す。
     - 枠は細い1本にし、パネルの中に枠付きの箱を重ねない。区切りは線と余白で示す。
     - 光るのは戦う画面でいま動いている作戦のチップだけにする。選んでいる物は細いアンバーの線で示し、光らせない。
-    - 共通の部品はパネル・副ボタン・主ボタン・チップ（ふつう・動いている・0回）・HP の帯・行動ゲージ・小さい金の見出し。定義は `index.html` の `.gl-panel`・`.gl-btn`・`.gl-btn-main`・`.gl-chip`・`.gl-chip-run`・`.gl-chip-zero`・`.gl-bar`・`.gl-bar-hp`・`.gl-bar-action`・`.gl-head`。
+    - 共通の部品はパネル・副ボタン・主ボタン・チップ（ふつう・動いている・0回）・HP の帯・行動ゲージ・小さい金の見出し。定義は `src/styles/base.css` の `.gl-panel`・`.gl-btn`・`.gl-btn-main`・`.gl-chip`・`.gl-chip-run`・`.gl-chip-zero`・`.gl-bar`・`.gl-head` と、`src/styles/fight.css` の `.gl-bar-hp`・`.gl-bar-action`。
     - 字は 700〜800 の太さにし、見出しは小さめの字間を空けた金にする。HP の帯は `--gl-hp-bar`、行動ゲージは `--gl-action-bar` の太さにする。
   - 属性のチップはパネルより明るい面にし、属性の文字色で見分ける。
-  - 色・寸法・文字の段は `index.html` の `:root` の CSS 変数（`--gl-*`）にまとめる。
-  - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `index.html` の `.topbar-brass`。
+  - 色・字・余白・動きの共有の変数は `src/styles/tokens.css` の `:root`、画面ごとの寸法は各画面の根（`#glGuild`・`#glBuild`・`#glBattle`）の CSS 変数（`--gl-*`）にまとめる。
+  - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `src/styles/base.css` の `.topbar-brass`。
   - 仲間の顔を出す所（戦う画面の札、組む画面の盤面の駒と肖像、仲間の札、作戦の一覧の札、制覇の画面の肖像、リーグの報酬の肖像）は、角を少し丸めた四角に切り抜き、細い金の縁を付ける。角の丸みは `--gl-face-radius`、縁の太さは `--gl-face-frame`、色は `--gl-face-frame-top`・`--gl-face-frame-bottom`。丸い枠は使わない。
   - 戦う画面の下段（仲間の札とログの欄を含む帯）の地に、`games/guild-of-lanterns/assets/ui/panel-emblem.webp` の紋章を帯の真ん中に `cover` で敷く。紋章がうっすら見えるよう、地は `--gl-fight-emblem-veil-top`・`--gl-fight-emblem-veil-bottom` の膜を重ねる。敵の名札・チップ・ボタンの地は透かさない。
 - 音（票2515・2519・2522・2527）
@@ -842,7 +842,7 @@
   - ギルドのダンジョンの出発では、潜る場所と遭遇とレベルとプリセットの欄を隠し、階の一覧・潜る組のチップ・引き返す条件の複数行を出す。救助のときは目当ての階を1行で添える。主ボタンは「潜る」。
     - 「BUILD」の見出しは階の一覧と同じ行に置き、潜る組のチップの段と左端をそろえる。
     - 引き返す条件は右の作戦の欄の下に置き、盤面の味方の席は闘技場の組む画面と同じ高さを保つ。
-  - 中央に盤面を出す。盤面は相手の2段3列のマスを上に、味方の2段3列のマスを下に向かい合わせ、canvas と DOM で描く。値は `BOARD_VIEW`。
+  - 中央に盤面を出す。盤面は相手の2段3列のマスを上に、味方の2段3列のマスを下に向かい合わせ、canvas と DOM で描く。描画は `src/ui/build/board.ts` の `BuildBoard` が行い、席の配置は `boardLayout` in `src/ui/build/layout.ts` が盤面の幅と高さから出す。px は `BOARD_VIEW` を基準に `boardMetrics(w, h)` in `src/ui/layout.ts` が画面の大きさから出す。
     - 相手の席は敵の絵（`assets/foes` のドット絵、ぼかさない）を出し、下に名前と属性の札・数を出す。席の番号はマスの角に出す。
     - 味方の席は大きい顔（`--gl-build-face`）を出し、下に名前・職・気質を出す。確かめの並びのように仲間でない味方は職業の紋章を出す。空いた席は点線にし、席の番号と「空き」を出す。
     - 相手は1体ずつ別の駒に置き、同じ種類が複数いるときは名前に番号を添える（兵1・兵2）。席が足りないほど多い行は、同じ種類を1つの駒にまとめて数を添える。駒の `title` に名前・属性・性質・弱点・耐性を出す。
@@ -869,7 +869,7 @@
   - ポップアップに、属性の相性の早見表と戦闘の種を出す。早見表は `ELEMENT_BEATS` をたどった4属性の輪を1行に並べ、光→闇の組をその下に置く。
   - 戦い方のボタンは、試合が終わるまでは「もう一度」と「組み直す」を、1戦と潜行では「100回」も出し、試合が終わったら「もう一度」を押せる。ギルドの潜行では「100回」を出さず、終わったら「ギルドへ戻る」を出す。
   - ギルドの潜行では、舞台の上に「森 3 / 5 階」の形で今の階を出し、階を抜けるたびに引き返す条件の結果を1行で出す。
-  - 真ん中を1枚の canvas の舞台にする。背景は戦場6種類（訓練場・森・高原・墓所・嵐・洞窟）のドット絵 `games/guild-of-lanterns/assets/backdrops/bg-<戦場の ID>.png`（416×134）で描く。`src/ui/field.ts` が戦場の ID から URL を引き、1枚1回だけ読み込む。
+  - 真ん中を1枚の canvas の舞台にする。背景は戦場6種類（訓練場・森・高原・墓所・嵐・洞窟）のドット絵 `games/guild-of-lanterns/assets/backdrops/bg-<戦場の ID>.png`（416×134）で描く。`src/ui/fight/backdrop.ts` が戦場の ID から URL を引き、`src/ui/assets.ts` が URL ごとに1回だけ画像を読む。
   - 画像は舞台を覆う大きさ（幅と高さの大きい方に合わせる）に拡大し、ぼかさない。はみ出す分は切り、画像の下端を舞台の下端に合わせて地面を残す。
   - 画像の上には `STAGE_VIEW.backdropFilm` の薄い膜を1枚かける。下からの灯りの光・霧・周囲の暗さは、画像の上では重ねない。
   - 画像を読み終える前と、画像を読めないときは、`BATTLE_BACKDROPS` の色と奥のシルエットで描いた背景を使う。
@@ -878,8 +878,8 @@
   - 開発用の見本は `?dev=fields` で開き、6種類の背景を並べて見られる。トップや本編からは行けない。
   - 敵は前列を手前（下寄り・大きく）、後列を奥（上寄り・小さく、少し暗く）に並べる。飛ぶ敵は画像ごと浮かせ、足元の影も一緒に動く（票2495）。
     - 後列の敵は、前列の敵の間へ `STAGE_VIEW.backShift` だけずらして置き、前列の敵の真上には置かない。前列と後列の数が違うときも、後列の敵はなるべく前列の敵どうしの間へ寄せる。
-  - 敵の絵は `games/guild-of-lanterns/assets/foes/foe-<種類>.png` のドット絵（128×128、背景は透明、種類の名前は `EnemyKind` と同じ）。`src/ui/monsters.ts` が種類ごとに1回だけ画像を作って使い回し、拡大・縮小はぼかさずに描く。読み終わる前はその敵を描かず、名札だけ出す。
-  - 仲間の顔は `games/guild-of-lanterns/assets/members/portrait-<id>.png` の肖像（96×96）と `face-<id>.png` の小さい顔（64×64）のドット絵（背景は透明、胸から上）。`src/ui/members.ts` が仲間の ID から URL を引き、1人1回だけ読み込む。拡大・縮小はぼかさずに描く。
+  - 敵の絵は `games/guild-of-lanterns/assets/foes/foe-<種類>.png` のドット絵（128×128、背景は透明、種類の名前は `EnemyKind` と同じ）。`src/ui/monsters.ts` が種類の URL を引き、`src/ui/assets.ts` が URL ごとに1回だけ画像を読む。拡大・縮小はぼかさずに描く。読み終わる前はその敵を描かず、名札だけ出す。
+  - 仲間の顔は `games/guild-of-lanterns/assets/members/portrait-<id>.png` の肖像（96×96）と `face-<id>.png` の小さい顔（64×64）のドット絵（背景は透明、胸から上）。`src/ui/members.ts` が仲間の ID から URL を引き、`src/ui/assets.ts` が URL ごとに1回だけ画像を読む。拡大・縮小はぼかさずに描く。
   - 敵の下に名札を出す。名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を並べ、幅が足りない印は落とす。名前と HP の数字は太く、読める大きさにする。
   - 詠唱・溜めは、敵の周りの点線の輪と、狙っている味方の札への線で見せる。倒れた敵は短く沈んで消え、灰色の名札だけ残す。
   - 下の段の左に仲間の札を並べる欄を出す。前列の仲間を上の段、後列を下の段に並べ、段の横幅を人数で等分する。ただし1人の段は2人の段と同じ幅までにし、席の順に左から並べる。席は動かせない。
@@ -928,7 +928,7 @@
   - 試作の画面の引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜森の階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
   - 遊び方・遭遇・レベル・4人分のルール・引き返す条件・音の設定は `core/store.ts` に保存し、開き直しても残す。保存のキーは `src/ui/save.ts` の `SAVE_KEY`。ギルドの保存は11章。
 - 相手の一覧と戦場の敵のカードには、属性の印に加えて、その敵に強い属性を「弱点」、その敵が効きにくくする属性を「効きにくい」として出す。属性の無い敵には出さない。
-- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。刻み・種・集計・音の合図・光は `src/ui/fight/session.ts` の `FightSession` が持ち、戦場の敵は `src/ui/field.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
+- 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。刻み・種・集計・音の合図・光は `src/ui/fight/session.ts` の `FightSession` が持ち、戦場の敵は `src/ui/fight/stage.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
   - 画面は4人分のルールを `BattleOptions.partyGambits` で渡す。比べる道具は職業ごとの `GAMBITS` を渡す。
   - 「戦う」は新しい種で1回回す。「もう一度」は直前の種で、さっき戦った試合を同じ設定で回す。種は「情報」のポップアップに出す。森を選んでいるときは「潜る」と「100回潜る」になり、リーグでは「この試合を戦う」になる。
   - 試作の画面の潜るは、`createDive` で潜行を作り、階ごとに `startDiveBattle` の戦闘を同じ戦場で再生する。階を抜けたら `finishFloor` で次へ進む。
@@ -939,7 +939,7 @@
     - 降りている飛ぶ敵の名札には「降りた」の札を出す。
   - 敵の名札には、名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を描く。名前と HP の数字は `STAGE_VIEW.plateNameSize`・`STAGE_VIEW.plateHpSize` の大きさにし、幅が足りない印は右から落とす。詠唱・溜め中は敵の周りに点線の輪を描き、狙っている味方の札へ線を引く。
     - 後列の敵の名札か絵が、前列の敵の絵の頭（絵の上から `STAGE_VIEW.plateArtHeadRatio` の高さまで）にかかるときは、その敵の名札だけ絵の上側に出す。名札と絵の間は `STAGE_VIEW.plateAboveGap`。
-    - 名札どうしは重ねない。同じ列の名札の幅は、隣の敵との間隔から `STAGE_VIEW.plateSideGap` を引いた幅までに収める。
+    - 名札どうしは重ねない。同じ列の名札の幅は、隣の敵との間隔から `STAGE_VIEW.plateSideGap` を引いた幅までに収める。配置は `stageLayout` in `src/ui/fight/layout.ts` が舞台の幅と高さから出す。
   - 倒れた敵は `STAGE_VIEW.sinkSec` かけて沈んで消え、灰色の名札だけを残す。当たった敵は画像の形のまま白く光らせ、当たりに星形の火花を出す。
   - メンバーの札には、その仲間の小さい顔・名前・席・HP の帯と数字・行動ゲージ・作戦の行の番号と行動と回数のチップを出す。魔法使いと僧侶は MP、それ以外は気力の帯も名前と数字を添えて出す。動いた行のチップは灯りの色で `VIEW_TUNE.ruleFlashSec` だけ光り、札の左に細いアンバーの線が出る。
   - MP が足りなくて範囲攻撃の代わりに近い敵を攻撃したときは、その仲間の札に短く「MP 不足」と出す。
@@ -1093,7 +1093,7 @@
 | `gl.fieldStorm` | 120 | 50 | 笛、2.8kHz、主題を8分に刻む | 三角波2声、900Hz | サイン、420Hz、8分 | 同期のキック、オフのノイズ、忙しいハイハット、強い風 |
 | `gl.fieldCave` | 100 | 50 | 爪弾く音、2kHz、主題を1オクターブ下で刻む | 三角波2声、600Hz | サイン、240Hz、根音 | 1小節1回のキック、水滴、低いドローン |
 
-`STAGE_VIEW` in `src/data/view.ts`。すべて仮。
+`STAGE_VIEW` in `src/data/view.ts`。すべて仮。px の値は 1280×800 の画面を基準にし、`stageMetrics(w, h)` in `src/ui/layout.ts` が画面の大きさから出す。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
@@ -1132,7 +1132,7 @@
 
 `STAGE_VIEW` の色（名札・HP・ゲージ・詠唱の輪・火花）も同じ表にあり、すべて仮。
 
-`BOARD_VIEW` in `src/data/view.ts`。すべて仮。
+`BOARD_VIEW` in `src/data/view.ts`。すべて仮。px の値は 1280×800 の画面を基準にし、`boardMetrics(w, h)` in `src/ui/layout.ts` が画面の大きさから出す。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |

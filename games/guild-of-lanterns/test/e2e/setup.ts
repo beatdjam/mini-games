@@ -1,4 +1,6 @@
 // Vitest setup for the page test: puts the page's styles and elements into the document before the game modules load.
+// The styles are the page's own stylesheet; the markup is the page's body as it is written.
+import '../../src/styles/index.css';
 import page from '../../index.html?raw';
 
 // Each test file has a storage of its own, in memory. The real one is shared by the files running at the same time in
@@ -19,5 +21,4 @@ Object.defineProperty(window, 'localStorage', {
 });
 
 const doc = new DOMParser().parseFromString(page, 'text/html');
-doc.head.querySelectorAll('style').forEach(style => document.head.appendChild(style.cloneNode(true)));
 document.body.innerHTML = doc.body.innerHTML;

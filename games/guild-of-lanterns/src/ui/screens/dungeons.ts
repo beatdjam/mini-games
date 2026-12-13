@@ -6,7 +6,7 @@ import { ENCOUNTERS } from '../../data/encounters.ts';
 import type { DungeonId, EnemyKind } from '../../data/types.ts';
 import { dungeonOpen, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
-import { backdropSourceUrl } from '../field.ts';
+import { backdropSourceUrl } from '../fight/backdrop.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';

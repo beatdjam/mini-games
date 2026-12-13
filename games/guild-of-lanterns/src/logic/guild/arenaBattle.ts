@@ -1,0 +1,127 @@
+// A match: the party, each member's rules and the mastery ranks the battle starts with, and what a win adds on the way
+// back. It reads the battle module and never draws.
+import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
+import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
+import { ROSTER, ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
+import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
+import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from '../mastery.ts';
+import { memberSlotsFor, normalizeMemberRules } from './party.ts';
+import {
+  deployedMembers,
+  deployedSlots,
+  guildParts,
+  memberRank,
+  normalizeGuildRules,
+  refreshOpenDungeons,
+  type GuildProgress,
+} from './progress.ts';
+import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
+import { endStrandedWait } from './stranded.ts';
+
+export interface ArenaSettle {
+  outcome: BattleOutcome;
+  won: boolean;
+  advanced: boolean; // this win opened the next match
+  match: ArenaMatch;
+  rewards: readonly ArenaPart[]; // the parts this win added by itself
+  conquered: readonly League[]; // leagues this win finished
+  recruited: readonly GuildMember[]; // members the conquests brought
+  alwaysRewards: readonly ArenaPart[]; // the rule slots and seats the conquests granted
+  masteryUnlocks: readonly MasteryUnlock[]; // skills the members learned as their ranks rose
+}
+
+// The battle a match starts. The party, each member's rule list, the largest slot count and the mastery stat gain all
+// come from the guild.
+export function startArenaBattle(progress: GuildProgress, index: number, seed: number): BattleRun {
+  const parts = guildParts(progress);
+  const members = deployedMembers(progress);
+  const party = deployedSlots(progress);
+  const ranks = members.map(member => memberRank(progress, member.id));
+  const partyGambits = members.map((member, at) =>
+    normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
+  );
+  const slotLimit = members.reduce(
+    (most, member, at) => Math.max(most, memberSlotsFor(parts, member, ranks[at] ?? 1)),
+    0,
+  );
+  return createBattle({
+    enemies: ARENA_MATCHES[index].enemies,
+    seed,
+    level: ARENA_TUNE.level,
+    party,
+    partyGambits,
+    slotLimit,
+    masteryRanks: ranks,
+  });
+}
+
+// After a match: only a win on the open match advances. A replay win adds nothing. A win that finishes a league
+// records the conquest, brings the member the league names, and opens the choice of that league's parts. A conquest
+// also raises every member's mastery rank, and the ranks' skills, rule slots and stat gain come back with it.
+export function finishArenaMatch(progress: GuildProgress, index: number, run: BattleRun): ArenaSettle {
+  const result = battleResult(run);
+  const match = ARENA_MATCHES[index];
+  const rankBefore = masteryRankCap(progress.conquered.length);
+  let won = false;
+  let advanced = false;
+  if (result.outcome === 'win' && index <= progress.cleared) {
+    won = true;
+    if (index === progress.cleared && progress.cleared < ARENA_MATCHES.length) {
+      progress.cleared++;
+      advanced = true;
+    }
+  }
+  const rewards: readonly ArenaPart[] = advanced && matchGrantsReward(index) ? match.reward : [];
+  for (const part of rewards) {
+    const key = arenaSkillKey(part);
+    if (key && !progress.fresh.includes(key)) progress.fresh.push(key);
+  }
+  const conquered: League[] = [];
+  const recruited: GuildMember[] = [];
+  const alwaysRewards: ArenaPart[] = [];
+  if (won) {
+    for (const league of LEAGUES) {
+      if (!leagueConquered(progress.cleared, league)) continue;
+      if (!progress.conquered.includes(league.id)) {
+        progress.conquered.push(league.id);
+        conquered.push(league);
+        alwaysRewards.push(...leagueAlwaysParts(league));
+      }
+      if (league.recruit && !progress.roster.includes(league.recruit)) {
+        progress.roster.push(league.recruit);
+        progress.roster = ROSTER_ORDER.filter(id => progress.roster.includes(id));
+        const member = ROSTER[league.recruit];
+        if (member) recruited.push(member);
+      }
+    }
+  }
+  // A conquest opens the next rank for everyone, including the member it just brought.
+  const rankAfter = masteryRankCap(progress.conquered.length);
+  const masteryUnlocks: MasteryUnlock[] = [];
+  for (const id of progress.roster) {
+    const member = ROSTER[id];
+    if (!member) continue;
+    const actions = newMasteryActions(member, rankBefore, rankAfter);
+    const slots = masterySlotBonus(rankAfter) - masterySlotBonus(rankBefore);
+    const statGain = masteryStatMul(rankAfter) - masteryStatMul(rankBefore);
+    if (actions.length > 0 || slots > 0 || statGain > 0) {
+      masteryUnlocks.push({ member, rank: rankAfter, actions, slots, statGain });
+    }
+  }
+  normalizeGuildRules(progress);
+  dropUsedFresh(progress.rules, progress.fresh);
+  refreshOpenDungeons(progress);
+  // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
+  endStrandedWait(progress);
+  return {
+    outcome: result.outcome,
+    won,
+    advanced,
+    match,
+    rewards,
+    conquered,
+    recruited,
+    alwaysRewards,
+    masteryUnlocks,
+  };
+}

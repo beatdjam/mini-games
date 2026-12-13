@@ -1,6 +1,7 @@
 // The guild members' pixel-art faces: one 96x96 portrait and one 64x64 face per member, loaded once and drawn without
 // smoothing. Everything here is provisional (仮). A member with no entry is a type-level gap only when a test compares
 // the table against ROSTER_ORDER (test/unit/members.test.ts).
+import { imageFor } from './assets.ts';
 import faceArcher1 from '../../assets/members/face-archer-1.png';
 import faceArcher2 from '../../assets/members/face-archer-2.png';
 import faceCleric1 from '../../assets/members/face-cleric-1.png';
@@ -42,19 +43,9 @@ export function memberPortraitUrl(id: string): string | null {
   return MEMBER_ART[id]?.portrait ?? null;
 }
 
-// One picture per member, made the first time a place asks for it and then reused.
-const faceImages = new Map<string, HTMLImageElement>();
-
 export function memberFaceImage(id: string): HTMLImageElement | null {
   const url = memberFaceUrl(id);
-  if (!url) return null;
-  let image = faceImages.get(id);
-  if (!image) {
-    image = new Image();
-    image.src = url;
-    faceImages.set(id, image);
-  }
-  return image;
+  return url ? imageFor(url) : null;
 }
 
 // Draw the small face centred on (x, y), filling a circle of radius r without smoothing. Returns false until the

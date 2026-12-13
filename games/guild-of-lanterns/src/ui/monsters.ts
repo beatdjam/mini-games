@@ -2,6 +2,7 @@
 // kind must add an entry here (the sources table is a Record, so a missing kind is a type error). Everything here is
 // provisional (仮).
 import type { EnemyKind } from '../data/types.ts';
+import { imageFor, imageReady } from './assets.ts';
 import foeBrute from '../../assets/foes/foe-brute.png';
 import foeGolem from '../../assets/foes/foe-golem.png';
 import foeGrunt from '../../assets/foes/foe-grunt.png';
@@ -27,8 +28,6 @@ const FOE_SOURCES: Record<EnemyKind, string> = {
   revenant: foeRevenant,
 };
 
-// One picture per kind, made the first time the stage asks for it and then reused.
-const foeImages = new Map<EnemyKind, HTMLImageElement>();
 const whiteFoes = new Map<EnemyKind, HTMLCanvasElement>();
 
 // The picture's address for a plain <img>, such as the faces on a league's card.
@@ -37,18 +36,11 @@ export function foeSourceUrl(kind: EnemyKind): string {
 }
 
 export function foeImage(kind: EnemyKind): HTMLImageElement {
-  let image = foeImages.get(kind);
-  if (!image) {
-    image = new Image();
-    image.src = FOE_SOURCES[kind];
-    foeImages.set(kind, image);
-  }
-  return image;
+  return imageFor(FOE_SOURCES[kind]);
 }
 
 export function foeReady(kind: EnemyKind): boolean {
-  const image = foeImages.get(kind);
-  return !!image && image.complete && image.naturalWidth > 0;
+  return imageReady(FOE_SOURCES[kind]);
 }
 
 // A white copy of one picture, made once per kind: a hit flashes the enemy in its own shape.
@@ -70,8 +62,8 @@ function whiteFoe(kind: EnemyKind, image: HTMLImageElement): HTMLCanvasElement |
 
 // Draw the picture standing on the origin, `h` high and as wide as it is tall.
 export function drawMonster(ctx: CanvasRenderingContext2D, kind: EnemyKind, h: number, flash = false): void {
-  const image = foeImages.get(kind);
-  if (!image || !image.complete || image.naturalWidth <= 0) return;
+  const image = foeImage(kind);
+  if (!image.complete || image.naturalWidth <= 0) return;
   const source = flash ? whiteFoe(kind, image) : image;
   if (!source) return;
   ctx.save();

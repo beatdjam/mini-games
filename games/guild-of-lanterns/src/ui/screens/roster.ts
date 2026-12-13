@@ -6,7 +6,6 @@ import { WIPE_TUNE } from '../../data/dive.ts';
 import { ELEMENTS } from '../../data/elements.ts';
 import type { GambitRule } from '../../data/gambits.ts';
 import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, type GuildMember } from '../../data/roster.ts';
-import { BATTLE_RULES } from '../../data/rules.ts';
 import type { Element, Row } from '../../data/types.ts';
 import {
   deployedMembers,
@@ -21,9 +20,8 @@ import {
   reviveMember,
   type GuildProgress,
 } from '../../logic/arena.ts';
-import { partyBase } from '../../logic/battle.ts';
 import { elementOfAction } from '../../logic/elements.ts';
-import { masteryStatMul } from '../../logic/mastery.ts';
+import { memberStats } from '../../logic/memberStats.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { elementChip } from '../elementHints.ts';
@@ -323,7 +321,7 @@ function rosterCard(
 // The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
 // Each number keeps its one-line explanation in its title, so the card stays names and numbers.
 function rosterStats(arena: GuildProgress, member: GuildMember): HTMLElement {
-  const stats = memberStats(arena, member);
+  const stats = memberStatValues(arena, member);
   const box = document.createElement('dl');
   box.className = 'roster-stats';
   const hints: Record<string, string> = {
@@ -437,7 +435,8 @@ function memberElementChips(member: GuildMember, className: string): HTMLElement
 }
 
 // A member's values with its class growth at the guild's fixed level and its own mastery gain, as a match sends them.
-function memberStats(
+// The card shows them as whole numbers; the battle keeps the raw attack and defence they round from.
+export function memberStatValues(
   arena: GuildProgress,
   member: GuildMember,
 ): {
@@ -448,16 +447,14 @@ function memberStats(
   mp: number;
   spirit: number;
 } {
-  const slot = { classKind: member.classKind, row: member.row };
-  const base = partyBase(ARENA_TUNE.level, BATTLE_RULES, [slot])[0]!;
-  const mul = masteryStatMul(memberRank(arena, member.id));
+  const stats = memberStats(member.classKind, ARENA_TUNE.level, memberRank(arena, member.id));
   return {
-    hp: Math.round(base.maxHp * mul),
-    atk: Math.round(base.atk * mul),
-    def: Math.round(base.def),
-    speed: Math.round(base.speed),
-    mp: base.maxMp,
-    spirit: base.maxSpirit,
+    hp: Math.round(stats.maxHp),
+    atk: Math.round(stats.atk),
+    def: Math.round(stats.def),
+    speed: Math.round(stats.speed),
+    mp: stats.maxMp,
+    spirit: stats.maxSpirit,
   };
 }
 
