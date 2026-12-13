@@ -131,8 +131,11 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
 }
 
 // Move the dive past the floor it just fought. A wipe or a clear ends it; so does a climbed retreat row or a battle
-// that hit its time limit. The end settles the reward into the guild and takes the dive off the list.
+// that hit its time limit. The end settles the reward into the guild and takes the dive off the list. A dive that has
+// ended takes no more floors: its last floor stands, so one press cannot settle it twice.
 export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, run: BattleRun): DiveFloor {
+  const last = dive.records[dive.records.length - 1];
+  if (dive.end && last) return last;
   const floor = dive.floorIndex + 1;
   const encounter = DUNGEONS[dive.dungeon].floors[dive.floorIndex]!;
   const result = battleResult(run);

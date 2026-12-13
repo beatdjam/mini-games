@@ -18,6 +18,7 @@ import {
   startGuildDiveBattle,
 } from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
+import { stepBattle } from '../../src/logic/battle.ts';
 import { allLeaguesConqueredGuild, fiveSlotGuild, hordeConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 const store = new Map<string, string>();
@@ -170,6 +171,39 @@ test('a rescue party that clears the stranded floor brings its members home down
   expect(readyMemberIds(progress)).not.toContain('mage-1');
   expect(deployedMembers(progress).map(member => member.id)).not.toContain('mage-1');
   expect(progress.party).not.toContain('mage-1');
+});
+
+// A dive that has ended: its last floor stands, and finishing it again pays nothing and adds no floor.
+test('a settled dive is not settled again', () => {
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, { dungeon: 'forest', seed: 0, members: ['mage-1'], retreat: [NEVER] });
+  expect(dive).not.toBeNull();
+  while (!dive!.end) {
+    const run = startGuildDiveBattle(progress, dive!);
+    while (!run.done) stepBattle(run);
+    finishGuildDiveFloor(progress, dive!, run);
+  }
+  const end = dive!.end;
+  const depth = dive!.depth;
+  const records = dive!.records.length;
+  const materials = progress.materials;
+  const exp = { ...progress.memberExp };
+
+  const again = startGuildDiveBattle(progress, dive!);
+  for (const enemy of again.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  again.done = true;
+  const record = finishGuildDiveFloor(progress, dive!, again);
+
+  expect(record).toBe(dive!.records[records - 1]);
+  expect(dive!.end).toBe(end);
+  expect(dive!.depth).toBe(depth);
+  expect(dive!.records).toHaveLength(records);
+  expect(progress.materials).toBe(materials);
+  expect(progress.memberExp).toEqual(exp);
+  expect(progress.dives).toHaveLength(0);
 });
 
 test('a dive keeps the seats chosen for its members', () => {

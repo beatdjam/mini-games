@@ -450,12 +450,13 @@ export function updateStageFilm(): void {
   $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
-// Before a result, the fight offers "Again" and "Rebuild"; the result swaps in the next match or the guild.
-export function prepareFightActions(): void {
+// Before a result, the fight offers its ways on: a match and the trial keep "Again" and "Rebuild", and the guild's dive
+// offers neither. The result then swaps in its own buttons.
+export function prepareFightActions(replayable = true): void {
   $('glNext').hidden = true;
   $('glGuildReturn').hidden = true;
-  $('glAgain').hidden = false;
-  $('glRebuild').hidden = false;
+  $('glAgain').hidden = !replayable;
+  $('glRebuild').hidden = !replayable;
   $('glResultReopen').hidden = true;
   for (const id of FIGHT_ACTION_IDS) {
     $<HTMLButtonElement>(id).classList.remove('primary');
@@ -562,7 +563,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   const box = $('glDiveResult');
   restoreFightActions();
   box.replaceChildren();
-  prepareFightActions();
+  prepareFightActions(false);
   $('glBatch').hidden = true;
   box.append(resultHeadline(model.headline));
   box.append(resultMatchName(model.match));
