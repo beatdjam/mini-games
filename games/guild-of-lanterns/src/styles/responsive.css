@@ -1,0 +1,134 @@
+@media (max-width: 900px) {
+  .topbar {
+    height: auto;
+    min-height: var(--gl-top-height);
+    flex-wrap: wrap;
+    padding: 8px 14px;
+  }
+  .topbar-context {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+  .topbar-actions {
+    margin-left: auto;
+  }
+  #glGuild {
+    height: auto;
+    overflow: visible;
+  }
+  .guild-body {
+    overflow: visible;
+  }
+  .guild-panel {
+    height: auto;
+    overflow: visible;
+  }
+  .guild-panel[data-guild-panel='leagues'] {
+    display: block;
+  }
+  .league-split,
+  .league-split.detail {
+    display: flex;
+    flex-direction: column;
+  }
+  #glLeagues {
+    flex: none;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+  }
+  .league-matches {
+    min-height: auto;
+  }
+  #glBuild,
+  #glBattle {
+    height: auto;
+    overflow: visible;
+  }
+  .build-top,
+  .build-main,
+  .fight-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: none;
+    overflow: visible;
+  }
+  .build-top {
+    display: flex;
+    flex-direction: column;
+  }
+  .build-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .board {
+    min-height: 420px;
+  }
+  #glParty {
+    overflow: visible;
+  }
+  .fight-stage {
+    min-height: 340px;
+  }
+  .field-ground {
+    height: auto;
+    min-height: 300px;
+  }
+  #glBatchResult,
+  #glBuildBatchResult {
+    position: static;
+    width: auto;
+    max-height: none;
+  }
+}
+
+@media (max-width: 700px) {
+  #glApp {
+    padding: 8px 10px 12px;
+  }
+  .league-list,
+  .roster-seat-grid,
+  .roster-bench-list,
+  .archive-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clear-members {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #glParty {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule {
+    grid-template-columns: auto 1.6em minmax(0, 1fr) auto;
+  }
+  .formation-seats,
+  .seat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .field-line .field-unit {
+    width: auto;
+    flex: 1 1 84px;
+  }
+}
+
+/* A short screen lets the guild scroll instead of squeezing the lists over the trial buttons (provisional, 仮). */
+@media (max-height: 720px) {
+  #glGuild {
+    height: auto;
+    overflow: visible;
+  }
+  .guild-body {
+    overflow: visible;
+  }
+  .guild-panel {
+    height: auto;
+    overflow: visible;
+  }
+  .league-split {
+    flex: none;
+    min-height: 0;
+  }
+  #glLeagues {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+}

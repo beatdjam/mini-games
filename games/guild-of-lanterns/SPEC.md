@@ -769,17 +769,17 @@
 - ページは `games/guild-of-lanterns/index.html` と `src/main.ts`。開発サーバーでは `http://localhost:8765/games/guild-of-lanterns/` で開く。トップページの一覧にはまだ出さない。
 - 画面はギルド・組む・戦うの3つ。ギルドでリーグの試合かダンジョンを選ぶか、確かめの道具を開くと組む画面、組む画面の「戦う」か「潜る」で戦う画面へ移る。画面の移り変わりは `src/ui/app/boot.ts`、戦う画面の枠は `src/ui/screens/fight.ts`、保存は `src/ui/save.ts` と `src/ui/arenaSave.ts`。
   - 3つの画面は、藍の地と枠に灯りの金を差し色として使う配色に、同じ枠・ボタン・タブ・札でそろえる。灯りの金は印・枠・主なボタンの点に使い、面には使わない。
-  - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `src/styles/index.css` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/app/boot.ts`。
+  - 3つの画面の上に共通の帯を置く。左に灯りの印と2色の題名、題名の下に小さい「一覧へ」のリンク、右に今の文脈（リーグと試合）とその画面の主なボタンを出す。定義は `src/styles/base.css` の `.topbar`、文脈とボタンの出し分けは `renderLocation` in `src/ui/app/boot.ts`。
     - 「一覧へ」は枠も地の色も付けない小さい文字のリンクにし、操作のボタンの並びには置かない。リンク先はゲームの一覧。
     - 戦闘を再生している途中（結果を出す前）に「一覧へ」を押したときは、ブラウザの確認を1回出し、取り消したら画面に残る。判定は `battleInProgress` in `src/ui/app/boot.ts`。
     - 題名は「GUILD OF」を白、「LANTERNS」を灯りの金で出す。
     - 枠は細い1本にし、パネルの中に枠付きの箱を重ねない。区切りは線と余白で示す。
     - 光るのは戦う画面でいま動いている作戦のチップだけにする。選んでいる物は細いアンバーの線で示し、光らせない。
-    - 共通の部品はパネル・副ボタン・主ボタン・チップ（ふつう・動いている・0回）・HP の帯・行動ゲージ・小さい金の見出し。定義は `src/styles/index.css` の `.gl-panel`・`.gl-btn`・`.gl-btn-main`・`.gl-chip`・`.gl-chip-run`・`.gl-chip-zero`・`.gl-bar`・`.gl-bar-hp`・`.gl-bar-action`・`.gl-head`。
+    - 共通の部品はパネル・副ボタン・主ボタン・チップ（ふつう・動いている・0回）・HP の帯・行動ゲージ・小さい金の見出し。定義は `src/styles/base.css` の `.gl-panel`・`.gl-btn`・`.gl-btn-main`・`.gl-chip`・`.gl-chip-run`・`.gl-chip-zero`・`.gl-bar`・`.gl-head` と、`src/styles/fight.css` の `.gl-bar-hp`・`.gl-bar-action`。
     - 字は 700〜800 の太さにし、見出しは小さめの字間を空けた金にする。HP の帯は `--gl-hp-bar`、行動ゲージは `--gl-action-bar` の太さにする。
   - 属性のチップはパネルより明るい面にし、属性の文字色で見分ける。
-  - 色・寸法・文字の段は `src/styles/index.css` の `:root` の CSS 変数（`--gl-*`）にまとめる。
-  - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `src/styles/index.css` の `.topbar-brass`。
+  - 色・字・余白・動きの共有の変数は `src/styles/tokens.css` の `:root`、画面ごとの寸法は各画面の根（`#glGuild`・`#glBuild`・`#glBattle`）の CSS 変数（`--gl-*`）にまとめる。
+  - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `src/styles/base.css` の `.topbar-brass`。
   - 仲間の顔を出す所（戦う画面の札、組む画面の盤面の駒と肖像、仲間の札、作戦の一覧の札、制覇の画面の肖像、リーグの報酬の肖像）は、角を少し丸めた四角に切り抜き、細い金の縁を付ける。角の丸みは `--gl-face-radius`、縁の太さは `--gl-face-frame`、色は `--gl-face-frame-top`・`--gl-face-frame-bottom`。丸い枠は使わない。
   - 戦う画面の下段（仲間の札とログの欄を含む帯）の地に、`games/guild-of-lanterns/assets/ui/panel-emblem.webp` の紋章を帯の真ん中に `cover` で敷く。紋章がうっすら見えるよう、地は `--gl-fight-emblem-veil-top`・`--gl-fight-emblem-veil-bottom` の膜を重ねる。敵の名札・チップ・ボタンの地は透かさない。
 - 音（票2515・2519・2522・2527）
