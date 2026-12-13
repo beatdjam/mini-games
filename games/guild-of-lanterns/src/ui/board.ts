@@ -6,6 +6,7 @@ import { BOARD_VIEW, ELEMENT_VIEW, VIEW_TUNE } from '../data/view.ts';
 import type { ClassKind } from '../data/types.ts';
 import { elementMatchups } from '../logic/elements.ts';
 import { enemySeat, type BoardAllyToken, type BoardEnemyToken, type BoardModel } from './build/model.ts';
+import { cachedUrl } from './assets.ts';
 import { memberFaceUrl } from './members.ts';
 import { drawEmblem, emblemFor, foeSourceUrl } from './monsters.ts';
 
@@ -38,7 +39,6 @@ export class BuildBoard {
   private cssW = 0;
   private cssH = 0;
   private dpr = 1;
-  private readonly emblemUrls = new Map<ClassKind, string>();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -390,25 +390,23 @@ export class BuildBoard {
 
   // A class emblem for a seat with no named member, such as the trial's fixed party.
   private emblemUrl(classKind: ClassKind): string {
-    const cached = this.emblemUrls.get(classKind);
-    if (cached) return cached;
-    const size = BOARD_VIEW.allyFacePx;
-    const canvas = document.createElement('canvas');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.max(1, Math.round(size * dpr));
-    canvas.height = Math.max(1, Math.round(size * dpr));
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = BOARD_VIEW.allyFill;
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-      ctx.fill();
-      drawEmblem(ctx, emblemFor(classKind), size / 2, size / 2, size * 0.56, VIEW_TUNE.memberEmblemColor);
-    }
-    const url = canvas.toDataURL();
-    this.emblemUrls.set(classKind, url);
-    return url;
+    return cachedUrl(`board-emblem:${classKind}`, () => {
+      const size = BOARD_VIEW.allyFacePx;
+      const canvas = document.createElement('canvas');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.round(size * dpr));
+      canvas.height = Math.max(1, Math.round(size * dpr));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = BOARD_VIEW.allyFill;
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        drawEmblem(ctx, emblemFor(classKind), size / 2, size / 2, size * 0.56, VIEW_TUNE.memberEmblemColor);
+      }
+      return canvas.toDataURL();
+    });
   }
 
   private hiddenMark(className: string, text: string): HTMLElement {

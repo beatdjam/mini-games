@@ -28,7 +28,7 @@ import {
   setSelectedLeague,
 } from '../app/state.ts';
 import { resetGuildProgress } from '../arenaSave.ts';
-import { backdropSourceUrl } from '../field.ts';
+import { backdropSourceUrl } from '../fight/backdrop.ts';
 import { memberPortraitUrl } from '../members.ts';
 import { foeSourceUrl } from '../monsters.ts';
 import { faceImage } from '../parts/faces.ts';
