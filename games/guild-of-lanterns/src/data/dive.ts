@@ -14,6 +14,16 @@ export const DIVE_TUNE = {
 
 export type DiveTune = typeof DIVE_TUNE;
 
+// The guild dive's experience: every member who comes home carries the same amount, not a share of the party's.
+// A cleared floor pays `floorExp` by its depth (the first value for the first floor, the last one for any floor past
+// the table) times the dungeon's level. A member `lowLevelGap` levels above the dungeon carries `lowLevelMul` of it.
+// Everything here is provisional (仮).
+export const DIVE_EXP_TUNE = {
+  floorExp: [10, 12, 14, 16, 18, 22, 26, 30, 35, 40] as const,
+  lowLevelGap: 5,
+  lowLevelMul: 0.5,
+} as const;
+
 // What a wipe leaves behind. Everything here is provisional (仮).
 export const WIPE_TUNE = {
   lostAfter: 5, // other dives or matches that may end while a member is stranded before it is lost

@@ -376,17 +376,9 @@ function diveExpShare(arena: GuildProgress, dive: GuildDive, share: { id: string
   };
 }
 
-// The dive's experience split the same way the guild pays it: an even share with the remainder to the first members.
+// The experience each member carried home. The settle writes the amount; a dive without one pays nothing.
 export function diveExpShares(dive: GuildDive): { id: string; exp: number }[] {
-  const count = dive.members.length;
-  if (count === 0) return [];
-  const share = Math.floor(dive.exp / count);
-  let rest = dive.exp - share * count;
-  return dive.members.map(member => {
-    const extra = rest > 0 ? 1 : 0;
-    rest -= extra;
-    return { id: member.id, exp: share + extra };
-  });
+  return dive.members.map(member => ({ id: member.id, exp: dive.expShares?.[member.id] ?? 0 }));
 }
 
 // The result frame's music: a jingle plays over the screen's song, and the frame ducks the song while it covers the

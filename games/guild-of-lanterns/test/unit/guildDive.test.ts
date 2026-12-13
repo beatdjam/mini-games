@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { DIVE_TUNE, WIPE_TUNE } from '../../src/data/dive.ts';
+import { DIVE_EXP_TUNE, DIVE_TUNE, WIPE_TUNE } from '../../src/data/dive.ts';
+import { DUNGEONS } from '../../src/data/dungeons.ts';
 import {
   deployedMembers,
   deployedSlots,
@@ -11,7 +12,9 @@ import {
 import {
   createGuildDive,
   finishGuildDiveFloor,
+  guildDiveExperience,
   runGuildDive,
+  settleGuildDive,
   startGuildDiveBattle,
 } from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
@@ -60,7 +63,8 @@ test('a dive that comes home shares experience among its members and adds the mo
   expect(result).not.toBeNull();
   expect(result!.end).toBe('return');
   expect(result!.depth).toBe(1);
-  expect(result!.exp).toBe(DIVE_TUNE.expPerFloor);
+  const perMember = guildDiveExperience(1, DUNGEONS.forest.level, 5);
+  expect(result!.exp).toBe(perMember * DIVE_MEMBERS.length);
   expect(result!.money).toBe(DIVE_TUNE.moneyPerFloor);
   // The second retreat row held, so the party turned back after the first floor.
   expect(result!.floors[0]?.retreat?.held).toBe(1);
@@ -70,6 +74,40 @@ test('a dive that comes home shares experience among its members and adds the mo
   expect(gained).toBe(result!.exp);
   DIVE_MEMBERS.forEach((id, at) => expect(progress.memberExp[id]).toBeGreaterThan(beforeById[at]!));
   expect(progress.dives).toHaveLength(0);
+});
+
+test('every member carries home the same experience, and the party size does not divide it', () => {
+  const solo = noviceConqueredGuild();
+  const soloBefore = solo.memberExp['swordsman-1'] ?? 0;
+  const soloDive = createGuildDive(solo, { dungeon: 'forest', seed: 0, members: ['swordsman-1'], retreat: [NEVER] });
+  expect(soloDive).not.toBeNull();
+  soloDive!.end = 'return';
+  soloDive!.depth = 1;
+  soloDive!.money = 0;
+  settleGuildDive(solo, soloDive!);
+  const soloGain = (solo.memberExp['swordsman-1'] ?? 0) - soloBefore;
+  expect(soloGain).toBe(guildDiveExperience(1, DUNGEONS.forest.level, 5));
+
+  const party = noviceConqueredGuild();
+  const partyBefore = DIVE_MEMBERS.map(id => party.memberExp[id] ?? 0);
+  const partyDive = createGuildDive(party, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
+  expect(partyDive).not.toBeNull();
+  partyDive!.end = 'return';
+  partyDive!.depth = 1;
+  partyDive!.money = 0;
+  settleGuildDive(party, partyDive!);
+  DIVE_MEMBERS.forEach((id, at) => expect((party.memberExp[id] ?? 0) - partyBefore[at]!).toBe(soloGain));
+});
+
+test('a deeper dive and a higher-level dungeon pay more experience, and a low dungeon pays less', () => {
+  const level = DUNGEONS.forest.level;
+  expect(guildDiveExperience(2, level, level)).toBeGreaterThan(guildDiveExperience(1, level, level));
+  expect(guildDiveExperience(1, level + 5, level)).toBeGreaterThan(guildDiveExperience(1, level, level));
+
+  const full = guildDiveExperience(2, level, level);
+  const above = guildDiveExperience(2, level, level + DIVE_EXP_TUNE.lowLevelGap);
+  expect(above).toBe(Math.round(full * DIVE_EXP_TUNE.lowLevelMul));
+  expect(guildDiveExperience(2, level, level + DIVE_EXP_TUNE.lowLevelGap - 1)).toBe(full);
 });
 
 test('a fixed-seed wipe carries nothing home and strands the party on the floor it fell on', () => {

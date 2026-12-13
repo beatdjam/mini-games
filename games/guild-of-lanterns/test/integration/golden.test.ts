@@ -93,13 +93,12 @@ const ARENA_EXPECTED: BattleDigest[] = [
     order: 'attack×2 > enemyAttack×3 > attack×3 > enemyAttack×2 > attack×4 > enemyAttack > attack',
   },
   {
-    outcome: 'win',
-    sec: 21,
-    allyHp: 148,
-    enemyHp: 0,
-    events: 46,
-    order:
-      'enemyAttack×4 > attack×2 > enemyAttack×2 > attack×2 > enemyAttack×3 > attack×2 > enemyAttack×2 > attack > enemyAttack×2 > attack > enemyAttack×2 > attack×2 > enemyAttack > attack > enemyAttack×2 > attack > pushFront×2 > attack > enemyAttack > pushFront×2 > enemyAttack > attack×2 > enemyAttack > attack×2 > enemyAttack > attack > enemyAttack > attack',
+    outcome: 'lose',
+    sec: 8.8,
+    allyHp: 0,
+    enemyHp: 797,
+    events: 28,
+    order: 'enemyAttack×6 > attack×4 > enemyAttack×6 > pushFront×2 > attack > enemyAttack×5 > attack > enemyAttack×3',
   },
   {
     outcome: 'win',
@@ -113,46 +112,37 @@ const ARENA_EXPECTED: BattleDigest[] = [
 const DIVE_EXPECTED: DiveDigest[] = [
   {
     end: 'wipe',
-    depth: 2,
+    depth: 1,
     exp: 0,
     money: 0,
     hp: 0,
     floors: [
       {
         outcome: 'win',
-        sec: 16.8,
-        allyHp: 385,
+        sec: 21,
+        allyHp: 322,
         enemyHp: 0,
-        events: 37,
+        events: 44,
         order:
-          'attack×2 > enemyAttack×2 > attack×4 > enemyAttack×3 > attack×3 > enemyAttack×2 > attack×4 > enemyAttack×3 > attack×2 > pushFront×2 > attack > enemyAttack×2 > attack×4 > enemyAttack > attack×2',
-      },
-      {
-        outcome: 'win',
-        sec: 21.6,
-        allyHp: 130,
-        enemyHp: 0,
-        events: 46,
-        order:
-          'attack×2 > enemyAttack×2 > attack > casting > attack > enemyArea > attack×2 > enemyAttack×2 > attack > casting > attack > enemyAttack×2 > enemyArea > attack×2 > casting > attack > enemyAttack×2 > enemyArea > attack > casting > attack > enemyAttack×2 > attack×2 > pushFront×2 > attack > enemyAttack > pushFront×2 > enemyAttack > attack×2 > enemyAttack > attack > enemyAttack > attack×2',
+          'attack×2 > enemyAttack×2 > attack×4 > enemyAttack×3 > attack×3 > enemyAttack×2 > attack×4 > enemyAttack×3 > attack×3 > enemyAttack×2 > attack > pushFront×2 > attack×3 > enemyAttack×2 > attack×3 > enemyAttack > attack×2 > enemyAttack > attack',
       },
       {
         outcome: 'lose',
-        sec: 12.5,
+        sec: 17.5,
         allyHp: 0,
-        enemyHp: 266,
-        events: 22,
+        enemyHp: 194,
+        events: 40,
         order:
-          'pushFront×2 > enemyAttack×2 > attack > casting > attack > enemyArea > enemyAttack×2 > casting > enemyAttack×2 > enemyArea > attack > casting > enemyAttack×2 > enemyArea > casting > enemyAttack×2',
+          'attack > enemyAttack×2 > attack > casting > attack > enemyArea > attack > enemyAttack×2 > attack > casting > attack > enemyAttack×2 > enemyArea > pushFront×2 > attack×2 > casting > enemyAttack×2 > enemyArea > attack > casting > enemyAttack×2 > attack×2 > enemyArea > casting > enemyAttack×2 > enemyArea > attack > pushFront×2 > enemyAttack×2',
       },
     ],
   },
   {
-    end: 'return',
-    depth: 2,
-    exp: 20,
-    money: 12,
-    hp: 76,
+    end: 'wipe',
+    depth: 1,
+    exp: 0,
+    money: 0,
+    hp: 0,
     floors: [
       {
         outcome: 'win',
@@ -164,13 +154,13 @@ const DIVE_EXPECTED: DiveDigest[] = [
           'attack×2 > enemyAttack×2 > attack×4 > enemyAttack×3 > attack×3 > enemyAttack×2 > attack×4 > enemyAttack×3 > attack×3 > enemyAttack×2 > attack > pushFront×2 > attack×3 > enemyAttack > attack×2',
       },
       {
-        outcome: 'win',
-        sec: 25.2,
-        allyHp: 58,
-        enemyHp: 0,
-        events: 45,
+        outcome: 'lose',
+        sec: 22.5,
+        allyHp: 0,
+        enemyHp: 108,
+        events: 43,
         order:
-          'attack > enemyAttack×2 > attack > casting > attack > enemyArea > attack > enemyAttack×2 > attack > casting > attack > enemyAttack×2 > enemyArea > attack×2 > casting > attack > enemyAttack×2 > enemyArea > attack > casting > attack > enemyAttack > pushFront×2 > enemyAttack > attack > pushFront×2 > attack > enemyAttack×2 > attack×2 > enemyAttack > attack > enemyAttack > attack > enemyAttack×2 > attack',
+          'attack > enemyAttack×2 > attack > casting > attack > enemyArea > attack > enemyAttack×2 > attack > casting > attack > enemyAttack×2 > enemyArea > attack×2 > casting > attack > enemyAttack×2 > enemyArea > pushFront×2 > attack > casting > enemyAttack×2 > attack×2 > pushFront×2 > enemyAttack×2 > attack > enemyAttack×4 > attack > enemyAttack×2',
       },
     ],
   },

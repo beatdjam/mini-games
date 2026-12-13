@@ -197,6 +197,7 @@ test('the dive result names the level a member raised to and the cap word at the
   progress.memberExp[ids[1]!] = experienceForLevel(10);
   progress.memberExp[ids[2]!] = experienceForLevel(6);
   dive!.levelsBefore = { [ids[0]!]: 5, [ids[1]!]: 10, [ids[2]!]: 6 };
+  dive!.expShares = { [ids[0]!]: 10, [ids[1]!]: 0, [ids[2]!]: 10 };
   const model = guildDiveResultModel(progress, dive!);
   expect(model.expShares.map(share => share.level)).toEqual([
     t('guild.levelUp', { before: 5, after: 6 }),
@@ -206,7 +207,7 @@ test('the dive result names the level a member raised to and the cap word at the
   expect(model.expShares[1]?.capped).toBe(true);
 });
 
-test('the guild dive pays an even experience share and names the stranded floor after a wipe', () => {
+test('the guild dive pays each member the same experience and names the stranded floor after a wipe', () => {
   const progress = noviceConqueredGuild();
   const dive = createGuildDive(progress, {
     dungeon: 'forest',
@@ -217,13 +218,14 @@ test('the guild dive pays an even experience share and names the stranded floor 
   expect(dive).not.toBeNull();
   dive!.end = 'clear';
   dive!.depth = 2;
-  dive!.exp = 30;
+  dive!.exp = 90;
   dive!.money = 12;
   dive!.records = [floor(1, 0.8), floor(2, 0.4)];
+  dive!.expShares = Object.fromEntries(dive!.members.map(member => [member.id, 30]));
   const model = guildDiveResultModel(progress, dive!);
   expect(model.facts).toEqual([t('dive.depth', { n: 2 }), t('dive.materials', { n: 12 })]);
   expect(model.expTitle).toBe(t('dive.expTitle'));
-  expect(model.expShares.map(share => share.exp)).toEqual([10, 10, 10]);
+  expect(model.expShares.map(share => share.exp)).toEqual([30, 30, 30]);
   expect(model.expShares.map(share => share.name)).toEqual(dive!.members.map(member => `${t(`member.${member.id}`)} `));
   expect(model.stranded).toBeNull();
   expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
@@ -231,6 +233,7 @@ test('the guild dive pays an even experience share and names the stranded floor 
   dive!.end = 'wipe';
   dive!.floorIndex = 1;
   dive!.exp = 0;
+  dive!.expShares = {};
   dive!.money = 0;
   const wiped = guildDiveResultModel(progress, dive!);
   expect(wiped.expTitle).toBeNull();

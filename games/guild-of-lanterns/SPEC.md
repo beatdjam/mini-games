@@ -421,7 +421,7 @@
   - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
     - 帯の下に、灯り・名前・状態・説明・敵の顔・試合の数・敵のレベル・制覇の報酬を出す。状態は挑める・制覇・未開放。
-      - 敵のレベルは「敵 Lv（低い方）〜（高い方）」の形で、制覇で上がるギルドの上限は「制覇で上限（レベル）」の形で、制覇の報酬の行に並べる。制覇済みのリーグは上限を出さない。定義は `leagueCardsModel`・`leagueCard` in `src/ui/screens/leagues.ts`。
+      - 敵のレベルは、低い方と高い方が同じなら「敵 Lv（レベル）」、違えば「敵 Lv（低い方）〜（高い方）」の形で、制覇で上がるギルドの上限は「制覇で上限（レベル）」の形で、制覇の報酬の行に並べる。制覇済みのリーグは上限を出さない。定義は `leagueCardsModel`・`leagueCard` in `src/ui/screens/leagues.ts`。
     - 敵の顔は `assets/foes/` の絵をぼかさずに縮める。未開放のリーグも暗く沈めた絵で出し、黒いシルエットにしない。
     - 制覇の報酬は、加わる仲間の肖像を伏せて「？」を重ね、作戦の枠と席の名前を並べる。名前は省略せず、1行に収まらないときは「制覇の報酬」と「？」の次の行へ折り返す。
     - 札の高さは中身に合わせる。4つの札は 1280×800 で縦のスクロールを出さない。
@@ -492,7 +492,10 @@
 | 全滅 `wipe` | 味方が全員倒れた |
 
 - 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値と素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
-  - 経験値は `DIVE_TUNE.expPerFloor` × 深さを、潜った仲間に分けて `GuildProgress.memberExp` に貯め、レベルになる（10章）。上限に届いた仲間には入らず、その分は捨てる。
+  - 経験値は、潜った仲間それぞれに同じ量が入る。人数で割らない。量は `guildDiveExperience` in `src/logic/guildDive.ts`。
+    - 抜けた階ごとの量は `DIVE_EXP_TUNE.floorExp` を深さの順に足し、ダンジョンのレベルを掛けた値。
+    - ダンジョンのレベルより `DIVE_EXP_TUNE.lowLevelGap` 以上高い仲間には、`DIVE_EXP_TUNE.lowLevelMul` を掛ける。
+    - 上限に届いた仲間には経験が入らず、その分は捨てる。
   - `DIVE_TUNE.moneyPerFloor` × 深さを、`GuildProgress.materials` に素材として足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
@@ -515,7 +518,7 @@
   - 階を抜けるたびに、抜けた階と残り HP、引き返す条件のどの行で引き返したか（どの行も当てはまらなければ進んだこと）を1行で出す。
   - 速さは闘技場と同じで、「すぐ結果」では階を続けて回す。
 - 潜行の終わりは結果の枠に、終わり方（帰還・踏破・全滅）・抜けた階・素材・仲間ごとの経験・階ごとの残り HP を出す。定義は `showGuildDiveResult`。
-  - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、`DIVE_TUNE.expPerFloor` × 深さを仲間に分けた数を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
+  - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、仲間ごとに入った経験を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
   - 全滅では素材と経験は0になり、遭難した階を1行で出す。
 
 ### 遭難・救助・ロスト・蘇生
@@ -773,9 +776,9 @@
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
 | `ENEMY_GROWTH.tableLevel` | 3 | レベル; `ENEMIES` の表の値のレベル |
-| `ENEMY_GROWTH.hp` | 0.1 | 倍; 1レベルごとに足す、表の HP に対する割合 |
-| `ENEMY_GROWTH.atk` | 0.1 | 倍; 1レベルごとに足す、表の攻撃に対する割合 |
-| `ENEMY_GROWTH.def` | 0.1 | 倍; 1レベルごとに足す、表の防御に対する割合 |
+| `ENEMY_GROWTH.hp` | 0.19 | 倍; 1レベルごとに足す、表の HP に対する割合 |
+| `ENEMY_GROWTH.atk` | 0.13 | 倍; 1レベルごとに足す、表の攻撃に対する割合 |
+| `ENEMY_GROWTH.def` | 0.05 | 倍; 1レベルごとに足す、表の防御に対する割合 |
 | `ENEMY_GROWTH.speed` | 0.005 | 倍; 1レベルごとに足す、表の速さに対する割合 |
 
 闘技場の敵のレベルは `ARENA_ENEMY_LEVELS` in `src/data/growth.ts`。すべて仮。
@@ -783,9 +786,9 @@
 | リーグ | `start` | `step` | `max` |
 | --- | --- | --- | --- |
 | 見習いリーグ `novice` | 3 | 1 | 5 |
-| 群れと強風のリーグ `horde` | 8 | 1 | 10 |
-| 墓所と嵐のリーグ `crypt` | 13 | 1 | 15 |
-| 深部のリーグ `deep` | 15 | 1 | 17 |
+| 群れと強風のリーグ `horde` | 13 | 0 | 13 |
+| 墓所と嵐のリーグ `crypt` | 14 | 0 | 14 |
+| 深部のリーグ `deep` | 13 | 1.7 | 18 |
 
 潜行の値は `DIVE_TUNE` in `src/data/dive.ts`。すべて仮。
 
@@ -794,11 +797,19 @@
 | `DIVE_TUNE.restHp` | 0.15 | 階の間で、生きている味方が最大 HP に対して取り戻す割合 |
 | `DIVE_TUNE.restMp` | 0.2 | 階の間で、生きている味方が最大 MP に対して取り戻す割合 |
 | `DIVE_TUNE.restSpirit` | 0.2 | 階の間で、生きている味方が最大の気力に対して取り戻す割合 |
-| `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値 |
+| `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値（試作の潜行） |
 | `DIVE_TUNE.moneyPerFloor` | 6 | 抜けた1階あたりの素材（`money`） |
 | `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階に着いた」が最初に選ぶ階 |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
+
+ギルドの潜行の経験は `DIVE_EXP_TUNE` in `src/data/dive.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `DIVE_EXP_TUNE.floorExp` | 10 / 12 / 14 / 16 / 18 / 22 / 26 / 30 / 35 / 40 | 経験; 1階から順に、抜けたその階が1人に払う量（ダンジョンのレベル1あたり） |
+| `DIVE_EXP_TUNE.lowLevelGap` | 5 | レベル; ダンジョンのレベルよりこれだけ上の仲間は経験を減らす |
+| `DIVE_EXP_TUNE.lowLevelMul` | 0.5 | 倍; その仲間の経験に掛ける割合 |
 
 遭難の値は `WIPE_TUNE` in `src/data/dive.ts`。すべて仮。
 
