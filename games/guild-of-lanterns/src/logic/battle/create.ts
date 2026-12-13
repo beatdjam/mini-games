@@ -6,7 +6,7 @@ import { BATTLE_RULES, type BattleRules } from '../../data/rules.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
 import type { EnemySpawn, PartySlot, Seat } from '../../data/types.ts';
 import type { GambitRule, GambitSet } from '../../data/gambits.ts';
-import { masteryStatMul } from '../mastery.ts';
+import { memberStats } from '../memberStats.ts';
 import type { AllyStart, BattleOptions, BattleRun, Combatant, PartyBase } from './types.ts';
 
 // The battle's own stream: the same seed and values give the same draws, whatever else the game runs.
@@ -49,21 +49,13 @@ export function partyBase(
   rules: BattleRules = BATTLE_RULES,
   party: readonly PartySlot[] = PARTY,
 ): PartyBase[] {
-  const grown = Math.max(0, Math.floor(level) - 1);
   const base: PartyBase[] = [];
   for (const slot of party) {
-    const def = rules.classes[slot.classKind];
-    const growth = rules.classTune[slot.classKind];
     base.push({
       classKind: slot.classKind,
       row: slot.row,
-      attack: def.attack,
-      maxHp: Math.round(def.hp + growth.hp * grown),
-      maxMp: Math.round(def.mp + growth.mp * grown),
-      maxSpirit: Math.round(def.spirit + growth.spirit * grown),
-      atk: def.atk + growth.atk * grown,
-      def: def.def + growth.def * grown,
-      speed: def.speed + growth.speed * grown,
+      attack: rules.classes[slot.classKind].attack,
+      ...memberStats(slot.classKind, level, 1, rules),
     });
   }
   return base;
@@ -78,18 +70,14 @@ function makeAllies(
   party: readonly PartySlot[],
   masteryRanks: readonly number[] | undefined,
 ): Combatant[] {
-  const base = partyBase(level, rules, party);
   const allies: Combatant[] = [];
-  for (let i = 0; i < base.length; i++) {
-    const stats = base[i];
+  for (let i = 0; i < party.length; i++) {
     const slot = party[i];
     const tune = rules.classTune[slot.classKind];
     const rank = masteryRanks?.[i] ?? 1;
-    const statMul = masteryStatMul(rank);
-    const maxHp = Math.round(stats.maxHp * statMul);
-    const atk = stats.atk * statMul;
+    const stats = memberStats(slot.classKind, level, rank, rules);
     const start = starts?.[i];
-    const hp = start ? clamp(start.hp, maxHp) : maxHp;
+    const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;
     const spirit = start ? clamp(start.spirit, stats.maxSpirit) : stats.maxSpirit;
     const alive = start ? start.alive && hp > 0 : true;
@@ -99,13 +87,13 @@ function makeAllies(
       seat: allySeat(slot, allies),
       classKind: slot.classKind,
       enemyKind: null,
-      attack: stats.attack,
+      attack: rules.classes[slot.classKind].attack,
       traits: [],
       element: null,
-      row: stats.row,
+      row: slot.row,
       hp: alive ? hp : 0,
-      maxHp,
-      atk,
+      maxHp: stats.maxHp,
+      atk: stats.atk,
       def: stats.def,
       speed: stats.speed,
       mp: alive ? mp : 0,

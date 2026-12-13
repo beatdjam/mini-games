@@ -4,6 +4,7 @@ import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
 import type { GambitActor } from '../gambit.ts';
 import type { BattleRules } from '../../data/rules.ts';
 import type { BattleTune, CritTune } from '../../data/tune.ts';
+import type { MemberStats } from '../memberStats.ts';
 import type {
   AttackKind,
   ClassKind,
@@ -83,16 +84,10 @@ export interface AllyStart {
 }
 
 // A party member's values before a battle. The dive keeps the HP and MP; makeAllies builds the combatants from these.
-export interface PartyBase {
+export interface PartyBase extends MemberStats {
   classKind: ClassKind;
   row: Row;
   attack: AttackKind;
-  maxHp: number;
-  maxMp: number;
-  maxSpirit: number;
-  atk: number;
-  def: number;
-  speed: number;
 }
 
 export interface BattleResult {
