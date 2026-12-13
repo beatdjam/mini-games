@@ -1,7 +1,8 @@
-// Where the enemies stand and where their name plates go, worked out from the stage's width and height alone. The
-// stage only writes these values to its DOM and canvas. Everything here is provisional (仮).
+// Where the enemies stand and where their name plates go, worked out from the stage's width and height and the
+// screen's px. The stage only writes these values to its DOM and canvas. Everything here is provisional (仮).
 import { STAGE_VIEW } from '../../data/view.ts';
 import type { Row } from '../../data/types.ts';
+import { DESKTOP_STAGE, type StageMetrics } from '../layout.ts';
 
 // The air a hit area keeps above the picture and below the plate (px). Everything here is provisional (仮).
 const HIT_MARGIN = 6;
@@ -60,14 +61,20 @@ export function rowCenters(count: number, margin: number, spacing: number): numb
 // The back row takes the gaps of the front row: every slot sits half a front cell past a front body, so no back
 // enemy stands straight above one. Each back enemy snaps to the nearest free slot; a crowd larger than the gaps
 // falls back to its own even spacing, and the plates below take care of the rest.
-export function backCenters(width: number, frontXs: readonly number[], frontSpacing: number, count: number): number[] {
+export function backCenters(
+  width: number,
+  frontXs: readonly number[],
+  frontSpacing: number,
+  count: number,
+  metrics: StageMetrics = DESKTOP_STAGE,
+): number[] {
   if (count === 0) return [];
-  const usable = Math.max(1, width - STAGE_VIEW.backMargin * 2);
-  const own = rowCenters(count, STAGE_VIEW.backMargin, usable / count);
+  const usable = Math.max(1, width - metrics.backMargin * 2);
+  const own = rowCenters(count, metrics.backMargin, usable / count);
   if (!frontXs.length) return own;
   const half = frontSpacing * STAGE_VIEW.backShift;
   const slots = [frontXs[0]! - half, ...frontXs.map(x => x + half)];
-  const inset = STAGE_VIEW.plateMaxWidth / 2;
+  const inset = metrics.plateMaxWidth / 2;
   if (count > slots.length) {
     // Too many for the front gaps: keep the row's own spacing. An odd count has one enemy at the row's middle,
     // so the whole row stops half a back cell past it; an even count holds no middle slot already.
@@ -92,18 +99,23 @@ export function backCenters(width: number, frontXs: readonly number[], frontSpac
 }
 
 // The placement of every enemy whose kind is known, keyed by the enemy's id. `width` and `height` are the stage's
-// own size in px.
-export function stageLayout(width: number, height: number, units: readonly StageUnit[]): Map<string, StagePlacement> {
+// own size in px, and `metrics` is the screen's px.
+export function stageLayout(
+  width: number,
+  height: number,
+  units: readonly StageUnit[],
+  metrics: StageMetrics = DESKTOP_STAGE,
+): Map<string, StagePlacement> {
   const front = units.filter(unit => unit.row === 'front');
   const back = units.filter(unit => unit.row === 'back');
-  const frontFrame = rowFrame(width, front.length, STAGE_VIEW.frontMargin, STAGE_VIEW.frontHeight);
-  const backFrame = rowFrame(width, back.length, STAGE_VIEW.backMargin, STAGE_VIEW.backHeight);
-  const frontXs = rowCenters(front.length, STAGE_VIEW.frontMargin, frontFrame.spacing);
-  const backXs = backCenters(width, frontXs, frontFrame.spacing, back.length);
+  const frontFrame = rowFrame(width, front.length, metrics.frontMargin, metrics.frontHeight);
+  const backFrame = rowFrame(width, back.length, metrics.backMargin, metrics.backHeight);
+  const frontXs = rowCenters(front.length, metrics.frontMargin, frontFrame.spacing);
+  const backXs = backCenters(width, frontXs, frontFrame.spacing, back.length, metrics);
   const placements = new Map<string, StagePlacement>();
-  placeRow(placements, front, STAGE_VIEW.frontY, frontFrame.spacing, frontFrame.base, frontXs, height);
-  placeRow(placements, back, STAGE_VIEW.backY, backFrame.spacing, backFrame.base, backXs, height);
-  placePlates(placements, units);
+  placeRow(placements, front, STAGE_VIEW.frontY, frontFrame.spacing, frontFrame.base, frontXs, height, metrics);
+  placeRow(placements, back, STAGE_VIEW.backY, backFrame.spacing, backFrame.base, backXs, height, metrics);
+  placePlates(placements, units, metrics);
   return placements;
 }
 
@@ -115,6 +127,7 @@ function placeRow(
   base: number,
   xs: readonly number[],
   height: number,
+  metrics: StageMetrics,
 ): void {
   if (!list.length) return;
   // Keep two plates of one row apart: the widest a plate may grow is the nearest gap between the row's bodies.
@@ -124,8 +137,8 @@ function placeRow(
     const x = xs[index] ?? 0;
     const groundY = height * yRatio;
     const bodyHeight = base * unit.scale;
-    const naturalWidth = Math.min(STAGE_VIEW.plateMaxWidth, bodyHeight * 1.5);
-    const plateWidth = Math.max(STAGE_VIEW.plateMinWidth, Math.min(naturalWidth, pitch - STAGE_VIEW.plateSideGap));
+    const naturalWidth = Math.min(metrics.plateMaxWidth, bodyHeight * 1.5);
+    const plateWidth = Math.max(metrics.plateMinWidth, Math.min(naturalWidth, pitch - metrics.plateSideGap));
     const lift = unit.first && unit.flying && unit.airborne ? bodyHeight * STAGE_VIEW.flyLift : unit.lift;
     placements.set(unit.id, {
       x,
@@ -135,7 +148,7 @@ function placeRow(
       plateAbove: false,
       plateLeft: 0,
       plateTop: 0,
-      plateHeight: STAGE_VIEW.plateHeight,
+      plateHeight: metrics.plateHeight,
       hitTop: 0,
       hitHeight: 0,
       lift,
@@ -146,7 +159,11 @@ function placeRow(
 // A back plate that would cover a front enemy's head (the top half of its picture) moves above its own picture,
 // so the front face stays clear. Every plate also writes its rectangle for the tests, and its hit area grows to
 // reach a lifted plate.
-function placePlates(placements: Map<string, StagePlacement>, units: readonly StageUnit[]): void {
+function placePlates(
+  placements: Map<string, StagePlacement>,
+  units: readonly StageUnit[],
+  metrics: StageMetrics,
+): void {
   const heads: Rect[] = [];
   for (const unit of units) {
     if (unit.row !== 'front' || !unit.alive) continue;
@@ -160,13 +177,13 @@ function placePlates(placements: Map<string, StagePlacement>, units: readonly St
       bottom: top + place.height * STAGE_VIEW.plateArtHeadRatio,
     });
   }
-  const plateHeight = STAGE_VIEW.plateHeight;
+  const plateHeight = metrics.plateHeight;
   for (const unit of units) {
     const place = placements.get(unit.id);
     if (!place) continue;
     const plateLeft = place.x - place.plateWidth / 2;
-    const belowTop = place.groundY + STAGE_VIEW.plateGap;
-    const aboveTop = place.groundY - place.lift - place.height - STAGE_VIEW.plateAboveGap - plateHeight;
+    const belowTop = place.groundY + metrics.plateGap;
+    const aboveTop = place.groundY - place.lift - place.height - metrics.plateAboveGap - plateHeight;
     const art: Rect = {
       left: place.x - place.height / 2,
       top: place.groundY - place.lift - place.height,
@@ -181,7 +198,7 @@ function placePlates(placements: Map<string, StagePlacement>, units: readonly St
     };
     const above = unit.row === 'back' && heads.some(head => overlaps(below, head) || overlaps(art, head));
     const maxLift = unit.flying ? place.height * STAGE_VIEW.flyLift : 0;
-    const lifted = above ? plateHeight + STAGE_VIEW.plateAboveGap : 0;
+    const lifted = above ? plateHeight + metrics.plateAboveGap : 0;
     place.plateAbove = above;
     place.plateLeft = plateLeft;
     place.plateTop = above ? aboveTop : belowTop;

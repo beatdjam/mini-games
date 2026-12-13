@@ -11,6 +11,7 @@ import type { Element, EnemyKind, Row } from '../../data/types.ts';
 import { drawMonster, drawSpark, foeImage, foeReady, MONSTER_SCALE } from '../monsters.ts';
 import { backdropImage, backdropReady, buildBackground } from './backdrop.ts';
 import { stageLayout, type StageUnit } from './layout.ts';
+import { DESKTOP_STAGE, stageMetrics, type StageMetrics } from '../layout.ts';
 
 interface EnemyView {
   root: HTMLElement;
@@ -81,6 +82,7 @@ export class BattleField {
   private cssW = 0;
   private cssH = 0;
   private dpr = 1;
+  private metrics: StageMetrics = DESKTOP_STAGE;
 
   constructor(root: HTMLElement, label: FieldLabel, hooks: FieldHooks) {
     this.root = root;
@@ -141,7 +143,7 @@ export class BattleField {
         x: 0,
         groundY: 0,
         height: 0,
-        plateWidth: STAGE_VIEW.plateMinWidth,
+        plateWidth: this.metrics.plateMinWidth,
         plateAbove: false,
         lift: 0,
         liftFrom: 0,
@@ -279,6 +281,7 @@ export class BattleField {
   private resizeCanvas(): void {
     const canvas = this.canvas;
     if (!canvas) return;
+    this.metrics = stageMetrics(window.innerWidth, window.innerHeight);
     const rect = this.root.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
@@ -312,7 +315,7 @@ export class BattleField {
         lift: view.lift,
       });
     }
-    const placements = stageLayout(this.cssW, this.cssH, units);
+    const placements = stageLayout(this.cssW, this.cssH, units, this.metrics);
     for (const unit of run.enemies) {
       const view = this.units.get(unit.id);
       const kind = unit.enemyKind;
@@ -365,7 +368,7 @@ export class BattleField {
     let dy = 0;
     if (now < this.shakeUntil) {
       const left = (this.shakeUntil - now) / (STAGE_VIEW.shakeSec * 1000);
-      const amp = STAGE_VIEW.shakeAmp * Math.max(0, left);
+      const amp = this.metrics.shakeAmp * Math.max(0, left);
       dx = Math.sin(now * 0.09) * amp;
       dy = Math.cos(now * 0.13) * amp * 0.6;
     }
@@ -424,7 +427,7 @@ export class BattleField {
         }
         const sink = view.downAt === null ? 0 : Math.min(1, (now - view.downAt) / (STAGE_VIEW.sinkSec * 1000));
         if (!unit.alive && sink >= 1) continue;
-        const y = view.groundY - view.lift + (unit.alive ? 0 : sink * STAGE_VIEW.sinkDrop);
+        const y = view.groundY - view.lift + (unit.alive ? 0 : sink * this.metrics.sinkDrop);
         // A flying enemy keeps its shadow on the ground while the body is up.
         if (unit.alive && unit.traits.includes('flying')) this.drawGroundShadow(ctx, view, row === 'back' ? 0.8 : 1);
         ctx.save();
@@ -530,10 +533,10 @@ export class BattleField {
   ): void {
     const pw = view.plateWidth;
     const px = view.x - pw / 2;
-    const ph = STAGE_VIEW.plateHeight;
+    const ph = this.metrics.plateHeight;
     const py = view.plateAbove
-      ? view.groundY - view.lift - view.height - STAGE_VIEW.plateAboveGap - ph
-      : view.groundY + STAGE_VIEW.plateGap;
+      ? view.groundY - view.lift - view.height - this.metrics.plateAboveGap - ph
+      : view.groundY + this.metrics.plateGap;
     const selected = this.selectedId === unit.id;
     const reachable = this.isReachable(unit.id);
     const border = selected ? STAGE_VIEW.plateTarget : reachable ? STAGE_VIEW.plateReach : STAGE_VIEW.plateBorder;
@@ -548,17 +551,17 @@ export class BattleField {
 
     const name = this.label(unit, run);
     const nameColor = downed ? '#8c857a' : STAGE_VIEW.plateName;
-    ctx.font = `800 ${STAGE_VIEW.plateNameSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+    ctx.font = `800 ${this.metrics.plateNameSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const nameW = Math.min(pw * 0.52, ctx.measureText(name).width);
     ctx.fillStyle = nameColor;
     ctx.textAlign = 'left';
-    ctx.fillText(fitText(ctx, name, pw * 0.52), px + STAGE_VIEW.platePad, py + 14);
+    ctx.fillText(fitText(ctx, name, pw * 0.52), px + this.metrics.platePad, py + 14);
     if (downed) {
       ctx.strokeStyle = nameColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(px + STAGE_VIEW.platePad, py + 10);
-      ctx.lineTo(px + STAGE_VIEW.platePad + nameW, py + 10);
+      ctx.moveTo(px + this.metrics.platePad, py + 10);
+      ctx.lineTo(px + this.metrics.platePad + nameW, py + 10);
       ctx.stroke();
     }
 
@@ -569,14 +572,14 @@ export class BattleField {
       const weak = unit.element ? elementMatchups(unit.element).strong : [];
       const first = weak[0];
       if (first) tags.push({ text: t('field.weakMark'), color: ELEMENT_VIEW.colors[first] });
-      let tx = px + pw - STAGE_VIEW.platePad;
+      let tx = px + pw - this.metrics.platePad;
       ctx.textAlign = 'right';
-      ctx.font = `800 ${STAGE_VIEW.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+      ctx.font = `800 ${this.metrics.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
       for (let i = tags.length - 1; i >= 0; i--) {
         const tag = tags[i];
         if (!tag) continue;
         const tw = ctx.measureText(tag.text).width + 8;
-        if (tx - tw < px + STAGE_VIEW.platePad + nameW + 6) break;
+        if (tx - tw < px + this.metrics.platePad + nameW + 6) break;
         ctx.fillStyle = tag.color;
         ctx.fillRect(tx - tw, py + 4, tw, 12);
         ctx.fillStyle = STAGE_VIEW.plateInk;
@@ -588,31 +591,36 @@ export class BattleField {
     const hpRatio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
     const gaugeRatio = Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax));
     ctx.fillStyle = STAGE_VIEW.hpTrack;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 20, pw - STAGE_VIEW.platePad * 2, STAGE_VIEW.plateHpHeight);
+    ctx.fillRect(px + this.metrics.platePad, py + 20, pw - this.metrics.platePad * 2, this.metrics.plateHpHeight);
     ctx.fillStyle = downed ? '#6a6258' : hpRatio < 0.3 ? STAGE_VIEW.hpLow : STAGE_VIEW.hpFill;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 20, (pw - STAGE_VIEW.platePad * 2) * hpRatio, STAGE_VIEW.plateHpHeight);
+    ctx.fillRect(
+      px + this.metrics.platePad,
+      py + 20,
+      (pw - this.metrics.platePad * 2) * hpRatio,
+      this.metrics.plateHpHeight,
+    );
     // The HP numbers sit under the band: the label dim, the numbers bright, so a hit reads at a glance.
     const hpText = `${unit.hp} / ${unit.maxHp}`;
     ctx.textAlign = 'right';
-    ctx.font = `800 ${STAGE_VIEW.plateHpSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+    ctx.font = `800 ${this.metrics.plateHpSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const hpWidth = ctx.measureText(hpText).width;
     ctx.fillStyle = downed ? '#8c857a' : STAGE_VIEW.plateTag;
-    ctx.fillText(t('battle.hpLabel'), px + pw - STAGE_VIEW.platePad - hpWidth - 4, py + 37);
+    ctx.fillText(t('battle.hpLabel'), px + pw - this.metrics.platePad - hpWidth - 4, py + 37);
     ctx.fillStyle = downed ? '#8c857a' : STAGE_VIEW.plateName;
-    ctx.fillText(hpText, px + pw - STAGE_VIEW.platePad, py + 37);
+    ctx.fillText(hpText, px + pw - this.metrics.platePad, py + 37);
     ctx.fillStyle = STAGE_VIEW.hpTrack;
-    ctx.fillRect(px + STAGE_VIEW.platePad, py + 40, pw - STAGE_VIEW.platePad * 2, STAGE_VIEW.plateGaugeHeight);
+    ctx.fillRect(px + this.metrics.platePad, py + 40, pw - this.metrics.platePad * 2, this.metrics.plateGaugeHeight);
     ctx.fillStyle = unit.slowTimer > 0 ? VIEW_TUNE.slowGaugeColor : STAGE_VIEW.gaugeFill;
     ctx.fillRect(
-      px + STAGE_VIEW.platePad,
+      px + this.metrics.platePad,
       py + 40,
-      (pw - STAGE_VIEW.platePad * 2) * gaugeRatio,
-      STAGE_VIEW.plateGaugeHeight,
+      (pw - this.metrics.platePad * 2) * gaugeRatio,
+      this.metrics.plateGaugeHeight,
     );
 
     if (view.rule !== null) {
       const rule = t('battle.ruleTag', { n: view.rule + 1 }).trim();
-      ctx.font = `800 ${STAGE_VIEW.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+      ctx.font = `800 ${this.metrics.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
       const tw = ctx.measureText(rule).width + 6;
       ctx.fillStyle = VIEW_TUNE.statusMarkColor;
       ctx.beginPath();
@@ -625,7 +633,7 @@ export class BattleField {
     // A flying enemy on the ground carries a small tag, so a swordsman knows a melee can reach it now.
     if (!downed && unit.traits.includes('flying') && !unit.airborne) {
       const tag = t('battle.landed');
-      ctx.font = `800 ${STAGE_VIEW.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+      ctx.font = `800 ${this.metrics.plateTagSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
       const tw = ctx.measureText(tag).width + 8;
       const tx = px + pw - tw - 3;
       ctx.fillStyle = STAGE_VIEW.plateReach;

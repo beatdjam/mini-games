@@ -19,6 +19,7 @@ import {
   type BoardLayout,
   type BoardRect,
 } from './layout.ts';
+import { boardMetrics, DESKTOP_BOARD, type BoardMetrics } from '../layout.ts';
 
 const FONT = '"Hiragino Sans", system-ui, sans-serif';
 
@@ -32,6 +33,7 @@ export class BuildBoard {
   private cssW = 0;
   private cssH = 0;
   private dpr = 1;
+  private metrics: BoardMetrics = DESKTOP_BOARD;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -56,6 +58,7 @@ export class BuildBoard {
     const w = Math.max(1, this.root.clientWidth);
     const h = Math.max(1, this.root.clientHeight);
     if (this.root.clientWidth <= 0 || this.root.clientHeight <= 0) return;
+    this.metrics = boardMetrics(window.innerWidth, window.innerHeight);
     if (w !== this.cssW || h !== this.cssH) {
       this.cssW = w;
       this.cssH = h;
@@ -71,7 +74,7 @@ export class BuildBoard {
     const model = this.model;
     this.layer.replaceChildren();
     if (!model) return;
-    const layout = boardLayout(w, h);
+    const layout = boardLayout(w, h, this.metrics);
     this.drawCells(ctx, layout, model);
     this.drawArrows(ctx, layout, model);
     this.updateDom(layout, model);
@@ -82,7 +85,7 @@ export class BuildBoard {
     const enemySeats = new Set(model.enemies.map(token => enemySeat(token.row, token.slot)));
     ctx.save();
     ctx.lineWidth = 1;
-    ctx.setLineDash([BOARD_VIEW.emptyDash, BOARD_VIEW.emptyDash]);
+    ctx.setLineDash([this.metrics.emptyDash, this.metrics.emptyDash]);
     for (const [seat, rect] of layout.ally) {
       this.drawCell(ctx, rect, seat, allySeats.has(seat), false);
     }
@@ -99,11 +102,11 @@ export class BuildBoard {
     ctx.stroke();
 
     ctx.fillStyle = BOARD_VIEW.sideInk;
-    ctx.font = `700 ${BOARD_VIEW.sideSize}px ${FONT}`;
+    ctx.font = `700 ${this.metrics.sideSize}px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(model.enemyLabel, BOARD_VIEW.pad, layout.enemyLabelY);
-    ctx.fillText(model.allyLabel, BOARD_VIEW.pad, layout.allyLabelY);
+    ctx.fillText(model.enemyLabel, this.metrics.pad, layout.enemyLabelY);
+    ctx.fillText(model.allyLabel, this.metrics.pad, layout.allyLabelY);
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -124,9 +127,9 @@ export class BuildBoard {
     // the number only on the empty party cells and on every opponent cell.
     if (occupied && !alwaysNumber) return;
     ctx.fillStyle = BOARD_VIEW.seatInk;
-    ctx.font = `600 ${BOARD_VIEW.seatSize}px ${FONT}`;
+    ctx.font = `600 ${this.metrics.seatSize}px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText(String(seat), rect.x + 6, rect.y + BOARD_VIEW.seatSize + 2);
+    ctx.fillText(String(seat), rect.x + 6, rect.y + this.metrics.seatSize + 2);
   }
 
   private drawArrows(ctx: CanvasRenderingContext2D, layout: BoardLayout, model: BoardModel): void {
@@ -135,7 +138,7 @@ export class BuildBoard {
     const fromRect = layout.ally.get(from.seat);
     if (!fromRect) return;
     const start = allyAnchor(fromRect);
-    const fromR = allyRadius(fromRect);
+    const fromR = allyRadius(fromRect, this.metrics);
     for (const token of model.enemies) {
       if (!token.arrow) continue;
       const rect = layout.enemy.get(enemySeat(token.row, token.slot));
@@ -159,20 +162,20 @@ export class BuildBoard {
     if (length < 1) return;
     const ux = dx / length;
     const uy = dy / length;
-    const startX = from.x + ux * (fromR + BOARD_VIEW.arrowGap);
-    const startY = from.y + uy * (fromR + BOARD_VIEW.arrowGap);
-    const endX = to.x - ux * (toR + BOARD_VIEW.arrowGap);
-    const endY = to.y - uy * (toR + BOARD_VIEW.arrowGap);
+    const startX = from.x + ux * (fromR + this.metrics.arrowGap);
+    const startY = from.y + uy * (fromR + this.metrics.arrowGap);
+    const endX = to.x - ux * (toR + this.metrics.arrowGap);
+    const endY = to.y - uy * (toR + this.metrics.arrowGap);
     ctx.save();
     ctx.strokeStyle = BOARD_VIEW.arrowInk;
     ctx.fillStyle = BOARD_VIEW.arrowInk;
-    ctx.lineWidth = BOARD_VIEW.arrowWidth;
+    ctx.lineWidth = this.metrics.arrowWidth;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
     const angle = Math.atan2(endY - startY, endX - startX);
-    const head = BOARD_VIEW.arrowHead;
+    const head = this.metrics.arrowHead;
     ctx.beginPath();
     ctx.moveTo(endX, endY);
     ctx.lineTo(endX - head * Math.cos(angle - 0.42), endY - head * Math.sin(angle - 0.42));
@@ -269,8 +272,8 @@ export class BuildBoard {
         target.textContent = String(seat);
         target.style.left = `${rect.x + 4}px`;
         target.style.top = `${rect.y + 2}px`;
-        target.style.width = `${BOARD_VIEW.seatSize * 2 + 8}px`;
-        target.style.height = `${BOARD_VIEW.seatSize + 6}px`;
+        target.style.width = `${this.metrics.seatSize * 2 + 8}px`;
+        target.style.height = `${this.metrics.seatSize + 6}px`;
       } else {
         target.textContent = model.emptyTitle;
         this.place(target, rect);
@@ -336,8 +339,8 @@ export class BuildBoard {
 
   // A class emblem for a seat with no named member, such as the trial's fixed party.
   private emblemUrl(classKind: ClassKind): string {
-    return cachedUrl(`board-emblem:${classKind}`, () => {
-      const size = BOARD_VIEW.allyFacePx;
+    const size = this.metrics.allyFacePx;
+    return cachedUrl(`board-emblem:${classKind}:${size}`, () => {
       const canvas = document.createElement('canvas');
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(size * dpr));

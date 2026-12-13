@@ -1,6 +1,7 @@
-// Where the build screen's board puts its seats, worked out from the board's width and height alone. The board only
-// writes these values to its canvas and DOM. Everything here is provisional (仮).
+// Where the build screen's board puts its seats, worked out from the board's width and height and the screen's px.
+// The board only writes these values to its canvas and DOM. Everything here is provisional (仮).
 import { BOARD_VIEW } from '../../data/view.ts';
+import { DESKTOP_BOARD, type BoardMetrics } from '../layout.ts';
 
 export interface BoardRect {
   x: number;
@@ -21,8 +22,8 @@ export interface BoardLayout {
   dividerX2: number;
 }
 
-export function boardLayout(w: number, h: number): BoardLayout {
-  const { pad, gutter, gapX, gapY, middleGap } = BOARD_VIEW;
+export function boardLayout(w: number, h: number, metrics: BoardMetrics = DESKTOP_BOARD): BoardLayout {
+  const { pad, gutter, gapX, gapY, middleGap } = metrics;
   const cellW = Math.max(1, (w - pad * 2 - gutter - gapX * 2) / 3);
   const cellH = Math.max(1, (h - pad * 2 - gapY * 2 - middleGap) / 4);
   const x = pad + gutter;
@@ -58,8 +59,8 @@ export function allyAnchor(rect: BoardRect): { x: number; y: number } {
   return { x: rect.x + rect.w / 2, y: rect.y + rect.h * BOARD_VIEW.allyFaceCenterRatio };
 }
 
-export function allyRadius(rect: BoardRect): number {
-  return Math.min(BOARD_VIEW.allyFaceRadius, rect.w / 2 - 4, rect.h * 0.4);
+export function allyRadius(rect: BoardRect, metrics: BoardMetrics = DESKTOP_BOARD): number {
+  return Math.min(metrics.allyFaceRadius, rect.w / 2 - 4, rect.h * 0.4);
 }
 
 export function enemyAnchor(rect: BoardRect): { x: number; y: number } {
