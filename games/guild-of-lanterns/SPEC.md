@@ -174,7 +174,7 @@
 | 突撃 `assault` | 敵 | 剣士が気力を `ASSAULT_TUNE.spiritCost` 使い、選ばれた敵に1回攻撃する。後列にも届くが飛んでいる敵には届かない。使ったあと行動ゲージが `ASSAULT_TUNE.gaugePenalty` だけ戻る |
 | 挑発 `taunt` | 敵 | 剣士が気力を `BATTLE_TUNE.tauntSpiritCost` 使い、`TAUNT_TUNE.sec` の間、選ばれた敵1体の普通の攻撃と溜めの狙いを自分に向けさせる。ほかの敵の狙いは変えない |
 | 狙い撃ち `aimedShot` | 敵 | 弓使いが気力を `BATTLE_TUNE.aimedShotSpiritCost` 使い、選ばれた敵に `BATTLE_TUNE.aimedShotMul` のダメージを与える。硬い敵にはさらに `BATTLE_TUNE.aimedShotToughMul` 倍。後列にも届き、前列でもダメージが落ちず、使ったあと行動ゲージが `BATTLE_TUNE.aimedShotGaugePenalty` だけ戻る |
-| 連射 `doubleShot` | 敵 | 弓使いが気力を `BATTLE_TUNE.doubleShotSpiritCost` 使い、選ばれた敵に `BATTLE_TUNE.doubleShotMul` の攻撃を2回する |
+| 連射 `doubleShot` | 敵 | 弓使いが気力を `BATTLE_TUNE.doubleShotSpiritCost` 使い、1発目は選ばれた敵に、2発目はそれ以外の生きている敵のうち HP がいちばん低い敵に `BATTLE_TUNE.doubleShotMul` の攻撃をする。ほかに生きている敵がいなければ2発目も同じ敵に撃つ |
 | 牽制射撃 `interruptShot` | 敵 | 弓使いが気力を `INTERRUPT_TUNE.spiritCost` 使い、選ばれた敵を撃つ。詠唱・溜め中なら止め、行動ゲージを空に戻す |
 | 足止めの矢 `slowArrow` | 敵 | 弓使いが気力を `SLOW_TUNE.spiritCost` 使い、選ばれた敵に `SLOW_TUNE.shotMul` のダメージを与え、`SLOW_TUNE.sec` の間その敵の行動ゲージの溜まりを `SLOW_TUNE.gaugeMul` 倍にする |
 | 火・水・風・土・光の攻撃 `fireAttack`・`waterAttack`・`windAttack`・`earthAttack`・`lightAttack` | 敵 | 魔法使いが MP を `BATTLE_TUNE.elementMpCost` 使い、選ばれた敵をその属性で攻撃する |
@@ -632,7 +632,7 @@
 | `BATTLE_TUNE.aimedShotToughMul` | 1.5 | 狙い撃ちの、硬い敵に足す倍率 |
 | `BATTLE_TUNE.aimedShotGaugePenalty` | 6 | 狙い撃ちのあと、行動ゲージが戻る量 |
 | `BATTLE_TUNE.doubleShotSpiritCost` | 5 | 連射の気力 |
-| `BATTLE_TUNE.doubleShotMul` | 0.65 | 連射の、1回あたりの倍率 |
+| `BATTLE_TUNE.doubleShotMul` | 0.75 | 連射の、1回あたりの倍率 |
 | `BATTLE_TUNE.elementMpCost` | 8 | 属性の攻撃の MP |
 | `BATTLE_TUNE.mendMpCost` | 6 | 小回復の MP |
 | `BATTLE_TUNE.mendHealRatio` | 0.16 | 小回復が与える、相手の最大 HP に対する割合 |

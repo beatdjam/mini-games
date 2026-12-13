@@ -42,6 +42,23 @@ export function nearestTarget(targets: Combatant[]): Combatant | null {
   return nearest;
 }
 
+// The living enemy with the lowest HP, leaving out the one named; an equal HP goes to the front row, then to the
+// earlier one in the line-up.
+export function lowestHpEnemy(enemies: Combatant[], except: Combatant | null = null): Combatant | null {
+  let lowest: Combatant | null = null;
+  for (const enemy of enemies) {
+    if (!enemy.alive || enemy === except) continue;
+    if (!lowest) {
+      lowest = enemy;
+      continue;
+    }
+    if (enemy.hp < lowest.hp || (enemy.hp === lowest.hp && enemy.row === 'front' && lowest.row !== 'front')) {
+      lowest = enemy;
+    }
+  }
+  return lowest;
+}
+
 export function lowestHpRatioOther(actor: Combatant, allies: Combatant[]): Combatant | null {
   let lowest: Combatant | null = null;
   for (const ally of allies) {

@@ -169,7 +169,8 @@ LANG.ja = {
     'action.desc.taunt': '{sec} 秒のあいだ、選ばれた敵1体の攻撃と溜めの狙いを自分に向ける。気力 {spirit} を使う。',
     'action.desc.aimedShot':
       '気力 {spirit} を使い、選ばれた相手に {mul} 倍のダメージを与える。硬い敵にはさらに強く、前列でもダメージが落ちない。',
-    'action.desc.doubleShot': '気力 {spirit} を使い、選ばれた相手に {mul} 倍の攻撃を2回する。',
+    'action.desc.doubleShot':
+      '気力 {spirit} を使い、1発目は選ばれた相手に、2発目はそれ以外でいちばん HP の低い敵に {mul} 倍の攻撃をする。',
     'action.desc.interruptShot':
       '気力 {spirit} を使い、選ばれた相手を撃つ。詠唱・溜め中なら止めて行動ゲージを空にする。',
     'action.desc.slowArrow':

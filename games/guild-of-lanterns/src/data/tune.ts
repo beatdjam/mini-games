@@ -38,7 +38,7 @@ export const BATTLE_TUNE = {
   aimedShotToughMul: 1.5, // an aimed shot's extra share against a tough enemy, on top of the reduced physical hit
   aimedShotGaugePenalty: 6, // gauge taken back after an aimed shot
   doubleShotSpiritCost: 5, // spirit the archer spends on a double shot
-  doubleShotMul: 0.65, // each of the two hits of a double shot
+  doubleShotMul: 0.75, // each of the two hits of a double shot
   elementMpCost: 8, // MP the mage spends on one elemental attack
   mendMpCost: 6, // MP the mage spends on the small heal
   mendHealRatio: 0.16, // share of the target's max HP the small heal gives
