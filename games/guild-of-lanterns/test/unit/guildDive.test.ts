@@ -18,7 +18,7 @@ import {
   startGuildDiveBattle,
 } from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
-import { allLeaguesConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
+import { allLeaguesConqueredGuild, fiveSlotGuild, hordeConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -48,6 +48,17 @@ test('the forest stays shut until the novice league is conquered', () => {
   expect(
     createGuildDive(novice, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] }),
   ).not.toBeNull();
+});
+
+test('each dungeon opens with the conquest of its own league', () => {
+  const horde = hordeConqueredGuild();
+  expect(openDungeons(horde)).toEqual(['forest', 'cave']);
+  expect(dungeonOpen(horde, 'cave')).toBe(true);
+  expect(dungeonOpen(horde, 'catacomb')).toBe(false);
+
+  const crypt = fiveSlotGuild();
+  expect(openDungeons(crypt)).toEqual(['forest', 'cave', 'catacomb']);
+  expect(dungeonOpen(crypt, 'catacomb')).toBe(true);
 });
 
 test('a dive that comes home shares experience among its members and adds the money as materials', () => {

@@ -51,6 +51,8 @@ LANG.en = {
     'dungeon.arena': 'Arena',
     'dungeon.single': 'One battle',
     'dungeon.forest': 'Forest',
+    'dungeon.cave': 'Cave Lake',
+    'dungeon.catacomb': 'Catacomb',
     'dungeon.floor': 'Floor {n}: {name}',
     'retreat.never': 'never',
     'retreat.reachedFloor': 'floor n is reached',

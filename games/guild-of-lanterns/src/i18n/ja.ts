@@ -51,6 +51,8 @@ LANG.ja = {
     'dungeon.arena': '闘技場',
     'dungeon.single': '1戦だけ試す',
     'dungeon.forest': '森',
+    'dungeon.cave': '洞窟の湖',
+    'dungeon.catacomb': '地下墓地',
     'dungeon.floor': '{n}階 {name}',
     'retreat.never': 'なし',
     'retreat.reachedFloor': 'n 階に着いた',

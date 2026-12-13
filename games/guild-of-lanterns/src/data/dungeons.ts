@@ -11,6 +11,22 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
     openLeague: 'novice',
     floors: ['sky', 'gale', 'gale', 'guard', 'brute'],
   },
+  // The cave and its lake: six floors from the horde's and the crypt's enemies, light at the top and heavy at the
+  // bottom.
+  cave: {
+    name: 'cave',
+    level: 10, // provisional (仮)
+    openLeague: 'horde',
+    floors: ['sky', 'sky', 'gale', 'gale', 'crypt', 'mixed'],
+  },
+  // The catacomb under the crypt: seven floors from the crypt's and the deep's enemies, light at the top and ending at
+  // the crypt.
+  catacomb: {
+    name: 'catacomb',
+    level: 15, // provisional (仮)
+    openLeague: 'crypt',
+    floors: ['sky', 'gale', 'sky', 'gale', 'sky', 'sky', 'crypt'],
+  },
 };
 
-export const DUNGEON_IDS: readonly DungeonId[] = ['forest'];
+export const DUNGEON_IDS: readonly DungeonId[] = ['forest', 'cave', 'catacomb'];
