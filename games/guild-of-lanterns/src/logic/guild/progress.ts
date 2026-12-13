@@ -1,0 +1,172 @@
+// The guild's state: what a new guild starts with, the dungeons its conquests open, and the members who are ready to
+// go out. It reads the tables and never draws.
+import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
+import type { GambitRule } from '../../data/gambits.ts';
+import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
+import {
+  INITIAL_MEMBERS,
+  INITIAL_PARTY,
+  ROSTER,
+  ROSTER_ORDER,
+  memberConditionKinds,
+  type GuildMember,
+} from '../../data/roster.ts';
+import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
+import type { GuildDive } from '../dive.ts';
+import { masteryRankCap } from '../mastery.ts';
+import { memberActions, memberRow, memberSeat, normalizeFormation, normalizeMemberRules, seatOrder } from './party.ts';
+import { arenaParts, partySeats, type ArenaParts, type ArenaSkillKind } from './rewards.ts';
+
+// A member left behind by a wipe: where it fell and how many other dives or matches it may wait through. A rescued
+// member waits at the guild for a revive instead.
+export interface StrandedMember {
+  dungeon: DungeonId;
+  floor: number; // 1-based floor the member fell on
+  left: number; // other dives or matches that may end before the member is lost
+}
+
+// The guild's whole state: the arena's cleared count, the conquered leagues, the members, who is out, the rules each
+// member keeps, and the archive's new parts. The save holds all of it.
+export interface GuildProgress {
+  cleared: number;
+  conquered: string[]; // league ids
+  roster: string[]; // member ids the guild has
+  party: string[]; // the members who go out, in seat order
+  seats: Record<string, Seat>; // the seat each deployed member sits in
+  rules: Record<string, GambitRule[]>;
+  fresh: string[]; // the archive's condition and action parts not used yet
+  dungeons: DungeonId[]; // the dungeons the guild has opened
+  dives: GuildDive[]; // the dives in progress, one per group
+  stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
+  downed: string[]; // the rescued members waiting for a revive
+  memberExp: Record<string, number>; // the experience each member has stored
+  materials: number; // the guild's materials, the dungeons' money
+  introClosed: boolean; // the guild's how-to-play panel is folded away
+  clearSeen: boolean; // the clear screen has been shown once
+}
+
+// The dungeons the guild's conquered leagues have opened, in the dungeon table's order.
+export function openDungeons(progress: GuildProgress): DungeonId[] {
+  return DUNGEON_IDS.filter(id => progress.conquered.includes(DUNGEONS[id].openLeague));
+}
+
+// Keep the guild's own list of open dungeons in step with the conquered leagues.
+export function refreshOpenDungeons(progress: GuildProgress): void {
+  progress.dungeons = openDungeons(progress);
+}
+
+export function dungeonOpen(progress: GuildProgress, id: DungeonId): boolean {
+  return openDungeons(progress).includes(id);
+}
+
+export function createGuildProgress(): GuildProgress {
+  const parts = arenaParts(0);
+  const rules: Record<string, GambitRule[]> = {};
+  const seats: Record<string, Seat> = {};
+  for (const id of INITIAL_MEMBERS) {
+    rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+  }
+  const progress: GuildProgress = {
+    cleared: 0,
+    conquered: [],
+    roster: [...INITIAL_MEMBERS],
+    party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
+    seats,
+    rules,
+    fresh: [],
+    dungeons: [],
+    dives: [],
+    stranded: {},
+    downed: [],
+    memberExp: {},
+    materials: 0,
+    introClosed: false,
+    clearSeen: false,
+  };
+  refreshOpenDungeons(progress);
+  normalizeFormation(progress);
+  return progress;
+}
+
+// The members who are out on a dive. The arena leaves them out until they come home.
+export function divingMemberIds(progress: GuildProgress): string[] {
+  const ids: string[] = [];
+  for (const dive of progress.dives) {
+    for (const member of dive.members) ids.push(member.id);
+  }
+  return ids;
+}
+
+export function guildParts(progress: GuildProgress): ArenaParts {
+  return arenaParts(progress.cleared, progress.roster);
+}
+
+// The rank the conquered leagues open for every member. The arena grows no one by playing.
+export function memberRank(progress: GuildProgress, id: string): number {
+  if (!ROSTER[id]) return 1;
+  return masteryRankCap(progress.conquered.length);
+}
+
+// The members who can go out now: in the guild, not on a dive, not stranded and not waiting for a revive.
+export function readyMemberIds(progress: GuildProgress): string[] {
+  const diving = new Set(divingMemberIds(progress));
+  return progress.roster.filter(id => !diving.has(id) && !progress.stranded[id] && !progress.downed.includes(id));
+}
+
+// The members who go out, in seat order. A member out on a dive, stranded or downed is left out until it comes home.
+export function deployedMembers(progress: GuildProgress): GuildMember[] {
+  const ready = new Set(readyMemberIds(progress));
+  return seatOrder(progress)
+    .filter(id => ready.has(id))
+    .map(id => ROSTER[id])
+    .filter((member): member is GuildMember => member !== undefined);
+}
+
+// The party as the battle reads it: each member's class, row and seat, in seat order. The battle's nearest-target rule
+// takes the front row first and then the line's own order, so this array is the whole formation.
+export function deployedSlots(progress: GuildProgress): PartySlot[] {
+  return deployedMembers(progress).map(member => ({
+    classKind: member.classKind,
+    row: memberRow(progress, member.id),
+    seat: memberSeat(progress, member.id),
+  }));
+}
+
+// The members who carry a part of the archive, bench included, in the guild's roster order. A condition comes from the
+// member's class and character tables; an action from the actions the member can put in a rule at its rank. A member
+// who has not joined the guild is left out.
+export function archivePartHolders(
+  progress: GuildProgress,
+  parts: ArenaParts,
+  kind: ArenaSkillKind,
+  value: string,
+): string[] {
+  const holders: string[] = [];
+  for (const id of ROSTER_ORDER) {
+    if (!progress.roster.includes(id)) continue;
+    const member = ROSTER[id];
+    if (!member) continue;
+    const held =
+      kind === 'condition'
+        ? memberConditionKinds(member).some(condition => condition === value)
+        : memberActions(parts, member, memberRank(progress, id)).some(action => action === value);
+    if (held) holders.push(id);
+  }
+  return holders;
+}
+
+// Bring every member's rules up with the archive, the mastery and the temperament: locked rows drop and short lists
+// fill with the plain attack.
+export function normalizeGuildRules(progress: GuildProgress): void {
+  const parts = guildParts(progress);
+  for (const id of progress.roster) {
+    const member = ROSTER[id];
+    if (!member) continue;
+    progress.rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, member, memberRank(progress, id));
+  }
+}
+
+export function leagueProgress(progress: GuildProgress, league: League): { won: number; total: number } {
+  const indexes = leagueMatchIndexes(league);
+  return { won: indexes.filter(index => index < progress.cleared).length, total: indexes.length };
+}
