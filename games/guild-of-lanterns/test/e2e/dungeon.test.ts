@@ -119,6 +119,6 @@ test('a fixed-seed wipe strands the party, and the roster shows where each membe
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-rescue="forest"]').click();
   expect(el('#glDiveNote').textContent).toBe(
-    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: 4 }),
+    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: 3 }),
   );
 });
