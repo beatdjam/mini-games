@@ -5,7 +5,7 @@ import { WIPE_TUNE } from '../../data/dive.ts';
 import { ELEMENTS } from '../../data/elements.ts';
 import type { GambitRule } from '../../data/gambits.ts';
 import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, type GuildMember } from '../../data/roster.ts';
-import type { Element, Row } from '../../data/types.ts';
+import type { Element, Row, Seat } from '../../data/types.ts';
 import {
   deployedMembers,
   guildParts,
@@ -19,6 +19,8 @@ import {
   normalizeFormation,
   partySeats,
   reviveMember,
+  seatMoveAllowed,
+  setMemberSeat,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { elementOfAction } from '../../logic/elements.ts';
@@ -34,6 +36,10 @@ import { levelRow } from '../parts/levels.ts';
 import { memberPortraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+// The seat the roster is moving from, or null when nothing is chosen. A member's card starts the choice; a second seat
+// ends it with the board's move or swap.
+let selectedRosterSeat: number | null = null;
 
 export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed';
 
@@ -64,9 +70,14 @@ export interface RosterCardModel {
   stateLine: RosterStateLineModel | null;
 }
 
+// What a seat's cell does on a press: select its member, keep as the selected seat, take the selected member, or refuse.
+export type RosterSeatPick = 'select' | 'own' | 'open' | 'blocked' | 'idle';
+
 export interface RosterSeatModel {
   seat: number;
   card: RosterCardModel | null;
+  selected: boolean;
+  pick: RosterSeatPick;
 }
 
 export interface RosterSeatRowModel {
@@ -88,15 +99,30 @@ export interface RosterRenderOptions {
 }
 
 // The roster's choices: who sits in each front and back seat, the bench in the guild's order, and each card's state and
-// buttons.
-export function rosterModel(arena: GuildProgress): RosterModel {
+// buttons. A selected seat marks the move it would make from there: an open seat, a swap, or a refused one.
+export function rosterModel(arena: GuildProgress, selectedSeat: number | null = null): RosterModel {
   const deployed = deployedMembers(arena);
+  const moving = deployed.find(item => memberSeat(arena, item.id) === selectedSeat) ?? null;
   const rows = (['front', 'back'] as const).map(row => ({
     row,
     label: t(`row.${row}`),
     seats: (row === 'front' ? FRONT_SEATS : BACK_SEATS).map(seat => {
       const member = deployed.find(item => memberSeat(arena, item.id) === seat);
-      return { seat, card: member ? rosterCardModel(arena, member.id, true) : null };
+      const pick: RosterSeatPick = !moving
+        ? member
+          ? 'select'
+          : 'idle'
+        : seat === selectedSeat
+          ? 'own'
+          : seatMoveAllowed(arena, moving.id, seat)
+            ? 'open'
+            : 'blocked';
+      return {
+        seat,
+        card: member ? rosterCardModel(arena, member.id, true) : null,
+        selected: moving !== null && seat === selectedSeat,
+        pick,
+      };
     }),
   }));
   const out = new Set(deployed.map(member => member.id));
@@ -155,7 +181,14 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
 export function renderRoster(options: RosterRenderOptions): void {
   renderRosterSummary();
   const arena = guildArena();
-  const model = rosterModel(arena);
+  // A selection that no longer names a deployed member drops away, as when the member went back to the bench.
+  if (
+    selectedRosterSeat !== null &&
+    !deployedMembers(arena).some(item => memberSeat(arena, item.id) === selectedRosterSeat)
+  ) {
+    selectedRosterSeat = null;
+  }
+  const model = rosterModel(arena, selectedRosterSeat);
   const box = $('glRoster');
   box.replaceChildren();
   box.append(rosterSeats(model, arena, options));
@@ -164,7 +197,7 @@ export function renderRoster(options: RosterRenderOptions): void {
 }
 
 // The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
-// dotted slot. The roster only shows the seats; moving them stays on the board.
+// dotted slot. A press on a card selects its member; a press on another seat makes the board's move or swap.
 function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRenderOptions): HTMLElement {
   const area = document.createElement('div');
   area.className = 'roster-seats';
@@ -180,6 +213,10 @@ function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRe
       const cell = document.createElement('div');
       cell.className = 'roster-seat';
       cell.dataset.rosterSeat = String(seat.seat);
+      cell.dataset.rosterPick = seat.pick;
+      if (seat.selected) cell.classList.add('selected');
+      if (seat.pick === 'open') cell.classList.add('open-target');
+      if (seat.pick === 'blocked') cell.classList.add('blocked');
       const member = seat.card ? ROSTER[seat.card.id] : undefined;
       if (seat.card && member) {
         cell.append(rosterCard(arena, seat.card, member, options));
@@ -469,11 +506,41 @@ export function memberStatValues(
   };
 }
 
+// A press on a roster seat. A member's card chooses it; with a member chosen, another seat takes it the way the board
+// does. A refused move keeps the choice, and the seat already chosen puts it away.
+export function chooseRosterSeat(seat: number, refresh: () => void): void {
+  const arena = guildArena();
+  const deployed = deployedMembers(arena);
+  const picked = deployed.find(item => memberSeat(arena, item.id) === seat) ?? null;
+  if (selectedRosterSeat === null) {
+    if (!picked) return;
+    selectedRosterSeat = seat;
+    refresh();
+    return;
+  }
+  const moving = deployed.find(item => memberSeat(arena, item.id) === selectedRosterSeat) ?? null;
+  if (!moving) {
+    selectedRosterSeat = null;
+    refresh();
+    return;
+  }
+  if (seat === selectedRosterSeat) {
+    selectedRosterSeat = null;
+    refresh();
+    return;
+  }
+  if (!setMemberSeat(arena, moving.id, seat as Seat)) return;
+  writeGuildProgress(arena);
+  selectedRosterSeat = null;
+  refresh();
+}
+
 // Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
 // at the end of its class's row, and the front row is pulled back into its bounds.
 export function toggleDeploy(id: string, refresh: () => void): void {
   const arena = guildArena();
   if (!arena.roster.includes(id)) return;
+  selectedRosterSeat = null;
   const at = arena.party.indexOf(id);
   if (at >= 0) {
     if (arena.party.length <= 1) return;

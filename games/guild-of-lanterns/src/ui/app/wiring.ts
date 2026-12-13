@@ -20,7 +20,7 @@ import {
 } from '../parts/soundSettings.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
-import { reviveGuildMember, toggleDeploy } from '../screens/roster.ts';
+import { chooseRosterSeat, reviveGuildMember, toggleDeploy } from '../screens/roster.ts';
 import { closeFightInfo, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
 import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
@@ -255,8 +255,16 @@ function wireGuildRoot(w: Wiring): void {
       return;
     }
     const button = target.closest<HTMLButtonElement>('[data-member]');
-    if (!button) return;
-    toggleDeploy(button.dataset.member ?? '', () => {
+    if (button) {
+      toggleDeploy(button.dataset.member ?? '', () => {
+        w.clampSelection();
+        renderGuild(w.guildPanes);
+      });
+      return;
+    }
+    const seat = target.closest<HTMLElement>('[data-roster-seat]');
+    if (!seat) return;
+    chooseRosterSeat(Number(seat.dataset.rosterSeat), () => {
       w.clampSelection();
       renderGuild(w.guildPanes);
     });

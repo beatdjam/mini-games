@@ -439,7 +439,9 @@
     - 札には「Lv（レベル）」と、次のレベルまでの経験の細い帯を出す。上限に届いた仲間は帯の代わりに「上限」と出し、早熟・大器晩成の仲間は伸び方の名前を添える。普通は名前を出さず、描き方は `levelRow` in `src/ui/parts/levels.ts`。
     - 能力の小さな表には、今の熟練での HP・攻撃・防御・速さと、魔法使いと僧侶は MP、剣士と弓使いは気力の上限を出す。値はその仲間のレベルと伸び方（10章）の職業の伸びと熟練の伸びで計算する。数字にはマウスを載せたときだけ出る1行の説明（`title`）を付ける。定義は `memberStats` in `src/logic/memberStats.ts`・`memberStatValues`・`rosterStats` in `src/ui/screens/roster.ts`。
     - 札には「技」の行を1つ置き、その仲間が今覚えている技（`COMMON_ACTIONS` を除く行動）を名前のチップで並べる。効き目はマウスを載せたときの `title` に出す。まだ開いていない技は出さない。定義は `skillChips` in `src/ui/parts/chips.ts`。
-    - 出る仲間は前列1〜3・後列4〜6の席に置き、空いた席は点線で出す。肖像は `--gl-roster-portrait` の大きさで丸く切り抜き、席の入れ替えは組む画面の盤面だけで行う。定義は `renderRoster`・`rosterCard`・`rosterSeats`。
+    - 出る仲間は前列1〜3・後列4〜6の席に置き、空いた席は点線で出す。肖像は `--gl-roster-portrait` の大きさで丸く切り抜く。
+      - 席の札を押すとその仲間を選び、空いた席か他の仲間の席を押すと、組む画面の盤面と同じ決まりで移動か入れ替えをする。決まりで許されない席は押せない見た目にする。定義は `rosterModel`・`chooseRosterSeat`・`renderRoster`・`rosterCard`・`rosterSeats`。
+      - 移した席はギルドに保存し、組む画面の盤面にも同じ席で出る。
     - 出る仲間の札の下に、その人のルールの1行目を組む画面の行と同じ文で出す。定義は `ruleSentence`。
     - 控えの仲間は席の下の「控え」の欄に並べる。出る仲間が満員で「出場させる」が押せないときだけ一段暗く彩度を落とし、空きがあるときは出る仲間の札と同じ明るさで「出場させる」を主ボタンの見た目にする。定義は `rosterBench`・`rosterCard`。
     - 遭難した仲間の札には「遭難（森 3 階・あと n 回）」を出し、遭難したままでは出場させない。倒れた仲間の札には「倒れた」と、`WIPE_TUNE.reviveMaterials` の素材を払う蘇生のボタンを出す。札の見た目と操作は `rosterCard`・`reviveGuildMember` in `src/ui/screens/roster.ts`。
