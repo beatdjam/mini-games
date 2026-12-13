@@ -7,6 +7,7 @@ import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import type { BattleResult } from '../../src/logic/battle.ts';
 import { startArenaBattle } from '../../src/logic/arena.ts';
 import { createGuildDive } from '../../src/logic/guildDive.ts';
+import { experienceForLevel } from '../../src/logic/growth.ts';
 import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
 import { finishArenaMatch } from '../../src/logic/arena.ts';
 import { battleResult } from '../../src/logic/battle.ts';
@@ -93,6 +94,7 @@ test('the conquest names the member, the seat and each skill the new rank opened
   expect(model.conquest!.title).toBe(t('guild.conquest.title'));
   expect(model.conquest!.members.map(member => member.name)).toContain(t('member.cleric-1'));
   expect(model.conquest!.seats).toBe(t('guild.conquest.seats', { n: 1 }));
+  expect(model.conquest!.capLine).toBe(t('guild.capRise', { before: 5, after: 10 }));
   expect(model.conquest!.unlockLines).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
   expect(model.conquest!.unlockLines).toContain(
     `${t('guild.conquest.all')}: ${t('guild.conquest.stat', { pct: Math.round(MASTERY_TUNE.statPerRank * 100) })}`,
@@ -180,6 +182,28 @@ test('the trial dive’s result shows the depth and reward, and Again leads on',
   expect(model.floors).toHaveLength(2);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
   expect(model.jingle).toBe('win');
+});
+
+test('the dive result names the level a member raised to and the cap word at the top', () => {
+  const progress = noviceConqueredGuild();
+  const ids = progress.party.slice(0, 3);
+  const dive = createGuildDive(progress, { dungeon: 'forest', seed: 7, members: ids, retreat: [] });
+  expect(dive).not.toBeNull();
+  dive!.end = 'clear';
+  dive!.depth = 1;
+  dive!.exp = 10;
+  dive!.money = 6;
+  progress.memberExp[ids[0]!] = experienceForLevel(6);
+  progress.memberExp[ids[1]!] = experienceForLevel(10);
+  progress.memberExp[ids[2]!] = experienceForLevel(6);
+  dive!.levelsBefore = { [ids[0]!]: 5, [ids[1]!]: 10, [ids[2]!]: 6 };
+  const model = guildDiveResultModel(progress, dive!);
+  expect(model.expShares.map(share => share.level)).toEqual([
+    t('guild.levelUp', { before: 5, after: 6 }),
+    t('guild.capReached'),
+    null,
+  ]);
+  expect(model.expShares[1]?.capped).toBe(true);
 });
 
 test('the guild dive pays an even experience share and names the stranded floor after a wipe', () => {

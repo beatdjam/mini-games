@@ -229,3 +229,47 @@ span.seat-emblem {
     radial-gradient(circle at 40% 35%, var(--gl-emblem), var(--gl-sunk)) content-box,
     linear-gradient(var(--gl-face-frame-top), var(--gl-face-frame-bottom)) border-box;
 }
+
+/* A member's level and its way to the next one: a thin band, or the cap's word in place of the band (provisional, 仮). */
+.level-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--gl-font-small);
+  line-height: 1.3;
+  color: var(--gl-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.level-tag {
+  flex: 0 0 auto;
+  font-weight: 800;
+}
+
+.level-growth {
+  flex: 0 0 auto;
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-dim);
+}
+
+.level-cap {
+  flex: 0 0 auto;
+  font-weight: 800;
+  color: var(--gl-lamp);
+}
+
+.level-band {
+  flex: 1 1 auto;
+  max-width: 96px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--gl-bar-track);
+  overflow: hidden;
+}
+
+.level-band > span {
+  display: block;
+  height: 100%;
+  background: var(--gl-lamp);
+}

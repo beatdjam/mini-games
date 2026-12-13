@@ -13,6 +13,14 @@ import {
 } from '../../data/roster.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import type { GuildDive } from '../dive.ts';
+import {
+  experienceForLevel,
+  guildLevelCap,
+  levelForExperience,
+  levelProgress,
+  memberLevelCap,
+  type LevelProgress,
+} from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { memberActions, memberRow, memberSeat, normalizeFormation, normalizeMemberRules, seatOrder } from './party.ts';
 import { arenaParts, partySeats, type ArenaParts, type ArenaSkillKind } from './rewards.ts';
@@ -63,8 +71,12 @@ export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
   const seats: Record<string, Seat> = {};
+  const memberExp: Record<string, number> = {};
+  // The first members start at the new guild's cap. A conquered league brings its member at the cap before it (9章).
+  const startExp = experienceForLevel(guildLevelCap(0));
   for (const id of INITIAL_MEMBERS) {
     rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+    memberExp[id] = startExp;
   }
   const progress: GuildProgress = {
     cleared: 0,
@@ -78,7 +90,7 @@ export function createGuildProgress(): GuildProgress {
     dives: [],
     stranded: {},
     downed: [],
-    memberExp: {},
+    memberExp,
     materials: 0,
     introClosed: false,
     clearSeen: false,
@@ -105,6 +117,17 @@ export function guildParts(progress: GuildProgress): ArenaParts {
 export function memberRank(progress: GuildProgress, id: string): number {
   if (!ROSTER[id]) return 1;
   return masteryRankCap(progress.conquered.length);
+}
+
+// The member's level: the level its stored experience reaches, held to the guild's cap and its own.
+export function memberLevel(progress: GuildProgress, id: string): number {
+  const cap = memberLevelCap(progress.conquered.length, id);
+  return Math.min(levelForExperience(progress.memberExp[id] ?? 0), cap);
+}
+
+// The member's level and how far its experience has come towards the next one, held to the guild's cap and its own.
+export function memberLevelProgress(progress: GuildProgress, id: string): LevelProgress {
+  return levelProgress(progress.memberExp[id] ?? 0, memberLevelCap(progress.conquered.length, id));
 }
 
 // The members who can go out now: in the guild, not on a dive, not stranded and not waiting for a revive.

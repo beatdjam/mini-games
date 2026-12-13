@@ -1,10 +1,10 @@
 // The arena table: every match is run with the strongest build the parts allow at that point, with the build at the
 // league's rank cap, with the build that does no thinking, and with the build that fires the area hit whenever it can.
-import { ARENA_MATCHES, ARENA_TUNE, type ArenaMatch } from '../../data/arena.ts';
+import { ARENA_MATCHES, type ArenaMatch } from '../../data/arena.ts';
 import type { ActionKind, GambitCondition, GambitRule } from '../../data/gambits.ts';
 import { ROSTER } from '../../data/roster.ts';
 import type { ClassKind, EnemySpawn, Row } from '../../data/types.ts';
-import { arenaParts, type ArenaParts } from '../../logic/arena.ts';
+import { arenaEnemyLevelForMatch, arenaParts, type ArenaParts } from '../../logic/arena.ts';
 import { createBattle, stepBattle } from '../../logic/battle.ts';
 import {
   arenaRate,
@@ -96,7 +96,7 @@ export function buildArenaReport(seeds = ARENA_SEEDS): ArenaReport {
   const markdown = [
     '# Guild of Lanterns: 闘技場の試合 × 組',
     '',
-    `各試合を ${seeds} の種で、その時点で組める一番強い組・段の上限まで育てた組・何も考えない組・範囲攻撃を撃ち続ける組の4つで回した。レベルは全試合 ${ARENA_TUNE.level} に固定。`,
+    `各試合を ${seeds} の種で、その時点で組める一番強い組・段の上限まで育てた組・何も考えない組・範囲攻撃を撃ち続ける組の4つで回した。仲間はその時点のギルドの上限のレベルで、敵はリーグと試合ごとのレベルで戦う。`,
     '一番強い組は、手に入っている部品と熟練で覚えた技だけを使って、ルールを1つずつ差し替えながら勝率が上がる組を探したもの。',
     '熟練は、その試合までを初めて勝ち進んだときの点と段にした。段の上限は制覇したリーグの数 + 1。',
     `狙いは、一番強い組がどの試合も勝率 ${ARENA_TARGET_WIN}% 以上、何も考えない組が${ARENA_EASY_MATCHES + 1}試合目以降 ${ARENA_NAIVE_MAX}% 未満。`,
@@ -301,7 +301,9 @@ function arenaSkillShare(
     const run = createBattle({
       enemies: match.enemies,
       seed,
-      level: ARENA_TUNE.level,
+      levels: parts.levels,
+      growth: parts.growthKinds,
+      enemyLevel: arenaEnemyLevelForMatch(match.id),
       party: parts.allies,
       partyGambits: rules as GambitRule[][],
       slotLimit: arenaSlotLimit(parts),

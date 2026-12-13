@@ -44,6 +44,8 @@ export {
   dungeonOpen,
   guildParts,
   leagueProgress,
+  memberLevel,
+  memberLevelProgress,
   memberRank,
   normalizeGuildRules,
   openDungeons,
@@ -52,5 +54,6 @@ export {
   type GuildProgress,
   type StrandedMember,
 } from './guild/progress.ts';
+export { arenaEnemyLevel, arenaEnemyLevelForMatch, guildLevelCap, memberGrowthKind } from './growth.ts';
 export { endStrandedWait, rescueStranded, reviveMember, strandParty } from './guild/stranded.ts';
 export { finishArenaMatch, startArenaBattle, type ArenaSettle } from './guild/arenaBattle.ts';

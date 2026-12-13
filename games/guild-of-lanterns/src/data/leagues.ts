@@ -2,8 +2,10 @@
 // here is provisional (仮). A league's matches keep the arena's own order.
 import { ARENA_MATCHES, type ArenaPart } from './arena.ts';
 
+export type LeagueId = 'novice' | 'horde' | 'crypt' | 'deep';
+
 export interface League {
-  id: string;
+  id: LeagueId;
   matchIds: readonly string[];
   recruit: string | null; // a member id from ROSTER, or null for a league that adds no one
 }

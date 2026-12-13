@@ -1,6 +1,6 @@
 // The tools every comparison table shares: how a party is built up, how a build's win rate is counted, and how a table
 // and its checks are written out.
-import { ARENA_TUNE, type ArenaMatch } from '../../data/arena.ts';
+import type { ArenaMatch } from '../../data/arena.ts';
 import { ELEMENTS, ELEMENT_BEATS } from '../../data/elements.ts';
 import {
   pairAllowed,
@@ -14,7 +14,15 @@ import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, type GuildMember } from '../../
 import { BATTLE_RULES } from '../../data/rules.ts';
 import { GAMBIT_TUNE, MASTERY_TUNE } from '../../data/tune.ts';
 import type { Element } from '../../data/types.ts';
-import { memberActions, memberConditions, partySeats, type ArenaParts } from '../../logic/arena.ts';
+import {
+  arenaEnemyLevelForMatch,
+  guildLevelCap,
+  memberActions,
+  memberConditions,
+  memberGrowthKind,
+  partySeats,
+  type ArenaParts,
+} from '../../logic/arena.ts';
 import { battleResult, createBattle, stepBattle } from '../../logic/battle.ts';
 import { masteryRankCap, masteryRankForPoints, masterySlotBonus } from '../../logic/mastery.ts';
 
@@ -51,8 +59,9 @@ function conqueredBefore(index: number): number {
   }).length;
 }
 
-// The party a table cell runs with: its members and the mastery rank the match would meet. 'normal' is a straight run
-// of first wins; 'cap' is the league's current highest rank. The party fills the seats the match has opened.
+// The party a table cell runs with: its members, the mastery rank the match would meet and every member at the guild's
+// level cap at that point. 'normal' is a straight run of first wins; 'cap' is the league's current highest rank. The
+// party fills the seats the match has opened.
 export function withArenaMastery(parts: ArenaParts, index: number, mode: 'normal' | 'cap'): ArenaParts {
   const members = parts.members ?? ARENA_MEMBERS.slice(0, Math.min(partySeats(index), ARENA_MEMBERS.length));
   const allies = parts.members
@@ -63,8 +72,11 @@ export function withArenaMastery(parts: ArenaParts, index: number, mode: 'normal
   const masteryRanks = members.map(member =>
     mode === 'cap' ? cap : Math.min(masteryRankForPoints(member, points), cap),
   );
+  const level = guildLevelCap(conqueredBefore(index));
+  const levels = members.map(() => level);
+  const growthKinds = members.map(member => memberGrowthKind(member.id));
   const slotLimit = parts.slots + Math.max(0, ...masteryRanks.map(rank => masterySlotBonus(rank)));
-  return { ...parts, allies, members, masteryRanks, slotLimit };
+  return { ...parts, allies, members, masteryRanks, levels, growthKinds, slotLimit };
 }
 
 function arenaMemberAt(parts: ArenaParts, index: number): GuildMember {
@@ -130,7 +142,9 @@ function arenaCell(
     const run = createBattle({
       enemies: match.enemies,
       seed,
-      level: ARENA_TUNE.level,
+      levels: parts.levels,
+      growth: parts.growthKinds,
+      enemyLevel: arenaEnemyLevelForMatch(match.id),
       party: parts.allies,
       partyGambits: rules as GambitRule[][],
       slotLimit: arenaSlotLimit(parts),

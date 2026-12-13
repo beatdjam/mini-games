@@ -29,6 +29,7 @@ import { elementColor } from '../elementHints.ts';
 import { skillChips } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
+import { levelRow } from '../parts/levels.ts';
 import { memberPortraitUrl } from '../members.ts';
 import { makeCondition, writePageSave } from '../save.ts';
 
@@ -334,7 +335,9 @@ function renderMemberHeader(input: RulesInput): void {
   const skills = skillChips(input.actionsAt(index), 'build-member-skills', input.text.opponents.length);
   body.append(name);
   if (skills) body.append(skills);
-  body.append(meta, heading);
+  body.append(meta);
+  if (member) body.append(levelRow(guildArena(), member.id, 'build-member-level'));
+  body.append(heading);
   box.append(portrait, body);
   box.hidden = false;
 }

@@ -22,12 +22,13 @@ import {
   type StrandedMember,
 } from '../arena.ts';
 import type { GuildDive, GuildDiveMember } from '../dive.ts';
+import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import type { DungeonId, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 8;
+export const ARENA_SAVE_VERSION = 9;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -81,7 +82,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     dives: readDives(data.dives),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
-    memberExp: readMemberExp(data.memberExp),
+    memberExp: readMemberExp(data.memberExp, conquered.length),
     materials: readCount(data.materials),
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
@@ -340,12 +341,12 @@ function readStranded(
   return stranded;
 }
 
-function readMemberExp(raw: unknown): Record<string, number> {
+function readMemberExp(raw: unknown, conquered: number): Record<string, number> {
   const exp: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return exp;
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!ROSTER[id]) continue;
-    exp[id] = readCount(value);
+    exp[id] = clampExperience(readCount(value), memberLevelCap(conquered, id));
   }
   return exp;
 }

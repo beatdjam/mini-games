@@ -1,0 +1,121 @@
+// The guild's growth: the experience a level asks, the level it reaches, the guild's cap and each member's, the pace
+// the class growth is spread over, and the level and values the enemies fight with. It reads the tables and never
+// draws. Everything here is provisional (仮).
+import { ARENA_MATCHES } from '../data/arena.ts';
+import {
+  ARENA_ENEMY_LEVELS,
+  ENEMY_GROWTH,
+  GROWTH_PACE,
+  GROWTH_TUNE,
+  MEMBER_GROWTH,
+  type GrowthKind,
+} from '../data/growth.ts';
+import { leagueMatchIndexes, leagueOfMatch } from '../data/leagues.ts';
+import type { EnemyDef } from '../data/types.ts';
+
+// The experience one level asks, from that level to the next.
+export function experienceStep(level: number): number {
+  return Math.round(GROWTH_TUNE.expBase * Math.pow(Math.max(1, level), GROWTH_TUNE.expPower));
+}
+
+// The experience a member has gathered on reaching this level: level 1 starts at 0.
+export function experienceForLevel(level: number): number {
+  let total = 0;
+  for (let at = 1; at < Math.max(1, Math.floor(level)); at++) total += experienceStep(at);
+  return total;
+}
+
+// The level a member's gathered experience reaches.
+export function levelForExperience(experience: number): number {
+  let total = 0;
+  for (let level = 1; level < GROWTH_TUNE.maxLevel; level++) {
+    total += experienceStep(level);
+    if (experience < total) return level;
+  }
+  return GROWTH_TUNE.maxLevel;
+}
+
+// The guild's level cap: the first value for a new guild, and each conquered league raises it to the next.
+export function guildLevelCap(conquered: number): number {
+  const caps = GROWTH_TUNE.guildLevelCap;
+  const at = Math.max(0, Math.min(caps.length - 1, Math.floor(conquered)));
+  return caps[at]!;
+}
+
+// The member's pace. A member the table does not name grows at the normal pace.
+export function memberGrowthKind(id: string): GrowthKind {
+  return MEMBER_GROWTH[id]?.kind ?? 'normal';
+}
+
+// The level the member can never pass: the smaller of the guild's cap and its own.
+export function memberLevelCap(conquered: number, id: string): number {
+  return Math.min(guildLevelCap(conquered), MEMBER_GROWTH[id]?.cap ?? GROWTH_TUNE.maxLevel);
+}
+
+// The experience a member keeps at this cap: the rest does not go in.
+export function clampExperience(experience: number, cap: number): number {
+  return Math.min(Math.max(0, Math.floor(experience)), experienceForLevel(cap));
+}
+
+// Where a member stands on its way to the next level: the level it reached, the experience it has gathered since,
+// and what the next level asks. A member at its cap has no next level.
+export interface LevelProgress {
+  level: number;
+  cap: number;
+  atCap: boolean;
+  into: number;
+  need: number;
+}
+
+export function levelProgress(experience: number, cap: number): LevelProgress {
+  const top = Math.max(1, Math.min(GROWTH_TUNE.maxLevel, Math.floor(cap)));
+  const level = Math.min(levelForExperience(experience), top);
+  const need = experienceStep(level);
+  const atCap = level >= top;
+  const into = atCap ? need : Math.max(0, Math.min(need, Math.floor(experience) - experienceForLevel(level)));
+  return { level, cap: top, atCap, into, need };
+}
+
+// The weight a level carries on the class growth: each level from 2 to this one is worth its pace's share, so early
+// growth is heavy at low levels and late growth at high ones.
+export function growthWeight(kind: GrowthKind, level: number): number {
+  const pace = GROWTH_PACE[kind];
+  let weight = 0;
+  for (let at = 2; at <= Math.max(1, Math.floor(level)); at++) {
+    weight += at <= pace.turnAt ? pace.first : pace.after;
+  }
+  return weight;
+}
+
+// The enemy's level for a match in the arena's order: the league's first match and a step for each next one.
+export function arenaEnemyLevel(index: number): number {
+  const league = leagueOfMatch(index);
+  if (!league) return ENEMY_GROWTH.tableLevel;
+  const range = ARENA_ENEMY_LEVELS[league.id];
+  const at = Math.max(0, leagueMatchIndexes(league).indexOf(index));
+  return Math.min(range.max, range.start + at * range.step);
+}
+
+// The enemy's level for a match id. The tool tables name their matches, not their places.
+export function arenaEnemyLevelForMatch(id: string): number {
+  return arenaEnemyLevel(ARENA_MATCHES.findIndex(match => match.id === id));
+}
+
+export interface EnemyStats {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+}
+
+// An enemy's values at a level: its table values are written for the table's own level, and each level past it adds
+// the growth's share of them.
+export function enemyStats(def: EnemyDef, level: number): EnemyStats {
+  const grown = Math.max(0, Math.floor(level) - ENEMY_GROWTH.tableLevel);
+  return {
+    hp: Math.round(def.hp * (1 + ENEMY_GROWTH.hp * grown)),
+    atk: def.atk * (1 + ENEMY_GROWTH.atk * grown),
+    def: def.def * (1 + ENEMY_GROWTH.def * grown),
+    speed: def.speed * (1 + ENEMY_GROWTH.speed * grown),
+  };
+}

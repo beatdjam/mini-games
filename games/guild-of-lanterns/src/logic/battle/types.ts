@@ -1,6 +1,7 @@
 // The shapes one battle passes around: a character, its run, the events of a step and the result. Nothing here runs.
 import type { Rng } from '@engine/core/index.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
+import type { GrowthKind } from '../../data/growth.ts';
 import type { GambitActor } from '../gambit.ts';
 import type { BattleRules } from '../../data/rules.ts';
 import type { BattleTune, CritTune } from '../../data/tune.ts';
@@ -67,7 +68,10 @@ export type BattleEnemies =
 export type BattleOptions = BattleGambits &
   BattleEnemies & {
     seed: number;
-    level: number;
+    level?: number; // the level every party slot uses when `levels` leaves it out
+    levels?: readonly number[]; // each party slot's own level; left out, every slot uses `level`
+    growth?: readonly GrowthKind[]; // each party slot's growth pace; left out, every slot grows normally
+    enemyLevel?: number; // the level the enemies fight at; left out, the enemy table's own level
     rules?: BattleRules; // left out, the game's own tables are used; the comparison passes the values it is trying
     start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
     party?: readonly PartySlot[]; // left out, the game's own PARTY is used

@@ -183,14 +183,15 @@ test('the battle result leads on to the next match, a rebuild, or the guild', as
   expect(el('#glBuildTitle').textContent).toContain(t('arena.match.sky'));
   expect(document.querySelector('#glArenaMatches')).toBeNull();
 
-  // A loss makes "Rebuild" the main button and leaves the next match out.
+  // A match not won (a loss, or a draw at the time limit) makes "Rebuild" the main button and leaves the next match
+  // out. A party that only guards cannot win; with the members at their own levels it may hold out to a draw.
   resetLeague('novice');
   showLeagueMatches('novice');
   leagueMatch(0).click();
   for (let member = 0; member < 3; member++) setAllRules(member, 'alwaysSelf', 'guard');
   await setSeed(0);
   el<HTMLButtonElement>('#glFight').click();
-  expect(el('#glResult .result-headline').textContent).toBe(t('result.lose'));
+  expect([t('result.lose'), t('result.draw')]).toContain(el('#glResult .result-headline').textContent);
   expect(el<HTMLElement>('#glRebuild').hidden).toBe(false);
   expect(el<HTMLButtonElement>('#glRebuild').classList.contains('primary')).toBe(true);
   expect(el<HTMLButtonElement>('#glNext').hidden).toBe(true);

@@ -9,6 +9,7 @@ import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
 import type { DungeonId, EncounterId } from '../../data/types.ts';
 import {
+  guildLevelCap,
   guildParts,
   memberSlotsFor,
   type ArenaSettle,
@@ -17,6 +18,7 @@ import {
 } from '../../logic/arena.ts';
 import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
 import type { DiveEnd, DiveFloor, DiveResult, GuildDive } from '../../logic/dive.ts';
+import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult } from '../../logic/guildDive.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { heading } from '../parts/headings.ts';
@@ -81,11 +83,13 @@ export interface ConquestMemberModel {
   meta: string;
 }
 
-// The conquest's frame: the member it brought, the seat it opened and one short line per skill, slot or stat gain.
+// The conquest's frame: the member it brought, the seat it opened, the cap it raised and one short line per skill,
+// slot or stat gain.
 export interface ConquestModel {
   title: string;
   members: ConquestMemberModel[];
   seats: string | null;
+  capLine: string | null;
   unlockLines: string[];
 }
 
@@ -94,8 +98,11 @@ export function conquestModel(
   members: readonly GuildMember[],
   alwaysRewards: readonly ArenaPart[],
   unlocks: readonly MasteryUnlock[],
+  conquered: number,
 ): ConquestModel {
   const seats = alwaysRewards.reduce((sum, part) => (part.kind === 'seats' ? sum + part.seats : sum), 0);
+  const capAfter = guildLevelCap(arena.conquered.length);
+  const capBefore = guildLevelCap(Math.max(0, arena.conquered.length - conquered));
   return {
     title: t('guild.conquest.title'),
     members: members.map(member => ({
@@ -103,6 +110,7 @@ export function conquestModel(
       meta: memberMeta(arena, member),
     })),
     seats: seats > 0 ? t('guild.conquest.seats', { n: seats }) : null,
+    capLine: capAfter > capBefore ? t('guild.capRise', { before: capBefore, after: capAfter }) : null,
     unlockLines: masteryUnlockLines(arena, unlocks),
   };
 }
@@ -225,9 +233,18 @@ export interface ArenaResultInput {
 export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
   const facts = resultFactsModel(input.result);
   if (input.nextMatch) facts.push(t('arena.nextMatch', { match: t(`arena.match.${input.nextMatch.id}`) }));
+  const capRaised =
+    guildLevelCap(input.arena.conquered.length) >
+    guildLevelCap(Math.max(0, input.arena.conquered.length - input.settle.conquered.length));
   const conquest =
-    input.settle.recruited.length || input.settle.alwaysRewards.length
-      ? conquestModel(input.arena, input.settle.recruited, input.settle.alwaysRewards, input.settle.masteryUnlocks)
+    input.settle.recruited.length || input.settle.alwaysRewards.length || capRaised
+      ? conquestModel(
+          input.arena,
+          input.settle.recruited,
+          input.settle.alwaysRewards,
+          input.settle.masteryUnlocks,
+          input.settle.conquered.length,
+        )
       : null;
   const reward = input.settle.rewards.length ? rewardModel(input.settle.rewards, input.opponentCount) : null;
   const notes: string[] = [];
@@ -313,10 +330,12 @@ export function diveResultModel(result: DiveResult, dungeon: DungeonId): DiveRes
 export interface DiveExpShareModel {
   name: string;
   exp: number;
+  level: string | null;
+  capped: boolean;
 }
 
-// The guild dive's result: the same floors, plus the materials, the experience each member brought home and the
-// stranded floor after a wipe.
+// The guild dive's result: the same floors, plus the materials, the experience each member brought home, the level it
+// raised, and the stranded floor after a wipe.
 export interface GuildDiveResultModel extends DiveResultModel {
   expTitle: string | null;
   expShares: DiveExpShareModel[];
@@ -336,8 +355,24 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
     jingle: result.end === 'clear' ? 'win' : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
-    expShares: shares.map(share => ({ name: `${t(`member.${share.id}`)} `, exp: share.exp })),
+    expShares: shares.map(share => diveExpShare(arena, dive, share)),
     stranded: result.end === 'wipe' ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
+  };
+}
+
+// One member's experience row: a level-up names the levels before and after it, and a member at its cap takes no more.
+function diveExpShare(arena: GuildProgress, dive: GuildDive, share: { id: string; exp: number }): DiveExpShareModel {
+  const after = levelProgress(arena.memberExp[share.id] ?? 0, memberLevelCap(arena.conquered.length, share.id));
+  const before = dive.levelsBefore?.[share.id] ?? after.level;
+  return {
+    name: `${t(`member.${share.id}`)} `,
+    exp: share.exp,
+    level: after.atCap
+      ? t('guild.capReached')
+      : after.level > before
+        ? t('guild.levelUp', { before, after: after.level })
+        : null,
+    capped: after.atCap,
   };
 }
 
@@ -583,6 +618,7 @@ function conquestReveal(model: ConquestModel): HTMLElement {
   box.append(head);
   for (const member of model.members) box.append(memberRevealItem(member));
   if (model.seats) box.append(textLine(model.seats));
+  if (model.capLine) box.append(textLine(model.capLine));
   if (model.unlockLines.length) box.append(unlockLinesBox(model.unlockLines));
   return box;
 }
@@ -669,6 +705,12 @@ function diveExpRow(share: DiveExpShareModel): HTMLElement {
   amount.className = 'dive-exp-value';
   amount.textContent = String(share.exp);
   row.append(name, amount);
+  if (share.level) {
+    const level = document.createElement('span');
+    level.className = share.capped ? 'dive-exp-level capped' : 'dive-exp-level';
+    level.textContent = share.level;
+    row.append(level);
+  }
   return row;
 }
 
