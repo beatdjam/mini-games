@@ -2,6 +2,7 @@
 // reset row that wipes the guild. The choices are pure models; the draw functions below make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
+import { ARENA_ENEMY_LEVELS } from '../../data/growth.ts';
 import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../../data/leagues.ts';
 import type { EnemyKind } from '../../data/types.ts';
 import { BATTLE_LEAGUE_BACKDROPS, type BattleBackdropId } from '../../data/view.ts';
@@ -9,6 +10,7 @@ import {
   arenaMatchOpen,
   arenaMatchWon,
   firstOpenMatch,
+  guildLevelCap,
   leagueConquered,
   leagueOpen,
   leagueProgress,
@@ -61,17 +63,22 @@ export interface LeagueCardModel {
   theme: string;
   mark: string;
   progress: string;
+  enemyLevel: string;
+  capLine: string | null;
   foes: LeagueFoe[];
   reward: LeagueRewardPreview;
   backdrop: BattleBackdropId;
 }
 
-// The four cards: each one's open/conquered/locked state, its reward, and the enemy faces in the arena's order.
+// The four cards: each one's open/conquered/locked state, its reward, the enemies' level, the cap its conquest raises,
+// and the enemy faces in the arena's order.
 export function leagueCardsModel(arena: GuildProgress, selected: string): LeagueCardModel[] {
   return LEAGUES.map(league => {
     const state = leagueCardState(arena, league);
     const open = state !== 'locked';
     const progress = leagueProgress(arena, league);
+    const at = LEAGUES.indexOf(league);
+    const cap = guildLevelCap(at + 1);
     return {
       id: league.id,
       state,
@@ -80,11 +87,20 @@ export function leagueCardsModel(arena: GuildProgress, selected: string): League
       theme: t(`league.${league.id}.theme`),
       mark: t(state === 'conquered' ? 'guild.conquered' : open ? 'guild.open' : 'guild.locked'),
       progress: t('guild.leagueMatches', { won: progress.won, total: progress.total }),
+      enemyLevel: leagueEnemyLevel(league),
+      capLine: state !== 'conquered' && cap > guildLevelCap(at) ? t('guild.conquestCap', { n: cap }) : null,
       foes: leagueEnemyKinds(league).map(kind => ({ kind, alt: open ? t(`enemy.${kind}`) : '' })),
       reward: leagueRewardPreviewModel(league),
       backdrop: BATTLE_LEAGUE_BACKDROPS[league.id] ?? LEAGUE_BACKDROP_FALLBACK,
     };
   });
+}
+
+// The level the league's matches fight at, from its first match to its highest.
+function leagueEnemyLevel(league: League): string {
+  const range = ARENA_ENEMY_LEVELS[league.id];
+  if (range.start === range.max) return t('guild.enemyLevelOne', { n: range.start });
+  return t('guild.enemyLevel', { min: range.start, max: range.max });
 }
 
 function leagueCardState(arena: GuildProgress, league: League): LeagueCardState {
@@ -264,17 +280,29 @@ function leagueCard(card: LeagueCardModel): HTMLElement {
   theme.textContent = card.theme;
   const foot = document.createElement('span');
   foot.className = 'league-foot';
+  const stats = document.createElement('span');
+  stats.className = 'league-stats';
   const meta = document.createElement('span');
   meta.className = 'league-meta';
   meta.textContent = card.progress;
+  const level = document.createElement('span');
+  level.className = 'league-level';
+  level.textContent = card.enemyLevel;
+  stats.append(meta, level);
   const reward = document.createElement('span');
   reward.className = 'league-reward-group';
   const rewardLabel = document.createElement('span');
   rewardLabel.className = 'league-reward-label';
   rewardLabel.textContent = t('guild.conquest.title');
   reward.append(rewardLabel, leagueRewardPreview(card.reward));
+  if (card.capLine) {
+    const cap = document.createElement('span');
+    cap.className = 'league-cap';
+    cap.textContent = card.capLine;
+    reward.append(cap);
+  }
   reward.title = reward.textContent ?? '';
-  foot.append(meta, reward);
+  foot.append(stats, reward);
   const body = document.createElement('span');
   body.className = 'league-body';
   body.append(head, theme, leagueFoeList(card.foes), foot);

@@ -63,6 +63,9 @@ export interface GuildDive {
   end: DiveEnd | null;
   exp: number;
   money: number;
+  // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does
+  // not keep them, since a settled dive leaves the guild's list.
+  levelsBefore?: Record<string, number>;
 }
 
 // One floor, as the page shows it after the battle.

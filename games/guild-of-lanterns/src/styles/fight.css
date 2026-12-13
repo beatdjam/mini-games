@@ -126,6 +126,16 @@
   color: var(--gl-muted);
 }
 
+.dive-exp-level {
+  margin-left: 8px;
+  color: var(--gl-lamp);
+  font-weight: 800;
+}
+
+.dive-exp-level.capped {
+  color: var(--gl-lamp-soft);
+}
+
 #glBattle {
   /* the fight screen's own sizes (provisional, 仮) */
   --gl-enemy-front-width: 116px; /* provisional (仮): the nearer enemy card */

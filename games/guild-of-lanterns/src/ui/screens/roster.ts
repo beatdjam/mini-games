@@ -30,6 +30,7 @@ import { skillActions, skillChips } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
+import { levelRow } from '../parts/levels.ts';
 import { memberPortraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -256,6 +257,9 @@ function rosterCard(
   const temperament = document.createElement('span');
   temperament.className = 'roster-temperament';
   temperament.textContent = t(`temperament.${member.temperament}`);
+  const tags = document.createElement('div');
+  tags.className = 'roster-tags';
+  tags.append(levelRow(arena, member.id, 'roster-level'), temperament);
   const elements = memberElementChips(member, 'roster-elements');
   const button = document.createElement('button');
   button.type = 'button';
@@ -264,7 +268,7 @@ function rosterCard(
   button.textContent = card.toggle.label;
   button.disabled = card.toggle.disabled;
   if (card.toggle.primary) button.classList.add('primary');
-  body.append(head, meta, temperament, rosterStats(arena, member));
+  body.append(head, meta, tags, rosterStats(arena, member));
   if (elements) body.append(elements);
   if (card.stateLine) {
     const state = document.createElement('span');

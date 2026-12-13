@@ -226,6 +226,15 @@
   border: 0;
 }
 
+.guild-cap {
+  align-self: center;
+  margin-right: 2px;
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--gl-lamp-soft);
+}
+
 .guild-tabs button {
   font-size: var(--gl-font-label);
   letter-spacing: 0.06em;
@@ -472,6 +481,26 @@
 
 .league-meta {
   color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.league-stats {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.league-level {
+  color: var(--gl-lamp-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.league-cap {
+  color: var(--gl-lamp);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -891,6 +920,22 @@
   padding: 0 6px;
 }
 
+.roster-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  min-width: 0;
+}
+
+.roster-tags .roster-temperament {
+  flex: 0 0 auto;
+}
+
+.roster-level .level-band {
+  max-width: 72px;
+}
+
 .roster-stats {
   display: flex;
   flex-wrap: wrap;
@@ -998,9 +1043,11 @@
 .roster-member.stranded .roster-stats,
 .roster-member.stranded .roster-skills,
 .roster-member.stranded .roster-elements,
+.roster-member.stranded .roster-level,
 .roster-member.downed .roster-stats,
 .roster-member.downed .roster-skills,
-.roster-member.downed .roster-elements {
+.roster-member.downed .roster-elements,
+.roster-member.downed .roster-level {
   display: none;
 }
 

@@ -13,7 +13,14 @@ import {
 } from '../../data/roster.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import type { GuildDive } from '../dive.ts';
-import { experienceForLevel, guildLevelCap, levelForExperience, memberLevelCap } from '../growth.ts';
+import {
+  experienceForLevel,
+  guildLevelCap,
+  levelForExperience,
+  levelProgress,
+  memberLevelCap,
+  type LevelProgress,
+} from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { memberActions, memberRow, memberSeat, normalizeFormation, normalizeMemberRules, seatOrder } from './party.ts';
 import { arenaParts, partySeats, type ArenaParts, type ArenaSkillKind } from './rewards.ts';
@@ -116,6 +123,11 @@ export function memberRank(progress: GuildProgress, id: string): number {
 export function memberLevel(progress: GuildProgress, id: string): number {
   const cap = memberLevelCap(progress.conquered.length, id);
   return Math.min(levelForExperience(progress.memberExp[id] ?? 0), cap);
+}
+
+// The member's level and how far its experience has come towards the next one, held to the guild's cap and its own.
+export function memberLevelProgress(progress: GuildProgress, id: string): LevelProgress {
+  return levelProgress(progress.memberExp[id] ?? 0, memberLevelCap(progress.conquered.length, id));
 }
 
 // The members who can go out now: in the guild, not on a dive, not stranded and not waiting for a revive.

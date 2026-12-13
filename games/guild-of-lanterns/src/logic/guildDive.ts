@@ -227,6 +227,7 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   endStrandedWait(progress);
   if (dive.end === 'return' || dive.end === 'clear') {
     progress.materials += dive.money;
+    dive.levelsBefore = Object.fromEntries(dive.members.map(member => [member.id, memberLevel(progress, member.id)]));
     shareExperience(progress, dive.members, dive.exp);
   } else if (dive.end === 'wipe') {
     strandParty(

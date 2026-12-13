@@ -45,6 +45,7 @@ export {
   guildParts,
   leagueProgress,
   memberLevel,
+  memberLevelProgress,
   memberRank,
   normalizeGuildRules,
   openDungeons,

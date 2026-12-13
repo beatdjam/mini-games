@@ -21,6 +21,7 @@ import {
   growthWeight,
   guildLevelCap,
   levelForExperience,
+  levelProgress,
   memberLevelCap,
 } from '../../src/logic/growth.ts';
 import { runGuildDive } from '../../src/logic/guildDive.ts';
@@ -49,6 +50,25 @@ test('the experience a level asks grows, and the level comes back from it', () =
     expect(levelForExperience(exp - 1)).toBe(level - 1);
     expect(experienceStep(level)).toBeGreaterThan(experienceStep(level - 1));
   }
+});
+
+test('a member’s progress names the level it reached and what the next one asks', () => {
+  const cap = 10;
+  expect(levelProgress(experienceForLevel(4), cap)).toEqual({
+    level: 4,
+    cap,
+    atCap: false,
+    into: 0,
+    need: experienceStep(4),
+  });
+  const part = levelProgress(experienceForLevel(4) + 5, cap);
+  expect(part.level).toBe(4);
+  expect(part.into).toBe(5);
+  // A member at the top of its cap has no way further on.
+  const top = levelProgress(experienceForLevel(cap), cap);
+  expect(top.level).toBe(cap);
+  expect(top.atCap).toBe(true);
+  expect(levelProgress(experienceForLevel(cap) + 500, cap).into).toBe(top.need);
 });
 
 test('a conquered league raises the guild cap, and a member holds to it', () => {

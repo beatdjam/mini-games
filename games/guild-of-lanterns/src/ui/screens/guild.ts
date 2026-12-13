@@ -3,7 +3,7 @@
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import { ROSTER } from '../../data/roster.ts';
-import { deployedMembers, leagueConquered, partySeats, type GuildProgress } from '../../logic/arena.ts';
+import { deployedMembers, guildLevelCap, leagueConquered, partySeats, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena, guildTab, setGuildTab, type GuildTab } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
@@ -87,6 +87,7 @@ export interface GuildPanes {
 export function renderGuild(panes: GuildPanes): void {
   const model = guildFrameModel(guildArena(), guildTab());
   renderGuildTabs(model);
+  renderGuildCap();
   renderClearRecord(model.showClearRecord);
   switch (model.tab) {
     case 'leagues':
@@ -131,6 +132,12 @@ function renderGuildTabs(model: GuildFrameModel): void {
 
 function renderClearRecord(show: boolean): void {
   $('glClearRecord').hidden = !show;
+}
+
+// The guild's level cap beside the top tabs: the level its members can reach right now.
+function renderGuildCap(): void {
+  const arena = guildArena();
+  $('glGuildCap').textContent = t('guild.levelCap', { n: guildLevelCap(arena.conquered.length) });
 }
 
 // The clear screen waits for every league, then shows once.

@@ -57,6 +57,25 @@ export function clampExperience(experience: number, cap: number): number {
   return Math.min(Math.max(0, Math.floor(experience)), experienceForLevel(cap));
 }
 
+// Where a member stands on its way to the next level: the level it reached, the experience it has gathered since,
+// and what the next level asks. A member at its cap has no next level.
+export interface LevelProgress {
+  level: number;
+  cap: number;
+  atCap: boolean;
+  into: number;
+  need: number;
+}
+
+export function levelProgress(experience: number, cap: number): LevelProgress {
+  const top = Math.max(1, Math.min(GROWTH_TUNE.maxLevel, Math.floor(cap)));
+  const level = Math.min(levelForExperience(experience), top);
+  const need = experienceStep(level);
+  const atCap = level >= top;
+  const into = atCap ? need : Math.max(0, Math.min(need, Math.floor(experience) - experienceForLevel(level)));
+  return { level, cap: top, atCap, into, need };
+}
+
 // The weight a level carries on the class growth: each level from 2 to this one is worth its pace's share, so early
 // growth is heavy at low levels and late growth at high ones.
 export function growthWeight(kind: GrowthKind, level: number): number {

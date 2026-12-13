@@ -563,6 +563,14 @@
   text-overflow: ellipsis;
 }
 
+.build-member-level {
+  margin-top: 2px;
+}
+
+.build-member-level .level-band {
+  max-width: 120px;
+}
+
 .build-member-skills {
   display: flex;
   flex-wrap: wrap;
