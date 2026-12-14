@@ -4,6 +4,8 @@ import { CLASSES } from '../data/classes.ts';
 import { CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import {
   ACTION_TARGET,
+  actionAffordable,
+  actionAllowed,
   actionAlwaysExecutable,
   conditionAlwaysHolds,
   pairAllowed,
@@ -107,8 +109,9 @@ export interface ChosenAction {
 }
 
 // The first rule whose condition picks a character the action can reach is the character's action this turn. A rule
-// whose condition picks no one, or whose chosen one is out of reach, is passed over. A list longer than the slot count
-// is cut there: the extra rules are never read. The index is kept so a view can show which numbered rule matched.
+// whose condition picks no one, whose chosen one is out of reach, or whose cost the character cannot pay is passed
+// over. A list longer than the slot count is cut there: the extra rules are never read. The index is kept so a view
+// can show which numbered rule matched.
 export function chooseRule(
   rules: readonly GambitRule[],
   view: GambitView,
@@ -119,6 +122,10 @@ export function chooseRule(
   for (let i = 0; i < limit; i++) {
     const rule = rules[i];
     if (!pairAllowed(rule.when.kind, rule.then)) continue;
+    // A class skill the character cannot run stays as it was (the battle falls back); a skill of its own class that
+    // it cannot pay for is passed over, so the rows below can act instead.
+    const ownSkill = view.self.classKind !== null && actionAllowed(view.self.classKind, rule.then);
+    if (ownSkill && !actionAffordable(rule.then, view.self)) continue;
     const target = conditionTarget(rule.when, view, rule.then);
     if (!target) continue;
     if (!actionReaches(rule.then, view.self, target)) continue;

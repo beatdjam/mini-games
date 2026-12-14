@@ -26,23 +26,26 @@ function openHome(): void {
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
 }
 
-test('the home screen lays the three cards in priority order under the receptionist', () => {
+test('the home screen shows the notice board under the receptionist', () => {
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
   expect(el<HTMLImageElement>('#glHomeReceptionist .receptionist-art')).not.toBeNull();
-  const cards = [...document.querySelectorAll<HTMLElement>('#glHomeCards [data-home-card]')];
-  expect(cards.map(node => node.dataset.homeCard)).toEqual(['rescue', 'grow', 'match']);
   expect(el('#glHomeHeading').hidden).toBe(false);
+  expect(el('#glHomeHeading').textContent).toBe(t('home.title'));
+  const cards = [...document.querySelectorAll<HTMLElement>('#glHomeCards [data-home-card]')];
+  expect(cards.map(node => node.dataset.homeCard)).toEqual(['rescue', 'match', 'member']);
   expect(card('rescue').querySelector('.home-card-name')!.textContent).toBe(
     t('home.rescueTitle', { dungeon: t('dungeon.forest'), floor: 3, n: 2 }),
   );
   expect(card('rescue').querySelector('.home-card-meta')!.textContent).toBe(t('home.rescueMeta', { n: 2 }));
-  expect(cardGo('grow').dataset.homeDungeon).toBe('cave');
   expect(card('match').querySelector('.home-card-name')!.textContent).toBe(t('arena.match.crypt'));
+  expect(card('match').querySelector('.home-card-meta')!.textContent).toBe(t('guild.enemyLevelOne', { n: 14 }));
+  expect(card('member').querySelector('.home-card-name')!.textContent).toBe(t('home.partyLevelOne', { n: 5 }));
+  expect(card('member').querySelector('.home-card-meta')!.textContent).toBe(t('home.partyCap', { n: 15 }));
   noScroll(el<HTMLElement>('#glGuild [data-guild-panel="home"]'), 'home');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
-test('the rescue card opens the reception', () => {
+test('the stranded card opens the reception', () => {
   cardGo('rescue').click();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="reception"]').hidden).toBe(false);
   expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="guild"]').classList.contains('active')).toBe(true);
@@ -50,15 +53,13 @@ test('the rescue card opens the reception', () => {
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
 });
 
-test('the grow card opens the departure of the dungeon the cap suits and comes home', () => {
-  cardGo('grow').click();
-  expect(el<HTMLElement>('#glGuild').hidden).toBe(true);
-  expect(el<HTMLElement>('#glLayout').hidden).toBe(false);
-  expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
-  expect(el('#glBuildTitle').textContent).toBe(t('dive.departHeading', { dungeon: t('dungeon.cave') }));
-  el<HTMLButtonElement>('#glBackToGuild').click();
+test('the member card opens the party and comes home', () => {
+  cardGo('member').click();
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="roster"]').hidden).toBe(false);
+  expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="guild"]').classList.contains('active')).toBe(true);
+  openHome();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
-  expect(card('grow')).not.toBeNull();
+  expect(card('member')).not.toBeNull();
 });
 
 test('the next match card opens that match and comes home', () => {

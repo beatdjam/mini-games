@@ -7,7 +7,7 @@ beforeAll(async () => {
   await bootPage(noviceLastMatchGuild());
 });
 
-test('the conquest that raises the cap sends the second button to the dungeon the new cap suits', async () => {
+test('the conquest sends the second button to the dungeons', async () => {
   showLeagueMatches('novice');
   leagueMatch(2).click();
   await setSeed(28);
@@ -16,14 +16,13 @@ test('the conquest that raises the cap sends the second button to the dungeon th
 
   expect(el('#glResult .result-headline').textContent).toBe(t('result.win'));
   expect(el('#glResult').textContent).toContain(t('guild.conqueredLine', { league: t('league.novice') }));
-  // The main button still returns to the guild; the second one leads to the training ground.
+  // The main button still returns to the guild; the second one opens the dungeons without choosing one.
   expect(el<HTMLElement>('#glGuildReturn').classList.contains('primary')).toBe(true);
   const next = el<HTMLButtonElement>('#glResult [data-result-next]');
-  expect(next.textContent).toBe(t('home.grow'));
-  expect(next.dataset.homeGo).toBe('dungeon');
-  expect(next.dataset.homeDungeon).toBe('forest');
+  expect(next.textContent).toBe(t('result.goDungeons'));
+  expect(next.dataset.homeGo).toBe('dungeons');
 
   next.click();
-  expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
-  expect(el('#glBuildTitle').textContent).toBe(t('dive.departHeading', { dungeon: t('dungeon.forest') }));
+  expect(el<HTMLElement>('#glGuild').hidden).toBe(false);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="dungeons"]').hidden).toBe(false);
 });

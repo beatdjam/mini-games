@@ -96,6 +96,7 @@ export interface Wiring {
   applyArenaExample(index: number): void;
   activeMember(index: number): GuildMember | null;
   setSpeed(next: Speed): void;
+  skipToResult(): void;
   playClearJingle(): void;
 }
 
@@ -215,6 +216,7 @@ function wireFightRoot(w: Wiring): void {
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => w.setSpeed(parseSpeed(button.dataset.speed)));
   });
+  $<HTMLButtonElement>('glSkipToResult').addEventListener('click', () => w.skipToResult());
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     if (target.closest('.result-close')) {
@@ -411,7 +413,7 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
     return;
   }
-  if (go === 'reception' || go === 'facilities') w.openGuildTab(go as GuildTab);
+  if (go === 'reception' || go === 'roster' || go === 'dungeons') w.openGuildTab(go as GuildTab);
 }
 
 // The sound menu: the button that opens it and the three settings.

@@ -1,13 +1,12 @@
 // What a party member does on its turn: it reads its rules, and the chosen action either moves, guards, covers,
 // taunts or hits. Every random draw goes to the same place in the same order as before the split.
 import type { Rng } from '@engine/core/index.ts';
-import { actionAllowed, type ActionKind } from '../../data/gambits.ts';
+import { ACTION_COST, actionAllowed, type ActionKind } from '../../data/gambits.ts';
 import {
   AOE_TUNE,
   ASSAULT_TUNE,
   CLERIC_TUNE,
   ELEMENT_TUNE,
-  INTERRUPT_TUNE,
   SLOW_TUNE,
   TAUNT_TUNE,
   TRIP_TUNE,
@@ -43,6 +42,11 @@ interface Act {
   events: BattleEvent[];
   target: Combatant | null;
   rule: number | null;
+}
+
+// The amount an action spends. The rule reader skips a row it cannot pay for, so the battle reads the same table.
+function costAmount(action: ActionKind): number {
+  return ACTION_COST[action]?.amount ?? 0;
 }
 
 export function allyAct(
@@ -169,31 +173,31 @@ function swordsmanAct(act: Act, action: 'taunt' | 'heavyBlow' | 'trip' | 'assaul
   const { actor, target, tune, rule, events } = act;
   switch (action) {
     case 'taunt':
-      if (actor.classKind !== 'swordsman' || actor.spirit < tune.tauntSpiritCost || !target) {
+      if (actor.classKind !== 'swordsman' || actor.spirit < costAmount('taunt') || !target) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= tune.tauntSpiritCost;
+      actor.spirit -= costAmount('taunt');
       actor.taunting = true;
       actor.tauntTimer = TAUNT_TUNE.sec;
       actor.tauntTargetId = target.id;
       events.push(selfEvent(actor.id, 'taunt', rule));
       return;
     case 'heavyBlow':
-      if (actor.classKind !== 'swordsman' || actor.spirit < tune.heavyBlowSpiritCost) {
+      if (actor.classKind !== 'swordsman' || actor.spirit < costAmount('heavyBlow')) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= tune.heavyBlowSpiritCost;
+      actor.spirit -= costAmount('heavyBlow');
       actor.gauge -= tune.heavyBlowGaugePenalty;
       strike(act, target, 'heavyBlow', tune.heavyBlowMul);
       return;
     case 'trip': {
-      if (actor.classKind !== 'swordsman' || actor.spirit < TRIP_TUNE.spiritCost || !target) {
+      if (actor.classKind !== 'swordsman' || actor.spirit < costAmount('trip') || !target) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= TRIP_TUNE.spiritCost;
+      actor.spirit -= costAmount('trip');
       target.gauge -= TRIP_TUNE.gaugeLoss;
       // A tripped caster keeps casting, but its action lands a little later.
       if (target.casting) target.castRemain += TRIP_TUNE.castDelaySec;
@@ -203,11 +207,11 @@ function swordsmanAct(act: Act, action: 'taunt' | 'heavyBlow' | 'trip' | 'assaul
       return;
     }
     case 'assault': {
-      if (actor.classKind !== 'swordsman' || actor.spirit < ASSAULT_TUNE.spiritCost) {
+      if (actor.classKind !== 'swordsman' || actor.spirit < costAmount('assault')) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= ASSAULT_TUNE.spiritCost;
+      actor.spirit -= costAmount('assault');
       actor.gauge -= ASSAULT_TUNE.gaugePenalty;
       // The assault reaches past the front row once, but a flying enemy is still up in the air.
       strike(act, target, 'assault', 1, null, false, true);
@@ -220,11 +224,11 @@ function archerAct(act: Act, action: 'aimedShot' | 'doubleShot' | 'interruptShot
   const { actor, target, tune, rule, events } = act;
   switch (action) {
     case 'aimedShot':
-      if (actor.classKind !== 'archer' || actor.spirit < tune.aimedShotSpiritCost) {
+      if (actor.classKind !== 'archer' || actor.spirit < costAmount('aimedShot')) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= tune.aimedShotSpiritCost;
+      actor.spirit -= costAmount('aimedShot');
       actor.gauge -= tune.aimedShotGaugePenalty;
       // The shot reaches past the front row; a tough body takes the extra share that offsets its guard.
       strike(
@@ -238,15 +242,15 @@ function archerAct(act: Act, action: 'aimedShot' | 'doubleShot' | 'interruptShot
       );
       return;
     case 'doubleShot':
-      if (actor.classKind !== 'archer' || actor.spirit < tune.doubleShotSpiritCost) {
+      if (actor.classKind !== 'archer' || actor.spirit < costAmount('doubleShot')) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= tune.doubleShotSpiritCost;
+      actor.spirit -= costAmount('doubleShot');
       events.push(doubleShotEvent(act, target));
       return;
     case 'interruptShot': {
-      if (actor.classKind !== 'archer' || actor.spirit < INTERRUPT_TUNE.spiritCost) {
+      if (actor.classKind !== 'archer' || actor.spirit < costAmount('interruptShot')) {
         fallbackAttack(act);
         return;
       }
@@ -254,7 +258,7 @@ function archerAct(act: Act, action: 'aimedShot' | 'doubleShot' | 'interruptShot
         events.push({ actorId: actor.id, action: 'interruptShot', rule, targets: [] });
         return;
       }
-      actor.spirit -= INTERRUPT_TUNE.spiritCost;
+      actor.spirit -= costAmount('interruptShot');
       const stopped = target.casting ? target.castAction : null;
       if (target.casting) {
         actor.interrupts++;
@@ -280,11 +284,11 @@ function archerAct(act: Act, action: 'aimedShot' | 'doubleShot' | 'interruptShot
       return;
     }
     case 'slowArrow': {
-      if (actor.classKind !== 'archer' || actor.spirit < SLOW_TUNE.spiritCost || !target) {
+      if (actor.classKind !== 'archer' || actor.spirit < costAmount('slowArrow') || !target) {
         fallbackAttack(act);
         return;
       }
-      actor.spirit -= SLOW_TUNE.spiritCost;
+      actor.spirit -= costAmount('slowArrow');
       target.slowTimer = SLOW_TUNE.sec;
       strike(act, target, 'slowArrow', SLOW_TUNE.shotMul);
       return;
@@ -303,8 +307,8 @@ function mageAct(act: Act, action: ActionKind): void {
 // The mage's area hit: every living enemy takes a share, and the gauge keeps the cost.
 function mageArea(act: Act): void {
   const { actor, enemies, tune, rule, events } = act;
-  if (actor.classKind === 'mage' && actor.mp >= AOE_TUNE.mpCost) {
-    actor.mp -= AOE_TUNE.mpCost;
+  if (actor.classKind === 'mage' && actor.mp >= costAmount('aoe')) {
+    actor.mp -= costAmount('aoe');
     const living = countAlive(enemies);
     const share = aoeShare(living);
     const targets: BattleEventTarget[] = [];
@@ -325,19 +329,19 @@ function mageArea(act: Act): void {
     return;
   }
   // Without the MP the mage falls back to the plain attack, like the last rule, and the event says why.
-  const noMp = actor.classKind === 'mage' && actor.mp < AOE_TUNE.mpCost;
+  const noMp = actor.classKind === 'mage' && actor.mp < costAmount('aoe');
   strike(act, act.target ?? nearestTarget(enemies), 'attack');
   if (noMp) events[events.length - 1].noMp = true;
 }
 
 // One of the mage's element spells, at the element the action names.
 function elementSpell(act: Act, action: ActionKind): void {
-  const { actor, target, tune } = act;
-  if (actor.classKind !== 'mage' || actor.mp < tune.elementMpCost) {
+  const { actor, target } = act;
+  if (actor.classKind !== 'mage' || actor.mp < costAmount(action)) {
     fallbackAttack(act);
     return;
   }
-  actor.mp -= tune.elementMpCost;
+  actor.mp -= costAmount(action);
   const element: Element | null = elementOfAction(action);
   strike(act, target, action, ELEMENT_TUNE.attackMul, element);
 }
@@ -348,7 +352,7 @@ function mageMend(act: Act): void {
     fallbackAttack(act);
     return;
   }
-  if (actor.classKind !== 'mage' || actor.mp < tune.mendMpCost) {
+  if (actor.classKind !== 'mage' || actor.mp < costAmount('mend')) {
     strike(act, nearestTarget(act.enemies), 'attack');
     return;
   }
@@ -356,7 +360,7 @@ function mageMend(act: Act): void {
     events.push({ actorId: actor.id, action: 'mend', rule, targets: [] });
     return;
   }
-  actor.mp -= tune.mendMpCost;
+  actor.mp -= costAmount('mend');
   const before = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * tune.mendHealRatio));
   events.push({
@@ -377,11 +381,11 @@ function clericAct(act: Act, action: 'heal' | 'prayer' | 'purify'): void {
       return;
     case 'purify': {
       const { actor, target } = act;
-      if (actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.purifyMpCost) {
+      if (actor.classKind !== 'cleric' || actor.mp < costAmount('purify')) {
         fallbackAttack(act);
         return;
       }
-      actor.mp -= CLERIC_TUNE.purifyMpCost;
+      actor.mp -= costAmount('purify');
       strike(act, target, 'purify', CLERIC_TUNE.purifyMul, 'light');
       return;
     }
@@ -392,7 +396,7 @@ function clericHeal(act: Act): void {
   const { actor, target, rule, events } = act;
   // The cleric's heal is the class's own; another class cannot run it. A short MP falls back to an enemy attack,
   // never to the ally the heal was aimed at.
-  if (!target || actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.healMpCost) {
+  if (!target || actor.classKind !== 'cleric' || actor.mp < costAmount('heal')) {
     strike(act, nearestTarget(act.enemies), 'attack');
     return;
   }
@@ -400,7 +404,7 @@ function clericHeal(act: Act): void {
     events.push({ actorId: actor.id, action: 'heal', rule, targets: [] });
     return;
   }
-  actor.mp -= CLERIC_TUNE.healMpCost;
+  actor.mp -= costAmount('heal');
   const before = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * CLERIC_TUNE.healRatio));
   events.push({
@@ -413,11 +417,11 @@ function clericHeal(act: Act): void {
 
 function clericPrayer(act: Act): void {
   const { actor, target, rule, events } = act;
-  if (!target || actor.classKind !== 'cleric' || actor.mp < CLERIC_TUNE.wardMpCost) {
+  if (!target || actor.classKind !== 'cleric' || actor.mp < costAmount('prayer')) {
     strike(act, nearestTarget(act.enemies), 'attack');
     return;
   }
-  actor.mp -= CLERIC_TUNE.wardMpCost;
+  actor.mp -= costAmount('prayer');
   target.wardTimer = CLERIC_TUNE.wardSec;
   events.push({
     actorId: actor.id,

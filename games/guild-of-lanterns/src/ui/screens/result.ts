@@ -42,7 +42,7 @@ export interface FightActionsModel {
 
 // The one secondary button under a result: the next place that naturally follows. The way in is a home card's way in,
 // or the home screen itself, so the result and the home read the same model.
-export type ResultNextKind = 'grow' | 'match' | 'rescue' | 'home';
+export type ResultNextKind = 'dungeons' | 'match' | 'rescue' | 'home';
 export type ResultNextTarget = HomeTarget | { kind: 'home' };
 export interface ResultNextModel {
   kind: ResultNextKind;
@@ -54,8 +54,8 @@ export interface ResultNextContext {
   // The result is the guild's dive, where a wipe strands the party and everyone at the cap can go to the next match.
   dive: boolean;
   end: DiveEnd | null;
-  // A conquest raised the guild's cap, so the members have room to train.
-  capRaised: boolean;
+  // A match finished a league, so the board's dungeons are the way on.
+  conquered: boolean;
 }
 
 // The home screen itself is the way on when nothing more natural follows.
@@ -64,7 +64,7 @@ export function homeNextModel(): ResultNextModel {
 }
 
 // The secondary button's place: a wiped dive goes to the rescue, a dive with everyone at the cap goes to the next
-// match, and a conquest that raised the cap goes to train. Home answers everything else.
+// match, and a conquest goes to the dungeons. Home answers everything else.
 export function resultNextModel(arena: GuildProgress, context: ResultNextContext): ResultNextModel {
   const cards = homeCards(arena);
   if (context.dive && context.end === 'wipe') {
@@ -75,9 +75,8 @@ export function resultNextModel(arena: GuildProgress, context: ResultNextContext
     const match = cards.find(card => card.kind === 'match');
     if (match) return nextFromCard('match', match, t('battle.next'));
   }
-  if (!context.dive && context.capRaised) {
-    const grow = cards.find(card => card.kind === 'grow');
-    if (grow) return nextFromCard('grow', grow, t('home.grow'));
+  if (!context.dive && context.conquered) {
+    return { kind: 'dungeons', label: t('result.goDungeons'), target: { kind: 'dungeons' } };
   }
   return homeNextModel();
 }
@@ -312,7 +311,7 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
     reward,
     notes,
     actions: arenaActionsModel(input.settle, input.nextMatch !== null),
-    next: resultNextModel(input.arena, { dive: false, end: null, capRaised }),
+    next: resultNextModel(input.arena, { dive: false, end: null, conquered: input.settle.conquered.length > 0 }),
     jingle:
       input.settle.conquered.length > 0
         ? 'conquest'
@@ -413,7 +412,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
     actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
-    next: resultNextModel(arena, { dive: true, end: result.end, capRaised: false }),
+    next: resultNextModel(arena, { dive: true, end: result.end, conquered: false }),
     jingle: result.end === 'clear' ? 'win' : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),

@@ -60,6 +60,8 @@ let currentLeagueDetail: string | null = null;
 let resetConfirmingState = false;
 // The match the fight on screen started, so "Again" replays it after a win moves the arena to the next match.
 let lastArenaMatchState: number | null = null;
+// Whether the playback on screen is an "Again" replay: only a replay and a match already won offer "結果へ".
+let replayingState = false;
 // The member whose rules the build screen shows, and the action whose reach the opponent row marks.
 let selectedMemberIndexState = 0;
 let reachMemberIndexState = 0;
@@ -147,6 +149,10 @@ export function lastArenaMatch(): number | null {
   return lastArenaMatchState;
 }
 
+export function replaying(): boolean {
+  return replayingState;
+}
+
 export function selectedMemberIndex(): number {
   return selectedMemberIndexState;
 }
@@ -231,6 +237,10 @@ export function setResetConfirming(next: boolean): void {
 
 export function setLastArenaMatch(index: number | null): void {
   lastArenaMatchState = index;
+}
+
+export function setReplaying(value: boolean): void {
+  replayingState = value;
 }
 
 export function setSelectedMemberIndex(index: number): void {

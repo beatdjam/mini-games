@@ -1,7 +1,16 @@
 // The gambits: a list of rules a character reads from the top, using the first one that holds. A condition picks the
 // one the character aims at (an enemy, an ally or itself); an action says what to do to that one. The two tables are
 // separate, so a later part can add a selector or an action without touching the battle loop.
-import { GAMBIT_TUNE } from './tune.ts';
+import {
+  AOE_TUNE,
+  ASSAULT_TUNE,
+  BATTLE_TUNE,
+  CLERIC_TUNE,
+  GAMBIT_TUNE,
+  INTERRUPT_TUNE,
+  SLOW_TUNE,
+  TRIP_TUNE,
+} from './tune.ts';
 import type { ClassKind, Element } from './types.ts';
 
 // The three kinds of character an action may be aimed at.
@@ -156,32 +165,43 @@ export function actionAllowed(classKind: ClassKind, action: ActionKind): boolean
 // Provisional (仮).
 export const COMMON_ACTIONS: readonly ActionKind[] = ['attack', 'guard', 'moveFront', 'moveBack'];
 
-// The pool an action spends. When the pool is short, the battle falls back to the plain attack on the same target,
-// so a rule with such an action does not always stop the list.
-const ACTION_POOL: Partial<Record<ActionKind, 'mp' | 'spirit'>> = {
-  aoe: 'mp',
-  fireAttack: 'mp',
-  waterAttack: 'mp',
-  windAttack: 'mp',
-  earthAttack: 'mp',
-  lightAttack: 'mp',
-  mend: 'mp',
-  heal: 'mp',
-  prayer: 'mp',
-  purify: 'mp',
-  taunt: 'spirit',
-  heavyBlow: 'spirit',
-  trip: 'spirit',
-  assault: 'spirit',
-  aimedShot: 'spirit',
-  doubleShot: 'spirit',
-  interruptShot: 'spirit',
-  slowArrow: 'spirit',
+// The pool an action spends and the amount, gathered in one table. The battle spends it and the rule reader skips a
+// row it cannot pay for. Everything here is provisional (仮).
+export interface ActionCost {
+  pool: 'mp' | 'spirit';
+  amount: number;
+}
+
+export const ACTION_COST: Partial<Record<ActionKind, ActionCost>> = {
+  aoe: { pool: 'mp', amount: AOE_TUNE.mpCost },
+  fireAttack: { pool: 'mp', amount: BATTLE_TUNE.elementMpCost },
+  waterAttack: { pool: 'mp', amount: BATTLE_TUNE.elementMpCost },
+  windAttack: { pool: 'mp', amount: BATTLE_TUNE.elementMpCost },
+  earthAttack: { pool: 'mp', amount: BATTLE_TUNE.elementMpCost },
+  lightAttack: { pool: 'mp', amount: BATTLE_TUNE.elementMpCost },
+  mend: { pool: 'mp', amount: BATTLE_TUNE.mendMpCost },
+  heal: { pool: 'mp', amount: CLERIC_TUNE.healMpCost },
+  prayer: { pool: 'mp', amount: CLERIC_TUNE.wardMpCost },
+  purify: { pool: 'mp', amount: CLERIC_TUNE.purifyMpCost },
+  taunt: { pool: 'spirit', amount: BATTLE_TUNE.tauntSpiritCost },
+  heavyBlow: { pool: 'spirit', amount: BATTLE_TUNE.heavyBlowSpiritCost },
+  trip: { pool: 'spirit', amount: TRIP_TUNE.spiritCost },
+  assault: { pool: 'spirit', amount: ASSAULT_TUNE.spiritCost },
+  aimedShot: { pool: 'spirit', amount: BATTLE_TUNE.aimedShotSpiritCost },
+  doubleShot: { pool: 'spirit', amount: BATTLE_TUNE.doubleShotSpiritCost },
+  interruptShot: { pool: 'spirit', amount: INTERRUPT_TUNE.spiritCost },
+  slowArrow: { pool: 'spirit', amount: SLOW_TUNE.spiritCost },
 };
+
+// Whether the character can pay the action's cost now.
+export function actionAffordable(action: ActionKind, actor: { mp: number; spirit: number }): boolean {
+  const cost = ACTION_COST[action];
+  return cost === undefined || actor[cost.pool] >= cost.amount;
+}
 
 // Whether the class can run the action every time the rule holds, without a pool or a target making it fall back.
 export function actionAlwaysExecutable(classKind: ClassKind, action: ActionKind): boolean {
-  return actionAllowed(classKind, action) && ACTION_POOL[action] === undefined;
+  return actionAllowed(classKind, action) && ACTION_COST[action] === undefined;
 }
 
 // Whether the condition picks a character every time the character acts while a battle is running. "Always itself"

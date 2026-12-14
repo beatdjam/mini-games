@@ -102,11 +102,11 @@ test('the conquest names the member, the seat and each skill the new rank opened
   );
   expect(model.notes).toContain(t('guild.conqueredLine', { league: t('league.novice') }));
   expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
-  // The raised cap leaves room to train, so the second button opens the dungeon the new cap suits.
+  // The conquest sends the second button to the dungeons, without choosing one for the guild.
   expect(model.next).toEqual({
-    kind: 'grow',
-    label: t('home.grow'),
-    target: { kind: 'dungeon', dungeon: 'forest' },
+    kind: 'dungeons',
+    label: t('result.goDungeons'),
+    target: { kind: 'dungeons' },
   });
   expect(model.jingle).toBe('conquest');
 });

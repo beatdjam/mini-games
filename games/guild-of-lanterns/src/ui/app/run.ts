@@ -63,6 +63,7 @@ import {
   renderParty,
   sceneNow,
   selectedLeagueData,
+  updateSkipToResult,
 } from './navigation.ts';
 import { playFloorSfx, playJingle, syncMusic } from './music.ts';
 import {
@@ -84,6 +85,7 @@ import {
   pageData,
   setArenaMatch,
   setLastArenaMatch,
+  setReplaying,
 } from './state.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -104,6 +106,7 @@ export function startRun(newSeed: boolean): void {
   if (isDungeonMode() && !newSeed) return;
   // A match with no member who can go out does not start.
   if (isArenaMode() && deployedMembers(guildArena()).length === 0) return;
+  setReplaying(!newSeed);
   prepareFightActions(!isDungeonMode());
   showFightTab('party');
   syncMusic(sceneNow());
@@ -111,6 +114,7 @@ export function startRun(newSeed: boolean): void {
   else if (isDungeonMode()) startGuildDiveRun(newSeed);
   else if (isDiveMode()) startDive(newSeed);
   else startBattle(newSeed);
+  updateSkipToResult();
 }
 
 function startArenaRun(newSeed: boolean): void {
@@ -516,6 +520,7 @@ function showResult(result: ReturnType<typeof battleResult>): void {
 
 // The run the playback reached the end of: the mode that owns it settles it.
 export function settleRun(run: BattleRun): void {
+  updateSkipToResult();
   if (currentGuildDive()) endGuildDiveFloor(run);
   else if (currentDive()) endDiveFloor(run);
   else if (isArenaMode()) endArenaMatch(run);

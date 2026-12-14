@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
+import { GAMBITS } from '../../src/data/gambits.ts';
 import { BATTLE_TUNE } from '../../src/data/tune.ts';
-import { parseSpeed, skipMoveSound, stepDelayMs } from '../../src/ui/fight/session.ts';
+import { battleResult, createBattle, stepBattle } from '../../src/logic/battle.ts';
+import { FightSession, parseSpeed, skipMoveSound, stepDelayMs } from '../../src/ui/fight/session.ts';
 
 test('a speed button reads as a multiplier or "instant", and a bad value falls back to one', () => {
   expect(parseSpeed('1')).toBe(1);
@@ -30,4 +32,30 @@ test('at 4x and faster every other step leaves out a move sound', () => {
   expect(skipMoveSound(4, 1)).toBe(true);
   expect(skipMoveSound(8, 1)).toBe(true);
   expect(skipMoveSound('instant', 1)).toBe(false);
+});
+
+test('skipping to the result ends the battle as playing it at 1x does', () => {
+  const options = { encounter: 'mixed', seed: 2026, level: 3, gambits: GAMBITS.jack } as const;
+  const played = createBattle(options);
+  while (!played.done) stepBattle(played);
+
+  const skipped = createBattle(options);
+  const session = new FightSession({
+    label: unit => unit.id,
+    activeRows: () => [0, 0, 0, 0],
+    hitsChanged: () => {},
+    draw: () => {},
+    drawSeats: () => {},
+    updateStage: () => {},
+    playStage: () => {},
+    logEvent: () => {},
+    logged: () => {},
+    settle: () => {},
+  });
+  session.showRun(skipped);
+  session.runToEnd(skipped);
+
+  expect(battleResult(skipped)).toEqual(battleResult(played));
+  expect(skipped.allies.map(unit => unit.hp)).toEqual(played.allies.map(unit => unit.hp));
+  expect(skipped.enemies.map(unit => unit.hp)).toEqual(played.enemies.map(unit => unit.hp));
 });
