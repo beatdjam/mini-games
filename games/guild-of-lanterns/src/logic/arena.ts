@@ -72,3 +72,16 @@ export {
 export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
 export { finishArenaMatch, startArenaBattle, type ArenaSettle } from './guild/arenaBattle.ts';
+export {
+  apprenticeExperience,
+  apprenticeOf,
+  appointApprentice,
+  appointTeacher,
+  buildFacility,
+  facilityCost,
+  facilityStage,
+  teacherCap,
+  teacherEligible,
+  trainApprentices,
+  type FacilityKind,
+} from './guild/facility.ts';

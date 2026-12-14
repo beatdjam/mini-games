@@ -20,6 +20,7 @@ import {
   refreshScoutCandidates,
   rescueStranded,
   strandParty,
+  trainApprentices,
   type GuildProgress,
 } from './arena.ts';
 import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
@@ -260,6 +261,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
       dive.members.map(member => member.id),
     );
   }
+  // The dive ended, so every teacher's apprentice has had its lesson.
+  trainApprentices(progress);
   progress.dives.splice(at, 1);
 }
 

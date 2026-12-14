@@ -8,7 +8,7 @@ import { WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
-import { SCOUT_TUNE } from '../../data/guild.ts';
+import { SCOUT_TUNE, FACILITY_TUNE, type FacilityKind } from '../../data/guild.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import {
   INITIAL_MEMBERS,
@@ -41,7 +41,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 10;
+export const ARENA_SAVE_VERSION = 11;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -65,6 +65,10 @@ export interface RawGuildSave {
   scoutSeed?: unknown;
   departed?: unknown;
   retired?: unknown;
+  barracksStage?: unknown;
+  trainingStage?: unknown;
+  teachers?: unknown;
+  apprentices?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
 }
@@ -97,6 +101,11 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   const savedSeats = raw === null ? data.seats : 'seats' in raw ? data.seats : undefined;
   const party = readParty(savedParty, roster, partySeats(cleared));
   const downed = readDowned(data.downed, roster);
+  const retired = readRetired(data.retired, roster);
+  const barracksStage = readFacilityStage(data.barracksStage, 'barracks');
+  const trainingStage = readFacilityStage(data.trainingStage, 'training');
+  const teachers = readTeachers(data.teachers, roster, trainingStage * FACILITY_TUNE.training.placesPerStage);
+  const apprentices = readApprentices(data.apprentices, teachers, roster);
   const progress: GuildProgress = {
     cleared,
     conquered,
@@ -116,7 +125,11 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     scouts,
     scoutSeed,
     departed,
-    retired: readRetired(data.retired, roster),
+    retired,
+    barracksStage,
+    trainingStage,
+    teachers,
+    apprentices,
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
   };
@@ -158,6 +171,10 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     scoutSeed: progress.scoutSeed,
     departed: progress.departed,
     retired: progress.retired,
+    barracksStage: progress.barracksStage,
+    trainingStage: progress.trainingStage,
+    teachers: progress.teachers,
+    apprentices: progress.apprentices,
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
   };
@@ -543,6 +560,36 @@ function readRetired(raw: unknown, roster: readonly string[]): string[] {
     .filter(isString)
     .filter(id => roster.includes(id))
     .filter(unique);
+}
+
+// The stage a facility stands at, held to its table's last stage.
+function readFacilityStage(raw: unknown, kind: FacilityKind): number {
+  return clampCount(raw, 0, FACILITY_TUNE[kind].costs.length);
+}
+
+// The teachers at the training hall: members of the roster, once each, up to the place the hall holds.
+function readTeachers(raw: unknown, roster: readonly string[], cap: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isString)
+    .filter(id => roster.includes(id))
+    .filter(unique)
+    .slice(0, cap);
+}
+
+// The apprentice under each teacher: a member of the roster, not a teacher and not someone else's apprentice.
+function readApprentices(raw: unknown, teachers: readonly string[], roster: readonly string[]): Record<string, string> {
+  const apprentices: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return apprentices;
+  const used = new Set<string>();
+  for (const teacher of teachers) {
+    const id = (raw as Record<string, unknown>)[teacher];
+    if (!isString(id) || !roster.includes(id)) continue;
+    if (id === teacher || teachers.includes(id) || used.has(id)) continue;
+    apprentices[teacher] = id;
+    used.add(id);
+  }
+  return apprentices;
 }
 
 function isScoutId(id: string): boolean {

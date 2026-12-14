@@ -102,7 +102,7 @@ test('the roster refuses a scout at its cap', () => {
   const progress = freshGuild();
   progress.money = 1000;
   progress.roster = [...ROSTER_ORDER];
-  expect(rosterCap()).toBe(GUILD_TUNE.rosterCap);
+  expect(rosterCap(progress)).toBe(GUILD_TUNE.rosterCap);
   expect(progress.roster.length).toBe(GUILD_TUNE.rosterCap);
   expect(hireScout(progress, progress.scouts[0]!.id)).toBe(false);
 });

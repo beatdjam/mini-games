@@ -1,6 +1,6 @@
 // The roster's size, the scouts the desk hires, and the members who leave it: a dismissal, a retirement or a loss. It
 // reads the tables and never draws.
-import { GUILD_TUNE } from '../../data/guild.ts';
+import { FACILITY_TUNE, GUILD_TUNE } from '../../data/guild.ts';
 import { experienceForLevel } from '../growth.ts';
 import { normalizeFormation, normalizeMemberRules } from './party.ts';
 import {
@@ -14,14 +14,15 @@ import {
 } from './progress.ts';
 import { scoutCandidates, scoutMember } from './scout.ts';
 
-// The members the roster may hold. The barracks opens more later; the conquest's recruit may still push past it.
-export function rosterCap(): number {
-  return GUILD_TUNE.rosterCap;
+// The members the roster may hold. The barracks opens two more with each stage; the conquest's recruit may still push
+// past it.
+export function rosterCap(progress: GuildProgress): number {
+  return GUILD_TUNE.rosterCap + progress.barracksStage * FACILITY_TUNE.barracks.placesPerStage;
 }
 
 // Whether the roster is full.
 export function rosterFull(progress: GuildProgress): boolean {
-  return progress.roster.length >= rosterCap();
+  return progress.roster.length >= rosterCap(progress);
 }
 
 // Replace the desk's candidates. A new seed builds the next three; the guild cap rising and a dive coming home call it.
@@ -69,7 +70,7 @@ export function memberAtPersonalCap(progress: GuildProgress, id: string): boolea
 }
 
 // Retire a member at its own growth cap. A retired member keeps its place in the roster but leaves the party, and it
-// neither goes out nor dives again. A member out on a dive is refused.
+// neither goes out nor dives again. A member out on a dive is refused. A member that was apprenticed is let go first.
 export function retireMember(progress: GuildProgress, id: string): boolean {
   if (!progress.roster.includes(id)) return false;
   if (progress.retired.includes(id)) return false;
@@ -77,6 +78,9 @@ export function retireMember(progress: GuildProgress, id: string): boolean {
   if (!memberAtPersonalCap(progress, id)) return false;
   progress.retired.push(id);
   progress.party = progress.party.filter(other => other !== id);
+  for (const teacher of Object.keys(progress.apprentices)) {
+    if (progress.apprentices[teacher] === id) delete progress.apprentices[teacher];
+  }
   normalizeFormation(progress);
   return true;
 }
@@ -94,5 +98,10 @@ export function removeMember(progress: GuildProgress, id: string): void {
   delete progress.stranded[id];
   progress.downed = progress.downed.filter(other => other !== id);
   progress.retired = progress.retired.filter(other => other !== id);
+  progress.teachers = progress.teachers.filter(other => other !== id);
+  delete progress.apprentices[id];
+  for (const teacher of Object.keys(progress.apprentices)) {
+    if (progress.apprentices[teacher] === id) delete progress.apprentices[teacher];
+  }
   if (!progress.departed.includes(id)) progress.departed.push(id);
 }

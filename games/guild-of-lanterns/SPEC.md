@@ -416,7 +416,7 @@
 
 ### 名簿・解雇・引退・スカウト
 
-- 名簿が持てる仲間の数は `GUILD_TUNE.rosterCap`。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
+- 名簿が持てる仲間の数は `GUILD_TUNE.rosterCap` と宿舎の段で決まる（下の「施設・教師・見習い」）。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
 - 仲間は誰でも解雇できる。定義は `dismissMember` in `src/logic/guild/roster.ts`。
   - 名簿の最後の1人、潜行中の仲間、遭難中の仲間、出場が空になる解雇は断る。
   - 解雇した仲間は名簿・席・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。
@@ -430,6 +430,21 @@
   - 候補はギルドの上限が上がったときと、潜行から帰ったときに入れ替わる。同じ種なら同じ候補になる。
   - 雇うとお金を払い、名簿に入る。作戦は職業の初めの作戦で、条件は職業のもの。
   - スカウトで来た仲間は顔の絵を持たない。画面は職業の紋章を出す。
+
+### 施設・教師・見習い
+
+- 施設（票2569）は宿舎と訓練所。建てる・増やす段ごとにお金と素材を払う。値は `FACILITY_TUNE` in `src/data/guild.ts`、仕組みは `buildFacility`・`facilityCost`・`facilityStage` in `src/logic/guild/facility.ts`。
+  - 宿舎は段ごとに名簿の上限を増やす。上限は `rosterCap` in `src/logic/guild/roster.ts`。
+  - 訓練所は段ごとに教師の数を増やす。訓練所を建てるまで教師は置けない。`teacherCap`。
+  - 段は表の最後で止まる。お金か素材が足りないときは建てない。
+- 教師は、個人の成長の上限に届いた仲間か、引退した仲間から置く。定義は `teacherEligible`・`appointTeacher` in `src/logic/guild/facility.ts`。
+  - 訓練所の段の数まで置ける。潜行中・遭難中・倒れている仲間は置かない。
+  - 教師は出場も潜行もしない。置くと出場の組から外す。
+- 見習いは教師1人につき1人置ける。定義は `appointApprentice` in `src/logic/guild/facility.ts`。
+  - 見習いは出せる仲間から置く。置くと出場の組から外す。
+  - 見習いは出場も潜行もしない。潜行か試合が1回終わるたびに経験が入る。`trainApprentices`。
+  - 経験は `APPRENTICE_TUNE.expBase` に、教師のレベル × `APPRENTICE_TUNE.expPerTeacherLevel` を足した値。`apprenticeExperience`。
+  - ギルドの上限と個人の成長の上限で止まり、入らない分は捨てる。
 
 ## 11. ギルドの画面
 
@@ -482,7 +497,7 @@
   - 制覇で開いた技・作戦の枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。作戦の枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。ギルドの上限が上がったときは「ギルドの上限 Lv（前） → （後）」も1行で出す。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
-- 保存は `ARENA_SAVE_KEY`。作戦の一覧・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・遭難した仲間・倒れた仲間・仲間ごとの経験・お金・素材・スカウトの候補・スカウトで来た仲間・去った仲間・引退した仲間・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
+- 保存は `ARENA_SAVE_KEY`。作戦の一覧・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・遭難した仲間・倒れた仲間・仲間ごとの経験・お金・素材・スカウトの候補・スカウトで来た仲間・去った仲間・引退した仲間・施設の段・教師・見習い・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
   - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行を持つ（12章）。
   - 遭難した仲間は `GuildProgress.stranded` に、ダンジョン・階・残りの回数を持つ。倒れた仲間は `GuildProgress.downed` に持つ（12章）。
   - 保存の版は `ARENA_SAVE_VERSION`。前の版の保存は読まずに、最初から始める。
@@ -843,11 +858,11 @@
 | `WIPE_TUNE.lostAfter` | 5 | 回; 遭難した仲間がロストするまでに、ほかの潜行か試合が終わってよい回数 |
 | `WIPE_TUNE.reviveMaterials` | 10 | 素材; 倒れた仲間1人を蘇生する費用 |
 
-名簿・スカウト・救助の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE` in `src/data/guild.ts`。すべて仮。
+名簿・スカウト・救助・施設の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE` in `src/data/guild.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
-| `GUILD_TUNE.rosterCap` | 8 | 人; 名簿が持てる仲間の数 |
+| `GUILD_TUNE.rosterCap` | 8 | 人; 宿舎を建てる前の名簿の上限 |
 | `SCOUT_TUNE.candidates` | 3 | 人; 受付が持つスカウトの候補の数 |
 | `SCOUT_TUNE.seed` | 1 | 種; 最初の候補の組 |
 | `SCOUT_TUNE.minLevel` | 1 | レベル; 候補の今のレベルの下限 |
@@ -859,6 +874,22 @@
 | `RESCUE_TUNE.base` | 24 | お金; 救助の依頼の基準の値段 |
 | `RESCUE_TUNE.perFloor` | 6 | お金; 遭難した階1つあたりに足す値段 |
 | `RESCUE_TUNE.perMember` | 10 | お金; 遭難した仲間1人あたりに足す値段 |
+| `FACILITY_TUNE.barracks.placesPerStage` | 2 | 人; 宿舎の段ごとに増える名簿の上限 |
+| `FACILITY_TUNE.training.placesPerStage` | 1 | 人; 訓練所の段ごとに増える教師の数 |
+
+施設の段ごとの値段は `FACILITY_TUNE.<施設>.costs` in `src/data/guild.ts`。すべて仮。
+
+| 施設 | 段1 | 段2 | 段3 |
+| --- | --- | --- | --- |
+| 宿舎 `barracks` | お金 30・素材 10 | お金 60・素材 20 | お金 100・素材 40 |
+| 訓練所 `training` | お金 24・素材 8 | お金 48・素材 16 | お金 80・素材 30 |
+
+見習いの値は `APPRENTICE_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `APPRENTICE_TUNE.expBase` | 10 | 経験; 潜行か試合が1回終わるたびに入る経験 |
+| `APPRENTICE_TUNE.expPerTeacherLevel` | 1 | 経験; 教師のレベル1あたりに足す経験 |
 
 ダンジョンの値は `DUNGEONS` in `src/data/dungeons.ts`。すべて仮。
 

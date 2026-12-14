@@ -192,7 +192,7 @@ test('the guild save is written under its key with the current version', () => {
   writeGuildProgress(createGuildProgress());
   expect(ARENA_SAVE_KEY).toBe('guild-of-lanterns/arena');
   const saved = JSON.parse(store.get(ARENA_SAVE_KEY) ?? '{}') as { v?: number; cleared?: number };
-  expect(saved.v).toBe(10);
+  expect(saved.v).toBe(11);
   expect(saved.cleared).toBe(0);
 });
 

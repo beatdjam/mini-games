@@ -1,5 +1,5 @@
-// The guild's own values: the roster's size, the scouts the desk offers, and the rescue requests. The functions that
-// read them live in src/logic/guild/. Everything here is provisional (仮).
+// The guild's own values: the roster's size, the scouts the desk offers, the rescue requests and the facilities. The
+// functions that read them live in src/logic/guild/. Everything here is provisional (仮).
 import type { GrowthKind } from './growth.ts';
 import type { ClassKind, Row } from './types.ts';
 import { ALLY_ELEMENTS } from './elements.ts';
@@ -7,6 +7,47 @@ import { ALLY_ELEMENTS } from './elements.ts';
 // The members a guild may hold before the barracks opens more (票2569). Everything here is provisional (仮).
 export const GUILD_TUNE = {
   rosterCap: 8, // members; a conquest may bring one past the cap
+} as const;
+
+// The facilities: the barracks opens places in the roster and the training hall room for teachers. Each stage asks
+// money and materials, and the last stage in a table is the most the guild may build. Everything here is provisional
+// (仮).
+export type FacilityKind = 'barracks' | 'training';
+
+export interface FacilityStageCost {
+  money: number;
+  materials: number;
+}
+
+export interface FacilityTune {
+  placesPerStage: number; // roster places or teachers the stage after the first adds
+  costs: readonly FacilityStageCost[]; // what each stage asks, from the first
+}
+
+export const FACILITY_TUNE: Readonly<Record<FacilityKind, FacilityTune>> = {
+  barracks: {
+    placesPerStage: 2,
+    costs: [
+      { money: 30, materials: 10 },
+      { money: 60, materials: 20 },
+      { money: 100, materials: 40 },
+    ],
+  },
+  training: {
+    placesPerStage: 1,
+    costs: [
+      { money: 24, materials: 8 },
+      { money: 48, materials: 16 },
+      { money: 80, materials: 30 },
+    ],
+  },
+};
+
+// The apprentices: a finished dive or match teaches each apprentice the base experience, and every level its teacher
+// has adds this much again. Everything here is provisional (仮).
+export const APPRENTICE_TUNE = {
+  expBase: 10, // experience a finished dive or match teaches
+  expPerTeacherLevel: 1, // experience for each level the teacher has
 } as const;
 
 // The scouts: how many candidates the desk holds, the window their level comes from, the names and the price. Everything

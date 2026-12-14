@@ -53,6 +53,10 @@ export interface GuildProgress {
   scoutSeed: number; // the seed the next set of candidates comes from
   departed: string[]; // the members who left the guild for good: dismissed or lost
   retired: string[]; // the members who retired and only teach now
+  barracksStage: number; // the barracks' stage; opens places in the roster
+  trainingStage: number; // the training hall's stage; opens places for teachers
+  teachers: string[]; // the members who teach at the training hall; they neither deploy nor dive
+  apprentices: Record<string, string>; // the apprentice each teacher has, by teacher id
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
 }
@@ -102,6 +106,10 @@ export function createGuildProgress(): GuildProgress {
     scoutSeed: SCOUT_TUNE.seed,
     departed: [],
     retired: [],
+    barracksStage: 0,
+    trainingStage: 0,
+    teachers: [],
+    apprentices: {},
     introClosed: false,
     clearSeen: false,
   };
@@ -158,11 +166,19 @@ export function memberLevelProgress(progress: GuildProgress, id: string): LevelP
   );
 }
 
-// The members who can go out now: in the guild, not on a dive, not stranded, not waiting for a revive and not retired.
+// The members who can go out now: in the guild, not on a dive, not stranded, not waiting for a revive, not retired and
+// not teaching or apprenticed.
 export function readyMemberIds(progress: GuildProgress): string[] {
   const diving = new Set(divingMemberIds(progress));
+  const apprentices = new Set(Object.values(progress.apprentices));
   return progress.roster.filter(
-    id => !diving.has(id) && !progress.stranded[id] && !progress.downed.includes(id) && !progress.retired.includes(id),
+    id =>
+      !diving.has(id) &&
+      !progress.stranded[id] &&
+      !progress.downed.includes(id) &&
+      !progress.retired.includes(id) &&
+      !progress.teachers.includes(id) &&
+      !apprentices.has(id),
   );
 }
 

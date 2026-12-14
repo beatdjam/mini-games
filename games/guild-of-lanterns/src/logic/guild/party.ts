@@ -53,12 +53,15 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 export function normalizeFormation(progress: GuildProgress): void {
   const capacity = partySeats(progress.cleared);
   const downed = new Set(progress.downed);
+  const apprentices = new Set(Object.values(progress.apprentices));
   progress.party = progress.party.filter(
     (id, at) =>
       (progress.scouted[id] ?? ROSTER[id]) &&
       !progress.stranded[id] &&
       !downed.has(id) &&
       !progress.retired.includes(id) &&
+      !progress.teachers.includes(id) &&
+      !apprentices.has(id) &&
       progress.party.indexOf(id) === at,
   );
   assignMissingSeats(progress);
