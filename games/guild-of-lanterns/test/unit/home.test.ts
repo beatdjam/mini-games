@@ -5,7 +5,14 @@ import { allLeaguesConqueredGuild, freshGuild, hordeConqueredGuild } from '../fi
 import { FACILITY_TUNE } from '../../src/data/guild.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
-import { companionLevels, growLevels, homeCards, homeDungeon, homeEntries, type HomeCard } from '../../src/ui/screens/home.ts';
+import {
+  companionLevels,
+  growLevels,
+  homeCards,
+  homeDungeon,
+  homeEntries,
+  type HomeCard,
+} from '../../src/ui/screens/home.ts';
 
 function cardText(card: HomeCard): string[] {
   return [card.tag, card.title, card.meta, card.go];

@@ -22,7 +22,7 @@ import {
 import { refreshScoutCandidates } from './roster.ts';
 import { trainApprentices } from './facility.ts';
 import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
-import { endStrandedWait } from './stranded.ts';
+import { endDownedWait, endStrandedWait } from './stranded.ts';
 
 export interface ArenaSettle {
   outcome: BattleOutcome;
@@ -135,6 +135,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   if (progress.conquered.length > conquestsBefore) refreshScoutCandidates(progress);
   // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
   endStrandedWait(progress);
+  endDownedWait(progress);
   // So did every teacher's apprentice have its lesson.
   trainApprentices(progress);
   return {

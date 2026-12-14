@@ -97,6 +97,7 @@ export function removeMember(progress: GuildProgress, id: string): void {
   delete progress.members[id];
   delete progress.stranded[id];
   progress.downed = progress.downed.filter(other => other !== id);
+  delete progress.downedRest[id];
   progress.retired = progress.retired.filter(other => other !== id);
   progress.teachers = progress.teachers.filter(other => other !== id);
   delete progress.apprentices[id];

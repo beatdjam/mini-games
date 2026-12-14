@@ -43,7 +43,7 @@ test('a teacher, an apprentice and a retired member wear their own marks', () =>
   expect(rosterCardModel(arena, 'archer-1').marks.map(mark => mark.kind)).toEqual(['retired']);
 });
 
-test('a downed card carries the revive button and its material cost', () => {
+test('a downed card carries the revive button, its material cost and the rest left', () => {
   const arena = freshGuild();
   arena.downed.push('swordsman-2');
   const card = rosterCardModel(arena, 'swordsman-2');

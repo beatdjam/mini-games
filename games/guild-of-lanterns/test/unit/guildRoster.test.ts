@@ -222,9 +222,12 @@ test('a rescue request pays money to bring one stranded floor home downed', () =
   );
   expect(deep.cost).toBeGreaterThan(rescueCost('forest', 2, 1));
 
-  expect(requestRescue(progress, 'forest', 3)).toEqual([]);
+  expect(requestRescue(progress, 'forest', 3).rescued).toEqual([]);
   progress.money = deep.cost;
-  expect(requestRescue(progress, 'forest', 3).sort()).toEqual(['mage-1', 'swordsman-1']);
+  progress.rescueSeed = 3;
+  const outcome = requestRescue(progress, 'forest', 3);
+  expect(outcome.rescued.sort()).toEqual(['mage-1', 'swordsman-1']);
+  expect(outcome.downed.sort()).toEqual(['mage-1', 'swordsman-1']);
   expect(progress.money).toBe(0);
   expect(progress.stranded['swordsman-1']).toBeUndefined();
   expect(progress.stranded['mage-1']).toBeUndefined();
@@ -253,5 +256,5 @@ test('a new guild holds money for one rescue from the forest’s first floor', (
   const request = rescueRequests(progress)[0]!;
   expect(request.cost).toBe(rescueCost('forest', 1, progress.roster.length));
   expect(progress.money).toBeGreaterThanOrEqual(request.cost);
-  expect(requestRescue(progress, 'forest', 1).sort()).toEqual([...progress.roster].sort());
+  expect(requestRescue(progress, 'forest', 1).rescued.sort()).toEqual([...progress.roster].sort());
 });

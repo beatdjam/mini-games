@@ -8,6 +8,7 @@ import { SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.
 import type { GambitRule, RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
+  endDownedWait,
   endStrandedWait,
   guildParts,
   leagueRescue,
@@ -32,6 +33,7 @@ import {
   type DiveResult,
   type GuildDive,
   type GuildDiveMember,
+  type RescueOutcome,
   type RetreatCheck,
   type SettledDive,
 } from './dive.ts';
@@ -201,7 +203,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
   } else {
     dive.depth++;
     // The cleared floor is reached, so the members stranded there or shallower come home.
-    rescueStranded(progress, dive.dungeon, floor);
+    addRescued(dive, rescueStranded(progress, dive.dungeon, floor));
     if (dive.floorIndex + 1 >= DUNGEONS[dive.dungeon].floors.length) {
       end = 'clear';
     } else {
@@ -307,6 +309,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   progress.dives.splice(at, 1);
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);
+  // A member this dive rescued waits out its rest from the next dive or match, not from the one that brought it home.
+  endDownedWait(progress, new Set(dive.rescued?.downed ?? []));
   if (dive.end === 'return' || dive.end === 'clear') {
     progress.money += dive.money;
     progress.materials += dive.materials;
@@ -480,6 +484,16 @@ function partyHpRatio(members: readonly GuildDiveMember[], maxes: readonly DiveM
 
 function neverRetreat(): RetreatRule {
   return { when: { kind: 'never' } };
+}
+
+// Keep the members this dive rescued, so the result can name who came home safe and who came home downed.
+function addRescued(dive: GuildDive, outcome: RescueOutcome): void {
+  if (outcome.rescued.length === 0) return;
+  const kept = dive.rescued ?? { rescued: [], safe: [], downed: [] };
+  for (const id of outcome.rescued) if (!kept.rescued.includes(id)) kept.rescued.push(id);
+  for (const id of outcome.safe) if (!kept.safe.includes(id)) kept.safe.push(id);
+  for (const id of outcome.downed) if (!kept.downed.includes(id)) kept.downed.push(id);
+  dive.rescued = kept;
 }
 
 function cloneRetreat(rule: RetreatRule): RetreatRule {

@@ -50,7 +50,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 17;
+export const ARENA_SAVE_VERSION = 18;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -67,6 +67,8 @@ export interface RawGuildSave {
   diveParties?: unknown;
   stranded?: unknown;
   downed?: unknown;
+  downedRest?: unknown;
+  rescueSeed?: unknown;
   memberExp?: unknown;
   money?: unknown;
   materials?: unknown;
@@ -113,6 +115,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   const fallbacks = readFallbacks(data.fallbacks, roster, members);
   const arenaParty = readArenaParty(saved.arenaParty, roster, cleared);
   const downed = readDowned(data.downed, roster);
+  const downedRest = readDownedRest(data.downedRest, downed);
   const retired = readRetired(data.retired, roster);
   const barracksStage = readFacilityStage(data.barracksStage, 'barracks');
   const trainingStage = readFacilityStage(data.trainingStage, 'training');
@@ -132,6 +135,8 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     diveParties: readDiveParties(data.diveParties, roster, members),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
+    downedRest,
+    rescueSeed: readRescueSeed(data.rescueSeed),
     memberExp: readMemberExp(data.memberExp, conquered.length, members),
     money: readMoney(data.money),
     materials: readCount(data.materials),
@@ -200,6 +205,8 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     })),
     stranded: progress.stranded,
     downed: progress.downed,
+    downedRest: progress.downedRest,
+    rescueSeed: progress.rescueSeed,
     memberExp: progress.memberExp,
     money: progress.money,
     materials: progress.materials,
@@ -367,7 +374,14 @@ function readLeagueRescue(raw: unknown): LeagueRescue | null {
     members: readCount(value.members),
     cost: readCount(value.cost),
     debt: readCount(value.debt),
+    rescued: readIdList(value.rescued),
+    safe: readIdList(value.safe),
+    downed: readIdList(value.downed),
   };
+}
+
+function readIdList(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
 }
 
 // The parties the guild remembers for its dungeons. A party names its dungeon, the members in seat order, their seats and
@@ -544,6 +558,16 @@ function readDowned(raw: unknown, roster: readonly string[]): string[] {
     .filter(isString)
     .filter(id => roster.includes(id))
     .filter(unique);
+}
+
+// The rests each downed member has left. A saved member without one rests the table's full count.
+function readDownedRest(raw: unknown, downed: readonly string[]): Record<string, number> {
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rest: Record<string, number> = {};
+  for (const id of downed) {
+    rest[id] = clampCount(saved[id] ?? WIPE_TUNE.restAfter, 1, WIPE_TUNE.restAfter);
+  }
+  return rest;
 }
 
 // The stranded members: each names a floor of a dungeon the game knows and the waits it has left.
@@ -775,6 +799,12 @@ function clampCount(value: unknown, min: number, max: number): number {
 function readSeed(value: unknown): number {
   const number = readNumber(value);
   return number === null ? 0 : number >>> 0;
+}
+
+// The seed the next rescue draws its outcomes from. A save without one starts at the table's seed.
+function readRescueSeed(value: unknown): number {
+  const number = readNumber(value);
+  return number === null ? WIPE_TUNE.rescueSeed : number >>> 0;
 }
 
 function readNumber(value: unknown): number | null {

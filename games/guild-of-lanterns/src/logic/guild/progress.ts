@@ -4,6 +4,7 @@ import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
+import { WIPE_TUNE } from '../../data/dive.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
 import type { DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
@@ -47,7 +48,9 @@ export interface GuildProgress {
   settledDives: SettledDive[]; // the dives settled while other groups are still out
   diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per group
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
-  downed: string[]; // the rescued members waiting for a revive
+  downed: string[]; // the rescued members waiting for a revive or a rest
+  downedRest: Record<string, number>; // the rests each downed member has left, by member id
+  rescueSeed: number; // the seed the next rescue's safe and downed outcomes come from
   memberExp: Record<string, number>; // the experience each member has stored
   money: number; // the guild's money, the dungeons' reward and the scouts' and rescue requests' price
   materials: number; // the guild's materials, the dungeons' reward and the revive's price
@@ -123,6 +126,8 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     diveParties: [],
     stranded: {},
     downed: [],
+    downedRest: {},
+    rescueSeed: WIPE_TUNE.rescueSeed,
     memberExp,
     money: START_TUNE.money,
     materials: 0,

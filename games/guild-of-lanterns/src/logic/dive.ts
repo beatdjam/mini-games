@@ -60,9 +60,17 @@ export interface DiveParty {
   retreat: RetreatRule[];
 }
 
-// The league's rescue of a stranded party: how many members it brought home, what it charged and what the guild still
-// owes after paying.
-export interface LeagueRescue {
+// The members a rescue brought home from a wipe: all of them, those who came home ready, and those who came home
+// downed and wait for a revive or a rest.
+export interface RescueOutcome {
+  rescued: string[];
+  safe: string[];
+  downed: string[];
+}
+
+// The league's rescue of a stranded party: how many members it brought home, who came home safe and downed, what it
+// charged and what the guild still owes after paying.
+export interface LeagueRescue extends RescueOutcome {
   members: number;
   cost: number;
   debt: number;
@@ -89,6 +97,9 @@ export interface GuildDive {
   // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
   // keep it, since a settled dive leaves the guild's list.
   leagueRescue?: LeagueRescue;
+  // The members this dive brought home from a wipe while it ran. The result reads it; the save does not keep it, since
+  // a settled dive leaves the guild's list.
+  rescued?: RescueOutcome;
   // The experience each member carried home, by id. The settle fills it; a dive the save read back has none yet.
   expShares?: Record<string, number>;
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does

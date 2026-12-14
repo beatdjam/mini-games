@@ -10,6 +10,8 @@ function receptionGuild() {
   const arena = freshGuild();
   arena.money = 400;
   arena.materials = 40;
+  // This rescue seed draws a downed member rather than a safe one.
+  arena.rescueSeed = 4;
   arena.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 3 };
   return arena;
 }
@@ -87,7 +89,11 @@ test('a rescue request brings the stranded member home downed', () => {
   expect(after.money).toBe(before.money - cost);
   expect(after.stranded['swordsman-2']).toBeUndefined();
   expect(after.downed).toContain('swordsman-2');
-  expect(el<HTMLElement>('#glReceptionRescueSection').hidden).toBe(true);
+  // The request is gone, and the desk names the member the last rescue brought home.
+  expect(el<HTMLElement>('#glReceptionRescueSection').hidden).toBe(false);
+  expect(el('#glReceptionRescues .reception-rescue-result')?.textContent).toBe(
+    t('guild.rescueDown', { names: t('member.swordsman-2') }),
+  );
 
   showGuildTab('roster');
   const card = el<HTMLElement>('#glRoster [data-roster-member="swordsman-2"]');

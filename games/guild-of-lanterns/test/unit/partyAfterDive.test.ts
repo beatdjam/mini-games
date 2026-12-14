@@ -83,6 +83,7 @@ test('a wipe leaves the stranded members in their seats, out of the fight', () =
 
 test('a rescued member waits downed in its seat, and the arena party stays as it was', () => {
   const progress = allLeaguesConqueredGuild();
+  progress.rescueSeed = 3;
   progress.stranded['mage-1'] = { dungeon: 'forest', floor: 1, left: WIPE_TUNE.lostAfter };
   const before = snapshot(progress);
   const dive = createGuildDive(progress, {
@@ -97,7 +98,7 @@ test('a rescued member waits downed in its seat, and the arena party stays as it
   expectSameParty(progress, before);
 });
 
-test('the league rescue brings everyone home downed and leaves the arena party as it was', () => {
+test('the league rescue brings everyone home, safe or downed, and leaves the arena party as it was', () => {
   const progress = allLeaguesConqueredGuild();
   progress.roster = [...MEMBERS];
   progress.arenaParty.members = [...MEMBERS];
@@ -105,8 +106,9 @@ test('the league rescue brings everyone home downed and leaves the arena party a
   const before = snapshot(progress);
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: MEMBERS, retreat: [NEVER] });
   expect(result?.end).toBe('wipe');
-  expect(readyMemberIds(progress)).toEqual([]);
-  expect(progress.downed).toEqual(expect.arrayContaining([...MEMBERS]));
+  const home = [...progress.downed, ...readyMemberIds(progress)];
+  for (const id of MEMBERS) expect(home).toContain(id);
+  expect(home.sort()).toEqual([...MEMBERS].sort());
   expectSameParty(progress, before);
 });
 

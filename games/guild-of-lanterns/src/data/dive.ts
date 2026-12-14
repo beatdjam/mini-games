@@ -25,10 +25,14 @@ export const DIVE_EXP_TUNE = {
   lowLevelMul: 0.5,
 } as const;
 
-// What a wipe leaves behind. Everything here is provisional (仮).
+// What a wipe leaves behind and what a rescue brings home. Everything here is provisional (仮).
 export const WIPE_TUNE = {
   lostAfter: 5, // other dives or matches that may end while a member is stranded before it is lost
   reviveMaterials: 10, // materials a rescued member costs to revive
+  safeAtOnce: 0.8, // share of members who come home safe right after they are stranded
+  safeDropPerWait: 0.175, // share the safe chance loses for each other dive or match that ended while stranded
+  restAfter: 3, // other dives or matches a downed member rests through before it comes back
+  rescueSeed: 1, // seed the rescue outcomes come from; the guild keeps it in its save
 } as const;
 
 export type WipeTune = typeof WIPE_TUNE;

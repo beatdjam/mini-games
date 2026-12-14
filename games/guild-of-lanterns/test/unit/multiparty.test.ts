@@ -137,7 +137,7 @@ test('two parties go out at once and each runs the same as it does alone', () =>
   expect(progress.dives).toHaveLength(0);
 });
 
-test('a party that clears the floor where another fell brings that party home downed', () => {
+test('a party that clears the floor where another fell brings that party home, safe or downed', () => {
   const progress = allLeaguesConqueredGuild();
   remember(progress, 'forest', ['mage-1']);
   remember(progress, 'forest', ['swordsman-1']);
@@ -154,12 +154,16 @@ test('a party that clears the floor where another fell brings that party home do
   expect(progress.money).toBe(0);
   expect(guildBatchResult(progress)).toBeNull();
 
-  // The second party clears the floor the mage fell on, so the mage comes home downed.
+  // The second party clears the floor the mage fell on, so the mage comes home, safe or downed by the rescue's draw.
   winFloor(progress, dives[1]!);
   expect(dives[1]!.records[0]?.outcome).toBe('win');
   expect(progress.stranded['mage-1']).toBeUndefined();
-  expect(progress.downed).toContain('mage-1');
-  expect(readyMemberIds(progress)).not.toContain('mage-1');
+  const outcome = dives[1]!.rescued!;
+  expect(outcome.rescued).toEqual(['mage-1']);
+  const downed = outcome.downed.includes('mage-1');
+  expect(outcome.safe.includes('mage-1')).toBe(!downed);
+  expect(progress.downed.includes('mage-1')).toBe(downed);
+  expect(readyMemberIds(progress).includes('mage-1')).toBe(!downed);
 });
 
 test('the batch keeps each party result and sums them after the last party is home', () => {

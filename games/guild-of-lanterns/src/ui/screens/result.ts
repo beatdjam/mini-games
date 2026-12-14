@@ -18,7 +18,7 @@ import {
   type MasteryUnlock,
 } from '../../logic/arena.ts';
 import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
-import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue } from '../../logic/dive.ts';
+import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue, RescueOutcome } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
 import { describeAction, describeCondition } from '../describe.ts';
@@ -404,12 +404,15 @@ export interface GuildDiveResultModel extends DiveResultModel {
   expShares: DiveExpShareModel[];
   stranded: string | null;
   rescue: string | null;
+  rescuedSafe: string | null;
+  rescuedDowned: string | null;
 }
 
 export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): GuildDiveResultModel {
   const result = guildDiveResult(arena, dive);
   const shares = diveExpShares(dive);
   const rescue = dive.leagueRescue ?? null;
+  const rescued = rescuedMembers(dive, rescue);
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
@@ -428,7 +431,30 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
     stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
     rescue: rescue ? rescueLine(rescue) : null,
+    rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
+    rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
   };
+}
+
+// The members a dive brought home from a wreck: the ones it rescued on its way and the ones the league fetched.
+function rescuedMembers(dive: GuildDive, rescue: LeagueRescue | null): RescueOutcome {
+  const rescued: string[] = [];
+  const safe: string[] = [];
+  const downed: string[] = [];
+  const outcomes: RescueOutcome[] = [];
+  if (dive.rescued) outcomes.push(dive.rescued);
+  if (rescue) outcomes.push({ rescued: rescue.rescued, safe: rescue.safe, downed: rescue.downed });
+  for (const outcome of outcomes) {
+    for (const id of outcome.rescued) if (!rescued.includes(id)) rescued.push(id);
+    for (const id of outcome.safe) if (!safe.includes(id)) safe.push(id);
+    for (const id of outcome.downed) if (!downed.includes(id)) downed.push(id);
+  }
+  return { rescued, safe, downed };
+}
+
+// One line naming the members a rescue brought home in one state.
+function rescuedLine(key: string, ids: readonly string[]): string {
+  return t(key, { names: ids.map(id => t(`member.${id}`)).join(t('list.sep')) });
 }
 
 // The league's line: what the rescue charged, or the debt it left when the guild could not pay.
@@ -733,6 +759,8 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
     box.append(list);
   }
   if (model.rescue) box.append(resultNote(model.rescue));
+  if (model.rescuedSafe) box.append(resultNote(model.rescuedSafe));
+  if (model.rescuedDowned) box.append(resultNote(model.rescuedDowned));
   if (model.stranded) box.append(resultNote(model.stranded));
   if (model.floorsTitle) {
     box.append(resultNote(model.floorsTitle));

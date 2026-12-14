@@ -3,8 +3,10 @@
 import { RESCUE_TUNE } from '../../data/guild.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import type { DungeonId } from '../../data/types.ts';
+import type { RescueOutcome } from '../dive.ts';
 import { normalizeFormation } from './party.ts';
 import type { GuildProgress } from './progress.ts';
+import { bringHomeMembers } from './stranded.ts';
 
 // One group the desk can bring home: the members stranded on one floor of one dungeon and the price for the group.
 export interface RescueRequest {
@@ -42,17 +44,20 @@ export function rescueCost(dungeon: DungeonId, floor: number, members: number): 
   );
 }
 
-// Pay the desk to bring one group home. They come home downed and wait for a revive, like a party rescued in the
-// dungeon. A group that is not waiting, or a guild that cannot pay, is refused and the money is kept.
-export function requestRescue(progress: GuildProgress, dungeon: DungeonId, floor: number): string[] {
+// Pay the desk to bring one group home. They come home safe or downed, like a party rescued in the dungeon. A group
+// that is not waiting, or a guild that cannot pay, is refused and the money is kept.
+export function requestRescue(progress: GuildProgress, dungeon: DungeonId, floor: number): RescueOutcome {
   const request = rescueRequests(progress).find(item => item.dungeon === dungeon && item.floor === floor);
-  if (!request) return [];
-  if (progress.money < request.cost) return [];
+  if (!request || progress.money < request.cost) return { rescued: [], safe: [], downed: [] };
   progress.money -= request.cost;
+  const reached: { id: string; left: number }[] = [];
   for (const id of request.members) {
+    const entry = progress.stranded[id];
+    if (!entry) continue;
     delete progress.stranded[id];
-    if (progress.roster.includes(id) && !progress.downed.includes(id)) progress.downed.push(id);
+    reached.push({ id, left: entry.left });
   }
+  const outcome = bringHomeMembers(progress, reached);
   normalizeFormation(progress);
-  return request.members;
+  return outcome;
 }

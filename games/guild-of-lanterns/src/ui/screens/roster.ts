@@ -141,6 +141,7 @@ export function rosterModel(arena: GuildProgress): RosterModel {
 export function rosterCardModel(arena: GuildProgress, id: string): RosterCardModel {
   const stranded = arena.stranded[id] ?? null;
   const downed = arena.downed.includes(id);
+  const restLeft = arena.downedRest[id] ?? WIPE_TUNE.restAfter;
   const retired = arena.retired.includes(id);
   const diving = divingMemberIds(arena).includes(id);
   const inParty = arena.arenaParty.members.includes(id);
@@ -157,7 +158,7 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
       }),
     });
   }
-  if (downed) marks.push({ kind: 'downed', text: t('guild.downed') });
+  if (downed) marks.push({ kind: 'downed', text: t('guild.downedMark', { n: restLeft }) });
   if (retired) marks.push({ kind: 'retired', text: t('guild.retired') });
   if (arena.teachers.includes(id)) marks.push({ kind: 'teacher', text: t('guild.teacher') });
   else if (apprenticeOf(arena, id) !== null) marks.push({ kind: 'apprentice', text: t('guild.apprentice') });
