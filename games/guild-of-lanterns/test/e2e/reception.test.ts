@@ -41,8 +41,8 @@ test('the reception tab shows the scout cards, the rescue request and the guild 
   expect(request.querySelector('.reception-rescue-members')?.textContent).toBe(t('guild.rescueMembers', { n: 1 }));
   expect(request.querySelector('.reception-rescue-price')?.textContent).toBe(t('dive.money', { n: rescueCost(2, 1) }));
 
-  // The receptionist's picture is not in place yet: the frame stays empty.
-  expect(el('#glReceptionist').querySelector('img')).toBeNull();
+  // The receptionist stands in the frame.
+  expect(el<HTMLImageElement>('#glReceptionist img').getAttribute('src') ?? '').toContain('receptionist');
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="reception"]'), 'reception');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
