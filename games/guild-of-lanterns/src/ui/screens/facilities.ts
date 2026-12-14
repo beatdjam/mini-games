@@ -17,6 +17,7 @@ import {
   rosterCap,
   teacherCap,
   teacherEligible,
+  trainingHallOpen,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
@@ -55,9 +56,10 @@ export interface FacilitySlotModel {
   apprenticeDisabled: boolean;
 }
 
-// The two cards' choices: how far each facility stands, what it holds now, and what the next stage asks.
+// The two cards' choices: how far each facility stands, what it holds now, and what the next stage asks. The training
+// hall has no card until its unlock opens it.
 export function facilityCards(progress: GuildProgress): FacilityCardModel[] {
-  return FACILITY_KINDS.map(kind => {
+  return FACILITY_KINDS.filter(kind => kind !== 'training' || trainingHallOpen(progress)).map(kind => {
     const stage = facilityStage(progress, kind);
     const cost = facilityCost(progress, kind);
     return {
@@ -247,6 +249,7 @@ function payable(progress: GuildProgress, cost: FacilityStageCost): boolean {
 export function buildGuildFacility(kind: FacilityKind, refresh: () => void): void {
   const arena = guildArena();
   if (!buildFacility(arena, kind)) return;
+  if (kind === 'training') arena.trainingNoticeSeen = true;
   writeGuildProgress(arena);
   facilityPicker = null;
   refresh();

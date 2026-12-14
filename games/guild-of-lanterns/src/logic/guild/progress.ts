@@ -60,6 +60,8 @@ export interface GuildProgress {
   trainingStage: number; // the training hall's stage; opens places for teachers
   teachers: string[]; // the members who teach at the training hall; they neither deploy nor dive
   apprentices: Record<string, string>; // the apprentice each teacher has, by teacher id
+  trainingOpen: boolean; // the training hall has opened: a member first reached its own growth cap
+  trainingNoticeSeen: boolean; // the home's notice that the training hall can be built has been taken
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
 }
@@ -118,6 +120,8 @@ export function createGuildProgress(): GuildProgress {
     trainingStage: 0,
     teachers: [],
     apprentices: {},
+    trainingOpen: false,
+    trainingNoticeSeen: false,
     introClosed: false,
     clearSeen: false,
   };

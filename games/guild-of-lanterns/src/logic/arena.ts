@@ -93,10 +93,12 @@ export {
   buildFacility,
   facilityCost,
   facilityStage,
+  openTrainingHall,
   removeApprentice,
   removeTeacher,
   teacherCap,
   teacherEligible,
+  trainingHallOpen,
   trainApprentices,
   type FacilityKind,
 } from './guild/facility.ts';

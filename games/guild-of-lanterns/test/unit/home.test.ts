@@ -2,6 +2,9 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { allLeaguesConqueredGuild, freshGuild, hordeConqueredGuild } from '../fixtures.ts';
+import { FACILITY_TUNE } from '../../src/data/guild.ts';
+import { GROWTH_TUNE } from '../../src/data/growth.ts';
+import { experienceForLevel } from '../../src/logic/growth.ts';
 import { growLevels, homeCards, homeDungeon, homeEntries, type HomeCard } from '../../src/ui/screens/home.ts';
 
 function cardText(card: HomeCard): string[] {
@@ -92,4 +95,25 @@ test('the board states facts without telling the player to grow', () => {
       expect(text).not.toContain('上限まで');
     }
   }
+});
+
+test('the training hall notice shows once when the hall opens', () => {
+  const arena = allLeaguesConqueredGuild();
+  arena.trainingNoticeSeen = false;
+  for (const id of arena.roster) arena.memberExp[id] = experienceForLevel(10);
+  expect(homeCards(arena).some(card => card.kind === 'training')).toBe(false);
+
+  arena.memberExp[arena.roster[0]!] = experienceForLevel(GROWTH_TUNE.maxLevel);
+  const cards = homeCards(arena);
+  const notice = cards.find(card => card.kind === 'training');
+  const cost = FACILITY_TUNE.training.costs[0]!;
+  expect(cards[0]).toBe(notice);
+  expect(notice?.title).toBe(t('home.trainingTitle'));
+  expect(notice?.meta).toBe(
+    `${t('dive.money', { n: cost.money })}${t('builder.memberMetaSep')}${t('dive.materials', { n: cost.materials })}`,
+  );
+  expect(notice?.target).toEqual({ kind: 'facilities' });
+
+  arena.trainingNoticeSeen = true;
+  expect(homeCards(arena).some(card => card.kind === 'training')).toBe(false);
 });

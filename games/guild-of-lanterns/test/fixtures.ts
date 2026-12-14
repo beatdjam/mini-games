@@ -54,6 +54,7 @@ function guildAt(cleared: number): GuildProgress {
   progress.scouts = scoutCandidates(SCOUT_TUNE.seed, progress.conquered.length);
   progress.introClosed = true;
   progress.clearSeen = cleared >= ARENA_MATCHES.length;
+  progress.trainingNoticeSeen = true;
   normalizeGuildRules(progress);
   refreshOpenDungeons(progress);
   normalizeFormation(progress);

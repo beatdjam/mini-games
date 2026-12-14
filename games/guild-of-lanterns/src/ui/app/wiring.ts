@@ -28,6 +28,7 @@ import {
   toggleFacilityPicker,
 } from '../screens/facilities.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
+import { dismissTrainingNotice } from '../screens/home.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
 import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
 import {
@@ -451,6 +452,7 @@ function wireGuildRoot(w: Wiring): void {
 // Where a card's button goes: the home screen and the result frame's second button carry the same way in.
 function followGo(w: Wiring, button: HTMLButtonElement): void {
   const go = button.dataset.homeGo;
+  if (button.dataset.homeNotice === 'training') dismissTrainingNotice();
   if (go === 'home') {
     w.openGuildHome();
     return;
@@ -463,7 +465,7 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
     return;
   }
-  if (go === 'reception' || go === 'roster' || go === 'dungeons') w.openGuildTab(go as GuildTab);
+  if (go === 'reception' || go === 'roster' || go === 'dungeons' || go === 'facilities') w.openGuildTab(go as GuildTab);
 }
 
 // The sound menu: the button that opens it and the three settings.

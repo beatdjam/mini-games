@@ -6,19 +6,21 @@ import {
   appointApprentice,
   appointTeacher,
   buildFacility,
-  createGuildProgress,
   deployedMembers,
+  dismissMember,
   facilityCost,
   facilityStage,
   finishArenaMatch,
   memberAtPersonalCap,
   memberLevel,
+  openTrainingHall,
   readyMemberIds,
   retireMember,
   rosterCap,
   startArenaBattle,
   teacherCap,
   teacherEligible,
+  trainingHallOpen,
   type GuildProgress,
 } from '../../src/logic/arena.ts';
 import { createGuildDive, runGuildDive } from '../../src/logic/guildDive.ts';
@@ -58,6 +60,31 @@ function win(progress: GuildProgress, index: number): void {
   finishArenaMatch(progress, index, run);
 }
 
+test('the training hall opens when a member first reaches its own cap and stays open after it leaves', () => {
+  const progress = allLeaguesConqueredGuild();
+  progress.money = 10000;
+  progress.materials = 10000;
+  for (const id of progress.roster) progress.memberExp[id] = experienceForLevel(10);
+  expect(trainingHallOpen(progress)).toBe(false);
+  expect(buildFacility(progress, 'training')).toBe(false);
+
+  progress.memberExp['swordsman-1'] = experienceForLevel(GROWTH_TUNE.maxLevel);
+  expect(memberAtPersonalCap(progress, 'swordsman-1')).toBe(true);
+  expect(trainingHallOpen(progress)).toBe(true);
+  expect(buildFacility(progress, 'training')).toBe(true);
+
+  // The guild remembers the unlock, so a member who leaves does not close the hall again.
+  const leaving = allLeaguesConqueredGuild();
+  leaving.money = 10000;
+  leaving.materials = 10000;
+  for (const id of leaving.roster) leaving.memberExp[id] = experienceForLevel(10);
+  leaving.memberExp['swordsman-1'] = experienceForLevel(GROWTH_TUNE.maxLevel);
+  expect(openTrainingHall(leaving)).toBe(true);
+  expect(dismissMember(leaving, 'swordsman-1')).toBe(true);
+  expect(trainingHallOpen(leaving)).toBe(true);
+  expect(buildFacility(leaving, 'training')).toBe(true);
+});
+
 test('a barracks stage pays its cost and opens more places in the roster', () => {
   const progress = freshGuild();
   const cost = facilityCost(progress, 'barracks')!;
@@ -80,7 +107,7 @@ test('a barracks stage pays its cost and opens more places in the roster', () =>
 });
 
 test('a facility asks money and materials at each stage and stops at its last stage', () => {
-  const progress = freshGuild();
+  const progress = richGuild();
   progress.money = 10000;
   progress.materials = 10000;
   let spentMoney = 0;
@@ -120,7 +147,7 @@ test('only a member at its own cap or a retiree may teach, up to the training ha
   const young = freshGuild();
   young.money = 10000;
   young.materials = 10000;
-  expect(buildFacility(young, 'training')).toBe(true);
+  expect(buildFacility(young, 'training')).toBe(false);
   expect(memberAtPersonalCap(young, 'swordsman-1')).toBe(false);
   expect(teacherEligible(young, 'swordsman-1')).toBe(false);
   expect(appointTeacher(young, 'swordsman-1')).toBe(false);
@@ -174,9 +201,15 @@ test('a teacher and an apprentice neither deploy nor dive', () => {
 
 test('the save keeps the facilities, the teachers and their apprentices', () => {
   store.clear();
-  const progress = createGuildProgress();
+  const progress = allLeaguesConqueredGuild();
   progress.money = 10000;
   progress.materials = 10000;
+  progress.barracksStage = 0;
+  progress.trainingStage = 0;
+  progress.retired = [];
+  progress.teachers = [];
+  progress.apprentices = {};
+  progress.memberExp['swordsman-2'] = experienceForLevel(GROWTH_TUNE.maxLevel);
   expect(buildFacility(progress, 'barracks')).toBe(true);
   expect(buildFacility(progress, 'training')).toBe(true);
   progress.retired.push('swordsman-2');
@@ -189,5 +222,6 @@ test('the save keeps the facilities, the teachers and their apprentices', () => 
   expect(loaded.trainingStage).toBe(1);
   expect(loaded.teachers).toEqual(['swordsman-2']);
   expect(loaded.apprentices).toEqual({ 'swordsman-2': 'archer-1' });
+  expect(loaded.trainingOpen).toBe(true);
   expect(rosterCap(loaded)).toBe(rosterCap(progress));
 });

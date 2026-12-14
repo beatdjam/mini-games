@@ -18,9 +18,23 @@ export function facilityCost(progress: GuildProgress, kind: FacilityKind): Facil
   return FACILITY_TUNE[kind].costs[facilityStage(progress, kind)] ?? null;
 }
 
+// Whether the training hall is open. It opens when a member first reaches its own growth cap; the guild remembers that,
+// so it stays open after that member leaves.
+export function trainingHallOpen(progress: GuildProgress): boolean {
+  if (progress.trainingOpen || progress.trainingStage > 0) return true;
+  return progress.roster.some(id => memberAtPersonalCap(progress, id));
+}
+
+// Remember that the training hall is open.
+export function openTrainingHall(progress: GuildProgress): boolean {
+  if (trainingHallOpen(progress)) progress.trainingOpen = true;
+  return progress.trainingOpen;
+}
+
 // Build or extend a facility: the guild pays the next stage's money and materials, and the stage opens. A guild
-// without the price, or a facility already at its last stage, is refused.
+// without the price, a facility already at its last stage, or a training hall still closed is refused.
 export function buildFacility(progress: GuildProgress, kind: FacilityKind): boolean {
+  if (kind === 'training' && !trainingHallOpen(progress)) return false;
   const cost = facilityCost(progress, kind);
   if (!cost) return false;
   if (progress.money < cost.money || progress.materials < cost.materials) return false;

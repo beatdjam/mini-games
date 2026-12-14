@@ -34,6 +34,7 @@ import {
   normalizeFormation,
   normalizeGuildRules,
   normalizeMemberRules,
+  openTrainingHall,
   partySeats,
   refreshOpenDungeons,
   rosterFor,
@@ -48,7 +49,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 14;
+export const ARENA_SAVE_VERSION = 15;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -79,6 +80,8 @@ export interface RawGuildSave {
   trainingStage?: unknown;
   teachers?: unknown;
   apprentices?: unknown;
+  trainingOpen?: unknown;
+  trainingNoticeSeen?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
 }
@@ -144,9 +147,12 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     trainingStage,
     teachers,
     apprentices,
+    trainingOpen: data.trainingOpen === true,
+    trainingNoticeSeen: data.trainingNoticeSeen === true,
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
   };
+  openTrainingHall(progress);
   refreshOpenDungeons(progress);
   normalizeFormation(progress);
   normalizeGuildRules(progress);
@@ -209,6 +215,8 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     trainingStage: progress.trainingStage,
     teachers: progress.teachers,
     apprentices: progress.apprentices,
+    trainingOpen: progress.trainingOpen,
+    trainingNoticeSeen: progress.trainingNoticeSeen,
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
   };
