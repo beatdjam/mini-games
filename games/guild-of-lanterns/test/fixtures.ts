@@ -1,7 +1,7 @@
 // Fixed saves for the page tests: each state builds the whole guild and, when asked, writes it to localStorage before
 // a test loads the page. The shapes come from arenaSave.ts (GuildProgress) and save.ts (PageSave).
 import { ARENA_MATCHES } from '../src/data/arena.ts';
-import { SCOUT_TUNE } from '../src/data/guild.ts';
+import { FACILITY_TUNE, SCOUT_TUNE } from '../src/data/guild.ts';
 import { LEAGUES } from '../src/data/leagues.ts';
 import { INITIAL_PARTY } from '../src/data/roster.ts';
 import {
@@ -16,6 +16,7 @@ import {
   scoutCandidates,
   type GuildProgress,
 } from '../src/logic/arena.ts';
+import { scoutMember } from '../src/logic/guild/scout.ts';
 import { experienceForLevel } from '../src/logic/growth.ts';
 import { writeGuildProgress } from '../src/ui/arenaSave.ts';
 import { defaultRules, writePageSave, type PageSave } from '../src/ui/save.ts';
@@ -103,6 +104,37 @@ export function castingGuild(): GuildProgress {
     { when: { kind: 'castingEnemy' }, then: 'interruptShot' },
     { when: { kind: 'nearestEnemy' }, then: 'attack' },
   ];
+  normalizeGuildRules(progress);
+  return progress;
+}
+
+// The roster at its top (票2573): the barracks at its last stage holds fourteen members. Four are out; the bench carries
+// a teacher and its apprentice, a retired member, a stranded one and a downed one among the rest.
+export function fullRosterGuild(): GuildProgress {
+  const progress = allLeaguesConqueredGuild();
+  progress.barracksStage = FACILITY_TUNE.barracks.costs.length;
+  progress.trainingStage = 1;
+  const recruits: string[] = [];
+  for (const seed of [9101, 9102]) {
+    for (const candidate of scoutCandidates(seed, progress.conquered.length)) {
+      const member = scoutMember(candidate);
+      progress.scouted[member.id] = member;
+      progress.roster.push(member.id);
+      progress.memberExp[member.id] = experienceForLevel(candidate.level);
+      progress.rules[member.id] = [];
+      recruits.push(member.id);
+    }
+  }
+  progress.party = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1', 'archer-2'].slice(
+    0,
+    partySeats(progress.cleared),
+  );
+  progress.teachers = ['mage-2'];
+  progress.apprentices = { 'mage-2': 'swordsman-3' };
+  progress.retired = [recruits[0]!];
+  progress.stranded = { [recruits[1]!]: { dungeon: 'forest', floor: 3, left: 2 } };
+  progress.downed = [recruits[2]!];
+  normalizeFormation(progress);
   normalizeGuildRules(progress);
   return progress;
 }

@@ -47,6 +47,18 @@ test('the reception tab shows the scout cards, the rescue request and the guild 
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
+test('the receptionist stands on the bottom of the left column over the hall', async () => {
+  showGuildTab('reception');
+  const column = el<HTMLElement>('#glReceptionist');
+  const art = column.querySelector('img');
+  expect(art).not.toBeNull();
+  await art!.decode();
+  await new Promise(requestAnimationFrame);
+  expect(Math.abs(art!.getBoundingClientRect().bottom - column.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
+  expect(getComputedStyle(column).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(getComputedStyle(column).borderTopStyle).not.toBe('dashed');
+});
+
 test('hiring a scout takes its price and puts the scout on the roster', () => {
   showGuildTab('reception');
   const before = loadGuildProgress();

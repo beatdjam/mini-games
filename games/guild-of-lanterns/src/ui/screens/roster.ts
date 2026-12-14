@@ -327,12 +327,11 @@ function rosterCard(
   head.append(name);
   const meta = document.createElement('div');
   meta.className = 'roster-meta';
-  meta.textContent = memberMeta(
-    arena,
-    member,
-    card.state === 'deployed' ? memberRow(arena, member.id) : member.row,
-    false,
-  );
+  // A bench card keeps only the class in its face; its row and slots wait in the members' own screen.
+  meta.textContent =
+    card.state === 'deployed'
+      ? memberMeta(arena, member, memberRow(arena, member.id), false)
+      : t(`class.${member.classKind}`);
   const temperament = document.createElement('span');
   temperament.className = 'roster-temperament';
   temperament.textContent = t(`temperament.${member.temperament}`);
@@ -425,7 +424,28 @@ function rosterCard(
       item.append(line);
     }
   }
+  // A bench card is small: its numbers, skills and the bench's reason wait in its title instead of on its face.
+  if (card.state !== 'deployed') {
+    const title = benchCardTitle(arena, member);
+    item.title = card.fullReason ? `${title}${t('guild.metaSep')}${card.fullReason}` : title;
+  }
   return item;
+}
+
+// The numbers and learned skills a bench card keeps off its face, so the small card still tells them on a hover.
+function benchCardTitle(arena: GuildProgress, member: GuildMember): string {
+  const stats = memberStatValues(arena, member);
+  const numbers = [
+    `${t('guild.stat.hp')} ${stats.hp}`,
+    `${t('guild.stat.atk')} ${stats.atk}`,
+    `${t('guild.stat.def')} ${stats.def}`,
+    `${t('guild.stat.speed')} ${stats.speed}`,
+    stats.mp > 0 ? `${t('guild.stat.mp')} ${stats.mp}` : `${t('guild.stat.spirit')} ${stats.spirit}`,
+  ].join(' ');
+  const skills = skillActions(memberActions(guildParts(arena), member, memberRank(arena, member.id)))
+    .map(action => t(`action.${action}`))
+    .join(t('guild.metaSep'));
+  return skills ? `${numbers}${t('guild.metaSep')}${t('guild.skills')}${t('guild.metaSep')}${skills}` : numbers;
 }
 
 // The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).

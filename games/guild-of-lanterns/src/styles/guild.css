@@ -171,6 +171,8 @@
   /* the guild screen's own sizes (provisional, 仮) */
   --gl-roster-portrait: 96px; /* provisional (仮): the portrait on a guild roster card */
   --gl-roster-portrait-small: 44px; /* provisional (仮): the portrait on a stranded or downed roster card */
+  --gl-roster-bench-portrait: 44px; /* provisional (仮): the portrait on a bench card */
+  --gl-roster-bench-width: 148px; /* provisional (仮): one bench card's width, so eight fill 1280 before scrolling */
   --gl-roster-seat-empty-height: 132px; /* provisional (仮): an empty seat's height on the roster */
   --gl-roster-bench-saturate: 0.45; /* provisional (仮): the colour a benched member keeps */
   --gl-roster-bench-brightness: 0.75; /* provisional (仮): how dark a benched member sits */
@@ -208,6 +210,7 @@
   --gl-reception-art-width: 300px; /* provisional (仮): the receptionist's picture beside the desk */
   --gl-reception-gap: 14px; /* provisional (仮): between the picture and the desk's lists */
   --gl-reception-emblem: 46px; /* provisional (仮): a scout's class emblem on a candidate card */
+  --gl-guild-hall-veil: rgba(14, 20, 40, 0.75); /* provisional (仮): the indigo film over the guild hall picture */
   --gl-facility-card-pad: 14px 16px; /* provisional (仮): a facility card's inner padding */
   --gl-facility-place-height: 52px; /* provisional (仮): one teacher or apprentice place */
   --gl-facility-picker-width: 240px; /* provisional (仮): the list under a pressed place */
@@ -215,6 +218,14 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background-color: var(--gl-night);
+  background-image:
+    linear-gradient(var(--gl-guild-hall-veil), var(--gl-guild-hall-veil)),
+    url('../../assets/backdrops/bg-guild-hall.png');
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
 }
 
 .guild-tabs {
@@ -906,9 +917,13 @@
 }
 
 .roster-bench-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  display: flex;
+  flex-flow: row nowrap;
   gap: var(--gl-gap);
+  min-width: 0;
+  /* The bench is one row: extra cards go sideways, never downwards. */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .roster-emblem {
@@ -1131,6 +1146,38 @@
   color: var(--gl-lamp-soft);
 }
 
+/* A bench card is smaller than a seat card: face, name, class, level and state, with the buttons. Its numbers, skills
+   and bench reason stay in the card's title. */
+.roster-bench-list .roster-member {
+  flex: 0 0 var(--gl-roster-bench-width);
+  min-width: 0;
+  align-items: center;
+  padding: 8px;
+}
+
+.roster-bench-list .roster-emblem {
+  width: var(--gl-roster-bench-portrait);
+  height: var(--gl-roster-bench-portrait);
+}
+
+.roster-bench-list .roster-name {
+  overflow-wrap: anywhere;
+}
+
+.roster-bench-list .roster-stats,
+.roster-bench-list .roster-elements,
+.roster-bench-list .roster-skills,
+.roster-bench-list .roster-full-reason {
+  display: none;
+}
+
+.roster-bench-list .roster-toggle,
+.roster-bench-list .roster-dismiss,
+.roster-bench-list .roster-retire {
+  font-size: var(--gl-font-tiny);
+  padding: 1px 6px;
+}
+
 .guild-panel[data-guild-panel='reception'] {
   padding-right: 0;
 }
@@ -1316,19 +1363,17 @@
 
 .receptionist {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   min-height: 280px;
   overflow: hidden;
-  border: 1px dashed var(--gl-line);
-  border-radius: var(--gl-radius);
-  background: var(--gl-sunk);
+  background: transparent;
 }
 
 .receptionist-art {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
+  height: auto;
   image-rendering: pixelated;
 }
 

@@ -44,6 +44,20 @@ test('the guild opens on its four league cards, the first open and the rest lock
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
+test('the guild grounds every tab on the guild hall picture', async () => {
+  openGuild();
+  showGuildTab('leagues');
+  const backdrop = getComputedStyle(el<HTMLElement>('#glGuild')).backgroundImage;
+  expect(backdrop).toContain('bg-guild-hall.png');
+  const src = /url\("?([^")]+)"?\)/.exec(backdrop)?.[1] ?? '';
+  expect(src).toBeTruthy();
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  expect(image.naturalWidth).toBe(416);
+  expect(image.naturalHeight).toBe(234);
+});
+
 test('the trial buttons stay clear of the league cards on a short screen', async () => {
   await page.viewport(1280, 640);
   try {
