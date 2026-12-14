@@ -10,6 +10,7 @@ import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
   endStrandedWait,
   guildParts,
+  leagueRescue,
   memberDef,
   memberGrowth,
   memberLevel,
@@ -239,8 +240,9 @@ export function guildDiveExperience(depth: number, dungeonLevel: number, memberL
   return Math.round(base * dungeonLevel * mul);
 }
 
-// Pay the dive's reward into the guild. A wipe carries nothing home and leaves the party stranded on its floor, unless
-// no member would stay behind to rescue it. The dive leaves the guild's list.
+// Pay the dive's reward into the guild. A wipe carries nothing home and leaves the party stranded on its floor. A
+// guild the settle leaves nobody to send sends no rescue of its own, so the league brings the stranded home. The dive
+// leaves the guild's list.
 export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void {
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
@@ -261,6 +263,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
       dive.members.map(member => member.id),
     );
   }
+  const rescue = leagueRescue(progress);
+  if (rescue) dive.leagueRescue = rescue;
   // The dive ended, so every teacher's apprentice has had its lesson.
   trainApprentices(progress);
   progress.dives.splice(at, 1);

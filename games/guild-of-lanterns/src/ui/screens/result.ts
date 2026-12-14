@@ -18,7 +18,7 @@ import {
   type MasteryUnlock,
 } from '../../logic/arena.ts';
 import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
-import type { DiveEnd, DiveFloor, DiveResult, GuildDive } from '../../logic/dive.ts';
+import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult } from '../../logic/guildDive.ts';
 import { describeAction, describeCondition } from '../describe.ts';
@@ -389,16 +389,18 @@ export interface DiveExpShareModel {
 }
 
 // The guild dive's result: the same floors, plus the materials, the experience each member brought home, the level it
-// raised, and the stranded floor after a wipe.
+// raised, the stranded floor after a wipe, and the league's rescue when the guild had nobody left to send.
 export interface GuildDiveResultModel extends DiveResultModel {
   expTitle: string | null;
   expShares: DiveExpShareModel[];
   stranded: string | null;
+  rescue: string | null;
 }
 
 export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): GuildDiveResultModel {
   const result = guildDiveResult(arena, dive);
   const shares = diveExpShares(dive);
+  const rescue = dive.leagueRescue ?? null;
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
@@ -415,8 +417,14 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     jingle: result.end === 'clear' ? 'win' : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
-    stranded: result.end === 'wipe' ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
+    stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
+    rescue: rescue ? rescueLine(rescue) : null,
   };
+}
+
+// The league's line: what the rescue charged, or the debt it left when the guild could not pay.
+function rescueLine(rescue: LeagueRescue): string {
+  return rescue.debt > 0 ? t('dive.leagueRescueDebt', { n: rescue.debt }) : t('dive.leagueRescue', { n: rescue.cost });
 }
 
 // One member's experience row: a level-up names the levels before and after it, and a member at its cap takes no more.
@@ -654,6 +662,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
     for (const share of model.expShares) list.append(diveExpRow(share));
     box.append(list);
   }
+  if (model.rescue) box.append(resultNote(model.rescue));
   if (model.stranded) box.append(resultNote(model.stranded));
   if (model.floorsTitle) {
     box.append(resultNote(model.floorsTitle));

@@ -329,15 +329,17 @@ test('paying the materials revives a downed member', () => {
   expect(readyMemberIds(progress)).toContain('cleric-1');
 });
 
-test('a wipe with no other member ready lets the party come home', () => {
+test('a wipe with no other member ready leaves the rescue to the league', () => {
   const progress = allLeaguesConqueredGuild();
   progress.roster = [...DIVE_MEMBERS];
   progress.party = [...DIVE_MEMBERS];
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(result).not.toBeNull();
   expect(result!.end).toBe('wipe');
+  // The league brings the whole party home downed, and the guild has nobody left to send.
   expect(progress.stranded).toEqual({});
-  expect(readyMemberIds(progress)).toEqual(expect.arrayContaining([...DIVE_MEMBERS]));
+  expect(progress.downed).toEqual(expect.arrayContaining([...DIVE_MEMBERS]));
+  expect(readyMemberIds(progress)).toEqual([]);
 });
 
 test('a member out on a dive is left out of the arena party', () => {

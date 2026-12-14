@@ -86,9 +86,9 @@ test('each other match shortens a stranded member wait, and a lost member leaves
   expect(progress.roster).not.toContain('cleric-1');
   expect(progress.rules['cleric-1']).toBeUndefined();
 
-  // The first members never leave the guild, and the party still has members to send.
-  expect(progress.stranded['swordsman-1']?.left).toBe(1);
-  expect(progress.roster).toContain('swordsman-1');
+  // The first members are lost with the rest, and the party still has members to send.
+  expect(progress.stranded['swordsman-1']).toBeUndefined();
+  expect(progress.roster).not.toContain('swordsman-1');
   expect(progress.roster.length).toBeGreaterThanOrEqual(4);
   expect(deployedMembers(progress).length).toBeGreaterThan(0);
 });

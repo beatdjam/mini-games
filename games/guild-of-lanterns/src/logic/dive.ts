@@ -50,6 +50,14 @@ export interface GuildDiveMember {
   alive: boolean;
 }
 
+// The league's rescue of a stranded party: how many members it brought home, what it charged and what the guild still
+// owes after paying.
+export interface LeagueRescue {
+  members: number;
+  cost: number;
+  debt: number;
+}
+
 // A dive the guild has in progress. The guild keeps one per group, so it can hold several at once. The records and the
 // reward are for the page while the dive runs; the save keeps the dive itself.
 export interface GuildDive {
@@ -66,6 +74,9 @@ export interface GuildDive {
   exp: number;
   money: number;
   materials: number;
+  // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
+  // keep it, since a settled dive leaves the guild's list.
+  leagueRescue?: LeagueRescue;
   // The experience each member carried home, by id. The settle fills it; a dive the save read back has none yet.
   expShares?: Record<string, number>;
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does

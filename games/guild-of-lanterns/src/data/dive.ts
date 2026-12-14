@@ -32,3 +32,11 @@ export const WIPE_TUNE = {
 } as const;
 
 export type WipeTune = typeof WIPE_TUNE;
+
+// The charge of the rescue the league sends when the guild has nobody left to send: each stranded member at the level
+// of the dungeon it waits in. Everything here is provisional (仮).
+export const LEAGUE_RESCUE_TUNE = {
+  moneyPerMemberLevel: 2, // money for each stranded member and each level of its dungeon
+} as const;
+
+export type LeagueRescueTune = typeof LEAGUE_RESCUE_TUNE;
