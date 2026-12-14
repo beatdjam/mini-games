@@ -7,7 +7,7 @@ import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import type { BattleResult } from '../../src/logic/battle.ts';
 import { startArenaBattle } from '../../src/logic/arena.ts';
 import { createGuildDive } from '../../src/logic/guildDive.ts';
-import { experienceForLevel } from '../../src/logic/growth.ts';
+import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
 import { finishArenaMatch } from '../../src/logic/arena.ts';
 import { battleResult } from '../../src/logic/battle.ts';
@@ -74,6 +74,7 @@ test('a won league match leads on to the next match and repeats the first-win hi
   expect(model.reward).toBeNull();
   expect(model.notes).toEqual([t('arena.replayWon')]);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glNext'], primary: 'glNext' });
+  expect(model.next).toEqual({ kind: 'home', label: t('result.goHome'), target: { kind: 'home' } });
   expect(model.jingle).toBe('win');
 });
 
@@ -101,6 +102,12 @@ test('the conquest names the member, the seat and each skill the new rank opened
   );
   expect(model.notes).toContain(t('guild.conqueredLine', { league: t('league.novice') }));
   expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+  // The raised cap leaves room to train, so the second button opens the dungeon the new cap suits.
+  expect(model.next).toEqual({
+    kind: 'grow',
+    label: t('home.grow'),
+    target: { kind: 'dungeon', dungeon: 'forest' },
+  });
   expect(model.jingle).toBe('conquest');
 });
 
@@ -231,6 +238,8 @@ test('the guild dive pays each member the same experience and names the stranded
   expect(model.expShares.map(share => share.name)).toEqual(dive!.members.map(member => `${t(`member.${member.id}`)} `));
   expect(model.stranded).toBeNull();
   expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+  // Members still below the cap and no wipe: the second button is the plain way home.
+  expect(model.next).toEqual({ kind: 'home', label: t('result.goHome'), target: { kind: 'home' } });
 
   dive!.end = 'wipe';
   dive!.floorIndex = 1;
@@ -242,4 +251,42 @@ test('the guild dive pays each member the same experience and names the stranded
   expect(wiped.expTitle).toBeNull();
   expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));
   expect(wiped.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+});
+
+test('a guild dive with everyone at the cap leads on to the next match', () => {
+  const progress = noviceConqueredGuild();
+  const cap = guildLevelCap(progress.conquered.length);
+  for (const id of progress.party) progress.memberExp[id] = experienceForLevel(cap);
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.party.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'clear';
+  dive!.depth = 1;
+  const model = guildDiveResultModel(progress, dive!);
+  // The next match is the first match of the league the novice conquest opened.
+  expect(model.next).toEqual({
+    kind: 'match',
+    label: t('battle.next'),
+    target: { kind: 'match', league: 'horde', match: 3 },
+  });
+});
+
+test('a wiped guild dive sends the second button to the rescue', () => {
+  const progress = noviceConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.party.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'wipe';
+  dive!.floorIndex = 1;
+  for (const member of dive!.members) progress.stranded[member.id] = { dungeon: 'forest', floor: 2, left: 2 };
+  const model = guildDiveResultModel(progress, dive!);
+  expect(model.next).toEqual({ kind: 'rescue', label: t('result.goRescue'), target: { kind: 'reception' } });
 });

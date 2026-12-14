@@ -295,6 +295,8 @@ LANG.en = {
     'result.lose': 'Defeat',
     'result.draw': 'Draw',
     'result.close': 'Close',
+    'result.goHome': 'To home',
+    'result.goRescue': 'To rescue',
     'result.reopen': 'Show result again',
     'result.outcome': 'Result: {outcome}',
     'result.time': 'Time {sec}s',

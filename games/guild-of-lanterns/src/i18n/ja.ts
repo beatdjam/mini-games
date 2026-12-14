@@ -290,6 +290,8 @@ LANG.ja = {
     'result.lose': '敗北',
     'result.draw': '引き分け',
     'result.close': '閉じる',
+    'result.goHome': 'ホームへ',
+    'result.goRescue': '救助へ',
     'result.reopen': '結果をもう一度見る',
     'result.outcome': '結果: {outcome}',
     'result.time': '時間 {sec} 秒',

@@ -133,6 +133,8 @@ import {
   setDiveRescueFloor,
   setDiveRetreat,
   setEnemyHelp,
+  setGuildParentTab,
+  setGuildTab,
   setLeagueDetail,
   setPageMode,
   setReachAction,
@@ -142,6 +144,7 @@ import {
   setScreen,
   setSelectedLeague,
   setSelectedMemberIndex,
+  type GuildTab,
 } from './state.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -262,6 +265,18 @@ function openGuild(): void {
   setDiveRescueFloor(null);
   resetBattle();
   renderLocation();
+}
+
+// The home screen: the guild with its first top tab open.
+function openGuildHome(): void {
+  setGuildParentTab('home');
+  openGuild();
+}
+
+// One small tab of the guild: a result's way in opens the guild on that tab's own top tab.
+function openGuildTab(tab: GuildTab): void {
+  setGuildTab(tab);
+  openGuild();
 }
 
 // A dungeon card or its rescue button opens the departure builder. The party is the guild's deployed one; a rescue
@@ -933,6 +948,8 @@ export {
   openBuild,
   openDungeonDeparture,
   openGuild,
+  openGuildHome,
+  openGuildTab,
   openLeagueMatch,
   openNextArenaMatch,
   renderArena,

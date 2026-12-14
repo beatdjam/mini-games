@@ -68,6 +68,16 @@ export function homeDungeon(arena: GuildProgress, cap: number): (typeof DUNGEON_
   return sorted.find(id => DUNGEONS[id].level <= cap) ?? sorted[sorted.length - 1]!;
 }
 
+// The deployed members' levels that are still below the guild's cap, lowest first: the grow card's count, and the sign
+// that someone still has room to train. The result frame reads it to know when everyone has reached the cap.
+export function growLevels(arena: GuildProgress): number[] {
+  const cap = guildLevelCap(arena.conquered.length);
+  return deployedMembers(arena)
+    .map(member => memberLevel(arena, member.id))
+    .filter(level => level < cap)
+    .sort((a, b) => a - b);
+}
+
 // The cards, by priority, at most VIEW_TUNE.homeCards: the rescue, the members under the cap, the next match, and then
 // the facility or the scout the guild can pay for while there is room.
 export function homeCards(arena: GuildProgress): HomeCard[] {
@@ -102,10 +112,7 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
 
   // The deployed members still below the guild's cap, and the dungeon their levels suit.
   const cap = guildLevelCap(arena.conquered.length);
-  const levels = deployedMembers(arena)
-    .map(member => memberLevel(arena, member.id))
-    .filter(level => level < cap)
-    .sort((a, b) => a - b);
+  const levels = growLevels(arena);
   const dungeon = levels.length > 0 ? homeDungeon(arena, cap) : null;
   if (dungeon) {
     add({
