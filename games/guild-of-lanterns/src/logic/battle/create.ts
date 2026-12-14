@@ -6,7 +6,7 @@ import { ENEMY_GROWTH, type GrowthKind } from '../../data/growth.ts';
 import { BATTLE_RULES, type BattleRules } from '../../data/rules.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
 import type { EnemySpawn, PartySlot, Seat } from '../../data/types.ts';
-import type { GambitRule, GambitSet } from '../../data/gambits.ts';
+import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
 import { enemyStats } from '../growth.ts';
 import { memberStats } from '../memberStats.ts';
 import type { AllyStart, BattleOptions, BattleRun, Combatant, PartyBase } from './types.ts';
@@ -24,6 +24,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     rules,
     options.gambits,
     options.partyGambits,
+    options.fallbacks,
     options.start,
     party,
     options.masteryRanks,
@@ -72,6 +73,7 @@ function makeAllies(
   rules: BattleRules,
   classGambits: GambitSet | undefined,
   partyGambits: readonly (readonly GambitRule[])[] | undefined,
+  fallbacks: readonly ActionKind[] | undefined,
   starts: readonly AllyStart[] | undefined,
   party: readonly PartySlot[],
   masteryRanks: readonly number[] | undefined,
@@ -109,6 +111,7 @@ function makeAllies(
       reach: tune.reach,
       frontPenalty: tune.frontPenalty,
       gambitRules: partyGambits?.[i] ?? classGambits?.[slot.classKind] ?? [],
+      fallbackAction: fallbacks?.[i] ?? 'attack',
       gauge: 0,
       alive,
       guarding: false,
@@ -176,6 +179,7 @@ function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules, level: n
       reach: def.reach,
       frontPenalty: 1,
       gambitRules: [],
+      fallbackAction: 'attack',
       gauge: 0,
       alive: true,
       guarding: false,

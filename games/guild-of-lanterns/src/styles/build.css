@@ -715,6 +715,49 @@
   margin-top: 22px;
 }
 
+/* The fixed last row: the same shape as a rule but no grip, number or move buttons. A dashed edge marks a row that
+   cannot be reordered or removed. */
+.fallback-rule {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'sentence';
+  align-items: center;
+  margin: 22px 0 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--gl-line-soft);
+  border-radius: var(--gl-radius-small);
+  background: rgba(14, 20, 48, 0.25);
+}
+
+.fallback-rule .fallback-tag {
+  color: var(--gl-muted);
+}
+
+.fallback-rule > .rule-sentence {
+  grid-area: sentence;
+}
+
+.fallback-rule .fallback-then {
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  padding: 1px 4px;
+  font-size: var(--gl-font-small);
+  border-color: var(--gl-line-soft);
+  background: var(--gl-sunk);
+}
+
+/* A member with many rule slots needs the fixed last row inside the same column, so the gaps shrink a step. */
+.member.many-rules .rule + .rule,
+.member.many-rules .fallback-rule {
+  margin-top: 12px;
+}
+
+.member.many-rules .rule-fallthrough {
+  top: -12px;
+}
+
 .rule.dragging {
   transform: translateY(calc(-1 * var(--gl-rule-lift)));
   box-shadow: var(--gl-rule-drag-shadow);

@@ -1,7 +1,13 @@
 // The guild's save shape: the arena's cleared count, the conquered leagues, the archive, the roster, who goes out and
 // the rules each member keeps. The shape and the reading of an older save stay here, without a page, so a test can read
 // one without localStorage. ui/app/storage.ts writes it. A save from an older version starts from the beginning.
-import { RETREAT_KINDS, type GambitRule, type RetreatRule } from '../../data/gambits.ts';
+import {
+  COMMON_ACTIONS,
+  RETREAT_KINDS,
+  type ActionKind,
+  type GambitRule,
+  type RetreatRule,
+} from '../../data/gambits.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { CLASSES } from '../../data/classes.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
@@ -41,7 +47,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 12;
+export const ARENA_SAVE_VERSION = 13;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -52,6 +58,7 @@ export interface RawGuildSave {
   seats?: unknown;
   rows?: unknown;
   rules?: unknown;
+  fallbacks?: unknown;
   fresh?: unknown;
   dungeons?: unknown;
   dives?: unknown;
@@ -95,6 +102,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   }
   const members: Record<string, GuildMember> = { ...ROSTER, ...scouted };
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
+  const fallbacks = readFallbacks(data.fallbacks, roster, members);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
@@ -114,6 +122,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     party,
     seats: readSeats(savedSeats, data.rows, party),
     rules,
+    fallbacks,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
     dives: readDives(data.dives, rules, members),
@@ -152,6 +161,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     party: progress.party,
     seats: progress.seats,
     rules: progress.rules,
+    fallbacks: progress.fallbacks,
     fresh: progress.fresh,
     dungeons: progress.dungeons,
     dives: progress.dives.map(dive => ({
@@ -246,6 +256,23 @@ function readRules(
     out[id] = normalizeMemberRules(parsed, parts, member, rank);
   }
   return out;
+}
+
+// The fixed last row's action, by member. Only the common actions may stand there; a missing or older value attacks.
+function readFallbacks(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+): Record<string, ActionKind> {
+  const fallbacks: Record<string, ActionKind> = {};
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  for (const id of roster) {
+    if (!members[id]) continue;
+    const value = saved[id];
+    fallbacks[id] =
+      isString(value) && (COMMON_ACTIONS as readonly string[]).includes(value) ? (value as ActionKind) : 'attack';
+  }
+  return fallbacks;
 }
 
 // The members who go out: the saved ones that are in the guild, up to the seats, at least one, kept in the saved order

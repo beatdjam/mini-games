@@ -142,6 +142,7 @@ function startDive(newSeed: boolean): void {
     level: pageData().level,
     retreat: [pageData().retreat],
     partyGambits: pageData().rules,
+    fallbacks: pageData().fallbacks,
   });
   setCurrentDive(dive);
   $('glSeed').textContent = String(seed);
@@ -263,6 +264,7 @@ function startBattle(newSeed: boolean): void {
     seed,
     level: pageData().level,
     partyGambits: pageData().rules,
+    fallbacks: pageData().fallbacks,
   });
   $('glSeed').textContent = String(seed);
   updateAgain();
@@ -496,8 +498,9 @@ export function flashRule(event: BattleEvent): void {
   if (!run || !run.allies.some(unit => unit.id === event.actorId)) return;
   const memberIndex = Number(event.actorId.split('-').pop());
   const area = $('glParty');
-  const target =
-    event.rule === null
+  const target = event.fallback
+    ? area.querySelector<HTMLElement>(`.fallback-rule[data-member="${memberIndex}"]`)
+    : event.rule === null
       ? area.querySelector<HTMLElement>(`[data-member="${memberIndex}"] .member-name`)
       : area.querySelector<HTMLElement>(`.rule[data-member="${memberIndex}"][data-slot="${event.rule}"]`);
   if (!target) return;

@@ -19,7 +19,7 @@ import {
 import { scoutMember } from '../src/logic/guild/scout.ts';
 import { experienceForLevel } from '../src/logic/growth.ts';
 import { writeGuildProgress } from '../src/ui/arenaSave.ts';
-import { defaultRules, writePageSave, type PageSave } from '../src/ui/save.ts';
+import { defaultFallbacks, defaultRules, SAVE_VERSION, writePageSave, type PageSave } from '../src/ui/save.ts';
 
 // The guild at a point: the matches cleared. The roster, the conquered leagues, the seats and the rules follow from
 // that, as a loaded save would.
@@ -148,11 +148,12 @@ export function writeGuildSave(progress: GuildProgress): void {
 // rest at the trial's defaults.
 export function writePageSaveFixture(overrides: Partial<PageSave> = {}): void {
   writePageSave({
-    v: 1,
+    v: SAVE_VERSION,
     dungeon: 'single',
     encounter: 'field',
     level: 1,
     rules: defaultRules(),
+    fallbacks: defaultFallbacks(),
     retreat: { when: { kind: 'never' } },
     settings: { sfx: 0.5, bgm: 0.3, muted: false },
     ...overrides,

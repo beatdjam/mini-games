@@ -308,7 +308,7 @@ function reachTargetToken(input: BoardInput, placements: readonly EnemyPlacement
   if (!ally) return null;
   const self = selectedGambitActor(ally);
   const actors = input.opponents.map(spawn => enemyGambitActor(spawn.kind, spawn.row));
-  const target = conditionTarget(condition, { self, allies: [self], enemies: actors });
+  const target = conditionTarget(condition, { self, allies: [self], enemies: actors }, input.reachAction);
   if (!target) return null;
   const index = actors.indexOf(target);
   if (index < 0) return null;

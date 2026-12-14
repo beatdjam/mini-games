@@ -184,10 +184,11 @@ export function actionAlwaysExecutable(classKind: ClassKind, action: ActionKind)
   return actionAllowed(classKind, action) && ACTION_POOL[action] === undefined;
 }
 
-// Whether the condition picks a character every time the character acts while a battle is running. "The nearest
-// enemy" does: the battle ends when none is left. "Always itself" does. The others depend on the field.
+// Whether the condition picks a character every time the character acts while a battle is running. "Always itself"
+// does. A nearest-enemy condition depends on an enemy the action reaches, so the dead-row check reads it with the
+// action's reach instead of here.
 const ALWAYS_HOLDS: Record<ConditionKind, boolean> = {
-  nearestEnemy: true,
+  nearestEnemy: false,
   enemyCountAtLeast: false,
   lowestHpEnemy: false,
   healerEnemy: false,

@@ -2,7 +2,7 @@
 // name and seat, HP bar and numbers, action bar, and one chip for each rule with the count this battle chose it. The
 // rows, the members who share a seat and the pushes are a pure model; the draw functions below make the DOM from it.
 import { el, t } from '@engine/core/index.ts';
-import type { GambitRule } from '../../data/gambits.ts';
+import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { seatRow } from '../../data/roster.ts';
 import type { PartySlot, Row } from '../../data/types.ts';
@@ -14,7 +14,7 @@ import { seatBar } from '../parts/bars.ts';
 import { fightChip } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
-import { actionLabel, ruleSentence, type RuleTextInput } from '../screens/rules.ts';
+import { actionLabel, fallbackSentence, ruleSentence, type RuleTextInput } from '../screens/rules.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -116,6 +116,7 @@ export interface FightSeatsInput extends SeatRowsInput {
   memberNameAt(index: number): string;
   // The builder's rules for the slot, read when no run carries the member.
   rulesAt(index: number): readonly GambitRule[];
+  fallbackAt(index: number): ActionKind;
   hits: BattleTally | null;
   litChip(memberIndex: number, slotIndex: number): boolean;
   acting(memberIndex: number): boolean;
@@ -281,7 +282,7 @@ function seatCard(input: FightSeatsInput, entry: SeatEntryModel): HTMLElement {
   const chips = document.createElement('div');
   chips.className = 'fight-rules';
   const rules = ally?.gambitRules ?? input.rulesAt(index);
-  if (rules.length >= SEAT_COMPACT_RULES) chips.classList.add('fight-rules-many');
+  if (rules.length + 1 >= SEAT_COMPACT_RULES) chips.classList.add('fight-rules-many');
   rules.forEach((rule, slot) => {
     const count = input.hits?.hits[index]?.[slot] ?? 0;
     chips.append(
@@ -295,6 +296,18 @@ function seatCard(input: FightSeatsInput, entry: SeatEntryModel): HTMLElement {
       }),
     );
   });
+  // The fixed last row keeps its chip after the numbered rules, with no count of its own.
+  const fallback = ally?.fallbackAction ?? input.fallbackAt(index);
+  chips.append(
+    fightChip({
+      index,
+      slot: -1,
+      text: `${t('builder.ruleOther')} ${actionLabel(fallback, input.text)}`,
+      title: fallbackSentence(fallback, input.text),
+      count: null,
+      lit: false,
+    }),
+  );
   body.append(chips);
 
   item.append(emblem, body);

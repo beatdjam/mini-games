@@ -115,6 +115,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
   const gambits = dive.members.map(member => dive.rules[member.id] ?? []);
+  const fallbacks = dive.members.map(member => progress.fallbacks[member.id] ?? 'attack');
   const slotLimit = dive.members.reduce((most, member) => Math.max(most, dive.rules[member.id]?.length ?? 0), 0);
   return createBattle({
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
@@ -124,6 +125,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     enemyLevel: DUNGEONS[dive.dungeon].floorLevels[dive.floorIndex]!,
     party,
     partyGambits: gambits,
+    fallbacks,
     slotLimit,
     masteryRanks: ranks,
     start: dive.members.map(member => ({

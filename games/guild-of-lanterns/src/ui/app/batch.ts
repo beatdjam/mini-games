@@ -171,6 +171,7 @@ function runBattleBatch(input: BatchInput): void {
       seed: (base + i) >>> 0,
       level: data.level,
       partyGambits: data.rules,
+      fallbacks: data.fallbacks,
     });
     while (!run.done) {
       stepBattle(run);
@@ -213,6 +214,7 @@ function runDiveBatch(input: BatchInput): void {
       level: data.level,
       retreat: [data.retreat],
       partyGambits: data.rules,
+      fallbacks: data.fallbacks,
     });
     counts[result.end] = (counts[result.end] ?? 0) + 1;
     depths[result.depth] = (depths[result.depth] ?? 0) + 1;

@@ -4,7 +4,7 @@
 import { PARTY } from '../data/classes.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
-import { GAMBITS, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
+import { GAMBITS, type ActionKind, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import type { ClassKind, DungeonId, EncounterId, PartySlot, Seat } from '../data/types.ts';
 import {
@@ -125,6 +125,7 @@ export interface DiveState {
   // One of the two sources, as in BattleGambits: the comparison passes class sets, the page passes one list per slot.
   gambits?: GambitSet;
   partyGambits?: readonly (readonly GambitRule[])[];
+  fallbacks?: readonly ActionKind[];
 }
 
 export type DiveOptions = BattleGambits & {
@@ -135,6 +136,7 @@ export type DiveOptions = BattleGambits & {
   rules?: BattleRules; // left out, the game's own tables are used
   party?: readonly PartySlot[]; // left out, the game's own PARTY is used
   masteryRanks?: readonly number[];
+  fallbacks?: readonly ActionKind[]; // each party slot's fixed last row action; left out, attack
 };
 
 export interface DiveResult {
@@ -190,6 +192,7 @@ export function createDive(options: DiveOptions): DiveState {
   if (options.masteryRanks) dive.masteryRanks = options.masteryRanks;
   if (options.partyGambits) dive.partyGambits = options.partyGambits;
   else dive.gambits = options.gambits;
+  if (options.fallbacks) dive.fallbacks = options.fallbacks;
   return dive;
 }
 
@@ -211,9 +214,10 @@ export function startDiveBattle(dive: DiveState): BattleRun {
   };
   const party = dive.party ? { party: dive.party } : {};
   const ranks = dive.masteryRanks ? { masteryRanks: dive.masteryRanks } : {};
+  const fallbacks = dive.fallbacks ? { fallbacks: dive.fallbacks } : {};
   return dive.partyGambits
-    ? createBattle({ ...base, ...party, ...ranks, partyGambits: dive.partyGambits })
-    : createBattle({ ...base, ...party, ...ranks, gambits: dive.gambits ?? GAMBITS.naive });
+    ? createBattle({ ...base, ...party, ...ranks, ...fallbacks, partyGambits: dive.partyGambits })
+    : createBattle({ ...base, ...party, ...ranks, ...fallbacks, gambits: dive.gambits ?? GAMBITS.naive });
 }
 
 // Move the dive past the floor just fought: carry the party's wounds, rest a little, and read the retreat row. A wipe

@@ -518,6 +518,20 @@ function activeRules(): GambitRule[][] {
   return pageData().rules;
 }
 
+// The fixed last row's action: the guild keeps it by member id, the trial and its dive by party slot.
+function activeFallback(index: number): ActionKind {
+  const member = activeMember(index);
+  if (member) return guildArena().fallbacks[member.id] ?? 'attack';
+  return pageData().fallbacks[index] ?? 'attack';
+}
+
+function setActiveFallback(index: number, action: ActionKind): void {
+  const member = activeMember(index);
+  if (member) guildArena().fallbacks[member.id] = action;
+  else if (index < pageData().fallbacks.length) pageData().fallbacks[index] = action;
+  changed();
+}
+
 function conditionKinds(memberIndex: number): readonly ConditionKind[] {
   const member = activeMember(memberIndex);
   if (member) return memberConditions(activeParts(), member, memberRank(guildArena(), member.id));
@@ -886,6 +900,7 @@ function rulesInput(): RulesInput {
     conditionKindsAt: conditionKinds,
     elementsAt: elementChoices,
     actionsAt: availableActions,
+    fallbackAt: activeFallback,
     memberRowOf: activeMemberRow,
     memberNameAt: memberName,
     text: ruleTextInput(),
@@ -896,6 +911,7 @@ function rulesInput(): RulesInput {
       renderReach();
     },
     onChanged: changed,
+    onFallback: setActiveFallback,
     onReach: renderReach,
   };
 }
@@ -977,6 +993,7 @@ function renderFightSeats(run: BattleRun | null = fightSession().run ?? fightSes
     memberAt: activeMember,
     memberNameAt: memberName,
     rulesAt: index => activeRules()[index] ?? [],
+    fallbackAt: activeFallback,
     hits: fightSession().hits,
     litChip: (memberIndex, slotIndex) => fightSession().chipLit(memberIndex, slotIndex),
     acting: memberIndex => fightSession().memberActing(memberIndex),

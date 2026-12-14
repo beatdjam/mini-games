@@ -1,7 +1,7 @@
 // The guild's state: what a new guild starts with, the dungeons its conquests open, and the members who are ready to
 // go out. It reads the tables and never draws.
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
-import type { GambitRule } from '../../data/gambits.ts';
+import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
@@ -40,6 +40,7 @@ export interface GuildProgress {
   party: string[]; // the members who go out, in seat order
   seats: Record<string, Seat>; // the seat each deployed member sits in
   rules: Record<string, GambitRule[]>;
+  fallbacks: Record<string, ActionKind>; // the fixed last row's action, by member id
   fresh: string[]; // the archive's condition and action parts not used yet
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
@@ -79,12 +80,14 @@ export function dungeonOpen(progress: GuildProgress, id: DungeonId): boolean {
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
+  const fallbacks: Record<string, ActionKind> = {};
   const seats: Record<string, Seat> = {};
   const memberExp: Record<string, number> = {};
   // The first members start at the new guild's cap. A conquered league brings its member at the cap before it (9章).
   const startExp = experienceForLevel(guildLevelCap(0));
   for (const id of INITIAL_MEMBERS) {
     rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+    fallbacks[id] = 'attack';
     memberExp[id] = startExp;
   }
   const progress: GuildProgress = {
@@ -94,6 +97,7 @@ export function createGuildProgress(): GuildProgress {
     party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
     seats,
     rules,
+    fallbacks,
     fresh: [],
     dungeons: [],
     dives: [],
@@ -242,6 +246,7 @@ export function normalizeGuildRules(progress: GuildProgress): void {
     const member = memberDef(progress, id);
     if (!member) continue;
     progress.rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, member, memberRank(progress, id));
+    progress.fallbacks[id] ??= 'attack';
   }
 }
 

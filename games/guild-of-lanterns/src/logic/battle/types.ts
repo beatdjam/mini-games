@@ -34,6 +34,7 @@ export interface Combatant extends GambitActor {
   reach: number; // how far its normal attack reaches, counted by ROW_REACH
   frontPenalty: number; // share of a physical hit it keeps while it stands in the front row
   gambitRules: readonly GambitRule[]; // the rules this character reads, in order
+  fallbackAction: ActionKind; // the fixed last row's action when no rule holds
   gauge: number;
   guarding: boolean;
   covering: boolean; // takes hits aimed at the ally its cover names until its next action
@@ -76,6 +77,7 @@ export type BattleOptions = BattleGambits &
     start?: readonly AllyStart[]; // the party's HP and MP carried in from an earlier battle (the dive)
     party?: readonly PartySlot[]; // left out, the game's own PARTY is used
     slotLimit?: number; // rules a character may read; left out, GAMBIT_TUNE.slots
+    fallbacks?: readonly ActionKind[]; // each party slot's last-row action; left out, every slot attacks
     masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
   };
 
@@ -124,6 +126,7 @@ export interface BattleEvent {
   rule: number | null;
   targets: readonly BattleEventTarget[];
   noMp?: boolean; // the mage wanted the area hit but its MP was short, so it fell back to the nearest enemy
+  fallback?: boolean; // the fixed last row moved, not one of the numbered rules
   interrupted?: boolean; // the archer's shot ended the target's cast or charge
   interruptedCast?: 'heal' | 'heavyAttack' | 'area'; // what the stopped cast would have done
   delayed?: boolean; // a trip pushed the target's next action later
