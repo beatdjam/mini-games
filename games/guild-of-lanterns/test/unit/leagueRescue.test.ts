@@ -66,7 +66,7 @@ function runDiveToEnd(progress: GuildProgress, options: GuildDiveOptions): Guild
   return dive!;
 }
 
-test('a wipe with nobody left to send brings every stranded member home and pays what the guild holds', () => {
+test('a wipe with nobody left to send brings every stranded member home ready and pays what the guild holds', () => {
   const progress = aloneGuild(100);
   const dive = runDiveToEnd(progress, WIPE_OPTIONS);
   expect(dive.end).toBe('wipe');
@@ -77,11 +77,8 @@ test('a wipe with nobody left to send brings every stranded member home and pays
   expect(dive.leagueRescue).toMatchObject({ members: 5, cost: charge, debt: 0 });
   expect(progress.money).toBe(100 - charge);
   expect(progress.stranded).toEqual({});
-  const home = [...DIVE_MEMBERS, 'swordsman-2'];
-  expect([...dive.leagueRescue!.safe, ...dive.leagueRescue!.downed].sort()).toEqual([...home].sort());
-  for (const id of home) {
-    expect(progress.downed.includes(id) || readyMemberIds(progress).includes(id)).toBe(true);
-  }
+  expect(progress.downed).toEqual([]);
+  expect(readyMemberIds(progress)).toEqual(expect.arrayContaining([...DIVE_MEMBERS, 'swordsman-2']));
   const model = guildDiveResultModel(progress, dive);
   expect(model.rescue).toBe(t('dive.leagueRescue', { n: charge }));
   expect(model.stranded).toBeNull();
@@ -93,6 +90,13 @@ test('a wipe with nobody left to send brings every stranded member home and pays
     const names = dive.leagueRescue!.downed.map(id => t(`member.${id}`)).join(t('list.sep'));
     expect(model.rescuedDowned).toBe(t('dive.rescuedDowned', { names }));
   }
+});
+
+test('a rescued guild with no materials can send the next dive', () => {
+  const progress = aloneGuild(100);
+  runDiveToEnd(progress, WIPE_OPTIONS);
+  progress.materials = 0;
+  expect(createGuildDive(progress, WIPE_OPTIONS)).not.toBeNull();
 });
 
 test('a rescue the guild cannot pay for leaves the money below zero', () => {
