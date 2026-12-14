@@ -76,10 +76,11 @@ test('a melee is blocked while a flyer is up and lands once it comes down', () =
     party: [{ classKind: 'swordsman', row: 'front', seat: 1 }],
     partyGambits: [[NEAREST]],
   });
-  // The harpy starts in the air, so the swordsman's first swing reaches nothing.
+  // The harpy starts in the air, so no target is in reach and the fixed last row has nobody to attack.
   const first = firstActorEvent(run, 'swordsman-0');
   expect(first?.action).toBe('attack');
-  expect(first?.targets[0]?.effect).toBe('blocked');
+  expect(first?.rule).toBe(null);
+  expect(first?.targets).toHaveLength(0);
   expect(run.enemies[0].airborne).toBe(true);
 
   // It comes down on its own; the next swing, made while it is down, hits.
@@ -183,8 +184,27 @@ test('a swordsman in the back row reaches no enemy', () => {
   const run = createBattle({ encounter: 'field', seed: 1, level: 1, partyGambits: rules });
   run.allies[0].row = 'back';
   const event = firstActorEvent(run, 'swordsman-0');
-  // The nearest-enemy row is out of reach; the fallback still attacks the nearest and reports it blocked.
-  expect(event?.targets[0]?.effect).toBe('blocked');
+  // No enemy is in the reach of a back-row swordsman, so the nearest-enemy row is passed over and the fixed last row
+  // finds no one to attack.
+  expect(event?.rule).toBe(null);
+  expect(event?.fallback).toBe(true);
+  expect(event?.targets).toHaveLength(0);
+});
+
+test('the fixed last row does what it is set to when no rule holds', () => {
+  const rules: GambitRule[][] = [[NEAREST], [NEAREST], [NEAREST], [NEAREST]];
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: rules,
+    fallbacks: ['guard', 'attack', 'attack', 'attack'],
+  });
+  run.allies[0].row = 'back';
+  const event = firstActorEvent(run, 'swordsman-0');
+  expect(event?.action).toBe('guard');
+  expect(event?.fallback).toBe(true);
+  expect(run.allies[0].guarding).toBe(true);
 });
 
 function firstArcherHit(row: Row): { damage: number; effect: HitEffect | undefined } {

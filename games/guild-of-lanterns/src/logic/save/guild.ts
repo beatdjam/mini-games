@@ -1,7 +1,13 @@
 // The guild's save shape: the arena's cleared count, the conquered leagues, the archive, the roster, who goes out and
 // the rules each member keeps. The shape and the reading of an older save stay here, without a page, so a test can read
 // one without localStorage. ui/app/storage.ts writes it. A save from an older version starts from the beginning.
-import { RETREAT_KINDS, type GambitRule, type RetreatRule } from '../../data/gambits.ts';
+import {
+  COMMON_ACTIONS,
+  RETREAT_KINDS,
+  type ActionKind,
+  type GambitRule,
+  type RetreatRule,
+} from '../../data/gambits.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { CLASSES } from '../../data/classes.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
@@ -33,7 +39,7 @@ import {
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
-import type { GuildDive, GuildDiveMember } from '../dive.ts';
+import type { GuildDive, GuildDiveMember, DiveParty } from '../dive.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
@@ -41,7 +47,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 11;
+export const ARENA_SAVE_VERSION = 13;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -52,9 +58,11 @@ export interface RawGuildSave {
   seats?: unknown;
   rows?: unknown;
   rules?: unknown;
+  fallbacks?: unknown;
   fresh?: unknown;
   dungeons?: unknown;
   dives?: unknown;
+  diveParties?: unknown;
   stranded?: unknown;
   downed?: unknown;
   memberExp?: unknown;
@@ -94,6 +102,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   }
   const members: Record<string, GuildMember> = { ...ROSTER, ...scouted };
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
+  const fallbacks = readFallbacks(data.fallbacks, roster, members);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
@@ -113,9 +122,11 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     party,
     seats: readSeats(savedSeats, data.rows, party),
     rules,
+    fallbacks,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
     dives: readDives(data.dives, rules, members),
+    diveParties: readDiveParties(data.diveParties, roster, members),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
     memberExp: readMemberExp(data.memberExp, conquered.length, members),
@@ -150,6 +161,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     party: progress.party,
     seats: progress.seats,
     rules: progress.rules,
+    fallbacks: progress.fallbacks,
     fresh: progress.fresh,
     dungeons: progress.dungeons,
     dives: progress.dives.map(dive => ({
@@ -160,6 +172,13 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       rules: dive.rules,
       retreat: dive.retreat,
       depth: dive.depth,
+    })),
+    diveParties: progress.diveParties.map(party => ({
+      id: party.id,
+      dungeon: party.dungeon,
+      members: party.members,
+      seats: party.seats,
+      retreat: party.retreat,
     })),
     stranded: progress.stranded,
     downed: progress.downed,
@@ -239,6 +258,23 @@ function readRules(
   return out;
 }
 
+// The fixed last row's action, by member. Only the common actions may stand there; a missing or older value attacks.
+function readFallbacks(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+): Record<string, ActionKind> {
+  const fallbacks: Record<string, ActionKind> = {};
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  for (const id of roster) {
+    if (!members[id]) continue;
+    const value = saved[id];
+    fallbacks[id] =
+      isString(value) && (COMMON_ACTIONS as readonly string[]).includes(value) ? (value as ActionKind) : 'attack';
+  }
+  return fallbacks;
+}
+
 // The members who go out: the saved ones that are in the guild, up to the seats, at least one, kept in the saved order
 // so the formation's line survives. A save without a usable party sends the first members, but an explicitly empty
 // party stays empty. An older save that sent more than the seats allow loses its last members to the bench.
@@ -299,6 +335,64 @@ function readDives(
     if (dive) dives.push(dive);
   }
   return dives;
+}
+
+// The parties the guild remembers for its dungeons. A party names its dungeon, the members in seat order, their seats and
+// the retreat rows. A member the guild no longer has is dropped, and its seat is not refilled.
+function readDiveParties(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+): DiveParty[] {
+  if (!Array.isArray(raw)) return [];
+  const parties: DiveParty[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const party = readDiveParty(item, roster, members, seen);
+    if (party) parties.push(party);
+  }
+  return parties;
+}
+
+function readDiveParty(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+  seen: Set<string>,
+): DiveParty | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.id !== 'string' || value.id === '' || seen.has(value.id)) return null;
+  if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
+  const dungeon = value.dungeon as DungeonId;
+  const ids: string[] = [];
+  if (Array.isArray(value.members)) {
+    for (const id of value.members) {
+      if (!isString(id) || !roster.includes(id) || !members[id] || ids.includes(id)) continue;
+      ids.push(id);
+    }
+  }
+  seen.add(value.id);
+  return {
+    id: value.id,
+    dungeon,
+    members: ids,
+    seats: readDivePartySeats(value.seats, ids),
+    retreat: readRetreatRules(value.retreat, DUNGEONS[dungeon].floors.length),
+  };
+}
+
+function readDivePartySeats(raw: unknown, ids: readonly string[]): Record<string, Seat> {
+  const seats: Record<string, Seat> = {};
+  if (!raw || typeof raw !== 'object') return seats;
+  const used = new Set<Seat>();
+  for (const id of ids) {
+    const value = (raw as Record<string, unknown>)[id];
+    if (!isSeat(value) || used.has(value)) continue;
+    seats[id] = value;
+    used.add(value);
+  }
+  return seats;
 }
 
 function readDive(

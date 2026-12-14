@@ -192,9 +192,14 @@ export class BuildBoard {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'board-token ally';
-      button.dataset.memberIndex = String(token.index);
+      if (token.index >= 0) button.dataset.memberIndex = String(token.index);
       button.dataset.seat = String(token.seat);
       if (token.memberId) button.dataset.member = token.memberId;
+      if (token.unavailable) {
+        button.classList.add('unavailable');
+        button.dataset.unavailable = token.unavailable;
+        button.disabled = true;
+      }
       if (token.elements.length) {
         button.dataset.elements = token.elements.join(' ');
         for (const element of token.elements) {
@@ -210,9 +215,15 @@ export class BuildBoard {
         mark.textContent = '◎';
         button.append(mark);
       }
+      if (token.unavailable) {
+        const state = document.createElement('span');
+        state.className = 'board-state';
+        state.textContent = token.unavailable;
+        button.append(state);
+      }
       button.append(this.allyCard(token));
       if (token.index === model.reachFromIndex) button.classList.add('selected');
-      button.title = token.title;
+      button.title = token.unavailable ? `${token.title}${t('list.sep')}${token.unavailable}` : token.title;
       this.place(button, rect);
       this.layer.append(button);
     }

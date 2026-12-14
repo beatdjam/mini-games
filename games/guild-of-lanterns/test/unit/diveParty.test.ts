@@ -1,0 +1,89 @@
+import { expect, test } from 'vitest';
+import { INITIAL_RETREAT } from '../../src/data/gambits.ts';
+import { createGuildDive, settleGuildDive } from '../../src/logic/guildDive.ts';
+import { deployedMembers, diveDeparture } from '../../src/logic/arena.ts';
+import { loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
+import { allLeaguesConqueredGuild } from '../fixtures.ts';
+
+const store = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  },
+});
+
+// A guild with a forest party it remembers: the swordsman in the first seat and the archer in the sixth.
+function rememberedGuild() {
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 1,
+    members: ['archer-1', 'swordsman-1'],
+    seats: [6, 1],
+    retreat: [{ when: { kind: 'reachedFloor', floor: 2 } }],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'return';
+  dive!.depth = 1;
+  dive!.money = 0;
+  settleGuildDive(progress, dive!);
+  return progress;
+}
+
+test('a dungeon the guild has not sent a party to starts from the arena party and the first retreat row', () => {
+  const progress = allLeaguesConqueredGuild();
+  const choice = diveDeparture(progress, 'forest');
+  const picks = deployedMembers(progress)
+    .map(member => member.id)
+    .slice(0, 4);
+  expect(choice.remembered).toBe(false);
+  expect(choice.picks).toEqual(picks);
+  expect(choice.seats).toEqual(Object.fromEntries(picks.map(id => [id, progress.seats[id]!])));
+  expect(choice.retreat).toEqual([INITIAL_RETREAT]);
+});
+
+test('the party that set out comes back with its seats and retreat rows', () => {
+  const progress = rememberedGuild();
+  const choice = diveDeparture(progress, 'forest');
+  expect(choice.remembered).toBe(true);
+  expect(choice.picks).toEqual(['swordsman-1', 'archer-1']);
+  expect(choice.seats).toEqual({ 'swordsman-1': 1, 'archer-1': 6 });
+  expect(choice.retreat).toEqual([{ when: { kind: 'reachedFloor', floor: 2 } }]);
+});
+
+test('each dungeon keeps its own party, and a new dungeon still starts from the arena', () => {
+  const progress = rememberedGuild();
+  const cave = diveDeparture(progress, 'cave');
+  expect(cave.remembered).toBe(false);
+  expect(cave.picks).toEqual(
+    deployedMembers(progress)
+      .map(member => member.id)
+      .slice(0, 4),
+  );
+  expect(cave.retreat).toEqual([INITIAL_RETREAT]);
+  expect(diveDeparture(progress, 'forest').remembered).toBe(true);
+});
+
+test('a remembered member who cannot go out is left out and its seat stays empty', () => {
+  const progress = rememberedGuild();
+  progress.stranded['archer-1'] = { dungeon: 'forest', floor: 2, left: 3 };
+  const choice = diveDeparture(progress, 'forest');
+  expect(choice.remembered).toBe(true);
+  expect(choice.picks).toEqual(['swordsman-1']);
+  expect(choice.seats).toEqual({ 'swordsman-1': 1 });
+});
+
+test('the remembered parties are saved and read back', () => {
+  store.clear();
+  const progress = rememberedGuild();
+  writeGuildProgress(progress);
+  const loaded = loadGuildProgress();
+  expect(loaded.diveParties).toEqual(progress.diveParties);
+  const choice = diveDeparture(loaded, 'forest');
+  expect(choice.remembered).toBe(true);
+  expect(choice.picks).toEqual(['swordsman-1', 'archer-1']);
+  expect(choice.retreat).toEqual([{ when: { kind: 'reachedFloor', floor: 2 } }]);
+});

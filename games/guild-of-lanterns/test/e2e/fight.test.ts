@@ -276,7 +276,7 @@ test('the member cards keep the last battle counts and HP until the next fight s
   const hp = [...el('#glFightSeats').querySelectorAll('.fight-hp-value')].map(node => node.textContent ?? '');
   expect(hp.length).toBeGreaterThan(0);
   expect(hp.every(text => /\d+\s*\/\s*\d+/.test(text))).toBe(true);
-  const counts = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip')].map(node =>
+  const counts = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip[data-count]')].map(node =>
     Number(node.dataset.count),
   );
   expect(counts.some(count => count > 0)).toBe(true);
@@ -284,7 +284,9 @@ test('the member cards keep the last battle counts and HP until the next fight s
   // The next battle starts every chip again at zero.
   el<HTMLButtonElement>('[data-speed="1"]').click();
   el<HTMLButtonElement>('#glAgain').click();
-  const fresh = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip')].map(node => node.dataset.count);
+  const fresh = [...el('#glFightSeats').querySelectorAll<HTMLElement>('.fight-chip[data-count]')].map(
+    node => node.dataset.count,
+  );
   expect(fresh.every(count => count === '0')).toBe(true);
   el<HTMLButtonElement>('#glRebuild').click();
 });

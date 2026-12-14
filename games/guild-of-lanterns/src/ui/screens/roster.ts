@@ -26,6 +26,7 @@ import {
   retireMember,
   reviveMember,
   seatMoveAllowed,
+  seatedMembers,
   setMemberSeat,
   type GuildProgress,
 } from '../../logic/arena.ts';
@@ -116,13 +117,13 @@ export interface RosterRenderOptions {
 // The roster's choices: who sits in each front and back seat, the bench in the guild's order, and each card's state and
 // buttons. A selected seat marks the move it would make from there: an open seat, a swap, or a refused one.
 export function rosterModel(arena: GuildProgress, selectedSeat: number | null = null): RosterModel {
-  const deployed = deployedMembers(arena);
-  const moving = deployed.find(item => memberSeat(arena, item.id) === selectedSeat) ?? null;
+  const seated = seatedMembers(arena);
+  const moving = seated.find(item => memberSeat(arena, item.id) === selectedSeat) ?? null;
   const rows = (['front', 'back'] as const).map(row => ({
     row,
     label: t(`row.${row}`),
     seats: (row === 'front' ? FRONT_SEATS : BACK_SEATS).map(seat => {
-      const member = deployed.find(item => memberSeat(arena, item.id) === seat);
+      const member = seated.find(item => memberSeat(arena, item.id) === seat);
       const pick: RosterSeatPick = !moving
         ? member
           ? 'select'
@@ -140,15 +141,16 @@ export function rosterModel(arena: GuildProgress, selectedSeat: number | null = 
       };
     }),
   }));
-  const out = new Set(deployed.map(member => member.id));
+  const inParty = new Set(arena.party);
   const bench = arena.roster
-    .filter(id => !out.has(id) && memberDef(arena, id))
+    .filter(id => !inParty.has(id) && memberDef(arena, id))
     .map(id => rosterCardModel(arena, id, false));
   return { rows, bench };
 }
 
-// One card's choices: whether it is out, stranded, downed or retired, whether it dims, and which buttons it carries.
-export function rosterCardModel(arena: GuildProgress, id: string, deployed: boolean): RosterCardModel {
+// One card's choices: whether it is out, stranded, downed, retired or away, whether it dims, and which buttons it
+// carries. A stranded or downed member keeps its seat and shows the mark there.
+export function rosterCardModel(arena: GuildProgress, id: string, seated: boolean): RosterCardModel {
   const stranded = arena.stranded[id] ?? null;
   const downed = arena.downed.includes(id);
   const retired = arena.retired.includes(id);
@@ -157,37 +159,39 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
     : apprenticeOf(arena, id) !== null
       ? 'apprentice'
       : null;
-  const unavailable = stranded !== null || downed || retired;
   const inParty = arena.party.includes(id);
   const partyFull = arena.party.length >= partySeats(arena.cleared);
   const diving = divingMemberIds(arena).includes(id);
-  const canDeploy = !deployed && !partyFull && !unavailable && role === null;
-  const state: RosterCardState = deployed
-    ? 'deployed'
-    : stranded
-      ? 'stranded'
-      : downed
-        ? 'downed'
-        : retired
-          ? 'retired'
+  const unavailable = stranded !== null || downed || retired || diving;
+  const canDeploy = !inParty && !partyFull && !unavailable && role === null;
+  const state: RosterCardState = stranded
+    ? 'stranded'
+    : downed
+      ? 'downed'
+      : retired
+        ? 'retired'
+        : seated
+          ? 'deployed'
           : 'bench';
   const label = retired
     ? t('guild.retired')
     : unavailable && inParty
       ? t('guild.undeploy')
-      : stranded
-        ? t('guild.strandedShort')
-        : downed
-          ? t('guild.downed')
-          : deployed
-            ? t('guild.undeploy')
-            : t('guild.deploy');
-  const disabled = role !== null || (!deployed && !(unavailable && inParty) && (partyFull || unavailable));
+      : diving
+        ? t('guild.diving')
+        : stranded
+          ? t('guild.strandedShort')
+          : downed
+            ? t('guild.downed')
+            : inParty
+              ? t('guild.undeploy')
+              : t('guild.deploy');
+  const disabled = role !== null || (!inParty && (partyFull || unavailable));
   return {
     id,
     state,
     inParty,
-    dimmed: !deployed && !canDeploy && role === null,
+    dimmed: !inParty && !canDeploy && role === null,
     role,
     toggle: { label, disabled, primary: canDeploy },
     revive: downed
@@ -216,7 +220,9 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
         ? { text: t('guild.downed'), downed: true }
         : retired
           ? { text: t('guild.retired'), downed: false }
-          : null,
+          : diving
+            ? { text: t('guild.diving'), downed: false }
+            : null,
   };
 }
 
@@ -226,7 +232,7 @@ export function renderRoster(options: RosterRenderOptions): void {
   // A selection that no longer names a deployed member drops away, as when the member went back to the bench.
   if (
     selectedRosterSeat !== null &&
-    !deployedMembers(arena).some(item => memberSeat(arena, item.id) === selectedRosterSeat)
+    !seatedMembers(arena).some(item => memberSeat(arena, item.id) === selectedRosterSeat)
   ) {
     selectedRosterSeat = null;
   }
@@ -598,15 +604,15 @@ export function memberStatValues(
 // does. A refused move keeps the choice, and the seat already chosen puts it away.
 export function chooseRosterSeat(seat: number, refresh: () => void): void {
   const arena = guildArena();
-  const deployed = deployedMembers(arena);
-  const picked = deployed.find(item => memberSeat(arena, item.id) === seat) ?? null;
+  const seated = seatedMembers(arena);
+  const picked = seated.find(item => memberSeat(arena, item.id) === seat) ?? null;
   if (selectedRosterSeat === null) {
     if (!picked) return;
     selectedRosterSeat = seat;
     refresh();
     return;
   }
-  const moving = deployed.find(item => memberSeat(arena, item.id) === selectedRosterSeat) ?? null;
+  const moving = seated.find(item => memberSeat(arena, item.id) === selectedRosterSeat) ?? null;
   if (!moving) {
     selectedRosterSeat = null;
     refresh();
@@ -635,7 +641,7 @@ export function toggleDeploy(id: string, refresh: () => void): void {
     if (arena.party.length <= 1) return;
     arena.party.splice(at, 1);
   } else {
-    if (arena.stranded[id] || arena.downed.includes(id)) return;
+    if (arena.stranded[id] || arena.downed.includes(id) || divingMemberIds(arena).includes(id)) return;
     if (arena.party.length >= partySeats(arena.cleared)) return;
     arena.party.push(id);
   }

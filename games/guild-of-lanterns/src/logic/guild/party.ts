@@ -48,17 +48,14 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 }
 
 // Keep the party in seat order and the front row within its bounds: it never empties and never grows past its most.
-// A member who is stranded or downed leaves the party; a party that breaks another rule is pulled back to the nearest
-// seats that hold.
+// A stranded or downed member keeps its seat until it comes home; a retired member, teacher or apprentice leaves the
+// party. A party that breaks another rule is pulled back to the nearest seats that hold.
 export function normalizeFormation(progress: GuildProgress): void {
   const capacity = partySeats(progress.cleared);
-  const downed = new Set(progress.downed);
   const apprentices = new Set(Object.values(progress.apprentices));
   progress.party = progress.party.filter(
     (id, at) =>
       (progress.scouted[id] ?? ROSTER[id]) &&
-      !progress.stranded[id] &&
-      !downed.has(id) &&
       !progress.retired.includes(id) &&
       !progress.teachers.includes(id) &&
       !apprentices.has(id) &&

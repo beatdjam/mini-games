@@ -20,7 +20,7 @@ import type { Element, EnemySpawn, PartySlot, Row } from '../../data/types.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { markArenaUsed, type ArenaSkillKind } from '../../logic/arena.ts';
 import { elementMatchups, elementOfAction } from '../../logic/elements.ts';
-import { deadRules, type DeadRuleReason } from '../../logic/gambit.ts';
+import { deadRules, fallbackCondition, type DeadRuleReason } from '../../logic/gambit.ts';
 import type { BattleTally } from '../../logic/tally.ts';
 import { guildArena, pageData, pageMode, setReachAction, setReachMemberIndex, setReachWhen } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
@@ -54,6 +54,7 @@ export interface RulesInput {
   conditionKindsAt(index: number): readonly ConditionKind[];
   elementsAt(index: number): readonly Element[];
   actionsAt(index: number): readonly ActionKind[];
+  fallbackAt(index: number): ActionKind;
   memberRowOf(member: GuildMember): Row;
   memberNameAt(index: number): string;
   text: RuleTextInput;
@@ -64,6 +65,7 @@ export interface RulesInput {
   refresh(): void;
   // Save the change and start the next battle from it.
   onChanged(): void;
+  onFallback(index: number, action: ActionKind): void;
   onReach(): void;
 }
 
@@ -353,8 +355,94 @@ function renderMember(input: RulesInput, slot: PartySlot, memberIndex: number): 
     slotCount: input.slotCount(memberIndex),
     text: input.text,
   });
+  section.classList.toggle('many-rules', rows.length >= 5);
   for (const row of rows) section.append(renderRuleRow(input, memberIndex, row));
+  section.append(renderFallbackRow(input, memberIndex));
   return section;
+}
+
+// The fixed last row: "otherwise -> <action>". It uses no rule slot, cannot be moved or removed, and its action is one
+// of the common four. The row points the reach arrow by the condition its action implies.
+function renderFallbackRow(input: RulesInput, memberIndex: number): HTMLElement {
+  let action = input.fallbackAt(memberIndex);
+  const row = document.createElement('div');
+  row.className = 'fallback-rule';
+  row.dataset.member = String(memberIndex);
+  row.dataset.fallback = action;
+  row.dataset.ruleSentence = fallbackSentence(action, input.text);
+
+  const sentence = document.createElement('div');
+  sentence.className = 'rule-sentence';
+
+  const when = document.createElement('span');
+  when.className = 'rule-part';
+  const whenWord = document.createElement('span');
+  whenWord.className = 'rule-word gl-chip fallback-tag';
+  whenWord.textContent = t('builder.ruleOther');
+  when.append(whenWord);
+
+  const arrow = document.createElement('span');
+  arrow.className = 'rule-arrow';
+  arrow.textContent = t('builder.ruleArrow');
+
+  const thenPart = document.createElement('span');
+  thenPart.className = 'rule-part fallback-then-part';
+  const thenWord = document.createElement('button');
+  thenWord.type = 'button';
+  thenWord.className = 'rule-word gl-chip';
+  thenWord.dataset.role = 'fallback-word';
+  thenWord.dataset.member = String(memberIndex);
+  thenWord.textContent = actionLabel(action, input.text);
+  const picker = document.createElement('select');
+  picker.className = 'fallback-then';
+  picker.dataset.member = String(memberIndex);
+  picker.dataset.role = 'fallback';
+  for (const kind of COMMON_ACTIONS) {
+    const item = option(kind, actionLabel(kind, input.text));
+    item.title = describeAction(kind, input.text.opponents.length || undefined);
+    picker.append(item);
+  }
+  picker.value = action;
+  markActionElement(picker, action);
+  thenPart.append(thenWord, picker);
+
+  thenWord.addEventListener('click', () => openRulePart(thenPart, thenWord, picker));
+  thenPart.addEventListener('focusout', event => {
+    if (!thenPart.contains(event.relatedTarget as Node | null)) closeRulePart(thenPart, thenWord);
+  });
+
+  picker.addEventListener('change', () => {
+    const next = picker.value as ActionKind;
+    action = next;
+    markActionElement(picker, next);
+    thenWord.textContent = actionLabel(next, input.text);
+    row.dataset.fallback = next;
+    row.dataset.ruleSentence = fallbackSentence(next, input.text);
+    closeRulePart(thenPart, thenWord);
+    input.onFallback(memberIndex, next);
+    setReachMemberIndex(memberIndex);
+    setReachAction(next);
+    setReachWhen(fallbackCondition(next));
+    input.onReach();
+  });
+
+  sentence.append(when, arrow, thenPart);
+  row.append(sentence);
+  const focusRow = (): void => {
+    hideRuleHelp();
+    setReachMemberIndex(memberIndex);
+    setReachAction(action);
+    setReachWhen(fallbackCondition(action));
+    input.onReach();
+  };
+  row.addEventListener('focusin', focusRow);
+  row.addEventListener('click', focusRow);
+  return row;
+}
+
+// The row's sentence, shared by its dataset and the fight card's chip title.
+export function fallbackSentence(action: ActionKind, text: RuleTextInput): string {
+  return `${t('builder.ruleOther')} ${t('builder.ruleArrow')} ${actionLabel(action, text)}`;
 }
 
 // The rule column: the selected member's card, and every member's card built but only the selected one shown.
@@ -367,6 +455,33 @@ export function renderParty(input: RulesInput): void {
     const section = renderMember(input, slot, index);
     section.hidden = index !== input.selected;
     box.append(section);
+  });
+  renderFaces(input);
+}
+
+// The party's faces under the board: one press for each member who goes out. The press picks that member and opens
+// their plan sheet; the chosen face keeps the thin amber line.
+function renderFaces(input: RulesInput): void {
+  const box = $('glBuildFaces');
+  box.replaceChildren();
+  input.party.forEach((slot, index) => {
+    const member = input.memberAt(index);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'build-face';
+    button.dataset.memberIndex = String(index);
+    button.setAttribute('aria-pressed', String(index === input.selected));
+    if (index === input.selected) button.classList.add('selected');
+    const face = faceImage({
+      className: 'build-face-img',
+      src: (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind),
+      hidden: true,
+    });
+    const name = document.createElement('span');
+    name.className = 'build-face-name';
+    name.textContent = input.memberNameAt(index);
+    button.append(face, name);
+    box.append(button);
   });
 }
 

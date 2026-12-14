@@ -25,6 +25,7 @@ import {
   type GuildProgress,
 } from './arena.ts';
 import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
+import { rememberDiveParty } from './guild/diveParty.ts';
 import {
   floorSeed,
   type DiveEnd,
@@ -114,6 +115,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
   const gambits = dive.members.map(member => dive.rules[member.id] ?? []);
+  const fallbacks = dive.members.map(member => progress.fallbacks[member.id] ?? 'attack');
   const slotLimit = dive.members.reduce((most, member) => Math.max(most, dive.rules[member.id]?.length ?? 0), 0);
   return createBattle({
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
@@ -123,6 +125,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     enemyLevel: DUNGEONS[dive.dungeon].floorLevels[dive.floorIndex]!,
     party,
     partyGambits: gambits,
+    fallbacks,
     slotLimit,
     masteryRanks: ranks,
     start: dive.members.map(member => ({
@@ -265,6 +268,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   }
   const rescue = leagueRescue(progress);
   if (rescue) dive.leagueRescue = rescue;
+  // The dive ended, so the dungeon remembers the party, its seats and its retreat rows for the next departure.
+  rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat);
   // The dive ended, so every teacher's apprentice has had its lesson.
   trainApprentices(progress);
   progress.dives.splice(at, 1);

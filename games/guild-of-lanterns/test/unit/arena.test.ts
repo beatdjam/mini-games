@@ -38,6 +38,7 @@ import {
   type GuildProgress,
 } from '../../src/logic/arena.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
+import { ARENA_SAVE_VERSION } from '../../src/logic/save/guild.ts';
 import { stepBattle } from '../../src/logic/battle.ts';
 
 const store = new Map<string, string>();
@@ -192,7 +193,7 @@ test('the guild save is written under its key with the current version', () => {
   writeGuildProgress(createGuildProgress());
   expect(ARENA_SAVE_KEY).toBe('guild-of-lanterns/arena');
   const saved = JSON.parse(store.get(ARENA_SAVE_KEY) ?? '{}') as { v?: number; cleared?: number };
-  expect(saved.v).toBe(11);
+  expect(saved.v).toBe(ARENA_SAVE_VERSION);
   expect(saved.cleared).toBe(0);
 });
 
@@ -520,7 +521,8 @@ test('a swordsman in the back row does no damage, and the lowest seat takes the 
     stepBattle(run);
     for (const event of run.events) {
       if (event.actorId === back!.id && event.action === 'attack') {
-        backBlocked = event.targets[0]?.effect === 'blocked';
+        // No enemy is in the back swordsman's reach, so the fixed last row has no one to hit.
+        backBlocked = event.fallback === true && event.targets.length === 0;
       }
       if (!enemyTarget && (event.action === 'enemyAttack' || event.action === 'enemyArea')) {
         enemyTarget = event.targets[0]?.id ?? null;

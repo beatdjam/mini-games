@@ -1,5 +1,6 @@
 // The stage's and the board's sizes on a screen, worked out from the screen's width and height alone. The values are
-// the px of STAGE_VIEW and BOARD_VIEW at DESKTOP_VIEW, shrunk on a smaller screen. Everything here is provisional (仮).
+// the px of STAGE_VIEW and BOARD_VIEW at DESKTOP_VIEW, shrunk on a smaller screen; a portrait name plate keeps its
+// desktop height so its HP numbers stay inside it. Everything here is provisional (仮).
 import { BOARD_VIEW, STAGE_VIEW } from '../data/view.ts';
 
 // The screen the current look is drawn for. Everything here is provisional (仮).
@@ -7,6 +8,21 @@ export const DESKTOP_VIEW = { width: 1280, height: 800 } as const;
 
 // The smallest share of the desktop's px a screen keeps. Everything here is provisional (仮).
 export const LAYOUT_MIN_SCALE = 0.75;
+
+// The smallest share on a phone held upright, where the screen is narrow and tall. Everything here is provisional (仮).
+export const PORTRAIT_MIN_SCALE = 0.5;
+
+// The widest screen that counts as a phone held upright, and the point where a taller-than-wide screen does too.
+export const PORTRAIT_MAX_WIDTH = 600;
+
+// A name plate draws its rows at fixed px from its top, so a portrait screen keeps the desktop height for it even while
+// the rest of the stage shrinks. Everything here is provisional (仮).
+export const PORTRAIT_PLATE_HEIGHT = STAGE_VIEW.plateHeight;
+
+// Whether the screen is a phone held upright: narrow, or longer than it is wide.
+export function isPortraitView(width: number, height: number): boolean {
+  return width <= PORTRAIT_MAX_WIDTH || height > width;
+}
 
 // The stage's px at a screen size. Everything here is provisional (仮).
 export interface StageMetrics {
@@ -57,10 +73,11 @@ export interface BoardMetrics {
   emptyDash: number;
 }
 
-// How much of the desktop's px this screen keeps: 1 at DESKTOP_VIEW and larger, never below LAYOUT_MIN_SCALE.
+// How much of the desktop's px this screen keeps: 1 at DESKTOP_VIEW and larger, never below the screen's smallest share.
 export function layoutScale(width: number, height: number): number {
   const share = Math.min(width / DESKTOP_VIEW.width, height / DESKTOP_VIEW.height);
-  return Math.min(1, Math.max(LAYOUT_MIN_SCALE, share));
+  const smallest = isPortraitView(width, height) ? PORTRAIT_MIN_SCALE : LAYOUT_MIN_SCALE;
+  return Math.min(1, Math.max(smallest, share));
 }
 
 export function stageMetrics(width: number, height: number): StageMetrics {
@@ -73,7 +90,7 @@ export function stageMetrics(width: number, height: number): StageMetrics {
     plateSideGap: STAGE_VIEW.plateSideGap * scale,
     plateAboveGap: STAGE_VIEW.plateAboveGap * scale,
     plateGap: STAGE_VIEW.plateGap * scale,
-    plateHeight: STAGE_VIEW.plateHeight * scale,
+    plateHeight: isPortraitView(width, height) ? PORTRAIT_PLATE_HEIGHT : STAGE_VIEW.plateHeight * scale,
     plateMinWidth: STAGE_VIEW.plateMinWidth * scale,
     plateMaxWidth: STAGE_VIEW.plateMaxWidth * scale,
     platePad: STAGE_VIEW.platePad * scale,

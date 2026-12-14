@@ -217,12 +217,50 @@ test('rules past the slot count are never read', () => {
   expect(chooseRule(rules, view([PLAIN]), 3).rule).toBe(null);
 });
 
-test('a rule under "nearest enemy -> attack" is never read', () => {
+test('a rule under "nearest enemy -> attack" is never read when the attack reaches every enemy', () => {
   const rules: readonly GambitRule[] = [
     { when: { kind: 'nearestEnemy' }, then: 'attack' },
     { when: { kind: 'flyingEnemy' }, then: 'attack' },
   ];
-  expect(deadRules(rules, 'swordsman')).toEqual([null, { kind: 'blockedByAlways', line: 1 }]);
+  expect(deadRules(rules, 'archer')).toEqual([null, { kind: 'blockedByAlways', line: 1 }]);
+});
+
+test('a melee nearest-enemy row does not stop the rows below it', () => {
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'nearestEnemy' }, then: 'attack' },
+    { when: { kind: 'flyingEnemy' }, then: 'attack' },
+  ];
+  expect(deadRules(rules, 'swordsman')).toEqual([null, null]);
+});
+
+test('the lowest-HP enemy is picked from the ones the action reaches', () => {
+  const melee = actor(100, 100, [], 'front', 1, 'melee');
+  const flying = actor(10, 40, ['flying'], 'front');
+  flying.airborne = true;
+  const low = actor(30, 40, [], 'front');
+  const high = actor(50, 40, [], 'front');
+  const chosen = chooseRule(
+    [{ when: { kind: 'lowestHpEnemy' }, then: 'attack' }],
+    { self: melee, allies: [melee], enemies: [flying, low, high] },
+    3,
+  );
+  expect(chosen.rule).toBe(0);
+  expect(chosen.target).toBe(low);
+});
+
+test('when no rule holds the fixed last row action moves', () => {
+  const guard = chooseRule([], view([PLAIN]), 3, 'guard');
+  expect(guard.action).toBe('guard');
+  expect(guard.rule).toBe(null);
+  expect(guard.target).toBe(self);
+
+  const flying = actor(10, 40, ['flying'], 'front');
+  flying.airborne = true;
+  const plain = actor(50, 40, [], 'front');
+  const attack = chooseRule([], { self, allies: [self], enemies: [flying, plain] }, 3, 'attack');
+  expect(attack.action).toBe('attack');
+  expect(attack.rule).toBe(null);
+  expect(attack.target).toBe(plain);
 });
 
 test('a rule under a selector that may pick no one can still be read', () => {

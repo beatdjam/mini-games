@@ -27,6 +27,7 @@ import {
 import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../../logic/guildDive.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { formatRetreat } from '../screens/departure.ts';
+import { showFightTab } from '../screens/fight.ts';
 import { leagueMatchIndexes } from '../../data/leagues.ts';
 import { showClearIfWon } from '../screens/guild.ts';
 import {
@@ -101,7 +102,10 @@ export function updateAgain(): void {
 export function startRun(newSeed: boolean): void {
   // The guild's dive runs once: "Again" never starts it over, so a dive that settled cannot be fought and paid twice.
   if (isDungeonMode() && !newSeed) return;
+  // A match with no member who can go out does not start.
+  if (isArenaMode() && deployedMembers(guildArena()).length === 0) return;
   prepareFightActions(!isDungeonMode());
+  showFightTab('party');
   syncMusic(sceneNow());
   if (isArenaMode()) startArenaRun(newSeed);
   else if (isDungeonMode()) startGuildDiveRun(newSeed);
@@ -140,6 +144,7 @@ function startDive(newSeed: boolean): void {
     level: pageData().level,
     retreat: [pageData().retreat],
     partyGambits: pageData().rules,
+    fallbacks: pageData().fallbacks,
   });
   setCurrentDive(dive);
   $('glSeed').textContent = String(seed);
@@ -261,6 +266,7 @@ function startBattle(newSeed: boolean): void {
     seed,
     level: pageData().level,
     partyGambits: pageData().rules,
+    fallbacks: pageData().fallbacks,
   });
   $('glSeed').textContent = String(seed);
   updateAgain();
@@ -494,8 +500,9 @@ export function flashRule(event: BattleEvent): void {
   if (!run || !run.allies.some(unit => unit.id === event.actorId)) return;
   const memberIndex = Number(event.actorId.split('-').pop());
   const area = $('glParty');
-  const target =
-    event.rule === null
+  const target = event.fallback
+    ? area.querySelector<HTMLElement>(`.fallback-rule[data-member="${memberIndex}"]`)
+    : event.rule === null
       ? area.querySelector<HTMLElement>(`[data-member="${memberIndex}"] .member-name`)
       : area.querySelector<HTMLElement>(`.rule[data-member="${memberIndex}"][data-slot="${event.rule}"]`);
   if (!target) return;

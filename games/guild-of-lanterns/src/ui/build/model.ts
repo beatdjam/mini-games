@@ -16,7 +16,7 @@ import { elementNames } from '../elementHints.ts';
 import { reachMark, type ReachActor, type ReachMark } from '../../logic/reach.ts';
 
 export interface BoardAllyToken {
-  index: number;
+  index: number; // the member's place in the battle party, or -1 when it cannot go out
   memberId: string | null;
   seat: number;
   name: string;
@@ -26,6 +26,7 @@ export interface BoardAllyToken {
   elements: readonly Element[];
   weak: boolean;
   note: string | null;
+  unavailable: string | null; // the mark a seated member carries when it cannot go out
 }
 
 export interface BoardEnemyToken {
@@ -51,7 +52,7 @@ export interface BoardModel {
 }
 
 // One member as the build screen reads it: the party slot, the guild member behind it, the seat it stands in, and the
-// name and attributes the screen shows.
+// name and attributes the screen shows. A member who cannot go out keeps its seat with a mark and has no battle index.
 export interface BoardAllyInput {
   slot: PartySlot;
   member: GuildMember | null;
@@ -59,6 +60,8 @@ export interface BoardAllyInput {
   reachRow: Row;
   name: string;
   elements: readonly Element[];
+  battleIndex: number | null;
+  unavailable: string | null;
 }
 
 // The state the board is built from: the party, the opponents on show, and the member and rule the marks follow.
@@ -301,11 +304,11 @@ function selectedGambitActor(ally: BoardAllyInput): GambitActor {
 function reachTargetToken(input: BoardInput, placements: readonly EnemyPlacement[]): EnemyPlacement | null {
   const condition = input.reachWhen;
   if (!condition) return null;
-  const ally = input.allies[input.reachMemberIndex];
+  const ally = input.allies.find(item => item.battleIndex === input.reachMemberIndex);
   if (!ally) return null;
   const self = selectedGambitActor(ally);
   const actors = input.opponents.map(spawn => enemyGambitActor(spawn.kind, spawn.row));
-  const target = conditionTarget(condition, { self, allies: [self], enemies: actors });
+  const target = conditionTarget(condition, { self, allies: [self], enemies: actors }, input.reachAction);
   if (!target) return null;
   const index = actors.indexOf(target);
   if (index < 0) return null;
@@ -331,7 +334,7 @@ export function memberFirstRule(rules: readonly (readonly GambitRule[])[], index
 
 // The board reads the same state as the rule column: the seats, the opponents and what the picked action reaches.
 export function boardModel(input: BoardInput): BoardModel {
-  const allies: BoardAllyToken[] = input.allies.map((ally, index) => {
+  const allies: BoardAllyToken[] = input.allies.map(ally => {
     const row = seatRow(ally.seat);
     const note =
       ally.slot.classKind === 'swordsman' && row === 'back'
@@ -340,7 +343,7 @@ export function boardModel(input: BoardInput): BoardModel {
           ? t('guild.formation.frontPenalty')
           : null;
     return {
-      index,
+      index: ally.battleIndex ?? -1,
       memberId: ally.member?.id ?? null,
       seat: ally.seat,
       name: ally.name,
@@ -352,12 +355,13 @@ export function boardModel(input: BoardInput): BoardModel {
       elements: ally.elements,
       weak: ally.member ? memberHitsWeakness(ally.elements, input.opponents) : false,
       note,
+      unavailable: ally.unavailable,
     };
   });
 
   const placements = enemyPlacements(input.opponents);
   const target = reachTargetToken(input, placements);
-  const picked = input.allies[input.reachMemberIndex];
+  const picked = input.allies.find(item => item.battleIndex === input.reachMemberIndex);
   const actor = picked ? memberReachActor(picked) : null;
   const action = reachActionFor(input.reachAction);
   const enemies: BoardEnemyToken[] = placements.map(placement => {

@@ -48,6 +48,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
   const partyGambits = members.map((member, at) =>
     normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
   );
+  const fallbacks = members.map(member => progress.fallbacks[member.id] ?? 'attack');
   const slotLimit = members.reduce(
     (most, member, at) => Math.max(most, memberSlotsFor(parts, member, ranks[at] ?? 1)),
     0,
@@ -60,6 +61,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
     enemyLevel: arenaEnemyLevel(index),
     party,
     partyGambits,
+    fallbacks,
     slotLimit,
     masteryRanks: ranks,
   });

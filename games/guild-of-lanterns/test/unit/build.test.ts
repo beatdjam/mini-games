@@ -30,7 +30,16 @@ function ally(
   elements: readonly Element[] = [],
 ): BoardAllyInput {
   const slot: PartySlot = { classKind, row, seat };
-  return { slot, member: null, seat, reachRow: row, name: `member ${index + 1}`, elements };
+  return {
+    slot,
+    member: null,
+    seat,
+    reachRow: row,
+    name: `member ${index + 1}`,
+    elements,
+    battleIndex: index,
+    unavailable: null,
+  };
 }
 
 function boardInput(overrides: Partial<BoardInput> = {}): BoardInput {
@@ -66,6 +75,19 @@ test('a member takes its arena seat, its dive seat or its place in the fixed par
     }),
   );
   expect(model.allies.map(token => token.seat)).toEqual([2, 4]);
+});
+
+test('a seated member who cannot go out keeps its seat with a mark and no battle place', () => {
+  const unavailable = {
+    ...ally(1, 'archer', 'back', 4),
+    battleIndex: null,
+    unavailable: t('guild.downed'),
+  };
+  const model = boardModel(boardInput({ allies: [ally(0, 'swordsman', 'front', 2), unavailable] }));
+  expect(model.allies.map(token => [token.index, token.seat, token.unavailable])).toEqual([
+    [0, 2, null],
+    [-1, 4, t('guild.downed')],
+  ]);
 });
 
 test('an enemy row places one token per enemy, keeps the numbered names and adds the count past the seats', () => {

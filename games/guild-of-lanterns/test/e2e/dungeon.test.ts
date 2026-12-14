@@ -8,6 +8,16 @@ beforeAll(async () => {
   await bootPage(noviceConqueredGuild());
 });
 
+// Take out every member the departure has picked, then pick the ones named, from the chips above the board.
+function pickDiveParty(ids: readonly string[]): void {
+  let picked = [...document.querySelectorAll<HTMLButtonElement>('#glDivePicks [data-dive-pick][aria-pressed="true"]')];
+  while (picked.length > 0) {
+    picked[0]!.click();
+    picked = [...document.querySelectorAll<HTMLButtonElement>('#glDivePicks [data-dive-pick][aria-pressed="true"]')];
+  }
+  for (const id of ids) el<HTMLButtonElement>(`#glDivePicks [data-dive-pick="${id}"]`).click();
+}
+
 test('a conquered league opens the forest card, and an instant dive shows experience and materials', async () => {
   showGuildTab('dungeons');
   const card = el('#glDungeons [data-dungeon="forest"]');
@@ -105,6 +115,8 @@ test('the retreat chip names the floor the party cleared', () => {
 test('a fixed-seed wipe strands the party, and the roster shows where each member waits', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
+  // Send the arena's own party, so the wipe strands the members seated there.
+  pickDiveParty(['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1']);
   // The new dive starts with the row that turns back when an ally falls; a wipe test asks the party to go on.
   el<HTMLButtonElement>('#glRetreat [data-role="when-word"]').click();
   change('#glRetreat [data-role="when"]', 'never');
@@ -119,11 +131,15 @@ test('a fixed-seed wipe strands the party, and the roster shows where each membe
 
   el<HTMLButtonElement>('#glGuildReturn').click();
   showGuildTab('roster');
-  // Every stranded member left the arena party, so the count is empty and the remaining member can go out.
+  // The stranded members keep their seats, so the count of members who can go out is empty.
   expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 0, max: 4 }));
   const card = el('#glRoster [data-roster-member="swordsman-1"]');
   expect(card.classList.contains('stranded')).toBe(true);
   expect(card.textContent).toContain(t('guild.strandedShort'));
+  // Send one stranded member to the bench to make room, then the remaining member can go out.
+  const back = card.querySelector<HTMLButtonElement>('[data-member="swordsman-1"]');
+  expect(back?.disabled).toBe(false);
+  back!.click();
   const remaining = el('#glRoster [data-roster-member="cleric-1"]');
   const deploy = remaining.querySelector<HTMLButtonElement>('[data-member="cleric-1"]');
   expect(deploy?.disabled).toBe(false);

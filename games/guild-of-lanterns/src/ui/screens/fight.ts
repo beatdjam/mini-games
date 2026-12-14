@@ -31,6 +31,20 @@ export function renderFightScreen(input: FightScreenInput): void {
   input.renderSeats();
 }
 
+// The two faces of the lower band on a phone held upright: the member cards and the log. A wide screen shows both
+// side by side and never sees the switch.
+export type FightTab = 'party' | 'log';
+
+export function showFightTab(tab: FightTab): void {
+  const log = tab === 'log';
+  $('glBattle').classList.toggle('fight-tab-log', log);
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#glFightSubtabs [data-fight-tab]')) {
+    const active = button.dataset.fightTab === tab;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  }
+}
+
 // The info popup keeps the matchup chart and the battle's seed out of the fight's top row until asked for.
 export function toggleFightInfo(): void {
   setFightInfoOpen($('glFightInfo').hidden);

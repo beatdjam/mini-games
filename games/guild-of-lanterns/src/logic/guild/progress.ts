@@ -1,13 +1,13 @@
 // The guild's state: what a new guild starts with, the dungeons its conquests open, and the members who are ready to
 // go out. It reads the tables and never draws.
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
-import type { GambitRule } from '../../data/gambits.ts';
+import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
-import type { GuildDive } from '../dive.ts';
+import type { DiveParty, GuildDive } from '../dive.ts';
 import {
   experienceForLevel,
   guildLevelCap,
@@ -40,9 +40,11 @@ export interface GuildProgress {
   party: string[]; // the members who go out, in seat order
   seats: Record<string, Seat>; // the seat each deployed member sits in
   rules: Record<string, GambitRule[]>;
+  fallbacks: Record<string, ActionKind>; // the fixed last row's action, by member id
   fresh: string[]; // the archive's condition and action parts not used yet
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
+  diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per dungeon now
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
   downed: string[]; // the rescued members waiting for a revive
   memberExp: Record<string, number>; // the experience each member has stored
@@ -78,12 +80,14 @@ export function dungeonOpen(progress: GuildProgress, id: DungeonId): boolean {
 export function createGuildProgress(): GuildProgress {
   const parts = arenaParts(0);
   const rules: Record<string, GambitRule[]> = {};
+  const fallbacks: Record<string, ActionKind> = {};
   const seats: Record<string, Seat> = {};
   const memberExp: Record<string, number> = {};
   // The first members start at the new guild's cap. A conquered league brings its member at the cap before it (9章).
   const startExp = experienceForLevel(guildLevelCap(0));
   for (const id of INITIAL_MEMBERS) {
     rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+    fallbacks[id] = 'attack';
     memberExp[id] = startExp;
   }
   const progress: GuildProgress = {
@@ -93,9 +97,11 @@ export function createGuildProgress(): GuildProgress {
     party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
     seats,
     rules,
+    fallbacks,
     fresh: [],
     dungeons: [],
     dives: [],
+    diveParties: [],
     stranded: {},
     downed: [],
     memberExp,
@@ -182,7 +188,16 @@ export function readyMemberIds(progress: GuildProgress): string[] {
   );
 }
 
-// The members who go out, in seat order. A member out on a dive, stranded or downed is left out until it comes home.
+// The members who sit in the arena's seats, in seat order: stranded and downed members keep their seats until they come
+// home. A member who is not in the guild is left out.
+export function seatedMembers(progress: GuildProgress): GuildMember[] {
+  return seatOrder(progress)
+    .map(id => memberDef(progress, id))
+    .filter((member): member is GuildMember => member !== undefined);
+}
+
+// The members who can fight for the guild now, in seat order. A member out on a dive, stranded or downed is left out
+// until it comes home.
 export function deployedMembers(progress: GuildProgress): GuildMember[] {
   const ready = new Set(readyMemberIds(progress));
   return seatOrder(progress)
@@ -231,6 +246,7 @@ export function normalizeGuildRules(progress: GuildProgress): void {
     const member = memberDef(progress, id);
     if (!member) continue;
     progress.rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, member, memberRank(progress, id));
+    progress.fallbacks[id] ??= 'attack';
   }
 }
 

@@ -3,7 +3,7 @@ import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
 import { allLeaguesConqueredGuild, freshGuild, hordeConqueredGuild } from '../fixtures.ts';
-import { homeCards, homeDungeon, homeEntries } from '../../src/ui/screens/home.ts';
+import { homeCards, homeDungeon, homeEntries, growLevels } from '../../src/ui/screens/home.ts';
 
 test('a new guild has the next match and the two ways in', () => {
   const arena = freshGuild();
@@ -58,6 +58,15 @@ test('a guild past every league trains in the deepest dungeon it has opened', ()
   expect(cards[0]!.target).toEqual({ kind: 'dungeon', dungeon: 'catacomb' });
   expect(homeDungeon(arena, 30)).toBe('catacomb');
   expect(homeEntries(arena)[0]).toMatchObject({ tab: 'leagues', meta: t('guild.clear.title') });
+});
+
+test('a seated member who cannot go out does not count as one to grow', () => {
+  const arena = allLeaguesConqueredGuild();
+  const before = growLevels(arena).length;
+  expect(before).toBeGreaterThan(1);
+  arena.downed.push(arena.party[0]!);
+  arena.stranded[arena.party[1]!] = { dungeon: 'forest', floor: 3, left: 2 };
+  expect(growLevels(arena).length).toBe(before - 2);
 });
 
 test('a facility and a scout fill the cards only when there is room and money', () => {

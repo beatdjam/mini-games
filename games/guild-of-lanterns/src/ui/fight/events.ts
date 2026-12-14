@@ -17,6 +17,13 @@ export interface EventLineModel {
   segments: EventText[];
 }
 
+// The rule tag before an action: the numbered rule that held, or the fixed last row's word. An enemy's own action
+// carries no tag.
+function ruleTag(event: BattleEvent): string {
+  if (event.fallback) return t('battle.ruleOther');
+  return event.rule === null ? '' : t('battle.ruleTag', { n: event.rule + 1 });
+}
+
 // The words of a log line. The labels name the characters as the stage does; an unknown id stays as its own name.
 export function eventLineModel(event: BattleEvent, labels: ReadonlyMap<string, string>): EventLineModel {
   const label = (id: string): string => labels.get(id) ?? id;
@@ -24,7 +31,7 @@ export function eventLineModel(event: BattleEvent, labels: ReadonlyMap<string, s
     return { className: 'log-line log-interrupt', plain: formatEvent(event, labels), segments: [] };
   }
   const actor = label(event.actorId);
-  const rule = event.rule === null ? '' : t('battle.ruleTag', { n: event.rule + 1 });
+  const rule = ruleTag(event);
   const action = t(`action.${event.action}`);
   const segments: EventText[] = [{ text: `${actor} ${rule}${action} → ` }];
   if (!event.targets.length) {
@@ -87,7 +94,7 @@ export function eventLine(event: BattleEvent, labels: ReadonlyMap<string, string
 function formatEvent(event: BattleEvent, labels: ReadonlyMap<string, string>): string {
   const label = (id: string): string => labels.get(id) ?? id;
   const actor = label(event.actorId);
-  const rule = event.rule === null ? '' : t('battle.ruleTag', { n: event.rule + 1 });
+  const rule = ruleTag(event);
   const action = t(`action.${event.action}`);
   const targets = event.targets.length
     ? event.targets

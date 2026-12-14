@@ -126,6 +126,7 @@ test('a deeper dive and a higher-level dungeon pay more experience, and a low du
 
 test('a fixed-seed wipe carries nothing home and strands the party on the floor it fell on', () => {
   const progress = allLeaguesConqueredGuild();
+  const partyBefore = [...progress.party];
   const before = DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0);
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(result).not.toBeNull();
@@ -140,7 +141,11 @@ test('a fixed-seed wipe carries nothing home and strands the party on the floor 
     expect(progress.stranded[id]).toEqual({ dungeon: 'forest', floor, left: WIPE_TUNE.lostAfter });
     expect(readyMemberIds(progress)).not.toContain(id);
     expect(deployedMembers(progress).map(member => member.id)).not.toContain(id);
-    expect(progress.party).not.toContain(id);
+    // The stranded member keeps its seat until it comes home; the fight leaves it out.
+    if (partyBefore.includes(id)) {
+      expect(progress.party).toContain(id);
+      expect(progress.seats[id]).toBeDefined();
+    }
   }
   // The members who did not dive stay ready and can be sent next.
   expect(readyMemberIds(progress).length).toBeGreaterThan(0);
@@ -173,7 +178,9 @@ test('a rescue party that clears the stranded floor brings its members home down
   expect(progress.downed).toContain('mage-1');
   expect(readyMemberIds(progress)).not.toContain('mage-1');
   expect(deployedMembers(progress).map(member => member.id)).not.toContain('mage-1');
-  expect(progress.party).not.toContain('mage-1');
+  // The rescued member waits downed in the seat it held.
+  expect(progress.party).toContain('mage-1');
+  expect(progress.seats['mage-1']).toBeDefined();
 });
 
 // A dive that has ended: its last floor stands, and finishing it again pays nothing and adds no floor.

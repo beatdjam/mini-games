@@ -34,7 +34,7 @@ export interface FightChipOptions {
   slot: number;
   text: string;
   title: string;
-  count: number;
+  count: number | null; // null leaves the count out, as the fixed last row has none
   lit: boolean;
 }
 
@@ -45,7 +45,8 @@ export function fightChip({ index, slot, text, title, count, lit }: FightChipOpt
   chip.className = 'fight-chip gl-chip';
   chip.dataset.member = String(index);
   chip.dataset.slot = String(slot);
-  chip.dataset.count = String(count);
+  if (count === null) chip.dataset.fallback = 'true';
+  else chip.dataset.count = String(count);
   if (count === 0) chip.classList.add('gl-chip-zero');
   if (lit) chip.classList.add('gl-chip-run');
   // The chip keeps the row's number and action short; the whole sentence waits in its title.
@@ -53,9 +54,12 @@ export function fightChip({ index, slot, text, title, count, lit }: FightChipOpt
   const words = document.createElement('span');
   words.className = 'fight-chip-text';
   words.textContent = text;
-  const times = document.createElement('span');
-  times.className = 'fight-chip-count';
-  times.textContent = t('builder.hits', { n: String(count) });
-  chip.append(words, times);
+  chip.append(words);
+  if (count !== null) {
+    const times = document.createElement('span');
+    times.className = 'fight-chip-count';
+    times.textContent = t('builder.hits', { n: String(count) });
+    chip.append(times);
+  }
   return chip;
 }

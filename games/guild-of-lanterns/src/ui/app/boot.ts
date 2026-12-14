@@ -8,6 +8,7 @@ import { LOGIC_IDS } from '../../data/gambits.ts';
 import { SOUND_ROOM } from '../../data/sfx.ts';
 import { BattleField } from '../field.ts';
 import { BuildBoard } from '../board.ts';
+import { installLongPressHints } from '../longPressHints.ts';
 import { renderElementChart } from '../parts/elementChart.ts';
 import { applySoundSettings, renderSoundSettings } from '../parts/soundSettings.ts';
 import { renderRetreat } from '../screens/departure.ts';
@@ -137,6 +138,7 @@ export function startPage(): void {
   fillPresetOptions();
   renderElementChart($('glElementChart'));
   wireButtons(wiringDeps());
+  installLongPressHints();
   renderSoundSettings();
   applySoundSettings();
   setRoom(SOUND_ROOM);

@@ -5,6 +5,7 @@ import { DIVE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { ENCOUNTER_IDS } from '../../data/encounters.ts';
 import {
+  COMMON_ACTIONS,
   GAMBITS,
   RETREAT_KINDS,
   actionAllowed,
@@ -26,7 +27,7 @@ import type { ClassKind, DungeonId, Element, EncounterId } from '../../data/type
 export { actionAllowed };
 
 export const SAVE_KEY = 'guild-of-lanterns/gambit-page';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
@@ -39,6 +40,7 @@ export interface PageSave {
   encounter: EncounterId;
   level: number;
   rules: GambitRule[][]; // one list per PARTY slot, each GAMBIT_TUNE.slots long
+  fallbacks: ActionKind[]; // each party slot's fixed last row action
   retreat: RetreatRule; // the party's one retreat row
   settings: SoundSettings; // the effects and music volumes, and whether both are muted
 }
@@ -116,6 +118,11 @@ export function defaultRules(): GambitRule[][] {
 
 export function presetRules(preset: LogicId): GambitRule[][] {
   return PARTY.map(slot => padRules(GAMBITS[preset][slot.classKind]));
+}
+
+// Every party slot starts on the plain attack in its fixed last row.
+export function defaultFallbacks(): ActionKind[] {
+  return PARTY.map(() => 'attack');
 }
 
 export function parseGambitRule(raw: unknown, classKind: ClassKind): GambitRule | null {
@@ -238,6 +245,7 @@ export function defaultPageSave(): PageSave {
     encounter: 'field',
     level: 1,
     rules: defaultRules(),
+    fallbacks: defaultFallbacks(),
     retreat: { when: { kind: 'never' } },
     settings: { ...SOUND_DEFAULT },
   };
@@ -258,8 +266,10 @@ function sanitizeSettings(raw: unknown): SoundSettings {
   };
 }
 
-// The save as the page reads it: fields an older save does not have fall back to the starting values.
+// The save as the page reads it: fields an older save does not have fall back to the starting values. A save from an
+// older version starts from the beginning, as the guild's does.
 export function readPageSave(data: PageSave): PageSave {
+  if (data.v !== SAVE_VERSION) return defaultPageSave();
   const dungeon = isLocation(String(data.dungeon)) ? (data.dungeon as PageLocation) : 'arena';
   const encounter = isEncounter(String(data.encounter)) ? (data.encounter as EncounterId) : 'field';
   const level = LEVELS.includes(data.level as (typeof LEVELS)[number]) ? data.level : 1;
@@ -269,9 +279,19 @@ export function readPageSave(data: PageSave): PageSave {
     encounter,
     level,
     rules: sanitizeRules(data.rules),
+    fallbacks: sanitizeFallbacks(data.fallbacks),
     retreat: sanitizeRetreat(data.retreat, dungeon),
     settings: sanitizeSettings(data.settings),
   };
+}
+
+// The fixed last row's action for each slot: only a common action may stand there, and a missing one attacks.
+function sanitizeFallbacks(raw: unknown): ActionKind[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return PARTY.map((_, at) => {
+    const value = list[at];
+    return isActionKind(value) && COMMON_ACTIONS.includes(value) ? value : 'attack';
+  });
 }
 
 // The shape written to the store: always the current version.

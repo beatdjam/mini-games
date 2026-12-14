@@ -35,3 +35,16 @@ export function retreatHolds(condition: RetreatCondition, view: RetreatView): bo
       return view.mageMaxMp > 0 && view.mageMp <= (view.mageMaxMp * condition.pct) / 100;
   }
 }
+
+// A copy of a retreat row, so a saved party and the dive it starts never share one.
+export function cloneRetreat(rule: RetreatRule): RetreatRule {
+  switch (rule.when.kind) {
+    case 'reachedFloor':
+      return { when: { kind: rule.when.kind, floor: rule.when.floor } };
+    case 'allyHpBelow':
+    case 'mageMpBelow':
+      return { when: { kind: rule.when.kind, pct: rule.when.pct } };
+    default:
+      return { when: { kind: rule.when.kind } };
+  }
+}

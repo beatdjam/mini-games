@@ -37,7 +37,7 @@ import {
   reviveGuildMember,
   toggleDeploy,
 } from '../screens/roster.ts';
-import { closeFightInfo, toggleFightInfo } from '../screens/fight.ts';
+import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
 import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
 import { presetRules, type PageLocation } from '../save.ts';
@@ -54,6 +54,12 @@ import {
 } from './state.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+// On a phone held upright the plan sheet waits under the board until a press brings it up; a wide screen ignores the
+// mark and keeps its column.
+function openBuildSheet(): void {
+  $('glBuild').classList.add('sheet-open');
+}
 
 // The page's own functions the wiring calls. The page keeps the state, so every callback comes in as an argument.
 export interface Wiring {
@@ -128,8 +134,15 @@ function wireBuildRoot(w: Wiring): void {
     w.renderParty();
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
+  $<HTMLButtonElement>('glBuildFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.openGuild());
+  $('glBuildFaces').addEventListener('click', event => {
+    const face = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-member-index]');
+    if (!face) return;
+    openBuildSheet();
+    w.selectMember(Number(face.dataset.memberIndex));
+  });
   $('glDivePicks').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-pick]');
     if (!button) return;
@@ -163,6 +176,7 @@ function wireBuildRoot(w: Wiring): void {
         enemy.dataset.reach === 'reach' || enemy.dataset.reach === 'out' || enemy.dataset.reach === 'air'
           ? (enemy.dataset.reach as ReachMark)
           : null;
+      openBuildSheet();
       w.showEnemyHelp(
         kind,
         Number(enemy.dataset.seat),
@@ -174,6 +188,7 @@ function wireBuildRoot(w: Wiring): void {
     }
     const token = target.closest<HTMLElement>('[data-member-index]');
     if (!token) return;
+    openBuildSheet();
     w.selectMember(Number(token.dataset.memberIndex));
   });
   // Reaching for the build panel puts the reveal away, so the new part does not cover the rows it goes into.
@@ -193,6 +208,10 @@ function wireFightRoot(w: Wiring): void {
   $<HTMLButtonElement>('glBatch').addEventListener('click', () => runBatch(w.batchInput()));
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
+  $('glFightSubtabs').addEventListener('click', event => {
+    const tab = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-fight-tab]');
+    if (tab) showFightTab(tab.dataset.fightTab === 'log' ? 'log' : 'party');
+  });
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => w.setSpeed(parseSpeed(button.dataset.speed)));
   });

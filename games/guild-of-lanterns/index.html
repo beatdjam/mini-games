@@ -32,10 +32,12 @@
       <span id="glFightTitle" class="fight-title"></span>
     </div>
     <div class="topbar-actions">
-      <nav class="guild-tabs" id="glGuildTabs" hidden>
+      <div id="glGuildPurse" class="guild-purse-group" hidden>
         <span id="glGuildMoney" class="guild-purse"></span>
         <span id="glGuildMaterials" class="guild-purse"></span>
         <span id="glGuildCap" class="guild-cap"></span>
+      </div>
+      <nav class="guild-tabs" id="glGuildTabs" hidden>
         <button type="button" data-guild-parent="home" data-i18n="guild.home"></button>
         <button type="button" data-guild-parent="sortie" data-i18n="guild.sortie"></button>
         <button type="button" data-guild-parent="guild" data-i18n="guild.guild"></button>
@@ -191,7 +193,12 @@
         <div class="build-board">
           <div id="glBoard" class="board"></div>
         </div>
+        <div id="glBuildFaces" class="build-faces"></div>
         <div class="build-side">
+          <div class="build-sheet-bar">
+            <span class="build-sheet-title" data-i18n="builder.title"></span>
+            <button id="glBuildFight" type="button" class="gl-btn-main build-sheet-main"></button>
+          </div>
           <div class="build-rules">
             <div id="glMemberHead" class="build-member" hidden></div>
             <div id="glParty"></div>
@@ -220,6 +227,10 @@
         <div id="glDiveStatus" class="dive-status" hidden></div>
       </div>
       <div class="fight-bottom">
+        <div id="glFightSubtabs" class="fight-subtabs">
+          <button type="button" class="active" data-fight-tab="party" aria-selected="true" data-i18n="battle.party"></button>
+          <button type="button" data-fight-tab="log" aria-selected="false" data-i18n="battle.log"></button>
+        </div>
         <div class="fight-seats">
           <div id="glFightSeats" class="seats"></div>
         </div>

@@ -1,6 +1,7 @@
 // Reading a gambit without a battle: the condition table picks the character, the action says what to do to it, and
 // the battle loop only calls chooseRule.
-import { GAMBIT_TUNE } from '../data/tune.ts';
+import { CLASSES } from '../data/classes.ts';
+import { CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import {
   ACTION_TARGET,
   actionAlwaysExecutable,
@@ -12,7 +13,7 @@ import {
 } from '../data/gambits.ts';
 import type { AttackKind, ClassKind, Element, EnemyTrait, Row } from '../data/types.ts';
 import { elementBeats } from './elements.ts';
-import { reachHolds } from './reach.ts';
+import { actionReaches as reachActionReaches, type ReachActor } from './reach.ts';
 
 // What a condition may look at. The battle's own character object has these fields.
 export interface GambitActor {
@@ -42,31 +43,44 @@ export interface GambitView {
 
 const hasTrait = (actor: GambitActor, trait: EnemyTrait): boolean => actor.traits.includes(trait);
 
+// The enemies an action can reach. An action aimed at an ally or the character itself leaves the list alone; the
+// enemy selectors only pair with enemy actions.
+function enemyPool(action: ActionKind | null, view: GambitView): readonly GambitActor[] {
+  if (action === null || ACTION_TARGET[action] !== 'enemy') return view.enemies;
+  return view.enemies.filter(enemy => actionReaches(action, view.self, enemy));
+}
+
 // The one character a condition picks, or null when it finds none. The conditions that look at the field only (the
-// old "a horde is there") are gone: every condition here names a character.
-export function conditionTarget(condition: GambitCondition, view: GambitView): GambitActor | null {
+// old "a horde is there") are gone: every condition here names a character. A condition that names an enemy picks
+// only among the enemies the row's action reaches, so an unreachable pick passes the row over instead of wasting it.
+export function conditionTarget(
+  condition: GambitCondition,
+  view: GambitView,
+  action: ActionKind | null = null,
+): GambitActor | null {
+  const enemies = enemyPool(action, view);
   switch (condition.kind) {
     case 'nearestEnemy':
-      return nearestEnemy(view.enemies);
+      return nearestEnemy(enemies);
     case 'enemyCountAtLeast':
-      return livingEnemies(view.enemies) >= condition.count ? nearestEnemy(view.enemies) : null;
+      return livingEnemies(view.enemies) >= condition.count ? nearestEnemy(enemies) : null;
     case 'lowestHpEnemy':
-      return lowestHpEnemy(view.enemies);
+      return lowestHpEnemy(enemies);
     case 'healerEnemy':
-      return firstMatching(view.enemies, actor => hasTrait(actor, 'healer'));
+      return firstMatching(enemies, actor => hasTrait(actor, 'healer'));
     case 'flyingEnemy':
-      return firstMatching(view.enemies, actor => hasTrait(actor, 'flying'));
+      return firstMatching(enemies, actor => hasTrait(actor, 'flying'));
     case 'toughEnemy':
-      return firstMatching(view.enemies, actor => hasTrait(actor, 'tough'));
+      return firstMatching(enemies, actor => hasTrait(actor, 'tough'));
     case 'castingEnemy':
-      return firstMatching(view.enemies, actor => actor.casting);
+      return firstMatching(enemies, actor => actor.casting);
     case 'enemyWeakTo':
-      return lowestHpWeakTo(view.enemies, condition.element);
+      return lowestHpWeakTo(enemies, condition.element);
     case 'enemyTargetingSelf':
-      return firstMatching(view.enemies, actor => actor.aimTarget === view.self);
+      return firstMatching(enemies, actor => actor.aimTarget === view.self);
     case 'enemyTargetingAlly':
       return firstMatching(
-        view.enemies,
+        enemies,
         actor =>
           actor.aimTarget !== null &&
           actor.aimTarget !== view.self &&
@@ -85,7 +99,7 @@ export function conditionTarget(condition: GambitCondition, view: GambitView): G
 }
 
 // The chosen action, the one it is aimed at, and the index of the rule that held (0-based). A null index means no
-// rule held and the fallback (the plain attack on the nearest enemy) is used.
+// rule held and the fixed last row ("otherwise -> the member's fallback action") is used.
 export interface ChosenAction {
   action: ActionKind;
   target: GambitActor | null;
@@ -99,17 +113,30 @@ export function chooseRule(
   rules: readonly GambitRule[],
   view: GambitView,
   slotLimit = GAMBIT_TUNE.slots,
+  fallback: ActionKind = 'attack',
 ): ChosenAction {
   const limit = Math.min(rules.length, slotLimit);
   for (let i = 0; i < limit; i++) {
     const rule = rules[i];
     if (!pairAllowed(rule.when.kind, rule.then)) continue;
-    const target = conditionTarget(rule.when, view);
+    const target = conditionTarget(rule.when, view, rule.then);
     if (!target) continue;
     if (!actionReaches(rule.then, view.self, target)) continue;
     return { action: rule.then, target, rule: i };
   }
-  return { action: 'attack', target: nearestEnemy(view.enemies), rule: null };
+  return fallbackChoice(fallback, view);
+}
+
+// The fixed last row: its condition is the nearest enemy the action reaches, or the character itself. It is not one of
+// the numbered rules, so a null index says the last row moved.
+export function fallbackChoice(action: ActionKind, view: GambitView): ChosenAction {
+  const target = ACTION_TARGET[action] === 'enemy' ? nearestEnemy(enemyPool(action, view)) : view.self;
+  return { action, target, rule: null };
+}
+
+// The condition the fixed last row carries, for the builder to point the reach arrow the same way.
+export function fallbackCondition(action: ActionKind): GambitCondition {
+  return ACTION_TARGET[action] === 'enemy' ? { kind: 'nearestEnemy' } : { kind: 'alwaysSelf' };
 }
 
 // The action alone, for callers that do not need the target or the rule number.
@@ -117,20 +144,17 @@ export function chooseAction(
   rules: readonly GambitRule[],
   view: GambitView,
   slotLimit = GAMBIT_TUNE.slots,
+  fallback: ActionKind = 'attack',
 ): ActionKind {
-  return chooseRule(rules, view, slotLimit).action;
+  return chooseRule(rules, view, slotLimit, fallback).action;
 }
 
 // Whether an action can reach the character its condition picked. An ally or the character itself is always in
-// touch; the area hit only needs a chosen enemy to fire at, and the two skills that reach past the front row keep
-// their own rule.
+// touch; the check for an enemy is the battle's own, so the builder, the rule reading and the hit agree.
 export function actionReaches(action: ActionKind, self: GambitActor, target: GambitActor): boolean {
   if (ACTION_TARGET[action] !== 'enemy') return true;
   if (!target.alive) return false;
-  if (action === 'aoe') return true;
-  const forceReach = action === 'assault' || action === 'aimedShot';
-  if (forceReach) return !(self.attack === 'melee' && target.airborne);
-  return reachHolds(self, target);
+  return reachActionReaches(self, target, action);
 }
 
 // Why a rule can never be read. The line is 1-based, as the builder numbers the rows.
@@ -138,8 +162,10 @@ export type DeadRuleReason =
   | { kind: 'blockedByAlways'; line: number } // a line above always holds and always runs
   | { kind: 'sameAsAbove'; line: number }; // the same condition and action are already above
 
-// The rows that can never be read, aligned with the rule list. A rule under a condition that always holds and an
-// action that always runs is never reached; so is a rule whose condition and action repeat one above it.
+// The rows that can never be read, aligned with the rule list. A rule under a condition that always picks a character
+// the action can reach is never reached; so is a rule whose condition and action repeat one above it. A nearest-enemy
+// condition stops the rows below only when the class's attack reaches every enemy, so a melee does not stop at a row
+// that a flying enemy can make it pass over.
 export function deadRules(rules: readonly GambitRule[], classKind: ClassKind): ReadonlyArray<DeadRuleReason | null> {
   const out: (DeadRuleReason | null)[] = [];
   let stoppedAt = 0; // 1-based line of the first rule that always holds and always runs
@@ -157,11 +183,33 @@ export function deadRules(rules: readonly GambitRule[], classKind: ClassKind): R
       }
     }
     out.push(reason);
-    if (stoppedAt === 0 && conditionAlwaysHolds(rule.when) && actionAlwaysExecutable(classKind, rule.then)) {
-      stoppedAt = i + 1;
-    }
+    if (stoppedAt === 0 && stopsReading(classKind, rule)) stoppedAt = i + 1;
   }
   return out;
+}
+
+// Whether the row always holds and always runs, so the rows below it are never read.
+function stopsReading(classKind: ClassKind, rule: GambitRule): boolean {
+  if (!actionAlwaysExecutable(classKind, rule.then)) return false;
+  if (conditionAlwaysHolds(rule.when)) return true;
+  if (rule.when.kind !== 'nearestEnemy') return false;
+  return actionReachesEveryEnemy(classKind, rule.then);
+}
+
+// Whether an action reaches an enemy in either row, down or up. A ranged attack does; a melee misses an airborne one,
+// except for the actions that pick any enemy (the area hit, the trip and the interrupting shot).
+function actionReachesEveryEnemy(classKind: ClassKind, action: ActionKind): boolean {
+  const attack = CLASSES[classKind].attack;
+  const reach = CLASS_TUNE[classKind].reach;
+  for (const selfRow of ['front', 'back'] as const) {
+    const self: ReachActor = { row: selfRow, reach, attack, airborne: false };
+    for (const enemyRow of ['front', 'back'] as const) {
+      for (const airborne of [false, true]) {
+        if (!reachActionReaches(self, { row: enemyRow, reach: 0, attack: 'melee', airborne }, action)) return false;
+      }
+    }
+  }
+  return true;
 }
 
 function sameRule(a: GambitRule, b: GambitRule): boolean {

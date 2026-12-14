@@ -52,7 +52,7 @@ test('a rule under one that always holds is never read, and its row shows the li
     { when: { kind: 'flyingEnemy' }, then: 'attack' },
     { when: { kind: 'flyingEnemy' }, then: 'attack' },
   ];
-  const rows = ruleRowsModel({ rules, classKind: 'swordsman', slotCount: 3, text });
+  const rows = ruleRowsModel({ rules, classKind: 'archer', slotCount: 3, text });
   expect(rows.map(row => row.dead)).toEqual([
     null,
     { kind: 'blockedByAlways', line: 1 },

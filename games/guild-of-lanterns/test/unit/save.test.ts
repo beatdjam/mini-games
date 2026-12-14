@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { defaultRules, loadPageSave, parseGambitRule, SAVE_KEY, writePageSave } from '../../src/ui/save.ts';
+import {
+  defaultFallbacks,
+  defaultRules,
+  loadPageSave,
+  parseGambitRule,
+  SAVE_KEY,
+  SAVE_VERSION,
+  writePageSave,
+} from '../../src/ui/save.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -14,17 +22,18 @@ Object.defineProperty(globalThis, 'localStorage', {
 test('the page save is written under its key with the current version', () => {
   store.clear();
   writePageSave({
-    v: 1,
+    v: SAVE_VERSION,
     dungeon: 'arena',
     encounter: 'field',
     level: 2,
     rules: defaultRules(),
+    fallbacks: defaultFallbacks(),
     retreat: { when: { kind: 'never' } },
     settings: { sfx: 0.5, bgm: 0.3, muted: false },
   });
   expect(SAVE_KEY).toBe('guild-of-lanterns/gambit-page');
   const saved = JSON.parse(store.get(SAVE_KEY) ?? '{}') as { v?: number; level?: number; dungeon?: string };
-  expect(saved.v).toBe(1);
+  expect(saved.v).toBe(SAVE_VERSION);
   expect(saved.level).toBe(2);
   expect(saved.dungeon).toBe('arena');
 });

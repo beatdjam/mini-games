@@ -57,7 +57,7 @@ export function allyAct(
 ): void {
   if (actor.classKind === null) return;
   const view: GambitView = { self: actor, allies, enemies };
-  const chosen = chooseRule(actor.gambitRules, view, slotLimit);
+  const chosen = chooseRule(actor.gambitRules, view, slotLimit, actor.fallbackAction);
   const act: Act = {
     actor,
     allies,
@@ -69,12 +69,24 @@ export function allyAct(
     target: chosen.target as Combatant | null,
     rule: chosen.rule,
   };
+  // A null rule is the fixed last row; the events it makes carry the mark so the log can say "otherwise".
+  const first = events.length;
+  performAction(act, chosen.action);
+  if (chosen.rule === null) {
+    for (let i = first; i < events.length; i++) events[i].fallback = true;
+  }
+}
+
+function performAction(act: Act, action: ActionKind): void {
+  const { actor } = act;
+  const classKind = actor.classKind;
+  if (classKind === null) return;
   // A class cannot run another class's skill; the builder never offers it, but a preset or an old save may.
-  if (!actionAllowed(actor.classKind, chosen.action)) {
+  if (!actionAllowed(classKind, action)) {
     fallbackAttack(act);
     return;
   }
-  switch (chosen.action) {
+  switch (action) {
     case 'attack':
       strike(act, act.target, 'attack');
       return;
@@ -85,19 +97,19 @@ export function allyAct(
     case 'moveBack':
     case 'guard':
     case 'coverFront':
-      positionAct(act, chosen.action);
+      positionAct(act, action);
       return;
     case 'taunt':
     case 'heavyBlow':
     case 'trip':
     case 'assault':
-      swordsmanAct(act, chosen.action);
+      swordsmanAct(act, action);
       return;
     case 'aimedShot':
     case 'doubleShot':
     case 'interruptShot':
     case 'slowArrow':
-      archerAct(act, chosen.action);
+      archerAct(act, action);
       return;
     case 'fireAttack':
     case 'waterAttack':
@@ -105,12 +117,12 @@ export function allyAct(
     case 'earthAttack':
     case 'lightAttack':
     case 'mend':
-      mageAct(act, chosen.action);
+      mageAct(act, action);
       return;
     case 'heal':
     case 'prayer':
     case 'purify':
-      clericAct(act, chosen.action);
+      clericAct(act, action);
       return;
   }
 }

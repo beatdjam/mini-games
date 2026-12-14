@@ -27,7 +27,7 @@ test('five plan rows on each member keep every chip inside the member cards', as
   expect(cards).toHaveLength(4);
   for (const card of cards) {
     const cardBox = card.getBoundingClientRect();
-    const chips = [...card.querySelectorAll<HTMLElement>('.fight-chip')];
+    const chips = [...card.querySelectorAll<HTMLElement>('.fight-chip[data-count]')];
     expect(chips).toHaveLength(5);
     for (const [slot, chip] of chips.entries()) {
       expect(chip.title).toBe(sentence);
@@ -43,6 +43,12 @@ test('five plan rows on each member keep every chip inside the member cards', as
         expect(box.bottom).toBeLessThanOrEqual(frame.bottom + 0.5);
       }
     }
+    // The fixed last row keeps its own chip beside the numbered rows, with no count.
+    const fallback = card.querySelector<HTMLElement>('.fight-chip[data-fallback]');
+    expect(fallback?.querySelector('.fight-chip-text')?.textContent).toBe(
+      `${t('builder.ruleOther')} ${t('action.attack')}`,
+    );
+    expect(fallback?.querySelector('.fight-chip-count')).toBeNull();
   }
   noScroll(el('.fight-seats'), 'member cards');
 });
