@@ -340,3 +340,7 @@ export const RETREAT_KINDS: readonly RetreatConditionKind[] = [
 ];
 
 export const DEFAULT_RETREAT: RetreatRule = { when: { kind: 'never' } };
+
+// The row a new dive starts with: the party comes home once an ally is down. A player may change or remove it.
+// Everything here is provisional (仮).
+export const INITIAL_RETREAT: RetreatRule = { when: { kind: 'allyFell' } };

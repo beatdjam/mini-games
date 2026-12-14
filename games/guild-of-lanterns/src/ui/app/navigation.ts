@@ -9,7 +9,7 @@ import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { ENCOUNTERS } from '../../data/encounters.ts';
 import { ENEMIES } from '../../data/enemies.ts';
 import {
-  DEFAULT_RETREAT,
+  INITIAL_RETREAT,
   pairAllowed,
   type ActionKind,
   type ConditionKind,
@@ -299,7 +299,7 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   if (!dungeonOpen(guildArena(), id)) return;
   setDiveDungeon(id);
   setDiveRescueFloor(rescue ? deepestStrandedFloor(guildArena(), id) : null);
-  setDiveRetreat([cloneRetreat(DEFAULT_RETREAT)]);
+  setDiveRetreat([cloneRetreat(INITIAL_RETREAT)]);
   setDiveFloorView(0);
   resetDivePicks();
   setPageMode('dungeon');

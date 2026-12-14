@@ -66,7 +66,8 @@ export interface EncounterDef {
 // combination of enemies. Every dungeon has its own battle level and the league whose conquest opens it.
 export interface DungeonDef {
   name: string;
-  level: number; // the level every floor's battle runs at
+  level: number; // the dungeon's own level: the default dive level, its rewards and its rescue price
+  floorLevels: readonly number[]; // the level each floor's battle runs at, from the first
   openLeague: string; // the league id whose conquest opens the dungeon
   floors: readonly EncounterId[];
 }

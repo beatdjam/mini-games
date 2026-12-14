@@ -90,10 +90,17 @@ export const SCOUT_ROWS: Readonly<Record<ClassKind, Row>> = {
   cleric: 'back',
 };
 
-// What a rescue request costs: a floor and each member add to a base. Going yourself costs a dive instead.
-// Everything here is provisional (仮).
+// What a new guild starts with: money for one rescue of a party that fell on the forest's shallow floor, and a little
+// more. Everything here is provisional (仮).
+export const START_TUNE = {
+  money: 30, // money a new guild holds
+} as const;
+
+// What a rescue request costs: a base, the dungeon's level, the floor the party reached and each member add to it.
+// Going yourself costs a dive instead. Everything here is provisional (仮).
 export const RESCUE_TUNE = {
-  base: 24, // money before the floor and the members
-  perFloor: 6, // money for each floor the stranded party reached
-  perMember: 10, // money for each stranded member
+  base: 3, // money before the dungeon's level, the floor and the members
+  perDungeonLevel: 2, // money for each level the dungeon has
+  perFloor: 1, // money for each floor the stranded party reached
+  perMember: 3, // money for each stranded member
 } as const;

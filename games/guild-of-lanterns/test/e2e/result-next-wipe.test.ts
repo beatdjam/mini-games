@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
-import { bootPage, setSeed, showGuildTab } from './helpers.ts';
+import { bootPage, change, setSeed, showGuildTab } from './helpers.ts';
 
 beforeAll(async () => {
   await bootPage(noviceConqueredGuild());
@@ -10,6 +10,9 @@ beforeAll(async () => {
 test('a wiped dive sends the second button to the reception for the rescue', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
+  // The new dive starts with the row that turns back when an ally falls; a wipe test asks the party to go on.
+  el<HTMLButtonElement>('#glRetreat [data-role="when-word"]').click();
+  change('#glRetreat [data-role="when"]', 'never');
   await setSeed(10);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();

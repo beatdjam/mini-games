@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
+import { DUNGEON_IDS, DUNGEONS } from '../../src/data/dungeons.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
@@ -82,6 +83,19 @@ test('a conquered league raises the guild cap, and a member holds to it', () => 
   // Experience at the deepest cap stays capped by the guild's own.
   const raised = clampExperience(experienceForLevel(GROWTH_TUNE.maxLevel), guildLevelCap(0));
   expect(levelForExperience(raised)).toBe(guildLevelCap(0));
+});
+
+test('each dungeon’s floors climb from two levels below it to one above', () => {
+  for (const id of DUNGEON_IDS) {
+    const dungeon = DUNGEONS[id];
+    expect(dungeon.floorLevels).toHaveLength(dungeon.floors.length);
+    expect(dungeon.floorLevels[0]).toBe(dungeon.level - 2);
+    expect(dungeon.floorLevels[dungeon.floorLevels.length - 1]).toBe(dungeon.level + 1);
+    for (let at = 1; at < dungeon.floorLevels.length; at++) {
+      expect(dungeon.floorLevels[at]).toBeGreaterThanOrEqual(dungeon.floorLevels[at - 1]!);
+    }
+  }
+  expect(DUNGEONS.forest.floorLevels).toEqual([3, 3, 4, 5, 6]);
 });
 
 test('a conquest raises the cap and brings its member at the cap before it', () => {

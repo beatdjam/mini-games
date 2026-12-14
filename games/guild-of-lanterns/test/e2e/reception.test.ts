@@ -39,7 +39,9 @@ test('the reception tab shows the scout cards, the rescue request and the guild 
     t('guild.rescuePlace', { dungeon: t('dungeon.forest'), floor: 2 }),
   );
   expect(request.querySelector('.reception-rescue-members')?.textContent).toBe(t('guild.rescueMembers', { n: 1 }));
-  expect(request.querySelector('.reception-rescue-price')?.textContent).toBe(t('dive.money', { n: rescueCost(2, 1) }));
+  expect(request.querySelector('.reception-rescue-price')?.textContent).toBe(
+    t('dive.money', { n: rescueCost('forest', 2, 1) }),
+  );
 
   // The receptionist stands in the frame.
   expect(el<HTMLImageElement>('#glReceptionist img').getAttribute('src') ?? '').toContain('receptionist');
@@ -78,7 +80,7 @@ test('hiring a scout takes its price and puts the scout on the roster', () => {
 
 test('a rescue request brings the stranded member home downed', () => {
   const before = loadGuildProgress();
-  const cost = rescueCost(2, 1);
+  const cost = rescueCost('forest', 2, 1);
   showGuildTab('reception');
   el<HTMLButtonElement>('#glReceptionRescues [data-rescue-request]').click();
   const after = loadGuildProgress();

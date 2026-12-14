@@ -463,6 +463,7 @@
     - ホームの札と入口は 1280×800 でスクロールしない。
   - ギルドの画面の地に、ギルドホールのドット絵 `assets/backdrops/bg-guild-hall.png` を `cover` で敷き、ぼかさない。絵の上に藍の幕 `--gl-guild-hall-veil` を1枚かけ、札・文字・タブを今と同じように読めるままにする。定義は `#glGuild` in `src/styles/guild.css`。
   - タブの手前に、ギルドのお金と素材の数を出す。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuildPurse`・`renderGuildCap`。
+  - 新しいギルドは `START_TUNE.money` のお金から始める。`createGuildProgress` in `src/logic/guild/progress.ts`。
   - 闘技場のタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
     - 帯の下に、灯り・名前・状態・説明・敵の顔・試合の数・敵のレベル・制覇の報酬を出す。状態は挑める・制覇・未開放。
@@ -534,7 +535,7 @@
 - ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts` と `src/logic/guildDive.ts`。
   - ダンジョンは3つ。森 `forest` は5階で見習いリーグの制覇、洞窟の湖 `cave` は6階で群れと強風のリーグの制覇、地下墓地 `catacomb` は7階で墓所と嵐のリーグの制覇で開く（8章）。
   - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男、洞窟の湖は空・空・強風・強風・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
-  - 階の戦闘の敵のレベルはダンジョンごとの `DUNGEONS.<id>.level` で決める。仲間はそれぞれ自分のレベルで戦う（10章）。
+  - 階の敵のレベルは `DUNGEONS.<id>.floorLevels` で階ごとに決め、入口は `level` より2低く、最後の階は1高い。階の戦闘はそのレベルで戦い、仲間はそれぞれ自分のレベルで戦う（10章）。
   - 最後の階のあとは引き返す条件を見ない。HP が残っていれば、最後の階を抜いた時点で踏破になる。
 - ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
   - ギルドは `GuildProgress.dives` に複数の潜行を持てる。
@@ -560,7 +561,7 @@
   - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
-  - 試作の画面の潜行は、レベルを画面から選ぶ。ギルドの潜行はダンジョンのレベルを使う。
+  - 試作の画面の潜行は、味方のレベルを画面から選び、敵は敵表のレベルで戦う。ギルドの潜行は `floorLevels` の階ごとのレベルで戦う。
 
 ### 潜行の画面
 
@@ -590,7 +591,7 @@
   - ギルドにほかに出せる仲間がいないときは遭難させず、その組は帰る。
 - 別の組が同じダンジョンに潜り、遭難した階まで抜けると、その階までの遭難した仲間を連れ帰る。連れ帰った仲間は倒れた状態になり、蘇生するまで出せない。定義は `rescueStranded` in `src/logic/arena.ts`。
 - 遭難した仲間は、受付に救助の依頼を出すことでも連れ帰れる。定義は `rescueRequests`・`requestRescue` in `src/logic/guild/rescue.ts`。
-  - 依頼はダンジョンと階ごとの組に分かれ、値段は遭難した階と人数で決まる（`RESCUE_TUNE`）。自分で救助に行くより高い。
+  - 依頼はダンジョンと階ごとの組に分かれ、値段はダンジョンのレベルと遭難した階・人数で決まる（`RESCUE_TUNE`）。深いダンジョンほど高い。自分で救助に行くより高い。
   - お金を払うとその組は倒れた状態で戻り、蘇生するまで出せない。
 - 遭難したまま、ほかの潜行か試合が終わるたびに、仲間ごとの残りの回数が1つ減る。`WIPE_TUNE.lostAfter` 回でロストし、名簿・席・ルール・経験から消える。定義は `endStrandedWait` in `src/logic/arena.ts`。
   - 最初の仲間（`INITIAL_MEMBERS`）はロストしない。残りの回数は1で止める。
@@ -601,6 +602,7 @@
 ### 引き返す条件
 
 - 潜行の組は「引き返す条件」の行を複数持てる。キャラの作戦の枠とは別にする。
+- 出発の画面の1行目は「味方の誰かが倒れた」から始まる。条件は下の表から選び直せ、行は消せる。
 - 階を抜けて次の階へ入る前に、行を上から順に見て、最初に当てはまった行で帰還する。戦闘の途中では評価しない。
 - 条件は `RetreatCondition`・`retreatHolds`・`retreatRowHolds` in `src/logic/retreat.ts`。キャラのガンビットと同じく、条件を表に足せる。
 
@@ -886,7 +888,7 @@
 | `WIPE_TUNE.lostAfter` | 5 | 回; 遭難した仲間がロストするまでに、ほかの潜行か試合が終わってよい回数 |
 | `WIPE_TUNE.reviveMaterials` | 10 | 素材; 倒れた仲間1人を蘇生する費用 |
 
-名簿・スカウト・救助・施設の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE` in `src/data/guild.ts`。すべて仮。
+名簿・スカウト・救助・施設・始めのお金の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE` in `src/data/guild.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
@@ -899,9 +901,11 @@
 | `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
 | `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
 | `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |
-| `RESCUE_TUNE.base` | 24 | お金; 救助の依頼の基準の値段 |
-| `RESCUE_TUNE.perFloor` | 6 | お金; 遭難した階1つあたりに足す値段 |
-| `RESCUE_TUNE.perMember` | 10 | お金; 遭難した仲間1人あたりに足す値段 |
+| `RESCUE_TUNE.base` | 3 | お金; 救助の依頼の基準の値段 |
+| `RESCUE_TUNE.perDungeonLevel` | 2 | お金; ダンジョンのレベル1つあたりに足す値段 |
+| `RESCUE_TUNE.perFloor` | 1 | お金; 遭難した階1つあたりに足す値段 |
+| `RESCUE_TUNE.perMember` | 3 | お金; 遭難した仲間1人あたりに足す値段 |
+| `START_TUNE.money` | 30 | お金; 新しいギルドが持つお金 |
 | `FACILITY_TUNE.barracks.placesPerStage` | 2 | 人; 宿舎の段ごとに増える名簿の上限 |
 | `FACILITY_TUNE.training.placesPerStage` | 1 | 人; 訓練所の段ごとに増える教師の数 |
 
@@ -923,11 +927,14 @@
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
-| `DUNGEONS.forest.level` | 5 | レベル; 森の階の敵のレベル |
+| `DUNGEONS.forest.level` | 5 | レベル; 森のダンジョンのレベル（報酬と救助の値段） |
+| `DUNGEONS.forest.floorLevels` | 3 / 3 / 4 / 5 / 6 | レベル; 森の1階から順の敵のレベル |
 | `DUNGEONS.forest.openLeague` | `novice` | 森を開くリーグ |
-| `DUNGEONS.cave.level` | 10 | レベル; 洞窟の湖の階の敵のレベル |
+| `DUNGEONS.cave.level` | 10 | レベル; 洞窟の湖のダンジョンのレベル（報酬と救助の値段） |
+| `DUNGEONS.cave.floorLevels` | 8 / 8 / 9 / 10 / 10 / 11 | レベル; 洞窟の湖の1階から順の敵のレベル |
 | `DUNGEONS.cave.openLeague` | `horde` | 洞窟の湖を開くリーグ |
-| `DUNGEONS.catacomb.level` | 15 | レベル; 地下墓地の階の敵のレベル |
+| `DUNGEONS.catacomb.level` | 15 | レベル; 地下墓地のダンジョンのレベル（報酬と救助の値段） |
+| `DUNGEONS.catacomb.floorLevels` | 13 / 13 / 14 / 14 / 15 / 15 / 16 | レベル; 地下墓地の1階から順の敵のレベル |
 | `DUNGEONS.catacomb.openLeague` | `crypt` | 地下墓地を開くリーグ |
 
 ダンジョンの戦場は `BATTLE_DUNGEON_BACKDROPS` in `src/data/view.ts`。すべて仮。

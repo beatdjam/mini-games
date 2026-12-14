@@ -1,6 +1,7 @@
 // The rescue requests the desk takes: the groups of stranded members, what it costs to bring each group home, and the
 // request that pays. It reads the tables and never draws.
 import { RESCUE_TUNE } from '../../data/guild.ts';
+import { DUNGEONS } from '../../data/dungeons.ts';
 import type { DungeonId } from '../../data/types.ts';
 import { normalizeFormation } from './party.ts';
 import type { GuildProgress } from './progress.ts';
@@ -13,8 +14,8 @@ export interface RescueRequest {
   cost: number; // money the request asks
 }
 
-// The groups waiting at the desk, one for each floor of each dungeon. The price rises with the floor and the members,
-// and paying it is dearer than going to the dungeon yourself.
+// The groups waiting at the desk, one for each floor of each dungeon. The price rises with the dungeon's level, the
+// floor and the members, and paying it is dearer than going to the dungeon yourself.
 export function rescueRequests(progress: GuildProgress): RescueRequest[] {
   const groups = new Map<string, RescueRequest>();
   for (const [id, entry] of Object.entries(progress.stranded)) {
@@ -27,14 +28,17 @@ export function rescueRequests(progress: GuildProgress): RescueRequest[] {
     groups.set(key, { dungeon: entry.dungeon, floor: entry.floor, members: [id], cost: 0 });
   }
   const requests = [...groups.values()];
-  for (const request of requests) request.cost = rescueCost(request.floor, request.members.length);
+  for (const request of requests) request.cost = rescueCost(request.dungeon, request.floor, request.members.length);
   return requests;
 }
 
-// What a rescue request costs for a party that fell on this floor.
-export function rescueCost(floor: number, members: number): number {
+// What a rescue request costs for a party that fell on this floor of this dungeon.
+export function rescueCost(dungeon: DungeonId, floor: number, members: number): number {
   return Math.round(
-    RESCUE_TUNE.base + RESCUE_TUNE.perFloor * Math.max(1, floor) + RESCUE_TUNE.perMember * Math.max(1, members),
+    RESCUE_TUNE.base +
+      RESCUE_TUNE.perDungeonLevel * DUNGEONS[dungeon].level +
+      RESCUE_TUNE.perFloor * Math.max(1, floor) +
+      RESCUE_TUNE.perMember * Math.max(1, members),
   );
 }
 

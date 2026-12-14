@@ -109,7 +109,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
 }
 
 // The battlefield the dive's next floor starts: the members' carried HP, MP and spirit, their seats, their rules,
-// their own levels and growth, and the dungeon's own level for the enemies.
+// their own levels and growth, and the floor's own level for the enemies.
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
   const gambits = dive.members.map(member => dive.rules[member.id] ?? []);
@@ -119,7 +119,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     seed: floorSeed(dive.seed, dive.floorIndex),
     levels: dive.members.map(member => memberLevel(progress, member.id)),
     growth: dive.members.map(member => memberGrowth(progress, member.id)),
-    enemyLevel: DUNGEONS[dive.dungeon].level,
+    enemyLevel: DUNGEONS[dive.dungeon].floorLevels[dive.floorIndex]!,
     party,
     partyGambits: gambits,
     slotLimit,

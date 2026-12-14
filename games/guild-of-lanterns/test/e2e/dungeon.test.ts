@@ -105,6 +105,9 @@ test('the retreat chip names the floor the party cleared', () => {
 test('a fixed-seed wipe strands the party, and the roster shows where each member waits', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
+  // The new dive starts with the row that turns back when an ally falls; a wipe test asks the party to go on.
+  el<HTMLButtonElement>('#glRetreat [data-role="when-word"]').click();
+  change('#glRetreat [data-role="when"]', 'never');
   await setSeed(10);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
@@ -133,6 +136,6 @@ test('a fixed-seed wipe strands the party, and the roster shows where each membe
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-rescue="forest"]').click();
   expect(el('#glDiveNote').textContent).toBe(
-    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: 3 }),
+    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: 4 }),
   );
 });

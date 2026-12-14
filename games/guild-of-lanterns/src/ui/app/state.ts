@@ -1,7 +1,7 @@
 // The page's state: the save it opened, the screen and tab it shows, what the build screen has selected and the
 // departure's draft. The page reads these through the functions below and changes them only through the set… functions.
 // The saves are read when the page starts, so a test writes its save before it loads the game.
-import { DEFAULT_RETREAT, type ActionKind, type GambitCondition, type RetreatRule } from '../../data/gambits.ts';
+import { INITIAL_RETREAT, type ActionKind, type GambitCondition, type RetreatRule } from '../../data/gambits.ts';
 import { LEAGUES, type League } from '../../data/leagues.ts';
 import type { DungeonId, EnemyKind, Seat } from '../../data/types.ts';
 import { firstOpenMatch, leagueConquered, type GuildProgress } from '../../logic/arena.ts';
@@ -71,7 +71,7 @@ let enemyHelpState: { seat: number; kind: EnemyKind; count: number } | null = nu
 // The guild's dive in progress, its dungeon and the party's retreat rows. The departure screen keeps the rows until the
 // dive starts.
 let diveDungeonState: DungeonId = 'forest';
-let diveRetreatState: RetreatRule[] = [cloneRetreat(DEFAULT_RETREAT)];
+let diveRetreatState: RetreatRule[] = [cloneRetreat(INITIAL_RETREAT)];
 let diveRescueFloorState: number | null = null;
 // The departure screen's own choice of members and seats. It starts from the arena party and leaves the arena alone.
 let divePicksState: string[] = [];

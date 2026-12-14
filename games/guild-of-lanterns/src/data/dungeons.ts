@@ -8,6 +8,7 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
   forest: {
     name: 'forest',
     level: 5, // provisional (仮)
+    floorLevels: [3, 3, 4, 5, 6], // provisional (仮)
     openLeague: 'novice',
     floors: ['sky', 'gale', 'gale', 'guard', 'brute'],
   },
@@ -16,6 +17,7 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
   cave: {
     name: 'cave',
     level: 10, // provisional (仮)
+    floorLevels: [8, 8, 9, 10, 10, 11], // provisional (仮)
     openLeague: 'horde',
     floors: ['sky', 'sky', 'gale', 'gale', 'crypt', 'mixed'],
   },
@@ -24,6 +26,7 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
   catacomb: {
     name: 'catacomb',
     level: 15, // provisional (仮)
+    floorLevels: [13, 13, 14, 14, 15, 15, 16], // provisional (仮)
     openLeague: 'crypt',
     floors: ['sky', 'gale', 'sky', 'gale', 'sky', 'sky', 'crypt'],
   },

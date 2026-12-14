@@ -45,10 +45,10 @@ test('the desk groups the stranded by dungeon and floor and prices each group', 
   const forest = model.requests.find(request => request.dungeon === 'forest')!;
   expect(forest.floor).toBe(2);
   expect(forest.members).toBe(2);
-  expect(forest.cost).toBe(rescueCost(2, 2));
+  expect(forest.cost).toBe(rescueCost('forest', 2, 2));
   expect(forest.payable).toBe(true);
   const cave = model.requests.find(request => request.dungeon === 'cave')!;
-  expect(cave).toMatchObject({ floor: 4, members: 1, cost: rescueCost(4, 1), payable: true });
+  expect(cave).toMatchObject({ floor: 4, members: 1, cost: rescueCost('cave', 4, 1), payable: true });
 });
 
 test('a guild without the money cannot pay for a rescue request', () => {
