@@ -219,6 +219,7 @@ LANG.ja = {
     'battle.fight': '戦う',
     'battle.dive': '潜る',
     'battle.again': 'もう一度',
+    'battle.skipToResult': '結果へ',
     'battle.batch': '100回',
     'battle.diveBatch': '100回潜る',
     'battle.seed': '種',

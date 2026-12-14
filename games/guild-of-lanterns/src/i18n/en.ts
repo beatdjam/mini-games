@@ -224,6 +224,7 @@ LANG.en = {
     'battle.fight': 'Fight',
     'battle.dive': 'Dive',
     'battle.again': 'Again',
+    'battle.skipToResult': 'To result',
     'battle.batch': '100 runs',
     'battle.diveBatch': '100 dives',
     'battle.seed': 'Seed',

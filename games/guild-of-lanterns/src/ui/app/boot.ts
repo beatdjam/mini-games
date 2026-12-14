@@ -19,6 +19,7 @@ import { FightSession } from '../fight/session.ts';
 import panelEmblemUrl from '../../../assets/ui/panel-emblem.webp';
 import { LEVELS } from '../save.ts';
 import { type BatchInput } from './batch.ts';
+import { devToolsEnabled } from './dev.ts';
 import {
   activeMember,
   activeRules,
@@ -57,6 +58,7 @@ import {
   setSpeed,
   showEnemyHelp,
   showLeagueMatches,
+  skipToResult,
   startTrial,
   unitLabel,
 } from './navigation.ts';
@@ -121,6 +123,8 @@ export function startPage(): void {
   setResultAudio({ jinglePlaying, playJingle: kind => playJingle(kind, sceneNow()) });
   initNavigation({ startRun, startGuildDiveFloor, finishDive, finishGuildDive });
   loadPageState();
+  // The instant speed is a development entry: a player's fight offers the three multipliers only.
+  $('glSpeedInstant').hidden = !devToolsEnabled();
   // The guild replaced the arena, so an older save's arena setting opens the one-battle trial instead.
   if (pageData().dungeon === 'arena') pageData().dungeon = 'single';
   setStageField(
@@ -242,6 +246,7 @@ function wiringDeps(): Wiring {
     applyArenaExample,
     activeMember,
     setSpeed,
+    skipToResult,
     playClearJingle,
   };
 }

@@ -4,6 +4,7 @@ import { expect } from 'vitest';
 import { page } from 'vitest/browser';
 import { el } from '@engine/core/index.ts';
 import type { GuildProgress } from '../../src/logic/arena.ts';
+import { DEV_MARK } from '../../src/ui/app/dev.ts';
 import type { PageSave } from '../../src/ui/save.ts';
 import { writeGuildSave, writePageSaveFixture } from '../fixtures.ts';
 
@@ -16,14 +17,17 @@ export interface PageSize {
 const DESKTOP_SIZE: PageSize = { width: 1280, height: 800 };
 
 // Write the guild's save and the page's save, then load the game, as a player's own save would open it. The imports
-// read the saves when they run, so the page must be loaded after the writes.
+// read the saves when they run, so the page must be loaded after the writes. The page tests open as the development
+// entries do, unless a test asks for a player's page.
 export async function bootPage(
   guild: GuildProgress,
   pageSave: Partial<PageSave> = {},
   size: PageSize = DESKTOP_SIZE,
+  dev = true,
 ): Promise<void> {
   writeGuildSave(guild);
   writePageSaveFixture(pageSave);
+  (window as unknown as Record<string, boolean>)[DEV_MARK] = dev;
   await page.viewport(size.width, size.height);
   await import('../../src/main.ts');
 }

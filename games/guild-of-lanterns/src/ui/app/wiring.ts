@@ -96,6 +96,7 @@ export interface Wiring {
   applyArenaExample(index: number): void;
   activeMember(index: number): GuildMember | null;
   setSpeed(next: Speed): void;
+  skipToResult(): void;
   playClearJingle(): void;
 }
 
@@ -215,6 +216,7 @@ function wireFightRoot(w: Wiring): void {
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => w.setSpeed(parseSpeed(button.dataset.speed)));
   });
+  $<HTMLButtonElement>('glSkipToResult').addEventListener('click', () => w.skipToResult());
   $('glResult').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     if (target.closest('.result-close')) {

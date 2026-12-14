@@ -30,6 +30,7 @@ import {
 import {
   arenaFresh,
   arenaMatchOpen,
+  arenaMatchWon,
   deployedMembers,
   deployedSlots,
   divingMemberIds,
@@ -107,6 +108,7 @@ import {
   type PageLocation,
 } from '../save.ts';
 import { syncMusic, type ScreenSong } from './music.ts';
+import { devToolsEnabled } from './dev.ts';
 import {
   buildBoard,
   currentDive,
@@ -130,6 +132,7 @@ import {
   reachAction,
   reachMemberIndex,
   reachWhen,
+  replaying,
   screen,
   selectedLeague,
   selectedMemberIndex,
@@ -145,6 +148,7 @@ import {
   setReachAction,
   setReachMemberIndex,
   setReachWhen,
+  setReplaying,
   setResetConfirming,
   setScreen,
   setSelectedLeague,
@@ -241,6 +245,7 @@ export function resetBattle(): void {
   fightSession().clear();
   setCurrentDive(null);
   setCurrentGuildDive(null);
+  setReplaying(false);
   const stage = stageField();
   if (stage) stage.clear();
   else $('glStage').replaceChildren();
@@ -591,7 +596,10 @@ function renderLocation(): void {
   $('glBuild').hidden = screen() !== 'build';
   $('glBattle').hidden = screen() !== 'fight';
   if (screen() === 'build') renderBuildScreen();
-  else renderFightScreen();
+  else {
+    renderFightScreen();
+    updateSkipToResult();
+  }
 }
 
 function buildMode(): BuildHeadingMode {
@@ -972,11 +980,17 @@ function speedKey(value: Speed): string {
 }
 
 function setSpeed(next: Speed): void {
-  fightSession().setSpeed(next);
+  // A saved instant never survives outside the development entries: the speeds a player picks are the multipliers.
+  const speed: Speed = next === 'instant' && !devToolsEnabled() ? 4 : next;
+  fightSession().setSpeed(speed);
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
-    button.classList.toggle('active', button.dataset.speed === speedKey(next));
+    button.classList.toggle('active', button.dataset.speed === speedKey(speed));
   });
-  if (next !== 'instant') return;
+  if (speed === 'instant') endPlaybackNow();
+}
+
+// End the playback without motion: the same end the instant speed makes, while the speed itself stays what it was.
+function endPlaybackNow(): void {
   const guildDive = currentGuildDive();
   if (guildDive && !guildDive.end) {
     runPage().finishGuildDive();
@@ -985,6 +999,24 @@ function setSpeed(next: Speed): void {
   const dive = currentDive();
   if (dive && !dive.end) runPage().finishDive();
   else if (fightSession().inProgress()) fightSession().finish();
+}
+
+// "結果へ" is for a match already won and for an "Again" replay. A first match and a dive have nothing to skip to.
+function canSkipToResult(): boolean {
+  if (screen() !== 'fight' || isDungeonMode() || isDiveMode()) return false;
+  if (!fightSession().inProgress()) return false;
+  if (replaying()) return true;
+  return isArenaMode() && arenaMatchWon(guildArena().cleared, arenaMatch());
+}
+
+function updateSkipToResult(): void {
+  $('glSkipToResult').hidden = !canSkipToResult();
+}
+
+function skipToResult(): void {
+  if (!canSkipToResult()) return;
+  endPlaybackNow();
+  updateSkipToResult();
 }
 
 // The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.
@@ -1068,6 +1100,8 @@ export {
   setSpeed,
   showEnemyHelp,
   showLeagueMatches,
+  skipToResult,
   startTrial,
   unitLabel,
+  updateSkipToResult,
 };
