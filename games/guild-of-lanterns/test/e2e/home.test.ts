@@ -46,8 +46,9 @@ test('the home screen shows the notice board under the receptionist', () => {
   expect(card('member').querySelector('.home-card-name')!.textContent).toBe(
     t('home.companionCount', { n: companionLevels(loadGuildProgress()).length }),
   );
+  const levels = companionLevels(loadGuildProgress());
   expect(card('member').querySelector('.home-card-meta')!.textContent).toBe(
-    t('home.companionLevelOne', { n: 5, cap: 15 }),
+    t('home.companionLevels', { min: levels[0]!, max: levels[levels.length - 1]!, cap: 15 }),
   );
   noScroll(el<HTMLElement>('#glGuild [data-guild-panel="home"]'), 'home');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
