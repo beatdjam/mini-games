@@ -599,13 +599,6 @@
   color: var(--gl-heading-gold);
 }
 
-.build-member-hint {
-  font-size: var(--gl-font-small);
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--gl-muted);
-}
-
 .rule-help {
   margin-top: 2px;
   border-top: 1px solid var(--gl-line-faint);
@@ -1030,30 +1023,56 @@
 }
 
 #glRetreat {
-  margin-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
   flex: 0 0 auto;
-  padding: var(--gl-pad);
-  border-radius: var(--gl-radius);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
 }
 
-#glRetreat .rule {
-  grid-template-columns: 1.5em minmax(0, 1fr) 5.2em;
-  grid-template-areas: 'num when value';
-  margin-top: 0;
+#glRetreat .member-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin: 0;
 }
 
+#glRetreat .member-name {
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gl-muted);
+  white-space: nowrap;
+}
+
+#glRetreat .rule,
 #glRetreat .rule.retreat-row {
-  grid-template-columns: var(--gl-build-rule-num) minmax(0, 1fr) auto;
-  grid-template-areas: 'num when remove';
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0;
+  padding: 3px 5px 3px 3px;
+}
+
+#glRetreat .rule .rule-num {
+  width: 1.6em;
+  height: 1.6em;
+  font-size: var(--gl-font-small);
 }
 
 #glRetreat .rule + .rule {
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 #glRetreat .rule select {
   min-width: 0;
-  width: 100%;
+  width: auto;
 }
 
 #glRetreat .retreat-when-part {
@@ -1098,7 +1117,9 @@
 }
 
 .retreat-add {
-  margin-top: 6px;
+  margin: 0;
+  min-width: 1.8em;
+  padding: 3px 8px;
   font-size: var(--gl-font-small);
-  padding: 2px 10px;
+  line-height: 1.4;
 }

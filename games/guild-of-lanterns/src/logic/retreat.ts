@@ -4,7 +4,7 @@ import type { RetreatCondition, RetreatRule } from '../data/gambits.ts';
 
 // What a retreat condition may look at. The dive fills it after a floor is cleared and before the next one starts.
 export interface RetreatView {
-  nextFloor: number; // 1-based number of the floor the party would enter
+  nextFloor: number; // 1-based number of the floor the party would enter; the floor just cleared is one less
   allyHp: number; // the party's total HP, with a downed ally counted as 0
   allyMaxHp: number;
   allyFell: boolean; // at least one ally is down
@@ -25,7 +25,8 @@ export function retreatHolds(condition: RetreatCondition, view: RetreatView): bo
     case 'never':
       return false;
     case 'reachedFloor':
-      return view.nextFloor >= condition.floor;
+      // The floor just cleared is nextFloor - 1, so the row holds once the party has cleared floor n.
+      return view.nextFloor > condition.floor;
     case 'allyFell':
       return view.allyFell;
     case 'allyHpBelow':

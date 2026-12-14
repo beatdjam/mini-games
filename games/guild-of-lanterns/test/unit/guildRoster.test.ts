@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { DIVE_TUNE } from '../../src/data/dive.ts';
+import { DUNGEONS } from '../../src/data/dungeons.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
-import { GUILD_TUNE, RESCUE_TUNE, SCOUT_TUNE } from '../../src/data/guild.ts';
+import { GUILD_TUNE, RESCUE_TUNE, SCOUT_TUNE, START_TUNE } from '../../src/data/guild.ts';
 import { ROSTER_ORDER } from '../../src/data/roster.ts';
 import {
   deployedMembers,
@@ -212,9 +213,14 @@ test('a rescue request pays money to bring one stranded floor home downed', () =
   expect(requests).toHaveLength(2);
   const deep = requests.find(request => request.floor === 3)!;
   expect(deep.members.sort()).toEqual(['mage-1', 'swordsman-1']);
-  expect(deep.cost).toBe(rescueCost(3, 2));
-  expect(deep.cost).toBe(RESCUE_TUNE.base + RESCUE_TUNE.perFloor * 3 + RESCUE_TUNE.perMember * 2);
-  expect(deep.cost).toBeGreaterThan(rescueCost(2, 1));
+  expect(deep.cost).toBe(rescueCost('forest', 3, 2));
+  expect(deep.cost).toBe(
+    RESCUE_TUNE.base +
+      RESCUE_TUNE.perDungeonLevel * DUNGEONS.forest.level +
+      RESCUE_TUNE.perFloor * 3 +
+      RESCUE_TUNE.perMember * 2,
+  );
+  expect(deep.cost).toBeGreaterThan(rescueCost('forest', 2, 1));
 
   expect(requestRescue(progress, 'forest', 3)).toEqual([]);
   progress.money = deep.cost;
@@ -225,4 +231,27 @@ test('a rescue request pays money to bring one stranded floor home downed', () =
   expect(progress.downed).toEqual(expect.arrayContaining(['mage-1', 'swordsman-1']));
   expect(progress.stranded['archer-1']).toBeDefined();
   expect(readyMemberIds(progress)).not.toContain('swordsman-1');
+});
+
+test('a rescue request costs more for a deeper dungeon and a deeper floor', () => {
+  const forestFirst = rescueCost('forest', 1, 1);
+  expect(forestFirst).toBe(
+    RESCUE_TUNE.base +
+      RESCUE_TUNE.perDungeonLevel * DUNGEONS.forest.level +
+      RESCUE_TUNE.perFloor +
+      RESCUE_TUNE.perMember,
+  );
+  expect(rescueCost('forest', 2, 1)).toBeGreaterThan(forestFirst);
+  expect(rescueCost('cave', 1, 1)).toBeGreaterThan(forestFirst);
+  expect(rescueCost('catacomb', 1, 1)).toBeGreaterThan(rescueCost('cave', 1, 1));
+});
+
+test('a new guild holds money for one rescue from the forest’s first floor', () => {
+  const progress = freshGuild();
+  expect(progress.money).toBe(START_TUNE.money);
+  for (const id of progress.roster) progress.stranded[id] = { dungeon: 'forest', floor: 1, left: 3 };
+  const request = rescueRequests(progress)[0]!;
+  expect(request.cost).toBe(rescueCost('forest', 1, progress.roster.length));
+  expect(progress.money).toBeGreaterThanOrEqual(request.cost);
+  expect(requestRescue(progress, 'forest', 1).sort()).toEqual([...progress.roster].sort());
 });

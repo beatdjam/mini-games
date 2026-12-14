@@ -2,12 +2,17 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { freshGuild, noviceConqueredGuild } from '../fixtures.ts';
+import { diveRetreat } from '../../src/ui/app/state.ts';
 import {
   chooseDepartureMember,
   departureModel,
   normalizeDepartureChoice,
   type DepartureChoice,
 } from '../../src/ui/screens/departure.ts';
+
+test('the departure starts with the row that turns back when an ally is down', () => {
+  expect(diveRetreat()).toEqual([{ when: { kind: 'allyFell' } }]);
+});
 
 // The fresh guild's three seated members, as the departure opens.
 function freshChoice(): DepartureChoice {

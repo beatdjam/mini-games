@@ -1,30 +1,27 @@
 // The members a wipe leaves behind: where they fell, the wait before they are lost, the rescue and the revive. It reads
 // the tables and never draws.
-import { WIPE_TUNE } from '../../data/dive.ts';
-import { INITIAL_MEMBERS } from '../../data/roster.ts';
+import { LEAGUE_RESCUE_TUNE, WIPE_TUNE } from '../../data/dive.ts';
+import { DUNGEONS } from '../../data/dungeons.ts';
 import type { DungeonId } from '../../data/types.ts';
+import type { LeagueRescue } from '../dive.ts';
 import { normalizeFormation } from './party.ts';
 import { normalizeGuildRules, readyMemberIds, type GuildProgress } from './progress.ts';
 import { partySeats } from './rewards.ts';
 import { removeMember } from './roster.ts';
 
-// Leave a wiped party on the floor it fell on. The wipe itself does not shorten anyone's wait. When no other member
-// would stay ready to rescue the party, the party comes home instead. A stranded member leaves the arena party.
+// Leave a wiped party on the floor it fell on. The wipe itself does not shorten anyone's wait. A stranded member leaves
+// the arena party.
 export function strandParty(
   progress: GuildProgress,
   dungeon: DungeonId,
   floor: number,
   memberIds: readonly string[],
-): boolean {
-  const leaving = new Set(memberIds);
-  const others = readyMemberIds(progress).filter(id => !leaving.has(id));
-  if (others.length === 0) return false;
+): void {
   for (const id of memberIds) {
     if (!progress.roster.includes(id)) continue;
     progress.stranded[id] = { dungeon, floor, left: WIPE_TUNE.lostAfter };
   }
   normalizeFormation(progress);
-  return true;
 }
 
 // Bring home every member stranded in this dungeon at or above the floor a party has cleared. They come home downed
@@ -41,8 +38,25 @@ export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floo
   return rescued;
 }
 
+// The league's rescue: a guild with nobody left to send sends no rescue of its own, so every stranded member comes home
+// downed and the league charges for each of them at the level of the dungeon it waits in. The guild pays even when it
+// cannot, so the charge may leave it in debt.
+export function leagueRescue(progress: GuildProgress): LeagueRescue | null {
+  const entries = Object.entries(progress.stranded);
+  if (entries.length === 0) return null;
+  if (readyMemberIds(progress).length > 0) return null;
+  let cost = 0;
+  for (const [id, entry] of entries) {
+    cost += LEAGUE_RESCUE_TUNE.moneyPerMemberLevel * DUNGEONS[entry.dungeon].level;
+    delete progress.stranded[id];
+    if (progress.roster.includes(id) && !progress.downed.includes(id)) progress.downed.push(id);
+  }
+  progress.money -= cost;
+  normalizeFormation(progress);
+  return { members: entries.length, cost, debt: Math.max(0, -progress.money) };
+}
+
 // One other dive or match has ended: every stranded member has one less to wait. A member whose wait runs out is lost.
-// The first members never leave the guild, so their wait stops at one.
 export function endStrandedWait(progress: GuildProgress): void {
   let lost = false;
   for (const [id, entry] of Object.entries(progress.stranded)) {
@@ -50,7 +64,6 @@ export function endStrandedWait(progress: GuildProgress): void {
       entry.left -= 1;
       continue;
     }
-    if (INITIAL_MEMBERS.includes(id)) continue;
     removeMember(progress, id);
     lost = true;
   }

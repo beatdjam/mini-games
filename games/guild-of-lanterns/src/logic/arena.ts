@@ -59,7 +59,7 @@ export {
   type StrandedMember,
 } from './guild/progress.ts';
 export { arenaEnemyLevel, arenaEnemyLevelForMatch, guildLevelCap, memberGrowthKind } from './growth.ts';
-export { endStrandedWait, rescueStranded, reviveMember, strandParty } from './guild/stranded.ts';
+export { endStrandedWait, leagueRescue, rescueStranded, reviveMember, strandParty } from './guild/stranded.ts';
 export {
   dismissMember,
   hireScout,

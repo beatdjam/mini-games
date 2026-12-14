@@ -182,10 +182,13 @@ function renderClearRecord(show: boolean): void {
   $('glClearRecord').hidden = !show;
 }
 
-// The guild's money and materials beside the top tabs, and its level cap after them.
+// The guild's money and materials beside the top tabs, and its level cap after them. A guild in debt shows the money
+// in the danger colour.
 function renderGuildPurse(): void {
   const arena = guildArena();
-  $('glGuildMoney').textContent = t('dive.money', { n: arena.money });
+  const money = $('glGuildMoney');
+  money.textContent = t('dive.money', { n: arena.money });
+  money.classList.toggle('debt', arena.money < 0);
   $('glGuildMaterials').textContent = t('dive.materials', { n: arena.materials });
 }
 

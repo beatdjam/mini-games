@@ -321,7 +321,7 @@ export function renderRetreat(onChange: () => void): void {
     pageData().retreat.when = makeRetreatCondition(
       when.value as RetreatConditionKind,
       pageData().retreat.when,
-      maxFloor(),
+      retreatFloorLimit(),
     );
     fillRetreatValue(value, pageData().retreat.when);
     onChange();
@@ -393,7 +393,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
     });
     when.addEventListener('change', () => {
       diveRetreat()[index] = {
-        when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, maxFloor()),
+        when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, retreatFloorLimit()),
       };
       renderRetreat(onChange);
     });
@@ -426,7 +426,9 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
   add.type = 'button';
   add.className = 'retreat-add gl-btn';
   add.dataset.role = 'add';
-  add.textContent = t('dive.addRetreatRow');
+  add.textContent = '＋';
+  add.title = t('dive.addRetreatRow');
+  add.setAttribute('aria-label', t('dive.addRetreatRow'));
   add.addEventListener('click', () => {
     diveRetreat().push(cloneRetreat(DEFAULT_RETREAT));
     renderRetreat(onChange);
@@ -437,7 +439,10 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
 export function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCondition): void {
   select.replaceChildren();
   if (condition.kind === 'reachedFloor') {
-    for (let floor = 1; floor <= maxFloor(); floor++) select.append(option(String(floor), String(floor)));
+    const limit = retreatFloorLimit();
+    for (let floor = 1; floor <= limit; floor++) select.append(option(String(floor), String(floor)));
+    // A save that names the last floor keeps it: it reads the same as clearing the dungeon.
+    if (condition.floor > limit) select.append(option(String(condition.floor), String(condition.floor)));
     select.value = String(condition.floor);
     select.hidden = false;
     return;
@@ -456,6 +461,12 @@ export function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCo
 
 function maxFloor(): number {
   return DUNGEONS[activeDungeonId()].floors.length;
+}
+
+// The last floor a retreat row offers: the dive ends on the last floor before the rows are read, so naming that floor
+// would read the same as never turning back.
+function retreatFloorLimit(): number {
+  return Math.max(1, maxFloor() - 1);
 }
 
 // The dungeon the screen builds for: the guild's departure's dungeon, or the trial's chosen one.

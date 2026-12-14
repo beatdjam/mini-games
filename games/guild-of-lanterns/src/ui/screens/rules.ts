@@ -326,12 +326,9 @@ function renderMemberHeader(input: RulesInput): void {
   meta.textContent = metaParts.join(t('builder.memberMetaSep'));
   const heading = document.createElement('div');
   heading.className = 'build-member-heading';
-  const headingName = document.createElement('span');
-  headingName.textContent = t('builder.memberRules', { name: input.memberNameAt(index) });
-  const hint = document.createElement('span');
-  hint.className = 'build-member-hint';
-  hint.textContent = t('builder.ruleOrder');
-  heading.append(headingName, hint);
+  // The order hint stays on hover instead of taking a line of the column on every member.
+  heading.title = t('builder.ruleOrder');
+  heading.textContent = t('builder.memberRules', { name: input.memberNameAt(index) });
   const skills = skillChips(input.actionsAt(index), 'build-member-skills', input.text.opponents.length);
   body.append(name);
   if (skills) body.append(skills);

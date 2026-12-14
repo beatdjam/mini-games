@@ -8,7 +8,7 @@ export const DIVE_TUNE = {
   expPerFloor: 10, // experience carried home for each cleared floor
   moneyPerFloor: 6, // money carried home for each cleared floor
   materialsPerFloor: 2, // materials carried home for each cleared floor
-  defaultRetreatFloor: 5, // floor (1-based) the retreat builder starts on
+  defaultRetreatFloor: 5, // cleared floor the retreat builder starts on; the builder stops before the last floor
   defaultRetreatHpPct: 50, // %; the retreat builder starts the party HP rule at this share
   defaultRetreatMpPct: 30, // %; the retreat builder starts the mage MP rule at this share
 } as const;
@@ -32,3 +32,11 @@ export const WIPE_TUNE = {
 } as const;
 
 export type WipeTune = typeof WIPE_TUNE;
+
+// The charge of the rescue the league sends when the guild has nobody left to send: each stranded member at the level
+// of the dungeon it waits in. Everything here is provisional (仮).
+export const LEAGUE_RESCUE_TUNE = {
+  moneyPerMemberLevel: 2, // money for each stranded member and each level of its dungeon
+} as const;
+
+export type LeagueRescueTune = typeof LEAGUE_RESCUE_TUNE;

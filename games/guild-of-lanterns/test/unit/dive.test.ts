@@ -1,11 +1,22 @@
 import { expect, test } from 'vitest';
 import { DIVE_TUNE } from '../../src/data/dive.ts';
+import { DUNGEONS } from '../../src/data/dungeons.ts';
 import { GAMBITS } from '../../src/data/gambits.ts';
 import { createBattle, stepBattle } from '../../src/logic/battle.ts';
-import { createDive, finishFloor, runDive, startDiveBattle } from '../../src/logic/dive.ts';
+import { createDive, finishFloor, runDive, startDiveBattle, type DiveState } from '../../src/logic/dive.ts';
 import { retreatHolds, retreatRowHolds, type RetreatView } from '../../src/logic/retreat.ts';
 
 const NEVER = [{ when: { kind: 'never' } }] as const;
+
+// Clear every floor without fighting, so only the retreat rows decide where the dive ends.
+function clearEveryFloor(dive: DiveState): void {
+  while (!dive.end) {
+    const run = startDiveBattle(dive);
+    for (const enemy of run.enemies) enemy.alive = false;
+    run.done = true;
+    finishFloor(dive, run);
+  }
+}
 
 test('the same seed and settings give the same dive', () => {
   const options = { dungeon: 'forest', seed: 123, level: 5, gambits: GAMBITS.jack, retreat: NEVER } as const;
@@ -44,7 +55,7 @@ test('a won floor carries its wounds and rest into the next battle', () => {
   expect(second.allies.map(ally => ally.hp)).toEqual(carried);
 });
 
-test('the retreat row reads the next floor, a fallen ally and the shares', () => {
+test('the retreat row reads the cleared floor, a fallen ally and the shares', () => {
   const view: RetreatView = {
     nextFloor: 3,
     allyHp: 40,
@@ -54,8 +65,8 @@ test('the retreat row reads the next floor, a fallen ally and the shares', () =>
     mageMaxMp: 20,
   };
   expect(retreatHolds({ kind: 'never' }, view)).toBe(false);
-  expect(retreatHolds({ kind: 'reachedFloor', floor: 3 }, view)).toBe(true);
-  expect(retreatHolds({ kind: 'reachedFloor', floor: 4 }, view)).toBe(false);
+  expect(retreatHolds({ kind: 'reachedFloor', floor: 2 }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'reachedFloor', floor: 3 }, view)).toBe(false);
   expect(retreatHolds({ kind: 'allyFell' }, view)).toBe(true);
   expect(retreatHolds({ kind: 'allyHpBelow', pct: 40 }, view)).toBe(true);
   expect(retreatHolds({ kind: 'allyHpBelow', pct: 30 }, view)).toBe(false);
@@ -79,6 +90,38 @@ test('a dive that turns back after the first floor carries that depth home', () 
   expect(result.floors[0].retreat?.held).toBe(1);
 });
 
+test('a retreat on the first floor turns the party back right after that floor is cleared', () => {
+  const dive = createDive({
+    dungeon: 'forest',
+    seed: 1,
+    level: 5,
+    gambits: GAMBITS.focus,
+    retreat: [{ when: { kind: 'reachedFloor', floor: 1 } }],
+  });
+  clearEveryFloor(dive);
+  expect(dive.end).toBe('return');
+  expect(dive.depth).toBe(1);
+  expect(dive.records).toHaveLength(1);
+  expect(dive.records[0]?.retreat?.held).toBe(0);
+});
+
+test('a retreat on the last floor reads the same as clearing the dungeon', () => {
+  const lastFloor = DUNGEONS.forest.floors.length;
+  const never = createDive({ dungeon: 'forest', seed: 1, level: 5, gambits: GAMBITS.focus, retreat: NEVER });
+  clearEveryFloor(never);
+  const last = createDive({
+    dungeon: 'forest',
+    seed: 1,
+    level: 5,
+    gambits: GAMBITS.focus,
+    retreat: [{ when: { kind: 'reachedFloor', floor: lastFloor } }],
+  });
+  clearEveryFloor(last);
+  expect(never.end).toBe('clear');
+  expect(last.end).toBe(never.end);
+  expect(last.depth).toBe(never.depth);
+});
+
 test('the retreat rows read from the top, and the first row that holds turns the party back', () => {
   const view: RetreatView = {
     nextFloor: 3,
@@ -88,8 +131,8 @@ test('the retreat rows read from the top, and the first row that holds turns the
     mageMp: 8,
     mageMaxMp: 20,
   };
-  expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'reachedFloor', floor: 3 } }], view)).toBe(1);
-  expect(retreatRowHolds([{ when: { kind: 'reachedFloor', floor: 3 } }, { when: { kind: 'never' } }], view)).toBe(0);
+  expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'reachedFloor', floor: 2 } }], view)).toBe(1);
+  expect(retreatRowHolds([{ when: { kind: 'reachedFloor', floor: 2 } }, { when: { kind: 'never' } }], view)).toBe(0);
   expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'allyFell' } }], view)).toBe(null);
 });
 

@@ -30,7 +30,7 @@ export type HomeTarget =
   | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number] }
   | { kind: 'match'; league: string; match: number };
 
-export type HomeCardKind = 'rescue' | 'grow' | 'match' | 'facility' | 'scout';
+export type HomeCardKind = 'debt' | 'rescue' | 'grow' | 'match' | 'facility' | 'scout';
 
 // One card: the small kind, the name, the numbers, the way in, and where the way in goes.
 export interface HomeCard {
@@ -78,8 +78,8 @@ export function growLevels(arena: GuildProgress): number[] {
     .sort((a, b) => a - b);
 }
 
-// The cards, by priority, at most VIEW_TUNE.homeCards: the rescue, the members under the cap, the next match, and then
-// the facility or the scout the guild can pay for while there is room.
+// The cards, by priority, at most VIEW_TUNE.homeCards: the rescue, the league's loan, the members under the cap, the
+// next match, and then the facility or the scout the guild can pay for while there is room.
 export function homeCards(arena: GuildProgress): HomeCard[] {
   const cards: HomeCard[] = [];
   const add = (card: HomeCard): void => {
@@ -110,8 +110,23 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  // The deployed members still below the guild's cap, and the dungeon their levels suit.
+  // The league's loan blocks the scouts and the facilities, so a debt names the dungeon that pays it back.
   const cap = guildLevelCap(arena.conquered.length);
+  if (arena.money < 0) {
+    const debtDungeon = homeDungeon(arena, cap);
+    if (debtDungeon) {
+      add({
+        kind: 'debt',
+        tag: t('home.debt'),
+        title: t('home.debtTitle'),
+        meta: t('dive.debt', { n: -arena.money }),
+        go: t('home.goDungeon', { dungeon: t(`dungeon.${debtDungeon}`) }),
+        target: { kind: 'dungeon', dungeon: debtDungeon },
+      });
+    }
+  }
+
+  // The deployed members still below the guild's cap, and the dungeon their levels suit.
   const levels = growLevels(arena);
   const dungeon = levels.length > 0 ? homeDungeon(arena, cap) : null;
   if (dungeon) {

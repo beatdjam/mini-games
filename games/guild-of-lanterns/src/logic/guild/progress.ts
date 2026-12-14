@@ -4,7 +4,7 @@ import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import type { GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
-import { SCOUT_TUNE } from '../../data/guild.ts';
+import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { GuildDive } from '../dive.ts';
@@ -99,7 +99,7 @@ export function createGuildProgress(): GuildProgress {
     stranded: {},
     downed: [],
     memberExp,
-    money: 0,
+    money: START_TUNE.money,
     materials: 0,
     scouted: {},
     scouts: scoutCandidates(SCOUT_TUNE.seed, 0),

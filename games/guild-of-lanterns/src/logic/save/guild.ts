@@ -119,7 +119,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     stranded: readStranded(data.stranded, roster, downed),
     downed,
     memberExp: readMemberExp(data.memberExp, conquered.length, members),
-    money: readCount(data.money),
+    money: readMoney(data.money),
     materials: readCount(data.materials),
     scouted,
     scouts,
@@ -599,6 +599,12 @@ function isScoutId(id: string): boolean {
 function readCount(value: unknown): number {
   const number = readNumber(value);
   return number === null ? 0 : Math.max(0, Math.floor(number));
+}
+
+// The guild's money: a loan may leave it below zero, and the save keeps the debt.
+function readMoney(value: unknown): number {
+  const number = readNumber(value);
+  return number === null ? 0 : Math.trunc(number);
 }
 
 function clampCount(value: unknown, min: number, max: number): number {
