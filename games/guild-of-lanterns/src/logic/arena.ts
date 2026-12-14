@@ -80,6 +80,8 @@ export {
   buildFacility,
   facilityCost,
   facilityStage,
+  removeApprentice,
+  removeTeacher,
   teacherCap,
   teacherEligible,
   trainApprentices,

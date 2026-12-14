@@ -7,6 +7,7 @@ import type { GambitRule } from '../../data/gambits.ts';
 import { BACK_SEATS, FRONT_SEATS, memberElements, type GuildMember } from '../../data/roster.ts';
 import type { Element, Row, Seat } from '../../data/types.ts';
 import {
+  apprenticeOf,
   deployedMembers,
   dismissMember,
   divingMemberIds,
@@ -47,6 +48,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 let selectedRosterSeat: number | null = null;
 
 export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed' | 'retired';
+export type RosterRole = 'teacher' | 'apprentice';
 
 export interface RosterToggleModel {
   label: string;
@@ -74,6 +76,7 @@ export interface RosterCardModel {
   state: RosterCardState;
   inParty: boolean;
   dimmed: boolean;
+  role: RosterRole | null;
   toggle: RosterToggleModel;
   revive: RosterReviveModel | null;
   dismiss: RosterActionModel;
@@ -149,11 +152,16 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
   const stranded = arena.stranded[id] ?? null;
   const downed = arena.downed.includes(id);
   const retired = arena.retired.includes(id);
+  const role: RosterRole | null = arena.teachers.includes(id)
+    ? 'teacher'
+    : apprenticeOf(arena, id) !== null
+      ? 'apprentice'
+      : null;
   const unavailable = stranded !== null || downed || retired;
   const inParty = arena.party.includes(id);
   const partyFull = arena.party.length >= partySeats(arena.cleared);
   const diving = divingMemberIds(arena).includes(id);
-  const canDeploy = !deployed && !partyFull && !unavailable;
+  const canDeploy = !deployed && !partyFull && !unavailable && role === null;
   const state: RosterCardState = deployed
     ? 'deployed'
     : stranded
@@ -174,12 +182,13 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
           : deployed
             ? t('guild.undeploy')
             : t('guild.deploy');
-  const disabled = !deployed && !(unavailable && inParty) && (partyFull || unavailable);
+  const disabled = role !== null || (!deployed && !(unavailable && inParty) && (partyFull || unavailable));
   return {
     id,
     state,
     inParty,
-    dimmed: !deployed && !canDeploy,
+    dimmed: !deployed && !canDeploy && role === null,
+    role,
     toggle: { label, disabled, primary: canDeploy },
     revive: downed
       ? {
@@ -192,7 +201,8 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
       disabled: arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.party.length <= 1),
     },
     retire: memberAtPersonalCap(arena, id) && !retired ? { label: t('guild.retire'), disabled: diving } : null,
-    fullReason: disabled && !unavailable ? t('guild.rosterFull', { max: partySeats(arena.cleared) }) : null,
+    fullReason:
+      disabled && !unavailable && role === null ? t('guild.rosterFull', { max: partySeats(arena.cleared) }) : null,
     stateLine: stranded
       ? {
           text: t('guild.stranded', {
@@ -329,6 +339,13 @@ function rosterCard(
   const tags = document.createElement('div');
   tags.className = 'roster-tags';
   tags.append(levelRow(arena, member.id, 'roster-level'), temperament);
+  if (card.role) {
+    const role = document.createElement('span');
+    role.className = `roster-role roster-role-${card.role}`;
+    role.dataset.role = card.role;
+    role.textContent = t(card.role === 'teacher' ? 'guild.teacher' : 'guild.apprentice');
+    tags.append(role);
+  }
   const elements = memberElementChips(member, 'roster-elements');
   const button = document.createElement('button');
   button.type = 'button';
@@ -591,6 +608,7 @@ export function chooseRosterSeat(seat: number, refresh: () => void): void {
 export function toggleDeploy(id: string, refresh: () => void): void {
   const arena = guildArena();
   if (!arena.roster.includes(id)) return;
+  if (arena.teachers.includes(id) || apprenticeOf(arena, id) !== null) return;
   selectedRosterSeat = null;
   const at = arena.party.indexOf(id);
   if (at >= 0) {

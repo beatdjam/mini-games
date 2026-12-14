@@ -448,8 +448,8 @@
 
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
-  - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョン・受付を切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
+- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
+  - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョン・受付・施設を切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
   - タブの手前に、ギルドのお金と素材の数を出す。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuildPurse`・`renderGuildCap`。
   - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
@@ -480,6 +480,7 @@
     - 遭難した仲間の札には「遭難（森 3 階・あと n 回）」を出し、遭難したままでは出場させない。倒れた仲間の札には「倒れた」と、`WIPE_TUNE.reviveMaterials` の素材を払う蘇生のボタンを出す。札の見た目と操作は `rosterCard`・`reviveGuildMember` in `src/ui/screens/roster.ts`。
     - 札には「解雇」のボタンを出す。押すと確認を1回出し、確かめたら名簿から消える。定義は `dismissRosterMember`。
     - 個人の成長の上限に届いた仲間の札には「引退」のボタンを出す。引退した仲間は名簿に残り、出場も潜行もせず、教師にだけなれる。札には「引退」を出す。定義は `retireRosterMember`。
+    - 教師と見習いの仲間の札には「教師」「見習い」の印を出す。出場の席には出せない。定義は `rosterCardModel`・`toggleDeploy`。
     - 遭難・倒れた仲間の札は、肖像を `--gl-roster-portrait-small` に縮め、能力の表・属性・技の行を省いて小さくまとめる。人数が多くても 1280×800 ではみ出さない。
     - 画面の上に、出場する仲間の属性を数えて出す。数えるのは魔法使いの使える属性と、出場する仲間が覚えている属性を持つ技（僧侶の普通の攻撃を含む）。同じ属性を持つ仲間の人数を添える（`renderRosterSummary`・`deployedElementCounts`）。
     - 「出場」の人数は出せる人数の上限とともに出す。遭難・倒れた仲間は数えない。出せる人数が満員のときは、押せない「出場させる」の下に、上限の人数と控えへ移す案内を出す。
@@ -493,6 +494,10 @@
     - スカウトの候補の札は、職業の紋章・名前・職業・レベル・個人の成長の上限・伸び方（普通以外）・値段・「雇う」を出す。お金が足りないときと名簿が満員のときは「雇う」を押せない見た目にする。定義は `receptionModel`・`scoutCard`。
     - 救助の依頼は、遭難した組ごとにダンジョンと階・人数・値段・「依頼する」を出す。お金が足りないときは「依頼する」を押せない見た目にする。定義は `rescueCard`。
     - 受付の札と一覧は 1280×800 で縦のスクロールを出さない。
+  - 施設のタブは、宿舎と訓練所の札を2列に並べる。定義は `renderFacilities`。
+    - 札には名前・今の段・効き目の数字・次の段の値段・「建てる」か「増築する」を出す。最後の段では次の値段の代わりに「最上段」を出し、ボタンを置かない。お金か素材が足りないときはボタンを押せない見た目にする。定義は `facilityCards`。
+    - 訓練所の札には、段の数だけ教師の枠と見習いの枠を並べる。枠を押すと、置ける仲間だけを並べた一覧を開き、置いた枠では「外す」も出す。教師の枠を空にすると、その見習いも外れる。定義は `facilitySlots`・`facilityTeacherChoices`・`facilityApprenticeChoices`。
+    - 施設の札は 1280×800 で縦のスクロールを出さない。
 - 出る仲間の席は、組む画面の盤面に置く（15章）。盤面は前列1〜3と後列4〜6の2段3列の味方のマスと、向かい合う相手の2段3列のマスを持つ。空いた席も点線で出す。
   - 仲間の駒を押して選び、空いた席か他の仲間の席を押すと、選んだ仲間がそこへ動く。他の仲間がいれば入れ替える。
   - 前列は `FORMATION_TUNE.frontMin` 人以上、出せる人数に応じた `formationFrontMax` 人以下。空にする下げ方と、上限を超える上げ方はできない。決まりは `normalizeFormation`・`setMemberSeat` in `src/logic/arena.ts`。

@@ -14,7 +14,7 @@ export type PageMode = 'guild' | 'league' | 'trial' | 'dungeon';
 // The guild's lists share the top tabs; a league, a dungeon or the trial opens the build screen, and the fight button
 // opens the fight screen.
 export type Screen = 'build' | 'fight';
-export type GuildTab = 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception';
+export type GuildTab = 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception' | 'facilities';
 
 let pageSave: PageSave;
 let guildProgress: GuildProgress;

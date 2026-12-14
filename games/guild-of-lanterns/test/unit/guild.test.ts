@@ -8,9 +8,16 @@ import { GUILD_TABS, guildClearModel, guildFrameModel } from '../../src/ui/scree
 test('the guild frame keeps the tab order and marks only the open tab', () => {
   const model = guildFrameModel(freshGuild(), 'archive');
   expect(model.tab).toBe('archive');
-  expect(model.tabs.map(item => item.id)).toEqual(['leagues', 'roster', 'archive', 'dungeons', 'reception']);
+  expect(model.tabs.map(item => item.id)).toEqual([
+    'leagues',
+    'roster',
+    'archive',
+    'dungeons',
+    'reception',
+    'facilities',
+  ]);
   expect(model.tabs.filter(item => item.active).map(item => item.id)).toEqual(['archive']);
-  expect(GUILD_TABS).toEqual(['leagues', 'roster', 'archive', 'dungeons', 'reception']);
+  expect(GUILD_TABS).toEqual(['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities']);
 });
 
 test('the clear record waits until every league is conquered', () => {

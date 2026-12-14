@@ -74,6 +74,7 @@ import {
   resetDivePicks,
 } from '../screens/departure.ts';
 import { deepestStrandedFloor, renderDiveStates, renderDungeons } from '../screens/dungeons.ts';
+import { renderFacilities } from '../screens/facilities.ts';
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
@@ -734,6 +735,7 @@ const guildPanes: GuildPanes = {
   dungeons: renderDungeons,
   dives: renderDiveStates,
   reception: renderReception,
+  facilities: renderFacilities,
 };
 
 function memberName(index: number): string {

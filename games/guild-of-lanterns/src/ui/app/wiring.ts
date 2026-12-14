@@ -4,6 +4,7 @@ import { sfx } from '@engine/audio/index.ts';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import type { LogicId } from '../../data/gambits.ts';
+import type { FacilityKind } from '../../data/guild.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP } from '../../data/sfx.ts';
 import type { DungeonId, EncounterId, EnemyKind } from '../../data/types.ts';
@@ -18,6 +19,14 @@ import {
   showSoundValues,
   toggleSoundMenu,
 } from '../parts/soundSettings.ts';
+import {
+  buildGuildFacility,
+  chooseFacilityApprentice,
+  chooseFacilityTeacher,
+  clearFacilityApprentice,
+  clearFacilityTeacher,
+  toggleFacilityPicker,
+} from '../screens/facilities.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
 import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
@@ -297,6 +306,52 @@ function wireGuildRoot(w: Wiring): void {
     const rescue = target.closest<HTMLButtonElement>('[data-rescue-request]');
     if (rescue) {
       requestReceptionRescue(rescue.dataset.dungeon as DungeonId, Number(rescue.dataset.floor), refresh);
+    }
+  });
+  $('glFacilities').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const refresh = () => renderGuild(w.guildPanes);
+    const build = target.closest<HTMLButtonElement>('[data-facility-build]');
+    if (build) {
+      buildGuildFacility(build.dataset.facilityBuild as FacilityKind, refresh);
+      return;
+    }
+    const pickTeacher = target.closest<HTMLButtonElement>('[data-facility-pick-teacher]');
+    if (pickTeacher) {
+      chooseFacilityTeacher(
+        Number(pickTeacher.dataset.facilitySlot),
+        pickTeacher.dataset.facilityPickTeacher ?? '',
+        refresh,
+      );
+      return;
+    }
+    const pickApprentice = target.closest<HTMLButtonElement>('[data-facility-pick-apprentice]');
+    if (pickApprentice) {
+      chooseFacilityApprentice(
+        Number(pickApprentice.dataset.facilitySlot),
+        pickApprentice.dataset.facilityPickApprentice ?? '',
+        refresh,
+      );
+      return;
+    }
+    const clearTeacher = target.closest<HTMLButtonElement>('[data-facility-clear-teacher]');
+    if (clearTeacher) {
+      clearFacilityTeacher(Number(clearTeacher.dataset.facilitySlot), refresh);
+      return;
+    }
+    const clearApprentice = target.closest<HTMLButtonElement>('[data-facility-clear-apprentice]');
+    if (clearApprentice) {
+      clearFacilityApprentice(Number(clearApprentice.dataset.facilitySlot), refresh);
+      return;
+    }
+    const teacher = target.closest<HTMLButtonElement>('[data-facility-teacher]');
+    if (teacher) {
+      toggleFacilityPicker('teacher', Number(teacher.dataset.facilityTeacher), refresh);
+      return;
+    }
+    const apprentice = target.closest<HTMLButtonElement>('[data-facility-apprentice]');
+    if (apprentice) {
+      toggleFacilityPicker('apprentice', Number(apprentice.dataset.facilityApprentice), refresh);
     }
   });
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => w.startTrial('single'));

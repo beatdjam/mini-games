@@ -59,6 +59,22 @@ export function appointTeacher(progress: GuildProgress, id: string): boolean {
   return true;
 }
 
+// Take a member out of the training hall. Its apprentice leaves the hall with it.
+export function removeTeacher(progress: GuildProgress, id: string): boolean {
+  const at = progress.teachers.indexOf(id);
+  if (at < 0) return false;
+  progress.teachers.splice(at, 1);
+  delete progress.apprentices[id];
+  return true;
+}
+
+// Let a teacher's apprentice go. The apprentice returns to the bench.
+export function removeApprentice(progress: GuildProgress, teacherId: string): boolean {
+  if (!progress.apprentices[teacherId]) return false;
+  delete progress.apprentices[teacherId];
+  return true;
+}
+
 // The teacher a member apprentices under, or null when it is nobody's apprentice.
 export function apprenticeOf(progress: GuildProgress, id: string): string | null {
   for (const [teacher, apprentice] of Object.entries(progress.apprentices)) {

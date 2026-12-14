@@ -13,7 +13,7 @@ import { memberPortraitUrl } from '../members.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
 // The tab order in the top bar, as the HTML lays it out.
-export const GUILD_TABS: readonly GuildTab[] = ['leagues', 'roster', 'archive', 'dungeons', 'reception'];
+export const GUILD_TABS: readonly GuildTab[] = ['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities'];
 
 export interface GuildTabItem {
   id: GuildTab;
@@ -83,6 +83,7 @@ export interface GuildPanes {
   dungeons(): void;
   dives(): void;
   reception(): void;
+  facilities(): void;
 }
 
 export function renderGuild(panes: GuildPanes): void {
@@ -109,6 +110,9 @@ export function renderGuild(panes: GuildPanes): void {
       break;
     case 'reception':
       panes.reception();
+      break;
+    case 'facilities':
+      panes.facilities();
       break;
   }
 }

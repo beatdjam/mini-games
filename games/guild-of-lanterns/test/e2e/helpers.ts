@@ -47,7 +47,7 @@ export function openGuild(): void {
   if ($guild().hidden) el<HTMLButtonElement>('#glBackToGuild').click();
 }
 
-export function showGuildTab(tab: 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception'): void {
+export function showGuildTab(tab: 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception' | 'facilities'): void {
   openGuild();
   el<HTMLButtonElement>(`#glGuildTabs [data-guild-tab="${tab}"]`).click();
 }
