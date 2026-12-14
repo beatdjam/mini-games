@@ -364,6 +364,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
     when.className = 'rule-when';
     when.dataset.role = 'when';
     when.dataset.slot = String(index);
+    when.dataset.sheetLabel = t('builder.retreat');
     for (const kind of RETREAT_KINDS) when.append(option(kind, t(`retreat.${kind}`)));
     when.value = rule.when.kind;
     const value = document.createElement('select');
