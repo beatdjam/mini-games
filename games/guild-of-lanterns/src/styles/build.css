@@ -266,6 +266,13 @@
   gap: 8px;
 }
 
+/* The upright screen's own parts: the faces under the board and the plan sheet's top bar. A wide screen keeps its
+   column and leaves both out. */
+.build-faces,
+.build-sheet-bar {
+  display: none;
+}
+
 .build-side > .build-rules {
   flex: 1 1 auto;
 }

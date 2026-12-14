@@ -456,6 +456,33 @@ export function renderParty(input: RulesInput): void {
     section.hidden = index !== input.selected;
     box.append(section);
   });
+  renderFaces(input);
+}
+
+// The party's faces under the board: one press for each member who goes out. The press picks that member and opens
+// their plan sheet; the chosen face keeps the thin amber line.
+function renderFaces(input: RulesInput): void {
+  const box = $('glBuildFaces');
+  box.replaceChildren();
+  input.party.forEach((slot, index) => {
+    const member = input.memberAt(index);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'build-face';
+    button.dataset.memberIndex = String(index);
+    button.setAttribute('aria-pressed', String(index === input.selected));
+    if (index === input.selected) button.classList.add('selected');
+    const face = faceImage({
+      className: 'build-face-img',
+      src: (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind),
+      hidden: true,
+    });
+    const name = document.createElement('span');
+    name.className = 'build-face-name';
+    name.textContent = input.memberNameAt(index);
+    button.append(face, name);
+    box.append(button);
+  });
 }
 
 // A row moves by swapping its place in the member's rule list. The save keeps the new order, and the counts follow

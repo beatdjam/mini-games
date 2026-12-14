@@ -570,6 +570,7 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
 // screen. Both keep the guild's three lists behind the top tabs.
 function renderLocation(): void {
   const guild = isGuildMode();
+  $('glApp').classList.toggle('gl-build', !guild && screen() === 'build');
   $('glGuild').hidden = !guild;
   $('glLayout').hidden = guild;
   $('glGuildPurse').hidden = !guild;
@@ -727,6 +728,7 @@ function labelControls(): void {
   const parts = buildScreenParts(buildInput());
   $('glBackToGuild').textContent = parts.back;
   $('glFight').textContent = parts.primary;
+  $('glBuildFight').textContent = parts.primary;
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
   $('glTestRun').textContent = t('arena.testRun');
 }
