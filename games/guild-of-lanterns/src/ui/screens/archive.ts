@@ -5,6 +5,7 @@ import {
   archivePartHolders,
   arenaFresh,
   guildParts,
+  memberDef,
   rewardPartSources,
   type ArenaParts,
   type GuildProgress,
@@ -12,7 +13,7 @@ import {
 } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { describeAction, describeCondition } from '../describe.ts';
-import { memberFaceUrl } from '../members.ts';
+import { memberFaceUrl, memberNameText } from '../members.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { makeCondition } from '../save.ts';
@@ -215,7 +216,9 @@ function archiveHolders(holders: ArchiveHoldersModel): HTMLElement {
     return box;
   }
   for (const id of holders.ids) {
-    box.append(faceImage({ className: 'archive-face', src: memberFaceUrl(id) ?? '', title: t(`member.${id}`) }));
+    const member = memberDef(guildArena(), id);
+    const title = member ? memberNameText(member) : '';
+    box.append(faceImage({ className: 'archive-face', src: memberFaceUrl(id) ?? '', title }));
   }
   return box;
 }

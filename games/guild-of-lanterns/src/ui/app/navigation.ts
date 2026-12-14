@@ -18,7 +18,7 @@ import {
 } from '../../data/gambits.ts';
 import { LEAGUES, leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { isStrongMatch, sceneMusic, type MusicScene } from '../../data/music.ts';
-import { ROSTER, memberElements, seatRow, type GuildMember } from '../../data/roster.ts';
+import { memberElements, seatRow, type GuildMember } from '../../data/roster.ts';
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../../data/tune.ts';
 import type { DungeonId, Element, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../../data/types.ts';
 import {
@@ -38,6 +38,7 @@ import {
   leagueOpen,
   memberActions,
   memberConditions,
+  memberDef,
   memberRank,
   memberRow,
   memberSlotsFor,
@@ -61,6 +62,7 @@ import { describeEnemy } from '../describe.ts';
 import { elementChip } from '../elementHints.ts';
 import { renderFightSeats as paintFightSeats } from '../fight/seats.ts';
 import type { Speed } from '../fight/session.ts';
+import { memberNameText } from '../members.ts';
 import { renderArchive } from '../screens/archive.ts';
 import {
   divePickSlots,
@@ -75,6 +77,7 @@ import { deepestStrandedFloor, renderDiveStates, renderDungeons } from '../scree
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
+import { renderReception } from '../screens/reception.ts';
 import { hideResultFrame, prepareFightActions } from '../screens/result.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import {
@@ -454,11 +457,11 @@ function dungeonMembers(): GuildMember[] {
   const dive = currentGuildDive();
   if (dive) {
     return dive.members
-      .map(member => ROSTER[member.id])
+      .map(member => memberDef(guildArena(), member.id))
       .filter((member): member is GuildMember => member !== undefined);
   }
   return divePicks()
-    .map(id => ROSTER[id])
+    .map(id => memberDef(guildArena(), id))
     .filter((member): member is GuildMember => member !== undefined);
 }
 
@@ -466,7 +469,7 @@ function dungeonSlots(): PartySlot[] {
   const dive = currentGuildDive();
   if (dive) {
     return dive.members.map(member => ({
-      classKind: ROSTER[member.id]!.classKind,
+      classKind: memberDef(guildArena(), member.id)!.classKind,
       row: seatRow(member.seat),
       seat: member.seat,
     }));
@@ -730,11 +733,12 @@ const guildPanes: GuildPanes = {
   archive: () => renderArchive({ opponentCount: currentOpponents().length }),
   dungeons: renderDungeons,
   dives: renderDiveStates,
+  reception: renderReception,
 };
 
 function memberName(index: number): string {
   const member = activeMember(index);
-  if (member) return t(`member.${member.id}`);
+  if (member) return memberNameText(member);
   const slot = activeParty()[index];
   return slot ? t('builder.member', { className: t(`class.${slot.classKind}`), n: memberNumber(index) }) : '';
 }
@@ -892,7 +896,7 @@ function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
   const index = Number(unit.id.split('-').pop());
   if (unit.classKind) {
     const member = activeMember(index);
-    if (member) return t(`member.${member.id}`);
+    if (member) return memberNameText(member);
     return t('builder.member', { className: t(`class.${unit.classKind}`), n: memberNumber(index) });
   }
   if (unit.enemyKind) {

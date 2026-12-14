@@ -32,6 +32,11 @@
     display: flex;
     flex-direction: column;
   }
+  .reception-split {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
   #glLeagues {
     flex: none;
     grid-template-rows: none;
@@ -87,6 +92,7 @@
   .league-list,
   .roster-seat-grid,
   .roster-bench-list,
+  .reception-scouts,
   .archive-list {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -20,7 +20,14 @@ import {
 } from '../parts/soundSettings.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
-import { chooseRosterSeat, reviveGuildMember, toggleDeploy } from '../screens/roster.ts';
+import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
+import {
+  chooseRosterSeat,
+  dismissRosterMember,
+  retireRosterMember,
+  reviveGuildMember,
+  toggleDeploy,
+} from '../screens/roster.ts';
 import { closeFightInfo, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
 import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
@@ -254,6 +261,16 @@ function wireGuildRoot(w: Wiring): void {
       reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));
       return;
     }
+    const dismiss = target.closest<HTMLButtonElement>('[data-dismiss]');
+    if (dismiss) {
+      dismissRosterMember(dismiss.dataset.dismiss ?? '', () => renderGuild(w.guildPanes));
+      return;
+    }
+    const retire = target.closest<HTMLButtonElement>('[data-retire]');
+    if (retire) {
+      retireRosterMember(retire.dataset.retire ?? '', () => renderGuild(w.guildPanes));
+      return;
+    }
     const button = target.closest<HTMLButtonElement>('[data-member]');
     if (button) {
       toggleDeploy(button.dataset.member ?? '', () => {
@@ -268,6 +285,19 @@ function wireGuildRoot(w: Wiring): void {
       w.clampSelection();
       renderGuild(w.guildPanes);
     });
+  });
+  $('glReception').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const refresh = () => renderGuild(w.guildPanes);
+    const hire = target.closest<HTMLButtonElement>('[data-scout-hire]');
+    if (hire) {
+      hireReceptionScout(hire.dataset.scoutHire ?? '', refresh);
+      return;
+    }
+    const rescue = target.closest<HTMLButtonElement>('[data-rescue-request]');
+    if (rescue) {
+      requestReceptionRescue(rescue.dataset.dungeon as DungeonId, Number(rescue.dataset.floor), refresh);
+    }
   });
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => w.startTrial('single'));
   $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(w.playClearJingle));

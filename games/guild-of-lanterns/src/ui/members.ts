@@ -1,6 +1,8 @@
 // The guild members' pixel-art faces: one 96x96 portrait and one 64x64 face per member, loaded once and drawn without
 // smoothing. Everything here is provisional (仮). A member with no entry is a type-level gap only when a test compares
 // the table against ROSTER_ORDER (test/unit/members.test.ts).
+import { t } from '@engine/core/index.ts';
+import type { GuildMember } from '../data/roster.ts';
 import { imageFor } from './assets.ts';
 import faceArcher1 from '../../assets/members/face-archer-1.png';
 import faceArcher2 from '../../assets/members/face-archer-2.png';
@@ -37,6 +39,12 @@ export const MEMBER_ART: Readonly<Record<string, MemberArt>> = {
 
 export function memberFaceUrl(id: string): string | null {
   return MEMBER_ART[id]?.face ?? null;
+}
+
+// The name a member shows. A fixed member's id names its row in the language file; a scouted member carries the key of
+// its own name.
+export function memberNameText(member: GuildMember): string {
+  return t(member.name ?? `member.${member.id}`);
 }
 
 export function memberPortraitUrl(id: string): string | null {

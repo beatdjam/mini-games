@@ -4,12 +4,16 @@ import { el, t } from '@engine/core/index.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { ELEMENTS } from '../../data/elements.ts';
 import type { GambitRule } from '../../data/gambits.ts';
-import { BACK_SEATS, FRONT_SEATS, ROSTER, memberElements, type GuildMember } from '../../data/roster.ts';
+import { BACK_SEATS, FRONT_SEATS, memberElements, type GuildMember } from '../../data/roster.ts';
 import type { Element, Row, Seat } from '../../data/types.ts';
 import {
   deployedMembers,
+  dismissMember,
+  divingMemberIds,
   guildParts,
   memberActions,
+  memberAtPersonalCap,
+  memberDef,
   memberGrowth,
   memberLevel,
   memberRank,
@@ -18,6 +22,7 @@ import {
   memberSlotsFor,
   normalizeFormation,
   partySeats,
+  retireMember,
   reviveMember,
   seatMoveAllowed,
   setMemberSeat,
@@ -33,7 +38,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { levelRow } from '../parts/levels.ts';
-import { memberPortraitUrl } from '../members.ts';
+import { memberNameText, memberPortraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -41,12 +46,17 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 // ends it with the board's move or swap.
 let selectedRosterSeat: number | null = null;
 
-export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed';
+export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed' | 'retired';
 
 export interface RosterToggleModel {
   label: string;
   disabled: boolean;
   primary: boolean;
+}
+
+export interface RosterActionModel {
+  label: string;
+  disabled: boolean;
 }
 
 export interface RosterReviveModel {
@@ -66,6 +76,8 @@ export interface RosterCardModel {
   dimmed: boolean;
   toggle: RosterToggleModel;
   revive: RosterReviveModel | null;
+  dismiss: RosterActionModel;
+  retire: RosterActionModel | null;
   fullReason: string | null;
   stateLine: RosterStateLineModel | null;
 }
@@ -126,21 +138,34 @@ export function rosterModel(arena: GuildProgress, selectedSeat: number | null = 
     }),
   }));
   const out = new Set(deployed.map(member => member.id));
-  const bench = arena.roster.filter(id => !out.has(id) && ROSTER[id]).map(id => rosterCardModel(arena, id, false));
+  const bench = arena.roster
+    .filter(id => !out.has(id) && memberDef(arena, id))
+    .map(id => rosterCardModel(arena, id, false));
   return { rows, bench };
 }
 
-// One card's choices: whether it is out, stranded or downed, whether it dims, and which buttons it carries.
+// One card's choices: whether it is out, stranded, downed or retired, whether it dims, and which buttons it carries.
 export function rosterCardModel(arena: GuildProgress, id: string, deployed: boolean): RosterCardModel {
   const stranded = arena.stranded[id] ?? null;
   const downed = arena.downed.includes(id);
-  const unavailable = stranded !== null || downed;
+  const retired = arena.retired.includes(id);
+  const unavailable = stranded !== null || downed || retired;
   const inParty = arena.party.includes(id);
   const partyFull = arena.party.length >= partySeats(arena.cleared);
+  const diving = divingMemberIds(arena).includes(id);
   const canDeploy = !deployed && !partyFull && !unavailable;
-  const state: RosterCardState = deployed ? 'deployed' : stranded ? 'stranded' : downed ? 'downed' : 'bench';
-  const label =
-    unavailable && inParty
+  const state: RosterCardState = deployed
+    ? 'deployed'
+    : stranded
+      ? 'stranded'
+      : downed
+        ? 'downed'
+        : retired
+          ? 'retired'
+          : 'bench';
+  const label = retired
+    ? t('guild.retired')
+    : unavailable && inParty
       ? t('guild.undeploy')
       : stranded
         ? t('guild.strandedShort')
@@ -162,6 +187,11 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
           disabled: arena.materials < WIPE_TUNE.reviveMaterials,
         }
       : null,
+    dismiss: {
+      label: t('guild.dismiss'),
+      disabled: arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.party.length <= 1),
+    },
+    retire: memberAtPersonalCap(arena, id) && !retired ? { label: t('guild.retire'), disabled: diving } : null,
     fullReason: disabled && !unavailable ? t('guild.rosterFull', { max: partySeats(arena.cleared) }) : null,
     stateLine: stranded
       ? {
@@ -174,7 +204,9 @@ export function rosterCardModel(arena: GuildProgress, id: string, deployed: bool
         }
       : downed
         ? { text: t('guild.downed'), downed: true }
-        : null,
+        : retired
+          ? { text: t('guild.retired'), downed: false }
+          : null,
   };
 }
 
@@ -217,7 +249,7 @@ function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRe
       if (seat.selected) cell.classList.add('selected');
       if (seat.pick === 'open') cell.classList.add('open-target');
       if (seat.pick === 'blocked') cell.classList.add('blocked');
-      const member = seat.card ? ROSTER[seat.card.id] : undefined;
+      const member = seat.card ? memberDef(arena, seat.card.id) : undefined;
       if (seat.card && member) {
         cell.append(rosterCard(arena, seat.card, member, options));
       } else {
@@ -243,7 +275,7 @@ function rosterBench(
   list.className = 'roster-bench-list';
   list.dataset.rosterBench = '';
   for (const card of bench) {
-    const member = ROSTER[card.id];
+    const member = memberDef(arena, card.id);
     if (member) list.append(rosterCard(arena, card, member, options));
   }
   if (list.childElementCount === 0) return null;
@@ -281,7 +313,7 @@ function rosterCard(
   head.className = 'roster-head';
   const name = document.createElement('span');
   name.className = 'roster-name';
-  name.textContent = t(`member.${member.id}`);
+  name.textContent = memberNameText(member);
   head.append(name);
   const meta = document.createElement('div');
   meta.className = 'roster-meta';
@@ -313,7 +345,26 @@ function rosterCard(
     state.textContent = card.stateLine.text;
     body.append(state);
   }
-  body.append(button);
+  const controls = document.createElement('div');
+  controls.className = 'roster-controls';
+  controls.append(button);
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.className = 'roster-dismiss';
+  dismiss.dataset.dismiss = member.id;
+  dismiss.textContent = card.dismiss.label;
+  dismiss.disabled = card.dismiss.disabled;
+  controls.append(dismiss);
+  if (card.retire) {
+    const retire = document.createElement('button');
+    retire.type = 'button';
+    retire.className = 'roster-retire';
+    retire.dataset.retire = member.id;
+    retire.textContent = card.retire.label;
+    retire.disabled = card.retire.disabled;
+    controls.append(retire);
+  }
+  body.append(controls);
   if (card.revive) {
     const revive = document.createElement('button');
     revive.type = 'button';
@@ -559,6 +610,25 @@ export function toggleDeploy(id: string, refresh: () => void): void {
 export function reviveGuildMember(id: string, refresh: () => void): void {
   const arena = guildArena();
   if (!reviveMember(arena, id)) return;
+  writeGuildProgress(arena);
+  refresh();
+}
+
+// Dismiss a member behind one confirmation. The guild then draws the roster again without it.
+export function dismissRosterMember(id: string, refresh: () => void): void {
+  const arena = guildArena();
+  const member = memberDef(arena, id);
+  if (!member) return;
+  if (!window.confirm(t('guild.dismissConfirm', { name: memberNameText(member) }))) return;
+  if (!dismissMember(arena, id)) return;
+  writeGuildProgress(arena);
+  refresh();
+}
+
+// Retire a member at its own growth cap. It keeps its place in the roster and only teaches after this.
+export function retireRosterMember(id: string, refresh: () => void): void {
+  const arena = guildArena();
+  if (!retireMember(arena, id)) return;
   writeGuildProgress(arena);
   refresh();
 }
