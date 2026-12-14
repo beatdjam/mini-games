@@ -5,7 +5,7 @@ import { DIVE_EXP_TUNE, DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
-import type { RetreatRule } from '../data/gambits.ts';
+import type { GambitRule, RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
   endStrandedWait,
@@ -13,7 +13,6 @@ import {
   memberGrowthKind,
   memberLevel,
   memberRank,
-  memberSlotsFor,
   normalizeMemberRules,
   openDungeons,
   readyMemberIds,
@@ -81,12 +80,19 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     spirit: maxes[at]!.spirit,
     alive: true,
   }));
+  const parts = guildParts(progress);
+  const rules: Record<string, GambitRule[]> = {};
+  for (const id of ids) {
+    const def = ROSTER[id]!;
+    rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, def, memberRank(progress, id));
+  }
   const retreat = options.retreat.length > 0 ? options.retreat.map(rule => cloneRetreat(rule)) : [neverRetreat()];
   const dive: GuildDive = {
     dungeon: options.dungeon,
     floorIndex: 0,
     seed: options.seed >>> 0,
     members,
+    rules,
     retreat,
     records: [],
     depth: 0,
@@ -102,15 +108,8 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
 // their own levels and growth, and the dungeon's own level for the enemies.
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
-  const parts = guildParts(progress);
-  const gambits = dive.members.map((member, at) => {
-    const def = ROSTER[member.id];
-    return def ? normalizeMemberRules(progress.rules[member.id] ?? [], parts, def, ranks[at] ?? 1) : [];
-  });
-  const slotLimit = dive.members.reduce((most, member, at) => {
-    const def = ROSTER[member.id];
-    return def ? Math.max(most, memberSlotsFor(parts, def, ranks[at] ?? 1)) : most;
-  }, 0);
+  const gambits = dive.members.map(member => dive.rules[member.id] ?? []);
+  const slotLimit = dive.members.reduce((most, member) => Math.max(most, dive.rules[member.id]?.length ?? 0), 0);
   return createBattle({
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
     seed: floorSeed(dive.seed, dive.floorIndex),

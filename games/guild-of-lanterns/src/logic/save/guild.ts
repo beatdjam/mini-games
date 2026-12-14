@@ -79,7 +79,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     rules,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
-    dives: readDives(data.dives),
+    dives: readDives(data.dives, rules),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
     memberExp: readMemberExp(data.memberExp, conquered.length),
@@ -111,6 +111,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       floorIndex: dive.floorIndex,
       seed: dive.seed,
       members: dive.members,
+      rules: dive.rules,
       retreat: dive.retreat,
       depth: dive.depth,
     })),
@@ -218,19 +219,19 @@ function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]
   return seats;
 }
 
-// The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats and the
-// retreat rows. A dive that no longer fits the dungeon table is dropped.
-function readDives(raw: unknown): GuildDive[] {
+// The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats, the rules they
+// took into it and the retreat rows. A dive that no longer fits the dungeon table is dropped.
+function readDives(raw: unknown, guildRules: Readonly<Record<string, readonly GambitRule[]>>): GuildDive[] {
   if (!Array.isArray(raw)) return [];
   const dives: GuildDive[] = [];
   for (const item of raw) {
-    const dive = readDive(item);
+    const dive = readDive(item, guildRules);
     if (dive) dives.push(dive);
   }
   return dives;
 }
 
-function readDive(raw: unknown): GuildDive | null {
+function readDive(raw: unknown, guildRules: Readonly<Record<string, readonly GambitRule[]>>): GuildDive | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
@@ -249,6 +250,7 @@ function readDive(raw: unknown): GuildDive | null {
     floorIndex: clampCount(value.floorIndex, 0, floors - 1),
     seed: readSeed(value.seed),
     members,
+    rules: readDiveRules(value.rules, members, guildRules),
     retreat: readRetreatRules(value.retreat, floors),
     records: [],
     depth: clampCount(value.depth, 0, floors),
@@ -256,6 +258,30 @@ function readDive(raw: unknown): GuildDive | null {
     exp: 0,
     money: 0,
   };
+}
+
+// The rules a saved dive carries. A dive from an older save has none, so it takes the guild's rules for its members
+// once when it is read. Either way the dive keeps its own copy.
+function readDiveRules(
+  raw: unknown,
+  members: readonly GuildDiveMember[],
+  guildRules: Readonly<Record<string, readonly GambitRule[]>>,
+): Record<string, GambitRule[]> {
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+  const rules: Record<string, GambitRule[]> = {};
+  for (const member of members) {
+    const def = ROSTER[member.id];
+    if (!def) continue;
+    const rawList = saved ? saved[member.id] : undefined;
+    const list: readonly unknown[] = Array.isArray(rawList) ? rawList : (guildRules[member.id] ?? []);
+    const kept: GambitRule[] = [];
+    for (const item of list) {
+      const rule = parseGambitRule(item, def.classKind);
+      if (rule) kept.push(rule);
+    }
+    rules[member.id] = kept;
+  }
+  return rules;
 }
 
 function readDiveMember(raw: unknown): GuildDiveMember | null {

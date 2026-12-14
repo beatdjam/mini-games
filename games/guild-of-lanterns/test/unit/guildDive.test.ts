@@ -219,6 +219,38 @@ test('a dive keeps the seats chosen for its members', () => {
   expect(dive!.members.map(member => member.seat)).toEqual([6, 1]);
 });
 
+// A rule changed while the party is away reaches the guild, not the dive already out: leaving the page and coming back
+// replays the same floor from the rules the dive took in.
+test('changing a rule while the party is out leaves the dive floor as it was', () => {
+  const options = { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] } as const;
+  const control = allLeaguesConqueredGuild();
+  const away = allLeaguesConqueredGuild();
+  const controlDive = createGuildDive(control, options)!;
+  const awayDive = createGuildDive(away, options)!;
+  // The page starts the floor, then leaves before it ends and drops the battle.
+  startGuildDiveBattle(away, awayDive);
+  for (const id of DIVE_MEMBERS) away.rules[id] = [{ when: { kind: 'alwaysSelf' }, then: 'guard' }];
+
+  const controlRecord = startGuildDiveBattle(control, controlDive);
+  while (!controlRecord.done) stepBattle(controlRecord);
+  const awayRecord = startGuildDiveBattle(away, awayDive);
+  while (!awayRecord.done) stepBattle(awayRecord);
+
+  expect(finishGuildDiveFloor(away, awayDive, awayRecord)).toEqual(
+    finishGuildDiveFloor(control, controlDive, controlRecord),
+  );
+
+  // The same change before the dive starts does reach the floor, so the dive's own copy is what keeps it fixed.
+  const changed = allLeaguesConqueredGuild();
+  for (const id of DIVE_MEMBERS) changed.rules[id] = [{ when: { kind: 'alwaysSelf' }, then: 'guard' }];
+  const changedDive = createGuildDive(changed, options)!;
+  const changedRun = startGuildDiveBattle(changed, changedDive);
+  while (!changedRun.done) stepBattle(changedRun);
+  expect(finishGuildDiveFloor(changed, changedDive, changedRun)).not.toEqual(
+    finishGuildDiveFloor(control, controlDive, controlRecord),
+  );
+});
+
 test('a member stranded on a deeper floor waits for a party that reaches it', () => {
   const progress = allLeaguesConqueredGuild();
   progress.stranded['mage-1'] = { dungeon: 'forest', floor: 3, left: WIPE_TUNE.lostAfter };
@@ -350,6 +382,7 @@ test('the open dungeons, the dives, the experience and the materials are saved a
   expect(loaded.dives).toHaveLength(1);
   expect(loaded.dives[0]?.dungeon).toBe('forest');
   expect(loaded.dives[0]?.members.map(item => item.id)).toEqual([member.id]);
+  expect(loaded.dives[0]?.rules[member.id]).toEqual(dive!.rules[member.id]);
   expect(deployedMembers(loaded).map(item => item.id)).not.toContain(member.id);
   expect(loaded.stranded['swordsman-2']).toEqual({ dungeon: 'forest', floor: 2, left: 3 });
   expect(loaded.downed).toEqual(['cleric-1']);

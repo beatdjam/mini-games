@@ -57,6 +57,8 @@ export interface GuildDive {
   floorIndex: number; // 0-based; the floor to fight next
   seed: number;
   members: GuildDiveMember[];
+  // The rules each member took into the dive, by id. A later change in the guild does not reach a dive already out.
+  rules: Record<string, GambitRule[]>;
   retreat: RetreatRule[];
   records: DiveFloor[];
   depth: number;
