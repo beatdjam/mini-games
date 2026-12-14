@@ -438,6 +438,7 @@
 - 施設（票2569）は宿舎と訓練所。建てる・増やす段ごとにお金と素材を払う。値は `FACILITY_TUNE` in `src/data/guild.ts`、仕組みは `buildFacility`・`facilityCost`・`facilityStage` in `src/logic/guild/facility.ts`。
   - 宿舎は段ごとに名簿の上限を増やす。上限は `rosterCap` in `src/logic/guild/roster.ts`。
   - 訓練所は段ごとに教師の数を増やす。訓練所を建てるまで教師は置けない。`teacherCap`。
+  - 訓練所は段ごとに、ダンジョンへまとめて出せる組の数も増やす。組の数の上限は `partyGroupCap` in `src/logic/guild/diveParty.ts`。
   - 段は表の最後で止まる。お金か素材が足りないときは建てない。
 - 教師は、個人の成長の上限に届いた仲間か、引退した仲間から置く。定義は `teacherEligible`・`appointTeacher` in `src/logic/guild/facility.ts`。
   - 訓練所の段の数まで置ける。潜行中・遭難中・倒れている仲間は置かない。
@@ -529,9 +530,10 @@
   - 制覇で開いた技・作戦の枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。作戦の枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。ギルドの上限が上がったときは「ギルドの上限 Lv（前） → （後）」も1行で出す。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
-- 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・ダンジョンごとの組・遭難した仲間・倒れた仲間・仲間ごとの経験・お金・素材・スカウトの候補・スカウトで来た仲間・去った仲間・引退した仲間・施設の段・教師・見習い・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
-  - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行を持つ（12章）。
-  - ダンジョンごとの組は `GuildProgress.diveParties` に持つ。組ごとの id・ダンジョン・潜る仲間・席・引き返す条件を持つ（12章）。
+- 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・精算した組の結果・組の一覧・遭難した仲間・倒れた仲間・仲間ごとの経験・お金・素材・スカウトの候補・スカウトで来た仲間・去った仲間・引退した仲間・施設の段・教師・見習い・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
+  - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行・出た組の id を持つ（12章）。
+  - 精算した組の結果は `GuildProgress.settledDives` に、全部の組が帰るまで持つ（12章）。
+  - 組の一覧は `GuildProgress.diveParties` に持つ。組ごとの id・ダンジョン・潜る仲間・席・引き返す条件を持つ。組は訓練所の段で決まる数まで持て、同じ仲間は1つの組にだけ入る（12章）。
   - 遭難した仲間は `GuildProgress.stranded` に、ダンジョン・階・残りの回数を持つ。倒れた仲間は `GuildProgress.downed` に持つ（12章）。
   - お金（`GuildProgress.money`）は借りでマイナスになる。保存もマイナスのまま読み戻す。
   - 保存の版は `ARENA_SAVE_VERSION`。前の版の保存は読まずに、最初から始める。
@@ -550,8 +552,13 @@
   - 潜行は始めたときの席と作戦を `GuildDive` に持つ。潜っている間はその席と作戦で戦い、離れてから仲間のルールを変えても、その潜行の階は変わらない（票2567）。
   - 潜っている仲間は、帰るまで闘技場の試合に出さない。`deployedMembers` in `src/logic/arena.ts`。
     - 闘技場の組（`GuildProgress.party`）と席は潜っても変えない。潜行中の仲間は席に残り、試合では除く。
-- ギルドはダンジョンごとに前回の組を覚える（票2586）。保存の形は `DiveParty` in `src/logic/dive.ts` の一覧 `GuildProgress.diveParties` で、組ごとに id・行き先のダンジョン・潜る仲間・席・引き返す条件を持つ。今は1ダンジョンにつき1組だけ使う。定義は `divePartyFor`・`rememberDiveParty`・`diveDeparture` in `src/logic/guild/diveParty.ts`。
-  - 潜行が終わるたびに、その潜行の仲間・席・引き返す条件を覚える。
+- ギルドは組の一覧から、複数の組をまとめてダンジョンへ出せる。まとめて出撃は組の数だけ `createGuildDive` を呼び、各組は独立して階を進む。定義は `launchGuildDives` in `src/logic/guildDive.ts`。
+  - 1組だけでも出せ、組ごとに行き先のダンジョン・潜る仲間・席・引き返す条件を持つ。
+  - 組の数の上限は `partyGroupCap` in `src/logic/guild/diveParty.ts`。`PARTY_GROUP_TUNE.base` 組から始まり、訓練所の段ごとに増える（10章）。
+  - 同じ仲間は2組に入らない。出すときに `readyMemberIds` が、ほかの組にいる仲間と出せない仲間を抜く。
+  - 引き返し・全滅・救助は今の決まりのまま。全滅した組の遭難した階を別の組が抜けると、その組の仲間を連れ帰る。ほかの組が潜っている間は、連盟の救援は来ない。
+- ギルドは組の一覧に前回の組を覚える（票2586）。保存の形は `DiveParty` in `src/logic/dive.ts` の一覧 `GuildProgress.diveParties` で、組ごとに id・行き先のダンジョン・潜る仲間・席・引き返す条件を持つ。定義は `divePartyFor`・`setDiveParty`・`rememberDiveParty`・`diveDeparture` in `src/logic/guild/diveParty.ts`。
+  - 潜行が終わるたびに、その潜行の仲間・席・引き返す条件を、出た組に覚える。
   - 次にそのダンジョンの出発を開くと、覚えている組と引き返す条件を出す。
   - 初めてのダンジョンは闘技場の出場の組と席を下書きにし、引き返す条件は `INITIAL_RETREAT` から始める。
   - 覚えている仲間が出せないとき（遭難・倒れ・ロスト・解雇・引退・教師・見習い・ほかの潜行中）は、その人だけ抜いて席を空ける。
@@ -574,6 +581,7 @@
     - 上限に届いた仲間には経験が入らず、その分は捨てる。
   - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
+- 精算した組の結果は、全部の組が帰るまで `GuildProgress.settledDives` に取っておく。全部帰ったら `guildBatchResult` in `src/logic/guildDive.ts` が、組ごとの終わり方・深さ・経験・お金と素材・遭難と、合計を返す。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
   - 試作の画面の潜行は、味方のレベルを画面から選び、敵は敵表のレベルで戦う。ギルドの潜行は `floorLevels` の階ごとのレベルで戦う。
 
@@ -590,6 +598,7 @@
   - 主ボタン「潜る」で潜行を始める。
   - 階を抜けるたびに潜行の状態を保存し、画面を離れてもダンジョンのタブから続きを再生できる。定義は `writeGuildProgress`・`resumeGuildDive`。
 - 潜行の再生は戦う画面を使う。定義は `startGuildDiveRun`・`startGuildDiveFloor`・`endGuildDiveFloor`。
+  - 複数の組を同時に潜らせるときは、組ごとに1つの `FightSession` を持つ。速さは全部の組で共通にし、上の帯の1つで決める。定義は `src/ui/app/runtime.ts`。
   - 画面の上に「森 3 / 5 階」の形で、潜っているダンジョンと階を出す。
   - 階を抜けるたびに、抜けた階と残り HP、引き返す条件のどの行で引き返したか（どの行も当てはまらなければ進んだこと）を1行で出す。
   - 速さは闘技場と同じ。開発用の「すぐ結果」では階を続けて回す。「結果へ」は潜行では出さない。
@@ -915,11 +924,12 @@
 | --- | --- | --- |
 | `LEAGUE_RESCUE_TUNE.moneyPerMemberLevel` | 2 | お金; 遭難した仲間1人と、その仲間が待っていたダンジョンのレベル1つあたりの代金 |
 
-名簿・スカウト・救助・施設・始めのお金の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE` in `src/data/guild.ts`。すべて仮。
+名簿・スカウト・救助・施設・始めのお金・組の数の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE`・`PARTY_GROUP_TUNE` in `src/data/guild.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
 | `GUILD_TUNE.rosterCap` | 8 | 人; 宿舎を建てる前の名簿の上限 |
+| `PARTY_GROUP_TUNE.base` | 2 | 組; 訓練所を建てる前に持てる組の数 |
 | `SCOUT_TUNE.candidates` | 3 | 人; 受付が持つスカウトの候補の数 |
 | `SCOUT_TUNE.seed` | 1 | 種; 最初の候補の組 |
 | `SCOUT_TUNE.minLevel` | 1 | レベル; 候補の今のレベルの下限 |

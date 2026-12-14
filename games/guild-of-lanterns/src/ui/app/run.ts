@@ -24,7 +24,12 @@ import {
   type DiveState,
   type GuildDive,
 } from '../../logic/dive.ts';
-import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../../logic/guildDive.ts';
+import {
+  createGuildDive,
+  clearSettledDives,
+  finishGuildDiveFloor,
+  startGuildDiveBattle,
+} from '../../logic/guildDive.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { formatRetreat } from '../screens/departure.ts';
 import { showFightTab } from '../screens/fight.ts';
@@ -456,6 +461,11 @@ function showGuildBetween(record: DiveFloor): void {
 // The dive's result: how it ended, the depth, the materials, the experience each member brought home and the floors.
 function showGuildDiveResult(dive: GuildDive): void {
   paintGuildDiveResult(guildDiveResultModel(guildArena(), dive));
+  // Every party of a single dive is home, so the batch keeps no per-party result after this frame.
+  if (guildArena().dives.length === 0) {
+    clearSettledDives(guildArena());
+    writeGuildProgress(guildArena());
+  }
 }
 
 function showBetween(record: DiveFloor): void {

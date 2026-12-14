@@ -74,6 +74,8 @@ export interface GuildDive {
   dungeon: DungeonId;
   floorIndex: number; // 0-based; the floor to fight next
   seed: number;
+  // The remembered party the dive set out from, when the guild launched it as one of a batch.
+  partyId?: string;
   members: GuildDiveMember[];
   // The rules each member took into the dive, by id. A later change in the guild does not reach a dive already out.
   rules: Record<string, GambitRule[]>;
@@ -92,6 +94,21 @@ export interface GuildDive {
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does
   // not keep them, since a settled dive leaves the guild's list.
   levelsBefore?: Record<string, number>;
+}
+
+// A dive the guild settled while other parties of the batch are still out. The guild keeps its result until every
+// party is home, then sums the batch into one result.
+export interface SettledDive {
+  dungeon: DungeonId;
+  end: DiveEnd;
+  depth: number;
+  exp: number;
+  money: number;
+  materials: number;
+  // The floor a wiped party fell on, or null for a party that came home or cleared.
+  stranded: number | null;
+  // The league's rescue of the guild when this settle left nobody to send.
+  rescue: LeagueRescue | null;
 }
 
 // One floor, as the page shows it after the battle.

@@ -30,6 +30,7 @@ import {
   conqueredLeagues,
   createGuildProgress,
   dropUsedFresh,
+  normalizeDiveParties,
   normalizeFormation,
   normalizeGuildRules,
   normalizeMemberRules,
@@ -39,7 +40,7 @@ import {
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
-import type { GuildDive, GuildDiveMember, DiveParty } from '../dive.ts';
+import type { GuildDive, GuildDiveMember, DiveParty, LeagueRescue, SettledDive } from '../dive.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
@@ -47,7 +48,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 13;
+export const ARENA_SAVE_VERSION = 14;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -62,6 +63,7 @@ export interface RawGuildSave {
   fresh?: unknown;
   dungeons?: unknown;
   dives?: unknown;
+  settledDives?: unknown;
   diveParties?: unknown;
   stranded?: unknown;
   downed?: unknown;
@@ -126,6 +128,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
     dives: readDives(data.dives, rules, members),
+    settledDives: readSettledDives(data.settledDives),
     diveParties: readDiveParties(data.diveParties, roster, members),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
@@ -147,6 +150,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   refreshOpenDungeons(progress);
   normalizeFormation(progress);
   normalizeGuildRules(progress);
+  normalizeDiveParties(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   return progress;
 }
@@ -168,10 +172,21 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       dungeon: dive.dungeon,
       floorIndex: dive.floorIndex,
       seed: dive.seed,
+      partyId: dive.partyId,
       members: dive.members,
       rules: dive.rules,
       retreat: dive.retreat,
       depth: dive.depth,
+    })),
+    settledDives: progress.settledDives.map(party => ({
+      dungeon: party.dungeon,
+      end: party.end,
+      depth: party.depth,
+      exp: party.exp,
+      money: party.money,
+      materials: party.materials,
+      stranded: party.stranded,
+      rescue: party.rescue,
     })),
     diveParties: progress.diveParties.map(party => ({
       id: party.id,
@@ -337,6 +352,42 @@ function readDives(
   return dives;
 }
 
+// The results of the parties that came home while others were still out. A batch result waits for them; a row that no
+// longer fits the dungeon table or the ends is dropped.
+function readSettledDives(raw: unknown): SettledDive[] {
+  if (!Array.isArray(raw)) return [];
+  const parties: SettledDive[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const value = item as Record<string, unknown>;
+    if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) continue;
+    if (value.end !== 'return' && value.end !== 'clear' && value.end !== 'wipe') continue;
+    const dungeon = value.dungeon as DungeonId;
+    const stranded = readNumber(value.stranded);
+    parties.push({
+      dungeon,
+      end: value.end,
+      depth: clampCount(value.depth, 0, DUNGEONS[dungeon].floors.length),
+      exp: readCount(value.exp),
+      money: readCount(value.money),
+      materials: readCount(value.materials),
+      stranded: stranded === null ? null : Math.max(1, Math.floor(stranded)),
+      rescue: readLeagueRescue(value.rescue),
+    });
+  }
+  return parties;
+}
+
+function readLeagueRescue(raw: unknown): LeagueRescue | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  return {
+    members: readCount(value.members),
+    cost: readCount(value.cost),
+    debt: readCount(value.debt),
+  };
+}
+
 // The parties the guild remembers for its dungeons. A party names its dungeon, the members in seat order, their seats and
 // the retreat rows. A member the guild no longer has is dropped, and its seat is not refilled.
 function readDiveParties(
@@ -413,7 +464,7 @@ function readDive(
     diveMembers.push(member);
   }
   if (diveMembers.length === 0) return null;
-  return {
+  const dive: GuildDive = {
     dungeon,
     floorIndex: clampCount(value.floorIndex, 0, floors - 1),
     seed: readSeed(value.seed),
@@ -427,6 +478,8 @@ function readDive(
     money: 0,
     materials: 0,
   };
+  if (isString(value.partyId) && value.partyId !== '') dive.partyId = value.partyId;
+  return dive;
 }
 
 // The rules a saved dive carries. A dive from an older save has none, so it takes the guild's rules for its members

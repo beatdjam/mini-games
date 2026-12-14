@@ -114,8 +114,11 @@ import {
   currentDive,
   currentGuildDive,
   fightSession,
+  guildPlaybackInProgress,
+  guildPlaybacksList,
   setCurrentDive,
   setCurrentGuildDive,
+  setGuildPlaybackSpeed,
   stageField,
 } from './runtime.ts';
 import {
@@ -199,8 +202,8 @@ function isDungeonMode(): boolean {
 // frame has shown yet. Leaving then asks once before the page goes back to the games list.
 function battleInProgress(): boolean {
   if (screen() !== 'fight') return false;
-  const guildDive = currentGuildDive();
-  if (guildDive) return !guildDive.end;
+  const parties = guildPlaybacksList();
+  if (parties.length > 0) return parties.some(party => !party.dive.end) || guildPlaybackInProgress();
   const dive = currentDive();
   if (dive) return !dive.end;
   return fightSession().inProgress();
@@ -983,6 +986,7 @@ function setSpeed(next: Speed): void {
   // A saved instant never survives outside the development entries: the speeds a player picks are the multipliers.
   const speed: Speed = next === 'instant' && !devToolsEnabled() ? 4 : next;
   fightSession().setSpeed(speed);
+  setGuildPlaybackSpeed(speed);
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.classList.toggle('active', button.dataset.speed === speedKey(speed));
   });

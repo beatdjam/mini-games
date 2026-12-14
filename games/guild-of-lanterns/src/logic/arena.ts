@@ -71,7 +71,17 @@ export {
   rosterFull,
 } from './guild/roster.ts';
 export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
-export { diveDeparture, divePartyFor, rememberDiveParty, type DiveDeparture } from './guild/diveParty.ts';
+export {
+  diveDeparture,
+  divePartyFor,
+  normalizeDiveParties,
+  partyGroupCap,
+  rememberDiveParty,
+  removeDiveParty,
+  setDiveParty,
+  type DiveDeparture,
+  type DivePartyInput,
+} from './guild/diveParty.ts';
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
 export { finishArenaMatch, startArenaBattle, type ArenaSettle } from './guild/arenaBattle.ts';
 export {

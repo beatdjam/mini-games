@@ -44,6 +44,8 @@ export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floo
 export function leagueRescue(progress: GuildProgress): LeagueRescue | null {
   const entries = Object.entries(progress.stranded);
   if (entries.length === 0) return null;
+  // A party still below may reach the stranded floor, so the league waits until the last party is home.
+  if (progress.dives.length > 0) return null;
   if (readyMemberIds(progress).length > 0) return null;
   let cost = 0;
   for (const [id, entry] of entries) {

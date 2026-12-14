@@ -7,7 +7,7 @@ import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type Guil
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
-import type { DiveParty, GuildDive } from '../dive.ts';
+import type { DiveParty, GuildDive, SettledDive } from '../dive.ts';
 import {
   experienceForLevel,
   guildLevelCap,
@@ -44,7 +44,8 @@ export interface GuildProgress {
   fresh: string[]; // the archive's condition and action parts not used yet
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
-  diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per dungeon now
+  settledDives: SettledDive[]; // the dives settled while other groups are still out
+  diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per group
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
   downed: string[]; // the rescued members waiting for a revive
   memberExp: Record<string, number>; // the experience each member has stored
@@ -101,6 +102,7 @@ export function createGuildProgress(): GuildProgress {
     fresh: [],
     dungeons: [],
     dives: [],
+    settledDives: [],
     diveParties: [],
     stranded: {},
     downed: [],
