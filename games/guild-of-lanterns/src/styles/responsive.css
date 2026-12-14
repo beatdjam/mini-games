@@ -37,6 +37,15 @@
     flex-direction: column;
     height: auto;
   }
+  .home-split {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    gap: var(--gl-gap);
+  }
+  .home-receptionist {
+    max-height: 280px;
+  }
   #glLeagues {
     flex: none;
     grid-template-rows: none;
@@ -94,6 +103,7 @@
   .roster-bench-list,
   .reception-scouts,
   .facility-cards,
+  .home-entries,
   .archive-list {
     grid-template-columns: minmax(0, 1fr);
   }

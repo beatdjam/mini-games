@@ -448,10 +448,19 @@
 
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はホーム。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
+- 開いたときの最初の画面はホーム。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、ホームの札は `src/ui/screens/home.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
   - 画面共通の上の帯のタブはホーム・出撃・ギルドの3つ。出撃の小さいタブは闘技場・ダンジョン、ギルドの小さいタブは仲間・作戦の一覧・受付・施設で、開いた親の小さいタブを画面の上の段に並べる。どの画面も同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`・`setGuildParentTab`・`setGuildTab`。
   - 親のタブを切り替えると、その親で前に開いていた小さいタブを開く。小さいタブを開くと親もそのタブの親になる。定義は `guildTabsFor`・`guildParentOf` in `src/ui/app/state.ts`。
-  - ホームのタブは空の画面。定義は `#glGuild [data-guild-panel="home"]`。
+  - ホームの画面は、左に受付嬢の絵、右に「今やれること」の札を優先の高い順に `VIEW_TUNE.homeCards` 枚まで縦に並べ、札の下に闘技場とダンジョンへの小さめの入口を2つ置く。札の高さは中身に合わせる。定義は `src/ui/screens/home.ts`。
+    - 札は救助・育てる・次の試合・施設・スカウトの順に出す。
+      - 救助は遭難した組ごとに、ダンジョンと階・人数・ロストまでの残りを出し、受付のタブへ行く。残りの少ない組を先に並べる。
+      - 育てるは、出場していてギルドの上限に届いていない仲間の人数とレベル・上限を出し、開いているダンジョンのうち上限以下で最もレベルの高いものの出発の画面へ行く。開いているダンジョンが無ければ出さない。
+      - 次の試合は、まだ制覇していない最初のリーグの次の試合の名前と、リーグと第何試合を出し、その試合の組む画面へ行く。全リーグを制覇したギルドには出さない。
+      - 施設とスカウトは、上の札が `VIEW_TUNE.homeCards` 枚に満たないときだけ出す。施設は建てられる施設の名前と値段、スカウトは候補の人数と最も安い値段を出し、施設のタブと受付のタブへ行く。
+    - 候補が無いときは札と見出しを出さず、入口だけを残す。
+    - 入口は闘技場（次の試合のリーグと試合の名前）とダンジョン（選ぶダンジョンの階の数とレベル）を出し、それぞれの小さいタブを開く。ダンジョンは、開いているダンジョンのうち上限以下で最もレベルの高いものを選び、開いていなければ森を出す。
+    - 受付嬢の絵は受付のタブと同じ部品 `paintReceptionist` in `src/ui/parts/receptionist.ts` で描く。
+    - ホームの札と入口は 1280×800 でスクロールしない。
   - ギルドの画面の地に、ギルドホールのドット絵 `assets/backdrops/bg-guild-hall.png` を `cover` で敷き、ぼかさない。絵の上に藍の幕 `--gl-guild-hall-veil` を1枚かけ、札・文字・タブを今と同じように読めるままにする。定義は `#glGuild` in `src/styles/guild.css`。
   - タブの手前に、ギルドのお金と素材の数を出す。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuildPurse`・`renderGuildCap`。
   - 闘技場のタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
@@ -1162,6 +1171,7 @@
 | --- | --- | --- |
 | `VIEW_TUNE.speeds` | 1・2・4 | 倍; 再生の速さ |
 | `VIEW_TUNE.batchRuns` | 100 | 回; 「100回」と「試し撃ち」で回す数 |
+| `VIEW_TUNE.homeCards` | 3 | 枚; ホームの画面に一度に出す「今やれること」の札の数 |
 | `VIEW_TUNE.hpPctSteps` | 25・30・50・75 | %; HP と MP（気力）の条件で選べる段階 |
 | `VIEW_TUNE.attackSec` | 0.22 | s; 撃つ線か弾の長さ |
 | `VIEW_TUNE.floatSec` | 0.7 | s; ダメージと回復の数字が浮かんで消えるまで |

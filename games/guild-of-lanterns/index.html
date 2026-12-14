@@ -95,7 +95,16 @@
       <button type="button" data-guild-tab="facilities" data-i18n="guild.facilities"></button>
     </div>
     <div class="guild-body">
-      <div class="guild-panel" data-guild-panel="home" hidden></div>
+      <div class="guild-panel" id="glHome" data-guild-panel="home" hidden>
+        <div class="home-split">
+          <div id="glHomeReceptionist" class="home-receptionist"></div>
+          <section class="home-main">
+            <h2 id="glHomeHeading" class="home-heading" data-i18n="home.title"></h2>
+            <div id="glHomeCards" class="home-cards"></div>
+            <div id="glHomeEntries" class="home-entries"></div>
+          </section>
+        </div>
+      </div>
       <div class="guild-panel" data-guild-panel="leagues" hidden>
         <div class="league-split" id="glLeagueSplit">
           <div id="glLeagues" class="league-list"></div>

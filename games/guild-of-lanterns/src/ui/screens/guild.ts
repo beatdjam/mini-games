@@ -94,6 +94,7 @@ export function guildClearModel(arena: GuildProgress): GuildClearModel {
 
 // The lists the frame's tabs draw, one painter per pane. The frame calls only the open tab's painters.
 export interface GuildPanes {
+  home(): void;
   leagues(): void;
   matches(): void;
   roster(): void;
@@ -110,7 +111,10 @@ export function renderGuild(panes: GuildPanes): void {
   renderGuildPurse();
   renderGuildCap();
   renderClearRecord(model.showClearRecord);
-  if (model.parent === 'home') return;
+  if (model.parent === 'home') {
+    panes.home();
+    return;
+  }
   switch (model.tab) {
     case 'leagues':
       panes.leagues();

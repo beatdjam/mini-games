@@ -49,6 +49,7 @@ import {
   selectedMemberIndex,
   setArenaMatch,
   setDiveFloorView,
+  setGuildTab,
   setResetConfirming,
 } from './state.ts';
 
@@ -211,6 +212,23 @@ function wireFightRoot(w: Wiring): void {
 // The guild's tabs and the four lists behind them, the trial and the clear screen.
 function wireGuildRoot(w: Wiring): void {
   wireGuildTabs(w.guildPanes);
+  $('glHome').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-home-go]');
+    if (!button) return;
+    const go = button.dataset.homeGo;
+    if (go === 'dungeon') {
+      w.openDungeonDeparture(button.dataset.homeDungeon as DungeonId, false);
+      return;
+    }
+    if (go === 'match') {
+      w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
+      return;
+    }
+    if (go === 'reception' || go === 'facilities') {
+      setGuildTab(go);
+      renderGuild(w.guildPanes);
+    }
+  });
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
     if (!button) return;

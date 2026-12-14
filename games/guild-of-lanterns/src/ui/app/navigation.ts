@@ -77,6 +77,7 @@ import { deepestStrandedFloor, renderDiveStates, renderDungeons } from '../scree
 import { renderFacilities } from '../screens/facilities.ts';
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
+import { renderHome } from '../screens/home.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
 import { hideResultFrame, prepareFightActions } from '../screens/result.ts';
@@ -724,6 +725,7 @@ function boardInput(): BoardInput {
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
 const guildPanes: GuildPanes = {
+  home: renderHome,
   leagues: renderLeagues,
   matches: renderLeagueMatches,
   roster: () =>
