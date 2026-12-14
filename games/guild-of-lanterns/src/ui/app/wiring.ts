@@ -393,7 +393,7 @@ function wireControlSounds(): void {
       if (!element) return;
       if (element.matches(':disabled')) return;
       if (element.matches('.rule-move')) return; // moveRuleOrder answers with the row's own tick
-      const name = element.matches('[data-guild-tab]')
+      const name = element.matches('[data-guild-tab], [data-guild-parent]')
         ? 'gl.tab'
         : element.matches('.fight-chip, .rule-word, .gl-chip')
           ? 'gl.chip'

@@ -4,7 +4,16 @@ import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import { ROSTER } from '../../data/roster.ts';
 import { deployedMembers, guildLevelCap, leagueConquered, partySeats, type GuildProgress } from '../../logic/arena.ts';
-import { guildArena, guildTab, setGuildTab, type GuildTab } from '../app/state.ts';
+import {
+  guildArena,
+  guildParentTab,
+  guildTab,
+  guildTabsFor,
+  setGuildParentTab,
+  setGuildTab,
+  type GuildParentTab,
+  type GuildTab,
+} from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
@@ -12,8 +21,13 @@ import { memberPortraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
-// The tab order in the top bar, as the HTML lays it out.
-export const GUILD_TABS: readonly GuildTab[] = ['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities'];
+// The top bar's tabs, in the order the HTML lays them out.
+export const GUILD_PARENT_TABS: readonly GuildParentTab[] = ['home', 'sortie', 'guild'];
+
+export interface GuildParentItem {
+  id: GuildParentTab;
+  active: boolean;
+}
 
 export interface GuildTabItem {
   id: GuildTab;
@@ -21,18 +35,22 @@ export interface GuildTabItem {
 }
 
 export interface GuildFrameModel {
+  parent: GuildParentTab;
+  parents: GuildParentItem[];
   tab: GuildTab;
   tabs: GuildTabItem[];
   deployed: string;
   showClearRecord: boolean;
 }
 
-// The frame's choices: which tab is open, the roster's count line, and the clear record's button once every league is
-// conquered.
-export function guildFrameModel(arena: GuildProgress, tab: GuildTab): GuildFrameModel {
+// The frame's choices: which top tab and small tab are open, the roster's count line, and the clear record's button
+// once every league is conquered.
+export function guildFrameModel(arena: GuildProgress, parent: GuildParentTab, tab: GuildTab): GuildFrameModel {
   return {
+    parent,
+    parents: GUILD_PARENT_TABS.map(id => ({ id, active: id === parent })),
     tab,
-    tabs: GUILD_TABS.map(id => ({ id, active: id === tab })),
+    tabs: guildTabsFor(parent).map(id => ({ id, active: id === tab })),
     deployed: t('guild.deployedCount', {
       n: deployedMembers(arena).length,
       max: partySeats(arena.cleared),
@@ -87,11 +105,12 @@ export interface GuildPanes {
 }
 
 export function renderGuild(panes: GuildPanes): void {
-  const model = guildFrameModel(guildArena(), guildTab());
+  const model = guildFrameModel(guildArena(), guildParentTab(), guildTab());
   renderGuildTabs(model);
   renderGuildPurse();
   renderGuildCap();
   renderClearRecord(model.showClearRecord);
+  if (model.parent === 'home') return;
   switch (model.tab) {
     case 'leagues':
       panes.leagues();
@@ -117,9 +136,15 @@ export function renderGuild(panes: GuildPanes): void {
   }
 }
 
-// The tab click: keep the chosen tab in the page state, then draw just that tab's pane.
+// The tab clicks: a top tab opens the small tab that list had, and a small tab opens its own list.
 export function wireGuildTabs(panes: GuildPanes): void {
   $('glGuildTabs').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-parent]');
+    if (!button) return;
+    setGuildParentTab((button.dataset.guildParent as GuildParentTab) ?? 'home');
+    renderGuild(panes);
+  });
+  $('glGuild').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
     if (!button) return;
     setGuildTab((button.dataset.guildTab as GuildTab) ?? 'leagues');
@@ -128,14 +153,24 @@ export function wireGuildTabs(panes: GuildPanes): void {
 }
 
 function renderGuildTabs(model: GuildFrameModel): void {
-  document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-tab]').forEach(button => {
+  document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-parent]').forEach(button => {
+    button.classList.toggle(
+      'active',
+      model.parents.some(item => item.id === button.dataset.guildParent && item.active),
+    );
+  });
+  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-subtabs]').forEach(row => {
+    row.hidden = row.dataset.guildSubtabs !== model.parent;
+  });
+  document.querySelectorAll<HTMLButtonElement>('#glGuild [data-guild-tab]').forEach(button => {
     button.classList.toggle(
       'active',
       model.tabs.some(item => item.id === button.dataset.guildTab && item.active),
     );
   });
+  const shown = model.parent === 'home' ? 'home' : model.tab;
   document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
-    panel.hidden = panel.dataset.guildPanel !== model.tab;
+    panel.hidden = panel.dataset.guildPanel !== shown;
   });
 }
 

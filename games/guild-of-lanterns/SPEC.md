@@ -448,11 +448,13 @@
 
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
-  - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョン・受付・施設を切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
+- 開いたときの最初の画面はホーム。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
+  - 画面共通の上の帯のタブはホーム・出撃・ギルドの3つ。出撃の小さいタブは闘技場・ダンジョン、ギルドの小さいタブは仲間・作戦の一覧・受付・施設で、開いた親の小さいタブを画面の上の段に並べる。どの画面も同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`・`setGuildParentTab`・`setGuildTab`。
+  - 親のタブを切り替えると、その親で前に開いていた小さいタブを開く。小さいタブを開くと親もそのタブの親になる。定義は `guildTabsFor`・`guildParentOf` in `src/ui/app/state.ts`。
+  - ホームのタブは空の画面。定義は `#glGuild [data-guild-panel="home"]`。
   - ギルドの画面の地に、ギルドホールのドット絵 `assets/backdrops/bg-guild-hall.png` を `cover` で敷き、ぼかさない。絵の上に藍の幕 `--gl-guild-hall-veil` を1枚かけ、札・文字・タブを今と同じように読めるままにする。定義は `#glGuild` in `src/styles/guild.css`。
   - タブの手前に、ギルドのお金と素材の数を出す。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuildPurse`・`renderGuildCap`。
-  - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
+  - 闘技場のタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
     - 帯の下に、灯り・名前・状態・説明・敵の顔・試合の数・敵のレベル・制覇の報酬を出す。状態は挑める・制覇・未開放。
       - 敵のレベルは、低い方と高い方が同じなら「敵 Lv（レベル）」、違えば「敵 Lv（低い方）〜（高い方）」の形で、制覇で上がるギルドの上限は「制覇で上限（レベル）」の形で、制覇の報酬の行に並べる。制覇済みのリーグは上限を出さない。定義は `leagueCardsModel`・`leagueCard` in `src/ui/screens/leagues.ts`。
