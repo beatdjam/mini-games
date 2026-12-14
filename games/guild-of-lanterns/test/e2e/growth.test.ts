@@ -2,6 +2,8 @@
 // a member's level and band on its cards, and the level a dive raised on the result.
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
+import { ARENA_ENEMY_LEVELS } from '../../src/data/growth.ts';
+import type { LeagueId } from '../../src/data/leagues.ts';
 import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
 import { bootPage, change, openGuild, openLeague, setSeed, showGuildTab } from './helpers.ts';
@@ -13,6 +15,14 @@ function growthGuild() {
   for (const id of progress.party) progress.memberExp[id] = experienceForLevel(6) - 1;
   progress.memberExp['cleric-1'] = experienceForLevel(guildLevelCap(progress.conquered.length));
   return progress;
+}
+
+// The league card's enemy level line, built from the table: one value when the range has no step, a range otherwise.
+function enemyLevelLine(id: LeagueId): string {
+  const range = ARENA_ENEMY_LEVELS[id];
+  return range.start === range.max
+    ? t('guild.enemyLevelOne', { n: range.start })
+    : t('guild.enemyLevel', { min: range.start, max: range.max });
 }
 
 beforeAll(async () => {
@@ -60,12 +70,12 @@ test('the build screen’s member card carries the same level and band', () => {
 test('a league card names the enemies’ level and the cap its conquest raises', () => {
   showGuildTab('leagues');
   const novice = el('#glLeagues [data-league="novice"]');
-  expect(novice.querySelector('.league-level')?.textContent).toBe(t('guild.enemyLevel', { min: 3, max: 5 }));
+  expect(novice.querySelector('.league-level')?.textContent).toBe(enemyLevelLine('novice'));
   // A conquered league has no cap left to raise.
   expect(novice.querySelector('.league-cap')).toBeNull();
 
   const horde = el('#glLeagues [data-league="horde"]');
-  expect(horde.querySelector('.league-level')?.textContent).toBe(t('guild.enemyLevel', { min: 8, max: 10 }));
+  expect(horde.querySelector('.league-level')?.textContent).toBe(enemyLevelLine('horde'));
   expect(horde.querySelector('.league-cap')?.textContent).toBe(t('guild.conquestCap', { n: 15 }));
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
