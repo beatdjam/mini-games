@@ -50,6 +50,16 @@ export interface GuildDiveMember {
   alive: boolean;
 }
 
+// A party the guild keeps for a dungeon: the members it sends, the seats they take and the retreat rows it carries. The
+// guild keeps a list of these, one per group; only one per dungeon is used now.
+export interface DiveParty {
+  id: string;
+  dungeon: DungeonId;
+  members: string[]; // in seat order
+  seats: Record<string, Seat>;
+  retreat: RetreatRule[];
+}
+
 // The league's rescue of a stranded party: how many members it brought home, what it charged and what the guild still
 // owes after paying.
 export interface LeagueRescue {

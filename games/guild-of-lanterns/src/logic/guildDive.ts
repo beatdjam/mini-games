@@ -25,6 +25,7 @@ import {
   type GuildProgress,
 } from './arena.ts';
 import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
+import { rememberDiveParty } from './guild/diveParty.ts';
 import {
   floorSeed,
   type DiveEnd,
@@ -265,6 +266,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   }
   const rescue = leagueRescue(progress);
   if (rescue) dive.leagueRescue = rescue;
+  // The dive ended, so the dungeon remembers the party, its seats and its retreat rows for the next departure.
+  rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat);
   // The dive ended, so every teacher's apprentice has had its lesson.
   trainApprentices(progress);
   progress.dives.splice(at, 1);

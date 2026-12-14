@@ -101,6 +101,8 @@ export function updateAgain(): void {
 export function startRun(newSeed: boolean): void {
   // The guild's dive runs once: "Again" never starts it over, so a dive that settled cannot be fought and paid twice.
   if (isDungeonMode() && !newSeed) return;
+  // A match with no member who can go out does not start.
+  if (isArenaMode() && deployedMembers(guildArena()).length === 0) return;
   prepareFightActions(!isDungeonMode());
   syncMusic(sceneNow());
   if (isArenaMode()) startArenaRun(newSeed);

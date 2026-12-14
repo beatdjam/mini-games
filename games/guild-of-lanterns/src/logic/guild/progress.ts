@@ -7,7 +7,7 @@ import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type Guil
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
-import type { GuildDive } from '../dive.ts';
+import type { DiveParty, GuildDive } from '../dive.ts';
 import {
   experienceForLevel,
   guildLevelCap,
@@ -43,6 +43,7 @@ export interface GuildProgress {
   fresh: string[]; // the archive's condition and action parts not used yet
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
+  diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per dungeon now
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
   downed: string[]; // the rescued members waiting for a revive
   memberExp: Record<string, number>; // the experience each member has stored
@@ -96,6 +97,7 @@ export function createGuildProgress(): GuildProgress {
     fresh: [],
     dungeons: [],
     dives: [],
+    diveParties: [],
     stranded: {},
     downed: [],
     memberExp,
@@ -182,7 +184,16 @@ export function readyMemberIds(progress: GuildProgress): string[] {
   );
 }
 
-// The members who go out, in seat order. A member out on a dive, stranded or downed is left out until it comes home.
+// The members who sit in the arena's seats, in seat order: stranded and downed members keep their seats until they come
+// home. A member who is not in the guild is left out.
+export function seatedMembers(progress: GuildProgress): GuildMember[] {
+  return seatOrder(progress)
+    .map(id => memberDef(progress, id))
+    .filter((member): member is GuildMember => member !== undefined);
+}
+
+// The members who can fight for the guild now, in seat order. A member out on a dive, stranded or downed is left out
+// until it comes home.
 export function deployedMembers(progress: GuildProgress): GuildMember[] {
   const ready = new Set(readyMemberIds(progress));
   return seatOrder(progress)

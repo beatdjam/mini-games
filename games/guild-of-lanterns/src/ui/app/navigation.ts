@@ -9,7 +9,6 @@ import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { ENCOUNTERS } from '../../data/encounters.ts';
 import { ENEMIES } from '../../data/enemies.ts';
 import {
-  INITIAL_RETREAT,
   pairAllowed,
   type ActionKind,
   type ConditionKind,
@@ -33,6 +32,7 @@ import {
   arenaMatchOpen,
   deployedMembers,
   deployedSlots,
+  divingMemberIds,
   dungeonOpen,
   guildParts,
   leagueOpen,
@@ -41,9 +41,12 @@ import {
   memberDef,
   memberRank,
   memberRow,
+  memberSeat,
   memberSlotsFor,
+  seatedMembers,
   setMemberSeat,
   type ArenaParts,
+  type GuildProgress,
 } from '../../logic/arena.ts';
 import type { BattleRun } from '../../logic/battle.ts';
 import type { ReachMark } from '../../logic/reach.ts';
@@ -57,6 +60,7 @@ import {
   enemySeat,
   memberFirstRule,
   reachActionFor,
+  type BoardAllyInput,
   type BoardInput,
   type BuildHeadingInput,
   type BuildHeadingMode,
@@ -114,7 +118,6 @@ import {
 } from './runtime.ts';
 import {
   arenaMatch,
-  cloneRetreat,
   diveDungeon,
   diveFloorView,
   divePickSeats,
@@ -134,7 +137,6 @@ import {
   setDiveDungeon,
   setDiveFloorView,
   setDiveRescueFloor,
-  setDiveRetreat,
   setEnemyHelp,
   setGuildParentTab,
   setGuildTab,
@@ -293,13 +295,12 @@ function openBuildScreen(): void {
   renderLocation();
 }
 
-// A dungeon card or its rescue button opens the departure builder. The party is the guild's deployed one; a rescue
-// names the deepest floor the stranded members wait on.
+// A dungeon card or its rescue button opens the departure builder. The party is the one the dungeon remembers, or the
+// guild's deployed one for a dungeon it has not sent a party to; a rescue names the deepest floor the stranded wait on.
 function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   if (!dungeonOpen(guildArena(), id)) return;
   setDiveDungeon(id);
   setDiveRescueFloor(rescue ? deepestStrandedFloor(guildArena(), id) : null);
-  setDiveRetreat([cloneRetreat(INITIAL_RETREAT)]);
   setDiveFloorView(0);
   resetDivePicks();
   setPageMode('dungeon');
@@ -356,8 +357,9 @@ function startTrial(location: PageLocation): void {
 }
 
 // The fight button moves to the fight screen and starts the battle there. Going back to the build screen keeps the
-// chosen match and rules.
+// chosen match and rules. A match with no member who can go out does not start.
 function enterFight(): void {
+  if (isArenaMode() && activeParty().length === 0) return;
   setScreen('fight');
   renderLocation();
   runPage().startRun(true);
@@ -593,6 +595,10 @@ function buildInput(): BuildHeadingInput {
 
 function renderBuildScreen(): void {
   const parts = buildScreenParts(buildInput());
+  const cannotStart = isArenaMode() && activeParty().length === 0;
+  $<HTMLButtonElement>('glFight').disabled = cannotStart;
+  $<HTMLButtonElement>('glTestRun').disabled = cannotStart;
+  $<HTMLButtonElement>('glBatch').disabled = cannotStart;
   clampSelection();
   $('glBuildTop').hidden = false;
   $('glBuildPurpose').textContent = parts.heading;
@@ -743,11 +749,23 @@ function renderBoard(): void {
 }
 
 // The state the model takes: the party as the screen shows it, the opponents, and the member and rule the marks follow.
+// The arena's board keeps a seated member who cannot go out in its seat with a mark; the move and the pick follow the
+// members who can fight.
 function boardInput(): BoardInput {
   const dungeon = isDungeonMode();
   const diveSeats: Record<string, Seat> = dungeon ? { ...divePickSeats() } : {};
   if (dungeon) {
     for (const member of currentGuildDive()?.members ?? []) diveSeats[member.id] = member.seat;
+  }
+  if (isArenaMode()) {
+    return {
+      allies: arenaBoardAllies(),
+      opponents: currentOpponents(),
+      reachMemberIndex: reachMemberIndex(),
+      reachAction: reachAction(),
+      reachWhen: reachWhen(),
+      selectedEnemySeat: enemyHelp()?.seat ?? null,
+    };
   }
   return {
     allies: activeParty().map((slot, index) => {
@@ -759,6 +777,8 @@ function boardInput(): BoardInput {
         reachRow: member ? memberRow(guildArena(), member.id) : slot.row,
         name: memberName(index),
         elements: member ? memberElementChoices(member) : [],
+        battleIndex: index,
+        unavailable: null,
       };
     }),
     opponents: currentOpponents(),
@@ -767,6 +787,33 @@ function boardInput(): BoardInput {
     reachWhen: reachWhen(),
     selectedEnemySeat: enemyHelp()?.seat ?? null,
   };
+}
+
+// The arena's seats as the board shows them: every seated member in its seat, with the ones who cannot fight marked.
+function arenaBoardAllies(): BoardAllyInput[] {
+  const arena = guildArena();
+  const battleIndexes = new Map(deployedMembers(arena).map((member, index) => [member.id, index]));
+  return seatedMembers(arena).map(member => {
+    const seat = memberSeat(arena, member.id);
+    return {
+      slot: { classKind: member.classKind, row: seatRow(seat), seat },
+      member,
+      seat,
+      reachRow: seatRow(seat),
+      name: memberNameText(member),
+      elements: memberElementChoices(member),
+      battleIndex: battleIndexes.get(member.id) ?? null,
+      unavailable: memberUnavailableMark(arena, member.id),
+    };
+  });
+}
+
+// The mark a seated member carries when it cannot go out: downed, stranded or away on a dive.
+function memberUnavailableMark(arena: GuildProgress, id: string): string | null {
+  if (arena.downed.includes(id)) return t('guild.downed');
+  if (arena.stranded[id]) return t('guild.strandedShort');
+  if (divingMemberIds(arena).includes(id)) return t('guild.diving');
+  return null;
 }
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.

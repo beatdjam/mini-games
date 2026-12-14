@@ -6,7 +6,7 @@ import { DUNGEONS } from '../../data/dungeons.ts';
 import type { GambitRule } from '../../data/gambits.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
 import type { DungeonId } from '../../data/types.ts';
-import { startArenaBattle } from '../../logic/arena.ts';
+import { deployedMembers, startArenaBattle } from '../../logic/arena.ts';
 import { battleResult, createBattle, stepBattle } from '../../logic/battle.ts';
 import { runDive } from '../../logic/dive.ts';
 import { emptyTally, tallyInto } from '../../logic/tally.ts';
@@ -114,6 +114,7 @@ export interface BatchInput {
 // here does not advance the guild.
 export function runArenaTestRun(input: BatchInput): void {
   if (!input.arena) return;
+  if (deployedMembers(guildArena()).length === 0) return;
   input.session.stopTimer();
   const base = randomSeed();
   let wins = 0;

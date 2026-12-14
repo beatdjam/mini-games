@@ -20,7 +20,7 @@ import {
 } from '../../data/roster.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
-import { deployedMembers, partySeats, readyMemberIds, type GuildProgress } from '../../logic/arena.ts';
+import { diveDeparture, partySeats, readyMemberIds, type GuildProgress } from '../../logic/arena.ts';
 import {
   cloneRetreat,
   diveDungeon,
@@ -34,6 +34,7 @@ import {
   pageMode,
   setDivePickSeats,
   setDivePicks,
+  setDiveRetreat,
   setReachMemberIndex,
   setSelectedMemberIndex,
 } from '../app/state.ts';
@@ -77,20 +78,13 @@ export function departureModel(arena: GuildProgress, picks: readonly string[]): 
   };
 }
 
-// The departure's starting party: the arena's deployed members and their seats, with unavailable members left out.
+// The departure's starting party: the dungeon's remembered party with the members who cannot go out left in place, or
+// the arena's deployed members and the first retreat row for a dungeon the guild has not sent a party to.
 export function resetDivePicks(): void {
-  const arena = guildArena();
-  const picks = deployedMembers(arena)
-    .map(member => member.id)
-    .slice(0, partySeats(arena.cleared));
-  const seats: Record<string, Seat> = {};
-  for (const id of picks) {
-    const seat = arena.seats[id];
-    if (seat !== undefined) seats[id] = seat;
-  }
-  const choice = normalizeDepartureChoice(arena, picks, seats);
+  const choice = diveDeparture(guildArena(), diveDungeon());
   setDivePicks(choice.picks);
   setDivePickSeats(choice.seats);
+  setDiveRetreat(choice.retreat);
 }
 
 // Give every picked member a seat, keep the front row within its bounds, and put the picks in seat order. The same

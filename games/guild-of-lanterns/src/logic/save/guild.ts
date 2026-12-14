@@ -33,7 +33,7 @@ import {
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
-import type { GuildDive, GuildDiveMember } from '../dive.ts';
+import type { GuildDive, GuildDiveMember, DiveParty } from '../dive.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
@@ -41,7 +41,7 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 11;
+export const ARENA_SAVE_VERSION = 12;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -55,6 +55,7 @@ export interface RawGuildSave {
   fresh?: unknown;
   dungeons?: unknown;
   dives?: unknown;
+  diveParties?: unknown;
   stranded?: unknown;
   downed?: unknown;
   memberExp?: unknown;
@@ -116,6 +117,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
     dives: readDives(data.dives, rules, members),
+    diveParties: readDiveParties(data.diveParties, roster, members),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
     memberExp: readMemberExp(data.memberExp, conquered.length, members),
@@ -160,6 +162,13 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       rules: dive.rules,
       retreat: dive.retreat,
       depth: dive.depth,
+    })),
+    diveParties: progress.diveParties.map(party => ({
+      id: party.id,
+      dungeon: party.dungeon,
+      members: party.members,
+      seats: party.seats,
+      retreat: party.retreat,
     })),
     stranded: progress.stranded,
     downed: progress.downed,
@@ -299,6 +308,64 @@ function readDives(
     if (dive) dives.push(dive);
   }
   return dives;
+}
+
+// The parties the guild remembers for its dungeons. A party names its dungeon, the members in seat order, their seats and
+// the retreat rows. A member the guild no longer has is dropped, and its seat is not refilled.
+function readDiveParties(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+): DiveParty[] {
+  if (!Array.isArray(raw)) return [];
+  const parties: DiveParty[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const party = readDiveParty(item, roster, members, seen);
+    if (party) parties.push(party);
+  }
+  return parties;
+}
+
+function readDiveParty(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+  seen: Set<string>,
+): DiveParty | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.id !== 'string' || value.id === '' || seen.has(value.id)) return null;
+  if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
+  const dungeon = value.dungeon as DungeonId;
+  const ids: string[] = [];
+  if (Array.isArray(value.members)) {
+    for (const id of value.members) {
+      if (!isString(id) || !roster.includes(id) || !members[id] || ids.includes(id)) continue;
+      ids.push(id);
+    }
+  }
+  seen.add(value.id);
+  return {
+    id: value.id,
+    dungeon,
+    members: ids,
+    seats: readDivePartySeats(value.seats, ids),
+    retreat: readRetreatRules(value.retreat, DUNGEONS[dungeon].floors.length),
+  };
+}
+
+function readDivePartySeats(raw: unknown, ids: readonly string[]): Record<string, Seat> {
+  const seats: Record<string, Seat> = {};
+  if (!raw || typeof raw !== 'object') return seats;
+  const used = new Set<Seat>();
+  for (const id of ids) {
+    const value = (raw as Record<string, unknown>)[id];
+    if (!isSeat(value) || used.has(value)) continue;
+    seats[id] = value;
+    used.add(value);
+  }
+  return seats;
 }
 
 function readDive(

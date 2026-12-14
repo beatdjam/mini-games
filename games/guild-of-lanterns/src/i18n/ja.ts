@@ -516,6 +516,7 @@ LANG.ja = {
     'guild.stranded': '遭難（{dungeon} {floor} 階・あと {left} 回）',
     'guild.strandedShort': '遭難',
     'guild.downed': '倒れた',
+    'guild.diving': '潜行中',
     'guild.revive': '蘇生（素材 {n}）',
     'league.novice': '見習いリーグ',
     'league.novice.theme': '兵とゴーレム、最初の癒し手',

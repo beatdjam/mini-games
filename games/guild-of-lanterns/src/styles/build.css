@@ -497,6 +497,23 @@
   white-space: nowrap;
 }
 
+/* A seated member who cannot go out keeps its seat and shows why; the fight leaves it out. */
+.board-token.ally.unavailable {
+  opacity: 0.55;
+}
+
+.board-state {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--gl-danger);
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
 .build-rules {
   display: flex;
   flex-direction: column;

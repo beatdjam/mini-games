@@ -521,6 +521,7 @@ LANG.en = {
     'guild.stranded': 'Stranded ({dungeon} floor {floor}, {left} left)',
     'guild.strandedShort': 'Stranded',
     'guild.downed': 'Down',
+    'guild.diving': 'Away',
     'guild.revive': 'Revive (materials {n})',
     'league.novice': 'Novice League',
     'league.novice.theme': 'Soldiers, a golem and the first healers',

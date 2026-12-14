@@ -23,6 +23,24 @@ test('the roster model puts the party in its seats and the rest on the bench', (
   expect(model.bench[0]!.state).toBe('bench');
 });
 
+test('a stranded or downed member keeps its seat and shows the mark there', () => {
+  const arena = freshGuild();
+  arena.stranded['swordsman-1'] = { dungeon: 'forest', floor: 3, left: 2 };
+  arena.downed.push('archer-1');
+  const model = rosterModel(arena);
+  const front = model.rows[0]!.seats[0]!.card;
+  expect(front?.id).toBe('swordsman-1');
+  expect(front?.state).toBe('stranded');
+  expect(front?.inParty).toBe(true);
+  expect(front?.stateLine?.text).toContain(t('dungeon.forest'));
+  const back = model.rows[1]!.seats[0]!.card;
+  expect(back?.id).toBe('archer-1');
+  expect(back?.state).toBe('downed');
+  expect(back?.toggle.label).toBe(t('guild.undeploy'));
+  expect(model.bench.map(card => card.id)).not.toContain('swordsman-1');
+  expect(model.bench.map(card => card.id)).not.toContain('archer-1');
+});
+
 test('a chosen seat marks the seats it may take and the ones it may not', () => {
   const arena = freshGuild();
   const idle = rosterModel(arena);
