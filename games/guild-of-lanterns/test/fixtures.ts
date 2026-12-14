@@ -1,6 +1,7 @@
 // Fixed saves for the page tests: each state builds the whole guild and, when asked, writes it to localStorage before
 // a test loads the page. The shapes come from arenaSave.ts (GuildProgress) and save.ts (PageSave).
 import { ARENA_MATCHES } from '../src/data/arena.ts';
+import { SCOUT_TUNE } from '../src/data/guild.ts';
 import { LEAGUES } from '../src/data/leagues.ts';
 import { INITIAL_PARTY } from '../src/data/roster.ts';
 import {
@@ -12,6 +13,7 @@ import {
   partySeats,
   refreshOpenDungeons,
   rosterFor,
+  scoutCandidates,
   type GuildProgress,
 } from '../src/logic/arena.ts';
 import { experienceForLevel } from '../src/logic/growth.ts';
@@ -46,6 +48,9 @@ function guildAt(cleared: number): GuildProgress {
       progress.memberExp[recruit] = experienceForLevel(guildLevelCap(at));
   }
   progress.materials = 0;
+  progress.money = 0;
+  progress.scoutSeed = SCOUT_TUNE.seed;
+  progress.scouts = scoutCandidates(SCOUT_TUNE.seed, progress.conquered.length);
   progress.introClosed = true;
   progress.clearSeen = cleared >= ARENA_MATCHES.length;
   normalizeGuildRules(progress);

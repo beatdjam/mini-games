@@ -53,8 +53,16 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 export function normalizeFormation(progress: GuildProgress): void {
   const capacity = partySeats(progress.cleared);
   const downed = new Set(progress.downed);
+  const apprentices = new Set(Object.values(progress.apprentices));
   progress.party = progress.party.filter(
-    (id, at) => ROSTER[id] && !progress.stranded[id] && !downed.has(id) && progress.party.indexOf(id) === at,
+    (id, at) =>
+      (progress.scouted[id] ?? ROSTER[id]) &&
+      !progress.stranded[id] &&
+      !downed.has(id) &&
+      !progress.retired.includes(id) &&
+      !progress.teachers.includes(id) &&
+      !apprentices.has(id) &&
+      progress.party.indexOf(id) === at,
   );
   assignMissingSeats(progress);
   if (progress.party.length > capacity) {
@@ -130,7 +138,7 @@ function assignMissingSeats(progress: GuildProgress): void {
   }
   for (const id of progress.party) {
     if (progress.seats[id]) continue;
-    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const preferred = (progress.scouted[id] ?? ROSTER[id])?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
     const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
     if (seat === undefined) break;
     progress.seats[id] = seat;

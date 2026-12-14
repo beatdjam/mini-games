@@ -45,8 +45,11 @@ export {
   dungeonOpen,
   guildParts,
   leagueProgress,
+  memberDef,
+  memberGrowth,
   memberLevel,
   memberLevelProgress,
+  memberPersonalCapOf,
   memberRank,
   normalizeGuildRules,
   openDungeons,
@@ -57,4 +60,30 @@ export {
 } from './guild/progress.ts';
 export { arenaEnemyLevel, arenaEnemyLevelForMatch, guildLevelCap, memberGrowthKind } from './growth.ts';
 export { endStrandedWait, rescueStranded, reviveMember, strandParty } from './guild/stranded.ts';
+export {
+  dismissMember,
+  hireScout,
+  memberAtPersonalCap,
+  refreshScoutCandidates,
+  retireMember,
+  rosterCap,
+  rosterFull,
+} from './guild/roster.ts';
+export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
+export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
 export { finishArenaMatch, startArenaBattle, type ArenaSettle } from './guild/arenaBattle.ts';
+export {
+  apprenticeExperience,
+  apprenticeOf,
+  appointApprentice,
+  appointTeacher,
+  buildFacility,
+  facilityCost,
+  facilityStage,
+  removeApprentice,
+  removeTeacher,
+  teacherCap,
+  teacherEligible,
+  trainApprentices,
+  type FacilityKind,
+} from './guild/facility.ts';

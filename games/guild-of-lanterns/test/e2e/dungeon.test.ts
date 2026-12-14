@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
+import { DIVE_TUNE } from '../../src/data/dive.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
 import { bootPage, change, noScroll, selectMember, setSeed, showGuildTab } from './helpers.ts';
 
@@ -57,7 +58,8 @@ test('a conquered league opens the forest card, and an instant dive shows experi
   expect(el<HTMLElement>('#glDiveResult').hidden).toBe(false);
   expect(el('#glDiveResult .result-headline').textContent).toBe(t('dive.end.return'));
   const result = el('#glDiveResult').textContent ?? '';
-  expect(result).toContain(t('dive.materials', { n: 6 }));
+  expect(result).toContain(t('dive.money', { n: DIVE_TUNE.moneyPerFloor }));
+  expect(result).toContain(t('dive.materials', { n: DIVE_TUNE.materialsPerFloor }));
   expect(result).toContain(t('dive.expTitle'));
   expect(result).toContain(t('member.swordsman-1'));
 

@@ -2,8 +2,9 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { WIPE_TUNE } from '../../src/data/dive.ts';
-import { normalizeFormation } from '../../src/logic/arena.ts';
-import { freshGuild, noviceConqueredGuild } from '../fixtures.ts';
+import { hireScout, memberPersonalCapOf, normalizeFormation, retireMember } from '../../src/logic/arena.ts';
+import { experienceForLevel } from '../../src/logic/growth.ts';
+import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
 import { rosterCardModel, rosterModel } from '../../src/ui/screens/roster.ts';
 
 test('the roster model puts the party in its seats and the rest on the bench', () => {
@@ -97,4 +98,44 @@ test('a downed card carries the revive button and its material cost', () => {
     label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
     disabled: true,
   });
+});
+
+test('a bench card carries the dismiss button, and retirement waits for the personal cap', () => {
+  const card = rosterCardModel(freshGuild(), 'swordsman-2', false);
+  expect(card.dismiss).toEqual({ label: t('guild.dismiss'), disabled: false });
+  expect(card.retire).toBeNull();
+});
+
+test('the last member and a stranded member cannot be dismissed', () => {
+  const last = freshGuild();
+  last.roster = ['swordsman-1'];
+  last.party = ['swordsman-1'];
+  expect(rosterCardModel(last, 'swordsman-1', true).dismiss.disabled).toBe(true);
+  const stranded = freshGuild();
+  stranded.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 3 };
+  expect(rosterCardModel(stranded, 'swordsman-2', false).dismiss.disabled).toBe(true);
+});
+
+test('a member at its own cap offers retirement, and a retired member only stays on the roster', () => {
+  const arena = allLeaguesConqueredGuild();
+  arena.memberExp['swordsman-2'] = experienceForLevel(memberPersonalCapOf(arena, 'swordsman-2'));
+  expect(rosterCardModel(arena, 'swordsman-2', false).retire).toEqual({
+    label: t('guild.retire'),
+    disabled: false,
+  });
+  expect(retireMember(arena, 'swordsman-2')).toBe(true);
+  const card = rosterCardModel(arena, 'swordsman-2', false);
+  expect(card.state).toBe('retired');
+  expect(card.retire).toBeNull();
+  expect(card.toggle).toEqual({ label: t('guild.retired'), disabled: true, primary: false });
+  expect(card.stateLine).toEqual({ text: t('guild.retired'), downed: false });
+});
+
+test('a scout the desk hired joins the roster bench', () => {
+  const arena = freshGuild();
+  arena.money = 500;
+  const id = arena.scouts[0]!.id;
+  expect(hireScout(arena, id)).toBe(true);
+  const model = rosterModel(arena);
+  expect(model.bench.map(card => card.id)).toContain(id);
 });

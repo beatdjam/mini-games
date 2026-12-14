@@ -386,7 +386,7 @@
 - 仲間ごとに伸び方を持つ。定義は `GROWTH_PACE`・`MEMBER_GROWTH` in `src/data/growth.ts`。
   - 早熟は `turnAt` のレベルまで伸びが大きく、そのあとは小さい。大器晩成はその逆で、普通はどのレベルも同じ割合。
   - 伸び方は2章の職業の伸びを各レベルに配る割合になる。どの伸び方も、最も深い上限のレベルでは普通とほぼ同じ値になる。
-  - 個人の成長の上限は `MEMBER_GROWTH` の `cap`。今の8人は全員、最も深いギルドの上限まで育つ。スカウトはまだ作らない。
+  - 個人の成長の上限は `MEMBER_GROWTH` の `cap`。今の8人は全員、最も深いギルドの上限まで育つ。スカウトで来た仲間は、自分が持つ伸び方と上限に従う（下の「名簿・解雇・引退・スカウト」）。
 - 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
   - 仲間の画面の能力の小さな表も、その仲間のレベルで出す（11章）。
   - 敵のレベルは、闘技場が7章、潜行が12章。
@@ -414,10 +414,43 @@
 | セラ `mage-2` | 風の攻撃 | 土の攻撃 | 光の攻撃 | 範囲攻撃 |
 | ノア `cleric-1` | 回復・守りの祈り | 浄化の光 | — | — |
 
+### 名簿・解雇・引退・スカウト
+
+- 名簿が持てる仲間の数は `GUILD_TUNE.rosterCap` と宿舎の段で決まる（下の「施設・教師・見習い」）。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
+- 仲間は誰でも解雇できる。定義は `dismissMember` in `src/logic/guild/roster.ts`。
+  - 名簿の最後の1人、潜行中の仲間、遭難中の仲間、出場が空になる解雇は断る。
+  - 解雇した仲間は名簿・席・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。
+  - 遭難の待ちが尽きてロストした仲間も、`GuildProgress.departed` に残して戻さない。
+- 引退できるのは、個人の成長の上限に届いた仲間だけ。定義は `memberAtPersonalCap`・`retireMember` in `src/logic/guild/roster.ts`。
+  - 引退した仲間は名簿の人数に数え、出場も潜行もしない。教師にだけなれる。
+  - 引退した仲間が持つルールと経験は残る。
+- 受付はスカウトの候補を `SCOUT_TUNE.candidates` 人持つ。定義は `scoutCandidates`・`scoutPrice` in `src/logic/guild/scout.ts`。
+  - 候補は職業・名前・今のレベル・伸び方・個人の成長の上限を持つ。今のレベルは今のリーグの下限から、ギルドの上限の少し下まで。
+  - 値段は今のレベルと伸びしろで決まる。
+  - 候補はギルドの上限が上がったときと、潜行から帰ったときに入れ替わる。同じ種なら同じ候補になる。
+  - 雇うとお金を払い、名簿に入る。作戦は職業の初めの作戦で、条件は職業のもの。
+  - スカウトで来た仲間は顔の絵を持たない。画面は職業の紋章を出す。
+
+### 施設・教師・見習い
+
+- 施設（票2569）は宿舎と訓練所。建てる・増やす段ごとにお金と素材を払う。値は `FACILITY_TUNE` in `src/data/guild.ts`、仕組みは `buildFacility`・`facilityCost`・`facilityStage` in `src/logic/guild/facility.ts`。
+  - 宿舎は段ごとに名簿の上限を増やす。上限は `rosterCap` in `src/logic/guild/roster.ts`。
+  - 訓練所は段ごとに教師の数を増やす。訓練所を建てるまで教師は置けない。`teacherCap`。
+  - 段は表の最後で止まる。お金か素材が足りないときは建てない。
+- 教師は、個人の成長の上限に届いた仲間か、引退した仲間から置く。定義は `teacherEligible`・`appointTeacher` in `src/logic/guild/facility.ts`。
+  - 訓練所の段の数まで置ける。潜行中・遭難中・倒れている仲間は置かない。
+  - 教師は出場も潜行もしない。置くと出場の組から外す。
+- 見習いは教師1人につき1人置ける。定義は `appointApprentice` in `src/logic/guild/facility.ts`。
+  - 見習いは出せる仲間から置く。置くと出場の組から外す。
+  - 見習いは出場も潜行もしない。潜行か試合が1回終わるたびに経験が入る。`trainApprentices`。
+  - 経験は `APPRENTICE_TUNE.expBase` に、教師のレベル × `APPRENTICE_TUNE.expPerTeacherLevel` を足した値。`apprenticeExperience`。
+  - ギルドの上限と個人の成長の上限で止まり、入らない分は捨てる。
+
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
-  - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョンを切り替える。どのタブも同じ高さに収める。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuild`・`renderGuildTabs`・`renderGuildCap`。
+- 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
+  - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョン・受付・施設を切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
+  - タブの手前に、ギルドのお金と素材の数を出す。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuildPurse`・`renderGuildCap`。
   - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
     - 帯の下に、灯り・名前・状態・説明・敵の顔・試合の数・敵のレベル・制覇の報酬を出す。状態は挑める・制覇・未開放。
@@ -445,6 +478,9 @@
     - 出る仲間の札の下に、その人のルールの1行目を組む画面の行と同じ文で出す。定義は `ruleSentence`。
     - 控えの仲間は席の下の「控え」の欄に並べる。出る仲間が満員で「出場させる」が押せないときだけ一段暗く彩度を落とし、空きがあるときは出る仲間の札と同じ明るさで「出場させる」を主ボタンの見た目にする。定義は `rosterBench`・`rosterCard`。
     - 遭難した仲間の札には「遭難（森 3 階・あと n 回）」を出し、遭難したままでは出場させない。倒れた仲間の札には「倒れた」と、`WIPE_TUNE.reviveMaterials` の素材を払う蘇生のボタンを出す。札の見た目と操作は `rosterCard`・`reviveGuildMember` in `src/ui/screens/roster.ts`。
+    - 札には「解雇」のボタンを出す。押すと確認を1回出し、確かめたら名簿から消える。定義は `dismissRosterMember`。
+    - 個人の成長の上限に届いた仲間の札には「引退」のボタンを出す。引退した仲間は名簿に残り、出場も潜行もせず、教師にだけなれる。札には「引退」を出す。定義は `retireRosterMember`。
+    - 教師と見習いの仲間の札には「教師」「見習い」の印を出す。出場の席には出せない。定義は `rosterCardModel`・`toggleDeploy`。
     - 遭難・倒れた仲間の札は、肖像を `--gl-roster-portrait-small` に縮め、能力の表・属性・技の行を省いて小さくまとめる。人数が多くても 1280×800 ではみ出さない。
     - 画面の上に、出場する仲間の属性を数えて出す。数えるのは魔法使いの使える属性と、出場する仲間が覚えている属性を持つ技（僧侶の普通の攻撃を含む）。同じ属性を持つ仲間の人数を添える（`renderRosterSummary`・`deployedElementCounts`）。
     - 「出場」の人数は出せる人数の上限とともに出す。遭難・倒れた仲間は数えない。出せる人数が満員のときは、押せない「出場させる」の下に、上限の人数と控えへ移す案内を出す。
@@ -453,6 +489,15 @@
     - 札はそのダンジョンの戦場の絵・名前・階の数・出てくる敵の顔を出す。鍵の札は開くリーグを1行で添える。出し分けは `dungeonCardsModel`。
     - 開いた札の「出発」で出発の画面（12章）を開く。遭難した仲間がいるダンジョンには「救助に行く」も置く。
     - 札の下に、潜っている組と遭難した組をダンジョンと階ごとに並べる。潜っている組の「続きから」は、その階から再生を再開する。定義は `renderDiveStates`・`resumeGuildDive`。
+  - 受付のタブは、左に受付嬢の絵、右にスカウトの候補と救助の依頼を並べる。定義は `renderReception` in `src/ui/screens/reception.ts`。
+    - 受付嬢の絵は `assets/ui/receptionist.png` があれば出し、無ければ絵の枠だけを空けておく。定義は `paintReceptionist`。
+    - スカウトの候補の札は、職業の紋章・名前・職業・レベル・個人の成長の上限・伸び方（普通以外）・値段・「雇う」を出す。お金が足りないときと名簿が満員のときは「雇う」を押せない見た目にする。定義は `receptionModel`・`scoutCard`。
+    - 救助の依頼は、遭難した組ごとにダンジョンと階・人数・値段・「依頼する」を出す。お金が足りないときは「依頼する」を押せない見た目にする。定義は `rescueCard`。
+    - 受付の札と一覧は 1280×800 で縦のスクロールを出さない。
+  - 施設のタブは、宿舎と訓練所の札を2列に並べる。定義は `renderFacilities`。
+    - 札には名前・今の段・効き目の数字・次の段の値段・「建てる」か「増築する」を出す。最後の段では次の値段の代わりに「最上段」を出し、ボタンを置かない。お金か素材が足りないときはボタンを押せない見た目にする。定義は `facilityCards`。
+    - 訓練所の札には、段の数だけ教師の枠と見習いの枠を並べる。枠を押すと、置ける仲間だけを並べた一覧を開き、置いた枠では「外す」も出す。教師の枠を空にすると、その見習いも外れる。定義は `facilitySlots`・`facilityTeacherChoices`・`facilityApprenticeChoices`。
+    - 施設の札は 1280×800 で縦のスクロールを出さない。
 - 出る仲間の席は、組む画面の盤面に置く（15章）。盤面は前列1〜3と後列4〜6の2段3列の味方のマスと、向かい合う相手の2段3列のマスを持つ。空いた席も点線で出す。
   - 仲間の駒を押して選び、空いた席か他の仲間の席を押すと、選んだ仲間がそこへ動く。他の仲間がいれば入れ替える。
   - 前列は `FORMATION_TUNE.frontMin` 人以上、出せる人数に応じた `formationFrontMax` 人以下。空にする下げ方と、上限を超える上げ方はできない。決まりは `normalizeFormation`・`setMemberSeat` in `src/logic/arena.ts`。
@@ -465,7 +510,7 @@
   - 制覇で開いた技・作戦の枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。作戦の枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。ギルドの上限が上がったときは「ギルドの上限 Lv（前） → （後）」も1行で出す。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
-- 保存は `ARENA_SAVE_KEY`。作戦の一覧・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・遭難した仲間・倒れた仲間・仲間ごとの経験・素材・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
+- 保存は `ARENA_SAVE_KEY`。作戦の一覧・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・遭難した仲間・倒れた仲間・仲間ごとの経験・お金・素材・スカウトの候補・スカウトで来た仲間・去った仲間・引退した仲間・施設の段・教師・見習い・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
   - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行を持つ（12章）。
   - 遭難した仲間は `GuildProgress.stranded` に、ダンジョン・階・残りの回数を持つ。倒れた仲間は `GuildProgress.downed` に持つ（12章）。
   - 保存の版は `ARENA_SAVE_VERSION`。前の版の保存は読まずに、最初から始める。
@@ -494,12 +539,12 @@
 | 踏破 `clear` | 最後の階を抜けた |
 | 全滅 `wipe` | 味方が全員倒れた |
 
-- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値と素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
+- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値とお金・素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
   - 経験値は、潜った仲間それぞれに同じ量が入る。人数で割らない。量は `guildDiveExperience` in `src/logic/guildDive.ts`。
     - 抜けた階ごとの量は `DIVE_EXP_TUNE.floorExp` を深さの順に足し、ダンジョンのレベルを掛けた値。
     - ダンジョンのレベルより `DIVE_EXP_TUNE.lowLevelGap` 以上高い仲間には、`DIVE_EXP_TUNE.lowLevelMul` を掛ける。
     - 上限に届いた仲間には経験が入らず、その分は捨てる。
-  - `DIVE_TUNE.moneyPerFloor` × 深さを、`GuildProgress.materials` に素材として足す。
+  - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
   - 試作の画面の潜行は、レベルを画面から選ぶ。ギルドの潜行はダンジョンのレベルを使う。
@@ -531,6 +576,9 @@
   - 遭難した組は潜行の一覧から外れ、経験も素材も持ち帰らない。
   - ギルドにほかに出せる仲間がいないときは遭難させず、その組は帰る。
 - 別の組が同じダンジョンに潜り、遭難した階まで抜けると、その階までの遭難した仲間を連れ帰る。連れ帰った仲間は倒れた状態になり、蘇生するまで出せない。定義は `rescueStranded` in `src/logic/arena.ts`。
+- 遭難した仲間は、受付に救助の依頼を出すことでも連れ帰れる。定義は `rescueRequests`・`requestRescue` in `src/logic/guild/rescue.ts`。
+  - 依頼はダンジョンと階ごとの組に分かれ、値段は遭難した階と人数で決まる（`RESCUE_TUNE`）。自分で救助に行くより高い。
+  - お金を払うとその組は倒れた状態で戻り、蘇生するまで出せない。
 - 遭難したまま、ほかの潜行か試合が終わるたびに、仲間ごとの残りの回数が1つ減る。`WIPE_TUNE.lostAfter` 回でロストし、名簿・席・ルール・経験から消える。定義は `endStrandedWait` in `src/logic/arena.ts`。
   - 最初の仲間（`INITIAL_MEMBERS`）はロストしない。残りの回数は1で止める。
 - 倒れた仲間は、ギルドで `WIPE_TUNE.reviveMaterials` の素材を払うと蘇生する。定義は `reviveMember` in `src/logic/arena.ts`。
@@ -802,7 +850,8 @@
 | `DIVE_TUNE.restMp` | 0.2 | 階の間で、生きている味方が最大 MP に対して取り戻す割合 |
 | `DIVE_TUNE.restSpirit` | 0.2 | 階の間で、生きている味方が最大の気力に対して取り戻す割合 |
 | `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値（試作の潜行） |
-| `DIVE_TUNE.moneyPerFloor` | 6 | 抜けた1階あたりの素材（`money`） |
+| `DIVE_TUNE.moneyPerFloor` | 6 | お金; 抜けた1階あたりの `GuildProgress.money` |
+| `DIVE_TUNE.materialsPerFloor` | 2 | 素材; 抜けた1階あたりの `GuildProgress.materials` |
 | `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階に着いた」が最初に選ぶ階 |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
@@ -821,6 +870,39 @@
 | --- | --- | --- |
 | `WIPE_TUNE.lostAfter` | 5 | 回; 遭難した仲間がロストするまでに、ほかの潜行か試合が終わってよい回数 |
 | `WIPE_TUNE.reviveMaterials` | 10 | 素材; 倒れた仲間1人を蘇生する費用 |
+
+名簿・スカウト・救助・施設の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `GUILD_TUNE.rosterCap` | 8 | 人; 宿舎を建てる前の名簿の上限 |
+| `SCOUT_TUNE.candidates` | 3 | 人; 受付が持つスカウトの候補の数 |
+| `SCOUT_TUNE.seed` | 1 | 種; 最初の候補の組 |
+| `SCOUT_TUNE.minLevel` | 1 | レベル; 候補の今のレベルの下限 |
+| `SCOUT_TUNE.levelBelowGuildCap` | 1 | レベル; 候補の今のレベルをギルドの上限より下に置く幅 |
+| `SCOUT_TUNE.mageElements` | 2 | 属性; スカウトの魔法使いが使える属性の数 |
+| `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
+| `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
+| `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |
+| `RESCUE_TUNE.base` | 24 | お金; 救助の依頼の基準の値段 |
+| `RESCUE_TUNE.perFloor` | 6 | お金; 遭難した階1つあたりに足す値段 |
+| `RESCUE_TUNE.perMember` | 10 | お金; 遭難した仲間1人あたりに足す値段 |
+| `FACILITY_TUNE.barracks.placesPerStage` | 2 | 人; 宿舎の段ごとに増える名簿の上限 |
+| `FACILITY_TUNE.training.placesPerStage` | 1 | 人; 訓練所の段ごとに増える教師の数 |
+
+施設の段ごとの値段は `FACILITY_TUNE.<施設>.costs` in `src/data/guild.ts`。すべて仮。
+
+| 施設 | 段1 | 段2 | 段3 |
+| --- | --- | --- | --- |
+| 宿舎 `barracks` | お金 30・素材 10 | お金 60・素材 20 | お金 100・素材 40 |
+| 訓練所 `training` | お金 24・素材 8 | お金 48・素材 16 | お金 80・素材 30 |
+
+見習いの値は `APPRENTICE_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `APPRENTICE_TUNE.expBase` | 10 | 経験; 潜行か試合が1回終わるたびに入る経験 |
+| `APPRENTICE_TUNE.expPerTeacherLevel` | 1 | 経験; 教師のレベル1あたりに足す経験 |
 
 ダンジョンの値は `DUNGEONS` in `src/data/dungeons.ts`。すべて仮。
 

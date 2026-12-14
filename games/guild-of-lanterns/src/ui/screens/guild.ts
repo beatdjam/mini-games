@@ -1,4 +1,4 @@
-// The guild screen's frame: the four top tabs and the clear screen. The lists behind each tab come from the screens
+// The guild screen's frame: the five top tabs and the clear screen. The lists behind each tab come from the screens
 // and arrive as the painters below; the frame draws only the tab that is showing.
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
@@ -13,7 +13,7 @@ import { memberPortraitUrl } from '../members.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
 // The tab order in the top bar, as the HTML lays it out.
-export const GUILD_TABS: readonly GuildTab[] = ['leagues', 'roster', 'archive', 'dungeons'];
+export const GUILD_TABS: readonly GuildTab[] = ['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities'];
 
 export interface GuildTabItem {
   id: GuildTab;
@@ -82,11 +82,14 @@ export interface GuildPanes {
   archive(): void;
   dungeons(): void;
   dives(): void;
+  reception(): void;
+  facilities(): void;
 }
 
 export function renderGuild(panes: GuildPanes): void {
   const model = guildFrameModel(guildArena(), guildTab());
   renderGuildTabs(model);
+  renderGuildPurse();
   renderGuildCap();
   renderClearRecord(model.showClearRecord);
   switch (model.tab) {
@@ -104,6 +107,12 @@ export function renderGuild(panes: GuildPanes): void {
     case 'dungeons':
       panes.dungeons();
       panes.dives();
+      break;
+    case 'reception':
+      panes.reception();
+      break;
+    case 'facilities':
+      panes.facilities();
       break;
   }
 }
@@ -132,6 +141,13 @@ function renderGuildTabs(model: GuildFrameModel): void {
 
 function renderClearRecord(show: boolean): void {
   $('glClearRecord').hidden = !show;
+}
+
+// The guild's money and materials beside the top tabs, and its level cap after them.
+function renderGuildPurse(): void {
+  const arena = guildArena();
+  $('glGuildMoney').textContent = t('dive.money', { n: arena.money });
+  $('glGuildMaterials').textContent = t('dive.materials', { n: arena.materials });
 }
 
 // The guild's level cap beside the top tabs: the level its members can reach right now.

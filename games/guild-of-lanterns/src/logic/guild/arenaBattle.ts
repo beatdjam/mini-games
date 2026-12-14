@@ -4,19 +4,23 @@ import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena
 import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
 import { ROSTER, ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
-import { arenaEnemyLevel, experienceForLevel, guildLevelCap, memberGrowthKind } from '../growth.ts';
+import { arenaEnemyLevel, experienceForLevel, guildLevelCap } from '../growth.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from '../mastery.ts';
 import { memberSlotsFor, normalizeMemberRules } from './party.ts';
 import {
   deployedMembers,
   deployedSlots,
   guildParts,
+  memberDef,
+  memberGrowth,
   memberLevel,
   memberRank,
   normalizeGuildRules,
   refreshOpenDungeons,
   type GuildProgress,
 } from './progress.ts';
+import { refreshScoutCandidates } from './roster.ts';
+import { trainApprentices } from './facility.ts';
 import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
 import { endStrandedWait } from './stranded.ts';
 
@@ -40,7 +44,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
   const party = deployedSlots(progress);
   const ranks = members.map(member => memberRank(progress, member.id));
   const levels = members.map(member => memberLevel(progress, member.id));
-  const growth = members.map(member => memberGrowthKind(member.id));
+  const growth = members.map(member => memberGrowth(progress, member.id));
   const partyGambits = members.map((member, at) =>
     normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
   );
@@ -85,6 +89,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   const conquered: League[] = [];
   const recruited: GuildMember[] = [];
   const alwaysRewards: ArenaPart[] = [];
+  const conquestsBefore = progress.conquered.length;
   if (won) {
     for (const league of LEAGUES) {
       if (!leagueConquered(progress.cleared, league)) continue;
@@ -95,7 +100,11 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
       }
       if (league.recruit && !progress.roster.includes(league.recruit)) {
         progress.roster.push(league.recruit);
-        progress.roster = ROSTER_ORDER.filter(id => progress.roster.includes(id));
+        // The fixed members keep the roster table's order; a scouted member stays behind them.
+        progress.roster = [
+          ...ROSTER_ORDER.filter(id => progress.roster.includes(id)),
+          ...progress.roster.filter(id => !ROSTER_ORDER.includes(id)),
+        ];
         // The member joins at the cap this conquest raised: the cap before it, one league back.
         const joined = experienceForLevel(guildLevelCap(progress.conquered.length - 1));
         progress.memberExp[league.recruit] = Math.max(progress.memberExp[league.recruit] ?? 0, joined);
@@ -108,7 +117,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   const rankAfter = masteryRankCap(progress.conquered.length);
   const masteryUnlocks: MasteryUnlock[] = [];
   for (const id of progress.roster) {
-    const member = ROSTER[id];
+    const member = memberDef(progress, id);
     if (!member) continue;
     const actions = newMasteryActions(member, rankBefore, rankAfter);
     const slots = masterySlotBonus(rankAfter) - masterySlotBonus(rankBefore);
@@ -120,8 +129,12 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   normalizeGuildRules(progress);
   dropUsedFresh(progress.rules, progress.fresh);
   refreshOpenDungeons(progress);
+  // A conquest raises the guild's level cap, so the desk offers the next three candidates.
+  if (progress.conquered.length > conquestsBefore) refreshScoutCandidates(progress);
   // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
   endStrandedWait(progress);
+  // So did every teacher's apprentice have its lesson.
+  trainApprentices(progress);
   return {
     outcome: result.outcome,
     won,

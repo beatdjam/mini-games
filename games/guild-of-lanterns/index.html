@@ -33,11 +33,15 @@
     </div>
     <div class="topbar-actions">
       <nav class="guild-tabs" id="glGuildTabs" hidden>
+        <span id="glGuildMoney" class="guild-purse"></span>
+        <span id="glGuildMaterials" class="guild-purse"></span>
         <span id="glGuildCap" class="guild-cap"></span>
         <button type="button" data-guild-tab="leagues" data-i18n="guild.leagues"></button>
         <button type="button" data-guild-tab="roster" data-i18n="guild.roster"></button>
         <button type="button" data-guild-tab="archive" data-i18n="guild.archive"></button>
         <button type="button" data-guild-tab="dungeons" data-i18n="guild.dungeons"></button>
+        <button type="button" data-guild-tab="reception" data-i18n="guild.reception"></button>
+        <button type="button" data-guild-tab="facilities" data-i18n="guild.facilities"></button>
       </nav>
       <button id="glBackToGuild" type="button" class="gl-btn" data-i18n="guild.back" hidden></button>
       <div class="topbar-group" id="glTopBuildActions" hidden>
@@ -108,6 +112,24 @@
       <div class="guild-panel" data-guild-panel="dungeons" hidden>
         <div id="glDungeons" class="dungeon-list"></div>
         <div id="glDiveStates" class="dive-states" hidden></div>
+      </div>
+      <div class="guild-panel" id="glReception" data-guild-panel="reception" hidden>
+        <div class="reception-split">
+          <div id="glReceptionist" class="receptionist"></div>
+          <div class="reception-desk">
+            <section class="reception-section" id="glReceptionScoutSection">
+              <h3 class="reception-title" data-i18n="guild.scoutTitle"></h3>
+              <div id="glReceptionScouts" class="reception-scouts"></div>
+            </section>
+            <section class="reception-section" id="glReceptionRescueSection" hidden>
+              <h3 class="reception-title" data-i18n="guild.rescueTitle"></h3>
+              <div id="glReceptionRescues" class="reception-rescues"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="guild-panel" id="glFacilities" data-guild-panel="facilities" hidden>
+        <div id="glFacilityCards" class="facility-cards"></div>
       </div>
     </div>
   </section>

@@ -171,6 +171,7 @@ test('the trial dive’s result shows the depth and reward, and Again leads on',
     depth: 3,
     exp: 30,
     money: 12,
+    materials: 4,
     hpRatio: 0.5,
     floors: [floor(1, 0.8), floor(2, 0.5)],
   };
@@ -220,10 +221,11 @@ test('the guild dive pays each member the same experience and names the stranded
   dive!.depth = 2;
   dive!.exp = 90;
   dive!.money = 12;
+  dive!.materials = 4;
   dive!.records = [floor(1, 0.8), floor(2, 0.4)];
   dive!.expShares = Object.fromEntries(dive!.members.map(member => [member.id, 30]));
   const model = guildDiveResultModel(progress, dive!);
-  expect(model.facts).toEqual([t('dive.depth', { n: 2 }), t('dive.materials', { n: 12 })]);
+  expect(model.facts).toEqual([t('dive.depth', { n: 2 }), t('dive.money', { n: 12 }), t('dive.materials', { n: 4 })]);
   expect(model.expTitle).toBe(t('dive.expTitle'));
   expect(model.expShares.map(share => share.exp)).toEqual([30, 30, 30]);
   expect(model.expShares.map(share => share.name)).toEqual(dive!.members.map(member => `${t(`member.${member.id}`)} `));
@@ -235,6 +237,7 @@ test('the guild dive pays each member the same experience and names the stranded
   dive!.exp = 0;
   dive!.expShares = {};
   dive!.money = 0;
+  dive!.materials = 0;
   const wiped = guildDiveResultModel(progress, dive!);
   expect(wiped.expTitle).toBeNull();
   expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));

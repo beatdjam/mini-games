@@ -62,7 +62,7 @@ test('each dungeon opens with the conquest of its own league', () => {
   expect(dungeonOpen(crypt, 'catacomb')).toBe(true);
 });
 
-test('a dive that comes home shares experience among its members and adds the money as materials', () => {
+test('a dive that comes home shares experience among its members and adds money and materials apart', () => {
   const progress = allLeaguesConqueredGuild();
   const beforeById = DIVE_MEMBERS.map(id => progress.memberExp[id] ?? 0);
   const before = beforeById.reduce((sum, exp) => sum + exp, 0);
@@ -78,10 +78,12 @@ test('a dive that comes home shares experience among its members and adds the mo
   const perMember = guildDiveExperience(1, DUNGEONS.forest.level, 5);
   expect(result!.exp).toBe(perMember * DIVE_MEMBERS.length);
   expect(result!.money).toBe(DIVE_TUNE.moneyPerFloor);
+  expect(result!.materials).toBe(DIVE_TUNE.materialsPerFloor);
   // The second retreat row held, so the party turned back after the first floor.
   expect(result!.floors[0]?.retreat?.held).toBe(1);
 
-  expect(progress.materials).toBe(DIVE_TUNE.moneyPerFloor);
+  expect(progress.money).toBe(DIVE_TUNE.moneyPerFloor);
+  expect(progress.materials).toBe(DIVE_TUNE.materialsPerFloor);
   const gained = DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0) - before;
   expect(gained).toBe(result!.exp);
   DIVE_MEMBERS.forEach((id, at) => expect(progress.memberExp[id]).toBeGreaterThan(beforeById[at]!));
@@ -128,6 +130,7 @@ test('a fixed-seed wipe carries nothing home and strands the party on the floor 
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(result).not.toBeNull();
   expect(result!.end).toBe('wipe');
+  expect(progress.money).toBe(0);
   expect(progress.materials).toBe(0);
   expect(DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0)).toBe(before);
   expect(progress.dives).toHaveLength(0);
@@ -187,6 +190,7 @@ test('a settled dive is not settled again', () => {
   const depth = dive!.depth;
   const records = dive!.records.length;
   const materials = progress.materials;
+  const money = progress.money;
   const exp = { ...progress.memberExp };
 
   const again = startGuildDiveBattle(progress, dive!);
@@ -202,6 +206,7 @@ test('a settled dive is not settled again', () => {
   expect(dive!.depth).toBe(depth);
   expect(dive!.records).toHaveLength(records);
   expect(progress.materials).toBe(materials);
+  expect(progress.money).toBe(money);
   expect(progress.memberExp).toEqual(exp);
   expect(progress.dives).toHaveLength(0);
 });

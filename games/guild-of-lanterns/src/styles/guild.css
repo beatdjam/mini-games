@@ -205,6 +205,12 @@
   --gl-league-hint-pad: 10px; /* provisional (仮): above the one-line how-to-play */
   --gl-archive-face: 18px; /* provisional (仮): a member face on an archive part */
   --gl-archive-locked-opacity: 0.55; /* provisional (仮): a part still behind a lock */
+  --gl-reception-art-width: 300px; /* provisional (仮): the receptionist's picture beside the desk */
+  --gl-reception-gap: 14px; /* provisional (仮): between the picture and the desk's lists */
+  --gl-reception-emblem: 46px; /* provisional (仮): a scout's class emblem on a candidate card */
+  --gl-facility-card-pad: 14px 16px; /* provisional (仮): a facility card's inner padding */
+  --gl-facility-place-height: 52px; /* provisional (仮): one teacher or apprentice place */
+  --gl-facility-picker-width: 240px; /* provisional (仮): the list under a pressed place */
   height: calc(100vh - 98px);
   display: flex;
   flex-direction: column;
@@ -233,6 +239,15 @@
   font-weight: 800;
   white-space: nowrap;
   color: var(--gl-lamp-soft);
+}
+
+.guild-purse {
+  align-self: center;
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--gl-muted);
 }
 
 .guild-tabs button {
@@ -1021,7 +1036,7 @@
 .roster-toggle {
   font-size: var(--gl-font-label);
   padding: 3px 10px;
-  margin-top: 4px;
+  margin-top: 0;
   align-self: flex-start;
 }
 
@@ -1077,6 +1092,365 @@
 .roster-member.stranded .roster-temperament,
 .roster-member.downed .roster-temperament {
   display: none;
+}
+
+.roster-member.retired {
+  border-color: var(--gl-line-faint);
+  opacity: 0.8;
+}
+
+.roster-role {
+  font-size: var(--gl-font-small);
+  line-height: 1.4;
+  font-weight: 800;
+  color: var(--gl-lamp-soft);
+  border: 1px solid var(--gl-line-soft);
+  border-radius: 2px;
+  padding: 0 6px;
+}
+
+.roster-role-apprentice {
+  color: var(--gl-text);
+}
+
+.roster-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.roster-dismiss,
+.roster-retire {
+  font-size: var(--gl-font-tiny);
+  padding: 2px 8px;
+}
+
+.roster-retire {
+  color: var(--gl-lamp-soft);
+}
+
+.guild-panel[data-guild-panel='reception'] {
+  padding-right: 0;
+}
+
+.guild-panel[data-guild-panel='facilities'] {
+  padding-right: 0;
+}
+
+.facility-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--gl-gap);
+  height: 100%;
+}
+
+.facility-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--gl-facility-card-pad);
+  border: 1px solid var(--gl-line-soft);
+  border-radius: var(--gl-radius);
+  background: var(--gl-panel-fill);
+}
+
+.facility-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.facility-name {
+  margin: 0;
+  font-size: var(--gl-font-heading);
+  font-weight: var(--gl-weight-heading);
+  color: var(--gl-name);
+}
+
+.facility-stage {
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--gl-lamp-soft);
+}
+
+.facility-effect {
+  font-size: var(--gl-font-body);
+  font-weight: 800;
+  color: var(--gl-text);
+}
+
+.facility-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  border-top: 1px solid var(--gl-line-faint);
+  padding-top: 8px;
+}
+
+.facility-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: var(--gl-font-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--gl-muted);
+}
+
+.facility-max {
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  color: var(--gl-dim);
+}
+
+.facility-build {
+  font-size: var(--gl-font-small);
+  padding: 4px 12px;
+}
+
+.facility-places {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.facility-place {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.facility-place-button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-height: var(--gl-facility-place-height);
+  padding: 5px 9px;
+  text-align: left;
+  border: 1px dashed var(--gl-line);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-sunk);
+}
+
+.facility-place-button.filled {
+  border-style: solid;
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.facility-place-button:disabled {
+  opacity: 0.45;
+}
+
+.facility-place-label {
+  font-size: var(--gl-font-tiny);
+  letter-spacing: 0.08em;
+  color: var(--gl-dim);
+}
+
+.facility-place-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+  color: var(--gl-name);
+}
+
+.facility-picker {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: var(--gl-facility-picker-width);
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--gl-line);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-panel-fill);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.facility-pick,
+.facility-clear {
+  font-size: var(--gl-font-small);
+  padding: 4px 8px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--gl-text);
+}
+
+.facility-pick:hover,
+.facility-clear:hover {
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.facility-clear {
+  margin-top: 2px;
+  border-top: 1px solid var(--gl-line-faint);
+  border-radius: 0;
+  color: var(--gl-lamp-soft);
+}
+
+.reception-split {
+  display: grid;
+  grid-template-columns: var(--gl-reception-art-width) minmax(0, 1fr);
+  gap: var(--gl-reception-gap);
+  height: 100%;
+  min-height: 0;
+}
+
+.receptionist {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  overflow: hidden;
+  border: 1px dashed var(--gl-line);
+  border-radius: var(--gl-radius);
+  background: var(--gl-sunk);
+}
+
+.receptionist-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.reception-desk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gl-reception-gap);
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.reception-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reception-title {
+  margin: 0;
+  font-size: var(--gl-font-small);
+  letter-spacing: 0.12em;
+  color: var(--gl-dim);
+  text-transform: uppercase;
+}
+
+.reception-scouts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gl-gap);
+}
+
+.reception-scout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 10px;
+  padding: 10px 12px;
+}
+
+.reception-scout-emblem {
+  width: var(--gl-reception-emblem);
+  height: var(--gl-reception-emblem);
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.reception-scout-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.reception-scout-name {
+  font-weight: var(--gl-weight-heading);
+  font-size: var(--gl-font-heading);
+  line-height: 1.3;
+  color: var(--gl-name);
+}
+
+.reception-scout-meta {
+  font-size: var(--gl-font-small);
+  line-height: 1.4;
+  color: var(--gl-muted);
+}
+
+.reception-scout-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  font-size: var(--gl-font-small);
+  line-height: 1.4;
+}
+
+.reception-scout-level,
+.reception-scout-cap,
+.reception-scout-growth {
+  color: var(--gl-lamp-soft);
+}
+
+.reception-scout-price {
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  color: var(--gl-text);
+}
+
+.reception-scout-hire {
+  font-size: var(--gl-font-small);
+  padding: 3px 10px;
+  margin-top: 2px;
+}
+
+.reception-rescues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gl-gap);
+}
+
+.reception-rescue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.reception-rescue-place {
+  font-weight: 800;
+  color: var(--gl-name);
+}
+
+.reception-rescue-members,
+.reception-rescue-price {
+  font-size: var(--gl-font-small);
+  color: var(--gl-muted);
+}
+
+.reception-rescue-go {
+  font-size: var(--gl-font-small);
+  padding: 4px 12px;
 }
 
 .archive-groups {

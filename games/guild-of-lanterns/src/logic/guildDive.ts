@@ -4,20 +4,23 @@
 import { DIVE_EXP_TUNE, DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
-import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
+import { SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
 import type { GambitRule, RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
   endStrandedWait,
   guildParts,
-  memberGrowthKind,
+  memberDef,
+  memberGrowth,
   memberLevel,
   memberRank,
   normalizeMemberRules,
   openDungeons,
   readyMemberIds,
+  refreshScoutCandidates,
   rescueStranded,
   strandParty,
+  trainApprentices,
   type GuildProgress,
 } from './arena.ts';
 import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
@@ -63,7 +66,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   const ids: string[] = [];
   const preferred: (Seat | undefined)[] = [];
   options.members.forEach((id, at) => {
-    if (!ROSTER[id] || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) return;
+    if (!memberDef(progress, id) || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) return;
     if (ids.length >= SEATS.length) return;
     ids.push(id);
     preferred.push(options.seats?.[at]);
@@ -83,7 +86,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   const parts = guildParts(progress);
   const rules: Record<string, GambitRule[]> = {};
   for (const id of ids) {
-    const def = ROSTER[id]!;
+    const def = memberDef(progress, id)!;
     rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, def, memberRank(progress, id));
   }
   const retreat = options.retreat.length > 0 ? options.retreat.map(rule => cloneRetreat(rule)) : [neverRetreat()];
@@ -99,6 +102,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     end: null,
     exp: 0,
     money: 0,
+    materials: 0,
   };
   progress.dives.push(dive);
   return dive;
@@ -114,7 +118,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
     seed: floorSeed(dive.seed, dive.floorIndex),
     levels: dive.members.map(member => memberLevel(progress, member.id)),
-    growth: dive.members.map(member => memberGrowthKind(member.id)),
+    growth: dive.members.map(member => memberGrowth(progress, member.id)),
     enemyLevel: DUNGEONS[dive.dungeon].level,
     party,
     partyGambits: gambits,
@@ -164,7 +168,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
       end = 'clear';
     } else {
       restMembers(dive.members, maxes);
-      const view = retreatView(dive, maxes);
+      const view = retreatView(progress, dive, maxes);
       const held = retreatRowHolds(dive.retreat, view);
       retreat = { rules: dive.retreat, held };
       if (held !== null) end = 'return';
@@ -187,8 +191,10 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     if (end === 'wipe') {
       dive.exp = 0;
       dive.money = 0;
+      dive.materials = 0;
     } else {
       dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
+      dive.materials = dive.depth * DIVE_TUNE.materialsPerFloor;
     }
     settleGuildDive(progress, dive);
   }
@@ -214,6 +220,7 @@ export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveR
     depth: dive.depth,
     exp: dive.exp,
     money: dive.money,
+    materials: dive.materials,
     hpRatio: partyHpRatio(dive.members, maxes),
     floors: dive.records,
   };
@@ -240,9 +247,12 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);
   if (dive.end === 'return' || dive.end === 'clear') {
-    progress.materials += dive.money;
+    progress.money += dive.money;
+    progress.materials += dive.materials;
     dive.levelsBefore = Object.fromEntries(dive.members.map(member => [member.id, memberLevel(progress, member.id)]));
     shareExperience(progress, dive);
+    // The party came home, so the desk offers the next three candidates.
+    refreshScoutCandidates(progress);
   } else if (dive.end === 'wipe') {
     strandParty(
       progress,
@@ -251,6 +261,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
       dive.members.map(member => member.id),
     );
   }
+  // The dive ended, so every teacher's apprentice has had its lesson.
+  trainApprentices(progress);
   progress.dives.splice(at, 1);
 }
 
@@ -265,7 +277,7 @@ function shareExperience(progress: GuildProgress, dive: GuildDive): void {
     const exp = guildDiveExperience(dive.depth, dungeonLevel, level);
     shares[member.id] = exp;
     total += exp;
-    const cap = memberLevelCap(progress.conquered.length, member.id);
+    const cap = memberLevelCap(progress.conquered.length, member.id, memberDef(progress, member.id));
     const held = progress.memberExp[member.id] ?? 0;
     progress.memberExp[member.id] = clampExperience(held + exp, cap);
   }
@@ -286,7 +298,7 @@ function diveSeats(progress: GuildProgress, ids: readonly string[], preferred: r
   });
   for (let at = 0; at < ids.length; at++) {
     if (seats[at] !== undefined) continue;
-    const member = ROSTER[ids[at]!]!;
+    const member = memberDef(progress, ids[at]!)!;
     const preferred = member.row === 'back' ? BACK_SEATS : FRONT_SEATS;
     const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
     if (seat === undefined) continue;
@@ -298,7 +310,7 @@ function diveSeats(progress: GuildProgress, ids: readonly string[], preferred: r
 
 function diveBase(progress: GuildProgress, dive: GuildDive): DiveBase {
   const party: PartySlot[] = dive.members.map(member => ({
-    classKind: ROSTER[member.id]!.classKind,
+    classKind: memberDef(progress, member.id)!.classKind,
     row: seatRow(member.seat),
     seat: member.seat,
   }));
@@ -310,7 +322,8 @@ function diveBase(progress: GuildProgress, dive: GuildDive): DiveBase {
 // the member from these, so the dive's carried HP matches the battle's own numbers.
 function memberMaxes(progress: GuildProgress, ids: readonly string[]): DiveMax[] {
   return ids.map(id => {
-    const stats = memberStats(ROSTER[id]!.classKind, memberLevel(progress, id), 1, BATTLE_RULES, memberGrowthKind(id));
+    const def = memberDef(progress, id)!;
+    const stats = memberStats(def.classKind, memberLevel(progress, id), 1, BATTLE_RULES, memberGrowth(progress, id));
     return {
       hp: Math.round(stats.maxHp * masteryStatMul(memberRank(progress, id))),
       mp: stats.maxMp,
@@ -337,7 +350,7 @@ function restMembers(members: readonly GuildDiveMember[], maxes: readonly DiveMa
   }
 }
 
-function retreatView(dive: GuildDive, maxes: readonly DiveMax[]): RetreatView {
+function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly DiveMax[]): RetreatView {
   let allyHp = 0;
   let allyMaxHp = 0;
   let mageMp = 0;
@@ -349,7 +362,7 @@ function retreatView(dive: GuildDive, maxes: readonly DiveMax[]): RetreatView {
     allyHp += member.hp;
     allyMaxHp += max.hp;
     if (!member.alive) allyFell = true;
-    if (ROSTER[member.id]?.classKind === 'mage') {
+    if (memberDef(progress, member.id)?.classKind === 'mage') {
       mageMp += member.mp;
       mageMaxMp += max.mp;
     }
