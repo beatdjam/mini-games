@@ -88,6 +88,11 @@ export interface Wiring {
   showLeagueMatches(leagueId: string): void;
   openLeagueMatch(leagueId: string, index: number): void;
   openDungeonDeparture(id: DungeonId, rescue: boolean): void;
+  openDiveParty(partyId: string): void;
+  addDiveParty(): void;
+  launchParties(partyIds?: readonly string[]): void;
+  focusWatchParty(partyId: string): void;
+  leaveFight(): void;
   resumeGuildDive(index: number): void;
   startTrial(location: PageLocation): void;
   selectMember(index: number): void;
@@ -137,7 +142,7 @@ function wireBuildRoot(w: Wiring): void {
   $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glBuildFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
-  $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.openGuild());
+  $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.leaveFight());
   $('glBuildFaces').addEventListener('click', event => {
     const face = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-member-index]');
     if (!face) return;
@@ -289,6 +294,26 @@ function wireGuildRoot(w: Wiring): void {
   });
   $('glDungeons').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    const add = target.closest<HTMLButtonElement>('[data-party-add]');
+    if (add) {
+      w.addDiveParty();
+      return;
+    }
+    const all = target.closest<HTMLButtonElement>('[data-party-launch-all]');
+    if (all) {
+      w.launchParties();
+      return;
+    }
+    const launch = target.closest<HTMLButtonElement>('[data-party-launch]');
+    if (launch) {
+      w.launchParties([launch.dataset.partyLaunch ?? '']);
+      return;
+    }
+    const edit = target.closest<HTMLButtonElement>('[data-party-edit]');
+    if (edit) {
+      w.openDiveParty(edit.dataset.partyEdit ?? '');
+      return;
+    }
     const rescue = target.closest<HTMLButtonElement>('[data-dungeon-rescue]');
     if (rescue) {
       w.openDungeonDeparture(rescue.dataset.dungeonRescue as DungeonId, true);
@@ -296,6 +321,10 @@ function wireGuildRoot(w: Wiring): void {
     }
     const go = target.closest<HTMLButtonElement>('[data-dungeon-go]');
     if (go) w.openDungeonDeparture(go.dataset.dungeonGo as DungeonId, false);
+  });
+  $('glWatch').addEventListener('click', event => {
+    const card = (event.target as HTMLElement).closest<HTMLElement>('[data-watch-party]');
+    if (card) w.focusWatchParty(card.dataset.watchParty ?? '');
   });
   $('glDiveStates').addEventListener('click', event => {
     const resume = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-resume]');

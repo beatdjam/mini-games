@@ -982,4 +982,61 @@
   #glBattle.fight-tab-log #glLog {
     display: block;
   }
+  /* The watch screen keeps one party in each row, with its own small stage above the HP bands. */
+  #glWatch {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .watch-list {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .watch-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+  .watch-stage {
+    min-height: 120px;
+  }
+  /* A remembered party stays one column: its art, members and retreat rows stack inside the card. */
+  .dive-party {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto;
+  }
+  .dive-party-art {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 96px;
+  }
+  .dive-party-main {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .dive-party-members {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .dive-party-side {
+    grid-column: 1;
+    grid-row: 4;
+    padding-left: 0;
+    padding-top: 6px;
+    border-left: 0;
+    border-top: 1px solid var(--gl-line-faint);
+  }
+  .dive-party-actions {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  .batch-result-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 2px;
+  }
+  .batch-result-total {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+  }
 }

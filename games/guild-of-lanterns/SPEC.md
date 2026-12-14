@@ -451,7 +451,7 @@
 
 ## 11. ギルドの画面
 
-- 開いたときの最初の画面はホーム。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、ホームの札は `src/ui/screens/home.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、ダンジョンの出発の組む画面の選択は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
+- 開いたときの最初の画面はホーム。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、ホームの札は `src/ui/screens/home.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、ダンジョンの出発の組む画面の選択は `src/ui/screens/departure.ts`、複数の組の眺める画面は `src/ui/screens/watch.ts` と `src/ui/fight/miniStage.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
   - 画面共通の上の帯のタブはホーム・出撃・ギルドの3つ。出撃の小さいタブは闘技場・ダンジョン、ギルドの小さいタブは仲間・作戦の一覧・受付・施設で、開いた親の小さいタブを画面の上の段に並べる。どの画面も同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`・`setGuildParentTab`・`setGuildTab`。
     - 縦持ちでは、開いた親の小さいタブを親のタブの上に横スクロールできる1列で置く（票2590）。
   - 親のタブを切り替えると、その親で前に開いていた小さいタブを開く。小さいタブを開くと親もそのタブの親になる。定義は `guildTabsFor`・`guildParentOf` in `src/ui/app/state.ts`。
@@ -503,7 +503,9 @@
     - 画面の上に、出場する仲間の属性を数えて出す。数えるのは魔法使いの使える属性と、出場する仲間が覚えている属性を持つ技（僧侶の普通の攻撃を含む）。同じ属性を持つ仲間の人数を添える（`renderRosterSummary`・`deployedElementCounts`）。
     - 「出場」の人数は出せる人数の上限とともに出す。遭難・倒れた仲間は数えない。出せる人数が満員のときは、押せない「出場させる」にし、上限の人数と控えへ移す案内は控えの札の `title` に出す。
   - 作戦の一覧のタブは、条件・行動・作戦の枠に分けて並べ、作戦の説明と持っている仲間の顔を出す。まだ持っていない作戦の枠は鍵の札で手に入る所を添える。縦持ちでは札を1列に並べる。並び順と印の決まりは9章。定義は `renderArchive` in `src/ui/screens/archive.ts`。
-  - ダンジョンのタブは、開いているダンジョンの札と、鍵のダンジョンの条件を並べる。縦持ちでは札を1列に並べる。定義は `renderDungeons` in `src/ui/screens/dungeons.ts`。
+  - ダンジョンのタブは、ギルドが覚えている組の一覧、開いているダンジョンの札と、鍵のダンジョンの条件を並べる。縦持ちでは札を1列に並べる。定義は `renderDungeons` in `src/ui/screens/dungeons.ts`。
+    - 組の一覧は、組ごとに名前と人数・行き先のダンジョンと階の数・潜る仲間（席番号と前後）・引き返す条件を出す。「この組を組む」はその組の出発の画面（12章）を開き、「この組だけ出撃」はその組だけを送る。定義は `divePartyModels`・`divePartyCard`。
+    - 「組を足す」は訓練所の段で決まる数まで組を足し、開いていてまだ組の無いダンジョンから始める。「まとめて出撃」は覚えている組を全部送る（12章）。定義は `nextDivePartyDungeon`。
     - 札はそのダンジョンの戦場の絵・名前・階の数・出てくる敵の顔を出す。鍵の札は開くリーグを1行で添える。出し分けは `dungeonCardsModel`。
     - 開いた札の「出発」で出発の画面（12章）を開く。遭難した仲間がいるダンジョンには「救助に行く」も置く。
     - 札の下に、潜っている組と遭難した組をダンジョンと階ごとに並べる。潜っている組の「続きから」は、その階から再生を再開する。定義は `renderDiveStates`・`resumeGuildDive`。
@@ -599,6 +601,10 @@
   - 階を抜けるたびに潜行の状態を保存し、画面を離れてもダンジョンのタブから続きを再生できる。定義は `writeGuildProgress`・`resumeGuildDive`。
 - 潜行の再生は戦う画面を使う。定義は `startGuildDiveRun`・`startGuildDiveFloor`・`endGuildDiveFloor`。
   - 複数の組を同時に潜らせるときは、組ごとに1つの `FightSession` を持つ。速さは全部の組で共通にし、上の帯の1つで決める。定義は `src/ui/app/runtime.ts`。
+  - 2組以上を送ると眺める画面を開く。組ごとに、戦う画面の背景と敵の絵を小さい大きさで描いた舞台・組の名前・ダンジョンと階・仲間の HP の細い帯・印を並べる。定義は `MiniStage` in `src/ui/fight/miniStage.ts`・`renderWatch` in `src/ui/screens/watch.ts`。
+  - 印は、最後に抜けた階（`{n} 階 突破`）・引き返し・踏破・全滅。階を抜けた組は次の階へ進み、引き返し・踏破・全滅の組はその印のまま残る。
+  - 組の表示を押すと、その組の戦う画面を大きく開く。上の帯の「組の様子へ」で眺める画面に戻り、「ギルドへ戻る」でギルドへ戻る。定義は `focusWatchParty`・`leaveFight` in `src/ui/app/navigation.ts`。
+  - 縦持ちでは、眺める画面の組を縦に1列に並べる。
   - 画面の上に「森 3 / 5 階」の形で、潜っているダンジョンと階を出す。
   - 階を抜けるたびに、抜けた階と残り HP、引き返す条件のどの行で引き返したか（どの行も当てはまらなければ進んだこと）を1行で出す。
   - 速さは闘技場と同じ。開発用の「すぐ結果」では階を続けて回す。「結果へ」は潜行では出さない。
@@ -606,6 +612,9 @@
 - 潜行の終わりは結果の枠に、終わり方（帰還・踏破・全滅）・抜けた階・素材・仲間ごとの経験・階ごとの残り HP を出す。定義は `showGuildDiveResult`。
   - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、仲間ごとに入った経験を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
   - 全滅では素材と経験は0になり、遭難した階を1行で出す。連盟の救援が来たときは遭難の行の代わりに、救援と、払ったお金か借りの額を1行で出す。
+- 2組以上をまとめて送ったときは、全部の組が帰るまで組ごとの結果を保持し、1枚の結果の枠に組ごとの終わり方・深さ・経験・お金と素材・遭難と合計を出す。定義は `guildBatchResult` in `src/logic/guildDive.ts`・`showGuildBatchResult` in `src/ui/screens/result.ts`。
+  - ボタンは「ホームへ」と、遭難した組があれば「救助へ」。「救助へ」は受付のタブを開く。
+  - 1組だけ送ったときは、今の潜行と同じ戦う画面と結果の枠を使い、眺める画面は出さない。
 
 ### 遭難・救助・ロスト・蘇生
 

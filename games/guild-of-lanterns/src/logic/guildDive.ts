@@ -58,7 +58,7 @@ export interface GuildBatchOptions {
 }
 
 // One member's full HP, MP and spirit at its own level, with the mastery rank's growth on HP.
-interface DiveMax {
+export interface DiveMax {
   hp: number;
   mp: number;
   spirit: number;
@@ -430,6 +430,11 @@ function diveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
     progress,
     dive.members.map(member => member.id),
   );
+}
+
+// The full values of a dive's members, in its member order: the watch screen draws each member's HP band against them.
+export function guildDiveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
+  return diveMaxes(progress, dive);
 }
 
 function restMembers(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): void {

@@ -20,7 +20,7 @@ import {
 import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
 import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
-import { guildDiveResult } from '../../logic/guildDive.ts';
+import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
@@ -450,6 +450,66 @@ export function diveExpShares(dive: GuildDive): { id: string; exp: number }[] {
   return dive.members.map(member => ({ id: member.id, exp: dive.expShares?.[member.id] ?? 0 }));
 }
 
+// One party's line in the batch's result: how it ended, how deep it went, what it carried home and where a wipe left it.
+export interface BatchDiveRowModel {
+  party: string;
+  end: string;
+  tone: 'win' | 'lose' | 'draw';
+  depth: string;
+  exp: string;
+  reward: string;
+  stranded: string;
+  isStranded: boolean;
+}
+
+// The batch's one result: a line for each party and the totals under them.
+export interface BatchDiveResultModel {
+  headline: ResultHeadlineModel;
+  count: string;
+  head: string[];
+  rows: BatchDiveRowModel[];
+  totalLabel: string;
+  totals: string[];
+  strandedCount: number;
+}
+
+export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultModel {
+  const rows = batch.parties.map((party, index) => ({
+    party: t('guild.divePartyName', { n: index + 1 }),
+    end: t(`dive.end.${party.end}`),
+    tone: party.end === 'clear' ? ('win' as const) : party.end === 'wipe' ? ('lose' as const) : ('draw' as const),
+    depth: t('dive.depth', { n: party.depth }),
+    exp: String(party.exp),
+    reward: t('result.batchTotalReward', { money: party.money, materials: party.materials }),
+    stranded:
+      party.stranded === null
+        ? t('result.batchNone')
+        : t('guild.rescuePlace', { dungeon: t(`dungeon.${party.dungeon}`), floor: party.stranded }),
+    isStranded: party.stranded !== null,
+  }));
+  const anyClear = batch.parties.some(party => party.end === 'clear');
+  return {
+    headline: { text: t('dive.resultTitle'), tone: anyClear ? 'win' : 'draw' },
+    count: t('result.batchCount', { n: batch.parties.length }),
+    head: [
+      t('result.batchParty'),
+      t('result.batchEnd'),
+      t('result.batchDepth'),
+      t('result.batchExp'),
+      t('result.batchReward'),
+      t('result.batchStranded'),
+    ],
+    rows,
+    totalLabel: t('result.batchTotal'),
+    totals: [
+      t('result.batchTotalExp', { n: batch.totals.exp }),
+      t('result.batchTotalReward', { money: batch.totals.money, materials: batch.totals.materials }),
+      t('result.batchTotalStranded', { n: batch.totals.stranded }),
+    ],
+    strandedCount: batch.totals.stranded,
+  };
+}
+
 // The result frame's music: a jingle plays over the screen's song, and the frame ducks the song while it covers the
 // stage. The page keeps the jingle's timer, so it says here whether a jingle already holds the music down.
 export interface ResultAudio {
@@ -510,6 +570,7 @@ export function hideResultFrame(box: HTMLElement): void {
   lastResultBox = null;
   $('glResultReopen').hidden = true;
   duckResultMusic(false);
+  box.classList.remove('batch-result');
   box.hidden = true;
   box.replaceChildren();
   updateStageFilm();
@@ -675,6 +736,86 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   playDiveEndSfx(model.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
+}
+
+// The batch's one result: every party's line and the totals, over the watch screen's last frame. "Home" always shows;
+// a batch that left members stranded also offers the rescue.
+export function showGuildBatchResult(model: BatchDiveResultModel): void {
+  const box = $('glDiveResult');
+  restoreFightActions();
+  box.replaceChildren();
+  prepareFightActions(false);
+  $('glBatch').hidden = true;
+  box.classList.add('batch-result');
+  box.append(resultHeadline(model.headline));
+  box.append(resultMatchName(model.count));
+  const table = document.createElement('div');
+  table.className = 'batch-result-table';
+  const head = document.createElement('div');
+  head.className = 'batch-result-row batch-result-head';
+  for (const text of model.head) {
+    const cell = document.createElement('span');
+    cell.textContent = text;
+    head.append(cell);
+  }
+  table.append(head);
+  for (const row of model.rows) table.append(batchResultRow(row));
+  box.append(table);
+  const total = document.createElement('div');
+  total.className = 'batch-result-total';
+  const label = document.createElement('span');
+  label.className = 'batch-total-label';
+  label.textContent = model.totalLabel;
+  total.append(label);
+  for (const text of model.totals) {
+    const item = document.createElement('span');
+    item.textContent = text;
+    total.append(item);
+  }
+  box.append(total);
+  const actions = document.createElement('div');
+  actions.className = 'result-actions';
+  actions.append(batchGoButton('home', 'home', t('result.goHome'), true));
+  if (model.strandedCount > 0) {
+    actions.append(batchGoButton('rescue', 'reception', t('result.goRescue'), false));
+  }
+  box.append(actions);
+  openResultFrame(box);
+  playOutcomeSound(model.headline.tone === 'win' ? 'win' : null);
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+function batchResultRow(row: BatchDiveRowModel): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'batch-result-row';
+  const party = document.createElement('span');
+  party.className = 'batch-result-party';
+  party.textContent = row.party;
+  const end = document.createElement('span');
+  end.className = `batch-end-${row.tone}`;
+  end.textContent = row.end;
+  const depth = document.createElement('span');
+  depth.textContent = row.depth;
+  const exp = document.createElement('span');
+  exp.textContent = row.exp;
+  const reward = document.createElement('span');
+  reward.textContent = row.reward;
+  const stranded = document.createElement('span');
+  stranded.className = row.isStranded ? 'batch-result-strand' : '';
+  stranded.textContent = row.stranded;
+  line.append(party, end, depth, exp, reward, stranded);
+  return line;
+}
+
+function batchGoButton(next: string, target: string, label: string, primary: boolean): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = primary ? 'gl-btn gl-btn-main result-next' : 'gl-btn result-next';
+  button.dataset.resultNext = next;
+  button.dataset.homeGo = target;
+  button.textContent = label;
+  return button;
 }
 
 // The example the result frame's nth "build this" button applies, or undefined after the frame changed.

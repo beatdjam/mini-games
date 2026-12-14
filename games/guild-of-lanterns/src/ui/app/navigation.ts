@@ -33,6 +33,7 @@ import {
   arenaMatchWon,
   deployedMembers,
   deployedSlots,
+  diveDeparture,
   divingMemberIds,
   dungeonOpen,
   guildParts,
@@ -45,6 +46,7 @@ import {
   memberSeat,
   memberSlotsFor,
   seatedMembers,
+  setDiveParty,
   setMemberSeat,
   type ArenaParts,
   type GuildProgress,
@@ -81,15 +83,16 @@ import {
   renderRetreat,
   resetDivePicks,
 } from '../screens/departure.ts';
-import { deepestStrandedFloor, renderDiveStates, renderDungeons } from '../screens/dungeons.ts';
+import { deepestStrandedFloor, nextDivePartyDungeon, renderDiveStates, renderDungeons } from '../screens/dungeons.ts';
 import { renderFacilities } from '../screens/facilities.ts';
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { renderHome } from '../screens/home.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
-import { hideResultFrame, prepareFightActions } from '../screens/result.ts';
+import { hideResultFrame, prepareFightActions, resultFrameOpen } from '../screens/result.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
+import { clearWatch, renderWatch } from '../screens/watch.ts';
 import {
   hideRuleHelp as clearRuleHelp,
   refreshRuleMarks as paintRuleMarks,
@@ -114,12 +117,17 @@ import {
   currentDive,
   currentGuildDive,
   fightSession,
+  focusedGuildParty,
+  guildPlayback,
   guildPlaybackInProgress,
   guildPlaybacksList,
   setCurrentDive,
   setCurrentGuildDive,
+  setFocusedGuildParty,
   setGuildPlaybackSpeed,
+  setWatchVisible,
   stageField,
+  watchVisible,
 } from './runtime.ts';
 import {
   arenaMatch,
@@ -142,6 +150,7 @@ import {
   setArenaMatch,
   setDiveDungeon,
   setDiveFloorView,
+  setDivePartyId,
   setDiveRescueFloor,
   setEnemyHelp,
   setGuildParentTab,
@@ -168,6 +177,7 @@ export interface NavigationRun {
   startGuildDiveFloor(): void;
   finishDive(): void;
   finishGuildDive(): void;
+  finishGuildBatch(): void;
 }
 
 let runActions: NavigationRun | null = null;
@@ -262,6 +272,9 @@ export function resetBattle(): void {
   hideResultFrame($('glDiveResult'));
   hideBox($('glBatchResult'));
   hideBox($('glBuildBatchResult'));
+  clearWatch();
+  $('glBattle').classList.remove('watching');
+  $('glWatch').hidden = true;
 }
 
 // A box the page keeps beside the result frame: the batch results have no music or buttons to put back.
@@ -276,6 +289,7 @@ function openGuild(): void {
   setResetConfirming(false);
   setDiveDungeon('forest');
   setDiveRescueFloor(null);
+  setDivePartyId(null);
   resetBattle();
   renderLocation();
 }
@@ -309,11 +323,44 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   if (!dungeonOpen(guildArena(), id)) return;
   setDiveDungeon(id);
   setDiveRescueFloor(rescue ? deepestStrandedFloor(guildArena(), id) : null);
+  setDivePartyId(null);
   setDiveFloorView(0);
   resetDivePicks();
   setPageMode('dungeon');
   openBuildScreen();
   renderRetreat(changed);
+}
+
+// A party card's own press opens the departure builder on that remembered party, so its members, seats and retreat
+// rows are the ones the card shows.
+function openDiveParty(partyId: string): void {
+  const party = guildArena().diveParties.find(item => item.id === partyId);
+  if (!party) return;
+  setDiveDungeon(party.dungeon);
+  setDivePartyId(party.id);
+  setDiveRescueFloor(null);
+  setDiveFloorView(0);
+  resetDivePicks();
+  setPageMode('dungeon');
+  openBuildScreen();
+  renderRetreat(changed);
+}
+
+// Add a party up to the training hall's count: it starts on an open dungeon no party has gone to yet, with the arena's
+// own party as its first draft, and opens that party's departure builder.
+function addDiveParty(): void {
+  const arena = guildArena();
+  const dungeon = nextDivePartyDungeon(arena);
+  const choice = diveDeparture(arena, dungeon);
+  const party = setDiveParty(arena, {
+    dungeon,
+    members: choice.picks,
+    seats: choice.seats,
+    retreat: choice.retreat,
+  });
+  if (!party) return;
+  writeGuildProgress(arena);
+  openDiveParty(party.id);
 }
 
 // A dive the guild kept goes back to the fight screen at the floor it stopped on.
@@ -599,10 +646,70 @@ function renderLocation(): void {
   $('glBuild').hidden = screen() !== 'build';
   $('glBattle').hidden = screen() !== 'fight';
   if (screen() === 'build') renderBuildScreen();
+  else if (watchVisible()) renderWatchScreen();
   else {
     renderFightScreen();
     updateSkipToResult();
   }
+}
+
+// The watch screen: every party's small battle in the fight frame. The top band keeps the one speed and the way back to
+// the guild; the cards open one party's own fight screen.
+function renderWatchScreen(): void {
+  const entries = guildPlaybacksList();
+  $('glBattle').classList.add('watching');
+  $('glWatch').hidden = false;
+  $('glFightLeague').textContent = t('battle.diveTitle');
+  $('glFightTitle').textContent = t('watch.title', { n: entries.length });
+  $('glBackToGuild').textContent = t('guild.back');
+  $('glFightInfoButton').hidden = true;
+  $('glBatch').hidden = true;
+  prepareFightActions(false);
+  renderWatch(guildArena(), entries);
+}
+
+// One party's card was pressed: its own fight screen opens on the run it has now, with the lines it has logged so far.
+function focusWatchParty(partyId: string): void {
+  if (resultFrameOpen()) return;
+  const entry = guildPlayback(partyId);
+  if (!entry) return;
+  setDiveDungeon(entry.dive.dungeon);
+  setFocusedGuildParty(partyId);
+  setWatchVisible(false);
+  renderLocation();
+  const run = entry.session.run ?? entry.session.lastRun;
+  if (run) {
+    stageField()?.render(run);
+    renderFightSeats(run);
+  }
+  const log = $('glLog');
+  log.replaceChildren();
+  for (const line of entry.log) log.append(line);
+  log.scrollTop = log.scrollHeight;
+  $('glBackToGuild').textContent = t('watch.back');
+}
+
+// Back from one party's fight screen to the watch screen. The stage is the party's own; the watch screen draws each
+// party's small one again.
+function showWatchFromFocus(): void {
+  setFocusedGuildParty(null);
+  setWatchVisible(true);
+  stageField()?.clear();
+  $('glLog').replaceChildren();
+  renderLocation();
+}
+
+// The top band's way back: from one party's fight screen to the watch screen, and from the watch screen to the guild.
+function leaveFight(): void {
+  if (resultFrameOpen()) {
+    openGuild();
+    return;
+  }
+  if (guildPlaybacksList().length > 1 && focusedGuildParty() !== null) {
+    showWatchFromFocus();
+    return;
+  }
+  openGuild();
 }
 
 function buildMode(): BuildHeadingMode {
@@ -684,6 +791,9 @@ function renderArenaEnemies(show: boolean): void {
 }
 
 function renderFightScreen(): void {
+  $('glBattle').classList.remove('watching');
+  $('glWatch').hidden = true;
+  $('glFightInfoButton').hidden = false;
   paintFightScreen({
     arena: isArenaMode(),
     dungeon: isDungeonMode(),
@@ -994,7 +1104,12 @@ function setSpeed(next: Speed): void {
 }
 
 // End the playback without motion: the same end the instant speed makes, while the speed itself stays what it was.
+// Several groups out at once finish together.
 function endPlaybackNow(): void {
+  if (guildPlaybacksList().length > 1) {
+    runPage().finishGuildBatch();
+    return;
+  }
   const guildDive = currentGuildDive();
   if (guildDive && !guildDive.end) {
     runPage().finishGuildDive();
@@ -1066,6 +1181,7 @@ export {
   activeParts,
   activeParty,
   activeRules,
+  addDiveParty,
   battleBackdrop,
   battleInProgress,
   changed,
@@ -1073,14 +1189,17 @@ export {
   currentOpponents,
   dungeonId,
   enterFight,
+  focusWatchParty,
   guildPanes,
   isArenaMode,
   isDiveMode,
   isDungeonMode,
+  leaveFight,
   memberConditionFor,
   moveFormationTo,
   nextLeagueMatch,
   openBuild,
+  openDiveParty,
   openDungeonDeparture,
   openGuild,
   openGuildHome,

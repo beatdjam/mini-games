@@ -73,6 +73,7 @@ export {
 export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
 export {
   diveDeparture,
+  divePartyDeparture,
   divePartyFor,
   normalizeDiveParties,
   partyGroupCap,

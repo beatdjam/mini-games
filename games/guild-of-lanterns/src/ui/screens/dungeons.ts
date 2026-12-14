@@ -1,16 +1,19 @@
-// The guild's dungeons tab: the dungeon cards and the dives and stranded groups below them. The cards are a pure model;
-// the draw functions below make the DOM from it.
+// The guild's dungeons tab: the parties it remembers, then the dungeon cards and the dives and stranded groups below
+// them. The cards are pure models; the draw functions below make the DOM from it.
 import { el, t } from '@engine/core/index.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ENCOUNTERS } from '../../data/encounters.ts';
-import type { DungeonId, EnemyKind } from '../../data/types.ts';
+import { seatRow } from '../../data/roster.ts';
+import type { DungeonId, EnemyKind, Seat } from '../../data/types.ts';
 import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
-import { dungeonOpen, type GuildProgress } from '../../logic/arena.ts';
+import { divePartyDeparture, dungeonOpen, partyGroupCap, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { backdropSourceUrl } from '../fight/backdrop.ts';
+import { memberFaceUrl } from '../members.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
+import { formatRetreat } from './departure.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -65,11 +68,187 @@ export function dungeonEnemyKinds(id: DungeonId): EnemyKind[] {
   return kinds;
 }
 
-// The dungeon tab: an open dungeon's card, or a locked one's condition, then the dives and stranded groups.
+export interface DivePartyMemberModel {
+  id: string;
+  name: string;
+  seat: Seat;
+  row: string;
+  face: string | null;
+}
+
+// One remembered party as the dungeon tab shows it: its destination, the members it sends in seat order, and the
+// retreat rows it carries in words.
+export interface DivePartyModel {
+  id: string;
+  name: string;
+  count: string;
+  dungeon: DungeonId;
+  dungeonName: string;
+  floors: string;
+  art: string;
+  members: DivePartyMemberModel[];
+  retreats: string[];
+}
+
+export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
+  return arena.diveParties.map((party, index) => {
+    const departure = divePartyDeparture(arena, party);
+    return {
+      id: party.id,
+      name: t('guild.divePartyName', { n: index + 1 }),
+      count: t('guild.divePartyCount', { n: departure.picks.length }),
+      dungeon: party.dungeon,
+      dungeonName: t(`dungeon.${party.dungeon}`),
+      floors: t('guild.dungeonFloors', { n: DUNGEONS[party.dungeon].floors.length }),
+      art: backdropSourceUrl(BATTLE_DUNGEON_BACKDROPS[party.dungeon]),
+      members: departure.picks.map(id => ({
+        id,
+        name: t(`member.${id}`),
+        seat: departure.seats[id] ?? 1,
+        row: t(seatRow(departure.seats[id] ?? 1) === 'front' ? 'row.front' : 'row.back'),
+        face: memberFaceUrl(id),
+      })),
+      retreats: party.retreat.map(rule => formatRetreat(rule.when)),
+    };
+  });
+}
+
+// The dungeon the next added party starts on: an open dungeon no party has gone to, else the first open one.
+export function nextDivePartyDungeon(arena: GuildProgress): DungeonId {
+  const open = DUNGEON_IDS.filter(id => dungeonOpen(arena, id));
+  return open.find(id => !arena.diveParties.some(party => party.dungeon === id)) ?? open[0] ?? 'forest';
+}
+
+// The dungeon tab: the parties the guild remembers, then an open dungeon's card, or a locked one's condition, then the
+// dives and stranded groups.
 export function renderDungeons(): void {
+  const arena = guildArena();
   const box = $('glDungeons');
   box.replaceChildren();
-  for (const model of dungeonCardsModel(guildArena())) box.append(dungeonCard(model));
+  box.classList.toggle('has-parties', arena.diveParties.length > 0);
+  box.append(divePartyList(arena));
+  for (const model of dungeonCardsModel(arena)) box.append(dungeonCard(model));
+}
+
+// The parties, with one press to send them all and one to add a place up to the training hall's count.
+function divePartyList(arena: GuildProgress): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'dive-parties';
+  const head = document.createElement('div');
+  head.className = 'dive-parties-head';
+  const all = document.createElement('button');
+  all.type = 'button';
+  all.className = 'gl-btn gl-btn-main dive-parties-launch';
+  all.dataset.partyLaunchAll = '';
+  all.textContent = t('guild.divePartiesLaunch');
+  all.disabled = arena.diveParties.length === 0;
+  head.append(heading(t('guild.divePartiesTitle'), 'gl-head dive-parties-title'), all);
+  section.append(head);
+  const list = document.createElement('div');
+  list.className = 'dive-party-list';
+  list.dataset.count = String(Math.min(arena.diveParties.length, 3));
+  for (const model of divePartyModels(arena)) list.append(divePartyCard(model));
+  section.append(list);
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'gl-btn dive-party-add';
+  add.dataset.partyAdd = '';
+  add.textContent = t('guild.divePartyAdd');
+  add.disabled = arena.diveParties.length >= partyGroupCap(arena);
+  section.append(add);
+  return section;
+}
+
+function divePartyCard(model: DivePartyModel): HTMLElement {
+  const card = document.createElement('article');
+  card.className = 'gl-panel dive-party';
+  card.dataset.party = model.id;
+  const head = document.createElement('div');
+  head.className = 'dive-party-head';
+  const name = document.createElement('span');
+  name.className = 'dive-party-name';
+  name.textContent = model.name;
+  const count = document.createElement('span');
+  count.className = 'dive-party-count';
+  count.textContent = model.count;
+  head.append(name, count);
+  const art = document.createElement('div');
+  art.className = 'dive-party-art';
+  art.setAttribute('aria-hidden', 'true');
+  art.append(faceImage({ src: model.art }));
+  const place = document.createElement('div');
+  place.className = 'dive-party-place';
+  const dungeon = document.createElement('span');
+  dungeon.className = 'dive-party-dungeon';
+  dungeon.textContent = model.dungeonName;
+  const floors = document.createElement('span');
+  floors.className = 'dive-party-floor';
+  floors.textContent = model.floors;
+  place.append(dungeon, floors);
+  art.append(place);
+  const main = document.createElement('div');
+  main.className = 'dive-party-main';
+  const membersTitle = document.createElement('span');
+  membersTitle.className = 'dive-party-label';
+  membersTitle.textContent = t('guild.divePartyMembers');
+  const members = document.createElement('div');
+  members.className = 'dive-party-members';
+  for (const member of model.members) members.append(divePartyMember(member));
+  main.append(membersTitle, members);
+  const side = document.createElement('div');
+  side.className = 'dive-party-side';
+  const retreatTitle = document.createElement('span');
+  retreatTitle.className = 'dive-party-label';
+  retreatTitle.textContent = t('builder.retreat');
+  side.append(retreatTitle);
+  if (model.retreats.length === 0) {
+    const none = document.createElement('span');
+    none.className = 'gl-chip gl-chip-zero';
+    none.textContent = t('retreat.never');
+    side.append(none);
+  }
+  for (const text of model.retreats) {
+    const chip = document.createElement('span');
+    chip.className = 'gl-chip dive-party-retreat';
+    chip.textContent = text;
+    side.append(chip);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'dive-party-actions';
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'gl-btn';
+  edit.dataset.partyEdit = model.id;
+  edit.textContent = t('guild.divePartyEdit');
+  const launch = document.createElement('button');
+  launch.type = 'button';
+  launch.className = 'gl-btn';
+  launch.dataset.partyLaunch = model.id;
+  launch.textContent = t('guild.divePartyLaunch');
+  launch.disabled = model.members.length === 0;
+  actions.append(edit, launch);
+  card.append(head, art, main, side, actions);
+  return card;
+}
+
+function divePartyMember(member: DivePartyMemberModel): HTMLElement {
+  const tile = document.createElement('div');
+  tile.className = 'dive-party-member';
+  const face = document.createElement('div');
+  face.className = 'dive-party-face';
+  if (member.face) face.append(faceImage({ src: member.face, className: 'seat-emblem' }));
+  const seat = document.createElement('span');
+  seat.className = 'dive-party-seat';
+  seat.textContent = String(member.seat);
+  face.append(seat);
+  const name = document.createElement('span');
+  name.className = 'dive-party-member-name';
+  name.textContent = member.name;
+  const row = document.createElement('span');
+  row.className = 'dive-party-member-row';
+  row.textContent = member.row;
+  tile.append(face, name, row);
+  return tile;
 }
 
 function dungeonCard(model: DungeonCardModel): HTMLElement {

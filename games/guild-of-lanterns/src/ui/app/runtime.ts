@@ -11,15 +11,17 @@ let board: BuildBoard | null = null;
 let playback: FightSession | null = null;
 let dive: DiveState | null = null;
 
-// One party's playback: the dive it runs and the session that steps and draws it.
+// One party's playback: the dive it runs, the session that steps and draws it, and the lines its battle has logged.
 export interface GuildPlayback {
   partyId: string;
   dive: GuildDive;
   session: FightSession;
+  log: HTMLElement[];
 }
 
 const guildPlaybacks = new Map<string, GuildPlayback>();
 let focusedParty: string | null = null;
+let watching = false;
 
 export function stageField(): BattleField | null {
   return stage;
@@ -63,8 +65,7 @@ export function currentGuildDive(): GuildDive | null {
 // Put a dive on the page. The page's own session runs it until a batch gives each party its own.
 export function setCurrentGuildDive(next: GuildDive | null): void {
   if (!next) {
-    guildPlaybacks.clear();
-    focusedParty = null;
+    clearGuildPlaybacks();
     return;
   }
   const partyId = guildPartyKey(next);
@@ -76,8 +77,16 @@ export function setCurrentGuildDive(next: GuildDive | null): void {
   }
   const session = playback;
   if (!session) throw new Error('the fight session is not ready');
-  guildPlaybacks.set(partyId, { partyId, dive: next, session });
+  guildPlaybacks.set(partyId, { partyId, dive: next, session, log: [] });
   focusedParty = partyId;
+}
+
+// Stop every party's timers and forget them, so leaving the fight clears the batch as a whole.
+export function clearGuildPlaybacks(): void {
+  for (const entry of guildPlaybacks.values()) entry.session.clear();
+  guildPlaybacks.clear();
+  focusedParty = null;
+  watching = false;
 }
 
 // A party's playback, or null when the page does not hold it.
@@ -90,14 +99,28 @@ export function guildPlaybacksList(): GuildPlayback[] {
   return [...guildPlaybacks.values()];
 }
 
-// Give a party its own playback. A second call for the same party replaces the dive and session.
+// Give a party its own playback. A second call for the same party replaces the dive and session. The batch opens on
+// the watch screen, so no party takes the page's own stage until the player picks one.
 export function setGuildPlayback(entry: GuildPlayback): void {
   guildPlaybacks.set(entry.partyId, entry);
-  if (focusedParty === null) focusedParty = entry.partyId;
+}
+
+export function focusedGuildParty(): string | null {
+  return focusedParty;
 }
 
 export function setFocusedGuildParty(partyId: string | null): void {
   focusedParty = partyId !== null && guildPlaybacks.has(partyId) ? partyId : null;
+  if (focusedParty !== null) watching = false;
+}
+
+// The watch screen: every party's small battle in one frame. The player leaves it for one party's own fight screen.
+export function watchVisible(): boolean {
+  return watching;
+}
+
+export function setWatchVisible(next: boolean): void {
+  watching = next;
 }
 
 export function removeGuildPlayback(partyId: string): void {

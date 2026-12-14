@@ -649,6 +649,11 @@
   gap: var(--gl-league-gap);
 }
 
+/* The party list takes the top of the tab, so the dungeon cards keep only a strip of their picture to fit one screen. */
+.dungeon-list.has-parties .dungeon-art {
+  height: 60px;
+}
+
 .dungeon {
   position: relative;
   display: flex;
@@ -1874,4 +1879,233 @@
   color: var(--gl-muted);
   font-size: var(--gl-font-body);
   line-height: 1.5;
+}
+
+/* The parties the guild remembers for its dungeons (provisional, 仮): one row each, a press to build or send it. */
+.dive-parties {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dive-parties-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dive-parties-launch {
+  margin-left: auto;
+  padding: 6px 16px;
+  font-size: var(--gl-font-label);
+}
+
+.dive-party-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.dive-party {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 250px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  padding: 9px 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dive-party-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.dive-party-name {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--gl-name);
+}
+
+.dive-party-count {
+  font-size: var(--gl-font-small);
+  color: var(--gl-muted);
+}
+
+.dive-party-art {
+  position: relative;
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 86px;
+  overflow: hidden;
+  border: 1px solid var(--gl-line-soft);
+  border-radius: var(--gl-radius-small);
+}
+
+.dive-party-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.dive-party-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(24, 34, 66, 0), var(--gl-panel-deep) 92%);
+}
+
+.dive-party-place {
+  position: absolute;
+  left: 9px;
+  right: 8px;
+  bottom: 5px;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.dive-party-dungeon {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--gl-name);
+}
+
+.dive-party-floor {
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+}
+
+.dive-party-main {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dive-party-label {
+  font-size: var(--gl-font-tiny);
+  letter-spacing: 0.1em;
+  color: var(--gl-dim);
+}
+
+.dive-party-members {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 18px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dive-party-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dive-party-face {
+  position: relative;
+}
+
+.dive-party-face .seat-emblem {
+  display: block;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.dive-party-seat {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gl-line);
+  border-radius: 5px;
+  background: var(--gl-seat-plate);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dive-party-member-name {
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--gl-text);
+  white-space: nowrap;
+}
+
+.dive-party-member-row {
+  font-size: 10px;
+  line-height: 1.1;
+  color: var(--gl-dim);
+}
+
+.dive-party-side {
+  grid-column: 3;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--gl-line-faint);
+}
+
+.dive-party-retreat {
+  font-size: var(--gl-font-small);
+  white-space: normal;
+}
+
+.dive-party-actions {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dive-party-actions button {
+  padding: 5px 12px;
+  font-size: var(--gl-font-small);
+}
+
+.dive-party-add {
+  width: 100%;
+  padding: 6px;
+  border-style: dashed;
+  border-color: var(--gl-line-soft);
+  background: transparent;
+  color: var(--gl-muted);
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+}
+
+.dive-party-add:disabled {
+  opacity: 0.5;
 }

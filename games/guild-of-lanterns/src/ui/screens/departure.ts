@@ -20,11 +20,18 @@ import {
 } from '../../data/roster.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
-import { diveDeparture, partySeats, readyMemberIds, type GuildProgress } from '../../logic/arena.ts';
+import {
+  diveDeparture,
+  divePartyDeparture,
+  partySeats,
+  readyMemberIds,
+  type GuildProgress,
+} from '../../logic/arena.ts';
 import {
   cloneRetreat,
   diveDungeon,
   diveFloorView,
+  divePartyId,
   divePickSeats,
   divePicks,
   diveRescueFloor,
@@ -78,10 +85,13 @@ export function departureModel(arena: GuildProgress, picks: readonly string[]): 
   };
 }
 
-// The departure's starting party: the dungeon's remembered party with the members who cannot go out left in place, or
-// the arena's deployed members and the first retreat row for a dungeon the guild has not sent a party to.
+// The departure's starting party: the remembered party the screen builds when one is named, else the dungeon's own
+// remembered party, with the members who cannot go out left in place. A dungeon the guild has not sent a party to starts
+// from the arena's deployed members and the first retreat row.
 export function resetDivePicks(): void {
-  const choice = diveDeparture(guildArena(), diveDungeon());
+  const arena = guildArena();
+  const party = divePartyId() === null ? null : (arena.diveParties.find(item => item.id === divePartyId()) ?? null);
+  const choice = party ? divePartyDeparture(arena, party) : diveDeparture(arena, diveDungeon());
   setDivePicks(choice.picks);
   setDivePickSeats(choice.seats);
   setDiveRetreat(choice.retreat);

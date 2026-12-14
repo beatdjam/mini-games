@@ -125,24 +125,7 @@ export function rememberDiveParty(
 
 export function diveDeparture(progress: GuildProgress, dungeon: DungeonId): DiveDeparture {
   const saved = divePartyFor(progress, dungeon);
-  if (saved) {
-    const ready = new Set(readyMemberIds(progress));
-    const picks = saved.members.filter(
-      (id, at) => memberDef(progress, id) !== undefined && ready.has(id) && saved.members.indexOf(id) === at,
-    );
-    const seats: Record<string, Seat> = {};
-    for (const id of picks) {
-      const seat = saved.seats[id];
-      if (seat !== undefined) seats[id] = seat;
-    }
-    picks.sort((a, b) => (seats[a] ?? 1) - (seats[b] ?? 1));
-    return {
-      picks,
-      seats,
-      retreat: saved.retreat.length > 0 ? saved.retreat.map(cloneRetreat) : [cloneRetreat(INITIAL_RETREAT)],
-      remembered: true,
-    };
-  }
+  if (saved) return divePartyDeparture(progress, saved);
   const picks = deployedMembers(progress)
     .map(member => member.id)
     .filter(id => memberDef(progress, id) !== undefined)
@@ -153,6 +136,27 @@ export function diveDeparture(progress: GuildProgress, dungeon: DungeonId): Dive
     if (seat !== undefined) seats[id] = seat;
   }
   return { picks, seats, retreat: [cloneRetreat(INITIAL_RETREAT)], remembered: false };
+}
+
+// The departure screen's choice for one remembered party: its own members who can go out now, in their seats, and its
+// retreat rows. A member who cannot go out leaves an empty seat behind.
+export function divePartyDeparture(progress: GuildProgress, party: DiveParty): DiveDeparture {
+  const ready = new Set(readyMemberIds(progress));
+  const picks = party.members.filter(
+    (id, at) => memberDef(progress, id) !== undefined && ready.has(id) && party.members.indexOf(id) === at,
+  );
+  const seats: Record<string, Seat> = {};
+  for (const id of picks) {
+    const seat = party.seats[id];
+    if (seat !== undefined) seats[id] = seat;
+  }
+  picks.sort((a, b) => (seats[a] ?? 1) - (seats[b] ?? 1));
+  return {
+    picks,
+    seats,
+    retreat: party.retreat.length > 0 ? party.retreat.map(cloneRetreat) : [cloneRetreat(INITIAL_RETREAT)],
+    remembered: true,
+  };
 }
 
 function readPartySeats(raw: Readonly<Record<string, Seat>> | undefined): Record<string, Seat> {
