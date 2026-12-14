@@ -14,13 +14,44 @@ export type PageMode = 'guild' | 'league' | 'trial' | 'dungeon';
 // The guild's lists share the top tabs; a league, a dungeon or the trial opens the build screen, and the fight button
 // opens the fight screen.
 export type Screen = 'build' | 'fight';
-export type GuildTab = 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception' | 'facilities';
+// The top bar's three tabs, and the small tabs inside the two that have lists. The home screen has no small tab.
+export type GuildParentTab = 'home' | 'sortie' | 'guild';
+export type GuildTab = 'leagues' | 'dungeons' | 'roster' | 'archive' | 'reception' | 'facilities';
+
+// The small tabs of each top tab, and the top tab a small tab belongs to. The order is the order on the screen.
+const GUILD_PARENT_TABS: Record<GuildParentTab, readonly GuildTab[]> = {
+  home: [],
+  sortie: ['leagues', 'dungeons'],
+  guild: ['roster', 'archive', 'reception', 'facilities'],
+};
+const GUILD_TAB_PARENTS: Record<GuildTab, Exclude<GuildParentTab, 'home'>> = {
+  leagues: 'sortie',
+  dungeons: 'sortie',
+  roster: 'guild',
+  archive: 'guild',
+  reception: 'guild',
+  facilities: 'guild',
+};
+
+export function guildTabsFor(parent: GuildParentTab): readonly GuildTab[] {
+  return GUILD_PARENT_TABS[parent];
+}
+
+export function guildParentOf(tab: GuildTab): Exclude<GuildParentTab, 'home'> {
+  return GUILD_TAB_PARENTS[tab];
+}
 
 let pageSave: PageSave;
 let guildProgress: GuildProgress;
 let currentPageMode: PageMode = 'guild';
 let currentScreen: Screen = 'build';
+// The open top tab and the open small tab. The page opens on the home screen; each list tab keeps the small tab it had.
+let currentGuildParent: GuildParentTab = 'home';
 let currentGuildTab: GuildTab = 'leagues';
+const rememberedGuildTabs: Record<Exclude<GuildParentTab, 'home'>, GuildTab> = {
+  sortie: 'leagues',
+  guild: 'roster',
+};
 let selectedLeagueId = '';
 let currentArenaMatch = 0;
 // The league whose match list the guild shows, or null while no league card has been opened.
@@ -90,6 +121,10 @@ export function screen(): Screen {
 
 export function guildTab(): GuildTab {
   return currentGuildTab;
+}
+
+export function guildParentTab(): GuildParentTab {
+  return currentGuildParent;
 }
 
 export function selectedLeague(): string {
@@ -164,8 +199,18 @@ export function setScreen(next: Screen): void {
   currentScreen = next;
 }
 
+// A small tab opens its top tab too, so a jump straight to a tab lands where that tab is now.
 export function setGuildTab(next: GuildTab): void {
+  const parent = guildParentOf(next);
   currentGuildTab = next;
+  currentGuildParent = parent;
+  rememberedGuildTabs[parent] = next;
+}
+
+// Switching top tabs opens the small tab that list had open the last time.
+export function setGuildParentTab(next: GuildParentTab): void {
+  currentGuildParent = next;
+  if (next !== 'home') currentGuildTab = rememberedGuildTabs[next];
 }
 
 export function setSelectedLeague(id: string): void {

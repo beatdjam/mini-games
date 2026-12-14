@@ -3,32 +3,33 @@ import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { LEAGUES } from '../../src/data/leagues.ts';
 import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
-import { GUILD_TABS, guildClearModel, guildFrameModel } from '../../src/ui/screens/guild.ts';
+import { guildClearModel, guildFrameModel } from '../../src/ui/screens/guild.ts';
+import { guildParentOf, guildTabsFor } from '../../src/ui/app/state.ts';
 
-test('the guild frame keeps the tab order and marks only the open tab', () => {
-  const model = guildFrameModel(freshGuild(), 'archive');
+test('the guild frame keeps the top and small tab order and marks only the open tab', () => {
+  const model = guildFrameModel(freshGuild(), 'guild', 'archive');
+  expect(model.parent).toBe('guild');
+  expect(model.parents.map(item => item.id)).toEqual(['home', 'sortie', 'guild']);
+  expect(model.parents.filter(item => item.active).map(item => item.id)).toEqual(['guild']);
   expect(model.tab).toBe('archive');
-  expect(model.tabs.map(item => item.id)).toEqual([
-    'leagues',
-    'roster',
-    'archive',
-    'dungeons',
-    'reception',
-    'facilities',
-  ]);
+  expect(model.tabs.map(item => item.id)).toEqual(['roster', 'archive', 'reception', 'facilities']);
   expect(model.tabs.filter(item => item.active).map(item => item.id)).toEqual(['archive']);
-  expect(GUILD_TABS).toEqual(['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities']);
+  expect(guildTabsFor('home')).toEqual([]);
+  expect(guildTabsFor('sortie')).toEqual(['leagues', 'dungeons']);
+  expect(guildTabsFor('guild')).toEqual(['roster', 'archive', 'reception', 'facilities']);
+  expect(guildParentOf('dungeons')).toBe('sortie');
+  expect(guildParentOf('facilities')).toBe('guild');
 });
 
 test('the clear record waits until every league is conquered', () => {
-  expect(guildFrameModel(freshGuild(), 'leagues').showClearRecord).toBe(false);
-  expect(guildFrameModel(noviceConqueredGuild(), 'leagues').showClearRecord).toBe(false);
-  expect(guildFrameModel(allLeaguesConqueredGuild(), 'leagues').showClearRecord).toBe(true);
+  expect(guildFrameModel(freshGuild(), 'home', 'leagues').showClearRecord).toBe(false);
+  expect(guildFrameModel(noviceConqueredGuild(), 'home', 'leagues').showClearRecord).toBe(false);
+  expect(guildFrameModel(allLeaguesConqueredGuild(), 'home', 'leagues').showClearRecord).toBe(true);
 });
 
 test('the roster line counts the members out against the open seats', () => {
-  expect(guildFrameModel(freshGuild(), 'roster').deployed).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
-  expect(guildFrameModel(allLeaguesConqueredGuild(), 'roster').deployed).toBe(
+  expect(guildFrameModel(freshGuild(), 'guild', 'roster').deployed).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
+  expect(guildFrameModel(allLeaguesConqueredGuild(), 'guild', 'roster').deployed).toBe(
     t('guild.deployedCount', { n: 4, max: 4 }),
   );
 });

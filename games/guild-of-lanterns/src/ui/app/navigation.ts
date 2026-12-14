@@ -52,10 +52,13 @@ import {
   allySeat,
   boardModel,
   buildHeading,
+  buildScreenParts,
+  enemyPlacements,
   enemySeat,
   memberFirstRule,
   reachActionFor,
   type BoardInput,
+  type BuildHeadingInput,
   type BuildHeadingMode,
 } from '../build/model.ts';
 import { describeEnemy } from '../describe.ts';
@@ -77,6 +80,7 @@ import { deepestStrandedFloor, renderDiveStates, renderDungeons } from '../scree
 import { renderFacilities } from '../screens/facilities.ts';
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
+import { renderHome } from '../screens/home.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
 import { hideResultFrame, prepareFightActions } from '../screens/result.ts';
@@ -132,6 +136,8 @@ import {
   setDiveRescueFloor,
   setDiveRetreat,
   setEnemyHelp,
+  setGuildParentTab,
+  setGuildTab,
   setLeagueDetail,
   setPageMode,
   setReachAction,
@@ -141,6 +147,7 @@ import {
   setScreen,
   setSelectedLeague,
   setSelectedMemberIndex,
+  type GuildTab,
 } from './state.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -263,6 +270,29 @@ function openGuild(): void {
   renderLocation();
 }
 
+// The home screen: the guild with its first top tab open.
+function openGuildHome(): void {
+  setGuildParentTab('home');
+  openGuild();
+}
+
+// One small tab of the guild: a result's way in opens the guild on that tab's own top tab.
+function openGuildTab(tab: GuildTab): void {
+  setGuildTab(tab);
+  openGuild();
+}
+
+// The one build screen: a league match, a dungeon departure and the trial open it the same way. Only the top row and
+// the main button tell them apart.
+function openBuildScreen(): void {
+  setScreen('build');
+  setSelectedMemberIndex(0);
+  setReachMemberIndex(0);
+  setReachAction('attack');
+  resetBattle();
+  renderLocation();
+}
+
 // A dungeon card or its rescue button opens the departure builder. The party is the guild's deployed one; a rescue
 // names the deepest floor the stranded members wait on.
 function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
@@ -273,12 +303,7 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
   setDiveFloorView(0);
   resetDivePicks();
   setPageMode('dungeon');
-  setScreen('build');
-  setSelectedMemberIndex(0);
-  setReachMemberIndex(0);
-  setReachAction('attack');
-  resetBattle();
-  renderLocation();
+  openBuildScreen();
   renderRetreat(changed);
 }
 
@@ -318,25 +343,15 @@ function openLeagueMatch(leagueId: string, index: number): void {
   setLeagueDetail(league.id);
   setArenaMatch(index);
   setPageMode('league');
-  setScreen('build');
-  setSelectedMemberIndex(0);
-  setReachMemberIndex(0);
-  setReachAction('attack');
-  resetBattle();
-  renderLocation();
+  openBuildScreen();
 }
 
 function startTrial(location: PageLocation): void {
   setPageMode('trial');
-  setScreen('build');
   pageData().dungeon = location;
   $<HTMLSelectElement>('glDungeon').value = location;
   writePageSave(pageData());
-  setSelectedMemberIndex(0);
-  setReachMemberIndex(0);
-  setReachAction('attack');
-  resetBattle();
-  renderLocation();
+  openBuildScreen();
   renderRetreat(changed);
 }
 
@@ -560,32 +575,78 @@ function renderLocation(): void {
   else renderFightScreen();
 }
 
+function buildMode(): BuildHeadingMode {
+  return isArenaMode() ? 'league' : isDungeonMode() ? 'dungeon' : isDiveMode() ? 'dive' : 'trial';
+}
+
+// What the one build screen reads: the way in, the league match, the dungeon and the encounter. The top row, the main
+// button and the top band all come from it, so the way in changes nothing else on the screen.
+function buildInput(): BuildHeadingInput {
+  return {
+    mode: buildMode(),
+    league: isArenaMode() ? selectedLeagueData() : null,
+    matchIndex: arenaMatch(),
+    dungeonId: dungeonId(),
+    encounter: pageData().encounter,
+  };
+}
+
 function renderBuildScreen(): void {
-  const arenaMode = isArenaMode();
-  const dive = isDiveMode();
-  const guildDive = isDungeonMode();
+  const parts = buildScreenParts(buildInput());
   clampSelection();
-  $('glBuildTop').hidden = arenaMode;
-  $('glEncounterRow').hidden = dive || arenaMode || guildDive;
-  $('glRetreat').hidden = !dive && !guildDive;
-  $('glLevelRow').hidden = arenaMode || guildDive;
-  $('glPresetRow').hidden = arenaMode || guildDive;
-  $('glArena').hidden = !arenaMode;
-  $('glTestRun').hidden = !arenaMode;
-  $('glDungeonRow').hidden = arenaMode || guildDive;
-  $('glDungeonFloors').hidden = !dive && !guildDive;
+  $('glBuildTop').hidden = false;
+  $('glBuildPurpose').textContent = parts.heading;
+  $('glEncounterRow').hidden = parts.selects !== 'all';
+  $('glRetreat').hidden = !parts.retreat;
+  $('glLevelRow').hidden = parts.selects === 'none';
+  $('glPresetRow').hidden = parts.selects === 'none';
+  $('glArena').hidden = !parts.arena;
+  $('glTestRun').hidden = !parts.testRun;
+  $('glDungeonRow').hidden = parts.selects === 'none';
+  $('glDungeonFloors').hidden = !parts.floors;
+  if (parts.arena) renderArena();
+  renderArenaEnemies(parts.arena);
   renderDiveNote();
-  if (!arenaMode) {
+  if (!parts.arena) {
     $('glBuildBatchResult').hidden = true;
     $('glBuildBatchResult').replaceChildren();
   }
-  if (arenaMode) renderArena();
-  else if (dive || guildDive) renderDungeonFloors(currentGuildDive() !== null);
+  if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
   renderDivePicks(currentGuildDive() !== null);
   renderBuildTitle();
   labelControls();
   renderParty();
   renderReach();
+}
+
+// The league's opponents in the top row, in the order they stand: front row first, then the back.
+function renderArenaEnemies(show: boolean): void {
+  const box = $('glArenaEnemies');
+  box.replaceChildren();
+  if (!show) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const label = document.createElement('span');
+  label.className = 'arena-row-label';
+  label.textContent = t('builder.enemies');
+  box.append(label);
+  for (const placement of enemyPlacements(currentOpponents())) {
+    const chip = document.createElement('span');
+    chip.className = 'arena-enemy';
+    const name = document.createElement('span');
+    name.className = 'arena-enemy-name';
+    name.textContent = placement.name;
+    chip.append(name);
+    if (placement.count > 1) {
+      const count = document.createElement('span');
+      count.className = 'arena-enemy-count';
+      count.textContent = t('board.count', { n: placement.count });
+      chip.append(count);
+    }
+    box.append(chip);
+  }
 }
 
 function renderFightScreen(): void {
@@ -600,20 +661,7 @@ function renderFightScreen(): void {
 }
 
 function renderBuildTitle(): void {
-  const mode: BuildHeadingMode = isArenaMode()
-    ? 'league'
-    : isDungeonMode()
-      ? 'dungeon'
-      : isDiveMode()
-        ? 'dive'
-        : 'trial';
-  $('glBuildTitle').textContent = buildHeading({
-    mode,
-    league: isArenaMode() ? selectedLeagueData() : null,
-    matchIndex: arenaMatch(),
-    dungeonId: dungeonId(),
-    encounter: pageData().encounter,
-  });
+  $('glBuildTitle').textContent = buildHeading(buildInput());
 }
 
 function fightHeadingParts(): { line: string; title: string } {
@@ -655,10 +703,9 @@ function clampSelection(): void {
 }
 
 function labelControls(): void {
-  $('glBackToGuild').textContent = t(isArenaMode() ? 'guild.backToLeague' : 'guild.back');
-  $('glFight').textContent = t(
-    isArenaMode() ? 'arena.fight' : isDungeonMode() || isDiveMode() ? 'battle.dive' : 'battle.fight',
-  );
+  const parts = buildScreenParts(buildInput());
+  $('glBackToGuild').textContent = parts.back;
+  $('glFight').textContent = parts.primary;
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
   $('glTestRun').textContent = t('arena.testRun');
 }
@@ -724,6 +771,7 @@ function boardInput(): BoardInput {
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
 const guildPanes: GuildPanes = {
+  home: renderHome,
   leagues: renderLeagues,
   matches: renderLeagueMatches,
   roster: () =>
@@ -931,6 +979,8 @@ export {
   openBuild,
   openDungeonDeparture,
   openGuild,
+  openGuildHome,
+  openGuildTab,
   openLeagueMatch,
   openNextArenaMatch,
   renderArena,

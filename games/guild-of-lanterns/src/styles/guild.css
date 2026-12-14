@@ -210,11 +210,18 @@
   --gl-reception-art-width: 300px; /* provisional (仮): the receptionist's picture beside the desk */
   --gl-reception-gap: 14px; /* provisional (仮): between the picture and the desk's lists */
   --gl-reception-emblem: 46px; /* provisional (仮): a scout's class emblem on a candidate card */
+  --gl-home-reception-width: 350px; /* provisional (仮): the receptionist's column on the home screen */
+  --gl-home-gap: 28px; /* provisional (仮): between the receptionist and the cards */
+  --gl-home-card-gap: 12px; /* provisional (仮): between the home cards and the two ways in */
+  --gl-home-card-pad: 14px 18px; /* provisional (仮): a home card's inner padding */
+  --gl-home-name-size: 23px; /* provisional (仮): a home card's name */
   --gl-guild-hall-veil: rgba(14, 20, 40, 0.75); /* provisional (仮): the indigo film over the guild hall picture */
   --gl-facility-card-pad: 14px 16px; /* provisional (仮): a facility card's inner padding */
   --gl-facility-place-height: 52px; /* provisional (仮): one teacher or apprentice place */
   --gl-facility-picker-width: 240px; /* provisional (仮): the list under a pressed place */
-  height: calc(100vh - 98px);
+  height: calc(100vh - 78px);
+  margin-bottom: 0;
+  padding-top: 4px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -268,6 +275,26 @@
 }
 
 .guild-tabs button.active {
+  border-color: var(--gl-btn-main-line);
+  color: var(--gl-btn-main-ink);
+  background: var(--gl-btn-main-bg);
+}
+
+/* the small tabs of the open top tab, in the guild screen's top row */
+.guild-subtabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 3px 10px 2px;
+}
+
+.guild-subtabs button {
+  font-size: var(--gl-font-small);
+  letter-spacing: 0.06em;
+  padding: 2px 12px;
+}
+
+.guild-subtabs button.active {
   border-color: var(--gl-btn-main-line);
   color: var(--gl-btn-main-ink);
   background: var(--gl-btn-main-bg);
@@ -1351,6 +1378,136 @@
   border-top: 1px solid var(--gl-line-faint);
   border-radius: 0;
   color: var(--gl-lamp-soft);
+}
+
+/* home: the receptionist on the left, the cards and the two ways in on the right */
+.guild-panel[data-guild-panel='home'] {
+  padding-right: 0;
+}
+
+.home-split {
+  display: grid;
+  grid-template-columns: var(--gl-home-reception-width) minmax(0, 1fr);
+  gap: var(--gl-home-gap);
+  height: 100%;
+  min-height: 0;
+  padding: 10px 14px 4px;
+}
+
+.home-receptionist {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.home-receptionist .receptionist-art {
+  width: 100%;
+}
+
+.home-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gl-home-card-gap);
+  min-height: 0;
+  padding-top: 4px;
+}
+
+.home-heading {
+  margin: 0;
+  font-size: var(--gl-font-heading);
+  font-weight: var(--gl-weight-heading);
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  color: var(--gl-heading-gold);
+}
+
+.home-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gl-home-card-gap);
+}
+
+.home-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  gap: 3px 18px;
+  flex: 0 0 auto;
+  padding: var(--gl-home-card-pad);
+}
+
+.home-card-tag {
+  grid-column: 1;
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gl-lamp-soft);
+}
+
+.home-card-name {
+  grid-column: 1;
+  font-size: var(--gl-home-name-size);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--gl-text);
+}
+
+.home-card-meta {
+  grid-column: 1;
+  font-size: var(--gl-font-small);
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-card-go {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  padding: 10px 18px;
+  font-size: var(--gl-font-body);
+  font-weight: 800;
+}
+
+.home-entries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gl-home-card-gap);
+}
+
+.home-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 18px;
+  text-align: left;
+  border: 1px solid var(--gl-line-soft);
+  border-radius: var(--gl-radius);
+  background: var(--gl-panel-fill);
+  color: var(--gl-text);
+}
+
+.home-entry-tag {
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gl-lamp-soft);
+}
+
+.home-entry-name {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--gl-text);
+}
+
+.home-entry-meta {
+  font-size: var(--gl-font-small);
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .reception-split {

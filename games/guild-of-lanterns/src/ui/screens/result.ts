@@ -22,6 +22,7 @@ import type { DiveEnd, DiveFloor, DiveResult, GuildDive } from '../../logic/dive
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult } from '../../logic/guildDive.ts';
 import { describeAction, describeCondition } from '../describe.ts';
+import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
 import { makeCondition } from '../save.ts';
 import { arenaPartName } from './leagues.ts';
@@ -39,6 +40,52 @@ export interface FightActionsModel {
   primary: FightActionId | null;
 }
 
+// The one secondary button under a result: the next place that naturally follows. The way in is a home card's way in,
+// or the home screen itself, so the result and the home read the same model.
+export type ResultNextKind = 'grow' | 'match' | 'rescue' | 'home';
+export type ResultNextTarget = HomeTarget | { kind: 'home' };
+export interface ResultNextModel {
+  kind: ResultNextKind;
+  label: string;
+  target: ResultNextTarget;
+}
+
+export interface ResultNextContext {
+  // The result is the guild's dive, where a wipe strands the party and everyone at the cap can go to the next match.
+  dive: boolean;
+  end: DiveEnd | null;
+  // A conquest raised the guild's cap, so the members have room to train.
+  capRaised: boolean;
+}
+
+// The home screen itself is the way on when nothing more natural follows.
+export function homeNextModel(): ResultNextModel {
+  return { kind: 'home', label: t('result.goHome'), target: { kind: 'home' } };
+}
+
+// The secondary button's place: a wiped dive goes to the rescue, a dive with everyone at the cap goes to the next
+// match, and a conquest that raised the cap goes to train. Home answers everything else.
+export function resultNextModel(arena: GuildProgress, context: ResultNextContext): ResultNextModel {
+  const cards = homeCards(arena);
+  if (context.dive && context.end === 'wipe') {
+    const rescue = cards.find(card => card.kind === 'rescue');
+    if (rescue) return nextFromCard('rescue', rescue, t('result.goRescue'));
+  }
+  if (context.dive && context.end !== 'wipe' && growLevels(arena).length === 0) {
+    const match = cards.find(card => card.kind === 'match');
+    if (match) return nextFromCard('match', match, t('battle.next'));
+  }
+  if (!context.dive && context.capRaised) {
+    const grow = cards.find(card => card.kind === 'grow');
+    if (grow) return nextFromCard('grow', grow, t('home.grow'));
+  }
+  return homeNextModel();
+}
+
+function nextFromCard(kind: ResultNextKind, card: HomeCard, label: string): ResultNextModel {
+  return { kind, label, target: card.target };
+}
+
 export interface ResultHeadlineModel {
   text: string;
   tone: BattleOutcome;
@@ -49,6 +96,7 @@ export interface BattleResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  next: ResultNextModel;
 }
 
 export function resultHeadlineModel(outcome: BattleOutcome): ResultHeadlineModel {
@@ -76,6 +124,7 @@ export function battleResultModel(result: BattleResult, encounter: EncounterId):
     headline: resultHeadlineModel(result.outcome),
     match: t(`encounter.${encounter}`),
     facts: resultFactsModel(result),
+    next: homeNextModel(),
   };
 }
 
@@ -216,6 +265,7 @@ export interface ArenaResultModel {
   reward: RewardModel | null;
   notes: string[];
   actions: FightActionsModel;
+  next: ResultNextModel;
   jingle: JingleKind | null;
   sound: ArenaResultSound;
 }
@@ -262,6 +312,7 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
     reward,
     notes,
     actions: arenaActionsModel(input.settle, input.nextMatch !== null),
+    next: resultNextModel(input.arena, { dive: false, end: null, capRaised }),
     jingle:
       input.settle.conquered.length > 0
         ? 'conquest'
@@ -312,6 +363,7 @@ export interface DiveResultModel {
   floorsTitle: string | null;
   floors: DiveFloorRowModel[];
   actions: FightActionsModel;
+  next: ResultNextModel;
   jingle: JingleKind | null;
 }
 
@@ -324,6 +376,7 @@ export function diveResultModel(result: DiveResult, dungeon: DungeonId): DiveRes
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
     actions: { visible: ['glAgain', 'glRebuild'], primary: 'glAgain' },
+    next: homeNextModel(),
     jingle: result.end === 'clear' ? 'win' : null,
   };
 }
@@ -358,6 +411,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
     actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
+    next: resultNextModel(arena, { dive: true, end: result.end, capRaised: false }),
     jingle: result.end === 'clear' ? 'win' : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
@@ -487,14 +541,31 @@ function applyFightActions(model: FightActionsModel): void {
   if (model.primary) $<HTMLButtonElement>(model.primary).classList.add('primary');
 }
 
-function resultActions(): HTMLElement {
+function resultActions(next: ResultNextModel): HTMLElement {
   const row = document.createElement('div');
   row.className = 'result-actions';
   for (const id of FIGHT_ACTION_IDS) {
     const button = $(id);
     if (!button.hidden) row.append(button);
   }
+  row.append(resultNextButton(next));
   return row;
+}
+
+// The secondary way on: the same way in a home card carries, so the click goes through the home's own walk.
+function resultNextButton(next: ResultNextModel): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'gl-btn result-next';
+  button.dataset.resultNext = next.kind;
+  button.dataset.homeGo = next.target.kind;
+  if (next.target.kind === 'dungeon') button.dataset.homeDungeon = next.target.dungeon;
+  if (next.target.kind === 'match') {
+    button.dataset.homeLeague = next.target.league;
+    button.dataset.homeMatch = String(next.target.match);
+  }
+  button.textContent = next.label;
+  return button;
 }
 
 export function showBattleResult(model: BattleResultModel): void {
@@ -506,7 +577,7 @@ export function showBattleResult(model: BattleResultModel): void {
   box.append(resultMatchName(model.match));
   box.append(resultFacts(model.facts));
   applyFightActions({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
-  box.append(resultActions());
+  box.append(resultActions(model.next));
   box.append(resultCloseButton());
   openResultFrame(box);
   const jingle: JingleKind | null =
@@ -535,7 +606,7 @@ export function showArenaResult(model: ArenaResultModel): void {
   prepareFightActions();
   $('glBatch').hidden = true;
   applyFightActions(model.actions);
-  box.append(resultActions());
+  box.append(resultActions(model.next));
   box.append(resultCloseButton());
   openResultFrame(box);
   playOutcomeSound(model.jingle);
@@ -558,7 +629,7 @@ export function showDiveResult(model: DiveResultModel): void {
     for (const floor of model.floors) box.append(diveTraceRow(floor));
   }
   applyFightActions(model.actions);
-  box.append(resultActions());
+  box.append(resultActions(model.next));
   box.append(resultCloseButton());
   openResultFrame(box);
   playOutcomeSound(model.jingle);
@@ -589,7 +660,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
     for (const floor of model.floors) box.append(diveTraceRow(floor));
   }
   applyFightActions(model.actions);
-  box.append(resultActions());
+  box.append(resultActions(model.next));
   box.append(resultCloseButton());
   openResultFrame(box);
   playOutcomeSound(model.jingle);

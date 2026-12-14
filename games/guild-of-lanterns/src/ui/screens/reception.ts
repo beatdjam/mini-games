@@ -9,17 +9,9 @@ import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
+import { paintReceptionist } from '../parts/receptionist.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
-
-// The receptionist's picture is optional: the desk keeps an empty frame until the file is put in place. Everything
-// here is provisional (仮).
-const receptionistPictures = import.meta.glob('../../../assets/ui/receptionist.png', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>;
-const RECEPTIONIST_URL = receptionistPictures['../../../assets/ui/receptionist.png'] ?? null;
 
 export interface ReceptionScoutModel {
   id: string;
@@ -70,7 +62,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
 }
 
 export function renderReception(): void {
-  paintReceptionist();
+  paintReceptionist($('glReceptionist'));
   const model = receptionModel(guildArena());
   const scouts = $('glReceptionScouts');
   scouts.replaceChildren();
@@ -80,14 +72,6 @@ export function renderReception(): void {
   rescues.replaceChildren();
   for (const request of model.requests) rescues.append(rescueCard(request));
   $('glReceptionRescueSection').hidden = model.requests.length === 0;
-}
-
-// The left frame: the picture when the file is there, and nothing but the frame when it is not.
-function paintReceptionist(): void {
-  const frame = $('glReceptionist');
-  frame.replaceChildren();
-  if (!RECEPTIONIST_URL) return;
-  frame.append(faceImage({ className: 'receptionist-art', src: RECEPTIONIST_URL }));
 }
 
 // One scout: the class emblem in place of a face, the name, the class, the level, the growth cap and pace, the price,

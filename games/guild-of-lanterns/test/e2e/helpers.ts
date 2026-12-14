@@ -47,9 +47,20 @@ export function openGuild(): void {
   if ($guild().hidden) el<HTMLButtonElement>('#glBackToGuild').click();
 }
 
+// The small tab each top tab holds, as the top bar splits them.
+const GUILD_TAB_PARENT = {
+  leagues: 'sortie',
+  dungeons: 'sortie',
+  roster: 'guild',
+  archive: 'guild',
+  reception: 'guild',
+  facilities: 'guild',
+} as const;
+
 export function showGuildTab(tab: 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception' | 'facilities'): void {
   openGuild();
-  el<HTMLButtonElement>(`#glGuildTabs [data-guild-tab="${tab}"]`).click();
+  el<HTMLButtonElement>(`#glGuildTabs [data-guild-parent="${GUILD_TAB_PARENT[tab]}"]`).click();
+  el<HTMLButtonElement>(`#glGuild [data-guild-tab="${tab}"]`).click();
 }
 
 export function showLeagueMatches(id: string): void {

@@ -36,12 +36,9 @@
         <span id="glGuildMoney" class="guild-purse"></span>
         <span id="glGuildMaterials" class="guild-purse"></span>
         <span id="glGuildCap" class="guild-cap"></span>
-        <button type="button" data-guild-tab="leagues" data-i18n="guild.leagues"></button>
-        <button type="button" data-guild-tab="roster" data-i18n="guild.roster"></button>
-        <button type="button" data-guild-tab="archive" data-i18n="guild.archive"></button>
-        <button type="button" data-guild-tab="dungeons" data-i18n="guild.dungeons"></button>
-        <button type="button" data-guild-tab="reception" data-i18n="guild.reception"></button>
-        <button type="button" data-guild-tab="facilities" data-i18n="guild.facilities"></button>
+        <button type="button" data-guild-parent="home" data-i18n="guild.home"></button>
+        <button type="button" data-guild-parent="sortie" data-i18n="guild.sortie"></button>
+        <button type="button" data-guild-parent="guild" data-i18n="guild.guild"></button>
       </nav>
       <button id="glBackToGuild" type="button" class="gl-btn" data-i18n="guild.back" hidden></button>
       <div class="topbar-group" id="glTopBuildActions" hidden>
@@ -87,8 +84,28 @@
   </div>
 
   <section class="panel gl-panel" id="glGuild" hidden>
+    <div class="guild-subtabs" data-guild-subtabs="sortie" hidden>
+      <button type="button" data-guild-tab="leagues" data-i18n="guild.leagues"></button>
+      <button type="button" data-guild-tab="dungeons" data-i18n="guild.dungeons"></button>
+    </div>
+    <div class="guild-subtabs" data-guild-subtabs="guild" hidden>
+      <button type="button" data-guild-tab="roster" data-i18n="guild.roster"></button>
+      <button type="button" data-guild-tab="archive" data-i18n="guild.archive"></button>
+      <button type="button" data-guild-tab="reception" data-i18n="guild.reception"></button>
+      <button type="button" data-guild-tab="facilities" data-i18n="guild.facilities"></button>
+    </div>
     <div class="guild-body">
-      <div class="guild-panel" data-guild-panel="leagues">
+      <div class="guild-panel" id="glHome" data-guild-panel="home" hidden>
+        <div class="home-split">
+          <div id="glHomeReceptionist" class="home-receptionist"></div>
+          <section class="home-main">
+            <h2 id="glHomeHeading" class="home-heading" data-i18n="home.title"></h2>
+            <div id="glHomeCards" class="home-cards"></div>
+            <div id="glHomeEntries" class="home-entries"></div>
+          </section>
+        </div>
+      </div>
+      <div class="guild-panel" data-guild-panel="leagues" hidden>
         <div class="league-split" id="glLeagueSplit">
           <div id="glLeagues" class="league-list"></div>
           <section id="glLeagueMatches" class="league-matches gl-panel" hidden></section>
@@ -139,7 +156,8 @@
       <div class="build-top" id="glBuildTop">
         <div class="build-settings">
           <div class="build-floors-row">
-            <h2 class="gl-head build-title" data-i18n="builder.title"></h2>
+            <h2 id="glBuildPurpose" class="gl-head build-title"></h2>
+            <div id="glArenaEnemies" class="arena-enemies" hidden></div>
             <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
           </div>
           <section id="glArena" class="arena gl-panel" hidden>

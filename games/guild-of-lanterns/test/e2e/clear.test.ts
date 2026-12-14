@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { allLeaguesConqueredGuild } from '../fixtures.ts';
 import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
-import { bootPage } from './helpers.ts';
+import { bootPage, showGuildTab } from './helpers.ts';
 
 beforeAll(async () => {
   // A save with every league conquered, but the clear screen not shown yet.
@@ -36,9 +36,10 @@ test('an all-conquered save opens the clear screen once, and the guild keeps a r
   // The guild keeps a small button that opens the record again; the screen does not come back by itself.
   const record = el<HTMLButtonElement>('#glClearRecord');
   expect(record.hidden).toBe(false);
-  el<HTMLButtonElement>('#glGuildTabs [data-guild-tab="roster"]').click();
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
+  showGuildTab('roster');
   expect(clear.hidden).toBe(true);
-  el<HTMLButtonElement>('#glGuildTabs [data-guild-tab="leagues"]').click();
+  showGuildTab('leagues');
   record.click();
   expect(clear.hidden).toBe(false);
   const card = el<HTMLElement>('#glClear .clear-card');

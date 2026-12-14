@@ -50,6 +50,7 @@ import {
   setArenaMatch,
   setDiveFloorView,
   setResetConfirming,
+  type GuildTab,
 } from './state.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -76,6 +77,8 @@ export interface Wiring {
   replayRun(): void;
   openBuild(): void;
   openGuild(): void;
+  openGuildHome(): void;
+  openGuildTab(tab: GuildTab): void;
   showLeagueMatches(leagueId: string): void;
   openLeagueMatch(leagueId: string, index: number): void;
   openDungeonDeparture(id: DungeonId, rescue: boolean): void;
@@ -199,11 +202,22 @@ function wireFightRoot(w: Wiring): void {
       closeResultFrame($('glResult'));
       return;
     }
+    const next = target.closest<HTMLButtonElement>('[data-result-next]');
+    if (next) {
+      followGo(w, next);
+      return;
+    }
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) w.applyArenaExample(Number(build.dataset.buildExample));
   });
   $('glDiveResult').addEventListener('click', event => {
-    if ((event.target as HTMLElement).closest('.result-close')) closeResultFrame($('glDiveResult'));
+    const target = event.target as HTMLElement;
+    if (target.closest('.result-close')) {
+      closeResultFrame($('glDiveResult'));
+      return;
+    }
+    const next = target.closest<HTMLButtonElement>('[data-result-next]');
+    if (next) followGo(w, next);
   });
   $<HTMLButtonElement>('glResultReopen').addEventListener('click', reopenResultFrame);
 }
@@ -211,6 +225,10 @@ function wireFightRoot(w: Wiring): void {
 // The guild's tabs and the four lists behind them, the trial and the clear screen.
 function wireGuildRoot(w: Wiring): void {
   wireGuildTabs(w.guildPanes);
+  $('glHome').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-home-go]');
+    if (button) followGo(w, button);
+  });
   $('glLeagues').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-league]');
     if (!button) return;
@@ -359,6 +377,24 @@ function wireGuildRoot(w: Wiring): void {
   $<HTMLButtonElement>('glClearClose').addEventListener('click', () => closeClear(w.openGuild));
 }
 
+// Where a card's button goes: the home screen and the result frame's second button carry the same way in.
+function followGo(w: Wiring, button: HTMLButtonElement): void {
+  const go = button.dataset.homeGo;
+  if (go === 'home') {
+    w.openGuildHome();
+    return;
+  }
+  if (go === 'dungeon') {
+    w.openDungeonDeparture(button.dataset.homeDungeon as DungeonId, false);
+    return;
+  }
+  if (go === 'match') {
+    w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
+    return;
+  }
+  if (go === 'reception' || go === 'facilities') w.openGuildTab(go as GuildTab);
+}
+
 // The sound menu: the button that opens it and the three settings.
 function wireSoundMenu(): void {
   $<HTMLButtonElement>('glSoundButton').addEventListener('click', () => toggleSoundMenu(closeFightInfo));
@@ -393,7 +429,7 @@ function wireControlSounds(): void {
       if (!element) return;
       if (element.matches(':disabled')) return;
       if (element.matches('.rule-move')) return; // moveRuleOrder answers with the row's own tick
-      const name = element.matches('[data-guild-tab]')
+      const name = element.matches('[data-guild-tab], [data-guild-parent]')
         ? 'gl.tab'
         : element.matches('.fight-chip, .rule-word, .gl-chip')
           ? 'gl.chip'
