@@ -2,14 +2,7 @@
 // and arrive as the painters below; the frame draws only the tab that is showing.
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
-import {
-  deployedMembers,
-  guildLevelCap,
-  leagueConquered,
-  memberDef,
-  partySeats,
-  type GuildProgress,
-} from '../../logic/arena.ts';
+import { guildLevelCap, leagueConquered, memberDef, type GuildProgress } from '../../logic/arena.ts';
 import {
   guildArena,
   guildParentTab,
@@ -45,22 +38,17 @@ export interface GuildFrameModel {
   parents: GuildParentItem[];
   tab: GuildTab;
   tabs: GuildTabItem[];
-  deployed: string;
   showClearRecord: boolean;
 }
 
-// The frame's choices: which top tab and small tab are open, the roster's count line, and the clear record's button
-// once every league is conquered.
+// The frame's choices: which top tab and small tab are open, and the clear record's button once every league is
+// conquered.
 export function guildFrameModel(arena: GuildProgress, parent: GuildParentTab, tab: GuildTab): GuildFrameModel {
   return {
     parent,
     parents: GUILD_PARENT_TABS.map(id => ({ id, active: id === parent })),
     tab,
     tabs: guildTabsFor(parent).map(id => ({ id, active: id === tab })),
-    deployed: t('guild.deployedCount', {
-      n: deployedMembers(arena).length,
-      max: partySeats(arena.cleared),
-    }),
     showClearRecord: allLeaguesConquered(arena),
   };
 }
@@ -128,7 +116,6 @@ export function renderGuild(panes: GuildPanes): void {
       panes.matches();
       break;
     case 'roster':
-      $('glDeployed').textContent = model.deployed;
       panes.roster();
       break;
     case 'archive':

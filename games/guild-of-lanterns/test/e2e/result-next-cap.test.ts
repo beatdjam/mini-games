@@ -8,7 +8,7 @@ beforeAll(async () => {
   const guild = noviceConqueredGuild();
   // Every member who goes out stands at the guild's cap, so a dive has nothing left to train.
   const cap = guildLevelCap(guild.conquered.length);
-  for (const id of guild.party) guild.memberExp[id] = experienceForLevel(cap);
+  for (const id of guild.arenaParty.members) guild.memberExp[id] = experienceForLevel(cap);
   await bootPage(guild);
 });
 

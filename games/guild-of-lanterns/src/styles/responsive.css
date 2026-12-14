@@ -481,6 +481,10 @@
 
   /* The roster: one member card to a column, the bench under it. An empty seat keeps a short dotted row, so a chosen
      member can still be moved there by a press. */
+  #glGuild .roster-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
   #glGuild .roster-seats {
     gap: 6px;
   }

@@ -5,7 +5,7 @@ import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
-import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
+import type { DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { DiveParty, GuildDive, SettledDive } from '../dive.ts';
 import {
@@ -38,8 +38,7 @@ export interface GuildProgress {
   cleared: number;
   conquered: string[]; // league ids
   roster: string[]; // member ids the guild has
-  party: string[]; // the members who go out, in seat order
-  seats: Record<string, Seat>; // the seat each deployed member sits in
+  arenaParty: DiveParty; // the party the arena sends, in the party list's shape
   rules: Record<string, GambitRule[]>;
   fallbacks: Record<string, ActionKind>; // the fixed last row's action, by member id
   fresh: string[]; // the archive's condition and action parts not used yet
@@ -94,7 +93,6 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
   const parts = arenaParts(0, INITIAL_MEMBERS, members);
   const rules: Record<string, GambitRule[]> = {};
   const fallbacks: Record<string, ActionKind> = {};
-  const seats: Record<string, Seat> = {};
   const memberExp: Record<string, number> = {};
   // The first members start at the new guild's cap. A conquered league brings its member at the cap before it (9章).
   const startExp = experienceForLevel(guildLevelCap(0));
@@ -109,8 +107,13 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     cleared: 0,
     conquered: [],
     roster: [...INITIAL_MEMBERS],
-    party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
-    seats,
+    arenaParty: {
+      id: 'arena-party',
+      destination: 'arena',
+      members: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
+      seats: {},
+      retreat: [],
+    },
     rules,
     fallbacks,
     fresh: [],

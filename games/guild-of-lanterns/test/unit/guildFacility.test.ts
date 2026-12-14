@@ -135,7 +135,7 @@ test('only a member at its own cap or a retiree may teach, up to the training ha
   expect(teacherCap(progress)).toBe(FACILITY_TUNE.training.placesPerStage);
   expect(appointTeacher(progress, 'swordsman-1')).toBe(true);
   expect(progress.teachers).toContain('swordsman-1');
-  expect(progress.party).not.toContain('swordsman-1');
+  expect(progress.arenaParty.members).not.toContain('swordsman-1');
   expect(appointTeacher(progress, 'archer-1')).toBe(false);
 
   const retiredGuild = richGuild();

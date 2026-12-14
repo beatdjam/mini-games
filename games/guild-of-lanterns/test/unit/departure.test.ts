@@ -23,8 +23,8 @@ function freshChoice(): DepartureChoice {
 }
 
 test('the departure lists every member who can go out and marks the picked ones', () => {
-  const model = departureModel(freshGuild(), freshChoice().picks);
-  expect(model.label).toBe(t('guild.deployedLabel'));
+  const model = departureModel(freshGuild(), freshChoice().picks, t('guild.diveParty'));
+  expect(model.label).toBe(t('guild.diveParty'));
   expect(model.members.map(member => member.id)).toEqual(['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1']);
   expect(model.members.map(member => member.picked)).toEqual([true, false, true, true]);
   expect(model.full).toBe(true);
@@ -33,7 +33,7 @@ test('the departure lists every member who can go out and marks the picked ones'
 test('a member who is stranded cannot be picked', () => {
   const arena = freshGuild();
   arena.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 1 };
-  expect(departureModel(arena, []).members.map(member => member.id)).not.toContain('swordsman-2');
+  expect(departureModel(arena, [], t('guild.diveParty')).members.map(member => member.id)).not.toContain('swordsman-2');
   expect(chooseDepartureMember(arena, freshChoice(), 'swordsman-2', null)).toBeNull();
 });
 

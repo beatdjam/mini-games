@@ -85,8 +85,8 @@ test('hiring a scout pays its price and brings a member with its own pace, cap a
   expect(memberLevel(progress, candidate.id)).toBe(candidate.level);
   expect(progress.memberExp[candidate.id]).toBe(experienceForLevel(candidate.level));
   expect(progress.rules[candidate.id]?.[0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });
-  expect(progress.party).not.toContain(candidate.id);
-  expect(progress.seats[candidate.id]).toBeUndefined();
+  expect(progress.arenaParty.members).not.toContain(candidate.id);
+  expect(progress.arenaParty.seats[candidate.id]).toBeUndefined();
 });
 
 test('a hire without the price is refused and keeps the candidate', () => {
@@ -111,14 +111,14 @@ test('the roster refuses a scout at its cap', () => {
 test('a dismissal keeps the last member, the member out on a dive and the stranded, and leaves someone deployed', () => {
   const last = freshGuild();
   last.roster = ['swordsman-1'];
-  last.party = ['swordsman-1'];
-  last.seats = { 'swordsman-1': 1 };
+  last.arenaParty.members = ['swordsman-1'];
+  last.arenaParty.seats = { 'swordsman-1': 1 };
   expect(dismissMember(last, 'swordsman-1')).toBe(false);
 
   const onlyDeployed = freshGuild();
   onlyDeployed.roster = ['swordsman-1', 'archer-1'];
-  onlyDeployed.party = ['swordsman-1'];
-  onlyDeployed.seats = { 'swordsman-1': 1 };
+  onlyDeployed.arenaParty.members = ['swordsman-1'];
+  onlyDeployed.arenaParty.seats = { 'swordsman-1': 1 };
   expect(dismissMember(onlyDeployed, 'swordsman-1')).toBe(false);
 
   const diving = noviceConqueredGuild();
@@ -141,7 +141,7 @@ test('a dismissed member leaves the roster, its rules and its seat, and the save
   expect(progress.roster).not.toContain('cleric-1');
   expect(progress.rules['cleric-1']).toBeUndefined();
   expect(progress.memberExp['cleric-1']).toBeUndefined();
-  expect(progress.seats['cleric-1']).toBeUndefined();
+  expect(progress.arenaParty.seats['cleric-1']).toBeUndefined();
   expect(progress.departed).toContain('cleric-1');
 
   writeGuildProgress(progress);
@@ -158,21 +158,21 @@ test('only a member at its own growth cap retires, and it keeps its place in the
 
   store.clear();
   const progress = allLeaguesConqueredGuild();
-  progress.party = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'];
+  progress.arenaParty.members = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'];
   progress.memberExp['swordsman-1'] = experienceForLevel(GROWTH_TUNE.maxLevel);
   expect(memberAtPersonalCap(progress, 'swordsman-1')).toBe(true);
 
   expect(retireMember(progress, 'swordsman-1')).toBe(true);
   expect(progress.retired).toContain('swordsman-1');
   expect(progress.roster).toContain('swordsman-1');
-  expect(progress.party).not.toContain('swordsman-1');
+  expect(progress.arenaParty.members).not.toContain('swordsman-1');
   expect(readyMemberIds(progress)).not.toContain('swordsman-1');
   expect(deployedMembers(progress).map(member => member.id)).not.toContain('swordsman-1');
 
   writeGuildProgress(progress);
   const loaded = loadGuildProgress();
   expect(loaded.retired).toContain('swordsman-1');
-  expect(loaded.party).not.toContain('swordsman-1');
+  expect(loaded.arenaParty.members).not.toContain('swordsman-1');
 });
 
 test('a returning dive turns the desk candidates over, and the save keeps the set and its seed', () => {

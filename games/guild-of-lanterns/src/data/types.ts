@@ -25,6 +25,9 @@ export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute'
 
 export type DungeonId = 'forest' | 'cave' | 'catacomb';
 
+// Where a party the guild keeps goes: a dungeon, or the arena's own party.
+export type PartyDestination = DungeonId | 'arena';
+
 export interface ClassDef {
   hp: number;
   atk: number;

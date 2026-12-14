@@ -1,17 +1,14 @@
-// The guild's roster tab: the deployed members in their seats, the bench below them, and each card's deploy or revive
-// button. A card keeps only the face, name, class, level and state; a press on its face or name opens the detail panel
-// with the numbers, growth, experience, skills and conditions. The choices are pure models; the draw functions below
-// make the DOM from them.
+// The guild's roster tab: every member as one card with the face, name, class, level and the state it is in. A press on
+// a card's face or name opens the detail panel with the numbers, growth, experience, skills and conditions. The choices
+// are pure models; the draw functions below make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
-import { ELEMENTS } from '../../data/elements.ts';
 import type { ActionKind, ConditionKind } from '../../data/gambits.ts';
 import type { GrowthKind } from '../../data/growth.ts';
-import { BACK_SEATS, FRONT_SEATS, memberConditionKinds, memberElements, type GuildMember } from '../../data/roster.ts';
-import type { Element, Row, Seat } from '../../data/types.ts';
+import { memberConditionKinds, memberElements, type GuildMember } from '../../data/roster.ts';
+import type { Element, Row } from '../../data/types.ts';
 import {
   apprenticeOf,
-  deployedMembers,
   dismissMember,
   divingMemberIds,
   guildParts,
@@ -23,24 +20,16 @@ import {
   memberLevelProgress,
   memberPersonalCapOf,
   memberRank,
-  memberSeat,
   memberSlotsFor,
-  normalizeFormation,
-  partySeats,
   retireMember,
   reviveMember,
-  seatMoveAllowed,
-  seatedMembers,
-  setMemberSeat,
   type GuildProgress,
 } from '../../logic/arena.ts';
-import { elementOfAction } from '../../logic/elements.ts';
 import { conquestsUntilRank, newMasteryActions } from '../../logic/mastery.ts';
 import { memberStats } from '../../logic/memberStats.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { describeAction, describeCondition } from '../describe.ts';
-import { elementChip } from '../elementHints.ts';
 import { skillActions } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
@@ -50,21 +39,15 @@ import { makeCondition } from '../save.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
-// The seat the roster is moving from, or null when nothing is chosen. A member's card starts the choice; a second seat
-// ends it with the board's move or swap.
-let selectedRosterSeat: number | null = null;
-
 // The member whose detail panel is open, and the skill whose effect line it shows. Both drop when the panel closes.
 let detailMemberId: string | null = null;
 let detailSkill: ActionKind | null = null;
 
-export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed' | 'retired';
-export type RosterRole = 'teacher' | 'apprentice';
+export type RosterMarkKind = 'arena' | 'diving' | 'stranded' | 'downed' | 'retired' | 'teacher' | 'apprentice';
 
-export interface RosterToggleModel {
-  label: string;
-  disabled: boolean;
-  primary: boolean;
+export interface RosterMarkModel {
+  kind: RosterMarkKind;
+  text: string;
 }
 
 export interface RosterActionModel {
@@ -77,47 +60,19 @@ export interface RosterReviveModel {
   disabled: boolean;
 }
 
-export interface RosterStateLineModel {
-  text: string;
-  downed: boolean;
-}
-
 export interface RosterCardModel {
   id: string;
-  state: RosterCardState;
-  inParty: boolean;
-  dimmed: boolean;
-  role: RosterRole | null;
   level: number;
   cap: number;
   atPersonalCap: boolean;
-  toggle: RosterToggleModel;
+  marks: RosterMarkModel[];
   revive: RosterReviveModel | null;
   dismiss: RosterActionModel;
   retire: RosterActionModel | null;
-  fullReason: string | null;
-  stateLine: RosterStateLineModel | null;
-}
-
-// What a seat's cell does on a press: select its member, keep as the selected seat, take the selected member, or refuse.
-export type RosterSeatPick = 'select' | 'own' | 'open' | 'blocked' | 'idle';
-
-export interface RosterSeatModel {
-  seat: number;
-  card: RosterCardModel | null;
-  selected: boolean;
-  pick: RosterSeatPick;
-}
-
-export interface RosterSeatRowModel {
-  row: Row;
-  label: string;
-  seats: RosterSeatModel[];
 }
 
 export interface RosterModel {
-  rows: RosterSeatRowModel[];
-  bench: RosterCardModel[];
+  cards: RosterCardModel[];
 }
 
 export interface RosterStatModel {
@@ -173,90 +128,46 @@ export interface RosterRenderOptions {
   opponentCount: number;
 }
 
-// The roster's choices: who sits in each front and back seat, the bench in the guild's order, and each card's state and
-// buttons. A selected seat marks the move it would make from there: an open seat, a swap, or a refused one.
-export function rosterModel(arena: GuildProgress, selectedSeat: number | null = null): RosterModel {
-  const seated = seatedMembers(arena);
-  const moving = seated.find(item => memberSeat(arena, item.id) === selectedSeat) ?? null;
-  const rows = (['front', 'back'] as const).map(row => ({
-    row,
-    label: t(`row.${row}`),
-    seats: (row === 'front' ? FRONT_SEATS : BACK_SEATS).map(seat => {
-      const member = seated.find(item => memberSeat(arena, item.id) === seat);
-      const pick: RosterSeatPick = !moving
-        ? member
-          ? 'select'
-          : 'idle'
-        : seat === selectedSeat
-          ? 'own'
-          : seatMoveAllowed(arena, moving.id, seat)
-            ? 'open'
-            : 'blocked';
-      return {
-        seat,
-        card: member ? rosterCardModel(arena, member.id, true) : null,
-        selected: moving !== null && seat === selectedSeat,
-        pick,
-      };
-    }),
-  }));
-  const inParty = new Set(arena.party);
-  const bench = arena.roster
-    .filter(id => !inParty.has(id) && memberDef(arena, id))
-    .map(id => rosterCardModel(arena, id, false));
-  return { rows, bench };
+// The roster's cards in the guild's order. Every member the guild holds gets one, with the marks of the state it is in
+// and the buttons it may use. The members in the arena's party wear its mark; a dive or a wipe adds its own.
+export function rosterModel(arena: GuildProgress): RosterModel {
+  return {
+    cards: arena.roster.filter(id => memberDef(arena, id)).map(id => rosterCardModel(arena, id)),
+  };
 }
 
-// One card's choices: whether it is out, stranded, downed, retired or away, whether it dims, and which buttons it
-// carries. A stranded or downed member keeps its seat and shows the mark there.
-export function rosterCardModel(arena: GuildProgress, id: string, seated: boolean): RosterCardModel {
+// One card's choices: the level against the cap, the state marks, and the revive, dismiss and retire buttons. The
+// marks come in the order a member meets them: the arena's party, a dive, a wipe, retirement, the training hall.
+export function rosterCardModel(arena: GuildProgress, id: string): RosterCardModel {
   const stranded = arena.stranded[id] ?? null;
   const downed = arena.downed.includes(id);
   const retired = arena.retired.includes(id);
-  const role: RosterRole | null = arena.teachers.includes(id)
-    ? 'teacher'
-    : apprenticeOf(arena, id) !== null
-      ? 'apprentice'
-      : null;
-  const inParty = arena.party.includes(id);
-  const partyFull = arena.party.length >= partySeats(arena.cleared);
   const diving = divingMemberIds(arena).includes(id);
-  const unavailable = stranded !== null || downed || retired || diving;
-  const canDeploy = !inParty && !partyFull && !unavailable && role === null;
-  const state: RosterCardState = stranded
-    ? 'stranded'
-    : downed
-      ? 'downed'
-      : retired
-        ? 'retired'
-        : seated
-          ? 'deployed'
-          : 'bench';
-  const label = retired
-    ? t('guild.retired')
-    : unavailable && inParty
-      ? t('guild.undeploy')
-      : diving
-        ? t('guild.diving')
-        : stranded
-          ? t('guild.strandedShort')
-          : downed
-            ? t('guild.downed')
-            : inParty
-              ? t('guild.undeploy')
-              : t('guild.deploy');
-  const disabled = role !== null || (!inParty && (partyFull || unavailable));
+  const inParty = arena.arenaParty.members.includes(id);
+  const marks: RosterMarkModel[] = [];
+  if (inParty) marks.push({ kind: 'arena', text: t('guild.arenaParty') });
+  if (diving) marks.push({ kind: 'diving', text: t('guild.diving') });
+  if (stranded) {
+    marks.push({
+      kind: 'stranded',
+      text: t('guild.stranded', {
+        dungeon: t(`dungeon.${stranded.dungeon}`),
+        floor: stranded.floor,
+        left: stranded.left,
+      }),
+    });
+  }
+  if (downed) marks.push({ kind: 'downed', text: t('guild.downed') });
+  if (retired) marks.push({ kind: 'retired', text: t('guild.retired') });
+  if (arena.teachers.includes(id)) marks.push({ kind: 'teacher', text: t('guild.teacher') });
+  else if (apprenticeOf(arena, id) !== null) marks.push({ kind: 'apprentice', text: t('guild.apprentice') });
   const path = memberLevelProgress(arena, id);
   return {
     id,
-    state,
-    inParty,
-    dimmed: !inParty && !canDeploy && role === null,
-    role,
     level: path.level,
     cap: path.cap,
     atPersonalCap: memberAtPersonalCap(arena, id),
-    toggle: { label, disabled, primary: canDeploy },
+    marks,
     revive: downed
       ? {
           label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
@@ -265,27 +176,10 @@ export function rosterCardModel(arena: GuildProgress, id: string, seated: boolea
       : null,
     dismiss: {
       label: t('guild.dismiss'),
-      disabled: arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.party.length <= 1),
+      disabled:
+        arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.arenaParty.members.length <= 1),
     },
     retire: memberAtPersonalCap(arena, id) && !retired ? { label: t('guild.retire'), disabled: diving } : null,
-    fullReason:
-      disabled && !unavailable && role === null ? t('guild.rosterFull', { max: partySeats(arena.cleared) }) : null,
-    stateLine: stranded
-      ? {
-          text: t('guild.stranded', {
-            dungeon: t(`dungeon.${stranded.dungeon}`),
-            floor: stranded.floor,
-            left: stranded.left,
-          }),
-          downed: false,
-        }
-      : downed
-        ? { text: t('guild.downed'), downed: true }
-        : retired
-          ? { text: t('guild.retired'), downed: false }
-          : diving
-            ? { text: t('guild.diving'), downed: false }
-            : null,
   };
 }
 
@@ -346,93 +240,33 @@ export function rosterDetailModel(
 }
 
 export function renderRoster(options: RosterRenderOptions): void {
-  renderRosterSummary();
   const arena = guildArena();
-  // A selection that no longer names a deployed member drops away, as when the member went back to the bench.
-  if (
-    selectedRosterSeat !== null &&
-    !seatedMembers(arena).some(item => memberSeat(arena, item.id) === selectedRosterSeat)
-  ) {
-    selectedRosterSeat = null;
-  }
-  const model = rosterModel(arena, selectedRosterSeat);
+  const model = rosterModel(arena);
   // A detail panel whose member has left the guild closes itself.
   if (detailMemberId !== null && !memberDef(arena, detailMemberId)) closeRosterDetail();
   const box = $('glRoster');
   box.replaceChildren();
-  box.append(rosterSeats(model, arena));
-  const bench = rosterBench(model.bench, arena);
-  if (bench) box.append(bench);
+  const list = document.createElement('div');
+  list.className = 'roster-list';
+  for (const card of model.cards) {
+    const member = memberDef(arena, card.id);
+    if (member) list.append(rosterCard(card, member));
+  }
+  box.append(list);
   if (detailMemberId !== null) {
     const detail = rosterDetail(arena, detailMemberId, options);
     if (detail) box.append(detail);
   }
 }
 
-// The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
-// dotted slot. A press on a card selects its member; a press on another seat makes the board's move or swap.
-function rosterSeats(model: RosterModel, arena: GuildProgress): HTMLElement {
-  const area = document.createElement('div');
-  area.className = 'roster-seats';
-  for (const row of model.rows) {
-    const line = document.createElement('div');
-    line.className = `roster-seat-row roster-seat-row-${row.row}`;
-    const label = document.createElement('span');
-    label.className = 'roster-seat-row-label';
-    label.textContent = row.label;
-    const grid = document.createElement('div');
-    grid.className = 'roster-seat-grid';
-    for (const seat of row.seats) {
-      const cell = document.createElement('div');
-      cell.className = 'roster-seat';
-      cell.dataset.rosterSeat = String(seat.seat);
-      cell.dataset.rosterPick = seat.pick;
-      if (seat.selected) cell.classList.add('selected');
-      if (seat.pick === 'open') cell.classList.add('open-target');
-      if (seat.pick === 'blocked') cell.classList.add('blocked');
-      const member = seat.card ? memberDef(arena, seat.card.id) : undefined;
-      if (seat.card && member) {
-        cell.append(rosterCard(seat.card, member));
-      } else {
-        cell.classList.add('empty');
-        cell.textContent = `${seat.seat} ${t('guild.formation.empty')}`;
-      }
-      grid.append(cell);
-    }
-    line.append(label, grid);
-    area.append(line);
-  }
-  return area;
-}
-
-// The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
-// Their cards keep the same toggle.
-function rosterBench(bench: readonly RosterCardModel[], arena: GuildProgress): HTMLElement | null {
-  const list = document.createElement('div');
-  list.className = 'roster-bench-list';
-  list.dataset.rosterBench = '';
-  for (const card of bench) {
-    const member = memberDef(arena, card.id);
-    if (member) list.append(rosterCard(card, member));
-  }
-  if (list.childElementCount === 0) return null;
-  const section = document.createElement('section');
-  section.className = 'roster-bench';
-  section.append(heading(t('guild.bench'), 'roster-bench-title', 'h3'), list);
-  return section;
-}
-
-// One roster card: the face, name, class and level against the cap, then the member's state and buttons. The face and
-// the name open the detail panel; the numbers, skills and conditions wait there. A member at its own growth cap wears
-// the cap's hint on its level.
+// One roster card: the face, name, class and level against the cap, then the member's state marks and buttons. The face
+// and the name open the detail panel; the numbers, skills and conditions wait there. A member at its own growth cap
+// wears the cap's hint on its level.
 function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
-  if (card.state === 'deployed') item.classList.add('deployed');
-  else if (card.dimmed) item.classList.add('benched');
-  if (card.state === 'stranded') item.classList.add('stranded');
-  if (card.state === 'downed') item.classList.add('downed');
+  for (const mark of card.marks) item.classList.add(mark.kind);
   // The portrait is the card's way into the detail panel.
   const memberName = memberNameText(member);
   const portrait = document.createElement('button');
@@ -471,30 +305,21 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     level.title = t('guild.personalCapHint');
   }
   tags.append(level);
-  if (card.role) {
-    const role = document.createElement('span');
-    role.className = `roster-role roster-role-${card.role}`;
-    role.dataset.role = card.role;
-    role.textContent = t(card.role === 'teacher' ? 'guild.teacher' : 'guild.apprentice');
-    tags.append(role);
-  }
   body.append(head, meta, tags);
-  if (card.stateLine) {
-    const state = document.createElement('span');
-    state.className = card.stateLine.downed ? 'roster-state downed' : 'roster-state';
-    state.textContent = card.stateLine.text;
-    body.append(state);
+  if (card.marks.length > 0) {
+    const marks = document.createElement('div');
+    marks.className = 'roster-marks';
+    for (const mark of card.marks) {
+      const node = document.createElement('span');
+      node.className = `roster-mark roster-mark-${mark.kind}`;
+      node.dataset.mark = mark.kind;
+      node.textContent = mark.text;
+      marks.append(node);
+    }
+    body.append(marks);
   }
   const controls = document.createElement('div');
   controls.className = 'roster-controls';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'roster-toggle';
-  button.dataset.member = member.id;
-  button.textContent = card.toggle.label;
-  button.disabled = card.toggle.disabled;
-  if (card.toggle.primary) button.classList.add('primary');
-  controls.append(button);
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
   dismiss.className = 'roster-dismiss';
@@ -522,8 +347,6 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     body.append(revive);
   }
   item.append(portrait, body);
-  // The bench still says why its button cannot be pressed, on a hover only.
-  if (card.fullReason) item.title = card.fullReason;
   return item;
 }
 
@@ -731,53 +554,6 @@ function rosterStats(rows: readonly RosterStatModel[]): HTMLElement {
   return box;
 }
 
-// The deployed members' attributes: each mage's own set plus the attribute of any skill the member has learned. The
-// cleric's plain attack carries light as the class's own attribute. The count says how many members carry it.
-function deployedElementCounts(arena: GuildProgress): Map<Element, number> {
-  const counts = new Map<Element, number>();
-  const parts = guildParts(arena);
-  for (const member of deployedMembers(arena)) {
-    const elements = new Set<Element>(memberElements(member));
-    if (member.classKind === 'cleric') elements.add('light');
-    for (const action of memberActions(parts, member, memberRank(arena, member.id))) {
-      const element = elementOfAction(action);
-      if (element) elements.add(element);
-    }
-    for (const element of elements) counts.set(element, (counts.get(element) ?? 0) + 1);
-  }
-  return counts;
-}
-
-function renderRosterSummary(): void {
-  const box = $('glRosterSummary');
-  box.replaceChildren();
-  const label = document.createElement('span');
-  label.className = 'roster-summary-label';
-  label.textContent = t('guild.elementSummary');
-  box.append(label);
-  const counts = deployedElementCounts(guildArena());
-  if (counts.size === 0) {
-    const none = document.createElement('span');
-    none.className = 'roster-summary-none';
-    none.textContent = t('guild.elementNone');
-    box.append(none);
-    return;
-  }
-  for (const element of ELEMENTS) {
-    const count = counts.get(element);
-    if (!count) continue;
-    const total = document.createElement('span');
-    total.className = 'roster-element-total';
-    total.dataset.element = element;
-    total.dataset.elementCount = String(count);
-    const amount = document.createElement('span');
-    amount.className = 'roster-element-count';
-    amount.textContent = t('guild.elementCount', { n: count });
-    total.append(elementChip(element, 'element-mark'), amount);
-    box.append(total);
-  }
-}
-
 export function memberMeta(
   arena: GuildProgress,
   member: GuildMember,
@@ -848,56 +624,6 @@ export function memberStatValues(
     mp: stats.maxMp,
     spirit: stats.maxSpirit,
   };
-}
-
-// A press on a roster seat. A member's card chooses it; with a member chosen, another seat takes it the way the board
-// does. A refused move keeps the choice, and the seat already chosen puts it away.
-export function chooseRosterSeat(seat: number, refresh: () => void): void {
-  const arena = guildArena();
-  const seated = seatedMembers(arena);
-  const picked = seated.find(item => memberSeat(arena, item.id) === seat) ?? null;
-  if (selectedRosterSeat === null) {
-    if (!picked) return;
-    selectedRosterSeat = seat;
-    refresh();
-    return;
-  }
-  const moving = seated.find(item => memberSeat(arena, item.id) === selectedRosterSeat) ?? null;
-  if (!moving) {
-    selectedRosterSeat = null;
-    refresh();
-    return;
-  }
-  if (seat === selectedRosterSeat) {
-    selectedRosterSeat = null;
-    refresh();
-    return;
-  }
-  if (!setMemberSeat(arena, moving.id, seat as Seat)) return;
-  writeGuildProgress(arena);
-  selectedRosterSeat = null;
-  refresh();
-}
-
-// Put a member in or out of the party. The guild keeps at most four out at a time and always one; a new member joins
-// at the end of its class's row, and the front row is pulled back into its bounds.
-export function toggleDeploy(id: string, refresh: () => void): void {
-  const arena = guildArena();
-  if (!arena.roster.includes(id)) return;
-  if (arena.teachers.includes(id) || apprenticeOf(arena, id) !== null) return;
-  selectedRosterSeat = null;
-  const at = arena.party.indexOf(id);
-  if (at >= 0) {
-    if (arena.party.length <= 1) return;
-    arena.party.splice(at, 1);
-  } else {
-    if (arena.stranded[id] || arena.downed.includes(id) || divingMemberIds(arena).includes(id)) return;
-    if (arena.party.length >= partySeats(arena.cleared)) return;
-    arena.party.push(id);
-  }
-  normalizeFormation(arena);
-  writeGuildProgress(arena);
-  refresh();
 }
 
 // Pay the materials to bring a downed member back, then redraw the roster.

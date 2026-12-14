@@ -806,6 +806,43 @@
   gap: var(--gl-gap);
 }
 
+.roster-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gl-gap);
+  min-width: 0;
+}
+
+.roster-list .roster-member {
+  min-width: 0;
+}
+
+.roster-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roster-mark {
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  padding: 0 6px;
+  border: 1px solid var(--gl-line-soft);
+  border-radius: 2px;
+  color: var(--gl-muted);
+}
+
+.roster-mark-arena,
+.roster-mark-teacher {
+  color: var(--gl-lamp-soft);
+}
+
+.roster-mark-downed,
+.roster-mark-stranded {
+  color: var(--gl-danger);
+}
+
 .roster-summary {
   display: flex;
   align-items: center;

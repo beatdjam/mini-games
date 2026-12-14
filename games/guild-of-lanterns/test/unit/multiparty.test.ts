@@ -39,10 +39,10 @@ function remember(
 ) {
   const seats: Record<string, Seat> = {};
   for (const id of members) {
-    const seat = progress.seats[id];
+    const seat = progress.arenaParty.seats[id];
     if (seat !== undefined) seats[id] = seat;
   }
-  const party = setDiveParty(progress, { dungeon, members, seats, retreat });
+  const party = setDiveParty(progress, { destination: dungeon, members, seats, retreat });
   expect(party).not.toBeNull();
   return party!;
 }
@@ -216,7 +216,7 @@ test('the guild keeps as many parties as the training hall allows, with each mem
 
   remember(progress, 'forest', ['swordsman-1', 'archer-1']);
   remember(progress, 'cave', ['swordsman-1', 'mage-1']);
-  const extra = setDiveParty(progress, { dungeon: 'catacomb', members: ['cleric-1'] });
+  const extra = setDiveParty(progress, { destination: 'catacomb', members: ['cleric-1'] });
   expect(extra).toBeNull();
   expect(progress.diveParties).toHaveLength(2);
   // The first party keeps the member both named; the second loses it.
@@ -226,7 +226,7 @@ test('the guild keeps as many parties as the training hall allows, with each mem
   // One stage of the training hall opens a third party.
   progress.trainingStage = 1;
   expect(partyGroupCap(progress)).toBe(3);
-  const third = setDiveParty(progress, { dungeon: 'catacomb', members: ['cleric-1'] });
+  const third = setDiveParty(progress, { destination: 'catacomb', members: ['cleric-1'] });
   expect(third).not.toBeNull();
   normalizeDiveParties(progress);
   expect(progress.diveParties.map(party => party.members)).toEqual([

@@ -5,21 +5,22 @@ import { allLeaguesConqueredGuild, freshGuild, hordeConqueredGuild } from '../fi
 import { FACILITY_TUNE } from '../../src/data/guild.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
-import { growLevels, homeCards, homeDungeon, homeEntries, type HomeCard } from '../../src/ui/screens/home.ts';
+import { companionLevels, growLevels, homeCards, homeDungeon, homeEntries, type HomeCard } from '../../src/ui/screens/home.ts';
 
 function cardText(card: HomeCard): string[] {
   return [card.tag, card.title, card.meta, card.go];
 }
 
-test('a new guild has the next match and the deployed members', () => {
+test('a new guild has the next match and the companions', () => {
   const arena = freshGuild();
   const cards = homeCards(arena);
   expect(cards.map(card => card.kind)).toEqual(['match', 'member']);
   expect(cards[0]!.title).toBe(t('arena.match.yard'));
   expect(cards[0]!.meta).toBe(t('guild.enemyLevelOne', { n: 3 }));
   expect(cards[0]!.target).toEqual({ kind: 'match', league: 'novice', match: 0 });
-  expect(cards[1]!.title).toBe(t('home.partyLevelOne', { n: 5 }));
-  expect(cards[1]!.meta).toBe(t('home.partyCap', { n: 5 }));
+  expect(cards[1]!.tag).toBe(t('home.companions'));
+  expect(cards[1]!.title).toBe(t('home.companionCount', { n: companionLevels(arena).length }));
+  expect(cards[1]!.meta).toBe(t('home.companionLevelOne', { n: 5, cap: 5 }));
   expect(cards[1]!.target).toEqual({ kind: 'roster' });
   expect(homeEntries(arena)).toEqual([
     { tab: 'leagues', tag: t('home.arena'), name: t('league.novice'), meta: t('arena.match.yard') },
@@ -32,7 +33,7 @@ test('a new guild has the next match and the deployed members', () => {
   ]);
 });
 
-test('stranded, next match, deployed members and the debt come in that order', () => {
+test('stranded, next match, companions and the debt come in that order', () => {
   const arena = hordeConqueredGuild();
   arena.stranded = {
     'archer-2': { dungeon: 'forest', floor: 3, left: 2 },
@@ -67,7 +68,7 @@ test('the stranded groups come soonest first and every group keeps a card', () =
   expect(cards[1]!.meta).toBe(t('home.rescueMeta', { n: 3 }));
 });
 
-test('a guild past every league shows only the deployed members', () => {
+test('a guild past every league shows only the companions', () => {
   const arena = allLeaguesConqueredGuild();
   const cards = homeCards(arena);
   expect(cards.map(card => card.kind)).toEqual(['member']);
@@ -80,8 +81,8 @@ test('a seated member who cannot go out does not count as one to grow', () => {
   const arena = allLeaguesConqueredGuild();
   const before = growLevels(arena).length;
   expect(before).toBeGreaterThan(1);
-  arena.downed.push(arena.party[0]!);
-  arena.stranded[arena.party[1]!] = { dungeon: 'forest', floor: 3, left: 2 };
+  arena.downed.push(arena.arenaParty.members[0]!);
+  arena.stranded[arena.arenaParty.members[1]!] = { dungeon: 'forest', floor: 3, left: 2 };
   expect(growLevels(arena).length).toBe(before - 2);
 });
 
@@ -116,4 +117,17 @@ test('the training hall notice shows once when the hall opens', () => {
 
   arena.trainingNoticeSeen = true;
   expect(homeCards(arena).some(card => card.kind === 'training')).toBe(false);
+});
+
+test('the companion card counts the whole guild but the retired, the teachers and the apprentices', () => {
+  const arena = hordeConqueredGuild();
+  const all = companionLevels(arena).length;
+  const [away, teacher] = arena.roster;
+  arena.stranded = { [away!]: { dungeon: 'forest', floor: 3, left: 2 } };
+  expect(companionLevels(arena)).toHaveLength(all);
+  arena.teachers = [teacher!];
+  expect(companionLevels(arena)).toHaveLength(all - 1);
+  const card = homeCards(arena).find(item => item.kind === 'member')!;
+  expect(card.title).toBe(t('home.companionCount', { n: all - 1 }));
+  for (const text of cardText(card)) expect(text).not.toContain('出場');
 });

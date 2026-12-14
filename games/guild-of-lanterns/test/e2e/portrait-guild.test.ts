@@ -109,11 +109,10 @@ test('the arena and the dungeons keep their cards in one column and their presse
 test('the roster keeps one member card to a column, and the detail takes the whole screen', () => {
   showGuildTab('roster');
   noSideScroll('roster');
-  const seatTop = visible('#glRoster [data-roster-seat]').map(seat => seat.getBoundingClientRect().top);
-  expect(seatTop.length).toBeGreaterThan(1);
-  for (let at = 1; at < seatTop.length; at++)
-    expect(seatTop[at]!, 'one card to a column').toBeGreaterThan(seatTop[at - 1]!);
-  pressable('#glRoster .roster-toggle', 'deploy button');
+  const cardTop = visible('#glRoster .roster-member').map(card => card.getBoundingClientRect().top);
+  expect(cardTop.length).toBeGreaterThan(1);
+  for (let at = 1; at < cardTop.length; at++)
+    expect(cardTop[at]!, 'one card to a column').toBeGreaterThan(cardTop[at - 1]!);
   pressable('#glRoster .roster-dismiss', 'dismiss button');
   wholeText('#glRoster .roster-name', 'roster name');
   wholeText('#glRoster .roster-level', 'roster level');
@@ -129,18 +128,6 @@ test('the roster keeps one member card to a column, and the detail takes the who
   noSideScroll('detail');
   el<HTMLButtonElement>('#glRosterDetail .roster-detail-close').click();
   expect(el('#glRosterDetail')).toBeNull();
-
-  const moved = el<HTMLElement>('#glRoster [data-roster-seat="4"]').querySelector<HTMLElement>('[data-roster-member]')
-    ?.dataset.rosterMember;
-  expect(moved).toBeTruthy();
-  el<HTMLElement>('#glRoster [data-roster-seat="4"]').click();
-  expect(el<HTMLElement>('#glRoster [data-roster-seat="4"]').dataset.rosterPick).toBe('own');
-  // The press redraws the seats, so read the next seat from the page again.
-  el<HTMLElement>('#glRoster [data-roster-seat="5"]').click();
-  expect(
-    el<HTMLElement>('#glRoster [data-roster-seat="5"]').querySelector<HTMLElement>('[data-roster-member]')?.dataset
-      .rosterMember,
-  ).toBe(moved);
 });
 
 test('the archive, reception and facilities stand their cards in one column', () => {

@@ -34,11 +34,11 @@ function guildAt(cleared: number): GuildProgress {
   progress.conquered = conqueredLeagues(cleared).map(league => league.id);
   progress.roster = rosterFor(cleared);
   const recruits = progress.roster.filter(id => !INITIAL_PARTY.includes(id));
-  progress.party = [...INITIAL_PARTY.filter(id => progress.roster.includes(id)), ...recruits].slice(
+  progress.arenaParty.members = [...INITIAL_PARTY.filter(id => progress.roster.includes(id)), ...recruits].slice(
     0,
     partySeats(cleared),
   );
-  progress.seats = {};
+  progress.arenaParty.seats = {};
   progress.rules = {};
   for (const id of progress.roster) progress.rules[id] = [];
   progress.fresh = [];
@@ -92,7 +92,7 @@ export function fiveSlotGuild(): GuildProgress {
   const progress = guildAt(10);
   progress.roster = [...progress.roster, 'swordsman-3'];
   progress.memberExp['swordsman-3'] = experienceForLevel(guildLevelCap(3));
-  progress.party = ['swordsman-1', 'archer-1', 'mage-2', 'swordsman-3'];
+  progress.arenaParty.members = ['swordsman-1', 'archer-1', 'mage-2', 'swordsman-3'];
   normalizeFormation(progress);
   return progress;
 }
@@ -131,7 +131,7 @@ export function fullRosterGuild(): GuildProgress {
       recruits.push(member.id);
     }
   }
-  progress.party = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1', 'archer-2'].slice(
+  progress.arenaParty.members = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1', 'archer-2'].slice(
     0,
     partySeats(progress.cleared),
   );

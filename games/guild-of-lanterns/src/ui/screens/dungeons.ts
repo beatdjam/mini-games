@@ -99,10 +99,10 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
       id: party.id,
       name: t('guild.divePartyName', { n: index + 1 }),
       count: t('guild.divePartyCount', { n: departure.picks.length }),
-      dungeon: party.dungeon,
-      dungeonName: t(`dungeon.${party.dungeon}`),
-      floors: t('guild.dungeonFloors', { n: DUNGEONS[party.dungeon].floors.length }),
-      art: backdropSourceUrl(BATTLE_DUNGEON_BACKDROPS[party.dungeon]),
+      dungeon: party.destination as DungeonId,
+      dungeonName: t(`dungeon.${party.destination}`),
+      floors: t('guild.dungeonFloors', { n: DUNGEONS[party.destination as DungeonId].floors.length }),
+      art: backdropSourceUrl(BATTLE_DUNGEON_BACKDROPS[party.destination as DungeonId]),
       members: departure.picks.map(id => ({
         id,
         name: memberNameById(arena, id),
@@ -119,7 +119,7 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
 // The dungeon the next added party starts on: an open dungeon no party has gone to, else the first open one.
 export function nextDivePartyDungeon(arena: GuildProgress): DungeonId {
   const open = DUNGEON_IDS.filter(id => dungeonOpen(arena, id));
-  return open.find(id => !arena.diveParties.some(party => party.dungeon === id)) ?? open[0] ?? 'forest';
+  return open.find(id => !arena.diveParties.some(party => party.destination === id)) ?? open[0] ?? 'forest';
 }
 
 // The dungeon tab: the parties the guild remembers, then an open dungeon's card, or a locked one's condition, then the

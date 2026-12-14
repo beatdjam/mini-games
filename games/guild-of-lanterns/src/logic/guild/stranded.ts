@@ -70,7 +70,9 @@ export function endStrandedWait(progress: GuildProgress): void {
     lost = true;
   }
   if (!lost) return;
-  if (progress.party.length === 0) progress.party = progress.roster.slice(0, partySeats(progress.cleared));
+  if (progress.arenaParty.members.length === 0) {
+    progress.arenaParty.members = progress.roster.slice(0, partySeats(progress.cleared));
+  }
   normalizeFormation(progress);
   normalizeGuildRules(progress);
 }

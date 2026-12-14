@@ -50,16 +50,14 @@ import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 16;
+export const ARENA_SAVE_VERSION = 17;
 
 export interface RawGuildSave {
   v?: unknown;
   cleared?: unknown;
   conquered?: unknown;
   roster?: unknown;
-  party?: unknown;
-  seats?: unknown;
-  rows?: unknown;
+  arenaParty?: unknown;
   rules?: unknown;
   fallbacks?: unknown;
   fresh?: unknown;
@@ -113,12 +111,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   }
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
   const fallbacks = readFallbacks(data.fallbacks, roster, members);
-  // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
-  // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
-  // game has no saved object at all and starts from the default party.
-  const savedParty = raw === null ? data.party : 'party' in raw ? data.party : undefined;
-  const savedSeats = raw === null ? data.seats : 'seats' in raw ? data.seats : undefined;
-  const party = readParty(savedParty, roster, partySeats(cleared));
+  const arenaParty = readArenaParty(saved.arenaParty, roster, cleared);
   const downed = readDowned(data.downed, roster);
   const retired = readRetired(data.retired, roster);
   const barracksStage = readFacilityStage(data.barracksStage, 'barracks');
@@ -129,8 +122,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     cleared,
     conquered,
     roster,
-    party,
-    seats: readSeats(savedSeats, data.rows, party, members),
+    arenaParty,
     rules,
     fallbacks,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
@@ -174,8 +166,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     cleared: progress.cleared,
     conquered: progress.conquered,
     roster: progress.roster,
-    party: progress.party,
-    seats: progress.seats,
+    arenaParty: progress.arenaParty,
     rules: progress.rules,
     fallbacks: progress.fallbacks,
     fresh: progress.fresh,
@@ -202,7 +193,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     })),
     diveParties: progress.diveParties.map(party => ({
       id: party.id,
-      dungeon: party.dungeon,
+      destination: party.destination,
       members: party.members,
       seats: party.seats,
       retreat: party.retreat,
@@ -303,55 +294,28 @@ function readFallbacks(
   return fallbacks;
 }
 
-// The members who go out: the saved ones that are in the guild, up to the seats, at least one, kept in the saved order
-// so the formation's line survives. A save without a usable party sends the first members, but an explicitly empty
-// party stays empty. An older save that sent more than the seats allow loses its last members to the bench.
-function readParty(raw: unknown, roster: readonly string[], seats: number): string[] {
-  // An empty party is a choice: every member who was out is stranded or downed, and nobody has been sent yet.
-  if (Array.isArray(raw) && raw.length === 0) return [];
-  const ids: string[] = [];
-  if (Array.isArray(raw)) {
-    for (const id of raw) {
-      if (isString(id) && roster.includes(id) && !ids.includes(id)) ids.push(id);
-      if (ids.length >= seats) break;
+// The arena's party: the saved members that are in the guild, in the saved order, with the seats they took. An
+// explicitly empty party stays empty, since every member may be stranded or downed with nobody sent yet. The seats'
+// count comes from the conquests, so normalizeFormation later drops the members past it.
+function readArenaParty(raw: unknown, roster: readonly string[], cleared: number): DiveParty {
+  const party: DiveParty = { id: 'arena-party', destination: 'arena', members: [], seats: {}, retreat: [] };
+  const value = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  if (!Array.isArray(value.members)) {
+    party.members = roster.slice(0, partySeats(cleared));
+    return party;
+  }
+  const rawSeats = value.seats && typeof value.seats === 'object' ? (value.seats as Record<string, unknown>) : {};
+  const used = new Set<Seat>();
+  for (const id of value.members) {
+    if (!isString(id) || !roster.includes(id) || party.members.includes(id)) continue;
+    party.members.push(id);
+    const seat = rawSeats[id];
+    if (isSeat(seat) && !used.has(seat)) {
+      party.seats[id] = seat;
+      used.add(seat);
     }
   }
-  if (ids.length === 0) return roster.slice(0, seats);
-  return ids;
-}
-
-// The seat each member sits in. A save from before the seat grid has rows and a line order instead, so its front members
-// take seats from 1 and its back members from 4, in that order.
-function readSeats(
-  rawSeats: unknown,
-  rawRows: unknown,
-  party: readonly string[],
-  members: Readonly<Record<string, GuildMember>>,
-): Record<string, Seat> {
-  const seats: Record<string, Seat> = {};
-  if (rawSeats && typeof rawSeats === 'object') {
-    const used = new Set<Seat>();
-    for (const id of party) {
-      const value = (rawSeats as Record<string, unknown>)[id];
-      if (!isSeat(value) || used.has(value)) continue;
-      seats[id] = value;
-      used.add(value);
-    }
-    return seats;
-  }
-  const rows = rawRows && typeof rawRows === 'object' ? (rawRows as Record<string, unknown>) : {};
-  let front = 1;
-  let back = 4;
-  for (const id of party) {
-    const raw = rows[id];
-    const row = raw === 'front' || raw === 'back' ? raw : (members[id]?.row ?? 'front');
-    if (row === 'front') {
-      seats[id] = Math.min(3, front++) as Seat;
-    } else {
-      seats[id] = Math.min(6, back++) as Seat;
-    }
-  }
-  return seats;
+  return party;
 }
 
 // The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats, the rules they
@@ -432,8 +396,8 @@ function readDiveParty(
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.id !== 'string' || value.id === '' || seen.has(value.id)) return null;
-  if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
-  const dungeon = value.dungeon as DungeonId;
+  if (typeof value.destination !== 'string' || !(value.destination in DUNGEONS)) return null;
+  const dungeon = value.destination as DungeonId;
   const ids: string[] = [];
   if (Array.isArray(value.members)) {
     for (const id of value.members) {
@@ -444,7 +408,7 @@ function readDiveParty(
   seen.add(value.id);
   return {
     id: value.id,
-    dungeon,
+    destination: dungeon,
     members: ids,
     seats: readDivePartySeats(value.seats, ids),
     retreat: readRetreatRules(value.retreat, DUNGEONS[dungeon].floors.length),

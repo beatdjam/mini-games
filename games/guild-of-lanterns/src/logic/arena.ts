@@ -34,7 +34,9 @@ export {
   normalizeMemberRules,
   rowMembers,
   seatMoveAllowed,
+  setArenaParty,
   setMemberSeat,
+  type ArenaPartyInput,
 } from './guild/party.ts';
 export {
   archivePartHolders,

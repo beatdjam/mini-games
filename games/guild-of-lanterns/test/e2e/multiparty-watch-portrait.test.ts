@@ -12,14 +12,14 @@ const GUILD = allLeaguesConqueredGuild();
 GUILD.diveParties = [
   {
     id: 'dive-party-1',
-    dungeon: 'forest',
+    destination: 'forest',
     members: ['swordsman-1', 'cleric-1', 'archer-1', 'mage-1'],
     seats: { 'swordsman-1': 1, 'cleric-1': 2, 'archer-1': 4, 'mage-1': 5 },
     retreat: [{ when: { kind: 'reachedFloor', floor: 1 } }],
   },
   {
     id: 'dive-party-2',
-    dungeon: 'forest',
+    destination: 'forest',
     members: ['swordsman-2', 'swordsman-3', 'archer-2', 'mage-2'],
     seats: { 'swordsman-2': 1, 'swordsman-3': 2, 'archer-2': 4, 'mage-2': 5 },
     retreat: [{ when: { kind: 'reachedFloor', floor: 1 } }],

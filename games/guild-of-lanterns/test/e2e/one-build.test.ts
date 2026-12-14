@@ -25,7 +25,9 @@ test('a league match and a dungeon departure share the build screen', () => {
   expect(enemies.hidden).toBe(false);
   expect(enemies.querySelectorAll('.arena-enemy')).toHaveLength(ARENA_MATCHES[7]!.enemies.length);
   expect(el<HTMLElement>('#glDungeonFloors').hidden).toBe(true);
-  expect(el<HTMLElement>('#glDivePicks').hidden).toBe(true);
+  expect(el<HTMLElement>('#glDivePicks').hidden).toBe(false);
+  expect(el('#glDivePicks .dive-picks-label').textContent).toBe(t('guild.arenaParty'));
+  expect(el('#glDivePicks').querySelectorAll('[data-dive-pick]').length).toBeGreaterThan(0);
   expect(el<HTMLElement>('#glRetreat').hidden).toBe(true);
   expect(el('#glFight').textContent).toBe(t('arena.fight'));
 

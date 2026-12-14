@@ -25,7 +25,7 @@ export interface DiveDeparture {
 // retreat rows. The id is left out for a new party.
 export interface DivePartyInput {
   id?: string;
-  dungeon: DungeonId;
+  destination: DungeonId;
   members: readonly string[];
   seats?: Readonly<Record<string, Seat>>;
   retreat?: readonly RetreatRule[];
@@ -38,20 +38,20 @@ export function partyGroupCap(progress: GuildProgress): number {
 
 // The party the guild remembers for a dungeon, or null when it has not sent one yet.
 export function divePartyFor(progress: GuildProgress, dungeon: DungeonId): DiveParty | null {
-  return progress.diveParties.find(party => party.dungeon === dungeon) ?? null;
+  return progress.diveParties.find(party => party.destination === dungeon) ?? null;
 }
 
 // Keep a party for a dungeon, or change the one the input names. A new party beyond the training hall's places, or a
 // party for a dungeon the guild has not opened, is refused. A member may sit in only one party: a later party loses
 // the member an earlier one already holds.
 export function setDiveParty(progress: GuildProgress, input: DivePartyInput): DiveParty | null {
-  if (!(input.dungeon in DUNGEONS)) return null;
+  if (!(input.destination in DUNGEONS)) return null;
   const at = input.id ? progress.diveParties.findIndex(party => party.id === input.id) : -1;
   if (!input.id && progress.diveParties.length >= partyGroupCap(progress)) return null;
   const id = input.id ?? nextDivePartyId(progress);
   const party: DiveParty = {
     id,
-    dungeon: input.dungeon,
+    destination: input.destination,
     members: input.members.filter(
       (member, index) => progress.roster.includes(member) && input.members.indexOf(member) === index,
     ),
@@ -93,7 +93,7 @@ export function normalizeDiveParties(progress: GuildProgress): void {
       const seat = party.seats[id];
       if (seat !== undefined) seats[id] = seat;
     }
-    parties.push({ id: party.id, dungeon: party.dungeon, members: kept, seats, retreat: party.retreat });
+    parties.push({ id: party.id, destination: party.destination, members: kept, seats, retreat: party.retreat });
   }
   progress.diveParties = parties;
 }
@@ -110,10 +110,10 @@ export function rememberDiveParty(
   const ordered = [...members].sort((a, b) => a.seat - b.seat);
   const at = partyId
     ? progress.diveParties.findIndex(party => party.id === partyId)
-    : progress.diveParties.findIndex(party => party.dungeon === dungeon);
+    : progress.diveParties.findIndex(party => party.destination === dungeon);
   const party: DiveParty = {
     id: partyId ?? progress.diveParties[at]?.id ?? nextDivePartyId(progress),
-    dungeon,
+    destination: dungeon,
     members: ordered.map(member => member.id),
     seats: Object.fromEntries(ordered.map(member => [member.id, member.seat])),
     retreat: retreat.map(cloneRetreat),
@@ -132,7 +132,7 @@ export function diveDeparture(progress: GuildProgress, dungeon: DungeonId): Dive
     .slice(0, partySeats(progress.cleared));
   const seats: Record<string, Seat> = {};
   for (const id of picks) {
-    const seat = progress.seats[id];
+    const seat = progress.arenaParty.seats[id];
     if (seat !== undefined) seats[id] = seat;
   }
   return { picks, seats, retreat: [cloneRetreat(INITIAL_RETREAT)], remembered: false };

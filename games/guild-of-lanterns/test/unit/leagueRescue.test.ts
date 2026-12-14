@@ -49,7 +49,7 @@ const WIPE_OPTIONS: GuildDiveOptions = {
 function aloneGuild(money: number): GuildProgress {
   const progress = allLeaguesConqueredGuild();
   progress.roster = [...DIVE_MEMBERS, 'swordsman-2'];
-  progress.party = [...DIVE_MEMBERS];
+  progress.arenaParty.members = [...DIVE_MEMBERS];
   progress.money = money;
   progress.stranded['swordsman-2'] = { dungeon: 'cave', floor: 2, left: 3 };
   return progress;

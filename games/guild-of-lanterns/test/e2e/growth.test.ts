@@ -12,7 +12,7 @@ import { bootPage, change, openGuild, openLeague, setSeed, showGuildTab } from '
 // at the guild's cap, so its card shows the cap's word in place of the band.
 function growthGuild() {
   const progress = noviceConqueredGuild();
-  for (const id of progress.party) progress.memberExp[id] = experienceForLevel(6) - 1;
+  for (const id of progress.arenaParty.members) progress.memberExp[id] = experienceForLevel(6) - 1;
   progress.memberExp['cleric-1'] = experienceForLevel(guildLevelCap(progress.conquered.length));
   return progress;
 }

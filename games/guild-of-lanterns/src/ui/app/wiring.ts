@@ -32,14 +32,12 @@ import { dismissTrainingNotice } from '../screens/home.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
 import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
 import {
-  chooseRosterSeat,
   chooseRosterSkill,
   closeRosterDetail,
   dismissRosterMember,
   openRosterDetail,
   retireRosterMember,
   reviveGuildMember,
-  toggleDeploy,
 } from '../screens/roster.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
@@ -368,22 +366,7 @@ function wireGuildRoot(w: Wiring): void {
     const retire = target.closest<HTMLButtonElement>('[data-retire]');
     if (retire) {
       retireRosterMember(retire.dataset.retire ?? '', () => renderGuild(w.guildPanes));
-      return;
     }
-    const button = target.closest<HTMLButtonElement>('[data-member]');
-    if (button) {
-      toggleDeploy(button.dataset.member ?? '', () => {
-        w.clampSelection();
-        renderGuild(w.guildPanes);
-      });
-      return;
-    }
-    const seat = target.closest<HTMLElement>('[data-roster-seat]');
-    if (!seat) return;
-    chooseRosterSeat(Number(seat.dataset.rosterSeat), () => {
-      w.clampSelection();
-      renderGuild(w.guildPanes);
-    });
   });
   $('glReception').addEventListener('click', event => {
     const target = event.target as HTMLElement;

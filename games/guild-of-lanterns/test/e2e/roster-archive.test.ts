@@ -11,10 +11,9 @@ beforeAll(async () => {
   await bootPage(guild);
 });
 
-test('the roster keeps four small cards, three seats and the bench, with each level against its cap', () => {
+test('the roster lists every member with its level and the arena party mark, and keeps no seats or bench', () => {
   showGuildTab('roster');
-  // the roster starts with the four: two swordsmen, an archer and a mage. Only three seats are open, and the fourth
-  // member waits on the bench.
+  // The roster starts with the four: two swordsmen, an archer and a mage.
   expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(4);
   // The card leaves the mastery rank and every number but the level off its face.
   expect(el('#glRoster').querySelectorAll('.roster-mastery')).toHaveLength(0);
@@ -31,50 +30,18 @@ test('the roster keeps four small cards, three seats and the bench, with each le
       t('guild.levelOfCap', { n: path.level, cap: path.cap }),
     );
   }
-  // The seat shape already says who goes out, so the card carries no mark, and the buttons speak of playing and bench.
-  expect(el('#glRoster').querySelectorAll('.roster-mark')).toHaveLength(0);
-  expect(el('#glRoster [data-member="swordsman-1"]').textContent).toBe(t('guild.undeploy'));
-  expect(el('#glRoster [data-member="swordsman-2"]').textContent).toBe(t('guild.deploy'));
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
-  expect(el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').disabled).toBe(true);
-  // A full party dims the bench and keeps the reason on a hover.
-  const benchSwordsman = el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]');
-  expect(benchSwordsman.classList.contains('benched')).toBe(true);
-  expect(benchSwordsman.title).toBe(t('guild.rosterFull', { max: 3 }));
-  // The deployed sit in the board's seat shape, and the empty seats stay dotted.
-  expect(el('#glRoster [data-roster-seat="1"] [data-roster-member="swordsman-1"]')).toBeTruthy();
-  expect(el('#glRoster [data-roster-seat="4"] [data-roster-member="archer-1"]')).toBeTruthy();
-  expect(el('#glRoster [data-roster-seat="5"] [data-roster-member="mage-1"]')).toBeTruthy();
-  for (const seat of [2, 3, 6]) {
-    expect(el<HTMLElement>(`#glRoster [data-roster-seat="${seat}"]`).classList.contains('empty')).toBe(true);
-  }
-  // The bench waits in its own row, outside the seats.
-  expect(el('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]')).toBeTruthy();
-  expect(el('#glRoster [data-roster-seat="2"] [data-roster-member="swordsman-2"]')).toBeNull();
-  // The top line counts the elements the deployed carry: the mage's fire and water.
-  expect(el<HTMLElement>('#glRosterSummary [data-element="fire"]').dataset.elementCount).toBe('1');
-  expect(el('#glRosterSummary [data-element="fire"]').textContent).toContain(t('element.fire'));
-  expect(el<HTMLElement>('#glRosterSummary [data-element="water"]').dataset.elementCount).toBe('1');
+  // The arena party carries its own mark, and the fourth member carries none.
+  expect(el('#glRoster').querySelectorAll('[data-mark="arena"]')).toHaveLength(3);
+  expect(el('#glRoster [data-roster-member="swordsman-1"] [data-mark="arena"]')).toBeTruthy();
+  expect(el('#glRoster [data-roster-member="swordsman-2"] [data-mark="arena"]')).toBeNull();
+  // The seat shape, the bench and the deploy buttons are gone, and the word "出場" with them.
+  expect(el('#glRoster').querySelectorAll('[data-roster-seat]')).toHaveLength(0);
+  expect(el('#glRoster').querySelectorAll('[data-roster-bench]')).toHaveLength(0);
+  expect(el('#glRoster').querySelectorAll('.roster-toggle')).toHaveLength(0);
+  expect(el('#glRoster').querySelectorAll('[data-member]')).toHaveLength(0);
+  expect(el('#glRoster').textContent ?? '').not.toContain('出場');
+  expect(document.querySelector('#glDeployed')).toBeNull();
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster');
-  // Make room, send the swordsman out, then bring the mage back.
-  el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 2, max: 3 }));
-  const deploySwordsman = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
-  expect(deploySwordsman.disabled).toBe(false);
-  // With room to go out the bench stays bright and its button takes the main look.
-  expect(
-    el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="swordsman-2"]').classList.contains('benched'),
-  ).toBe(false);
-  expect(deploySwordsman.classList.contains('primary')).toBe(true);
-  el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
-  // Filling the seats again dims the member left on the bench.
-  expect(
-    el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="mage-1"]').classList.contains('benched'),
-  ).toBe(true);
-  el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]').click();
-  el<HTMLButtonElement>('#glRoster [data-member="mage-1"]').click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
 });
 
 test('a press on the face or name opens the detail with the numbers, conditions and skills', () => {

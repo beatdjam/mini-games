@@ -150,6 +150,7 @@ import {
   setDiveDungeon,
   setDiveFloorView,
   setDivePartyId,
+  setDivePicks,
   setDiveRescueFloor,
   setEnemyHelp,
   setGuildParentTab,
@@ -335,7 +336,7 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
 function openDiveParty(partyId: string): void {
   const party = guildArena().diveParties.find(item => item.id === partyId);
   if (!party) return;
-  setDiveDungeon(party.dungeon);
+  setDiveDungeon(party.destination as DungeonId);
   setDivePartyId(party.id);
   setDiveRescueFloor(null);
   setDiveFloorView(0);
@@ -352,7 +353,7 @@ function addDiveParty(): void {
   const dungeon = nextDivePartyDungeon(arena);
   const choice = diveDeparture(arena, dungeon);
   const party = setDiveParty(arena, {
-    dungeon,
+    destination: dungeon,
     members: choice.picks,
     seats: choice.seats,
     retreat: choice.retreat,
@@ -397,7 +398,10 @@ function openLeagueMatch(leagueId: string, index: number): void {
   setSelectedLeague(league.id);
   setLeagueDetail(league.id);
   setArenaMatch(index);
+  setDivePartyId(null);
+  setDiveRescueFloor(null);
   setPageMode('league');
+  resetDivePicks();
   openBuildScreen();
 }
 
@@ -1000,6 +1004,7 @@ function moveFormationTo(seat: number): void {
   if (!member) return;
   if (!setMemberSeat(guildArena(), member.id, seat as Seat)) return;
   writeGuildProgress(guildArena());
+  setDivePicks(seatedMembers(guildArena()).map(item => item.id));
   const at = deployedMembers(guildArena()).findIndex(item => item.id === member.id);
   if (at >= 0) {
     setSelectedMemberIndex(at);

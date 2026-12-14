@@ -32,9 +32,9 @@ import { partySeats, type ArenaParts } from './rewards.ts';
 
 // A member's seat. A member with no saved seat falls back to its place in the party.
 export function memberSeat(progress: GuildProgress, id: string): Seat {
-  const seat = progress.seats[id];
+  const seat = progress.arenaParty.seats[id];
   if (isSeat(seat)) return seat;
-  const at = progress.party.indexOf(id);
+  const at = progress.arenaParty.members.indexOf(id);
   return isSeat(at + 1) ? ((at + 1) as Seat) : 1;
 }
 
@@ -51,21 +51,22 @@ export function rowMembers(progress: GuildProgress, row: Row): string[] {
 // party. A party that breaks another rule is pulled back to the nearest seats that hold.
 export function normalizeFormation(progress: GuildProgress): void {
   const capacity = partySeats(progress.cleared);
+  const party = progress.arenaParty;
   const apprentices = new Set(Object.values(progress.apprentices));
-  progress.party = progress.party.filter(
+  party.members = party.members.filter(
     (id, at) =>
       progress.members[id] &&
       !progress.retired.includes(id) &&
       !progress.teachers.includes(id) &&
       !apprentices.has(id) &&
-      progress.party.indexOf(id) === at,
+      party.members.indexOf(id) === at,
   );
   assignMissingSeats(progress);
-  if (progress.party.length > capacity) {
-    progress.party = seatOrder(progress).slice(0, capacity);
+  if (party.members.length > capacity) {
+    party.members = seatOrder(progress).slice(0, capacity);
   }
-  for (const id of Object.keys(progress.seats)) {
-    if (!progress.party.includes(id)) delete progress.seats[id];
+  for (const id of Object.keys(party.seats)) {
+    if (!party.members.includes(id)) delete party.seats[id];
   }
   let front = rowMembers(progress, 'front');
   if (front.length < FORMATION_TUNE.frontMin) {
@@ -75,7 +76,7 @@ export function normalizeFormation(progress: GuildProgress): void {
       const seat = free[i];
       const id = back[i];
       if (seat === undefined || id === undefined) break;
-      progress.seats[id] = seat;
+      party.seats[id] = seat;
     }
     front = rowMembers(progress, 'front');
   }
@@ -87,20 +88,38 @@ export function normalizeFormation(progress: GuildProgress): void {
       const seat = free[i];
       const id = moving[i];
       if (seat === undefined || id === undefined) break;
-      progress.seats[id] = seat;
+      party.seats[id] = seat;
     }
   }
-  progress.party = seatOrder(progress);
+  party.members = seatOrder(progress);
+}
+
+// Put the arena's party in the list's shape: the members in the guild, their seats, and the front row inside its bounds.
+export interface ArenaPartyInput {
+  members: readonly string[];
+  seats?: Readonly<Record<string, Seat>>;
+}
+
+export function setArenaParty(progress: GuildProgress, input: ArenaPartyInput): void {
+  progress.arenaParty.members = input.members.filter(
+    (id, at) => progress.roster.includes(id) && input.members.indexOf(id) === at,
+  );
+  progress.arenaParty.seats = {};
+  for (const [id, seat] of Object.entries(input.seats ?? {})) {
+    if (progress.arenaParty.members.includes(id) && isSeat(seat)) progress.arenaParty.seats[id] = seat;
+  }
+  normalizeFormation(progress);
 }
 
 // Whether a member may move to a seat. An occupied seat swaps the two members. The move is refused when it would empty
 // the front or fill it past its most.
 export function seatMoveAllowed(progress: GuildProgress, id: string, seat: Seat): boolean {
-  if (!progress.party.includes(id) || !isSeat(seat)) return false;
+  if (!progress.arenaParty.members.includes(id) || !isSeat(seat)) return false;
   const current = memberSeat(progress, id);
   if (current === seat) return false;
-  const occupant = progress.party.find(other => other !== id && memberSeat(progress, other) === seat) ?? null;
-  const front = progress.party.filter(other => {
+  const occupant =
+    progress.arenaParty.members.find(other => other !== id && memberSeat(progress, other) === seat) ?? null;
+  const front = progress.arenaParty.members.filter(other => {
     const at = other === id ? seat : other === occupant ? current : memberSeat(progress, other);
     return seatRow(at) === 'front';
   }).length;
@@ -111,39 +130,41 @@ export function seatMoveAllowed(progress: GuildProgress, id: string, seat: Seat)
 export function setMemberSeat(progress: GuildProgress, id: string, seat: Seat): boolean {
   if (!seatMoveAllowed(progress, id, seat)) return false;
   const current = memberSeat(progress, id);
-  const occupant = progress.party.find(other => other !== id && memberSeat(progress, other) === seat) ?? null;
-  if (occupant) progress.seats[occupant] = current;
-  progress.seats[id] = seat;
-  progress.party = seatOrder(progress);
+  const occupant =
+    progress.arenaParty.members.find(other => other !== id && memberSeat(progress, other) === seat) ?? null;
+  if (occupant) progress.arenaParty.seats[occupant] = current;
+  progress.arenaParty.seats[id] = seat;
+  progress.arenaParty.members = seatOrder(progress);
   return true;
 }
 
 // The party ids by seat. A party that has not been normalized yet still gets a stable order.
 export function seatOrder(progress: GuildProgress): string[] {
-  return [...progress.party].sort((a, b) => memberSeat(progress, a) - memberSeat(progress, b));
+  return [...progress.arenaParty.members].sort((a, b) => memberSeat(progress, a) - memberSeat(progress, b));
 }
 
 // Give a seat to every deployed member: an older save or a new member may not name one. A front member takes the
 // lowest free front seat, a back member the lowest free back seat.
 function assignMissingSeats(progress: GuildProgress): void {
   const used = new Set<Seat>();
-  for (const id of progress.party) {
-    const seat = progress.seats[id];
+  const party = progress.arenaParty;
+  for (const id of party.members) {
+    const seat = party.seats[id];
     if (isSeat(seat) && !used.has(seat)) used.add(seat);
-    else delete progress.seats[id];
+    else delete party.seats[id];
   }
-  for (const id of progress.party) {
-    if (progress.seats[id]) continue;
+  for (const id of party.members) {
+    if (party.seats[id]) continue;
     const preferred = progress.members[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
     const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
     if (seat === undefined) break;
-    progress.seats[id] = seat;
+    party.seats[id] = seat;
     used.add(seat);
   }
 }
 
 function freeSeats(progress: GuildProgress, seats: readonly Seat[]): Seat[] {
-  const used = new Set(Object.values(progress.seats));
+  const used = new Set(Object.values(progress.arenaParty.seats));
   return seats.filter(seat => !used.has(seat));
 }
 

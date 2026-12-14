@@ -82,13 +82,11 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   ]);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive after the conquest');
 
-  // The seat opened by the conquest lets the fourth member go out with the new archer.
+  // The roster lists the new archer too, with no seat layout or deploy buttons.
   showGuildTab('roster');
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 4 }));
-  const fourth = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
-  expect(fourth.disabled).toBe(false);
-  fourth.click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
+  expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(5);
+  expect(el('#glRoster [data-roster-member="cleric-1"]')).toBeTruthy();
+  expect(el('#glRoster').querySelectorAll('[data-roster-seat]')).toHaveLength(0);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster after the conquest');
 });
 

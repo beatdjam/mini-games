@@ -10,10 +10,10 @@ const ARENA = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'] as const;
 const DIVE = ['swordsman-2', 'archer-2', 'mage-2', 'swordsman-3'] as const;
 
 const GUILD = allLeaguesConqueredGuild();
-GUILD.party = [...ARENA];
+GUILD.arenaParty.members = [...ARENA];
 normalizeFormation(GUILD);
-const ARENA_PARTY = [...GUILD.party];
-const ARENA_SEATS = { ...GUILD.seats };
+const ARENA_PARTY = [...GUILD.arenaParty.members];
+const ARENA_SEATS = { ...GUILD.arenaParty.seats };
 
 beforeAll(async () => {
   await bootPage(GUILD);
@@ -50,8 +50,8 @@ test('a dive with other members leaves the arena party alone and comes back with
 
   // The arena party kept its members and seats through the dive.
   const saved = loadGuildProgress();
-  expect(saved.party).toEqual(ARENA_PARTY);
-  expect(saved.seats).toEqual(ARENA_SEATS);
+  expect(saved.arenaParty.members).toEqual(ARENA_PARTY);
+  expect(saved.arenaParty.seats).toEqual(ARENA_SEATS);
 
   // The next departure of the same dungeon opens with the party and the retreat row it sent.
   el<HTMLButtonElement>('#glGuildReturn').click();

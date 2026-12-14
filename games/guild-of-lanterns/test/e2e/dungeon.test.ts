@@ -131,20 +131,11 @@ test('a fixed-seed wipe strands the party, and the roster shows where each membe
 
   el<HTMLButtonElement>('#glGuildReturn').click();
   showGuildTab('roster');
-  // The stranded members keep their seats, so the count of members who can go out is empty.
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 0, max: 4 }));
+  // The stranded members keep their arena party mark and wear the stranded mark beside it.
   const card = el('#glRoster [data-roster-member="swordsman-1"]');
   expect(card.classList.contains('stranded')).toBe(true);
-  expect(card.textContent).toContain(t('guild.strandedShort'));
-  // Send one stranded member to the bench to make room, then the remaining member can go out.
-  const back = card.querySelector<HTMLButtonElement>('[data-member="swordsman-1"]');
-  expect(back?.disabled).toBe(false);
-  back!.click();
-  const remaining = el('#glRoster [data-roster-member="cleric-1"]');
-  const deploy = remaining.querySelector<HTMLButtonElement>('[data-member="cleric-1"]');
-  expect(deploy?.disabled).toBe(false);
-  deploy!.click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 1, max: 4 }));
+  expect(card.querySelector('[data-mark="arena"]')).toBeTruthy();
+  expect(card.querySelector('[data-mark="stranded"]')?.textContent).toContain(t('guild.strandedShort'));
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 

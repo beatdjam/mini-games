@@ -209,7 +209,7 @@ function startGuildDiveRun(newSeed: boolean): void {
   const saved = partyId
     ? setDiveParty(guildArena(), {
         id: partyId,
-        dungeon: diveDungeon(),
+        destination: diveDungeon(),
         members: divePicks(),
         seats: divePickSeats(),
         retreat: diveRetreat(),

@@ -132,7 +132,7 @@ export function launchGuildDives(progress: GuildProgress, options: GuildBatchOpt
   const dives: GuildDive[] = [];
   parties.forEach((party, at) => {
     const dive = createGuildDive(progress, {
-      dungeon: party.dungeon,
+      dungeon: party.destination as DungeonId,
       seed: options.seeds?.[at] ?? 0,
       members: party.members,
       seats: party.members.map(id => party.seats[id] ?? 1),
@@ -384,7 +384,7 @@ function diveSeats(progress: GuildProgress, ids: readonly string[], preferred: r
   const used = new Set<Seat>();
   const seats: (Seat | undefined)[] = ids.map((id, at) => {
     const wanted = preferred[at];
-    const seat = wanted !== undefined && isSeat(wanted) && !used.has(wanted) ? wanted : progress.seats[id];
+    const seat = wanted !== undefined && isSeat(wanted) && !used.has(wanted) ? wanted : progress.arenaParty.seats[id];
     if (seat === undefined || !isSeat(seat) || used.has(seat)) return undefined;
     used.add(seat);
     return seat;

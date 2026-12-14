@@ -11,6 +11,7 @@ import {
   firstOpenMatch,
   guildLevelCap,
   leagueConquered,
+  memberDef,
   memberLevel,
   openDungeons,
   facilityCost,
@@ -81,8 +82,24 @@ export function growLevels(arena: GuildProgress): number[] {
     .sort((a, b) => a - b);
 }
 
-// The board's cards, top to bottom: the training hall's one-time notice, the stranded groups, the next match, the deployed members, and the league's loan.
-// A card states what is true now; nothing here tells the player what to do.
+// The guild's companions, the whole roster but the retired and the training hall's teachers and apprentices. A member
+// out on a dive, stranded or downed still counts. The levels come lowest first for the home card's range.
+export function companionLevels(arena: GuildProgress): number[] {
+  const apprentices = new Set(Object.values(arena.apprentices));
+  return arena.roster
+    .filter(
+      id =>
+        memberDef(arena, id) !== undefined &&
+        !arena.retired.includes(id) &&
+        !arena.teachers.includes(id) &&
+        !apprentices.has(id),
+    )
+    .map(id => memberLevel(arena, id))
+    .sort((a, b) => a - b);
+}
+
+// The board's cards, top to bottom: the training hall's one-time notice, the stranded groups, the next match, the
+// guild's companions, and the league's loan. A card states what is true now; nothing here tells the player what to do.
 export function homeCards(arena: GuildProgress): HomeCard[] {
   const cards: HomeCard[] = [];
   const add = (card: HomeCard): void => {
@@ -144,17 +161,20 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  // The deployed members' levels and the guild's cap.
+  // The guild's companions: how many there are, their level range and the guild's cap.
   const cap = guildLevelCap(arena.conquered.length);
-  const levels = deployedMembers(arena).map(member => memberLevel(arena, member.id));
+  const levels = companionLevels(arena);
   if (levels.length > 0) {
-    const low = Math.min(...levels);
-    const high = Math.max(...levels);
+    const low = levels[0]!;
+    const high = levels[levels.length - 1]!;
     add({
       kind: 'member',
-      tag: t('home.party'),
-      title: low === high ? t('home.partyLevelOne', { n: low }) : t('home.partyLevels', { min: low, max: high }),
-      meta: t('home.partyCap', { n: cap }),
+      tag: t('home.companions'),
+      title: t('home.companionCount', { n: levels.length }),
+      meta:
+        low === high
+          ? t('home.companionLevelOne', { n: low, cap })
+          : t('home.companionLevels', { min: low, max: high, cap }),
       go: t('home.goRoster'),
       target: { kind: 'roster' },
     });

@@ -115,12 +115,8 @@ test('the teacher and apprentice cards carry their mark and leave the field clos
   expect(appointTeacher(arena, 'swordsman-1')).toBe(true);
   expect(appointApprentice(arena, 'swordsman-1', 'archer-1')).toBe(true);
 
-  const teacher = rosterCardModel(arena, 'swordsman-1', false);
-  expect(teacher.role).toBe('teacher');
-  expect(teacher.toggle.disabled).toBe(true);
-  expect(teacher.fullReason).toBeNull();
-  const apprentice = rosterCardModel(arena, 'archer-1', false);
-  expect(apprentice.role).toBe('apprentice');
-  expect(apprentice.toggle.disabled).toBe(true);
-  expect(apprentice.fullReason).toBeNull();
+  const teacher = rosterCardModel(arena, 'swordsman-1');
+  expect(teacher.marks.map(mark => mark.kind)).toContain('teacher');
+  const apprentice = rosterCardModel(arena, 'archer-1');
+  expect(apprentice.marks.map(mark => mark.kind)).toContain('apprentice');
 });

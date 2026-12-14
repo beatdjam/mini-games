@@ -194,7 +194,7 @@ test('the trial dive’s result shows the depth and reward, and Again leads on',
 
 test('the dive result names the level a member raised to and the cap word at the top', () => {
   const progress = noviceConqueredGuild();
-  const ids = progress.party.slice(0, 3);
+  const ids = progress.arenaParty.members.slice(0, 3);
   const dive = createGuildDive(progress, { dungeon: 'forest', seed: 7, members: ids, retreat: [] });
   expect(dive).not.toBeNull();
   dive!.end = 'clear';
@@ -220,7 +220,7 @@ test('the guild dive pays each member the same experience and names the stranded
   const dive = createGuildDive(progress, {
     dungeon: 'forest',
     seed: 7,
-    members: progress.party.slice(0, 3),
+    members: progress.arenaParty.members.slice(0, 3),
     retreat: [],
   });
   expect(dive).not.toBeNull();
@@ -256,11 +256,11 @@ test('the guild dive pays each member the same experience and names the stranded
 test('a guild dive with everyone at the cap leads on to the next match', () => {
   const progress = noviceConqueredGuild();
   const cap = guildLevelCap(progress.conquered.length);
-  for (const id of progress.party) progress.memberExp[id] = experienceForLevel(cap);
+  for (const id of progress.arenaParty.members) progress.memberExp[id] = experienceForLevel(cap);
   const dive = createGuildDive(progress, {
     dungeon: 'forest',
     seed: 7,
-    members: progress.party.slice(0, 3),
+    members: progress.arenaParty.members.slice(0, 3),
     retreat: [],
   });
   expect(dive).not.toBeNull();
@@ -280,7 +280,7 @@ test('a wiped guild dive sends the second button to the rescue', () => {
   const dive = createGuildDive(progress, {
     dungeon: 'forest',
     seed: 7,
-    members: progress.party.slice(0, 3),
+    members: progress.arenaParty.members.slice(0, 3),
     retreat: [],
   });
   expect(dive).not.toBeNull();

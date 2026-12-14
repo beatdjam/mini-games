@@ -6,7 +6,7 @@ import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { GAMBITS, type ActionKind, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import type { ClassKind, DungeonId, EncounterId, PartySlot, Seat } from '../data/types.ts';
+import type { ClassKind, DungeonId, EncounterId, PartyDestination, PartySlot, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -50,11 +50,11 @@ export interface GuildDiveMember {
   alive: boolean;
 }
 
-// A party the guild keeps for a dungeon: the members it sends, the seats they take and the retreat rows it carries. The
-// guild keeps a list of these, one per group; only one per dungeon is used now.
+// A party the guild keeps: where it goes, the members it sends and the seats they take. A dungeon party also carries
+// its retreat rows. The guild keeps a list of these for its dungeons and one more for the arena.
 export interface DiveParty {
   id: string;
-  dungeon: DungeonId;
+  destination: PartyDestination;
   members: string[]; // in seat order
   seats: Record<string, Seat>;
   retreat: RetreatRule[];

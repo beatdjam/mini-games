@@ -18,7 +18,7 @@ beforeAll(async () => {
 
 test('a scouted member shows its Japanese name on the roster and in the detail', () => {
   showGuildTab('roster');
-  const card = el<HTMLElement>(`#glRoster [data-roster-bench] [data-roster-member="${candidate.id}"]`);
+  const card = el<HTMLElement>(`#glRoster [data-roster-member="${candidate.id}"]`);
   const shown = card.querySelector('.roster-name')?.textContent ?? '';
   expect(shown).toBe(t(nameKey));
   expect(shown).not.toBe(nameKey);

@@ -1,14 +1,17 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
+import { companionLevels } from '../../src/ui/screens/home.ts';
+import { loadGuildProgress } from '../../src/ui/arenaSave.ts';
 import { hordeConqueredGuild } from '../fixtures.ts';
 import { bootPage, noScroll, openGuild } from './helpers.ts';
 
+const guild = hordeConqueredGuild();
+guild.stranded = {
+  'archer-2': { dungeon: 'forest', floor: 3, left: 2 },
+  'cleric-1': { dungeon: 'forest', floor: 3, left: 2 },
+};
+
 beforeAll(async () => {
-  const guild = hordeConqueredGuild();
-  guild.stranded = {
-    'archer-2': { dungeon: 'forest', floor: 3, left: 2 },
-    'cleric-1': { dungeon: 'forest', floor: 3, left: 2 },
-  };
   await bootPage(guild);
 });
 
@@ -39,8 +42,13 @@ test('the home screen shows the notice board under the receptionist', () => {
   expect(card('rescue').querySelector('.home-card-meta')!.textContent).toBe(t('home.rescueMeta', { n: 2 }));
   expect(card('match').querySelector('.home-card-name')!.textContent).toBe(t('arena.match.crypt'));
   expect(card('match').querySelector('.home-card-meta')!.textContent).toBe(t('guild.enemyLevelOne', { n: 14 }));
-  expect(card('member').querySelector('.home-card-name')!.textContent).toBe(t('home.partyLevelOne', { n: 5 }));
-  expect(card('member').querySelector('.home-card-meta')!.textContent).toBe(t('home.partyCap', { n: 15 }));
+  expect(card('member').querySelector('.home-card-tag')!.textContent).toBe(t('home.companions'));
+  expect(card('member').querySelector('.home-card-name')!.textContent).toBe(
+    t('home.companionCount', { n: companionLevels(loadGuildProgress()).length }),
+  );
+  expect(card('member').querySelector('.home-card-meta')!.textContent).toBe(
+    t('home.companionLevelOne', { n: 5, cap: 15 }),
+  );
   noScroll(el<HTMLElement>('#glGuild [data-guild-panel="home"]'), 'home');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });

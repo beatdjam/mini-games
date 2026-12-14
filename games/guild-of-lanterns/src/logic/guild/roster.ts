@@ -58,7 +58,7 @@ export function dismissMember(progress: GuildProgress, id: string): boolean {
   if (progress.roster.length <= 1) return false;
   if (divingMemberIds(progress).includes(id)) return false;
   if (progress.stranded[id]) return false;
-  if (progress.party.includes(id) && progress.party.length <= 1) return false;
+  if (progress.arenaParty.members.includes(id) && progress.arenaParty.members.length <= 1) return false;
   removeMember(progress, id);
   normalizeFormation(progress);
   return true;
@@ -78,11 +78,10 @@ export function retireMember(progress: GuildProgress, id: string): boolean {
   if (divingMemberIds(progress).includes(id)) return false;
   if (!memberAtPersonalCap(progress, id)) return false;
   progress.retired.push(id);
-  progress.party = progress.party.filter(other => other !== id);
+  normalizeFormation(progress);
   for (const teacher of Object.keys(progress.apprentices)) {
     if (progress.apprentices[teacher] === id) delete progress.apprentices[teacher];
   }
-  normalizeFormation(progress);
   return true;
 }
 
@@ -91,8 +90,8 @@ export function retireMember(progress: GuildProgress, id: string): boolean {
 export function removeMember(progress: GuildProgress, id: string): void {
   const at = progress.roster.indexOf(id);
   if (at >= 0) progress.roster.splice(at, 1);
-  progress.party = progress.party.filter(other => other !== id);
-  delete progress.seats[id];
+  progress.arenaParty.members = progress.arenaParty.members.filter(other => other !== id);
+  delete progress.arenaParty.seats[id];
   delete progress.rules[id];
   delete progress.memberExp[id];
   delete progress.members[id];

@@ -68,7 +68,6 @@ export function appointTeacher(progress: GuildProgress, id: string): boolean {
   if (progress.teachers.length >= teacherCap(progress)) return false;
   if (apprenticeOf(progress, id) !== null) return false;
   progress.teachers.push(id);
-  progress.party = progress.party.filter(other => other !== id);
   normalizeFormation(progress);
   return true;
 }
@@ -104,7 +103,6 @@ export function appointApprentice(progress: GuildProgress, teacherId: string, id
   if (!readyMemberIds(progress).includes(id)) return false;
   if (progress.apprentices[teacherId]) return false;
   progress.apprentices[teacherId] = id;
-  progress.party = progress.party.filter(other => other !== id);
   normalizeFormation(progress);
   return true;
 }

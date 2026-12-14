@@ -126,7 +126,7 @@ test('a deeper dive and a higher-level dungeon pay more experience, and a low du
 
 test('a fixed-seed wipe carries nothing home and strands the party on the floor it fell on', () => {
   const progress = allLeaguesConqueredGuild();
-  const partyBefore = [...progress.party];
+  const partyBefore = [...progress.arenaParty.members];
   const before = DIVE_MEMBERS.reduce((sum, id) => sum + (progress.memberExp[id] ?? 0), 0);
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(result).not.toBeNull();
@@ -143,8 +143,8 @@ test('a fixed-seed wipe carries nothing home and strands the party on the floor 
     expect(deployedMembers(progress).map(member => member.id)).not.toContain(id);
     // The stranded member keeps its seat until it comes home; the fight leaves it out.
     if (partyBefore.includes(id)) {
-      expect(progress.party).toContain(id);
-      expect(progress.seats[id]).toBeDefined();
+      expect(progress.arenaParty.members).toContain(id);
+      expect(progress.arenaParty.seats[id]).toBeDefined();
     }
   }
   // The members who did not dive stay ready and can be sent next.
@@ -179,8 +179,8 @@ test('a rescue party that clears the stranded floor brings its members home down
   expect(readyMemberIds(progress)).not.toContain('mage-1');
   expect(deployedMembers(progress).map(member => member.id)).not.toContain('mage-1');
   // The rescued member waits downed in the seat it held.
-  expect(progress.party).toContain('mage-1');
-  expect(progress.seats['mage-1']).toBeDefined();
+  expect(progress.arenaParty.members).toContain('mage-1');
+  expect(progress.arenaParty.seats['mage-1']).toBeDefined();
 });
 
 // A dive that has ended: its last floor stands, and finishing it again pays nothing and adds no floor.
@@ -339,7 +339,7 @@ test('paying the materials revives a downed member', () => {
 test('a wipe with no other member ready leaves the rescue to the league', () => {
   const progress = allLeaguesConqueredGuild();
   progress.roster = [...DIVE_MEMBERS];
-  progress.party = [...DIVE_MEMBERS];
+  progress.arenaParty.members = [...DIVE_MEMBERS];
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(result).not.toBeNull();
   expect(result!.end).toBe('wipe');
@@ -355,7 +355,7 @@ test('a member out on a dive is left out of the arena party', () => {
   const before = deployedSlots(progress).length;
   const dive = createGuildDive(progress, { dungeon: 'forest', seed: 0, members: [member.id], retreat: [NEVER] });
   expect(dive).not.toBeNull();
-  expect(progress.party).toContain(member.id);
+  expect(progress.arenaParty.members).toContain(member.id);
   expect(deployedMembers(progress).map(item => item.id)).not.toContain(member.id);
   expect(deployedSlots(progress)).toHaveLength(before - 1);
   // The same member cannot be sent on a second dive while the first is out.
@@ -365,15 +365,15 @@ test('a member out on a dive is left out of the arena party', () => {
 test('a saved guild with nobody out keeps the empty party', () => {
   store.clear();
   const progress = allLeaguesConqueredGuild();
-  progress.party = [];
-  progress.seats = {};
+  progress.arenaParty.members = [];
+  progress.arenaParty.seats = {};
   progress.stranded = {
     'swordsman-1': { dungeon: 'forest', floor: 2, left: WIPE_TUNE.lostAfter },
   };
   writeGuildProgress(progress);
 
   const loaded = loadGuildProgress();
-  expect(loaded.party).toEqual([]);
+  expect(loaded.arenaParty.members).toEqual([]);
   expect(deployedMembers(loaded)).toEqual([]);
 });
 
