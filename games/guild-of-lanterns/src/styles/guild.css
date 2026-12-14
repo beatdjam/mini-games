@@ -210,6 +210,7 @@
   --gl-reception-art-width: 300px; /* provisional (仮): the receptionist's picture beside the desk */
   --gl-reception-gap: 14px; /* provisional (仮): between the picture and the desk's lists */
   --gl-reception-emblem: 46px; /* provisional (仮): a scout's class emblem on a candidate card */
+  --gl-guild-hall-veil: rgba(14, 20, 40, 0.75); /* provisional (仮): the indigo film over the guild hall picture */
   --gl-facility-card-pad: 14px 16px; /* provisional (仮): a facility card's inner padding */
   --gl-facility-place-height: 52px; /* provisional (仮): one teacher or apprentice place */
   --gl-facility-picker-width: 240px; /* provisional (仮): the list under a pressed place */
@@ -217,6 +218,14 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background-color: var(--gl-night);
+  background-image:
+    linear-gradient(var(--gl-guild-hall-veil), var(--gl-guild-hall-veil)),
+    url('../../assets/backdrops/bg-guild-hall.png');
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
 }
 
 .guild-tabs {
@@ -1354,19 +1363,17 @@
 
 .receptionist {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   min-height: 280px;
   overflow: hidden;
-  border: 1px dashed var(--gl-line);
-  border-radius: var(--gl-radius);
-  background: var(--gl-sunk);
+  background: transparent;
 }
 
 .receptionist-art {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
+  height: auto;
   image-rendering: pixelated;
 }
 

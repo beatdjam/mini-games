@@ -450,6 +450,7 @@
 
 - 開いたときの最初の画面はギルド。枠（タブとクリアの画面）の定義は `src/ui/screens/guild.ts`、リーグのタブの一覧は `src/ui/screens/leagues.ts`、仲間のタブの一覧は `src/ui/screens/roster.ts`、作戦の一覧のタブの一覧は `src/ui/screens/archive.ts`、ダンジョンのタブの一覧は `src/ui/screens/dungeons.ts`、出発の画面は `src/ui/screens/departure.ts`、施設のタブの一覧は `src/ui/screens/facilities.ts`、ほかの一覧は `src/ui/app/boot.ts`、保存は `src/ui/arenaSave.ts`。
   - 画面共通の上の帯のタブでリーグ・仲間・作戦の一覧・ダンジョン・受付・施設を切り替える。どのタブも同じ高さに収める。定義は `renderGuild`・`renderGuildTabs`。
+  - ギルドの画面の地に、ギルドホールのドット絵 `assets/backdrops/bg-guild-hall.png` を `cover` で敷き、ぼかさない。絵の上に藍の幕 `--gl-guild-hall-veil` を1枚かけ、札・文字・タブを今と同じように読めるままにする。定義は `#glGuild` in `src/styles/guild.css`。
   - タブの手前に、ギルドのお金と素材の数を出す。タブの隣に、今のギルドの上限のレベルを「上限 Lv（レベル）」の形で出す。定義は `renderGuildPurse`・`renderGuildCap`。
   - リーグのタブにリーグの一覧を2列に並べる。定義は `renderLeagues`。
     - 札の上の帯に、そのリーグの既定の戦場の絵（`BATTLE_LEAGUE_BACKDROPS`）を敷く。挑めるリーグは明るく、未開放のリーグは灰色に暗くする。
@@ -490,7 +491,8 @@
     - 開いた札の「出発」で出発の画面（12章）を開く。遭難した仲間がいるダンジョンには「救助に行く」も置く。
     - 札の下に、潜っている組と遭難した組をダンジョンと階ごとに並べる。潜っている組の「続きから」は、その階から再生を再開する。定義は `renderDiveStates`・`resumeGuildDive`。
   - 受付のタブは、左に受付嬢の絵、右にスカウトの候補と救助の依頼を並べる。定義は `renderReception` in `src/ui/screens/reception.ts`。
-    - 受付嬢の絵は `assets/ui/receptionist.png` があれば出し、無ければ絵の枠だけを空けておく。定義は `paintReceptionist`。
+    - 受付嬢の絵は `assets/ui/receptionist.png` があれば出し、無ければ左の欄を空けておく。定義は `paintReceptionist`。
+    - 受付嬢の絵の下端は左の欄の下端にそろえ、左の欄の地は透明にしてホールの絵を見せる。枠は付けない。定義は `.receptionist` in `src/styles/guild.css`。
     - スカウトの候補の札は、職業の紋章・名前・職業・レベル・個人の成長の上限・伸び方（普通以外）・値段・「雇う」を出す。お金が足りないときと名簿が満員のときは「雇う」を押せない見た目にする。定義は `receptionModel`・`scoutCard`。
     - 救助の依頼は、遭難した組ごとにダンジョンと階・人数・値段・「依頼する」を出す。お金が足りないときは「依頼する」を押せない見た目にする。定義は `rescueCard`。
     - 受付の札と一覧は 1280×800 で縦のスクロールを出さない。
