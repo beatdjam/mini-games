@@ -90,6 +90,18 @@ test('a bench member can be picked on the departure and sent into the dive', asy
   el<HTMLButtonElement>('#glGuildReturn').click();
 });
 
+test('the retreat chip names the floor the party cleared', () => {
+  showGuildTab('dungeons');
+  el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
+  // The word is behind the chip; the chip reads the kind and the floor it names together.
+  el<HTMLButtonElement>('#glRetreat [data-role="when-word"]').click();
+  change('#glRetreat [data-role="when"]', 'reachedFloor');
+  change('#glRetreat [data-role="value"]', '1');
+  const chip = el('#glRetreat [data-role="when-word"]');
+  expect(chip.textContent).toBe(t('dive.retreatReached', { n: 1 }));
+  expect(chip.textContent).toContain('1');
+});
+
 test('a fixed-seed wipe strands the party, and the roster shows where each member waits', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();

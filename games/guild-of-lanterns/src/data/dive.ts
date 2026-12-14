@@ -8,7 +8,7 @@ export const DIVE_TUNE = {
   expPerFloor: 10, // experience carried home for each cleared floor
   moneyPerFloor: 6, // money carried home for each cleared floor
   materialsPerFloor: 2, // materials carried home for each cleared floor
-  defaultRetreatFloor: 5, // floor (1-based) the retreat builder starts on
+  defaultRetreatFloor: 5, // cleared floor the retreat builder starts on; the builder stops before the last floor
   defaultRetreatHpPct: 50, // %; the retreat builder starts the party HP rule at this share
   defaultRetreatMpPct: 30, // %; the retreat builder starts the mage MP rule at this share
 } as const;

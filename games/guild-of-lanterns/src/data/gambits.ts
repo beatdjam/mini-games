@@ -322,7 +322,7 @@ export type RetreatConditionKind = 'never' | 'reachedFloor' | 'allyFell' | 'ally
 
 export type RetreatCondition =
   | { kind: 'never' } // go as far as the party can
-  | { kind: 'reachedFloor'; floor: number } // the next floor is this number (1-based)
+  | { kind: 'reachedFloor'; floor: number } // the floor just cleared is this number (1-based)
   | { kind: 'allyFell' } // any ally is down
   | { kind: 'allyHpBelow'; pct: number } // the party's total HP is at or below this share of its max
   | { kind: 'mageMpBelow'; pct: number }; // the mage's MP is at or below this share of its max
