@@ -554,12 +554,34 @@
     min-height: var(--gl-portrait-tap);
     padding: 0 10px;
   }
+  #glApp.gl-build {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  #glApp.gl-build > .topbar {
+    flex: 0 0 auto;
+  }
+  #glApp.gl-build #glLayout {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #glApp.gl-build #glBuild {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
   #glBuild {
     --gl-portrait-board: 300px; /* provisional (仮): the board's height on the upright build screen */
     --gl-portrait-face-row: 56px; /* provisional (仮): the party's faces under the board */
     --gl-portrait-face-img: 30px; /* provisional (仮): a face's picture in that row */
     --gl-portrait-sheet-bar: 48px; /* provisional (仮): the plan sheet's top bar */
-    --gl-portrait-sheet: 300px; /* provisional (仮): the plan sheet's tallest */
+    --gl-portrait-sheet: 45dvh; /* provisional (仮): the plan sheet's height, a share of the visible screen */
     --gl-portrait-sheet-rise: 12px; /* provisional (仮): how far the sheet slides up as it opens */
     --gl-portrait-rule-num: 24px; /* provisional (仮): a rule row's number circle */
     --gl-portrait-rule-move: 28px; /* provisional (仮): a rule row's up and down buttons */
@@ -569,11 +591,12 @@
   }
   #glBuild .build-main {
     display: flex;
+    flex: 0 0 auto;
     flex-direction: column;
     gap: 6px;
     max-height: none;
     min-height: 0;
-    overflow: visible;
+    overflow: hidden;
   }
   #glBuild .build-board {
     flex: 0 0 auto;
@@ -638,9 +661,11 @@
   }
   #glBuild .build-side {
     display: none;
+    flex: 0 0 auto;
     flex-direction: column;
     gap: 0;
     min-height: 0;
+    overflow: hidden;
   }
   #glBuild.sheet-open .build-side {
     display: flex;
@@ -681,9 +706,10 @@
     font-weight: 800;
   }
   #glBuild .build-rules {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
+    height: var(--gl-portrait-sheet);
     min-height: 0;
-    max-height: var(--gl-portrait-sheet);
+    max-height: none;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 8px 10px 0;
