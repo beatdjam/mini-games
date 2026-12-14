@@ -8,7 +8,7 @@ import {
   pairAllowed,
   type GambitRule,
 } from '../../src/data/gambits.ts';
-import { GAMBIT_TUNE } from '../../src/data/tune.ts';
+import { BATTLE_TUNE, GAMBIT_TUNE } from '../../src/data/tune.ts';
 import type { AttackKind, ClassKind, Element, EnemyTrait, Row } from '../../src/data/types.ts';
 
 function actor(
@@ -83,6 +83,30 @@ test('a rule whose chosen one is out of reach is passed over', () => {
   const chosen = chooseRule(rules, { self: front, allies: [front], enemies: [plainFront, healerBack] }, 3);
   expect(chosen.rule).toBe(1);
   expect(chosen.target).toBe(plainFront);
+});
+
+test('a rule whose cost the character cannot pay is passed over', () => {
+  const swordsman = actor(100, 100);
+  swordsman.spirit = BATTLE_TUNE.tauntSpiritCost - 1;
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'nearestEnemy' }, then: 'taunt' },
+    { when: { kind: 'alwaysSelf' }, then: 'guard' },
+  ];
+  const chosen = chooseRule(rules, { self: swordsman, allies: [swordsman], enemies: [PLAIN] }, 3);
+  expect(chosen.action).toBe('guard');
+  expect(chosen.rule).toBe(1);
+});
+
+test('a rule whose cost the character can pay is used', () => {
+  const swordsman = actor(100, 100);
+  swordsman.spirit = BATTLE_TUNE.tauntSpiritCost;
+  const rules: readonly GambitRule[] = [
+    { when: { kind: 'nearestEnemy' }, then: 'taunt' },
+    { when: { kind: 'alwaysSelf' }, then: 'guard' },
+  ];
+  const chosen = chooseRule(rules, { self: swordsman, allies: [swordsman], enemies: [PLAIN] }, 3);
+  expect(chosen.action).toBe('taunt');
+  expect(chosen.rule).toBe(0);
 });
 
 test('the assault and the aimed shot reach past the front row but not a flyer', () => {

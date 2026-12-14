@@ -12,6 +12,7 @@ import {
   type BattleRun,
   type HitEffect,
 } from '../../src/logic/battle.ts';
+import { emptyTally, tallyInto } from '../../src/logic/tally.ts';
 
 test('the same seed and settings give the same battle', () => {
   const options = { encounter: 'mixed', seed: 123, level: 1, gambits: GAMBITS.jack } as const;
@@ -151,7 +152,7 @@ test('an area hit on six enemies deals more in all than a plain hit', () => {
   expect(mageDamage('aoe', 6)).toBeGreaterThan(mageDamage('attack', 6));
 });
 
-test('an area hit without enough MP falls back and marks the event', () => {
+test('an area hit without enough MP is passed over and the plain attack holds no row', () => {
   const AREA: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'aoe' };
   const run = createBattle({
     encounter: 'field',
@@ -166,8 +167,30 @@ test('an area hit without enough MP falls back and marks the event', () => {
     event = run.events.find(item => item.actorId === 'mage-3') ?? null;
   }
   expect(event?.action).toBe('attack');
-  expect(event?.noMp).toBe(true);
+  expect(event?.rule).toBe(null);
   expect(run.allies[3].mp).toBe(0);
+});
+
+test('a spirit skill the character cannot pay for is passed over and its chip stays empty', () => {
+  const TAUNT: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'taunt' };
+  const GUARD: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'guard' };
+  const run = createBattle({
+    encounter: 'field',
+    seed: 1,
+    level: 1,
+    partyGambits: [[TAUNT, GUARD], [NEAREST], [NEAREST], [NEAREST]],
+  });
+  run.allies[0].spirit = 0;
+  const tally = emptyTally([2, 1, 1, 1]);
+  let event: BattleEvent | null = null;
+  while (!run.done && !event) {
+    stepBattle(run);
+    tallyInto(tally, run.events);
+    event = run.events.find(item => item.actorId === 'swordsman-0') ?? null;
+  }
+  expect(event?.action).toBe('guard');
+  expect(event?.rule).toBe(1);
+  expect(tally.hits[0]).toEqual([0, 1]);
 });
 
 function firstActorEvent(run: BattleRun, prefix: string): BattleEvent | null {
