@@ -232,6 +232,8 @@ LANG.ja = {
     'sound.settings': '音の設定',
     'battle.allies': '味方',
     'battle.enemies': '敵',
+    'battle.party': '仲間',
+    'battle.log': 'ログ',
     'battle.ruleTag': '[{n}] ',
     'battle.ruleOther': 'それ以外 ',
     'battle.statusMore': '+{n}',

@@ -37,7 +37,7 @@ import {
   reviveGuildMember,
   toggleDeploy,
 } from '../screens/roster.ts';
-import { closeFightInfo, toggleFightInfo } from '../screens/fight.ts';
+import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
 import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
 import { presetRules, type PageLocation } from '../save.ts';
@@ -208,6 +208,10 @@ function wireFightRoot(w: Wiring): void {
   $<HTMLButtonElement>('glBatch').addEventListener('click', () => runBatch(w.batchInput()));
   $<HTMLButtonElement>('glFightInfoButton').addEventListener('click', toggleFightInfo);
   $<HTMLButtonElement>('glFightInfoClose').addEventListener('click', closeFightInfo);
+  $('glFightSubtabs').addEventListener('click', event => {
+    const tab = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-fight-tab]');
+    if (tab) showFightTab(tab.dataset.fightTab === 'log' ? 'log' : 'party');
+  });
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
     button.addEventListener('click', () => w.setSpeed(parseSpeed(button.dataset.speed)));
   });

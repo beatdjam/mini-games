@@ -610,6 +610,11 @@
   border-top: 2px solid var(--gl-battle-line);
 }
 
+/* The 仲間/ログ switch belongs to the phone held upright; a wide screen shows the cards and the log side by side. */
+.fight-subtabs {
+  display: none;
+}
+
 .fight-seats {
   display: flex;
   flex-direction: column;

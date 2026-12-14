@@ -1020,6 +1020,10 @@
       - 作戦の板は、番号と掴みを小さくし、条件と行動のチップを折り返す。行が多いときは板の中を縦にスクロールする。
       - 板の上端に「作戦を組む」と主ボタンを置く。主ボタンは上の帯にも残し、板が閉じていても押せる。
       - ダンジョンの出発では、階のチップ・潜る仲間・引き返す条件のチップを盤面の上に折り返して並べる。
+    - 戦う画面（票2592）は、舞台を上に、その下に「仲間」「ログ」の切り替えを置く。はじめは仲間の札を出し、切り替えるとログを出す。上の帯の速さ・情報・音は1行にまとめる。
+      - 仲間の札は2列に並べ、作戦のチップと状態の印は出さない。
+      - 結果の枠は画面の幅いっぱいに広げ、ボタンを枠の下に寄せる。押す所は `--gl-portrait-tap` 以上にする。
+      - 定義は `showFightTab` in `src/ui/screens/fight.ts` と `#glBattle` in `src/styles/responsive.css`。
   - 属性のチップはパネルより明るい面にし、属性の文字色で見分ける。
   - 色・字・余白・動きの共有の変数は `src/styles/tokens.css` の `:root`、画面ごとの寸法は各画面の根（`#glGuild`・`#glBuild`・`#glBattle`）の CSS 変数（`--gl-*`）にまとめる。
   - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `src/styles/base.css` の `.topbar-brass`。
@@ -1190,6 +1194,7 @@
     - 飛ぶ敵は、飛んでいる間は `STAGE_VIEW.flyLift` だけ浮かせ、降りている間は地面に下ろす。上がり下がりは `STAGE_VIEW.flyMoveSec` かけて補間し、足元の影は地面に残す。
     - 降りている飛ぶ敵の名札には「降りた」の札を出す。
   - 敵の名札には、名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を描く。名前と HP の数字は `STAGE_VIEW.plateNameSize`・`STAGE_VIEW.plateHpSize` の大きさにし、幅が足りない印は右から落とす。詠唱・溜め中は敵の周りに点線の輪を描き、狙っている味方の札へ線を引く。
+    - 縦持ちでも名札の高さは `STAGE_VIEW.plateHeight` を下回らず、HP の数字と行動ゲージが名札の中に入る。
     - 後列の敵の名札か絵が、前列の敵の絵の頭（絵の上から `STAGE_VIEW.plateArtHeadRatio` の高さまで）にかかるときは、その敵の名札だけ絵の上側に出す。名札と絵の間は `STAGE_VIEW.plateAboveGap`。
     - 名札どうしは重ねない。同じ列の名札の幅は、隣の敵との間隔から `STAGE_VIEW.plateSideGap` を引いた幅までに収める。配置は `stageLayout` in `src/ui/fight/layout.ts` が舞台の幅と高さから出す。
   - 倒れた敵は `STAGE_VIEW.sinkSec` かけて沈んで消え、灰色の名札だけを残す。当たった敵は画像の形のまま白く光らせ、当たりに星形の火花を出す。
@@ -1373,7 +1378,7 @@
 | `STAGE_VIEW.flyShadowWidth` | 0.5 | 倍; 飛ぶ敵の足元の影の幅（体の高さに対して） |
 | `STAGE_VIEW.flyShadowHeight` | 0.13 | 倍; 飛ぶ敵の足元の影の高さ（体の高さに対して） |
 | `STAGE_VIEW.plateGap` | 5 | px; 地面と名札の間 |
-| `STAGE_VIEW.plateHeight` | 44 | px; 名札の高さ |
+| `STAGE_VIEW.plateHeight` | 44 | px; 名札の高さ（縦持ちでも縮めない） |
 | `STAGE_VIEW.plateMinWidth` | 120 | px; 名札の最小の幅 |
 | `STAGE_VIEW.plateMaxWidth` | 196 | px; 名札の最大の幅 |
 | `STAGE_VIEW.plateSideGap` | 4 | px; 同じ列の名札どうしの間 |

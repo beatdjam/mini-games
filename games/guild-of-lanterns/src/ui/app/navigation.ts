@@ -571,6 +571,7 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
 function renderLocation(): void {
   const guild = isGuildMode();
   $('glApp').classList.toggle('gl-build', !guild && screen() === 'build');
+  $('glApp').classList.toggle('gl-fight', !guild && screen() === 'fight');
   $('glGuild').hidden = !guild;
   $('glLayout').hidden = guild;
   $('glGuildPurse').hidden = !guild;

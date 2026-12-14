@@ -237,6 +237,8 @@ LANG.en = {
     'sound.settings': 'Sound settings',
     'battle.allies': 'Allies',
     'battle.enemies': 'Enemies',
+    'battle.party': 'Party',
+    'battle.log': 'Log',
     'battle.ruleTag': '[{n}] ',
     'battle.ruleOther': 'otherwise ',
     'battle.statusMore': '+{n}',

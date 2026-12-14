@@ -61,7 +61,7 @@ test('a 390x844 screen keeps half of the desktop px', () => {
     plateSideGap: 2,
     plateAboveGap: 2.5,
     plateGap: 2.5,
-    plateHeight: 22,
+    plateHeight: 44,
     plateMinWidth: 60,
     plateMaxWidth: 98,
     platePad: 3,

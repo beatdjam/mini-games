@@ -274,11 +274,40 @@
   .board {
     min-height: 0;
   }
+  /* The result frame takes the whole width and scrolls inside itself when the words do not fit, so its buttons stay at
+     the foot of the frame and in reach. */
   #glResult,
   #glDiveResult {
     position: fixed;
-    max-height: calc(100vh - 16px);
+    inset: 0;
+    left: 0;
+    top: 0;
+    z-index: 25;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0;
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    border: 0;
+    border-radius: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+  }
+  #glResult > *,
+  #glDiveResult > * {
+    flex: 0 0 auto;
+  }
+  #glResult .result-actions,
+  #glDiveResult .result-actions {
+    position: static;
+    margin-top: auto;
+    padding: 12px 0 2px;
+    background: none;
   }
   .result-actions button {
     min-height: var(--gl-portrait-tap);
@@ -768,5 +797,163 @@
   #glBuild #glRetreat .retreat-remove {
     width: var(--gl-portrait-tap);
     height: var(--gl-portrait-tap);
+  }
+
+  /* The fight screen fills one viewport: the stage on top, then the 仲間/ログ switch and its pane. The member cards
+     stand two to a row and drop their plan chips and status marks. Only the log scrolls, and only inside its pane. */
+  #glApp.gl-fight {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-bottom: 12px;
+  }
+  #glApp.gl-fight .topbar {
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand brand'
+      'context context'
+      'actions sound'
+      'back back';
+  }
+  #glApp.gl-fight .topbar-actions {
+    display: contents;
+  }
+  #glApp.gl-fight #glBackToGuild {
+    grid-area: back;
+    justify-self: end;
+    min-height: var(--gl-portrait-tap);
+    padding: 0 10px;
+  }
+  #glApp.gl-fight .fight-speed {
+    grid-area: actions;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  #glApp.gl-fight .topbar .fight-speed button {
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
+    padding: 0 4px;
+    font-size: var(--gl-font-tiny);
+  }
+  #glApp.gl-fight .topbar .fight-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  #glApp.gl-fight #glSoundButton {
+    grid-area: sound;
+    align-self: start;
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
+  }
+  #glApp.gl-fight #glLayout {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #glApp.gl-fight #glBattle {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #glBattle .fight-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #glBattle .fight-bottom {
+    flex: 0 0 300px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  #glBattle .fight-subtabs {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    padding: 8px 8px 0;
+  }
+  #glBattle .fight-subtabs button {
+    flex: 1 1 0;
+    min-height: var(--gl-portrait-tap);
+    border: 1px solid var(--gl-line-soft);
+    border-radius: 8px 8px 0 0;
+    background: var(--gl-sunk);
+    color: var(--gl-muted);
+    font-size: var(--gl-font-label);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  #glBattle .fight-subtabs button.active {
+    border-color: var(--gl-btn-main-line);
+    background: var(--gl-btn-main-bg);
+    color: var(--gl-btn-main-ink);
+  }
+  #glBattle .fight-seats {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 6px 8px 8px;
+    overflow: hidden;
+  }
+  #glBattle #glFightSeats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 6px;
+    height: 100%;
+  }
+  #glBattle .seat-row,
+  #glBattle .seat-grid,
+  #glBattle .seat-stack {
+    display: contents;
+  }
+  #glBattle .seat-row-label {
+    display: none;
+  }
+  #glBattle .seat {
+    --gl-battle-seat-emblem: 40px;
+    height: 100%;
+    gap: 6px;
+    padding: 4px;
+    border: 1px solid var(--gl-line-soft);
+    border-radius: 8px;
+    background: rgba(24, 34, 66, 0.6);
+  }
+  #glBattle .seat-emblem {
+    border-radius: 4px;
+  }
+  #glBattle .seat-name {
+    font-size: 12px;
+  }
+  #glBattle .seat-class {
+    font-size: 9px;
+  }
+  #glBattle .fight-hp {
+    font-size: 9px;
+  }
+  #glBattle .seat-marks,
+  #glBattle .fight-rules {
+    display: none;
+  }
+  #glBattle #glLog {
+    display: none;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    padding: 6px 10px;
+    border-left: 0;
+  }
+  #glBattle.fight-tab-log .fight-seats {
+    display: none;
+  }
+  #glBattle.fight-tab-log #glLog {
+    display: block;
   }
 }

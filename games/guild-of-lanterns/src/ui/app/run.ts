@@ -27,6 +27,7 @@ import {
 import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../../logic/guildDive.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { formatRetreat } from '../screens/departure.ts';
+import { showFightTab } from '../screens/fight.ts';
 import { leagueMatchIndexes } from '../../data/leagues.ts';
 import { showClearIfWon } from '../screens/guild.ts';
 import {
@@ -104,6 +105,7 @@ export function startRun(newSeed: boolean): void {
   // A match with no member who can go out does not start.
   if (isArenaMode() && deployedMembers(guildArena()).length === 0) return;
   prepareFightActions(!isDungeonMode());
+  showFightTab('party');
   syncMusic(sceneNow());
   if (isArenaMode()) startArenaRun(newSeed);
   else if (isDungeonMode()) startGuildDiveRun(newSeed);

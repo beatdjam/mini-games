@@ -1,5 +1,6 @@
 // The stage's and the board's sizes on a screen, worked out from the screen's width and height alone. The values are
-// the px of STAGE_VIEW and BOARD_VIEW at DESKTOP_VIEW, shrunk on a smaller screen. Everything here is provisional (仮).
+// the px of STAGE_VIEW and BOARD_VIEW at DESKTOP_VIEW, shrunk on a smaller screen; a portrait name plate keeps its
+// desktop height so its HP numbers stay inside it. Everything here is provisional (仮).
 import { BOARD_VIEW, STAGE_VIEW } from '../data/view.ts';
 
 // The screen the current look is drawn for. Everything here is provisional (仮).
@@ -13,6 +14,10 @@ export const PORTRAIT_MIN_SCALE = 0.5;
 
 // The widest screen that counts as a phone held upright, and the point where a taller-than-wide screen does too.
 export const PORTRAIT_MAX_WIDTH = 600;
+
+// A name plate draws its rows at fixed px from its top, so a portrait screen keeps the desktop height for it even while
+// the rest of the stage shrinks. Everything here is provisional (仮).
+export const PORTRAIT_PLATE_HEIGHT = STAGE_VIEW.plateHeight;
 
 // Whether the screen is a phone held upright: narrow, or longer than it is wide.
 export function isPortraitView(width: number, height: number): boolean {
@@ -85,7 +90,7 @@ export function stageMetrics(width: number, height: number): StageMetrics {
     plateSideGap: STAGE_VIEW.plateSideGap * scale,
     plateAboveGap: STAGE_VIEW.plateAboveGap * scale,
     plateGap: STAGE_VIEW.plateGap * scale,
-    plateHeight: STAGE_VIEW.plateHeight * scale,
+    plateHeight: isPortraitView(width, height) ? PORTRAIT_PLATE_HEIGHT : STAGE_VIEW.plateHeight * scale,
     plateMinWidth: STAGE_VIEW.plateMinWidth * scale,
     plateMaxWidth: STAGE_VIEW.plateMaxWidth * scale,
     platePad: STAGE_VIEW.platePad * scale,
