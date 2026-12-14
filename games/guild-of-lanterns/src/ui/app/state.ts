@@ -75,6 +75,8 @@ let enemyHelpState: { seat: number; kind: EnemyKind; count: number } | null = nu
 let diveDungeonState: DungeonId = 'forest';
 let diveRetreatState: RetreatRule[] = [cloneRetreat(INITIAL_RETREAT)];
 let diveRescueFloorState: number | null = null;
+// The remembered party the departure screen builds, or null when it opens a dungeon's own departure without one.
+let divePartyIdState: string | null = null;
 // The departure screen's own choice of members and seats. It starts from the arena party and leaves the arena alone.
 let divePicksState: string[] = [];
 let divePickSeatsState: Record<string, Seat> = {};
@@ -185,6 +187,10 @@ export function diveRescueFloor(): number | null {
   return diveRescueFloorState;
 }
 
+export function divePartyId(): string | null {
+  return divePartyIdState;
+}
+
 export function divePicks(): string[] {
   return divePicksState;
 }
@@ -273,6 +279,10 @@ export function setDiveRetreat(rows: RetreatRule[]): void {
 
 export function setDiveRescueFloor(floor: number | null): void {
   diveRescueFloorState = floor;
+}
+
+export function setDivePartyId(id: string | null): void {
+  divePartyIdState = id;
 }
 
 export function setDivePicks(next: string[]): void {

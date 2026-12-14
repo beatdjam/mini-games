@@ -3,7 +3,7 @@
 import { sfx } from '@engine/audio/index.ts';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
-import type { LogicId } from '../../data/gambits.ts';
+import type { ActionKind, LogicId } from '../../data/gambits.ts';
 import type { FacilityKind } from '../../data/guild.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP } from '../../data/sfx.ts';
@@ -28,14 +28,16 @@ import {
   toggleFacilityPicker,
 } from '../screens/facilities.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
+import { dismissTrainingNotice } from '../screens/home.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
 import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
 import {
-  chooseRosterSeat,
+  chooseRosterSkill,
+  closeRosterDetail,
   dismissRosterMember,
+  openRosterDetail,
   retireRosterMember,
   reviveGuildMember,
-  toggleDeploy,
 } from '../screens/roster.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
@@ -88,6 +90,11 @@ export interface Wiring {
   showLeagueMatches(leagueId: string): void;
   openLeagueMatch(leagueId: string, index: number): void;
   openDungeonDeparture(id: DungeonId, rescue: boolean): void;
+  openDiveParty(partyId: string): void;
+  addDiveParty(): void;
+  launchParties(partyIds?: readonly string[]): void;
+  focusWatchParty(partyId: string): void;
+  leaveFight(): void;
   resumeGuildDive(index: number): void;
   startTrial(location: PageLocation): void;
   selectMember(index: number): void;
@@ -137,7 +144,7 @@ function wireBuildRoot(w: Wiring): void {
   $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glBuildFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
-  $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.openGuild());
+  $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.leaveFight());
   $('glBuildFaces').addEventListener('click', event => {
     const face = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-member-index]');
     if (!face) return;
@@ -289,6 +296,26 @@ function wireGuildRoot(w: Wiring): void {
   });
   $('glDungeons').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    const add = target.closest<HTMLButtonElement>('[data-party-add]');
+    if (add) {
+      w.addDiveParty();
+      return;
+    }
+    const all = target.closest<HTMLButtonElement>('[data-party-launch-all]');
+    if (all) {
+      w.launchParties();
+      return;
+    }
+    const launch = target.closest<HTMLButtonElement>('[data-party-launch]');
+    if (launch) {
+      w.launchParties([launch.dataset.partyLaunch ?? '']);
+      return;
+    }
+    const edit = target.closest<HTMLButtonElement>('[data-party-edit]');
+    if (edit) {
+      w.openDiveParty(edit.dataset.partyEdit ?? '');
+      return;
+    }
     const rescue = target.closest<HTMLButtonElement>('[data-dungeon-rescue]');
     if (rescue) {
       w.openDungeonDeparture(rescue.dataset.dungeonRescue as DungeonId, true);
@@ -297,6 +324,10 @@ function wireGuildRoot(w: Wiring): void {
     const go = target.closest<HTMLButtonElement>('[data-dungeon-go]');
     if (go) w.openDungeonDeparture(go.dataset.dungeonGo as DungeonId, false);
   });
+  $('glWatch').addEventListener('click', event => {
+    const card = (event.target as HTMLElement).closest<HTMLElement>('[data-watch-party]');
+    if (card) w.focusWatchParty(card.dataset.watchParty ?? '');
+  });
   $('glDiveStates').addEventListener('click', event => {
     const resume = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-resume]');
     if (!resume) return;
@@ -304,6 +335,24 @@ function wireGuildRoot(w: Wiring): void {
   });
   $('glRoster').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    const open = target.closest<HTMLButtonElement>('[data-roster-open]');
+    if (open) {
+      openRosterDetail(open.dataset.rosterOpen ?? '');
+      renderGuild(w.guildPanes);
+      return;
+    }
+    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
+    if (close) {
+      closeRosterDetail();
+      renderGuild(w.guildPanes);
+      return;
+    }
+    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
+    if (skill) {
+      chooseRosterSkill(skill.dataset.rosterSkill as ActionKind);
+      renderGuild(w.guildPanes);
+      return;
+    }
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
       reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));
@@ -317,22 +366,7 @@ function wireGuildRoot(w: Wiring): void {
     const retire = target.closest<HTMLButtonElement>('[data-retire]');
     if (retire) {
       retireRosterMember(retire.dataset.retire ?? '', () => renderGuild(w.guildPanes));
-      return;
     }
-    const button = target.closest<HTMLButtonElement>('[data-member]');
-    if (button) {
-      toggleDeploy(button.dataset.member ?? '', () => {
-        w.clampSelection();
-        renderGuild(w.guildPanes);
-      });
-      return;
-    }
-    const seat = target.closest<HTMLElement>('[data-roster-seat]');
-    if (!seat) return;
-    chooseRosterSeat(Number(seat.dataset.rosterSeat), () => {
-      w.clampSelection();
-      renderGuild(w.guildPanes);
-    });
   });
   $('glReception').addEventListener('click', event => {
     const target = event.target as HTMLElement;
@@ -401,6 +435,7 @@ function wireGuildRoot(w: Wiring): void {
 // Where a card's button goes: the home screen and the result frame's second button carry the same way in.
 function followGo(w: Wiring, button: HTMLButtonElement): void {
   const go = button.dataset.homeGo;
+  if (button.dataset.homeNotice === 'training') dismissTrainingNotice();
   if (go === 'home') {
     w.openGuildHome();
     return;
@@ -413,7 +448,7 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
     return;
   }
-  if (go === 'reception' || go === 'roster' || go === 'dungeons') w.openGuildTab(go as GuildTab);
+  if (go === 'reception' || go === 'roster' || go === 'dungeons' || go === 'facilities') w.openGuildTab(go as GuildTab);
 }
 
 // The sound menu: the button that opens it and the three settings.

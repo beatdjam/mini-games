@@ -2,7 +2,7 @@
 // back. It reads the battle module and never draws.
 import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
 import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
-import { ROSTER, ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
+import { ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
 import { arenaEnemyLevel, experienceForLevel, guildLevelCap } from '../growth.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from '../mastery.ts';
@@ -22,7 +22,7 @@ import {
 import { refreshScoutCandidates } from './roster.ts';
 import { trainApprentices } from './facility.ts';
 import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
-import { endStrandedWait } from './stranded.ts';
+import { endDownedWait, endStrandedWait } from './stranded.ts';
 
 export interface ArenaSettle {
   outcome: BattleOutcome;
@@ -110,7 +110,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
         // The member joins at the cap this conquest raised: the cap before it, one league back.
         const joined = experienceForLevel(guildLevelCap(progress.conquered.length - 1));
         progress.memberExp[league.recruit] = Math.max(progress.memberExp[league.recruit] ?? 0, joined);
-        const member = ROSTER[league.recruit];
+        const member = memberDef(progress, league.recruit);
         if (member) recruited.push(member);
       }
     }
@@ -135,6 +135,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   if (progress.conquered.length > conquestsBefore) refreshScoutCandidates(progress);
   // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
   endStrandedWait(progress);
+  endDownedWait(progress);
   // So did every teacher's apprentice have its lesson.
   trainApprentices(progress);
   return {

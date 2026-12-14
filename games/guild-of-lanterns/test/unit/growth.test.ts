@@ -7,7 +7,6 @@ import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
 import { ROSTER } from '../../src/data/roster.ts';
 import {
   arenaEnemyLevel,
-  createGuildProgress,
   finishArenaMatch,
   memberGrowthKind,
   memberLevel,
@@ -27,7 +26,7 @@ import {
 } from '../../src/logic/growth.ts';
 import { runGuildDive } from '../../src/logic/guildDive.ts';
 import { memberStats } from '../../src/logic/memberStats.ts';
-import { allLeaguesConqueredGuild } from '../fixtures.ts';
+import { allLeaguesConqueredGuild, freshGuild } from '../fixtures.ts';
 
 const NEVER = { when: { kind: 'never' } } as const;
 
@@ -99,7 +98,7 @@ test('each dungeon’s floors climb from two levels below it to one above', () =
 });
 
 test('a conquest raises the cap and brings its member at the cap before it', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   expect(memberLevel(progress, 'swordsman-1')).toBe(guildLevelCap(0));
 
   for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
@@ -147,7 +146,7 @@ test('a dive pays no experience to a member already at its cap', () => {
 });
 
 test('the arena sends each member at its own level and the enemies at the match level', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   const index = 4; // the horde league's second match
   expect(ARENA_MATCHES[index]?.id).toBe('horde');
   expect(arenaEnemyLevel(index)).toBe(13);

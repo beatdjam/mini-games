@@ -63,14 +63,12 @@ test('the facilities tab builds the training hall and places a teacher and an ap
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
-test('the member cards mark the teacher and apprentice, and cannot put them back on the field', () => {
+test('the member cards mark the teacher and apprentice', () => {
   showGuildTab('roster');
   const teacher = el<HTMLElement>('#glRoster [data-roster-member="swordsman-1"]');
-  expect(teacher.querySelector('.roster-role')?.textContent).toBe(t('guild.teacher'));
-  expect(teacher.querySelector<HTMLButtonElement>('[data-member="swordsman-1"]')?.disabled).toBe(true);
+  expect(teacher.querySelector('[data-mark="teacher"]')?.textContent).toBe(t('guild.teacher'));
   const apprentice = el<HTMLElement>('#glRoster [data-roster-member="archer-1"]');
-  expect(apprentice.querySelector('.roster-role')?.textContent).toBe(t('guild.apprentice'));
-  expect(apprentice.querySelector<HTMLButtonElement>('[data-member="archer-1"]')?.disabled).toBe(true);
+  expect(apprentice.querySelector('[data-mark="apprentice"]')?.textContent).toBe(t('guild.apprentice'));
 });
 
 test('a finished dive gives the apprentice experience', async () => {

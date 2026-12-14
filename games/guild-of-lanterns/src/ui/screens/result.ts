@@ -18,12 +18,13 @@ import {
   type MasteryUnlock,
 } from '../../logic/arena.ts';
 import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
-import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue } from '../../logic/dive.ts';
+import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue, RescueOutcome } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
-import { guildDiveResult } from '../../logic/guildDive.ts';
+import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
+import { memberNameById, memberNameText } from '../members.ts';
 import { makeCondition } from '../save.ts';
 import { arenaPartName } from './leagues.ts';
 import { memberMeta } from './roster.ts';
@@ -155,7 +156,7 @@ export function conquestModel(
   return {
     title: t('guild.conquest.title'),
     members: members.map(member => ({
-      name: t(`member.${member.id}`),
+      name: memberNameText(member),
       meta: memberMeta(arena, member),
     })),
     seats: seats > 0 ? t('guild.conquest.seats', { n: seats }) : null,
@@ -171,7 +172,7 @@ export function masteryUnlockLines(arena: GuildProgress, unlocks: readonly Maste
   const gains = new Set<number>();
   const statGains = new Map<string, number>();
   for (const unlock of unlocks) {
-    const name = t(`member.${unlock.member.id}`);
+    const name = memberNameText(unlock.member);
     for (const action of unlock.actions) lines.push(unlockLine(name, t(`action.${action}`)));
     if (unlock.slots > 0) {
       const after = memberSlotsFor(guildParts(arena), unlock.member, unlock.rank);
@@ -298,7 +299,16 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
       : null;
   const reward = input.settle.rewards.length ? rewardModel(input.settle.rewards, input.opponentCount) : null;
   const notes: string[] = [];
-  if (!reward) notes.push(input.settle.won ? t('arena.replayWon') : t('arena.loseHint'));
+  // A win that advanced is the match's first win, so the words follow the progress before this settle. Any other win
+  // is a replay, and only a match that carries a reward can say the reward was already taken.
+  if (input.settle.won) {
+    if (!input.settle.advanced) {
+      notes.push(t('arena.replayWon'));
+      if (input.match && input.match.reward.length > 0) notes.push(t('arena.replayRewardTaken'));
+    }
+  } else {
+    notes.push(t('arena.loseHint'));
+  }
   // Name each league the win finished under the reward frame.
   for (const league of input.settle.conquered) {
     notes.push(t('guild.conqueredLine', { league: t(`league.${league.id}`) }));
@@ -394,12 +404,15 @@ export interface GuildDiveResultModel extends DiveResultModel {
   expShares: DiveExpShareModel[];
   stranded: string | null;
   rescue: string | null;
+  rescuedSafe: string | null;
+  rescuedDowned: string | null;
 }
 
 export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): GuildDiveResultModel {
   const result = guildDiveResult(arena, dive);
   const shares = diveExpShares(dive);
   const rescue = dive.leagueRescue ?? null;
+  const rescued = rescuedMembers(dive, rescue);
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
@@ -418,7 +431,30 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
     stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
     rescue: rescue ? rescueLine(rescue) : null,
+    rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
+    rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
   };
+}
+
+// The members a dive brought home from a wreck: the ones it rescued on its way and the ones the league fetched.
+function rescuedMembers(dive: GuildDive, rescue: LeagueRescue | null): RescueOutcome {
+  const rescued: string[] = [];
+  const safe: string[] = [];
+  const downed: string[] = [];
+  const outcomes: RescueOutcome[] = [];
+  if (dive.rescued) outcomes.push(dive.rescued);
+  if (rescue) outcomes.push({ rescued: rescue.rescued, safe: rescue.safe, downed: rescue.downed });
+  for (const outcome of outcomes) {
+    for (const id of outcome.rescued) if (!rescued.includes(id)) rescued.push(id);
+    for (const id of outcome.safe) if (!safe.includes(id)) safe.push(id);
+    for (const id of outcome.downed) if (!downed.includes(id)) downed.push(id);
+  }
+  return { rescued, safe, downed };
+}
+
+// One line naming the members a rescue brought home in one state.
+function rescuedLine(key: string, ids: readonly string[]): string {
+  return t(key, { names: ids.map(id => t(`member.${id}`)).join(t('list.sep')) });
 }
 
 // The league's line: what the rescue charged, or the debt it left when the guild could not pay.
@@ -434,7 +470,7 @@ function diveExpShare(arena: GuildProgress, dive: GuildDive, share: { id: string
   );
   const before = dive.levelsBefore?.[share.id] ?? after.level;
   return {
-    name: `${t(`member.${share.id}`)} `,
+    name: `${memberNameById(arena, share.id)} `,
     exp: share.exp,
     level: after.atCap
       ? t('guild.capReached')
@@ -448,6 +484,66 @@ function diveExpShare(arena: GuildProgress, dive: GuildDive, share: { id: string
 // The experience each member carried home. The settle writes the amount; a dive without one pays nothing.
 export function diveExpShares(dive: GuildDive): { id: string; exp: number }[] {
   return dive.members.map(member => ({ id: member.id, exp: dive.expShares?.[member.id] ?? 0 }));
+}
+
+// One party's line in the batch's result: how it ended, how deep it went, what it carried home and where a wipe left it.
+export interface BatchDiveRowModel {
+  party: string;
+  end: string;
+  tone: 'win' | 'lose' | 'draw';
+  depth: string;
+  exp: string;
+  reward: string;
+  stranded: string;
+  isStranded: boolean;
+}
+
+// The batch's one result: a line for each party and the totals under them.
+export interface BatchDiveResultModel {
+  headline: ResultHeadlineModel;
+  count: string;
+  head: string[];
+  rows: BatchDiveRowModel[];
+  totalLabel: string;
+  totals: string[];
+  strandedCount: number;
+}
+
+export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultModel {
+  const rows = batch.parties.map((party, index) => ({
+    party: t('guild.divePartyName', { n: index + 1 }),
+    end: t(`dive.end.${party.end}`),
+    tone: party.end === 'clear' ? ('win' as const) : party.end === 'wipe' ? ('lose' as const) : ('draw' as const),
+    depth: t('dive.depth', { n: party.depth }),
+    exp: String(party.exp),
+    reward: t('result.batchTotalReward', { money: party.money, materials: party.materials }),
+    stranded:
+      party.stranded === null
+        ? t('result.batchNone')
+        : t('guild.rescuePlace', { dungeon: t(`dungeon.${party.dungeon}`), floor: party.stranded }),
+    isStranded: party.stranded !== null,
+  }));
+  const anyClear = batch.parties.some(party => party.end === 'clear');
+  return {
+    headline: { text: t('dive.resultTitle'), tone: anyClear ? 'win' : 'draw' },
+    count: t('result.batchCount', { n: batch.parties.length }),
+    head: [
+      t('result.batchParty'),
+      t('result.batchEnd'),
+      t('result.batchDepth'),
+      t('result.batchExp'),
+      t('result.batchReward'),
+      t('result.batchStranded'),
+    ],
+    rows,
+    totalLabel: t('result.batchTotal'),
+    totals: [
+      t('result.batchTotalExp', { n: batch.totals.exp }),
+      t('result.batchTotalReward', { money: batch.totals.money, materials: batch.totals.materials }),
+      t('result.batchTotalStranded', { n: batch.totals.stranded }),
+    ],
+    strandedCount: batch.totals.stranded,
+  };
 }
 
 // The result frame's music: a jingle plays over the screen's song, and the frame ducks the song while it covers the
@@ -510,6 +606,7 @@ export function hideResultFrame(box: HTMLElement): void {
   lastResultBox = null;
   $('glResultReopen').hidden = true;
   duckResultMusic(false);
+  box.classList.remove('batch-result');
   box.hidden = true;
   box.replaceChildren();
   updateStageFilm();
@@ -662,6 +759,8 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
     box.append(list);
   }
   if (model.rescue) box.append(resultNote(model.rescue));
+  if (model.rescuedSafe) box.append(resultNote(model.rescuedSafe));
+  if (model.rescuedDowned) box.append(resultNote(model.rescuedDowned));
   if (model.stranded) box.append(resultNote(model.stranded));
   if (model.floorsTitle) {
     box.append(resultNote(model.floorsTitle));
@@ -675,6 +774,86 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   playDiveEndSfx(model.end);
   const log = $('glLog');
   log.scrollTop = log.scrollHeight;
+}
+
+// The batch's one result: every party's line and the totals, over the watch screen's last frame. "Home" always shows;
+// a batch that left members stranded also offers the rescue.
+export function showGuildBatchResult(model: BatchDiveResultModel): void {
+  const box = $('glDiveResult');
+  restoreFightActions();
+  box.replaceChildren();
+  prepareFightActions(false);
+  $('glBatch').hidden = true;
+  box.classList.add('batch-result');
+  box.append(resultHeadline(model.headline));
+  box.append(resultMatchName(model.count));
+  const table = document.createElement('div');
+  table.className = 'batch-result-table';
+  const head = document.createElement('div');
+  head.className = 'batch-result-row batch-result-head';
+  for (const text of model.head) {
+    const cell = document.createElement('span');
+    cell.textContent = text;
+    head.append(cell);
+  }
+  table.append(head);
+  for (const row of model.rows) table.append(batchResultRow(row));
+  box.append(table);
+  const total = document.createElement('div');
+  total.className = 'batch-result-total';
+  const label = document.createElement('span');
+  label.className = 'batch-total-label';
+  label.textContent = model.totalLabel;
+  total.append(label);
+  for (const text of model.totals) {
+    const item = document.createElement('span');
+    item.textContent = text;
+    total.append(item);
+  }
+  box.append(total);
+  const actions = document.createElement('div');
+  actions.className = 'result-actions';
+  actions.append(batchGoButton('home', 'home', t('result.goHome'), true));
+  if (model.strandedCount > 0) {
+    actions.append(batchGoButton('rescue', 'reception', t('result.goRescue'), false));
+  }
+  box.append(actions);
+  openResultFrame(box);
+  playOutcomeSound(model.headline.tone === 'win' ? 'win' : null);
+  const log = $('glLog');
+  log.scrollTop = log.scrollHeight;
+}
+
+function batchResultRow(row: BatchDiveRowModel): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'batch-result-row';
+  const party = document.createElement('span');
+  party.className = 'batch-result-party';
+  party.textContent = row.party;
+  const end = document.createElement('span');
+  end.className = `batch-end-${row.tone}`;
+  end.textContent = row.end;
+  const depth = document.createElement('span');
+  depth.textContent = row.depth;
+  const exp = document.createElement('span');
+  exp.textContent = row.exp;
+  const reward = document.createElement('span');
+  reward.textContent = row.reward;
+  const stranded = document.createElement('span');
+  stranded.className = row.isStranded ? 'batch-result-strand' : '';
+  stranded.textContent = row.stranded;
+  line.append(party, end, depth, exp, reward, stranded);
+  return line;
+}
+
+function batchGoButton(next: string, target: string, label: string, primary: boolean): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = primary ? 'gl-btn gl-btn-main result-next' : 'gl-btn result-next';
+  button.dataset.resultNext = next;
+  button.dataset.homeGo = target;
+  button.textContent = label;
+  return button;
 }
 
 // The example the result frame's nth "build this" button applies, or undefined after the frame changed.

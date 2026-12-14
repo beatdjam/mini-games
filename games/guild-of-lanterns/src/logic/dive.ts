@@ -6,7 +6,7 @@ import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { GAMBITS, type ActionKind, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import type { ClassKind, DungeonId, EncounterId, PartySlot, Seat } from '../data/types.ts';
+import type { ClassKind, DungeonId, EncounterId, PartyDestination, PartySlot, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -50,19 +50,27 @@ export interface GuildDiveMember {
   alive: boolean;
 }
 
-// A party the guild keeps for a dungeon: the members it sends, the seats they take and the retreat rows it carries. The
-// guild keeps a list of these, one per group; only one per dungeon is used now.
+// A party the guild keeps: where it goes, the members it sends and the seats they take. A dungeon party also carries
+// its retreat rows. The guild keeps a list of these for its dungeons and one more for the arena.
 export interface DiveParty {
   id: string;
-  dungeon: DungeonId;
+  destination: PartyDestination;
   members: string[]; // in seat order
   seats: Record<string, Seat>;
   retreat: RetreatRule[];
 }
 
-// The league's rescue of a stranded party: how many members it brought home, what it charged and what the guild still
-// owes after paying.
-export interface LeagueRescue {
+// The members a rescue brought home from a wipe: all of them, those who came home ready, and those who came home
+// downed and wait for a revive or a rest.
+export interface RescueOutcome {
+  rescued: string[];
+  safe: string[];
+  downed: string[];
+}
+
+// The league's rescue of a stranded party: how many members it brought home, who came home safe and downed, what it
+// charged and what the guild still owes after paying.
+export interface LeagueRescue extends RescueOutcome {
   members: number;
   cost: number;
   debt: number;
@@ -74,6 +82,8 @@ export interface GuildDive {
   dungeon: DungeonId;
   floorIndex: number; // 0-based; the floor to fight next
   seed: number;
+  // The remembered party the dive set out from, when the guild launched it as one of a batch.
+  partyId?: string;
   members: GuildDiveMember[];
   // The rules each member took into the dive, by id. A later change in the guild does not reach a dive already out.
   rules: Record<string, GambitRule[]>;
@@ -87,11 +97,29 @@ export interface GuildDive {
   // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
   // keep it, since a settled dive leaves the guild's list.
   leagueRescue?: LeagueRescue;
+  // The members this dive brought home from a wipe while it ran. The result reads it; the save does not keep it, since
+  // a settled dive leaves the guild's list.
+  rescued?: RescueOutcome;
   // The experience each member carried home, by id. The settle fills it; a dive the save read back has none yet.
   expShares?: Record<string, number>;
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does
   // not keep them, since a settled dive leaves the guild's list.
   levelsBefore?: Record<string, number>;
+}
+
+// A dive the guild settled while other parties of the batch are still out. The guild keeps its result until every
+// party is home, then sums the batch into one result.
+export interface SettledDive {
+  dungeon: DungeonId;
+  end: DiveEnd;
+  depth: number;
+  exp: number;
+  money: number;
+  materials: number;
+  // The floor a wiped party fell on, or null for a party that came home or cleared.
+  stranded: number | null;
+  // The league's rescue of the guild when this settle left nobody to send.
+  rescue: LeagueRescue | null;
 }
 
 // One floor, as the page shows it after the battle.

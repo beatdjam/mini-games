@@ -53,6 +53,17 @@ test('the facility cards show the stage, the numbers and the next price', () => 
   expect(built.button).toBe(t('guild.facilityExtend'));
 });
 
+test('the training hall card waits until the hall opens', () => {
+  const arena = allLeaguesConqueredGuild();
+  arena.money = 1000;
+  arena.materials = 1000;
+  for (const id of arena.roster) arena.memberExp[id] = experienceForLevel(10);
+  expect(facilityCards(arena).map(card => card.kind)).toEqual(['barracks']);
+
+  arena.memberExp['swordsman-1'] = experienceForLevel(GROWTH_TUNE.maxLevel);
+  expect(facilityCards(arena).map(card => card.kind)).toEqual(['barracks', 'training']);
+});
+
 test('a facility with no stage left shows the top stage and no price', () => {
   const arena = richGuild();
   for (let stage = 0; stage < FACILITY_TUNE.barracks.costs.length; stage++) {
@@ -104,12 +115,8 @@ test('the teacher and apprentice cards carry their mark and leave the field clos
   expect(appointTeacher(arena, 'swordsman-1')).toBe(true);
   expect(appointApprentice(arena, 'swordsman-1', 'archer-1')).toBe(true);
 
-  const teacher = rosterCardModel(arena, 'swordsman-1', false);
-  expect(teacher.role).toBe('teacher');
-  expect(teacher.toggle.disabled).toBe(true);
-  expect(teacher.fullReason).toBeNull();
-  const apprentice = rosterCardModel(arena, 'archer-1', false);
-  expect(apprentice.role).toBe('apprentice');
-  expect(apprentice.toggle.disabled).toBe(true);
-  expect(apprentice.fullReason).toBeNull();
+  const teacher = rosterCardModel(arena, 'swordsman-1');
+  expect(teacher.marks.map(mark => mark.kind)).toContain('teacher');
+  const apprentice = rosterCardModel(arena, 'archer-1');
+  expect(apprentice.marks.map(mark => mark.kind)).toContain('apprentice');
 });

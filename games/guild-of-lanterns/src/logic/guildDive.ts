@@ -8,6 +8,7 @@ import { SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.
 import type { GambitRule, RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
+  endDownedWait,
   endStrandedWait,
   guildParts,
   leagueRescue,
@@ -25,7 +26,6 @@ import {
   type GuildProgress,
 } from './arena.ts';
 import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
-import { rememberDiveParty } from './guild/diveParty.ts';
 import {
   floorSeed,
   type DiveEnd,
@@ -33,8 +33,11 @@ import {
   type DiveResult,
   type GuildDive,
   type GuildDiveMember,
+  type RescueOutcome,
   type RetreatCheck,
+  type SettledDive,
 } from './dive.ts';
+import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
 import { masteryStatMul } from './mastery.ts';
 import { memberStats } from './memberStats.ts';
@@ -46,10 +49,18 @@ export interface GuildDiveOptions {
   members: readonly string[]; // member ids, in the order the dive lines up
   retreat: readonly RetreatRule[];
   seats?: readonly Seat[]; // optional seats in member order; a member without one takes its guild seat
+  partyId?: string; // the remembered party the dive set out from
+}
+
+// The parties to send at once, in the order their seeds are given. The ids leave out no party: every party the guild
+// remembers goes out, with its own dungeon, members, seats and retreat rows.
+export interface GuildBatchOptions {
+  partyIds?: readonly string[];
+  seeds?: readonly number[];
 }
 
 // One member's full HP, MP and spirit at its own level, with the mastery rank's growth on HP.
-interface DiveMax {
+export interface DiveMax {
   hp: number;
   mp: number;
   spirit: number;
@@ -106,8 +117,33 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     money: 0,
     materials: 0,
   };
+  if (options.partyId) dive.partyId = options.partyId;
+  // A party that starts while no other is out opens a new batch, so the last batch's kept results no longer apply.
+  if (progress.dives.length === 0) progress.settledDives = [];
   progress.dives.push(dive);
   return dive;
+}
+
+// Send every party the guild remembers to its own dungeon at once, or only the parties the options name. Each party
+// runs on its own; the seeds are given per party, in the list's order. A party the guild cannot send is left out.
+export function launchGuildDives(progress: GuildProgress, options: GuildBatchOptions = {}): GuildDive[] {
+  const wanted = options.partyIds ? new Set(options.partyIds) : null;
+  const parties = progress.diveParties
+    .filter(party => !wanted || wanted.has(party.id))
+    .slice(0, partyGroupCap(progress));
+  const dives: GuildDive[] = [];
+  parties.forEach((party, at) => {
+    const dive = createGuildDive(progress, {
+      dungeon: party.destination as DungeonId,
+      seed: options.seeds?.[at] ?? 0,
+      members: party.members,
+      seats: party.members.map(id => party.seats[id] ?? 1),
+      retreat: party.retreat,
+      partyId: party.id,
+    });
+    if (dive) dives.push(dive);
+  });
+  return dives;
 }
 
 // The battlefield the dive's next floor starts: the members' carried HP, MP and spirit, their seats, their rules,
@@ -167,7 +203,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
   } else {
     dive.depth++;
     // The cleared floor is reached, so the members stranded there or shallower come home.
-    rescueStranded(progress, dive.dungeon, floor);
+    addRescued(dive, rescueStranded(progress, dive.dungeon, floor));
     if (dive.floorIndex + 1 >= DUNGEONS[dive.dungeon].floors.length) {
       end = 'clear';
     } else {
@@ -230,27 +266,51 @@ export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveR
   };
 }
 
-// The experience one member carries home from a dive that cleared `depth` floors of a dungeon at `dungeonLevel`:
-// each floor pays its own share by depth, scaled by the dungeon's level. A member `lowLevelGap` levels above the
-// dungeon carries `lowLevelMul` of it. Everything here is provisional (仮).
-export function guildDiveExperience(depth: number, dungeonLevel: number, memberLevel: number): number {
-  const floors = Math.max(0, Math.floor(depth));
-  let base = 0;
-  for (let floor = 1; floor <= floors; floor++) {
-    base += DIVE_EXP_TUNE.floorExp[Math.min(floor, DIVE_EXP_TUNE.floorExp.length) - 1]!;
+// The batch's one result: every party's end, depth, experience, money, materials and the floor it left members on, with
+// the totals. The result waits until every party is home; a batch still out has none yet.
+export interface GuildBatchResult {
+  parties: readonly SettledDive[];
+  totals: {
+    exp: number;
+    money: number;
+    materials: number;
+    stranded: number; // parties that wiped
+  };
+}
+
+export function guildBatchResult(progress: GuildProgress): GuildBatchResult | null {
+  if (progress.dives.length > 0 || progress.settledDives.length === 0) return null;
+  const parties = [...progress.settledDives];
+  let exp = 0;
+  let money = 0;
+  let materials = 0;
+  let stranded = 0;
+  for (const party of parties) {
+    exp += party.exp;
+    money += party.money;
+    materials += party.materials;
+    if (party.stranded !== null) stranded++;
   }
-  const mul = memberLevel - dungeonLevel >= DIVE_EXP_TUNE.lowLevelGap ? DIVE_EXP_TUNE.lowLevelMul : 1;
-  return Math.round(base * dungeonLevel * mul);
+  return { parties, totals: { exp, money, materials, stranded } };
+}
+
+// The batch's result is on screen: the guild keeps its per-party results no longer.
+export function clearSettledDives(progress: GuildProgress): void {
+  progress.settledDives = [];
 }
 
 // Pay the dive's reward into the guild. A wipe carries nothing home and leaves the party stranded on its floor. A
-// guild the settle leaves nobody to send sends no rescue of its own, so the league brings the stranded home. The dive
-// leaves the guild's list.
+// guild the settle leaves nobody to send sends no rescue of its own, so the league brings the stranded home. A party
+// still below keeps the league away, so it can reach the stranded floor and bring its own home first. The dive leaves
+// the guild's list and its result joins the batch.
 export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void {
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
+  progress.dives.splice(at, 1);
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);
+  // A member this dive rescued waits out its rest from the next dive or match, not from the one that brought it home.
+  endDownedWait(progress, new Set(dive.rescued?.downed ?? []));
   if (dive.end === 'return' || dive.end === 'clear') {
     progress.money += dive.money;
     progress.materials += dive.materials;
@@ -268,11 +328,39 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   }
   const rescue = leagueRescue(progress);
   if (rescue) dive.leagueRescue = rescue;
+  progress.settledDives.push(settledDive(dive));
   // The dive ended, so the dungeon remembers the party, its seats and its retreat rows for the next departure.
-  rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat);
+  rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat, dive.partyId);
   // The dive ended, so every teacher's apprentice has had its lesson.
   trainApprentices(progress);
-  progress.dives.splice(at, 1);
+}
+
+// One party's result as the batch keeps it: the end, what it carried home and the floor a wipe left its members on.
+function settledDive(dive: GuildDive): SettledDive {
+  const end = dive.end ?? 'return';
+  return {
+    dungeon: dive.dungeon,
+    end,
+    depth: dive.depth,
+    exp: dive.exp,
+    money: dive.money,
+    materials: dive.materials,
+    stranded: end === 'wipe' ? dive.floorIndex + 1 : null,
+    rescue: dive.leagueRescue ?? null,
+  };
+}
+
+// The experience one member carries home from a dive that cleared `depth` floors of a dungeon at `dungeonLevel`:
+// each floor pays its own share by depth, scaled by the dungeon's level. A member `lowLevelGap` levels above the
+// dungeon carries `lowLevelMul` of it. Everything here is provisional (仮).
+export function guildDiveExperience(depth: number, dungeonLevel: number, memberLevel: number): number {
+  const floors = Math.max(0, Math.floor(depth));
+  let base = 0;
+  for (let floor = 1; floor <= floors; floor++) {
+    base += DIVE_EXP_TUNE.floorExp[Math.min(floor, DIVE_EXP_TUNE.floorExp.length) - 1]!;
+  }
+  const mul = memberLevel - dungeonLevel >= DIVE_EXP_TUNE.lowLevelGap ? DIVE_EXP_TUNE.lowLevelMul : 1;
+  return Math.round(base * dungeonLevel * mul);
 }
 
 // Every member carries home the same amount for the floors the party cleared, lessened for a member far above the
@@ -300,7 +388,7 @@ function diveSeats(progress: GuildProgress, ids: readonly string[], preferred: r
   const used = new Set<Seat>();
   const seats: (Seat | undefined)[] = ids.map((id, at) => {
     const wanted = preferred[at];
-    const seat = wanted !== undefined && isSeat(wanted) && !used.has(wanted) ? wanted : progress.seats[id];
+    const seat = wanted !== undefined && isSeat(wanted) && !used.has(wanted) ? wanted : progress.arenaParty.seats[id];
     if (seat === undefined || !isSeat(seat) || used.has(seat)) return undefined;
     used.add(seat);
     return seat;
@@ -348,6 +436,11 @@ function diveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
   );
 }
 
+// The full values of a dive's members, in its member order: the watch screen draws each member's HP band against them.
+export function guildDiveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
+  return diveMaxes(progress, dive);
+}
+
 function restMembers(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): void {
   for (let at = 0; at < members.length; at++) {
     const member = members[at]!;
@@ -391,6 +484,16 @@ function partyHpRatio(members: readonly GuildDiveMember[], maxes: readonly DiveM
 
 function neverRetreat(): RetreatRule {
   return { when: { kind: 'never' } };
+}
+
+// Keep the members this dive rescued, so the result can name who came home safe and who came home downed.
+function addRescued(dive: GuildDive, outcome: RescueOutcome): void {
+  if (outcome.rescued.length === 0) return;
+  const kept = dive.rescued ?? { rescued: [], safe: [], downed: [] };
+  for (const id of outcome.rescued) if (!kept.rescued.includes(id)) kept.rescued.push(id);
+  for (const id of outcome.safe) if (!kept.safe.includes(id)) kept.safe.push(id);
+  for (const id of outcome.downed) if (!kept.downed.includes(id)) kept.downed.push(id);
+  dive.rescued = kept;
 }
 
 function cloneRetreat(rule: RetreatRule): RetreatRule {

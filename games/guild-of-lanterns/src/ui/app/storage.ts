@@ -1,7 +1,7 @@
 // The saves in localStorage: the page's save and the guild's. The shapes and their older versions are in
 // logic/save/; this module only reads and writes them through the engine's store.
 import { loadStore, saveStore } from '@engine/core/index.ts';
-import { createGuildProgress, type GuildProgress } from '../../logic/arena.ts';
+import { createGuildProgress, openTrainingHall, type GuildProgress } from '../../logic/arena.ts';
 import {
   ARENA_SAVE_KEY,
   defaultGuildSave,
@@ -26,6 +26,7 @@ export function loadGuildProgress(): GuildProgress {
 }
 
 export function writeGuildProgress(progress: GuildProgress): void {
+  openTrainingHall(progress);
   saveStore(ARENA_SAVE_KEY, guildSaveShape(progress));
 }
 

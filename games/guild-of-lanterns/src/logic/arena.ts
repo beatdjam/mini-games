@@ -34,7 +34,9 @@ export {
   normalizeMemberRules,
   rowMembers,
   seatMoveAllowed,
+  setArenaParty,
   setMemberSeat,
+  type ArenaPartyInput,
 } from './guild/party.ts';
 export {
   archivePartHolders,
@@ -60,7 +62,15 @@ export {
   type StrandedMember,
 } from './guild/progress.ts';
 export { arenaEnemyLevel, arenaEnemyLevelForMatch, guildLevelCap, memberGrowthKind } from './growth.ts';
-export { endStrandedWait, leagueRescue, rescueStranded, reviveMember, strandParty } from './guild/stranded.ts';
+export {
+  bringHomeMembers,
+  endDownedWait,
+  endStrandedWait,
+  leagueRescue,
+  rescueStranded,
+  reviveMember,
+  strandParty,
+} from './guild/stranded.ts';
 export {
   dismissMember,
   hireScout,
@@ -71,7 +81,18 @@ export {
   rosterFull,
 } from './guild/roster.ts';
 export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
-export { diveDeparture, divePartyFor, rememberDiveParty, type DiveDeparture } from './guild/diveParty.ts';
+export {
+  diveDeparture,
+  divePartyDeparture,
+  divePartyFor,
+  normalizeDiveParties,
+  partyGroupCap,
+  rememberDiveParty,
+  removeDiveParty,
+  setDiveParty,
+  type DiveDeparture,
+  type DivePartyInput,
+} from './guild/diveParty.ts';
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
 export { finishArenaMatch, startArenaBattle, type ArenaSettle } from './guild/arenaBattle.ts';
 export {
@@ -82,10 +103,12 @@ export {
   buildFacility,
   facilityCost,
   facilityStage,
+  openTrainingHall,
   removeApprentice,
   removeTeacher,
   teacherCap,
   teacherEligible,
+  trainingHallOpen,
   trainApprentices,
   type FacilityKind,
 } from './guild/facility.ts';

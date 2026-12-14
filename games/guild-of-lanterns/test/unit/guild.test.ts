@@ -27,13 +27,6 @@ test('the clear record waits until every league is conquered', () => {
   expect(guildFrameModel(allLeaguesConqueredGuild(), 'home', 'leagues').showClearRecord).toBe(true);
 });
 
-test('the roster line counts the members out against the open seats', () => {
-  expect(guildFrameModel(freshGuild(), 'guild', 'roster').deployed).toBe(t('guild.deployedCount', { n: 3, max: 3 }));
-  expect(guildFrameModel(allLeaguesConqueredGuild(), 'guild', 'roster').deployed).toBe(
-    t('guild.deployedCount', { n: 4, max: 4 }),
-  );
-});
-
 test('the clear screen names the four leagues and every member the guild has', () => {
   const arena = allLeaguesConqueredGuild();
   const model = guildClearModel(arena);

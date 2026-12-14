@@ -41,7 +41,7 @@ test('a dungeon the guild has not sent a party to starts from the arena party an
     .slice(0, 4);
   expect(choice.remembered).toBe(false);
   expect(choice.picks).toEqual(picks);
-  expect(choice.seats).toEqual(Object.fromEntries(picks.map(id => [id, progress.seats[id]!])));
+  expect(choice.seats).toEqual(Object.fromEntries(picks.map(id => [id, progress.arenaParty.seats[id]!])));
   expect(choice.retreat).toEqual([INITIAL_RETREAT]);
 });
 

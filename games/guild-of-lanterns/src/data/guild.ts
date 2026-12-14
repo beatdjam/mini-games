@@ -1,12 +1,17 @@
 // The guild's own values: the roster's size, the scouts the desk offers, the rescue requests and the facilities. The
 // functions that read them live in src/logic/guild/. Everything here is provisional (仮).
-import type { GrowthKind } from './growth.ts';
 import type { ClassKind, Row } from './types.ts';
 import { ALLY_ELEMENTS } from './elements.ts';
 
 // The members a guild may hold before the barracks opens more (票2569). Everything here is provisional (仮).
 export const GUILD_TUNE = {
   rosterCap: 8, // members; a conquest may bring one past the cap
+} as const;
+
+// The parties the guild may send to its dungeons at once. The training hall opens one more party at each of its stages.
+// Everything here is provisional (仮).
+export const PARTY_GROUP_TUNE = {
+  base: 2, // parties the guild may keep before the training hall is built
 } as const;
 
 // The facilities: the barracks opens places in the roster and the training hall room for teachers. Each stage asks
@@ -50,8 +55,8 @@ export const APPRENTICE_TUNE = {
   expPerTeacherLevel: 1, // experience for each level the teacher has
 } as const;
 
-// The scouts: how many candidates the desk holds, the window their level comes from, the names and the price. Everything
-// here is provisional (仮).
+// The scouts: how many candidates the desk holds, the window their level comes from, the classes and the price.
+// Everything here is provisional (仮).
 export const SCOUT_TUNE = {
   candidates: 3, // candidates the desk holds at once
   seed: 1, // the first set of candidates
@@ -63,22 +68,7 @@ export const SCOUT_TUNE = {
     perLevel: 4, // price for each level the candidate has
     perGrowth: 1, // price for each level the candidate may still grow
   },
-  names: [
-    'scout.name.aoi',
-    'scout.name.kai',
-    'scout.name.suzu',
-    'scout.name.toya',
-    'scout.name.nagi',
-    'scout.name.hina',
-    'scout.name.fuu',
-    'scout.name.ren',
-    'scout.name.shion',
-    'scout.name.tsumugi',
-    'scout.name.yuu',
-    'scout.name.rin',
-  ] as const,
   classes: ['swordsman', 'archer', 'mage', 'cleric'] as readonly ClassKind[],
-  growthKinds: ['early', 'normal', 'late'] as readonly GrowthKind[],
   elements: ALLY_ELEMENTS,
 } as const;
 

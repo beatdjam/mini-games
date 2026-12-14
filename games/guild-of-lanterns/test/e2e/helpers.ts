@@ -5,6 +5,7 @@ import { page } from 'vitest/browser';
 import { el } from '@engine/core/index.ts';
 import type { GuildProgress } from '../../src/logic/arena.ts';
 import { DEV_MARK } from '../../src/ui/app/dev.ts';
+import { setGuildSeedForTest } from '../../src/logic/guild/memberPool.ts';
 import type { PageSave } from '../../src/ui/save.ts';
 import { writeGuildSave, writePageSaveFixture } from '../fixtures.ts';
 
@@ -25,6 +26,8 @@ export async function bootPage(
   size: PageSize = DESKTOP_SIZE,
   dev = true,
 ): Promise<void> {
+  // A reset builds a new guild from this seed, so a test that resets still names the same people.
+  setGuildSeedForTest(9);
   writeGuildSave(guild);
   writePageSaveFixture(pageSave);
   (window as unknown as Record<string, boolean>)[DEV_MARK] = dev;

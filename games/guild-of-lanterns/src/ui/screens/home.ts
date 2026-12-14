@@ -11,12 +11,16 @@ import {
   firstOpenMatch,
   guildLevelCap,
   leagueConquered,
+  memberDef,
   memberLevel,
   openDungeons,
+  facilityCost,
   rescueRequests,
+  trainingHallOpen,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
+import { writeGuildProgress } from '../arenaSave.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -25,11 +29,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 export type HomeTarget =
   | { kind: 'reception' }
   | { kind: 'roster' }
+  | { kind: 'facilities' }
   | { kind: 'dungeons' }
   | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number] }
   | { kind: 'match'; league: string; match: number };
 
-export type HomeCardKind = 'debt' | 'rescue' | 'member' | 'match';
+export type HomeCardKind = 'training' | 'debt' | 'rescue' | 'member' | 'match';
 
 // One card: the small kind, the name, the numbers, the way in, and where the way in goes.
 export interface HomeCard {
@@ -77,14 +82,47 @@ export function growLevels(arena: GuildProgress): number[] {
     .sort((a, b) => a - b);
 }
 
-// The board's cards, top to bottom: the stranded groups, the next match, the deployed members, and the league's loan.
-// A card states what is true now; nothing here tells the player what to do.
+// The guild's companions, the whole roster but the retired and the training hall's teachers and apprentices. A member
+// out on a dive, stranded or downed still counts. The levels come lowest first for the home card's range.
+export function companionLevels(arena: GuildProgress): number[] {
+  const apprentices = new Set(Object.values(arena.apprentices));
+  return arena.roster
+    .filter(
+      id =>
+        memberDef(arena, id) !== undefined &&
+        !arena.retired.includes(id) &&
+        !arena.teachers.includes(id) &&
+        !apprentices.has(id),
+    )
+    .map(id => memberLevel(arena, id))
+    .sort((a, b) => a - b);
+}
+
+// The board's cards, top to bottom: the training hall's one-time notice, the stranded groups, the next match, the
+// guild's companions, and the league's loan. A card states what is true now; nothing here tells the player what to do.
 export function homeCards(arena: GuildProgress): HomeCard[] {
   const cards: HomeCard[] = [];
   const add = (card: HomeCard): void => {
     cards.push(card);
   };
   const dungeonOrder = (id: (typeof DUNGEON_IDS)[number]): number => DUNGEON_IDS.indexOf(id);
+
+  // The training hall's one-time notice: from its unlock until the guild builds it or takes the notice. It comes first
+  // so the unlock is seen even when the other cards fill the board.
+  const trainingNotice = trainingHallOpen(arena) && arena.trainingStage === 0 && !arena.trainingNoticeSeen;
+  if (trainingNotice) {
+    const cost = facilityCost(arena, 'training');
+    add({
+      kind: 'training',
+      tag: t('home.facility'),
+      title: t('home.trainingTitle'),
+      meta: cost
+        ? `${t('dive.money', { n: cost.money })}${t('builder.memberMetaSep')}${t('dive.materials', { n: cost.materials })}`
+        : '',
+      go: t('home.goFacilities'),
+      target: { kind: 'facilities' },
+    });
+  }
 
   // The stranded groups, the one whose wait runs out soonest first.
   const rescued = rescueRequests(arena)
@@ -123,17 +161,20 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  // The deployed members' levels and the guild's cap.
+  // The guild's companions: how many there are, their level range and the guild's cap.
   const cap = guildLevelCap(arena.conquered.length);
-  const levels = deployedMembers(arena).map(member => memberLevel(arena, member.id));
+  const levels = companionLevels(arena);
   if (levels.length > 0) {
-    const low = Math.min(...levels);
-    const high = Math.max(...levels);
+    const low = levels[0]!;
+    const high = levels[levels.length - 1]!;
     add({
       kind: 'member',
-      tag: t('home.party'),
-      title: low === high ? t('home.partyLevelOne', { n: low }) : t('home.partyLevels', { min: low, max: high }),
-      meta: t('home.partyCap', { n: cap }),
+      tag: t('home.companions'),
+      title: t('home.companionCount', { n: levels.length }),
+      meta:
+        low === high
+          ? t('home.companionLevelOne', { n: low, cap })
+          : t('home.companionLevels', { min: low, max: high, cap }),
       go: t('home.goRoster'),
       target: { kind: 'roster' },
     });
@@ -185,6 +226,14 @@ export function renderHome(): void {
   entries.replaceChildren(...homeEntries(arena).map(entryNode));
 }
 
+// Take the training hall's notice away once the player has followed it. Building the hall takes it away too.
+export function dismissTrainingNotice(): void {
+  const arena = guildArena();
+  if (arena.trainingNoticeSeen) return;
+  arena.trainingNoticeSeen = true;
+  writeGuildProgress(arena);
+}
+
 // One card: the kind, the name, the numbers, and the button that goes there. The button sits across the card's rows to
 // the right, and the card keeps the height its words ask for.
 function cardNode(card: HomeCard): HTMLElement {
@@ -205,6 +254,7 @@ function cardNode(card: HomeCard): HTMLElement {
   button.type = 'button';
   button.className = 'home-card-go gl-btn';
   button.dataset.homeGo = card.target.kind;
+  if (card.kind === 'training') button.dataset.homeNotice = 'training';
   if (card.target.kind === 'dungeon') button.dataset.homeDungeon = card.target.dungeon;
   if (card.target.kind === 'match') {
     button.dataset.homeLeague = card.target.league;

@@ -481,6 +481,10 @@
 
   /* The roster: one member card to a column, the bench under it. An empty seat keeps a short dotted row, so a chosen
      member can still be moved there by a press. */
+  #glGuild .roster-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
   #glGuild .roster-seats {
     gap: 6px;
   }
@@ -513,16 +517,6 @@
   #glGuild .roster-name {
     overflow-wrap: anywhere;
   }
-  #glGuild .roster-rule {
-    white-space: normal;
-    overflow: visible;
-    overflow-wrap: anywhere;
-  }
-  #glGuild .roster-skills {
-    flex-wrap: wrap;
-    white-space: normal;
-    overflow: visible;
-  }
   #glGuild .roster-bench-list {
     flex-direction: column;
     gap: 6px;
@@ -531,6 +525,21 @@
   #glGuild .roster-bench-list .roster-member {
     flex: 0 0 auto;
     width: var(--gl-portrait-bench-width);
+  }
+
+  /* The member detail takes the whole upright screen, over the tabs. */
+  #glGuild .roster-detail {
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+  }
+  #glGuild .roster-detail-card {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   }
 
   /* The build screen: the board on top, the party's faces under it, then the plan sheet pulled up from the foot. The
@@ -981,5 +990,62 @@
   }
   #glBattle.fight-tab-log #glLog {
     display: block;
+  }
+  /* The watch screen keeps one party in each row, with its own small stage above the HP bands. */
+  #glWatch {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .watch-list {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .watch-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+  .watch-stage {
+    min-height: 120px;
+  }
+  /* A remembered party stays one column: its art, members and retreat rows stack inside the card. */
+  .dive-party {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto;
+  }
+  .dive-party-art {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 96px;
+  }
+  .dive-party-main {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .dive-party-members {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .dive-party-side {
+    grid-column: 1;
+    grid-row: 4;
+    padding-left: 0;
+    padding-top: 6px;
+    border-left: 0;
+    border-top: 1px solid var(--gl-line-faint);
+  }
+  .dive-party-actions {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  .batch-result-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 2px;
+  }
+  .batch-result-total {
+    flex-wrap: wrap;
+    gap: 6px 16px;
   }
 }

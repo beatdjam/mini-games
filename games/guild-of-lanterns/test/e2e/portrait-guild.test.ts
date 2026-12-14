@@ -106,32 +106,28 @@ test('the arena and the dungeons keep their cards in one column and their presse
   wholeText('#glDungeons .dungeon-meta', 'dungeon numbers');
 });
 
-test('the roster keeps one member card to a column, wraps the skills, and swaps two seats by a press', () => {
+test('the roster keeps one member card to a column, and the detail takes the whole screen', () => {
   showGuildTab('roster');
   noSideScroll('roster');
-  const seatTop = visible('#glRoster [data-roster-seat]').map(seat => seat.getBoundingClientRect().top);
-  expect(seatTop.length).toBeGreaterThan(1);
-  for (let at = 1; at < seatTop.length; at++)
-    expect(seatTop[at]!, 'one card to a column').toBeGreaterThan(seatTop[at - 1]!);
-  pressable('#glRoster .roster-toggle', 'deploy button');
+  const cardTop = visible('#glRoster .roster-member').map(card => card.getBoundingClientRect().top);
+  expect(cardTop.length).toBeGreaterThan(1);
+  for (let at = 1; at < cardTop.length; at++)
+    expect(cardTop[at]!, 'one card to a column').toBeGreaterThan(cardTop[at - 1]!);
   pressable('#glRoster .roster-dismiss', 'dismiss button');
   wholeText('#glRoster .roster-name', 'roster name');
-  wholeText('#glRoster .roster-rule', 'roster rule');
-  const chips = visible('#glRoster .roster-skills');
-  expect(chips.length).toBeGreaterThan(0);
-  for (const row of chips) expect(getComputedStyle(row).flexWrap).toBe('wrap');
-
-  const moved = el<HTMLElement>('#glRoster [data-roster-seat="4"]').querySelector<HTMLElement>('[data-roster-member]')
-    ?.dataset.rosterMember;
-  expect(moved).toBeTruthy();
-  el<HTMLElement>('#glRoster [data-roster-seat="4"]').click();
-  expect(el<HTMLElement>('#glRoster [data-roster-seat="4"]').dataset.rosterPick).toBe('own');
-  // The press redraws the seats, so read the next seat from the page again.
-  el<HTMLElement>('#glRoster [data-roster-seat="5"]').click();
-  expect(
-    el<HTMLElement>('#glRoster [data-roster-seat="5"]').querySelector<HTMLElement>('[data-roster-member]')?.dataset
-      .rosterMember,
-  ).toBe(moved);
+  wholeText('#glRoster .roster-level', 'roster level');
+  // The detail fills the phone's screen, over the tabs, and its close button stays reachable.
+  el<HTMLButtonElement>('#glRoster [data-roster-member="swordsman-1"] .roster-name').click();
+  const detail = el<HTMLElement>('#glRosterDetail');
+  const rect = detail.getBoundingClientRect();
+  expect(rect.left).toBeLessThanOrEqual(0.5);
+  expect(rect.top).toBeLessThanOrEqual(0.5);
+  expect(rect.right).toBeGreaterThanOrEqual(W - 0.5);
+  expect(rect.bottom).toBeGreaterThanOrEqual(H - 0.5);
+  pressable('#glRosterDetail .roster-detail-close', 'detail close');
+  noSideScroll('detail');
+  el<HTMLButtonElement>('#glRosterDetail .roster-detail-close').click();
+  expect(el('#glRosterDetail')).toBeNull();
 });
 
 test('the archive, reception and facilities stand their cards in one column', () => {

@@ -1,51 +1,60 @@
 // The scouts the desk offers: the candidates a seed builds, what each one costs, and the member a hire brings into the
-// roster. It reads the tables and never draws.
+// roster. A candidate is drawn from the same pool as the slots, around the class and level the desk decides. It reads
+// the tables and never draws by itself.
+import type { ConditionKind } from '../../data/gambits.ts';
 import { GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
 import { SCOUT_ROWS, SCOUT_TUNE } from '../../data/guild.ts';
 import type { GuildMember, Temperament } from '../../data/roster.ts';
 import type { ClassKind, Element } from '../../data/types.ts';
 import { guildLevelCap } from '../growth.ts';
+import { drawLook, emptyTaken, type MemberDrawTaken } from './memberPool.ts';
 
 // One scout waiting at the desk. The level is where the scout starts; the growth cap is how far it may still grow.
 export interface ScoutCandidate {
   id: string;
   name: string; // the i18n key of the scout's name
+  face: string; // the face the desk shows and the hire keeps
   classKind: ClassKind;
   temperament: Temperament;
   elements?: readonly Element[]; // a scouted mage's attributes; another class leaves it out
   level: number;
   growthKind: GrowthKind;
   growthCap: number;
+  condition: ConditionKind;
   price: number;
 }
 
 // The candidates a seed builds for a guild with this many conquered leagues. The same seed and conquests give the same
-// three candidates, so a save and a test can name them.
-export function scoutCandidates(seed: number, conquered: number): ScoutCandidate[] {
+// three candidates, so a save and a test can name them. Taken names and faces keep the desk apart from the guild.
+export function scoutCandidates(
+  seed: number,
+  conquered: number,
+  taken: MemberDrawTaken = emptyTaken(),
+): ScoutCandidate[] {
   const { low, high } = scoutLevelRange(conquered);
-  const nameBase = mix(seed, 0x51ed270b) % SCOUT_TUNE.names.length;
+  const takenNames = [...taken.names];
+  const takenFaces = [...taken.faces];
   const candidates: ScoutCandidate[] = [];
   for (let at = 0; at < SCOUT_TUNE.candidates; at++) {
     const noise = mix(seed, at);
     const classKind = SCOUT_TUNE.classes[noise % SCOUT_TUNE.classes.length]!;
     const level = low + ((noise >>> 4) % (high - low + 1));
-    const growthKind = SCOUT_TUNE.growthKinds[(noise >>> 8) % SCOUT_TUNE.growthKinds.length]!;
-    const growthCap = Math.min(
-      GROWTH_TUNE.maxLevel,
-      level + 1 + ((noise >>> 12) % Math.max(1, GROWTH_TUNE.maxLevel - level)),
-    );
-    const temperament: Temperament = (noise >>> 20) % 2 === 0 ? 'brave' : 'cautious';
-    const name = SCOUT_TUNE.names[(nameBase + at) % SCOUT_TUNE.names.length]!;
+    const look = drawLook(seed, `scout-${seed}-${at}`, classKind, { names: takenNames, faces: takenFaces });
+    takenNames.push(look.name);
+    takenFaces.push(look.face);
+    const growthCap = Math.min(GROWTH_TUNE.maxLevel, Math.max(level + 1, look.growthCap));
     const elements = classKind === 'mage' ? scoutElements(seed, at) : undefined;
     candidates.push({
       id: `scout-${seed}-${at}`,
-      name,
+      name: look.name,
+      face: look.face,
       classKind,
-      temperament,
+      temperament: look.temperament,
       ...(elements ? { elements } : {}),
       level,
-      growthKind,
+      growthKind: look.growthKind,
       growthCap,
+      condition: look.condition,
       price: scoutPrice(level, growthCap),
     });
   }
@@ -66,8 +75,8 @@ export function scoutPrice(level: number, growthCap: number): number {
   return Math.round(SCOUT_TUNE.price.base + SCOUT_TUNE.price.perLevel * level + SCOUT_TUNE.price.perGrowth * growth);
 }
 
-// The member a hire puts in the roster. It starts in its class's row, uses the class's conditions and keeps a plain
-// attack, and carries no portrait: the screen shows the class emblem in its place.
+// The member a hire puts in the roster. It starts in its class's row and keeps the face, name, temperament, growth and
+// condition the desk drew for it.
 export function scoutMember(candidate: ScoutCandidate): GuildMember {
   return {
     id: candidate.id,
@@ -76,9 +85,10 @@ export function scoutMember(candidate: ScoutCandidate): GuildMember {
     temperament: candidate.temperament,
     ...(candidate.elements ? { elements: candidate.elements } : {}),
     name: candidate.name,
+    face: candidate.face,
     growthKind: candidate.growthKind,
     growthCap: candidate.growthCap,
-    portrait: '',
+    condition: candidate.condition,
   };
 }
 

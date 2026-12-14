@@ -64,12 +64,6 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   openLeague('novice');
   setRule(0, 0, 'enemyTargetingSelf', 'attack');
   setRule(1, 0, 'healerEnemy', 'attack');
-  // The roster's first-line summary repeats the builder row's words.
-  const firstLine = el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="0"]').dataset.ruleSentence ?? '';
-  expect(firstLine).not.toBe('');
-  showGuildTab('roster');
-  expect(el('#glRoster [data-roster-member="swordsman-1"] .roster-rule').textContent).toBe(firstLine);
-
   // The archive shows the members who hold the conditions, and the new cleric brings its own conditions with it.
   showGuildTab('archive');
   const healer = el<HTMLElement>('#glArchive [data-archive-key="condition:healerEnemy"]');
@@ -88,13 +82,11 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   ]);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="archive"]'), 'archive after the conquest');
 
-  // The seat opened by the conquest lets the fourth member go out with the new archer.
+  // The roster lists the new archer too, with no seat layout or deploy buttons.
   showGuildTab('roster');
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 3, max: 4 }));
-  const fourth = el<HTMLButtonElement>('#glRoster [data-member="swordsman-2"]');
-  expect(fourth.disabled).toBe(false);
-  fourth.click();
-  expect(el('#glDeployed').textContent).toBe(t('guild.deployedCount', { n: 4, max: 4 }));
+  expect(el('#glRoster').querySelectorAll('.roster-member')).toHaveLength(5);
+  expect(el('#glRoster [data-roster-member="cleric-1"]')).toBeTruthy();
+  expect(el('#glRoster').querySelectorAll('[data-roster-seat]')).toHaveLength(0);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="roster"]'), 'roster after the conquest');
 });
 

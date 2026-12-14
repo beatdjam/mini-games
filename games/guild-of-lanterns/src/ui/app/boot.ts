@@ -16,6 +16,7 @@ import { showClearIfWon } from '../screens/guild.ts';
 import { setResultAudio } from '../screens/result.ts';
 import { eventLine } from '../fight/events.ts';
 import { FightSession } from '../fight/session.ts';
+import { paintWatchRun } from '../screens/watch.ts';
 import panelEmblemUrl from '../../../assets/ui/panel-emblem.webp';
 import { LEVELS } from '../save.ts';
 import { type BatchInput } from './batch.ts';
@@ -23,19 +24,23 @@ import { devToolsEnabled } from './dev.ts';
 import {
   activeMember,
   activeRules,
+  addDiveParty,
   battleBackdrop,
   battleInProgress,
   changed,
   clampSelection,
   dungeonId,
   enterFight,
+  focusWatchParty,
   guildPanes,
   initNavigation,
   isArenaMode,
   isDiveMode,
   isDungeonMode,
+  leaveFight,
   moveFormationTo,
   openBuild,
+  openDiveParty,
   openDungeonDeparture,
   openGuild,
   openGuildHome,
@@ -65,6 +70,8 @@ import {
 import { playJingle, jinglePlaying } from './music.ts';
 import {
   currentGuildDive,
+  focusedGuildParty,
+  guildPlayback,
   setBuildBoard,
   setCurrentDive,
   setCurrentGuildDive,
@@ -74,15 +81,20 @@ import {
 } from './runtime.ts';
 import {
   applyArenaExample,
+  endBatchPartyFloor,
   finishDive,
+  finishGuildBatch,
   finishGuildDive,
   flashRule,
+  initBatchSessions,
   settleRun,
+  startGuildBatch,
   startGuildDiveFloor,
   startRun,
   updateAgain,
 } from './run.ts';
-import { loadPageState, pageData } from './state.ts';
+import { memberNameById } from '../members.ts';
+import { loadPageState, guildArena, pageData } from './state.ts';
 import { wireButtons, type Wiring } from './wiring.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -116,12 +128,64 @@ const fight = new FightSession({
 
 setFightSession(fight);
 
+// One party of a batch: its own session, with the party's names and rules and its own card on the watch screen. When
+// the player opens this party, the same session draws on the page's stage, member cards and log.
+function batchFightSession(partyId: string): FightSession {
+  const entry = () => guildPlayback(partyId);
+  return new FightSession({
+    label: (unit, run) => {
+      if (unit.side === 'enemy') return unitLabel(unit, run);
+      const index = Number(unit.id.split('-').pop());
+      const member = entry()?.dive.members[index];
+      return member ? memberNameById(guildArena(), member.id) : unit.id;
+    },
+    activeRows: () => entry()?.dive.members.map(member => entry()?.dive.rules[member.id]?.length ?? 0) ?? [],
+    hitsChanged: () => undefined,
+    draw: run => {
+      const held = entry();
+      if (held) paintWatchRun(guildArena(), held, run);
+      if (focusedGuildParty() === partyId) {
+        stageField()?.render(run);
+        renderFightSeats(run);
+      }
+    },
+    drawSeats: run => {
+      const held = entry();
+      if (held) paintWatchRun(guildArena(), held, run);
+      if (focusedGuildParty() === partyId) renderFightSeats(run);
+    },
+    updateStage: run => {
+      const held = entry();
+      if (held) paintWatchRun(guildArena(), held, run);
+      if (focusedGuildParty() === partyId) stageField()?.update(run);
+    },
+    playStage: (run, animate) => {
+      if (focusedGuildParty() === partyId) stageField()?.play(run, animate);
+    },
+    logEvent: (event, labels, animate) => {
+      const line = eventLine(event, labels);
+      entry()?.log.push(line);
+      if (focusedGuildParty() === partyId) {
+        $('glLog').append(line);
+        if (animate) flashRule(event);
+      }
+    },
+    logged: () => {
+      if (focusedGuildParty() !== partyId) return;
+      const log = $('glLog');
+      log.scrollTop = log.scrollHeight;
+    },
+    settle: run => endBatchPartyFloor(partyId, run),
+  });
+}
+
 export function startPage(): void {
   if (started) return;
   started = true;
   // The result frame ducks the scene's song, and its jingle is the page's own timer.
   setResultAudio({ jinglePlaying, playJingle: kind => playJingle(kind, sceneNow()) });
-  initNavigation({ startRun, startGuildDiveFloor, finishDive, finishGuildDive });
+  initNavigation({ startRun, startGuildDiveFloor, finishDive, finishGuildDive, finishGuildBatch });
+  initBatchSessions(batchFightSession);
   loadPageState();
   // The instant speed is a development entry: a player's fight offers the three multipliers only.
   $('glSpeedInstant').hidden = !devToolsEnabled();
@@ -238,6 +302,11 @@ function wiringDeps(): Wiring {
     showLeagueMatches,
     openLeagueMatch,
     openDungeonDeparture,
+    openDiveParty,
+    addDiveParty,
+    launchParties: partyIds => startGuildBatch(partyIds),
+    focusWatchParty,
+    leaveFight,
     resumeGuildDive,
     startTrial,
     selectMember,

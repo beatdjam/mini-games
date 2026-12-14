@@ -5,10 +5,12 @@ import { el, t } from '@engine/core/index.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
 import { hireScout, requestRescue, rescueRequests, rosterFull, type GuildProgress } from '../../logic/arena.ts';
+import type { RescueOutcome } from '../../logic/dive.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
+import { portraitUrl } from '../members.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -16,6 +18,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 export interface ReceptionScoutModel {
   id: string;
   name: string;
+  face: string | null;
   classKind: ClassKind;
   level: number;
   growthCap: number;
@@ -35,7 +38,11 @@ export interface ReceptionRescueModel {
 export interface ReceptionModel {
   scouts: ReceptionScoutModel[];
   requests: ReceptionRescueModel[];
+  lastRescue: RescueOutcome | null;
 }
+
+// The last rescue the desk paid for, while the page stays open, so its row can name who came home safe and downed.
+let lastRescue: RescueOutcome | null = null;
 
 // The desk's choices: the scouts' price and whether the guild can take one, and each stranded group's price.
 export function receptionModel(arena: GuildProgress): ReceptionModel {
@@ -44,6 +51,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
       name: t(candidate.name),
+      face: portraitUrl(candidate.face),
       classKind: candidate.classKind,
       level: candidate.level,
       growthCap: candidate.growthCap,
@@ -58,6 +66,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       cost: request.cost,
       payable: arena.money >= request.cost,
     })),
+    lastRescue,
   };
 }
 
@@ -71,18 +80,39 @@ export function renderReception(): void {
   const rescues = $('glReceptionRescues');
   rescues.replaceChildren();
   for (const request of model.requests) rescues.append(rescueCard(request));
-  $('glReceptionRescueSection').hidden = model.requests.length === 0;
+  if (model.lastRescue) {
+    if (model.lastRescue.safe.length > 0) {
+      rescues.append(rescueResult(t('guild.rescueSafe', { names: rescueNames(model.lastRescue.safe) })));
+    }
+    if (model.lastRescue.downed.length > 0) {
+      rescues.append(rescueResult(t('guild.rescueDown', { names: rescueNames(model.lastRescue.downed) })));
+    }
+  }
+  $('glReceptionRescueSection').hidden = model.requests.length === 0 && model.lastRescue === null;
 }
 
-// One scout: the class emblem in place of a face, the name, the class, the level, the growth cap and pace, the price,
-// and the hire button. A guild that cannot pay or a full roster leaves the button unpressable.
+function rescueNames(ids: readonly string[]): string {
+  return ids.map(id => t(`member.${id}`)).join(t('list.sep'));
+}
+
+// The line under the requests that names the members the last rescue brought home.
+function rescueResult(text: string): HTMLElement {
+  const line = document.createElement('p');
+  line.className = 'reception-rescue-result';
+  line.textContent = text;
+  return line;
+}
+
+// One scout: its drawn portrait when the picture is in place and the class emblem otherwise, then the name, the class,
+// the level, the growth cap and pace, the price, and the hire button. A guild that cannot pay or a full roster leaves the
+// button unpressable.
 function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-scout gl-panel';
   item.dataset.scout = scout.id;
   const emblem = faceImage({
     className: 'reception-scout-emblem',
-    src: emblemImage(scout.classKind),
+    src: scout.face ?? emblemImage(scout.classKind),
     alt: scout.name,
   });
   const body = document.createElement('div');
@@ -158,10 +188,12 @@ export function hireReceptionScout(id: string, refresh: () => void): void {
   refresh();
 }
 
-// Pay for a rescue request: the group comes home downed, then the desk and the purse are drawn again.
+// Pay for a rescue request: the group comes home safe or downed, then the desk and the purse are drawn again.
 export function requestReceptionRescue(dungeon: DungeonId, floor: number, refresh: () => void): void {
   const arena = guildArena();
-  if (requestRescue(arena, dungeon, floor).length === 0) return;
+  const outcome = requestRescue(arena, dungeon, floor);
+  if (outcome.rescued.length === 0) return;
+  lastRescue = outcome;
   writeGuildProgress(arena);
   refresh();
 }

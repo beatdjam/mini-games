@@ -14,6 +14,7 @@ import {
 import { guildArena } from '../app/state.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { memberFaceUrl, memberNameText } from '../members.ts';
+import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { makeCondition } from '../save.ts';
@@ -218,7 +219,13 @@ function archiveHolders(holders: ArchiveHoldersModel): HTMLElement {
   for (const id of holders.ids) {
     const member = memberDef(guildArena(), id);
     const title = member ? memberNameText(member) : '';
-    box.append(faceImage({ className: 'archive-face', src: memberFaceUrl(id) ?? '', title }));
+    box.append(
+      faceImage({
+        className: 'archive-face',
+        src: member ? (memberFaceUrl(member) ?? emblemImage(member.classKind)) : '',
+        title,
+      }),
+    );
   }
   return box;
 }

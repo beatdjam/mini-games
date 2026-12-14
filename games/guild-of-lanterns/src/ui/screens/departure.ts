@@ -20,11 +20,21 @@ import {
 } from '../../data/roster.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
-import { diveDeparture, partySeats, readyMemberIds, type GuildProgress } from '../../logic/arena.ts';
+import {
+  diveDeparture,
+  divePartyDeparture,
+  memberSeat,
+  partySeats,
+  readyMemberIds,
+  seatedMembers,
+  setArenaParty,
+  type GuildProgress,
+} from '../../logic/arena.ts';
 import {
   cloneRetreat,
   diveDungeon,
   diveFloorView,
+  divePartyId,
   divePickSeats,
   divePicks,
   diveRescueFloor,
@@ -38,7 +48,9 @@ import {
   setReachMemberIndex,
   setSelectedMemberIndex,
 } from '../app/state.ts';
+import { memberNameById } from '../members.ts';
 import { makeRetreatCondition } from '../save.ts';
+import { writeGuildProgress } from '../arenaSave.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -67,21 +79,38 @@ export interface DeparturePickOptions {
 }
 
 // The members who can go out now, in the guild's order, marked when picked.
-export function departureModel(arena: GuildProgress, picks: readonly string[]): DepartureModel {
+export function departureModel(arena: GuildProgress, picks: readonly string[], label: string): DepartureModel {
   const picked = new Set(picks);
   return {
-    label: t('guild.deployedLabel'),
+    label,
     members: readyMemberIds(arena)
       .filter(id => ROSTER[id])
-      .map(id => ({ id, name: t(`member.${id}`), picked: picked.has(id) })),
+      .map(id => ({ id, name: memberNameById(arena, id), picked: picked.has(id) })),
     full: picks.length >= partySeats(arena.cleared),
   };
 }
 
-// The departure's starting party: the dungeon's remembered party with the members who cannot go out left in place, or
-// the arena's deployed members and the first retreat row for a dungeon the guild has not sent a party to.
+// The arena's party in the departure's shape: the members in seat order and their seats.
+export function arenaDeparture(arena: GuildProgress): DepartureChoice {
+  const picks = seatedMembers(arena).map(member => member.id);
+  const seats: Record<string, Seat> = {};
+  for (const id of picks) seats[id] = memberSeat(arena, id);
+  return { picks, seats };
+}
+
+// The departure's starting party: the remembered party the screen builds when one is named, else the dungeon's own
+// remembered party, with the members who cannot go out left in place. A dungeon the guild has not sent a party to starts
+// from the arena's deployed members and the first retreat row.
 export function resetDivePicks(): void {
-  const choice = diveDeparture(guildArena(), diveDungeon());
+  const arena = guildArena();
+  if (pageMode() === 'league') {
+    const choice = arenaDeparture(arena);
+    setDivePicks(choice.picks);
+    setDivePickSeats(choice.seats);
+    return;
+  }
+  const party = divePartyId() === null ? null : (arena.diveParties.find(item => item.id === divePartyId()) ?? null);
+  const choice = party ? divePartyDeparture(arena, party) : diveDeparture(arena, diveDungeon());
   setDivePicks(choice.picks);
   setDivePickSeats(choice.seats);
   setDiveRetreat(choice.retreat);
@@ -185,13 +214,20 @@ export function divePickSlots(): PartySlot[] {
 }
 
 export function toggleDivePick(id: string, options: DeparturePickOptions): void {
-  if (pageMode() !== 'dungeon' || options.diving) return;
-  const next = chooseDepartureMember(
-    guildArena(),
-    { picks: divePicks(), seats: divePickSeats() },
-    id,
-    options.selectedId,
-  );
+  if (options.diving) return;
+  const arena = guildArena();
+  if (pageMode() === 'league') {
+    const next = chooseDepartureMember(arena, arenaDeparture(arena), id, options.selectedId);
+    if (!next) return;
+    setArenaParty(arena, { members: next.picks, seats: next.seats });
+    writeGuildProgress(arena);
+    setDivePicks(next.picks);
+    setDivePickSeats(next.seats);
+    options.refresh();
+    return;
+  }
+  if (pageMode() !== 'dungeon') return;
+  const next = chooseDepartureMember(arena, { picks: divePicks(), seats: divePickSeats() }, id, options.selectedId);
   if (!next) return;
   setDivePicks(next.picks);
   setDivePickSeats(next.seats);
@@ -239,14 +275,15 @@ export function renderDiveNote(): void {
 // pressed to leave the party, and an unpicked one joins it (or swaps with the selected member when the party is full).
 export function renderDivePicks(diving: boolean): void {
   const box = $('glDivePicks');
-  if (pageMode() !== 'dungeon' || diving) {
+  const arena = pageMode() === 'league';
+  if ((!arena && pageMode() !== 'dungeon') || diving) {
     box.hidden = true;
     box.replaceChildren();
     return;
   }
   box.hidden = false;
   box.replaceChildren();
-  const model = departureModel(guildArena(), divePicks());
+  const model = departureModel(guildArena(), divePicks(), t(arena ? 'guild.arenaParty' : 'guild.diveParty'));
   const label = document.createElement('span');
   label.className = 'dive-picks-label';
   label.textContent = model.label;

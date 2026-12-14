@@ -12,6 +12,7 @@ import {
   finishArenaMatch,
   memberRank,
   memberRuleAllowed,
+  setDiveParty,
   startArenaBattle,
 } from '../../logic/arena.ts';
 import { battleResult, createBattle, type BattleEvent, type BattleRun } from '../../logic/battle.ts';
@@ -24,7 +25,14 @@ import {
   type DiveState,
   type GuildDive,
 } from '../../logic/dive.ts';
-import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../../logic/guildDive.ts';
+import {
+  createGuildDive,
+  clearSettledDives,
+  finishGuildDiveFloor,
+  guildBatchResult,
+  launchGuildDives,
+  startGuildDiveBattle,
+} from '../../logic/guildDive.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { formatRetreat } from '../screens/departure.ts';
 import { showFightTab } from '../screens/fight.ts';
@@ -32,6 +40,7 @@ import { leagueMatchIndexes } from '../../data/leagues.ts';
 import { showClearIfWon } from '../screens/guild.ts';
 import {
   arenaResultModel,
+  batchDiveResultModel,
   battleResultModel,
   closeRewardReveal,
   diveResultModel,
@@ -42,9 +51,11 @@ import {
   showArenaResult as paintArenaResult,
   showBattleResult,
   showDiveResult as paintDiveResult,
+  showGuildBatchResult,
   showGuildDiveResult as paintGuildDiveResult,
 } from '../screens/result.ts';
 import { markPartUsed } from '../screens/rules.ts';
+import { paintWatchMark, paintWatchRun } from '../screens/watch.ts';
 import {
   activeParts,
   activeRules,
@@ -60,7 +71,9 @@ import {
   renderArena,
   renderFightSeats,
   renderHits,
+  renderLocation,
   renderParty,
+  resetBattle,
   sceneNow,
   selectedLeagueData,
   updateSkipToResult,
@@ -70,13 +83,19 @@ import {
   currentDive,
   currentGuildDive,
   fightSession,
+  guildPlayback,
+  guildPlaybacksList,
   setCurrentDive,
   setCurrentGuildDive,
+  setFocusedGuildParty,
+  setGuildPlayback,
+  setWatchVisible,
   stageField,
 } from './runtime.ts';
 import {
   arenaMatch,
   diveDungeon,
+  divePartyId,
   divePickSeats,
   divePicks,
   diveRetreat,
@@ -84,9 +103,14 @@ import {
   lastArenaMatch,
   pageData,
   setArenaMatch,
+  setDiveDungeon,
+  setDivePartyId,
   setLastArenaMatch,
+  setPageMode,
   setReplaying,
+  setScreen,
 } from './state.ts';
+import type { FightSession } from '../fight/session.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -180,12 +204,27 @@ function startGuildDiveRun(newSeed: boolean): void {
   setCurrentDive(null);
   const fight = fightSession();
   const seed = fight.takeSeed(newSeed);
+  // A party the list named keeps the members, seats and retreat rows the builder shows, so its card follows an edit.
+  const partyId = divePartyId();
+  const saved = partyId
+    ? setDiveParty(guildArena(), {
+        id: partyId,
+        destination: diveDungeon(),
+        members: divePicks(),
+        seats: divePickSeats(),
+        retreat: diveRetreat(),
+      })
+    : null;
+  const members = saved?.members ?? divePicks();
+  const seats = saved ? saved.members.map(id => saved.seats[id] ?? 1) : divePicks().map(id => divePickSeats()[id] ?? 1);
+  const retreat = saved?.retreat ?? diveRetreat();
   const dive = createGuildDive(guildArena(), {
     dungeon: diveDungeon(),
     seed,
-    members: divePicks(),
-    seats: divePicks().map(id => divePickSeats()[id] ?? 1),
-    retreat: diveRetreat(),
+    members,
+    seats,
+    retreat,
+    ...(partyId !== null ? { partyId } : {}),
   });
   if (!dive) {
     openGuild();
@@ -215,6 +254,142 @@ export function startGuildDiveFloor(): void {
   if (fight.speed === 'instant') finishGuildDive();
   else fight.tick();
 }
+
+// The page makes one playback for each party of a batch, so every party steps and draws on its own; the watch screen
+// reads them all and one party's own fight screen reads the focused one.
+let batchSessionFactory: ((partyId: string) => FightSession) | null = null;
+
+export function initBatchSessions(create: (partyId: string) => FightSession): void {
+  batchSessionFactory = create;
+}
+
+// Send the remembered parties out at once, or only the ones the press named. One party keeps the single dive's own
+// fight screen and result frame; two or more open the watch screen and end on the batch's one result.
+export function startGuildBatch(partyIds?: readonly string[]): void {
+  const arena = guildArena();
+  const fight = fightSession();
+  const wanted = partyIds ? new Set(partyIds) : null;
+  const selected = arena.diveParties.filter(party => !wanted || wanted.has(party.id));
+  const seeds = selected.map(() => fight.takeSeed(true));
+  const dives = launchGuildDives(arena, { partyIds, seeds });
+  if (dives.length === 0) {
+    openGuild();
+    return;
+  }
+  const first = dives[0]!;
+  if (dives.length === 1) {
+    startBatchDive(first);
+    return;
+  }
+  startBatchWatch(dives);
+}
+
+// One party from the list: the page's own session runs it, as a dive opened from a dungeon's card does.
+function startBatchDive(dive: GuildDive): void {
+  const fight = fightSession();
+  resetBattle();
+  setPageMode('dungeon');
+  setScreen('fight');
+  setDiveDungeon(dive.dungeon);
+  setDivePartyId(dive.partyId ?? null);
+  setWatchVisible(false);
+  setCurrentGuildDive(dive);
+  writeGuildProgress(guildArena());
+  fight.restoreSeed(dive.seed);
+  $('glSeed').textContent = String(dive.seed);
+  updateAgain();
+  renderLocation();
+  startGuildDiveFloor();
+}
+
+// The batch: one playback for each party, shown side by side on the watch screen. The speed is the page's one speed, so
+// every party takes the same step.
+function startBatchWatch(dives: readonly GuildDive[]): void {
+  if (!batchSessionFactory) throw new Error('the batch sessions are not ready');
+  resetBattle();
+  setPageMode('dungeon');
+  setScreen('fight');
+  setDiveDungeon(dives[0]!.dungeon);
+  setDivePartyId(null);
+  writeGuildProgress(guildArena());
+  const speed = fightSession().speed;
+  dives.forEach((dive, index) => {
+    const partyId = dive.partyId ?? `guild-batch-${index + 1}`;
+    const session = batchSessionFactory!(partyId);
+    session.setSpeed(speed);
+    setGuildPlayback({ partyId, dive, session, log: [] });
+  });
+  setFocusedGuildParty(null);
+  setWatchVisible(true);
+  renderLocation();
+  if (speed === 'instant') {
+    finishGuildBatch();
+    return;
+  }
+  for (const entry of guildPlaybacksList()) startBatchFloor(entry.partyId);
+}
+
+// One party's next floor. The session settles the floor through endBatchPartyFloor when its run ends.
+function startBatchFloor(partyId: string): void {
+  const entry = guildPlayback(partyId);
+  if (!entry || entry.dive.end) return;
+  const session = entry.session;
+  const run = startGuildDiveBattle(guildArena(), entry.dive);
+  session.begin(run);
+  if (session.speed === 'instant') session.finish();
+  else session.tick();
+}
+
+// One party's floor ended: the dive's reward settles, its card takes the new floor and mark, and its next floor waits.
+// The batch's one result waits until every party is home.
+export function endBatchPartyFloor(partyId: string, run: BattleRun): void {
+  const entry = guildPlayback(partyId);
+  if (!entry) return;
+  const session = entry.session;
+  session.stopTimer();
+  const record = finishGuildDiveFloor(guildArena(), entry.dive, run);
+  writeGuildProgress(guildArena());
+  playFloorSfx(record);
+  paintWatchRun(guildArena(), entry, run);
+  paintWatchMark(entry);
+  if (entry.dive.end) {
+    showBatchResult();
+    return;
+  }
+  session.wait(VIEW_TUNE.betweenSec * 1000, () => startBatchFloor(partyId));
+}
+
+// "すぐ結果": every party that is still out walks its floors at once, then the batch's result shows.
+export function finishGuildBatch(): void {
+  for (const entry of guildPlaybacksList()) {
+    if (entry.dive.end) {
+      paintWatchMark(entry);
+      continue;
+    }
+    entry.session.stopTimer();
+    while (!entry.dive.end) {
+      const run = startGuildDiveBattle(guildArena(), entry.dive);
+      entry.session.runToEnd(run);
+      paintWatchRun(guildArena(), entry, run);
+      finishGuildDiveFloor(guildArena(), entry.dive, run);
+    }
+    paintWatchMark(entry);
+  }
+  writeGuildProgress(guildArena());
+  showBatchResult();
+}
+
+// The batch's one result, once every party is home. The result frame keeps the totals; the save keeps no per-party
+// result after it.
+function showBatchResult(): void {
+  if (guildArena().dives.length > 0) return;
+  const batch = guildBatchResult(guildArena());
+  if (!batch) return;
+  showGuildBatchResult(batchDiveResultModel(batch));
+  clearSettledDives(guildArena());
+  writeGuildProgress(guildArena());
+}
+
 function renderGuildDiveStatus(message?: readonly string[]): void {
   const box = $('glDiveStatus');
   box.replaceChildren();
@@ -456,6 +631,11 @@ function showGuildBetween(record: DiveFloor): void {
 // The dive's result: how it ended, the depth, the materials, the experience each member brought home and the floors.
 function showGuildDiveResult(dive: GuildDive): void {
   paintGuildDiveResult(guildDiveResultModel(guildArena(), dive));
+  // Every party of a single dive is home, so the batch keeps no per-party result after this frame.
+  if (guildArena().dives.length === 0) {
+    clearSettledDives(guildArena());
+    writeGuildProgress(guildArena());
+  }
 }
 
 function showBetween(record: DiveFloor): void {

@@ -9,7 +9,9 @@ import { bootPage, change, setSeed, showGuildTab } from './helpers.ts';
 // The party wipes deep in the forest with seed 10, so nobody is left to send and the league pays the call.
 const READY = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'] as const;
 const GUILD = noviceConqueredGuild();
-GUILD.party = [...READY];
+GUILD.arenaParty.members = [...READY];
+// These rescue seeds draw the stranded fifth downed, then every member of the league rescue downed.
+GUILD.rescueSeed = 603;
 GUILD.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 3 };
 // The league charges for the four who fell: the stranded fifth comes home with the floor the party clears first.
 const CHARGE = READY.length * DUNGEONS.forest.level * LEAGUE_RESCUE_TUNE.moneyPerMemberLevel;

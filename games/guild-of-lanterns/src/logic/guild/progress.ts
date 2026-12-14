@@ -3,11 +3,12 @@
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
-import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
+import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
+import { WIPE_TUNE } from '../../data/dive.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
-import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
+import type { DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
-import type { DiveParty, GuildDive } from '../dive.ts';
+import type { DiveParty, GuildDive, SettledDive } from '../dive.ts';
 import {
   experienceForLevel,
   guildLevelCap,
@@ -20,6 +21,7 @@ import {
 } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { memberActions, memberRow, memberSeat, normalizeFormation, normalizeMemberRules, seatOrder } from './party.ts';
+import { guildMembers, newGuildSeed, takenFor } from './memberPool.ts';
 import { arenaParts, partySeats, type ArenaParts, type ArenaSkillKind } from './rewards.ts';
 import { scoutCandidates, type ScoutCandidate } from './scout.ts';
 
@@ -37,20 +39,23 @@ export interface GuildProgress {
   cleared: number;
   conquered: string[]; // league ids
   roster: string[]; // member ids the guild has
-  party: string[]; // the members who go out, in seat order
-  seats: Record<string, Seat>; // the seat each deployed member sits in
+  arenaParty: DiveParty; // the party the arena sends, in the party list's shape
   rules: Record<string, GambitRule[]>;
   fallbacks: Record<string, ActionKind>; // the fixed last row's action, by member id
   fresh: string[]; // the archive's condition and action parts not used yet
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dives: GuildDive[]; // the dives in progress, one per group
-  diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per dungeon now
+  settledDives: SettledDive[]; // the dives settled while other groups are still out
+  diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per group
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
-  downed: string[]; // the rescued members waiting for a revive
+  downed: string[]; // the rescued members waiting for a revive or a rest
+  downedRest: Record<string, number>; // the rests each downed member has left, by member id
+  rescueSeed: number; // the seed the next rescue's safe and downed outcomes come from
   memberExp: Record<string, number>; // the experience each member has stored
   money: number; // the guild's money, the dungeons' reward and the scouts' and rescue requests' price
   materials: number; // the guild's materials, the dungeons' reward and the revive's price
-  scouted: Record<string, GuildMember>; // the members a scout brought, by member id
+  guildSeed: number; // the seed every member and scout's desk is drawn from
+  members: Record<string, GuildMember>; // every member the guild can name, by id, slots and scouts together
   scouts: ScoutCandidate[]; // the candidates the desk holds now
   scoutSeed: number; // the seed the next set of candidates comes from
   departed: string[]; // the members who left the guild for good: dismissed or lost
@@ -59,6 +64,8 @@ export interface GuildProgress {
   trainingStage: number; // the training hall's stage; opens places for teachers
   teachers: string[]; // the members who teach at the training hall; they neither deploy nor dive
   apprentices: Record<string, string>; // the apprentice each teacher has, by teacher id
+  trainingOpen: boolean; // the training hall has opened: a member first reached its own growth cap
+  trainingNoticeSeen: boolean; // the home's notice that the training hall can be built has been taken
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
 }
@@ -77,16 +84,25 @@ export function dungeonOpen(progress: GuildProgress, id: DungeonId): boolean {
   return openDungeons(progress).includes(id);
 }
 
-export function createGuildProgress(): GuildProgress {
-  const parts = arenaParts(0);
+// The options a new guild may carry: a seed, and the fixed members a test or a saved guild brings instead of a draw.
+export interface GuildProgressOptions {
+  seed?: number;
+  members?: Readonly<Record<string, GuildMember>>;
+}
+
+export function createGuildProgress(options: GuildProgressOptions = {}): GuildProgress {
+  const guildSeed = options.seed ?? newGuildSeed();
+  const members = options.members ? { ...options.members } : guildMembers(guildSeed);
+  const parts = arenaParts(0, INITIAL_MEMBERS, members);
   const rules: Record<string, GambitRule[]> = {};
   const fallbacks: Record<string, ActionKind> = {};
-  const seats: Record<string, Seat> = {};
   const memberExp: Record<string, number> = {};
   // The first members start at the new guild's cap. A conquered league brings its member at the cap before it (9章).
   const startExp = experienceForLevel(guildLevelCap(0));
   for (const id of INITIAL_MEMBERS) {
-    rules[id] = normalizeMemberRules([], parts, ROSTER[id]!);
+    const member = members[id];
+    if (!member) continue;
+    rules[id] = normalizeMemberRules([], parts, member);
     fallbacks[id] = 'attack';
     memberExp[id] = startExp;
   }
@@ -94,21 +110,30 @@ export function createGuildProgress(): GuildProgress {
     cleared: 0,
     conquered: [],
     roster: [...INITIAL_MEMBERS],
-    party: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
-    seats,
+    arenaParty: {
+      id: 'arena-party',
+      destination: 'arena',
+      members: INITIAL_PARTY.filter(id => INITIAL_MEMBERS.includes(id)).slice(0, partySeats(0)),
+      seats: {},
+      retreat: [],
+    },
     rules,
     fallbacks,
     fresh: [],
     dungeons: [],
     dives: [],
+    settledDives: [],
     diveParties: [],
     stranded: {},
     downed: [],
+    downedRest: {},
+    rescueSeed: WIPE_TUNE.rescueSeed,
     memberExp,
     money: START_TUNE.money,
     materials: 0,
-    scouted: {},
-    scouts: scoutCandidates(SCOUT_TUNE.seed, 0),
+    guildSeed,
+    members,
+    scouts: scoutCandidates(SCOUT_TUNE.seed, 0, takenFor(members)),
     scoutSeed: SCOUT_TUNE.seed,
     departed: [],
     retired: [],
@@ -116,6 +141,8 @@ export function createGuildProgress(): GuildProgress {
     trainingStage: 0,
     teachers: [],
     apprentices: {},
+    trainingOpen: false,
+    trainingNoticeSeen: false,
     introClosed: false,
     clearSeen: false,
   };
@@ -124,9 +151,9 @@ export function createGuildProgress(): GuildProgress {
   return progress;
 }
 
-// The definition of a member: a fixed member comes from the roster table, a scouted one from the guild's own list.
+// The definition of a member the guild holds.
 export function memberDef(progress: GuildProgress, id: string): GuildMember | undefined {
-  return progress.scouted[id] ?? ROSTER[id];
+  return progress.members[id];
 }
 
 // The pace the member grows at.
@@ -149,7 +176,7 @@ export function divingMemberIds(progress: GuildProgress): string[] {
 }
 
 export function guildParts(progress: GuildProgress): ArenaParts {
-  return arenaParts(progress.cleared, progress.roster);
+  return arenaParts(progress.cleared, progress.roster, progress.members);
 }
 
 // The rank the conquered leagues open for every member. The arena grows no one by playing.

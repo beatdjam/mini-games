@@ -2,8 +2,7 @@
 // and arrive as the painters below; the frame draws only the tab that is showing.
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
-import { ROSTER } from '../../data/roster.ts';
-import { deployedMembers, guildLevelCap, leagueConquered, partySeats, type GuildProgress } from '../../logic/arena.ts';
+import { guildLevelCap, leagueConquered, memberDef, type GuildProgress } from '../../logic/arena.ts';
 import {
   guildArena,
   guildParentTab,
@@ -17,7 +16,7 @@ import {
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
-import { memberPortraitUrl } from '../members.ts';
+import { memberNameText, portraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -39,22 +38,17 @@ export interface GuildFrameModel {
   parents: GuildParentItem[];
   tab: GuildTab;
   tabs: GuildTabItem[];
-  deployed: string;
   showClearRecord: boolean;
 }
 
-// The frame's choices: which top tab and small tab are open, the roster's count line, and the clear record's button
-// once every league is conquered.
+// The frame's choices: which top tab and small tab are open, and the clear record's button once every league is
+// conquered.
 export function guildFrameModel(arena: GuildProgress, parent: GuildParentTab, tab: GuildTab): GuildFrameModel {
   return {
     parent,
     parents: GUILD_PARENT_TABS.map(id => ({ id, active: id === parent })),
     tab,
     tabs: guildTabsFor(parent).map(id => ({ id, active: id === tab })),
-    deployed: t('guild.deployedCount', {
-      n: deployedMembers(arena).length,
-      max: partySeats(arena.cleared),
-    }),
     showClearRecord: allLeaguesConquered(arena),
   };
 }
@@ -66,6 +60,7 @@ export function allLeaguesConquered(arena: GuildProgress): boolean {
 export interface GuildClearMember {
   id: string;
   classKind: string;
+  face: string;
   alt: string;
 }
 
@@ -80,9 +75,9 @@ export interface GuildClearModel {
 export function guildClearModel(arena: GuildProgress): GuildClearModel {
   const members: GuildClearMember[] = [];
   for (const id of arena.roster) {
-    const member = ROSTER[id];
+    const member = memberDef(arena, id);
     if (!member) continue;
-    members.push({ id, classKind: member.classKind, alt: t(`member.${id}`) });
+    members.push({ id, classKind: member.classKind, face: member.face, alt: memberNameText(member) });
   }
   return {
     title: t('guild.clear.title'),
@@ -121,7 +116,6 @@ export function renderGuild(panes: GuildPanes): void {
       panes.matches();
       break;
     case 'roster':
-      $('glDeployed').textContent = model.deployed;
       panes.roster();
       break;
     case 'archive':
@@ -237,7 +231,7 @@ function renderClearScreen(): void {
     item.className = 'clear-member';
     const portrait = faceImage({
       className: 'clear-portrait',
-      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      src: portraitUrl(member.face) ?? emblemImage(member.classKind),
       alt: member.alt,
     });
     item.append(portrait);

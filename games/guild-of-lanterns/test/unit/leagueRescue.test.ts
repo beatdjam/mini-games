@@ -49,7 +49,7 @@ const WIPE_OPTIONS: GuildDiveOptions = {
 function aloneGuild(money: number): GuildProgress {
   const progress = allLeaguesConqueredGuild();
   progress.roster = [...DIVE_MEMBERS, 'swordsman-2'];
-  progress.party = [...DIVE_MEMBERS];
+  progress.arenaParty.members = [...DIVE_MEMBERS];
   progress.money = money;
   progress.stranded['swordsman-2'] = { dungeon: 'cave', floor: 2, left: 3 };
   return progress;
@@ -66,7 +66,7 @@ function runDiveToEnd(progress: GuildProgress, options: GuildDiveOptions): Guild
   return dive!;
 }
 
-test('a wipe with nobody left to send brings every stranded member home downed and pays what the guild holds', () => {
+test('a wipe with nobody left to send brings every stranded member home and pays what the guild holds', () => {
   const progress = aloneGuild(100);
   const dive = runDiveToEnd(progress, WIPE_OPTIONS);
   expect(dive.end).toBe('wipe');
@@ -74,14 +74,25 @@ test('a wipe with nobody left to send brings every stranded member home downed a
   const charge =
     DIVE_MEMBERS.length * DUNGEONS.forest.level * LEAGUE_RESCUE_TUNE.moneyPerMemberLevel +
     DUNGEONS.cave.level * LEAGUE_RESCUE_TUNE.moneyPerMemberLevel;
-  expect(dive.leagueRescue).toEqual({ members: 5, cost: charge, debt: 0 });
+  expect(dive.leagueRescue).toMatchObject({ members: 5, cost: charge, debt: 0 });
   expect(progress.money).toBe(100 - charge);
   expect(progress.stranded).toEqual({});
-  expect(progress.downed).toEqual(expect.arrayContaining([...DIVE_MEMBERS, 'swordsman-2']));
-  expect(readyMemberIds(progress)).toEqual([]);
+  const home = [...DIVE_MEMBERS, 'swordsman-2'];
+  expect([...dive.leagueRescue!.safe, ...dive.leagueRescue!.downed].sort()).toEqual([...home].sort());
+  for (const id of home) {
+    expect(progress.downed.includes(id) || readyMemberIds(progress).includes(id)).toBe(true);
+  }
   const model = guildDiveResultModel(progress, dive);
   expect(model.rescue).toBe(t('dive.leagueRescue', { n: charge }));
   expect(model.stranded).toBeNull();
+  if (dive.leagueRescue!.safe.length > 0) {
+    const names = dive.leagueRescue!.safe.map(id => t(`member.${id}`)).join(t('list.sep'));
+    expect(model.rescuedSafe).toBe(t('dive.rescuedSafe', { names }));
+  }
+  if (dive.leagueRescue!.downed.length > 0) {
+    const names = dive.leagueRescue!.downed.map(id => t(`member.${id}`)).join(t('list.sep'));
+    expect(model.rescuedDowned).toBe(t('dive.rescuedDowned', { names }));
+  }
 });
 
 test('a rescue the guild cannot pay for leaves the money below zero', () => {
