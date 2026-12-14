@@ -1451,6 +1451,14 @@
   padding: var(--gl-home-card-pad);
 }
 
+.home-card-alert {
+  border-color: var(--gl-danger);
+}
+
+.home-card-alert .home-card-tag {
+  color: var(--gl-danger);
+}
+
 .home-card-tag {
   grid-column: 1;
   font-size: var(--gl-font-small);

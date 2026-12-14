@@ -1,21 +1,19 @@
-// The home screen: the receptionist on the left and the cards of what the guild can do next on the right, then the way
-// into the arena and the dungeons. The cards are a pure model over the guild; the draw functions below make the DOM
-// from it. Everything here is provisional (仮).
+// The home screen: the receptionist on the left and the notice board of the guild's current state on the right, then
+// the way into the arena and the dungeons. The cards are a pure model over the guild; the draw functions below make the
+// DOM from it. Everything here is provisional (仮).
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
-import { LEAGUES, leagueMatchIndexes, type League } from '../../data/leagues.ts';
-import { VIEW_TUNE } from '../../data/view.ts';
+import { LEAGUES, type League } from '../../data/leagues.ts';
 import {
+  arenaEnemyLevel,
   deployedMembers,
-  facilityCost,
   firstOpenMatch,
   guildLevelCap,
   leagueConquered,
   memberLevel,
   openDungeons,
   rescueRequests,
-  rosterFull,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
@@ -26,11 +24,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 // What a card's button opens: a small tab of the guild, a dungeon's departure, or a league match's build screen.
 export type HomeTarget =
   | { kind: 'reception' }
-  | { kind: 'facilities' }
+  | { kind: 'roster' }
+  | { kind: 'dungeons' }
   | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number] }
   | { kind: 'match'; league: string; match: number };
 
-export type HomeCardKind = 'debt' | 'rescue' | 'grow' | 'match' | 'facility' | 'scout';
+export type HomeCardKind = 'debt' | 'rescue' | 'member' | 'match';
 
 // One card: the small kind, the name, the numbers, the way in, and where the way in goes.
 export interface HomeCard {
@@ -59,8 +58,8 @@ function nextMatch(arena: GuildProgress): { league: League; index: number } | nu
   return null;
 }
 
-// The open dungeon whose level is closest to the guild's cap, below it first: the guild trains on the deepest ground
-// it has opened. When every open dungeon stands above the cap, the lowest one is the way in.
+// The open dungeon whose level is closest to the guild's cap, below it first: the deepest ground it has opened. When
+// every open dungeon stands above the cap, the lowest one is the way in.
 export function homeDungeon(arena: GuildProgress, cap: number): (typeof DUNGEON_IDS)[number] | null {
   const open = openDungeons(arena);
   if (open.length === 0) return null;
@@ -68,8 +67,8 @@ export function homeDungeon(arena: GuildProgress, cap: number): (typeof DUNGEON_
   return sorted.find(id => DUNGEONS[id].level <= cap) ?? sorted[sorted.length - 1]!;
 }
 
-// The deployed members' levels that are still below the guild's cap, lowest first: the grow card's count, and the sign
-// that someone still has room to train. The result frame reads it to know when everyone has reached the cap.
+// The deployed members' levels that are still below the guild's cap, lowest first: the sign that someone still has room
+// to train. The result frame reads it to know when everyone has reached the cap.
 export function growLevels(arena: GuildProgress): number[] {
   const cap = guildLevelCap(arena.conquered.length);
   return deployedMembers(arena)
@@ -78,12 +77,12 @@ export function growLevels(arena: GuildProgress): number[] {
     .sort((a, b) => a - b);
 }
 
-// The cards, by priority, at most VIEW_TUNE.homeCards: the rescue, the league's loan, the members under the cap, the
-// next match, and then the facility or the scout the guild can pay for while there is room.
+// The board's cards, top to bottom: the stranded groups, the next match, the deployed members, and the league's loan.
+// A card states what is true now; nothing here tells the player what to do.
 export function homeCards(arena: GuildProgress): HomeCard[] {
   const cards: HomeCard[] = [];
   const add = (card: HomeCard): void => {
-    if (cards.length < VIEW_TUNE.homeCards) cards.push(card);
+    cards.push(card);
   };
   const dungeonOrder = (id: (typeof DUNGEON_IDS)[number]): number => DUNGEON_IDS.indexOf(id);
 
@@ -110,36 +109,6 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  // The league's loan blocks the scouts and the facilities, so a debt names the dungeon that pays it back.
-  const cap = guildLevelCap(arena.conquered.length);
-  if (arena.money < 0) {
-    const debtDungeon = homeDungeon(arena, cap);
-    if (debtDungeon) {
-      add({
-        kind: 'debt',
-        tag: t('home.debt'),
-        title: t('home.debtTitle'),
-        meta: t('dive.debt', { n: -arena.money }),
-        go: t('home.goDungeon', { dungeon: t(`dungeon.${debtDungeon}`) }),
-        target: { kind: 'dungeon', dungeon: debtDungeon },
-      });
-    }
-  }
-
-  // The deployed members still below the guild's cap, and the dungeon their levels suit.
-  const levels = growLevels(arena);
-  const dungeon = levels.length > 0 ? homeDungeon(arena, cap) : null;
-  if (dungeon) {
-    add({
-      kind: 'grow',
-      tag: t('home.grow'),
-      title: t('home.growTitle', { n: levels.length }),
-      meta: `${levels.map(level => t('guild.memberLevel', { n: level })).join(t('list.sep'))} / ${t('guild.levelCap', { n: cap })}`,
-      go: t('home.goDungeon', { dungeon: t(`dungeon.${dungeon}`) }),
-      target: { kind: 'dungeon', dungeon },
-    });
-  }
-
   // The next match of the arena.
   const next = nextMatch(arena);
   if (next) {
@@ -148,52 +117,45 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
       kind: 'match',
       tag: t('home.match'),
       title: t(`arena.match.${match.id}`),
-      meta: t('arena.matchLine', {
-        league: t(`league.${next.league.id}`),
-        n: leagueMatchIndexes(next.league).indexOf(next.index) + 1,
-      }),
+      meta: t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
       go: t('home.goArena'),
       target: { kind: 'match', league: next.league.id, match: next.index },
     });
   }
 
-  // While a place is left, a facility the guild can pay for and a scout it can afford.
-  if (cards.length < VIEW_TUNE.homeCards) {
-    const facility = (['barracks', 'training'] as const).find(kind => {
-      const cost = facilityCost(arena, kind);
-      return cost !== null && arena.money >= cost.money && arena.materials >= cost.materials;
+  // The deployed members' levels and the guild's cap.
+  const cap = guildLevelCap(arena.conquered.length);
+  const levels = deployedMembers(arena).map(member => memberLevel(arena, member.id));
+  if (levels.length > 0) {
+    const low = Math.min(...levels);
+    const high = Math.max(...levels);
+    add({
+      kind: 'member',
+      tag: t('home.party'),
+      title: low === high ? t('home.partyLevelOne', { n: low }) : t('home.partyLevels', { min: low, max: high }),
+      meta: t('home.partyCap', { n: cap }),
+      go: t('home.goRoster'),
+      target: { kind: 'roster' },
     });
-    if (facility) {
-      const cost = facilityCost(arena, facility)!;
-      add({
-        kind: 'facility',
-        tag: t('home.facility'),
-        title: t(`guild.facility.${facility}`),
-        meta: `${t('dive.money', { n: cost.money })}${t('builder.memberMetaSep')}${t('dive.materials', { n: cost.materials })}`,
-        go: t('home.goFacilities'),
-        target: { kind: 'facilities' },
-      });
-    }
   }
-  if (cards.length < VIEW_TUNE.homeCards && !rosterFull(arena)) {
-    const prices = arena.scouts.map(scout => scout.price).filter(price => arena.money >= price);
-    if (prices.length > 0) {
-      add({
-        kind: 'scout',
-        tag: t('home.scout'),
-        title: t('home.scoutTitle', { n: arena.scouts.length }),
-        meta: t('dive.money', { n: Math.min(...prices) }),
-        go: t('home.goReception'),
-        target: { kind: 'reception' },
-      });
-    }
+
+  // The league's loan.
+  if (arena.money < 0) {
+    add({
+      kind: 'debt',
+      tag: t('home.debt'),
+      title: String(-arena.money),
+      meta: '',
+      go: t('home.goReception'),
+      target: { kind: 'reception' },
+    });
   }
 
   return cards;
 }
 
-// The two small ways in under the cards: the arena with the next match's name, and the dungeon the guild trains in with
-// its floors and level. The dungeon way in stays even before the first dungeon opens; the tab shows what is locked.
+// The two small ways in under the cards: the arena with the next match's name, and one dungeon with its floors and
+// level. The dungeon way in stays even before the first dungeon opens; the tab shows what is locked.
 export function homeEntries(arena: GuildProgress): HomeEntry[] {
   const cap = guildLevelCap(arena.conquered.length);
   const next = nextMatch(arena);
@@ -228,6 +190,7 @@ export function renderHome(): void {
 function cardNode(card: HomeCard): HTMLElement {
   const item = document.createElement('article');
   item.className = 'home-card gl-panel';
+  if (card.kind === 'rescue') item.classList.add('home-card-alert');
   item.dataset.homeCard = card.kind;
   const tag = document.createElement('span');
   tag.className = 'home-card-tag';

@@ -268,7 +268,6 @@ export const BOARD_VIEW = {
 export const VIEW_TUNE = {
   speeds: [1, 2, 4] as const, // playback speeds, as a multiple of BATTLE_TUNE.dt a second
   batchRuns: 100, // battles the batch button runs
-  homeCards: 3, // 仮; the cards the home screen shows at once
   hpPctSteps: [25, 30, 50, 75] as const, // the HP thresholds the builder offers (%)
   attackSec: 0.22, // s; a line or a shot from the actor to a target
   floatSec: 0.7, // s; a damage or heal number floats up and fades

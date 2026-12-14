@@ -127,15 +127,14 @@ test('a first member is lost like the rest when its wait runs out', () => {
   expect(progress.rules['swordsman-1']).toBeUndefined();
 });
 
-test('the home screen names a debt and the dungeon that pays it back', () => {
+test('the home screen names a debt', () => {
   const progress = allLeaguesConqueredGuild();
   progress.money = -40;
   const debt = homeCards(progress).find(card => card.kind === 'debt');
   expect(debt).toBeDefined();
   expect(debt!.tag).toBe(t('home.debt'));
-  expect(debt!.title).toBe(t('home.debtTitle'));
-  expect(debt!.meta).toBe(t('dive.debt', { n: 40 }));
-  expect(debt!.target.kind).toBe('dungeon');
+  expect(debt!.title).toBe('40');
+  expect(debt!.target).toEqual({ kind: 'reception' });
 });
 
 test('the save keeps the debt below zero', () => {

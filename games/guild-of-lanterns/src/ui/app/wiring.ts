@@ -413,7 +413,7 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
     return;
   }
-  if (go === 'reception' || go === 'facilities') w.openGuildTab(go as GuildTab);
+  if (go === 'reception' || go === 'roster' || go === 'dungeons') w.openGuildTab(go as GuildTab);
 }
 
 // The sound menu: the button that opens it and the three settings.
