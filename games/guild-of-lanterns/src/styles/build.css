@@ -599,13 +599,6 @@
   color: var(--gl-heading-gold);
 }
 
-.build-member-hint {
-  font-size: var(--gl-font-small);
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--gl-muted);
-}
-
 .rule-help {
   margin-top: 2px;
   border-top: 1px solid var(--gl-line-faint);
