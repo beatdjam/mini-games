@@ -17,19 +17,15 @@ export interface FightScreenInput {
   heading: FightHeading;
   // The labels the build and fight screens share.
   labelControls(): void;
-  // The fight's top actions, hidden until a result shows them.
-  prepareActions(): void;
+  // The fight's top actions, hidden until a result shows them. A mode that cannot replay shows neither way on.
+  prepareActions(replayable: boolean): void;
   renderSeats(): void;
 }
 
 export function renderFightScreen(input: FightScreenInput): void {
   $('glBatch').hidden = input.arena || input.dungeon;
   closeFightInfo();
-  input.prepareActions();
-  if (input.dungeon) {
-    $('glAgain').hidden = true;
-    $('glRebuild').hidden = true;
-  }
+  input.prepareActions(!input.dungeon);
   renderFightTitle(input.heading);
   input.labelControls();
   input.renderSeats();

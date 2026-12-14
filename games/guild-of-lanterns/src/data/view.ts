@@ -1,5 +1,5 @@
 // The page's own values. Everything here is provisional (仮): the battle's values live in src/data/tune.ts.
-import type { Element, EncounterId } from './types.ts';
+import type { Element, EncounterId, DungeonId } from './types.ts';
 
 // The six stage backgrounds. Everything here is provisional (仮).
 export type BattleBackdropId = 'yard' | 'forest' | 'highland' | 'crypt' | 'storm' | 'cave';
@@ -149,6 +149,13 @@ export const BATTLE_ENCOUNTER_BACKDROPS: Record<EncounterId, BattleBackdropId> =
   brute: 'cave',
   gale: 'highland',
   crypt: 'crypt',
+};
+
+// The battlefield each dungeon's floors and cards use. Everything here is provisional (仮).
+export const BATTLE_DUNGEON_BACKDROPS: Record<DungeonId, BattleBackdropId> = {
+  forest: 'forest',
+  cave: 'cave',
+  catacomb: 'crypt',
 };
 
 // The shared stage values. Everything here is provisional (仮).

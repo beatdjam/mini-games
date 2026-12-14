@@ -34,7 +34,7 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glResult .result-headline').textContent).toBe(t('result.win'));
   el<HTMLButtonElement>('#glNext').click();
-  await setSeed(58);
+  await setSeed(28);
   el<HTMLButtonElement>('#glFight').click();
 
   // The conquest frames the new member and the seat it opened.

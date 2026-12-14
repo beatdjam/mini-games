@@ -24,9 +24,9 @@ import {
   noviceLastMatchGuild,
 } from '../fixtures.ts';
 
-// The fixed seeds keep these runs the same on every machine: 0 wins the first match, 58 wins the last novice match.
+// The fixed seeds keep these runs the same on every machine: 0 wins the first match, 28 wins the last novice match.
 const FIRST_MATCH_SEED = 0;
-const NOVICE_LAST_MATCH_SEED = 58;
+const NOVICE_LAST_MATCH_SEED = 28;
 
 test('a fixed-seed win opens the next league match', () => {
   const progress = freshGuild();

@@ -93,7 +93,7 @@ export function arenaEnemyLevel(index: number): number {
   if (!league) return ENEMY_GROWTH.tableLevel;
   const range = ARENA_ENEMY_LEVELS[league.id];
   const at = Math.max(0, leagueMatchIndexes(league).indexOf(index));
-  return Math.min(range.max, range.start + at * range.step);
+  return Math.min(range.max, Math.floor(range.start + at * range.step));
 }
 
 // The enemy's level for a match id. The tool tables name their matches, not their places.

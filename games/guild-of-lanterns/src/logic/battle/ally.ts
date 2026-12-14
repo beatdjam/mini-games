@@ -20,7 +20,15 @@ import { chooseRule, type GambitView } from '../gambit.ts';
 import { reachHolds } from '../reach.ts';
 import { cancelCast } from './cast.ts';
 import { hit, hitEffect } from './hit.ts';
-import { countAlive, hasOtherLivingFront, hasTrait, nearestTarget, selfEvent, targetEvent } from './rows.ts';
+import {
+  countAlive,
+  hasOtherLivingFront,
+  hasTrait,
+  lowestHpEnemy,
+  nearestTarget,
+  selfEvent,
+  targetEvent,
+} from './rows.ts';
 import type { BattleEvent, BattleEventTarget, Combatant } from './types.ts';
 
 // What one ally's action works from: the character, both sides, the battle's tables, the step's events and the target
@@ -407,22 +415,25 @@ function clericPrayer(act: Act): void {
   });
 }
 
-// The archer's two weak hits on the one the condition picked; a kill ends the second hit.
+// The archer's two weak hits: the first on the one the condition picked, the second on another living enemy with the
+// lowest HP (the first one again when it is the only one left), so the skill finishes a wounded enemy in a crowd.
 function doubleShotEvent(act: Act, target: Combatant | null): BattleEvent {
-  const { actor, tune } = act;
+  const { actor, enemies, tune } = act;
   const targets: BattleEventTarget[] = [];
-  for (let i = 0; i < 2; i++) {
-    if (!target || !target.alive) break;
-    if (!reachHolds(actor, target)) {
-      targets.push({ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false });
+  let aim = target;
+  for (let shot = 0; shot < 2; shot++) {
+    if (shot > 0) aim = lowestHpEnemy(enemies, target) ?? target;
+    if (!aim || !aim.alive) break;
+    if (!reachHolds(actor, aim)) {
+      targets.push({ id: aim.id, damage: 0, heal: 0, effect: 'blocked', crit: false });
       break;
     }
-    const hitResult = hit(actor, target, tune, act.crit, tune.doubleShotMul, act.rng);
+    const hitResult = hit(actor, aim, tune, act.crit, tune.doubleShotMul, act.rng);
     targets.push({
-      id: target.id,
+      id: aim.id,
       damage: hitResult.damage,
       heal: 0,
-      effect: hitEffect(actor, target, tune),
+      effect: hitEffect(actor, aim, tune),
       crit: hitResult.crit,
     });
   }

@@ -22,6 +22,7 @@ import { ROSTER, memberElements, seatRow, type GuildMember } from '../../data/ro
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../../data/tune.ts';
 import type { DungeonId, Element, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../../data/types.ts';
 import {
+  BATTLE_DUNGEON_BACKDROPS,
   BATTLE_ENCOUNTER_BACKDROPS,
   BATTLE_LEAGUE_BACKDROPS,
   BATTLE_MATCH_BACKDROPS,
@@ -203,12 +204,12 @@ function nextLeagueMatch(): number | null {
   return leagueNextMatch(guildArena(), selectedLeagueData());
 }
 
-// The screen's song: the guild, the build screen and the dungeon have their own, and a fight takes its battlefield's
-// colour. A strong fight is the fight's own strong arrangement, not the engine's boss arrangement.
+// The screen's song: the guild, the build screen and the dungeon's departure have their own, and a fight takes its
+// battlefield's colour. A strong fight is the fight's own strong arrangement, not the engine's boss arrangement.
 function sceneNow(): ScreenSong {
   let scene: MusicScene = 'guild';
   if (!isGuildMode()) {
-    if (isDungeonMode() || isDiveMode()) scene = 'dungeon';
+    if (isDungeonMode() || isDiveMode()) scene = screen() === 'build' ? 'dungeon' : 'fight';
     else if (screen() === 'build') scene = 'build';
     else scene = isArenaMode() && isStrongMatch(arenaMatch()) ? 'strong' : 'fight';
   }
@@ -628,14 +629,14 @@ function fightHeadingParts(): { line: string; title: string } {
 }
 
 // A match picks its own battlefield; a match with no entry uses the league's default. The trial borrows the nearest
-// encounter's field and the dive walks a forest.
+// encounter's field, and a dive walks its dungeon's own field.
 function battleBackdrop(): BattleBackdropId {
   if (isArenaMode()) {
     const match = ARENA_MATCHES[arenaMatch()];
     const own = match ? BATTLE_MATCH_BACKDROPS[match.id] : undefined;
     return own ?? BATTLE_LEAGUE_BACKDROPS[selectedLeagueData().id] ?? 'yard';
   }
-  if (isDungeonMode() || isDiveMode()) return 'forest';
+  if (isDungeonMode() || isDiveMode()) return BATTLE_DUNGEON_BACKDROPS[dungeonId()] ?? 'forest';
   return BATTLE_ENCOUNTER_BACKDROPS[pageData().encounter] ?? 'yard';
 }
 

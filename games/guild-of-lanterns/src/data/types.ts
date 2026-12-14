@@ -23,7 +23,7 @@ export type EnemyKind = 'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute
 
 export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute' | 'gale' | 'crypt';
 
-export type DungeonId = 'forest';
+export type DungeonId = 'forest' | 'cave' | 'catacomb';
 
 export interface ClassDef {
   hp: number;

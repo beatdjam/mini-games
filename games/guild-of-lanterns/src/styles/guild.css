@@ -579,7 +579,7 @@
 
 .dungeon-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-content: start;
   gap: var(--gl-league-gap);
 }
@@ -797,6 +797,23 @@
 .roster-seat {
   display: flex;
   min-width: 0;
+  border-radius: var(--gl-radius);
+}
+
+.roster-seat[data-roster-pick='select'],
+.roster-seat[data-roster-pick='own'],
+.roster-seat[data-roster-pick='open'] {
+  cursor: pointer;
+}
+
+.roster-seat.selected {
+  outline: 1px solid var(--gl-lamp);
+  outline-offset: 1px;
+}
+
+.roster-seat.blocked {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .roster-seat.empty {
@@ -809,6 +826,12 @@
   border: 1px dashed var(--gl-line);
   border-radius: var(--gl-radius);
   opacity: 0.6;
+}
+
+.roster-seat.empty.open-target {
+  border-color: var(--gl-lamp);
+  color: var(--gl-name);
+  opacity: 1;
 }
 
 .roster-seat .roster-member {

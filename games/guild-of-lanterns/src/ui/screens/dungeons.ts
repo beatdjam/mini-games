@@ -4,6 +4,7 @@ import { el, t } from '@engine/core/index.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ENCOUNTERS } from '../../data/encounters.ts';
 import type { DungeonId, EnemyKind } from '../../data/types.ts';
+import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
 import { dungeonOpen, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { backdropSourceUrl } from '../fight/backdrop.ts';
@@ -79,7 +80,7 @@ function dungeonCard(model: DungeonCardModel): HTMLElement {
   const art = document.createElement('div');
   art.className = 'dungeon-art';
   art.setAttribute('aria-hidden', 'true');
-  art.append(faceImage({ src: backdropSourceUrl('forest') }));
+  art.append(faceImage({ src: backdropSourceUrl(BATTLE_DUNGEON_BACKDROPS[model.id]) }));
   const body = document.createElement('div');
   body.className = 'dungeon-body';
   const head = document.createElement('div');

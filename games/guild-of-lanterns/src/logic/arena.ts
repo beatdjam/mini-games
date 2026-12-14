@@ -33,6 +33,7 @@ export {
   normalizeFormation,
   normalizeMemberRules,
   rowMembers,
+  seatMoveAllowed,
   setMemberSeat,
 } from './guild/party.ts';
 export {

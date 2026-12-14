@@ -22,6 +22,25 @@ test('the roster model puts the party in its seats and the rest on the bench', (
   expect(model.bench[0]!.state).toBe('bench');
 });
 
+test('a chosen seat marks the seats it may take and the ones it may not', () => {
+  const arena = freshGuild();
+  const idle = rosterModel(arena);
+  expect(idle.rows[0]!.seats.map(seat => seat.pick)).toEqual(['select', 'idle', 'idle']);
+  expect(idle.rows[1]!.seats.map(seat => seat.pick)).toEqual(['select', 'select', 'idle']);
+  // The only front member may step to another front seat or swap into the back, but may not leave the front empty.
+  const chosen = rosterModel(arena, 1);
+  expect(chosen.rows[0]!.seats.map(seat => [seat.selected, seat.pick])).toEqual([
+    [true, 'own'],
+    [false, 'open'],
+    [false, 'open'],
+  ]);
+  expect(chosen.rows[1]!.seats.map(seat => [seat.selected, seat.pick])).toEqual([
+    [false, 'open'],
+    [false, 'open'],
+    [false, 'blocked'],
+  ]);
+});
+
 test('the fourth seat fills the front row first', () => {
   const model = rosterModel(noviceConqueredGuild());
   expect(model.rows[0]!.seats.map(seat => seat.card?.id ?? null)).toEqual(['swordsman-1', 'swordsman-2', null]);

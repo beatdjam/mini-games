@@ -1,11 +1,11 @@
 // The guild's dive: a party of guild members walks a dungeon's floors, carrying its wounds, and brings home experience
 // for the members and materials for the guild. The party, its seats and its rules come from the guild. It reads the
 // battle and the guild and never draws.
-import { DIVE_TUNE } from '../data/dive.ts';
+import { DIVE_EXP_TUNE, DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import { ROSTER, SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
-import type { RetreatRule } from '../data/gambits.ts';
+import type { GambitRule, RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
 import {
   endStrandedWait,
@@ -13,7 +13,6 @@ import {
   memberGrowthKind,
   memberLevel,
   memberRank,
-  memberSlotsFor,
   normalizeMemberRules,
   openDungeons,
   readyMemberIds,
@@ -81,12 +80,19 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     spirit: maxes[at]!.spirit,
     alive: true,
   }));
+  const parts = guildParts(progress);
+  const rules: Record<string, GambitRule[]> = {};
+  for (const id of ids) {
+    const def = ROSTER[id]!;
+    rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, def, memberRank(progress, id));
+  }
   const retreat = options.retreat.length > 0 ? options.retreat.map(rule => cloneRetreat(rule)) : [neverRetreat()];
   const dive: GuildDive = {
     dungeon: options.dungeon,
     floorIndex: 0,
     seed: options.seed >>> 0,
     members,
+    rules,
     retreat,
     records: [],
     depth: 0,
@@ -102,15 +108,8 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
 // their own levels and growth, and the dungeon's own level for the enemies.
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
-  const parts = guildParts(progress);
-  const gambits = dive.members.map((member, at) => {
-    const def = ROSTER[member.id];
-    return def ? normalizeMemberRules(progress.rules[member.id] ?? [], parts, def, ranks[at] ?? 1) : [];
-  });
-  const slotLimit = dive.members.reduce((most, member, at) => {
-    const def = ROSTER[member.id];
-    return def ? Math.max(most, memberSlotsFor(parts, def, ranks[at] ?? 1)) : most;
-  }, 0);
+  const gambits = dive.members.map(member => dive.rules[member.id] ?? []);
+  const slotLimit = dive.members.reduce((most, member) => Math.max(most, dive.rules[member.id]?.length ?? 0), 0);
   return createBattle({
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
     seed: floorSeed(dive.seed, dive.floorIndex),
@@ -131,8 +130,11 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
 }
 
 // Move the dive past the floor it just fought. A wipe or a clear ends it; so does a climbed retreat row or a battle
-// that hit its time limit. The end settles the reward into the guild and takes the dive off the list.
+// that hit its time limit. The end settles the reward into the guild and takes the dive off the list. A dive that has
+// ended takes no more floors: its last floor stands, so one press cannot settle it twice.
 export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, run: BattleRun): DiveFloor {
+  const last = dive.records[dive.records.length - 1];
+  if (dive.end && last) return last;
   const floor = dive.floorIndex + 1;
   const encounter = DUNGEONS[dive.dungeon].floors[dive.floorIndex]!;
   const result = battleResult(run);
@@ -186,7 +188,6 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
       dive.exp = 0;
       dive.money = 0;
     } else {
-      dive.exp = dive.depth * DIVE_TUNE.expPerFloor;
       dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
     }
     settleGuildDive(progress, dive);
@@ -218,6 +219,19 @@ export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveR
   };
 }
 
+// The experience one member carries home from a dive that cleared `depth` floors of a dungeon at `dungeonLevel`:
+// each floor pays its own share by depth, scaled by the dungeon's level. A member `lowLevelGap` levels above the
+// dungeon carries `lowLevelMul` of it. Everything here is provisional (仮).
+export function guildDiveExperience(depth: number, dungeonLevel: number, memberLevel: number): number {
+  const floors = Math.max(0, Math.floor(depth));
+  let base = 0;
+  for (let floor = 1; floor <= floors; floor++) {
+    base += DIVE_EXP_TUNE.floorExp[Math.min(floor, DIVE_EXP_TUNE.floorExp.length) - 1]!;
+  }
+  const mul = memberLevel - dungeonLevel >= DIVE_EXP_TUNE.lowLevelGap ? DIVE_EXP_TUNE.lowLevelMul : 1;
+  return Math.round(base * dungeonLevel * mul);
+}
+
 // Pay the dive's reward into the guild. A wipe carries nothing home and leaves the party stranded on its floor, unless
 // no member would stay behind to rescue it. The dive leaves the guild's list.
 export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void {
@@ -228,7 +242,7 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   if (dive.end === 'return' || dive.end === 'clear') {
     progress.materials += dive.money;
     dive.levelsBefore = Object.fromEntries(dive.members.map(member => [member.id, memberLevel(progress, member.id)]));
-    shareExperience(progress, dive.members, dive.exp);
+    shareExperience(progress, dive);
   } else if (dive.end === 'wipe') {
     strandParty(
       progress,
@@ -240,18 +254,23 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   progress.dives.splice(at, 1);
 }
 
-function shareExperience(progress: GuildProgress, members: readonly GuildDiveMember[], exp: number): void {
-  if (members.length === 0) return;
-  const share = Math.floor(exp / members.length);
-  let rest = exp - share * members.length;
-  for (const member of members) {
-    const extra = rest > 0 ? 1 : 0;
-    rest -= extra;
-    // A member at its cap takes no more experience in; the rest of the share is dropped.
+// Every member carries home the same amount for the floors the party cleared, lessened for a member far above the
+// dungeon's level. A member at its cap takes no more experience in; the rest of its share is dropped.
+function shareExperience(progress: GuildProgress, dive: GuildDive): void {
+  const dungeonLevel = DUNGEONS[dive.dungeon].level;
+  const shares: Record<string, number> = {};
+  let total = 0;
+  for (const member of dive.members) {
+    const level = memberLevel(progress, member.id);
+    const exp = guildDiveExperience(dive.depth, dungeonLevel, level);
+    shares[member.id] = exp;
+    total += exp;
     const cap = memberLevelCap(progress.conquered.length, member.id);
     const held = progress.memberExp[member.id] ?? 0;
-    progress.memberExp[member.id] = clampExperience(held + share + extra, cap);
+    progress.memberExp[member.id] = clampExperience(held + exp, cap);
   }
+  dive.expShares = shares;
+  dive.exp = total;
 }
 
 // The seats a dive lines up in. A member keeps the seat chosen for this dive, else its guild seat; the rest take the

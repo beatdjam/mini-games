@@ -51,6 +51,8 @@ LANG.en = {
     'dungeon.arena': 'Arena',
     'dungeon.single': 'One battle',
     'dungeon.forest': 'Forest',
+    'dungeon.cave': 'Cave Lake',
+    'dungeon.catacomb': 'Catacomb',
     'dungeon.floor': 'Floor {n}: {name}',
     'retreat.never': 'never',
     'retreat.reachedFloor': 'floor n is reached',
@@ -171,7 +173,8 @@ LANG.en = {
       'draw the attacks and charged aims of the chosen enemy to me for {sec}s. Costs {spirit} spirit.',
     'action.desc.aimedShot':
       'spend {spirit} spirit and hit the chosen one for {mul} times the damage. It is stronger on a tough body and the front row does not dull it.',
-    'action.desc.doubleShot': 'spend {spirit} spirit and hit the chosen one twice for {mul} times the damage.',
+    'action.desc.doubleShot':
+      'spend {spirit} spirit: the first shot hits the chosen one and the second another enemy with the lowest HP, each for {mul} times the damage.',
     'action.desc.interruptShot':
       'spend {spirit} spirit and shoot the chosen one. A casting or charging one is stopped and its gauge emptied.',
     'action.desc.slowArrow':

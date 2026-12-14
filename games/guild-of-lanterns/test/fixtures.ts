@@ -69,6 +69,11 @@ export function noviceLastMatchGuild(): GuildProgress {
   return guildAt(2);
 }
 
+// The horde and gale league conquered: the second archer in the roster and the cave dungeon open.
+export function hordeConqueredGuild(): GuildProgress {
+  return guildAt(7);
+}
+
 // Three leagues conquered, with the later swordsman brought in for the test save: the four brave members out each
 // carry five rule slots.
 export function fiveSlotGuild(): GuildProgress {

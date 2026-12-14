@@ -57,12 +57,16 @@ export interface GuildDive {
   floorIndex: number; // 0-based; the floor to fight next
   seed: number;
   members: GuildDiveMember[];
+  // The rules each member took into the dive, by id. A later change in the guild does not reach a dive already out.
+  rules: Record<string, GambitRule[]>;
   retreat: RetreatRule[];
   records: DiveFloor[];
   depth: number;
   end: DiveEnd | null;
   exp: number;
   money: number;
+  // The experience each member carried home, by id. The settle fills it; a dive the save read back has none yet.
+  expShares?: Record<string, number>;
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does
   // not keep them, since a settled dive leaves the guild's list.
   levelsBefore?: Record<string, number>;

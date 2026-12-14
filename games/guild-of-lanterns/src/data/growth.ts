@@ -59,17 +59,17 @@ export interface EnemyLevelRange {
 
 export const ARENA_ENEMY_LEVELS: Readonly<Record<LeagueId, EnemyLevelRange>> = {
   novice: { start: 3, step: 1, max: 5 },
-  horde: { start: 8, step: 1, max: 10 },
-  crypt: { start: 13, step: 1, max: 15 },
-  deep: { start: 15, step: 1, max: 17 },
+  horde: { start: 13, step: 0, max: 13 },
+  crypt: { start: 14, step: 0, max: 14 },
+  deep: { start: 13, step: 1.7, max: 18 },
 };
 
 // An enemy's table values are written for `tableLevel`; each level past it adds the shares below of its own table
 // value. A lower level keeps the table values. Everything here is provisional (仮).
 export const ENEMY_GROWTH = {
   tableLevel: 3,
-  hp: 0.1,
-  atk: 0.1,
-  def: 0.1,
+  hp: 0.19,
+  atk: 0.13,
+  def: 0.05,
   speed: 0.005,
 } as const;

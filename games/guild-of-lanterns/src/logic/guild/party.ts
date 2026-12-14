@@ -89,9 +89,9 @@ export function normalizeFormation(progress: GuildProgress): void {
   progress.party = seatOrder(progress);
 }
 
-// Move a member to a seat. An occupied seat swaps the two members. The move is refused when it would empty the front
-// or fill it past its most. The party stays in seat order.
-export function setMemberSeat(progress: GuildProgress, id: string, seat: Seat): boolean {
+// Whether a member may move to a seat. An occupied seat swaps the two members. The move is refused when it would empty
+// the front or fill it past its most.
+export function seatMoveAllowed(progress: GuildProgress, id: string, seat: Seat): boolean {
   if (!progress.party.includes(id) || !isSeat(seat)) return false;
   const current = memberSeat(progress, id);
   if (current === seat) return false;
@@ -100,8 +100,14 @@ export function setMemberSeat(progress: GuildProgress, id: string, seat: Seat): 
     const at = other === id ? seat : other === occupant ? current : memberSeat(progress, other);
     return seatRow(at) === 'front';
   }).length;
-  if (front < FORMATION_TUNE.frontMin) return false;
-  if (front > formationFrontMax(partySeats(progress.cleared))) return false;
+  return front >= FORMATION_TUNE.frontMin && front <= formationFrontMax(partySeats(progress.cleared));
+}
+
+// Move a member to a seat. An occupied seat swaps the two members. The party stays in seat order.
+export function setMemberSeat(progress: GuildProgress, id: string, seat: Seat): boolean {
+  if (!seatMoveAllowed(progress, id, seat)) return false;
+  const current = memberSeat(progress, id);
+  const occupant = progress.party.find(other => other !== id && memberSeat(progress, other) === seat) ?? null;
   if (occupant) progress.seats[occupant] = current;
   progress.seats[id] = seat;
   progress.party = seatOrder(progress);

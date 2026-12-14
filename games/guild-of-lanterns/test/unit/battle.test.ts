@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { GAMBITS, type ActionKind, type GambitCondition, type GambitRule } from '../../src/data/gambits.ts';
 import { BATTLE_RULES } from '../../src/data/rules.ts';
 import { AOE_TUNE, CLERIC_TUNE, CRIT_TUNE, SLOW_TUNE, TRIP_TUNE } from '../../src/data/tune.ts';
-import type { EncounterId, PartySlot, Row } from '../../src/data/types.ts';
+import type { EncounterId, EnemySpawn, PartySlot, Row } from '../../src/data/types.ts';
 import {
   aoeShare,
   createBattle,
@@ -94,6 +94,22 @@ test('a melee is blocked while a flyer is up and lands once it comes down', () =
 });
 
 const NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
+
+// The archer slot shoots twice; the other slots only guard, so nothing else touches the enemies.
+const HOLD: GambitRule = { when: { kind: 'alwaysSelf' }, then: 'guard' };
+
+function firstDoubleShot(hps: number[]): { event: BattleEvent; run: BattleRun } {
+  const enemies: EnemySpawn[] = hps.map(() => ({ kind: 'grunt', row: 'front' }));
+  const rule: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'doubleShot' };
+  const run = createBattle({ enemies, seed: 1, level: 1, partyGambits: [[HOLD], [HOLD], [rule], [HOLD]] });
+  run.enemies.forEach((enemy, i) => (enemy.hp = hps[i] ?? enemy.hp));
+  while (!run.done) {
+    stepBattle(run);
+    const event = run.events.find(item => item.actorId === 'archer-2');
+    if (event) return { event, run };
+  }
+  throw new Error('the archer never acted');
+}
 
 test('the area hit splits its total across the enemies it reaches', () => {
   expect(aoeShare(1)).toBe(AOE_TUNE.maxShare);
@@ -336,21 +352,26 @@ test('an aimed shot hits a flying enemy hard', () => {
   expect(event?.targets[0]?.effect).toBe('strong');
 });
 
-test('a double shot makes two hits on the chosen one', () => {
-  const rule: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'doubleShot' };
-  const run = createBattle({
-    encounter: 'field',
-    seed: 1,
-    level: 1,
-    partyGambits: [[NEAREST], [NEAREST], [rule], [NEAREST]],
-  });
-  let event: BattleEvent | null = null;
-  while (!run.done && !event) {
-    stepBattle(run);
-    event = run.events.find(item => item.actorId === 'archer-2') ?? null;
-  }
-  expect(event?.action).toBe('doubleShot');
-  expect(event?.targets).toHaveLength(2);
+test('the second shot of a double shot goes to the living enemy with the lowest HP', () => {
+  const { event } = firstDoubleShot([60, 20]);
+  expect(event.action).toBe('doubleShot');
+  expect(event.targets.map(item => item.id)).toEqual(['grunt-0', 'grunt-1']);
+});
+
+test('the second shot goes to another enemy even when the chosen one has the lowest HP', () => {
+  const { event } = firstDoubleShot([60, 70]);
+  expect(event.targets.map(item => item.id)).toEqual(['grunt-0', 'grunt-1']);
+});
+
+test('a double shot that kills the chosen one sends the second shot to the next enemy', () => {
+  const { event } = firstDoubleShot([1, 82]);
+  expect(event.targets.map(item => item.id)).toEqual(['grunt-0', 'grunt-1']);
+  expect(event.targets[0]?.damage).toBeGreaterThan(0);
+});
+
+test('a double shot on the last enemy hits it with both shots', () => {
+  const { event } = firstDoubleShot([82]);
+  expect(event.targets.map(item => item.id)).toEqual(['grunt-0', 'grunt-0']);
 });
 
 test('a taunt pulls the chosen enemy aim to the swordsman', () => {

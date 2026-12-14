@@ -79,7 +79,7 @@ test('a bench member can be picked on the departure and sent into the dive', asy
 
   change('#glRetreat [data-role="when"]', 'reachedFloor');
   change('#glRetreat [data-role="value"]', '1');
-  await setSeed(0);
+  await setSeed(2);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect(el<HTMLElement>('#glDiveResult').hidden).toBe(false);
@@ -91,7 +91,7 @@ test('a bench member can be picked on the departure and sent into the dive', asy
 test('a fixed-seed wipe strands the party, and the roster shows where each member waits', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
-  await setSeed(0);
+  await setSeed(10);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();
   expect(el<HTMLElement>('#glDiveResult').hidden).toBe(false);
