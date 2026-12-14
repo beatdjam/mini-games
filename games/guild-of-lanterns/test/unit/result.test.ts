@@ -11,7 +11,7 @@ import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
 import { finishArenaMatch } from '../../src/logic/arena.ts';
 import { battleResult } from '../../src/logic/battle.ts';
-import { noviceLastMatchGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
+import { noviceLastMatchGuild, freshGuild, hordeConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
 import {
   arenaActionsModel,
   arenaResultModel,
@@ -53,7 +53,7 @@ test('the battle result names the outcome, the encounter, the time and both side
   expect(model.facts).toEqual([t('result.time', { sec: '12.3' }), t('result.hp', { ally: pct(0.5), enemy: pct(0) })]);
 });
 
-test('a won league match leads on to the next match and repeats the first-win hint', () => {
+test('a won league match leads on to the next match without a replay note', () => {
   const progress = freshGuild();
   const run = wonRun(progress, 0);
   const result = battleResult(run);
@@ -72,10 +72,46 @@ test('a won league match leads on to the next match and repeats the first-win hi
   expect(model.facts).toContain(t('arena.nextMatch', { match: t('arena.match.sky') }));
   expect(model.conquest).toBeNull();
   expect(model.reward).toBeNull();
-  expect(model.notes).toEqual([t('arena.replayWon')]);
+  expect(settle.advanced).toBe(true);
+  expect(model.notes).toEqual([]);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glNext'], primary: 'glNext' });
   expect(model.next).toEqual({ kind: 'home', label: t('result.goHome'), target: { kind: 'home' } });
   expect(model.jingle).toBe('win');
+});
+
+test('winning a match a second time says it is a replay, and a match without a reward adds no reward line', () => {
+  const progress = freshGuild();
+  finishArenaMatch(progress, 0, wonRun(progress, 0));
+  const run = wonRun(progress, 0);
+  const settle = finishArenaMatch(progress, 0, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: ARENA_MATCHES[1] ?? null,
+    opponentCount: 3,
+  });
+  expect(settle.won).toBe(true);
+  expect(settle.advanced).toBe(false);
+  expect(model.notes).toEqual([t('arena.replayWon')]);
+  expect(model.reward).toBeNull();
+});
+
+test('a replay of a match that carries a reward also says the reward was taken', () => {
+  const progress = hordeConqueredGuild();
+  const run = wonRun(progress, 3);
+  const settle = finishArenaMatch(progress, 3, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[3] ?? null,
+    nextMatch: ARENA_MATCHES[7] ?? null,
+    opponentCount: 6,
+  });
+  expect(settle.advanced).toBe(false);
+  expect(model.notes).toEqual([t('arena.replayWon'), t('arena.replayRewardTaken')]);
 });
 
 test('the conquest names the member, the seat and each skill the new rank opened', () => {

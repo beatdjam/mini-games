@@ -299,7 +299,16 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
       : null;
   const reward = input.settle.rewards.length ? rewardModel(input.settle.rewards, input.opponentCount) : null;
   const notes: string[] = [];
-  if (!reward) notes.push(input.settle.won ? t('arena.replayWon') : t('arena.loseHint'));
+  // A win that advanced is the match's first win, so the words follow the progress before this settle. Any other win
+  // is a replay, and only a match that carries a reward can say the reward was already taken.
+  if (input.settle.won) {
+    if (!input.settle.advanced) {
+      notes.push(t('arena.replayWon'));
+      if (input.match && input.match.reward.length > 0) notes.push(t('arena.replayRewardTaken'));
+    }
+  } else {
+    notes.push(t('arena.loseHint'));
+  }
   // Name each league the win finished under the reward frame.
   for (const league of input.settle.conquered) {
     notes.push(t('guild.conqueredLine', { league: t(`league.${league.id}`) }));
