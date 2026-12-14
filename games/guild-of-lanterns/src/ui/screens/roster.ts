@@ -1,10 +1,13 @@
 // The guild's roster tab: the deployed members in their seats, the bench below them, and each card's deploy or revive
-// button. The choices are pure models; the draw functions below make the DOM from them.
+// button. A card keeps only the face, name, class, level and state; a press on its face or name opens the detail panel
+// with the numbers, growth, experience, skills and conditions. The choices are pure models; the draw functions below
+// make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { ELEMENTS } from '../../data/elements.ts';
-import type { GambitRule } from '../../data/gambits.ts';
-import { BACK_SEATS, FRONT_SEATS, memberElements, type GuildMember } from '../../data/roster.ts';
+import type { ActionKind, ConditionKind } from '../../data/gambits.ts';
+import type { GrowthKind } from '../../data/growth.ts';
+import { BACK_SEATS, FRONT_SEATS, memberConditionKinds, memberElements, type GuildMember } from '../../data/roster.ts';
 import type { Element, Row, Seat } from '../../data/types.ts';
 import {
   apprenticeOf,
@@ -17,8 +20,9 @@ import {
   memberDef,
   memberGrowth,
   memberLevel,
+  memberLevelProgress,
+  memberPersonalCapOf,
   memberRank,
-  memberRow,
   memberSeat,
   memberSlotsFor,
   normalizeFormation,
@@ -31,22 +35,28 @@ import {
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { elementOfAction } from '../../logic/elements.ts';
+import { conquestsUntilRank, newMasteryActions } from '../../logic/mastery.ts';
 import { memberStats } from '../../logic/memberStats.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
+import { describeAction, describeCondition } from '../describe.ts';
 import { elementChip } from '../elementHints.ts';
-import { skillActions, skillChips } from '../parts/chips.ts';
+import { skillActions } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
-import { levelRow } from '../parts/levels.ts';
 import { memberNameText, memberPortraitUrl } from '../members.ts';
+import { makeCondition } from '../save.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
 // The seat the roster is moving from, or null when nothing is chosen. A member's card starts the choice; a second seat
 // ends it with the board's move or swap.
 let selectedRosterSeat: number | null = null;
+
+// The member whose detail panel is open, and the skill whose effect line it shows. Both drop when the panel closes.
+let detailMemberId: string | null = null;
+let detailSkill: ActionKind | null = null;
 
 export type RosterCardState = 'deployed' | 'bench' | 'stranded' | 'downed' | 'retired';
 export type RosterRole = 'teacher' | 'apprentice';
@@ -78,6 +88,9 @@ export interface RosterCardModel {
   inParty: boolean;
   dimmed: boolean;
   role: RosterRole | null;
+  level: number;
+  cap: number;
+  atPersonalCap: boolean;
   toggle: RosterToggleModel;
   revive: RosterReviveModel | null;
   dismiss: RosterActionModel;
@@ -107,11 +120,57 @@ export interface RosterModel {
   bench: RosterCardModel[];
 }
 
-// What the draw needs from the build screen: how many opponents the skills' effect lines name, and the builder's words
-// for a card's first rule.
+export interface RosterStatModel {
+  key: string;
+  label: string;
+  value: number;
+  hint: string;
+}
+
+export interface RosterSkillModel {
+  action: ActionKind;
+  name: string;
+  effect: string;
+}
+
+export interface RosterConditionModel {
+  kind: ConditionKind;
+  name: string;
+  hint: string;
+}
+
+export interface RosterFutureSkillModel {
+  rank: number;
+  conquests: number;
+}
+
+// The detail panel's content: the member's level against its caps, its growth, its experience band, its numbers, the
+// skills it holds and the ones still to come, and the conditions it carries.
+export interface RosterDetailModel {
+  id: string;
+  name: string;
+  classKind: GuildMember['classKind'];
+  level: number;
+  cap: number;
+  personalCap: number;
+  atPersonalCap: boolean;
+  growth: GrowthKind;
+  growthName: string;
+  expInto: number;
+  expNeed: number;
+  expAtCap: boolean;
+  expRatio: number;
+  stats: RosterStatModel[];
+  skills: RosterSkillModel[];
+  selected: ActionKind | null;
+  effect: string | null;
+  conditions: RosterConditionModel[];
+  future: RosterFutureSkillModel[];
+}
+
+// What the draw needs from the build screen: how many opponents the skills' effect lines name.
 export interface RosterRenderOptions {
   opponentCount: number;
-  ruleSentence: (rule: GambitRule) => string;
 }
 
 // The roster's choices: who sits in each front and back seat, the bench in the guild's order, and each card's state and
@@ -187,12 +246,16 @@ export function rosterCardModel(arena: GuildProgress, id: string, seated: boolea
               ? t('guild.undeploy')
               : t('guild.deploy');
   const disabled = role !== null || (!inParty && (partyFull || unavailable));
+  const path = memberLevelProgress(arena, id);
   return {
     id,
     state,
     inParty,
     dimmed: !inParty && !canDeploy && role === null,
     role,
+    level: path.level,
+    cap: path.cap,
+    atPersonalCap: memberAtPersonalCap(arena, id),
     toggle: { label, disabled, primary: canDeploy },
     revive: downed
       ? {
@@ -226,6 +289,62 @@ export function rosterCardModel(arena: GuildProgress, id: string, seated: boolea
   };
 }
 
+// The detail panel's choices: the member's level against the guild's and its own cap, the pace it grows at, how far its
+// experience has come, its numbers, the skills it holds and the ones still to come, and the conditions it carries. A
+// learned skill keeps its one-line effect; a skill still to come keeps only its rank's conquest count.
+export function rosterDetailModel(
+  arena: GuildProgress,
+  id: string,
+  selectedSkill: ActionKind | null,
+  opponentCount: number,
+): RosterDetailModel | null {
+  const member = memberDef(arena, id);
+  if (!member) return null;
+  const path = memberLevelProgress(arena, id);
+  const kind = memberGrowth(arena, id);
+  const rank = memberRank(arena, id);
+  const skills = skillActions(memberActions(guildParts(arena), member, rank)).map(action => ({
+    action,
+    name: t(`action.${action}`),
+    effect: describeAction(action, opponentCount || undefined),
+  }));
+  const chosen = skills.find(skill => skill.action === selectedSkill) ?? null;
+  const future: RosterFutureSkillModel[] = [];
+  const ranks = [...new Set((member.mastery ?? []).map(step => step.rank).filter(at => at > rank))].sort(
+    (a, b) => a - b,
+  );
+  for (const rankAt of ranks) {
+    const conquests = conquestsUntilRank(arena.conquered.length, rankAt);
+    const count = newMasteryActions(member, rankAt - 1, rankAt).length;
+    for (let index = 0; index < count; index++) future.push({ rank: rankAt, conquests });
+  }
+  return {
+    id,
+    name: memberNameText(member),
+    classKind: member.classKind,
+    level: path.level,
+    cap: path.cap,
+    personalCap: memberPersonalCapOf(arena, id),
+    atPersonalCap: memberAtPersonalCap(arena, id),
+    growth: kind,
+    growthName: t(`growth.${kind}`),
+    expInto: path.into,
+    expNeed: path.need,
+    expAtCap: path.atCap,
+    expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
+    stats: memberStatRows(arena, member),
+    skills,
+    selected: chosen?.action ?? null,
+    effect: chosen?.effect ?? null,
+    conditions: memberConditionKinds(member).map(condition => ({
+      kind: condition,
+      name: t(`condition.${condition}`),
+      hint: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
+    })),
+    future,
+  };
+}
+
 export function renderRoster(options: RosterRenderOptions): void {
   renderRosterSummary();
   const arena = guildArena();
@@ -237,16 +356,22 @@ export function renderRoster(options: RosterRenderOptions): void {
     selectedRosterSeat = null;
   }
   const model = rosterModel(arena, selectedRosterSeat);
+  // A detail panel whose member has left the guild closes itself.
+  if (detailMemberId !== null && !memberDef(arena, detailMemberId)) closeRosterDetail();
   const box = $('glRoster');
   box.replaceChildren();
-  box.append(rosterSeats(model, arena, options));
-  const bench = rosterBench(model.bench, arena, options);
+  box.append(rosterSeats(model, arena));
+  const bench = rosterBench(model.bench, arena);
   if (bench) box.append(bench);
+  if (detailMemberId !== null) {
+    const detail = rosterDetail(arena, detailMemberId, options);
+    if (detail) box.append(detail);
+  }
 }
 
 // The deployed members in the shape the board uses: front seats 1-3 and back seats 4-6, with an empty seat left as a
 // dotted slot. A press on a card selects its member; a press on another seat makes the board's move or swap.
-function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRenderOptions): HTMLElement {
+function rosterSeats(model: RosterModel, arena: GuildProgress): HTMLElement {
   const area = document.createElement('div');
   area.className = 'roster-seats';
   for (const row of model.rows) {
@@ -267,7 +392,7 @@ function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRe
       if (seat.pick === 'blocked') cell.classList.add('blocked');
       const member = seat.card ? memberDef(arena, seat.card.id) : undefined;
       if (seat.card && member) {
-        cell.append(rosterCard(arena, seat.card, member, options));
+        cell.append(rosterCard(seat.card, member));
       } else {
         cell.classList.add('empty');
         cell.textContent = `${seat.seat} ${t('guild.formation.empty')}`;
@@ -282,17 +407,13 @@ function rosterSeats(model: RosterModel, arena: GuildProgress, options: RosterRe
 
 // The members left behind below the seats. Only a full party dims them; a member with room to go out stays bright.
 // Their cards keep the same toggle.
-function rosterBench(
-  bench: readonly RosterCardModel[],
-  arena: GuildProgress,
-  options: RosterRenderOptions,
-): HTMLElement | null {
+function rosterBench(bench: readonly RosterCardModel[], arena: GuildProgress): HTMLElement | null {
   const list = document.createElement('div');
   list.className = 'roster-bench-list';
   list.dataset.rosterBench = '';
   for (const card of bench) {
     const member = memberDef(arena, card.id);
-    if (member) list.append(rosterCard(arena, card, member, options));
+    if (member) list.append(rosterCard(card, member));
   }
   if (list.childElementCount === 0) return null;
   const section = document.createElement('section');
@@ -301,15 +422,10 @@ function rosterBench(
   return section;
 }
 
-// One roster card: the member's portrait, name, class, row, slots, temperament and attributes, with the deploy
-// toggle. A member who can go out keeps the deployed card's brightness and a main button. A deployed card also names
-// its first rule in the builder's own words.
-function rosterCard(
-  arena: GuildProgress,
-  card: RosterCardModel,
-  member: GuildMember,
-  options: RosterRenderOptions,
-): HTMLElement {
+// One roster card: the face, name, class and level against the cap, then the member's state and buttons. The face and
+// the name open the detail panel; the numbers, skills and conditions wait there. A member at its own growth cap wears
+// the cap's hint on its level.
+function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
@@ -317,33 +433,44 @@ function rosterCard(
   else if (card.dimmed) item.classList.add('benched');
   if (card.state === 'stranded') item.classList.add('stranded');
   if (card.state === 'downed') item.classList.add('downed');
-  // The member's portrait, so the roster reads like the member cards in a fight.
-  const portrait = faceImage({
-    className: 'roster-emblem',
-    src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
-    hidden: true,
-  });
+  // The portrait is the card's way into the detail panel.
+  const memberName = memberNameText(member);
+  const portrait = document.createElement('button');
+  portrait.type = 'button';
+  portrait.className = 'roster-open roster-open-face';
+  portrait.dataset.rosterOpen = member.id;
+  portrait.setAttribute('aria-label', memberName);
+  portrait.append(
+    faceImage({
+      className: 'roster-emblem',
+      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      hidden: true,
+    }),
+  );
   const body = document.createElement('div');
   body.className = 'roster-body';
   const head = document.createElement('div');
   head.className = 'roster-head';
-  const name = document.createElement('span');
+  const name = document.createElement('button');
+  name.type = 'button';
   name.className = 'roster-name';
-  name.textContent = memberNameText(member);
+  name.dataset.rosterOpen = member.id;
+  name.textContent = memberName;
   head.append(name);
   const meta = document.createElement('div');
   meta.className = 'roster-meta';
-  // A bench card keeps only the class in its face; its row and slots wait in the members' own screen.
-  meta.textContent =
-    card.state === 'deployed'
-      ? memberMeta(arena, member, memberRow(arena, member.id), false)
-      : t(`class.${member.classKind}`);
-  const temperament = document.createElement('span');
-  temperament.className = 'roster-temperament';
-  temperament.textContent = t(`temperament.${member.temperament}`);
+  meta.textContent = t(`class.${member.classKind}`);
   const tags = document.createElement('div');
   tags.className = 'roster-tags';
-  tags.append(levelRow(arena, member.id, 'roster-level'), temperament);
+  const level = document.createElement('span');
+  level.className = 'roster-level';
+  level.dataset.level = String(card.level);
+  level.textContent = t('guild.levelOfCap', { n: card.level, cap: card.cap });
+  if (card.atPersonalCap) {
+    level.classList.add('at-personal-cap');
+    level.title = t('guild.personalCapHint');
+  }
+  tags.append(level);
   if (card.role) {
     const role = document.createElement('span');
     role.className = `roster-role roster-role-${card.role}`;
@@ -351,16 +478,7 @@ function rosterCard(
     role.textContent = t(card.role === 'teacher' ? 'guild.teacher' : 'guild.apprentice');
     tags.append(role);
   }
-  const elements = memberElementChips(member, 'roster-elements');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'roster-toggle';
-  button.dataset.member = member.id;
-  button.textContent = card.toggle.label;
-  button.disabled = card.toggle.disabled;
-  if (card.toggle.primary) button.classList.add('primary');
-  body.append(head, meta, tags, rosterStats(arena, member));
-  if (elements) body.append(elements);
+  body.append(head, meta, tags);
   if (card.stateLine) {
     const state = document.createElement('span');
     state.className = card.stateLine.downed ? 'roster-state downed' : 'roster-state';
@@ -369,6 +487,13 @@ function rosterCard(
   }
   const controls = document.createElement('div');
   controls.className = 'roster-controls';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'roster-toggle';
+  button.dataset.member = member.id;
+  button.textContent = card.toggle.label;
+  button.disabled = card.toggle.disabled;
+  if (card.toggle.primary) button.classList.add('primary');
   controls.append(button);
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
@@ -396,95 +521,210 @@ function rosterCard(
     revive.disabled = card.revive.disabled;
     body.append(revive);
   }
-  if (card.fullReason) {
-    const reason = document.createElement('span');
-    reason.className = 'roster-full-reason';
-    reason.textContent = card.fullReason;
-    body.append(reason);
-  }
   item.append(portrait, body);
-  const skills = skillChips(
-    memberActions(guildParts(arena), member, memberRank(arena, member.id)),
-    'roster-skills',
-    options.opponentCount,
-  );
-  if (skills) {
-    const label = document.createElement('span');
-    label.className = 'roster-skills-label';
-    label.textContent = t('guild.skills');
-    skills.prepend(label);
-    // One line on every card: the chips that do not fit are cut, and the row's title names them all.
-    skills.title = skillActions(memberActions(guildParts(arena), member, memberRank(arena, member.id)))
-      .map(action => t(`action.${action}`))
-      .join(' · ');
-    item.append(skills);
-  }
-  if (card.state === 'deployed') {
-    const rule = arena.rules[member.id]?.[0];
-    if (rule) {
-      const line = document.createElement('div');
-      line.className = 'roster-rule';
-      line.dataset.line = '1';
-      line.dataset.ruleSentence = options.ruleSentence(rule);
-      line.textContent = line.dataset.ruleSentence;
-      item.append(line);
-    }
-  }
-  // A bench card is small: its numbers, skills and the bench's reason wait in its title instead of on its face.
-  if (card.state !== 'deployed') {
-    const title = benchCardTitle(arena, member);
-    item.title = card.fullReason ? `${title}${t('guild.metaSep')}${card.fullReason}` : title;
-  }
+  // The bench still says why its button cannot be pressed, on a hover only.
+  if (card.fullReason) item.title = card.fullReason;
   return item;
 }
 
-// The numbers and learned skills a bench card keeps off its face, so the small card still tells them on a hover.
-function benchCardTitle(arena: GuildProgress, member: GuildMember): string {
-  const stats = memberStatValues(arena, member);
-  const numbers = [
-    `${t('guild.stat.hp')} ${stats.hp}`,
-    `${t('guild.stat.atk')} ${stats.atk}`,
-    `${t('guild.stat.def')} ${stats.def}`,
-    `${t('guild.stat.speed')} ${stats.speed}`,
-    stats.mp > 0 ? `${t('guild.stat.mp')} ${stats.mp}` : `${t('guild.stat.spirit')} ${stats.spirit}`,
-  ].join(' ');
-  const skills = skillActions(memberActions(guildParts(arena), member, memberRank(arena, member.id)))
-    .map(action => t(`action.${action}`))
-    .join(t('guild.metaSep'));
-  return skills ? `${numbers}${t('guild.metaSep')}${t('guild.skills')}${t('guild.metaSep')}${skills}` : numbers;
+// The detail panel: the member's face, name and class, then the numbers, growth, experience band, learned skills (each
+// with its one-line effect on a press), conditions, and the skills still to come with their conquest count. A close
+// button puts it away. The draw keeps the labels and numbers only.
+function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOptions): HTMLElement | null {
+  const member = memberDef(arena, id);
+  const model = rosterDetailModel(arena, id, detailSkill, options.opponentCount);
+  if (!member || !model) return null;
+  const panel = document.createElement('div');
+  panel.id = 'glRosterDetail';
+  panel.className = 'roster-detail';
+  const card = document.createElement('div');
+  card.className = 'roster-detail-card gl-panel';
+  const head = document.createElement('div');
+  head.className = 'roster-detail-head';
+  head.append(
+    faceImage({
+      className: 'roster-detail-face',
+      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      hidden: true,
+    }),
+  );
+  const title = document.createElement('div');
+  title.className = 'roster-detail-title';
+  const name = document.createElement('span');
+  name.className = 'roster-detail-name';
+  name.textContent = model.name;
+  const meta = document.createElement('span');
+  meta.className = 'roster-detail-meta';
+  meta.textContent = t(`class.${model.classKind}`);
+  title.append(name, meta);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'roster-detail-close gl-btn';
+  close.dataset.rosterDetailClose = '';
+  close.textContent = t('guild.detail.close');
+  head.append(title, close);
+  card.append(head);
+
+  const blocks = document.createElement('div');
+  blocks.className = 'roster-detail-blocks';
+  blocks.append(detailStats(model));
+  blocks.append(detailLevel(model));
+  blocks.append(detailSkills(model));
+  blocks.append(detailConditions(model));
+  const future = detailFuture(model);
+  if (future) blocks.append(future);
+  card.append(blocks);
+  panel.append(card);
+  return panel;
+}
+
+function detailStats(model: RosterDetailModel): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block';
+  section.append(heading(t('guild.detail.stats'), 'roster-detail-heading', 'h3'), rosterStats(model.stats));
+  return section;
+}
+
+// The pace, the personal cap, and the band of experience since the last level. A member at its cap shows the cap's
+// word in place of the band.
+function detailLevel(model: RosterDetailModel): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block';
+  const growth = document.createElement('div');
+  growth.className = 'roster-detail-row';
+  const growthLabel = document.createElement('span');
+  growthLabel.className = 'roster-detail-label';
+  growthLabel.textContent = t('guild.detail.growth');
+  const growthValue = document.createElement('span');
+  growthValue.className = 'roster-detail-growth';
+  growthValue.textContent = model.growthName;
+  growth.append(growthLabel, growthValue);
+  const cap = document.createElement('div');
+  cap.className = 'roster-detail-row';
+  const capLabel = document.createElement('span');
+  capLabel.className = 'roster-detail-label';
+  capLabel.textContent = t('guild.personalCapHint');
+  const capValue = document.createElement('span');
+  capValue.className = 'roster-detail-cap';
+  capValue.dataset.personalCap = String(model.personalCap);
+  capValue.textContent = t('guild.level', { n: model.personalCap });
+  if (model.atPersonalCap) capValue.classList.add('at-personal-cap');
+  cap.append(capLabel, capValue);
+  const exp = document.createElement('div');
+  exp.className = 'roster-detail-exp';
+  exp.dataset.level = String(model.level);
+  const level = document.createElement('span');
+  level.className = 'level-tag';
+  level.textContent = t('guild.levelOfCap', { n: model.level, cap: model.cap });
+  exp.append(level);
+  if (model.expAtCap) {
+    const reached = document.createElement('span');
+    reached.className = 'level-cap';
+    reached.textContent = t('guild.capReached');
+    exp.append(reached);
+  } else {
+    const band = document.createElement('span');
+    band.className = 'level-band';
+    const fill = document.createElement('span');
+    fill.style.width = `${model.expRatio * 100}%`;
+    band.append(fill);
+    const numbers = document.createElement('span');
+    numbers.className = 'roster-detail-exp-value';
+    numbers.textContent = t('guild.detail.expValue', { into: model.expInto, need: model.expNeed });
+    exp.append(band, numbers);
+  }
+  section.append(growth, cap, exp);
+  return section;
+}
+
+function detailSkills(model: RosterDetailModel): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block';
+  section.append(heading(t('guild.skills'), 'roster-detail-heading', 'h3'));
+  if (model.skills.length === 0) {
+    const none = document.createElement('span');
+    none.className = 'roster-detail-none';
+    none.textContent = t('guild.detail.none');
+    section.append(none);
+    return section;
+  }
+  const row = document.createElement('div');
+  row.className = 'roster-detail-skills';
+  for (const skill of model.skills) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'skill-chip gl-chip roster-detail-skill';
+    button.dataset.rosterSkill = skill.action;
+    button.dataset.skill = skill.action;
+    button.textContent = skill.name;
+    button.title = skill.effect;
+    if (skill.action === model.selected) button.classList.add('selected');
+    row.append(button);
+  }
+  const effect = document.createElement('p');
+  effect.className = 'roster-detail-effect';
+  effect.textContent = model.effect ?? '';
+  section.append(row, effect);
+  return section;
+}
+
+function detailConditions(model: RosterDetailModel): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block';
+  section.append(heading(t('guild.detail.conditions'), 'roster-detail-heading', 'h3'));
+  const row = document.createElement('div');
+  row.className = 'roster-detail-conditions';
+  for (const condition of model.conditions) {
+    const chip = document.createElement('span');
+    chip.className = 'roster-detail-condition gl-chip';
+    chip.dataset.condition = condition.kind;
+    chip.textContent = condition.name;
+    chip.title = condition.hint;
+    row.append(chip);
+  }
+  section.append(row);
+  return section;
+}
+
+// A skill still to come stays a question mark, with the conquests the guild still needs for its rank.
+function detailFuture(model: RosterDetailModel): HTMLElement | null {
+  if (model.future.length === 0) return null;
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block';
+  section.append(heading(t('guild.detail.future'), 'roster-detail-heading', 'h3'));
+  const list = document.createElement('div');
+  list.className = 'roster-detail-future';
+  for (const skill of model.future) {
+    const row = document.createElement('div');
+    row.className = 'roster-detail-future-row';
+    row.dataset.rank = String(skill.rank);
+    const unknown = document.createElement('span');
+    unknown.className = 'roster-detail-unknown';
+    unknown.textContent = t('guild.detail.unknown');
+    const away = document.createElement('span');
+    away.className = 'roster-detail-away';
+    away.textContent = t('guild.detail.conquestsUntil', { n: skill.conquests });
+    row.append(unknown, away);
+    list.append(row);
+  }
+  section.append(list);
+  return section;
 }
 
 // The member's numbers in a small table: HP, attack, defence and speed, then the pool its class spends (MP or spirit).
-// Each number keeps its one-line explanation in its title, so the card stays names and numbers.
-function rosterStats(arena: GuildProgress, member: GuildMember): HTMLElement {
-  const stats = memberStatValues(arena, member);
+// Each number keeps its one-line explanation in its title, so the panel stays names and numbers.
+function rosterStats(rows: readonly RosterStatModel[]): HTMLElement {
   const box = document.createElement('dl');
   box.className = 'roster-stats';
-  const hints: Record<string, string> = {
-    hp: t('guild.statHint.hp'),
-    atk: t('guild.statHint.atk'),
-    def: t('guild.statHint.def'),
-    speed: t('guild.statHint.speed'),
-    mp: t('guild.statHint.mp'),
-    spirit: t('guild.statHint.spirit'),
-  };
-  const rows: [string, string, number][] = [
-    ['hp', t('guild.stat.hp'), stats.hp],
-    ['atk', t('guild.stat.atk'), stats.atk],
-    ['def', t('guild.stat.def'), stats.def],
-    ['speed', t('guild.stat.speed'), stats.speed],
-  ];
-  if (stats.mp > 0) rows.push(['mp', t('guild.stat.mp'), stats.mp]);
-  else rows.push(['spirit', t('guild.stat.spirit'), stats.spirit]);
-  for (const [key, label, value] of rows) {
+  for (const row of rows) {
     const cell = document.createElement('div');
     cell.className = 'roster-stat';
-    cell.dataset.stat = key;
+    cell.dataset.stat = row.key;
     const term = document.createElement('dt');
-    term.textContent = label;
+    term.textContent = row.label;
     const amount = document.createElement('dd');
-    amount.textContent = String(value);
-    amount.title = hints[key] ?? '';
+    amount.textContent = String(row.value);
+    amount.title = row.hint;
     cell.append(term, amount);
     box.append(cell);
   }
@@ -559,19 +799,29 @@ export function memberElementChoices(member: GuildMember): readonly Element[] {
   return member.classKind === 'mage' ? memberElements(member) : [];
 }
 
-// The member's attributes as colored marks. A class without attributes shows none.
-function memberElementChips(member: GuildMember, className: string): HTMLElement | null {
-  const elements = memberElementChoices(member);
-  if (elements.length === 0) return null;
-  const box = document.createElement('span');
-  box.className = className;
-  box.title = t('guild.elements');
-  for (const element of elements) box.append(elementChip(element, 'element-mark'));
-  return box;
+// The panel's numbers with their names and one-line hints, in the order the table draws them.
+function memberStatRows(arena: GuildProgress, member: GuildMember): RosterStatModel[] {
+  const values = memberStatValues(arena, member);
+  const rows: RosterStatModel[] = [
+    { key: 'hp', label: t('guild.stat.hp'), value: values.hp, hint: t('guild.statHint.hp') },
+    { key: 'atk', label: t('guild.stat.atk'), value: values.atk, hint: t('guild.statHint.atk') },
+    { key: 'def', label: t('guild.stat.def'), value: values.def, hint: t('guild.statHint.def') },
+    { key: 'speed', label: t('guild.stat.speed'), value: values.speed, hint: t('guild.statHint.speed') },
+  ];
+  if (values.mp > 0)
+    rows.push({ key: 'mp', label: t('guild.stat.mp'), value: values.mp, hint: t('guild.statHint.mp') });
+  else
+    rows.push({
+      key: 'spirit',
+      label: t('guild.stat.spirit'),
+      value: values.spirit,
+      hint: t('guild.statHint.spirit'),
+    });
+  return rows;
 }
 
 // A member's values with its class growth at the member's own level and pace and its own mastery gain, as a match sends
-// them. The card shows them as whole numbers; the battle keeps the raw attack and defence they round from.
+// them. The panel shows them as whole numbers; the battle keeps the raw attack and defence they round from.
 export function memberStatValues(
   arena: GuildProgress,
   member: GuildMember,
@@ -675,4 +925,21 @@ export function retireRosterMember(id: string, refresh: () => void): void {
   if (!retireMember(arena, id)) return;
   writeGuildProgress(arena);
   refresh();
+}
+
+// Open a member's detail panel. A member who has left the guild opens nothing.
+export function openRosterDetail(id: string): void {
+  if (!memberDef(guildArena(), id)) return;
+  detailMemberId = id;
+  detailSkill = null;
+}
+
+export function closeRosterDetail(): void {
+  detailMemberId = null;
+  detailSkill = null;
+}
+
+// Choose the skill whose one-line effect the detail panel shows; a second press puts the line away.
+export function chooseRosterSkill(action: ActionKind): void {
+  detailSkill = detailSkill === action ? null : action;
 }

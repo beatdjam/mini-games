@@ -3,6 +3,7 @@
 // the table against ROSTER_ORDER (test/unit/members.test.ts).
 import { t } from '@engine/core/index.ts';
 import type { GuildMember } from '../data/roster.ts';
+import { memberDef, type GuildProgress } from '../logic/arena.ts';
 import { imageFor } from './assets.ts';
 import faceArcher1 from '../../assets/members/face-archer-1.png';
 import faceArcher2 from '../../assets/members/face-archer-2.png';
@@ -45,6 +46,13 @@ export function memberFaceUrl(id: string): string | null {
 // its own name.
 export function memberNameText(member: GuildMember): string {
   return t(member.name ?? `member.${member.id}`);
+}
+
+// The name of a member the guild holds by id: a scouted member reads the key it carries instead of an id the language
+// file does not name. An id the guild no longer holds falls back to its own key.
+export function memberNameById(progress: GuildProgress, id: string): string {
+  const member = memberDef(progress, id);
+  return member ? memberNameText(member) : t(`member.${id}`);
 }
 
 export function memberPortraitUrl(id: string): string | null {

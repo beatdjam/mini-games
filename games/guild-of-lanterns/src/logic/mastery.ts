@@ -29,6 +29,13 @@ export function masteryRankCap(conquered: number): number {
   return Math.min(cap, MASTERY_TUNE.thresholds.length);
 }
 
+// The conquests the guild still needs before a rank opens: the rank asks that many steps up the cap, and the guild keeps
+// the conquests it has. A rank already open needs none.
+export function conquestsUntilRank(conquered: number, rank: number): number {
+  const needed = Math.ceil((rank - 1) / MASTERY_TUNE.capPerLeague);
+  return Math.max(0, needed - Math.max(0, Math.floor(conquered)));
+}
+
 // How many rule slots the rank adds.
 export function masterySlotBonus(rank: number): number {
   return MASTERY_TUNE.slotRanks.filter(at => rank >= at).length;

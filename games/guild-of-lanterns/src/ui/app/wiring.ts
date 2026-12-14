@@ -3,7 +3,7 @@
 import { sfx } from '@engine/audio/index.ts';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
-import type { LogicId } from '../../data/gambits.ts';
+import type { ActionKind, LogicId } from '../../data/gambits.ts';
 import type { FacilityKind } from '../../data/guild.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP } from '../../data/sfx.ts';
@@ -32,7 +32,10 @@ import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
 import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
 import {
   chooseRosterSeat,
+  chooseRosterSkill,
+  closeRosterDetail,
   dismissRosterMember,
+  openRosterDetail,
   retireRosterMember,
   reviveGuildMember,
   toggleDeploy,
@@ -333,6 +336,24 @@ function wireGuildRoot(w: Wiring): void {
   });
   $('glRoster').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    const open = target.closest<HTMLButtonElement>('[data-roster-open]');
+    if (open) {
+      openRosterDetail(open.dataset.rosterOpen ?? '');
+      renderGuild(w.guildPanes);
+      return;
+    }
+    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
+    if (close) {
+      closeRosterDetail();
+      renderGuild(w.guildPanes);
+      return;
+    }
+    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
+    if (skill) {
+      chooseRosterSkill(skill.dataset.rosterSkill as ActionKind);
+      renderGuild(w.guildPanes);
+      return;
+    }
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
       reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));

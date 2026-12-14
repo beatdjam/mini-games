@@ -64,12 +64,6 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   openLeague('novice');
   setRule(0, 0, 'enemyTargetingSelf', 'attack');
   setRule(1, 0, 'healerEnemy', 'attack');
-  // The roster's first-line summary repeats the builder row's words.
-  const firstLine = el<HTMLElement>('#glParty .rule[data-member="0"][data-slot="0"]').dataset.ruleSentence ?? '';
-  expect(firstLine).not.toBe('');
-  showGuildTab('roster');
-  expect(el('#glRoster [data-roster-member="swordsman-1"] .roster-rule').textContent).toBe(firstLine);
-
   // The archive shows the members who hold the conditions, and the new cleric brings its own conditions with it.
   showGuildTab('archive');
   const healer = el<HTMLElement>('#glArchive [data-archive-key="condition:healerEnemy"]');

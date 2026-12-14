@@ -45,6 +45,7 @@ import {
   setReachMemberIndex,
   setSelectedMemberIndex,
 } from '../app/state.ts';
+import { memberNameById } from '../members.ts';
 import { makeRetreatCondition } from '../save.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -80,7 +81,7 @@ export function departureModel(arena: GuildProgress, picks: readonly string[]): 
     label: t('guild.deployedLabel'),
     members: readyMemberIds(arena)
       .filter(id => ROSTER[id])
-      .map(id => ({ id, name: t(`member.${id}`), picked: picked.has(id) })),
+      .map(id => ({ id, name: memberNameById(arena, id), picked: picked.has(id) })),
     full: picks.length >= partySeats(arena.cleared),
   };
 }

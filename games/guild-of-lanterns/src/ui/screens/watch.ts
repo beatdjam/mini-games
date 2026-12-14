@@ -8,7 +8,7 @@ import type { GuildDive, GuildDiveMember } from '../../logic/dive.ts';
 import { guildDiveMaxes } from '../../logic/guildDive.ts';
 import type { GuildProgress } from '../../logic/arena.ts';
 import type { BattleRun } from '../../logic/battle.ts';
-import { memberFaceUrl } from '../members.ts';
+import { memberFaceUrl, memberNameById } from '../members.ts';
 import { faceImage } from '../parts/faces.ts';
 import type { GuildPlayback } from '../app/runtime.ts';
 import { MiniStage } from '../fight/miniStage.ts';
@@ -61,19 +61,20 @@ export function watchPartyModel(
       total: DUNGEONS[dive.dungeon].floors.length,
     }),
     mark: watchMark(dive),
-    members: dive.members.map((member, at) => watchMember(member, maxes[at]?.hp ?? 1, run?.allies[at])),
+    members: dive.members.map((member, at) => watchMember(arena, member, maxes[at]?.hp ?? 1, run?.allies[at])),
     dungeon: dive.dungeon,
   };
 }
 
 function watchMember(
+  arena: GuildProgress,
   member: GuildDiveMember,
   maxHp: number,
   ally: BattleRun['allies'][number] | undefined,
 ): WatchMemberModel {
   return {
     id: member.id,
-    name: t(`member.${member.id}`),
+    name: memberNameById(arena, member.id),
     seat: member.seat,
     hp: ally?.hp ?? member.hp,
     maxHp: ally?.maxHp ?? maxHp,

@@ -9,7 +9,7 @@ import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
 import { divePartyDeparture, dungeonOpen, partyGroupCap, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { backdropSourceUrl } from '../fight/backdrop.ts';
-import { memberFaceUrl } from '../members.ts';
+import { memberFaceUrl, memberNameById } from '../members.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
@@ -103,7 +103,7 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
       art: backdropSourceUrl(BATTLE_DUNGEON_BACKDROPS[party.dungeon]),
       members: departure.picks.map(id => ({
         id,
-        name: t(`member.${id}`),
+        name: memberNameById(arena, id),
         seat: departure.seats[id] ?? 1,
         row: t(seatRow(departure.seats[id] ?? 1) === 'front' ? 'row.front' : 'row.back'),
         face: memberFaceUrl(id),
@@ -322,7 +322,7 @@ export function renderDiveStates(): void {
   const arena = guildArena();
   const rows: HTMLElement[] = [];
   arena.dives.forEach((dive, index) => {
-    const names = dive.members.map(member => t(`member.${member.id}`)).join(t('list.sep'));
+    const names = dive.members.map(member => memberNameById(arena, member.id)).join(t('list.sep'));
     const row = stateRow(
       t('guild.diveStateRow', {
         dungeon: t(`dungeon.${dive.dungeon}`),
@@ -341,7 +341,7 @@ export function renderDiveStates(): void {
   });
   for (const [floor, ids] of strandedGroups(arena)) {
     const [dungeon, number] = floor.split(':');
-    const names = ids.map(id => t(`member.${id}`)).join(t('list.sep'));
+    const names = ids.map(id => memberNameById(arena, id)).join(t('list.sep'));
     rows.push(
       stateRow(
         t('guild.strandedGroup', {

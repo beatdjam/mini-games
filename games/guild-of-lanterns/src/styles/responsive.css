@@ -513,16 +513,6 @@
   #glGuild .roster-name {
     overflow-wrap: anywhere;
   }
-  #glGuild .roster-rule {
-    white-space: normal;
-    overflow: visible;
-    overflow-wrap: anywhere;
-  }
-  #glGuild .roster-skills {
-    flex-wrap: wrap;
-    white-space: normal;
-    overflow: visible;
-  }
   #glGuild .roster-bench-list {
     flex-direction: column;
     gap: 6px;
@@ -531,6 +521,21 @@
   #glGuild .roster-bench-list .roster-member {
     flex: 0 0 auto;
     width: var(--gl-portrait-bench-width);
+  }
+
+  /* The member detail takes the whole upright screen, over the tabs. */
+  #glGuild .roster-detail {
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+  }
+  #glGuild .roster-detail-card {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   }
 
   /* The build screen: the board on top, the party's faces under it, then the plan sheet pulled up from the foot. The

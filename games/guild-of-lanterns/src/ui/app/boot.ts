@@ -93,6 +93,7 @@ import {
   startRun,
   updateAgain,
 } from './run.ts';
+import { memberNameById } from '../members.ts';
 import { loadPageState, guildArena, pageData } from './state.ts';
 import { wireButtons, type Wiring } from './wiring.ts';
 
@@ -136,7 +137,7 @@ function batchFightSession(partyId: string): FightSession {
       if (unit.side === 'enemy') return unitLabel(unit, run);
       const index = Number(unit.id.split('-').pop());
       const member = entry()?.dive.members[index];
-      return member ? t(`member.${member.id}`) : unit.id;
+      return member ? memberNameById(guildArena(), member.id) : unit.id;
     },
     activeRows: () => entry()?.dive.members.map(member => entry()?.dive.rules[member.id]?.length ?? 0) ?? [],
     hitsChanged: () => undefined,

@@ -4,8 +4,10 @@ import '../../src/i18n/ja.ts';
 import { WIPE_TUNE } from '../../src/data/dive.ts';
 import { hireScout, memberPersonalCapOf, normalizeFormation, retireMember } from '../../src/logic/arena.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
+import { conquestsUntilRank } from '../../src/logic/mastery.ts';
+import { describeAction } from '../../src/ui/describe.ts';
 import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
-import { rosterCardModel, rosterModel } from '../../src/ui/screens/roster.ts';
+import { rosterCardModel, rosterDetailModel, rosterModel } from '../../src/ui/screens/roster.ts';
 
 test('the roster model puts the party in its seats and the rest on the bench', () => {
   const model = rosterModel(freshGuild());
@@ -156,4 +158,62 @@ test('a scout the desk hired joins the roster bench', () => {
   expect(hireScout(arena, id)).toBe(true);
   const model = rosterModel(arena);
   expect(model.bench.map(card => card.id)).toContain(id);
+});
+
+test('a card carries the level against its cap and marks the member at its own cap', () => {
+  const fresh = rosterCardModel(freshGuild(), 'swordsman-1', true);
+  expect(fresh.level).toBe(5);
+  expect(fresh.cap).toBe(5);
+  expect(fresh.atPersonalCap).toBe(false);
+  const arena = allLeaguesConqueredGuild();
+  arena.memberExp['swordsman-2'] = experienceForLevel(memberPersonalCapOf(arena, 'swordsman-2'));
+  const capped = rosterCardModel(arena, 'swordsman-2', false);
+  expect(capped.level).toBe(30);
+  expect(capped.cap).toBe(30);
+  expect(capped.atPersonalCap).toBe(true);
+});
+
+test('the detail model names the growth, both caps, the numbers, skills and conditions', () => {
+  const detail = rosterDetailModel(freshGuild(), 'swordsman-1', null, 0)!;
+  expect(detail.name).toBe(t('member.swordsman-1'));
+  expect(detail.level).toBe(5);
+  expect(detail.cap).toBe(5);
+  expect(detail.personalCap).toBe(30);
+  expect(detail.growth).toBe('early');
+  expect(detail.growthName).toBe(t('growth.early'));
+  expect(detail.expAtCap).toBe(true);
+  expect(detail.stats.map(stat => stat.key)).toEqual(['hp', 'atk', 'def', 'speed', 'spirit']);
+  expect(detail.skills.map(skill => skill.action)).toEqual(['heavyBlow']);
+  expect(detail.effect).toBeNull();
+  expect(detail.conditions.map(condition => condition.kind)).toContain('lowestHpEnemy');
+  for (const condition of detail.conditions) {
+    expect(condition.name).not.toBe('');
+    expect(condition.hint).not.toBe('');
+  }
+  // The swordsman's next three ranks each open one skill; the guild still needs that many conquests.
+  expect(detail.future.map(skill => [skill.rank, skill.conquests])).toEqual([
+    [2, 1],
+    [3, 2],
+    [4, 3],
+  ]);
+  const chosen = rosterDetailModel(freshGuild(), 'swordsman-1', 'heavyBlow', 0)!;
+  expect(chosen.effect).toBe(describeAction('heavyBlow'));
+});
+
+test('a scouted member keeps the Japanese name its candidate came with', () => {
+  const arena = freshGuild();
+  arena.money = 500;
+  const candidate = arena.scouts[0]!;
+  expect(hireScout(arena, candidate.id)).toBe(true);
+  const detail = rosterDetailModel(arena, candidate.id, null, 0)!;
+  expect(candidate.name.startsWith('scout.name.')).toBe(true);
+  expect(detail.name).toBe(t(candidate.name));
+  expect(detail.name).not.toContain('scout.name.');
+});
+
+test('the conquests still needed for a rank fall as leagues are conquered', () => {
+  expect(conquestsUntilRank(0, 1)).toBe(0);
+  expect(conquestsUntilRank(0, 2)).toBe(1);
+  expect(conquestsUntilRank(1, 2)).toBe(0);
+  expect(conquestsUntilRank(1, 4)).toBe(2);
 });

@@ -98,7 +98,6 @@ import {
   refreshRuleMarks as paintRuleMarks,
   renderHits as paintHits,
   renderParty as paintParty,
-  ruleSentence,
   type RuleTextInput,
   type RulesInput,
 } from '../screens/rules.ts';
@@ -960,11 +959,7 @@ const guildPanes: GuildPanes = {
   home: renderHome,
   leagues: renderLeagues,
   matches: renderLeagueMatches,
-  roster: () =>
-    renderRoster({
-      opponentCount: currentOpponents().length,
-      ruleSentence: rule => ruleSentence(rule.when, rule.then, ruleTextInput()),
-    }),
+  roster: () => renderRoster({ opponentCount: currentOpponents().length }),
   archive: () => renderArchive({ opponentCount: currentOpponents().length }),
   dungeons: renderDungeons,
   dives: renderDiveStates,

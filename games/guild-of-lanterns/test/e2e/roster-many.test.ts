@@ -26,18 +26,15 @@ test('the roster at the barracks’ top keeps every card on one screen, and ever
   }
 });
 
-test('a bench card keeps the face, the name, the class and level and its state, and puts the numbers in the title', () => {
+test('a bench card keeps the face, the name, the class, level and state, and leaves the numbers to the detail', () => {
   showGuildTab('roster');
   const teacher = el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="mage-2"]');
   expect(teacher.querySelector('.roster-name')?.textContent).toBe(t('member.mage-2'));
   expect(teacher.querySelector('.roster-meta')?.textContent).toBe(t('class.mage'));
   expect(teacher.querySelector('.roster-level')).toBeTruthy();
   expect(teacher.querySelector('.roster-role')?.textContent).toBe(t('guild.teacher'));
-  // The numbers and the learned skills wait in the title, off the small face.
-  const hp = teacher.querySelector<HTMLElement>('[data-stat="hp"] dd')?.textContent ?? '';
-  expect(teacher.title).toContain(`${t('guild.stat.hp')} ${hp}`);
-  expect(teacher.title).toContain(t('guild.skills'));
-  expect(getComputedStyle(teacher.querySelector<HTMLElement>('.roster-stats')!).display).toBe('none');
+  expect(teacher.querySelector('.roster-stats')).toBeNull();
+  expect(teacher.querySelector('[data-skill]')).toBeNull();
   // A full party's bench still says why it waits, in the card's title.
   const benched = el<HTMLElement>('#glRoster [data-roster-bench] [data-roster-member="cleric-1"]');
   expect(benched.classList.contains('benched')).toBe(true);

@@ -24,6 +24,7 @@ import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts
 import { describeAction, describeCondition } from '../describe.ts';
 import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
+import { memberNameById, memberNameText } from '../members.ts';
 import { makeCondition } from '../save.ts';
 import { arenaPartName } from './leagues.ts';
 import { memberMeta } from './roster.ts';
@@ -155,7 +156,7 @@ export function conquestModel(
   return {
     title: t('guild.conquest.title'),
     members: members.map(member => ({
-      name: t(`member.${member.id}`),
+      name: memberNameText(member),
       meta: memberMeta(arena, member),
     })),
     seats: seats > 0 ? t('guild.conquest.seats', { n: seats }) : null,
@@ -171,7 +172,7 @@ export function masteryUnlockLines(arena: GuildProgress, unlocks: readonly Maste
   const gains = new Set<number>();
   const statGains = new Map<string, number>();
   for (const unlock of unlocks) {
-    const name = t(`member.${unlock.member.id}`);
+    const name = memberNameText(unlock.member);
     for (const action of unlock.actions) lines.push(unlockLine(name, t(`action.${action}`)));
     if (unlock.slots > 0) {
       const after = memberSlotsFor(guildParts(arena), unlock.member, unlock.rank);
@@ -434,7 +435,7 @@ function diveExpShare(arena: GuildProgress, dive: GuildDive, share: { id: string
   );
   const before = dive.levelsBefore?.[share.id] ?? after.level;
   return {
-    name: `${t(`member.${share.id}`)} `,
+    name: `${memberNameById(arena, share.id)} `,
     exp: share.exp,
     level: after.atCap
       ? t('guild.capReached')

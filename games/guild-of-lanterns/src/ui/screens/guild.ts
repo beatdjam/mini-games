@@ -2,8 +2,14 @@
 // and arrive as the painters below; the frame draws only the tab that is showing.
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
-import { ROSTER } from '../../data/roster.ts';
-import { deployedMembers, guildLevelCap, leagueConquered, partySeats, type GuildProgress } from '../../logic/arena.ts';
+import {
+  deployedMembers,
+  guildLevelCap,
+  leagueConquered,
+  memberDef,
+  partySeats,
+  type GuildProgress,
+} from '../../logic/arena.ts';
 import {
   guildArena,
   guildParentTab,
@@ -17,7 +23,7 @@ import {
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
-import { memberPortraitUrl } from '../members.ts';
+import { memberNameText, memberPortraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -80,9 +86,9 @@ export interface GuildClearModel {
 export function guildClearModel(arena: GuildProgress): GuildClearModel {
   const members: GuildClearMember[] = [];
   for (const id of arena.roster) {
-    const member = ROSTER[id];
+    const member = memberDef(arena, id);
     if (!member) continue;
-    members.push({ id, classKind: member.classKind, alt: t(`member.${id}`) });
+    members.push({ id, classKind: member.classKind, alt: memberNameText(member) });
   }
   return {
     title: t('guild.clear.title'),
