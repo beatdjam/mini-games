@@ -572,6 +572,7 @@ function renderLocation(): void {
   const guild = isGuildMode();
   $('glGuild').hidden = !guild;
   $('glLayout').hidden = guild;
+  $('glGuildPurse').hidden = !guild;
   $('glGuildTabs').hidden = !guild;
   $('glTopContext').hidden = guild;
   $('glBackToGuild').hidden = guild;

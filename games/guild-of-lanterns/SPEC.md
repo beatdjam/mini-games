@@ -1008,6 +1008,12 @@
     - 光るのは戦う画面でいま動いている作戦のチップだけにする。選んでいる物は細いアンバーの線で示し、光らせない。
     - 共通の部品はパネル・副ボタン・主ボタン・チップ（ふつう・動いている・0回）・HP の帯・行動ゲージ・小さい金の見出し。定義は `src/styles/base.css` の `.gl-panel`・`.gl-btn`・`.gl-btn-main`・`.gl-chip`・`.gl-chip-run`・`.gl-chip-zero`・`.gl-bar`・`.gl-head` と、`src/styles/fight.css` の `.gl-bar-hp`・`.gl-bar-action`。
     - 字は 700〜800 の太さにし、見出しは小さめの字間を空けた金にする。HP の帯は `--gl-hp-bar`、行動ゲージは `--gl-action-bar` の太さにする。
+  - スマホを縦に持った画面（票2589）
+    - 縦持ちは、幅が `PORTRAIT_MAX_WIDTH` 以下の画面か、縦が横より長い画面にする。メディア条件は `src/styles/responsive.css`、JS の判定は `isPortraitView` in `src/ui/layout.ts`。
+    - 上の帯は題名・お金・素材・上限・音のボタンを1〜2行に詰め、題名の下の「一覧へ」は出さない。親のタブは画面の下に固定し、押す所は44px以上にする。
+    - 縦持ちでは画面を縦にスクロールしてよい。結果の枠だけは枠の中をスクロールし、横スクロールはどの画面にも出さない。
+    - 舞台と盤面の px は、縦持ちでは `layoutScale` が `PORTRAIT_MIN_SCALE` まで下げる。それ以外の画面は `LAYOUT_MIN_SCALE` を下限にする。
+    - `title` を持つ部品を指で `HOLD_HINT_MS` 押すと、その文を小さい吹き出しで出す。指を離すか別の所を触ると消え、マウスでは `title` を出す。
   - 属性のチップはパネルより明るい面にし、属性の文字色で見分ける。
   - 色・字・余白・動きの共有の変数は `src/styles/tokens.css` の `:root`、画面ごとの寸法は各画面の根（`#glGuild`・`#glBuild`・`#glBattle`）の CSS 変数（`--gl-*`）にまとめる。
   - 共通の帯の両端に階段状の細い線、帯の下に細い2本の線を引く。色は `--gl-top-brass`・`--gl-top-brass-line`・`--gl-top-brass-line-faint`、形は `src/styles/base.css` の `.topbar-brass`。
@@ -1244,6 +1250,15 @@
 | `VIEW_TUNE.ruleDropColor` | `#ffc46b` | 落とす位置の線の色 |
 | `VIEW_TUNE.ruleDragShadow` | `0 8px 18px rgba(4,7,16,0.55)` | ドラッグ中の行の影 |
 | `VIEW_TUNE.ruleDragThreshold` | 3 | px; 線を出し始めるまでに動かす距離 |
+
+`LAYOUT_MIN_SCALE`・`PORTRAIT_MIN_SCALE`・`PORTRAIT_MAX_WIDTH` in `src/ui/layout.ts`、`HOLD_HINT_MS` in `src/ui/longPressHints.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `LAYOUT_MIN_SCALE` | 0.75 | 倍; 横長の画面で縮める下限 |
+| `PORTRAIT_MIN_SCALE` | 0.5 | 倍; 縦持ちの画面で縮める下限 |
+| `PORTRAIT_MAX_WIDTH` | 600 | px; 縦持ちとみなす幅の上限 |
+| `HOLD_HINT_MS` | 500 | ms; 長押しで説明の吹き出しを出すまで |
 
 `MUSIC_TUNE` in `src/data/music.ts`。すべて仮。
 

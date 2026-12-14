@@ -250,6 +250,13 @@
   border: 0;
 }
 
+/* the money, materials and level cap beside the parent tabs (provisional, 仮) */
+.guild-purse-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .guild-cap {
   align-self: center;
   margin-right: 2px;

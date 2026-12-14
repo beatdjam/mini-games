@@ -8,6 +8,17 @@ export const DESKTOP_VIEW = { width: 1280, height: 800 } as const;
 // The smallest share of the desktop's px a screen keeps. Everything here is provisional (仮).
 export const LAYOUT_MIN_SCALE = 0.75;
 
+// The smallest share on a phone held upright, where the screen is narrow and tall. Everything here is provisional (仮).
+export const PORTRAIT_MIN_SCALE = 0.5;
+
+// The widest screen that counts as a phone held upright, and the point where a taller-than-wide screen does too.
+export const PORTRAIT_MAX_WIDTH = 600;
+
+// Whether the screen is a phone held upright: narrow, or longer than it is wide.
+export function isPortraitView(width: number, height: number): boolean {
+  return width <= PORTRAIT_MAX_WIDTH || height > width;
+}
+
 // The stage's px at a screen size. Everything here is provisional (仮).
 export interface StageMetrics {
   frontMargin: number;
@@ -57,10 +68,11 @@ export interface BoardMetrics {
   emptyDash: number;
 }
 
-// How much of the desktop's px this screen keeps: 1 at DESKTOP_VIEW and larger, never below LAYOUT_MIN_SCALE.
+// How much of the desktop's px this screen keeps: 1 at DESKTOP_VIEW and larger, never below the screen's smallest share.
 export function layoutScale(width: number, height: number): number {
   const share = Math.min(width / DESKTOP_VIEW.width, height / DESKTOP_VIEW.height);
-  return Math.min(1, Math.max(LAYOUT_MIN_SCALE, share));
+  const smallest = isPortraitView(width, height) ? PORTRAIT_MIN_SCALE : LAYOUT_MIN_SCALE;
+  return Math.min(1, Math.max(smallest, share));
 }
 
 export function stageMetrics(width: number, height: number): StageMetrics {

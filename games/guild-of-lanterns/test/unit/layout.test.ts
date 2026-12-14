@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boardMetrics, layoutScale, stageMetrics } from '../../src/ui/layout.ts';
+import { boardMetrics, isPortraitView, layoutScale, stageMetrics } from '../../src/ui/layout.ts';
 
 test('the stage keeps the old px at 1280x800', () => {
   expect(stageMetrics(1280, 800)).toEqual({
@@ -52,51 +52,51 @@ test('the board keeps the old px at 1280x800', () => {
   });
 });
 
-test('a 390x844 screen keeps three quarters of the desktop px', () => {
+test('a 390x844 screen keeps half of the desktop px', () => {
   expect(stageMetrics(390, 844)).toEqual({
-    frontMargin: 48,
-    backMargin: 72,
-    frontHeight: 96,
-    backHeight: 72,
-    plateSideGap: 3,
-    plateAboveGap: 3.75,
-    plateGap: 3.75,
-    plateHeight: 33,
-    plateMinWidth: 90,
-    plateMaxWidth: 147,
-    platePad: 4.5,
-    plateNameSize: 9.75,
-    plateTagSize: 7.5,
-    plateHpSize: 8.25,
-    plateHpHeight: 4.5,
-    plateGaugeHeight: 2.25,
-    sinkDrop: 19.5,
-    shakeAmp: 3.75,
+    frontMargin: 32,
+    backMargin: 48,
+    frontHeight: 64,
+    backHeight: 48,
+    plateSideGap: 2,
+    plateAboveGap: 2.5,
+    plateGap: 2.5,
+    plateHeight: 22,
+    plateMinWidth: 60,
+    plateMaxWidth: 98,
+    platePad: 3,
+    plateNameSize: 6.5,
+    plateTagSize: 5,
+    plateHpSize: 5.5,
+    plateHpHeight: 3,
+    plateGaugeHeight: 1.5,
+    sinkDrop: 13,
+    shakeAmp: 2.5,
   });
   expect(boardMetrics(390, 844)).toEqual({
-    pad: 9,
-    gutter: 34.5,
-    gapX: 7.5,
-    gapY: 6,
-    middleGap: 16.5,
-    allyFacePx: 57,
-    allyFaceRadius: 28.5,
-    nameSize: 9,
-    nameHpGap: 6.75,
-    seatSize: 7.5,
-    markSize: 7.5,
-    countSize: 8.25,
-    sideSize: 8.25,
-    hpBarHeight: 3.75,
-    hpBarBottom: 2.25,
-    hpBarPad: 13.5,
-    selectedRing: 2.25,
-    selectedGap: 3,
-    arrowWidth: 2.25,
-    arrowHead: 9,
-    arrowGap: 5.25,
-    airMarkWidth: 3,
-    emptyDash: 3.75,
+    pad: 6,
+    gutter: 23,
+    gapX: 5,
+    gapY: 4,
+    middleGap: 11,
+    allyFacePx: 38,
+    allyFaceRadius: 19,
+    nameSize: 6,
+    nameHpGap: 4.5,
+    seatSize: 5,
+    markSize: 5,
+    countSize: 5.5,
+    sideSize: 5.5,
+    hpBarHeight: 2.5,
+    hpBarBottom: 1.5,
+    hpBarPad: 9,
+    selectedRing: 1.5,
+    selectedGap: 2,
+    arrowWidth: 1.5,
+    arrowHead: 6,
+    arrowGap: 3.5,
+    airMarkWidth: 2,
+    emptyDash: 2.5,
   });
 });
 
@@ -104,6 +104,15 @@ test('the px shrink with the screen but never past the smallest share', () => {
   expect(layoutScale(1280, 800)).toBe(1);
   expect(layoutScale(1920, 1080)).toBe(1);
   expect(layoutScale(1024, 800)).toBeCloseTo(0.8);
-  expect(layoutScale(390, 844)).toBe(0.75);
-  expect(layoutScale(320, 568)).toBe(0.75);
+  expect(layoutScale(700, 500)).toBe(0.75);
+  expect(layoutScale(390, 844)).toBe(0.5);
+  expect(layoutScale(320, 568)).toBe(0.5);
+});
+
+test('a narrow or taller-than-wide screen is a phone held upright', () => {
+  expect(isPortraitView(390, 844)).toBe(true);
+  expect(isPortraitView(600, 400)).toBe(true);
+  expect(isPortraitView(601, 900)).toBe(true);
+  expect(isPortraitView(1280, 800)).toBe(false);
+  expect(isPortraitView(900, 600)).toBe(false);
 });

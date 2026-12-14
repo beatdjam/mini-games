@@ -7,12 +7,24 @@ import type { GuildProgress } from '../../src/logic/arena.ts';
 import type { PageSave } from '../../src/ui/save.ts';
 import { writeGuildSave, writePageSaveFixture } from '../fixtures.ts';
 
+// A screen's size for a page test: the wide screen unless the test passes a phone's own frame.
+export interface PageSize {
+  width: number;
+  height: number;
+}
+
+const DESKTOP_SIZE: PageSize = { width: 1280, height: 800 };
+
 // Write the guild's save and the page's save, then load the game, as a player's own save would open it. The imports
 // read the saves when they run, so the page must be loaded after the writes.
-export async function bootPage(guild: GuildProgress, pageSave: Partial<PageSave> = {}): Promise<void> {
+export async function bootPage(
+  guild: GuildProgress,
+  pageSave: Partial<PageSave> = {},
+  size: PageSize = DESKTOP_SIZE,
+): Promise<void> {
   writeGuildSave(guild);
   writePageSaveFixture(pageSave);
-  await page.viewport(1280, 800);
+  await page.viewport(size.width, size.height);
   await import('../../src/main.ts');
 }
 
