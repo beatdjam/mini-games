@@ -3,27 +3,25 @@
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import type { GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
-import {
-  INITIAL_MEMBERS,
-  INITIAL_PARTY,
-  ROSTER,
-  ROSTER_ORDER,
-  memberConditionKinds,
-  type GuildMember,
-} from '../../data/roster.ts';
+import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
+import { SCOUT_TUNE } from '../../data/guild.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
+import type { GrowthKind } from '../../data/growth.ts';
 import type { GuildDive } from '../dive.ts';
 import {
   experienceForLevel,
   guildLevelCap,
   levelForExperience,
   levelProgress,
+  memberGrowthKind,
   memberLevelCap,
+  memberPersonalCap,
   type LevelProgress,
 } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { memberActions, memberRow, memberSeat, normalizeFormation, normalizeMemberRules, seatOrder } from './party.ts';
 import { arenaParts, partySeats, type ArenaParts, type ArenaSkillKind } from './rewards.ts';
+import { scoutCandidates, type ScoutCandidate } from './scout.ts';
 
 // A member left behind by a wipe: where it fell and how many other dives or matches it may wait through. A rescued
 // member waits at the guild for a revive instead.
@@ -48,7 +46,13 @@ export interface GuildProgress {
   stranded: Record<string, StrandedMember>; // the members left in a dungeon, by member id
   downed: string[]; // the rescued members waiting for a revive
   memberExp: Record<string, number>; // the experience each member has stored
-  materials: number; // the guild's materials, the dungeons' money
+  money: number; // the guild's money, the dungeons' reward and the scouts' and rescue requests' price
+  materials: number; // the guild's materials, the dungeons' reward and the revive's price
+  scouted: Record<string, GuildMember>; // the members a scout brought, by member id
+  scouts: ScoutCandidate[]; // the candidates the desk holds now
+  scoutSeed: number; // the seed the next set of candidates comes from
+  departed: string[]; // the members who left the guild for good: dismissed or lost
+  retired: string[]; // the members who retired and only teach now
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
 }
@@ -91,13 +95,34 @@ export function createGuildProgress(): GuildProgress {
     stranded: {},
     downed: [],
     memberExp,
+    money: 0,
     materials: 0,
+    scouted: {},
+    scouts: scoutCandidates(SCOUT_TUNE.seed, 0),
+    scoutSeed: SCOUT_TUNE.seed,
+    departed: [],
+    retired: [],
     introClosed: false,
     clearSeen: false,
   };
   refreshOpenDungeons(progress);
   normalizeFormation(progress);
   return progress;
+}
+
+// The definition of a member: a fixed member comes from the roster table, a scouted one from the guild's own list.
+export function memberDef(progress: GuildProgress, id: string): GuildMember | undefined {
+  return progress.scouted[id] ?? ROSTER[id];
+}
+
+// The pace the member grows at.
+export function memberGrowth(progress: GuildProgress, id: string): GrowthKind {
+  return memberGrowthKind(id, memberDef(progress, id));
+}
+
+// The level the member can never pass on its own.
+export function memberPersonalCapOf(progress: GuildProgress, id: string): number {
+  return memberPersonalCap(id, memberDef(progress, id));
 }
 
 // The members who are out on a dive. The arena leaves them out until they come home.
@@ -115,25 +140,30 @@ export function guildParts(progress: GuildProgress): ArenaParts {
 
 // The rank the conquered leagues open for every member. The arena grows no one by playing.
 export function memberRank(progress: GuildProgress, id: string): number {
-  if (!ROSTER[id]) return 1;
+  if (!memberDef(progress, id)) return 1;
   return masteryRankCap(progress.conquered.length);
 }
 
 // The member's level: the level its stored experience reaches, held to the guild's cap and its own.
 export function memberLevel(progress: GuildProgress, id: string): number {
-  const cap = memberLevelCap(progress.conquered.length, id);
+  const cap = memberLevelCap(progress.conquered.length, id, memberDef(progress, id));
   return Math.min(levelForExperience(progress.memberExp[id] ?? 0), cap);
 }
 
 // The member's level and how far its experience has come towards the next one, held to the guild's cap and its own.
 export function memberLevelProgress(progress: GuildProgress, id: string): LevelProgress {
-  return levelProgress(progress.memberExp[id] ?? 0, memberLevelCap(progress.conquered.length, id));
+  return levelProgress(
+    progress.memberExp[id] ?? 0,
+    memberLevelCap(progress.conquered.length, id, memberDef(progress, id)),
+  );
 }
 
-// The members who can go out now: in the guild, not on a dive, not stranded and not waiting for a revive.
+// The members who can go out now: in the guild, not on a dive, not stranded, not waiting for a revive and not retired.
 export function readyMemberIds(progress: GuildProgress): string[] {
   const diving = new Set(divingMemberIds(progress));
-  return progress.roster.filter(id => !diving.has(id) && !progress.stranded[id] && !progress.downed.includes(id));
+  return progress.roster.filter(
+    id => !diving.has(id) && !progress.stranded[id] && !progress.downed.includes(id) && !progress.retired.includes(id),
+  );
 }
 
 // The members who go out, in seat order. A member out on a dive, stranded or downed is left out until it comes home.
@@ -141,7 +171,7 @@ export function deployedMembers(progress: GuildProgress): GuildMember[] {
   const ready = new Set(readyMemberIds(progress));
   return seatOrder(progress)
     .filter(id => ready.has(id))
-    .map(id => ROSTER[id])
+    .map(id => memberDef(progress, id))
     .filter((member): member is GuildMember => member !== undefined);
 }
 
@@ -165,9 +195,8 @@ export function archivePartHolders(
   value: string,
 ): string[] {
   const holders: string[] = [];
-  for (const id of ROSTER_ORDER) {
-    if (!progress.roster.includes(id)) continue;
-    const member = ROSTER[id];
+  for (const id of progress.roster) {
+    const member = memberDef(progress, id);
     if (!member) continue;
     const held =
       kind === 'condition'
@@ -183,7 +212,7 @@ export function archivePartHolders(
 export function normalizeGuildRules(progress: GuildProgress): void {
   const parts = guildParts(progress);
   for (const id of progress.roster) {
-    const member = ROSTER[id];
+    const member = memberDef(progress, id);
     if (!member) continue;
     progress.rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, member, memberRank(progress, id));
   }

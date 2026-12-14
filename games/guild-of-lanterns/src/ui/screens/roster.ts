@@ -10,7 +10,7 @@ import {
   deployedMembers,
   guildParts,
   memberActions,
-  memberGrowthKind,
+  memberGrowth,
   memberLevel,
   memberRank,
   memberRow,
@@ -494,7 +494,7 @@ export function memberStatValues(
     memberLevel(arena, member.id),
     memberRank(arena, member.id),
     undefined,
-    memberGrowthKind(member.id),
+    memberGrowth(arena, member.id),
   );
   return {
     hp: Math.round(stats.maxHp),

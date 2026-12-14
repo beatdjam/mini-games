@@ -42,14 +42,26 @@ export function guildLevelCap(conquered: number): number {
   return caps[at]!;
 }
 
+// The pace and the personal cap a member brings. A fixed member reads them from MEMBER_GROWTH; a scouted member
+// carries its own pair, and a member the tables do not name grows normally to the deepest level.
+export interface GrowthProfile {
+  growthKind?: GrowthKind;
+  growthCap?: number;
+}
+
 // The member's pace. A member the table does not name grows at the normal pace.
-export function memberGrowthKind(id: string): GrowthKind {
-  return MEMBER_GROWTH[id]?.kind ?? 'normal';
+export function memberGrowthKind(id: string, profile?: GrowthProfile): GrowthKind {
+  return profile?.growthKind ?? MEMBER_GROWTH[id]?.kind ?? 'normal';
+}
+
+// The level the member can never pass on its own, however many leagues are conquered.
+export function memberPersonalCap(id: string, profile?: GrowthProfile): number {
+  return profile?.growthCap ?? MEMBER_GROWTH[id]?.cap ?? GROWTH_TUNE.maxLevel;
 }
 
 // The level the member can never pass: the smaller of the guild's cap and its own.
-export function memberLevelCap(conquered: number, id: string): number {
-  return Math.min(guildLevelCap(conquered), MEMBER_GROWTH[id]?.cap ?? GROWTH_TUNE.maxLevel);
+export function memberLevelCap(conquered: number, id: string, profile?: GrowthProfile): number {
+  return Math.min(guildLevelCap(conquered), memberPersonalCap(id, profile));
 }
 
 // The experience a member keeps at this cap: the rest does not go in.

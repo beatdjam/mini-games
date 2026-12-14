@@ -1,0 +1,98 @@
+// The roster's size, the scouts the desk hires, and the members who leave it: a dismissal, a retirement or a loss. It
+// reads the tables and never draws.
+import { GUILD_TUNE } from '../../data/guild.ts';
+import { experienceForLevel } from '../growth.ts';
+import { normalizeFormation, normalizeMemberRules } from './party.ts';
+import {
+  divingMemberIds,
+  guildParts,
+  memberDef,
+  memberLevel,
+  memberPersonalCapOf,
+  memberRank,
+  type GuildProgress,
+} from './progress.ts';
+import { scoutCandidates, scoutMember } from './scout.ts';
+
+// The members the roster may hold. The barracks opens more later; the conquest's recruit may still push past it.
+export function rosterCap(): number {
+  return GUILD_TUNE.rosterCap;
+}
+
+// Whether the roster is full.
+export function rosterFull(progress: GuildProgress): boolean {
+  return progress.roster.length >= rosterCap();
+}
+
+// Replace the desk's candidates. A new seed builds the next three; the guild cap rising and a dive coming home call it.
+export function refreshScoutCandidates(progress: GuildProgress): void {
+  progress.scoutSeed = (progress.scoutSeed + 1) >>> 0;
+  progress.scouts = scoutCandidates(progress.scoutSeed, progress.conquered.length);
+}
+
+// Hire a candidate: the guild pays its price and the scout joins the roster at the level it came with. A full roster or
+// a guild that cannot pay is refused. The scout keeps a plain attack built from its class's conditions.
+export function hireScout(progress: GuildProgress, id: string): boolean {
+  const at = progress.scouts.findIndex(candidate => candidate.id === id);
+  if (at < 0) return false;
+  if (rosterFull(progress)) return false;
+  if (progress.roster.includes(id)) return false;
+  const candidate = progress.scouts[at]!;
+  if (progress.money < candidate.price) return false;
+  const member = scoutMember(candidate);
+  progress.money -= candidate.price;
+  progress.scouts.splice(at, 1);
+  progress.scouted[member.id] = member;
+  progress.roster.push(member.id);
+  progress.memberExp[member.id] = experienceForLevel(candidate.level);
+  progress.rules[member.id] = normalizeMemberRules([], guildParts(progress), member, memberRank(progress, member.id));
+  return true;
+}
+
+// Dismiss a member. A dismissed member never comes back. The last member, a member out on a dive, a stranded member,
+// and a dismissal that would leave no one deployed are refused.
+export function dismissMember(progress: GuildProgress, id: string): boolean {
+  if (!progress.roster.includes(id)) return false;
+  if (progress.roster.length <= 1) return false;
+  if (divingMemberIds(progress).includes(id)) return false;
+  if (progress.stranded[id]) return false;
+  if (progress.party.includes(id) && progress.party.length <= 1) return false;
+  removeMember(progress, id);
+  normalizeFormation(progress);
+  return true;
+}
+
+// Whether the member has reached its own growth cap, the one condition a retirement asks.
+export function memberAtPersonalCap(progress: GuildProgress, id: string): boolean {
+  if (!memberDef(progress, id)) return false;
+  return memberLevel(progress, id) >= memberPersonalCapOf(progress, id);
+}
+
+// Retire a member at its own growth cap. A retired member keeps its place in the roster but leaves the party, and it
+// neither goes out nor dives again. A member out on a dive is refused.
+export function retireMember(progress: GuildProgress, id: string): boolean {
+  if (!progress.roster.includes(id)) return false;
+  if (progress.retired.includes(id)) return false;
+  if (divingMemberIds(progress).includes(id)) return false;
+  if (!memberAtPersonalCap(progress, id)) return false;
+  progress.retired.push(id);
+  progress.party = progress.party.filter(other => other !== id);
+  normalizeFormation(progress);
+  return true;
+}
+
+// A member leaves the guild for good. Its saved rules, seat, experience and definition go with it, and the save keeps
+// its id so it is not brought back.
+export function removeMember(progress: GuildProgress, id: string): void {
+  const at = progress.roster.indexOf(id);
+  if (at >= 0) progress.roster.splice(at, 1);
+  progress.party = progress.party.filter(other => other !== id);
+  delete progress.seats[id];
+  delete progress.rules[id];
+  delete progress.memberExp[id];
+  delete progress.scouted[id];
+  delete progress.stranded[id];
+  progress.downed = progress.downed.filter(other => other !== id);
+  progress.retired = progress.retired.filter(other => other !== id);
+  if (!progress.departed.includes(id)) progress.departed.push(id);
+}

@@ -2,6 +2,7 @@
 // the same floor, and the dive brings home the same result it would have without the leave.
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
+import { DIVE_TUNE } from '../../src/data/dive.ts';
 import { DUNGEONS } from '../../src/data/dungeons.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
 import { bootPage, change, setSeed, showGuildTab } from './helpers.ts';
@@ -42,5 +43,5 @@ test('leaving a dive in the middle of a floor and coming back plays the same flo
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   await expect.poll(() => el<HTMLElement>('#glDiveResult').hidden, { timeout: 60000 }).toBe(false);
   expect(el('#glDiveResult .result-headline').textContent).toBe(t('dive.end.return'));
-  expect(el('#glDiveResult').textContent).toContain(t('dive.materials', { n: 6 }));
+  expect(el('#glDiveResult').textContent).toContain(t('dive.materials', { n: DIVE_TUNE.materialsPerFloor }));
 });

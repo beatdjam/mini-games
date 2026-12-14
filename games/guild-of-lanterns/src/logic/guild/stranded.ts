@@ -6,6 +6,7 @@ import type { DungeonId } from '../../data/types.ts';
 import { normalizeFormation } from './party.ts';
 import { normalizeGuildRules, readyMemberIds, type GuildProgress } from './progress.ts';
 import { partySeats } from './rewards.ts';
+import { removeMember } from './roster.ts';
 
 // Leave a wiped party on the floor it fell on. The wipe itself does not shorten anyone's wait. When no other member
 // would stay ready to rescue the party, the party comes home instead. A stranded member leaves the arena party.
@@ -50,7 +51,7 @@ export function endStrandedWait(progress: GuildProgress): void {
       continue;
     }
     if (INITIAL_MEMBERS.includes(id)) continue;
-    loseMember(progress, id);
+    removeMember(progress, id);
     lost = true;
   }
   if (!lost) return;
@@ -68,14 +69,4 @@ export function reviveMember(progress: GuildProgress, id: string): boolean {
   progress.materials -= WIPE_TUNE.reviveMaterials;
   progress.downed.splice(at, 1);
   return true;
-}
-
-// A lost member leaves the guild and everything the guild kept for it.
-function loseMember(progress: GuildProgress, id: string): void {
-  delete progress.stranded[id];
-  progress.roster = progress.roster.filter(other => other !== id);
-  progress.party = progress.party.filter(other => other !== id);
-  delete progress.seats[id];
-  delete progress.rules[id];
-  delete progress.memberExp[id];
 }

@@ -386,7 +386,7 @@
 - 仲間ごとに伸び方を持つ。定義は `GROWTH_PACE`・`MEMBER_GROWTH` in `src/data/growth.ts`。
   - 早熟は `turnAt` のレベルまで伸びが大きく、そのあとは小さい。大器晩成はその逆で、普通はどのレベルも同じ割合。
   - 伸び方は2章の職業の伸びを各レベルに配る割合になる。どの伸び方も、最も深い上限のレベルでは普通とほぼ同じ値になる。
-  - 個人の成長の上限は `MEMBER_GROWTH` の `cap`。今の8人は全員、最も深いギルドの上限まで育つ。スカウトはまだ作らない。
+  - 個人の成長の上限は `MEMBER_GROWTH` の `cap`。今の8人は全員、最も深いギルドの上限まで育つ。スカウトで来た仲間は、自分が持つ伸び方と上限に従う（下の「名簿・解雇・引退・スカウト」）。
 - 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
   - 仲間の画面の能力の小さな表も、その仲間のレベルで出す（11章）。
   - 敵のレベルは、闘技場が7章、潜行が12章。
@@ -413,6 +413,23 @@
 | ミオ `mage-1` | 火の攻撃 | 水の攻撃 | 範囲攻撃 | 小回復 |
 | セラ `mage-2` | 風の攻撃 | 土の攻撃 | 光の攻撃 | 範囲攻撃 |
 | ノア `cleric-1` | 回復・守りの祈り | 浄化の光 | — | — |
+
+### 名簿・解雇・引退・スカウト
+
+- 名簿が持てる仲間の数は `GUILD_TUNE.rosterCap`。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
+- 仲間は誰でも解雇できる。定義は `dismissMember` in `src/logic/guild/roster.ts`。
+  - 名簿の最後の1人、潜行中の仲間、遭難中の仲間、出場が空になる解雇は断る。
+  - 解雇した仲間は名簿・席・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。
+  - 遭難の待ちが尽きてロストした仲間も、`GuildProgress.departed` に残して戻さない。
+- 引退できるのは、個人の成長の上限に届いた仲間だけ。定義は `memberAtPersonalCap`・`retireMember` in `src/logic/guild/roster.ts`。
+  - 引退した仲間は名簿の人数に数え、出場も潜行もしない。教師にだけなれる。
+  - 引退した仲間が持つルールと経験は残る。
+- 受付はスカウトの候補を `SCOUT_TUNE.candidates` 人持つ。定義は `scoutCandidates`・`scoutPrice` in `src/logic/guild/scout.ts`。
+  - 候補は職業・名前・今のレベル・伸び方・個人の成長の上限を持つ。今のレベルは今のリーグの下限から、ギルドの上限の少し下まで。
+  - 値段は今のレベルと伸びしろで決まる。
+  - 候補はギルドの上限が上がったときと、潜行から帰ったときに入れ替わる。同じ種なら同じ候補になる。
+  - 雇うとお金を払い、名簿に入る。作戦は職業の初めの作戦で、条件は職業のもの。
+  - スカウトで来た仲間は顔の絵を持たない。画面は職業の紋章を出す。
 
 ## 11. ギルドの画面
 
@@ -465,7 +482,7 @@
   - 制覇で開いた技・作戦の枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。作戦の枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。ギルドの上限が上がったときは「ギルドの上限 Lv（前） → （後）」も1行で出す。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
-- 保存は `ARENA_SAVE_KEY`。作戦の一覧・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・遭難した仲間・倒れた仲間・仲間ごとの経験・素材・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
+- 保存は `ARENA_SAVE_KEY`。作戦の一覧・制覇したリーグ・仲間・出る仲間とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・遭難した仲間・倒れた仲間・仲間ごとの経験・お金・素材・スカウトの候補・スカウトで来た仲間・去った仲間・引退した仲間・クリアを出したかを持つ。「最初からやり直す」で最初の状態に戻す。
   - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行を持つ（12章）。
   - 遭難した仲間は `GuildProgress.stranded` に、ダンジョン・階・残りの回数を持つ。倒れた仲間は `GuildProgress.downed` に持つ（12章）。
   - 保存の版は `ARENA_SAVE_VERSION`。前の版の保存は読まずに、最初から始める。
@@ -494,12 +511,12 @@
 | 踏破 `clear` | 最後の階を抜けた |
 | 全滅 `wipe` | 味方が全員倒れた |
 
-- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値と素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
+- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値とお金・素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
   - 経験値は、潜った仲間それぞれに同じ量が入る。人数で割らない。量は `guildDiveExperience` in `src/logic/guildDive.ts`。
     - 抜けた階ごとの量は `DIVE_EXP_TUNE.floorExp` を深さの順に足し、ダンジョンのレベルを掛けた値。
     - ダンジョンのレベルより `DIVE_EXP_TUNE.lowLevelGap` 以上高い仲間には、`DIVE_EXP_TUNE.lowLevelMul` を掛ける。
     - 上限に届いた仲間には経験が入らず、その分は捨てる。
-  - `DIVE_TUNE.moneyPerFloor` × 深さを、`GuildProgress.materials` に素材として足す。
+  - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
   - 試作の画面の潜行は、レベルを画面から選ぶ。ギルドの潜行はダンジョンのレベルを使う。
@@ -531,6 +548,9 @@
   - 遭難した組は潜行の一覧から外れ、経験も素材も持ち帰らない。
   - ギルドにほかに出せる仲間がいないときは遭難させず、その組は帰る。
 - 別の組が同じダンジョンに潜り、遭難した階まで抜けると、その階までの遭難した仲間を連れ帰る。連れ帰った仲間は倒れた状態になり、蘇生するまで出せない。定義は `rescueStranded` in `src/logic/arena.ts`。
+- 遭難した仲間は、受付に救助の依頼を出すことでも連れ帰れる。定義は `rescueRequests`・`requestRescue` in `src/logic/guild/rescue.ts`。
+  - 依頼はダンジョンと階ごとの組に分かれ、値段は遭難した階と人数で決まる（`RESCUE_TUNE`）。自分で救助に行くより高い。
+  - お金を払うとその組は倒れた状態で戻り、蘇生するまで出せない。
 - 遭難したまま、ほかの潜行か試合が終わるたびに、仲間ごとの残りの回数が1つ減る。`WIPE_TUNE.lostAfter` 回でロストし、名簿・席・ルール・経験から消える。定義は `endStrandedWait` in `src/logic/arena.ts`。
   - 最初の仲間（`INITIAL_MEMBERS`）はロストしない。残りの回数は1で止める。
 - 倒れた仲間は、ギルドで `WIPE_TUNE.reviveMaterials` の素材を払うと蘇生する。定義は `reviveMember` in `src/logic/arena.ts`。
@@ -802,7 +822,8 @@
 | `DIVE_TUNE.restMp` | 0.2 | 階の間で、生きている味方が最大 MP に対して取り戻す割合 |
 | `DIVE_TUNE.restSpirit` | 0.2 | 階の間で、生きている味方が最大の気力に対して取り戻す割合 |
 | `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値（試作の潜行） |
-| `DIVE_TUNE.moneyPerFloor` | 6 | 抜けた1階あたりの素材（`money`） |
+| `DIVE_TUNE.moneyPerFloor` | 6 | お金; 抜けた1階あたりの `GuildProgress.money` |
+| `DIVE_TUNE.materialsPerFloor` | 2 | 素材; 抜けた1階あたりの `GuildProgress.materials` |
 | `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階に着いた」が最初に選ぶ階 |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
@@ -821,6 +842,23 @@
 | --- | --- | --- |
 | `WIPE_TUNE.lostAfter` | 5 | 回; 遭難した仲間がロストするまでに、ほかの潜行か試合が終わってよい回数 |
 | `WIPE_TUNE.reviveMaterials` | 10 | 素材; 倒れた仲間1人を蘇生する費用 |
+
+名簿・スカウト・救助の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `GUILD_TUNE.rosterCap` | 8 | 人; 名簿が持てる仲間の数 |
+| `SCOUT_TUNE.candidates` | 3 | 人; 受付が持つスカウトの候補の数 |
+| `SCOUT_TUNE.seed` | 1 | 種; 最初の候補の組 |
+| `SCOUT_TUNE.minLevel` | 1 | レベル; 候補の今のレベルの下限 |
+| `SCOUT_TUNE.levelBelowGuildCap` | 1 | レベル; 候補の今のレベルをギルドの上限より下に置く幅 |
+| `SCOUT_TUNE.mageElements` | 2 | 属性; スカウトの魔法使いが使える属性の数 |
+| `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
+| `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
+| `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |
+| `RESCUE_TUNE.base` | 24 | お金; 救助の依頼の基準の値段 |
+| `RESCUE_TUNE.perFloor` | 6 | お金; 遭難した階1つあたりに足す値段 |
+| `RESCUE_TUNE.perMember` | 10 | お金; 遭難した仲間1人あたりに足す値段 |
 
 ダンジョンの値は `DUNGEONS` in `src/data/dungeons.ts`。すべて仮。
 

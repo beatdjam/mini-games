@@ -3,10 +3,22 @@
 // one without localStorage. ui/app/storage.ts writes it. A save from an older version starts from the beginning.
 import { RETREAT_KINDS, type GambitRule, type RetreatRule } from '../../data/gambits.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
+import { CLASSES } from '../../data/classes.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
+import { ALLY_ELEMENTS } from '../../data/elements.ts';
+import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
+import { SCOUT_TUNE } from '../../data/guild.ts';
 import { LEAGUES } from '../../data/leagues.ts';
-import { INITIAL_MEMBERS, ROSTER, ROSTER_ORDER, isSeat } from '../../data/roster.ts';
+import {
+  INITIAL_MEMBERS,
+  ROSTER,
+  ROSTER_ORDER,
+  TEMPERAMENTS,
+  isSeat,
+  type GuildMember,
+  type Temperament,
+} from '../../data/roster.ts';
 import {
   arenaParts,
   conqueredLeagues,
@@ -24,11 +36,12 @@ import {
 import type { GuildDive, GuildDiveMember } from '../dive.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
-import type { DungeonId, Seat } from '../../data/types.ts';
+import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
+import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 9;
+export const ARENA_SAVE_VERSION = 10;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -45,7 +58,13 @@ export interface RawGuildSave {
   stranded?: unknown;
   downed?: unknown;
   memberExp?: unknown;
+  money?: unknown;
   materials?: unknown;
+  scouted?: unknown;
+  scouts?: unknown;
+  scoutSeed?: unknown;
+  departed?: unknown;
+  retired?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
 }
@@ -61,8 +80,16 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   if (raw !== null && raw.v !== ARENA_SAVE_VERSION) return createGuildProgress();
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
-  const roster = readRoster(data.roster, cleared, conquered);
-  const rules = readRules(data.rules, cleared, roster, conquered.length);
+  const scouted = readScoutedMembers(data.scouted);
+  const scoutSeed = readScoutSeed(data.scoutSeed);
+  const scouts = readScouts(data.scouts, conquered.length, scoutSeed);
+  const departed = readDeparted(data.departed);
+  const roster = readRoster(data.roster, cleared, conquered, departed, scouted);
+  for (const id of Object.keys(scouted)) {
+    if (!roster.includes(id)) delete scouted[id];
+  }
+  const members: Record<string, GuildMember> = { ...ROSTER, ...scouted };
+  const rules = readRules(data.rules, cleared, roster, conquered.length, members);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
   // merged default here would make an old save look like a new one and leave the last of its four on the bench. A new
   // game has no saved object at all and starts from the default party.
@@ -79,11 +106,17 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     rules,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
-    dives: readDives(data.dives, rules),
+    dives: readDives(data.dives, rules, members),
     stranded: readStranded(data.stranded, roster, downed),
     downed,
-    memberExp: readMemberExp(data.memberExp, conquered.length),
+    memberExp: readMemberExp(data.memberExp, conquered.length, members),
+    money: readCount(data.money),
     materials: readCount(data.materials),
+    scouted,
+    scouts,
+    scoutSeed,
+    departed,
+    retired: readRetired(data.retired, roster),
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
   };
@@ -118,7 +151,13 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     stranded: progress.stranded,
     downed: progress.downed,
     memberExp: progress.memberExp,
+    money: progress.money,
     materials: progress.materials,
+    scouted: progress.scouted,
+    scouts: progress.scouts,
+    scoutSeed: progress.scoutSeed,
+    departed: progress.departed,
+    retired: progress.retired,
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
   };
@@ -131,16 +170,25 @@ function readConquered(_raw: unknown, cleared: number): string[] {
   return LEAGUES.map(league => league.id).filter(id => ids.has(id));
 }
 
-// The guild always has its first members; a conquered league adds the member it names.
-function readRoster(raw: unknown, cleared: number, conquered: readonly string[]): string[] {
+// The guild always has its first members; a conquered league adds the member it names. A scouted member joins from the
+// guild's own list, and a member that left for good stays out.
+function readRoster(
+  raw: unknown,
+  cleared: number,
+  conquered: readonly string[],
+  departed: readonly string[],
+  scouted: Readonly<Record<string, GuildMember>>,
+): string[] {
   const ids = new Set<string>([...INITIAL_MEMBERS, ...rosterFor(cleared)]);
   for (const league of LEAGUES) {
     if (conquered.includes(league.id) && league.recruit) ids.add(league.recruit);
   }
+  for (const id of Object.keys(scouted)) ids.add(id);
   if (Array.isArray(raw)) {
-    for (const id of raw) if (isString(id) && ROSTER[id]) ids.add(id);
+    for (const id of raw) if (isString(id) && (ROSTER[id] || scouted[id])) ids.add(id);
   }
-  return ROSTER_ORDER.filter(id => ids.has(id));
+  for (const id of departed) ids.delete(id);
+  return [...ROSTER_ORDER, ...Object.keys(scouted)].filter(id => ids.has(id));
 }
 
 // The rules are kept per member. An older save kept one list per party slot, but an older save now starts fresh, so
@@ -150,6 +198,7 @@ function readRules(
   cleared: number,
   roster: readonly string[],
   conquered: number,
+  members: Readonly<Record<string, GuildMember>>,
 ): Record<string, GambitRule[]> {
   const parts = arenaParts(cleared, roster);
   const out: Record<string, GambitRule[]> = {};
@@ -160,7 +209,7 @@ function readRules(
     }
   }
   for (const id of roster) {
-    const member = ROSTER[id];
+    const member = members[id];
     if (!member) continue;
     const parsed: GambitRule[] = [];
     for (const item of lists.get(id) ?? []) {
@@ -221,42 +270,51 @@ function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]
 
 // The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats, the rules they
 // took into it and the retreat rows. A dive that no longer fits the dungeon table is dropped.
-function readDives(raw: unknown, guildRules: Readonly<Record<string, readonly GambitRule[]>>): GuildDive[] {
+function readDives(
+  raw: unknown,
+  guildRules: Readonly<Record<string, readonly GambitRule[]>>,
+  members: Readonly<Record<string, GuildMember>>,
+): GuildDive[] {
   if (!Array.isArray(raw)) return [];
   const dives: GuildDive[] = [];
   for (const item of raw) {
-    const dive = readDive(item, guildRules);
+    const dive = readDive(item, guildRules, members);
     if (dive) dives.push(dive);
   }
   return dives;
 }
 
-function readDive(raw: unknown, guildRules: Readonly<Record<string, readonly GambitRule[]>>): GuildDive | null {
+function readDive(
+  raw: unknown,
+  guildRules: Readonly<Record<string, readonly GambitRule[]>>,
+  members: Readonly<Record<string, GuildMember>>,
+): GuildDive | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
   const dungeon = value.dungeon as DungeonId;
   const floors = DUNGEONS[dungeon].floors.length;
   if (!Array.isArray(value.members)) return null;
-  const members: GuildDiveMember[] = [];
+  const diveMembers: GuildDiveMember[] = [];
   for (const entry of value.members) {
-    const member = readDiveMember(entry);
+    const member = readDiveMember(entry, members);
     if (!member) return null;
-    members.push(member);
+    diveMembers.push(member);
   }
-  if (members.length === 0) return null;
+  if (diveMembers.length === 0) return null;
   return {
     dungeon,
     floorIndex: clampCount(value.floorIndex, 0, floors - 1),
     seed: readSeed(value.seed),
-    members,
-    rules: readDiveRules(value.rules, members, guildRules),
+    members: diveMembers,
+    rules: readDiveRules(value.rules, diveMembers, guildRules, members),
     retreat: readRetreatRules(value.retreat, floors),
     records: [],
     depth: clampCount(value.depth, 0, floors),
     end: null,
     exp: 0,
     money: 0,
+    materials: 0,
   };
 }
 
@@ -266,11 +324,12 @@ function readDiveRules(
   raw: unknown,
   members: readonly GuildDiveMember[],
   guildRules: Readonly<Record<string, readonly GambitRule[]>>,
+  defs: Readonly<Record<string, GuildMember>>,
 ): Record<string, GambitRule[]> {
   const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
   const rules: Record<string, GambitRule[]> = {};
   for (const member of members) {
-    const def = ROSTER[member.id];
+    const def = defs[member.id];
     if (!def) continue;
     const rawList = saved ? saved[member.id] : undefined;
     const list: readonly unknown[] = Array.isArray(rawList) ? rawList : (guildRules[member.id] ?? []);
@@ -284,10 +343,10 @@ function readDiveRules(
   return rules;
 }
 
-function readDiveMember(raw: unknown): GuildDiveMember | null {
+function readDiveMember(raw: unknown, members: Readonly<Record<string, GuildMember>>): GuildDiveMember | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.id !== 'string' || !ROSTER[value.id] || !isSeat(value.seat)) return null;
+  if (typeof value.id !== 'string' || !members[value.id] || !isSeat(value.seat)) return null;
   const hp = readNumber(value.hp);
   const mp = readNumber(value.mp);
   const spirit = readNumber(value.spirit);
@@ -367,14 +426,127 @@ function readStranded(
   return stranded;
 }
 
-function readMemberExp(raw: unknown, conquered: number): Record<string, number> {
+function readMemberExp(
+  raw: unknown,
+  conquered: number,
+  members: Readonly<Record<string, GuildMember>>,
+): Record<string, number> {
   const exp: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return exp;
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!ROSTER[id]) continue;
-    exp[id] = clampExperience(readCount(value), memberLevelCap(conquered, id));
+    const def = members[id];
+    if (!def) continue;
+    exp[id] = clampExperience(readCount(value), memberLevelCap(conquered, id, def));
   }
   return exp;
+}
+
+// The members a scout brought: each names its class, row, temperament, pace, growth cap and name. A member id the
+// scout shape cannot build is dropped.
+function readScoutedMembers(raw: unknown): Record<string, GuildMember> {
+  const scouted: Record<string, GuildMember> = {};
+  if (!raw || typeof raw !== 'object') return scouted;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    const member = readScoutedMember(id, value);
+    if (member) scouted[id] = member;
+  }
+  return scouted;
+}
+
+function readScoutedMember(id: string, raw: unknown): GuildMember | null {
+  if (!isScoutId(id) || !raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.classKind !== 'string' || !(value.classKind in CLASSES)) return null;
+  if (value.row !== 'front' && value.row !== 'back') return null;
+  if (typeof value.temperament !== 'string' || !(value.temperament in TEMPERAMENTS)) return null;
+  if (typeof value.growthKind !== 'string' || !(value.growthKind in GROWTH_PACE)) return null;
+  const growthCap = readNumber(value.growthCap);
+  const name = typeof value.name === 'string' ? value.name : '';
+  if (growthCap === null || name === '') return null;
+  const elements = readScoutElements(value.elements);
+  return {
+    id,
+    classKind: value.classKind as ClassKind,
+    row: value.row,
+    temperament: value.temperament as Temperament,
+    ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
+    name,
+    growthKind: value.growthKind as GrowthKind,
+    growthCap: clampCount(growthCap, 1, GROWTH_TUNE.maxLevel),
+    portrait: '',
+  };
+}
+
+// The candidates the desk holds: an absent list rebuilds the seed's three, and an empty list stays empty after a hire.
+function readScouts(raw: unknown, conquered: number, seed: number): ScoutCandidate[] {
+  if (!Array.isArray(raw)) return scoutCandidates(seed, conquered);
+  const scouts: ScoutCandidate[] = [];
+  for (const item of raw) {
+    const candidate = readScoutCandidate(item);
+    if (candidate) scouts.push(candidate);
+  }
+  return scouts;
+}
+
+function readScoutCandidate(raw: unknown): ScoutCandidate | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.id !== 'string' || !isScoutId(value.id)) return null;
+  if (typeof value.name !== 'string' || value.name === '') return null;
+  if (typeof value.classKind !== 'string' || !(value.classKind in CLASSES)) return null;
+  if (typeof value.temperament !== 'string' || !(value.temperament in TEMPERAMENTS)) return null;
+  if (typeof value.growthKind !== 'string' || !(value.growthKind in GROWTH_PACE)) return null;
+  const level = readNumber(value.level);
+  const growthCap = readNumber(value.growthCap);
+  if (level === null || growthCap === null) return null;
+  const cappedLevel = clampCount(level, 1, GROWTH_TUNE.maxLevel);
+  const cappedGrowth = clampCount(growthCap, cappedLevel, GROWTH_TUNE.maxLevel);
+  const elements = readScoutElements(value.elements);
+  return {
+    id: value.id,
+    name: value.name,
+    classKind: value.classKind as ClassKind,
+    temperament: value.temperament as Temperament,
+    ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
+    level: cappedLevel,
+    growthKind: value.growthKind as GrowthKind,
+    growthCap: cappedGrowth,
+    price: scoutPrice(cappedLevel, cappedGrowth),
+  };
+}
+
+function readScoutElements(raw: unknown): Element[] {
+  if (!Array.isArray(raw)) return [];
+  const elements: Element[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !(ALLY_ELEMENTS as readonly string[]).includes(item)) continue;
+    if (!elements.includes(item as Element)) elements.push(item as Element);
+  }
+  return elements;
+}
+
+function readScoutSeed(raw: unknown): number {
+  const seed = readNumber(raw);
+  return seed === null ? SCOUT_TUNE.seed : seed >>> 0;
+}
+
+// The members who left the guild for good. A member the game still knows stays out of the roster.
+function readDeparted(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isString).filter(unique);
+}
+
+// The retired members still in the roster, once each.
+function readRetired(raw: unknown, roster: readonly string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isString)
+    .filter(id => roster.includes(id))
+    .filter(unique);
+}
+
+function isScoutId(id: string): boolean {
+  return /^scout-\d+-\d+$/.test(id);
 }
 
 function readCount(value: unknown): number {

@@ -11,6 +11,7 @@ import type { DungeonId, EncounterId } from '../../data/types.ts';
 import {
   guildLevelCap,
   guildParts,
+  memberDef,
   memberSlotsFor,
   type ArenaSettle,
   type GuildProgress,
@@ -349,7 +350,11 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     end: result.end,
     headline: diveHeadlineModel(result.end),
     match: t(`dungeon.${dive.dungeon}`),
-    facts: [t('dive.depth', { n: result.depth }), t('dive.materials', { n: result.money })],
+    facts: [
+      t('dive.depth', { n: result.depth }),
+      t('dive.money', { n: result.money }),
+      t('dive.materials', { n: result.materials }),
+    ],
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
     actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
@@ -362,7 +367,10 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
 
 // One member's experience row: a level-up names the levels before and after it, and a member at its cap takes no more.
 function diveExpShare(arena: GuildProgress, dive: GuildDive, share: { id: string; exp: number }): DiveExpShareModel {
-  const after = levelProgress(arena.memberExp[share.id] ?? 0, memberLevelCap(arena.conquered.length, share.id));
+  const after = levelProgress(
+    arena.memberExp[share.id] ?? 0,
+    memberLevelCap(arena.conquered.length, share.id, memberDef(arena, share.id)),
+  );
   const before = dive.levelsBefore?.[share.id] ?? after.level;
   return {
     name: `${t(`member.${share.id}`)} `,

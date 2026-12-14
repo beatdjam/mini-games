@@ -65,6 +65,7 @@ export interface GuildDive {
   end: DiveEnd | null;
   exp: number;
   money: number;
+  materials: number;
   // The experience each member carried home, by id. The settle fills it; a dive the save read back has none yet.
   expShares?: Record<string, number>;
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does
@@ -120,6 +121,7 @@ export interface DiveResult {
   depth: number;
   exp: number;
   money: number;
+  materials: number;
   hpRatio: number;
   floors: readonly DiveFloor[];
 }
@@ -271,6 +273,7 @@ export function diveResult(dive: DiveState): DiveResult {
     depth: dive.depth,
     exp: dive.exp,
     money: dive.money,
+    materials: 0,
     hpRatio: partyHpRatio(dive.members),
     floors: dive.records,
   };

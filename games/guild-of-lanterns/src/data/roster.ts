@@ -1,6 +1,7 @@
 // The guild's roster: who can join the party, their class, row and temperament. Every member is provisional (仮).
 // Names and temperament sentences live in the language files under "member." and "temperament.".
 import type { ActionKind, ConditionKind } from './gambits.ts';
+import type { GrowthKind } from './growth.ts';
 import type { ClassKind, Element, Row, Seat } from './types.ts';
 
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
@@ -21,6 +22,12 @@ export interface GuildMember {
   elements?: readonly Element[]; // the attributes a mage may cast; another class leaves it out
   mastery?: readonly MasteryStep[]; // what the member learns as its mastery rises
   masteryThresholds?: readonly number[]; // kept for the dungeon; the arena's rank comes from conquests alone
+  // A scouted member carries the key of its own name, pace and growth cap, since no table row describes it. A fixed
+  // member leaves these out and takes its name from i18n and its pace and cap from MEMBER_GROWTH.
+  name?: string; // the i18n key of a scouted member's name
+  growthKind?: GrowthKind;
+  growthCap?: number;
+  portrait?: string; // empty for a scouted member: the roster shows the class emblem in its place
 }
 
 // The parts a temperament keeps out: an action in this list cannot be put in that member's rules.

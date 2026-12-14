@@ -2,7 +2,7 @@
 // not the normal one. A member at its cap shows the cap's word in place of the band. The roster's cards and the build
 // screen's member card read the same way.
 import { t } from '@engine/core/index.ts';
-import { memberGrowthKind, memberLevelProgress, type GuildProgress } from '../../logic/arena.ts';
+import { memberGrowth, memberLevelProgress, type GuildProgress } from '../../logic/arena.ts';
 
 export function levelRow(progress: GuildProgress, id: string, className: string): HTMLElement {
   const path = memberLevelProgress(progress, id);
@@ -13,7 +13,7 @@ export function levelRow(progress: GuildProgress, id: string, className: string)
   level.className = 'level-tag';
   level.textContent = t('guild.memberLevel', { n: path.level });
   row.append(level);
-  const kind = memberGrowthKind(id);
+  const kind = memberGrowth(progress, id);
   if (kind !== 'normal') {
     const growth = document.createElement('span');
     growth.className = 'level-growth';
