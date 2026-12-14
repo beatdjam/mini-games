@@ -11,6 +11,8 @@ import {
   allySeat,
   boardModel,
   buildHeading,
+  buildPurpose,
+  buildScreenParts,
   enemyPlacements,
   enemySeat,
   groupSlots,
@@ -140,5 +142,45 @@ test('the build heading names the league match, the trial, the dive or the guild
   );
   expect(buildHeading({ mode: 'dungeon', league: null, matchIndex: 0, dungeonId: 'forest', encounter: 'field' })).toBe(
     t('dive.departHeading', { dungeon: t('dungeon.forest') }),
+  );
+});
+
+test('the build screen keeps only the top row and the main button apart', () => {
+  const league = LEAGUES[0]!;
+  const arena = buildScreenParts({
+    mode: 'league',
+    league,
+    matchIndex: 0,
+    dungeonId: 'forest',
+    encounter: 'field',
+  });
+  expect(arena.heading).toBe(t('arena.matchPurpose', { league: t('league.novice'), n: 1 }));
+  expect(arena.primary).toBe(t('arena.fight'));
+  expect(arena.back).toBe(t('guild.backToLeague'));
+  expect(arena).toMatchObject({ floors: false, picks: false, selects: 'none', retreat: false, arena: true });
+
+  const dungeon = buildScreenParts({
+    mode: 'dungeon',
+    league: null,
+    matchIndex: 0,
+    dungeonId: 'forest',
+    encounter: 'field',
+  });
+  expect(dungeon.heading).toBe(t('dive.departHeading', { dungeon: t('dungeon.forest') }));
+  expect(dungeon.primary).toBe(t('battle.dive'));
+  expect(dungeon.back).toBe(t('guild.back'));
+  expect(dungeon).toMatchObject({ floors: true, picks: true, selects: 'none', retreat: true, arena: false });
+
+  // The trial keeps every picker, and its dive keeps the dungeon, the level and the preset but not the encounter.
+  expect(
+    buildScreenParts({ mode: 'trial', league: null, matchIndex: 0, dungeonId: 'forest', encounter: 'field' }).selects,
+  ).toBe('all');
+  expect(
+    buildScreenParts({ mode: 'dive', league: null, matchIndex: 0, dungeonId: 'forest', encounter: 'field' }),
+  ).toMatchObject({ selects: 'dive', floors: true, picks: false, retreat: true, primary: t('battle.dive') });
+
+  // The purpose is the match's league and place; the longer heading keeps the match's own name.
+  expect(buildPurpose({ mode: 'league', league, matchIndex: 0, dungeonId: 'forest', encounter: 'field' })).toBe(
+    t('arena.matchPurpose', { league: t('league.novice'), n: 1 }),
   );
 });

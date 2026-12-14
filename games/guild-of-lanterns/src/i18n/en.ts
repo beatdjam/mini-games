@@ -385,6 +385,7 @@ LANG.en = {
     'arena.match.wingWall': 'Wing Wall',
     'arena.match.flood': 'Flood',
     'arena.matchHeading': '{league}, match {n}: {name}',
+    'arena.matchPurpose': '{league}, match {n}',
     'arena.matchLine': '{league} · match {n}',
     'guild.title': 'Guild',
     'guild.home': 'Home',

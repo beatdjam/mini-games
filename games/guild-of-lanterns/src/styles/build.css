@@ -5,9 +5,11 @@
 }
 
 .arena-enemies {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  min-width: 0;
 }
 
 .arena-row {
@@ -42,6 +44,12 @@
 .arena-enemy-name {
   font-weight: 600;
   font-size: var(--gl-font-small);
+}
+
+.arena-enemy-count {
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .reach-mark {

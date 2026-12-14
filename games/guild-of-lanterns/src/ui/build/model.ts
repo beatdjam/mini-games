@@ -118,6 +118,52 @@ export function buildHeading(input: BuildHeadingInput): string {
   return t('battle.trialHeading', { encounter: t(`encounter.${input.encounter}`) });
 }
 
+// What the build screen is for, in the top row: the league and its match, or the dungeon about to be entered.
+export function buildPurpose(input: BuildHeadingInput): string {
+  if (input.mode === 'league') {
+    const league = input.league ?? LEAGUES[0]!;
+    const indexes = leagueMatchIndexes(league);
+    const position = Math.max(1, indexes.indexOf(input.matchIndex) + 1);
+    return t('arena.matchPurpose', { league: t(`league.${league.id}`), n: position });
+  }
+  return buildHeading(input);
+}
+
+// How much of the top row's controls a mode keeps. The trial keeps every picker, its dive only the dungeon, the level
+// and the preset, and the two guild ways in keep only their own row.
+export type BuildSelects = 'all' | 'dive' | 'none';
+
+// The one build screen's mode-specific parts. A league match and a dungeon departure share the whole screen; only the
+// top row and the main button tell them apart.
+export interface BuildScreenParts {
+  heading: string;
+  primary: string;
+  back: string;
+  floors: boolean;
+  picks: boolean;
+  selects: BuildSelects;
+  retreat: boolean;
+  arena: boolean;
+  testRun: boolean;
+}
+
+export function buildScreenParts(input: BuildHeadingInput): BuildScreenParts {
+  const league = input.mode === 'league';
+  const dungeon = input.mode === 'dungeon';
+  const dive = input.mode === 'dive';
+  return {
+    heading: buildPurpose(input),
+    primary: league ? t('arena.fight') : dungeon || dive ? t('battle.dive') : t('battle.fight'),
+    back: league ? t('guild.backToLeague') : t('guild.back'),
+    floors: dungeon || dive,
+    picks: dungeon,
+    selects: input.mode === 'trial' ? 'all' : dive ? 'dive' : 'none',
+    retreat: dungeon || dive,
+    arena: league,
+    testRun: league,
+  };
+}
+
 // The six slots of a row, centred: one group in the middle, two at the ends, three across.
 export function groupSlots(count: number): number[] {
   if (count <= 0) return [];
