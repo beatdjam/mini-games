@@ -3,12 +3,13 @@
 // ui/fight/miniStage.ts; this file makes the cards and keeps them up to date.
 import { el, t } from '@engine/core/index.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
-import type { DungeonId } from '../../data/types.ts';
+import type { ClassKind, DungeonId } from '../../data/types.ts';
 import type { GuildDive, GuildDiveMember } from '../../logic/dive.ts';
 import { guildDiveMaxes } from '../../logic/guildDive.ts';
-import type { GuildProgress } from '../../logic/arena.ts';
+import { memberDef, type GuildProgress } from '../../logic/arena.ts';
 import type { BattleRun } from '../../logic/battle.ts';
 import { memberFaceUrl, memberNameById } from '../members.ts';
+import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import type { GuildPlayback } from '../app/runtime.ts';
 import { MiniStage } from '../fight/miniStage.ts';
@@ -30,6 +31,7 @@ export interface WatchMemberModel {
   maxHp: number;
   alive: boolean;
   face: string | null;
+  classKind: ClassKind;
 }
 
 export interface WatchPartyModel {
@@ -79,7 +81,8 @@ function watchMember(
     hp: ally?.hp ?? member.hp,
     maxHp: ally?.maxHp ?? maxHp,
     alive: ally?.alive ?? member.alive,
-    face: memberFaceUrl(member.id),
+    face: memberFaceUrl(memberDef(arena, member.id)),
+    classKind: memberDef(arena, member.id)?.classKind ?? 'swordsman',
   };
 }
 
@@ -144,7 +147,7 @@ function watchHpRow(member: WatchMemberModel): HTMLElement {
   row.className = 'watch-hp';
   row.dataset.member = member.id;
   if (!member.alive) row.classList.add('downed');
-  if (member.face) row.append(faceImage({ src: member.face, className: 'seat-emblem watch-hp-face' }));
+  row.append(faceImage({ src: member.face ?? emblemImage(member.classKind), className: 'seat-emblem watch-hp-face' }));
   const seat = document.createElement('span');
   seat.className = 'watch-hp-seat';
   seat.textContent = String(member.seat);

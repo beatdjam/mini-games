@@ -206,9 +206,9 @@ test('a scouted member keeps the Japanese name its candidate came with', () => {
   const candidate = arena.scouts[0]!;
   expect(hireScout(arena, candidate.id)).toBe(true);
   const detail = rosterDetailModel(arena, candidate.id, null, 0)!;
-  expect(candidate.name.startsWith('scout.name.')).toBe(true);
+  expect(candidate.name.startsWith('member.name.')).toBe(true);
   expect(detail.name).toBe(t(candidate.name));
-  expect(detail.name).not.toContain('scout.name.');
+  expect(detail.name).not.toContain('member.name.');
 });
 
 test('the conquests still needed for a rank fall as leagues are conquered', () => {

@@ -5,6 +5,7 @@ import {
   COMMON_ACTIONS,
   RETREAT_KINDS,
   type ActionKind,
+  type ConditionKind,
   type GambitRule,
   type RetreatRule,
 } from '../../data/gambits.ts';
@@ -37,7 +38,6 @@ import {
   openTrainingHall,
   partySeats,
   refreshOpenDungeons,
-  rosterFor,
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
@@ -45,11 +45,12 @@ import type { GuildDive, GuildDiveMember, DiveParty, LeagueRescue, SettledDive }
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
+import { guildMembers, takenFor } from '../guild/memberPool.ts';
 import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 15;
+export const ARENA_SAVE_VERSION = 16;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -71,7 +72,8 @@ export interface RawGuildSave {
   memberExp?: unknown;
   money?: unknown;
   materials?: unknown;
-  scouted?: unknown;
+  guildSeed?: unknown;
+  members?: unknown;
   scouts?: unknown;
   scoutSeed?: unknown;
   departed?: unknown;
@@ -97,15 +99,18 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   if (raw !== null && raw.v !== ARENA_SAVE_VERSION) return createGuildProgress();
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
-  const scouted = readScoutedMembers(data.scouted);
-  const scoutSeed = readScoutSeed(data.scoutSeed);
-  const scouts = readScouts(data.scouts, conquered.length, scoutSeed);
+  // A save from this version names every member player and scout. The default guild is read only when no save exists,
+  // so a page load does not draw a second set of people.
+  const saved = raw ?? data;
+  const guildSeed = readSeed(saved.guildSeed);
+  const members = readMembers(saved.members, guildSeed);
+  const scoutSeed = readScoutSeed(saved.scoutSeed);
+  const scouts = readScouts(saved.scouts, conquered.length, scoutSeed, members);
   const departed = readDeparted(data.departed);
-  const roster = readRoster(data.roster, cleared, conquered, departed, scouted);
-  for (const id of Object.keys(scouted)) {
-    if (!roster.includes(id)) delete scouted[id];
+  const roster = readRoster(saved.roster, conquered, departed, members);
+  for (const id of Object.keys(members)) {
+    if (!ROSTER_ORDER.includes(id) && !roster.includes(id)) delete members[id];
   }
-  const members: Record<string, GuildMember> = { ...ROSTER, ...scouted };
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
   const fallbacks = readFallbacks(data.fallbacks, roster, members);
   // A save from before the party choice has no party of its own, so it sends the members it used to send. Using the
@@ -125,7 +130,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     conquered,
     roster,
     party,
-    seats: readSeats(savedSeats, data.rows, party),
+    seats: readSeats(savedSeats, data.rows, party, members),
     rules,
     fallbacks,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
@@ -138,7 +143,8 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
     memberExp: readMemberExp(data.memberExp, conquered.length, members),
     money: readMoney(data.money),
     materials: readCount(data.materials),
-    scouted,
+    guildSeed,
+    members,
     scouts,
     scoutSeed,
     departed,
@@ -206,7 +212,8 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     memberExp: progress.memberExp,
     money: progress.money,
     materials: progress.materials,
-    scouted: progress.scouted,
+    guildSeed: progress.guildSeed,
+    members: progress.members,
     scouts: progress.scouts,
     scoutSeed: progress.scoutSeed,
     departed: progress.departed,
@@ -229,25 +236,23 @@ function readConquered(_raw: unknown, cleared: number): string[] {
   return LEAGUES.map(league => league.id).filter(id => ids.has(id));
 }
 
-// The guild always has its first members; a conquered league adds the member it names. A scouted member joins from the
-// guild's own list, and a member that left for good stays out.
+// The guild always has its first members; a conquered league adds the member its slot names. A member the save names
+// that the guild holds joins too, and a member that left for good stays out.
 function readRoster(
   raw: unknown,
-  cleared: number,
   conquered: readonly string[],
   departed: readonly string[],
-  scouted: Readonly<Record<string, GuildMember>>,
+  members: Readonly<Record<string, GuildMember>>,
 ): string[] {
-  const ids = new Set<string>([...INITIAL_MEMBERS, ...rosterFor(cleared)]);
+  const ids = new Set<string>(INITIAL_MEMBERS);
   for (const league of LEAGUES) {
     if (conquered.includes(league.id) && league.recruit) ids.add(league.recruit);
   }
-  for (const id of Object.keys(scouted)) ids.add(id);
   if (Array.isArray(raw)) {
-    for (const id of raw) if (isString(id) && (ROSTER[id] || scouted[id])) ids.add(id);
+    for (const id of raw) if (isString(id) && members[id]) ids.add(id);
   }
   for (const id of departed) ids.delete(id);
-  return [...ROSTER_ORDER, ...Object.keys(scouted)].filter(id => ids.has(id));
+  return [...ROSTER_ORDER, ...Object.keys(members).filter(id => !ROSTER_ORDER.includes(id))].filter(id => ids.has(id));
 }
 
 // The rules are kept per member. An older save kept one list per party slot, but an older save now starts fresh, so
@@ -259,7 +264,7 @@ function readRules(
   conquered: number,
   members: Readonly<Record<string, GuildMember>>,
 ): Record<string, GambitRule[]> {
-  const parts = arenaParts(cleared, roster);
+  const parts = arenaParts(cleared, roster, members);
   const out: Record<string, GambitRule[]> = {};
   const lists = new Map<string, readonly unknown[]>();
   if (raw && typeof raw === 'object') {
@@ -317,7 +322,12 @@ function readParty(raw: unknown, roster: readonly string[], seats: number): stri
 
 // The seat each member sits in. A save from before the seat grid has rows and a line order instead, so its front members
 // take seats from 1 and its back members from 4, in that order.
-function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]): Record<string, Seat> {
+function readSeats(
+  rawSeats: unknown,
+  rawRows: unknown,
+  party: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+): Record<string, Seat> {
   const seats: Record<string, Seat> = {};
   if (rawSeats && typeof rawSeats === 'object') {
     const used = new Set<Seat>();
@@ -334,7 +344,7 @@ function readSeats(rawSeats: unknown, rawRows: unknown, party: readonly string[]
   let back = 4;
   for (const id of party) {
     const raw = rows[id];
-    const row = raw === 'front' || raw === 'back' ? raw : (ROSTER[id]?.row ?? 'front');
+    const row = raw === 'front' || raw === 'back' ? raw : (members[id]?.row ?? 'front');
     if (row === 'front') {
       seats[id] = Math.min(3, front++) as Seat;
     } else {
@@ -613,28 +623,40 @@ function readMemberExp(
   return exp;
 }
 
-// The members a scout brought: each names its class, row, temperament, pace, growth cap and name. A member id the
-// scout shape cannot build is dropped.
-function readScoutedMembers(raw: unknown): Record<string, GuildMember> {
-  const scouted: Record<string, GuildMember> = {};
-  if (!raw || typeof raw !== 'object') return scouted;
-  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    const member = readScoutedMember(id, value);
-    if (member) scouted[id] = member;
+// The members the guild can name: the eight slots, filled from the save or from the guild's seed when a row is
+// missing, and every scout it hired. A row whose shape or slot class no longer fits is dropped.
+function readMembers(raw: unknown, seed: number): Record<string, GuildMember> {
+  const drawn = guildMembers(seed);
+  const members: Record<string, GuildMember> = {};
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  for (const id of ROSTER_ORDER) {
+    const member = readMember(id, saved[id]) ?? drawn[id];
+    if (member) members[id] = member;
   }
-  return scouted;
+  for (const [id, value] of Object.entries(saved)) {
+    if (ROSTER_ORDER.includes(id)) continue;
+    const member = readMember(id, value);
+    if (member) members[id] = member;
+  }
+  return members;
 }
 
-function readScoutedMember(id: string, raw: unknown): GuildMember | null {
-  if (!isScoutId(id) || !raw || typeof raw !== 'object') return null;
+function readMember(id: string, raw: unknown): GuildMember | null {
+  if (!isMemberId(id) || !raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
+  const slot = ROSTER[id];
+  if (slot && value.classKind !== slot.classKind) return null;
   if (typeof value.classKind !== 'string' || !(value.classKind in CLASSES)) return null;
   if (value.row !== 'front' && value.row !== 'back') return null;
   if (typeof value.temperament !== 'string' || !(value.temperament in TEMPERAMENTS)) return null;
   if (typeof value.growthKind !== 'string' || !(value.growthKind in GROWTH_PACE)) return null;
+  if (typeof value.condition !== 'string' || !(CONDITION_KINDS as readonly string[]).includes(value.condition)) {
+    return null;
+  }
   const growthCap = readNumber(value.growthCap);
   const name = typeof value.name === 'string' ? value.name : '';
-  if (growthCap === null || name === '') return null;
+  const face = typeof value.face === 'string' ? value.face : '';
+  if (growthCap === null || name === '' || face === '') return null;
   const elements = readScoutElements(value.elements);
   return {
     id,
@@ -642,16 +664,24 @@ function readScoutedMember(id: string, raw: unknown): GuildMember | null {
     row: value.row,
     temperament: value.temperament as Temperament,
     ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
+    ...(slot?.mastery ? { mastery: slot.mastery } : {}),
     name,
+    face,
     growthKind: value.growthKind as GrowthKind,
     growthCap: clampCount(growthCap, 1, GROWTH_TUNE.maxLevel),
-    portrait: '',
+    condition: value.condition as ConditionKind,
   };
 }
 
 // The candidates the desk holds: an absent list rebuilds the seed's three, and an empty list stays empty after a hire.
-function readScouts(raw: unknown, conquered: number, seed: number): ScoutCandidate[] {
-  if (!Array.isArray(raw)) return scoutCandidates(seed, conquered);
+// A rebuilt desk keeps away from the names and faces the guild already shows.
+function readScouts(
+  raw: unknown,
+  conquered: number,
+  seed: number,
+  members: Readonly<Record<string, GuildMember>>,
+): ScoutCandidate[] {
+  if (!Array.isArray(raw)) return scoutCandidates(seed, conquered, takenFor(members));
   const scouts: ScoutCandidate[] = [];
   for (const item of raw) {
     const candidate = readScoutCandidate(item);
@@ -665,9 +695,13 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
   const value = raw as Record<string, unknown>;
   if (typeof value.id !== 'string' || !isScoutId(value.id)) return null;
   if (typeof value.name !== 'string' || value.name === '') return null;
+  if (typeof value.face !== 'string' || value.face === '') return null;
   if (typeof value.classKind !== 'string' || !(value.classKind in CLASSES)) return null;
   if (typeof value.temperament !== 'string' || !(value.temperament in TEMPERAMENTS)) return null;
   if (typeof value.growthKind !== 'string' || !(value.growthKind in GROWTH_PACE)) return null;
+  if (typeof value.condition !== 'string' || !(CONDITION_KINDS as readonly string[]).includes(value.condition)) {
+    return null;
+  }
   const level = readNumber(value.level);
   const growthCap = readNumber(value.growthCap);
   if (level === null || growthCap === null) return null;
@@ -677,12 +711,14 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
   return {
     id: value.id,
     name: value.name,
+    face: value.face,
     classKind: value.classKind as ClassKind,
     temperament: value.temperament as Temperament,
     ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
     level: cappedLevel,
     growthKind: value.growthKind as GrowthKind,
     growthCap: cappedGrowth,
+    condition: value.condition as ConditionKind,
     price: scoutPrice(cappedLevel, cappedGrowth),
   };
 }
@@ -745,6 +781,10 @@ function readApprentices(raw: unknown, teachers: readonly string[], roster: read
     used.add(id);
   }
   return apprentices;
+}
+
+function isMemberId(id: string): boolean {
+  return ROSTER_ORDER.includes(id) || isScoutId(id);
 }
 
 function isScoutId(id: string): boolean {

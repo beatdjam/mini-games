@@ -2,15 +2,9 @@
 // the class growth is spread over, and the level and values the enemies fight with. It reads the tables and never
 // draws. Everything here is provisional (仮).
 import { ARENA_MATCHES } from '../data/arena.ts';
-import {
-  ARENA_ENEMY_LEVELS,
-  ENEMY_GROWTH,
-  GROWTH_PACE,
-  GROWTH_TUNE,
-  MEMBER_GROWTH,
-  type GrowthKind,
-} from '../data/growth.ts';
+import { ARENA_ENEMY_LEVELS, ENEMY_GROWTH, GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../data/growth.ts';
 import { leagueMatchIndexes, leagueOfMatch } from '../data/leagues.ts';
+import { ROSTER } from '../data/roster.ts';
 import type { EnemyDef } from '../data/types.ts';
 
 // The experience one level asks, from that level to the next.
@@ -42,21 +36,21 @@ export function guildLevelCap(conquered: number): number {
   return caps[at]!;
 }
 
-// The pace and the personal cap a member brings. A fixed member reads them from MEMBER_GROWTH; a scouted member
-// carries its own pair, and a member the tables do not name grows normally to the deepest level.
+// The pace and the personal cap a member brings. A drawn or scouted member carries its own pair in its profile; a slot
+// the tables name falls back to its fixed row, and a member the tables do not name grows normally to the deepest level.
 export interface GrowthProfile {
   growthKind?: GrowthKind;
   growthCap?: number;
 }
 
-// The member's pace. A member the table does not name grows at the normal pace.
+// The member's pace. A member with no profile reads the fixed slot's own pace, or the normal one.
 export function memberGrowthKind(id: string, profile?: GrowthProfile): GrowthKind {
-  return profile?.growthKind ?? MEMBER_GROWTH[id]?.kind ?? 'normal';
+  return profile?.growthKind ?? ROSTER[id]?.growthKind ?? 'normal';
 }
 
 // The level the member can never pass on its own, however many leagues are conquered.
 export function memberPersonalCap(id: string, profile?: GrowthProfile): number {
-  return profile?.growthCap ?? MEMBER_GROWTH[id]?.cap ?? GROWTH_TUNE.maxLevel;
+  return profile?.growthCap ?? ROSTER[id]?.growthCap ?? GROWTH_TUNE.maxLevel;
 }
 
 // The level the member can never pass: the smaller of the guild's cap and its own.

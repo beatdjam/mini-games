@@ -21,25 +21,6 @@ export const GROWTH_PACE: Readonly<Record<GrowthKind, GrowthPace>> = {
   late: { first: 0.6, after: 1.4, turnAt: 10 },
 };
 
-// A member's own growth: how its class values spread over its levels, and the level it can never pass, however many
-// leagues are conquered. The personal cap is for the scout that is not built yet; the eight members all grow to the
-// deepest guild cap. Everything here is provisional (仮).
-export interface MemberGrowth {
-  kind: GrowthKind;
-  cap: number;
-}
-
-export const MEMBER_GROWTH: Readonly<Record<string, MemberGrowth>> = {
-  'swordsman-1': { kind: 'early', cap: 30 },
-  'swordsman-2': { kind: 'late', cap: 30 },
-  'archer-1': { kind: 'normal', cap: 30 },
-  'mage-1': { kind: 'early', cap: 30 },
-  'cleric-1': { kind: 'normal', cap: 30 },
-  'archer-2': { kind: 'late', cap: 30 },
-  'mage-2': { kind: 'late', cap: 30 },
-  'swordsman-3': { kind: 'normal', cap: 30 },
-};
-
 // The experience the next level asks is `expBase × level ^ expPower`, rounded. The guild's level cap starts at the
 // first value and each conquered league raises it to the next. Everything here is provisional (仮).
 export const GROWTH_TUNE = {

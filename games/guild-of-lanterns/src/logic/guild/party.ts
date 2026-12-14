@@ -13,7 +13,6 @@ import {
   COMMON_CONDITIONS,
   FORMATION_TUNE,
   FRONT_SEATS,
-  ROSTER,
   SEATS,
   formationFrontMax,
   isSeat,
@@ -55,7 +54,7 @@ export function normalizeFormation(progress: GuildProgress): void {
   const apprentices = new Set(Object.values(progress.apprentices));
   progress.party = progress.party.filter(
     (id, at) =>
-      (progress.scouted[id] ?? ROSTER[id]) &&
+      progress.members[id] &&
       !progress.retired.includes(id) &&
       !progress.teachers.includes(id) &&
       !apprentices.has(id) &&
@@ -135,7 +134,7 @@ function assignMissingSeats(progress: GuildProgress): void {
   }
   for (const id of progress.party) {
     if (progress.seats[id]) continue;
-    const preferred = (progress.scouted[id] ?? ROSTER[id])?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const preferred = progress.members[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
     const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
     if (seat === undefined) break;
     progress.seats[id] = seat;
@@ -251,6 +250,11 @@ export function normalizeArenaRules(rules: readonly (readonly GambitRule[])[], p
       classKind: parts.allies[i].classKind,
       row: parts.allies[i].row,
       temperament: 'brave',
+      name: 'member.name.lisa',
+      face: 'swordsman-1',
+      growthKind: 'normal',
+      growthCap: 30,
+      condition: 'nearestEnemy',
     };
     out.push(normalizeMemberRules(rules[i] ?? [], parts, member));
   }

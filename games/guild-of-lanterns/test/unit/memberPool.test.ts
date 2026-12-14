@@ -1,0 +1,94 @@
+import { expect, test } from 'vitest';
+import { INITIAL_MEMBERS, ROSTER_ORDER } from '../../src/data/roster.ts';
+import { createGuildProgress, memberDef } from '../../src/logic/arena.ts';
+import { emptyTaken, guildMembers, takenFor } from '../../src/logic/guild/memberPool.ts';
+import { scoutCandidates, scoutMember } from '../../src/logic/guild/scout.ts';
+import { guildSaveShape, readGuildSave } from '../../src/logic/save/guild.ts';
+
+test('the same guild seed draws the same people, and another seed another guild', () => {
+  const first = guildMembers(1213);
+  expect(guildMembers(1213)).toEqual(first);
+  expect(guildMembers(1214)).not.toEqual(first);
+  for (const id of ROSTER_ORDER) {
+    expect(first[id]?.id).toBe(id);
+    expect(first[id]?.classKind).toBe(guildMembers(1213)[id]?.classKind);
+  }
+});
+
+test('a guild carries one of each name and face while the pool lasts', () => {
+  for (const seed of [1, 2, 77, 9101]) {
+    const members = guildMembers(seed);
+    const names = Object.values(members).map(member => member.name);
+    const faces = Object.values(members).map(member => member.face);
+    expect(new Set(names).size).toBe(names.length);
+    expect(new Set(faces).size).toBe(faces.length);
+  }
+});
+
+test('the first four keep the classes the guild starts with', () => {
+  const members = guildMembers(55);
+  const classes = INITIAL_MEMBERS.map(id => members[id]!.classKind);
+  expect(classes.filter(kind => kind === 'swordsman')).toHaveLength(2);
+  expect(classes).toContain('archer');
+  expect(classes).toContain('mage');
+  expect(
+    INITIAL_MEMBERS.every(id => members[id]?.row === (members[id]!.classKind === 'swordsman' ? 'front' : 'back')),
+  ).toBe(true);
+});
+
+test('a new guild draws its members from its seed', () => {
+  const progress = createGuildProgress({ seed: 8800 });
+  for (const id of INITIAL_MEMBERS) expect(memberDef(progress, id)).toBeTruthy();
+  expect(progress.guildSeed).toBe(8800);
+  const again = createGuildProgress({ seed: 8800 });
+  expect(again.members).toEqual(progress.members);
+});
+
+test('the desk draws the same candidates from a seed, apart from the guild names and each other', () => {
+  const members = guildMembers(31);
+  const taken = takenFor(members);
+  const first = scoutCandidates(17, 0, taken);
+  expect(scoutCandidates(17, 0, taken)).toEqual(first);
+  expect(scoutCandidates(18, 0, taken)).not.toEqual(first);
+  const names = [...taken.names, ...first.map(candidate => candidate.name)];
+  expect(new Set(names).size).toBe(names.length);
+  const faces = [...taken.faces, ...first.map(candidate => candidate.face)];
+  expect(new Set(faces).size).toBe(faces.length);
+  for (const candidate of first) {
+    expect(candidate.face).toMatch(/^scout-/);
+    expect(candidate.condition).toBeTruthy();
+    const member = scoutMember(candidate);
+    expect(member.name).toBe(candidate.name);
+    expect(member.face).toBe(candidate.face);
+    expect(member.growthKind).toBe(candidate.growthKind);
+    expect(member.growthCap).toBe(candidate.growthCap);
+    expect(member.condition).toBe(candidate.condition);
+  }
+});
+
+test('a guild that names members to avoid gets no second of a name', () => {
+  const taken = { names: ['member.name.lisa'], faces: [] as string[] };
+  const look = scoutCandidates(5, 0, taken)[0]!;
+  expect(look.name).not.toBe('member.name.lisa');
+  expect(emptyTaken()).toEqual({ names: [], faces: [] });
+});
+
+test('a save keeps the drawn face, name, temperament, growth and condition', () => {
+  const progress = createGuildProgress({ seed: 4021 });
+  const candidate = progress.scouts[0]!;
+  progress.members[candidate.id] = scoutMember(candidate);
+  progress.roster.push(candidate.id);
+  const shape = guildSaveShape(progress);
+  const loaded = readGuildSave(shape, shape);
+  expect(loaded.guildSeed).toBe(4021);
+  for (const id of [...INITIAL_MEMBERS, candidate.id]) {
+    const before = progress.members[id]!;
+    const after = loaded.members[id]!;
+    expect(after.name, id).toBe(before.name);
+    expect(after.face, id).toBe(before.face);
+    expect(after.temperament, id).toBe(before.temperament);
+    expect(after.growthKind, id).toBe(before.growthKind);
+    expect(after.growthCap, id).toBe(before.growthCap);
+    expect(after.condition, id).toBe(before.condition);
+  }
+});

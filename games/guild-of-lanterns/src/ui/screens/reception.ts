@@ -9,6 +9,7 @@ import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
+import { portraitUrl } from '../members.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -16,6 +17,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 export interface ReceptionScoutModel {
   id: string;
   name: string;
+  face: string | null;
   classKind: ClassKind;
   level: number;
   growthCap: number;
@@ -44,6 +46,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
       name: t(candidate.name),
+      face: portraitUrl(candidate.face),
       classKind: candidate.classKind,
       level: candidate.level,
       growthCap: candidate.growthCap,
@@ -74,15 +77,16 @@ export function renderReception(): void {
   $('glReceptionRescueSection').hidden = model.requests.length === 0;
 }
 
-// One scout: the class emblem in place of a face, the name, the class, the level, the growth cap and pace, the price,
-// and the hire button. A guild that cannot pay or a full roster leaves the button unpressable.
+// One scout: its drawn portrait when the picture is in place and the class emblem otherwise, then the name, the class,
+// the level, the growth cap and pace, the price, and the hire button. A guild that cannot pay or a full roster leaves the
+// button unpressable.
 function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-scout gl-panel';
   item.dataset.scout = scout.id;
   const emblem = faceImage({
     className: 'reception-scout-emblem',
-    src: emblemImage(scout.classKind),
+    src: scout.face ?? emblemImage(scout.classKind),
     alt: scout.name,
   });
   const body = document.createElement('div');

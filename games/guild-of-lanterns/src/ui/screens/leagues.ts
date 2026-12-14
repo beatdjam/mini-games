@@ -14,6 +14,7 @@ import {
   leagueConquered,
   leagueOpen,
   leagueProgress,
+  memberDef,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import {
@@ -90,7 +91,7 @@ export function leagueCardsModel(arena: GuildProgress, selected: string): League
       enemyLevel: leagueEnemyLevel(league),
       capLine: state !== 'conquered' && cap > guildLevelCap(at) ? t('guild.conquestCap', { n: cap }) : null,
       foes: leagueEnemyKinds(league).map(kind => ({ kind, alt: open ? t(`enemy.${kind}`) : '' })),
-      reward: leagueRewardPreviewModel(league),
+      reward: leagueRewardPreviewModel(arena, league),
       backdrop: BATTLE_LEAGUE_BACKDROPS[league.id] ?? LEAGUE_BACKDROP_FALLBACK,
     };
   });
@@ -120,9 +121,9 @@ export function leagueEnemyKinds(league: League): EnemyKind[] {
 }
 
 // The conquest preview: the recruit stays a hidden portrait, and the parts follow as one line of names.
-function leagueRewardPreviewModel(league: League): LeagueRewardPreview {
+function leagueRewardPreviewModel(arena: GuildProgress, league: League): LeagueRewardPreview {
   return {
-    recruit: league.recruit ? memberPortraitUrl(league.recruit) : null,
+    recruit: league.recruit ? memberPortraitUrl(memberDef(arena, league.recruit)) : null,
     recruitTitle: t('guild.leagueRecruit'),
     hiddenMark: t('guild.leagueRewardHidden'),
     names: leagueRewardParts(league).map(arenaPartName).join(t('guild.metaSep')),

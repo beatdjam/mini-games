@@ -443,7 +443,7 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
   portrait.append(
     faceImage({
       className: 'roster-emblem',
-      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      src: memberPortraitUrl(member) ?? emblemImage(member.classKind),
       hidden: true,
     }),
   );
@@ -544,7 +544,7 @@ function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOpt
   head.append(
     faceImage({
       className: 'roster-detail-face',
-      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      src: memberPortraitUrl(member) ?? emblemImage(member.classKind),
       hidden: true,
     }),
   );

@@ -1,6 +1,5 @@
 // The guild's own values: the roster's size, the scouts the desk offers, the rescue requests and the facilities. The
 // functions that read them live in src/logic/guild/. Everything here is provisional (仮).
-import type { GrowthKind } from './growth.ts';
 import type { ClassKind, Row } from './types.ts';
 import { ALLY_ELEMENTS } from './elements.ts';
 
@@ -56,8 +55,8 @@ export const APPRENTICE_TUNE = {
   expPerTeacherLevel: 1, // experience for each level the teacher has
 } as const;
 
-// The scouts: how many candidates the desk holds, the window their level comes from, the names and the price. Everything
-// here is provisional (仮).
+// The scouts: how many candidates the desk holds, the window their level comes from, the classes and the price.
+// Everything here is provisional (仮).
 export const SCOUT_TUNE = {
   candidates: 3, // candidates the desk holds at once
   seed: 1, // the first set of candidates
@@ -69,22 +68,7 @@ export const SCOUT_TUNE = {
     perLevel: 4, // price for each level the candidate has
     perGrowth: 1, // price for each level the candidate may still grow
   },
-  names: [
-    'scout.name.aoi',
-    'scout.name.kai',
-    'scout.name.suzu',
-    'scout.name.toya',
-    'scout.name.nagi',
-    'scout.name.hina',
-    'scout.name.fuu',
-    'scout.name.ren',
-    'scout.name.shion',
-    'scout.name.tsumugi',
-    'scout.name.yuu',
-    'scout.name.rin',
-  ] as const,
   classes: ['swordsman', 'archer', 'mage', 'cleric'] as readonly ClassKind[],
-  growthKinds: ['early', 'normal', 'late'] as readonly GrowthKind[],
   elements: ALLY_ELEMENTS,
 } as const;
 

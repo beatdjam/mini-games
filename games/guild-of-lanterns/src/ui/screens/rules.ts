@@ -307,7 +307,7 @@ function renderMemberHeader(input: RulesInput): void {
   const member = input.memberAt(index);
   const portrait = faceImage({
     className: 'build-portrait',
-    src: (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind),
+    src: memberPortraitUrl(member) ?? emblemImage(slot.classKind),
     hidden: true,
   });
   const body = document.createElement('div');
@@ -474,7 +474,7 @@ function renderFaces(input: RulesInput): void {
     if (index === input.selected) button.classList.add('selected');
     const face = faceImage({
       className: 'build-face-img',
-      src: (member ? memberPortraitUrl(member.id) : null) ?? emblemImage(slot.classKind),
+      src: memberPortraitUrl(member) ?? emblemImage(slot.classKind),
       hidden: true,
     });
     const name = document.createElement('span');

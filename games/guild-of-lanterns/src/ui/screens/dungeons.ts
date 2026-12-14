@@ -4,12 +4,13 @@ import { el, t } from '@engine/core/index.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ENCOUNTERS } from '../../data/encounters.ts';
 import { seatRow } from '../../data/roster.ts';
-import type { DungeonId, EnemyKind, Seat } from '../../data/types.ts';
+import type { ClassKind, DungeonId, EnemyKind, Seat } from '../../data/types.ts';
 import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
-import { divePartyDeparture, dungeonOpen, partyGroupCap, type GuildProgress } from '../../logic/arena.ts';
+import { divePartyDeparture, dungeonOpen, memberDef, partyGroupCap, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { backdropSourceUrl } from '../fight/backdrop.ts';
 import { memberFaceUrl, memberNameById } from '../members.ts';
+import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
@@ -74,6 +75,7 @@ export interface DivePartyMemberModel {
   seat: Seat;
   row: string;
   face: string | null;
+  classKind: ClassKind;
 }
 
 // One remembered party as the dungeon tab shows it: its destination, the members it sends in seat order, and the
@@ -106,7 +108,8 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
         name: memberNameById(arena, id),
         seat: departure.seats[id] ?? 1,
         row: t(seatRow(departure.seats[id] ?? 1) === 'front' ? 'row.front' : 'row.back'),
-        face: memberFaceUrl(id),
+        face: memberFaceUrl(memberDef(arena, id)),
+        classKind: memberDef(arena, id)?.classKind ?? 'swordsman',
       })),
       retreats: party.retreat.map(rule => formatRetreat(rule.when)),
     };
@@ -237,6 +240,7 @@ function divePartyMember(member: DivePartyMemberModel): HTMLElement {
   const face = document.createElement('div');
   face.className = 'dive-party-face';
   if (member.face) face.append(faceImage({ src: member.face, className: 'seat-emblem' }));
+  else face.append(faceImage({ src: emblemImage(member.classKind), className: 'seat-emblem' }));
   const seat = document.createElement('span');
   seat.className = 'dive-party-seat';
   seat.textContent = String(member.seat);

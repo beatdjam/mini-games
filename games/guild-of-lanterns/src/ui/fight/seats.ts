@@ -216,8 +216,8 @@ function seatCard(input: FightSeatsInput, entry: SeatEntryModel): HTMLElement {
   if (input.acting(index)) item.classList.add('act');
   const classKind = ally?.classKind ?? input.party[index]?.classKind ?? 'swordsman';
 
-  const memberId = input.memberAt(index)?.id;
-  const faceUrl = memberId ? memberFaceUrl(memberId) : null;
+  const member = input.memberAt(index);
+  const faceUrl = memberFaceUrl(member);
   let emblem: HTMLElement;
   if (faceUrl) {
     emblem = faceImage({ className: 'seat-emblem', src: faceUrl, hidden: true });

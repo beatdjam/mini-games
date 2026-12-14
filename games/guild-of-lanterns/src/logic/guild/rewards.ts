@@ -31,7 +31,11 @@ export interface ArenaParts {
 // The parts the archive holds after this many matches are cleared. A condition belongs to a member, so the archive's
 // conditions are every member's conditions together. Only the first league rewards a win; a conquered league always
 // grants its rule slots.
-export function arenaParts(cleared: number, roster: readonly string[] = rosterFor(cleared)): ArenaParts {
+export function arenaParts(
+  cleared: number,
+  roster: readonly string[] = rosterFor(cleared),
+  members?: Readonly<Record<string, GuildMember>>,
+): ArenaParts {
   const actions = [...ARENA_BASE.actions];
   const allies = ARENA_BASE.allies.map(ally => ({ ...ally }));
   let slots = ARENA_BASE.slots;
@@ -44,15 +48,17 @@ export function arenaParts(cleared: number, roster: readonly string[] = rosterFo
     if (!leagueConquered(cleared, league)) continue;
     for (const part of leagueAlwaysParts(league)) addPart(part, actions, allies, value => (slots = value));
   }
-  return { conditions: rosterConditions(roster), actions, slots, allies };
+  return { conditions: rosterConditions(roster, members), actions, slots, allies };
 }
 
-// Every condition the members in the guild carry, in the roster's order and without repeats.
-function rosterConditions(roster: readonly string[]): ConditionKind[] {
+// Every condition the members in the guild carry, in the roster's order and without repeats. A guild that names its
+// own members reads them; the bare table falls back to the fixed slots.
+function rosterConditions(roster: readonly string[], members?: Readonly<Record<string, GuildMember>>): ConditionKind[] {
   const conditions: ConditionKind[] = [];
-  for (const id of ROSTER_ORDER) {
+  const order = [...ROSTER_ORDER, ...roster.filter(id => !ROSTER_ORDER.includes(id))];
+  for (const id of order) {
     if (!roster.includes(id)) continue;
-    const member = ROSTER[id];
+    const member = members?.[id] ?? ROSTER[id];
     if (!member) continue;
     for (const condition of memberConditionKinds(member)) {
       if (!conditions.includes(condition)) conditions.push(condition);

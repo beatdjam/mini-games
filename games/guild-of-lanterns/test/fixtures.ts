@@ -3,7 +3,7 @@
 import { ARENA_MATCHES } from '../src/data/arena.ts';
 import { FACILITY_TUNE, SCOUT_TUNE } from '../src/data/guild.ts';
 import { LEAGUES } from '../src/data/leagues.ts';
-import { INITIAL_PARTY } from '../src/data/roster.ts';
+import { INITIAL_PARTY, ROSTER } from '../src/data/roster.ts';
 import {
   conqueredLeagues,
   createGuildProgress,
@@ -17,14 +17,19 @@ import {
   type GuildProgress,
 } from '../src/logic/arena.ts';
 import { scoutMember } from '../src/logic/guild/scout.ts';
+import { takenFor } from '../src/logic/guild/memberPool.ts';
 import { experienceForLevel } from '../src/logic/growth.ts';
 import { writeGuildProgress } from '../src/ui/arenaSave.ts';
 import { defaultFallbacks, defaultRules, SAVE_VERSION, writePageSave, type PageSave } from '../src/ui/save.ts';
 
 // The guild at a point: the matches cleared. The roster, the conquered leagues, the seats and the rules follow from
-// that, as a loaded save would.
+// that, as a loaded save would. Every fixture fills the eight slots with the same people, so a page test can name them.
+function fixedGuild(): GuildProgress {
+  return createGuildProgress({ seed: 1, members: ROSTER });
+}
+
 function guildAt(cleared: number): GuildProgress {
-  const progress = createGuildProgress();
+  const progress = fixedGuild();
   progress.cleared = cleared;
   progress.conquered = conqueredLeagues(cleared).map(league => league.id);
   progress.roster = rosterFor(cleared);
@@ -51,7 +56,7 @@ function guildAt(cleared: number): GuildProgress {
   progress.materials = 0;
   progress.money = 0;
   progress.scoutSeed = SCOUT_TUNE.seed;
-  progress.scouts = scoutCandidates(SCOUT_TUNE.seed, progress.conquered.length);
+  progress.scouts = scoutCandidates(SCOUT_TUNE.seed, progress.conquered.length, takenFor(progress.members));
   progress.introClosed = true;
   progress.clearSeen = cleared >= ARENA_MATCHES.length;
   progress.trainingNoticeSeen = true;
@@ -63,7 +68,7 @@ function guildAt(cleared: number): GuildProgress {
 
 // A guild that has just started: no match won, the first three members out, the base parts.
 export function freshGuild(): GuildProgress {
-  return createGuildProgress();
+  return fixedGuild();
 }
 
 // The novice league conquered: four seats, three rule slots and the healer in the roster.
@@ -117,9 +122,9 @@ export function fullRosterGuild(): GuildProgress {
   progress.trainingStage = 1;
   const recruits: string[] = [];
   for (const seed of [9101, 9102]) {
-    for (const candidate of scoutCandidates(seed, progress.conquered.length)) {
+    for (const candidate of scoutCandidates(seed, progress.conquered.length, takenFor(progress.members))) {
       const member = scoutMember(candidate);
-      progress.scouted[member.id] = member;
+      progress.members[member.id] = member;
       progress.roster.push(member.id);
       progress.memberExp[member.id] = experienceForLevel(candidate.level);
       progress.rules[member.id] = [];

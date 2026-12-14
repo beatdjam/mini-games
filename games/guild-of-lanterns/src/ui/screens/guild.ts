@@ -23,7 +23,7 @@ import {
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
-import { memberNameText, memberPortraitUrl } from '../members.ts';
+import { memberNameText, portraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -72,6 +72,7 @@ export function allLeaguesConquered(arena: GuildProgress): boolean {
 export interface GuildClearMember {
   id: string;
   classKind: string;
+  face: string;
   alt: string;
 }
 
@@ -88,7 +89,7 @@ export function guildClearModel(arena: GuildProgress): GuildClearModel {
   for (const id of arena.roster) {
     const member = memberDef(arena, id);
     if (!member) continue;
-    members.push({ id, classKind: member.classKind, alt: memberNameText(member) });
+    members.push({ id, classKind: member.classKind, face: member.face, alt: memberNameText(member) });
   }
   return {
     title: t('guild.clear.title'),
@@ -243,7 +244,7 @@ function renderClearScreen(): void {
     item.className = 'clear-member';
     const portrait = faceImage({
       className: 'clear-portrait',
-      src: memberPortraitUrl(member.id) ?? emblemImage(member.classKind),
+      src: portraitUrl(member.face) ?? emblemImage(member.classKind),
       alt: member.alt,
     });
     item.append(portrait);

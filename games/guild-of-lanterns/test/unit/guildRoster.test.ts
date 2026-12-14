@@ -81,7 +81,7 @@ test('hiring a scout pays its price and brings a member with its own pace, cap a
   expect(member.name).toBe(candidate.name);
   expect(member.growthKind).toBe(candidate.growthKind);
   expect(member.growthCap).toBe(candidate.growthCap);
-  expect(member.portrait).toBe('');
+  expect(member.face).toMatch(/^scout-/);
   expect(memberLevel(progress, candidate.id)).toBe(candidate.level);
   expect(progress.memberExp[candidate.id]).toBe(experienceForLevel(candidate.level));
   expect(progress.rules[candidate.id]?.[0]).toEqual({ when: { kind: 'nearestEnemy' }, then: 'attack' });

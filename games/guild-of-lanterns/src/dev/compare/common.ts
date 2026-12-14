@@ -88,6 +88,11 @@ function arenaMemberAt(parts: ArenaParts, index: number): GuildMember {
     classKind: ally?.classKind ?? 'swordsman',
     row: ally?.row ?? 'front',
     temperament: 'brave',
+    name: 'member.name.lisa',
+    face: 'swordsman-1',
+    growthKind: 'normal',
+    growthCap: 30,
+    condition: 'nearestEnemy',
   };
 }
 

@@ -13,6 +13,7 @@ import {
   type GuildProgress,
 } from './progress.ts';
 import { scoutCandidates, scoutMember } from './scout.ts';
+import { takenFor } from './memberPool.ts';
 
 // The members the roster may hold. The barracks opens two more with each stage; the conquest's recruit may still push
 // past it.
@@ -28,7 +29,7 @@ export function rosterFull(progress: GuildProgress): boolean {
 // Replace the desk's candidates. A new seed builds the next three; the guild cap rising and a dive coming home call it.
 export function refreshScoutCandidates(progress: GuildProgress): void {
   progress.scoutSeed = (progress.scoutSeed + 1) >>> 0;
-  progress.scouts = scoutCandidates(progress.scoutSeed, progress.conquered.length);
+  progress.scouts = scoutCandidates(progress.scoutSeed, progress.conquered.length, takenFor(progress.members));
 }
 
 // Hire a candidate: the guild pays its price and the scout joins the roster at the level it came with. A full roster or
@@ -43,7 +44,7 @@ export function hireScout(progress: GuildProgress, id: string): boolean {
   const member = scoutMember(candidate);
   progress.money -= candidate.price;
   progress.scouts.splice(at, 1);
-  progress.scouted[member.id] = member;
+  progress.members[member.id] = member;
   progress.roster.push(member.id);
   progress.memberExp[member.id] = experienceForLevel(candidate.level);
   progress.rules[member.id] = normalizeMemberRules([], guildParts(progress), member, memberRank(progress, member.id));
@@ -94,7 +95,7 @@ export function removeMember(progress: GuildProgress, id: string): void {
   delete progress.seats[id];
   delete progress.rules[id];
   delete progress.memberExp[id];
-  delete progress.scouted[id];
+  delete progress.members[id];
   delete progress.stranded[id];
   progress.downed = progress.downed.filter(other => other !== id);
   progress.retired = progress.retired.filter(other => other !== id);

@@ -5,7 +5,6 @@ import { LEAGUES, leagueAlwaysParts, leagueMatchIndexes } from '../../src/data/l
 import {
   CLASS_CONDITIONS,
   COMMON_CONDITIONS,
-  MEMBER_CONDITIONS,
   PARTY_TUNE,
   ROSTER,
   ROSTER_ORDER,
@@ -16,7 +15,6 @@ import {
   arenaMatchOpen,
   arenaMatchWon,
   arenaParts,
-  createGuildProgress,
   deployedSlots,
   finishArenaMatch,
   firstOpenMatch,
@@ -40,6 +38,7 @@ import {
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
 import { ARENA_SAVE_VERSION } from '../../src/logic/save/guild.ts';
 import { stepBattle } from '../../src/logic/battle.ts';
+import { freshGuild } from '../fixtures.ts';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -63,7 +62,7 @@ function win(progress: GuildProgress, index: number): ReturnType<typeof finishAr
 }
 
 test('a win opens the next match and adds no shared condition', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   const before = guildParts(progress).conditions;
   expect(arenaMatchOpen(progress.cleared, 0)).toBe(true);
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(false);
@@ -83,13 +82,13 @@ test('the leagues cover every match once and open in order', () => {
   const indexes = LEAGUES.flatMap(league => leagueMatchIndexes(league));
   expect(indexes.slice().sort((a, b) => a - b)).toEqual(ARENA_MATCHES.map((_, index) => index));
   expect(new Set(indexes).size).toBe(ARENA_MATCHES.length);
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   expect(leagueOpen(progress.cleared, LEAGUES[0]!)).toBe(true);
   expect(leagueOpen(progress.cleared, LEAGUES[1]!)).toBe(false);
 });
 
 test('winning every match of a league conquers it, opens the next one and brings a companion', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   const first = LEAGUES[0]!;
   const indexes = leagueMatchIndexes(first);
   let last = win(progress, indexes[0]!);
@@ -112,7 +111,7 @@ test('winning every match of a league conquers it, opens the next one and brings
 });
 
 test('the guild sends three at first, one of each class, and keeps the fourth on the bench', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   expect(partySeats(progress.cleared)).toBe(PARTY_TUNE.seats);
   expect(progress.party).toHaveLength(PARTY_TUNE.seats);
   expect(progress.party).not.toContain('swordsman-2');
@@ -120,7 +119,7 @@ test('the guild sends three at first, one of each class, and keeps the fourth on
 });
 
 test('a novice conquest opens a fourth seat for the member on the bench', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   for (const index of leagueMatchIndexes(LEAGUES[0]!)) win(progress, index);
   expect(partySeats(progress.cleared)).toBe(PARTY_TUNE.seats + 1);
 
@@ -130,7 +129,7 @@ test('a novice conquest opens a fourth seat for the member on the bench', () => 
 });
 
 test('a match leaves the rank alone, and a conquest opens the next rank', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   expect(memberRank(progress, 'swordsman-1')).toBe(1);
   win(progress, leagueMatchIndexes(LEAGUES[0]!)[0]!);
   // Only a conquest moves the rank; a win on its own does not.
@@ -148,7 +147,7 @@ test('a match leaves the rank alone, and a conquest opens the next rank', () => 
 });
 
 test('a conquest returns the skills, rule slots and stat gain it opens', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   // The horde league's matches are won; only the novice conquest is recorded yet.
   progress.cleared = 7;
   progress.conquered = ['novice'];
@@ -182,7 +181,7 @@ test('a mastery rank opens the member skill and the rule slot it names', () => {
 });
 
 test('a member reaches the last rank even when its skill table ends earlier', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   progress.conquered = ['novice', 'horde', 'crypt', 'deep'];
   expect(memberRank(progress, 'swordsman-1')).toBe(5);
   expect(memberRank(progress, 'cleric-1')).toBe(5);
@@ -190,7 +189,7 @@ test('a member reaches the last rank even when its skill table ends earlier', ()
 
 test('the guild save is written under its key with the current version', () => {
   store.clear();
-  writeGuildProgress(createGuildProgress());
+  writeGuildProgress(freshGuild());
   expect(ARENA_SAVE_KEY).toBe('guild-of-lanterns/arena');
   const saved = JSON.parse(store.get(ARENA_SAVE_KEY) ?? '{}') as { v?: number; cleared?: number };
   expect(saved.v).toBe(ARENA_SAVE_VERSION);
@@ -218,7 +217,7 @@ test('a save from an older version starts from the beginning', () => {
 });
 
 test('the archive keeps its basic parts across leagues and leaves the class skills to mastery', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   const indexes = LEAGUES.flatMap(league => leagueMatchIndexes(league));
   win(progress, indexes[0]!);
   win(progress, indexes[1]!);
@@ -236,7 +235,7 @@ test('the archive keeps its basic parts across leagues and leaves the class skil
 });
 
 test('the archive starts with each member conditions, and a conquest adds no condition', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   const parts = guildParts(progress);
   expect(parts.conditions).toEqual(expect.arrayContaining([...COMMON_CONDITIONS]));
   expect(parts.conditions).toContain('flyingEnemy');
@@ -312,7 +311,7 @@ test('a mage casts only the attributes its member table names', () => {
 });
 
 test('the cleared count, the leagues and each member rules are saved and read back', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   progress.cleared = 4;
   progress.conquered = ['novice'];
   progress.roster = ['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1', 'cleric-1', 'archer-2'];
@@ -394,7 +393,7 @@ test('every reward part has a usage example from the parts held at that point', 
 });
 
 test('a match win adds no condition, and a new member brings its own conditions into the archive', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   const start = guildParts(progress).conditions.slice();
   expect(start).not.toContain('allyHpBelow');
 
@@ -433,7 +432,7 @@ test('each member carries the common, class and character conditions from the st
   const parts = arenaParts(15);
   for (const id of ROSTER_ORDER) {
     const member = ROSTER[id]!;
-    const expected = [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[member.classKind], ...(MEMBER_CONDITIONS[id] ?? [])];
+    const expected = [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[member.classKind], member.condition];
     expect(memberConditionKinds(member)).toEqual([...new Set(expected)]);
     // At rank 4 every member has an action that pairs with the conditions it carries.
     expect(memberConditions(parts, member, 4)).toEqual([...new Set(expected)]);
@@ -443,7 +442,7 @@ test('each member carries the common, class and character conditions from the st
 });
 
 test('the front row stays between its fewest and its most', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   // With three seats the front row starts with the swordsman and holds at most two.
   expect(rowMembers(progress, 'front')).toHaveLength(1);
   const frontMax = formationFrontMax(partySeats(progress.cleared));
@@ -465,7 +464,7 @@ test('the front row stays between its fewest and its most', () => {
 });
 
 test('a formation outside the bounds is pulled back to the nearest seats that hold', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   progress.seats['swordsman-1'] = 4;
   progress.seats['archer-1'] = 5;
   progress.seats['mage-1'] = 6;
@@ -480,7 +479,7 @@ test('a formation outside the bounds is pulled back to the nearest seats that ho
 });
 
 test('a member moves to an empty seat or swaps with the member already there', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   expect(setMemberSeat(progress, 'mage-1', 2)).toBe(true);
   expect(rowMembers(progress, 'front')).toEqual(['swordsman-1', 'mage-1']);
   expect(setMemberSeat(progress, 'mage-1', 1)).toBe(true);
@@ -489,7 +488,7 @@ test('a member moves to an empty seat or swaps with the member already there', (
 });
 
 test('the formation seats are saved and read back', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   expect(setMemberSeat(progress, 'archer-1', 2)).toBe(true);
   writeGuildProgress(progress);
 
@@ -501,7 +500,7 @@ test('the formation seats are saved and read back', () => {
 });
 
 test('a swordsman in the back row does no damage, and the lowest seat takes the enemy aim', () => {
-  const progress = createGuildProgress();
+  const progress = freshGuild();
   // The archer takes the second front seat, then the swordsman swaps back, so the archer leads the front row.
   expect(setMemberSeat(progress, 'archer-1', 2)).toBe(true);
   expect(setMemberSeat(progress, 'swordsman-1', 4)).toBe(true);

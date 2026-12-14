@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from 'vitest';
+import { ROSTER } from '../../src/data/roster.ts';
 import { el, t } from '@engine/core/index.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
 import { STAGE_VIEW } from '../../src/data/view.ts';
@@ -62,7 +63,7 @@ test('the roster, the board and the fight show the members faces', async () => {
     .poll(
       () =>
         boardMembers.every(id => {
-          const image = memberFaceImage(id);
+          const image = memberFaceImage(ROSTER[id]);
           return !!image && image.complete && image.naturalWidth === 64;
         }),
       { timeout: 15000 },

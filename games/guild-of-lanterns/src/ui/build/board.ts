@@ -8,7 +8,7 @@ import type { ClassKind } from '../../data/types.ts';
 import { elementMatchups } from '../../logic/elements.ts';
 import { enemySeat, type BoardAllyToken, type BoardEnemyToken, type BoardModel } from './model.ts';
 import { cachedUrl } from '../assets.ts';
-import { memberFaceUrl } from '../members.ts';
+import { faceUrl } from '../members.ts';
 import { drawEmblem, emblemFor, foeSourceUrl } from '../monsters.ts';
 import {
   allyAnchor,
@@ -298,7 +298,7 @@ export class BuildBoard {
     card.className = 'board-card';
     const face = document.createElement('img');
     face.className = 'board-face';
-    face.src = (token.memberId ? memberFaceUrl(token.memberId) : null) ?? this.emblemUrl(token.classKind);
+    face.src = faceUrl(token.face) ?? this.emblemUrl(token.classKind);
     face.alt = '';
     face.draggable = false;
     face.setAttribute('aria-hidden', 'true');

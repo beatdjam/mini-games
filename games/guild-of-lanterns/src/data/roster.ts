@@ -1,5 +1,6 @@
-// The guild's roster: who can join the party, their class, row and temperament. Every member is provisional (仮).
-// Names and temperament sentences live in the language files under "member." and "temperament.".
+// The guild's roster: who can join the party, their class, row, temperament, face, name and growth. The four who start
+// and the four a conquest brings fill fixed slots; the person in each slot is drawn from the pool (memberPool.ts).
+// Everything here is provisional (仮).
 import type { ActionKind, ConditionKind } from './gambits.ts';
 import type { GrowthKind } from './growth.ts';
 import type { ClassKind, Element, Row, Seat } from './types.ts';
@@ -22,12 +23,11 @@ export interface GuildMember {
   elements?: readonly Element[]; // the attributes a mage may cast; another class leaves it out
   mastery?: readonly MasteryStep[]; // what the member learns as its mastery rises
   masteryThresholds?: readonly number[]; // kept for the dungeon; the arena's rank comes from conquests alone
-  // A scouted member carries the key of its own name, pace and growth cap, since no table row describes it. A fixed
-  // member leaves these out and takes its name from i18n and its pace and cap from MEMBER_GROWTH.
-  name?: string; // the i18n key of a scouted member's name
-  growthKind?: GrowthKind;
-  growthCap?: number;
-  portrait?: string; // empty for a scouted member: the roster shows the class emblem in its place
+  name: string; // the i18n key of the member's name
+  face: string; // the face's id: the art files are portrait-<face>.png and face-<face>.png
+  growthKind: GrowthKind;
+  growthCap: number;
+  condition: ConditionKind; // the one condition the character adds to the class's own
 }
 
 // The parts a temperament keeps out: an action in this list cannot be put in that member's rules.
@@ -44,7 +44,7 @@ export const MAGE_ELEMENTS: Readonly<Record<string, readonly Element[]>> = {
   'mage-2': ['wind', 'earth', 'light'],
 };
 
-// The conditions every member carries from the start. Everything here is provisional (仮).
+// The conditions a member carries from the start. Everything here is provisional (仮).
 export const COMMON_CONDITIONS: readonly ConditionKind[] = ['nearestEnemy', 'selfHpBelow', 'alwaysSelf'];
 
 // The conditions a class carries from the start. Everything here is provisional (仮).
@@ -55,26 +55,10 @@ export const CLASS_CONDITIONS: Readonly<Record<ClassKind, readonly ConditionKind
   cleric: ['allyHpBelow', 'frontAlly'],
 };
 
-// One more condition each character carries from the start. Everything here is provisional (仮).
-export const MEMBER_CONDITIONS: Readonly<Record<string, readonly ConditionKind[]>> = {
-  'swordsman-1': ['lowestHpEnemy'],
-  'swordsman-2': ['frontAlly'],
-  'swordsman-3': ['toughEnemy'],
-  'archer-1': ['lowestHpEnemy'],
-  'archer-2': ['enemyTargetingAlly'],
-  'mage-1': ['frontAlly'],
-  'mage-2': ['lowestHpEnemy'],
-  'cleric-1': ['enemyTargetingAlly'],
-};
-
 // The conditions a member carries: the common ones, the class's, and the character's own, in that order.
 export function memberConditionKinds(member: GuildMember): ConditionKind[] {
   const conditions: ConditionKind[] = [];
-  for (const condition of [
-    ...COMMON_CONDITIONS,
-    ...CLASS_CONDITIONS[member.classKind],
-    ...(MEMBER_CONDITIONS[member.id] ?? []),
-  ]) {
+  for (const condition of [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[member.classKind], member.condition]) {
     if (!conditions.includes(condition)) conditions.push(condition);
   }
   return conditions;
@@ -191,6 +175,10 @@ export const MASTERY_STEPS: Readonly<Record<string, readonly MasteryStep[]>> = {
   ],
 };
 
+// The eight slots a guild fills: two swordsmen, an archer and a mage at the start, then the four a league brings. A
+// guild draws the person in each slot, so these rows keep the class, row, attributes and mastery the slot brings; the
+// face, name, temperament, growth and condition here are the fixed guild a test builds. Everything here is provisional
+// (仮).
 export const ROSTER: Record<string, GuildMember> = {
   'swordsman-1': {
     id: 'swordsman-1',
@@ -198,6 +186,11 @@ export const ROSTER: Record<string, GuildMember> = {
     row: 'front',
     temperament: 'brave',
     mastery: MASTERY_STEPS['swordsman-1'],
+    name: 'member.name.lisa',
+    face: 'swordsman-1',
+    growthKind: 'early',
+    growthCap: 30,
+    condition: 'lowestHpEnemy',
   },
   'swordsman-2': {
     id: 'swordsman-2',
@@ -205,6 +198,11 @@ export const ROSTER: Record<string, GuildMember> = {
     row: 'front',
     temperament: 'cautious',
     mastery: MASTERY_STEPS['swordsman-2'],
+    name: 'member.name.kou',
+    face: 'swordsman-2',
+    growthKind: 'late',
+    growthCap: 30,
+    condition: 'frontAlly',
   },
   'archer-1': {
     id: 'archer-1',
@@ -212,6 +210,11 @@ export const ROSTER: Record<string, GuildMember> = {
     row: 'back',
     temperament: 'brave',
     mastery: MASTERY_STEPS['archer-1'],
+    name: 'member.name.yuna',
+    face: 'archer-1',
+    growthKind: 'normal',
+    growthCap: 30,
+    condition: 'lowestHpEnemy',
   },
   'mage-1': {
     id: 'mage-1',
@@ -220,6 +223,11 @@ export const ROSTER: Record<string, GuildMember> = {
     temperament: 'cautious',
     elements: MAGE_ELEMENTS['mage-1'],
     mastery: MASTERY_STEPS['mage-1'],
+    name: 'member.name.mio',
+    face: 'mage-1',
+    growthKind: 'early',
+    growthCap: 30,
+    condition: 'frontAlly',
   },
   'cleric-1': {
     id: 'cleric-1',
@@ -227,6 +235,11 @@ export const ROSTER: Record<string, GuildMember> = {
     row: 'back',
     temperament: 'cautious',
     mastery: MASTERY_STEPS['cleric-1'],
+    name: 'member.name.noa',
+    face: 'cleric-1',
+    growthKind: 'normal',
+    growthCap: 30,
+    condition: 'enemyTargetingAlly',
   },
   'archer-2': {
     id: 'archer-2',
@@ -234,6 +247,11 @@ export const ROSTER: Record<string, GuildMember> = {
     row: 'back',
     temperament: 'cautious',
     mastery: MASTERY_STEPS['archer-2'],
+    name: 'member.name.yui',
+    face: 'archer-2',
+    growthKind: 'late',
+    growthCap: 30,
+    condition: 'enemyTargetingAlly',
   },
   'mage-2': {
     id: 'mage-2',
@@ -242,6 +260,11 @@ export const ROSTER: Record<string, GuildMember> = {
     temperament: 'brave',
     elements: MAGE_ELEMENTS['mage-2'],
     mastery: MASTERY_STEPS['mage-2'],
+    name: 'member.name.sera',
+    face: 'mage-2',
+    growthKind: 'late',
+    growthCap: 30,
+    condition: 'lowestHpEnemy',
   },
   'swordsman-3': {
     id: 'swordsman-3',
@@ -249,6 +272,11 @@ export const ROSTER: Record<string, GuildMember> = {
     row: 'front',
     temperament: 'brave',
     mastery: MASTERY_STEPS['swordsman-3'],
+    name: 'member.name.gai',
+    face: 'swordsman-3',
+    growthKind: 'normal',
+    growthCap: 30,
+    condition: 'toughEnemy',
   },
 };
 

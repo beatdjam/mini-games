@@ -2,7 +2,7 @@
 // back. It reads the battle module and never draws.
 import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
 import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
-import { ROSTER, ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
+import { ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
 import { arenaEnemyLevel, experienceForLevel, guildLevelCap } from '../growth.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from '../mastery.ts';
@@ -110,7 +110,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
         // The member joins at the cap this conquest raised: the cap before it, one league back.
         const joined = experienceForLevel(guildLevelCap(progress.conquered.length - 1));
         progress.memberExp[league.recruit] = Math.max(progress.memberExp[league.recruit] ?? 0, joined);
-        const member = ROSTER[league.recruit];
+        const member = memberDef(progress, league.recruit);
         if (member) recruited.push(member);
       }
     }

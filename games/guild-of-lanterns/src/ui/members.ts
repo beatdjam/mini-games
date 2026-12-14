@@ -1,73 +1,80 @@
-// The guild members' pixel-art faces: one 96x96 portrait and one 64x64 face per member, loaded once and drawn without
-// smoothing. Everything here is provisional (仮). A member with no entry is a type-level gap only when a test compares
-// the table against ROSTER_ORDER (test/unit/members.test.ts).
+// The guild members' pixel-art faces: one 96x96 portrait and one 64x64 face per face id, loaded once and drawn without
+// smoothing. A face id comes from the member pool; the pictures are optional, so a face whose art is not in place yet
+// falls back to the class emblem. Everything here is provisional (仮).
 import { t } from '@engine/core/index.ts';
 import type { GuildMember } from '../data/roster.ts';
-import { memberDef, type GuildProgress } from '../logic/arena.ts';
 import { imageFor } from './assets.ts';
-import faceArcher1 from '../../assets/members/face-archer-1.png';
-import faceArcher2 from '../../assets/members/face-archer-2.png';
-import faceCleric1 from '../../assets/members/face-cleric-1.png';
-import faceMage1 from '../../assets/members/face-mage-1.png';
-import faceMage2 from '../../assets/members/face-mage-2.png';
-import faceSwordsman1 from '../../assets/members/face-swordsman-1.png';
-import faceSwordsman2 from '../../assets/members/face-swordsman-2.png';
-import faceSwordsman3 from '../../assets/members/face-swordsman-3.png';
-import portraitArcher1 from '../../assets/members/portrait-archer-1.png';
-import portraitArcher2 from '../../assets/members/portrait-archer-2.png';
-import portraitCleric1 from '../../assets/members/portrait-cleric-1.png';
-import portraitMage1 from '../../assets/members/portrait-mage-1.png';
-import portraitMage2 from '../../assets/members/portrait-mage-2.png';
-import portraitSwordsman1 from '../../assets/members/portrait-swordsman-1.png';
-import portraitSwordsman2 from '../../assets/members/portrait-swordsman-2.png';
-import portraitSwordsman3 from '../../assets/members/portrait-swordsman-3.png';
 
-export interface MemberArt {
+interface MemberArt {
   portrait: string;
   face: string;
 }
 
-export const MEMBER_ART: Readonly<Record<string, MemberArt>> = {
-  'swordsman-1': { portrait: portraitSwordsman1, face: faceSwordsman1 },
-  'swordsman-2': { portrait: portraitSwordsman2, face: faceSwordsman2 },
-  'swordsman-3': { portrait: portraitSwordsman3, face: faceSwordsman3 },
-  'archer-1': { portrait: portraitArcher1, face: faceArcher1 },
-  'archer-2': { portrait: portraitArcher2, face: faceArcher2 },
-  'mage-1': { portrait: portraitMage1, face: faceMage1 },
-  'mage-2': { portrait: portraitMage2, face: faceMage2 },
-  'cleric-1': { portrait: portraitCleric1, face: faceCleric1 },
-};
+const pictures = import.meta.glob('../../assets/members/*.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>;
 
-export function memberFaceUrl(id: string): string | null {
-  return MEMBER_ART[id]?.face ?? null;
+const art: Record<string, Partial<MemberArt>> = {};
+for (const [path, url] of Object.entries(pictures)) {
+  const file =
+    path
+      .split('/')
+      .pop()
+      ?.replace(/\.png$/, '') ?? '';
+  if (file.startsWith('face-')) {
+    const id = file.slice('face-'.length);
+    art[id] = { ...art[id], face: url };
+  } else if (file.startsWith('portrait-')) {
+    const id = file.slice('portrait-'.length);
+    art[id] = { ...art[id], portrait: url };
+  }
 }
 
-// The name a member shows. A fixed member's id names its row in the language file; a scouted member carries the key of
-// its own name.
+// The picture a face id names, or null until its art is in place.
+export function faceUrl(faceId: string | null | undefined): string | null {
+  return (faceId && art[faceId]?.face) || null;
+}
+
+export function portraitUrl(faceId: string | null | undefined): string | null {
+  return (faceId && art[faceId]?.portrait) || null;
+}
+
+export function memberFaceUrl(member: GuildMember | null | undefined): string | null {
+  return faceUrl(member?.face);
+}
+
+export function memberPortraitUrl(member: GuildMember | null | undefined): string | null {
+  return portraitUrl(member?.face);
+}
+
+// The name a member shows. The member carries the key of its name.
 export function memberNameText(member: GuildMember): string {
-  return t(member.name ?? `member.${member.id}`);
+  return t(member.name);
 }
 
-// The name of a member the guild holds by id: a scouted member reads the key it carries instead of an id the language
-// file does not name. An id the guild no longer holds falls back to its own key.
-export function memberNameById(progress: GuildProgress, id: string): string {
-  const member = memberDef(progress, id);
+// The name of a member the guild holds by id. An id the guild no longer holds falls back to its own key.
+export function memberNameById(progress: { members: Record<string, GuildMember> }, id: string): string {
+  const member = progress.members[id];
   return member ? memberNameText(member) : t(`member.${id}`);
 }
 
-export function memberPortraitUrl(id: string): string | null {
-  return MEMBER_ART[id]?.portrait ?? null;
-}
-
-export function memberFaceImage(id: string): HTMLImageElement | null {
-  const url = memberFaceUrl(id);
+export function memberFaceImage(member: GuildMember | null | undefined): HTMLImageElement | null {
+  const url = memberFaceUrl(member);
   return url ? imageFor(url) : null;
 }
 
 // Draw the small face centred on (x, y), filling a circle of radius r without smoothing. Returns false until the
 // picture has loaded, so the caller can ask for a redraw then.
-export function drawMemberFace(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, r: number): boolean {
-  const image = memberFaceImage(id);
+export function drawMemberFace(
+  ctx: CanvasRenderingContext2D,
+  member: GuildMember | null | undefined,
+  x: number,
+  y: number,
+  r: number,
+): boolean {
+  const image = memberFaceImage(member);
   if (!image || !image.complete || image.naturalWidth <= 0) return false;
   ctx.save();
   ctx.beginPath();
