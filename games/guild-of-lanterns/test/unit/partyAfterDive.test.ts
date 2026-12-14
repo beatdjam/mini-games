@@ -98,7 +98,7 @@ test('a rescued member waits downed in its seat, and the arena party stays as it
   expectSameParty(progress, before);
 });
 
-test('the league rescue brings everyone home, safe or downed, and leaves the arena party as it was', () => {
+test('the league rescue brings everyone home ready and leaves the arena party as it was', () => {
   const progress = allLeaguesConqueredGuild();
   progress.roster = [...MEMBERS];
   progress.arenaParty.members = [...MEMBERS];
@@ -106,9 +106,8 @@ test('the league rescue brings everyone home, safe or downed, and leaves the are
   const before = snapshot(progress);
   const result = runGuildDive(progress, { dungeon: 'forest', seed: 0, members: MEMBERS, retreat: [NEVER] });
   expect(result?.end).toBe('wipe');
-  const home = [...progress.downed, ...readyMemberIds(progress)];
-  for (const id of MEMBERS) expect(home).toContain(id);
-  expect(home.sort()).toEqual([...MEMBERS].sort());
+  expect(readyMemberIds(progress)).toEqual(expect.arrayContaining([...MEMBERS]));
+  expect(progress.downed).toEqual([]);
   expectSameParty(progress, before);
 });
 

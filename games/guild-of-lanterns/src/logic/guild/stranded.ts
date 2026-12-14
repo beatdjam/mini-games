@@ -68,8 +68,8 @@ export function rescueStranded(progress: GuildProgress, dungeon: DungeonId, floo
 }
 
 // The league's rescue: a guild with nobody left to send sends no rescue of its own, so every stranded member comes home
-// and the league charges for each of them at the level of the dungeon it waits in. The guild pays even when it cannot,
-// so the charge may leave it in debt.
+// revived and the league charges for each of them at the level of the dungeon it waits in. The guild pays even when it
+// cannot, so the charge may leave it in debt.
 export function leagueRescue(progress: GuildProgress): LeagueRescue | null {
   const entries = Object.entries(progress.stranded);
   if (entries.length === 0) return null;
@@ -83,7 +83,11 @@ export function leagueRescue(progress: GuildProgress): LeagueRescue | null {
     delete progress.stranded[id];
     reached.push({ id, left: entry.left });
   }
-  const outcome = bringHomeMembers(progress, reached);
+  // The league's healers treat everyone, so nobody comes home downed and the guild is never left with no one to send.
+  const ids = reached.map(entry => entry.id);
+  for (const id of ids) delete progress.downedRest[id];
+  progress.downed = progress.downed.filter(other => !ids.includes(other));
+  const outcome: RescueOutcome = { rescued: ids, safe: [...ids], downed: [] };
   progress.money -= cost;
   normalizeFormation(progress);
   return { members: entries.length, cost, debt: Math.max(0, -progress.money), ...outcome };

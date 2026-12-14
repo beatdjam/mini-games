@@ -10,7 +10,7 @@ import { bootPage, change, setSeed, showGuildTab } from './helpers.ts';
 const READY = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'] as const;
 const GUILD = noviceConqueredGuild();
 GUILD.arenaParty.members = [...READY];
-// These rescue seeds draw the stranded fifth downed, then every member of the league rescue downed.
+// This rescue seed draws the stranded fifth downed; the league rescue brings everyone home treated.
 GUILD.rescueSeed = 603;
 GUILD.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 3 };
 // The league charges for the four who fell: the stranded fifth comes home with the floor the party clears first.
@@ -20,7 +20,7 @@ beforeAll(async () => {
   await bootPage(GUILD);
 });
 
-test('a wipe that leaves the guild nobody to send brings the league, and everyone comes home downed', async () => {
+test('a wipe that leaves the guild nobody to send brings the league, and the league brings its four home ready', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
   // The default row turns back when an ally falls; this dive asks the party to go on.
@@ -45,5 +45,8 @@ test('a wipe that leaves the guild nobody to send brings the league, and everyon
   showGuildTab('roster');
   const cards = [...document.querySelectorAll<HTMLElement>('#glRoster [data-roster-member]')];
   expect(cards).toHaveLength(READY.length + 1);
-  for (const card of cards) expect(card.classList.contains('downed')).toBe(true);
+  // The four the league fetched come home treated. The fifth came home with the party's own rescue, downed by the draw.
+  for (const card of cards) {
+    expect(card.classList.contains('downed')).toBe(card.dataset.rosterMember === 'swordsman-2');
+  }
 });
