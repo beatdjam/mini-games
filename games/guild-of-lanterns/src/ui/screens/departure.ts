@@ -426,7 +426,9 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
   add.type = 'button';
   add.className = 'retreat-add gl-btn';
   add.dataset.role = 'add';
-  add.textContent = t('dive.addRetreatRow');
+  add.textContent = '＋';
+  add.title = t('dive.addRetreatRow');
+  add.setAttribute('aria-label', t('dive.addRetreatRow'));
   add.addEventListener('click', () => {
     diveRetreat().push(cloneRetreat(DEFAULT_RETREAT));
     renderRetreat(onChange);
