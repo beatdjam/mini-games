@@ -112,8 +112,8 @@ test('the guild opens on its four league cards, the first open and the rest lock
   expect(noviceFoes.map(image => image.src)).toEqual(
     (['grunt', 'golem', 'harpy', 'shaman'] as EnemyKind[]).map(kind => foeImage(kind).src),
   );
-  // A locked league's card keeps its own kinds as dark shapes.
-  expect(el('#glLeagues [data-league="horde"]').querySelectorAll('.league-foe img')).toHaveLength(5);
+  // A locked league's card keeps its own kinds as dark shapes (the sniper joins the horde's gale match).
+  expect(el('#glLeagues [data-league="horde"]').querySelectorAll('.league-foe img')).toHaveLength(6);
   // The four cards reach the screen's lower half and still fit 1280x800 without a scroll.
   expect(el('#glLeagues').getBoundingClientRect().bottom).toBeGreaterThan(800 / 2);
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);

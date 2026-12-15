@@ -90,7 +90,7 @@ function bossWins(gambits: typeof GAMBITS.naive | readonly (readonly GambitRule[
   for (let seed = 0; seed < 50; seed++) {
     const result = Array.isArray(gambits)
       ? runBattle({ encounter, seed, level: 10, enemyLevel, partyGambits: gambits })
-      : runBattle({ encounter, seed, level: 10, enemyLevel, gambits });
+      : runBattle({ encounter, seed, level: 10, enemyLevel, gambits: gambits as typeof GAMBITS.naive });
     if (result.outcome === 'win') wins++;
   }
   return wins;
