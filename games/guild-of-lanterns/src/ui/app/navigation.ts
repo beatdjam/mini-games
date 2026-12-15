@@ -73,6 +73,7 @@ import { elementChip } from '../elementHints.ts';
 import { renderFightSeats as paintFightSeats } from '../fight/seats.ts';
 import type { Speed } from '../fight/session.ts';
 import { memberNameText } from '../members.ts';
+import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
 import {
   divePickSlots,
@@ -627,6 +628,7 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
 // The guild is the first screen. A league or the trial opens the build screen; the fight button opens the fight
 // screen. Both keep the guild's three lists behind the top tabs.
 function renderLocation(): void {
+  setSoundMenuOpen(false);
   const guild = isGuildMode();
   $('glApp').classList.toggle('gl-build', !guild && screen() === 'build');
   $('glApp').classList.toggle('gl-fight', !guild && screen() === 'fight');

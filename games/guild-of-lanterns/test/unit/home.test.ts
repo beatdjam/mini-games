@@ -35,9 +35,19 @@ test('a new guild has the next match and the companions', () => {
       tab: 'dungeons',
       tag: t('home.dungeon'),
       name: t('dungeon.forest'),
-      meta: t('home.dungeonMeta', { floors: 5, n: 5 }),
+      meta: t('guild.dungeonLocked', { league: t('league.novice') }),
     },
   ]);
+});
+
+test('the dungeon way in shows the floors and level once a dungeon is open', () => {
+  const arena = hordeConqueredGuild();
+  expect(homeEntries(arena)[1]).toEqual({
+    tab: 'dungeons',
+    tag: t('home.dungeon'),
+    name: t('dungeon.cave'),
+    meta: t('home.dungeonMeta', { floors: 6, n: 10 }),
+  });
 });
 
 test('stranded, next match, companions and the debt come in that order', () => {

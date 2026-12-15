@@ -36,6 +36,7 @@ export function renderFightScreen(input: FightScreenInput): void {
 export type FightTab = 'party' | 'log';
 
 export function showFightTab(tab: FightTab): void {
+  setSoundMenuOpen(false);
   const log = tab === 'log';
   $('glBattle').classList.toggle('fight-tab-log', log);
   for (const button of document.querySelectorAll<HTMLButtonElement>('#glFightSubtabs [data-fight-tab]')) {
