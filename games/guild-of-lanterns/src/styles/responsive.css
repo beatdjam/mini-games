@@ -1129,6 +1129,34 @@
   .watch-stage {
     min-height: 120px;
   }
+  .watch-members {
+    --watch-face: 20px;
+    --watch-name: 10px;
+    --watch-num: 9px;
+    --watch-hp-bar: 4px;
+    --watch-res-bar: 3px;
+    --watch-card-pad: 3px 4px;
+    --watch-card-gap: 3px;
+    gap: 4px;
+    padding-top: 11px;
+  }
+  .watch-card-head {
+    gap: 6px;
+  }
+  .watch-party {
+    font-size: 14px;
+  }
+  .watch-dungeon,
+  .watch-place,
+  .watch-enemies {
+    font-size: var(--gl-font-tiny);
+  }
+  .watch-mark {
+    padding: 2px 6px;
+  }
+  .watch-member-action {
+    font-size: 9px;
+  }
   /* A remembered party stays one column: its art, members and retreat rows stack inside the card. */
   .dive-party {
     grid-template-columns: minmax(0, 1fr);

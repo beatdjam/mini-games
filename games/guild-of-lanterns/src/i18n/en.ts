@@ -562,6 +562,8 @@ LANG.en = {
     'guild.divePartyMembers': 'Members',
     'watch.title': '{n} parties',
     'watch.back': 'All parties',
+    'watch.floor': 'Floor {floor} / {total}',
+    'watch.enemies': 'Enemies left {n}',
     'watch.floorBreak': 'Floor {n} cleared',
     'watch.retreat': 'Turned back',
     'watch.wipe': 'Wiped out',

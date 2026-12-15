@@ -557,6 +557,8 @@ LANG.ja = {
     'guild.divePartyMembers': '潜る仲間',
     'watch.title': '{n} 組',
     'watch.back': '組の様子へ',
+    'watch.floor': '{floor}階 / {total}',
+    'watch.enemies': '敵 残り {n}',
     'watch.floorBreak': '{n} 階 突破',
     'watch.retreat': '引き返し',
     'watch.wipe': '全滅',

@@ -85,6 +85,7 @@ export class FightSession {
   // value is the time it stops. The left line follows the member, even when no rule held.
   private chipGlows = new Map<string, number>();
   private actGlows = new Map<number, number>();
+  private actEvents = new Map<number, BattleEvent>();
   private glowTimer: number | null = null;
 
   constructor(private readonly hooks: FightSessionHooks) {}
@@ -242,6 +243,11 @@ export class FightSession {
     return until !== undefined && until > performance.now();
   }
 
+  // The event that lit the member's card while the light is on, for the watch screen's action words.
+  actingEvent(memberIndex: number): BattleEvent | null {
+    return this.memberActing(memberIndex) ? (this.actEvents.get(memberIndex) ?? null) : null;
+  }
+
   // Light one element for the rule flash's length. A second flash puts the first out.
   flash(target: HTMLElement, seconds: number): void {
     this.clearFlash();
@@ -333,12 +339,14 @@ export class FightSession {
     const memberIndex = Number(event.actorId.split('-').pop());
     const until = performance.now() + VIEW_TUNE.ruleFlashSec * 1000;
     this.actGlows.set(memberIndex, until);
+    this.actEvents.set(memberIndex, event);
     if (event.rule !== null) this.chipGlows.set(`${memberIndex}:${event.rule}`, until);
     if (this.glowTimer !== null) window.clearTimeout(this.glowTimer);
     this.glowTimer = window.setTimeout(() => {
       this.glowTimer = null;
       this.chipGlows = new Map();
       this.actGlows = new Map();
+      this.actEvents = new Map();
       const run = this.currentRun ?? this.previousRun;
       if (run) this.hooks.drawSeats(run);
     }, VIEW_TUNE.ruleFlashSec * 1000);
@@ -351,6 +359,7 @@ export class FightSession {
     }
     this.chipGlows = new Map();
     this.actGlows = new Map();
+    this.actEvents = new Map();
   }
 
   // The battle's own sounds: the events of this step, the two sides' fallen, and a flying enemy taking off or landing.
