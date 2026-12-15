@@ -315,6 +315,43 @@
     padding: 12px 0 2px;
     background: none;
   }
+  /* The win's changes take the room between the words above and the buttons at the foot, so the frame's lower half
+     holds the rows instead of staying empty. */
+  #glResult .result-gains {
+    flex: 1 1 auto;
+    margin-top: 16px;
+    padding: 12px 0;
+    gap: 12px;
+    border-top-color: var(--gl-line);
+  }
+  #glResult .result-gains-head {
+    gap: 6px 16px;
+  }
+  #glResult .result-gains-title,
+  #glResult .result-gain-line {
+    font-size: var(--gl-font-label);
+  }
+  #glResult .result-exp-list {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 0;
+  }
+  #glResult .result-exp-row {
+    align-content: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--gl-line-faint);
+    font-size: var(--gl-font-body);
+  }
+  #glResult .result-exp-row:last-child {
+    border-bottom: 0;
+  }
+  #glResult .result-exp-band {
+    height: 8px;
+    border-radius: 4px;
+  }
   .result-actions button {
     min-height: var(--gl-portrait-tap);
   }

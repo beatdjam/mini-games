@@ -25,6 +25,12 @@ export interface ArenaMatch {
   reward: readonly ArenaPart[];
 }
 
+// What an arena match's first win pays: money for each level of the match's enemies. Everything here is provisional
+// (仮).
+export const ARENA_WIN_TUNE = {
+  firstWinMoneyPerEnemyLevel: 2, // money for each level of the match's enemy level on its first win
+} as const;
+
 // The parts every build starts with: the plain attack, the guard and the two moves, the common conditions, two rules a
 // character, and three allies. A member adds its class's and its own conditions from the roster.
 export const ARENA_BASE = {

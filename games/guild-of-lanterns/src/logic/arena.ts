@@ -94,7 +94,12 @@ export {
   type DivePartyInput,
 } from './guild/diveParty.ts';
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
-export { finishArenaMatch, startArenaBattle, type ArenaSettle } from './guild/arenaBattle.ts';
+export {
+  finishArenaMatch,
+  startArenaBattle,
+  type ArenaMemberExpChange,
+  type ArenaSettle,
+} from './guild/arenaBattle.ts';
 export {
   apprenticeExperience,
   apprenticeOf,

@@ -1,6 +1,6 @@
 // A match: the party, each member's rules and the mastery ranks the battle starts with, and what a win adds on the way
 // back. It reads the battle module and never draws.
-import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
+import { ARENA_MATCHES, ARENA_WIN_TUNE, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
 import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
 import { ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
 import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
@@ -24,6 +24,12 @@ import { trainApprentices } from './facility.ts';
 import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
 import { endDownedWait, endStrandedWait } from './stranded.ts';
 
+export interface ArenaMemberExpChange {
+  id: string;
+  before: number; // the experience the member held before the match
+  after: number; // the experience it holds after the match
+}
+
 export interface ArenaSettle {
   outcome: BattleOutcome;
   won: boolean;
@@ -34,6 +40,9 @@ export interface ArenaSettle {
   recruited: readonly GuildMember[]; // members the conquests brought
   alwaysRewards: readonly ArenaPart[]; // the rule slots and seats the conquests granted
   masteryUnlocks: readonly MasteryUnlock[]; // skills the members learned as their ranks rose
+  moneyGained: number; // money the match's first win paid
+  materialsGained: number; // materials the match added (none yet)
+  expChanges: readonly ArenaMemberExpChange[]; // the experience of each member who fought
 }
 
 // The battle a match starts. The party, each member's rule list, the largest slot count, each member's own level and
@@ -73,6 +82,8 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
 export function finishArenaMatch(progress: GuildProgress, index: number, run: BattleRun): ArenaSettle {
   const result = battleResult(run);
   const match = ARENA_MATCHES[index];
+  const partyIds = deployedMembers(progress).map(member => member.id);
+  const expBefore = new Map(progress.roster.map(id => [id, progress.memberExp[id] ?? 0]));
   const rankBefore = masteryRankCap(progress.conquered.length);
   let won = false;
   let advanced = false;
@@ -82,6 +93,11 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
       progress.cleared++;
       advanced = true;
     }
+  }
+  let moneyGained = 0;
+  if (won && advanced) {
+    moneyGained = arenaEnemyLevel(index) * ARENA_WIN_TUNE.firstWinMoneyPerEnemyLevel;
+    progress.money += moneyGained;
   }
   const rewards: readonly ArenaPart[] = advanced && matchGrantsReward(index) ? match.reward : [];
   for (const part of rewards) {
@@ -138,6 +154,16 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   endDownedWait(progress);
   // So did every teacher's apprentice have its lesson.
   trainApprentices(progress);
+  // The fighters always get a line, and any other member whose experience changed (an apprentice's lesson) does too.
+  const expIds = [...partyIds];
+  for (const id of progress.roster) {
+    if (expIds.includes(id) || !expBefore.has(id)) continue;
+    if ((progress.memberExp[id] ?? 0) > (expBefore.get(id) ?? 0)) expIds.push(id);
+  }
+  const expChanges = expIds.map(id => {
+    const before = expBefore.get(id) ?? 0;
+    return { id, before, after: progress.memberExp[id] ?? before };
+  });
   return {
     outcome: result.outcome,
     won,
@@ -148,5 +174,8 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
     recruited,
     alwaysRewards,
     masteryUnlocks,
+    moneyGained,
+    materialsGained: 0,
+    expChanges,
   };
 }
