@@ -99,6 +99,7 @@
   - 祈祷師の回復は詠唱あり。
   - 大男の重い一撃は溜めあり。狙いは溜め始めに決まり、着弾のときにその大男を挑発した剣士がいればその剣士へ向く。ダメージは `BATTLE_TUNE.bruteHeavyMul` 倍。
   - 嵐の範囲攻撃は詠唱あり。生きている味方すべてに `BATTLE_TUNE.stormAreaMul` 倍のダメージを与える。
+  - 狙撃手は、後列にいる生きている味方のうち HP の割合が最も低い1人を狙う。後列に誰もいなければ、前列にいる生きている味方から同じ選び方で1人を狙う。挑発されていれば挑発した剣士を狙う。
   - 詠唱と溜めの間も行動ゲージは溜まる。止められるとゲージは空に戻る。
 - 物理攻撃のダメージは、攻撃側の攻撃に `BATTLE_TUNE.physicalAtkMul` を掛け、相手の防御に `BATTLE_TUNE.physicalDefMul` を掛けて引く。
 - 魔法攻撃のダメージは、攻撃側の攻撃に `BATTLE_TUNE.magicAtkMul` を掛け、相手の防御に `BATTLE_TUNE.magicDefMul` を掛けて引く。
@@ -118,10 +119,11 @@
 | アンデッド `undead` | なし | 闇 | 近接 | 1 | 95 | 19 | 5 | 9 |
 | 嵐 `storm` | 飛ぶ | 風 | 近接 | 2 | 160 | 21 | 16 | 10 |
 | 亡霊 `revenant` | なし | 闇 | 近接 | 1 | 230 | 28 | 16 | 8 |
+| 狙撃手 `sniper` | なし | 風 | 遠距離 | 3 | 58 | 25 | 4 | 11 |
 
 ## 5. 遭遇
 
-- 遭遇は `ENCOUNTERS` in `src/data/encounters.ts` の8種類。敵の並びは前列・後列で決める。
+- 遭遇は `ENCOUNTERS` in `src/data/encounters.ts` の9種類。敵の並びは前列・後列で決める。
 - 遭遇ごとに、狙う順や位置で結果が変わる組み合わせにする。
 - 森の遭遇は風と土の敵が多く、火と水の攻撃が刺さる。
 
@@ -135,6 +137,7 @@
 | `brute` | 大男1・狼2 | 鳥2 | 土・風 |
 | `gale` | 嵐1 | 鳥2 | 風 |
 | `crypt` | 亡霊1・アンデッド2 | 祈祷師1 | 闇・火 |
+| `ambush` | 兵2 | 狙撃手2 | 土・風 |
 
 ## 6. ガンビット
 
@@ -155,6 +158,7 @@
 | HP がいちばん低い敵 `lowestHpEnemy` | 生きている敵のうち HP が最も低い1体。同じ HP なら前列、席の番号が小さい順 |
 | 回復役の敵 `healerEnemy` | 回復役の生きている敵。前列を先に、席の番号が小さい順 |
 | 飛んでいる敵 `flyingEnemy` | 飛ぶ生きている敵。前列を先に、席の番号が小さい順 |
+| 後列の敵 `backRowEnemy` | 後列にいる生きている敵。並び順が先の1体 |
 | 硬い敵 `toughEnemy` | 硬い生きている敵。前列を先に、席の番号が小さい順 |
 | 詠唱・溜め中の敵 `castingEnemy` | 詠唱か溜めをしている生きている敵。前列を先に、席の番号が小さい順 |
 | この属性に弱い敵 `enemyWeakTo` | 選んだ属性に負ける生きている敵のうち HP が最も低い1体。同じなら前列、席の番号が小さい順 |
@@ -235,7 +239,7 @@
   - 敵のレベルはリーグごとの `ARENA_ENEMY_LEVELS` で決める。リーグの最初の試合が `start`、次の試合ごとに `step` を足し、`max` で止める。仲間はそれぞれ自分のレベルで戦う（10章）。
   - 前半は新しい作戦で解ける相手、後半は作戦を組み合わせないと解けない相手にする。
 - 条件は仲間が最初から持つ。作戦の一覧の条件は、名簿の仲間が持つ条件の合わせになる。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`、合わせ方は `arenaParts`（9章）。
-  - 全員が共通の3つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
+  - 全員が共通の4つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
   - 行動は全員が `attack`・`guard`・`moveFront`・`moveBack` を持ち、1人 `ARENA_BASE.slots` 作戦の枠。職業の技は熟練で覚える（10章）。
   - 剣士は最初から `selfHpBelow` と `guard` を組んで、HP が減ったら守るを選べる。
   - 組む欄には、その仲間が持つ条件と行動だけを出し、`memberRuleAllowed` が許さない組は保存から読み直しても落とす。
@@ -257,7 +261,7 @@
 | 3 | `healers` | ゴーレム1 | 鳥1・祈祷師2 |
 | 4 | `swarm` | 狼4 | 鳥2 |
 | 5 | `horde` | 狼4 | 祈祷師3 |
-| 6 | `gale` | ゴーレム1・嵐1 | 鳥1 |
+| 6 | `gale` | ゴーレム1・嵐1 | 狙撃手1・鳥1 |
 | 7 | `wall` | ゴーレム1・狼3 | なし |
 | 8 | `crypt` | 亡霊1・アンデッド1 | 祈祷師1 |
 | 9 | `cryptDeep` | 亡霊1・アンデッド1 | 鳥2・祈祷師1 |
@@ -352,7 +356,7 @@
 | `swordsman-3` | 剣士 | 前列 | 深部のリーグの制覇 |
 
 - 仲間が使える条件は、全員共通・職業・キャラの3段。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`。
-  - 全員共通は `nearestEnemy`・`selfHpBelow`・`alwaysSelf`。
+  - 全員共通は `nearestEnemy`・`selfHpBelow`・`alwaysSelf`・`backRowEnemy`。
   - キャラの条件は、その職業の候補から1つをくじで決め、仲間が保存する（`GuildMember.condition`）。
   - 行動に合う条件だけを組む欄に出す。`memberConditions` in `src/logic/arena.ts`。
 
@@ -551,7 +555,7 @@
 
 - ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts` と `src/logic/guildDive.ts`。
   - ダンジョンは3つ。森 `forest` は5階で見習いリーグの制覇、洞窟の湖 `cave` は6階で群れと強風のリーグの制覇、地下墓地 `catacomb` は7階で墓所と嵐のリーグの制覇で開く（8章）。
-  - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男、洞窟の湖は空・空・強風・強風・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
+  - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男、洞窟の湖は空・空・強風・待ち伏せ・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
   - 階の敵のレベルは `DUNGEONS.<id>.floorLevels` で階ごとに決め、入口は `level` より2低く、最後の階は1高い。階の戦闘はそのレベルで戦い、仲間はそれぞれ自分のレベルで戦う（10章）。
   - 最後の階のあとは引き返す条件を見ない。HP が残っていれば、最後の階を抜いた時点で踏破になる。
 - ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
@@ -1002,7 +1006,7 @@
 
 森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・大男。
 
-洞窟の湖の階の並びは `DUNGEONS.cave.floors`。1階から順に、空・空・強風・強風・墓所・混成。
+洞窟の湖の階の並びは `DUNGEONS.cave.floors`。1階から順に、空・空・強風・待ち伏せ・墓所・混成。
 
 地下墓地の階の並びは `DUNGEONS.catacomb.floors`。1階から順に、空・強風・空・強風・空・空・墓所。
 
@@ -1515,7 +1519,7 @@
 | `BATTLE_ENCOUNTER_BACKDROPS.sky`・`gale` | `highland` | 1戦の高原の遭遇 |
 | `BATTLE_ENCOUNTER_BACKDROPS.pack`・`mixed` | `forest` | 1戦の森の遭遇 |
 | `BATTLE_ENCOUNTER_BACKDROPS.crypt` | `crypt` | 1戦の墓所の遭遇 |
-| `BATTLE_ENCOUNTER_BACKDROPS.brute` | `cave` | 1戦の洞窟の遭遇 |
+| `BATTLE_ENCOUNTER_BACKDROPS.brute`・`ambush` | `cave` | 1戦の洞窟の遭遇 |
 
 属性の色は `ELEMENT_VIEW.colors` in `src/data/view.ts`。すべて仮。
 

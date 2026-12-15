@@ -51,6 +51,7 @@ export const CONDITION_KINDS: readonly ConditionKind[] = [
   'lowestHpEnemy',
   'healerEnemy',
   'flyingEnemy',
+  'backRowEnemy',
   'toughEnemy',
   'castingEnemy',
   'enemyWeakTo',

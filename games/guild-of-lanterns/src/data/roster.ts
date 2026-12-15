@@ -45,7 +45,12 @@ export const MAGE_ELEMENTS: Readonly<Record<string, readonly Element[]>> = {
 };
 
 // The conditions a member carries from the start. Everything here is provisional (仮).
-export const COMMON_CONDITIONS: readonly ConditionKind[] = ['nearestEnemy', 'selfHpBelow', 'alwaysSelf'];
+export const COMMON_CONDITIONS: readonly ConditionKind[] = [
+  'nearestEnemy',
+  'selfHpBelow',
+  'alwaysSelf',
+  'backRowEnemy',
+];
 
 // The conditions a class carries from the start. Everything here is provisional (仮).
 export const CLASS_CONDITIONS: Readonly<Record<ClassKind, readonly ConditionKind[]>> = {

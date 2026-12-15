@@ -5,7 +5,7 @@ import type { BattleTune, CritTune } from '../../data/tune.ts';
 import { reachHolds } from '../reach.ts';
 import { cancelCast, startCast } from './cast.ts';
 import { hit, hitEffect } from './hit.ts';
-import { hasTrait, lowestHpRatioOther, nearestTarget } from './rows.ts';
+import { hasLivingRow, hasTrait, lowestHpRatioOther, nearestTarget } from './rows.ts';
 import type { BattleEvent, BattleEventTarget, Combatant } from './types.ts';
 
 export function enemyAct(
@@ -38,6 +38,11 @@ export function enemyAct(
   }
   if (actor.enemyKind === 'storm') {
     startCast(actor, 'cast', 'area', null, tune.castSec, events);
+    return;
+  }
+  if (actor.enemyKind === 'sniper') {
+    const intended = tauntTarget(actor, allies) ?? sniperTarget(allies);
+    enemyStrike(actor, intended, allies, tune, crit, rng, events, 1, 'enemyAttack');
     return;
   }
   // A taunt pulls the taunted enemy's aim; a covering swordsman can still step in front of the weakest.
@@ -158,6 +163,17 @@ function coverTarget(enemy: Combatant, target: Combatant | null, allies: Combata
     return ally;
   }
   return target;
+}
+
+// The sniper picks the living ally in the back row with the lowest HP share, or the front row when the back is empty.
+function sniperTarget(allies: Combatant[]): Combatant | null {
+  const row = hasLivingRow(allies, 'back') ? 'back' : 'front';
+  let lowest: Combatant | null = null;
+  for (const ally of allies) {
+    if (!ally.alive || ally.row !== row) continue;
+    if (!lowest || ally.hp / ally.maxHp < lowest.hp / lowest.maxHp) lowest = ally;
+  }
+  return lowest;
 }
 
 // A taunting swordsman takes the aim of the one enemy it taunted, while that enemy can reach it.

@@ -19,7 +19,7 @@ export const DUNGEONS: Record<DungeonId, DungeonDef> = {
     level: 10, // provisional (仮)
     floorLevels: [8, 8, 9, 10, 10, 11], // provisional (仮)
     openLeague: 'horde',
-    floors: ['sky', 'sky', 'gale', 'gale', 'crypt', 'mixed'],
+    floors: ['sky', 'sky', 'gale', 'ambush', 'crypt', 'mixed'],
   },
   // The catacomb under the crypt: seven floors from the crypt's and the deep's enemies, light at the top and ending at
   // the crypt.

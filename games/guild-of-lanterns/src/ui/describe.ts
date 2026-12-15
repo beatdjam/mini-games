@@ -29,6 +29,8 @@ export function describeCondition(condition: GambitCondition): string {
       return t('condition.desc.healerEnemy');
     case 'flyingEnemy':
       return t('condition.desc.flyingEnemy');
+    case 'backRowEnemy':
+      return t('condition.desc.backRowEnemy');
     case 'toughEnemy':
       return t('condition.desc.toughEnemy');
     case 'castingEnemy':
