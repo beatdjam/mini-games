@@ -18,6 +18,7 @@ export const PORTRAIT_MAX_WIDTH = 600;
 // A name plate draws its rows at fixed px from its top, so a portrait screen keeps the desktop height for it even while
 // the rest of the stage shrinks. Everything here is provisional (仮).
 export const PORTRAIT_PLATE_HEIGHT = STAGE_VIEW.plateHeight;
+export const PORTRAIT_PLATE_BOSS_HEIGHT = STAGE_VIEW.plateBossHeight;
 
 // Whether the screen is a phone held upright: narrow, or longer than it is wide.
 export function isPortraitView(width: number, height: number): boolean {
@@ -34,6 +35,8 @@ export interface StageMetrics {
   plateAboveGap: number;
   plateGap: number;
   plateHeight: number;
+  plateBossHeight: number;
+  plateBossExtraWidth: number;
   plateMinWidth: number;
   plateMaxWidth: number;
   platePad: number;
@@ -91,6 +94,8 @@ export function stageMetrics(width: number, height: number): StageMetrics {
     plateAboveGap: STAGE_VIEW.plateAboveGap * scale,
     plateGap: STAGE_VIEW.plateGap * scale,
     plateHeight: isPortraitView(width, height) ? PORTRAIT_PLATE_HEIGHT : STAGE_VIEW.plateHeight * scale,
+    plateBossHeight: isPortraitView(width, height) ? PORTRAIT_PLATE_BOSS_HEIGHT : STAGE_VIEW.plateBossHeight * scale,
+    plateBossExtraWidth: STAGE_VIEW.plateBossExtraWidth * scale,
     plateMinWidth: STAGE_VIEW.plateMinWidth * scale,
     plateMaxWidth: STAGE_VIEW.plateMaxWidth * scale,
     platePad: STAGE_VIEW.platePad * scale,

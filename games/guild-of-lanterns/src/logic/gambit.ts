@@ -72,6 +72,8 @@ export function conditionTarget(
       return firstMatching(enemies, actor => hasTrait(actor, 'healer'));
     case 'flyingEnemy':
       return firstMatching(enemies, actor => hasTrait(actor, 'flying'));
+    case 'backRowEnemy':
+      return firstMatching(enemies, actor => actor.row === 'back');
     case 'toughEnemy':
       return firstMatching(enemies, actor => hasTrait(actor, 'tough'));
     case 'castingEnemy':

@@ -167,6 +167,39 @@
   color: var(--gl-lamp-soft);
 }
 
+.dive-boss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--gl-font-small);
+  line-height: 1.4;
+  color: var(--gl-muted);
+}
+
+.dive-boss-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dive-boss-mark,
+.floor-boss-mark {
+  color: var(--gl-lamp-soft);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.dive-boss-mark {
+  padding: 0 6px;
+  border: 1px solid var(--gl-lamp-shade);
+  border-radius: 0;
+}
+
+.floor-chip.boss-floor {
+  color: var(--gl-lamp-soft);
+}
+
 #glBuild {
   /* the build screen's own sizes (provisional, 仮) */
   --gl-build-face: 76px; /* provisional (仮): a party seat's face on the build board */

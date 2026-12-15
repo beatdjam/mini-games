@@ -27,6 +27,7 @@ export interface StageUnit {
   airborne: boolean; // a flying enemy is up now
   first: boolean; // the first layout of this battle, where a flying enemy starts in the air
   lift: number; // px; how high a flying enemy is drawn now
+  boss?: boolean; // the enemy is a boss, so its name plate is a little larger
 }
 
 export interface StagePlacement {
@@ -137,7 +138,8 @@ function placeRow(
     const x = xs[index] ?? 0;
     const groundY = height * yRatio;
     const bodyHeight = base * unit.scale;
-    const naturalWidth = Math.min(metrics.plateMaxWidth, bodyHeight * 1.5);
+    const maxWidth = metrics.plateMaxWidth + (unit.boss ? metrics.plateBossExtraWidth : 0);
+    const naturalWidth = Math.min(maxWidth, bodyHeight * 1.5 + (unit.boss ? metrics.plateBossExtraWidth : 0));
     const plateWidth = Math.max(metrics.plateMinWidth, Math.min(naturalWidth, pitch - metrics.plateSideGap));
     const lift = unit.first && unit.flying && unit.airborne ? bodyHeight * STAGE_VIEW.flyLift : unit.lift;
     placements.set(unit.id, {
@@ -148,7 +150,7 @@ function placeRow(
       plateAbove: false,
       plateLeft: 0,
       plateTop: 0,
-      plateHeight: metrics.plateHeight,
+      plateHeight: unit.boss ? metrics.plateBossHeight : metrics.plateHeight,
       hitTop: 0,
       hitHeight: 0,
       lift,
@@ -177,10 +179,10 @@ function placePlates(
       bottom: top + place.height * STAGE_VIEW.plateArtHeadRatio,
     });
   }
-  const plateHeight = metrics.plateHeight;
   for (const unit of units) {
     const place = placements.get(unit.id);
     if (!place) continue;
+    const plateHeight = place.plateHeight;
     const plateLeft = place.x - place.plateWidth / 2;
     const belowTop = place.groundY + metrics.plateGap;
     const aboveTop = place.groundY - place.lift - place.height - metrics.plateAboveGap - plateHeight;

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { BOSSES } from '../../src/data/bosses.ts';
 import { DIVE_EXP_TUNE, DIVE_TUNE, WIPE_TUNE } from '../../src/data/dive.ts';
 import { DUNGEONS } from '../../src/data/dungeons.ts';
 import {
@@ -409,4 +410,48 @@ test('the open dungeons, the dives, the experience and the materials are saved a
   expect(loaded.downedRest['cleric-1']).toBe(2);
   expect(loaded.rescueSeed).toBe(12);
   expect(store.has(ARENA_SAVE_KEY)).toBe(true);
+});
+
+// Clear every floor of the forest without fighting, for the boss reward tests.
+function clearForest(progress: ReturnType<typeof allLeaguesConqueredGuild>) {
+  const dive = createGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
+  expect(dive).not.toBeNull();
+  while (!dive!.end) {
+    const run = startGuildDiveBattle(progress, dive!);
+    for (const enemy of run.enemies) {
+      enemy.hp = 0;
+      enemy.alive = false;
+    }
+    run.done = true;
+    finishGuildDiveFloor(progress, dive!, run);
+  }
+  return dive;
+}
+
+test('the first forest clear records the forest lord and pays the first reward, and later clears pay less', () => {
+  store.clear();
+  const progress = allLeaguesConqueredGuild();
+  const depths = DUNGEONS.forest.floors.length;
+  const baseMoney = depths * DIVE_TUNE.moneyPerFloor;
+  const baseMaterials = depths * DIVE_TUNE.materialsPerFloor;
+  const reward = BOSSES.forestLord;
+
+  const firstDive = clearForest(progress);
+  expect(firstDive?.firstBoss).toBe('forestLord');
+  expect(progress.bosses).toEqual(['forestLord']);
+  expect(progress.money).toBe(baseMoney + reward.first.money);
+  expect(progress.materials).toBe(baseMaterials + reward.first.materials);
+  expect(progress.settledDives[0]?.money).toBe(baseMoney + reward.first.money);
+  expect(progress.settledDives[0]?.materials).toBe(baseMaterials + reward.first.materials);
+  writeGuildProgress(progress);
+  expect(loadGuildProgress().bosses).toEqual(['forestLord']);
+
+  const afterFirstMoney = progress.money;
+  const afterFirstMaterials = progress.materials;
+  const laterDive = clearForest(progress);
+  expect(laterDive?.firstBoss).toBeUndefined();
+  expect(progress.bosses).toEqual(['forestLord']);
+  expect(progress.money).toBe(afterFirstMoney + baseMoney + reward.repeat.money);
+  expect(progress.materials).toBe(afterFirstMaterials + baseMaterials + reward.repeat.materials);
+  expect(progress.settledDives[0]?.money).toBe(baseMoney + reward.repeat.money);
 });

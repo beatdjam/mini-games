@@ -751,10 +751,19 @@
 }
 
 .dungeon-foes {
-  display: flex;
-  flex-wrap: wrap;
+  /* One row: a dungeon with many kinds shrinks its faces instead of wrapping onto a second row. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, var(--gl-league-foe));
+  justify-content: start;
   gap: var(--gl-league-foe-gap);
   min-width: 0;
+}
+
+.dungeon-foes .league-foe {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
 }
 
 .dungeon-actions {

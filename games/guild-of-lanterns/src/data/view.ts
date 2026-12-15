@@ -149,6 +149,8 @@ export const BATTLE_ENCOUNTER_BACKDROPS: Record<EncounterId, BattleBackdropId> =
   brute: 'cave',
   gale: 'highland',
   crypt: 'crypt',
+  ambush: 'cave',
+  lord: 'forest',
 };
 
 // The battlefield each dungeon's floors and cards use. Everything here is provisional (仮).
@@ -189,6 +191,10 @@ export const STAGE_VIEW = {
   plateGaugeHeight: 3, // px; the action gauge band
   plateFill: 'rgba(30,42,82,0.94)', // 仮; bright enough to frame the names on a dark floor
   plateBorder: '#5c6aa6', // 仮
+  plateBossHeight: 50, // px; a boss name plate is a little taller
+  plateBossExtraWidth: 24, // px; a boss name plate is a little wider
+  plateBossBorder: '#e0a23e', // 仮; the boss name plate's frame
+  plateBossRadius: 0, // px; square corners to go with the pixel pictures
   plateTarget: '#ffc46b', // 仮
   plateReach: '#54c8ff', // 仮
   plateName: '#fffdf5', // 仮

@@ -45,6 +45,10 @@ export const BATTLE_TUNE = {
   castSec: 1.6, // s a casting enemy takes before its action lands
   chargeSec: 1.4, // s a charging enemy takes before its heavy hit lands
   bruteHeavyMul: 1.7, // the brute's charged hit, as a share of its normal hit
+  forestLordHeavyMul: 1.9, // the forest lord's charged hit, heavier than a brute's
+  forestLordChargeEvery: 3, // the lord charges its heavy hit on every this-many-th action
+  forestLordSummonHpRatio: 0.5, // the lord calls its wolves once when its HP falls below this share of its max
+  forestLordSummonWolves: 2, // the wolves the lord calls
   stormAreaMul: 0.55, // the storm's area hit on each living ally, as a share of its normal hit
 };
 

@@ -3,6 +3,7 @@
 // fight screen. It only reads the battle's state and events; the battle's clock stays in logic/battle.ts.
 import { t } from '@engine/core/index.ts';
 import { fitText } from '@engine/ui/index.ts';
+import { isBossEnemy } from '../../data/bosses.ts';
 import { ELEMENT_VIEW, STAGE_VIEW, VIEW_TUNE, type BattleBackdropId } from '../../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../../logic/battle.ts';
 import { elementMatchups, elementOfAction } from '../../logic/elements.ts';
@@ -19,6 +20,8 @@ interface EnemyView {
   groundY: number;
   height: number;
   plateWidth: number;
+  plateHeight: number;
+  boss: boolean;
   plateAbove: boolean; // the name plate sits above the picture so it clears a front enemy's head
   lift: number; // the height drawn now, eased between the air and the ground
   liftFrom: number;
@@ -72,6 +75,7 @@ export class BattleField {
   private selectedId: string | null = null;
   private run: BattleRun | null = null;
   private canvas: HTMLCanvasElement | null = null;
+  private layer: HTMLElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private background: HTMLCanvasElement | null = null;
   private backgroundKey = '';
@@ -107,6 +111,7 @@ export class BattleField {
     this.selectedId = null;
     this.run = null;
     this.canvas = null;
+    this.layer = null;
     this.ctx = null;
     this.background = null;
     this.backgroundKey = '';
@@ -127,36 +132,10 @@ export class BattleField {
     layer.className = 'stage-units';
     this.root.append(canvas, layer);
     this.canvas = canvas;
+    this.layer = layer;
     this.ctx = canvas.getContext('2d');
 
-    for (const unit of run.enemies) {
-      this.combatants.set(unit.id, unit);
-      const node = document.createElement('div');
-      node.className = 'field-unit enemy stage-enemy';
-      node.dataset.id = unit.id;
-      node.dataset.side = 'enemy';
-      if (unit.enemyKind) node.dataset.kind = unit.enemyKind;
-      node.addEventListener('click', () => this.toggleSelect(unit.id));
-      layer.append(node);
-      this.units.set(unit.id, {
-        root: node,
-        x: 0,
-        groundY: 0,
-        height: 0,
-        plateWidth: this.metrics.plateMinWidth,
-        plateAbove: false,
-        lift: 0,
-        liftFrom: 0,
-        liftTarget: 0,
-        liftAt: 0,
-        shownLift: -1,
-        row: unit.row,
-        rule: null,
-        flashUntil: 0,
-        downAt: unit.alive ? null : performance.now(),
-        wasAlive: unit.alive,
-      });
-    }
+    for (const unit of run.enemies) this.addEnemyUnit(unit, layer);
     for (const unit of run.allies) this.combatants.set(unit.id, unit);
     this.observe();
     this.resizeCanvas();
@@ -164,12 +143,52 @@ export class BattleField {
     this.update(run);
   }
 
+  // One enemy's hit area. A boss can call more enemies mid-battle, so the update adds any unit it has not seen yet.
+  private addEnemyUnit(unit: Combatant, layer: HTMLElement): void {
+    if (this.units.has(unit.id)) return;
+    const node = document.createElement('div');
+    node.className = 'field-unit enemy stage-enemy';
+    node.dataset.id = unit.id;
+    node.dataset.side = 'enemy';
+    if (unit.enemyKind) node.dataset.kind = unit.enemyKind;
+    const boss = unit.enemyKind ? isBossEnemy(unit.enemyKind) : false;
+    if (boss) node.classList.add('boss');
+    node.dataset.boss = boss ? 'true' : 'false';
+    node.addEventListener('click', () => this.toggleSelect(unit.id));
+    layer.append(node);
+    this.units.set(unit.id, {
+      root: node,
+      x: 0,
+      groundY: 0,
+      height: 0,
+      plateWidth: this.metrics.plateMinWidth,
+      plateHeight: this.metrics.plateHeight,
+      boss,
+      plateAbove: false,
+      lift: 0,
+      liftFrom: 0,
+      liftTarget: 0,
+      liftAt: 0,
+      shownLift: -1,
+      row: unit.row,
+      rule: null,
+      flashUntil: 0,
+      downAt: unit.alive ? null : performance.now(),
+      wasAlive: unit.alive,
+    });
+  }
+
   update(run: BattleRun): void {
     this.run = run;
     let relayout = false;
     for (const unit of run.enemies) {
       this.combatants.set(unit.id, unit);
-      const view = this.units.get(unit.id);
+      let view = this.units.get(unit.id);
+      if (!view) {
+        if (this.layer) this.addEnemyUnit(unit, this.layer);
+        view = this.units.get(unit.id);
+        relayout = true;
+      }
       if (!view) continue;
       if (!unit.alive && view.wasAlive) view.downAt = performance.now();
       if (!unit.alive && view.downAt !== null) this.ensureAnimation();
@@ -313,6 +332,7 @@ export class BattleField {
         airborne: unit.airborne,
         first: view.height === 0,
         lift: view.lift,
+        boss: view.boss,
       });
     }
     const placements = stageLayout(this.cssW, this.cssH, units, this.metrics);
@@ -327,6 +347,7 @@ export class BattleField {
       view.groundY = place.groundY;
       view.height = place.height;
       view.plateWidth = place.plateWidth;
+      view.plateHeight = place.plateHeight;
       this.setLiftTarget(view, air, first);
       this.watchFoe(kind);
       view.root.dataset.airborne = air ? 'true' : 'false';
@@ -533,35 +554,47 @@ export class BattleField {
   ): void {
     const pw = view.plateWidth;
     const px = view.x - pw / 2;
-    const ph = this.metrics.plateHeight;
+    const ph = view.plateHeight;
+    const boss = view.boss;
+    const nameBase = boss ? 16 : 14;
+    const hpTop = boss ? 23 : 20;
+    const hpTextY = boss ? 41 : 37;
+    const gaugeTop = boss ? 45 : 40;
     const py = view.plateAbove
       ? view.groundY - view.lift - view.height - this.metrics.plateAboveGap - ph
       : view.groundY + this.metrics.plateGap;
     const selected = this.selectedId === unit.id;
     const reachable = this.isReachable(unit.id);
-    const border = selected ? STAGE_VIEW.plateTarget : reachable ? STAGE_VIEW.plateReach : STAGE_VIEW.plateBorder;
+    const border = selected
+      ? STAGE_VIEW.plateTarget
+      : reachable
+        ? STAGE_VIEW.plateReach
+        : boss
+          ? STAGE_VIEW.plateBossBorder
+          : STAGE_VIEW.plateBorder;
     ctx.save();
     ctx.fillStyle = downed ? STAGE_VIEW.downedPlate : STAGE_VIEW.plateFill;
     ctx.strokeStyle = border;
-    ctx.lineWidth = selected || reachable ? 2 : 1;
+    ctx.lineWidth = selected || reachable || boss ? 2 : 1;
     ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 4);
+    ctx.roundRect(px, py, pw, ph, boss ? STAGE_VIEW.plateBossRadius : 4);
     ctx.fill();
     ctx.stroke();
 
     const name = this.label(unit, run);
     const nameColor = downed ? STAGE_VIEW.plateDownedName : STAGE_VIEW.plateName;
-    ctx.font = `800 ${this.metrics.plateNameSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
+    const nameSize = boss ? this.metrics.plateNameSize + 1 : this.metrics.plateNameSize;
+    ctx.font = `800 ${nameSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const nameW = Math.min(pw * 0.52, ctx.measureText(name).width);
     ctx.fillStyle = nameColor;
     ctx.textAlign = 'left';
-    ctx.fillText(fitText(ctx, name, pw * 0.52), px + this.metrics.platePad, py + 14);
+    ctx.fillText(fitText(ctx, name, pw * 0.52), px + this.metrics.platePad, py + nameBase);
     if (downed) {
       ctx.strokeStyle = nameColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(px + this.metrics.platePad, py + 10);
-      ctx.lineTo(px + this.metrics.platePad + nameW, py + 10);
+      ctx.moveTo(px + this.metrics.platePad, py + nameBase - 4);
+      ctx.lineTo(px + this.metrics.platePad + nameW, py + nameBase - 4);
       ctx.stroke();
     }
 
@@ -591,11 +624,11 @@ export class BattleField {
     const hpRatio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
     const gaugeRatio = Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax));
     ctx.fillStyle = STAGE_VIEW.hpTrack;
-    ctx.fillRect(px + this.metrics.platePad, py + 20, pw - this.metrics.platePad * 2, this.metrics.plateHpHeight);
+    ctx.fillRect(px + this.metrics.platePad, py + hpTop, pw - this.metrics.platePad * 2, this.metrics.plateHpHeight);
     ctx.fillStyle = downed ? STAGE_VIEW.plateDownedBar : hpRatio < 0.3 ? STAGE_VIEW.hpLow : STAGE_VIEW.hpFill;
     ctx.fillRect(
       px + this.metrics.platePad,
-      py + 20,
+      py + hpTop,
       (pw - this.metrics.platePad * 2) * hpRatio,
       this.metrics.plateHpHeight,
     );
@@ -605,15 +638,20 @@ export class BattleField {
     ctx.font = `800 ${this.metrics.plateHpSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const hpWidth = ctx.measureText(hpText).width;
     ctx.fillStyle = downed ? STAGE_VIEW.plateDownedName : STAGE_VIEW.plateTag;
-    ctx.fillText(t('battle.hpLabel'), px + pw - this.metrics.platePad - hpWidth - 4, py + 37);
+    ctx.fillText(t('battle.hpLabel'), px + pw - this.metrics.platePad - hpWidth - 4, py + hpTextY);
     ctx.fillStyle = downed ? STAGE_VIEW.plateDownedName : STAGE_VIEW.plateName;
-    ctx.fillText(hpText, px + pw - this.metrics.platePad, py + 37);
+    ctx.fillText(hpText, px + pw - this.metrics.platePad, py + hpTextY);
     ctx.fillStyle = STAGE_VIEW.hpTrack;
-    ctx.fillRect(px + this.metrics.platePad, py + 40, pw - this.metrics.platePad * 2, this.metrics.plateGaugeHeight);
+    ctx.fillRect(
+      px + this.metrics.platePad,
+      py + gaugeTop,
+      pw - this.metrics.platePad * 2,
+      this.metrics.plateGaugeHeight,
+    );
     ctx.fillStyle = unit.slowTimer > 0 ? VIEW_TUNE.slowGaugeColor : STAGE_VIEW.gaugeFill;
     ctx.fillRect(
       px + this.metrics.platePad,
-      py + 40,
+      py + gaugeTop,
       (pw - this.metrics.platePad * 2) * gaugeRatio,
       this.metrics.plateGaugeHeight,
     );

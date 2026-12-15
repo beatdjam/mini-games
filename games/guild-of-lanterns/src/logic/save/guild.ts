@@ -10,6 +10,7 @@ import {
   type RetreatRule,
 } from '../../data/gambits.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
+import { BOSSES } from '../../data/bosses.ts';
 import { CLASSES } from '../../data/classes.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
@@ -46,16 +47,17 @@ import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
-import type { ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
+import type { BossId, ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 18;
+export const ARENA_SAVE_VERSION = 19;
 
 export interface RawGuildSave {
   v?: unknown;
   cleared?: unknown;
   conquered?: unknown;
+  bosses?: unknown;
   roster?: unknown;
   arenaParty?: unknown;
   rules?: unknown;
@@ -124,6 +126,7 @@ export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): Gui
   const progress: GuildProgress = {
     cleared,
     conquered,
+    bosses: readBosses(data.bosses),
     roster,
     arenaParty,
     rules,
@@ -170,6 +173,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     v: ARENA_SAVE_VERSION,
     cleared: progress.cleared,
     conquered: progress.conquered,
+    bosses: progress.bosses,
     roster: progress.roster,
     arenaParty: progress.arenaParty,
     rules: progress.rules,
@@ -232,6 +236,13 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
 function readConquered(_raw: unknown, cleared: number): string[] {
   const ids = new Set(conqueredLeagues(cleared).map(league => league.id));
   return LEAGUES.map(league => league.id).filter(id => ids.has(id));
+}
+
+// The bosses the guild has defeated, once each and in the table's order. A boss the game no longer knows is dropped.
+function readBosses(raw: unknown): BossId[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = new Set(raw.filter(isString));
+  return (Object.keys(BOSSES) as BossId[]).filter(id => ids.has(id));
 }
 
 // The guild always has its first members; a conquered league adds the member its slot names. A member the save names

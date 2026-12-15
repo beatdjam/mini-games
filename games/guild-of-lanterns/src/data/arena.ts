@@ -115,6 +115,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     enemies: [
       { kind: 'golem', row: 'front' },
       { kind: 'storm', row: 'front' },
+      { kind: 'sniper', row: 'back' },
       { kind: 'harpy', row: 'back' },
     ],
     reward: [],

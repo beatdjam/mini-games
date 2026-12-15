@@ -98,7 +98,10 @@
 - 敵の行動には時間のかかるものがある。行動ゲージが溜まったあと、`BATTLE_TUNE.castSec` か `BATTLE_TUNE.chargeSec` だけ詠唱・溜めをしてから効く。定義は `enemyAct`・`resolveCast` in `src/logic/battle.ts`。
   - 祈祷師の回復は詠唱あり。
   - 大男の重い一撃は溜めあり。狙いは溜め始めに決まり、着弾のときにその大男を挑発した剣士がいればその剣士へ向く。ダメージは `BATTLE_TUNE.bruteHeavyMul` 倍。
+  - 森の主の重い一撃は溜めあり。行動 `BATTLE_TUNE.forestLordChargeEvery` 回ごとに撃ち、狙いは溜め始めに決まり、着弾のときにその主を挑発した剣士がいればその剣士へ向く。ダメージは `BATTLE_TUNE.forestLordHeavyMul` 倍。
+  - 森の主は HP が最大の `BATTLE_TUNE.forestLordSummonHpRatio` の割合を切ると1度だけ、取り巻きの狼を `BATTLE_TUNE.forestLordSummonWolves` 体、敵の空いた席に呼ぶ。狼は前列の空きを先に使い、前列が埋まっていれば後列に置く。
   - 嵐の範囲攻撃は詠唱あり。生きている味方すべてに `BATTLE_TUNE.stormAreaMul` 倍のダメージを与える。
+  - 狙撃手は、後列にいる生きている味方のうち HP の割合が最も低い1人を狙う。後列に誰もいなければ、前列にいる生きている味方から同じ選び方で1人を狙う。挑発されていれば挑発した剣士を狙う。
   - 詠唱と溜めの間も行動ゲージは溜まる。止められるとゲージは空に戻る。
 - 物理攻撃のダメージは、攻撃側の攻撃に `BATTLE_TUNE.physicalAtkMul` を掛け、相手の防御に `BATTLE_TUNE.physicalDefMul` を掛けて引く。
 - 魔法攻撃のダメージは、攻撃側の攻撃に `BATTLE_TUNE.magicAtkMul` を掛け、相手の防御に `BATTLE_TUNE.magicDefMul` を掛けて引く。
@@ -118,10 +121,12 @@
 | アンデッド `undead` | なし | 闇 | 近接 | 1 | 95 | 19 | 5 | 9 |
 | 嵐 `storm` | 飛ぶ | 風 | 近接 | 2 | 160 | 21 | 16 | 10 |
 | 亡霊 `revenant` | なし | 闇 | 近接 | 1 | 230 | 28 | 16 | 8 |
+| 狙撃手 `sniper` | なし | 風 | 遠距離 | 3 | 58 | 25 | 4 | 11 |
+| 森の主 `forestLord` | なし | 土 | 近接 | 1 | 795 | 24 | 9 | 7 |
 
 ## 5. 遭遇
 
-- 遭遇は `ENCOUNTERS` in `src/data/encounters.ts` の8種類。敵の並びは前列・後列で決める。
+- 遭遇は `ENCOUNTERS` in `src/data/encounters.ts` の10種類。敵の並びは前列・後列で決める。
 - 遭遇ごとに、狙う順や位置で結果が変わる組み合わせにする。
 - 森の遭遇は風と土の敵が多く、火と水の攻撃が刺さる。
 
@@ -135,6 +140,8 @@
 | `brute` | 大男1・狼2 | 鳥2 | 土・風 |
 | `gale` | 嵐1 | 鳥2 | 風 |
 | `crypt` | 亡霊1・アンデッド2 | 祈祷師1 | 闇・火 |
+| `ambush` | 兵2 | 狙撃手2 | 土・風 |
+| `lord` | 森の主1 | 鳥1 | 土・風 |
 
 ## 6. ガンビット
 
@@ -155,6 +162,7 @@
 | HP がいちばん低い敵 `lowestHpEnemy` | 生きている敵のうち HP が最も低い1体。同じ HP なら前列、席の番号が小さい順 |
 | 回復役の敵 `healerEnemy` | 回復役の生きている敵。前列を先に、席の番号が小さい順 |
 | 飛んでいる敵 `flyingEnemy` | 飛ぶ生きている敵。前列を先に、席の番号が小さい順 |
+| 後列の敵 `backRowEnemy` | 後列にいる生きている敵。並び順が先の1体 |
 | 硬い敵 `toughEnemy` | 硬い生きている敵。前列を先に、席の番号が小さい順 |
 | 詠唱・溜め中の敵 `castingEnemy` | 詠唱か溜めをしている生きている敵。前列を先に、席の番号が小さい順 |
 | この属性に弱い敵 `enemyWeakTo` | 選んだ属性に負ける生きている敵のうち HP が最も低い1体。同じなら前列、席の番号が小さい順 |
@@ -235,7 +243,7 @@
   - 敵のレベルはリーグごとの `ARENA_ENEMY_LEVELS` で決める。リーグの最初の試合が `start`、次の試合ごとに `step` を足し、`max` で止める。仲間はそれぞれ自分のレベルで戦う（10章）。
   - 前半は新しい作戦で解ける相手、後半は作戦を組み合わせないと解けない相手にする。
 - 条件は仲間が最初から持つ。作戦の一覧の条件は、名簿の仲間が持つ条件の合わせになる。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`、合わせ方は `arenaParts`（9章）。
-  - 全員が共通の3つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
+  - 全員が共通の4つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
   - 行動は全員が `attack`・`guard`・`moveFront`・`moveBack` を持ち、1人 `ARENA_BASE.slots` 作戦の枠。職業の技は熟練で覚える（10章）。
   - 剣士は最初から `selfHpBelow` と `guard` を組んで、HP が減ったら守るを選べる。
   - 組む欄には、その仲間が持つ条件と行動だけを出し、`memberRuleAllowed` が許さない組は保存から読み直しても落とす。
@@ -257,7 +265,7 @@
 | 3 | `healers` | ゴーレム1 | 鳥1・祈祷師2 |
 | 4 | `swarm` | 狼4 | 鳥2 |
 | 5 | `horde` | 狼4 | 祈祷師3 |
-| 6 | `gale` | ゴーレム1・嵐1 | 鳥1 |
+| 6 | `gale` | ゴーレム1・嵐1 | 狙撃手1・鳥1 |
 | 7 | `wall` | ゴーレム1・狼3 | なし |
 | 8 | `crypt` | 亡霊1・アンデッド1 | 祈祷師1 |
 | 9 | `cryptDeep` | 亡霊1・アンデッド1 | 鳥2・祈祷師1 |
@@ -352,7 +360,7 @@
 | `swordsman-3` | 剣士 | 前列 | 深部のリーグの制覇 |
 
 - 仲間が使える条件は、全員共通・職業・キャラの3段。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`。
-  - 全員共通は `nearestEnemy`・`selfHpBelow`・`alwaysSelf`。
+  - 全員共通は `nearestEnemy`・`selfHpBelow`・`alwaysSelf`・`backRowEnemy`。
   - キャラの条件は、その職業の候補から1つをくじで決め、仲間が保存する（`GuildMember.condition`）。
   - 行動に合う条件だけを組む欄に出す。`memberConditions` in `src/logic/arena.ts`。
 
@@ -537,7 +545,7 @@
   - 制覇で開いた技・作戦の枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。作戦の枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。ギルドの上限が上がったときは「ギルドの上限 Lv（前） → （後）」も1行で出す。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
-- 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・ギルドの種・仲間（枠とスカウトで来た人）・闘技場の組とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・精算した組の結果・組の一覧・遭難した仲間・倒れた仲間と休養の残り・救助の種・仲間ごとの経験・お金・素材・スカウトの候補・去った仲間・引退した仲間・施設の段・教師・見習い・訓練所が開いたか・訓練所の知らせを消したか・クリアを出したかを持つ。「最初からやり直す」で新しい種のギルドを始める。
+- 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・倒した主（`GuildProgress.bosses`）・ギルドの種・仲間（枠とスカウトで来た人）・闘技場の組とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・精算した組の結果・組の一覧・遭難した仲間・倒れた仲間と休養の残り・救助の種・仲間ごとの経験・お金・素材・スカウトの候補・去った仲間・引退した仲間・施設の段・教師・見習い・訓練所が開いたか・訓練所の知らせを消したか・クリアを出したかを持つ。「最初からやり直す」で新しい種のギルドを始める。
   - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行・出た組の id を持つ（12章）。
   - 精算した組の結果は `GuildProgress.settledDives` に、全部の組が帰るまで持つ（12章）。
   - 組の一覧は `GuildProgress.diveParties` に持つ。組ごとの id・行き先のダンジョン・潜る仲間・席・引き返す条件を持つ。組は訓練所の段で決まる数まで持て、同じ仲間は1つの組にだけ入る（12章）。
@@ -551,7 +559,7 @@
 
 - ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts` と `src/logic/guildDive.ts`。
   - ダンジョンは3つ。森 `forest` は5階で見習いリーグの制覇、洞窟の湖 `cave` は6階で群れと強風のリーグの制覇、地下墓地 `catacomb` は7階で墓所と嵐のリーグの制覇で開く（8章）。
-  - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男、洞窟の湖は空・空・強風・強風・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
+  - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・主の間、洞窟の湖は空・空・強風・待ち伏せ・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
   - 階の敵のレベルは `DUNGEONS.<id>.floorLevels` で階ごとに決め、入口は `level` より2低く、最後の階は1高い。階の戦闘はそのレベルで戦い、仲間はそれぞれ自分のレベルで戦う（10章）。
   - 最後の階のあとは引き返す条件を見ない。HP が残っていれば、最後の階を抜いた時点で踏破になる。
 - ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
@@ -588,6 +596,7 @@
     - ダンジョンのレベルより `DIVE_EXP_TUNE.lowLevelGap` 以上高い仲間には、`DIVE_EXP_TUNE.lowLevelMul` を掛ける。
     - 上限に届いた仲間には経験が入らず、その分は捨てる。
   - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
+  - 最後の階の主を倒した踏破では、その潜行のお金と素材に主の報酬を足す。初めて倒した主は `GuildProgress.bosses` に記録して初回の報酬を、2回目以降は繰り返しの報酬を足す。報酬の値は `BOSSES` in `src/data/bosses.ts`。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 精算した組の結果は、全部の組が帰るまで `GuildProgress.settledDives` に取っておく。全部帰ったら `guildBatchResult` in `src/logic/guildDive.ts` が、組ごとの終わり方・深さ・経験・お金と素材・遭難と、合計を返す。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
@@ -600,6 +609,7 @@
   - 選んだ組は、盤面の味方の席と、その上の名前のチップの両方で変えられる。チップを押すと出し入れし、組が満員なら選んでいる仲間と入れ替える。決め方は `chooseDepartureMember`。
   - 席を押すと席を入れ替える。席の入り方は闘技場の並びと同じ決まり（10章）。決め方は `normalizeDepartureChoice`。
   - 盤面の相手には、選んだ階の敵の並びを出す。階のチップを押すとその階の並びに切り替わる。最初は1階。
+  - 最後の階に主がいるダンジョンでは、最後の階のチップに「主の間」と出し、主の名前と型を1行で添える。倒したことがある主には「討伐済み」の印を付ける。定義は `bossOnEncounter` in `src/data/bosses.ts`・`renderDiveBoss`・`renderDungeonFloors` in `src/ui/screens/departure.ts`。
   - 作戦は仲間ごとのルールをその場で組み、闘技場と同じ保存に残す。
   - 引き返す条件の行は複数置け、上の行から見る。行は上の段にチップで並べ、押すと条件と値の選択欄が開き、「＋」で足し、「×」で消す。条件と値は `RETREAT_KINDS` と `fillRetreatValue` in `src/ui/screens/departure.ts` で選ぶ。
   - 救助のときは、遭難した仲間が待ついちばん深い階を画面に1行で出す。定義は `deepestStrandedFloor` in `src/ui/screens/dungeons.ts`。
@@ -616,6 +626,7 @@
   - 速さは闘技場と同じ。開発用の「すぐ結果」では階を続けて回す。「結果へ」は潜行では出さない。
   - 潜行は一度きりなので、再生の画面には「もう一度」も「組み直す」も出さない。終わった潜行は `finishGuildDiveFloor` が最後の階のまま返し、決着をやり直さない。
 - 潜行の終わりは結果の枠に、終わり方（帰還・踏破・全滅）・抜けた階・素材・仲間ごとの経験・階ごとの残り HP を出す。定義は `showGuildDiveResult`。
+  - 主を初めて倒した踏破では、見出しの下に主を討伐した文と初回の報酬の行を出す。2回目以降の踏破では出さない。定義は `guildDiveResultModel` in `src/ui/screens/result.ts`。
   - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、仲間ごとに入った経験を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
   - 全滅では素材と経験は0になり、遭難した階を1行で出す。連盟の救援が来たときは遭難の行の代わりに、手当てを受けて戻ったことと、払ったお金か借りの額を1行で出す。救助で戻った仲間がいるときは、無事に戻った仲間と倒れて戻った仲間を1行ずつ出す。
 - 2組以上をまとめて送ったときは、全部の組が帰るまで組ごとの結果を保持し、1枚の結果の枠に組ごとの終わり方・深さ・経験・お金と素材・遭難と合計を出す。定義は `guildBatchResult` in `src/logic/guildDive.ts`・`showGuildBatchResult` in `src/ui/screens/result.ts`。
@@ -754,6 +765,10 @@
 | `BATTLE_TUNE.castSec` | 1.6 | s; 詠唱の長さ |
 | `BATTLE_TUNE.chargeSec` | 1.4 | s; 溜めの長さ |
 | `BATTLE_TUNE.bruteHeavyMul` | 1.7 | 大男の溜めた一撃の、普通の攻撃に対する倍率 |
+| `BATTLE_TUNE.forestLordHeavyMul` | 1.9 | 森の主の溜めた一撃の、普通の攻撃に対する倍率 |
+| `BATTLE_TUNE.forestLordChargeEvery` | 3 | 回; 森の主が重い一撃を放つ間隔（行動回数） |
+| `BATTLE_TUNE.forestLordSummonHpRatio` | 0.5 | 割合; 森の主が狼を呼ぶ、残り HP が最大を下回る割合 |
+| `BATTLE_TUNE.forestLordSummonWolves` | 2 | 体; 森の主が呼ぶ狼の数 |
 | `BATTLE_TUNE.stormAreaMul` | 0.55 | 嵐の範囲攻撃が、味方1人に与えるダメージの倍率 |
 | `GAMBIT_TUNE.slots` | 3 | 1人が持てるルールの数 |
 | `GAMBIT_TUNE.lowSelfHpPct` | 30 | %; 自分の HP が低いと見る割合 |
@@ -942,6 +957,17 @@
 | --- | --- | --- |
 | `LEAGUE_RESCUE_TUNE.moneyPerMemberLevel` | 2 | お金; 遭難した仲間1人と、その仲間が待っていたダンジョンのレベル1つあたりの代金 |
 
+ボスの値は `BOSSES` in `src/data/bosses.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `BOSSES.forestLord.enemy` | `forestLord` | 森の主の敵の種類 |
+| `BOSSES.forestLord.encounter` | `lord` | 森の主が待つ遭遇 |
+| `BOSSES.forestLord.first.money` | 60 | お金; 初めて倒したときに足す額 |
+| `BOSSES.forestLord.first.materials` | 20 | 素材; 初めて倒したときに足す数 |
+| `BOSSES.forestLord.repeat.money` | 12 | お金; 2回目以降に倒したときに足す額 |
+| `BOSSES.forestLord.repeat.materials` | 4 | 素材; 2回目以降に倒したときに足す数 |
+
 名簿・スカウト・救助・施設・始めのお金・組の数の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE`・`PARTY_GROUP_TUNE` in `src/data/guild.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
@@ -1000,9 +1026,9 @@
 | `BATTLE_DUNGEON_BACKDROPS.cave` | `cave` | 洞窟の湖の札と潜行の戦場 |
 | `BATTLE_DUNGEON_BACKDROPS.catacomb` | `crypt` | 地下墓地の札と潜行の戦場 |
 
-森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・大男。
+森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・主の間。
 
-洞窟の湖の階の並びは `DUNGEONS.cave.floors`。1階から順に、空・空・強風・強風・墓所・混成。
+洞窟の湖の階の並びは `DUNGEONS.cave.floors`。1階から順に、空・空・強風・待ち伏せ・墓所・混成。
 
 地下墓地の階の並びは `DUNGEONS.catacomb.floors`。1階から順に、空・強風・空・強風・空・空・墓所。
 
@@ -1232,7 +1258,8 @@
     - 飛ぶ敵は、飛んでいる間は `STAGE_VIEW.flyLift` だけ浮かせ、降りている間は地面に下ろす。上がり下がりは `STAGE_VIEW.flyMoveSec` かけて補間し、足元の影は地面に残す。
     - 降りている飛ぶ敵の名札には「降りた」の札を出す。
   - 敵の名札には、名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を描く。名前と HP の数字は `STAGE_VIEW.plateNameSize`・`STAGE_VIEW.plateHpSize` の大きさにし、幅が足りない印は右から落とす。詠唱・溜め中は敵の周りに点線の輪を描き、狙っている味方の札へ線を引く。
-    - 縦持ちでも名札の高さは `STAGE_VIEW.plateHeight` を下回らず、HP の数字と行動ゲージが名札の中に入る。
+    - 主の名札は普通の名札より少し大きくし、`STAGE_VIEW.plateBossBorder` の枠と `STAGE_VIEW.plateBossRadius` の角で主だと分かるようにする。
+    - 縦持ちでも名札の高さは `STAGE_VIEW.plateHeight`、主の名札は `STAGE_VIEW.plateBossHeight` を下回らず、HP の数字と行動ゲージが名札の中に入る。
     - 名札の地と文字は暗い階でも読める明るさにし、倒れた敵の名札も同じく読める明るさにする。地と文字のコントラストは `STAGE_VIEW.plateFill` の値以上にする。
     - 後列の敵の名札か絵が、前列の敵の絵の頭（絵の上から `STAGE_VIEW.plateArtHeadRatio` の高さまで）にかかるときは、その敵の名札だけ絵の上側に出す。名札と絵の間は `STAGE_VIEW.plateAboveGap`。
     - 名札どうしは重ねない。同じ列の名札の幅は、隣の敵との間隔から `STAGE_VIEW.plateSideGap` を引いた幅までに収める。配置は `stageLayout` in `src/ui/fight/layout.ts` が舞台の幅と高さから出す。
@@ -1419,6 +1446,9 @@
 | `STAGE_VIEW.flyShadowHeight` | 0.13 | 倍; 飛ぶ敵の足元の影の高さ（体の高さに対して） |
 | `STAGE_VIEW.plateGap` | 5 | px; 地面と名札の間 |
 | `STAGE_VIEW.plateHeight` | 44 | px; 名札の高さ（縦持ちでも縮めない） |
+| `STAGE_VIEW.plateBossHeight` | 50 | px; 主の名札の高さ（縦持ちでも縮めない） |
+| `STAGE_VIEW.plateBossExtraWidth` | 24 | px; 主の名札の幅に足す幅 |
+| `STAGE_VIEW.plateBossRadius` | 0 | px; 主の名札の角の丸み |
 | `STAGE_VIEW.plateMinWidth` | 120 | px; 名札の最小の幅 |
 | `STAGE_VIEW.plateMaxWidth` | 196 | px; 名札の最大の幅 |
 | `STAGE_VIEW.plateSideGap` | 4 | px; 同じ列の名札どうしの間 |
@@ -1515,7 +1545,7 @@
 | `BATTLE_ENCOUNTER_BACKDROPS.sky`・`gale` | `highland` | 1戦の高原の遭遇 |
 | `BATTLE_ENCOUNTER_BACKDROPS.pack`・`mixed` | `forest` | 1戦の森の遭遇 |
 | `BATTLE_ENCOUNTER_BACKDROPS.crypt` | `crypt` | 1戦の墓所の遭遇 |
-| `BATTLE_ENCOUNTER_BACKDROPS.brute` | `cave` | 1戦の洞窟の遭遇 |
+| `BATTLE_ENCOUNTER_BACKDROPS.brute`・`ambush` | `cave` | 1戦の洞窟の遭遇 |
 
 属性の色は `ELEMENT_VIEW.colors` in `src/data/view.ts`。すべて仮。
 

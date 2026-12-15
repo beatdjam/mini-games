@@ -6,7 +6,7 @@ import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { GAMBITS, type ActionKind, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
-import type { ClassKind, DungeonId, EncounterId, PartyDestination, PartySlot, Seat } from '../data/types.ts';
+import type { BossId, ClassKind, DungeonId, EncounterId, PartyDestination, PartySlot, Seat } from '../data/types.ts';
 import {
   battleResult,
   createBattle,
@@ -105,6 +105,9 @@ export interface GuildDive {
   // The levels the members had before the reward was paid; the result reads them to name a level-up. The save does
   // not keep them, since a settled dive leaves the guild's list.
   levelsBefore?: Record<string, number>;
+  // The boss the guild defeated for the first time on this dive's last floor; the result reads it to show the first
+  // reward. The save does not keep it, since a settled dive leaves the guild's list.
+  firstBoss?: BossId;
 }
 
 // A dive the guild settled while other parties of the batch are still out. The guild keeps its result until every

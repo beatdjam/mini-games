@@ -90,6 +90,25 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
       { kind: 'shaman', row: 'back' },
     ],
   },
+  // A sniper behind plain soldiers: it shoots the weakest ally in the back row while the front holds the line.
+  ambush: {
+    name: 'ambush',
+    enemies: [
+      { kind: 'grunt', row: 'front' },
+      { kind: 'grunt', row: 'front' },
+      { kind: 'sniper', row: 'back' },
+      { kind: 'sniper', row: 'back' },
+    ],
+  },
+  // The forest lord's hall: the lord waits in front with a harpy behind it, and the open front seats are where its
+  // wolves appear when its HP falls below half.
+  lord: {
+    name: 'lord',
+    enemies: [
+      { kind: 'forestLord', row: 'front' },
+      { kind: 'harpy', row: 'back' },
+    ],
+  },
 };
 
 export const ENCOUNTER_IDS: readonly EncounterId[] = [
@@ -101,4 +120,6 @@ export const ENCOUNTER_IDS: readonly EncounterId[] = [
   'brute',
   'gale',
   'crypt',
+  'ambush',
+  'lord',
 ];

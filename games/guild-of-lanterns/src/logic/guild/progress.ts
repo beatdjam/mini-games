@@ -6,7 +6,7 @@ import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
-import type { DungeonId, PartySlot } from '../../data/types.ts';
+import type { BossId, DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { DiveParty, GuildDive, SettledDive } from '../dive.ts';
 import {
@@ -38,6 +38,7 @@ export interface StrandedMember {
 export interface GuildProgress {
   cleared: number;
   conquered: string[]; // league ids
+  bosses: BossId[]; // the bosses the guild has defeated, by id
   roster: string[]; // member ids the guild has
   arenaParty: DiveParty; // the party the arena sends, in the party list's shape
   rules: Record<string, GambitRule[]>;
@@ -109,6 +110,7 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
   const progress: GuildProgress = {
     cleared: 0,
     conquered: [],
+    bosses: [],
     roster: [...INITIAL_MEMBERS],
     arenaParty: {
       id: 'arena-party',

@@ -4,10 +4,12 @@
 import type { EnemyKind } from '../data/types.ts';
 import { imageFor, imageReady } from './assets.ts';
 import foeBrute from '../../assets/foes/foe-brute.png';
+import foeForestLord from '../../assets/foes/foe-forest-lord.png';
 import foeGolem from '../../assets/foes/foe-golem.png';
 import foeGrunt from '../../assets/foes/foe-grunt.png';
 import foeHarpy from '../../assets/foes/foe-harpy.png';
 import foeRevenant from '../../assets/foes/foe-revenant.png';
+import foeSniper from '../../assets/foes/foe-sniper.png';
 import foeShaman from '../../assets/foes/foe-shaman.png';
 import foeStorm from '../../assets/foes/foe-storm.png';
 import foeUndead from '../../assets/foes/foe-undead.png';
@@ -26,6 +28,8 @@ const FOE_SOURCES: Record<EnemyKind, string> = {
   undead: foeUndead,
   storm: foeStorm,
   revenant: foeRevenant,
+  sniper: foeSniper,
+  forestLord: foeForestLord,
 };
 
 const whiteFoes = new Map<EnemyKind, HTMLCanvasElement>();
@@ -83,6 +87,8 @@ export const MONSTER_SCALE: Record<EnemyKind, number> = {
   undead: 0.94,
   storm: 1.06,
   revenant: 1.04,
+  sniper: 0.94,
+  forestLord: 1.18,
 };
 
 export type EmblemKind = 'sword' | 'bow' | 'staff' | 'lantern';

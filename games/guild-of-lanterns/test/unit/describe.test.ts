@@ -91,7 +91,7 @@ test('every enemy names its traits, its own move and the attributes that beat it
     const lines = describeEnemy(kind);
     const def = ENEMIES[kind];
     expect(lines.length, kind).toBeGreaterThan(0);
-    if (def.traits.length || kind === 'brute' || kind === 'storm') {
+    if (def.traits.length || kind === 'brute' || kind === 'forestLord' || kind === 'storm') {
       expect(lines, kind).not.toContain(t('enemy.noTraits'));
     } else {
       expect(lines, kind).toContain(t('enemy.noTraits'));
@@ -126,6 +126,13 @@ test('the enemy explanations are filled from the battle tune', () => {
   const storm = describeEnemy('storm').join(' ');
   expect(storm).toContain(String(BATTLE_TUNE.castSec));
   expect(storm).toContain(String(BATTLE_TUNE.stormAreaMul));
+
+  const forestLord = describeEnemy('forestLord').join(' ');
+  expect(forestLord).toContain(String(BATTLE_TUNE.chargeSec));
+  expect(forestLord).toContain(String(BATTLE_TUNE.forestLordHeavyMul));
+  expect(forestLord).toContain(String(BATTLE_TUNE.forestLordChargeEvery));
+  expect(forestLord).toContain(String(Math.round(BATTLE_TUNE.forestLordSummonHpRatio * 100)));
+  expect(forestLord).toContain(String(BATTLE_TUNE.forestLordSummonWolves));
 });
 
 function tText(key: string): string {

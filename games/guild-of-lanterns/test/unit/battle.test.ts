@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { GAMBITS, type ActionKind, type GambitCondition, type GambitRule } from '../../src/data/gambits.ts';
+import {
+  GAMBITS,
+  type ActionKind,
+  type GambitCondition,
+  type GambitRule,
+  type GambitSet,
+} from '../../src/data/gambits.ts';
 import { BATTLE_RULES } from '../../src/data/rules.ts';
 import { AOE_TUNE, CLERIC_TUNE, CRIT_TUNE, SLOW_TUNE, TRIP_TUNE } from '../../src/data/tune.ts';
 import type { EncounterId, EnemySpawn, PartySlot, Row } from '../../src/data/types.ts';
@@ -711,4 +717,84 @@ test('the last living front ally cannot step back', () => {
   expect(blocked).toBe(true);
   expect(run.allies[0].alive).toBe(true);
   expect(run.allies[0].row).toBe('front');
+});
+
+test('a sniper targets the back-row ally with the lowest HP share, not the weakest in the front', () => {
+  const run = createBattle({
+    enemies: [{ kind: 'sniper', row: 'back' }],
+    seed: 1,
+    level: 1,
+    partyGambits: [[HOLD], [HOLD], [HOLD], [HOLD]],
+  });
+  const byId = (id: string) => run.allies.find(ally => ally.id === id)!;
+  byId('swordsman-0').hp = 20; // 20/110: the lowest share overall, but in the front row
+  byId('archer-2').hp = 30; // 30/80 = 0.375: the lower share in the back row
+  byId('mage-3').hp = 28; // 28/70 = 0.4: fewer HP, but a higher share
+  for (const ally of run.allies) ally.gauge = 0;
+  run.enemies[0].gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  const attack = run.events.find(event => event.action === 'enemyAttack' && event.actorId === 'sniper-0');
+  expect(attack?.targets[0]?.id).toBe('archer-2');
+});
+
+test('a sniper follows the taunt of a swordsman instead of its weakest back-row target', () => {
+  const TAUNT: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'taunt' };
+  const run = createBattle({
+    enemies: [{ kind: 'sniper', row: 'back' }],
+    seed: 1,
+    level: 1,
+    partyGambits: [[HOLD], [TAUNT], [HOLD], [HOLD]],
+  });
+  for (const ally of run.allies) ally.gauge = 0;
+  run.allies[1].gauge = run.tune.gaugeMax;
+  run.enemies[0].gauge = 0;
+  stepBattle(run);
+  expect(run.allies[1].tauntTargetId).toBe('sniper-0');
+
+  for (const ally of run.allies) ally.gauge = 0;
+  run.enemies[0].gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  const attack = run.events.find(event => event.action === 'enemyAttack' && event.actorId === 'sniper-0');
+  expect(attack?.targets[0]?.id).toBe('swordsman-1');
+});
+
+test('a sniper targets the front row by the same HP share when the back row is empty', () => {
+  const run = createBattle({
+    enemies: [{ kind: 'sniper', row: 'back' }],
+    seed: 1,
+    level: 1,
+    partyGambits: [[HOLD], [HOLD], [HOLD], [HOLD]],
+  });
+  const byId = (id: string) => run.allies.find(ally => ally.id === id)!;
+  for (const id of ['archer-2', 'mage-3']) {
+    const ally = byId(id);
+    ally.hp = 0;
+    ally.alive = false;
+  }
+  byId('swordsman-0').hp = 80;
+  byId('swordsman-1').hp = 20;
+  for (const ally of run.allies) ally.gauge = 0;
+  run.enemies[0].gauge = run.tune.gaugeMax;
+  stepBattle(run);
+  const attack = run.events.find(event => event.action === 'enemyAttack' && event.actorId === 'sniper-0');
+  expect(attack?.targets[0]?.id).toBe('swordsman-1');
+});
+
+test('a gambit that targets the back row first wins more battles against the snipers', () => {
+  const SNIPER_FIRST: GambitSet = {
+    swordsman: [NEAREST],
+    archer: [{ when: { kind: 'backRowEnemy' }, then: 'attack' }, NEAREST],
+    mage: [{ when: { kind: 'backRowEnemy' }, then: 'attack' }, NEAREST],
+    cleric: [{ when: { kind: 'backRowEnemy' }, then: 'attack' }, NEAREST],
+  };
+  const wins = (gambits: GambitSet): number => {
+    let count = 0;
+    for (let seed = 0; seed < 50; seed++) {
+      const result = runBattle({ encounter: 'ambush', seed, level: 10, enemyLevel: 10, gambits });
+      if (result.outcome === 'win') count++;
+    }
+    return count;
+  };
+  expect(wins(GAMBITS.naive)).toBe(36);
+  expect(wins(SNIPER_FIRST)).toBe(45);
 });

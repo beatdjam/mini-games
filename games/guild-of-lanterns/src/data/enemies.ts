@@ -102,4 +102,28 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     element: 'dark',
     traits: [],
   },
+  // The archer in the back: it aims at the living ally in the back row with the lowest HP share, or the front row when
+  // nobody stands there. Its HP is low and its shot hits hard.
+  sniper: {
+    hp: 58,
+    atk: 25,
+    def: 4,
+    speed: 11,
+    attack: 'ranged',
+    reach: 3,
+    element: 'wind',
+    traits: [],
+  },
+  // The forest's lord: the leader of the brutes. Its charged blow is heavier than a brute's, and below half HP it
+  // calls two wolves into the open enemy seats once.
+  forestLord: {
+    hp: 795,
+    atk: 24,
+    def: 9,
+    speed: 7,
+    attack: 'melee',
+    reach: 1,
+    element: 'earth',
+    traits: [],
+  },
 };

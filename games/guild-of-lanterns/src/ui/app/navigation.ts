@@ -78,6 +78,7 @@ import { renderArchive } from '../screens/archive.ts';
 import {
   divePickSlots,
   moveDiveMemberTo,
+  renderDiveBoss,
   renderDiveNote,
   renderDivePicks,
   renderDungeonFloors,
@@ -765,6 +766,7 @@ function renderBuildScreen(): void {
     $('glBuildBatchResult').replaceChildren();
   }
   if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
+  renderDiveBoss();
   renderDivePicks(currentGuildDive() !== null);
   renderBuildTitle();
   labelControls();

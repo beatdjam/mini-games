@@ -24,6 +24,7 @@ export type ConditionKind =
   | 'lowestHpEnemy'
   | 'healerEnemy'
   | 'flyingEnemy'
+  | 'backRowEnemy'
   | 'toughEnemy'
   | 'castingEnemy'
   | 'enemyWeakTo'
@@ -40,6 +41,7 @@ export type GambitCondition =
   | { kind: 'lowestHpEnemy' }
   | { kind: 'healerEnemy' }
   | { kind: 'flyingEnemy' }
+  | { kind: 'backRowEnemy' } // a living enemy in the back row
   | { kind: 'toughEnemy' }
   | { kind: 'castingEnemy' }
   | { kind: 'enemyWeakTo'; element: Element } // the lowest-HP living enemy that this attribute beats
@@ -56,6 +58,7 @@ export const CONDITION_TARGET: Record<ConditionKind, TargetKind> = {
   lowestHpEnemy: 'enemy',
   healerEnemy: 'enemy',
   flyingEnemy: 'enemy',
+  backRowEnemy: 'enemy',
   toughEnemy: 'enemy',
   castingEnemy: 'enemy',
   enemyWeakTo: 'enemy',
@@ -213,6 +216,7 @@ const ALWAYS_HOLDS: Record<ConditionKind, boolean> = {
   lowestHpEnemy: false,
   healerEnemy: false,
   flyingEnemy: false,
+  backRowEnemy: false,
   toughEnemy: false,
   castingEnemy: false,
   enemyWeakTo: false,

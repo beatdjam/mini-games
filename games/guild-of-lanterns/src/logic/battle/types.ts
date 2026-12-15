@@ -51,6 +51,8 @@ export interface Combatant extends GambitActor {
   castRemain: number; // s left before the cast or charge lands
   castTotal: number; // s the cast or charge takes in all
   castTargetId: string | null; // the ally a heal or a charge is aimed at
+  actions: number; // how many actions the character has taken
+  summoned: boolean; // whether a boss has already called its minions
   slowTimer: number; // s left before the character's gauge fills at its usual rate
   wardTimer: number; // s left before the cleric's ward stops keeping the damage down
   interrupts: number; // how many casts an archer has interrupted
@@ -146,4 +148,6 @@ export interface BattleRun {
   crit: CritTune;
   slotLimit: number; // rules a character may read
   rng: Rng;
+  enemyLevel: number; // the level the enemies were made at, for minions called during the battle
+  rules: BattleRules; // the tables the battle was built with
 }

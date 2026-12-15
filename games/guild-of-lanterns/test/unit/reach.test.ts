@@ -17,6 +17,8 @@ const ENEMY_KINDS: readonly EnemyKind[] = [
   'undead',
   'storm',
   'revenant',
+  'sniper',
+  'forestLord',
 ];
 
 function ally(kind: ClassKind, row: Row): ReachActor {

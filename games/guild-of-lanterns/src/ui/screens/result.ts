@@ -4,6 +4,7 @@
 import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, sfx } from '@engine/audio/index.ts';
 import type { ArenaExample, ArenaMatch, ArenaPart } from '../../data/arena.ts';
+import { BOSSES } from '../../data/bosses.ts';
 import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
@@ -458,7 +459,13 @@ export interface DiveExpShareModel {
 
 // The guild dive's result: the same floors, plus the materials, the experience each member brought home, the level it
 // raised, the stranded floor after a wipe, and the league's rescue when the guild had nobody left to send.
+export interface BossVictoryModel {
+  title: string;
+  reward: string;
+}
+
 export interface GuildDiveResultModel extends DiveResultModel {
+  boss: BossVictoryModel | null;
   expTitle: string | null;
   expShares: DiveExpShareModel[];
   stranded: string | null;
@@ -472,6 +479,16 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
   const shares = diveExpShares(dive);
   const rescue = dive.leagueRescue ?? null;
   const rescued = rescuedMembers(dive, rescue);
+  const firstBoss = dive.firstBoss ?? null;
+  const boss: BossVictoryModel | null = firstBoss
+    ? {
+        title: t('boss.defeated', { name: t(`enemy.${BOSSES[firstBoss].enemy}`) }),
+        reward: t('boss.firstReward', {
+          money: BOSSES[firstBoss].first.money,
+          materials: BOSSES[firstBoss].first.materials,
+        }),
+      }
+    : null;
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
@@ -486,6 +503,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
     next: resultNextModel(arena, { dive: true, end: result.end, conquered: false }),
     jingle: result.end === 'clear' ? 'win' : null,
+    boss,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
     stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
@@ -811,6 +829,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   prepareFightActions(false);
   $('glBatch').hidden = true;
   box.append(resultHeadline(model.headline));
+  if (model.boss) box.append(resultBossReveal(model.boss));
   box.append(resultMatchName(model.match));
   box.append(resultFacts(model.facts));
   if (model.expTitle) {
@@ -1057,6 +1076,19 @@ function resultHeadline(model: ResultHeadlineModel): HTMLElement {
   line.className = `result-headline ${model.tone}`;
   line.textContent = model.text;
   return line;
+}
+
+function resultBossReveal(boss: BossVictoryModel): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'result-boss';
+  const title = document.createElement('div');
+  title.className = 'result-boss-title';
+  title.textContent = boss.title;
+  const reward = document.createElement('div');
+  reward.className = 'result-boss-reward';
+  reward.textContent = boss.reward;
+  box.append(title, reward);
+  return box;
 }
 
 function resultMatchName(name: string): HTMLElement {

@@ -148,6 +148,14 @@ test('the trait selectors pick the living enemy with that trait', () => {
   expect(conditionTarget({ kind: 'healerEnemy' }, view([PLAIN]))).toBe(null);
 });
 
+test('the back-row enemy selector picks a living enemy in the back row', () => {
+  const back = actor(40, 40, [], 'back');
+  const backLater = actor(10, 40, [], 'back');
+  const dead = actor(0, 40, [], 'back');
+  expect(conditionTarget({ kind: 'backRowEnemy' }, view([PLAIN, dead, back, backLater]))).toBe(back);
+  expect(conditionTarget({ kind: 'backRowEnemy' }, view([PLAIN]))).toBe(null);
+});
+
 test('the attribute selector picks the weakest enemy the attribute beats', () => {
   const wind = actor(30, 40, [], 'front', 1, 'melee', 'swordsman', 'wind');
   const water = actor(10, 40, [], 'front', 1, 'melee', 'swordsman', 'water');
@@ -205,6 +213,7 @@ test('the area hit pairs with the crowd and nearest-enemy conditions only', () =
     'lowestHpEnemy',
     'healerEnemy',
     'flyingEnemy',
+    'backRowEnemy',
     'toughEnemy',
     'castingEnemy',
     'enemyWeakTo',
