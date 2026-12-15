@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import type { PartySlot, Seat } from '../../src/data/types.ts';
+import { STAGE_VIEW } from '../../src/data/view.ts';
 import type { BattleEvent } from '../../src/logic/battle.ts';
 import { eventLineModel } from '../../src/ui/fight/events.ts';
 import { seatRowsModel, type SeatAllyState } from '../../src/ui/fight/seats.ts';
@@ -91,11 +92,14 @@ test('a log line keeps the rule number, the weak point and the crit apart from t
   expect(model.plain).toBeNull();
   expect(model.segments).toEqual([
     { text: `剣士 ${t('battle.ruleTag', { n: 1 })}${t('action.attack')} → ` },
-    { text: 'ゴブリン ' },
-    { text: '-12', className: 'log-weak' },
+    { text: t('battle.damageBefore', { target: 'ゴブリン' }) },
+    { text: t('battle.damageValue', { n: 12 }), className: 'log-weak' },
     { text: ` ${t('battle.strong')}`, className: 'log-weak' },
     { text: ` ${t('battle.crit')}`, className: 'log-crit' },
   ]);
+  expect(model.segments.map(segment => segment.text).join('')).toBe(
+    `剣士 ${t('battle.ruleTag', { n: 1 })}${t('action.attack')} → ゴブリン に 12 ダメージ ${t('battle.strong')} ${t('battle.crit')}`,
+  );
 });
 
 test('a plain hit still keeps the damage number in its own span, with no color', () => {
@@ -106,7 +110,73 @@ test('a plain hit still keeps the damage number in its own span, with no color',
     targets: [{ id: 'goblin-1', damage: 5, heal: 0, effect: 'normal', crit: false }],
   };
   const model = eventLineModel(event, labels);
-  expect(model.segments[2]).toEqual({ text: '-5', className: '' });
+  expect(model.segments[2]).toEqual({ text: t('battle.damageValue', { n: 5 }), className: '' });
+  expect(model.segments.map(segment => segment.text).join('')).toBe(
+    `剣士 ${t('battle.ruleTag', { n: 1 })}${t('action.attack')} → ゴブリン に 5 ダメージ`,
+  );
+});
+
+test('a heal and a blocked target read in words', () => {
+  const event: BattleEvent = {
+    actorId: 'archer-1',
+    action: 'heal',
+    rule: 0,
+    targets: [
+      { id: 'swordsman-1', damage: 0, heal: 8, effect: 'normal', crit: false },
+      { id: 'goblin-1', damage: 0, heal: 0, effect: 'blocked', crit: false },
+    ],
+  };
+  const model = eventLineModel(event, labels);
+  expect(model.segments.map(segment => segment.text).join('')).toBe(
+    `弓使い ${t('battle.ruleTag', { n: 1 })}${t('action.heal')} → 剣士 の HP が 8 回復、ゴブリン ${t('battle.blocked')}`,
+  );
+});
+
+// A colour string from STAGE_VIEW, split into its rgb and alpha parts.
+function parseColor(value: string): { rgb: [number, number, number]; alpha: number } {
+  if (value.startsWith('#')) {
+    const hex = value.slice(1);
+    return {
+      rgb: [0, 2, 4].map(at => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number],
+      alpha: 1,
+    };
+  }
+  const parts = value.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+  return { rgb: [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0], alpha: parts[3] ?? 1 };
+}
+
+function over(fill: string, background: string): [number, number, number] {
+  const front = parseColor(fill);
+  const back = parseColor(background).rgb;
+  return front.rgb.map((value, at) => value * front.alpha + (back[at] ?? 0) * (1 - front.alpha)) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+function luminance(rgb: readonly number[]): number {
+  const [r, g, b] = rgb.map(value => {
+    const channel = value / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: readonly number[]): number {
+  const la = luminance(parseColor(a).rgb);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+test('the enemy name plate keeps its words at 4.5:1 or more over any backdrop', () => {
+  for (const backdrop of ['#000000', '#ffffff']) {
+    const fill = over(STAGE_VIEW.plateFill, backdrop);
+    expect(contrast(STAGE_VIEW.plateName, fill), `name over ${backdrop}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(STAGE_VIEW.plateTag, fill), `HP label and tags over ${backdrop}`).toBeGreaterThanOrEqual(4.5);
+    const downed = over(STAGE_VIEW.downedPlate, backdrop);
+    expect(contrast(STAGE_VIEW.plateDownedName, downed), `downed name over ${backdrop}`).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test('a hit with nothing to strike says so, and the delayed and moved aim ride after it', () => {

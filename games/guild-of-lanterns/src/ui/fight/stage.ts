@@ -550,7 +550,7 @@ export class BattleField {
     ctx.stroke();
 
     const name = this.label(unit, run);
-    const nameColor = downed ? '#8c857a' : STAGE_VIEW.plateName;
+    const nameColor = downed ? STAGE_VIEW.plateDownedName : STAGE_VIEW.plateName;
     ctx.font = `800 ${this.metrics.plateNameSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const nameW = Math.min(pw * 0.52, ctx.measureText(name).width);
     ctx.fillStyle = nameColor;
@@ -592,7 +592,7 @@ export class BattleField {
     const gaugeRatio = Math.max(0, Math.min(1, unit.gauge / run.tune.gaugeMax));
     ctx.fillStyle = STAGE_VIEW.hpTrack;
     ctx.fillRect(px + this.metrics.platePad, py + 20, pw - this.metrics.platePad * 2, this.metrics.plateHpHeight);
-    ctx.fillStyle = downed ? '#6a6258' : hpRatio < 0.3 ? STAGE_VIEW.hpLow : STAGE_VIEW.hpFill;
+    ctx.fillStyle = downed ? STAGE_VIEW.plateDownedBar : hpRatio < 0.3 ? STAGE_VIEW.hpLow : STAGE_VIEW.hpFill;
     ctx.fillRect(
       px + this.metrics.platePad,
       py + 20,
@@ -604,9 +604,9 @@ export class BattleField {
     ctx.textAlign = 'right';
     ctx.font = `800 ${this.metrics.plateHpSize}px system-ui, -apple-system, "Hiragino Sans", sans-serif`;
     const hpWidth = ctx.measureText(hpText).width;
-    ctx.fillStyle = downed ? '#8c857a' : STAGE_VIEW.plateTag;
+    ctx.fillStyle = downed ? STAGE_VIEW.plateDownedName : STAGE_VIEW.plateTag;
     ctx.fillText(t('battle.hpLabel'), px + pw - this.metrics.platePad - hpWidth - 4, py + 37);
-    ctx.fillStyle = downed ? '#8c857a' : STAGE_VIEW.plateName;
+    ctx.fillStyle = downed ? STAGE_VIEW.plateDownedName : STAGE_VIEW.plateName;
     ctx.fillText(hpText, px + pw - this.metrics.platePad, py + 37);
     ctx.fillStyle = STAGE_VIEW.hpTrack;
     ctx.fillRect(px + this.metrics.platePad, py + 40, pw - this.metrics.platePad * 2, this.metrics.plateGaugeHeight);
