@@ -3,14 +3,14 @@
 import type { DungeonDef, DungeonId } from './types.ts';
 
 export const DUNGEONS: Record<DungeonId, DungeonDef> = {
-  // The first dungeon: five floors, from the open sky to the large body at the end. The last floor is not followed by
-  // a retreat check, so a party that keeps enough HP can clear the dungeon.
+  // The first dungeon: five floors, from the open sky to the forest lord's hall at the end. The last floor is not
+  // followed by a retreat check, so a party that keeps enough HP can clear the dungeon.
   forest: {
     name: 'forest',
     level: 5, // provisional (仮)
     floorLevels: [3, 3, 4, 5, 6], // provisional (仮)
     openLeague: 'novice',
-    floors: ['sky', 'gale', 'gale', 'guard', 'brute'],
+    floors: ['sky', 'gale', 'gale', 'guard', 'lord'],
   },
   // The cave and its lake: six floors from the horde's and the crypt's enemies, light at the top and heavy at the
   // bottom.

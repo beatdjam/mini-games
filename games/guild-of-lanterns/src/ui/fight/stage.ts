@@ -72,6 +72,7 @@ export class BattleField {
   private selectedId: string | null = null;
   private run: BattleRun | null = null;
   private canvas: HTMLCanvasElement | null = null;
+  private layer: HTMLElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private background: HTMLCanvasElement | null = null;
   private backgroundKey = '';
@@ -107,6 +108,7 @@ export class BattleField {
     this.selectedId = null;
     this.run = null;
     this.canvas = null;
+    this.layer = null;
     this.ctx = null;
     this.background = null;
     this.backgroundKey = '';
@@ -127,36 +129,10 @@ export class BattleField {
     layer.className = 'stage-units';
     this.root.append(canvas, layer);
     this.canvas = canvas;
+    this.layer = layer;
     this.ctx = canvas.getContext('2d');
 
-    for (const unit of run.enemies) {
-      this.combatants.set(unit.id, unit);
-      const node = document.createElement('div');
-      node.className = 'field-unit enemy stage-enemy';
-      node.dataset.id = unit.id;
-      node.dataset.side = 'enemy';
-      if (unit.enemyKind) node.dataset.kind = unit.enemyKind;
-      node.addEventListener('click', () => this.toggleSelect(unit.id));
-      layer.append(node);
-      this.units.set(unit.id, {
-        root: node,
-        x: 0,
-        groundY: 0,
-        height: 0,
-        plateWidth: this.metrics.plateMinWidth,
-        plateAbove: false,
-        lift: 0,
-        liftFrom: 0,
-        liftTarget: 0,
-        liftAt: 0,
-        shownLift: -1,
-        row: unit.row,
-        rule: null,
-        flashUntil: 0,
-        downAt: unit.alive ? null : performance.now(),
-        wasAlive: unit.alive,
-      });
-    }
+    for (const unit of run.enemies) this.addEnemyUnit(unit, layer);
     for (const unit of run.allies) this.combatants.set(unit.id, unit);
     this.observe();
     this.resizeCanvas();
@@ -164,12 +140,47 @@ export class BattleField {
     this.update(run);
   }
 
+  // One enemy's hit area. A boss can call more enemies mid-battle, so the update adds any unit it has not seen yet.
+  private addEnemyUnit(unit: Combatant, layer: HTMLElement): void {
+    if (this.units.has(unit.id)) return;
+    const node = document.createElement('div');
+    node.className = 'field-unit enemy stage-enemy';
+    node.dataset.id = unit.id;
+    node.dataset.side = 'enemy';
+    if (unit.enemyKind) node.dataset.kind = unit.enemyKind;
+    node.addEventListener('click', () => this.toggleSelect(unit.id));
+    layer.append(node);
+    this.units.set(unit.id, {
+      root: node,
+      x: 0,
+      groundY: 0,
+      height: 0,
+      plateWidth: this.metrics.plateMinWidth,
+      plateAbove: false,
+      lift: 0,
+      liftFrom: 0,
+      liftTarget: 0,
+      liftAt: 0,
+      shownLift: -1,
+      row: unit.row,
+      rule: null,
+      flashUntil: 0,
+      downAt: unit.alive ? null : performance.now(),
+      wasAlive: unit.alive,
+    });
+  }
+
   update(run: BattleRun): void {
     this.run = run;
     let relayout = false;
     for (const unit of run.enemies) {
       this.combatants.set(unit.id, unit);
-      const view = this.units.get(unit.id);
+      let view = this.units.get(unit.id);
+      if (!view) {
+        if (this.layer) this.addEnemyUnit(unit, this.layer);
+        view = this.units.get(unit.id);
+        relayout = true;
+      }
       if (!view) continue;
       if (!unit.alive && view.wasAlive) view.downAt = performance.now();
       if (!unit.alive && view.downAt !== null) this.ensureAnimation();

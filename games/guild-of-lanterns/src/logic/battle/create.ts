@@ -5,7 +5,7 @@ import { PARTY } from '../../data/classes.ts';
 import { ENEMY_GROWTH, type GrowthKind } from '../../data/growth.ts';
 import { BATTLE_RULES, type BattleRules } from '../../data/rules.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
-import type { EnemySpawn, PartySlot, Seat } from '../../data/types.ts';
+import type { EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../../data/types.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
 import { enemyStats } from '../growth.ts';
 import { memberStats } from '../memberStats.ts';
@@ -30,7 +30,8 @@ export function createBattle(options: BattleOptions): BattleRun {
     options.masteryRanks,
   );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
-  const enemies = makeEnemies(spawns, rules, options.enemyLevel ?? ENEMY_GROWTH.tableLevel);
+  const enemyLevel = options.enemyLevel ?? ENEMY_GROWTH.tableLevel;
+  const enemies = makeEnemies(spawns, rules, enemyLevel);
 
   const streams = createStreams(STREAM_SALT);
   streams.seed(options.seed);
@@ -44,6 +45,8 @@ export function createBattle(options: BattleOptions): BattleRun {
     crit: rules.crit,
     slotLimit: options.slotLimit ?? GAMBIT_TUNE.slots,
     rng: streams.stream('battle'),
+    enemyLevel,
+    rules,
   };
 }
 
@@ -129,6 +132,8 @@ function makeAllies(
       castRemain: 0,
       castTotal: 0,
       castTargetId: null,
+      actions: 0,
+      summoned: false,
       slowTimer: 0,
       wardTimer: 0,
       interrupts: 0,
@@ -151,56 +156,58 @@ function clamp(value: number, max: number): number {
 }
 
 function makeEnemies(spawns: readonly EnemySpawn[], rules: BattleRules, level: number): Combatant[] {
-  const enemies: Combatant[] = [];
-  for (let i = 0; i < spawns.length; i++) {
-    const spawn = spawns[i];
-    const def = rules.enemies[spawn.kind];
-    const stats = enemyStats(def, level);
-    const flying = def.traits.includes('flying');
-    enemies.push({
-      id: `${spawn.kind}-${i}`,
-      side: 'enemy',
-      seat: null,
-      classKind: null,
-      enemyKind: spawn.kind,
-      attack: def.attack,
-      traits: def.traits,
-      element: def.element,
-      row: spawn.row,
-      hp: stats.hp,
-      maxHp: stats.hp,
-      atk: stats.atk,
-      def: stats.def,
-      speed: stats.speed,
-      mp: 0,
-      maxMp: 0,
-      spirit: 0,
-      maxSpirit: 0,
-      reach: def.reach,
-      frontPenalty: 1,
-      gambitRules: [],
-      fallbackAction: 'attack',
-      gauge: 0,
-      alive: true,
-      guarding: false,
-      covering: false,
-      coverTargetId: null,
-      taunting: false,
-      tauntTimer: 0,
-      tauntTargetId: null,
-      airborne: flying,
-      airTimer: flying ? rules.tune.flyingAirSec : 0,
-      casting: false,
-      aimTarget: null,
-      castKind: null,
-      castAction: null,
-      castRemain: 0,
-      castTotal: 0,
-      castTargetId: null,
-      slowTimer: 0,
-      wardTimer: 0,
-      interrupts: 0,
-    });
-  }
-  return enemies;
+  return spawns.map((spawn, i) => makeEnemy(spawn.kind, spawn.row, `${spawn.kind}-${i}`, rules, level));
+}
+
+// One enemy at its level and row. The battle also calls this for a boss's minions, which join the line mid-battle.
+export function makeEnemy(kind: EnemyKind, row: Row, id: string, rules: BattleRules, level: number): Combatant {
+  const def = rules.enemies[kind];
+  const stats = enemyStats(def, level);
+  const flying = def.traits.includes('flying');
+  return {
+    id,
+    side: 'enemy',
+    seat: null,
+    classKind: null,
+    enemyKind: kind,
+    attack: def.attack,
+    traits: def.traits,
+    element: def.element,
+    row,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    atk: stats.atk,
+    def: stats.def,
+    speed: stats.speed,
+    mp: 0,
+    maxMp: 0,
+    spirit: 0,
+    maxSpirit: 0,
+    reach: def.reach,
+    frontPenalty: 1,
+    gambitRules: [],
+    fallbackAction: 'attack',
+    gauge: 0,
+    alive: true,
+    guarding: false,
+    covering: false,
+    coverTargetId: null,
+    taunting: false,
+    tauntTimer: 0,
+    tauntTargetId: null,
+    airborne: flying,
+    airTimer: flying ? rules.tune.flyingAirSec : 0,
+    casting: false,
+    aimTarget: null,
+    castKind: null,
+    castAction: null,
+    castRemain: 0,
+    castTotal: 0,
+    castTargetId: null,
+    actions: 0,
+    summoned: false,
+    slowTimer: 0,
+    wardTimer: 0,
+    interrupts: 0,
+  };
 }

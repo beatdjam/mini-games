@@ -1,12 +1,13 @@
 // The guild's dive: a party of guild members walks a dungeon's floors, carrying its wounds, and brings home experience
 // for the members and materials for the guild. The party, its seats and its rules come from the guild. It reads the
 // battle and the guild and never draws.
+import { BOSSES } from '../data/bosses.ts';
 import { DIVE_EXP_TUNE, DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import { SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
 import type { GambitRule, RetreatRule } from '../data/gambits.ts';
-import type { DungeonId, PartySlot, Seat } from '../data/types.ts';
+import type { BossId, DungeonId, EncounterId, PartySlot, Seat } from '../data/types.ts';
 import {
   endDownedWait,
   endStrandedWait,
@@ -235,6 +236,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     } else {
       dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
       dive.materials = dive.depth * DIVE_TUNE.materialsPerFloor;
+      if (end === 'clear') addBossReward(progress, dive, encounter);
     }
     settleGuildDive(progress, dive);
   }
@@ -333,6 +335,25 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat, dive.partyId);
   // The dive ended, so every teacher's apprentice has had its lesson.
   trainApprentices(progress);
+}
+
+// The boss on a cleared last floor pays its reward into the dive before the settle adds it to the guild. The first
+// clear is recorded in the guild and pays its larger reward; a later clear pays the smaller repeat reward.
+function addBossReward(progress: GuildProgress, dive: GuildDive, encounter: EncounterId): void {
+  const boss = bossOnEncounter(encounter);
+  if (!boss) return;
+  const first = !progress.bosses.includes(boss);
+  const reward = first ? BOSSES[boss].first : BOSSES[boss].repeat;
+  dive.money += reward.money;
+  dive.materials += reward.materials;
+  if (first) progress.bosses.push(boss);
+}
+
+function bossOnEncounter(encounter: EncounterId): BossId | null {
+  for (const [id, def] of Object.entries(BOSSES) as [BossId, (typeof BOSSES)[BossId]][]) {
+    if (def.encounter === encounter) return id;
+  }
+  return null;
 }
 
 // One party's result as the batch keeps it: the end, what it carried home and the floor a wipe left its members on.

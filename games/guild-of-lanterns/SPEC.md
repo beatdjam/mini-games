@@ -98,6 +98,8 @@
 - 敵の行動には時間のかかるものがある。行動ゲージが溜まったあと、`BATTLE_TUNE.castSec` か `BATTLE_TUNE.chargeSec` だけ詠唱・溜めをしてから効く。定義は `enemyAct`・`resolveCast` in `src/logic/battle.ts`。
   - 祈祷師の回復は詠唱あり。
   - 大男の重い一撃は溜めあり。狙いは溜め始めに決まり、着弾のときにその大男を挑発した剣士がいればその剣士へ向く。ダメージは `BATTLE_TUNE.bruteHeavyMul` 倍。
+  - 森の主の重い一撃は溜めあり。行動 `BATTLE_TUNE.forestLordChargeEvery` 回ごとに撃ち、狙いは溜め始めに決まり、着弾のときにその主を挑発した剣士がいればその剣士へ向く。ダメージは `BATTLE_TUNE.forestLordHeavyMul` 倍。
+  - 森の主は HP が最大の `BATTLE_TUNE.forestLordSummonHpRatio` の割合を切ると1度だけ、取り巻きの狼を `BATTLE_TUNE.forestLordSummonWolves` 体、敵の空いた席に呼ぶ。狼は前列の空きを先に使い、前列が埋まっていれば後列に置く。
   - 嵐の範囲攻撃は詠唱あり。生きている味方すべてに `BATTLE_TUNE.stormAreaMul` 倍のダメージを与える。
   - 狙撃手は、後列にいる生きている味方のうち HP の割合が最も低い1人を狙う。後列に誰もいなければ、前列にいる生きている味方から同じ選び方で1人を狙う。挑発されていれば挑発した剣士を狙う。
   - 詠唱と溜めの間も行動ゲージは溜まる。止められるとゲージは空に戻る。
@@ -120,10 +122,11 @@
 | 嵐 `storm` | 飛ぶ | 風 | 近接 | 2 | 160 | 21 | 16 | 10 |
 | 亡霊 `revenant` | なし | 闇 | 近接 | 1 | 230 | 28 | 16 | 8 |
 | 狙撃手 `sniper` | なし | 風 | 遠距離 | 3 | 58 | 25 | 4 | 11 |
+| 森の主 `forestLord` | なし | 土 | 近接 | 1 | 795 | 24 | 9 | 7 |
 
 ## 5. 遭遇
 
-- 遭遇は `ENCOUNTERS` in `src/data/encounters.ts` の9種類。敵の並びは前列・後列で決める。
+- 遭遇は `ENCOUNTERS` in `src/data/encounters.ts` の10種類。敵の並びは前列・後列で決める。
 - 遭遇ごとに、狙う順や位置で結果が変わる組み合わせにする。
 - 森の遭遇は風と土の敵が多く、火と水の攻撃が刺さる。
 
@@ -138,6 +141,7 @@
 | `gale` | 嵐1 | 鳥2 | 風 |
 | `crypt` | 亡霊1・アンデッド2 | 祈祷師1 | 闇・火 |
 | `ambush` | 兵2 | 狙撃手2 | 土・風 |
+| `lord` | 森の主1 | 鳥1 | 土・風 |
 
 ## 6. ガンビット
 
@@ -541,7 +545,7 @@
   - 制覇で開いた技・作戦の枠・能力値の上がりは、制覇の報酬に1行ずつ出す。行は名前と変わった物と数字だけにし、説明は付けない。作戦の枠は前と後の数、能力値は全員が同じなら「全員」でまとめる。ギルドの上限が上がったときは「ギルドの上限 Lv（前） → （後）」も1行で出す。
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
-- 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・ギルドの種・仲間（枠とスカウトで来た人）・闘技場の組とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・精算した組の結果・組の一覧・遭難した仲間・倒れた仲間と休養の残り・救助の種・仲間ごとの経験・お金・素材・スカウトの候補・去った仲間・引退した仲間・施設の段・教師・見習い・訓練所が開いたか・訓練所の知らせを消したか・クリアを出したかを持つ。「最初からやり直す」で新しい種のギルドを始める。
+- 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・倒した主（`GuildProgress.bosses`）・ギルドの種・仲間（枠とスカウトで来た人）・闘技場の組とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・精算した組の結果・組の一覧・遭難した仲間・倒れた仲間と休養の残り・救助の種・仲間ごとの経験・お金・素材・スカウトの候補・去った仲間・引退した仲間・施設の段・教師・見習い・訓練所が開いたか・訓練所の知らせを消したか・クリアを出したかを持つ。「最初からやり直す」で新しい種のギルドを始める。
   - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・今の階・HP・MP・気力・生死・引き返す条件の行・出た組の id を持つ（12章）。
   - 精算した組の結果は `GuildProgress.settledDives` に、全部の組が帰るまで持つ（12章）。
   - 組の一覧は `GuildProgress.diveParties` に持つ。組ごとの id・行き先のダンジョン・潜る仲間・席・引き返す条件を持つ。組は訓練所の段で決まる数まで持て、同じ仲間は1つの組にだけ入る（12章）。
@@ -555,7 +559,7 @@
 
 - ダンジョンは階が並んだもので、1つの階に遭遇が1つある。定義は `DUNGEONS` in `src/data/dungeons.ts`、潜行の仕組みは `src/logic/dive.ts` と `src/logic/guildDive.ts`。
   - ダンジョンは3つ。森 `forest` は5階で見習いリーグの制覇、洞窟の湖 `cave` は6階で群れと強風のリーグの制覇、地下墓地 `catacomb` は7階で墓所と嵐のリーグの制覇で開く（8章）。
-  - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・大男、洞窟の湖は空・空・強風・待ち伏せ・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
+  - 階が深いほど、遭遇の並びは手強くなる。森は空・強風・強風・護衛・主の間、洞窟の湖は空・空・強風・待ち伏せ・墓所・混成、地下墓地は空・強風・空・強風・空・空・墓所の順。
   - 階の敵のレベルは `DUNGEONS.<id>.floorLevels` で階ごとに決め、入口は `level` より2低く、最後の階は1高い。階の戦闘はそのレベルで戦い、仲間はそれぞれ自分のレベルで戦う（10章）。
   - 最後の階のあとは引き返す条件を見ない。HP が残っていれば、最後の階を抜いた時点で踏破になる。
 - ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
@@ -592,6 +596,7 @@
     - ダンジョンのレベルより `DIVE_EXP_TUNE.lowLevelGap` 以上高い仲間には、`DIVE_EXP_TUNE.lowLevelMul` を掛ける。
     - 上限に届いた仲間には経験が入らず、その分は捨てる。
   - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
+  - 最後の階の主を倒した踏破では、その潜行のお金と素材に主の報酬を足す。初めて倒した主は `GuildProgress.bosses` に記録して初回の報酬を、2回目以降は繰り返しの報酬を足す。報酬の値は `BOSSES` in `src/data/bosses.ts`。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 精算した組の結果は、全部の組が帰るまで `GuildProgress.settledDives` に取っておく。全部帰ったら `guildBatchResult` in `src/logic/guildDive.ts` が、組ごとの終わり方・深さ・経験・お金と素材・遭難と、合計を返す。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
@@ -758,6 +763,10 @@
 | `BATTLE_TUNE.castSec` | 1.6 | s; 詠唱の長さ |
 | `BATTLE_TUNE.chargeSec` | 1.4 | s; 溜めの長さ |
 | `BATTLE_TUNE.bruteHeavyMul` | 1.7 | 大男の溜めた一撃の、普通の攻撃に対する倍率 |
+| `BATTLE_TUNE.forestLordHeavyMul` | 1.9 | 森の主の溜めた一撃の、普通の攻撃に対する倍率 |
+| `BATTLE_TUNE.forestLordChargeEvery` | 3 | 回; 森の主が重い一撃を放つ間隔（行動回数） |
+| `BATTLE_TUNE.forestLordSummonHpRatio` | 0.5 | 割合; 森の主が狼を呼ぶ、残り HP が最大を下回る割合 |
+| `BATTLE_TUNE.forestLordSummonWolves` | 2 | 体; 森の主が呼ぶ狼の数 |
 | `BATTLE_TUNE.stormAreaMul` | 0.55 | 嵐の範囲攻撃が、味方1人に与えるダメージの倍率 |
 | `GAMBIT_TUNE.slots` | 3 | 1人が持てるルールの数 |
 | `GAMBIT_TUNE.lowSelfHpPct` | 30 | %; 自分の HP が低いと見る割合 |
@@ -946,6 +955,17 @@
 | --- | --- | --- |
 | `LEAGUE_RESCUE_TUNE.moneyPerMemberLevel` | 2 | お金; 遭難した仲間1人と、その仲間が待っていたダンジョンのレベル1つあたりの代金 |
 
+ボスの値は `BOSSES` in `src/data/bosses.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `BOSSES.forestLord.enemy` | `forestLord` | 森の主の敵の種類 |
+| `BOSSES.forestLord.encounter` | `lord` | 森の主が待つ遭遇 |
+| `BOSSES.forestLord.first.money` | 60 | お金; 初めて倒したときに足す額 |
+| `BOSSES.forestLord.first.materials` | 20 | 素材; 初めて倒したときに足す数 |
+| `BOSSES.forestLord.repeat.money` | 12 | お金; 2回目以降に倒したときに足す額 |
+| `BOSSES.forestLord.repeat.materials` | 4 | 素材; 2回目以降に倒したときに足す数 |
+
 名簿・スカウト・救助・施設・始めのお金・組の数の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE`・`PARTY_GROUP_TUNE` in `src/data/guild.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
@@ -1004,7 +1024,7 @@
 | `BATTLE_DUNGEON_BACKDROPS.cave` | `cave` | 洞窟の湖の札と潜行の戦場 |
 | `BATTLE_DUNGEON_BACKDROPS.catacomb` | `crypt` | 地下墓地の札と潜行の戦場 |
 
-森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・大男。
+森の階の並びは `DUNGEONS.forest.floors` in `src/data/dungeons.ts`。1階から順に、空・強風・強風・護衛・主の間。
 
 洞窟の湖の階の並びは `DUNGEONS.cave.floors`。1階から順に、空・空・強風・待ち伏せ・墓所・混成。
 

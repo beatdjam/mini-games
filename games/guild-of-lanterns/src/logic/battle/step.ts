@@ -3,7 +3,7 @@
 import { SLOW_TUNE, type BattleTune } from '../../data/tune.ts';
 import { allyAct } from './ally.ts';
 import { createBattle } from './create.ts';
-import { enemyAct, resolveCast } from './enemy.ts';
+import { checkForestLordSummon, enemyAct, resolveCast } from './enemy.ts';
 import { anyAlive, hasTrait, hpRatio, settleRows } from './rows.ts';
 import type { BattleOptions, BattleOutcome, BattleResult, BattleRun, Combatant } from './types.ts';
 
@@ -27,6 +27,7 @@ export function stepBattle(run: BattleRun): void {
       allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit);
       // A cover lasts until the character's next action; a taunt runs out on its own timer.
       settleRows(run);
+      checkForestLordSummon(run);
     }
   }
   for (const enemy of run.enemies) {

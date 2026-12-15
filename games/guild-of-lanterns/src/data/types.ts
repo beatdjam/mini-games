@@ -20,9 +20,11 @@ export type EnemyTrait = 'flying' | 'healer' | 'tough';
 export type Element = 'fire' | 'water' | 'wind' | 'earth' | 'light' | 'dark';
 
 export type EnemyKind =
-  'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute' | 'undead' | 'storm' | 'revenant' | 'sniper';
+  'grunt' | 'wolf' | 'harpy' | 'shaman' | 'golem' | 'brute' | 'undead' | 'storm' | 'revenant' | 'sniper' | 'forestLord';
 
-export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute' | 'gale' | 'crypt' | 'ambush';
+export type EncounterId = 'field' | 'sky' | 'pack' | 'guard' | 'mixed' | 'brute' | 'gale' | 'crypt' | 'ambush' | 'lord';
+
+export type BossId = 'forestLord';
 
 export type DungeonId = 'forest' | 'cave' | 'catacomb';
 

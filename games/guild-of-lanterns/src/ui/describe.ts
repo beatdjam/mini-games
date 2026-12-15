@@ -177,6 +177,14 @@ function moveText(kind: EnemyKind): string | null {
   switch (kind) {
     case 'brute':
       return t('enemy.moveDesc.brute', { charge: BATTLE_TUNE.chargeSec, mul: BATTLE_TUNE.bruteHeavyMul });
+    case 'forestLord':
+      return t('enemy.moveDesc.forestLord', {
+        charge: BATTLE_TUNE.chargeSec,
+        mul: BATTLE_TUNE.forestLordHeavyMul,
+        every: BATTLE_TUNE.forestLordChargeEvery,
+        ratio: Math.round(BATTLE_TUNE.forestLordSummonHpRatio * 100),
+        wolves: BATTLE_TUNE.forestLordSummonWolves,
+      });
     case 'storm':
       return t('enemy.moveDesc.storm', { cast: BATTLE_TUNE.castSec, mul: BATTLE_TUNE.stormAreaMul });
     default:

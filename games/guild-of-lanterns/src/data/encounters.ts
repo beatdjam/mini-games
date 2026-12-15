@@ -100,6 +100,15 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
       { kind: 'sniper', row: 'back' },
     ],
   },
+  // The forest lord's hall: the lord waits in front with a harpy behind it, and the open front seats are where its
+  // wolves appear when its HP falls below half.
+  lord: {
+    name: 'lord',
+    enemies: [
+      { kind: 'forestLord', row: 'front' },
+      { kind: 'harpy', row: 'back' },
+    ],
+  },
 };
 
 export const ENCOUNTER_IDS: readonly EncounterId[] = [
@@ -112,4 +121,5 @@ export const ENCOUNTER_IDS: readonly EncounterId[] = [
   'gale',
   'crypt',
   'ambush',
+  'lord',
 ];

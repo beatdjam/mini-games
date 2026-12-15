@@ -310,6 +310,9 @@ export class FightSession {
 
   // Count the step's rules, add its lines to the log, keep each member's last rule and light what just moved.
   private applyEvents(run: BattleRun, animate: boolean): void {
+    for (const unit of [...run.allies, ...run.enemies]) {
+      if (!this.labels.has(unit.id)) this.labels.set(unit.id, this.hooks.label(unit, run));
+    }
     if (this.tally) tallyInto(this.tally, run.events);
     const allies = new Set(run.allies.map(unit => unit.id));
     for (const event of run.events) {

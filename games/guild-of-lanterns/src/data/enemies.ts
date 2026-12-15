@@ -114,4 +114,16 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     element: 'wind',
     traits: [],
   },
+  // The forest's lord: the leader of the brutes. Its charged blow is heavier than a brute's, and below half HP it
+  // calls two wolves into the open enemy seats once.
+  forestLord: {
+    hp: 795,
+    atk: 24,
+    def: 9,
+    speed: 7,
+    attack: 'melee',
+    reach: 1,
+    element: 'earth',
+    traits: [],
+  },
 };

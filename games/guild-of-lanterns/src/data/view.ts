@@ -150,6 +150,7 @@ export const BATTLE_ENCOUNTER_BACKDROPS: Record<EncounterId, BattleBackdropId> =
   gale: 'highland',
   crypt: 'crypt',
   ambush: 'cave',
+  lord: 'forest',
 };
 
 // The battlefield each dungeon's floors and cards use. Everything here is provisional (仮).

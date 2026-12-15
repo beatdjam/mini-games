@@ -69,6 +69,7 @@ LANG.en = {
     'encounter.gale': 'Gale',
     'encounter.crypt': 'Crypt',
     'encounter.ambush': 'Ambush',
+    'encounter.lord': "Lord's Hall",
     'class.swordsman': 'Swordsman',
     'class.archer': 'Archer',
     'class.mage': 'Mage',
@@ -85,6 +86,7 @@ LANG.en = {
     'enemy.storm': 'Storm',
     'enemy.revenant': 'Revenant',
     'enemy.sniper': 'Sniper',
+    'enemy.forestLord': 'Forest Lord',
     'element.fire': 'Fire',
     'element.water': 'Water',
     'element.wind': 'Wind',
@@ -109,6 +111,8 @@ LANG.en = {
     'enemy.noTraits': 'No special traits.',
     'enemy.moveDesc.brute':
       'It charges for {charge} s, then lands a heavy blow for {mul}x. A taunt can turn its aim during the charge.',
+    'enemy.moveDesc.forestLord':
+      'Every {every} actions it charges for {charge} s, then lands a heavy blow for {mul}x. Once its HP falls below {ratio}%, it calls {wolves} wolves once.',
     'enemy.moveDesc.storm': 'It casts for {cast} s, then hits every ally for {mul}x each.',
     'condition.nearestEnemy': 'the nearest enemy',
     'condition.enemyCountAtLeast': 'at least n enemies',
