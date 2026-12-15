@@ -40,7 +40,7 @@ export interface EnemyLevelRange {
 
 export const ARENA_ENEMY_LEVELS: Readonly<Record<LeagueId, EnemyLevelRange>> = {
   novice: { start: 3, step: 1, max: 5 },
-  horde: { start: 13, step: 0, max: 13 },
+  horde: { start: 8, step: 1, max: 10 },
   crypt: { start: 14, step: 0, max: 14 },
   deep: { start: 13, step: 1.7, max: 18 },
 };

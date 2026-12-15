@@ -149,7 +149,7 @@ test('the arena sends each member at its own level and the enemies at the match 
   const progress = freshGuild();
   const index = 4; // the horde league's second match
   expect(ARENA_MATCHES[index]?.id).toBe('horde');
-  expect(arenaEnemyLevel(index)).toBe(13);
+  expect(arenaEnemyLevel(index)).toBe(9);
 
   const run = startArenaBattle(progress, index, 1);
   const member = ROSTER['swordsman-1']!;
@@ -158,7 +158,7 @@ test('the arena sends each member at its own level and the enemies at the match 
   );
 
   const def = ENEMIES[run.enemies[0]!.enemyKind!];
-  expect(run.enemies[0]?.maxHp).toBe(enemyStats(def, 13).hp);
+  expect(run.enemies[0]?.maxHp).toBe(enemyStats(def, 9).hp);
   // The first match fights at the table's own level, which leaves its values as written.
   expect(arenaEnemyLevel(0)).toBe(3);
   expect(enemyStats(def, 3).hp).toBe(def.hp);

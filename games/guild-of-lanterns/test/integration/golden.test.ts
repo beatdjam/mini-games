@@ -94,11 +94,12 @@ const ARENA_EXPECTED: BattleDigest[] = [
   },
   {
     outcome: 'lose',
-    sec: 8.8,
+    sec: 17.5,
     allyHp: 0,
-    enemyHp: 797,
-    events: 28,
-    order: 'enemyAttack×6 > attack×4 > enemyAttack×6 > pushFront×2 > attack > enemyAttack×5 > attack > enemyAttack×3',
+    enemyHp: 283,
+    events: 46,
+    order:
+      'enemyAttack×4 > attack×2 > enemyAttack×2 > attack×2 > enemyAttack×3 > attack×2 > enemyAttack×2 > attack > enemyAttack×3 > attack > enemyAttack×2 > attack×2 > enemyAttack×2 > attack > enemyAttack > pushFront×2 > enemyAttack > attack > enemyAttack×3 > attack×2 > enemyAttack×4 > attack > enemyAttack×2',
   },
   {
     outcome: 'win',
