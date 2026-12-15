@@ -1699,13 +1699,21 @@
 .home-split {
   display: grid;
   grid-template-columns: var(--gl-home-reception-width) minmax(0, 1fr);
-  gap: var(--gl-home-gap);
+  grid-template-rows: auto auto 1fr;
+  column-gap: var(--gl-home-gap);
+  row-gap: var(--gl-home-card-gap);
   height: 100%;
   min-height: 0;
   padding: 10px 14px 4px;
 }
 
+.home-hero {
+  display: contents;
+}
+
 .home-receptionist {
+  grid-column: 1;
+  grid-row: 1 / -1;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1717,12 +1725,15 @@
   width: 100%;
 }
 
-.home-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gl-home-card-gap);
-  min-height: 0;
+.home-bubble {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
   padding-top: 4px;
+}
+
+.home-greeting {
+  display: none;
 }
 
 .home-heading {
@@ -1735,9 +1746,12 @@
 }
 
 .home-cards {
+  grid-column: 2;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   gap: var(--gl-home-card-gap);
+  min-width: 0;
 }
 
 .home-card {
@@ -1791,6 +1805,9 @@
 }
 
 .home-entries {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: start;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gl-home-card-gap);

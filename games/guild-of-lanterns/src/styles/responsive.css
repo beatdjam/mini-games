@@ -160,6 +160,7 @@
     --gl-portrait-subtabs: 58px; /* provisional (仮): the small tabs' row above the parent tabs */
     --gl-portrait-art: 168px; /* provisional (仮): the receptionist's height on the home and reception screens */
     --gl-portrait-art-width: 220px; /* provisional (仮): the receptionist's widest on those screens */
+    --gl-portrait-home-art: 148px; /* provisional (仮): the receptionist's bust height on the upright home */
     --gl-portrait-bench-width: 100%; /* provisional (仮): a bench card's width in the upright roster's column */
   }
   #glApp {
@@ -409,56 +410,121 @@
     min-height: var(--gl-portrait-tap);
   }
 
-  /* Home: the receptionist small at the top, the "what can be done now" cards in one column, then the two ways in at
-     the foot. */
+  /* Home: the receptionist's bust beside the notice bubble at the top, the cards right under, then the two larger ways
+     in side by side right after the cards, with any spare room left below them. */
   #glGuild .home-split {
     display: flex;
     flex-direction: column;
     gap: 10px;
     height: auto;
-    min-height: calc(100vh - var(--gl-portrait-nav) - 80px);
+    min-height: 0;
     padding: 8px 2px 12px;
   }
+  #glGuild .home-hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+  }
   #glGuild .home-receptionist {
-    flex: 0 0 var(--gl-portrait-art);
-    max-height: var(--gl-portrait-art);
+    flex: none;
+    width: auto;
+    height: var(--gl-portrait-home-art);
+    max-height: none;
     min-height: 0;
+    border: 1px solid var(--gl-line-soft);
+    border-bottom: 2px solid var(--gl-line);
+    border-radius: var(--gl-radius);
+    background: var(--gl-panel);
+    overflow: hidden;
   }
   #glGuild .home-receptionist .receptionist-art {
     width: auto;
-    height: var(--gl-portrait-art);
-    max-width: var(--gl-portrait-art-width);
+    height: 100%;
+    max-width: none;
   }
-  #glGuild .home-main {
-    flex: 1 1 auto;
-    gap: 10px;
-    padding-top: 0;
+  #glGuild .home-bubble {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--gl-line);
+    border-radius: var(--gl-radius);
+    background: var(--gl-panel);
+  }
+  #glGuild .home-bubble::before,
+  #glGuild .home-bubble::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    transform: translateY(-50%);
+  }
+  #glGuild .home-bubble::before {
+    left: -9px;
+    border-width: 9px 9px 9px 0;
+    border-color: transparent var(--gl-line) transparent transparent;
+  }
+  #glGuild .home-bubble::after {
+    left: -7px;
+    border-width: 7px 7px 7px 0;
+    border-color: transparent var(--gl-panel) transparent transparent;
+  }
+  #glGuild .home-greeting {
+    display: block;
+    margin: 0;
+    font-size: var(--gl-font-small);
+    line-height: 1.35;
+    color: var(--gl-muted);
   }
   #glGuild .home-card {
     gap: 1px 10px;
-    padding: 10px 12px;
+    padding: 8px 10px;
   }
   #glGuild .home-card-tag {
     font-size: var(--gl-font-tiny);
   }
   #glGuild .home-card-name {
-    font-size: 18px;
+    font-size: 17px;
+    line-height: 1.2;
   }
   #glGuild .home-card-go {
-    padding: 0 14px;
+    padding: 0 12px;
   }
   #glGuild .home-entries {
-    margin-top: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    margin-top: 0;
+    margin-bottom: auto;
   }
   #glGuild .home-entry {
-    min-height: 72px;
-    padding: 10px 12px;
+    min-height: 92px;
+    padding: 12px;
+    border: 1px solid var(--gl-line);
+    background: var(--gl-raised);
+  }
+  #glGuild .home-entry:hover {
+    border-color: var(--gl-lamp);
+    background: var(--gl-sunk);
+  }
+  #glGuild .home-entry:active {
+    background: var(--gl-panel-deep);
+  }
+  #glGuild .home-entry-tag {
+    font-size: var(--gl-font-tiny);
   }
   #glGuild .home-entry-name {
-    font-size: 16px;
+    font-size: 18px;
+    line-height: 1.2;
   }
   #glGuild .home-entry-meta {
     font-size: var(--gl-font-tiny);
+    line-height: 1.35;
   }
   #glGuild .home-card-name,
   #glGuild .home-entry-name {

@@ -45,7 +45,7 @@ test('a league card lists its enemy faces in the arena order and its conquest re
   // The card names the enemies' level and the cap its conquest raises.
   expect(novice.enemyLevel).toBe(t('guild.enemyLevel', { min: 3, max: 5 }));
   expect(novice.capLine).toBe(t('guild.conquestCap', { n: 10 }));
-  expect(cards[1]!.enemyLevel).toBe(t('guild.enemyLevelOne', { n: 13 }));
+  expect(cards[1]!.enemyLevel).toBe(t('guild.enemyLevel', { min: 8, max: 10 }));
   expect(cards[1]!.capLine).toBe(t('guild.conquestCap', { n: 15 }));
   // A conquered league has no cap left to raise, even though its enemies' level stays named.
   const conquered = leagueCardsModel(noviceConqueredGuild(), 'horde')[0]!;

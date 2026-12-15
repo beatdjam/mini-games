@@ -101,12 +101,15 @@
     <div class="guild-body">
       <div class="guild-panel" id="glHome" data-guild-panel="home" hidden>
         <div class="home-split">
-          <div id="glHomeReceptionist" class="home-receptionist"></div>
-          <section class="home-main">
-            <h2 id="glHomeHeading" class="home-heading" data-i18n="home.title"></h2>
-            <div id="glHomeCards" class="home-cards"></div>
-            <div id="glHomeEntries" class="home-entries"></div>
-          </section>
+          <div class="home-hero">
+            <div id="glHomeReceptionist" class="home-receptionist"></div>
+            <div id="glHomeBubble" class="home-bubble">
+              <h2 id="glHomeHeading" class="home-heading" data-i18n="home.title"></h2>
+              <p id="glHomeGreeting" class="home-greeting"></p>
+            </div>
+          </div>
+          <div id="glHomeCards" class="home-cards"></div>
+          <div id="glHomeEntries" class="home-entries"></div>
         </div>
       </div>
       <div class="guild-panel" data-guild-panel="leagues" hidden>

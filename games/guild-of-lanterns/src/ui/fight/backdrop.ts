@@ -1,7 +1,8 @@
-// The battlefield's background: a pixel-art picture per battlefield, with a code-drawn sky, silhouettes and ground
-// standing in until the picture arrives or when it cannot be read. Everything here is provisional (仮).
+// The battlefield's background: a pixel-art picture per battlefield, drawn once it is decoded. While it loads the stage
+// keeps its dark ground; the code-drawn sky, silhouettes and ground stand in only when the picture cannot be read.
+// Everything here is provisional (仮).
 import { BATTLE_BACKDROPS, STAGE_VIEW, type BattleBackdrop, type BattleBackdropId } from '../../data/view.ts';
-import { imageFor, imageReady } from '../assets.ts';
+import { imageFor } from '../assets.ts';
 import bgYard from '../../../assets/backdrops/bg-yard.png';
 import bgForest from '../../../assets/backdrops/bg-forest.png';
 import bgHighland from '../../../assets/backdrops/bg-highland.png';
@@ -23,16 +24,64 @@ export function backdropSourceUrl(id: BattleBackdropId): string {
   return BACKDROP_SOURCES[id];
 }
 
+const decoded = new WeakSet<HTMLImageElement>();
+const failed = new WeakSet<HTMLImageElement>();
+const preparing = new WeakMap<HTMLImageElement, Promise<void>>();
+let codeDraws = 0;
+
+export type BackdropState = 'loading' | 'ready' | 'failed';
+
+function prepareImage(image: HTMLImageElement): Promise<void> {
+  let pending = preparing.get(image);
+  if (!pending) {
+    pending = image.decode().then(
+      () => {
+        if (image.naturalWidth > 0) decoded.add(image);
+        else failed.add(image);
+      },
+      () => {
+        failed.add(image);
+      },
+    );
+    preparing.set(image, pending);
+  }
+  return pending;
+}
+
 export function backdropImage(id: BattleBackdropId): HTMLImageElement {
-  return imageFor(BACKDROP_SOURCES[id]);
+  const image = imageFor(BACKDROP_SOURCES[id]);
+  void prepareImage(image);
+  return image;
+}
+
+export function prepareBackdrop(id: BattleBackdropId): Promise<void> {
+  return prepareImage(backdropImage(id));
+}
+
+export function preloadBackdrops(): void {
+  for (const id of Object.keys(BACKDROP_SOURCES) as BattleBackdropId[]) void prepareBackdrop(id);
+}
+
+export function backdropState(id: BattleBackdropId): BackdropState {
+  const image = backdropImage(id);
+  if (failed.has(image)) return 'failed';
+  if (decoded.has(image)) return 'ready';
+  return 'loading';
 }
 
 export function backdropReady(id: BattleBackdropId): boolean {
-  return imageReady(BACKDROP_SOURCES[id]);
+  return backdropState(id) === 'ready';
 }
 
-// The background is drawn once per size and battlefield. Once the picture has loaded it is used; until then, and if it
-// cannot be read, the code-drawn sky, silhouettes and ground stand in.
+// How many times the code-drawn background has been painted; a page test reads this to see that a loading picture
+// leaves the stage's dark ground alone.
+export function backdropCodeDrawCount(): number {
+  return codeDraws;
+}
+
+// The background is drawn once per size and battlefield. A decoded picture fills it; while the picture is still loading
+// the canvas stays clear so the dark ground shows through; only a picture that cannot be read falls back to the
+// code-drawn sky, silhouettes and ground.
 export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr: number): HTMLCanvasElement {
   const backdrop = BATTLE_BACKDROPS[id];
   const canvas = document.createElement('canvas');
@@ -41,9 +90,9 @@ export function buildBackground(id: BattleBackdropId, w: number, h: number, dpr:
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const image = backdropImage(id);
-  if (image.complete && image.naturalWidth > 0) drawBackdropArt(ctx, image, w, h);
-  else drawCodeBackdrop(ctx, backdrop, w, h);
+  const state = backdropState(id);
+  if (state === 'ready') drawBackdropArt(ctx, backdropImage(id), w, h);
+  else if (state === 'failed') drawCodeBackdrop(ctx, backdrop, w, h);
   return canvas;
 }
 
@@ -62,6 +111,7 @@ function drawBackdropArt(ctx: CanvasRenderingContext2D, image: HTMLImageElement,
 }
 
 function drawCodeBackdrop(ctx: CanvasRenderingContext2D, backdrop: BattleBackdrop, w: number, h: number): void {
+  codeDraws++;
   const horizon = h * STAGE_VIEW.horizonY;
 
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);

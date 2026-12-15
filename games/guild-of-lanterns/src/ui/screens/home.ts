@@ -226,6 +226,8 @@ export function renderHome(): void {
   list.replaceChildren(...cards.map(cardNode));
   list.hidden = cards.length === 0;
   $('glHomeHeading').hidden = cards.length === 0;
+  $('glHomeBubble').hidden = cards.length === 0;
+  $('glHomeGreeting').textContent = t('home.noticeCount', { n: cards.length });
   const entries = $('glHomeEntries');
   entries.replaceChildren(...homeEntries(arena).map(entryNode));
 }

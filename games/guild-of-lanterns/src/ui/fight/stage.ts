@@ -10,7 +10,7 @@ import { elementMatchups, elementOfAction } from '../../logic/elements.ts';
 import { reachHolds } from '../../logic/reach.ts';
 import type { Element, EnemyKind, Row } from '../../data/types.ts';
 import { drawMonster, drawSpark, foeImage, foeReady, MONSTER_SCALE } from '../monsters.ts';
-import { backdropImage, backdropReady, buildBackground } from './backdrop.ts';
+import { backdropState, buildBackground, prepareBackdrop } from './backdrop.ts';
 import { stageLayout, type StageUnit } from './layout.ts';
 import { DESKTOP_STAGE, stageMetrics, type StageMetrics } from '../layout.ts';
 
@@ -403,29 +403,26 @@ export class BattleField {
   }
 
   private drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    const ready = backdropReady(this.backdropId);
-    const key = `${this.backdropId}:${w}x${h}:${this.dpr}:${ready ? 'art' : 'code'}`;
+    const state = backdropState(this.backdropId);
+    const key = `${this.backdropId}:${w}x${h}:${this.dpr}:${state}`;
     if (!this.background || this.backgroundKey !== key) {
       this.background = buildBackground(this.backdropId, w, h, this.dpr);
       this.backgroundKey = key;
     }
-    // The picture loads after the stage appears; draw once more when it arrives. Each battlefield is watched once.
-    if (!ready) this.watchBackdrop(this.backdropId);
+    // While the picture loads the canvas stays clear, showing the stage's dark ground. Draw once more when it settles.
+    if (state === 'loading') this.watchBackdrop(this.backdropId);
     if (this.background) ctx.drawImage(this.background, 0, 0, w, h);
   }
 
   private watchBackdrop(id: BattleBackdropId): void {
     if (this.watchedBackdrops.has(id)) return;
     this.watchedBackdrops.add(id);
-    backdropImage(id).addEventListener(
-      'load',
-      () => {
-        this.background = null;
-        this.backgroundKey = '';
-        this.draw(performance.now());
-      },
-      { once: true },
-    );
+    void prepareBackdrop(id).then(() => {
+      if (this.backdropId !== id) return;
+      this.background = null;
+      this.backgroundKey = '';
+      this.draw(performance.now());
+    });
   }
 
   private drawEnemies(ctx: CanvasRenderingContext2D, run: BattleRun, now: number): void {
