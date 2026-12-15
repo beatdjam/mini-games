@@ -4,7 +4,7 @@
 import type { ConditionKind } from '../../data/gambits.ts';
 import { GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
 import { SCOUT_ROWS, SCOUT_TUNE } from '../../data/guild.ts';
-import type { GuildMember, Temperament } from '../../data/roster.ts';
+import { CLASS_MASTERY_STEPS, type GuildMember, type Temperament } from '../../data/roster.ts';
 import type { ClassKind, Element } from '../../data/types.ts';
 import { guildLevelCap } from '../growth.ts';
 import { drawLook, emptyTaken, type MemberDrawTaken } from './memberPool.ts';
@@ -84,6 +84,7 @@ export function scoutMember(candidate: ScoutCandidate): GuildMember {
     row: SCOUT_ROWS[candidate.classKind],
     temperament: candidate.temperament,
     ...(candidate.elements ? { elements: candidate.elements } : {}),
+    mastery: CLASS_MASTERY_STEPS[candidate.classKind],
     name: candidate.name,
     face: candidate.face,
     growthKind: candidate.growthKind,

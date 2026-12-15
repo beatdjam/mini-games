@@ -406,6 +406,8 @@
   - 段は「制覇したリーグの数 × `MASTERY_TUNE.capPerLeague` + 1」。全員が同じ段になる。
 - 段でその仲間だけの技を覚える。表は `MASTERY_STEPS` in `src/data/roster.ts`。
   - 表の技も、職業・気質・使える属性に合うものだけを置く。
+  - スカウトは、同じ職業の始めの枠の表（`CLASS_MASTERY_STEPS`）を持つ。
+  - 前の保存で表が無いスカウトには、読むときに職業の表を入れる。
 - 段が1つ上がるごとに HP と攻撃が `MASTERY_TUNE.statPerRank` だけ伸びる。戦闘へは `BattleOptions.masteryRanks` で渡す。
 - 段の技・作戦の枠の増え・能力値の上がりは、制覇の結果として返し、制覇の報酬に1行ずつ出す（11章）。返す形は `MasteryUnlock` in `src/logic/arena.ts`。
   - 技は `newMasteryActions` が、段の前後で増えた分だけを返す。

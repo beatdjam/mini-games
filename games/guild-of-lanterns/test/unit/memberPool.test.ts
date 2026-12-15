@@ -1,7 +1,14 @@
 import { expect, test } from 'vitest';
-import { INITIAL_MEMBERS, ROSTER_ORDER } from '../../src/data/roster.ts';
-import { createGuildProgress, memberDef } from '../../src/logic/arena.ts';
+import {
+  INITIAL_MEMBERS,
+  ROSTER,
+  ROSTER_ORDER,
+  memberMasteryActions,
+  type GuildMember,
+} from '../../src/data/roster.ts';
+import { arenaParts, createGuildProgress, memberDef } from '../../src/logic/arena.ts';
 import { emptyTaken, guildMembers, takenFor } from '../../src/logic/guild/memberPool.ts';
+import { memberActions } from '../../src/logic/guild/party.ts';
 import { scoutCandidates, scoutMember } from '../../src/logic/guild/scout.ts';
 import { guildSaveShape, readGuildSave } from '../../src/logic/save/guild.ts';
 
@@ -73,6 +80,31 @@ test('a guild that names members to avoid gets no second of a name', () => {
   expect(emptyTaken()).toEqual({ names: [], faces: [] });
 });
 
+test('scouts of every class have the same number of skills at rank 1 as the class’s starting slot', () => {
+  const taken = takenFor(guildMembers(31));
+  const starting: Record<string, GuildMember> = {
+    swordsman: ROSTER['swordsman-1']!,
+    archer: ROSTER['archer-1']!,
+    mage: ROSTER['mage-1']!,
+    cleric: ROSTER['cleric-1']!,
+  };
+  const parts = arenaParts(0);
+  const seen = new Set<string>();
+  for (const seed of [9, 16]) {
+    for (const candidate of scoutCandidates(seed, 0, taken)) {
+      const member = scoutMember(candidate);
+      const base = starting[candidate.classKind]!;
+      expect(memberMasteryActions(member, 1), candidate.classKind).toHaveLength(memberMasteryActions(base, 1).length);
+      expect(memberMasteryActions(member, 1).length, candidate.classKind).toBeGreaterThan(0);
+      seen.add(candidate.classKind);
+    }
+  }
+  expect([...seen].sort()).toEqual(['archer', 'cleric', 'mage', 'swordsman']);
+  const cautiousBlade = scoutMember(scoutCandidates(17, 0, taken).find(item => item.classKind === 'swordsman')!);
+  expect(memberMasteryActions(cautiousBlade, 1)).toContain('heavyBlow');
+  expect(memberActions(parts, cautiousBlade, 1)).not.toContain('heavyBlow');
+});
+
 test('a save keeps the drawn face, name, temperament, growth and condition', () => {
   const progress = createGuildProgress({ seed: 4021 });
   const candidate = progress.scouts[0]!;
@@ -90,5 +122,21 @@ test('a save keeps the drawn face, name, temperament, growth and condition', () 
     expect(after.growthKind, id).toBe(before.growthKind);
     expect(after.growthCap, id).toBe(before.growthCap);
     expect(after.condition, id).toBe(before.condition);
+    expect(memberMasteryActions(after, 1), id).toEqual(memberMasteryActions(before, 1));
   }
+});
+
+test('an older save’s hired scout without a mastery table gets its class’s table when read', () => {
+  const progress = createGuildProgress({ seed: 16 });
+  progress.scouts = scoutCandidates(16, 0, takenFor(progress.members));
+  const candidate = progress.scouts.find(item => item.classKind === 'cleric')!;
+  progress.members[candidate.id] = scoutMember(candidate);
+  progress.roster.push(candidate.id);
+  const shape = guildSaveShape(progress);
+  const saved = JSON.parse(JSON.stringify(shape)) as { members: Record<string, Record<string, unknown>> };
+  delete saved.members[candidate.id]!.mastery;
+  const loaded = readGuildSave(saved as typeof shape, saved as typeof shape);
+  const member = loaded.members[candidate.id]!;
+  expect(memberMasteryActions(member, 1)).toEqual(memberMasteryActions(ROSTER['cleric-1']!, 1));
+  expect(memberActions(arenaParts(0), member, 1)).toEqual(expect.arrayContaining(['heal', 'prayer']));
 });

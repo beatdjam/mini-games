@@ -20,6 +20,7 @@ import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts'
 import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import {
+  CLASS_MASTERY_STEPS,
   INITIAL_MEMBERS,
   ROSTER,
   ROSTER_ORDER,
@@ -692,7 +693,7 @@ function readMember(id: string, raw: unknown): GuildMember | null {
     row: value.row,
     temperament: value.temperament as Temperament,
     ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
-    ...(slot?.mastery ? { mastery: slot.mastery } : {}),
+    mastery: slot?.mastery ?? CLASS_MASTERY_STEPS[value.classKind as ClassKind],
     name,
     face,
     growthKind: value.growthKind as GrowthKind,
