@@ -418,6 +418,7 @@ LANG.ja = {
     'guild.sortie': '出撃',
     'guild.guild': 'ギルド',
     'home.title': '掲示板',
+    'home.noticeCount': '{n}件のお知らせ',
     'home.rescue': '遭難',
     'home.rescueTitle': '{dungeon} {floor}階に{n}人',
     'home.rescueMeta': 'あと{n}回',

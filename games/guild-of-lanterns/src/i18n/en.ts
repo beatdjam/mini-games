@@ -423,6 +423,7 @@ LANG.en = {
     'guild.sortie': 'Sortie',
     'guild.guild': 'Guild',
     'home.title': 'Notice board',
+    'home.noticeCount': '{n} notices',
     'home.rescue': 'Stranded',
     'home.rescueTitle': '{n} in {dungeon} floor {floor}',
     'home.rescueMeta': '{n} dives left',
