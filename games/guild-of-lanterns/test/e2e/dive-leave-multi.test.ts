@@ -3,10 +3,11 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_SAVE_KEY } from '../../src/ui/arenaSave.ts';
+import type { DiveParty } from '../../src/logic/dive.ts';
 import { allLeaguesConqueredGuild } from '../fixtures.ts';
 import { bootPage, setSeed, showGuildTab } from './helpers.ts';
 
-const PARTIES = [
+const PARTIES: DiveParty[] = [
   {
     id: 'dive-party-1',
     destination: 'forest' as const,
@@ -75,8 +76,5 @@ test('leaving the watch screen keeps both parties and both dives', async () => {
   expect(el<HTMLElement>('#glWatch').hidden).toBe(false);
   expect(document.querySelectorAll('#glWatch .watch-card')).toHaveLength(2);
   const places = [...document.querySelectorAll<HTMLElement>('#glWatch .watch-place')].map(node => node.textContent);
-  expect(places).toEqual([
-    t('dive.status', { dungeon: t('dungeon.forest'), floor: 1, total: 5 }),
-    t('dive.status', { dungeon: t('dungeon.forest'), floor: 1, total: 5 }),
-  ]);
+  expect(places).toEqual([t('watch.floor', { floor: 1, total: 5 }), t('watch.floor', { floor: 1, total: 5 })]);
 });
