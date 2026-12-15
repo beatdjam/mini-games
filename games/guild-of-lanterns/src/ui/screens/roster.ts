@@ -44,7 +44,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 let detailMemberId: string | null = null;
 let detailSkill: ActionKind | null = null;
 
-export type RosterMarkKind = 'arena' | 'diving' | 'stranded' | 'downed' | 'retired' | 'teacher' | 'apprentice';
+export type RosterMarkKind =
+  'arena' | 'diveParty' | 'diving' | 'stranded' | 'downed' | 'retired' | 'teacher' | 'apprentice';
 
 export interface RosterMarkModel {
   kind: RosterMarkKind;
@@ -148,8 +149,10 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
   const retired = arena.retired.includes(id);
   const diving = divingMemberIds(arena).includes(id);
   const inParty = arena.arenaParty.members.includes(id);
+  const divePartyAt = arena.diveParties.findIndex(party => party.members.includes(id));
   const marks: RosterMarkModel[] = [];
   if (inParty) marks.push({ kind: 'arena', text: t('guild.arenaParty') });
+  if (divePartyAt >= 0) marks.push({ kind: 'diveParty', text: t('guild.divePartyName', { n: divePartyAt + 1 }) });
   if (diving) marks.push({ kind: 'diving', text: t('guild.diving') });
   if (stranded) {
     marks.push({

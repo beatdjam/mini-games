@@ -116,6 +116,12 @@
 }
 
 .dive-pick {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  min-width: 0;
+  max-width: 100%;
   font-size: var(--gl-font-small);
   padding: 2px 8px;
   color: var(--gl-muted);
@@ -128,6 +134,44 @@
 
 .dive-pick:hover {
   border-color: var(--gl-lamp);
+}
+
+.dive-pick.unavailable,
+.dive-pick:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dive-pick.unavailable:hover {
+  border-color: inherit;
+}
+
+.dive-pick-mark {
+  font-size: var(--gl-font-tiny);
+  line-height: 1.2;
+  padding: 0 4px;
+  border: 1px solid var(--gl-line-soft);
+  border-radius: 2px;
+  color: var(--gl-muted);
+  white-space: nowrap;
+}
+
+.dive-pick-mark-party,
+.dive-pick-mark-arena,
+.dive-pick-mark-diving,
+.dive-pick-mark-teacher {
+  color: var(--gl-lamp-soft);
+}
+
+.dive-pick-mark-stranded,
+.dive-pick-mark-downed {
+  color: var(--gl-danger);
+}
+
+.dive-picks-notice {
+  flex: 1 0 100%;
+  font-size: var(--gl-font-small);
+  color: var(--gl-lamp-soft);
 }
 
 .arena {

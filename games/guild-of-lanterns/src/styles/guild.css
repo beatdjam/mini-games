@@ -872,6 +872,7 @@
 }
 
 .roster-mark-arena,
+.roster-mark-diveParty,
 .roster-mark-teacher {
   color: var(--gl-lamp-soft);
 }

@@ -73,6 +73,55 @@ export function removeDiveParty(progress: GuildProgress, id: string): boolean {
   return true;
 }
 
+// Take a member out of every remembered dive party except the one named: the guild gives each member to one party.
+// The result is the index of the first party the member left, or -1 when the member was in none.
+export function detachDivePartyMember(
+  progress: GuildProgress,
+  memberId: string,
+  keepPartyId: string | null = null,
+): number {
+  let left = -1;
+  progress.diveParties.forEach((party, index) => {
+    if (party.id === keepPartyId || !party.members.includes(memberId)) return;
+    party.members = party.members.filter(id => id !== memberId);
+    delete party.seats[memberId];
+    if (left < 0) left = index;
+  });
+  return left;
+}
+
+// Keep the named party in step with the departure's draft: its ready members are the picks, and a member who cannot
+// go out now keeps its place and seat in the list.
+export function syncDivePartyDraft(
+  progress: GuildProgress,
+  partyId: string,
+  picks: readonly string[],
+  seats: Readonly<Record<string, Seat>>,
+): void {
+  const party = progress.diveParties.find(item => item.id === partyId);
+  if (!party) return;
+  const ready = new Set(readyMemberIds(progress));
+  const kept = party.members.filter(
+    id => !picks.includes(id) && !ready.has(id) && memberDef(progress, id) !== undefined,
+  );
+  const nextSeats: Record<string, Seat> = {};
+  for (const id of picks) {
+    const seat = seats[id];
+    if (seat !== undefined) nextSeats[id] = seat;
+  }
+  for (const id of kept) {
+    const seat = party.seats[id];
+    if (seat !== undefined) nextSeats[id] = seat;
+  }
+  const members = [...picks, ...kept].sort((a, b) => (nextSeats[a] ?? 100) - (nextSeats[b] ?? 100));
+  party.members = members;
+  party.seats = {};
+  for (const id of members) {
+    const seat = nextSeats[id];
+    if (seat !== undefined) party.seats[id] = seat;
+  }
+}
+
 // Keep the list inside the training hall's places and give each member to one party only. A party id the list holds
 // twice keeps its first, and a member the guild no longer has leaves its party.
 export function normalizeDiveParties(progress: GuildProgress): void {

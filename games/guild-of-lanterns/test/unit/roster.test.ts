@@ -2,7 +2,13 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { WIPE_TUNE } from '../../src/data/dive.ts';
-import { hireScout, memberPersonalCapOf, normalizeFormation, retireMember } from '../../src/logic/arena.ts';
+import {
+  hireScout,
+  memberPersonalCapOf,
+  normalizeFormation,
+  retireMember,
+  setDiveParty,
+} from '../../src/logic/arena.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
 import { conquestsUntilRank } from '../../src/logic/mastery.ts';
 import { describeAction } from '../../src/ui/describe.ts';
@@ -30,6 +36,16 @@ test('a stranded or downed member keeps its mark beside the arena party one', ()
   expect(stranded.marks[1]!.text).toContain(t('dungeon.forest'));
   const downed = model.cards.find(card => card.id === 'archer-1')!;
   expect(downed.marks.map(mark => mark.kind)).toEqual(['arena', 'downed']);
+});
+
+test('a member in a dive party wears the party name beside the arena party mark', () => {
+  const arena = freshGuild();
+  setDiveParty(arena, { destination: 'forest', members: ['swordsman-1'] });
+  expect(rosterCardModel(arena, 'swordsman-1').marks).toEqual([
+    { kind: 'arena', text: t('guild.arenaParty') },
+    { kind: 'diveParty', text: t('guild.divePartyName', { n: 1 }) },
+  ]);
+  expect(rosterCardModel(arena, 'swordsman-2').marks).toEqual([]);
 });
 
 test('a teacher, an apprentice and a retired member wear their own marks', () => {
