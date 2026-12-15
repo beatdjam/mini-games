@@ -112,6 +112,22 @@ test('a name plate keeps its HP numbers inside the plate on the portrait stage',
   }
 });
 
+test('the enemy pictures stay inside the stage canvas on the portrait screen', async () => {
+  const canvas = el<HTMLCanvasElement>('#glStage .stage-canvas');
+  await expect.poll(() => canvas.clientWidth, { timeout: 15000 }).toBeGreaterThan(0);
+  const list = [...document.querySelectorAll<HTMLElement>('#glStage .field-unit[data-side="enemy"]')];
+  expect(list.length).toBeGreaterThan(0);
+  for (const foe of list) {
+    const art = stageRect(foe, 'art');
+    expect(art.right - art.left, `${foe.dataset.kind} width`).toBeGreaterThan(0);
+    expect(art.bottom - art.top, `${foe.dataset.kind} height`).toBeGreaterThan(0);
+    expect(art.left, `${foe.dataset.kind} left`).toBeGreaterThanOrEqual(0);
+    expect(art.top, `${foe.dataset.kind} top`).toBeGreaterThanOrEqual(0);
+    expect(art.right, `${foe.dataset.kind} right`).toBeLessThanOrEqual(canvas.clientWidth + 0.5);
+    expect(art.bottom, `${foe.dataset.kind} bottom`).toBeLessThanOrEqual(canvas.clientHeight + 0.5);
+  }
+});
+
 test('the result frame takes the width and keeps its buttons at the foot', async () => {
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   const frame = el<HTMLElement>('#glResult');

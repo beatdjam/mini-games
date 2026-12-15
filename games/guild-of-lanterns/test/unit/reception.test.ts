@@ -3,6 +3,8 @@ import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { SCOUT_TUNE } from '../../src/data/guild.ts';
 import { rescueCost } from '../../src/logic/arena.ts';
+import { memberStats } from '../../src/logic/memberStats.ts';
+import { masteryRankCap } from '../../src/logic/mastery.ts';
 import { freshGuild } from '../fixtures.ts';
 import { receptionModel } from '../../src/ui/screens/reception.ts';
 
@@ -28,10 +30,60 @@ test('a guild without the money or with a full roster cannot hire', () => {
   const poor = freshGuild();
   poor.money = 0;
   expect(receptionModel(poor).scouts.every(scout => !scout.hireable)).toBe(true);
+  expect(receptionModel(poor).scouts[0]!.hireReason).toBe(t('reason.moneyShort', { n: poor.scouts[0]!.price }));
   const full = freshGuild();
   full.money = 500;
   full.roster = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   expect(receptionModel(full).scouts.every(scout => !scout.hireable)).toBe(true);
+  expect(receptionModel(full).scouts[0]!.hireReason).toBe(t('reason.rosterFull', { have: 8, cap: 8 }));
+  const both = freshGuild();
+  both.money = 0;
+  both.roster = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  expect(receptionModel(both).scouts[0]!.hireReason).toBe(
+    [t('reason.moneyShort', { n: both.scouts[0]!.price }), t('reason.rosterFull', { have: 8, cap: 8 })].join(
+      t('list.sep'),
+    ),
+  );
+});
+
+test('a scout card carries its HP, attack, defence and speed at its level, marking values above its class', () => {
+  const arena = freshGuild();
+  arena.money = 500;
+  arena.scouts = [
+    {
+      id: 'scout-test',
+      name: 'member.swordsman-1',
+      face: 'swordsman-1',
+      classKind: 'swordsman',
+      temperament: 'cautious',
+      level: 5,
+      growthKind: 'normal',
+      growthCap: 10,
+      condition: 'nearestEnemy',
+      price: 100,
+    },
+  ];
+  // One swordsman of the same class stands at level 1, below the scout's values.
+  arena.roster = ['swordsman-1'];
+  arena.memberExp['swordsman-1'] = 0;
+  const card = receptionModel(arena).scouts[0]!;
+  const stats = memberStats('swordsman', 5, masteryRankCap(0), undefined, 'normal');
+  const held = memberStats('swordsman', 1, 1, undefined, arena.members['swordsman-1']!.growthKind);
+  expect(card.stats.map(stat => stat.key)).toEqual(['hp', 'atk', 'def', 'speed']);
+  expect(card.stats.map(stat => stat.label)).toEqual(['hp', 'atk', 'def', 'speed'].map(key => t(`guild.stat.${key}`)));
+  expect(card.stats.map(stat => stat.value)).toEqual([
+    Math.round(stats.maxHp),
+    Math.round(stats.atk),
+    Math.round(stats.def),
+    Math.round(stats.speed),
+  ]);
+  expect(card.stats.map(stat => stat.better)).toEqual([
+    Math.round(stats.maxHp) > Math.round(held.maxHp),
+    Math.round(stats.atk) > Math.round(held.atk),
+    Math.round(stats.def) > Math.round(held.def),
+    Math.round(stats.speed) > Math.round(held.speed),
+  ]);
+  expect(card.stats.some(stat => stat.better)).toBe(true);
 });
 
 test('the desk groups the stranded by dungeon and floor and prices each group', () => {
@@ -55,5 +107,7 @@ test('a guild without the money cannot pay for a rescue request', () => {
   const arena = freshGuild();
   arena.money = 0;
   arena.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 3 };
-  expect(receptionModel(arena).requests[0]!.payable).toBe(false);
+  const request = receptionModel(arena).requests[0]!;
+  expect(request.payable).toBe(false);
+  expect(request.reason).toBe(t('reason.moneyShort', { n: request.cost }));
 });

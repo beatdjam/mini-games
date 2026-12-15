@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ARENA_MATCHES } from '../../src/data/arena.ts';
+import { ARENA_MATCHES, ARENA_WIN_TUNE } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
 import { LEAGUES, leagueAlwaysParts, leagueMatchIndexes } from '../../src/data/leagues.ts';
 import {
@@ -35,6 +35,7 @@ import {
   startArenaBattle,
   type GuildProgress,
 } from '../../src/logic/arena.ts';
+import { arenaEnemyLevel } from '../../src/logic/growth.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
 import { ARENA_SAVE_VERSION } from '../../src/logic/save/guild.ts';
 import { stepBattle } from '../../src/logic/battle.ts';
@@ -76,6 +77,25 @@ test('a win opens the next match and adds no shared condition', () => {
   expect(arenaMatchOpen(progress.cleared, 1)).toBe(true);
   expect(settle.rewards).toEqual([]);
   expect(guildParts(progress).conditions).toEqual(before);
+});
+
+test('a first win pays money for the enemy level, and a replay pays nothing', () => {
+  const progress = freshGuild();
+  const start = progress.money;
+  const first = win(progress, 0);
+  const paid = arenaEnemyLevel(0) * ARENA_WIN_TUNE.firstWinMoneyPerEnemyLevel;
+  expect(first.moneyGained).toBe(paid);
+  expect(progress.money).toBe(start + paid);
+  expect(first.materialsGained).toBe(0);
+
+  const replay = win(progress, 0);
+  expect(replay.advanced).toBe(false);
+  expect(replay.moneyGained).toBe(0);
+  expect(progress.money).toBe(start + paid);
+
+  const next = win(progress, 1);
+  expect(next.moneyGained).toBe(arenaEnemyLevel(1) * ARENA_WIN_TUNE.firstWinMoneyPerEnemyLevel);
+  expect(progress.money).toBe(start + paid + next.moneyGained);
 });
 
 test('the leagues cover every match once and open in order', () => {

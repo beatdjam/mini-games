@@ -14,6 +14,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
+import { reasonNode } from '../reasons.ts';
 import { formatRetreat } from './departure.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -145,7 +146,12 @@ function divePartyList(arena: GuildProgress): HTMLElement {
   all.dataset.partyLaunchAll = '';
   all.textContent = t('guild.divePartiesLaunch');
   all.disabled = arena.diveParties.length === 0;
-  head.append(heading(t('guild.divePartiesTitle'), 'gl-head dive-parties-title'), all);
+  const launch = document.createElement('div');
+  launch.className = 'dive-parties-action';
+  launch.append(all);
+  const launchReason = reasonNode(arena.diveParties.length === 0 ? t('reason.noParties') : null);
+  if (launchReason) launch.append(launchReason);
+  head.append(heading(t('guild.divePartiesTitle'), 'gl-head dive-parties-title'), launch);
   section.append(head);
   const list = document.createElement('div');
   list.className = 'dive-party-list';
@@ -157,8 +163,14 @@ function divePartyList(arena: GuildProgress): HTMLElement {
   add.className = 'gl-btn dive-party-add';
   add.dataset.partyAdd = '';
   add.textContent = t('guild.divePartyAdd');
-  add.disabled = arena.diveParties.length >= partyGroupCap(arena);
-  section.append(add);
+  const addDisabled = arena.diveParties.length >= partyGroupCap(arena);
+  add.disabled = addDisabled;
+  const addBox = document.createElement('div');
+  addBox.className = 'dive-party-add-box';
+  addBox.append(add);
+  const addReason = reasonNode(addDisabled ? t('reason.partyCap', { n: partyGroupCap(arena) }) : null);
+  if (addReason) addBox.append(addReason);
+  section.append(addBox);
   return section;
 }
 
@@ -228,8 +240,14 @@ function divePartyCard(model: DivePartyModel): HTMLElement {
   launch.className = 'gl-btn';
   launch.dataset.partyLaunch = model.id;
   launch.textContent = t('guild.divePartyLaunch');
-  launch.disabled = model.members.length === 0;
-  actions.append(edit, launch);
+  const launchDisabled = model.members.length === 0;
+  launch.disabled = launchDisabled;
+  const launchAction = document.createElement('div');
+  launchAction.className = 'dive-party-action';
+  launchAction.append(launch);
+  const launchReason = reasonNode(launchDisabled ? t('reason.partyEmpty') : null);
+  if (launchReason) launchAction.append(launchReason);
+  actions.append(edit, launchAction);
   card.append(head, art, main, side, actions);
   return card;
 }

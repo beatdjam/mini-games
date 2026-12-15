@@ -16,6 +16,7 @@ import {
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
+import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { memberNameText, portraitUrl } from '../members.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -139,12 +140,14 @@ export function wireGuildTabs(panes: GuildPanes): void {
   $('glGuildTabs').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-parent]');
     if (!button) return;
+    setSoundMenuOpen(false);
     setGuildParentTab((button.dataset.guildParent as GuildParentTab) ?? 'home');
     renderGuild(panes);
   });
   $('glGuild').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
     if (!button) return;
+    setSoundMenuOpen(false);
     setGuildTab((button.dataset.guildTab as GuildTab) ?? 'leagues');
     renderGuild(panes);
   });

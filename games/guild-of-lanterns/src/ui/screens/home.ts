@@ -196,20 +196,24 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
 }
 
 // The two small ways in under the cards: the arena with the next match's name, and one dungeon with its floors and
-// level. The dungeon way in stays even before the first dungeon opens; the tab shows what is locked.
+// level. The dungeon way in stays even before the first dungeon opens, and says which league opens it.
 export function homeEntries(arena: GuildProgress): HomeEntry[] {
   const cap = guildLevelCap(arena.conquered.length);
   const next = nextMatch(arena);
   const league = next?.league ?? LEAGUES[LEAGUES.length - 1]!;
   const arenaMeta = next ? t(`arena.match.${ARENA_MATCHES[next.index]!.id}`) : t('guild.clear.title');
-  const dungeon = homeDungeon(arena, cap) ?? DUNGEON_IDS[0]!;
+  const openDungeon = homeDungeon(arena, cap);
+  const dungeon = openDungeon ?? DUNGEON_IDS[0]!;
+  const dungeonMeta = openDungeon
+    ? t('home.dungeonMeta', { floors: DUNGEONS[dungeon].floors.length, n: DUNGEONS[dungeon].level })
+    : t('guild.dungeonLocked', { league: t(`league.${DUNGEONS[dungeon].openLeague}`) });
   return [
     { tab: 'leagues', tag: t('home.arena'), name: t(`league.${league.id}`), meta: arenaMeta },
     {
       tab: 'dungeons',
       tag: t('home.dungeon'),
       name: t(`dungeon.${dungeon}`),
-      meta: t('home.dungeonMeta', { floors: DUNGEONS[dungeon].floors.length, n: DUNGEONS[dungeon].level }),
+      meta: dungeonMeta,
     },
   ];
 }

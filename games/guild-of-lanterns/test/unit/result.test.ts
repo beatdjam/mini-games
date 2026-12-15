@@ -53,6 +53,105 @@ test('the battle result names the outcome, the encounter, the time and both side
   expect(model.facts).toEqual([t('result.time', { sec: '12.3' }), t('result.hp', { ally: pct(0.5), enemy: pct(0) })]);
 });
 
+test('a won match shows each member’s experience band and the money it gained, and a replay shows no money', () => {
+  const progress = freshGuild();
+  const run = wonRun(progress, 0);
+  const settle = finishArenaMatch(progress, 0, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: ARENA_MATCHES[1] ?? null,
+    opponentCount: 3,
+  });
+  expect(model.gains).not.toBeNull();
+  expect(model.gains!.exp.map(row => row.id)).toEqual(progress.arenaParty.members);
+  expect(model.gains!.exp.map(row => row.level)).toEqual(progress.arenaParty.members.map(() => t('guild.capReached')));
+  expect(model.gains!.exp.every(row => row.capped)).toBe(true);
+  expect(model.gains!.money).toBe(t('result.moneyGain', { n: settle.moneyGained }));
+  expect(model.gains!.materials).toBeNull();
+
+  const replayRun = wonRun(progress, 0);
+  const replay = finishArenaMatch(progress, 0, replayRun);
+  const replayModel = arenaResultModel({
+    arena: progress,
+    result: battleResult(replayRun),
+    settle: replay,
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: ARENA_MATCHES[1] ?? null,
+    opponentCount: 3,
+  });
+  expect(replayModel.gains).not.toBeNull();
+  expect(replayModel.gains!.money).toBeNull();
+});
+
+test('the win result names a level raised and shows materials only when they increased', () => {
+  const progress = noviceConqueredGuild();
+  const run = wonRun(progress, 3);
+  const settle = finishArenaMatch(progress, 3, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle: {
+      ...settle,
+      moneyGained: 0,
+      materialsGained: 3,
+      expChanges: [{ id: 'swordsman-1', before: experienceForLevel(5), after: experienceForLevel(6) }],
+    },
+    match: ARENA_MATCHES[3] ?? null,
+    nextMatch: ARENA_MATCHES[4] ?? null,
+    opponentCount: 6,
+  });
+  expect(model.gains!.exp).toHaveLength(1);
+  expect(model.gains!.exp[0]?.level).toBe(t('guild.levelUp', { before: 5, after: 6 }));
+  expect(model.gains!.exp[0]?.capped).toBe(false);
+  expect(model.gains!.exp[0]?.gained).toBe(experienceForLevel(6) - experienceForLevel(5));
+  expect(model.gains!.money).toBeNull();
+  expect(model.gains!.materials).toBe(t('result.materialsGain', { n: 3 }));
+});
+
+test('a won match also shows an apprentice whose lesson added experience', () => {
+  const progress = hordeConqueredGuild();
+  progress.teachers = ['cleric-1'];
+  progress.apprentices = { 'cleric-1': 'archer-2' };
+  const before = progress.memberExp['archer-2'] ?? 0;
+  const run = wonRun(progress, 3);
+  const settle = finishArenaMatch(progress, 3, run);
+  const change = settle.expChanges.find(item => item.id === 'archer-2');
+  expect(change).toBeDefined();
+  expect(change!.after).toBeGreaterThan(before);
+
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[3] ?? null,
+    nextMatch: null,
+    opponentCount: 6,
+  });
+  const row = model.gains!.exp.find(item => item.id === 'archer-2');
+  expect(row).toBeDefined();
+  expect(row!.gained).toBe(change!.after - before);
+  expect(row!.afterRatio).toBeGreaterThan(row!.beforeRatio);
+});
+
+test('a lost match shows no gain rows', () => {
+  const progress = freshGuild();
+  const run = wonRun(progress, 0);
+  const settle = finishArenaMatch(progress, 0, run);
+  const lose: BattleResult = { ...winResult, outcome: 'lose', allyHpRatio: 0, enemyHpRatio: 0.4 };
+  const model = arenaResultModel({
+    arena: progress,
+    result: lose,
+    settle: { ...settle, won: false, advanced: false, moneyGained: 0 },
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: null,
+    opponentCount: 3,
+  });
+  expect(model.gains).toBeNull();
+});
+
 test('a won league match leads on to the next match without a replay note', () => {
   const progress = freshGuild();
   const run = wonRun(progress, 0);

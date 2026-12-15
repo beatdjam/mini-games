@@ -187,18 +187,20 @@ export const STAGE_VIEW = {
   plateHpSize: 11, // px; the HP numbers
   plateHpHeight: 6, // px; the HP band
   plateGaugeHeight: 3, // px; the action gauge band
-  plateFill: 'rgba(12,16,32,0.82)', // 仮
+  plateFill: 'rgba(30,42,82,0.94)', // 仮; bright enough to frame the names on a dark floor
   plateBorder: '#5c6aa6', // 仮
   plateTarget: '#ffc46b', // 仮
   plateReach: '#54c8ff', // 仮
-  plateName: '#eef0fa', // 仮
+  plateName: '#fffdf5', // 仮
   plateInk: '#0a0d18', // 仮
-  plateTag: '#cfd8e8', // 仮
+  plateTag: '#dfe7fb', // 仮
   hpFill: '#7ae08a', // 仮
   hpLow: '#ff6b5a', // 仮
   hpTrack: '#252c4a', // 仮
   gaugeFill: '#7fd8ff', // 仮
-  downedPlate: 'rgba(34,40,60,0.78)', // 仮
+  downedPlate: 'rgba(48,57,88,0.92)', // 仮
+  plateDownedName: '#cdd5ea', // 仮; a downed enemy's name and HP numbers
+  plateDownedBar: '#7a84a4', // 仮; a downed enemy's HP band
   weakMark: '#ffe9a0', // 仮
   castRing: '#ff9f43', // 仮
   chargeRing: '#ff8a5a', // 仮

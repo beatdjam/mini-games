@@ -256,11 +256,33 @@ export interface ArenaResultSound {
   rewards: number;
 }
 
-// The league match's result: the battle's words, the next match, the conquest and the parts the win added.
+// One member's experience after a won match: the band before and after it, the experience gained, and the level word
+// it reached or the cap word when it can take no more.
+export interface ArenaExpRowModel {
+  id: string;
+  name: string;
+  gained: number;
+  beforeRatio: number;
+  afterRatio: number;
+  level: string | null;
+  capped: boolean;
+}
+
+// What a won match changed: each member's experience, and the money and materials only when they increased.
+export interface ArenaGainModel {
+  title: string;
+  exp: ArenaExpRowModel[];
+  money: string | null;
+  materials: string | null;
+}
+
+// The league match's result: the battle's words, the next match, the win's changes, the conquest and the parts the win
+// added.
 export interface ArenaResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  gains: ArenaGainModel | null;
   conquest: ConquestModel | null;
   reward: RewardModel | null;
   notes: string[];
@@ -279,6 +301,42 @@ export interface ArenaResultInput {
   nextMatch: ArenaMatch | null;
   // How many opponents the build shows, for a skill's explanation.
   opponentCount: number;
+}
+
+// The experience band a level progress stands at, from 0 for a fresh level to 1 for a full one or a capped member.
+function expBandRatio(progress: { atCap: boolean; into: number; need: number }): number {
+  if (progress.atCap) return 1;
+  return progress.need > 0 ? Math.max(0, Math.min(1, progress.into / progress.need)) : 1;
+}
+
+// The win's changes from the settle's before and after numbers: each fighting member's experience band and level word,
+// and the money and materials rows only when they grew.
+export function arenaGainsModel(arena: GuildProgress, settle: ArenaSettle): ArenaGainModel | null {
+  if (!settle.won) return null;
+  const exp = settle.expChanges.map(change => {
+    const cap = memberLevelCap(arena.conquered.length, change.id, memberDef(arena, change.id));
+    const before = levelProgress(change.before, cap);
+    const after = levelProgress(change.after, cap);
+    return {
+      id: change.id,
+      name: memberNameById(arena, change.id),
+      gained: Math.max(0, Math.floor(change.after) - Math.floor(change.before)),
+      beforeRatio: expBandRatio(before),
+      afterRatio: expBandRatio(after),
+      level: after.atCap
+        ? t('guild.capReached')
+        : after.level > before.level
+          ? t('guild.levelUp', { before: before.level, after: after.level })
+          : null,
+      capped: after.atCap,
+    };
+  });
+  return {
+    title: t('dive.expTitle'),
+    exp,
+    money: settle.moneyGained > 0 ? t('result.moneyGain', { n: settle.moneyGained }) : null,
+    materials: settle.materialsGained > 0 ? t('result.materialsGain', { n: settle.materialsGained }) : null,
+  };
 }
 
 export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
@@ -317,6 +375,7 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
     headline: resultHeadlineModel(input.result.outcome),
     match: input.match ? t(`arena.match.${input.match.id}`) : '',
     facts,
+    gains: arenaGainsModel(input.arena, input.settle),
     conquest,
     reward,
     notes,
@@ -698,6 +757,8 @@ export function showArenaResult(model: ArenaResultModel): void {
   box.append(resultHeadline(model.headline));
   box.append(resultMatchName(model.match));
   box.append(resultFacts(model.facts));
+  // A win shows what changed in the guild: each member's experience band and the money and materials it gained.
+  if (model.gains) box.append(resultGains(model.gains));
   // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
   // in the same frame as the new parts.
   if (model.conquest) box.append(conquestReveal(model.conquest));
@@ -713,6 +774,7 @@ export function showArenaResult(model: ArenaResultModel): void {
   box.append(resultActions(model.next));
   box.append(resultCloseButton());
   openResultFrame(box);
+  growResultBands(box);
   playOutcomeSound(model.jingle);
   playResultSfx(model.headline.tone);
   playRewardSfx(model.sound);
@@ -1014,6 +1076,86 @@ function resultFacts(lines: readonly string[]): HTMLElement {
     box.append(line);
   }
   return box;
+}
+
+// The win's changes: the experience band of each member who fought and the money and material rows that grew.
+function resultGains(model: ArenaGainModel): HTMLElement {
+  const box = document.createElement('section');
+  box.className = 'result-gains';
+  box.dataset.resultGains = '';
+  const head = document.createElement('div');
+  head.className = 'result-gains-head';
+  const title = document.createElement('span');
+  title.className = 'result-gains-title';
+  title.textContent = model.title;
+  head.append(title);
+  if (model.money) head.append(gainLine('money', model.money));
+  if (model.materials) head.append(gainLine('materials', model.materials));
+  box.append(head);
+  const list = document.createElement('div');
+  list.className = 'result-exp-list';
+  for (const row of model.exp) list.append(resultExpRow(row));
+  box.append(list);
+  return box;
+}
+
+function gainLine(kind: 'money' | 'materials', text: string): HTMLElement {
+  const line = document.createElement('span');
+  line.className = 'result-gain-line';
+  line.dataset.gain = kind;
+  line.textContent = text;
+  return line;
+}
+
+function resultExpRow(model: ArenaExpRowModel): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'result-exp-row';
+  row.dataset.expMember = model.id;
+  row.dataset.expFrom = String(model.beforeRatio);
+  row.dataset.expTo = String(model.afterRatio);
+  const name = document.createElement('span');
+  name.className = 'result-exp-name';
+  name.textContent = model.name;
+  const band = document.createElement('span');
+  band.className = 'result-exp-band';
+  const fill = document.createElement('span');
+  fill.className = 'result-exp-fill';
+  fill.style.width = `${model.beforeRatio * 100}%`;
+  fill.dataset.expTo = `${model.afterRatio * 100}%`;
+  band.append(fill);
+  const value = document.createElement('span');
+  value.className = 'result-exp-value';
+  value.textContent = model.gained > 0 ? t('result.expGain', { n: model.gained }) : '0';
+  row.append(name, band, value);
+  if (model.level) {
+    const level = document.createElement('span');
+    level.className = model.capped ? 'result-exp-level capped' : 'result-exp-level';
+    level.textContent = model.level;
+    row.append(level);
+  }
+  return row;
+}
+
+// Stretch each experience band from where it stood before the win to where it stands after it.
+function growResultBands(box: HTMLElement): void {
+  const fills: HTMLElement[] = [];
+  for (const fill of box.querySelectorAll<HTMLElement>('.result-exp-fill')) {
+    const from = Number.parseFloat(fill.style.width);
+    const to = Number.parseFloat(fill.dataset.expTo ?? '0');
+    if (!Number.isFinite(to) || from === to) continue;
+    fills.push(fill);
+  }
+  if (fills.length === 0) return;
+  // Read the start widths once so the next frame moves the bands instead of showing them already filled.
+  void box.offsetWidth;
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      for (const fill of fills) {
+        const to = Number.parseFloat(fill.dataset.expTo ?? '0');
+        fill.style.width = `${to}%`;
+      }
+    });
+  });
 }
 
 function resultNote(text: string): HTMLElement {

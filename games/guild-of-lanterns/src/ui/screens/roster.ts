@@ -36,6 +36,7 @@ import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { memberNameText, memberPortraitUrl } from '../members.ts';
 import { makeCondition } from '../save.ts';
+import { reasonNode, shortageReason } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -53,11 +54,13 @@ export interface RosterMarkModel {
 export interface RosterActionModel {
   label: string;
   disabled: boolean;
+  reason: string | null;
 }
 
 export interface RosterReviveModel {
   label: string;
   disabled: boolean;
+  reason: string | null;
 }
 
 export interface RosterCardModel {
@@ -163,6 +166,21 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
   if (arena.teachers.includes(id)) marks.push({ kind: 'teacher', text: t('guild.teacher') });
   else if (apprenticeOf(arena, id) !== null) marks.push({ kind: 'apprentice', text: t('guild.apprentice') });
   const path = memberLevelProgress(arena, id);
+  const reviveReason =
+    downed && arena.materials < WIPE_TUNE.reviveMaterials
+      ? shortageReason({ materials: { have: arena.materials, need: WIPE_TUNE.reviveMaterials } })
+      : null;
+  const dismissDisabled =
+    arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.arenaParty.members.length <= 1);
+  const dismissReason = !dismissDisabled
+    ? null
+    : arena.roster.length <= 1
+      ? t('reason.rosterLast')
+      : diving
+        ? t('reason.dismissDiving')
+        : stranded !== null
+          ? t('reason.dismissStranded')
+          : t('reason.dismissPartyLast');
   return {
     id,
     level: path.level,
@@ -173,14 +191,22 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
       ? {
           label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
           disabled: arena.materials < WIPE_TUNE.reviveMaterials,
+          reason: reviveReason,
         }
       : null,
     dismiss: {
       label: t('guild.dismiss'),
-      disabled:
-        arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.arenaParty.members.length <= 1),
+      disabled: dismissDisabled,
+      reason: dismissReason,
     },
-    retire: memberAtPersonalCap(arena, id) && !retired ? { label: t('guild.retire'), disabled: diving } : null,
+    retire:
+      memberAtPersonalCap(arena, id) && !retired
+        ? {
+            label: t('guild.retire'),
+            disabled: diving,
+            reason: diving ? t('reason.retireDiving') : null,
+          }
+        : null,
   };
 }
 
@@ -327,7 +353,8 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
   dismiss.dataset.dismiss = member.id;
   dismiss.textContent = card.dismiss.label;
   dismiss.disabled = card.dismiss.disabled;
-  controls.append(dismiss);
+  const dismissAction = actionWithReason(dismiss, card.dismiss.reason);
+  controls.append(dismissAction);
   if (card.retire) {
     const retire = document.createElement('button');
     retire.type = 'button';
@@ -335,7 +362,7 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     retire.dataset.retire = member.id;
     retire.textContent = card.retire.label;
     retire.disabled = card.retire.disabled;
-    controls.append(retire);
+    controls.append(actionWithReason(retire, card.retire.reason));
   }
   body.append(controls);
   if (card.revive) {
@@ -345,10 +372,20 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     revive.dataset.revive = member.id;
     revive.textContent = card.revive.label;
     revive.disabled = card.revive.disabled;
-    body.append(revive);
+    body.append(actionWithReason(revive, card.revive.reason));
   }
   item.append(portrait, body);
   return item;
+}
+
+// A roster button with its reason line under it when the button cannot be pressed.
+function actionWithReason(button: HTMLButtonElement, reasonText: string | null): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'roster-action';
+  wrap.append(button);
+  const reason = reasonNode(reasonText);
+  if (reason) wrap.append(reason);
+  return wrap;
 }
 
 // The detail panel: the member's face, name and class, then the numbers, growth, experience band, learned skills (each

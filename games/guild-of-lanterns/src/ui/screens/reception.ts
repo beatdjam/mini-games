@@ -4,16 +4,41 @@
 import { el, t } from '@engine/core/index.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
-import { hireScout, requestRescue, rescueRequests, rosterFull, type GuildProgress } from '../../logic/arena.ts';
+import {
+  hireScout,
+  memberDef,
+  memberGrowth,
+  memberLevel,
+  memberRank,
+  requestRescue,
+  rescueRequests,
+  rosterCap,
+  rosterFull,
+  type GuildProgress,
+} from '../../logic/arena.ts';
+import type { ScoutCandidate } from '../../logic/guild/scout.ts';
 import type { RescueOutcome } from '../../logic/dive.ts';
+import { memberStats } from '../../logic/memberStats.ts';
+import { masteryRankCap } from '../../logic/mastery.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { portraitUrl } from '../members.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
+import { reasonNode, shortageReason } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
+
+export type ScoutStatKey = 'hp' | 'atk' | 'def' | 'speed';
+const SCOUT_STAT_KEYS: readonly ScoutStatKey[] = ['hp', 'atk', 'def', 'speed'];
+
+export interface ReceptionScoutStatModel {
+  key: ScoutStatKey;
+  label: string;
+  value: number;
+  better: boolean;
+}
 
 export interface ReceptionScoutModel {
   id: string;
@@ -24,7 +49,9 @@ export interface ReceptionScoutModel {
   growthCap: number;
   growthKind: GrowthKind;
   price: number;
+  stats: ReceptionScoutStatModel[];
   hireable: boolean;
+  hireReason: string | null;
 }
 
 export interface ReceptionRescueModel {
@@ -33,6 +60,7 @@ export interface ReceptionRescueModel {
   members: number;
   cost: number;
   payable: boolean;
+  reason: string | null;
 }
 
 export interface ReceptionModel {
@@ -47,6 +75,8 @@ let lastRescue: RescueOutcome | null = null;
 // The desk's choices: the scouts' price and whether the guild can take one, and each stranded group's price.
 export function receptionModel(arena: GuildProgress): ReceptionModel {
   const full = rosterFull(arena);
+  const cap = rosterCap(arena);
+  const maxStats = classMaxStats(arena);
   return {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
@@ -57,7 +87,12 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       growthCap: candidate.growthCap,
       growthKind: candidate.growthKind,
       price: candidate.price,
+      stats: scoutStats(arena, candidate, maxStats),
       hireable: !full && arena.money >= candidate.price,
+      hireReason: shortageReason({
+        money: { have: arena.money, need: candidate.price },
+        roster: { count: arena.roster.length, cap },
+      }),
     })),
     requests: rescueRequests(arena).map(request => ({
       dungeon: request.dungeon,
@@ -65,9 +100,60 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       members: request.members.length,
       cost: request.cost,
       payable: arena.money >= request.cost,
+      reason: shortageReason({ money: { have: arena.money, need: request.cost } }),
     })),
     lastRescue,
   };
+}
+
+type StatValues = Record<ScoutStatKey, number>;
+
+function statValues(classKind: ClassKind, level: number, rank: number, growth: GrowthKind): StatValues {
+  const stats = memberStats(classKind, level, rank, undefined, growth);
+  return {
+    hp: Math.round(stats.maxHp),
+    atk: Math.round(stats.atk),
+    def: Math.round(stats.def),
+    speed: Math.round(stats.speed),
+  };
+}
+
+// The highest value each class holds in the guild now, for marking a scout that beats it.
+function classMaxStats(arena: GuildProgress): Map<ClassKind, StatValues> {
+  const best = new Map<ClassKind, StatValues>();
+  for (const id of arena.roster) {
+    const member = memberDef(arena, id);
+    if (!member) continue;
+    const values = statValues(member.classKind, memberLevel(arena, id), memberRank(arena, id), memberGrowth(arena, id));
+    const held = best.get(member.classKind);
+    if (!held) {
+      best.set(member.classKind, values);
+      continue;
+    }
+    for (const key of SCOUT_STAT_KEYS) held[key] = Math.max(held[key], values[key]);
+  }
+  return best;
+}
+
+// The scout's values at its own level and pace, with the ones above the guild's best of its class marked.
+function scoutStats(
+  arena: GuildProgress,
+  candidate: ScoutCandidate,
+  maxStats: ReadonlyMap<ClassKind, StatValues>,
+): ReceptionScoutStatModel[] {
+  const values = statValues(
+    candidate.classKind,
+    candidate.level,
+    masteryRankCap(arena.conquered.length),
+    candidate.growthKind,
+  );
+  const best = maxStats.get(candidate.classKind);
+  return SCOUT_STAT_KEYS.map(key => ({
+    key,
+    label: t(`guild.stat.${key}`),
+    value: values[key],
+    better: best !== undefined && values[key] > best[key],
+  }));
 }
 
 export function renderReception(): void {
@@ -138,6 +224,22 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
     growth.textContent = t(`growth.${scout.growthKind}`);
     tags.append(growth);
   }
+  const stats = document.createElement('div');
+  stats.className = 'reception-scout-stats';
+  for (const stat of scout.stats) {
+    const cell = document.createElement('span');
+    cell.className = 'reception-scout-stat';
+    cell.dataset.stat = stat.key;
+    if (stat.better) cell.classList.add('better');
+    const label = document.createElement('span');
+    label.className = 'reception-scout-stat-label';
+    label.textContent = stat.label;
+    const value = document.createElement('span');
+    value.className = 'reception-scout-stat-value';
+    value.textContent = String(stat.value);
+    cell.append(label, value);
+    stats.append(cell);
+  }
   const price = document.createElement('span');
   price.className = 'reception-scout-price';
   price.textContent = t('dive.money', { n: scout.price });
@@ -147,7 +249,9 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   button.dataset.scoutHire = scout.id;
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
-  body.append(name, meta, tags, price, button);
+  body.append(name, meta, tags, stats, price, button);
+  const hireReason = reasonNode(scout.hireReason);
+  if (hireReason) body.append(hireReason);
   item.append(emblem, body);
   return item;
 }
@@ -176,7 +280,12 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   button.dataset.floor = String(request.floor);
   button.textContent = t('guild.rescueGo');
   button.disabled = !request.payable;
-  item.append(place, members, price, button);
+  const action = document.createElement('div');
+  action.className = 'reception-rescue-action';
+  action.append(button);
+  const reason = reasonNode(request.reason);
+  if (reason) action.append(reason);
+  item.append(place, members, price, action);
   return item;
 }
 

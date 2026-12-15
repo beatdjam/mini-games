@@ -36,6 +36,7 @@ import { memberPortraitUrl } from '../members.ts';
 import { foeSourceUrl } from '../monsters.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
+import { reasonNode } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -66,6 +67,7 @@ export interface LeagueCardModel {
   progress: string;
   enemyLevel: string;
   capLine: string | null;
+  lockReason: string | null;
   foes: LeagueFoe[];
   reward: LeagueRewardPreview;
   backdrop: BattleBackdropId;
@@ -90,6 +92,7 @@ export function leagueCardsModel(arena: GuildProgress, selected: string): League
       progress: t('guild.leagueMatches', { won: progress.won, total: progress.total }),
       enemyLevel: leagueEnemyLevel(league),
       capLine: state !== 'conquered' && cap > guildLevelCap(at) ? t('guild.conquestCap', { n: cap }) : null,
+      lockReason: state === 'locked' ? t('reason.leagueLocked') : null,
       foes: leagueEnemyKinds(league).map(kind => ({ kind, alt: open ? t(`enemy.${kind}`) : '' })),
       reward: leagueRewardPreviewModel(arena, league),
       backdrop: BATTLE_LEAGUE_BACKDROPS[league.id] ?? LEAGUE_BACKDROP_FALLBACK,
@@ -279,6 +282,7 @@ function leagueCard(card: LeagueCardModel): HTMLElement {
   const theme = document.createElement('span');
   theme.className = 'league-theme';
   theme.textContent = card.theme;
+  const lockReason = reasonNode(card.lockReason);
   const foot = document.createElement('span');
   foot.className = 'league-foot';
   const stats = document.createElement('span');
@@ -306,7 +310,9 @@ function leagueCard(card: LeagueCardModel): HTMLElement {
   foot.append(stats, reward);
   const body = document.createElement('span');
   body.className = 'league-body';
-  body.append(head, theme, leagueFoeList(card.foes), foot);
+  body.append(head, theme);
+  if (lockReason) body.append(lockReason);
+  body.append(leagueFoeList(card.foes), foot);
   button.append(leagueArt(card.backdrop), body);
   return button;
 }

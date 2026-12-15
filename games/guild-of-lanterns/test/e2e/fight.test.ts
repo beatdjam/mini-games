@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { ROSTER } from '../../src/data/roster.ts';
 import { el, t } from '@engine/core/index.ts';
 import { noviceConqueredGuild } from '../fixtures.ts';
+import { ENCOUNTER_IDS } from '../../src/data/encounters.ts';
 import { STAGE_VIEW } from '../../src/data/view.ts';
 import { backdropImage, backdropReady, buildBackground } from '../../src/ui/field.ts';
 import { memberFaceImage } from '../../src/ui/members.ts';
@@ -229,6 +230,32 @@ test('a back enemy plate keeps clear of the front pictures and of the other plat
     for (let j = i + 1; j < plates.length; j++) {
       expect(rectsOverlap(plates[i]!, plates[j]!), `plates ${i} and ${j}`).toBe(false);
     }
+  }
+});
+
+test('every enemy picture stays inside the stage canvas on the wide screen', async () => {
+  for (const encounter of ENCOUNTER_IDS) {
+    openTrial();
+    change('#glEncounter', encounter);
+    await setSeed(0);
+    el<HTMLButtonElement>('[data-speed="instant"]').click();
+    el<HTMLButtonElement>('#glFight').click();
+
+    const canvas = el<HTMLCanvasElement>('#glStage .stage-canvas');
+    await expect.poll(() => canvas.clientWidth, { timeout: 15000 }).toBeGreaterThan(0);
+    const list = [...document.querySelectorAll<HTMLElement>('#glStage .field-unit[data-side="enemy"]')];
+    expect(list.length, `${encounter} foes`).toBeGreaterThan(0);
+    for (const foe of list) {
+      const art = stageRect(foe, 'art');
+      const name = `${encounter} ${foe.dataset.kind} ${foe.dataset.row}`;
+      expect(art.right - art.left, `${name} width`).toBeGreaterThan(0);
+      expect(art.bottom - art.top, `${name} height`).toBeGreaterThan(0);
+      expect(art.left, `${name} left`).toBeGreaterThanOrEqual(0);
+      expect(art.top, `${name} top`).toBeGreaterThanOrEqual(0);
+      expect(art.right, `${name} right`).toBeLessThanOrEqual(canvas.clientWidth + 0.5);
+      expect(art.bottom, `${name} bottom`).toBeLessThanOrEqual(canvas.clientHeight + 0.5);
+    }
+    el<HTMLButtonElement>('#glRebuild').click();
   }
 });
 

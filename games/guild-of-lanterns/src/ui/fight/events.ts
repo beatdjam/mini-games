@@ -43,9 +43,9 @@ export function eventLineModel(event: BattleEvent, labels: ReadonlyMap<string, s
       if (target.effect === 'blocked') {
         segments.push({ text: `${name} ${t('battle.blocked')}` });
       } else if (target.heal > 0) {
-        segments.push({ text: `${name} +${target.heal}` });
+        segments.push({ text: t('battle.heal', { target: name, n: target.heal }) });
       } else if (target.damage > 0) {
-        segments.push({ text: `${name} ` });
+        segments.push({ text: t('battle.damageBefore', { target: name }) });
         const className =
           target.effect === 'strong'
             ? 'log-weak'
@@ -54,7 +54,7 @@ export function eventLineModel(event: BattleEvent, labels: ReadonlyMap<string, s
               : target.crit
                 ? 'log-crit'
                 : '';
-        segments.push({ text: `-${target.damage}`, className });
+        segments.push({ text: t('battle.damageValue', { n: target.damage }), className });
         if (target.effect === 'strong') segments.push({ text: ` ${t('battle.strong')}`, className: 'log-weak' });
         if (target.crit) segments.push({ text: ` ${t('battle.crit')}`, className: 'log-crit' });
         if (target.effect === 'weak') segments.push({ text: ` ${t('battle.weak')}`, className: 'log-faint' });
@@ -101,13 +101,14 @@ function formatEvent(event: BattleEvent, labels: ReadonlyMap<string, string>): s
         .map(target => {
           const name = label(target.id);
           if (target.effect === 'blocked') return `${name} ${t('battle.blocked')}`;
-          if (target.heal > 0) return `${name} +${target.heal}`;
+          if (target.heal > 0) return t('battle.heal', { target: name, n: target.heal });
           if (target.damage > 0) {
             const tags: string[] = [];
             if (target.effect === 'strong') tags.push(t('battle.strong'));
             if (target.effect === 'weak') tags.push(t('battle.weak'));
             if (target.crit) tags.push(t('battle.crit'));
-            return `${name} -${target.damage}${tags.map(tag => ` ${tag}`).join('')}`;
+            const damage = `${t('battle.damageBefore', { target: name })}${t('battle.damageValue', { n: target.damage })}`;
+            return `${damage}${tags.map(tag => ` ${tag}`).join('')}`;
           }
           return name;
         })

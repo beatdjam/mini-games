@@ -1179,6 +1179,99 @@
   line-height: 1.5;
 }
 
+.result-gains {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--gl-result-gap);
+  border-top: 1px solid var(--gl-line-faint);
+  padding-top: 6px;
+}
+
+.result-gains-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.result-gains-title {
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gl-heading-gold);
+}
+
+.result-gain-line {
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  color: var(--gl-lamp);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.result-gain-line[data-gain='materials'] {
+  color: var(--gl-lamp-soft);
+}
+
+.result-exp-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 3px 14px;
+}
+
+.result-exp-row {
+  display: grid;
+  grid-template-columns: minmax(4.5em, auto) minmax(40px, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--gl-font-small);
+  line-height: 1.35;
+  color: var(--gl-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-exp-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gl-muted);
+}
+
+.result-exp-band {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--gl-bar-track);
+  overflow: hidden;
+}
+
+.result-exp-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(var(--gl-lamp-soft), var(--gl-lamp));
+  transition: width 0.5s ease-out;
+}
+
+.result-exp-value {
+  color: var(--gl-text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.result-exp-level {
+  color: var(--gl-lamp);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.result-exp-level.capped {
+  color: var(--gl-lamp-soft);
+}
+
 .result-note {
   font-size: var(--gl-font-label);
   line-height: 1.5;
