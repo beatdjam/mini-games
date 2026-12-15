@@ -2,6 +2,7 @@
 // pure models; the draw functions below make the DOM from them.
 import { closeRulePart, openRulePart } from '../parts/rulePart.ts';
 import { el, t } from '@engine/core/index.ts';
+import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import {
   DEFAULT_RETREAT,
@@ -303,15 +304,57 @@ export function renderDungeonFloors(diving: boolean): void {
   box.replaceChildren();
   const dungeon = DUNGEONS[activeDungeonId()];
   const active = pageMode() === 'dungeon' && !diving;
+  const defeated = guildArena().bosses;
   dungeon.floors.forEach((encounter, index) => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'floor-chip gl-chip';
     chip.dataset.diveFloor = String(index);
     chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
+    const boss = bossOnEncounter(encounter);
+    if (boss) {
+      chip.classList.add('boss-floor');
+      chip.dataset.boss = boss;
+      if (defeated.includes(boss)) {
+        const mark = document.createElement('span');
+        mark.className = 'floor-boss-mark';
+        mark.textContent = t('boss.cleared');
+        chip.append(' ', mark);
+      }
+    }
     if (active && index === diveFloorView()) chip.classList.add('active');
     box.append(chip);
   });
+}
+
+// The departure's one-line look at the boss on the dungeon's last floor: its name, its style of fight, and the mark
+// that the guild has already defeated it. A dungeon without a boss leaves the line hidden.
+export function renderDiveBoss(): void {
+  const box = $('glDiveBoss');
+  box.replaceChildren();
+  if (pageMode() !== 'dungeon') {
+    box.hidden = true;
+    return;
+  }
+  const dungeon = DUNGEONS[activeDungeonId()];
+  const encounter = dungeon.floors[dungeon.floors.length - 1];
+  const boss = encounter ? bossOnEncounter(encounter) : null;
+  if (!boss) {
+    box.hidden = true;
+    return;
+  }
+  const name = t(`enemy.${BOSSES[boss].enemy}`);
+  const line = document.createElement('span');
+  line.className = 'dive-boss-line';
+  line.textContent = t('boss.line', { name, style: t(`boss.style.${boss}`) });
+  box.append(line);
+  if (guildArena().bosses.includes(boss)) {
+    const mark = document.createElement('span');
+    mark.className = 'dive-boss-mark';
+    mark.textContent = t('boss.cleared');
+    box.append(mark);
+  }
+  box.hidden = false;
 }
 
 export function renderRetreat(onChange: () => void): void {

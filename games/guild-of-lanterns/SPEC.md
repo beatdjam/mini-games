@@ -609,6 +609,7 @@
   - 選んだ組は、盤面の味方の席と、その上の名前のチップの両方で変えられる。チップを押すと出し入れし、組が満員なら選んでいる仲間と入れ替える。決め方は `chooseDepartureMember`。
   - 席を押すと席を入れ替える。席の入り方は闘技場の並びと同じ決まり（10章）。決め方は `normalizeDepartureChoice`。
   - 盤面の相手には、選んだ階の敵の並びを出す。階のチップを押すとその階の並びに切り替わる。最初は1階。
+  - 最後の階に主がいるダンジョンでは、最後の階のチップに「主の間」と出し、主の名前と型を1行で添える。倒したことがある主には「討伐済み」の印を付ける。定義は `bossOnEncounter` in `src/data/bosses.ts`・`renderDiveBoss`・`renderDungeonFloors` in `src/ui/screens/departure.ts`。
   - 作戦は仲間ごとのルールをその場で組み、闘技場と同じ保存に残す。
   - 引き返す条件の行は複数置け、上の行から見る。行は上の段にチップで並べ、押すと条件と値の選択欄が開き、「＋」で足し、「×」で消す。条件と値は `RETREAT_KINDS` と `fillRetreatValue` in `src/ui/screens/departure.ts` で選ぶ。
   - 救助のときは、遭難した仲間が待ついちばん深い階を画面に1行で出す。定義は `deepestStrandedFloor` in `src/ui/screens/dungeons.ts`。
@@ -625,6 +626,7 @@
   - 速さは闘技場と同じ。開発用の「すぐ結果」では階を続けて回す。「結果へ」は潜行では出さない。
   - 潜行は一度きりなので、再生の画面には「もう一度」も「組み直す」も出さない。終わった潜行は `finishGuildDiveFloor` が最後の階のまま返し、決着をやり直さない。
 - 潜行の終わりは結果の枠に、終わり方（帰還・踏破・全滅）・抜けた階・素材・仲間ごとの経験・階ごとの残り HP を出す。定義は `showGuildDiveResult`。
+  - 主を初めて倒した踏破では、見出しの下に主を討伐した文と初回の報酬の行を出す。2回目以降の踏破では出さない。定義は `guildDiveResultModel` in `src/ui/screens/result.ts`。
   - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、仲間ごとに入った経験を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
   - 全滅では素材と経験は0になり、遭難した階を1行で出す。連盟の救援が来たときは遭難の行の代わりに、手当てを受けて戻ったことと、払ったお金か借りの額を1行で出す。救助で戻った仲間がいるときは、無事に戻った仲間と倒れて戻った仲間を1行ずつ出す。
 - 2組以上をまとめて送ったときは、全部の組が帰るまで組ごとの結果を保持し、1枚の結果の枠に組ごとの終わり方・深さ・経験・お金と素材・遭難と合計を出す。定義は `guildBatchResult` in `src/logic/guildDive.ts`・`showGuildBatchResult` in `src/ui/screens/result.ts`。
@@ -1256,7 +1258,8 @@
     - 飛ぶ敵は、飛んでいる間は `STAGE_VIEW.flyLift` だけ浮かせ、降りている間は地面に下ろす。上がり下がりは `STAGE_VIEW.flyMoveSec` かけて補間し、足元の影は地面に残す。
     - 降りている飛ぶ敵の名札には「降りた」の札を出す。
   - 敵の名札には、名前・HP の帯と数字・行動ゲージ・属性と性質の印・弱点を描く。名前と HP の数字は `STAGE_VIEW.plateNameSize`・`STAGE_VIEW.plateHpSize` の大きさにし、幅が足りない印は右から落とす。詠唱・溜め中は敵の周りに点線の輪を描き、狙っている味方の札へ線を引く。
-    - 縦持ちでも名札の高さは `STAGE_VIEW.plateHeight` を下回らず、HP の数字と行動ゲージが名札の中に入る。
+    - 主の名札は普通の名札より少し大きくし、`STAGE_VIEW.plateBossBorder` の枠と `STAGE_VIEW.plateBossRadius` の角で主だと分かるようにする。
+    - 縦持ちでも名札の高さは `STAGE_VIEW.plateHeight`、主の名札は `STAGE_VIEW.plateBossHeight` を下回らず、HP の数字と行動ゲージが名札の中に入る。
     - 名札の地と文字は暗い階でも読める明るさにし、倒れた敵の名札も同じく読める明るさにする。地と文字のコントラストは `STAGE_VIEW.plateFill` の値以上にする。
     - 後列の敵の名札か絵が、前列の敵の絵の頭（絵の上から `STAGE_VIEW.plateArtHeadRatio` の高さまで）にかかるときは、その敵の名札だけ絵の上側に出す。名札と絵の間は `STAGE_VIEW.plateAboveGap`。
     - 名札どうしは重ねない。同じ列の名札の幅は、隣の敵との間隔から `STAGE_VIEW.plateSideGap` を引いた幅までに収める。配置は `stageLayout` in `src/ui/fight/layout.ts` が舞台の幅と高さから出す。
@@ -1443,6 +1446,9 @@
 | `STAGE_VIEW.flyShadowHeight` | 0.13 | 倍; 飛ぶ敵の足元の影の高さ（体の高さに対して） |
 | `STAGE_VIEW.plateGap` | 5 | px; 地面と名札の間 |
 | `STAGE_VIEW.plateHeight` | 44 | px; 名札の高さ（縦持ちでも縮めない） |
+| `STAGE_VIEW.plateBossHeight` | 50 | px; 主の名札の高さ（縦持ちでも縮めない） |
+| `STAGE_VIEW.plateBossExtraWidth` | 24 | px; 主の名札の幅に足す幅 |
+| `STAGE_VIEW.plateBossRadius` | 0 | px; 主の名札の角の丸み |
 | `STAGE_VIEW.plateMinWidth` | 120 | px; 名札の最小の幅 |
 | `STAGE_VIEW.plateMaxWidth` | 196 | px; 名札の最大の幅 |
 | `STAGE_VIEW.plateSideGap` | 4 | px; 同じ列の名札どうしの間 |

@@ -22,3 +22,16 @@ export const BOSSES: Record<BossId, BossDef> = {
     repeat: { money: 12, materials: 4 },
   },
 };
+
+// The boss that waits in an encounter, or null when the encounter is an ordinary one.
+export function bossOnEncounter(encounter: EncounterId): BossId | null {
+  for (const [id, def] of Object.entries(BOSSES) as [BossId, BossDef][]) {
+    if (def.encounter === encounter) return id;
+  }
+  return null;
+}
+
+// Whether an enemy kind is one of the bosses.
+export function isBossEnemy(kind: EnemyKind): boolean {
+  return Object.values(BOSSES).some(def => def.enemy === kind);
+}

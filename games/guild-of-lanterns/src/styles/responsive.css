@@ -863,6 +863,7 @@
   #glBuild .build-floors-row,
   #glBuild .build-selects,
   #glBuild .dungeon-floors,
+  #glBuild .dive-boss,
   #glBuild .dive-picks,
   #glBuild #glRetreat {
     flex-wrap: wrap;

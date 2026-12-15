@@ -413,7 +413,7 @@ test('the open dungeons, the dives, the experience and the materials are saved a
 });
 
 // Clear every floor of the forest without fighting, for the boss reward tests.
-function clearForest(progress: ReturnType<typeof allLeaguesConqueredGuild>): void {
+function clearForest(progress: ReturnType<typeof allLeaguesConqueredGuild>) {
   const dive = createGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
   expect(dive).not.toBeNull();
   while (!dive!.end) {
@@ -425,6 +425,7 @@ function clearForest(progress: ReturnType<typeof allLeaguesConqueredGuild>): voi
     run.done = true;
     finishGuildDiveFloor(progress, dive!, run);
   }
+  return dive;
 }
 
 test('the first forest clear records the forest lord and pays the first reward, and later clears pay less', () => {
@@ -435,7 +436,8 @@ test('the first forest clear records the forest lord and pays the first reward, 
   const baseMaterials = depths * DIVE_TUNE.materialsPerFloor;
   const reward = BOSSES.forestLord;
 
-  clearForest(progress);
+  const firstDive = clearForest(progress);
+  expect(firstDive?.firstBoss).toBe('forestLord');
   expect(progress.bosses).toEqual(['forestLord']);
   expect(progress.money).toBe(baseMoney + reward.first.money);
   expect(progress.materials).toBe(baseMaterials + reward.first.materials);
@@ -446,7 +448,8 @@ test('the first forest clear records the forest lord and pays the first reward, 
 
   const afterFirstMoney = progress.money;
   const afterFirstMaterials = progress.materials;
-  clearForest(progress);
+  const laterDive = clearForest(progress);
+  expect(laterDive?.firstBoss).toBeUndefined();
   expect(progress.bosses).toEqual(['forestLord']);
   expect(progress.money).toBe(afterFirstMoney + baseMoney + reward.repeat.money);
   expect(progress.materials).toBe(afterFirstMaterials + baseMaterials + reward.repeat.materials);

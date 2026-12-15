@@ -109,6 +109,17 @@ test('the pack keeps its eight name plates apart at 1280x800', () => {
   expect(places.map(place => place.x)).toEqual([448, 832, 160, 352, 544, 736, 928, 1120]);
 });
 
+test('a boss name plate is a little larger than an ordinary one', () => {
+  const units = [{ ...foe('lord', 'forestLord', 'front'), boss: true }, foe('harpy', 'harpy', 'back')];
+  const layout = stageLayout(1280, 800, units);
+  const lord = layout.get('lord')!;
+  const harpy = layout.get('harpy')!;
+  expect(lord.plateHeight).toBe(STAGE_VIEW.plateBossHeight);
+  expect(lord.plateHeight).toBeGreaterThan(harpy.plateHeight);
+  expect(lord.plateWidth).toBeGreaterThan(STAGE_VIEW.plateMaxWidth);
+  expect(overlaps(rectOf(lord), rectOf(harpy))).toBe(false);
+});
+
 test('a back plate moves above its picture when the stage is too short for the rows', () => {
   const units = [
     foe('grunt-1', 'grunt', 'front'),

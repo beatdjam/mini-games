@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { pct, t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { ARENA_MATCHES, type ArenaPart } from '../../src/data/arena.ts';
+import { BOSSES } from '../../src/data/bosses.ts';
 import { LEAGUES } from '../../src/data/leagues.ts';
 import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import type { BattleResult } from '../../src/logic/battle.ts';
@@ -386,6 +387,30 @@ test('the guild dive pays each member the same experience and names the stranded
   expect(wiped.expTitle).toBeNull();
   expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));
   expect(wiped.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+});
+
+test('a guild dive result shows the first boss defeat and its first reward when the dive records one', () => {
+  const progress = noviceConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.arenaParty.members.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'clear';
+  dive!.depth = 5;
+  expect(guildDiveResultModel(progress, dive!).boss).toBeNull();
+
+  dive!.firstBoss = 'forestLord';
+  const model = guildDiveResultModel(progress, dive!);
+  expect(model.boss).toEqual({
+    title: t('boss.defeated', { name: t('enemy.forestLord') }),
+    reward: t('boss.firstReward', {
+      money: BOSSES.forestLord.first.money,
+      materials: BOSSES.forestLord.first.materials,
+    }),
+  });
 });
 
 test('a guild dive with everyone at the cap leads on to the next match', () => {
