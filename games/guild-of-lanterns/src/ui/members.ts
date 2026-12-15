@@ -2,6 +2,7 @@
 // smoothing. A face id comes from the member pool; the pictures are optional, so a face whose art is not in place yet
 // falls back to the class emblem. Everything here is provisional (仮).
 import { t } from '@engine/core/index.ts';
+import { faceArtId } from '../data/memberPool.ts';
 import type { GuildMember } from '../data/roster.ts';
 import { imageFor } from './assets.ts';
 
@@ -32,21 +33,24 @@ for (const [path, url] of Object.entries(pictures)) {
   }
 }
 
-// The picture a face id names, or null until its art is in place.
-export function faceUrl(faceId: string | null | undefined): string | null {
-  return (faceId && art[faceId]?.face) || null;
+// The picture a face id and colour name, falling back to the face's original picture when that colour has no art. It is
+// null until the face's art is in place.
+export function faceUrl(faceId: string | null | undefined, faceColor?: string | null): string | null {
+  if (!faceId) return null;
+  return art[faceArtId(faceId, faceColor)]?.face ?? art[faceId]?.face ?? null;
 }
 
-export function portraitUrl(faceId: string | null | undefined): string | null {
-  return (faceId && art[faceId]?.portrait) || null;
+export function portraitUrl(faceId: string | null | undefined, faceColor?: string | null): string | null {
+  if (!faceId) return null;
+  return art[faceArtId(faceId, faceColor)]?.portrait ?? art[faceId]?.portrait ?? null;
 }
 
 export function memberFaceUrl(member: GuildMember | null | undefined): string | null {
-  return faceUrl(member?.face);
+  return faceUrl(member?.face, member?.faceColor);
 }
 
 export function memberPortraitUrl(member: GuildMember | null | undefined): string | null {
-  return portraitUrl(member?.face);
+  return portraitUrl(member?.face, member?.faceColor);
 }
 
 // The name a member shows. The member carries the key of its name.

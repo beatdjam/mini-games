@@ -1,3 +1,4 @@
+import { ORIGINAL_FACE_COLOR } from '../../src/data/roster.ts';
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
@@ -56,6 +57,7 @@ test('a scout card carries its HP, attack, defence and speed at its level, marki
       id: 'scout-test',
       name: 'member.swordsman-1',
       face: 'swordsman-1',
+      faceColor: 'original',
       classKind: 'swordsman',
       temperament: 'cautious',
       level: 5,
@@ -95,6 +97,7 @@ test('a scout card carries the names of the skills it holds at the guild’s cur
       id: 'scout-test',
       name: 'member.swordsman-1',
       face: 'swordsman-1',
+      faceColor: ORIGINAL_FACE_COLOR,
       classKind: 'swordsman',
       temperament: 'brave',
       level: 5,

@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
+import { FACE_POOL, faceArtId } from '../../src/data/memberPool.ts';
 import {
   INITIAL_MEMBERS,
+  ORIGINAL_FACE_COLOR,
   ROSTER,
   ROSTER_ORDER,
   memberMasteryActions,
@@ -30,6 +32,32 @@ test('a guild carries one of each name and face while the pool lasts', () => {
     expect(new Set(names).size).toBe(names.length);
     expect(new Set(faces).size).toBe(faces.length);
   }
+});
+
+test('the draw picks a colour from the face table, and the colour names the art file', () => {
+  const faces = new Map(
+    Object.values(FACE_POOL)
+      .flat()
+      .map(face => [face.id, face]),
+  );
+  const colors = new Set<string>();
+  for (const seed of [1, 2, 77, 9101]) {
+    const members = guildMembers(seed);
+    for (const member of Object.values(members)) {
+      const face = faces.get(member.face);
+      expect(face, member.id).toBeTruthy();
+      expect(face!.colors, member.id).toHaveLength(4);
+      expect(face!.colors[0]).toBe(ORIGINAL_FACE_COLOR);
+      expect(face!.colors).toContain(member.faceColor);
+      colors.add(member.faceColor);
+      if (member.faceColor !== ORIGINAL_FACE_COLOR) {
+        expect(faceArtId(member.face, member.faceColor)).toBe(`${member.face}-${member.faceColor}`);
+      } else {
+        expect(faceArtId(member.face, member.faceColor)).toBe(member.face);
+      }
+    }
+  }
+  expect(colors.size).toBeGreaterThan(1);
 });
 
 test('the first four keep the classes the guild starts with', () => {
@@ -62,11 +90,12 @@ test('the desk draws the same candidates from a seed, apart from the guild names
   const faces = [...taken.faces, ...first.map(candidate => candidate.face)];
   expect(new Set(faces).size).toBe(faces.length);
   for (const candidate of first) {
-    expect(candidate.face).toMatch(/^scout-/);
+    expect(candidate.face).toMatch(/^(scout-)?(swordsman|archer|mage|cleric)-\d+$/);
     expect(candidate.condition).toBeTruthy();
     const member = scoutMember(candidate);
     expect(member.name).toBe(candidate.name);
     expect(member.face).toBe(candidate.face);
+    expect(member.faceColor).toBe(candidate.faceColor);
     expect(member.growthKind).toBe(candidate.growthKind);
     expect(member.growthCap).toBe(candidate.growthCap);
     expect(member.condition).toBe(candidate.condition);
@@ -118,6 +147,7 @@ test('a save keeps the drawn face, name, temperament, growth and condition', () 
     const after = loaded.members[id]!;
     expect(after.name, id).toBe(before.name);
     expect(after.face, id).toBe(before.face);
+    expect(after.faceColor, id).toBe(before.faceColor);
     expect(after.temperament, id).toBe(before.temperament);
     expect(after.growthKind, id).toBe(before.growthKind);
     expect(after.growthCap, id).toBe(before.growthCap);

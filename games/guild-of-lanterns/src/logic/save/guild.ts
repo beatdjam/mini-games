@@ -22,6 +22,7 @@ import { LEAGUES } from '../../data/leagues.ts';
 import {
   CLASS_MASTERY_STEPS,
   INITIAL_MEMBERS,
+  ORIGINAL_FACE_COLOR,
   ROSTER,
   ROSTER_ORDER,
   TEMPERAMENTS,
@@ -29,6 +30,7 @@ import {
   type GuildMember,
   type Temperament,
 } from '../../data/roster.ts';
+import { faceBaseId } from '../../data/memberPool.ts';
 import {
   arenaParts,
   conqueredLeagues,
@@ -54,7 +56,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 19;
+export const ARENA_SAVE_VERSION = 20;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -102,7 +104,34 @@ export function defaultGuildSave(): GuildProgress {
 // One step for each version: the function under key n turns the stored shape at version n into the shape at n+1. A
 // ticket that changes the saved shape raises ARENA_SAVE_VERSION and adds its step here at the same time.
 export type GuildSaveMigration = SaveMigration<RawGuildSave>;
-export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {};
+export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
+  19: raw => ({
+    ...raw,
+    members: withOriginalFaceColors(raw.members),
+    scouts: withOriginalFaceColorsList(raw.scouts),
+  }),
+};
+
+// A saved member or scout candidate from before the face colour carries the face's original colour. A face that still
+// names an old colour suffix goes back to its base face.
+function withOriginalFaceColors(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const out: Record<string, unknown> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) out[id] = withOriginalFaceColor(value);
+  return out;
+}
+
+function withOriginalFaceColorsList(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  return raw.map(withOriginalFaceColor);
+}
+
+function withOriginalFaceColor(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const entry = raw as Record<string, unknown>;
+  const face = typeof entry.face === 'string' ? faceBaseId(entry.face) : entry.face;
+  return { ...entry, face, faceColor: ORIGINAL_FACE_COLOR };
+}
 
 // The guild as the page reads it: older saves are carried forward to the current shape, or a new guild starts when the
 // save is too old or a step is missing.
@@ -696,6 +725,7 @@ function readMember(id: string, raw: unknown): GuildMember | null {
     mastery: slot?.mastery ?? CLASS_MASTERY_STEPS[value.classKind as ClassKind],
     name,
     face,
+    faceColor: readFaceColor(value.faceColor),
     growthKind: value.growthKind as GrowthKind,
     growthCap: clampCount(growthCap, 1, GROWTH_TUNE.maxLevel),
     condition: value.condition as ConditionKind,
@@ -741,6 +771,7 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
     id: value.id,
     name: value.name,
     face: value.face,
+    faceColor: readFaceColor(value.faceColor),
     classKind: value.classKind as ClassKind,
     temperament: value.temperament as Temperament,
     ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
@@ -750,6 +781,10 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
     condition: value.condition as ConditionKind,
     price: scoutPrice(cappedLevel, cappedGrowth),
   };
+}
+
+function readFaceColor(value: unknown): string {
+  return typeof value === 'string' && value !== '' ? value : ORIGINAL_FACE_COLOR;
 }
 
 function readScoutElements(raw: unknown): Element[] {

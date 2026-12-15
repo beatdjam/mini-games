@@ -122,9 +122,9 @@ test('the page save is kept when the version goes up one, and a missing step sta
   expect(readPageSaveVersion(saved, saved, SAVE_VERSION + 1, {})).toEqual(defaultPageSave());
 });
 
-test('the master guild save is kept when the version goes up one', () => {
+test('a version 19 save keeps its members, experience, money and materials with every face in the original colour', () => {
   const saved = JSON.parse(saveV19Raw) as {
-    members: Record<string, unknown>;
+    members: Record<string, { name: string; face: string }>;
     memberExp: Record<string, number>;
     money: number;
     materials: number;
@@ -132,8 +132,28 @@ test('the master guild save is kept when the version goes up one', () => {
     roster: string[];
     diveParties: unknown[];
   };
+  expect(ARENA_SAVE_VERSION).toBe(20);
+  const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
+  expect(loaded.roster).toEqual(saved.roster);
+  for (const [id, member] of Object.entries(saved.members)) {
+    const after = loaded.members[id]!;
+    expect(after.name, id).toBe(member.name);
+    expect(after.face, id).toBe(member.face);
+    expect(after.faceColor, id).toBe('original');
+  }
+  expect(loaded.scouts.every(scout => scout.faceColor === 'original')).toBe(true);
+  expect(loaded.memberExp).toEqual(saved.memberExp);
+  expect(loaded.money).toBe(saved.money);
+  expect(loaded.materials).toBe(saved.materials);
+  expect(loaded.conquered).toEqual(saved.conquered);
+  expect(loaded.diveParties).toEqual(saved.diveParties);
+});
+
+test('a save at the current version still runs the step for the next version once', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const current = { ...saved, v: ARENA_SAVE_VERSION };
   let ran = 0;
-  const loaded = readGuildSaveVersion(saved as RawGuildSave, saved as RawGuildSave, ARENA_SAVE_VERSION + 1, {
+  const loaded = readGuildSaveVersion(current, current, ARENA_SAVE_VERSION + 1, {
     [ARENA_SAVE_VERSION]: raw => {
       ran++;
       return raw;
@@ -141,12 +161,8 @@ test('the master guild save is kept when the version goes up one', () => {
   });
   expect(ran).toBe(1);
   expect(loaded.roster).toEqual(saved.roster);
-  expect(loaded.members).toEqual(saved.members);
   expect(loaded.memberExp).toEqual(saved.memberExp);
   expect(loaded.money).toBe(saved.money);
-  expect(loaded.materials).toBe(saved.materials);
-  expect(loaded.conquered).toEqual(saved.conquered);
-  expect(loaded.diveParties).toEqual(saved.diveParties);
 });
 
 test('a save before the base version or without its step starts from the beginning', () => {

@@ -121,6 +121,7 @@ export interface RosterDetailModel {
   id: string;
   name: string;
   face: string;
+  faceColor: string;
   classKind: GuildMember['classKind'];
   level: number;
   cap: number;
@@ -335,6 +336,7 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
     id: member.id,
     name: memberNameText(member),
     face: member.face,
+    faceColor: member.faceColor,
     classKind: member.classKind,
     level,
     cap: input.cap,
@@ -503,7 +505,7 @@ export function rosterDetailPanel(model: RosterDetailModel): HTMLElement {
   head.append(
     faceImage({
       className: 'roster-detail-face',
-      src: portraitUrl(model.face) ?? emblemImage(model.classKind),
+      src: portraitUrl(model.face, model.faceColor) ?? emblemImage(model.classKind),
       hidden: true,
     }),
   );

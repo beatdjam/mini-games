@@ -10,7 +10,7 @@ import {
   type GambitRule,
 } from '../../data/gambits.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
-import { INITIAL_MEMBERS, INITIAL_PARTY, ROSTER, type GuildMember } from '../../data/roster.ts';
+import { INITIAL_MEMBERS, INITIAL_PARTY, ORIGINAL_FACE_COLOR, ROSTER, type GuildMember } from '../../data/roster.ts';
 import { BATTLE_RULES } from '../../data/rules.ts';
 import { GAMBIT_TUNE, MASTERY_TUNE } from '../../data/tune.ts';
 import type { Element } from '../../data/types.ts';
@@ -90,6 +90,7 @@ function arenaMemberAt(parts: ArenaParts, index: number): GuildMember {
     temperament: 'brave',
     name: 'member.name.lisa',
     face: 'swordsman-1',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
     condition: 'nearestEnemy',

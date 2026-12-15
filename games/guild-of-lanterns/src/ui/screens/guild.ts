@@ -62,6 +62,7 @@ export interface GuildClearMember {
   id: string;
   classKind: string;
   face: string;
+  faceColor: string;
   alt: string;
 }
 
@@ -78,7 +79,13 @@ export function guildClearModel(arena: GuildProgress): GuildClearModel {
   for (const id of arena.roster) {
     const member = memberDef(arena, id);
     if (!member) continue;
-    members.push({ id, classKind: member.classKind, face: member.face, alt: memberNameText(member) });
+    members.push({
+      id,
+      classKind: member.classKind,
+      face: member.face,
+      faceColor: member.faceColor,
+      alt: memberNameText(member),
+    });
   }
   return {
     title: t('guild.clear.title'),
@@ -234,7 +241,7 @@ function renderClearScreen(): void {
     item.className = 'clear-member';
     const portrait = faceImage({
       className: 'clear-portrait',
-      src: portraitUrl(member.face) ?? emblemImage(member.classKind),
+      src: portraitUrl(member.face, member.faceColor) ?? emblemImage(member.classKind),
       alt: member.alt,
     });
     item.append(portrait);

@@ -25,7 +25,8 @@ import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts
 import { describeAction, describeCondition } from '../describe.ts';
 import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
-import { memberNameById, memberNameText } from '../members.ts';
+import { memberNameById, memberNameText, memberPortraitUrl } from '../members.ts';
+import { faceImage } from '../parts/faces.ts';
 import { makeCondition } from '../save.ts';
 import { arenaPartName } from './leagues.ts';
 import { memberMeta } from './roster.ts';
@@ -132,6 +133,7 @@ export function battleResultModel(result: BattleResult, encounter: EncounterId):
 export interface ConquestMemberModel {
   name: string;
   meta: string;
+  portrait: string | null;
 }
 
 // The conquest's frame: the member it brought, the seat it opened, the cap it raised and one short line per skill,
@@ -159,6 +161,7 @@ export function conquestModel(
     members: members.map(member => ({
       name: memberNameText(member),
       meta: memberMeta(arena, member),
+      portrait: memberPortraitUrl(member),
     })),
     seats: seats > 0 ? t('guild.conquest.seats', { n: seats }) : null,
     capLine: capAfter > capBefore ? t('guild.capRise', { before: capBefore, after: capAfter }) : null,
@@ -966,13 +969,20 @@ function conquestReveal(model: ConquestModel): HTMLElement {
 function memberRevealItem(member: ConquestMemberModel): HTMLElement {
   const item = document.createElement('div');
   item.className = 'arena-reveal-part fresh';
+  const body = document.createElement('div');
+  body.className = 'arena-reveal-member';
+  if (member.portrait)
+    body.append(faceImage({ className: 'arena-reveal-face', src: member.portrait, alt: member.name }));
+  const text = document.createElement('div');
   const name = document.createElement('div');
   name.className = 'arena-reveal-name';
   name.textContent = member.name;
   const desc = document.createElement('div');
   desc.className = 'arena-reveal-desc';
   desc.textContent = member.meta;
-  item.append(name, desc);
+  text.append(name, desc);
+  body.append(text);
+  item.append(body);
   return item;
 }
 

@@ -14,6 +14,8 @@ export interface ScoutCandidate {
   id: string;
   name: string; // the i18n key of the scout's name
   face: string; // the face the desk shows and the hire keeps
+  faceColor: string; // the hair colour of that face
+
   classKind: ClassKind;
   temperament: Temperament;
   elements?: readonly Element[]; // a scouted mage's attributes; another class leaves it out
@@ -48,6 +50,7 @@ export function scoutCandidates(
       id: `scout-${seed}-${at}`,
       name: look.name,
       face: look.face,
+      faceColor: look.faceColor,
       classKind,
       temperament: look.temperament,
       ...(elements ? { elements } : {}),
@@ -87,6 +90,7 @@ export function scoutMember(candidate: ScoutCandidate): GuildMember {
     mastery: CLASS_MASTERY_STEPS[candidate.classKind],
     name: candidate.name,
     face: candidate.face,
+    faceColor: candidate.faceColor,
     growthKind: candidate.growthKind,
     growthCap: candidate.growthCap,
     condition: candidate.condition,
