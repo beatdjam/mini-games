@@ -7,6 +7,7 @@ import { seatRow } from '../../data/roster.ts';
 import type { ClassKind, DungeonId, EnemyKind, Seat } from '../../data/types.ts';
 import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
 import { divePartyDeparture, dungeonOpen, memberDef, partyGroupCap, type GuildProgress } from '../../logic/arena.ts';
+import { guildDiveFloor } from '../../logic/guildDive.ts';
 import { guildArena } from '../app/state.ts';
 import { backdropSourceUrl } from '../fight/backdrop.ts';
 import { memberFaceUrl, memberNameById } from '../members.ts';
@@ -91,28 +92,37 @@ export interface DivePartyModel {
   art: string;
   members: DivePartyMemberModel[];
   retreats: string[];
+  diveIndex: number | null;
+  status: string | null;
+  launchable: boolean;
 }
 
 export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
   return arena.diveParties.map((party, index) => {
     const departure = divePartyDeparture(arena, party);
+    const members = party.members.filter(id => memberDef(arena, id) !== undefined);
+    const diveIndex = arena.dives.findIndex(dive => dive.partyId === party.id);
+    const dive = diveIndex >= 0 ? arena.dives[diveIndex] : undefined;
     return {
       id: party.id,
       name: t('guild.divePartyName', { n: index + 1 }),
-      count: t('guild.divePartyCount', { n: departure.picks.length }),
+      count: t('guild.divePartyCount', { n: members.length }),
       dungeon: party.destination as DungeonId,
       dungeonName: t(`dungeon.${party.destination}`),
       floors: t('guild.dungeonFloors', { n: DUNGEONS[party.destination as DungeonId].floors.length }),
       art: backdropSourceUrl(BATTLE_DUNGEON_BACKDROPS[party.destination as DungeonId]),
-      members: departure.picks.map(id => ({
+      members: members.map(id => ({
         id,
         name: memberNameById(arena, id),
-        seat: departure.seats[id] ?? 1,
-        row: t(seatRow(departure.seats[id] ?? 1) === 'front' ? 'row.front' : 'row.back'),
+        seat: party.seats[id] ?? 1,
+        row: t(seatRow(party.seats[id] ?? 1) === 'front' ? 'row.front' : 'row.back'),
         face: memberFaceUrl(memberDef(arena, id)),
         classKind: memberDef(arena, id)?.classKind ?? 'swordsman',
       })),
       retreats: party.retreat.map(rule => formatRetreat(rule.when)),
+      diveIndex: dive ? diveIndex : null,
+      status: dive ? t('guild.diveDiving', { floor: guildDiveFloor(dive) }) : null,
+      launchable: departure.picks.length > 0,
     };
   });
 }
@@ -187,6 +197,12 @@ function divePartyCard(model: DivePartyModel): HTMLElement {
   count.className = 'dive-party-count';
   count.textContent = model.count;
   head.append(name, count);
+  if (model.status) {
+    const status = document.createElement('span');
+    status.className = 'gl-chip dive-party-status';
+    status.textContent = model.status;
+    head.append(status);
+  }
   const art = document.createElement('div');
   art.className = 'dive-party-art';
   art.setAttribute('aria-hidden', 'true');
@@ -230,24 +246,28 @@ function divePartyCard(model: DivePartyModel): HTMLElement {
   }
   const actions = document.createElement('div');
   actions.className = 'dive-party-actions';
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.className = 'gl-btn';
-  edit.dataset.partyEdit = model.id;
-  edit.textContent = t('guild.divePartyEdit');
-  const launch = document.createElement('button');
-  launch.type = 'button';
-  launch.className = 'gl-btn';
-  launch.dataset.partyLaunch = model.id;
-  launch.textContent = t('guild.divePartyLaunch');
-  const launchDisabled = model.members.length === 0;
-  launch.disabled = launchDisabled;
-  const launchAction = document.createElement('div');
-  launchAction.className = 'dive-party-action';
-  launchAction.append(launch);
-  const launchReason = reasonNode(launchDisabled ? t('reason.partyEmpty') : null);
-  if (launchReason) launchAction.append(launchReason);
-  actions.append(edit, launchAction);
+  if (model.diveIndex !== null) {
+    appendDiveActions(actions, model.diveIndex);
+  } else {
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'gl-btn';
+    edit.dataset.partyEdit = model.id;
+    edit.textContent = t('guild.divePartyEdit');
+    const launch = document.createElement('button');
+    launch.type = 'button';
+    launch.className = 'gl-btn';
+    launch.dataset.partyLaunch = model.id;
+    launch.textContent = t('guild.divePartyLaunch');
+    const launchDisabled = !model.launchable;
+    launch.disabled = launchDisabled;
+    const launchAction = document.createElement('div');
+    launchAction.className = 'dive-party-action';
+    launchAction.append(launch);
+    const launchReason = reasonNode(launchDisabled ? t('reason.partyEmpty') : null);
+    if (launchReason) launchAction.append(launchReason);
+    actions.append(edit, launchAction);
+  }
   card.append(head, art, main, side, actions);
   return card;
 }
@@ -348,17 +368,19 @@ export function renderDiveStates(): void {
     const row = stateRow(
       t('guild.diveStateRow', {
         dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
+        floor: guildDiveFloor(dive),
         total: DUNGEONS[dive.dungeon].floors.length,
         names,
       }),
     );
-    const resume = document.createElement('button');
-    resume.type = 'button';
-    resume.className = 'gl-btn dive-resume';
-    resume.dataset.diveResume = String(index);
-    resume.textContent = t('guild.diveResume');
-    row.append(resume);
+    const side = document.createElement('div');
+    side.className = 'dive-state-actions';
+    const status = document.createElement('span');
+    status.className = 'gl-chip dive-state-status';
+    status.textContent = t('guild.diveDiving', { floor: guildDiveFloor(dive) });
+    side.append(status);
+    appendDiveActions(side, index);
+    row.append(side);
     rows.push(row);
   });
   for (const [floor, ids] of strandedGroups(arena)) {
@@ -386,8 +408,26 @@ export function renderDiveStates(): void {
 function stateRow(text: string, className = ''): HTMLElement {
   const row = document.createElement('div');
   row.className = `dive-state-row ${className}`.trim();
-  row.textContent = text;
+  const label = document.createElement('span');
+  label.className = 'dive-state-text';
+  label.textContent = text;
+  row.append(label);
   return row;
+}
+
+// The two ways into a dive that is still out: watch it from the floor it is on, or bring it home now.
+function appendDiveActions(box: HTMLElement, index: number): void {
+  const resume = document.createElement('button');
+  resume.type = 'button';
+  resume.className = 'gl-btn dive-resume';
+  resume.dataset.diveResume = String(index);
+  resume.textContent = t('guild.diveResume');
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'gl-btn dive-return';
+  back.dataset.diveReturn = String(index);
+  back.textContent = t('guild.diveReturn');
+  box.append(resume, back);
 }
 
 // The stranded members grouped by dungeon and floor, deepest last.

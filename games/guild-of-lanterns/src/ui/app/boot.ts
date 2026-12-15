@@ -58,6 +58,7 @@ import {
   replayRun,
   resetBattle,
   resumeGuildDive,
+  returnGuildDive,
   sceneNow,
   selectMember,
   setSpeed,
@@ -87,6 +88,7 @@ import {
   finishGuildDive,
   flashRule,
   initBatchSessions,
+  resumeGuildBatch,
   settleRun,
   startGuildBatch,
   startGuildDiveFloor,
@@ -185,7 +187,7 @@ export function startPage(): void {
   preloadBackdrops();
   // The result frame ducks the scene's song, and its jingle is the page's own timer.
   setResultAudio({ jinglePlaying, playJingle: kind => playJingle(kind, sceneNow()) });
-  initNavigation({ startRun, startGuildDiveFloor, finishDive, finishGuildDive, finishGuildBatch });
+  initNavigation({ startRun, startGuildDiveFloor, resumeGuildBatch, finishDive, finishGuildDive, finishGuildBatch });
   initBatchSessions(batchFightSession);
   loadPageState();
   // The instant speed is a development entry: a player's fight offers the three multipliers only.
@@ -309,6 +311,7 @@ function wiringDeps(): Wiring {
     focusWatchParty,
     leaveFight,
     resumeGuildDive,
+    returnGuildDive,
     startTrial,
     selectMember,
     showEnemyHelp,

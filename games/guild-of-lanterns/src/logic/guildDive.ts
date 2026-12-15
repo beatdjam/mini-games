@@ -118,10 +118,11 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     money: 0,
     materials: 0,
   };
-  if (options.partyId) dive.partyId = options.partyId;
   // A party that starts while no other is out opens a new batch, so the last batch's kept results no longer apply.
   if (progress.dives.length === 0) progress.settledDives = [];
   progress.dives.push(dive);
+  const party = rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat, options.partyId);
+  if (party) dive.partyId = party.id;
   return dive;
 }
 
@@ -337,6 +338,17 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   trainApprentices(progress);
 }
 
+// End a dive the guild calls home now. The floors it has cleared pay as a retreat does; a floor still being fought is
+// not cleared, so it adds no depth and no reward. A dive that is no longer out takes no second settle.
+export function withdrawGuildDive(progress: GuildProgress, dive: GuildDive): boolean {
+  if (!progress.dives.includes(dive) || dive.end) return false;
+  dive.end = 'return';
+  dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
+  dive.materials = dive.depth * DIVE_TUNE.materialsPerFloor;
+  settleGuildDive(progress, dive);
+  return true;
+}
+
 // The boss on a cleared last floor pays its reward into the dive before the settle adds it to the guild. The first
 // clear is recorded in the guild and pays its larger reward; a later clear pays the smaller repeat reward.
 function addBossReward(progress: GuildProgress, dive: GuildDive, encounter: EncounterId): void {
@@ -456,6 +468,11 @@ function diveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
 // The full values of a dive's members, in its member order: the watch screen draws each member's HP band against them.
 export function guildDiveMaxes(progress: GuildProgress, dive: GuildDive): DiveMax[] {
   return diveMaxes(progress, dive);
+}
+
+// The floor a dive is on now, 1-based, held to the dungeon's last floor once the dive is done.
+export function guildDiveFloor(dive: GuildDive): number {
+  return Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length);
 }
 
 function restMembers(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): void {

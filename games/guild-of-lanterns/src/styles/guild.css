@@ -814,7 +814,26 @@
   color: var(--gl-lamp-soft);
 }
 
-.dive-resume {
+.dive-state-text {
+  min-width: 0;
+}
+
+.dive-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dive-state-status,
+.dive-party-status {
+  padding: 2px 7px;
+  font-size: var(--gl-font-tiny);
+}
+
+.dive-resume,
+.dive-return {
   font-size: var(--gl-font-small);
   padding: 2px 10px;
 }

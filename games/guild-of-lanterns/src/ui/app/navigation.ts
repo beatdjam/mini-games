@@ -52,6 +52,7 @@ import {
   type GuildProgress,
 } from '../../logic/arena.ts';
 import type { BattleRun } from '../../logic/battle.ts';
+import { clearSettledDives, withdrawGuildDive } from '../../logic/guildDive.ts';
 import type { ReachMark } from '../../logic/reach.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import {
@@ -177,6 +178,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 export interface NavigationRun {
   startRun(newSeed: boolean): void;
   startGuildDiveFloor(): void;
+  resumeGuildBatch(): void;
   finishDive(): void;
   finishGuildDive(): void;
   finishGuildBatch(): void;
@@ -365,10 +367,18 @@ function addDiveParty(): void {
   openDiveParty(party.id);
 }
 
-// A dive the guild kept goes back to the fight screen at the floor it stopped on.
+// A dive the guild kept goes back to the fight screen at the floor it stopped on. Two or more dives still out go
+// back to the watch screen, with every party running from its own floor.
 function resumeGuildDive(index: number): void {
-  const dive = guildArena().dives[index];
-  if (!dive || dive.end) return;
+  const arena = guildArena();
+  const active = arena.dives.filter(dive => !dive.end);
+  if (active.length === 0) return;
+  if (active.length > 1) {
+    runPage().resumeGuildBatch();
+    return;
+  }
+  const selected = arena.dives[index];
+  const dive = selected && !selected.end ? selected : active[0]!;
   setDiveDungeon(dive.dungeon);
   setDiveRescueFloor(null);
   setPageMode('dungeon');
@@ -379,6 +389,17 @@ function resumeGuildDive(index: number): void {
   $('glSeed').textContent = String(dive.seed);
   renderLocation();
   runPage().startGuildDiveFloor();
+}
+
+// The guild calls one dive home from the dungeon tab: the floors it cleared pay as a retreat, its floor in progress
+// stays uncleared, and the guild redraws on the tab it is showing.
+function returnGuildDive(index: number): void {
+  const arena = guildArena();
+  const dive = arena.dives[index];
+  if (!dive || !withdrawGuildDive(arena, dive)) return;
+  if (arena.dives.length === 0) clearSettledDives(arena);
+  writeGuildProgress(arena);
+  renderLocation();
 }
 
 // A league card opens its matches in the guild; the build screen waits behind a match.
@@ -1228,6 +1249,7 @@ export {
   renderReach,
   replayRun,
   resumeGuildDive,
+  returnGuildDive,
   sceneNow,
   selectMember,
   selectedLeagueData,

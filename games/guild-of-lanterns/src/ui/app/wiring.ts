@@ -96,6 +96,7 @@ export interface Wiring {
   focusWatchParty(partyId: string): void;
   leaveFight(): void;
   resumeGuildDive(index: number): void;
+  returnGuildDive(index: number): void;
   startTrial(location: PageLocation): void;
   selectMember(index: number): void;
   showEnemyHelp(kind: EnemyKind, seat: number, count: number, name?: string, reach?: ReachMark | null): void;
@@ -296,6 +297,16 @@ function wireGuildRoot(w: Wiring): void {
   });
   $('glDungeons').addEventListener('click', event => {
     const target = event.target as HTMLElement;
+    const resume = target.closest<HTMLButtonElement>('[data-dive-resume]');
+    if (resume) {
+      w.resumeGuildDive(Number(resume.dataset.diveResume));
+      return;
+    }
+    const back = target.closest<HTMLButtonElement>('[data-dive-return]');
+    if (back) {
+      w.returnGuildDive(Number(back.dataset.diveReturn));
+      return;
+    }
     const add = target.closest<HTMLButtonElement>('[data-party-add]');
     if (add) {
       w.addDiveParty();
@@ -329,9 +340,14 @@ function wireGuildRoot(w: Wiring): void {
     if (card) w.focusWatchParty(card.dataset.watchParty ?? '');
   });
   $('glDiveStates').addEventListener('click', event => {
-    const resume = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dive-resume]');
-    if (!resume) return;
-    w.resumeGuildDive(Number(resume.dataset.diveResume));
+    const target = event.target as HTMLElement;
+    const resume = target.closest<HTMLButtonElement>('[data-dive-resume]');
+    if (resume) {
+      w.resumeGuildDive(Number(resume.dataset.diveResume));
+      return;
+    }
+    const back = target.closest<HTMLButtonElement>('[data-dive-return]');
+    if (back) w.returnGuildDive(Number(back.dataset.diveReturn));
   });
   $('glRoster').addEventListener('click', event => {
     const target = event.target as HTMLElement;

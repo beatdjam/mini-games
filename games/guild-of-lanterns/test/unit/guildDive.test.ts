@@ -17,6 +17,7 @@ import {
   runGuildDive,
   settleGuildDive,
   startGuildDiveBattle,
+  withdrawGuildDive,
 } from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_KEY, loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
 import { stepBattle } from '../../src/logic/battle.ts';
@@ -323,6 +324,42 @@ test('another dive that ends shortens a stranded member wait', () => {
     floor: 2,
     left: WIPE_TUNE.lostAfter - 1,
   });
+});
+
+test('withdrawing a dive mid-floor settles only its cleared floors', () => {
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
+  expect(dive).not.toBeNull();
+  const beforeExp = Object.fromEntries(DIVE_MEMBERS.map(id => [id, progress.memberExp[id] ?? 0]));
+
+  // No floor cleared yet: bringing it home pays nothing and leaves everyone ready.
+  expect(withdrawGuildDive(progress, dive!)).toBe(true);
+  expect(progress.dives).toHaveLength(0);
+  expect(progress.money).toBe(0);
+  expect(progress.materials).toBe(0);
+  for (const id of DIVE_MEMBERS) expect(progress.memberExp[id]).toBe(beforeExp[id]);
+
+  const second = createGuildDive(progress, { dungeon: 'forest', seed: 0, members: DIVE_MEMBERS, retreat: [NEVER] });
+  expect(second).not.toBeNull();
+  const run = startGuildDiveBattle(progress, second!);
+  for (const enemy of run.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  run.done = true;
+  finishGuildDiveFloor(progress, second!, run);
+  expect(second!.depth).toBe(1);
+  // The next floor has not been fought: withdrawing brings home the first floor's reward.
+  expect(withdrawGuildDive(progress, second!)).toBe(true);
+  expect(progress.dives).toHaveLength(0);
+  expect(progress.money).toBe(DIVE_TUNE.moneyPerFloor);
+  expect(progress.materials).toBe(DIVE_TUNE.materialsPerFloor);
+  for (const id of DIVE_MEMBERS) {
+    expect(progress.memberExp[id]).toBeGreaterThan(beforeExp[id]!);
+    expect(readyMemberIds(progress)).toContain(id);
+  }
+  // A dive already home is not settled twice.
+  expect(withdrawGuildDive(progress, second!)).toBe(false);
 });
 
 test('paying the materials revives a downed member', () => {
