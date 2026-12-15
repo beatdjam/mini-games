@@ -7,6 +7,7 @@ import {
   memberPersonalCapOf,
   normalizeFormation,
   retireMember,
+  rosterCap,
   setDiveParty,
 } from '../../src/logic/arena.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
@@ -159,6 +160,69 @@ test('a scouted member keeps the Japanese name its candidate came with', () => {
   expect(candidate.name.startsWith('member.name.')).toBe(true);
   expect(detail.name).toBe(t(candidate.name));
   expect(detail.name).not.toContain('member.name.');
+});
+
+test('a scout waiting at the desk has the same detail before hiring, with a hire button and no experience band', () => {
+  const arena = freshGuild();
+  arena.money = 500;
+  arena.scouts = [
+    {
+      id: 'scout-test',
+      name: 'member.swordsman-1',
+      face: 'swordsman-1',
+      classKind: 'swordsman',
+      temperament: 'brave',
+      level: 4,
+      growthKind: 'early',
+      growthCap: 12,
+      condition: 'lowestHpEnemy',
+      price: 100,
+    },
+  ];
+  const detail = rosterDetailModel(arena, 'scout-test', null, 0)!;
+  expect(detail.preHire).toBe(true);
+  expect(detail.name).toBe(t('member.swordsman-1'));
+  expect(detail.face).toBe('swordsman-1');
+  expect(detail.level).toBe(4);
+  expect(detail.cap).toBe(5);
+  expect(detail.personalCap).toBe(12);
+  expect(detail.growth).toBe('early');
+  expect(detail.growthName).toBe(t('growth.early'));
+  expect(detail.stats.map(stat => stat.key)).toEqual(['hp', 'atk', 'def', 'speed', 'spirit']);
+  expect(detail.skills.map(skill => skill.action)).toEqual(['heavyBlow']);
+  expect(detail.conditions.map(condition => condition.kind)).toContain('lowestHpEnemy');
+  expect(detail.future.map(skill => [skill.rank, skill.conquests])).toEqual([
+    [2, 1],
+    [3, 2],
+    [4, 3],
+  ]);
+  expect(detail.hire).toEqual({ label: t('guild.scoutHire'), disabled: false, reason: null });
+  const chosen = rosterDetailModel(arena, 'scout-test', 'heavyBlow', 0)!;
+  expect(chosen.effect).toBe(describeAction('heavyBlow'));
+  // A hired member carries the ordinary detail instead, and the desk no longer opens the candidate.
+  expect(hireScout(arena, 'scout-test')).toBe(true);
+  expect(rosterDetailModel(arena, 'scout-test', null, 0)?.preHire).toBe(false);
+  expect(rosterDetailModel(arena, 'scout-test', null, 0)?.hire).toBeNull();
+});
+
+test('a scout detail names why it cannot hire when the guild is short of money or roster places', () => {
+  const poor = freshGuild();
+  poor.money = 0;
+  const candidate = poor.scouts[0]!;
+  const poorDetail = rosterDetailModel(poor, candidate.id, null, 0)!;
+  expect(poorDetail.hire).toEqual({
+    label: t('guild.scoutHire'),
+    disabled: true,
+    reason: t('reason.moneyShort', { n: candidate.price }),
+  });
+  const full = freshGuild();
+  full.money = 500;
+  full.roster = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  expect(rosterDetailModel(full, full.scouts[0]!.id, null, 0)!.hire).toEqual({
+    label: t('guild.scoutHire'),
+    disabled: true,
+    reason: t('reason.rosterFull', { have: 8, cap: rosterCap(full) }),
+  });
 });
 
 test('the conquests still needed for a rank fall as leagues are conquered', () => {

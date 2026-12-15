@@ -999,7 +999,7 @@ const guildPanes: GuildPanes = {
   archive: () => renderArchive({ opponentCount: currentOpponents().length }),
   dungeons: renderDungeons,
   dives: renderDiveStates,
-  reception: renderReception,
+  reception: () => renderReception({ opponentCount: currentOpponents().length }),
   facilities: renderFacilities,
 };
 

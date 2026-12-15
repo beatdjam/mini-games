@@ -30,7 +30,13 @@ import {
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
 import { dismissTrainingNotice } from '../screens/home.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
-import { hireReceptionScout, requestReceptionRescue } from '../screens/reception.ts';
+import {
+  chooseScoutSkill,
+  closeScoutDetail,
+  hireReceptionScout,
+  openScoutDetail,
+  requestReceptionRescue,
+} from '../screens/reception.ts';
 import {
   chooseRosterSkill,
   closeRosterDetail,
@@ -387,6 +393,29 @@ function wireGuildRoot(w: Wiring): void {
   $('glReception').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const refresh = () => renderGuild(w.guildPanes);
+    const open = target.closest<HTMLButtonElement>('[data-scout-open]');
+    if (open) {
+      openScoutDetail(open.dataset.scoutOpen ?? '');
+      refresh();
+      return;
+    }
+    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
+    if (close) {
+      closeScoutDetail();
+      refresh();
+      return;
+    }
+    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
+    if (skill) {
+      chooseScoutSkill(skill.dataset.rosterSkill as ActionKind);
+      refresh();
+      return;
+    }
+    const detailHire = target.closest<HTMLButtonElement>('[data-scout-detail-hire]');
+    if (detailHire) {
+      hireReceptionScout(detailHire.dataset.scoutDetailHire ?? '', refresh);
+      return;
+    }
     const hire = target.closest<HTMLButtonElement>('[data-scout-hire]');
     if (hire) {
       hireReceptionScout(hire.dataset.scoutHire ?? '', refresh);

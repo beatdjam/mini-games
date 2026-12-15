@@ -2,10 +2,13 @@
 // right. The choices are pure models; the draw functions below make the DOM from them. Everything here is provisional
 // (仮).
 import { el, t } from '@engine/core/index.ts';
+import type { ActionKind } from '../../data/gambits.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
 import {
+  guildParts,
   hireScout,
+  memberActions,
   memberDef,
   memberGrowth,
   memberLevel,
@@ -16,7 +19,7 @@ import {
   rosterFull,
   type GuildProgress,
 } from '../../logic/arena.ts';
-import type { ScoutCandidate } from '../../logic/guild/scout.ts';
+import { scoutMember, type ScoutCandidate } from '../../logic/guild/scout.ts';
 import type { RescueOutcome } from '../../logic/dive.ts';
 import { memberStats } from '../../logic/memberStats.ts';
 import { masteryRankCap } from '../../logic/mastery.ts';
@@ -25,19 +28,29 @@ import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { portraitUrl } from '../members.ts';
+import { skillActions } from '../parts/chips.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
+import { rosterDetailModel, rosterDetailPanel, type RosterRenderOptions } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
 export type ScoutStatKey = 'hp' | 'atk' | 'def' | 'speed';
 const SCOUT_STAT_KEYS: readonly ScoutStatKey[] = ['hp', 'atk', 'def', 'speed'];
 
+// The skill chips a scout card shows on its one line; the rest fold into one more count.
+const SCOUT_SKILL_LIMIT = 2;
+
 export interface ReceptionScoutStatModel {
   key: ScoutStatKey;
   label: string;
   value: number;
   better: boolean;
+}
+
+export interface ReceptionScoutSkillModel {
+  action: ActionKind;
+  name: string;
 }
 
 export interface ReceptionScoutModel {
@@ -50,6 +63,7 @@ export interface ReceptionScoutModel {
   growthKind: GrowthKind;
   price: number;
   stats: ReceptionScoutStatModel[];
+  skills: ReceptionScoutSkillModel[];
   hireable: boolean;
   hireReason: string | null;
 }
@@ -72,6 +86,10 @@ export interface ReceptionModel {
 // The last rescue the desk paid for, while the page stays open, so its row can name who came home safe and downed.
 let lastRescue: RescueOutcome | null = null;
 
+// The scout whose detail panel is open, and the skill whose effect line it shows. Both drop when the panel closes.
+let detailScoutId: string | null = null;
+let detailScoutSkill: ActionKind | null = null;
+
 // The desk's choices: the scouts' price and whether the guild can take one, and each stranded group's price.
 export function receptionModel(arena: GuildProgress): ReceptionModel {
   const full = rosterFull(arena);
@@ -88,6 +106,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       growthKind: candidate.growthKind,
       price: candidate.price,
       stats: scoutStats(arena, candidate, maxStats),
+      skills: scoutSkills(arena, candidate),
       hireable: !full && arena.money >= candidate.price,
       hireReason: shortageReason({
         money: { have: arena.money, need: candidate.price },
@@ -156,9 +175,20 @@ function scoutStats(
   }));
 }
 
-export function renderReception(): void {
+// The skills a candidate carries at the guild's current mastery rank, as the chips on its card and its detail name them.
+function scoutSkills(arena: GuildProgress, candidate: ScoutCandidate): ReceptionScoutSkillModel[] {
+  const member = scoutMember(candidate);
+  const rank = masteryRankCap(arena.conquered.length);
+  return skillActions(memberActions(guildParts(arena), member, rank)).map(action => ({
+    action,
+    name: t(`action.${action}`),
+  }));
+}
+
+export function renderReception(options: RosterRenderOptions = { opponentCount: 0 }): void {
+  const arena = guildArena();
   paintReceptionist($('glReceptionist'));
-  const model = receptionModel(guildArena());
+  const model = receptionModel(arena);
   const scouts = $('glReceptionScouts');
   scouts.replaceChildren();
   for (const scout of model.scouts) scouts.append(scoutCard(scout));
@@ -175,6 +205,13 @@ export function renderReception(): void {
     }
   }
   $('glReceptionRescueSection').hidden = model.requests.length === 0 && model.lastRescue === null;
+  const panel = $('glReception');
+  panel.querySelector('.roster-detail')?.remove();
+  if (detailScoutId !== null && !arena.scouts.some(candidate => candidate.id === detailScoutId)) closeScoutDetail();
+  if (detailScoutId !== null) {
+    const detail = rosterDetailModel(arena, detailScoutId, detailScoutSkill, options.opponentCount);
+    if (detail) panel.append(rosterDetailPanel(detail));
+  }
 }
 
 function rescueNames(ids: readonly string[]): string {
@@ -196,15 +233,24 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-scout gl-panel';
   item.dataset.scout = scout.id;
-  const emblem = faceImage({
-    className: 'reception-scout-emblem',
-    src: scout.face ?? emblemImage(scout.classKind),
-    alt: scout.name,
-  });
+  const emblem = document.createElement('button');
+  emblem.type = 'button';
+  emblem.className = 'reception-scout-open reception-scout-open-face';
+  emblem.dataset.scoutOpen = scout.id;
+  emblem.setAttribute('aria-label', scout.name);
+  emblem.append(
+    faceImage({
+      className: 'reception-scout-emblem',
+      src: scout.face ?? emblemImage(scout.classKind),
+      alt: scout.name,
+    }),
+  );
   const body = document.createElement('div');
   body.className = 'reception-scout-body';
-  const name = document.createElement('span');
+  const name = document.createElement('button');
+  name.type = 'button';
   name.className = 'reception-scout-name';
+  name.dataset.scoutOpen = scout.id;
   name.textContent = scout.name;
   const meta = document.createElement('span');
   meta.className = 'reception-scout-meta';
@@ -240,6 +286,22 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
     cell.append(label, value);
     stats.append(cell);
   }
+  const skills = document.createElement('div');
+  skills.className = 'reception-scout-skills';
+  const shown = scout.skills.slice(0, SCOUT_SKILL_LIMIT);
+  for (const skill of shown) {
+    const chip = document.createElement('span');
+    chip.className = 'skill-chip gl-chip reception-scout-skill';
+    chip.dataset.skill = skill.action;
+    chip.textContent = skill.name;
+    skills.append(chip);
+  }
+  if (scout.skills.length > shown.length) {
+    const more = document.createElement('span');
+    more.className = 'reception-scout-skills-more';
+    more.textContent = t('guild.scoutMoreSkills', { n: scout.skills.length - shown.length });
+    skills.append(more);
+  }
   const price = document.createElement('span');
   price.className = 'reception-scout-price';
   price.textContent = t('dive.money', { n: scout.price });
@@ -249,7 +311,7 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   button.dataset.scoutHire = scout.id;
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
-  body.append(name, meta, tags, stats, price, button);
+  body.append(name, meta, tags, stats, skills, price, button);
   const hireReason = reasonNode(scout.hireReason);
   if (hireReason) body.append(hireReason);
   item.append(emblem, body);
@@ -293,8 +355,27 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
 export function hireReceptionScout(id: string, refresh: () => void): void {
   const arena = guildArena();
   if (!hireScout(arena, id)) return;
+  if (detailScoutId === id) closeScoutDetail();
   writeGuildProgress(arena);
   refresh();
+}
+
+// Open a scout's detail panel. A candidate the desk no longer offers opens nothing.
+export function openScoutDetail(id: string): void {
+  const arena = guildArena();
+  if (!arena.scouts.some(candidate => candidate.id === id)) return;
+  detailScoutId = id;
+  detailScoutSkill = null;
+}
+
+export function closeScoutDetail(): void {
+  detailScoutId = null;
+  detailScoutSkill = null;
+}
+
+// Choose the skill whose one-line effect the scout's detail shows; a second press puts the line away.
+export function chooseScoutSkill(action: ActionKind): void {
+  detailScoutSkill = detailScoutSkill === action ? null : action;
 }
 
 // Pay for a rescue request: the group comes home safe or downed, then the desk and the purse are drawn again.

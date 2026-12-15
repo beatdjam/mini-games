@@ -1328,6 +1328,32 @@
   cursor: pointer;
 }
 
+/* The scout card's face and name open the same detail panel, with the look of content rather than a button. */
+.reception-scout-open {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.reception-scout-open:focus-visible {
+  outline: 1px solid var(--gl-lamp);
+  outline-offset: 2px;
+}
+
+.reception-scout-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
 .roster-level {
   font-size: var(--gl-font-small);
   font-weight: 800;
@@ -1519,6 +1545,32 @@
 .roster-detail-none {
   font-size: var(--gl-font-small);
   color: var(--gl-dim);
+}
+
+.roster-detail-before-hire {
+  font-size: var(--gl-font-small);
+  color: var(--gl-muted);
+}
+
+.roster-detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gl-line-faint);
+}
+
+.roster-detail-actions .roster-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.roster-detail-hire {
+  font-size: var(--gl-font-small);
+  padding: 5px 14px;
 }
 
 .guild-panel[data-guild-panel='reception'] {
@@ -1998,6 +2050,28 @@
 .reception-scout-cap,
 .reception-scout-growth {
   color: var(--gl-lamp-soft);
+}
+
+.reception-scout-skills {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.reception-scout-skills > * {
+  flex: none;
+}
+
+.reception-scout-skills-more {
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  color: var(--gl-dim);
+  white-space: nowrap;
 }
 
 .reception-scout-price {

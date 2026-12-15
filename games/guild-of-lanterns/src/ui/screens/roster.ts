@@ -23,9 +23,13 @@ import {
   memberSlotsFor,
   retireMember,
   reviveMember,
+  rosterCap,
+  rosterFull,
   type GuildProgress,
 } from '../../logic/arena.ts';
-import { conquestsUntilRank, newMasteryActions } from '../../logic/mastery.ts';
+import { conquestsUntilRank, masteryRankCap, newMasteryActions } from '../../logic/mastery.ts';
+import { experienceForLevel, guildLevelCap, levelProgress } from '../../logic/growth.ts';
+import { scoutMember } from '../../logic/guild/scout.ts';
 import { memberStats } from '../../logic/memberStats.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
@@ -34,7 +38,7 @@ import { skillActions } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
-import { memberNameText, memberPortraitUrl } from '../members.ts';
+import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
 import { makeCondition } from '../save.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
 
@@ -103,11 +107,20 @@ export interface RosterFutureSkillModel {
   conquests: number;
 }
 
+// The hire button a scout's detail carries before the guild takes the scout in.
+export interface RosterHireModel {
+  label: string;
+  disabled: boolean;
+  reason: string | null;
+}
+
 // The detail panel's content: the member's level against its caps, its growth, its experience band, its numbers, the
-// skills it holds and the ones still to come, and the conditions it carries.
+// skills it holds and the ones still to come, and the conditions it carries. A scout waiting at the desk has no
+// experience band yet and carries the hire button instead.
 export interface RosterDetailModel {
   id: string;
   name: string;
+  face: string;
   classKind: GuildMember['classKind'];
   level: number;
   cap: number;
@@ -125,6 +138,8 @@ export interface RosterDetailModel {
   effect: string | null;
   conditions: RosterConditionModel[];
   future: RosterFutureSkillModel[];
+  preHire: boolean;
+  hire: RosterHireModel | null;
 }
 
 // What the draw needs from the build screen: how many opponents the skills' effect lines name.
@@ -215,7 +230,8 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
 
 // The detail panel's choices: the member's level against the guild's and its own cap, the pace it grows at, how far its
 // experience has come, its numbers, the skills it holds and the ones still to come, and the conditions it carries. A
-// learned skill keeps its one-line effect; a skill still to come keeps only its rank's conquest count.
+// learned skill keeps its one-line effect; a skill still to come keeps only its rank's conquest count. A scout waiting
+// at the desk carries the same detail before hiring, with the hire button in place of the experience band.
 export function rosterDetailModel(
   arena: GuildProgress,
   id: string,
@@ -223,16 +239,89 @@ export function rosterDetailModel(
   opponentCount: number,
 ): RosterDetailModel | null {
   const member = memberDef(arena, id);
-  if (!member) return null;
-  const path = memberLevelProgress(arena, id);
-  const kind = memberGrowth(arena, id);
-  const rank = memberRank(arena, id);
+  if (member) {
+    const path = memberLevelProgress(arena, id);
+    const kind = memberGrowth(arena, id);
+    const personalCap = memberPersonalCapOf(arena, id);
+    return detailModelFrom(arena, {
+      member,
+      rank: memberRank(arena, id),
+      level: path.level,
+      cap: path.cap,
+      personalCap,
+      atPersonalCap: memberAtPersonalCap(arena, id),
+      growth: kind,
+      expInto: path.into,
+      expNeed: path.need,
+      expAtCap: path.atCap,
+      expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
+      selectedSkill,
+      opponentCount,
+      preHire: false,
+      hire: null,
+    });
+  }
+  const candidate = arena.scouts.find(scout => scout.id === id);
+  if (!candidate) return null;
+  const scout = scoutMember(candidate);
+  const rank = masteryRankCap(arena.conquered.length);
+  const personalCap = candidate.growthCap;
+  const cap = Math.min(guildLevelCap(arena.conquered.length), personalCap);
+  const path = levelProgress(experienceForLevel(candidate.level), cap);
+  const full = rosterFull(arena);
+  const hire: RosterHireModel = {
+    label: t('guild.scoutHire'),
+    disabled: full || arena.money < candidate.price,
+    reason: shortageReason({
+      money: { have: arena.money, need: candidate.price },
+      roster: { count: arena.roster.length, cap: rosterCap(arena) },
+    }),
+  };
+  return detailModelFrom(arena, {
+    member: scout,
+    rank,
+    level: path.level,
+    cap: path.cap,
+    personalCap,
+    atPersonalCap: path.level >= personalCap,
+    growth: candidate.growthKind,
+    expInto: path.into,
+    expNeed: path.need,
+    expAtCap: path.atCap,
+    expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
+    selectedSkill,
+    opponentCount,
+    preHire: true,
+    hire,
+  });
+}
+
+interface RosterDetailInput {
+  member: GuildMember;
+  rank: number;
+  level: number;
+  cap: number;
+  personalCap: number;
+  atPersonalCap: boolean;
+  growth: GrowthKind;
+  expInto: number;
+  expNeed: number;
+  expAtCap: boolean;
+  expRatio: number;
+  selectedSkill: ActionKind | null;
+  opponentCount: number;
+  preHire: boolean;
+  hire: RosterHireModel | null;
+}
+
+function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): RosterDetailModel {
+  const { member, rank, level, growth, opponentCount } = input;
   const skills = skillActions(memberActions(guildParts(arena), member, rank)).map(action => ({
     action,
     name: t(`action.${action}`),
     effect: describeAction(action, opponentCount || undefined),
   }));
-  const chosen = skills.find(skill => skill.action === selectedSkill) ?? null;
+  const chosen = skills.find(skill => skill.action === input.selectedSkill) ?? null;
   const future: RosterFutureSkillModel[] = [];
   const ranks = [...new Set((member.mastery ?? []).map(step => step.rank).filter(at => at > rank))].sort(
     (a, b) => a - b,
@@ -243,20 +332,21 @@ export function rosterDetailModel(
     for (let index = 0; index < count; index++) future.push({ rank: rankAt, conquests });
   }
   return {
-    id,
+    id: member.id,
     name: memberNameText(member),
+    face: member.face,
     classKind: member.classKind,
-    level: path.level,
-    cap: path.cap,
-    personalCap: memberPersonalCapOf(arena, id),
-    atPersonalCap: memberAtPersonalCap(arena, id),
-    growth: kind,
-    growthName: t(`growth.${kind}`),
-    expInto: path.into,
-    expNeed: path.need,
-    expAtCap: path.atCap,
-    expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
-    stats: memberStatRows(arena, member),
+    level,
+    cap: input.cap,
+    personalCap: input.personalCap,
+    atPersonalCap: input.atPersonalCap,
+    growth,
+    growthName: t(`growth.${growth}`),
+    expInto: input.expInto,
+    expNeed: input.expNeed,
+    expAtCap: input.expAtCap,
+    expRatio: input.expRatio,
+    stats: memberStatRowsFor(member.classKind, level, rank, growth),
     skills,
     selected: chosen?.action ?? null,
     effect: chosen?.effect ?? null,
@@ -266,6 +356,8 @@ export function rosterDetailModel(
       hint: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
     })),
     future,
+    preHire: input.preHire,
+    hire: input.hire,
   };
 }
 
@@ -393,11 +485,14 @@ function actionWithReason(button: HTMLButtonElement, reasonText: string | null):
 
 // The detail panel: the member's face, name and class, then the numbers, growth, experience band, learned skills (each
 // with its one-line effect on a press), conditions, and the skills still to come with their conquest count. A close
-// button puts it away. The draw keeps the labels and numbers only.
+// button puts it away, and a scout's detail ends with its hire button. The draw keeps the labels and numbers only.
 function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOptions): HTMLElement | null {
-  const member = memberDef(arena, id);
   const model = rosterDetailModel(arena, id, detailSkill, options.opponentCount);
-  if (!member || !model) return null;
+  if (!model) return null;
+  return rosterDetailPanel(model);
+}
+
+export function rosterDetailPanel(model: RosterDetailModel): HTMLElement {
   const panel = document.createElement('div');
   panel.id = 'glRosterDetail';
   panel.className = 'roster-detail';
@@ -408,7 +503,7 @@ function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOpt
   head.append(
     faceImage({
       className: 'roster-detail-face',
-      src: memberPortraitUrl(member) ?? emblemImage(member.classKind),
+      src: portraitUrl(model.face) ?? emblemImage(model.classKind),
       hidden: true,
     }),
   );
@@ -438,8 +533,25 @@ function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOpt
   const future = detailFuture(model);
   if (future) blocks.append(future);
   card.append(blocks);
+  const hire = detailHire(model);
+  if (hire) card.append(hire);
   panel.append(card);
   return panel;
+}
+
+// The scout's hire button at the foot of its detail, with the reason under it when it cannot be pressed.
+function detailHire(model: RosterDetailModel): HTMLElement | null {
+  if (!model.hire) return null;
+  const actions = document.createElement('div');
+  actions.className = 'roster-detail-actions';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'roster-detail-hire gl-btn-main';
+  button.dataset.scoutDetailHire = model.id;
+  button.textContent = model.hire.label;
+  button.disabled = model.hire.disabled;
+  actions.append(actionWithReason(button, model.hire.reason));
+  return actions;
 }
 
 function detailStats(model: RosterDetailModel): HTMLElement {
@@ -481,7 +593,12 @@ function detailLevel(model: RosterDetailModel): HTMLElement {
   level.className = 'level-tag';
   level.textContent = t('guild.levelOfCap', { n: model.level, cap: model.cap });
   exp.append(level);
-  if (model.expAtCap) {
+  if (model.preHire) {
+    const before = document.createElement('span');
+    before.className = 'roster-detail-before-hire';
+    before.textContent = t('guild.detail.beforeHire');
+    exp.append(before);
+  } else if (model.expAtCap) {
     const reached = document.createElement('span');
     reached.className = 'level-cap';
     reached.textContent = t('guild.capReached');
@@ -617,8 +734,13 @@ export function memberElementChoices(member: GuildMember): readonly Element[] {
 }
 
 // The panel's numbers with their names and one-line hints, in the order the table draws them.
-function memberStatRows(arena: GuildProgress, member: GuildMember): RosterStatModel[] {
-  const values = memberStatValues(arena, member);
+function memberStatRowsFor(
+  classKind: GuildMember['classKind'],
+  level: number,
+  rank: number,
+  growth: GrowthKind,
+): RosterStatModel[] {
+  const values = statValuesFor(classKind, level, rank, growth);
   const rows: RosterStatModel[] = [
     { key: 'hp', label: t('guild.stat.hp'), value: values.hp, hint: t('guild.statHint.hp') },
     { key: 'atk', label: t('guild.stat.atk'), value: values.atk, hint: t('guild.statHint.atk') },
@@ -637,6 +759,30 @@ function memberStatRows(arena: GuildProgress, member: GuildMember): RosterStatMo
   return rows;
 }
 
+function statValuesFor(
+  classKind: GuildMember['classKind'],
+  level: number,
+  rank: number,
+  growth: GrowthKind,
+): {
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  mp: number;
+  spirit: number;
+} {
+  const stats = memberStats(classKind, level, rank, undefined, growth);
+  return {
+    hp: Math.round(stats.maxHp),
+    atk: Math.round(stats.atk),
+    def: Math.round(stats.def),
+    speed: Math.round(stats.speed),
+    mp: stats.maxMp,
+    spirit: stats.maxSpirit,
+  };
+}
+
 // A member's values with its class growth at the member's own level and pace and its own mastery gain, as a match sends
 // them. The panel shows them as whole numbers; the battle keeps the raw attack and defence they round from.
 export function memberStatValues(
@@ -650,21 +796,12 @@ export function memberStatValues(
   mp: number;
   spirit: number;
 } {
-  const stats = memberStats(
+  return statValuesFor(
     member.classKind,
     memberLevel(arena, member.id),
     memberRank(arena, member.id),
-    undefined,
     memberGrowth(arena, member.id),
   );
-  return {
-    hp: Math.round(stats.maxHp),
-    atk: Math.round(stats.atk),
-    def: Math.round(stats.def),
-    speed: Math.round(stats.speed),
-    mp: stats.maxMp,
-    spirit: stats.maxSpirit,
-  };
 }
 
 // Pay the materials to bring a downed member back, then redraw the roster.

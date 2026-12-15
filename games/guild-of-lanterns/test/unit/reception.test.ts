@@ -2,10 +2,12 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { SCOUT_TUNE } from '../../src/data/guild.ts';
-import { rescueCost } from '../../src/logic/arena.ts';
+import { guildParts, memberActions, rescueCost } from '../../src/logic/arena.ts';
+import { scoutMember } from '../../src/logic/guild/scout.ts';
 import { memberStats } from '../../src/logic/memberStats.ts';
 import { masteryRankCap } from '../../src/logic/mastery.ts';
 import { freshGuild } from '../fixtures.ts';
+import { skillActions } from '../../src/ui/parts/chips.ts';
 import { receptionModel } from '../../src/ui/screens/reception.ts';
 
 test('the desk offers the guild candidates with their names, prices and hire buttons', () => {
@@ -84,6 +86,30 @@ test('a scout card carries its HP, attack, defence and speed at its level, marki
     Math.round(stats.speed) > Math.round(held.speed),
   ]);
   expect(card.stats.some(stat => stat.better)).toBe(true);
+});
+
+test('a scout card carries the names of the skills it holds at the guild’s current rank', () => {
+  const arena = freshGuild();
+  arena.scouts = [
+    {
+      id: 'scout-test',
+      name: 'member.swordsman-1',
+      face: 'swordsman-1',
+      classKind: 'swordsman',
+      temperament: 'brave',
+      level: 5,
+      growthKind: 'normal',
+      growthCap: 10,
+      condition: 'nearestEnemy',
+      price: 100,
+    },
+  ];
+  const card = receptionModel(arena).scouts[0]!;
+  const member = scoutMember(arena.scouts[0]!);
+  const actions = skillActions(memberActions(guildParts(arena), member, masteryRankCap(0)));
+  expect(actions).toContain('heavyBlow');
+  expect(card.skills.map(skill => skill.action)).toEqual(actions);
+  expect(card.skills.map(skill => skill.name)).toEqual(actions.map(action => t(`action.${action}`)));
 });
 
 test('the desk groups the stranded by dungeon and floor and prices each group', () => {
