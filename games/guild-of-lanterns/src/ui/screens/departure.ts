@@ -9,20 +9,13 @@ import {
   type RetreatCondition,
   type RetreatConditionKind,
 } from '../../data/gambits.ts';
-import {
-  BACK_SEATS,
-  FORMATION_TUNE,
-  FRONT_SEATS,
-  ROSTER,
-  SEATS,
-  formationFrontMax,
-  seatRow,
-} from '../../data/roster.ts';
+import { BACK_SEATS, FORMATION_TUNE, FRONT_SEATS, SEATS, formationFrontMax, seatRow } from '../../data/roster.ts';
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
 import {
   diveDeparture,
   divePartyDeparture,
+  memberDef,
   memberSeat,
   partySeats,
   readyMemberIds,
@@ -84,7 +77,7 @@ export function departureModel(arena: GuildProgress, picks: readonly string[], l
   return {
     label,
     members: readyMemberIds(arena)
-      .filter(id => ROSTER[id])
+      .filter(id => memberDef(arena, id) !== undefined)
       .map(id => ({ id, name: memberNameById(arena, id), picked: picked.has(id) })),
     full: picks.length >= partySeats(arena.cleared),
   };
@@ -124,7 +117,9 @@ export function normalizeDepartureChoice(
   seats: Readonly<Record<string, Seat>>,
 ): DepartureChoice {
   const capacity = partySeats(arena.cleared);
-  const nextPicks = picks.filter((id, at) => ROSTER[id] && picks.indexOf(id) === at).slice(0, capacity);
+  const nextPicks = picks
+    .filter((id, at) => memberDef(arena, id) !== undefined && picks.indexOf(id) === at)
+    .slice(0, capacity);
   const nextSeats: Record<string, Seat> = {};
   for (const id of nextPicks) {
     const seat = seats[id];
@@ -141,7 +136,7 @@ export function normalizeDepartureChoice(
   }
   for (const id of nextPicks) {
     if (nextSeats[id] !== undefined) continue;
-    const preferred = ROSTER[id]?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
+    const preferred = memberDef(arena, id)?.row === 'back' ? BACK_SEATS : FRONT_SEATS;
     const seat = preferred.find(item => !used.has(item)) ?? SEATS.find(item => !used.has(item));
     if (seat === undefined) break;
     nextSeats[id] = seat;
@@ -207,9 +202,12 @@ export function chooseDepartureMember(
 
 // The departure's members read out as battle slots: each seated in the row its seat belongs to.
 export function divePickSlots(): PartySlot[] {
-  return divePicks().map(id => {
+  const arena = guildArena();
+  return divePicks().flatMap(id => {
+    const member = memberDef(arena, id);
+    if (!member) return [];
     const seat = divePickSeats()[id] ?? 1;
-    return { classKind: ROSTER[id]!.classKind, row: seatRow(seat), seat };
+    return [{ classKind: member.classKind, row: seatRow(seat), seat }];
   });
 }
 

@@ -3,7 +3,7 @@ import { el, t } from '@engine/core/index.ts';
 import { freshGuild } from '../fixtures.ts';
 import { loadGuildProgress } from '../../src/ui/arenaSave.ts';
 import { rescueCost } from '../../src/logic/arena.ts';
-import { bootPage, noScroll, openGuild, showGuildTab } from './helpers.ts';
+import { bootPage, noScroll, openGuild, openLeagueMatch, showGuildTab } from './helpers.ts';
 
 // A guild with money for the desk, a stranded member to bring home, and a roster with room for a scout.
 function receptionGuild() {
@@ -78,6 +78,12 @@ test('hiring a scout takes its price and puts the scout on the roster', () => {
   showGuildTab('roster');
   const card = el<HTMLElement>(`#glRoster [data-roster-member="${candidate.id}"]`);
   expect(card.querySelector('.roster-name')?.textContent).toBe(t(candidate.name));
+
+  // The hired member is offered on the arena's build screen too, and joins the party when pressed.
+  openLeagueMatch('novice', 0);
+  const chip = el<HTMLButtonElement>(`#glDivePicks [data-dive-pick="${candidate.id}"]`);
+  expect(chip).not.toBeNull();
+  openGuild();
 });
 
 test('a rescue request brings the stranded member home downed', () => {
