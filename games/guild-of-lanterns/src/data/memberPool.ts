@@ -3,6 +3,7 @@
 // attributes and mastery; everything else in a member comes from here. Everything here is provisional (仮).
 import type { ConditionKind } from './gambits.ts';
 import type { GrowthKind } from './growth.ts';
+import { ORIGINAL_FACE_COLOR } from './roster.ts';
 import type { ClassKind } from './types.ts';
 
 // The look a face shows. The name pool uses it to pick a name that fits.
@@ -10,81 +11,71 @@ export type FaceGender = 'male' | 'female';
 export type FaceAge = 'young' | 'mature';
 
 export interface PoolFace {
-  id: string; // the face's id: the art files are portrait-<id>.png and face-<id>.png
+  id: string; // the face's id: the art files are portrait-<id>[-<color>].png and face-<id>[-<color>].png
   gender: FaceGender;
   age: FaceAge;
+  colors: readonly string[]; // the hair colours this face may show, the original colour first
 }
 
 // The faces of the eight slots: the pictures the roster has always had. Everything here is provisional (仮).
 const SLOT_FACES: readonly PoolFace[] = [
-  { id: 'swordsman-1', gender: 'female', age: 'young' },
-  { id: 'swordsman-2', gender: 'male', age: 'young' },
-  { id: 'swordsman-3', gender: 'male', age: 'mature' },
-  { id: 'archer-1', gender: 'female', age: 'young' },
-  { id: 'archer-2', gender: 'female', age: 'young' },
-  { id: 'mage-1', gender: 'male', age: 'mature' },
-  { id: 'mage-2', gender: 'female', age: 'young' },
-  { id: 'cleric-1', gender: 'female', age: 'young' },
+  { id: 'swordsman-1', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'blond', 'silver'] },
+  { id: 'swordsman-2', gender: 'male', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'navy', 'silver'] },
+  { id: 'swordsman-3', gender: 'male', age: 'mature', colors: [ORIGINAL_FACE_COLOR, 'chestnut', 'blond', 'red'] },
+  { id: 'archer-1', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'red'] },
+  { id: 'archer-2', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'pink'] },
+  { id: 'mage-1', gender: 'male', age: 'mature', colors: [ORIGINAL_FACE_COLOR, 'black', 'blond', 'green'] },
+  { id: 'mage-2', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'navy', 'silver'] },
+  { id: 'cleric-1', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'pink'] },
 ];
 
-// The scout faces: three looks per class, each with its own hair colour and three recolourings (票2601). The base
-// colour takes no suffix. Everything here is provisional (仮).
+// The scout faces: three looks per class, each with its own hair colour and three recolourings. The original colour
+// takes no suffix. Everything here is provisional (仮).
 export const SCOUT_FACES: Readonly<Record<ClassKind, readonly PoolFace[]>> = {
   swordsman: [
-    { id: 'scout-swordsman-1', gender: 'female', age: 'young' },
-    { id: 'scout-swordsman-1-black', gender: 'female', age: 'young' },
-    { id: 'scout-swordsman-1-blond', gender: 'female', age: 'young' },
-    { id: 'scout-swordsman-1-silver', gender: 'female', age: 'young' },
-    { id: 'scout-swordsman-2', gender: 'male', age: 'young' },
-    { id: 'scout-swordsman-2-black', gender: 'male', age: 'young' },
-    { id: 'scout-swordsman-2-chestnut', gender: 'male', age: 'young' },
-    { id: 'scout-swordsman-2-silver', gender: 'male', age: 'young' },
-    { id: 'scout-swordsman-3', gender: 'male', age: 'mature' },
-    { id: 'scout-swordsman-3-black', gender: 'male', age: 'mature' },
-    { id: 'scout-swordsman-3-chestnut', gender: 'male', age: 'mature' },
-    { id: 'scout-swordsman-3-blond', gender: 'male', age: 'mature' },
+    {
+      id: 'scout-swordsman-1',
+      gender: 'female',
+      age: 'young',
+      colors: [ORIGINAL_FACE_COLOR, 'black', 'blond', 'silver'],
+    },
+    {
+      id: 'scout-swordsman-2',
+      gender: 'male',
+      age: 'young',
+      colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'silver'],
+    },
+    {
+      id: 'scout-swordsman-3',
+      gender: 'male',
+      age: 'mature',
+      colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'blond'],
+    },
   ],
   archer: [
-    { id: 'scout-archer-1', gender: 'female', age: 'young' },
-    { id: 'scout-archer-1-black', gender: 'female', age: 'young' },
-    { id: 'scout-archer-1-navy', gender: 'female', age: 'young' },
-    { id: 'scout-archer-1-silver', gender: 'female', age: 'young' },
-    { id: 'scout-archer-2', gender: 'female', age: 'young' },
-    { id: 'scout-archer-2-black', gender: 'female', age: 'young' },
-    { id: 'scout-archer-2-chestnut', gender: 'female', age: 'young' },
-    { id: 'scout-archer-2-blond', gender: 'female', age: 'young' },
-    { id: 'scout-archer-3', gender: 'male', age: 'mature' },
-    { id: 'scout-archer-3-chestnut', gender: 'male', age: 'mature' },
-    { id: 'scout-archer-3-blond', gender: 'male', age: 'mature' },
-    { id: 'scout-archer-3-silver', gender: 'male', age: 'mature' },
+    { id: 'scout-archer-1', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'navy', 'silver'] },
+    {
+      id: 'scout-archer-2',
+      gender: 'female',
+      age: 'young',
+      colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'blond'],
+    },
+    { id: 'scout-archer-3', gender: 'male', age: 'mature', colors: [ORIGINAL_FACE_COLOR, 'green', 'maroon', 'navy'] },
   ],
   mage: [
-    { id: 'scout-mage-1', gender: 'male', age: 'mature' },
-    { id: 'scout-mage-1-black', gender: 'male', age: 'mature' },
-    { id: 'scout-mage-1-chestnut', gender: 'male', age: 'mature' },
-    { id: 'scout-mage-1-blond', gender: 'male', age: 'mature' },
-    { id: 'scout-mage-2', gender: 'female', age: 'young' },
-    { id: 'scout-mage-2-black', gender: 'female', age: 'young' },
-    { id: 'scout-mage-2-navy', gender: 'female', age: 'young' },
-    { id: 'scout-mage-2-blond', gender: 'female', age: 'young' },
-    { id: 'scout-mage-3', gender: 'female', age: 'mature' },
-    { id: 'scout-mage-3-black', gender: 'female', age: 'mature' },
-    { id: 'scout-mage-3-chestnut', gender: 'female', age: 'mature' },
-    { id: 'scout-mage-3-navy', gender: 'female', age: 'mature' },
+    { id: 'scout-mage-1', gender: 'male', age: 'mature', colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'blond'] },
+    { id: 'scout-mage-2', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'navy', 'blond'] },
+    { id: 'scout-mage-3', gender: 'female', age: 'mature', colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'navy'] },
   ],
   cleric: [
-    { id: 'scout-cleric-1', gender: 'female', age: 'young' },
-    { id: 'scout-cleric-1-black', gender: 'female', age: 'young' },
-    { id: 'scout-cleric-1-blond', gender: 'female', age: 'young' },
-    { id: 'scout-cleric-1-silver', gender: 'female', age: 'young' },
-    { id: 'scout-cleric-2', gender: 'female', age: 'mature' },
-    { id: 'scout-cleric-2-chestnut', gender: 'female', age: 'mature' },
-    { id: 'scout-cleric-2-blond', gender: 'female', age: 'mature' },
-    { id: 'scout-cleric-2-silver', gender: 'female', age: 'mature' },
-    { id: 'scout-cleric-3', gender: 'male', age: 'mature' },
-    { id: 'scout-cleric-3-black', gender: 'male', age: 'mature' },
-    { id: 'scout-cleric-3-chestnut', gender: 'male', age: 'mature' },
-    { id: 'scout-cleric-3-red', gender: 'male', age: 'mature' },
+    { id: 'scout-cleric-1', gender: 'female', age: 'young', colors: [ORIGINAL_FACE_COLOR, 'black', 'blond', 'silver'] },
+    {
+      id: 'scout-cleric-2',
+      gender: 'female',
+      age: 'mature',
+      colors: [ORIGINAL_FACE_COLOR, 'chestnut', 'blond', 'silver'],
+    },
+    { id: 'scout-cleric-3', gender: 'male', age: 'mature', colors: [ORIGINAL_FACE_COLOR, 'black', 'chestnut', 'red'] },
   ],
 };
 
@@ -95,6 +86,19 @@ export const FACE_POOL: Readonly<Record<ClassKind, readonly PoolFace[]>> = {
   mage: [...SLOT_FACES.filter(face => face.id.startsWith('mage-')), ...SCOUT_FACES.mage],
   cleric: [...SLOT_FACES.filter(face => face.id.startsWith('cleric-')), ...SCOUT_FACES.cleric],
 };
+
+// The art id of a face and colour: the original colour is the face id itself, another colour adds its name.
+export function faceArtId(faceId: string, faceColor?: string | null): string {
+  if (!faceColor || faceColor === ORIGINAL_FACE_COLOR) return faceId;
+  return `${faceId}-${faceColor}`;
+}
+
+// The base face id of a saved face that may still carry an old colour suffix.
+export function faceBaseId(faceId: string): string {
+  const faces = [...SLOT_FACES, ...Object.values(SCOUT_FACES).flat()];
+  const match = faces.find(face => faceId === face.id || faceId.startsWith(`${face.id}-`));
+  return match?.id ?? faceId;
+}
 
 // One name a member may be given. The key names the row under "member.name." in the language files. Everything here
 // is provisional (仮).

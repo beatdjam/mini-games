@@ -1,3 +1,4 @@
+import { ORIGINAL_FACE_COLOR } from '../../src/data/roster.ts';
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
@@ -170,6 +171,7 @@ test('a scout waiting at the desk has the same detail before hiring, with a hire
       id: 'scout-test',
       name: 'member.swordsman-1',
       face: 'swordsman-1',
+      faceColor: ORIGINAL_FACE_COLOR,
       classKind: 'swordsman',
       temperament: 'brave',
       level: 4,

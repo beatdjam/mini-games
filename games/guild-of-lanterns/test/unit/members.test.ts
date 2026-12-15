@@ -20,12 +20,26 @@ describe('member art and names', () => {
   test('every face the pool can draw is named for its picture and shared by one class', () => {
     for (const [classKind, faces] of Object.entries(FACE_POOL)) {
       expect(faces.length, classKind).toBeGreaterThan(0);
-      for (const face of faces) expect(face.id).toMatch(/^[a-z0-9-]+$/);
+      for (const face of faces) {
+        expect(face.id).toMatch(/^[a-z0-9-]+$/);
+        expect(face.colors).toHaveLength(4);
+      }
     }
     for (const faces of Object.values(SCOUT_FACES)) {
-      for (const face of faces) expect(face.id).toMatch(/^scout-[a-z]+-\d+(-[a-z]+)?$/);
+      for (const face of faces) expect(face.id).toMatch(/^scout-[a-z]+-\d+$/);
     }
     expect(portraitUrl(null)).toBeNull();
+  });
+
+  test('a coloured face names its colour in the art file and falls back to the original colour without its art', () => {
+    const coloured = faceUrl('swordsman-1', 'black');
+    expect(coloured).toContain('face-swordsman-1-black');
+    const original = faceUrl('swordsman-1', 'original');
+    expect(original).toContain('face-swordsman-1');
+    expect(original).not.toContain('face-swordsman-1-');
+    expect(faceUrl('swordsman-1', 'no-such-colour')).toBe(original);
+    expect(portraitUrl('swordsman-1', 'black')).toContain('portrait-swordsman-1-black');
+    expect(portraitUrl('swordsman-1', 'no-such-colour')).toBe(portraitUrl('swordsman-1', 'original'));
   });
 
   test('every name the draw can give has a language row in both languages', () => {

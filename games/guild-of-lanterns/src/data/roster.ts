@@ -15,6 +15,9 @@ export interface MasteryStep {
   actions: readonly ActionKind[];
 }
 
+// The colour a member keeps from its face's original picture. Another colour adds its name after the face id.
+export const ORIGINAL_FACE_COLOR = 'original';
+
 export interface GuildMember {
   id: string;
   classKind: ClassKind;
@@ -24,7 +27,8 @@ export interface GuildMember {
   mastery?: readonly MasteryStep[]; // what the member learns as its mastery rises
   masteryThresholds?: readonly number[]; // kept for the dungeon; the arena's rank comes from conquests alone
   name: string; // the i18n key of the member's name
-  face: string; // the face's id: the art files are portrait-<face>.png and face-<face>.png
+  face: string; // the face's id: the art files are portrait-<face>[-<color>].png and face-<face>[-<color>].png
+  faceColor: string; // the hair colour of the face; ORIGINAL_FACE_COLOR uses the face's own file
   growthKind: GrowthKind;
   growthCap: number;
   condition: ConditionKind; // the one condition the character adds to the class's own
@@ -201,6 +205,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['swordsman-1'],
     name: 'member.name.lisa',
     face: 'swordsman-1',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'early',
     growthCap: 30,
     condition: 'lowestHpEnemy',
@@ -213,6 +218,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['swordsman-2'],
     name: 'member.name.kou',
     face: 'swordsman-2',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'late',
     growthCap: 30,
     condition: 'frontAlly',
@@ -225,6 +231,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['archer-1'],
     name: 'member.name.yuna',
     face: 'archer-1',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
     condition: 'lowestHpEnemy',
@@ -238,6 +245,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['mage-1'],
     name: 'member.name.mio',
     face: 'mage-1',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'early',
     growthCap: 30,
     condition: 'frontAlly',
@@ -250,6 +258,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['cleric-1'],
     name: 'member.name.noa',
     face: 'cleric-1',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
     condition: 'enemyTargetingAlly',
@@ -262,6 +271,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['archer-2'],
     name: 'member.name.yui',
     face: 'archer-2',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'late',
     growthCap: 30,
     condition: 'enemyTargetingAlly',
@@ -275,6 +285,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['mage-2'],
     name: 'member.name.sera',
     face: 'mage-2',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'late',
     growthCap: 30,
     condition: 'lowestHpEnemy',
@@ -287,6 +298,7 @@ export const ROSTER: Record<string, GuildMember> = {
     mastery: MASTERY_STEPS['swordsman-3'],
     name: 'member.name.gai',
     face: 'swordsman-3',
+    faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
     condition: 'toughEnemy',

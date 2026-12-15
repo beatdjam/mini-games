@@ -99,7 +99,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
       name: t(candidate.name),
-      face: portraitUrl(candidate.face),
+      face: portraitUrl(candidate.face, candidate.faceColor),
       classKind: candidate.classKind,
       level: candidate.level,
       growthCap: candidate.growthCap,

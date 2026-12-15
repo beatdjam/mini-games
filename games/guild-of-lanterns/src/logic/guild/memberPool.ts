@@ -7,6 +7,7 @@ import {
   MEMBER_GROWTH_POOL,
   NAME_POOL,
   type FaceGender,
+  type PoolFace,
 } from '../../data/memberPool.ts';
 import { ROSTER, ROSTER_ORDER, type GuildMember, type Temperament } from '../../data/roster.ts';
 import type { ConditionKind } from '../../data/gambits.ts';
@@ -23,6 +24,7 @@ export interface MemberDrawTaken {
 // and price around this.
 export interface MemberLook {
   face: string;
+  faceColor: string;
   name: string; // the i18n key, "member.name.<key>"
   temperament: Temperament;
   growthKind: GrowthKind;
@@ -64,6 +66,7 @@ export function guildMembers(seed: number): Record<string, GuildMember> {
 export function drawLook(seed: number, key: string, classKind: ClassKind, taken: MemberDrawTaken): MemberLook {
   const base = mix(seed ^ hashKey(key), 0x2c1b3c6d);
   const face = drawFace(base, classKind, taken.faces);
+  const faceColor = face.colors[mix(base, 2) % face.colors.length]!;
   const name = drawName(mix(base, 1), classKind, face.gender, taken.names);
   const temperament: Temperament = ((base >>> 8) & 1) === 0 ? 'brave' : 'cautious';
   const kinds = MEMBER_GROWTH_POOL.kinds;
@@ -72,14 +75,10 @@ export function drawLook(seed: number, key: string, classKind: ClassKind, taken:
   const growthCap = MEMBER_GROWTH_POOL.capMin + ((base >>> 16) % capSpan);
   const conditions = MEMBER_CONDITION_POOL[classKind];
   const condition = conditions[(base >>> 24) % conditions.length]!;
-  return { face: face.id, name, temperament, growthKind, growthCap, condition };
+  return { face: face.id, faceColor, name, temperament, growthKind, growthCap, condition };
 }
 
-function drawFace(
-  base: number,
-  classKind: ClassKind,
-  takenFaces: readonly string[],
-): { id: string; gender: FaceGender } {
+function drawFace(base: number, classKind: ClassKind, takenFaces: readonly string[]): PoolFace {
   const pool = FACE_POOL[classKind];
   const unused = pool.filter(face => !takenFaces.includes(face.id));
   const list = unused.length > 0 ? unused : pool;

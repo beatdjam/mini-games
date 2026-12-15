@@ -19,6 +19,7 @@ export interface BoardAllyToken {
   index: number; // the member's place in the battle party, or -1 when it cannot go out
   memberId: string | null;
   face: string | null; // the face id the member draws, or null for a seat with no member
+  faceColor: string | null; // the hair colour of that face
   seat: number;
   name: string;
   title: string;
@@ -347,6 +348,7 @@ export function boardModel(input: BoardInput): BoardModel {
       index: ally.battleIndex ?? -1,
       memberId: ally.member?.id ?? null,
       face: ally.member?.face ?? null,
+      faceColor: ally.member?.faceColor ?? null,
       seat: ally.seat,
       name: ally.name,
       title: note ? `${ally.name}${t('list.sep')}${note}` : ally.name,

@@ -298,7 +298,7 @@ export class BuildBoard {
     card.className = 'board-card';
     const face = document.createElement('img');
     face.className = 'board-face';
-    face.src = faceUrl(token.face) ?? this.emblemUrl(token.classKind);
+    face.src = faceUrl(token.face, token.faceColor) ?? this.emblemUrl(token.classKind);
     face.alt = '';
     face.draggable = false;
     face.setAttribute('aria-hidden', 'true');
