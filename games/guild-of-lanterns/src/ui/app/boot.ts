@@ -6,7 +6,7 @@ import { DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ENCOUNTER_IDS } from '../../data/encounters.ts';
 import { LOGIC_IDS } from '../../data/gambits.ts';
 import { SOUND_ROOM } from '../../data/sfx.ts';
-import { BattleField } from '../field.ts';
+import { BattleField, preloadBackdrops } from '../field.ts';
 import { BuildBoard } from '../board.ts';
 import { installLongPressHints } from '../longPressHints.ts';
 import { renderElementChart } from '../parts/elementChart.ts';
@@ -182,6 +182,7 @@ function batchFightSession(partyId: string): FightSession {
 export function startPage(): void {
   if (started) return;
   started = true;
+  preloadBackdrops();
   // The result frame ducks the scene's song, and its jingle is the page's own timer.
   setResultAudio({ jinglePlaying, playJingle: kind => playJingle(kind, sceneNow()) });
   initNavigation({ startRun, startGuildDiveFloor, finishDive, finishGuildDive, finishGuildBatch });

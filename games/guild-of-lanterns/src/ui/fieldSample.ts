@@ -1,7 +1,7 @@
 // A development sample: the six battlefield backgrounds side by side. Open it with ?dev=fields. Everything here is
 // provisional (仮); the page and the top do not link to it.
 import { BATTLE_BACKDROPS, type BattleBackdropId } from '../data/view.ts';
-import { backdropImage, backdropReady, buildBackground } from './field.ts';
+import { backdropReady, backdropState, buildBackground, prepareBackdrop } from './field.ts';
 
 const FIELD_ORDER: readonly BattleBackdropId[] = ['yard', 'forest', 'highland', 'crypt', 'storm', 'cave'];
 const SAMPLE_WIDTH = 480;
@@ -42,9 +42,11 @@ export function startFieldSample(): void {
     figure.style.background = 'var(--gl-sunk)';
 
     const canvas = sampleCanvas(id, dpr);
-    // The picture arrives after the sample appears; draw the figure once more when it does.
-    if (!backdropReady(id)) {
-      backdropImage(id).addEventListener('load', () => canvas.replaceWith(sampleCanvas(id, dpr)), { once: true });
+    // The picture settles after the sample appears; draw the figure once more when it does.
+    if (!backdropReady(id) && backdropState(id) === 'loading') {
+      void prepareBackdrop(id).then(() => {
+        if (backdropState(id) !== 'loading') canvas.replaceWith(sampleCanvas(id, dpr));
+      });
     }
 
     const caption = document.createElement('figcaption');

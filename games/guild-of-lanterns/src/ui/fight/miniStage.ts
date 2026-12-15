@@ -5,7 +5,7 @@ import { BATTLE_DUNGEON_BACKDROPS, type BattleBackdropId } from '../../data/view
 import type { BattleRun } from '../../logic/battle.ts';
 import { DESKTOP_STAGE, type StageMetrics } from '../layout.ts';
 import { drawMonster, foeImage, foeReady, MONSTER_SCALE } from '../monsters.ts';
-import { backdropImage, backdropReady, buildBackground } from './backdrop.ts';
+import { backdropState, buildBackground, prepareBackdrop } from './backdrop.ts';
 import { stageLayout } from './layout.ts';
 
 // The height at which the desktop's enemies fill the stage exactly; a shorter card shrinks them to fit. Everything here
@@ -56,12 +56,13 @@ export class MiniStage {
       this.backgroundKey = '';
     }
     const backdrop = BATTLE_DUNGEON_BACKDROPS[dungeon];
-    const key = `${backdrop}:${w}x${h}:${dpr}:${backdropReady(backdrop) ? 'art' : 'code'}`;
+    const state = backdropState(backdrop);
+    const key = `${backdrop}:${w}x${h}:${dpr}:${state}`;
     if (!this.background || this.backgroundKey !== key) {
       this.background = buildBackground(backdrop, w, h, dpr);
       this.backgroundKey = key;
     }
-    if (!backdropReady(backdrop)) this.watchBackdrop(backdrop);
+    if (state === 'loading') this.watchBackdrop(backdrop);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(this.background, 0, 0, w, h);
@@ -111,15 +112,11 @@ export class MiniStage {
   private watchBackdrop(id: BattleBackdropId): void {
     if (this.watchedBackdrops.has(id)) return;
     this.watchedBackdrops.add(id);
-    backdropImage(id).addEventListener(
-      'load',
-      () => {
-        this.background = null;
-        this.backgroundKey = '';
-        if (this.lastRun) this.draw(this.lastRun, this.lastDungeon);
-      },
-      { once: true },
-    );
+    void prepareBackdrop(id).then(() => {
+      this.background = null;
+      this.backgroundKey = '';
+      if (this.lastRun) this.draw(this.lastRun, this.lastDungeon);
+    });
   }
 }
 

@@ -2,4 +2,14 @@
 // the enemies and their plates. This file is the entry the page and the tests import.
 export { BattleField } from './fight/stage.ts';
 export type { FieldHooks, FieldLabel } from './fight/stage.ts';
-export { backdropImage, backdropReady, backdropSourceUrl, buildBackground } from './fight/backdrop.ts';
+export {
+  backdropCodeDrawCount,
+  backdropImage,
+  backdropReady,
+  backdropSourceUrl,
+  backdropState,
+  buildBackground,
+  preloadBackdrops,
+  prepareBackdrop,
+} from './fight/backdrop.ts';
+export type { BackdropState } from './fight/backdrop.ts';

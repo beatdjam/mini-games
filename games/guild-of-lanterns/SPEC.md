@@ -1183,7 +1183,9 @@
   - 真ん中を1枚の canvas の舞台にする。背景は戦場6種類（訓練場・森・高原・墓所・嵐・洞窟）のドット絵 `games/guild-of-lanterns/assets/backdrops/bg-<戦場の ID>.png`（416×134）で描く。`src/ui/fight/backdrop.ts` が戦場の ID から URL を引き、`src/ui/assets.ts` が URL ごとに1回だけ画像を読む。
   - 画像は舞台を覆う大きさ（幅と高さの大きい方に合わせる）に拡大し、ぼかさない。はみ出す分は切り、画像の下端を舞台の下端に合わせて地面を残す。
   - 画像の上には `STAGE_VIEW.backdropFilm` の薄い膜を1枚かける。下からの灯りの光・霧・周囲の暗さは、画像の上では重ねない。
-  - 画像を読み終える前と、画像を読めないときは、`BATTLE_BACKDROPS` の色と奥のシルエットで描いた背景を使う。
+  - 背景の絵はページを開いたときに6種類とも読み込み、`decode()` まで済ませる。`preloadBackdrops` in `src/ui/fight/backdrop.ts`。
+  - 画像を読み終える前は、コードで描く背景を出さず、舞台の地の色の一色のまま待つ。読み込み終わったら絵を描く。
+  - 画像を読めないときだけ、`BATTLE_BACKDROPS` の色と奥のシルエットで描いた背景を使う。階やダンジョンで背景が変わるときも同じ。
   - 戦場は試合ごとに `BATTLE_MATCH_BACKDROPS` で決め、割り当ての無い試合はリーグの既定（`BATTLE_LEAGUE_BACKDROPS`）にする。1戦は遭遇ごと（`BATTLE_ENCOUNTER_BACKDROPS`）、潜行はそのダンジョンの戦場（`BATTLE_DUNGEON_BACKDROPS`）にする。
   - 背景は大きさか戦場が変わったときだけ描き直す。画像が後から届いたときも描き直す。
   - 開発用の見本は `?dev=fields` で開き、6種類の背景を並べて見られる。トップや本編からは行けない。
