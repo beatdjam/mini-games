@@ -553,7 +553,8 @@
   - 闘技場の組は `GuildProgress.arenaParty` に、組の一覧と同じ形で持つ。組ごとの id・行き先（闘技場）・仲間・席を持つ。
   - 遭難した仲間は `GuildProgress.stranded` に、ダンジョン・階・残りの回数を持つ。倒れた仲間は `GuildProgress.downed` に、休養の残りを `GuildProgress.downedRest` に持つ。救助の種は `GuildProgress.rescueSeed` に持つ（12章）。
   - お金（`GuildProgress.money`）は借りでマイナスになる。保存もマイナスのまま読み戻す。
-  - 保存の版は `ARENA_SAVE_VERSION`。前の版の保存は読まずに、最初から始める。
+  - 保存の版は `ARENA_SAVE_VERSION`。保存の版から今の版まで、版 n の保存を n+1 の形にする段を `SAVE_MIGRATIONS` に置いて順に当ててから読む。版を上げる票は段を1つ足す。
+  - 起点の版 `ARENA_SAVE_BASE_VERSION` より前の版の保存と、段が足りない版の保存は読まずに、最初から始める。
   - 闘技場の組が空の保存は、空のまま読み戻す。遭難・倒れた仲間が多く、まだ誰も闘技場の組を組み直していない状態を保つため。
 
 ## 12. 潜行（ダンジョンと連戦）
@@ -1250,6 +1251,7 @@
   - プリセットは `GAMBITS` の9つを読み込める。短い組は、最後に「いちばん近い敵 → 攻撃」を足して作戦の枠を埋める。リーグでは出さない。
   - 試作の画面の引き返す条件は、組む画面に1行だけ置く。条件は `RETREAT_KINDS` から選び、階は `1`〜選んだダンジョンの階数、割合は `VIEW_TUNE.hpPctSteps` から選ぶ。
   - 遊び方・遭遇・レベル・4人分のルール・引き返す条件・音の設定は `core/store.ts` に保存し、開き直しても残す。保存のキーは `src/ui/save.ts` の `SAVE_KEY`。ギルドの保存は11章。
+  - ページの保存の版は `SAVE_VERSION`。版を上げる票は `SAVE_MIGRATIONS` に読み替えの段を1つ足し、版 n の保存を n+1 の形にしてから読む。起点の版 `SAVE_BASE_VERSION` より前の版と段が足りない版は最初から始める。
 - 相手の一覧と戦場の敵のカードには、属性の印に加えて、その敵に強い属性を「弱点」、その敵が効きにくくする属性を「効きにくい」として出す。属性の無い敵には出さない。
 - 戦闘は `createBattle` で作り、`stepBattle` を固定の刻みで呼んで進める。刻み・種・集計・音の合図・光は `src/ui/fight/session.ts` の `FightSession` が持ち、戦場の敵は `src/ui/fight/stage.ts` の `BattleField` が1枚の canvas に描き、敵の絵は `src/ui/monsters.ts`、メンバーの札は `src/ui/fight/seats.ts`、ログの行は `src/ui/fight/events.ts` が描く。
   - 画面は4人分のルールを `BattleOptions.partyGambits` で渡す。比べる道具は職業ごとの `GAMBITS` を渡す。

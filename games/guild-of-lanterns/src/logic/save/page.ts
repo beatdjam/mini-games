@@ -23,11 +23,14 @@ import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { SOUND_DEFAULT, type SoundSettings } from '../../data/sfx.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
 import type { ClassKind, DungeonId, Element, EncounterId } from '../../data/types.ts';
+import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export { actionAllowed };
 
 export const SAVE_KEY = 'guild-of-lanterns/gambit-page';
 export const SAVE_VERSION = 2;
+// The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
+export const SAVE_BASE_VERSION = 2;
 
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
@@ -267,10 +270,37 @@ function sanitizeSettings(raw: unknown): SoundSettings {
   };
 }
 
-// The save as the page reads it: fields an older save does not have fall back to the starting values. A save from an
-// older version starts from the beginning, as the guild's does.
-export function readPageSave(data: PageSave): PageSave {
-  if (data.v !== SAVE_VERSION) return defaultPageSave();
+// One step for each version: the function under key n turns the stored shape at version n into the shape at n+1. A
+// ticket that changes the saved shape raises SAVE_VERSION and adds its step here at the same time.
+export type PageSaveMigration = SaveMigration<PageSave>;
+export const SAVE_MIGRATIONS: Record<number, PageSaveMigration> = {};
+
+// The save as the page reads it: older saves are carried forward to the current shape, and fields the save does not
+// have fall back to the starting values. A save before the base version or with a missing step starts from the
+// beginning, as the guild's does.
+export function readPageSave(data: PageSave, raw: unknown = null): PageSave {
+  return readPageSaveVersion(data, raw, SAVE_VERSION, SAVE_MIGRATIONS);
+}
+
+// The save as the page reads it at a given version. A save with no stored value is the defaults the store built. A
+// stored save runs every step from its version to `version` first, then the current readers fill every missing field.
+export function readPageSaveVersion(
+  data: PageSave,
+  raw: unknown,
+  version: number,
+  migrations: Readonly<Record<number, PageSaveMigration>> = SAVE_MIGRATIONS,
+): PageSave {
+  let saved = data;
+  if (raw !== null) {
+    const migrated = migrateSave<PageSave>(raw, version, SAVE_BASE_VERSION, migrations);
+    if (migrated === null) return defaultPageSave();
+    saved = migrated;
+  }
+  return readCurrentPageSave(saved);
+}
+
+function readCurrentPageSave(data: PageSave): PageSave {
+  if (!data || typeof data !== 'object') return defaultPageSave();
   const dungeon = isLocation(String(data.dungeon)) ? (data.dungeon as PageLocation) : 'arena';
   const encounter = isEncounter(String(data.encounter)) ? (data.encounter as EncounterId) : 'field';
   const level = LEVELS.includes(data.level as (typeof LEVELS)[number]) ? data.level : 1;

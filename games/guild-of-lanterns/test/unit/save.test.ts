@@ -1,4 +1,16 @@
 import { expect, test } from 'vitest';
+import { INITIAL_MEMBERS } from '../../src/data/roster.ts';
+import { START_TUNE } from '../../src/data/guild.ts';
+import { WIPE_TUNE } from '../../src/data/dive.ts';
+import { defaultPageSave, readPageSaveVersion } from '../../src/logic/save/page.ts';
+import {
+  ARENA_SAVE_BASE_VERSION,
+  ARENA_SAVE_VERSION,
+  readGuildSave,
+  readGuildSaveVersion,
+  type RawGuildSave,
+} from '../../src/logic/save/guild.ts';
+import { loadGuildProgress } from '../../src/ui/arenaSave.ts';
 import {
   defaultFallbacks,
   defaultRules,
@@ -8,6 +20,7 @@ import {
   SAVE_VERSION,
   writePageSave,
 } from '../../src/ui/save.ts';
+import saveV19Raw from '../fixtures/save-v19.json?raw';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -86,4 +99,125 @@ test('a save with the older rules opens with the starting rules', () => {
   );
   const loaded = loadPageSave();
   expect(loaded.rules).toEqual(defaultRules());
+});
+
+test('the page save is kept when the version goes up one, and a missing step starts over', () => {
+  const saved = {
+    ...defaultPageSave(),
+    dungeon: 'single' as const,
+    level: 3,
+    settings: { sfx: 0.5, bgm: 0.3, muted: true },
+  };
+  let ran = 0;
+  const loaded = readPageSaveVersion(saved, saved, SAVE_VERSION + 1, {
+    [SAVE_VERSION]: raw => {
+      ran++;
+      return raw;
+    },
+  });
+  expect(ran).toBe(1);
+  expect(loaded.dungeon).toBe('single');
+  expect(loaded.level).toBe(3);
+  expect(loaded.settings).toEqual({ sfx: 0.5, bgm: 0.3, muted: true });
+  expect(readPageSaveVersion(saved, saved, SAVE_VERSION + 1, {})).toEqual(defaultPageSave());
+});
+
+test('the master guild save is kept when the version goes up one', () => {
+  const saved = JSON.parse(saveV19Raw) as {
+    members: Record<string, unknown>;
+    memberExp: Record<string, number>;
+    money: number;
+    materials: number;
+    conquered: string[];
+    roster: string[];
+    diveParties: unknown[];
+  };
+  let ran = 0;
+  const loaded = readGuildSaveVersion(saved as RawGuildSave, saved as RawGuildSave, ARENA_SAVE_VERSION + 1, {
+    [ARENA_SAVE_VERSION]: raw => {
+      ran++;
+      return raw;
+    },
+  });
+  expect(ran).toBe(1);
+  expect(loaded.roster).toEqual(saved.roster);
+  expect(loaded.members).toEqual(saved.members);
+  expect(loaded.memberExp).toEqual(saved.memberExp);
+  expect(loaded.money).toBe(saved.money);
+  expect(loaded.materials).toBe(saved.materials);
+  expect(loaded.conquered).toEqual(saved.conquered);
+  expect(loaded.diveParties).toEqual(saved.diveParties);
+});
+
+test('a save before the base version or without its step starts from the beginning', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  store.clear();
+  store.set('guild-of-lanterns/arena', JSON.stringify({ ...saved, v: ARENA_SAVE_BASE_VERSION - 1 }));
+  const old = loadGuildProgress();
+  expect(old.cleared).toBe(0);
+  expect(old.roster).toEqual(INITIAL_MEMBERS);
+  expect(old.money).toBe(START_TUNE.money);
+  expect(readGuildSaveVersion(saved, saved, ARENA_SAVE_VERSION + 1, {})).toMatchObject({
+    cleared: 0,
+    roster: [...INITIAL_MEMBERS],
+    money: START_TUNE.money,
+  });
+});
+
+test('a broken guild save starts from the beginning without throwing', () => {
+  store.clear();
+  store.set('guild-of-lanterns/arena', '{"v": 19, "cleared": ');
+  const loaded = loadGuildProgress();
+  expect(loaded.cleared).toBe(0);
+  expect(loaded.roster).toEqual(INITIAL_MEMBERS);
+  expect(loaded.money).toBe(START_TUNE.money);
+});
+
+test('missing or wrong guild save fields take their defaults', () => {
+  const broken = {
+    v: ARENA_SAVE_VERSION,
+    cleared: 'x',
+    bosses: 'x',
+    roster: 3,
+    arenaParty: 'x',
+    rules: 'x',
+    fallbacks: 'x',
+    fresh: 'x',
+    dives: 'x',
+    settledDives: 'x',
+    diveParties: 'x',
+    stranded: 'x',
+    downed: ['swordsman-1'],
+    downedRest: { 'swordsman-1': 'x' },
+    rescueSeed: 'x',
+    memberExp: 'x',
+    money: 'x',
+    materials: 'x',
+    guildSeed: 'x',
+    members: 'x',
+    scouts: 'x',
+    scoutSeed: 'x',
+    departed: 'x',
+    retired: 'x',
+    barracksStage: 'x',
+    trainingStage: 'x',
+    teachers: 'x',
+    apprentices: 'x',
+    trainingOpen: 'x',
+    trainingNoticeSeen: 'x',
+    introClosed: 'x',
+    clearSeen: 'x',
+  } as RawGuildSave;
+  const loaded = readGuildSave(broken, broken);
+  expect(loaded.cleared).toBe(0);
+  expect(loaded.conquered).toEqual([]);
+  expect(loaded.bosses).toEqual([]);
+  expect(loaded.roster).toEqual(INITIAL_MEMBERS);
+  expect(loaded.fresh).toEqual([]);
+  expect(loaded.downedRest['swordsman-1']).toBe(WIPE_TUNE.restAfter);
+  expect(loaded.rescueSeed).toBe(WIPE_TUNE.rescueSeed);
+  expect(loaded.money).toBe(START_TUNE.money);
+  expect(loaded.materials).toBe(0);
+  expect(loaded.trainingOpen).toBe(false);
+  expect(loaded.clearSeen).toBe(false);
 });
