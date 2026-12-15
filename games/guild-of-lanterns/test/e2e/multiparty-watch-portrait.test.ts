@@ -59,6 +59,18 @@ test('the watch screen stacks its small battles in one column', async () => {
     const rect = card.getBoundingClientRect();
     expect(rect.left).toBeGreaterThanOrEqual(-0.5);
     expect(rect.right).toBeLessThanOrEqual(W + 0.5);
+    const members = [...card.querySelectorAll<HTMLElement>('.watch-member')];
+    expect(members).toHaveLength(4);
+    for (const member of members) {
+      expect(member.querySelector('.watch-member-bar[data-bar="hp"]')).toBeTruthy();
+      const box = member.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(rect.left - 0.5);
+      expect(box.right).toBeLessThanOrEqual(rect.right + 0.5);
+    }
+    const head = card.querySelector<HTMLElement>('.watch-card-head')!;
+    expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth + 1);
+    const row = card.querySelector<HTMLElement>('.watch-members')!;
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
   }
   noSideScroll('watch');
 });

@@ -1,6 +1,7 @@
 // The guild's save shape: the arena's cleared count, the conquered leagues, the archive, the roster, who goes out and
 // the rules each member keeps. The shape and the reading of an older save stay here, without a page, so a test can read
-// one without localStorage. ui/app/storage.ts writes it. A save from an older version starts from the beginning.
+// one without localStorage. ui/app/storage.ts writes it. A save from an earlier version is carried forward one step per
+// version from ARENA_SAVE_BASE_VERSION; a version before it or a missing step starts from the beginning.
 import {
   COMMON_ACTIONS,
   RETREAT_KINDS,
@@ -16,9 +17,10 @@ import { WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
-import { SCOUT_TUNE, FACILITY_TUNE, type FacilityKind } from '../../data/guild.ts';
+import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import {
+  CLASS_MASTERY_STEPS,
   INITIAL_MEMBERS,
   ROSTER,
   ROSTER_ORDER,
@@ -49,9 +51,12 @@ import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
 import type { BossId, ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
+import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
 export const ARENA_SAVE_VERSION = 19;
+// The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
+export const ARENA_SAVE_BASE_VERSION = 19;
 
 export interface RawGuildSave {
   v?: unknown;
@@ -94,16 +99,40 @@ export function defaultGuildSave(): GuildProgress {
   return createGuildProgress();
 }
 
-// The guild as the page reads it: the saved values converted to the current shape, or a new guild for an older save.
+// One step for each version: the function under key n turns the stored shape at version n into the shape at n+1. A
+// ticket that changes the saved shape raises ARENA_SAVE_VERSION and adds its step here at the same time.
+export type GuildSaveMigration = SaveMigration<RawGuildSave>;
+export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {};
+
+// The guild as the page reads it: older saves are carried forward to the current shape, or a new guild starts when the
+// save is too old or a step is missing.
 export function readGuildSave(data: RawGuildSave, raw: RawGuildSave | null): GuildProgress {
-  // The conditions a member may use no longer come from the saved archive, so a save from an older version starts from
-  // the beginning.
-  if (raw !== null && raw.v !== ARENA_SAVE_VERSION) return createGuildProgress();
+  return readGuildSaveVersion(data, raw, ARENA_SAVE_VERSION, SAVE_MIGRATIONS);
+}
+
+// The guild as the page reads it at a given version. A save with no stored value is the defaults the store built. A
+// stored save runs every step from its version to `version` first, then the current readers fill every missing field.
+export function readGuildSaveVersion(
+  data: RawGuildSave,
+  raw: RawGuildSave | null,
+  version: number,
+  migrations: Readonly<Record<number, GuildSaveMigration>> = SAVE_MIGRATIONS,
+): GuildProgress {
+  let saved = data;
+  if (raw !== null) {
+    const migrated = migrateSave<RawGuildSave>(raw, version, ARENA_SAVE_BASE_VERSION, migrations);
+    if (migrated === null) return createGuildProgress();
+    saved = migrated;
+  }
+  return readCurrentGuildSave(saved);
+}
+
+function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   const cleared = clampCleared(data.cleared);
   const conquered = readConquered(data.conquered, cleared);
-  // A save from this version names every member player and scout. The default guild is read only when no save exists,
-  // so a page load does not draw a second set of people.
-  const saved = raw ?? data;
+  // A save names every member player and scout. The default guild is read only when no save exists, so a page load
+  // does not draw a second set of people.
+  const saved = data;
   const guildSeed = readSeed(saved.guildSeed);
   const members = readMembers(saved.members, guildSeed);
   const scoutSeed = readScoutSeed(saved.scoutSeed);
@@ -576,7 +605,8 @@ function readDownedRest(raw: unknown, downed: readonly string[]): Record<string,
   const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const rest: Record<string, number> = {};
   for (const id of downed) {
-    rest[id] = clampCount(saved[id] ?? WIPE_TUNE.restAfter, 1, WIPE_TUNE.restAfter);
+    const value = readNumber(saved[id]);
+    rest[id] = value === null ? WIPE_TUNE.restAfter : clampCount(value, 1, WIPE_TUNE.restAfter);
   }
   return rest;
 }
@@ -663,7 +693,7 @@ function readMember(id: string, raw: unknown): GuildMember | null {
     row: value.row,
     temperament: value.temperament as Temperament,
     ...(value.classKind === 'mage' && elements.length > 0 ? { elements } : {}),
-    ...(slot?.mastery ? { mastery: slot.mastery } : {}),
+    mastery: slot?.mastery ?? CLASS_MASTERY_STEPS[value.classKind as ClassKind],
     name,
     face,
     growthKind: value.growthKind as GrowthKind,
@@ -795,10 +825,11 @@ function readCount(value: unknown): number {
   return number === null ? 0 : Math.max(0, Math.floor(number));
 }
 
-// The guild's money: a loan may leave it below zero, and the save keeps the debt.
+// The guild's money: a loan may leave it below zero, and the save keeps the debt. A missing or broken value starts at
+// the new guild's money.
 function readMoney(value: unknown): number {
   const number = readNumber(value);
-  return number === null ? 0 : Math.trunc(number);
+  return number === null ? START_TUNE.money : Math.trunc(number);
 }
 
 function clampCount(value: unknown, min: number, max: number): number {

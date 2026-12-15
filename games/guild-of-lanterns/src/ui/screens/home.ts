@@ -19,6 +19,7 @@ import {
   trainingHallOpen,
   type GuildProgress,
 } from '../../logic/arena.ts';
+import { guildDiveFloor } from '../../logic/guildDive.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
@@ -34,7 +35,7 @@ export type HomeTarget =
   | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number] }
   | { kind: 'match'; league: string; match: number };
 
-export type HomeCardKind = 'training' | 'debt' | 'rescue' | 'member' | 'match';
+export type HomeCardKind = 'training' | 'debt' | 'rescue' | 'dive' | 'member' | 'match';
 
 // One card: the small kind, the name, the numbers, the way in, and where the way in goes.
 export interface HomeCard {
@@ -144,6 +145,24 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
       meta: t('home.rescueMeta', { n: request.left }),
       go: t('home.goReception'),
       target: { kind: 'reception' },
+    });
+  }
+
+  // The dives still out, in dungeon order and shallowest floor first.
+  const diving = [...arena.dives]
+    .filter(dive => !dive.end)
+    .sort((a, b) => dungeonOrder(a.dungeon) - dungeonOrder(b.dungeon) || a.floorIndex - b.floorIndex);
+  for (const dive of diving) {
+    add({
+      kind: 'dive',
+      tag: t('home.dive'),
+      title: t('home.diveTitle', {
+        dungeon: t(`dungeon.${dive.dungeon}`),
+        floor: guildDiveFloor(dive),
+      }),
+      meta: t('guild.divePartyCount', { n: dive.members.length }),
+      go: t('home.goDungeons'),
+      target: { kind: 'dungeons' },
     });
   }
 

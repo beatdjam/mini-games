@@ -180,6 +180,14 @@ export const MASTERY_STEPS: Readonly<Record<string, readonly MasteryStep[]>> = {
   ],
 };
 
+// The table a scout of the class brings: the table of the class's first slot. Everything here is provisional (仮).
+export const CLASS_MASTERY_STEPS: Readonly<Record<ClassKind, readonly MasteryStep[]>> = {
+  swordsman: MASTERY_STEPS['swordsman-1']!,
+  archer: MASTERY_STEPS['archer-1']!,
+  mage: MASTERY_STEPS['mage-1']!,
+  cleric: MASTERY_STEPS['cleric-1']!,
+};
+
 // The eight slots a guild fills: two swordsmen, an archer and a mage at the start, then the four a league brings. A
 // guild draws the person in each slot, so these rows keep the class, row, attributes and mastery the slot brings; the
 // face, name, temperament, growth and condition here are the fixed guild a test builds. Everything here is provisional

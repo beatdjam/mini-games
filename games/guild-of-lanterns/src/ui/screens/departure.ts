@@ -14,14 +14,18 @@ import { BACK_SEATS, FORMATION_TUNE, FRONT_SEATS, SEATS, formationFrontMax, seat
 import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
 import {
+  detachDivePartyMember,
   diveDeparture,
   divePartyDeparture,
+  divePartyFor,
+  divingMemberIds,
   memberDef,
   memberSeat,
   partySeats,
   readyMemberIds,
   seatedMembers,
   setArenaParty,
+  syncDivePartyDraft,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import {
@@ -48,10 +52,20 @@ import { writeGuildProgress } from '../arenaSave.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
+export interface DepartureMarkModel {
+  kind: string;
+  text: string;
+}
+
+export type DepartureMemberKind = 'picked' | 'free' | 'other' | 'unavailable';
+
 export interface DepartureMemberModel {
   id: string;
   name: string;
   picked: boolean;
+  available: boolean;
+  kind: DepartureMemberKind;
+  marks: DepartureMarkModel[];
 }
 
 export interface DepartureModel {
@@ -59,6 +73,16 @@ export interface DepartureModel {
   members: DepartureMemberModel[];
   full: boolean;
 }
+
+// The build screen's own party: the arena's party, or the remembered dive party the dungeon builds (null while a new
+// dungeon has no remembered party yet). A member in the party being built wears no party mark.
+export interface DepartureModelOptions {
+  arena?: boolean;
+  currentPartyId?: string | null;
+}
+
+// The departure's one-line notice after a press, kept until the next press or another screen opens.
+let diveNotice: string | null = null;
 
 export interface DepartureChoice {
   picks: string[];
@@ -72,16 +96,57 @@ export interface DeparturePickOptions {
   refresh(): void;
 }
 
-// The members who can go out now, in the guild's order, marked when picked.
-export function departureModel(arena: GuildProgress, picks: readonly string[], label: string): DepartureModel {
+// The guild's members as departure chips, in the order a party builder meets them: the party's own members, the free
+// members, the members in another party, and the members who cannot go out. Each chip wears the marks of the other
+// parties it sits in and of the states that keep it home.
+export function departureModel(
+  arena: GuildProgress,
+  picks: readonly string[],
+  label: string,
+  options: DepartureModelOptions = {},
+): DepartureModel {
   const picked = new Set(picks);
-  return {
-    label,
-    members: readyMemberIds(arena)
-      .filter(id => memberDef(arena, id) !== undefined)
-      .map(id => ({ id, name: memberNameById(arena, id), picked: picked.has(id) })),
-    full: picks.length >= partySeats(arena.cleared),
-  };
+  const ready = new Set(readyMemberIds(arena));
+  const diving = new Set(divingMemberIds(arena));
+  const isArena = options.arena ?? label === t('guild.arenaParty');
+  let currentPartyId = options.currentPartyId ?? null;
+  if (!isArena && options.currentPartyId === undefined) {
+    currentPartyId = arena.diveParties.find(party => party.members.some(id => picked.has(id)))?.id ?? null;
+  }
+  const parties = arena.diveParties.map((party, index) => ({ party, index }));
+  const members = arena.roster
+    .filter(id => memberDef(arena, id) !== undefined)
+    .map(id => {
+      const available = ready.has(id);
+      const own = available && picked.has(id);
+      const marks: DepartureMarkModel[] = [];
+      if (!isArena && arena.arenaParty.members.includes(id)) {
+        marks.push({ kind: 'arena', text: t('guild.arenaPartyShort') });
+      }
+      const otherParty = parties.find(item => item.party.id !== currentPartyId && item.party.members.includes(id));
+      if (otherParty) marks.push({ kind: 'party', text: t('guild.divePartyName', { n: otherParty.index + 1 }) });
+      if (diving.has(id)) marks.push({ kind: 'diving', text: t('guild.diving') });
+      if (arena.stranded[id]) marks.push({ kind: 'stranded', text: t('guild.strandedShort') });
+      if (arena.downed.includes(id)) marks.push({ kind: 'downed', text: t('guild.downed') });
+      if (arena.retired.includes(id)) marks.push({ kind: 'retired', text: t('guild.retired') });
+      if (arena.teachers.includes(id)) marks.push({ kind: 'teacher', text: t('guild.teacher') });
+      else if (Object.values(arena.apprentices).includes(id)) {
+        marks.push({ kind: 'apprentice', text: t('guild.apprentice') });
+      }
+      const inOther = marks.some(mark => mark.kind === 'arena' || mark.kind === 'party');
+      const kind: DepartureMemberKind = !available ? 'unavailable' : own ? 'picked' : inOther ? 'other' : 'free';
+      return { id, name: memberNameById(arena, id), picked: own, available, kind, marks };
+    });
+  const order: Record<DepartureMemberKind, number> = { picked: 0, free: 1, other: 2, unavailable: 3 };
+  members.sort((a, b) => order[a.kind] - order[b.kind]);
+  return { label, members, full: picks.length >= partySeats(arena.cleared) };
+}
+
+// The dive party the dungeon build screen edits: the party the page names, or the dungeon's remembered party.
+function currentDivePartyId(arena: GuildProgress): string | null {
+  const named = divePartyId();
+  if (named !== null) return named;
+  return divePartyFor(arena, diveDungeon())?.id ?? null;
 }
 
 // The arena's party in the departure's shape: the members in seat order and their seats.
@@ -97,6 +162,7 @@ export function arenaDeparture(arena: GuildProgress): DepartureChoice {
 // from the arena's deployed members and the first retreat row.
 export function resetDivePicks(): void {
   const arena = guildArena();
+  diveNotice = null;
   if (pageMode() === 'league') {
     const choice = arenaDeparture(arena);
     setDivePicks(choice.picks);
@@ -216,8 +282,16 @@ export function toggleDivePick(id: string, options: DeparturePickOptions): void 
   if (options.diving) return;
   const arena = guildArena();
   if (pageMode() === 'league') {
-    const next = chooseDepartureMember(arena, arenaDeparture(arena), id, options.selectedId);
+    const before = arenaDeparture(arena);
+    const next = chooseDepartureMember(arena, before, id, options.selectedId);
     if (!next) return;
+    diveNotice = null;
+    if (!before.picks.includes(id)) {
+      const left = detachDivePartyMember(arena, id, null);
+      if (left >= 0) {
+        diveNotice = t('guild.divePartyRemoved', { party: t('guild.divePartyName', { n: left + 1 }) });
+      }
+    }
     setArenaParty(arena, { members: next.picks, seats: next.seats });
     writeGuildProgress(arena);
     setDivePicks(next.picks);
@@ -226,8 +300,19 @@ export function toggleDivePick(id: string, options: DeparturePickOptions): void 
     return;
   }
   if (pageMode() !== 'dungeon') return;
-  const next = chooseDepartureMember(arena, { picks: divePicks(), seats: divePickSeats() }, id, options.selectedId);
+  const before = { picks: divePicks(), seats: divePickSeats() };
+  const next = chooseDepartureMember(arena, before, id, options.selectedId);
   if (!next) return;
+  diveNotice = null;
+  const currentId = currentDivePartyId(arena);
+  if (!before.picks.includes(id)) {
+    const left = detachDivePartyMember(arena, id, currentId);
+    if (left >= 0) {
+      diveNotice = t('guild.divePartyRemoved', { party: t('guild.divePartyName', { n: left + 1 }) });
+      if (currentId !== null) syncDivePartyDraft(arena, currentId, next.picks, next.seats);
+      writeGuildProgress(arena);
+    }
+  }
   setDivePicks(next.picks);
   setDivePickSeats(next.seats);
   options.refresh();
@@ -282,7 +367,11 @@ export function renderDivePicks(diving: boolean): void {
   }
   box.hidden = false;
   box.replaceChildren();
-  const model = departureModel(guildArena(), divePicks(), t(arena ? 'guild.arenaParty' : 'guild.diveParty'));
+  const progress = guildArena();
+  const model = departureModel(progress, divePicks(), t(arena ? 'guild.arenaParty' : 'guild.diveParty'), {
+    arena,
+    currentPartyId: arena ? null : currentDivePartyId(progress),
+  });
   const label = document.createElement('span');
   label.className = 'dive-picks-label';
   label.textContent = model.label;
@@ -292,10 +381,34 @@ export function renderDivePicks(diving: boolean): void {
     button.type = 'button';
     button.className = 'dive-pick gl-chip';
     button.dataset.divePick = member.id;
-    button.textContent = member.name;
+    button.dataset.kind = member.kind;
+    const name = document.createElement('span');
+    name.className = 'dive-pick-name';
+    name.textContent = member.name;
+    button.append(name);
+    for (const mark of member.marks) {
+      const node = document.createElement('span');
+      node.className = `dive-pick-mark dive-pick-mark-${mark.kind}`;
+      node.dataset.mark = mark.kind;
+      node.textContent = mark.text;
+      button.append(node);
+    }
     button.setAttribute('aria-pressed', String(member.picked));
     if (member.picked) button.classList.add('picked');
+    if (!member.available) {
+      button.disabled = true;
+      button.classList.add('unavailable');
+      button.setAttribute('aria-disabled', 'true');
+    }
     box.append(button);
+  }
+  if (diveNotice !== null) {
+    const notice = document.createElement('span');
+    notice.className = 'dive-picks-notice';
+    notice.dataset.role = 'notice';
+    notice.setAttribute('role', 'status');
+    notice.textContent = diveNotice;
+    box.append(notice);
   }
 }
 

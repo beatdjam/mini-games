@@ -76,6 +76,42 @@ test('a remembered member who cannot go out is left out and its seat stays empty
   expect(choice.seats).toEqual({ 'swordsman-1': 1 });
 });
 
+test('a party that sets out keeps its members and stays in the list while they are out', () => {
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 1,
+    members: ['swordsman-1', 'archer-1'],
+    seats: [1, 6],
+    retreat: [{ when: { kind: 'reachedFloor', floor: 2 } }],
+  });
+  expect(dive).not.toBeNull();
+  expect(dive!.partyId).toBeDefined();
+  const party = progress.diveParties.find(item => item.id === dive!.partyId);
+  expect(party?.members).toEqual(['swordsman-1', 'archer-1']);
+  // The party stays in the list even though its members are out and cannot go out again now.
+  const choice = diveDeparture(progress, 'forest');
+  expect(choice.remembered).toBe(true);
+  expect(choice.picks).toEqual([]);
+});
+
+test('a remembered member who cannot go out is kept in the party when others set out', () => {
+  const progress = rememberedGuild();
+  const before = progress.diveParties[0]!;
+  progress.stranded['archer-1'] = { dungeon: 'forest', floor: 2, left: 3 };
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 2,
+    members: ['swordsman-1'],
+    seats: [1],
+    retreat: [{ when: { kind: 'reachedFloor', floor: 2 } }],
+    partyId: before.id,
+  });
+  expect(dive).not.toBeNull();
+  expect(progress.diveParties[0]?.members).toEqual(['swordsman-1', 'archer-1']);
+  expect(progress.diveParties[0]?.seats).toEqual({ 'swordsman-1': 1, 'archer-1': 6 });
+});
+
 test('the remembered parties are saved and read back', () => {
   store.clear();
   const progress = rememberedGuild();

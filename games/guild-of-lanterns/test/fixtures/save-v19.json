@@ -1,0 +1,785 @@
+{
+  "v": 19,
+  "cleared": 15,
+  "conquered": [
+    "novice",
+    "horde",
+    "crypt",
+    "deep"
+  ],
+  "bosses": [],
+  "roster": [
+    "swordsman-1",
+    "swordsman-2",
+    "archer-1",
+    "mage-1",
+    "cleric-1",
+    "archer-2",
+    "mage-2",
+    "swordsman-3"
+  ],
+  "arenaParty": {
+    "id": "arena-party",
+    "destination": "arena",
+    "members": [
+      "swordsman-1",
+      "swordsman-2",
+      "archer-1",
+      "mage-1"
+    ],
+    "seats": {
+      "swordsman-1": 1,
+      "archer-1": 4,
+      "mage-1": 5,
+      "swordsman-2": 2
+    },
+    "retreat": []
+  },
+  "rules": {
+    "swordsman-1": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "swordsman-2": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "archer-1": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "mage-1": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "cleric-1": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "archer-2": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "mage-2": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ],
+    "swordsman-3": [
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      },
+      {
+        "when": {
+          "kind": "nearestEnemy"
+        },
+        "then": "attack"
+      }
+    ]
+  },
+  "fallbacks": {
+    "swordsman-1": "attack",
+    "swordsman-2": "attack",
+    "archer-1": "attack",
+    "mage-1": "attack",
+    "cleric-1": "attack",
+    "archer-2": "attack",
+    "mage-2": "attack",
+    "swordsman-3": "attack"
+  },
+  "fresh": [],
+  "dungeons": [
+    "forest",
+    "cave",
+    "catacomb"
+  ],
+  "dives": [],
+  "settledDives": [],
+  "diveParties": [
+    {
+      "id": "dive-party-1",
+      "destination": "forest",
+      "members": [
+        "archer-1",
+        "swordsman-1"
+      ],
+      "seats": {
+        "archer-1": 6,
+        "swordsman-1": 1
+      },
+      "retreat": [
+        {
+          "when": {
+            "kind": "reachedFloor",
+            "floor": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "dive-party-2",
+      "destination": "cave",
+      "members": [
+        "mage-1",
+        "cleric-1",
+        "archer-2"
+      ],
+      "seats": {
+        "mage-1": 3,
+        "cleric-1": 5,
+        "archer-2": 2
+      },
+      "retreat": [
+        {
+          "when": {
+            "kind": "never"
+          }
+        }
+      ]
+    }
+  ],
+  "stranded": {},
+  "downed": [],
+  "downedRest": {},
+  "rescueSeed": 1,
+  "memberExp": {
+    "swordsman-1": 320,
+    "swordsman-2": 341,
+    "archer-1": 341,
+    "mage-1": 341,
+    "cleric-1": 341,
+    "archer-2": 2222,
+    "mage-2": 6400,
+    "swordsman-3": 13427
+  },
+  "money": -25,
+  "materials": 47,
+  "guildSeed": 1,
+  "members": {
+    "swordsman-1": {
+      "id": "swordsman-1",
+      "classKind": "swordsman",
+      "row": "front",
+      "temperament": "brave",
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "heavyBlow"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "trip"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "assault"
+          ]
+        },
+        {
+          "rank": 4,
+          "actions": [
+            "taunt"
+          ]
+        }
+      ],
+      "name": "member.name.lisa",
+      "face": "swordsman-1",
+      "growthKind": "early",
+      "growthCap": 30,
+      "condition": "lowestHpEnemy"
+    },
+    "swordsman-2": {
+      "id": "swordsman-2",
+      "classKind": "swordsman",
+      "row": "front",
+      "temperament": "cautious",
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "coverFront"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "trip"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "taunt"
+          ]
+        }
+      ],
+      "name": "member.name.kou",
+      "face": "swordsman-2",
+      "growthKind": "late",
+      "growthCap": 30,
+      "condition": "frontAlly"
+    },
+    "archer-1": {
+      "id": "archer-1",
+      "classKind": "archer",
+      "row": "back",
+      "temperament": "brave",
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "aimedShot"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "doubleShot"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "interruptShot"
+          ]
+        },
+        {
+          "rank": 4,
+          "actions": [
+            "slowArrow"
+          ]
+        }
+      ],
+      "name": "member.name.yuna",
+      "face": "archer-1",
+      "growthKind": "normal",
+      "growthCap": 30,
+      "condition": "lowestHpEnemy"
+    },
+    "mage-1": {
+      "id": "mage-1",
+      "classKind": "mage",
+      "row": "back",
+      "temperament": "cautious",
+      "elements": [
+        "fire",
+        "water"
+      ],
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "fireAttack"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "waterAttack"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "aoe"
+          ]
+        },
+        {
+          "rank": 4,
+          "actions": [
+            "mend"
+          ]
+        }
+      ],
+      "name": "member.name.mio",
+      "face": "mage-1",
+      "growthKind": "early",
+      "growthCap": 30,
+      "condition": "frontAlly"
+    },
+    "cleric-1": {
+      "id": "cleric-1",
+      "classKind": "cleric",
+      "row": "back",
+      "temperament": "cautious",
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "heal",
+            "prayer"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "purify"
+          ]
+        }
+      ],
+      "name": "member.name.noa",
+      "face": "cleric-1",
+      "growthKind": "normal",
+      "growthCap": 30,
+      "condition": "enemyTargetingAlly"
+    },
+    "archer-2": {
+      "id": "archer-2",
+      "classKind": "archer",
+      "row": "back",
+      "temperament": "cautious",
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "slowArrow"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "aimedShot"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "interruptShot"
+          ]
+        },
+        {
+          "rank": 4,
+          "actions": [
+            "doubleShot"
+          ]
+        }
+      ],
+      "name": "member.name.yui",
+      "face": "archer-2",
+      "growthKind": "late",
+      "growthCap": 30,
+      "condition": "enemyTargetingAlly"
+    },
+    "mage-2": {
+      "id": "mage-2",
+      "classKind": "mage",
+      "row": "back",
+      "temperament": "brave",
+      "elements": [
+        "wind",
+        "earth",
+        "light"
+      ],
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "windAttack"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "earthAttack"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "lightAttack"
+          ]
+        },
+        {
+          "rank": 4,
+          "actions": [
+            "aoe"
+          ]
+        }
+      ],
+      "name": "member.name.sera",
+      "face": "mage-2",
+      "growthKind": "late",
+      "growthCap": 30,
+      "condition": "lowestHpEnemy"
+    },
+    "swordsman-3": {
+      "id": "swordsman-3",
+      "classKind": "swordsman",
+      "row": "front",
+      "temperament": "brave",
+      "mastery": [
+        {
+          "rank": 1,
+          "actions": [
+            "assault"
+          ]
+        },
+        {
+          "rank": 2,
+          "actions": [
+            "trip"
+          ]
+        },
+        {
+          "rank": 3,
+          "actions": [
+            "heavyBlow"
+          ]
+        },
+        {
+          "rank": 4,
+          "actions": [
+            "taunt"
+          ]
+        }
+      ],
+      "name": "member.name.gai",
+      "face": "swordsman-3",
+      "growthKind": "normal",
+      "growthCap": 30,
+      "condition": "toughEnemy"
+    }
+  },
+  "scouts": [
+    {
+      "id": "scout-1-0",
+      "name": "member.name.rin",
+      "face": "scout-archer-2-blond",
+      "classKind": "archer",
+      "temperament": "cautious",
+      "level": 26,
+      "growthKind": "early",
+      "growthCap": 27,
+      "condition": "enemyTargetingAlly",
+      "price": 125
+    },
+    {
+      "id": "scout-1-1",
+      "name": "member.name.hina",
+      "face": "scout-archer-2-black",
+      "classKind": "archer",
+      "temperament": "cautious",
+      "level": 28,
+      "growthKind": "early",
+      "growthCap": 29,
+      "condition": "lowestHpEnemy",
+      "price": 133
+    },
+    {
+      "id": "scout-1-2",
+      "name": "member.name.shion",
+      "face": "scout-cleric-2-silver",
+      "classKind": "cleric",
+      "temperament": "brave",
+      "level": 21,
+      "growthKind": "late",
+      "growthCap": 27,
+      "condition": "enemyTargetingAlly",
+      "price": 110
+    }
+  ],
+  "scoutSeed": 1,
+  "departed": [],
+  "retired": [],
+  "barracksStage": 0,
+  "trainingStage": 0,
+  "teachers": [],
+  "apprentices": {},
+  "trainingOpen": false,
+  "trainingNoticeSeen": true,
+  "introClosed": true,
+  "clearSeen": true
+}

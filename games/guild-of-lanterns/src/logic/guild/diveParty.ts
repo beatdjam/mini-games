@@ -73,6 +73,55 @@ export function removeDiveParty(progress: GuildProgress, id: string): boolean {
   return true;
 }
 
+// Take a member out of every remembered dive party except the one named: the guild gives each member to one party.
+// The result is the index of the first party the member left, or -1 when the member was in none.
+export function detachDivePartyMember(
+  progress: GuildProgress,
+  memberId: string,
+  keepPartyId: string | null = null,
+): number {
+  let left = -1;
+  progress.diveParties.forEach((party, index) => {
+    if (party.id === keepPartyId || !party.members.includes(memberId)) return;
+    party.members = party.members.filter(id => id !== memberId);
+    delete party.seats[memberId];
+    if (left < 0) left = index;
+  });
+  return left;
+}
+
+// Keep the named party in step with the departure's draft: its ready members are the picks, and a member who cannot
+// go out now keeps its place and seat in the list.
+export function syncDivePartyDraft(
+  progress: GuildProgress,
+  partyId: string,
+  picks: readonly string[],
+  seats: Readonly<Record<string, Seat>>,
+): void {
+  const party = progress.diveParties.find(item => item.id === partyId);
+  if (!party) return;
+  const ready = new Set(readyMemberIds(progress));
+  const kept = party.members.filter(
+    id => !picks.includes(id) && !ready.has(id) && memberDef(progress, id) !== undefined,
+  );
+  const nextSeats: Record<string, Seat> = {};
+  for (const id of picks) {
+    const seat = seats[id];
+    if (seat !== undefined) nextSeats[id] = seat;
+  }
+  for (const id of kept) {
+    const seat = party.seats[id];
+    if (seat !== undefined) nextSeats[id] = seat;
+  }
+  const members = [...picks, ...kept].sort((a, b) => (nextSeats[a] ?? 100) - (nextSeats[b] ?? 100));
+  party.members = members;
+  party.seats = {};
+  for (const id of members) {
+    const seat = nextSeats[id];
+    if (seat !== undefined) party.seats[id] = seat;
+  }
+}
+
 // Keep the list inside the training hall's places and give each member to one party only. A party id the list holds
 // twice keeps its first, and a member the guild no longer has leaves its party.
 export function normalizeDiveParties(progress: GuildProgress): void {
@@ -99,28 +148,51 @@ export function normalizeDiveParties(progress: GuildProgress): void {
 }
 
 // Keep the party that just set out for a dungeon. A party id names the list entry it came from; without one, a dungeon
-// keeps one party and the new members, seats and retreat rows take it.
+// keeps one party and the new members, seats and retreat rows take it. A member already in the party who cannot go out
+// keeps its place, so being out, stranded or downed does not take it off the list.
 export function rememberDiveParty(
   progress: GuildProgress,
   dungeon: DungeonId,
   members: readonly GuildDiveMember[],
   retreat: readonly RetreatRule[],
   partyId?: string,
-): void {
+): DiveParty | null {
   const ordered = [...members].sort((a, b) => a.seat - b.seat);
   const at = partyId
     ? progress.diveParties.findIndex(party => party.id === partyId)
     : progress.diveParties.findIndex(party => party.destination === dungeon);
+  const existing = at >= 0 ? progress.diveParties[at] : undefined;
+  const sent = ordered.map(member => member.id);
+  const ready = new Set(readyMemberIds(progress));
+  const kept = [...sent];
+  if (existing) {
+    for (const id of existing.members) {
+      if (kept.includes(id) || !progress.roster.includes(id) || ready.has(id)) continue;
+      kept.push(id);
+    }
+  }
+  const seats: Record<string, Seat> = {};
+  for (const member of ordered) seats[member.id] = member.seat;
+  if (existing) {
+    for (const id of kept) {
+      if (seats[id] !== undefined) continue;
+      const seat = existing.seats[id];
+      if (seat !== undefined) seats[id] = seat;
+    }
+  }
+  const order = new Map(kept.map((id, index) => [id, index]));
+  kept.sort((a, b) => (seats[a] ?? 100 + order.get(a)!) - (seats[b] ?? 100 + order.get(b)!));
   const party: DiveParty = {
     id: partyId ?? progress.diveParties[at]?.id ?? nextDivePartyId(progress),
     destination: dungeon,
-    members: ordered.map(member => member.id),
-    seats: Object.fromEntries(ordered.map(member => [member.id, member.seat])),
+    members: kept,
+    seats,
     retreat: retreat.map(cloneRetreat),
   };
   if (at >= 0) progress.diveParties[at] = party;
   else progress.diveParties.push(party);
   normalizeDiveParties(progress);
+  return progress.diveParties.find(item => item.id === party.id) ?? null;
 }
 
 export function diveDeparture(progress: GuildProgress, dungeon: DungeonId): DiveDeparture {

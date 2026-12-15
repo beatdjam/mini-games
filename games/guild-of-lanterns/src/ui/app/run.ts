@@ -12,7 +12,6 @@ import {
   finishArenaMatch,
   memberRank,
   memberRuleAllowed,
-  setDiveParty,
   startArenaBattle,
 } from '../../logic/arena.ts';
 import { battleResult, createBattle, type BattleEvent, type BattleRun } from '../../logic/battle.ts';
@@ -110,7 +109,7 @@ import {
   setReplaying,
   setScreen,
 } from './state.ts';
-import type { FightSession } from '../fight/session.ts';
+import type { FightSession, Speed } from '../fight/session.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -204,26 +203,14 @@ function startGuildDiveRun(newSeed: boolean): void {
   setCurrentDive(null);
   const fight = fightSession();
   const seed = fight.takeSeed(newSeed);
-  // A party the list named keeps the members, seats and retreat rows the builder shows, so its card follows an edit.
+  // The party the list named keeps the members, seats and retreat rows the builder shows, so its card follows an edit.
   const partyId = divePartyId();
-  const saved = partyId
-    ? setDiveParty(guildArena(), {
-        id: partyId,
-        destination: diveDungeon(),
-        members: divePicks(),
-        seats: divePickSeats(),
-        retreat: diveRetreat(),
-      })
-    : null;
-  const members = saved?.members ?? divePicks();
-  const seats = saved ? saved.members.map(id => saved.seats[id] ?? 1) : divePicks().map(id => divePickSeats()[id] ?? 1);
-  const retreat = saved?.retreat ?? diveRetreat();
   const dive = createGuildDive(guildArena(), {
     dungeon: diveDungeon(),
     seed,
-    members,
-    seats,
-    retreat,
+    members: divePicks(),
+    seats: divePicks().map(id => divePickSeats()[id] ?? 1),
+    retreat: diveRetreat(),
     ...(partyId !== null ? { partyId } : {}),
   });
   if (!dive) {
@@ -313,6 +300,28 @@ function startBatchWatch(dives: readonly GuildDive[]): void {
   setDivePartyId(null);
   writeGuildProgress(guildArena());
   const speed = fightSession().speed;
+  openBatchPlaybacks(dives, speed);
+  renderLocation();
+  startBatchPlaybacks(speed);
+}
+
+// Every party still out comes back to the watch screen from the floor each one stopped on.
+export function resumeGuildBatch(): void {
+  if (!batchSessionFactory) throw new Error('the batch sessions are not ready');
+  const dives = guildArena().dives.filter(dive => !dive.end);
+  if (dives.length < 2) return;
+  resetBattle();
+  setPageMode('dungeon');
+  setScreen('fight');
+  setDiveDungeon(dives[0]!.dungeon);
+  setDivePartyId(null);
+  const speed = fightSession().speed;
+  openBatchPlaybacks(dives, speed);
+  renderLocation();
+  startBatchPlaybacks(speed);
+}
+
+function openBatchPlaybacks(dives: readonly GuildDive[], speed: Speed): void {
   dives.forEach((dive, index) => {
     const partyId = dive.partyId ?? `guild-batch-${index + 1}`;
     const session = batchSessionFactory!(partyId);
@@ -321,7 +330,9 @@ function startBatchWatch(dives: readonly GuildDive[]): void {
   });
   setFocusedGuildParty(null);
   setWatchVisible(true);
-  renderLocation();
+}
+
+function startBatchPlaybacks(speed: Speed): void {
   if (speed === 'instant') {
     finishGuildBatch();
     return;

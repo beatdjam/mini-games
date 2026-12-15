@@ -12,8 +12,8 @@ import {
 import { SAVE_KEY, defaultPageSave, pageSaveShape, readPageSave, type PageSave } from '../../logic/save/page.ts';
 
 export function loadPageSave(): PageSave {
-  const { data } = loadStore<PageSave>(SAVE_KEY, defaultPageSave);
-  return readPageSave(data);
+  const { data, raw } = loadStore<PageSave>(SAVE_KEY, defaultPageSave);
+  return readPageSave(data, raw);
 }
 
 export function writePageSave(data: PageSave): void {

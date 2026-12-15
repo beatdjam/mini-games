@@ -85,6 +85,30 @@ test('the stranded groups come soonest first and every group keeps a card', () =
   expect(cards[1]!.meta).toBe(t('home.rescueMeta', { n: 3 }));
 });
 
+test('a dive still out gets a card that opens the dungeons tab', () => {
+  const arena = allLeaguesConqueredGuild();
+  arena.dives = [
+    {
+      dungeon: 'forest',
+      floorIndex: 2,
+      seed: 0,
+      members: [],
+      rules: {},
+      retreat: [{ when: { kind: 'never' } }],
+      records: [],
+      depth: 2,
+      end: null,
+      exp: 0,
+      money: 0,
+      materials: 0,
+    },
+  ];
+  const card = homeCards(arena).find(item => item.kind === 'dive');
+  expect(card).toBeDefined();
+  expect(card?.title).toBe(t('home.diveTitle', { dungeon: t('dungeon.forest'), floor: 3 }));
+  expect(card?.target).toEqual({ kind: 'dungeons' });
+});
+
 test('a guild past every league shows only the companions', () => {
   const arena = allLeaguesConqueredGuild();
   const cards = homeCards(arena);

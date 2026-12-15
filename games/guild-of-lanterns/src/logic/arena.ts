@@ -82,6 +82,7 @@ export {
 } from './guild/roster.ts';
 export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
 export {
+  detachDivePartyMember,
   diveDeparture,
   divePartyDeparture,
   divePartyFor,
@@ -90,6 +91,7 @@ export {
   rememberDiveParty,
   removeDiveParty,
   setDiveParty,
+  syncDivePartyDraft,
   type DiveDeparture,
   type DivePartyInput,
 } from './guild/diveParty.ts';
