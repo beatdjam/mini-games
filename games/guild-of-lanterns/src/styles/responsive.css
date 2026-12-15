@@ -492,8 +492,8 @@
     align-items: start;
     gap: 4px;
   }
-  #glGuild .reception-rescue-go {
-    justify-self: start;
+  #glGuild .reception-rescue-action {
+    align-items: flex-start;
   }
   #glGuild .dive-state-row {
     flex-wrap: wrap;
@@ -751,12 +751,21 @@
     color: var(--gl-heading-gold);
     text-transform: uppercase;
   }
-  #glBuild .build-sheet-main {
+  #glBuild .build-sheet-action {
     margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  #glBuild .build-sheet-main {
     min-height: var(--gl-portrait-tap);
     padding: 0 16px;
     font-size: var(--gl-font-body);
     font-weight: 800;
+  }
+  #glBuild .build-sheet-action .disabled-reason {
+    text-align: right;
   }
   #glBuild .build-rules {
     flex: 0 0 auto;

@@ -418,7 +418,7 @@ function startTrial(location: PageLocation): void {
 // The fight button moves to the fight screen and starts the battle there. Going back to the build screen keeps the
 // chosen match and rules. A match with no member who can go out does not start.
 function enterFight(): void {
-  if (isArenaMode() && activeParty().length === 0) return;
+  if ((isArenaMode() || isDungeonMode()) && activeParty().length === 0) return;
   setScreen('fight');
   renderLocation();
   runPage().startRun(true);
@@ -735,10 +735,17 @@ function buildInput(): BuildHeadingInput {
 
 function renderBuildScreen(): void {
   const parts = buildScreenParts(buildInput());
-  const cannotStart = isArenaMode() && activeParty().length === 0;
+  const cannotStart = (isArenaMode() || isDungeonMode()) && activeParty().length === 0;
   $<HTMLButtonElement>('glFight').disabled = cannotStart;
   $<HTMLButtonElement>('glTestRun').disabled = cannotStart;
   $<HTMLButtonElement>('glBatch').disabled = cannotStart;
+  $<HTMLButtonElement>('glBuildFight').disabled = cannotStart;
+  const startReason = cannotStart ? t(isArenaMode() ? 'reason.noFightMembers' : 'reason.partyEmpty') : '';
+  for (const id of ['glFightReason', 'glBuildFightReason']) {
+    const reason = $(id);
+    reason.textContent = startReason;
+    reason.hidden = startReason === '';
+  }
   clampSelection();
   $('glBuildTop').hidden = false;
   $('glBuildPurpose').textContent = parts.heading;

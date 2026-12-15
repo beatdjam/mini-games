@@ -119,6 +119,16 @@
   color: var(--gl-dim);
   white-space: nowrap;
 }
+
+.disabled-reason {
+  display: block;
+  font-size: var(--gl-font-tiny);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--gl-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .league-match.won {
   border-color: var(--gl-line);
   color: var(--gl-name);
@@ -1560,6 +1570,14 @@
   color: var(--gl-dim);
 }
 
+.facility-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
 .facility-build {
   font-size: var(--gl-font-small);
   padding: 4px 12px;
@@ -1576,6 +1594,13 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+
+.facility-place-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .facility-place-button {
@@ -1871,6 +1896,37 @@
   min-width: 0;
 }
 
+.reception-scout-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 7px;
+  min-width: 0;
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.reception-scout-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--gl-muted);
+}
+
+.reception-scout-stat-label {
+  color: var(--gl-dim);
+}
+
+.reception-scout-stat-value {
+  font-weight: 800;
+  color: var(--gl-text);
+}
+
+.reception-scout-stat.better .reception-scout-stat-label,
+.reception-scout-stat.better .reception-scout-stat-value {
+  color: var(--gl-lamp-soft);
+}
+
 .reception-scout-name {
   font-weight: var(--gl-weight-heading);
   font-size: var(--gl-font-heading);
@@ -1938,6 +1994,14 @@
 .reception-rescue-go {
   font-size: var(--gl-font-small);
   padding: 4px 12px;
+}
+
+.reception-rescue-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
 }
 
 .archive-groups {
@@ -2156,8 +2220,15 @@
   gap: 12px;
 }
 
-.dive-parties-launch {
+.dive-parties-action {
   margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.dive-parties-launch {
   padding: 6px 16px;
   font-size: var(--gl-font-label);
 }
@@ -2355,7 +2426,25 @@
   font-size: var(--gl-font-small);
 }
 
+.dive-party-add-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dive-party-add-box .disabled-reason {
+  flex: 0 0 auto;
+}
+
+.dive-party-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .dive-party-add {
+  flex: 1 1 auto;
   width: 100%;
   padding: 6px;
   border-style: dashed;

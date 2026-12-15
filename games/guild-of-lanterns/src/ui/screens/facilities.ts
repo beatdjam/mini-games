@@ -23,6 +23,7 @@ import {
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { memberNameText } from '../members.ts';
+import { reasonNode, shortageReason } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -45,6 +46,7 @@ export interface FacilityCardModel {
   cost: FacilityCostModel | null;
   button: string | null;
   buildable: boolean;
+  reason: string | null;
 }
 
 export interface FacilitySlotModel {
@@ -73,6 +75,12 @@ export function facilityCards(progress: GuildProgress): FacilityCardModel[] {
       cost: cost ? { money: cost.money, materials: cost.materials } : null,
       button: cost ? t(stage === 0 ? 'guild.facilityBuild' : 'guild.facilityExtend') : null,
       buildable: cost ? payable(progress, cost) : false,
+      reason: cost
+        ? shortageReason({
+            money: { have: progress.money, need: cost.money },
+            materials: { have: progress.materials, need: cost.materials },
+          })
+        : null,
     };
   });
 }
@@ -153,13 +161,18 @@ function facilityCard(card: FacilityCardModel, arena: GuildProgress): HTMLElemen
     foot.append(top);
   }
   if (card.button) {
+    const action = document.createElement('div');
+    action.className = 'facility-action';
     const build = document.createElement('button');
     build.type = 'button';
     build.className = 'facility-build gl-btn';
     build.dataset.facilityBuild = card.kind;
     build.textContent = card.button;
     build.disabled = !card.buildable;
-    foot.append(build);
+    action.append(build);
+    const reason = reasonNode(card.reason);
+    if (reason) action.append(reason);
+    foot.append(action);
   }
   item.append(foot);
   if (card.kind === 'training') item.append(facilityPlaces(arena));
@@ -175,8 +188,15 @@ function facilityPlaces(arena: GuildProgress): HTMLElement {
     row.className = 'facility-place';
     row.dataset.facilitySlot = String(slot.index);
     row.append(
-      placeButton('teacher', slot.index, slot.teacherId, slot.teacherName, false),
-      placeButton('apprentice', slot.index, slot.apprenticeId, slot.apprenticeName, slot.apprenticeDisabled),
+      placeButton('teacher', slot.index, slot.teacherId, slot.teacherName, false, null),
+      placeButton(
+        'apprentice',
+        slot.index,
+        slot.apprenticeId,
+        slot.apprenticeName,
+        slot.apprenticeDisabled,
+        slot.apprenticeDisabled ? t('reason.noTeacher') : null,
+      ),
     );
     if (facilityPicker?.index === slot.index) row.append(placePicker(arena, facilityPicker));
     box.append(row);
@@ -190,7 +210,10 @@ function placeButton(
   id: string | null,
   name: string,
   disabled: boolean,
-): HTMLButtonElement {
+  reasonText: string | null,
+): HTMLElement {
+  const cell = document.createElement('div');
+  cell.className = 'facility-place-cell';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = `facility-place-button facility-place-${kind}`;
@@ -204,7 +227,10 @@ function placeButton(
   if (id) button.classList.add('filled');
   button.append(label, value);
   button.disabled = disabled;
-  return button;
+  cell.append(button);
+  const reason = reasonNode(reasonText);
+  if (reason) cell.append(reason);
+  return cell;
 }
 
 // The picker for one place: the members who may take it, and the way to empty it when it holds someone.

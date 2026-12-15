@@ -51,12 +51,13 @@ test('a downed card carries the revive button, its material cost and the rest le
   expect(card.revive).toEqual({
     label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
     disabled: true,
+    reason: t('reason.materialsShort', { n: WIPE_TUNE.reviveMaterials }),
   });
 });
 
 test('a card carries the dismiss button, and retirement waits for the personal cap', () => {
   const card = rosterCardModel(freshGuild(), 'swordsman-2');
-  expect(card.dismiss).toEqual({ label: t('guild.dismiss'), disabled: false });
+  expect(card.dismiss).toEqual({ label: t('guild.dismiss'), disabled: false, reason: null });
   expect(card.retire).toBeNull();
 });
 
@@ -76,6 +77,7 @@ test('a member at its own cap offers retirement, and a retired member only stays
   expect(rosterCardModel(arena, 'swordsman-2').retire).toEqual({
     label: t('guild.retire'),
     disabled: false,
+    reason: null,
   });
   expect(retireMember(arena, 'swordsman-2')).toBe(true);
   const card = rosterCardModel(arena, 'swordsman-2');

@@ -46,6 +46,7 @@
       <div class="topbar-group" id="glTopBuildActions" hidden>
         <button id="glTestRun" type="button" class="gl-btn" hidden></button>
         <button id="glFight" type="button" class="gl-btn-main"></button>
+        <span id="glFightReason" class="disabled-reason" hidden></span>
       </div>
       <div class="topbar-group fight-speed" id="glTopFightActions" hidden>
         <button type="button" class="gl-btn active" data-speed="1" data-i18n="speed.x1"></button>
@@ -193,7 +194,10 @@
         <div class="build-side">
           <div class="build-sheet-bar">
             <span class="build-sheet-title" data-i18n="builder.title"></span>
-            <button id="glBuildFight" type="button" class="gl-btn-main build-sheet-main"></button>
+            <div class="build-sheet-action">
+              <span id="glBuildFightReason" class="disabled-reason" hidden></span>
+              <button id="glBuildFight" type="button" class="gl-btn-main build-sheet-main"></button>
+            </div>
           </div>
           <div class="build-rules">
             <div id="glMemberHead" class="build-member" hidden></div>
