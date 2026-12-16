@@ -476,6 +476,11 @@
     border-width: 7px 7px 7px 0;
     border-color: transparent var(--gl-panel) transparent transparent;
   }
+  #glGuild .home-goal {
+    margin: 0;
+    font-size: var(--gl-font-small);
+    line-height: 1.35;
+  }
   #glGuild .home-greeting {
     display: block;
     margin: 0;

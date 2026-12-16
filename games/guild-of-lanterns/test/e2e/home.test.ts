@@ -50,6 +50,11 @@ test('the home screen shows the notice board under the receptionist', () => {
   expect(card('member').querySelector('.home-card-meta')!.textContent).toBe(
     t('home.companionLevels', { min: levels[0]!, max: levels[levels.length - 1]!, cap: 15 }),
   );
+  const goal = el<HTMLElement>('#glHomeGoal');
+  expect(goal.textContent).toBe(t('home.goalLeague', { league: t('league.crypt'), n: 3 }));
+  expect(el('#glHomeBubble').contains(goal)).toBe(true);
+  expect(goal.scrollWidth).toBeLessThanOrEqual(goal.clientWidth);
+  noScroll(el<HTMLElement>('#glHomeBubble'), 'home bubble');
   noScroll(el<HTMLElement>('#glGuild [data-guild-panel="home"]'), 'home');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });

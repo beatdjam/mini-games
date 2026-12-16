@@ -98,6 +98,7 @@ export {
   type DivePartyInput,
 } from './guild/diveParty.ts';
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
+export { nextGoal } from './guild/goal.ts';
 export {
   dungeonWearOf,
   dungeonWearRewardMul,
