@@ -95,6 +95,7 @@ export interface DivePartyModel {
   diveIndex: number | null;
   status: string | null;
   launchable: boolean;
+  empty: boolean;
 }
 
 export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
@@ -123,6 +124,7 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
       diveIndex: dive ? diveIndex : null,
       status: dive ? t('guild.diveDiving', { floor: guildDiveFloor(dive) }) : null,
       launchable: departure.picks.length > 0,
+      empty: members.length === 0,
     };
   });
 }
@@ -197,6 +199,12 @@ function divePartyCard(model: DivePartyModel): HTMLElement {
   count.className = 'dive-party-count';
   count.textContent = model.count;
   head.append(name, count);
+  if (model.empty) {
+    const empty = document.createElement('span');
+    empty.className = 'gl-chip gl-chip-zero dive-party-empty';
+    empty.textContent = t('guild.divePartyEmpty');
+    head.append(empty);
+  }
   if (model.status) {
     const status = document.createElement('span');
     status.className = 'gl-chip dive-party-status';

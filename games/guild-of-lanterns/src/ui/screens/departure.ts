@@ -149,6 +149,23 @@ function currentDivePartyId(arena: GuildProgress): string | null {
   return divePartyFor(arena, diveDungeon())?.id ?? null;
 }
 
+// Keep the party the dungeon build screen edits: its destination, members, seats and retreat rows follow the screen as
+// they change, so going back without diving still leaves the party in the list and the save.
+export function saveCurrentDivePartyDraft(): void {
+  if (pageMode() !== 'dungeon') return;
+  const arena = guildArena();
+  const partyId = currentDivePartyId(arena);
+  if (partyId !== null) {
+    syncDivePartyDraft(arena, partyId, {
+      destination: diveDungeon(),
+      picks: divePicks(),
+      seats: divePickSeats(),
+      retreat: diveRetreat(),
+    });
+  }
+  writeGuildProgress(arena);
+}
+
 // The arena's party in the departure's shape: the members in seat order and their seats.
 export function arenaDeparture(arena: GuildProgress): DepartureChoice {
   const picks = seatedMembers(arena).map(member => member.id);
@@ -309,12 +326,11 @@ export function toggleDivePick(id: string, options: DeparturePickOptions): void 
     const left = detachDivePartyMember(arena, id, currentId);
     if (left >= 0) {
       diveNotice = t('guild.divePartyRemoved', { party: t('guild.divePartyName', { n: left + 1 }) });
-      if (currentId !== null) syncDivePartyDraft(arena, currentId, next.picks, next.seats);
-      writeGuildProgress(arena);
     }
   }
   setDivePicks(next.picks);
   setDivePickSeats(next.seats);
+  saveCurrentDivePartyDraft();
   options.refresh();
 }
 
@@ -332,6 +348,7 @@ export function moveDiveMemberTo(memberId: string, seat: Seat, refresh: () => vo
   if (front > formationFrontMax(partySeats(guildArena().cleared))) return;
   setDivePickSeats(Object.fromEntries(next) as Record<string, Seat>);
   setDivePicks([...divePicks()].sort((a, b) => (divePickSeats()[a] ?? 1) - (divePickSeats()[b] ?? 1)));
+  saveCurrentDivePartyDraft();
   const at = divePicks().indexOf(memberId);
   if (at >= 0) {
     setSelectedMemberIndex(at);
@@ -581,6 +598,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
       diveRetreat()[index] = {
         when: makeRetreatCondition(when.value as RetreatConditionKind, rule.when, retreatFloorLimit()),
       };
+      saveCurrentDivePartyDraft();
       renderRetreat(onChange);
     });
     value.addEventListener('change', () => {
@@ -591,6 +609,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
       else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
         diveRetreat()[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
       else return;
+      saveCurrentDivePartyDraft();
       renderRetreat(onChange);
     });
     const remove = document.createElement('button');
@@ -603,6 +622,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
     remove.addEventListener('click', () => {
       if (diveRetreat().length <= 1) return;
       diveRetreat().splice(index, 1);
+      saveCurrentDivePartyDraft();
       renderRetreat(onChange);
     });
     row.append(number, whenPart, remove);
@@ -617,6 +637,7 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
   add.setAttribute('aria-label', t('dive.addRetreatRow'));
   add.addEventListener('click', () => {
     diveRetreat().push(cloneRetreat(DEFAULT_RETREAT));
+    saveCurrentDivePartyDraft();
     renderRetreat(onChange);
   });
   box.append(add);
