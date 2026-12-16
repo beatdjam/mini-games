@@ -1250,6 +1250,13 @@
   line-height: 1.5;
 }
 
+.result-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--gl-result-gap);
+}
+
 .result-gains {
   display: flex;
   flex-direction: column;

@@ -10,7 +10,9 @@ export const DIVE_TUNE = {
   materialsPerFloor: 2, // materials carried home for each cleared floor
   defaultRetreatFloor: 5, // cleared floor the retreat builder starts on; the builder stops before the last floor
   defaultRetreatHpPct: 50, // %; the retreat builder starts the party HP rule at this share
+  defaultRetreatAnyHpPct: 50, // %; the retreat builder starts the one-ally HP rule at this share
   defaultRetreatMpPct: 30, // %; the retreat builder starts the mage MP rule at this share
+  retreatAnyHpPctSteps: [30, 50, 70], // %; the shares the one-ally HP retreat offers
 } as const;
 
 export type DiveTune = typeof DIVE_TUNE;

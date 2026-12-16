@@ -15,6 +15,7 @@ import {
   leagueConquered,
   memberDef,
   memberLevel,
+  nextGoal,
   openDungeons,
   facilityCost,
   rescueRequests,
@@ -251,6 +252,7 @@ export function renderHome(): void {
   list.hidden = cards.length === 0;
   $('glHomeHeading').hidden = cards.length === 0;
   $('glHomeBubble').hidden = cards.length === 0;
+  $('glHomeGoal').textContent = nextGoal(arena);
   $('glHomeGreeting').textContent = t('home.noticeCount', { n: cards.length });
   const entries = $('glHomeEntries');
   entries.replaceChildren(...homeEntries(arena).map(entryNode));

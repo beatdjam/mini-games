@@ -92,6 +92,48 @@ test('a dive that comes home shares experience among its members and adds money 
   expect(progress.dives).toHaveLength(0);
 });
 
+test('the guild dive turns back when one living ally is at or below the share, not for a downed ally', () => {
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 0,
+    members: DIVE_MEMBERS,
+    retreat: [{ when: { kind: 'anyAllyHpBelow', pct: 30 } }],
+  });
+  expect(dive).not.toBeNull();
+  const run = startGuildDiveBattle(progress, dive!);
+  for (const enemy of run.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  run.done = true;
+  run.allies[0]!.hp = Math.floor(run.allies[0]!.maxHp * 0.1);
+  const record = finishGuildDiveFloor(progress, dive!, run);
+  expect(record.end).toBe('return');
+  expect(record.retreat?.held).toBe(0);
+  expect(dive!.depth).toBe(1);
+
+  const other = allLeaguesConqueredGuild();
+  const downed = createGuildDive(other, {
+    dungeon: 'forest',
+    seed: 0,
+    members: DIVE_MEMBERS,
+    retreat: [{ when: { kind: 'anyAllyHpBelow', pct: 70 } }],
+  });
+  expect(downed).not.toBeNull();
+  const downedRun = startGuildDiveBattle(other, downed!);
+  for (const enemy of downedRun.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  downedRun.done = true;
+  downedRun.allies[1]!.hp = 0;
+  downedRun.allies[1]!.alive = false;
+  const downedRecord = finishGuildDiveFloor(other, downed!, downedRun);
+  expect(downedRecord.end).toBe(null);
+  expect(downed!.floorIndex).toBe(1);
+});
+
 test('every member carries home the same experience, and the party size does not divide it', () => {
   const solo = noviceConqueredGuild();
   const soloBefore = solo.memberExp['swordsman-1'] ?? 0;

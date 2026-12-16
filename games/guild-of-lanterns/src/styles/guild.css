@@ -1823,6 +1823,15 @@
   padding-top: 4px;
 }
 
+.home-goal {
+  margin: 4px 0 0;
+  font-size: var(--gl-font-body);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--gl-text);
+  overflow-wrap: anywhere;
+}
+
 .home-greeting {
   display: none;
 }

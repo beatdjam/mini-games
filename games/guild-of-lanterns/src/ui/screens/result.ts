@@ -23,6 +23,7 @@ import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
 import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue, RescueOutcome } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
+import { nextGoalState, nextGoalText } from '../../logic/guild/goal.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
@@ -94,11 +95,49 @@ export interface ResultHeadlineModel {
   tone: BattleOutcome;
 }
 
+// The result's money before and after, and the next goal as it moved or stayed.
+export interface ResultProgressModel {
+  money: string;
+  goal: string;
+}
+
+function resultProgressModel(
+  beforeMoney: number,
+  afterMoney: number,
+  before: GuildProgress,
+  after: GuildProgress,
+): ResultProgressModel {
+  return {
+    money: t('result.moneyChange', { before: beforeMoney, after: afterMoney }),
+    goal: resultGoalLine(before, after),
+  };
+}
+
+function resultGoalLine(before: GuildProgress, after: GuildProgress): string {
+  const beforeGoal = nextGoalState(before);
+  const afterGoal = nextGoalState(after);
+  if (beforeGoal.kind === 'league' && afterGoal.kind === 'league' && beforeGoal.league.id === afterGoal.league.id) {
+    if (afterGoal.remaining < beforeGoal.remaining) {
+      return t('result.goalLeagueMove', {
+        league: t(`league.${afterGoal.league.id}`),
+        before: beforeGoal.remaining,
+        after: afterGoal.remaining,
+      });
+    }
+    return t('result.goalUnchanged', { goal: nextGoalText(afterGoal) });
+  }
+  const beforeText = nextGoalText(beforeGoal);
+  const afterText = nextGoalText(afterGoal);
+  if (beforeText === afterText) return t('result.goalUnchanged', { goal: afterText });
+  return t('result.goalMove', { before: beforeText, after: afterText });
+}
+
 // The battle result's words: the headline, the encounter's name and the time and the two sides' remaining HP.
 export interface BattleResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  progress: ResultProgressModel | null;
   next: ResultNextModel;
 }
 
@@ -127,6 +166,7 @@ export function battleResultModel(result: BattleResult, encounter: EncounterId):
     headline: resultHeadlineModel(result.outcome),
     match: t(`encounter.${encounter}`),
     facts: resultFactsModel(result),
+    progress: null,
     next: homeNextModel(),
   };
 }
@@ -303,6 +343,7 @@ export interface ArenaResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  progress: ResultProgressModel;
   gains: ArenaGainModel | null;
   conquest: ConquestModel | null;
   reward: RewardModel | null;
@@ -395,10 +436,24 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
   for (const league of input.settle.conquered) {
     notes.push(t('guild.conqueredLine', { league: t(`league.${league.id}`) }));
   }
+  const beforeArena: GuildProgress = {
+    ...input.arena,
+    cleared: input.settle.advanced ? Math.max(0, input.arena.cleared - 1) : input.arena.cleared,
+    conquered: input.arena.conquered.slice(
+      0,
+      Math.max(0, input.arena.conquered.length - input.settle.conquered.length),
+    ),
+  };
   return {
     headline: resultHeadlineModel(input.result.outcome),
     match: input.match ? t(`arena.match.${input.match.id}`) : '',
     facts,
+    progress: resultProgressModel(
+      input.arena.money - input.settle.moneyGained,
+      input.arena.money,
+      beforeArena,
+      input.arena,
+    ),
     gains: arenaGainsModel(input.arena, input.settle),
     conquest,
     reward,
@@ -452,6 +507,7 @@ export interface DiveResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  progress: ResultProgressModel | null;
   floorsTitle: string | null;
   floors: DiveFloorRowModel[];
   actions: FightActionsModel;
@@ -459,12 +515,13 @@ export interface DiveResultModel {
   jingle: JingleKind | null;
 }
 
-export function diveResultModel(result: DiveResult, dungeon: DungeonId): DiveResultModel {
+export function diveResultModel(result: DiveResult, dungeon: DungeonId, arena?: GuildProgress): DiveResultModel {
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
     match: t(`dungeon.${dungeon}`),
     facts: [t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })],
+    progress: arena ? resultProgressModel(arena.money, arena.money, arena, arena) : null,
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
     actions: { visible: ['glAgain', 'glRebuild'], primary: 'glAgain' },
@@ -489,6 +546,7 @@ export interface BossVictoryModel {
 }
 
 export interface GuildDiveResultModel extends DiveResultModel {
+  progress: ResultProgressModel;
   boss: BossVictoryModel | null;
   wear: string | null;
   expTitle: string | null;
@@ -524,6 +582,12 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
       t('dive.money', { n: result.money }),
       t('dive.materials', { n: result.materials }),
     ],
+    progress: resultProgressModel(
+      arena.money - dive.money + (rescue ? rescue.cost : 0),
+      arena.money,
+      dive.firstBoss ? { ...arena, bosses: arena.bosses.filter(id => id !== dive.firstBoss) } : arena,
+      arena,
+    ),
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
     actions: { visible: ['glGuildReturn'], primary: 'glGuildReturn' },
@@ -810,6 +874,7 @@ export function showBattleResult(model: BattleResultModel): void {
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.progress) body.append(resultProgress(model.progress));
   box.append(body);
   applyFightActions({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
   box.append(resultActions(model.next));
@@ -829,6 +894,7 @@ export function showArenaResult(model: ArenaResultModel): void {
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  body.append(resultProgress(model.progress));
   // A win shows what changed in the guild: each member's experience band and the money and materials it gained.
   if (model.gains) body.append(resultGains(model.gains));
   // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
@@ -863,6 +929,7 @@ export function showDiveResult(model: DiveResultModel): void {
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.progress) body.append(resultProgress(model.progress));
   if (model.floorsTitle) {
     body.append(resultNote(model.floorsTitle));
     for (const floor of model.floors) body.append(diveTraceRow(floor));
@@ -888,6 +955,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   if (model.boss) box.append(resultBossReveal(model.boss));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  body.append(resultProgress(model.progress));
   if (model.wear) body.append(resultNote(model.wear));
   if (model.expTitle) {
     body.append(resultNote(model.expTitle));
@@ -1170,6 +1238,21 @@ function resultMatchName(name: string): HTMLElement {
   line.className = 'result-match';
   line.textContent = name;
   return line;
+}
+
+function resultProgress(model: ResultProgressModel): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'result-progress';
+  const money = document.createElement('div');
+  money.className = 'result-line';
+  money.dataset.resultProgress = 'money';
+  money.textContent = model.money;
+  const goal = document.createElement('div');
+  goal.className = 'result-line';
+  goal.dataset.resultProgress = 'goal';
+  goal.textContent = model.goal;
+  box.append(money, goal);
+  return box;
 }
 
 function resultFacts(lines: readonly string[]): HTMLElement {

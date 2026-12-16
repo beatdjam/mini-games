@@ -360,7 +360,7 @@ function retreatView(dive: DiveState): RetreatView {
   let mageMp = 0;
   let mageMaxMp = 0;
   let allyFell = false;
-  for (const member of dive.members) {
+  const members = dive.members.map(member => {
     allyHp += member.hp;
     allyMaxHp += member.maxHp;
     if (!member.alive) allyFell = true;
@@ -368,8 +368,9 @@ function retreatView(dive: DiveState): RetreatView {
       mageMp += member.mp;
       mageMaxMp += member.maxMp;
     }
-  }
-  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp };
+    return { hp: member.hp, maxHp: member.maxHp, alive: member.alive };
+  });
+  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp, members };
 }
 
 function partyHpRatio(members: readonly DiveMember[]): number {

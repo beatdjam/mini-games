@@ -7,7 +7,7 @@ import { LEAGUES } from '../../src/data/leagues.ts';
 import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import type { BattleResult } from '../../src/logic/battle.ts';
 import { startArenaBattle } from '../../src/logic/arena.ts';
-import { createGuildDive } from '../../src/logic/guildDive.ts';
+import { createGuildDive, settleGuildDive } from '../../src/logic/guildDive.ts';
 import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
 import { finishArenaMatch } from '../../src/logic/arena.ts';
@@ -91,6 +91,68 @@ test('a won match shows each member’s experience band and the money it gained,
   });
   expect(replayModel.gains).not.toBeNull();
   expect(replayModel.gains!.money).toBeNull();
+});
+
+test('a won match shows the money before and after and the remaining goal reduced by one match', () => {
+  const progress = freshGuild();
+  const before = progress.money;
+  const run = wonRun(progress, 0);
+  const settle = finishArenaMatch(progress, 0, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: ARENA_MATCHES[1] ?? null,
+    opponentCount: 3,
+  });
+  expect(model.progress.money).toBe(t('result.moneyChange', { before, after: before + settle.moneyGained }));
+  expect(model.progress.goal).toBe(t('result.goalLeagueMove', { league: t('league.novice'), before: 3, after: 2 }));
+});
+
+test('a lost match shows the money unchanged and the next goal unchanged', () => {
+  const progress = freshGuild();
+  const run = startArenaBattle(progress, 0, 1);
+  for (const ally of run.allies) {
+    ally.hp = 0;
+    ally.alive = false;
+  }
+  run.done = true;
+  const settle = finishArenaMatch(progress, 0, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: null,
+    opponentCount: 3,
+  });
+  expect(settle.won).toBe(false);
+  expect(model.progress.money).toBe(t('result.moneyChange', { before: progress.money, after: progress.money }));
+  expect(model.progress.goal).toBe(
+    t('result.goalUnchanged', { goal: t('home.goalLeague', { league: t('league.novice'), n: 3 }) }),
+  );
+});
+
+test('a guild dive result shows the money before and after the dive reward', () => {
+  const progress = noviceConqueredGuild();
+  progress.money = 50;
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.arenaParty.members.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'clear';
+  dive!.depth = 2;
+  dive!.exp = 60;
+  dive!.money = 12;
+  dive!.materials = 4;
+  settleGuildDive(progress, dive!);
+  const model = guildDiveResultModel(progress, dive!);
+  expect(progress.money).toBe(62);
+  expect(model.progress.money).toBe(t('result.moneyChange', { before: 50, after: 62 }));
 });
 
 test('the win result names a level raised and shows materials only when they increased', () => {

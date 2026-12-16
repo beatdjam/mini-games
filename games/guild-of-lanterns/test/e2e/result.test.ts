@@ -1,6 +1,9 @@
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { freshGuild } from '../fixtures.ts';
+import { ARENA_WIN_TUNE } from '../../src/data/arena.ts';
+import { START_TUNE } from '../../src/data/guild.ts';
+import { arenaEnemyLevel } from '../../src/logic/growth.ts';
 import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import {
   bootPage,
@@ -107,6 +110,13 @@ test('a first win shows the result frame and the next match', async () => {
   const result = el('#glResult').textContent ?? '';
   expect(result).toContain(t('result.win'));
   expect(result).toContain(t('arena.match.yard'));
+  const moneyAfter = START_TUNE.money + arenaEnemyLevel(0) * ARENA_WIN_TUNE.firstWinMoneyPerEnemyLevel;
+  expect(el('#glResult [data-result-progress="money"]').textContent).toBe(
+    t('result.moneyChange', { before: START_TUNE.money, after: moneyAfter }),
+  );
+  expect(el('#glResult [data-result-progress="goal"]').textContent).toBe(
+    t('result.goalLeagueMove', { league: t('league.novice'), before: 3, after: 2 }),
+  );
   // This win brings no part, so the frame carries no new-part section.
   expect(el('#glResult').querySelectorAll('.arena-reveal-name')).toHaveLength(0);
 

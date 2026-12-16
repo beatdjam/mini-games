@@ -43,6 +43,10 @@ test('at 540x1170 the ways in sit right under the last card, side by side and le
   expectEntriesSideBySide();
   expect(el('#glHomeBubble').hidden).toBe(false);
   expect(el('#glHomeHeading').hidden).toBe(false);
+  const goal = el<HTMLElement>('#glHomeGoal');
+  expect(goal.textContent).toBe(t('home.goalLeague', { league: t('league.crypt'), n: 3 }));
+  expect(el('#glHomeBubble').contains(goal)).toBe(true);
+  expect(goal.scrollWidth).toBeLessThanOrEqual(goal.clientWidth);
   expect(el('#glHomeGreeting').textContent).toBe(t('home.noticeCount', { n: cards.length }));
 });
 
@@ -56,7 +60,7 @@ test('at 390x844 the home screen stays inside the phone', async () => {
     const guildNode = el('#glGuild');
     expect(guildNode.scrollWidth).toBeLessThanOrEqual(guildNode.clientWidth + 1);
     const parts = document.querySelectorAll<HTMLElement>(
-      '#glHomeReceptionist, #glHomeBubble, #glHomeCards .home-card, #glHomeEntries .home-entry',
+      '#glHomeReceptionist, #glHomeBubble, #glHomeGoal, #glHomeCards .home-card, #glHomeEntries .home-entry',
     );
     expect(parts.length).toBeGreaterThan(0);
     for (const part of parts) {
@@ -64,6 +68,12 @@ test('at 390x844 the home screen stays inside the phone', async () => {
       expect(rect.left).toBeGreaterThanOrEqual(-0.5);
       expect(rect.right).toBeLessThanOrEqual(PHONE.width + 0.5);
     }
+    const goal = el<HTMLElement>('#glHomeGoal');
+    expect(goal.scrollWidth).toBeLessThanOrEqual(goal.clientWidth + 0.5);
+    const bubble = el<HTMLElement>('#glHomeBubble').getBoundingClientRect();
+    const goalRect = goal.getBoundingClientRect();
+    expect(goalRect.left).toBeGreaterThanOrEqual(bubble.left);
+    expect(goalRect.right).toBeLessThanOrEqual(bubble.right);
     expectEntriesSideBySide();
   } finally {
     await page.viewport(WIDE.width, WIDE.height);

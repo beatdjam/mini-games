@@ -679,7 +679,7 @@ function markRetreatHit(rowIndex: number | null = null): void {
 }
 
 function showDiveResult(dive: DiveState): void {
-  paintDiveResult(diveResultModel(diveResult(dive), dungeonId()));
+  paintDiveResult(diveResultModel(diveResult(dive), dungeonId(), guildArena()));
 }
 
 // Freeze the battle's counts into the rows. The rows keep reading the same tally after the fight ends, so the member

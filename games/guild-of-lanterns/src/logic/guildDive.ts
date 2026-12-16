@@ -519,8 +519,7 @@ function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly D
   let mageMp = 0;
   let mageMaxMp = 0;
   let allyFell = false;
-  for (let at = 0; at < dive.members.length; at++) {
-    const member = dive.members[at]!;
+  const members = dive.members.map((member, at) => {
     const max = maxes[at]!;
     allyHp += member.hp;
     allyMaxHp += max.hp;
@@ -529,8 +528,9 @@ function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly D
       mageMp += member.mp;
       mageMaxMp += max.mp;
     }
-  }
-  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp };
+    return { hp: member.hp, maxHp: max.hp, alive: member.alive };
+  });
+  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp, members };
 }
 
 function partyHpRatio(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): number {
@@ -562,6 +562,7 @@ function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'reachedFloor':
       return { when: { kind: rule.when.kind, floor: rule.when.floor } };
     case 'allyHpBelow':
+    case 'anyAllyHpBelow':
     case 'mageMpBelow':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
     default:

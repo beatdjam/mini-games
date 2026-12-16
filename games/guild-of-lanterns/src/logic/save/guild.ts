@@ -671,7 +671,7 @@ function readRetreatRule(raw: unknown, floors: number): RetreatRule | null {
     if (floor === null) return null;
     return { when: { kind: 'reachedFloor', floor: clampCount(floor, 1, floors) } };
   }
-  if (value.kind === 'allyHpBelow' || value.kind === 'mageMpBelow') {
+  if (value.kind === 'allyHpBelow' || value.kind === 'anyAllyHpBelow' || value.kind === 'mageMpBelow') {
     const pct = readNumber(value.pct);
     if (pct === null) return null;
     return { when: { kind: value.kind, pct: clampCount(pct, 1, 100) } };
