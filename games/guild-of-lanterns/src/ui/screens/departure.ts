@@ -480,6 +480,7 @@ export function renderDiveBoss(): void {
   const line = document.createElement('span');
   line.className = 'dive-boss-line';
   line.textContent = t('boss.line', { name, style: t(`boss.style.${boss}`) });
+  line.title = line.textContent;
   box.append(line);
   if (guildArena().bosses.includes(boss)) {
     const mark = document.createElement('span');

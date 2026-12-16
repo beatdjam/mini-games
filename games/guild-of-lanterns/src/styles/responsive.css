@@ -937,6 +937,13 @@
     flex-wrap: wrap;
     min-width: 0;
   }
+  #glBuild .dive-boss {
+    flex: 1 1 100%;
+  }
+  #glBuild .dive-boss-line {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   #glBuild .floor-chip,
   #glBuild .dive-pick,
   #glBuild #glRetreat .retreat-word,

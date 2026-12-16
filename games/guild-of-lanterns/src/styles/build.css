@@ -212,17 +212,21 @@
 }
 
 .dive-wear {
+  flex: 0 0 auto;
   font-size: var(--gl-font-small);
   color: var(--gl-muted);
   white-space: nowrap;
 }
 
 .dive-boss {
+  /* The boss line takes what the floors row leaves and cuts its end, so the row stays one line on wider fonts. */
+  flex: 1 1 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
+  overflow: hidden;
   font-size: var(--gl-font-small);
   line-height: 1.4;
   color: var(--gl-muted);
@@ -230,7 +234,9 @@
 
 .dive-boss-line {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dive-boss-mark,
