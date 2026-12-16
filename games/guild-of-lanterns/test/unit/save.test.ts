@@ -132,7 +132,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(20);
+  expect(ARENA_SAVE_VERSION).toBe(21);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -147,6 +147,8 @@ test('a version 19 save keeps its members, experience, money and materials with 
   expect(loaded.materials).toBe(saved.materials);
   expect(loaded.conquered).toEqual(saved.conquered);
   expect(loaded.diveParties).toEqual(saved.diveParties);
+  // Version 20 → 21 starts every dungeon quiet.
+  expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
 });
 
 test('a save at the current version still runs the step for the next version once', () => {
@@ -236,4 +238,5 @@ test('missing or wrong guild save fields take their defaults', () => {
   expect(loaded.materials).toBe(0);
   expect(loaded.trainingOpen).toBe(false);
   expect(loaded.clearSeen).toBe(false);
+  expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
 });

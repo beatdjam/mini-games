@@ -488,6 +488,7 @@ export interface BossVictoryModel {
 
 export interface GuildDiveResultModel extends DiveResultModel {
   boss: BossVictoryModel | null;
+  wear: string | null;
   expTitle: string | null;
   expShares: DiveExpShareModel[];
   stranded: string | null;
@@ -526,6 +527,10 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     next: resultNextModel(arena, { dive: true, end: result.end, conquered: false }),
     jingle: result.end === 'clear' ? 'win' : null,
     boss,
+    wear:
+      result.end !== 'wipe' && dive.wearCut
+        ? t('dive.wearCut', { money: dive.wearCut.money, materials: dive.wearCut.materials })
+        : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
     stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
@@ -605,6 +610,7 @@ export interface BatchDiveResultModel {
   rows: BatchDiveRowModel[];
   totalLabel: string;
   totals: string[];
+  wear: string | null;
   strandedCount: number;
 }
 
@@ -623,6 +629,13 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
     isStranded: party.stranded !== null,
   }));
   const anyClear = batch.parties.some(party => party.end === 'clear');
+  const cut = batch.parties.reduce(
+    (sum, party) => ({
+      money: sum.money + (party.wearCut?.money ?? 0),
+      materials: sum.materials + (party.wearCut?.materials ?? 0),
+    }),
+    { money: 0, materials: 0 },
+  );
   return {
     headline: { text: t('dive.resultTitle'), tone: anyClear ? 'win' : 'draw' },
     count: t('result.batchCount', { n: batch.parties.length }),
@@ -641,6 +654,7 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
       t('result.batchTotalReward', { money: batch.totals.money, materials: batch.totals.materials }),
       t('result.batchTotalStranded', { n: batch.totals.stranded }),
     ],
+    wear: cut.money > 0 || cut.materials > 0 ? t('dive.wearCut', { money: cut.money, materials: cut.materials }) : null,
     strandedCount: batch.totals.stranded,
   };
 }
@@ -865,6 +879,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   if (model.boss) box.append(resultBossReveal(model.boss));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.wear) body.append(resultNote(model.wear));
   if (model.expTitle) {
     body.append(resultNote(model.expTitle));
     const list = document.createElement('div');
@@ -915,6 +930,7 @@ export function showGuildBatchResult(model: BatchDiveResultModel): void {
   table.append(head);
   for (const row of model.rows) table.append(batchResultRow(row));
   body.append(table);
+  if (model.wear) body.append(resultNote(model.wear));
   const total = document.createElement('div');
   total.className = 'batch-result-total';
   const label = document.createElement('span');

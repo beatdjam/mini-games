@@ -6,7 +6,17 @@ import { ENCOUNTERS } from '../../data/encounters.ts';
 import { seatRow } from '../../data/roster.ts';
 import type { ClassKind, DungeonId, EnemyKind, Seat } from '../../data/types.ts';
 import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
-import { divePartyDeparture, dungeonOpen, memberDef, partyGroupCap, type GuildProgress } from '../../logic/arena.ts';
+import {
+  divePartyDeparture,
+  dungeonOpen,
+  dungeonWearOf,
+  dungeonWearRewardPct,
+  dungeonWearStage,
+  memberDef,
+  partyGroupCap,
+  type DungeonWearStage,
+  type GuildProgress,
+} from '../../logic/arena.ts';
 import { guildDiveFloor } from '../../logic/guildDive.ts';
 import { guildArena } from '../app/state.ts';
 import { backdropSourceUrl } from '../fight/backdrop.ts';
@@ -26,6 +36,9 @@ export interface DungeonCardModel {
   name: string;
   mark: string;
   floorText: string;
+  wearStage: DungeonWearStage;
+  wearLabel: string;
+  rewardLabel: string;
   foes: EnemyKind[];
   rescueFloor: number | null;
   lockedLine: string | null;
@@ -37,12 +50,17 @@ export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
   return DUNGEON_IDS.map(id => {
     const def = DUNGEONS[id];
     const open = dungeonOpen(arena, id);
+    const wear = dungeonWearOf(arena.dungeonWear, id);
+    const wearStage = dungeonWearStage(wear);
     return {
       id,
       open,
       name: t(`dungeon.${id}`),
       mark: open ? t('guild.open') : t('guild.locked'),
       floorText: t('guild.dungeonFloors', { n: def.floors.length }),
+      wearStage,
+      wearLabel: t(`dungeon.wear.${wearStage}`),
+      rewardLabel: t('dungeon.rewardPct', { pct: dungeonWearRewardPct(wear) }),
       foes: dungeonEnemyKinds(id),
       rescueFloor: deepestStrandedFloor(arena, id),
       lockedLine: open ? null : t('guild.dungeonLocked', { league: t(`league.${def.openLeague}`) }),
@@ -313,10 +331,17 @@ function dungeonCard(model: DungeonCardModel): HTMLElement {
   mark.className = 'dungeon-mark';
   mark.textContent = model.mark;
   head.append(name, mark);
-  const meta = document.createElement('div');
+  const facts = document.createElement('div');
+  facts.className = 'dungeon-facts';
+  const meta = document.createElement('span');
   meta.className = 'dungeon-meta';
   meta.textContent = model.floorText;
-  body.append(head, meta, dungeonFoeList(model.foes, model.open));
+  const wear = document.createElement('span');
+  wear.className = 'dungeon-wear';
+  wear.dataset.stage = model.wearStage;
+  wear.textContent = t('dungeon.wearLine', { stage: model.wearLabel, reward: model.rewardLabel });
+  facts.append(meta, wear);
+  body.append(head, facts, dungeonFoeList(model.foes, model.open));
   if (model.open) {
     const actions = document.createElement('div');
     actions.className = 'dungeon-actions';

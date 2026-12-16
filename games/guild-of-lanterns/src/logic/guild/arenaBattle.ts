@@ -20,6 +20,7 @@ import {
   type GuildProgress,
 } from './progress.ts';
 import { refreshScoutCandidates } from './roster.ts';
+import { recordMatchEndWear } from './diveWear.ts';
 import { trainApprentices } from './facility.ts';
 import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
 import { endDownedWait, endStrandedWait } from './stranded.ts';
@@ -152,6 +153,8 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   // The match ended, so the members waiting out a wipe have one less dive or match to wait through.
   endStrandedWait(progress);
   endDownedWait(progress);
+  // So does every dungeon settle a little while the guild fought in the arena.
+  recordMatchEndWear(progress.dungeonWear);
   // So did every teacher's apprentice have its lesson.
   trainApprentices(progress);
   // The fighters always get a line, and any other member whose experience changed (an apprentice's lesson) does too.

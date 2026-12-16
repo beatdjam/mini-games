@@ -19,6 +19,9 @@ import {
   divePartyDeparture,
   divePartyFor,
   divingMemberIds,
+  dungeonWearOf,
+  dungeonWearRewardPct,
+  dungeonWearStage,
   memberDef,
   memberSeat,
   partySeats,
@@ -467,6 +470,25 @@ export function renderDiveBoss(): void {
     mark.textContent = t('boss.cleared');
     box.append(mark);
   }
+  box.hidden = false;
+}
+
+// The departure's one-line read of the dungeon's wear: how trodden it is and the share of reward it still pays.
+export function renderDiveWear(): void {
+  const box = $('glDiveWear');
+  box.replaceChildren();
+  if (pageMode() !== 'dungeon') {
+    box.hidden = true;
+    return;
+  }
+  const id = activeDungeonId();
+  const wear = dungeonWearOf(guildArena().dungeonWear, id);
+  const stage = dungeonWearStage(wear);
+  box.dataset.stage = stage;
+  box.textContent = t('dungeon.wearLine', {
+    stage: t(`dungeon.wear.${stage}`),
+    reward: t('dungeon.rewardPct', { pct: dungeonWearRewardPct(wear) }),
+  });
   box.hidden = false;
 }
 

@@ -211,6 +211,12 @@
   color: var(--gl-lamp-soft);
 }
 
+.dive-wear {
+  font-size: var(--gl-font-small);
+  color: var(--gl-muted);
+  white-space: nowrap;
+}
+
 .dive-boss {
   display: flex;
   flex-wrap: wrap;

@@ -76,6 +76,12 @@ export interface LeagueRescue extends RescueOutcome {
   debt: number;
 }
 
+// What a dungeon's wear took off a dive's reward, by money and materials.
+export interface WearCut {
+  money: number;
+  materials: number;
+}
+
 // A dive the guild has in progress. The guild keeps one per group, so it can hold several at once. The records and the
 // reward are for the page while the dive runs; the save keeps the dive itself.
 export interface GuildDive {
@@ -94,6 +100,8 @@ export interface GuildDive {
   exp: number;
   money: number;
   materials: number;
+  // The money and materials the dungeon's wear took off the reward; left out when it took none.
+  wearCut?: WearCut;
   // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
   // keep it, since a settled dive leaves the guild's list.
   leagueRescue?: LeagueRescue;
@@ -121,6 +129,8 @@ export interface SettledDive {
   materials: number;
   // The floor a wiped party fell on, or null for a party that came home or cleared.
   stranded: number | null;
+  // The money and materials the dungeon's wear took off this party's reward; left out when it took none.
+  wearCut?: WearCut;
   // The league's rescue of the guild when this settle left nobody to send.
   rescue: LeagueRescue | null;
 }
