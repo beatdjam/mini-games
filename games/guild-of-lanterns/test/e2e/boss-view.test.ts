@@ -51,6 +51,7 @@ test('the departure previews the forest lord, and the result marks only the firs
       materials: BOSSES.forestLord.first.materials,
     }),
   );
+  expect(boss?.textContent).toContain(t('boss.leagueUnlocked', { league: t('league.horde') }));
   noScroll(result, 'boss result frame');
   const frame = result.getBoundingClientRect();
   const battle = el('#glBattle').getBoundingClientRect();

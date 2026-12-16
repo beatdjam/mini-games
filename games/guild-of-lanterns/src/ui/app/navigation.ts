@@ -406,7 +406,7 @@ function returnGuildDive(index: number): void {
 // A league card opens its matches in the guild; the build screen waits behind a match.
 function showLeagueMatches(leagueId: string): void {
   const league = LEAGUES.find(item => item.id === leagueId);
-  if (!league || !leagueOpen(guildArena().cleared, league)) return;
+  if (!league || !leagueOpen(guildArena().cleared, league, guildArena().bosses)) return;
   setSelectedLeague(league.id);
   setLeagueDetail(league.id);
   setResetConfirming(false);
@@ -418,7 +418,12 @@ function showLeagueMatches(leagueId: string): void {
 
 function openLeagueMatch(leagueId: string, index: number): void {
   const league = LEAGUES.find(item => item.id === leagueId);
-  if (!league || !leagueOpen(guildArena().cleared, league) || !arenaMatchOpen(guildArena().cleared, index)) return;
+  if (
+    !league ||
+    !leagueOpen(guildArena().cleared, league, guildArena().bosses) ||
+    !arenaMatchOpen(guildArena().cleared, index)
+  )
+    return;
   setSelectedLeague(league.id);
   setLeagueDetail(league.id);
   setArenaMatch(index);

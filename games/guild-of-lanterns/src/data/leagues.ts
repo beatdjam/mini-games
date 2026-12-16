@@ -1,6 +1,7 @@
 // The arena's matches are grouped into leagues, each with a theme and the one member its conquest brings. Everything
 // here is provisional (仮). A league's matches keep the arena's own order.
 import { ARENA_MATCHES, type ArenaPart } from './arena.ts';
+import type { BossId } from './types.ts';
 
 export type LeagueId = 'novice' | 'horde' | 'crypt' | 'deep';
 
@@ -8,13 +9,14 @@ export interface League {
   id: LeagueId;
   matchIds: readonly string[];
   recruit: string | null; // a member id from ROSTER, or null for a league that adds no one
+  bossGate?: BossId; // the dungeon boss the guild must have defeated before the league opens
 }
 
 export const LEAGUES: readonly League[] = [
   // The first matches: soldiers, a golem and the hall of healers.
   { id: 'novice', matchIds: ['yard', 'sky', 'healers'], recruit: 'cleric-1' },
   // The wolves, the storm and the stone wall.
-  { id: 'horde', matchIds: ['swarm', 'horde', 'gale', 'wall'], recruit: 'archer-2' },
+  { id: 'horde', matchIds: ['swarm', 'horde', 'gale', 'wall'], recruit: 'archer-2', bossGate: 'forestLord' },
   // The crypt and the storm below it.
   { id: 'crypt', matchIds: ['crypt', 'cryptDeep', 'stormDeep'], recruit: 'mage-2' },
   // The deepest matches, ending at the flood.

@@ -30,6 +30,6 @@ export function forestLordGuild(bossDefeated = false): GuildProgress {
   progress.rules = {};
   for (const id of progress.roster) progress.rules[id] = rules[id] ? [...rules[id]] : [];
   normalizeGuildRules(progress);
-  if (bossDefeated) progress.bosses = ['forestLord'];
+  progress.bosses = bossDefeated ? ['forestLord'] : [];
   return progress;
 }

@@ -1216,12 +1216,17 @@
   color: var(--gl-lamp-soft);
 }
 
-.result-boss-reward {
+.result-boss-reward,
+.result-boss-unlock {
   margin-top: 2px;
   font-size: var(--gl-font-small);
   line-height: 1.4;
   color: var(--gl-muted);
   overflow-wrap: anywhere;
+}
+
+.result-boss-unlock {
+  color: var(--gl-lamp-soft);
 }
 
 .result-match {

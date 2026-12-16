@@ -11,7 +11,7 @@ import {
   memberConditionKinds,
   type GuildMember,
 } from '../../data/roster.ts';
-import type { PartySlot } from '../../data/types.ts';
+import type { BossId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 
 export interface ArenaParts {
@@ -197,10 +197,20 @@ export function leagueConquered(cleared: number, league: League): boolean {
   return indexes.length > 0 && indexes.every(index => index < cleared);
 }
 
-// The leagues up to the first unconquered one are open. A later league waits behind the one before it.
-export function leagueOpen(cleared: number, league: League): boolean {
+// The matches before a league's first one are won, which is the league-against-league gate.
+export function leaguePreviousCleared(cleared: number, league: League): boolean {
   const indexes = leagueMatchIndexes(league);
   return indexes.length > 0 && indexes[0] < cleared + 1;
+}
+
+// The dungeon boss a league waits behind, or null when the guild has already defeated it or the league has no gate.
+export function leagueBossGateMissing(league: League, bosses: readonly BossId[]): BossId | null {
+  return league.bossGate && !bosses.includes(league.bossGate) ? league.bossGate : null;
+}
+
+// A league opens once the league before it is cleared and its dungeon boss, when it has one, is defeated.
+export function leagueOpen(cleared: number, league: League, bosses: readonly BossId[]): boolean {
+  return leaguePreviousCleared(cleared, league) && leagueBossGateMissing(league, bosses) === null;
 }
 
 // The first match in the league still to win, or the league's first match when it is conquered.

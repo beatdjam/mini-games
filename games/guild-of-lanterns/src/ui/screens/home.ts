@@ -3,6 +3,7 @@
 // DOM from it. Everything here is provisional (仮).
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
+import { BOSSES } from '../../data/bosses.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import { LEAGUES, type League } from '../../data/leagues.ts';
 import {
@@ -10,6 +11,7 @@ import {
   deployedMembers,
   firstOpenMatch,
   guildLevelCap,
+  leagueBossGateMissing,
   leagueConquered,
   memberDef,
   memberLevel,
@@ -170,11 +172,14 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
   const next = nextMatch(arena);
   if (next) {
     const match = ARENA_MATCHES[next.index]!;
+    const gate = leagueBossGateMissing(next.league, arena.bosses);
     add({
       kind: 'match',
       tag: t('home.match'),
       title: t(`arena.match.${match.id}`),
-      meta: t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
+      meta: gate
+        ? t('home.matchBossGate', { boss: t(`enemy.${BOSSES[gate].enemy}`) })
+        : t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
       go: t('home.goArena'),
       target: { kind: 'match', league: next.league.id, match: next.index },
     });

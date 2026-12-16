@@ -71,8 +71,16 @@ export function freshGuild(): GuildProgress {
   return fixedGuild();
 }
 
-// The novice league conquered: four seats, three rule slots and the healer in the roster.
+// The novice league conquered and the forest lord beaten: four seats, three rule slots, the healer in the roster and
+// the horde league open.
 export function noviceConqueredGuild(): GuildProgress {
+  const progress = guildAt(3);
+  progress.bosses = ['forestLord'];
+  return progress;
+}
+
+// The novice league conquered before the forest lord is beaten: the forest is open and the horde league still locked.
+export function noviceConqueredBeforeBossGuild(): GuildProgress {
   return guildAt(3);
 }
 
@@ -91,7 +99,9 @@ export function hordeLastMatchGuild(): GuildProgress {
 
 // The horde and gale league conquered: the second archer in the roster and the cave dungeon open.
 export function hordeConqueredGuild(): GuildProgress {
-  return guildAt(7);
+  const progress = guildAt(7);
+  progress.bosses = ['forestLord'];
+  return progress;
 }
 
 // Three leagues conquered, with the later swordsman brought in for the test save: the four brave members out each

@@ -5,10 +5,11 @@ import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, sfx } from '@engine/audio/index.ts';
 import type { ArenaExample, ArenaMatch, ArenaPart } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
+import { LEAGUES } from '../../data/leagues.ts';
 import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
-import type { DungeonId, EncounterId } from '../../data/types.ts';
+import type { BossId, DungeonId, EncounterId } from '../../data/types.ts';
 import {
   guildLevelCap,
   guildParts,
@@ -484,6 +485,7 @@ export interface DiveExpShareModel {
 export interface BossVictoryModel {
   title: string;
   reward: string;
+  unlock: string | null;
 }
 
 export interface GuildDiveResultModel extends DiveResultModel {
@@ -510,6 +512,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
           money: BOSSES[firstBoss].first.money,
           materials: BOSSES[firstBoss].first.materials,
         }),
+        unlock: bossUnlockLine(firstBoss),
       }
     : null;
   return {
@@ -538,6 +541,12 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
     rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
   };
+}
+
+// The league the defeated boss opens, when the boss stands as a league's gate.
+function bossUnlockLine(boss: BossId): string | null {
+  const league = LEAGUES.find(item => item.bossGate === boss);
+  return league ? t('boss.leagueUnlocked', { league: t(`league.${league.id}`) }) : null;
 }
 
 // The members a dive brought home from a wreck: the ones it rescued on its way and the ones the league fetched.
@@ -1147,6 +1156,12 @@ function resultBossReveal(boss: BossVictoryModel): HTMLElement {
   reward.className = 'result-boss-reward';
   reward.textContent = boss.reward;
   box.append(title, reward);
+  if (boss.unlock) {
+    const unlock = document.createElement('div');
+    unlock.className = 'result-boss-unlock';
+    unlock.textContent = boss.unlock;
+    box.append(unlock);
+  }
   return box;
 }
 

@@ -18,7 +18,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
 import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
-import { LEAGUES } from '../../data/leagues.ts';
+import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
 import {
   CLASS_MASTERY_STEPS,
   INITIAL_MEMBERS,
@@ -57,7 +57,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 21;
+export const ARENA_SAVE_VERSION = 22;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -114,7 +114,21 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   }),
   // Version 20 kept no dungeon wear: every dungeon starts quiet when an older save is read.
   20: raw => ({ ...raw, dungeonWear: zeroDungeonWear() }),
+  // Version 21 did not gate leagues on bosses: a guild that already won a gated league's match counts as defeating
+  // its boss, so a progressed save is not stopped by the gate.
+  21: raw => ({ ...raw, bosses: migrateBossGates(raw) }),
 };
+
+function migrateBossGates(raw: RawGuildSave): unknown[] {
+  const bosses: unknown[] = Array.isArray(raw.bosses) ? [...raw.bosses] : [];
+  const cleared = typeof raw.cleared === 'number' && Number.isFinite(raw.cleared) ? Math.max(0, raw.cleared) : 0;
+  for (const league of LEAGUES) {
+    if (!league.bossGate) continue;
+    const first = leagueMatchIndexes(league)[0];
+    if (first !== undefined && cleared > first && !bosses.includes(league.bossGate)) bosses.push(league.bossGate);
+  }
+  return bosses;
+}
 
 // A saved member or scout candidate from before the face colour carries the face's original colour. A face that still
 // names an old colour suffix goes back to its base face.

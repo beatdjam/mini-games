@@ -459,6 +459,7 @@ test('a guild dive result shows the first boss defeat and its first reward when 
       money: BOSSES.forestLord.first.money,
       materials: BOSSES.forestLord.first.materials,
     }),
+    unlock: t('boss.leagueUnlocked', { league: t('league.horde') }),
   });
 });
 

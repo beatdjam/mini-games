@@ -132,7 +132,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(21);
+  expect(ARENA_SAVE_VERSION).toBe(22);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -147,8 +147,9 @@ test('a version 19 save keeps its members, experience, money and materials with 
   expect(loaded.materials).toBe(saved.materials);
   expect(loaded.conquered).toEqual(saved.conquered);
   expect(loaded.diveParties).toEqual(saved.diveParties);
-  // Version 20 → 21 starts every dungeon quiet.
+  // Version 20 → 21 starts every dungeon quiet, and 21 → 22 counts the forest lord for a guild already in the horde.
   expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
+  expect(loaded.bosses).toEqual(['forestLord']);
 });
 
 test('a save at the current version still runs the step for the next version once', () => {
@@ -165,6 +166,20 @@ test('a save at the current version still runs the step for the next version onc
   expect(loaded.roster).toEqual(saved.roster);
   expect(loaded.memberExp).toEqual(saved.memberExp);
   expect(loaded.money).toBe(saved.money);
+  expect(loaded.materials).toBe(saved.materials);
+  expect(loaded.conquered).toEqual(saved.conquered);
+  expect(loaded.diveParties).toEqual(saved.diveParties);
+  expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
+});
+
+test('an older save that already won a horde match counts the forest lord as defeated', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const progressed = { ...saved, v: 21, cleared: 4, bosses: [] };
+  const loaded = readGuildSave(progressed, progressed);
+  expect(loaded.bosses).toEqual(['forestLord']);
+
+  const waiting = { ...saved, v: 21, cleared: 3, bosses: [] };
+  expect(readGuildSave(waiting, waiting).bosses).toEqual([]);
 });
 
 test('a save before the base version or without its step starts from the beginning', () => {
