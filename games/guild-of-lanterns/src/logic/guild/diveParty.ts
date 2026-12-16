@@ -31,9 +31,9 @@ export interface DivePartyInput {
   retreat?: readonly RetreatRule[];
 }
 
-// The parties the guild may keep at once: two before the training hall, one more for each stage of it.
+// The parties the guild may keep at once: two before the war room, one more for each stage of it.
 export function partyGroupCap(progress: GuildProgress): number {
-  return PARTY_GROUP_TUNE.base + progress.trainingStage;
+  return PARTY_GROUP_TUNE.base + progress.warRoomStage;
 }
 
 // The party the guild remembers for a dungeon, or null when it has not sent one yet.
@@ -41,7 +41,7 @@ export function divePartyFor(progress: GuildProgress, dungeon: DungeonId): DiveP
   return progress.diveParties.find(party => party.destination === dungeon) ?? null;
 }
 
-// Keep a party for a dungeon, or change the one the input names. A new party beyond the training hall's places, or a
+// Keep a party for a dungeon, or change the one the input names. A new party beyond the war room's places, or a
 // party for a dungeon the guild has not opened, is refused. A member may sit in only one party: a later party loses
 // the member an earlier one already holds.
 export function setDiveParty(progress: GuildProgress, input: DivePartyInput): DiveParty | null {
@@ -122,7 +122,7 @@ export function syncDivePartyDraft(
   }
 }
 
-// Keep the list inside the training hall's places and give each member to one party only. A party id the list holds
+// Keep the list inside the war room's places and give each member to one party only. A party id the list holds
 // twice keeps its first, and a member the guild no longer has leaves its party.
 export function normalizeDiveParties(progress: GuildProgress): void {
   const cap = partyGroupCap(progress);

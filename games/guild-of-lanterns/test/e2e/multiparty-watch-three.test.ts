@@ -9,7 +9,7 @@ const W = 1280;
 const H = 800;
 
 const GUILD = allLeaguesConqueredGuild();
-GUILD.trainingStage = Math.max(1, GUILD.trainingStage);
+GUILD.warRoomStage = Math.max(1, GUILD.warRoomStage);
 GUILD.diveParties = [
   {
     id: 'dive-party-1',

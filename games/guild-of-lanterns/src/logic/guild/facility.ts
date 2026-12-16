@@ -1,5 +1,5 @@
-// The facilities and the people they hold: the barracks opens places in the roster, the training hall takes teachers,
-// and each teacher trains one apprentice. It reads the tables and never draws.
+// The facilities and the people they hold: the barracks opens places in the roster, the war room one more party, the
+// training hall takes teachers, and each teacher trains one apprentice. It reads the tables and never draws.
 import { APPRENTICE_TUNE, FACILITY_TUNE, type FacilityKind, type FacilityStageCost } from '../../data/guild.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { normalizeFormation } from './party.ts';
@@ -8,9 +8,11 @@ import { memberAtPersonalCap } from './roster.ts';
 
 export type { FacilityKind };
 
-// The stage a facility stands at. A new guild has built neither.
+// The stage a facility stands at. A new guild has built none of them.
 export function facilityStage(progress: GuildProgress, kind: FacilityKind): number {
-  return kind === 'barracks' ? progress.barracksStage : progress.trainingStage;
+  if (kind === 'barracks') return progress.barracksStage;
+  if (kind === 'warRoom') return progress.warRoomStage;
+  return progress.trainingStage;
 }
 
 // What the next stage of a facility asks, or null when it already stands at the last stage of its table.
@@ -41,6 +43,7 @@ export function buildFacility(progress: GuildProgress, kind: FacilityKind): bool
   progress.money -= cost.money;
   progress.materials -= cost.materials;
   if (kind === 'barracks') progress.barracksStage++;
+  else if (kind === 'warRoom') progress.warRoomStage++;
   else progress.trainingStage++;
   return true;
 }

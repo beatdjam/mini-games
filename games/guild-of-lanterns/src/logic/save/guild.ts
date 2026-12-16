@@ -57,7 +57,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 22;
+export const ARENA_SAVE_VERSION = 23;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -90,6 +90,7 @@ export interface RawGuildSave {
   departed?: unknown;
   retired?: unknown;
   barracksStage?: unknown;
+  warRoomStage?: unknown;
   trainingStage?: unknown;
   teachers?: unknown;
   apprentices?: unknown;
@@ -117,7 +118,18 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   // Version 21 did not gate leagues on bosses: a guild that already won a gated league's match counts as defeating
   // its boss, so a progressed save is not stopped by the gate.
   21: raw => ({ ...raw, bosses: migrateBossGates(raw) }),
+  // Version 22 opened parties with the training hall: a guild with a training hall stage counts as having built the
+  // war room to the same stage, so it keeps as many parties as before.
+  22: raw => ({ ...raw, warRoomStage: migrateTrainingParties(raw) }),
 };
+
+function migrateTrainingParties(raw: RawGuildSave): number {
+  const stage =
+    typeof raw.trainingStage === 'number' && Number.isFinite(raw.trainingStage)
+      ? Math.max(0, Math.floor(raw.trainingStage))
+      : 0;
+  return Math.min(stage, FACILITY_TUNE.warRoom.costs.length);
+}
 
 function migrateBossGates(raw: RawGuildSave): unknown[] {
   const bosses: unknown[] = Array.isArray(raw.bosses) ? [...raw.bosses] : [];
@@ -196,6 +208,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   const downedRest = readDownedRest(data.downedRest, downed);
   const retired = readRetired(data.retired, roster);
   const barracksStage = readFacilityStage(data.barracksStage, 'barracks');
+  const warRoomStage = readFacilityStage(data.warRoomStage, 'warRoom');
   const trainingStage = readFacilityStage(data.trainingStage, 'training');
   const teachers = readTeachers(data.teachers, roster, trainingStage * FACILITY_TUNE.training.placesPerStage);
   const apprentices = readApprentices(data.apprentices, teachers, roster);
@@ -227,6 +240,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     departed,
     retired,
     barracksStage,
+    warRoomStage,
     trainingStage,
     teachers,
     apprentices,
@@ -300,6 +314,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     departed: progress.departed,
     retired: progress.retired,
     barracksStage: progress.barracksStage,
+    warRoomStage: progress.warRoomStage,
     trainingStage: progress.trainingStage,
     teachers: progress.teachers,
     apprentices: progress.apprentices,

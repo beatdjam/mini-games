@@ -64,6 +64,7 @@ export interface GuildProgress {
   departed: string[]; // the members who left the guild for good: dismissed or lost
   retired: string[]; // the members who retired and only teach now
   barracksStage: number; // the barracks' stage; opens places in the roster
+  warRoomStage: number; // the war room's stage; opens one more party at each stage
   trainingStage: number; // the training hall's stage; opens places for teachers
   teachers: string[]; // the members who teach at the training hall; they neither deploy nor dive
   apprentices: Record<string, string>; // the apprentice each teacher has, by teacher id
@@ -143,6 +144,7 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     departed: [],
     retired: [],
     barracksStage: 0,
+    warRoomStage: 0,
     trainingStage: 0,
     teachers: [],
     apprentices: {},

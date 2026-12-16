@@ -1639,6 +1639,12 @@
   color: var(--gl-text);
 }
 
+.facility-gain {
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  color: var(--gl-lamp-soft);
+}
+
 .facility-foot {
   display: flex;
   align-items: center;

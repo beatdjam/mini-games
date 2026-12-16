@@ -8,16 +8,16 @@ export const GUILD_TUNE = {
   rosterCap: 8, // members; a conquest may bring one past the cap
 } as const;
 
-// The parties the guild may send to its dungeons at once. The training hall opens one more party at each of its stages.
+// The parties the guild may send to its dungeons at once. The war room opens one more party at each of its stages.
 // Everything here is provisional (仮).
 export const PARTY_GROUP_TUNE = {
-  base: 2, // parties the guild may keep before the training hall is built
+  base: 2, // parties the guild may keep before the war room is built
 } as const;
 
-// The facilities: the barracks opens places in the roster and the training hall room for teachers. Each stage asks
-// money and materials, and the last stage in a table is the most the guild may build. Everything here is provisional
-// (仮).
-export type FacilityKind = 'barracks' | 'training';
+// The facilities: the barracks opens places in the roster, the war room one more party and the training hall room for
+// teachers. Each stage asks money and materials, and the last stage in a table is the most the guild may build.
+// Everything here is provisional (仮).
+export type FacilityKind = 'barracks' | 'warRoom' | 'training';
 
 export interface FacilityStageCost {
   money: number;
@@ -25,13 +25,21 @@ export interface FacilityStageCost {
 }
 
 export interface FacilityTune {
-  placesPerStage: number; // roster places or teachers the stage after the first adds
+  placesPerStage: number; // roster places, parties or teachers the stage after the first adds
   costs: readonly FacilityStageCost[]; // what each stage asks, from the first
 }
 
 export const FACILITY_TUNE: Readonly<Record<FacilityKind, FacilityTune>> = {
   barracks: {
     placesPerStage: 2,
+    costs: [
+      { money: 30, materials: 10 },
+      { money: 60, materials: 20 },
+      { money: 100, materials: 40 },
+    ],
+  },
+  warRoom: {
+    placesPerStage: 1,
     costs: [
       { money: 30, materials: 10 },
       { money: 60, materials: 20 },

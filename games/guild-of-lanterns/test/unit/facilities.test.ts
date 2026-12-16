@@ -7,6 +7,7 @@ import {
   appointApprentice,
   appointTeacher,
   buildFacility,
+  partyGroupCap,
   removeApprentice,
   removeTeacher,
   rosterCap,
@@ -33,7 +34,7 @@ function richGuild() {
 
 test('the facility cards show the stage, the numbers and the next price', () => {
   const arena = richGuild();
-  const [barracks, training] = facilityCards(arena);
+  const [barracks, warRoom, training] = facilityCards(arena);
   expect(barracks?.name).toBe(t('guild.facility.barracks'));
   expect(barracks?.stage).toBe(t('guild.facilityStage', { n: 0, max: FACILITY_TUNE.barracks.costs.length }));
   expect(barracks?.effect).toBe(t('guild.facilityRoster', { n: rosterCap(arena) }));
@@ -41,12 +42,24 @@ test('the facility cards show the stage, the numbers and the next price', () => 
   expect(barracks?.button).toBe(t('guild.facilityBuild'));
   expect(barracks?.buildable).toBe(true);
 
+  expect(warRoom?.name).toBe(t('guild.facility.warRoom'));
+  expect(warRoom?.stage).toBe(t('guild.facilityStage', { n: 0, max: FACILITY_TUNE.warRoom.costs.length }));
+  expect(warRoom?.effect).toBe(t('guild.facilityParties', { n: partyGroupCap(arena) }));
+  expect(warRoom?.gain).toBe(t('guild.facilityPartiesNext', { n: FACILITY_TUNE.warRoom.placesPerStage }));
+  expect(warRoom?.cost).toEqual(FACILITY_TUNE.warRoom.costs[0]);
+  expect(warRoom?.buildable).toBe(true);
+  expect(buildFacility(arena, 'warRoom')).toBe(true);
+  const builtWarRoom = facilityCards(arena).find(card => card.kind === 'warRoom')!;
+  expect(builtWarRoom.stage).toBe(t('guild.facilityStage', { n: 1, max: FACILITY_TUNE.warRoom.costs.length }));
+  expect(builtWarRoom.effect).toBe(t('guild.facilityParties', { n: partyGroupCap(arena) }));
+  expect(builtWarRoom.cost).toEqual(FACILITY_TUNE.warRoom.costs[1]);
+
   expect(training?.name).toBe(t('guild.facility.training'));
   expect(training?.effect).toBe(t('guild.facilityTeachers', { n: teacherCap(arena) }));
   expect(training?.cost).toEqual(FACILITY_TUNE.training.costs[0]);
 
   expect(buildFacility(arena, 'training')).toBe(true);
-  const built = facilityCards(arena)[1]!;
+  const built = facilityCards(arena).find(card => card.kind === 'training')!;
   expect(built.stage).toBe(t('guild.facilityStage', { n: 1, max: FACILITY_TUNE.training.costs.length }));
   expect(built.effect).toBe(t('guild.facilityTeachers', { n: teacherCap(arena) }));
   expect(built.cost).toEqual(FACILITY_TUNE.training.costs[1]);
@@ -58,10 +71,10 @@ test('the training hall card waits until the hall opens', () => {
   arena.money = 1000;
   arena.materials = 1000;
   for (const id of arena.roster) arena.memberExp[id] = experienceForLevel(10);
-  expect(facilityCards(arena).map(card => card.kind)).toEqual(['barracks']);
+  expect(facilityCards(arena).map(card => card.kind)).toEqual(['barracks', 'warRoom']);
 
   arena.memberExp['swordsman-1'] = experienceForLevel(GROWTH_TUNE.maxLevel);
-  expect(facilityCards(arena).map(card => card.kind)).toEqual(['barracks', 'training']);
+  expect(facilityCards(arena).map(card => card.kind)).toEqual(['barracks', 'warRoom', 'training']);
 });
 
 test('a facility with no stage left shows the top stage and no price', () => {

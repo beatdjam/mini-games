@@ -162,7 +162,7 @@ export function renderDungeons(): void {
   for (const model of dungeonCardsModel(arena)) box.append(dungeonCard(model));
 }
 
-// The parties, with one press to send them all and one to add a place up to the training hall's count.
+// The parties, with one press to send them all and one to add a place up to the war room's count.
 function divePartyList(arena: GuildProgress): HTMLElement {
   const section = document.createElement('section');
   section.className = 'dive-parties';
