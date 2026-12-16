@@ -98,6 +98,7 @@ export interface Wiring {
   openDungeonDeparture(id: DungeonId, rescue: boolean): void;
   openDiveParty(partyId: string): void;
   addDiveParty(): void;
+  rememberDivePartyAndReturn(): void;
   launchParties(partyIds?: readonly string[]): void;
   focusWatchParty(partyId: string): void;
   leaveFight(): void;
@@ -150,6 +151,7 @@ function wireBuildRoot(w: Wiring): void {
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glBuildFight').addEventListener('click', () => w.enterFight());
+  $<HTMLButtonElement>('glRememberParty').addEventListener('click', () => w.rememberDivePartyAndReturn());
   $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.leaveFight());
   $('glBuildFaces').addEventListener('click', event => {
