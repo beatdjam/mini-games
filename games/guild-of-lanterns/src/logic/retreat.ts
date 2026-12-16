@@ -2,6 +2,13 @@
 // a row holds.
 import type { RetreatCondition, RetreatRule } from '../data/gambits.ts';
 
+// One ally's HP for a condition that looks at a single ally. A downed ally stays in the list with alive false.
+export interface RetreatMemberHp {
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+}
+
 // What a retreat condition may look at. The dive fills it after a floor is cleared and before the next one starts.
 export interface RetreatView {
   nextFloor: number; // 1-based number of the floor the party would enter; the floor just cleared is one less
@@ -10,6 +17,7 @@ export interface RetreatView {
   allyFell: boolean; // at least one ally is down
   mageMp: number; // the mage's total MP (0 when the mage is down)
   mageMaxMp: number;
+  members: readonly RetreatMemberHp[]; // each ally's own HP
 }
 
 // The first row that holds, read from the top. A row that holds early wins, and no row holding returns null.
@@ -31,6 +39,10 @@ export function retreatHolds(condition: RetreatCondition, view: RetreatView): bo
       return view.allyFell;
     case 'allyHpBelow':
       return view.allyMaxHp > 0 && view.allyHp <= (view.allyMaxHp * condition.pct) / 100;
+    case 'anyAllyHpBelow':
+      return view.members.some(
+        member => member.alive && member.maxHp > 0 && member.hp <= (member.maxHp * condition.pct) / 100,
+      );
     case 'mageMpBelow':
       return view.mageMaxMp > 0 && view.mageMp <= (view.mageMaxMp * condition.pct) / 100;
   }
@@ -42,6 +54,7 @@ export function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'reachedFloor':
       return { when: { kind: rule.when.kind, floor: rule.when.floor } };
     case 'allyHpBelow':
+    case 'anyAllyHpBelow':
     case 'mageMpBelow':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
     default:

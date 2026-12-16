@@ -703,9 +703,11 @@
 | n 階を突破した `reachedFloor` | 抜けた階が n 以上 |
 | 味方の誰かが倒れた `allyFell` | 倒れている味方が1人以上いる |
 | 味方の合計 HP が n% 以下 `allyHpBelow` | 倒れた味方を 0 とした合計が、合計の最大 HP の n% 以下 |
+| 誰か1人の HP が n% 以下 `anyAllyHpBelow` | 生きている味方のうち1人でも、自分の最大 HP の n% 以下。倒れた味方は数えない |
 | 魔法使いの MP が n% 以下 `mageMpBelow` | 魔法使いの合計 MP が、合計の最大 MP の n% 以下（倒れていれば 0） |
 
 - 最後の階を n にすると、その階を抜けた時点で潜行が終わるので、踏破と同じになる。選択欄に出す n は最後の階より1つ手前まで。
+- 「誰か1人の HP が n% 以下」の n は `DIVE_TUNE.retreatAnyHpPctSteps` から選ぶ。
 
 ## 13. 比べる道具
 
@@ -961,7 +963,9 @@
 | `DIVE_TUNE.materialsPerFloor` | 2 | 素材; 抜けた1階あたりの `GuildProgress.materials` |
 | `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階を突破した」が最初に選ぶ階（最後の階の1つ手前まで） |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
+| `DIVE_TUNE.defaultRetreatAnyHpPct` | 50 | %; 引き返す条件の「誰か1人の HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
+| `DIVE_TUNE.retreatAnyHpPctSteps` | 30・50・70 | %; 引き返す条件の「誰か1人の HP」で選べる割合 |
 
 ギルドの潜行の経験は `DIVE_EXP_TUNE` in `src/data/dive.ts`。すべて仮。
 

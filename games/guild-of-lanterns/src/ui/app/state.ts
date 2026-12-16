@@ -100,6 +100,7 @@ export function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'reachedFloor':
       return { when: { kind: rule.when.kind, floor: rule.when.floor } };
     case 'allyHpBelow':
+    case 'anyAllyHpBelow':
     case 'mageMpBelow':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
     default:

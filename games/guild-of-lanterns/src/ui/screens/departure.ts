@@ -4,6 +4,7 @@ import { closeRulePart, openRulePart } from '../parts/rulePart.ts';
 import { el, t } from '@engine/core/index.ts';
 import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
+import { DIVE_TUNE } from '../../data/dive.ts';
 import {
   DEFAULT_RETREAT,
   RETREAT_KINDS,
@@ -555,7 +556,11 @@ export function renderRetreat(onChange: () => void): void {
     const condition = pageData().retreat.when;
     if (condition.kind === 'reachedFloor')
       pageData().retreat.when = { kind: condition.kind, floor: Number(value.value) };
-    else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
+    else if (
+      condition.kind === 'allyHpBelow' ||
+      condition.kind === 'anyAllyHpBelow' ||
+      condition.kind === 'mageMpBelow'
+    )
       pageData().retreat.when = { kind: condition.kind, pct: Number(value.value) };
     else return;
     onChange();
@@ -576,6 +581,8 @@ export function formatRetreat(condition: RetreatCondition): string {
       return t('retreat.allyFell');
     case 'allyHpBelow':
       return t('dive.retreatHp', { pct: condition.pct });
+    case 'anyAllyHpBelow':
+      return t('dive.retreatAnyHp', { pct: condition.pct });
     case 'mageMpBelow':
       return t('dive.retreatMp', { pct: condition.pct });
   }
@@ -629,7 +636,11 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
       if (!condition) return;
       if (condition.kind === 'reachedFloor')
         diveRetreat()[index] = { when: { kind: condition.kind, floor: Number(value.value) } };
-      else if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow')
+      else if (
+        condition.kind === 'allyHpBelow' ||
+        condition.kind === 'anyAllyHpBelow' ||
+        condition.kind === 'mageMpBelow'
+      )
         diveRetreat()[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
       else return;
       saveCurrentDivePartyDraft();
@@ -677,8 +688,9 @@ export function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCo
     select.hidden = false;
     return;
   }
-  if (condition.kind === 'allyHpBelow' || condition.kind === 'mageMpBelow') {
-    const steps: number[] = [...VIEW_TUNE.hpPctSteps];
+  if (condition.kind === 'allyHpBelow' || condition.kind === 'anyAllyHpBelow' || condition.kind === 'mageMpBelow') {
+    const steps: number[] =
+      condition.kind === 'anyAllyHpBelow' ? [...DIVE_TUNE.retreatAnyHpPctSteps] : [...VIEW_TUNE.hpPctSteps];
     if (!steps.includes(condition.pct)) steps.push(condition.pct);
     steps.sort((a, b) => a - b);
     for (const step of steps) select.append(option(String(step), `${step}%`));

@@ -112,6 +112,26 @@ test('a remembered member who cannot go out is kept in the party when others set
   expect(progress.diveParties[0]?.seats).toEqual({ 'swordsman-1': 1, 'archer-1': 6 });
 });
 
+test('a remembered party keeps the one-ally HP retreat row through the save without a version step', () => {
+  store.clear();
+  const progress = allLeaguesConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 1,
+    members: ['swordsman-1', 'archer-1'],
+    seats: [1, 6],
+    retreat: [{ when: { kind: 'anyAllyHpBelow', pct: 70 } }],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'return';
+  dive!.depth = 1;
+  dive!.money = 0;
+  settleGuildDive(progress, dive!);
+  writeGuildProgress(progress);
+  const loaded = loadGuildProgress();
+  expect(loaded.diveParties[0]?.retreat).toEqual([{ when: { kind: 'anyAllyHpBelow', pct: 70 } }]);
+});
+
 test('the remembered parties are saved and read back', () => {
   store.clear();
   const progress = rememberedGuild();

@@ -119,6 +119,10 @@ test('the dungeon retreat chip opens the same sheet', () => {
   const before = word.textContent;
   word.click();
   expect(sheet(), 'retreat sheet').not.toBeNull();
+  expect(
+    choices().some(choice => choice.dataset.value === 'anyAllyHpBelow'),
+    'one ally HP condition',
+  ).toBe(true);
   const hp = choices().find(choice => choice.dataset.value === 'allyHpBelow');
   expect(hp, 'the party HP condition').toBeTruthy();
   hp!.click();

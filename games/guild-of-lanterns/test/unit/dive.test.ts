@@ -63,6 +63,10 @@ test('the retreat row reads the cleared floor, a fallen ally and the shares', ()
     allyFell: true,
     mageMp: 8,
     mageMaxMp: 20,
+    members: [
+      { hp: 0, maxHp: 50, alive: false },
+      { hp: 40, maxHp: 100, alive: true },
+    ],
   };
   expect(retreatHolds({ kind: 'never' }, view)).toBe(false);
   expect(retreatHolds({ kind: 'reachedFloor', floor: 2 }, view)).toBe(true);
@@ -70,8 +74,76 @@ test('the retreat row reads the cleared floor, a fallen ally and the shares', ()
   expect(retreatHolds({ kind: 'allyFell' }, view)).toBe(true);
   expect(retreatHolds({ kind: 'allyHpBelow', pct: 40 }, view)).toBe(true);
   expect(retreatHolds({ kind: 'allyHpBelow', pct: 30 }, view)).toBe(false);
+  expect(retreatHolds({ kind: 'anyAllyHpBelow', pct: 70 }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'anyAllyHpBelow', pct: 30 }, view)).toBe(false);
   expect(retreatHolds({ kind: 'mageMpBelow', pct: 40 }, view)).toBe(true);
   expect(retreatHolds({ kind: 'mageMpBelow', pct: 30 }, view)).toBe(false);
+});
+
+test('the one-ally HP retreat holds when one living ally is at or below the share, never for a downed ally', () => {
+  const view: RetreatView = {
+    nextFloor: 3,
+    allyHp: 240,
+    allyMaxHp: 400,
+    allyFell: true,
+    mageMp: 0,
+    mageMaxMp: 0,
+    members: [
+      { hp: 0, maxHp: 100, alive: false },
+      { hp: 40, maxHp: 100, alive: true },
+      { hp: 100, maxHp: 100, alive: true },
+      { hp: 100, maxHp: 100, alive: true },
+    ],
+  };
+  // The party total is 60%, but the one ally at 40% is enough to turn back.
+  expect(retreatHolds({ kind: 'allyHpBelow', pct: 50 }, view)).toBe(false);
+  expect(retreatHolds({ kind: 'anyAllyHpBelow', pct: 50 }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'anyAllyHpBelow', pct: 30 }, view)).toBe(false);
+
+  const downedOnly: RetreatView = {
+    ...view,
+    allyHp: 300,
+    members: [
+      { hp: 0, maxHp: 100, alive: false },
+      { hp: 100, maxHp: 100, alive: true },
+      { hp: 100, maxHp: 100, alive: true },
+      { hp: 100, maxHp: 100, alive: true },
+    ],
+  };
+  expect(retreatHolds({ kind: 'anyAllyHpBelow', pct: 70 }, downedOnly)).toBe(false);
+});
+
+test('a dive turns back after a floor when one living ally is below the share, not for a downed ally', () => {
+  const low = createDive({
+    dungeon: 'forest',
+    seed: 1,
+    level: 5,
+    gambits: GAMBITS.focus,
+    retreat: [{ when: { kind: 'anyAllyHpBelow', pct: 30 } }],
+  });
+  const lowRun = startDiveBattle(low);
+  for (const enemy of lowRun.enemies) enemy.alive = false;
+  lowRun.done = true;
+  lowRun.allies[0]!.hp = Math.floor(lowRun.allies[0]!.maxHp * 0.1);
+  finishFloor(low, lowRun);
+  expect(low.end).toBe('return');
+  expect(low.depth).toBe(1);
+  expect(low.records[0]?.retreat?.held).toBe(0);
+
+  const downed = createDive({
+    dungeon: 'forest',
+    seed: 1,
+    level: 5,
+    gambits: GAMBITS.focus,
+    retreat: [{ when: { kind: 'anyAllyHpBelow', pct: 70 } }],
+  });
+  const downedRun = startDiveBattle(downed);
+  for (const enemy of downedRun.enemies) enemy.alive = false;
+  downedRun.done = true;
+  downedRun.allies[1]!.hp = 0;
+  downedRun.allies[1]!.alive = false;
+  finishFloor(downed, downedRun);
+  expect(downed.end).toBe(null);
 });
 
 test('a dive that turns back after the first floor carries that depth home', () => {
@@ -130,6 +202,7 @@ test('the retreat rows read from the top, and the first row that holds turns the
     allyFell: false,
     mageMp: 8,
     mageMaxMp: 20,
+    members: [{ hp: 40, maxHp: 100, alive: true }],
   };
   expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'reachedFloor', floor: 2 } }], view)).toBe(1);
   expect(retreatRowHolds([{ when: { kind: 'reachedFloor', floor: 2 } }, { when: { kind: 'never' } }], view)).toBe(0);
