@@ -90,36 +90,40 @@ export function detachDivePartyMember(
   return left;
 }
 
-// Keep the named party in step with the departure's draft: its ready members are the picks, and a member who cannot
-// go out now keeps its place and seat in the list.
-export function syncDivePartyDraft(
-  progress: GuildProgress,
-  partyId: string,
-  picks: readonly string[],
-  seats: Readonly<Record<string, Seat>>,
-): void {
+// Keep the named party in step with the departure's draft: its destination, ready members, seats and retreat rows are
+// the ones on screen, and a member who cannot go out now keeps its place and seat in the list.
+export interface DivePartyDraft {
+  destination: DungeonId;
+  picks: readonly string[];
+  seats: Readonly<Record<string, Seat>>;
+  retreat: readonly RetreatRule[];
+}
+
+export function syncDivePartyDraft(progress: GuildProgress, partyId: string, draft: DivePartyDraft): void {
   const party = progress.diveParties.find(item => item.id === partyId);
   if (!party) return;
   const ready = new Set(readyMemberIds(progress));
   const kept = party.members.filter(
-    id => !picks.includes(id) && !ready.has(id) && memberDef(progress, id) !== undefined,
+    id => !draft.picks.includes(id) && !ready.has(id) && memberDef(progress, id) !== undefined,
   );
   const nextSeats: Record<string, Seat> = {};
-  for (const id of picks) {
-    const seat = seats[id];
+  for (const id of draft.picks) {
+    const seat = draft.seats[id];
     if (seat !== undefined) nextSeats[id] = seat;
   }
   for (const id of kept) {
     const seat = party.seats[id];
     if (seat !== undefined) nextSeats[id] = seat;
   }
-  const members = [...picks, ...kept].sort((a, b) => (nextSeats[a] ?? 100) - (nextSeats[b] ?? 100));
+  const members = [...draft.picks, ...kept].sort((a, b) => (nextSeats[a] ?? 100) - (nextSeats[b] ?? 100));
+  party.destination = draft.destination;
   party.members = members;
   party.seats = {};
   for (const id of members) {
     const seat = nextSeats[id];
     if (seat !== undefined) party.seats[id] = seat;
   }
+  if (draft.retreat.length > 0) party.retreat = draft.retreat.map(cloneRetreat);
 }
 
 // Keep the list inside the war room's places and give each member to one party only. A party id the list holds

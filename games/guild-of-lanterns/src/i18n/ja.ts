@@ -579,6 +579,8 @@ LANG.ja = {
     'guild.divePartyCount': '{n} 人',
     'guild.divePartyMembers': '潜る仲間',
     'guild.divePartyRemoved': '{party}から外した',
+    'guild.divePartyEmpty': '仲間がいない',
+    'guild.divePartyRemember': 'この組を覚えて戻る',
     'watch.title': '{n} 組',
     'watch.back': '組の様子へ',
     'watch.floor': '{floor}階 / {total}',

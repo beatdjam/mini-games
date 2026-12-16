@@ -584,6 +584,8 @@ LANG.en = {
     'guild.divePartyCount': '{n} members',
     'guild.divePartyMembers': 'Members',
     'guild.divePartyRemoved': '{party} removed',
+    'guild.divePartyEmpty': 'No members',
+    'guild.divePartyRemember': 'Keep this party and go back',
     'watch.title': '{n} parties',
     'watch.back': 'All parties',
     'watch.floor': 'Floor {floor} / {total}',

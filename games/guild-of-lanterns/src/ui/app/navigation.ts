@@ -86,6 +86,7 @@ import {
   renderDungeonFloors,
   renderRetreat,
   resetDivePicks,
+  saveCurrentDivePartyDraft,
 } from '../screens/departure.ts';
 import { deepestStrandedFloor, nextDivePartyDungeon, renderDiveStates, renderDungeons } from '../screens/dungeons.ts';
 import { renderFacilities } from '../screens/facilities.ts';
@@ -366,6 +367,13 @@ function addDiveParty(): void {
   if (!party) return;
   writeGuildProgress(arena);
   openDiveParty(party.id);
+}
+
+// Keep the party the departure builder shows and go back to the dungeon's tab. The edits are already kept as they
+// happen; this press saves the draft once more before leaving the screen.
+function rememberDivePartyAndReturn(): void {
+  saveCurrentDivePartyDraft();
+  openGuildTab('dungeons');
 }
 
 // A dive the guild kept goes back to the fight screen at the floor it stopped on. Two or more dives still out go
@@ -782,6 +790,7 @@ function renderBuildScreen(): void {
   $('glLevelRow').hidden = parts.selects === 'none';
   $('glPresetRow').hidden = parts.selects === 'none';
   $('glArena').hidden = !parts.arena;
+  $('glRememberParty').hidden = !parts.picks;
   $('glTestRun').hidden = !parts.testRun;
   $('glDungeonRow').hidden = parts.selects === 'none';
   $('glDungeonFloors').hidden = !parts.floors;
@@ -891,6 +900,7 @@ function clampSelection(): void {
 function labelControls(): void {
   const parts = buildScreenParts(buildInput());
   $('glBackToGuild').textContent = parts.back;
+  $('glRememberParty').textContent = t('guild.divePartyRemember');
   $('glFight').textContent = parts.primary;
   $('glBuildFight').textContent = parts.primary;
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
@@ -1245,6 +1255,7 @@ export {
   openGuildTab,
   openLeagueMatch,
   openNextArenaMatch,
+  rememberDivePartyAndReturn,
   renderArena,
   renderBoard,
   renderBuildScreen,
