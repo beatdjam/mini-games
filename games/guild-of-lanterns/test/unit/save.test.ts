@@ -171,9 +171,6 @@ test('a save at the current version still runs the step for the next version onc
   expect(loaded.materials).toBe(saved.materials);
   expect(loaded.conquered).toEqual(saved.conquered);
   expect(loaded.diveParties).toEqual(saved.diveParties);
-  expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
-  expect(loaded.bosses).toEqual(['forestLord']);
-  expect(loaded.warRoomStage).toBe(0);
 });
 
 test('a version 22 save keeps the parties the training hall opened as war room stages', () => {

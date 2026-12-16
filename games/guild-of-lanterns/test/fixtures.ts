@@ -92,6 +92,7 @@ export function noviceLastMatchGuild(): GuildProgress {
 // The point just before the horde league is conquered: its last match is the one open, with the party at the cap.
 export function hordeLastMatchGuild(): GuildProgress {
   const progress = guildAt(6);
+  progress.bosses = ['forestLord'];
   for (const id of progress.roster)
     progress.memberExp[id] = experienceForLevel(guildLevelCap(progress.conquered.length));
   return progress;
