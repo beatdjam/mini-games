@@ -5,10 +5,11 @@ import { el, pct, t } from '@engine/core/index.ts';
 import { musicVolume, sfx } from '@engine/audio/index.ts';
 import type { ArenaExample, ArenaMatch, ArenaPart } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
+import { LEAGUES } from '../../data/leagues.ts';
 import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
-import type { DungeonId, EncounterId } from '../../data/types.ts';
+import type { BossId, DungeonId, EncounterId } from '../../data/types.ts';
 import {
   guildLevelCap,
   guildParts,
@@ -169,35 +170,51 @@ export function conquestModel(
   };
 }
 
-// What the conquest's new rank opened, one line per changed thing: the member's name and the skill, rule slot or stat
-// gain, with no explanation. A stat gain every member gets folds into one "all" line.
+// What the conquest's new rank opened: the learned skills in one line, the rule slots and stat gain every member gets
+// in one "all" line, and a line for each gain that only some members get. There is no explanation.
 export function masteryUnlockLines(arena: GuildProgress, unlocks: readonly MasteryUnlock[]): string[] {
   const lines: string[] = [];
-  const gains = new Set<number>();
-  const statGains = new Map<string, number>();
+  const skills: string[] = [];
+  const everyone = unlocks.length === arena.roster.length;
+  const first = unlocks[0];
+  const uniformSlots =
+    everyone && first !== undefined && first.slots > 0 && unlocks.every(unlock => unlock.slots === first.slots);
+  const uniformStat =
+    everyone &&
+    first !== undefined &&
+    first.statGain > 0 &&
+    unlocks.every(unlock => unlock.statGain === first.statGain);
+  const allGains: string[] = [];
   for (const unlock of unlocks) {
     const name = memberNameText(unlock.member);
-    for (const action of unlock.actions) lines.push(unlockLine(name, t(`action.${action}`)));
+    if (unlock.actions.length > 0) {
+      const actions = unlock.actions.map(action => t(`action.${action}`)).join(t('guild.conquest.actionSep'));
+      skills.push(t('guild.conquest.learned', { name, action: actions }));
+    }
+    if (uniformSlots) continue;
     if (unlock.slots > 0) {
       const after = memberSlotsFor(guildParts(arena), unlock.member, unlock.rank);
       lines.push(unlockLine(name, t('guild.conquest.slots', { before: after - unlock.slots, after })));
     }
-    if (unlock.statGain > 0) {
-      gains.add(unlock.statGain);
-      statGains.set(name, unlock.statGain);
+  }
+  if (uniformSlots && first) allGains.push(t('guild.conquest.slotsGain', { n: first.slots }));
+  if (uniformStat && first) allGains.push(t('guild.conquest.stat', { pct: Math.round(first.statGain * 100) }));
+  const head: string[] = [];
+  if (allGains.length > 0) {
+    head.push(unlockLine(t('guild.conquest.all'), allGains.join(t('guild.conquest.sep'))));
+  }
+  if (skills.length > 0) {
+    head.push(t('guild.conquest.newSkills', { list: skills.join(t('guild.conquest.skillSep')) }));
+  }
+  if (!uniformStat) {
+    for (const unlock of unlocks) {
+      if (unlock.statGain > 0) {
+        const name = memberNameText(unlock.member);
+        lines.push(unlockLine(name, t('guild.conquest.stat', { pct: Math.round(unlock.statGain * 100) })));
+      }
     }
   }
-  if (gains.size === 1 && statGains.size === arena.roster.length) {
-    const [gain] = gains;
-    if (gain !== undefined) {
-      lines.push(unlockLine(t('guild.conquest.all'), t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
-    }
-  } else {
-    for (const [name, gain] of statGains) {
-      lines.push(unlockLine(name, t('guild.conquest.stat', { pct: Math.round(gain * 100) })));
-    }
-  }
-  return lines;
+  return [...head, ...lines];
 }
 
 function unlockLine(name: string, text: string): string {
@@ -321,18 +338,21 @@ export function arenaGainsModel(arena: GuildProgress, settle: ArenaSettle): Aren
     const cap = memberLevelCap(arena.conquered.length, change.id, memberDef(arena, change.id));
     const before = levelProgress(change.before, cap);
     const after = levelProgress(change.after, cap);
+    const gained = Math.max(0, Math.floor(change.after) - Math.floor(change.before));
+    const capped = after.atCap;
     return {
       id: change.id,
       name: memberNameById(arena, change.id),
-      gained: Math.max(0, Math.floor(change.after) - Math.floor(change.before)),
-      beforeRatio: expBandRatio(before),
-      afterRatio: expBandRatio(after),
-      level: after.atCap
+      gained,
+      // A member who is already at its cap shows a full band even when no experience went in.
+      beforeRatio: capped && gained === 0 ? 1 : expBandRatio(before),
+      afterRatio: capped ? 1 : expBandRatio(after),
+      level: capped
         ? t('guild.capReached')
         : after.level > before.level
           ? t('guild.levelUp', { before: before.level, after: after.level })
           : null,
-      capped: after.atCap,
+      capped,
     };
   });
   return {
@@ -465,10 +485,12 @@ export interface DiveExpShareModel {
 export interface BossVictoryModel {
   title: string;
   reward: string;
+  unlock: string | null;
 }
 
 export interface GuildDiveResultModel extends DiveResultModel {
   boss: BossVictoryModel | null;
+  wear: string | null;
   expTitle: string | null;
   expShares: DiveExpShareModel[];
   stranded: string | null;
@@ -490,6 +512,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
           money: BOSSES[firstBoss].first.money,
           materials: BOSSES[firstBoss].first.materials,
         }),
+        unlock: bossUnlockLine(firstBoss),
       }
     : null;
   return {
@@ -507,6 +530,10 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     next: resultNextModel(arena, { dive: true, end: result.end, conquered: false }),
     jingle: result.end === 'clear' ? 'win' : null,
     boss,
+    wear:
+      result.end !== 'wipe' && dive.wearCut
+        ? t('dive.wearCut', { money: dive.wearCut.money, materials: dive.wearCut.materials })
+        : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
     stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
@@ -514,6 +541,12 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
     rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
   };
+}
+
+// The league the defeated boss opens, when the boss stands as a league's gate.
+function bossUnlockLine(boss: BossId): string | null {
+  const league = LEAGUES.find(item => item.bossGate === boss);
+  return league ? t('boss.leagueUnlocked', { league: t(`league.${league.id}`) }) : null;
 }
 
 // The members a dive brought home from a wreck: the ones it rescued on its way and the ones the league fetched.
@@ -586,6 +619,7 @@ export interface BatchDiveResultModel {
   rows: BatchDiveRowModel[];
   totalLabel: string;
   totals: string[];
+  wear: string | null;
   strandedCount: number;
 }
 
@@ -604,6 +638,13 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
     isStranded: party.stranded !== null,
   }));
   const anyClear = batch.parties.some(party => party.end === 'clear');
+  const cut = batch.parties.reduce(
+    (sum, party) => ({
+      money: sum.money + (party.wearCut?.money ?? 0),
+      materials: sum.materials + (party.wearCut?.materials ?? 0),
+    }),
+    { money: 0, materials: 0 },
+  );
   return {
     headline: { text: t('dive.resultTitle'), tone: anyClear ? 'win' : 'draw' },
     count: t('result.batchCount', { n: batch.parties.length }),
@@ -622,6 +663,7 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
       t('result.batchTotalReward', { money: batch.totals.money, materials: batch.totals.materials }),
       t('result.batchTotalStranded', { n: batch.totals.stranded }),
     ],
+    wear: cut.money > 0 || cut.materials > 0 ? t('dive.wearCut', { money: cut.money, materials: cut.materials }) : null,
     strandedCount: batch.totals.stranded,
   };
 }
@@ -752,14 +794,23 @@ function resultNextButton(next: ResultNextModel): HTMLButtonElement {
   return button;
 }
 
+// The result frame keeps the headline above and the buttons below, and scrolls only this middle part when the words
+// do not fit the screen's height.
+function resultBody(): HTMLElement {
+  const body = document.createElement('div');
+  body.className = 'result-body';
+  return body;
+}
+
 export function showBattleResult(model: BattleResultModel): void {
   const box = $('glResult');
   restoreFightActions();
   box.replaceChildren();
   prepareFightActions();
   box.append(resultHeadline(model.headline));
-  box.append(resultMatchName(model.match));
-  box.append(resultFacts(model.facts));
+  const body = resultBody();
+  body.append(resultMatchName(model.match), resultFacts(model.facts));
+  box.append(body);
   applyFightActions({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
   box.append(resultActions(model.next));
   box.append(resultCloseButton());
@@ -776,19 +827,20 @@ export function showArenaResult(model: ArenaResultModel): void {
   box.replaceChildren();
   revealExamples = [];
   box.append(resultHeadline(model.headline));
-  box.append(resultMatchName(model.match));
-  box.append(resultFacts(model.facts));
+  const body = resultBody();
+  body.append(resultMatchName(model.match), resultFacts(model.facts));
   // A win shows what changed in the guild: each member's experience band and the money and materials it gained.
-  if (model.gains) box.append(resultGains(model.gains));
+  if (model.gains) body.append(resultGains(model.gains));
   // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
   // in the same frame as the new parts.
-  if (model.conquest) box.append(conquestReveal(model.conquest));
+  if (model.conquest) body.append(conquestReveal(model.conquest));
   // A first win shows the parts it added, each with one way to use it.
   if (model.reward) {
     revealExamples = model.reward.parts.map(part => part.exampleAt);
-    box.append(rewardReveal(model.reward));
+    body.append(rewardReveal(model.reward));
   }
-  for (const note of model.notes) box.append(resultNote(note));
+  for (const note of model.notes) body.append(resultNote(note));
+  box.append(body);
   prepareFightActions();
   $('glBatch').hidden = true;
   applyFightActions(model.actions);
@@ -809,12 +861,13 @@ export function showDiveResult(model: DiveResultModel): void {
   box.replaceChildren();
   prepareFightActions();
   box.append(resultHeadline(model.headline));
-  box.append(resultMatchName(model.match));
-  box.append(resultFacts(model.facts));
+  const body = resultBody();
+  body.append(resultMatchName(model.match), resultFacts(model.facts));
   if (model.floorsTitle) {
-    box.append(resultNote(model.floorsTitle));
-    for (const floor of model.floors) box.append(diveTraceRow(floor));
+    body.append(resultNote(model.floorsTitle));
+    for (const floor of model.floors) body.append(diveTraceRow(floor));
   }
+  box.append(body);
   applyFightActions(model.actions);
   box.append(resultActions(model.next));
   box.append(resultCloseButton());
@@ -833,23 +886,25 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   $('glBatch').hidden = true;
   box.append(resultHeadline(model.headline));
   if (model.boss) box.append(resultBossReveal(model.boss));
-  box.append(resultMatchName(model.match));
-  box.append(resultFacts(model.facts));
+  const body = resultBody();
+  body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.wear) body.append(resultNote(model.wear));
   if (model.expTitle) {
-    box.append(resultNote(model.expTitle));
+    body.append(resultNote(model.expTitle));
     const list = document.createElement('div');
     list.className = 'dive-exp';
     for (const share of model.expShares) list.append(diveExpRow(share));
-    box.append(list);
+    body.append(list);
   }
-  if (model.rescue) box.append(resultNote(model.rescue));
-  if (model.rescuedSafe) box.append(resultNote(model.rescuedSafe));
-  if (model.rescuedDowned) box.append(resultNote(model.rescuedDowned));
-  if (model.stranded) box.append(resultNote(model.stranded));
+  if (model.rescue) body.append(resultNote(model.rescue));
+  if (model.rescuedSafe) body.append(resultNote(model.rescuedSafe));
+  if (model.rescuedDowned) body.append(resultNote(model.rescuedDowned));
+  if (model.stranded) body.append(resultNote(model.stranded));
   if (model.floorsTitle) {
-    box.append(resultNote(model.floorsTitle));
-    for (const floor of model.floors) box.append(diveTraceRow(floor));
+    body.append(resultNote(model.floorsTitle));
+    for (const floor of model.floors) body.append(diveTraceRow(floor));
   }
+  box.append(body);
   applyFightActions(model.actions);
   box.append(resultActions(model.next));
   box.append(resultCloseButton());
@@ -870,7 +925,8 @@ export function showGuildBatchResult(model: BatchDiveResultModel): void {
   $('glBatch').hidden = true;
   box.classList.add('batch-result');
   box.append(resultHeadline(model.headline));
-  box.append(resultMatchName(model.count));
+  const body = resultBody();
+  body.append(resultMatchName(model.count));
   const table = document.createElement('div');
   table.className = 'batch-result-table';
   const head = document.createElement('div');
@@ -882,7 +938,8 @@ export function showGuildBatchResult(model: BatchDiveResultModel): void {
   }
   table.append(head);
   for (const row of model.rows) table.append(batchResultRow(row));
-  box.append(table);
+  body.append(table);
+  if (model.wear) body.append(resultNote(model.wear));
   const total = document.createElement('div');
   total.className = 'batch-result-total';
   const label = document.createElement('span');
@@ -894,7 +951,8 @@ export function showGuildBatchResult(model: BatchDiveResultModel): void {
     item.textContent = text;
     total.append(item);
   }
-  box.append(total);
+  body.append(total);
+  box.append(body);
   const actions = document.createElement('div');
   actions.className = 'result-actions';
   actions.append(batchGoButton('home', 'home', t('result.goHome'), true));
@@ -1098,6 +1156,12 @@ function resultBossReveal(boss: BossVictoryModel): HTMLElement {
   reward.className = 'result-boss-reward';
   reward.textContent = boss.reward;
   box.append(title, reward);
+  if (boss.unlock) {
+    const unlock = document.createElement('div');
+    unlock.className = 'result-boss-unlock';
+    unlock.textContent = boss.unlock;
+    box.append(unlock);
+  }
   return box;
 }
 
@@ -1165,10 +1229,14 @@ function resultExpRow(model: ArenaExpRowModel): HTMLElement {
   fill.style.width = `${model.beforeRatio * 100}%`;
   fill.dataset.expTo = `${model.afterRatio * 100}%`;
   band.append(fill);
-  const value = document.createElement('span');
-  value.className = 'result-exp-value';
-  value.textContent = model.gained > 0 ? t('result.expGain', { n: model.gained }) : '0';
-  row.append(name, band, value);
+  row.append(name, band);
+  // A capped member who gained nothing says just "上限" beside the full band, without a "0" value.
+  if (!(model.capped && model.gained === 0)) {
+    const value = document.createElement('span');
+    value.className = 'result-exp-value';
+    value.textContent = model.gained > 0 ? t('result.expGain', { n: model.gained }) : '0';
+    row.append(value);
+  }
   if (model.level) {
     const level = document.createElement('span');
     level.className = model.capped ? 'result-exp-level capped' : 'result-exp-level';

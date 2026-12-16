@@ -1,6 +1,6 @@
-// The facilities tab: the barracks and the training hall with their stage, their numbers and the next stage's price,
-// and the training hall's places for a teacher and an apprentice. The choices are pure models; the draw functions below
-// make the DOM from them. Everything here is provisional (仮).
+// The facilities tab: the barracks, the war room and the training hall with their stage, their numbers and the next
+// stage's price, and the training hall's places for a teacher and an apprentice. The choices are pure models; the draw
+// functions below make the DOM from them. Everything here is provisional (仮).
 import { el, t } from '@engine/core/index.ts';
 import { FACILITY_TUNE, type FacilityKind, type FacilityStageCost } from '../../data/guild.ts';
 import {
@@ -11,6 +11,7 @@ import {
   facilityCost,
   facilityStage,
   memberDef,
+  partyGroupCap,
   readyMemberIds,
   removeApprentice,
   removeTeacher,
@@ -27,7 +28,7 @@ import { reasonNode, shortageReason } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
-const FACILITY_KINDS: readonly FacilityKind[] = ['barracks', 'training'];
+const FACILITY_KINDS: readonly FacilityKind[] = ['barracks', 'warRoom', 'training'];
 
 // The facility whose places the picker is choosing for, or null while every place stays closed.
 type FacilityPicker = { kind: 'teacher' | 'apprentice'; index: number } | null;
@@ -43,6 +44,7 @@ export interface FacilityCardModel {
   name: string;
   stage: string;
   effect: string;
+  gain: string | null;
   cost: FacilityCostModel | null;
   button: string | null;
   buildable: boolean;
@@ -58,7 +60,7 @@ export interface FacilitySlotModel {
   apprenticeDisabled: boolean;
 }
 
-// The two cards' choices: how far each facility stands, what it holds now, and what the next stage asks. The training
+// The cards' choices: how far each facility stands, what it holds now, and what the next stage asks. The training
 // hall has no card until its unlock opens it.
 export function facilityCards(progress: GuildProgress): FacilityCardModel[] {
   return FACILITY_KINDS.filter(kind => kind !== 'training' || trainingHallOpen(progress)).map(kind => {
@@ -71,7 +73,11 @@ export function facilityCards(progress: GuildProgress): FacilityCardModel[] {
       effect:
         kind === 'barracks'
           ? t('guild.facilityRoster', { n: rosterCap(progress) })
-          : t('guild.facilityTeachers', { n: teacherCap(progress) }),
+          : kind === 'warRoom'
+            ? t('guild.facilityParties', { n: partyGroupCap(progress) })
+            : t('guild.facilityTeachers', { n: teacherCap(progress) }),
+      gain:
+        kind === 'warRoom' && cost ? t('guild.facilityPartiesNext', { n: FACILITY_TUNE.warRoom.placesPerStage }) : null,
       cost: cost ? { money: cost.money, materials: cost.materials } : null,
       button: cost ? t(stage === 0 ? 'guild.facilityBuild' : 'guild.facilityExtend') : null,
       buildable: cost ? payable(progress, cost) : false,
@@ -141,6 +147,12 @@ function facilityCard(card: FacilityCardModel, arena: GuildProgress): HTMLElemen
   effect.className = 'facility-effect';
   effect.textContent = card.effect;
   item.append(head, effect);
+  if (card.gain) {
+    const gain = document.createElement('span');
+    gain.className = 'facility-gain';
+    gain.textContent = card.gain;
+    item.append(gain);
+  }
   const foot = document.createElement('div');
   foot.className = 'facility-foot';
   if (card.cost) {

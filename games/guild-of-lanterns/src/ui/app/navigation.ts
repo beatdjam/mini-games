@@ -82,6 +82,7 @@ import {
   renderDiveBoss,
   renderDiveNote,
   renderDivePicks,
+  renderDiveWear,
   renderDungeonFloors,
   renderRetreat,
   resetDivePicks,
@@ -351,8 +352,8 @@ function openDiveParty(partyId: string): void {
   renderRetreat(changed);
 }
 
-// Add a party up to the training hall's count: it starts on an open dungeon no party has gone to yet, with the arena's
-// own party as its first draft, and opens that party's departure builder.
+// Add a party up to the war room's count: it starts on an open dungeon no party has gone to yet, with the arena's own
+// party as its first draft, and opens that party's departure builder.
 function addDiveParty(): void {
   const arena = guildArena();
   const dungeon = nextDivePartyDungeon(arena);
@@ -413,7 +414,7 @@ function returnGuildDive(index: number): void {
 // A league card opens its matches in the guild; the build screen waits behind a match.
 function showLeagueMatches(leagueId: string): void {
   const league = LEAGUES.find(item => item.id === leagueId);
-  if (!league || !leagueOpen(guildArena().cleared, league)) return;
+  if (!league || !leagueOpen(guildArena().cleared, league, guildArena().bosses)) return;
   setSelectedLeague(league.id);
   setLeagueDetail(league.id);
   setResetConfirming(false);
@@ -425,7 +426,12 @@ function showLeagueMatches(leagueId: string): void {
 
 function openLeagueMatch(leagueId: string, index: number): void {
   const league = LEAGUES.find(item => item.id === leagueId);
-  if (!league || !leagueOpen(guildArena().cleared, league) || !arenaMatchOpen(guildArena().cleared, index)) return;
+  if (
+    !league ||
+    !leagueOpen(guildArena().cleared, league, guildArena().bosses) ||
+    !arenaMatchOpen(guildArena().cleared, index)
+  )
+    return;
   setSelectedLeague(league.id);
   setLeagueDetail(league.id);
   setArenaMatch(index);
@@ -797,6 +803,7 @@ function renderBuildScreen(): void {
   }
   if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
   renderDiveBoss();
+  renderDiveWear();
   renderDivePicks(currentGuildDive() !== null);
   renderBuildTitle();
   labelControls();

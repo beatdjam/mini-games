@@ -103,8 +103,8 @@ test('the leagues cover every match once and open in order', () => {
   expect(indexes.slice().sort((a, b) => a - b)).toEqual(ARENA_MATCHES.map((_, index) => index));
   expect(new Set(indexes).size).toBe(ARENA_MATCHES.length);
   const progress = freshGuild();
-  expect(leagueOpen(progress.cleared, LEAGUES[0]!)).toBe(true);
-  expect(leagueOpen(progress.cleared, LEAGUES[1]!)).toBe(false);
+  expect(leagueOpen(progress.cleared, LEAGUES[0]!, progress.bosses)).toBe(true);
+  expect(leagueOpen(progress.cleared, LEAGUES[1]!, progress.bosses)).toBe(false);
 });
 
 test('winning every match of a league conquers it, opens the next one and brings a companion', () => {
@@ -119,7 +119,10 @@ test('winning every match of a league conquers it, opens the next one and brings
   expect(progress.roster).toContain(first.recruit);
   expect(last.conquered.map(league => league.id)).toEqual([first.id]);
   expect(last.recruited.map(member => member.id)).toEqual([first.recruit]);
-  expect(leagueOpen(progress.cleared, LEAGUES[1]!)).toBe(true);
+  // The next league also waits for the forest lord, so the novice conquest alone does not open it.
+  expect(leagueOpen(progress.cleared, LEAGUES[1]!, progress.bosses)).toBe(false);
+  progress.bosses.push('forestLord');
+  expect(leagueOpen(progress.cleared, LEAGUES[1]!, progress.bosses)).toBe(true);
   // The seat opens but the fourth member waits on the bench until the player sends them out.
   expect(partySeats(progress.cleared)).toBe(PARTY_TUNE.seats + 1);
   expect(progress.arenaParty.members).toHaveLength(PARTY_TUNE.seats);

@@ -44,10 +44,13 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   expect(reveal).toBeTruthy();
   expect(reveal!.textContent).toContain(t('member.cleric-1'));
   expect(reveal!.textContent).toContain(t('guild.conquest.seats', { n: 1 }));
-  // The conquest names each skill the new rank opened and the stat gain every member got, one short line each.
+  // The conquest puts the stat gain every member got in one line and the skills the new rank opened in one line.
   const unlocks = [...reveal!.querySelectorAll<HTMLElement>('.arena-reveal-line')].map(line => line.textContent ?? '');
-  expect(unlocks).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
-  expect(unlocks).toContain(`${t('member.mage-1')}: ${t('action.waterAttack')}`);
+  expect(unlocks).toHaveLength(2);
+  const skills = unlocks.find(line => line.startsWith(t('guild.conquest.newSkills', { list: '' })));
+  expect(skills).toBeTruthy();
+  expect(skills).toContain(t('guild.conquest.learned', { name: t('member.swordsman-1'), action: t('action.trip') }));
+  expect(skills).toContain(t('guild.conquest.learned', { name: t('member.mage-1'), action: t('action.waterAttack') }));
   expect(unlocks).toContain(
     `${t('guild.conquest.all')}: ${t('guild.conquest.stat', {
       pct: Math.round(MASTERY_TUNE.statPerRank * 100),

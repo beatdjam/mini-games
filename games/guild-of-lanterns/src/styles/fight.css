@@ -94,6 +94,7 @@
   color: var(--gl-muted);
   font-size: var(--gl-font-small);
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .arena-reveal-build {
@@ -1117,12 +1118,38 @@
   z-index: 4;
   transform: translate(-50%, -50%);
   width: min(var(--gl-result-width), calc(100% - 2 * var(--gl-result-margin)));
+  max-height: calc(100% - 2 * var(--gl-result-margin));
+  display: flex;
+  flex-direction: column;
   margin: 0;
   border: 1px solid var(--gl-line);
   background: linear-gradient(180deg, var(--gl-panel), var(--gl-panel-deep));
   padding: var(--gl-result-pad);
   border-radius: var(--gl-radius);
   box-shadow: 0 10px 36px #000c;
+  overflow: hidden;
+}
+
+.result-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.result-body > * {
+  flex: 0 0 auto;
+}
+
+#glResult > .result-headline,
+#glDiveResult > .result-headline,
+#glDiveResult > .result-boss,
+#glResult > .result-actions,
+#glDiveResult > .result-actions {
+  flex: 0 0 auto;
 }
 
 #glBatchResult {
@@ -1189,12 +1216,17 @@
   color: var(--gl-lamp-soft);
 }
 
-.result-boss-reward {
+.result-boss-reward,
+.result-boss-unlock {
   margin-top: 2px;
   font-size: var(--gl-font-small);
   line-height: 1.4;
   color: var(--gl-muted);
   overflow-wrap: anywhere;
+}
+
+.result-boss-unlock {
+  color: var(--gl-lamp-soft);
 }
 
 .result-match {

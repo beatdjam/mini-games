@@ -38,6 +38,7 @@ import {
   type RetreatCheck,
   type SettledDive,
 } from './dive.ts';
+import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
 import { masteryStatMul } from './mastery.ts';
@@ -234,10 +235,18 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
       dive.exp = 0;
       dive.money = 0;
       dive.materials = 0;
+      delete dive.wearCut;
     } else {
-      dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
-      dive.materials = dive.depth * DIVE_TUNE.materialsPerFloor;
-      if (end === 'clear') addBossReward(progress, dive, encounter);
+      let money = dive.depth * DIVE_TUNE.moneyPerFloor;
+      let materials = dive.depth * DIVE_TUNE.materialsPerFloor;
+      if (end === 'clear') {
+        const reward = addBossReward(progress, dive, encounter);
+        if (reward) {
+          money += reward.money;
+          materials += reward.materials;
+        }
+      }
+      applyDiveReward(progress, dive, money, materials);
     }
     settleGuildDive(progress, dive);
   }
@@ -310,6 +319,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
   progress.dives.splice(at, 1);
+  // The dive ended: its dungeon grows trodden by the floors it cleared, and other dungeons settle a little.
+  recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);
   // A member this dive rescued waits out its rest from the next dive or match, not from the one that brought it home.
@@ -343,31 +354,45 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
 export function withdrawGuildDive(progress: GuildProgress, dive: GuildDive): boolean {
   if (!progress.dives.includes(dive) || dive.end) return false;
   dive.end = 'return';
-  dive.money = dive.depth * DIVE_TUNE.moneyPerFloor;
-  dive.materials = dive.depth * DIVE_TUNE.materialsPerFloor;
+  applyDiveReward(progress, dive, dive.depth * DIVE_TUNE.moneyPerFloor, dive.depth * DIVE_TUNE.materialsPerFloor);
   settleGuildDive(progress, dive);
   return true;
 }
 
+// Pay a returning or clearing dive's reward through the dungeon's wear: the money and materials taken off the full
+// reward stay on the dive for the result, and a reward the wear left untouched carries no cut.
+function applyDiveReward(progress: GuildProgress, dive: GuildDive, money: number, materials: number): void {
+  const mul = dungeonWearRewardMul(dungeonWearOf(progress.dungeonWear, dive.dungeon));
+  dive.money = Math.floor(money * mul);
+  dive.materials = Math.floor(materials * mul);
+  const cutMoney = money - dive.money;
+  const cutMaterials = materials - dive.materials;
+  if (cutMoney > 0 || cutMaterials > 0) dive.wearCut = { money: cutMoney, materials: cutMaterials };
+  else delete dive.wearCut;
+}
+
 // The boss on a cleared last floor pays its reward into the dive before the settle adds it to the guild. The first
 // clear is recorded in the guild and pays its larger reward; a later clear pays the smaller repeat reward.
-function addBossReward(progress: GuildProgress, dive: GuildDive, encounter: EncounterId): void {
+function addBossReward(
+  progress: GuildProgress,
+  dive: GuildDive,
+  encounter: EncounterId,
+): { money: number; materials: number } | null {
   const boss = bossOnEncounter(encounter);
-  if (!boss) return;
+  if (!boss) return null;
   const first = !progress.bosses.includes(boss);
   const reward = first ? BOSSES[boss].first : BOSSES[boss].repeat;
-  dive.money += reward.money;
-  dive.materials += reward.materials;
   if (first) {
     progress.bosses.push(boss);
     dive.firstBoss = boss;
   }
+  return reward;
 }
 
 // One party's result as the batch keeps it: the end, what it carried home and the floor a wipe left its members on.
 function settledDive(dive: GuildDive): SettledDive {
   const end = dive.end ?? 'return';
-  return {
+  const settled: SettledDive = {
     dungeon: dive.dungeon,
     end,
     depth: dive.depth,
@@ -377,6 +402,8 @@ function settledDive(dive: GuildDive): SettledDive {
     stranded: end === 'wipe' ? dive.floorIndex + 1 : null,
     rescue: dive.leagueRescue ?? null,
   };
+  if (dive.wearCut) settled.wearCut = { ...dive.wearCut };
+  return settled;
 }
 
 // The experience one member carries home from a dive that cleared `depth` floors of a dungeon at `dungeonLevel`:

@@ -14,11 +14,11 @@ import { ARENA_MATCHES } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
 import { CLASSES } from '../../data/classes.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
-import { DUNGEONS } from '../../data/dungeons.ts';
+import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
 import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
-import { LEAGUES } from '../../data/leagues.ts';
+import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
 import {
   CLASS_MASTERY_STEPS,
   INITIAL_MEMBERS,
@@ -46,17 +46,18 @@ import {
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
-import type { GuildDive, GuildDiveMember, DiveParty, LeagueRescue, SettledDive } from '../dive.ts';
+import type { GuildDive, GuildDiveMember, DiveParty, LeagueRescue, SettledDive, WearCut } from '../dive.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
+import { clampDungeonWear, zeroDungeonWear } from '../guild/diveWear.ts';
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
 import type { BossId, ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 20;
+export const ARENA_SAVE_VERSION = 23;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -71,6 +72,7 @@ export interface RawGuildSave {
   fallbacks?: unknown;
   fresh?: unknown;
   dungeons?: unknown;
+  dungeonWear?: unknown;
   dives?: unknown;
   settledDives?: unknown;
   diveParties?: unknown;
@@ -88,6 +90,7 @@ export interface RawGuildSave {
   departed?: unknown;
   retired?: unknown;
   barracksStage?: unknown;
+  warRoomStage?: unknown;
   trainingStage?: unknown;
   teachers?: unknown;
   apprentices?: unknown;
@@ -110,7 +113,34 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
     members: withOriginalFaceColors(raw.members),
     scouts: withOriginalFaceColorsList(raw.scouts),
   }),
+  // Version 20 kept no dungeon wear: every dungeon starts quiet when an older save is read.
+  20: raw => ({ ...raw, dungeonWear: zeroDungeonWear() }),
+  // Version 21 did not gate leagues on bosses: a guild that already won a gated league's match counts as defeating
+  // its boss, so a progressed save is not stopped by the gate.
+  21: raw => ({ ...raw, bosses: migrateBossGates(raw) }),
+  // Version 22 opened parties with the training hall: a guild with a training hall stage counts as having built the
+  // war room to the same stage, so it keeps as many parties as before.
+  22: raw => ({ ...raw, warRoomStage: migrateTrainingParties(raw) }),
 };
+
+function migrateTrainingParties(raw: RawGuildSave): number {
+  const stage =
+    typeof raw.trainingStage === 'number' && Number.isFinite(raw.trainingStage)
+      ? Math.max(0, Math.floor(raw.trainingStage))
+      : 0;
+  return Math.min(stage, FACILITY_TUNE.warRoom.costs.length);
+}
+
+function migrateBossGates(raw: RawGuildSave): unknown[] {
+  const bosses: unknown[] = Array.isArray(raw.bosses) ? [...raw.bosses] : [];
+  const cleared = typeof raw.cleared === 'number' && Number.isFinite(raw.cleared) ? Math.max(0, raw.cleared) : 0;
+  for (const league of LEAGUES) {
+    if (!league.bossGate) continue;
+    const first = leagueMatchIndexes(league)[0];
+    if (first !== undefined && cleared > first && !bosses.includes(league.bossGate)) bosses.push(league.bossGate);
+  }
+  return bosses;
+}
 
 // A saved member or scout candidate from before the face colour carries the face's original colour. A face that still
 // names an old colour suffix goes back to its base face.
@@ -178,6 +208,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   const downedRest = readDownedRest(data.downedRest, downed);
   const retired = readRetired(data.retired, roster);
   const barracksStage = readFacilityStage(data.barracksStage, 'barracks');
+  const warRoomStage = readFacilityStage(data.warRoomStage, 'warRoom');
   const trainingStage = readFacilityStage(data.trainingStage, 'training');
   const teachers = readTeachers(data.teachers, roster, trainingStage * FACILITY_TUNE.training.placesPerStage);
   const apprentices = readApprentices(data.apprentices, teachers, roster);
@@ -191,6 +222,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     fallbacks,
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
+    dungeonWear: readDungeonWear(data.dungeonWear),
     dives: readDives(data.dives, rules, members),
     settledDives: readSettledDives(data.settledDives),
     diveParties: readDiveParties(data.diveParties, roster, members),
@@ -208,6 +240,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     departed,
     retired,
     barracksStage,
+    warRoomStage,
     trainingStage,
     teachers,
     apprentices,
@@ -238,6 +271,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     fallbacks: progress.fallbacks,
     fresh: progress.fresh,
     dungeons: progress.dungeons,
+    dungeonWear: progress.dungeonWear,
     dives: progress.dives.map(dive => ({
       dungeon: dive.dungeon,
       floorIndex: dive.floorIndex,
@@ -257,6 +291,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       materials: party.materials,
       stranded: party.stranded,
       rescue: party.rescue,
+      ...(party.wearCut ? { wearCut: party.wearCut } : {}),
     })),
     diveParties: progress.diveParties.map(party => ({
       id: party.id,
@@ -279,6 +314,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     departed: progress.departed,
     retired: progress.retired,
     barracksStage: progress.barracksStage,
+    warRoomStage: progress.warRoomStage,
     trainingStage: progress.trainingStage,
     teachers: progress.teachers,
     apprentices: progress.apprentices,
@@ -422,7 +458,8 @@ function readSettledDives(raw: unknown): SettledDive[] {
     if (value.end !== 'return' && value.end !== 'clear' && value.end !== 'wipe') continue;
     const dungeon = value.dungeon as DungeonId;
     const stranded = readNumber(value.stranded);
-    parties.push({
+    const wearCut = readWearCut(value.wearCut);
+    const party: SettledDive = {
       dungeon,
       end: value.end,
       depth: clampCount(value.depth, 0, DUNGEONS[dungeon].floors.length),
@@ -431,9 +468,32 @@ function readSettledDives(raw: unknown): SettledDive[] {
       materials: readCount(value.materials),
       stranded: stranded === null ? null : Math.max(1, Math.floor(stranded)),
       rescue: readLeagueRescue(value.rescue),
-    });
+    };
+    if (wearCut) party.wearCut = wearCut;
+    parties.push(party);
   }
   return parties;
+}
+
+// Every dungeon's wear: a missing or broken entry starts quiet, and a value past the cap is held to it.
+function readDungeonWear(raw: unknown): Record<DungeonId, number> {
+  const wear = zeroDungeonWear();
+  if (!raw || typeof raw !== 'object') return wear;
+  const saved = raw as Record<string, unknown>;
+  for (const id of DUNGEON_IDS) {
+    const value = readNumber(saved[id]);
+    wear[id] = value === null ? 0 : clampDungeonWear(value);
+  }
+  return wear;
+}
+
+// What a settled dive's wear took off its reward, when the save carries a non-zero cut.
+function readWearCut(raw: unknown): WearCut | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const money = readCount(value.money);
+  const materials = readCount(value.materials);
+  return money > 0 || materials > 0 ? { money, materials } : null;
 }
 
 function readLeagueRescue(raw: unknown): LeagueRescue | null {

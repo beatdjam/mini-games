@@ -1,7 +1,12 @@
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
-import { allLeaguesConqueredGuild, freshGuild, hordeConqueredGuild } from '../fixtures.ts';
+import {
+  allLeaguesConqueredGuild,
+  freshGuild,
+  hordeConqueredGuild,
+  noviceConqueredBeforeBossGuild,
+} from '../fixtures.ts';
 import { FACILITY_TUNE } from '../../src/data/guild.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
@@ -171,4 +176,12 @@ test('the companion card counts the whole guild but the retired, the teachers an
   const card = homeCards(arena).find(item => item.kind === 'member')!;
   expect(card.title).toBe(t('home.companionCount', { n: all - 1 }));
   for (const text of cardText(card)) expect(text).not.toContain('出場');
+});
+
+test('the next match card names the forest lord while the horde league waits on its gate', () => {
+  const arena = noviceConqueredBeforeBossGuild();
+  const cards = homeCards(arena);
+  const match = cards.find(card => card.kind === 'match');
+  expect(match?.title).toBe(t('arena.match.swarm'));
+  expect(match?.meta).toBe(t('home.matchBossGate', { boss: t('enemy.forestLord') }));
 });

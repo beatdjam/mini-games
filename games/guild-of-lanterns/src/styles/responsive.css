@@ -281,8 +281,8 @@
   .board {
     min-height: 0;
   }
-  /* The result frame takes the whole width and scrolls inside itself when the words do not fit, so its buttons stay at
-     the foot of the frame and in reach. */
+  /* The result frame takes the whole screen, keeping the headline above and the buttons below while only the middle
+     scrolls when the words do not fit. */
   #glResult,
   #glDiveResult {
     position: fixed;
@@ -301,13 +301,14 @@
     padding: 12px;
     border: 0;
     border-radius: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
+    overflow: hidden;
   }
-  #glResult > *,
-  #glDiveResult > * {
-    flex: 0 0 auto;
+  #glResult .result-body,
+  #glDiveResult .result-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   #glResult .result-actions,
   #glDiveResult .result-actions {
@@ -930,10 +931,18 @@
   #glBuild .build-selects,
   #glBuild .dungeon-floors,
   #glBuild .dive-boss,
+  #glBuild .dive-wear,
   #glBuild .dive-picks,
   #glBuild #glRetreat {
     flex-wrap: wrap;
     min-width: 0;
+  }
+  #glBuild .dive-boss {
+    flex: 1 1 100%;
+  }
+  #glBuild .dive-boss-line {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   #glBuild .floor-chip,
   #glBuild .dive-pick,

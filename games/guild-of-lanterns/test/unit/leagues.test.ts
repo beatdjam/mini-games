@@ -2,7 +2,13 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { LEAGUES, leagueRewardParts } from '../../src/data/leagues.ts';
-import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild, noviceLastMatchGuild } from '../fixtures.ts';
+import {
+  allLeaguesConqueredGuild,
+  freshGuild,
+  noviceConqueredBeforeBossGuild,
+  noviceConqueredGuild,
+  noviceLastMatchGuild,
+} from '../fixtures.ts';
 import {
   arenaPartName,
   arenaRewardModel,
@@ -107,4 +113,16 @@ test('a match list is empty without an open league', () => {
 test('the build reward stays out when the chosen match carries no part', () => {
   expect(arenaRewardModel(freshGuild(), 0)).toBeNull();
   expect(arenaRewardModel(freshGuild(), -1)).toBeNull();
+});
+
+test('the horde league waits for the forest lord, and a locked card names the missing gate', () => {
+  const waiting = noviceConqueredBeforeBossGuild();
+  const locked = leagueCardsModel(waiting, 'horde');
+  expect(locked.map(card => card.state)).toEqual(['conquered', 'locked', 'locked', 'locked']);
+  expect(locked[1]!.lockReason).toBe(t('reason.leagueBossGate', { boss: t('enemy.forestLord') }));
+
+  const opened = noviceConqueredGuild();
+  const open = leagueCardsModel(opened, 'horde');
+  expect(open.map(card => card.state)).toEqual(['conquered', 'open', 'locked', 'locked']);
+  expect(open[1]!.lockReason).toBeNull();
 });

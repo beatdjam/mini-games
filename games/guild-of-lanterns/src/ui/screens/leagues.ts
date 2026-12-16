@@ -2,6 +2,7 @@
 // reset row that wipes the guild. The choices are pure models; the draw functions below make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
+import { BOSSES } from '../../data/bosses.ts';
 import { ARENA_ENEMY_LEVELS } from '../../data/growth.ts';
 import { LEAGUES, leagueMatchIndexes, leagueRewardParts, matchGrantsReward, type League } from '../../data/leagues.ts';
 import type { EnemyKind } from '../../data/types.ts';
@@ -11,8 +12,10 @@ import {
   arenaMatchWon,
   firstOpenMatch,
   guildLevelCap,
+  leagueBossGateMissing,
   leagueConquered,
   leagueOpen,
+  leaguePreviousCleared,
   leagueProgress,
   memberDef,
   type GuildProgress,
@@ -92,7 +95,7 @@ export function leagueCardsModel(arena: GuildProgress, selected: string): League
       progress: t('guild.leagueMatches', { won: progress.won, total: progress.total }),
       enemyLevel: leagueEnemyLevel(league),
       capLine: state !== 'conquered' && cap > guildLevelCap(at) ? t('guild.conquestCap', { n: cap }) : null,
-      lockReason: state === 'locked' ? t('reason.leagueLocked') : null,
+      lockReason: state === 'locked' ? leagueLockReason(arena, league) : null,
       foes: leagueEnemyKinds(league).map(kind => ({ kind, alt: open ? t(`enemy.${kind}`) : '' })),
       reward: leagueRewardPreviewModel(arena, league),
       backdrop: BATTLE_LEAGUE_BACKDROPS[league.id] ?? LEAGUE_BACKDROP_FALLBACK,
@@ -109,7 +112,16 @@ function leagueEnemyLevel(league: League): string {
 
 function leagueCardState(arena: GuildProgress, league: League): LeagueCardState {
   if (leagueConquered(arena.cleared, league)) return 'conquered';
-  return leagueOpen(arena.cleared, league) ? 'open' : 'locked';
+  return leagueOpen(arena.cleared, league, arena.bosses) ? 'open' : 'locked';
+}
+
+// What still stops a locked league: the league before it, its dungeon boss, or both.
+function leagueLockReason(arena: GuildProgress, league: League): string | null {
+  const missing: string[] = [];
+  if (!leaguePreviousCleared(arena.cleared, league)) missing.push(t('reason.leagueLocked'));
+  const boss = leagueBossGateMissing(league, arena.bosses);
+  if (boss) missing.push(t('reason.leagueBossGate', { boss: t(`enemy.${BOSSES[boss].enemy}`) }));
+  return missing.length > 0 ? missing.join(t('list.sep')) : null;
 }
 
 // The enemy kinds a league's matches bring, in the order they first appear.

@@ -480,11 +480,14 @@ test('the first forest clear records the forest lord and pays the first reward, 
   expect(progress.materials).toBe(baseMaterials + reward.first.materials);
   expect(progress.settledDives[0]?.money).toBe(baseMoney + reward.first.money);
   expect(progress.settledDives[0]?.materials).toBe(baseMaterials + reward.first.materials);
+  expect(progress.dungeonWear.forest).toBe(depths);
   writeGuildProgress(progress);
   expect(loadGuildProgress().bosses).toEqual(['forestLord']);
 
   const afterFirstMoney = progress.money;
   const afterFirstMaterials = progress.materials;
+  // Leave the wear aside here: this test reads the boss's repeat reward.
+  progress.dungeonWear.forest = 0;
   const laterDive = clearForest(progress);
   expect(laterDive?.firstBoss).toBeUndefined();
   expect(progress.bosses).toEqual(['forestLord']);

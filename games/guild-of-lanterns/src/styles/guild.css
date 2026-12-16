@@ -750,6 +750,19 @@
   color: var(--gl-muted);
 }
 
+.dungeon-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.dungeon-wear {
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+}
+
 .dungeon-foes {
   /* One row: a dungeon with many kinds shrinks its faces instead of wrapping onto a second row. */
   display: grid;
@@ -1624,6 +1637,12 @@
   font-size: var(--gl-font-body);
   font-weight: 800;
   color: var(--gl-text);
+}
+
+.facility-gain {
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  color: var(--gl-lamp-soft);
 }
 
 .facility-foot {

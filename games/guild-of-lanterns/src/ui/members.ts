@@ -33,16 +33,26 @@ for (const [path, url] of Object.entries(pictures)) {
   }
 }
 
+// A saved face id from before the colour table (a scout face named with its colour, such as scout-archer-3-chestnut)
+// falls back to the face's base picture when that name has no art.
+const SCOUT_COLOUR_SUFFIX = /^(scout-[a-z]+-\d+)-[a-z]+$/;
+
+function baseArt(faceId: string): Partial<MemberArt> | undefined {
+  if (art[faceId]) return art[faceId];
+  const base = SCOUT_COLOUR_SUFFIX.exec(faceId)?.[1];
+  return base ? art[base] : undefined;
+}
+
 // The picture a face id and colour name, falling back to the face's original picture when that colour has no art. It is
 // null until the face's art is in place.
 export function faceUrl(faceId: string | null | undefined, faceColor?: string | null): string | null {
   if (!faceId) return null;
-  return art[faceArtId(faceId, faceColor)]?.face ?? art[faceId]?.face ?? null;
+  return art[faceArtId(faceId, faceColor)]?.face ?? baseArt(faceId)?.face ?? null;
 }
 
 export function portraitUrl(faceId: string | null | undefined, faceColor?: string | null): string | null {
   if (!faceId) return null;
-  return art[faceArtId(faceId, faceColor)]?.portrait ?? art[faceId]?.portrait ?? null;
+  return art[faceArtId(faceId, faceColor)]?.portrait ?? baseArt(faceId)?.portrait ?? null;
 }
 
 export function memberFaceUrl(member: GuildMember | null | undefined): string | null {

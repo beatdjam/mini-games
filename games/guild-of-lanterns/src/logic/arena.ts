@@ -9,8 +9,10 @@ export {
   conqueredLeagues,
   dropUsedFresh,
   firstOpenMatch,
+  leagueBossGateMissing,
   leagueConquered,
   leagueOpen,
+  leaguePreviousCleared,
   markArenaUsed,
   partySeats,
   recruitsFor,
@@ -96,6 +98,13 @@ export {
   type DivePartyInput,
 } from './guild/diveParty.ts';
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
+export {
+  dungeonWearOf,
+  dungeonWearRewardMul,
+  dungeonWearRewardPct,
+  dungeonWearStage,
+  type DungeonWearStage,
+} from './guild/diveWear.ts';
 export {
   finishArenaMatch,
   startArenaBattle,

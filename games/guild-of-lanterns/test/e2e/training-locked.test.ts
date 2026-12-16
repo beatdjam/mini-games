@@ -10,6 +10,7 @@ beforeAll(async () => {
 test('the facilities tab has no training hall before a member reaches its own cap', () => {
   showGuildTab('facilities');
   expect(el('#glFacilities [data-facility="barracks"]')).not.toBeNull();
+  expect(el('#glFacilities [data-facility="warRoom"]')).not.toBeNull();
   expect(el('#glFacilities [data-facility="training"]')).toBeNull();
 });
 

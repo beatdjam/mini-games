@@ -214,7 +214,7 @@ test('the batch keeps each party result and sums them after the last party is ho
   expect(guildBatchResult(progress)).toBeNull();
 });
 
-test('the guild keeps as many parties as the training hall allows, with each member in one party', () => {
+test('the guild keeps as many parties as the war room allows, with each member in one party', () => {
   const progress = allLeaguesConqueredGuild();
   expect(partyGroupCap(progress)).toBe(2);
 
@@ -227,8 +227,10 @@ test('the guild keeps as many parties as the training hall allows, with each mem
   expect(progress.diveParties[0]?.members).toEqual(['swordsman-1', 'archer-1']);
   expect(progress.diveParties[1]?.members).toEqual(['mage-1']);
 
-  // One stage of the training hall opens a third party.
+  // A training hall stage does not open another party; one stage of the war room does.
   progress.trainingStage = 1;
+  expect(partyGroupCap(progress)).toBe(2);
+  progress.warRoomStage = 1;
   expect(partyGroupCap(progress)).toBe(3);
   const third = setDiveParty(progress, { destination: 'catacomb', members: ['cleric-1'] });
   expect(third).not.toBeNull();

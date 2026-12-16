@@ -12,7 +12,13 @@ import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
 import { finishArenaMatch } from '../../src/logic/arena.ts';
 import { battleResult } from '../../src/logic/battle.ts';
-import { noviceLastMatchGuild, freshGuild, hordeConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
+import {
+  noviceLastMatchGuild,
+  freshGuild,
+  hordeConqueredGuild,
+  hordeLastMatchGuild,
+  noviceConqueredGuild,
+} from '../fixtures.ts';
 import {
   arenaActionsModel,
   arenaResultModel,
@@ -232,9 +238,23 @@ test('the conquest names the member, the seat and each skill the new rank opened
   expect(model.conquest!.members.map(member => member.name)).toContain(t('member.cleric-1'));
   expect(model.conquest!.seats).toBe(t('guild.conquest.seats', { n: 1 }));
   expect(model.conquest!.capLine).toBe(t('guild.capRise', { before: 5, after: 10 }));
-  expect(model.conquest!.unlockLines).toContain(`${t('member.swordsman-1')}: ${t('action.trip')}`);
-  expect(model.conquest!.unlockLines).toContain(
+  // The stat gain all get is one line, and the learned skills share one line, with the member's name before each skill.
+  expect(model.conquest!.unlockLines).toHaveLength(2);
+  expect(model.conquest!.unlockLines[0]).toBe(
     `${t('guild.conquest.all')}: ${t('guild.conquest.stat', { pct: Math.round(MASTERY_TUNE.statPerRank * 100) })}`,
+  );
+  expect(model.conquest!.unlockLines[1]).toBe(
+    t('guild.conquest.newSkills', {
+      list: [
+        [t('member.swordsman-1'), t('action.trip')],
+        [t('member.swordsman-2'), t('action.trip')],
+        [t('member.archer-1'), t('action.doubleShot')],
+        [t('member.mage-1'), t('action.waterAttack')],
+        [t('member.cleric-1'), t('action.purify')],
+      ]
+        .map(([name, action]) => t('guild.conquest.learned', { name, action }))
+        .join(t('guild.conquest.skillSep')),
+    }),
   );
   expect(model.notes).toContain(t('guild.conqueredLine', { league: t('league.novice') }));
   expect(model.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
@@ -245,6 +265,35 @@ test('the conquest names the member, the seat and each skill the new rank opened
     target: { kind: 'dungeons' },
   });
   expect(model.jingle).toBe('conquest');
+});
+
+test('a conquest that raises every member’s slots and stats shows those gains in one all line', () => {
+  const progress = hordeLastMatchGuild();
+  const run = wonRun(progress, 6);
+  const settle = finishArenaMatch(progress, 6, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[6] ?? null,
+    nextMatch: ARENA_MATCHES[7] ?? null,
+    opponentCount: 4,
+  });
+  expect(settle.conquered.map(league => league.id)).toEqual(['horde']);
+  expect(model.conquest).not.toBeNull();
+  const lines = model.conquest!.unlockLines;
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toBe(
+    t('guild.conquest.unlock', {
+      name: t('guild.conquest.all'),
+      text: [
+        t('guild.conquest.slotsGain', { n: 1 }),
+        t('guild.conquest.stat', { pct: Math.round(MASTERY_TUNE.statPerRank * 100) }),
+      ].join(t('guild.conquest.sep')),
+    }),
+  );
+  expect(lines[1]).toContain(t('guild.conquest.newSkills', { list: '' }));
+  expect(lines.some(line => line.startsWith(`${t('member.swordsman-1')}:`))).toBe(false);
 });
 
 test('a loss makes Rebuild the main button and leaves the next match out', () => {
@@ -410,6 +459,7 @@ test('a guild dive result shows the first boss defeat and its first reward when 
       money: BOSSES.forestLord.first.money,
       materials: BOSSES.forestLord.first.materials,
     }),
+    unlock: t('boss.leagueUnlocked', { league: t('league.horde') }),
   });
 });
 
