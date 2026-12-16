@@ -81,6 +81,14 @@ export function noviceLastMatchGuild(): GuildProgress {
   return guildAt(2);
 }
 
+// The point just before the horde league is conquered: its last match is the one open, with the party at the cap.
+export function hordeLastMatchGuild(): GuildProgress {
+  const progress = guildAt(6);
+  for (const id of progress.roster)
+    progress.memberExp[id] = experienceForLevel(guildLevelCap(progress.conquered.length));
+  return progress;
+}
+
 // The horde and gale league conquered: the second archer in the roster and the cave dungeon open.
 export function hordeConqueredGuild(): GuildProgress {
   return guildAt(7);

@@ -42,6 +42,11 @@ describe('member art and names', () => {
     expect(portraitUrl('swordsman-1', 'no-such-colour')).toBe(portraitUrl('swordsman-1', 'original'));
   });
 
+  test('an old scout face id whose colour picture was renamed falls back to the face picture', () => {
+    expect(faceUrl('scout-archer-3-chestnut')).toBe(faceUrl('scout-archer-3'));
+    expect(portraitUrl('scout-archer-3-silver')).toBe(portraitUrl('scout-archer-3'));
+  });
+
   test('every name the draw can give has a language row in both languages', () => {
     for (const name of NAME_POOL) {
       expect(memberNameText({ ...ROSTER['swordsman-1']!, name: `member.name.${name.key}` })).not.toBe(

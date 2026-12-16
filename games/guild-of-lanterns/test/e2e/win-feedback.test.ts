@@ -30,8 +30,12 @@ test('a first win shows the experience rows and the money row and fills the fram
   const rows = [...gains!.querySelectorAll<HTMLElement>('.result-exp-row')];
   expect(rows).toHaveLength(3);
   for (const row of rows) {
-    expect(row.querySelector('.result-exp-band .result-exp-fill')).not.toBeNull();
+    const fill = row.querySelector<HTMLElement>('.result-exp-band .result-exp-fill');
+    expect(fill).not.toBeNull();
+    expect(fill!.style.width).toBe('100%');
+    expect(row.querySelector('.result-exp-value')).toBeNull();
     expect(row.querySelector('.result-exp-level')?.textContent).toBe(t('guild.capReached'));
+    expect(row.textContent).not.toContain('0');
   }
   expect(rows.map(row => row.dataset.expMember)).toEqual(['swordsman-1', 'archer-1', 'mage-1']);
   const money = gains!.querySelector<HTMLElement>('[data-gain="money"]');
