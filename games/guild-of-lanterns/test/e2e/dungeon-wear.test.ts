@@ -2,11 +2,11 @@
 // dive's result names what the wear took off.
 import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
-import { noviceConqueredGuild } from '../fixtures.ts';
+import { hordeConqueredGuild } from '../fixtures.ts';
 import { bootPage, change, noScroll, setSeed, showGuildTab } from './helpers.ts';
 
 beforeAll(async () => {
-  await bootPage(noviceConqueredGuild());
+  await bootPage(hordeConqueredGuild());
 });
 
 function wearLine(stage: 'quiet' | 'rough' | 'worn', pct: number): string {
@@ -36,9 +36,9 @@ test('a dungeon card and its departure show wear and reward, and a repeated dive
   el<HTMLButtonElement>('#glGuildReturn').click();
 
   showGuildTab('dungeons');
-  expect(el('#glDungeons [data-dungeon="forest"] .dungeon-wear')?.textContent).toBe(wearLine('quiet', 97));
+  expect(el('#glDungeons [data-dungeon="forest"] .dungeon-wear')?.textContent).toBe(wearLine('quiet', 98));
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
-  expect(el('#glDiveWear').textContent).toBe(wearLine('quiet', 97));
+  expect(el('#glDiveWear').textContent).toBe(wearLine('quiet', 98));
   await setSeed(0);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();

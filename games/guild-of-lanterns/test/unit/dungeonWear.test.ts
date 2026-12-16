@@ -14,7 +14,7 @@ import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../
 import { ARENA_SAVE_VERSION, guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
 import { dungeonCardsModel } from '../../src/ui/screens/dungeons.ts';
 import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
-import { allLeaguesConqueredGuild } from '../fixtures.ts';
+import { allLeaguesConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
 import saveV19Raw from '../fixtures/save-v19.json?raw';
 
 const MEMBERS = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'] as const;
@@ -53,7 +53,8 @@ test('wear falls from full reward at none to the smallest share at the cap, in t
   expect(dungeonWearRewardMul(0)).toBe(1);
   expect(dungeonWearRewardMul(DUNGEON_WEAR_TUNE.max)).toBeCloseTo(DUNGEON_WEAR_TUNE.minRewardPct / 100);
   expect(dungeonWearRewardPct(0)).toBe(100);
-  expect(dungeonWearRewardPct(DUNGEON_WEAR_TUNE.max)).toBe(30);
+  expect(DUNGEON_WEAR_TUNE.minRewardPct).toBe(50);
+  expect(dungeonWearRewardPct(DUNGEON_WEAR_TUNE.max)).toBe(50);
   expect(dungeonWearStage(0)).toBe('quiet');
   expect(dungeonWearStage(DUNGEON_WEAR_TUNE.quietBelow - 1)).toBe('quiet');
   expect(dungeonWearStage(DUNGEON_WEAR_TUNE.quietBelow)).toBe('rough');
@@ -90,12 +91,26 @@ test('a dungeon trodden by repeated dives pays less each time, and the result na
   );
 });
 
+test('a guild with only one dungeon open still wears it, and the reward stays at or above the floor', () => {
+  const progress = noviceConqueredGuild();
+  let lowest = Number.POSITIVE_INFINITY;
+  for (let dive = 0; dive < 30; dive++) {
+    const run = diveTo(progress, 'forest', 1);
+    lowest = Math.min(lowest, run.money);
+  }
+  expect(progress.dungeonWear.forest).toBe(DUNGEON_WEAR_TUNE.max);
+  expect(lowest).toBeGreaterThanOrEqual(Math.floor((DIVE_TUNE.moneyPerFloor * DUNGEON_WEAR_TUNE.minRewardPct) / 100));
+  expect(dungeonCardsModel(progress).some(card => card.wearShown)).toBe(true);
+});
+
 test('a dive in another dungeon and an arena match let a dungeon settle and its reward recover', () => {
   const progress = allLeaguesConqueredGuild();
+  diveTo(progress, 'forest', 5);
+  expect(progress.dungeonWear.forest).toBe(5);
   diveTo(progress, 'forest', 2);
-  expect(progress.dungeonWear.forest).toBe(2);
+  expect(progress.dungeonWear.forest).toBe(7);
   const cut = diveTo(progress, 'forest', 1);
-  expect(progress.dungeonWear.forest).toBe(3);
+  expect(progress.dungeonWear.forest).toBe(8);
   expect(cut.wearCut).toBeDefined();
   const cutMoney = cut.money;
 
@@ -103,24 +118,28 @@ test('a dive in another dungeon and an arena match let a dungeon settle and its 
   const cave = diveTo(progress, 'cave', 1);
   expect(cave.money).toBe(DIVE_TUNE.moneyPerFloor);
   expect(progress.dungeonWear.cave).toBe(1);
-  expect(progress.dungeonWear.forest).toBe(2);
+  expect(progress.dungeonWear.forest).toBe(7);
 
-  // Each arena match lets every dungeon settle by one, win or loss.
-  for (let match = 1; match <= 2; match++) {
-    const run = startArenaBattle(progress, 0, match);
-    for (const enemy of run.enemies) {
-      enemy.hp = 0;
-      enemy.alive = false;
+  // An arena match lets every dungeon settle by two, whether won or lost.
+  for (const won of [true, false]) {
+    progress.dungeonWear.forest = 7;
+    progress.dungeonWear.cave = 7;
+    const run = startArenaBattle(progress, 0, 1);
+    const fallen = won ? run.enemies : run.allies;
+    for (const unit of fallen) {
+      unit.hp = 0;
+      unit.alive = false;
     }
     run.done = true;
     finishArenaMatch(progress, 0, run);
-    expect(progress.dungeonWear.forest).toBe(2 - match);
-    expect(progress.dungeonWear.cave).toBe(0);
+    expect(progress.dungeonWear.forest).toBe(5);
+    expect(progress.dungeonWear.cave).toBe(5);
   }
 
+  expect(progress.dungeonWear.forest).toBe(5);
   const recovered = diveTo(progress, 'forest', 1);
   expect(recovered.money).toBeGreaterThan(cutMoney);
-  expect(recovered.money).toBe(Math.floor(DIVE_TUNE.moneyPerFloor * dungeonWearRewardMul(0)));
+  expect(recovered.money).toBe(Math.floor(DIVE_TUNE.moneyPerFloor * dungeonWearRewardMul(5)));
 });
 
 test('the dungeon cards and the saved guild show each dungeon’s wear and reward share', () => {
@@ -134,7 +153,7 @@ test('the dungeon cards and the saved guild show each dungeon’s wear and rewar
   expect(forest.wearStage).toBe('rough');
   expect(forest.wearLabel).toBe(t('dungeon.wear.rough'));
   expect(cave.wearStage).toBe('worn');
-  expect(cave.rewardLabel).toBe(t('dungeon.rewardPct', { pct: 30 }));
+  expect(cave.rewardLabel).toBe(t('dungeon.rewardPct', { pct: 50 }));
   expect(cards.find(card => card.id === 'catacomb')!.wearStage).toBe('worn');
 
   const saved = JSON.parse(JSON.stringify(guildSaveShape(progress))) as RawGuildSave;

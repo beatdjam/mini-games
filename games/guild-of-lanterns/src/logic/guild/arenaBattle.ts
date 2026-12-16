@@ -16,6 +16,7 @@ import {
   memberLevel,
   memberRank,
   normalizeGuildRules,
+  openDungeons,
   refreshOpenDungeons,
   type GuildProgress,
 } from './progress.ts';
@@ -154,7 +155,7 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   endStrandedWait(progress);
   endDownedWait(progress);
   // So does every dungeon settle a little while the guild fought in the arena.
-  recordMatchEndWear(progress.dungeonWear);
+  recordMatchEndWear(progress.dungeonWear, openDungeons(progress));
   // So did every teacher's apprentice have its lesson.
   trainApprentices(progress);
   // The fighters always get a line, and any other member whose experience changed (an apprentice's lesson) does too.

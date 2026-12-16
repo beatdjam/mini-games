@@ -528,7 +528,7 @@
       - 「続きを見る」はその潜行の戦う画面に戻り、2組以上なら眺める画面に戻る。「帰還させる」はその場で潜行を終え、引き返す条件で帰ったときと同じ精算をする。戦闘の途中の階は抜けていない扱いにする。
       - 定義は `divePartyModels`・`divePartyCard`・`resumeGuildDive`・`returnGuildDive`。
     - 「組を足す」は訓練所の段で決まる数まで組を足し、開いていてまだ組の無いダンジョンから始める。「まとめて出撃」は覚えている組を全部送る（12章）。組が無いときの「まとめて出撃」と上限に届いたときの「組を足す」は押せず、それぞれ理由を出す。定義は `nextDivePartyDungeon`。
-    - 札はそのダンジョンの戦場の絵・名前・階の数・荒れの3段と報酬の倍率・出てくる敵の顔を出す。荒れの3段は「静か」「荒れ気味」「荒れている」で、倍率は「報酬 70%」の形にする。鍵の札は開くリーグを1行で添える。出し分けは `dungeonCardsModel`。
+    - 札はそのダンジョンの戦場の絵・名前・階の数・荒れの3段と報酬の倍率・出てくる敵の顔を出す。荒れの3段は「静か」「荒れ気味」「荒れている」で、倍率は「報酬 70%」の形にする。荒れは開いているダンジョンが2つ以上のときだけ出す。鍵の札は開くリーグを1行で添える。出し分けは `dungeonCardsModel`。
     - 開いた札の「出発」で出発の画面（12章）を開く。遭難した仲間がいるダンジョンには「救助に行く」も置く。
     - 札の下に、潜っている組と遭難した組をダンジョンと階ごとに並べる。潜っている組は「潜行中（n階）」と「続きを見る」「帰還させる」を出す。定義は `renderDiveStates`・`resumeGuildDive`・`returnGuildDive`。
   - 受付のタブは、左に受付嬢の絵、右にスカウトの候補と救助の依頼を並べる。縦持ちでは受付嬢を上に小さく置き、その下に候補と依頼を1列に並べる。定義は `renderReception` in `src/ui/screens/reception.ts`。
@@ -617,8 +617,10 @@
   - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
   - 最後の階の主を倒した踏破では、その潜行のお金と素材に主の報酬を足す。初めて倒した主は `GuildProgress.bosses` に記録して初回の報酬を、2回目以降は繰り返しの報酬を足す。報酬の値は `BOSSES` in `src/data/bosses.ts`。
   - お金と素材には、そのダンジョンの荒れに応じた倍率を掛けて切り捨てる。倍率は荒れ0で100%、上限で `DUNGEON_WEAR_TUNE.minRewardPct`% の間を荒れの割合でつなぐ。経験には掛けない。
-  - ダンジョンの荒れは0から `DUNGEON_WEAR_TUNE.max` までで、`GuildProgress.dungeonWear` に持つ。そのダンジョンの潜行が終わるたびに、抜けた階の数だけ上がる。
-  - ほかのダンジョンの潜行か試合が1回終わるたびに、そのダンジョンの荒れは `DUNGEON_WEAR_TUNE.fallPerOther` 下がる。全滅した潜行も1回と数え、抜けた階の数をそのダンジョンの荒れに足す。
+  - ダンジョンの荒れは0から `DUNGEON_WEAR_TUNE.max` までで、`GuildProgress.dungeonWear` に持つ。開いているダンジョンが1つだけでも荒れは付く。報酬は `DUNGEON_WEAR_TUNE.minRewardPct` を下回らないので、稼ぎが遅くなるだけで止まらない。
+  - 2つ以上のダンジョンが開いているとき、そのダンジョンの潜行が終わるたびに、抜けた階の数だけ `DUNGEON_WEAR_TUNE.risePerFloor` 上がる。
+  - ほかのダンジョンの潜行が1回終わるたびに、そのダンジョンの荒れは `DUNGEON_WEAR_TUNE.fallPerOther` 下がる。試合が1回終わるたびに、`DUNGEON_WEAR_TUNE.fallPerMatch` 下がる。
+  - 全滅した潜行も1回と数え、抜けた階の数をそのダンジョンの荒れに足す。試合の試し撃ちは数えない。
   - 荒れの3段は `DUNGEON_WEAR_TUNE.quietBelow` より下で「静か」、`roughBelow` より下で「荒れ気味」、それ以上で「荒れている」とする。割合の表示は `dungeonWearRewardPct` in `src/logic/guild/diveWear.ts`。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
 - 精算した組の結果は、全部の組が帰るまで `GuildProgress.settledDives` に取っておく。全部帰ったら `guildBatchResult` in `src/logic/guildDive.ts` が、組ごとの終わり方・深さ・経験・お金と素材・遭難と、合計を返す。
@@ -638,7 +640,7 @@
   - 作戦は仲間ごとのルールをその場で組み、闘技場と同じ保存に残す。
   - 引き返す条件の行は複数置け、上の行から見る。行は上の段にチップで並べ、押すと条件と値の選択欄が開き、「＋」で足し、「×」で消す。条件と値は `RETREAT_KINDS` と `fillRetreatValue` in `src/ui/screens/departure.ts` で選ぶ。
   - 救助のときは、遭難した仲間が待ついちばん深い階を画面に1行で出す。定義は `deepestStrandedFloor` in `src/ui/screens/dungeons.ts`。
-  - 出発の画面には、そのダンジョンの荒れの3段と報酬の倍率を「荒れ: 荒れ気味・報酬 82%」の形で1行出す。定義は `renderDiveWear` in `src/ui/screens/departure.ts`。
+  - 出発の画面には、開いているダンジョンが2つ以上のとき、そのダンジョンの荒れの3段と報酬の倍率を「荒れ: 荒れ気味・報酬 82%」の形で1行出す。定義は `renderDiveWear` in `src/ui/screens/departure.ts`。
   - 主ボタン「潜る」で潜行を始める。
   - 階を抜けるたびに潜行の状態を保存し、画面を離れてもダンジョンのタブから続きを再生できる。1組なら戦う画面に、2組以上なら眺める画面に戻る。定義は `writeGuildProgress`・`resumeGuildDive`・`resumeGuildBatch`。
 - 潜行の再生は戦う画面を使う。定義は `startGuildDiveRun`・`startGuildDiveFloor`・`endGuildDiveFloor`。
@@ -973,8 +975,9 @@
 | --- | --- | --- |
 | `DUNGEON_WEAR_TUNE.max` | 20 | 荒れ; ダンジョンが持てる荒れの上限 |
 | `DUNGEON_WEAR_TUNE.risePerFloor` | 1 | 荒れ; そのダンジョンの潜行が抜けた1階あたりに上がる分 |
-| `DUNGEON_WEAR_TUNE.fallPerOther` | 1 | 荒れ; ほかのダンジョンの潜行か試合が1回終わるたびに下がる分 |
-| `DUNGEON_WEAR_TUNE.minRewardPct` | 30 | %; 荒れが上限のときに残るお金と素材の割合 |
+| `DUNGEON_WEAR_TUNE.fallPerOther` | 1 | 荒れ; ほかのダンジョンの潜行が1回終わるたびに下がる分 |
+| `DUNGEON_WEAR_TUNE.fallPerMatch` | 2 | 荒れ; 試合が1回終わるたびに下がる分 |
+| `DUNGEON_WEAR_TUNE.minRewardPct` | 50 | %; 荒れが上限のときに残るお金と素材の割合 |
 | `DUNGEON_WEAR_TUNE.quietBelow` | 5 | 荒れ; これより下は「静か」 |
 | `DUNGEON_WEAR_TUNE.roughBelow` | 13 | 荒れ; これより下（`quietBelow` 以上）は「荒れ気味」、以上は「荒れている」 |
 

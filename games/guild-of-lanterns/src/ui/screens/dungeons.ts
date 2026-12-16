@@ -36,6 +36,7 @@ export interface DungeonCardModel {
   name: string;
   mark: string;
   floorText: string;
+  wearShown: boolean;
   wearStage: DungeonWearStage;
   wearLabel: string;
   rewardLabel: string;
@@ -47,6 +48,7 @@ export interface DungeonCardModel {
 // The dungeon cards' choices: which dungeon is open, the floors and foes it brings, and the rescue way in when a
 // member waits inside.
 export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
+  const wearShown = true;
   return DUNGEON_IDS.map(id => {
     const def = DUNGEONS[id];
     const open = dungeonOpen(arena, id);
@@ -58,6 +60,7 @@ export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
       name: t(`dungeon.${id}`),
       mark: open ? t('guild.open') : t('guild.locked'),
       floorText: t('guild.dungeonFloors', { n: def.floors.length }),
+      wearShown,
       wearStage,
       wearLabel: t(`dungeon.wear.${wearStage}`),
       rewardLabel: t('dungeon.rewardPct', { pct: dungeonWearRewardPct(wear) }),
@@ -337,10 +340,13 @@ function dungeonCard(model: DungeonCardModel): HTMLElement {
   meta.className = 'dungeon-meta';
   meta.textContent = model.floorText;
   const wear = document.createElement('span');
-  wear.className = 'dungeon-wear';
-  wear.dataset.stage = model.wearStage;
-  wear.textContent = t('dungeon.wearLine', { stage: model.wearLabel, reward: model.rewardLabel });
-  facts.append(meta, wear);
+  facts.append(meta);
+  if (model.wearShown) {
+    wear.className = 'dungeon-wear';
+    wear.dataset.stage = model.wearStage;
+    wear.textContent = t('dungeon.wearLine', { stage: model.wearLabel, reward: model.rewardLabel });
+    facts.append(wear);
+  }
   body.append(head, facts, dungeonFoeList(model.foes, model.open));
   if (model.open) {
     const actions = document.createElement('div');

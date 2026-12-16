@@ -320,7 +320,7 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   if (at < 0) return;
   progress.dives.splice(at, 1);
   // The dive ended: its dungeon grows trodden by the floors it cleared, and other dungeons settle a little.
-  recordDiveWear(progress.dungeonWear, dive.dungeon, dive.depth);
+  recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);
   // A member this dive rescued waits out its rest from the next dive or match, not from the one that brought it home.

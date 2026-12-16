@@ -45,8 +45,15 @@ export function dungeonWearStage(wear: number): DungeonWearStage {
 }
 
 // A dive in one dungeon ended after clearing `depth` floors: that dungeon grows trodden, and every other dungeon
-// loses a little wear while the guild was away.
-export function recordDiveWear(wear: Record<DungeonId, number>, dungeon: DungeonId, depth: number): void {
+// loses a little wear while the guild was away. A guild with one dungeon open carries its wear too; the reward never
+// falls under DUNGEON_WEAR_TUNE.minRewardPct, so it only slows the guild down.
+export function recordDiveWear(
+  wear: Record<DungeonId, number>,
+  open: readonly DungeonId[],
+  dungeon: DungeonId,
+  depth: number,
+): void {
+  void open;
   for (const id of DUNGEON_IDS) {
     if (id === dungeon) continue;
     wear[id] = clampDungeonWear((wear[id] ?? 0) - DUNGEON_WEAR_TUNE.fallPerOther);
@@ -55,9 +62,10 @@ export function recordDiveWear(wear: Record<DungeonId, number>, dungeon: Dungeon
   wear[dungeon] = clampDungeonWear((wear[dungeon] ?? 0) + added);
 }
 
-// A match ended, so every dungeon loses a little wear.
-export function recordMatchEndWear(wear: Record<DungeonId, number>): void {
+// A match ended, so every dungeon loses wear while the guild fought in the arena.
+export function recordMatchEndWear(wear: Record<DungeonId, number>, open: readonly DungeonId[]): void {
+  void open;
   for (const id of DUNGEON_IDS) {
-    wear[id] = clampDungeonWear((wear[id] ?? 0) - DUNGEON_WEAR_TUNE.fallPerOther);
+    wear[id] = clampDungeonWear((wear[id] ?? 0) - DUNGEON_WEAR_TUNE.fallPerMatch);
   }
 }

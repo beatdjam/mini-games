@@ -50,8 +50,9 @@ export type LeagueRescueTune = typeof LEAGUE_RESCUE_TUNE;
 export const DUNGEON_WEAR_TUNE = {
   max: 20, // highest wear a dungeon reaches
   risePerFloor: 1, // wear a dive in the dungeon adds for each floor it cleared
-  fallPerOther: 1, // wear a dungeon loses for each dive in another dungeon or match that ends
-  minRewardPct: 30, // %; the share of its money and materials a dungeon at the highest wear still pays
+  fallPerOther: 1, // wear a dungeon loses for each dive in another dungeon that ends
+  fallPerMatch: 2, // wear a dungeon loses for each arena match that ends
+  minRewardPct: 50, // %; the share of its money and materials a dungeon at the highest wear still pays
   quietBelow: 5, // below this wear the dungeon reads as quiet
   roughBelow: 13, // below this wear (and at or above quietBelow) it reads as getting rough; at or above it, worn
 } as const;
