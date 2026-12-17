@@ -1,0 +1,101 @@
+潜行の値は `DIVE_TUNE` in `src/data/dive.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `DIVE_TUNE.restHp` | 0.15 | 階の間で、生きている味方が最大 HP に対して取り戻す割合 |
+| `DIVE_TUNE.restMp` | 0.2 | 階の間で、生きている味方が最大 MP に対して取り戻す割合 |
+| `DIVE_TUNE.restSpirit` | 0.2 | 階の間で、生きている味方が最大の気力に対して取り戻す割合 |
+| `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値（試作の潜行） |
+| `DIVE_TUNE.moneyPerFloor` | 6 | お金; 抜けた1階あたりの `GuildProgress.money` |
+| `DIVE_TUNE.materialsPerFloor` | 2 | 素材; 抜けた1階あたりの `GuildProgress.materials` |
+| `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階を突破した」が最初に選ぶ階（最後の階の1つ手前まで） |
+| `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
+| `DIVE_TUNE.defaultRetreatAnyHpPct` | 50 | %; 引き返す条件の「誰か1人の HP」が最初に選ぶ割合 |
+| `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
+| `DIVE_TUNE.retreatAnyHpPctSteps` | 30・50・70 | %; 引き返す条件の「誰か1人の HP」で選べる割合 |
+
+ギルドの潜行の経験は `DIVE_EXP_TUNE` in `src/data/dive.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `DIVE_EXP_TUNE.floorExp` | 10 / 12 / 14 / 16 / 18 / 22 / 26 / 30 / 35 / 40 | 経験; 1階から順に、抜けたその階が1人に払う量（ダンジョンのレベル1あたり） |
+| `DIVE_EXP_TUNE.lowLevelGap` | 5 | レベル; ダンジョンのレベルよりこれだけ上の仲間は経験を減らす |
+| `DIVE_EXP_TUNE.lowLevelMul` | 0.5 | 倍; その仲間の経験に掛ける割合 |
+
+ダンジョンの荒れの値は `DUNGEON_WEAR_TUNE` in `src/data/dive.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `DUNGEON_WEAR_TUNE.max` | 20 | 荒れ; ダンジョンが持てる荒れの上限 |
+| `DUNGEON_WEAR_TUNE.risePerFloor` | 1 | 荒れ; そのダンジョンの潜行が抜けた1階あたりに上がる分 |
+| `DUNGEON_WEAR_TUNE.fallPerOther` | 1 | 荒れ; ほかのダンジョンの潜行が1回終わるたびに下がる分 |
+| `DUNGEON_WEAR_TUNE.fallPerMatch` | 2 | 荒れ; 試合が1回終わるたびに下がる分 |
+| `DUNGEON_WEAR_TUNE.minRewardPct` | 50 | %; 荒れが上限のときに残るお金と素材の割合 |
+| `DUNGEON_WEAR_TUNE.quietBelow` | 5 | 荒れ; これより下は「静か」 |
+| `DUNGEON_WEAR_TUNE.roughBelow` | 13 | 荒れ; これより下（`quietBelow` 以上）は「荒れ気味」、以上は「荒れている」 |
+
+遭難の値は `WIPE_TUNE` in `src/data/dive.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `WIPE_TUNE.lostAfter` | 5 | 回; 遭難した仲間がロストするまでに、ほかの潜行か試合が終わってよい回数 |
+| `WIPE_TUNE.reviveMaterials` | 10 | 素材; 倒れた仲間1人を蘇生する費用 |
+| `WIPE_TUNE.safeAtOnce` | 0.8 | 割合; 遭難した直後に助けたときに無事に戻る仲間の割合 |
+| `WIPE_TUNE.safeDropPerWait` | 0.175 | 割合; 遭難してから終わった潜行か試合1回につき下がる無事の割合 |
+| `WIPE_TUNE.restAfter` | 3 | 回; 倒れた仲間が自然に戻るまでに終わってよい潜行か試合の回数 |
+| `WIPE_TUNE.rescueSeed` | 1 | 種; 最初の救助の無事と倒れを決める種 |
+
+連盟の救援の値は `LEAGUE_RESCUE_TUNE` in `src/data/dive.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `LEAGUE_RESCUE_TUNE.moneyPerMemberLevel` | 2 | お金; 遭難した仲間1人と、その仲間が待っていたダンジョンのレベル1つあたりの代金 |
+
+ボスの値は `BOSSES` in `src/data/bosses.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `BOSSES.forestLord.enemy` | `forestLord` | 森の主の敵の種類 |
+| `BOSSES.forestLord.encounter` | `lord` | 森の主が待つ遭遇 |
+| `BOSSES.forestLord.first.money` | 60 | お金; 初めて倒したときに足す額 |
+| `BOSSES.forestLord.first.materials` | 20 | 素材; 初めて倒したときに足す数 |
+| `BOSSES.forestLord.repeat.money` | 12 | お金; 2回目以降に倒したときに足す額 |
+| `BOSSES.forestLord.repeat.materials` | 4 | 素材; 2回目以降に倒したときに足す数 |
+
+名簿・スカウト・救助・施設・始めのお金・組の数の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE`・`PARTY_GROUP_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `GUILD_TUNE.rosterCap` | 8 | 人; 宿舎を建てる前の名簿の上限 |
+| `PARTY_GROUP_TUNE.base` | 2 | 組; 作戦室を建てる前に持てる組の数 |
+| `SCOUT_TUNE.candidates` | 3 | 人; 受付が持つスカウトの候補の数 |
+| `SCOUT_TUNE.seed` | 1 | 種; 最初の候補の組 |
+| `SCOUT_TUNE.minLevel` | 1 | レベル; 候補の今のレベルの下限 |
+| `SCOUT_TUNE.levelBelowGuildCap` | 1 | レベル; 候補の今のレベルをギルドの上限より下に置く幅 |
+| `SCOUT_TUNE.mageElements` | 2 | 属性; スカウトの魔法使いが使える属性の数 |
+| `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
+| `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
+| `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |
+| `RESCUE_TUNE.base` | 3 | お金; 救助の依頼の基準の値段 |
+| `RESCUE_TUNE.perDungeonLevel` | 2 | お金; ダンジョンのレベル1つあたりに足す値段 |
+| `RESCUE_TUNE.perFloor` | 1 | お金; 遭難した階1つあたりに足す値段 |
+| `RESCUE_TUNE.perMember` | 3 | お金; 遭難した仲間1人あたりに足す値段 |
+| `START_TUNE.money` | 30 | お金; 新しいギルドが持つお金 |
+| `FACILITY_TUNE.barracks.placesPerStage` | 2 | 人; 宿舎の段ごとに増える名簿の上限 |
+| `FACILITY_TUNE.warRoom.placesPerStage` | 1 | 組; 作戦室の段ごとに増える組の数 |
+| `FACILITY_TUNE.training.placesPerStage` | 1 | 人; 訓練所の段ごとに増える教師の数 |
+
+施設の段ごとの値段は `FACILITY_TUNE.<施設>.costs` in `src/data/guild.ts`。すべて仮。
+
+| 施設 | 段1 | 段2 | 段3 |
+| --- | --- | --- | --- |
+| 宿舎 `barracks` | お金 30・素材 10 | お金 60・素材 20 | お金 100・素材 40 |
+| 作戦室 `warRoom` | お金 30・素材 10 | お金 60・素材 20 | お金 100・素材 40 |
+| 訓練所 `training` | お金 24・素材 8 | お金 48・素材 16 | お金 80・素材 30 |
+
+見習いの値は `APPRENTICE_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `APPRENTICE_TUNE.expBase` | 10 | 経験; 潜行か試合が1回終わるたびに入る経験 |
+| `APPRENTICE_TUNE.expPerTeacherLevel` | 1 | 経験; 教師のレベル1あたりに足す経験 |
