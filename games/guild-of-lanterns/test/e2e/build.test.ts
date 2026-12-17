@@ -39,31 +39,32 @@ test('the build and fight screens fit one viewport, and the build shows the reac
   expect(el('#glParty [data-member="0"]').hidden).toBe(false);
   expect(el('#glParty [data-member="1"]').hidden).toBe(true);
 
-  // The board puts one token on each enemy of the row: the golem and two harpies, the harpies numbered.
+  // The board puts one token on each enemy of the row: the grunt and the golem, then the two harpies, numbered.
   const enemyTokens = [...el('#glBoard').querySelectorAll<HTMLElement>('.board-token.enemy')];
-  expect(enemyTokens).toHaveLength(3);
+  expect(enemyTokens).toHaveLength(4);
   expect(enemyTokens.map(token => token.dataset.enemyName)).toEqual([
+    t('enemy.grunt'),
     t('enemy.golem'),
     t('board.enemyNumbered', { name: t('enemy.harpy'), n: 1 }),
     t('board.enemyNumbered', { name: t('enemy.harpy'), n: 2 }),
   ]);
   // The arrow follows the picked member's first rule, so set the front swordsman's first rule to the nearest enemy.
   setRule(0, 0, 'nearestEnemy', 'attack');
-  // The front swordsman reaches the golem but not the two flying harpies.
-  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(1);
+  // The front swordsman reaches the two front enemies but not the two flying harpies.
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(2);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(2);
-  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(3);
-  // The arrow points at the one enemy the default rule picks: the nearest, the golem.
+  expect(el('#glBoard').querySelectorAll('.reach-mark').length).toBeGreaterThanOrEqual(4);
+  // The arrow points at the one enemy the default rule picks: the nearest, the grunt.
   expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
-  expect(el<HTMLElement>('#glBoard .board-token.enemy[data-arrow="true"]').dataset.enemyKind).toBe('golem');
+  expect(el<HTMLElement>('#glBoard .board-token.enemy[data-arrow="true"]').dataset.enemyKind).toBe('grunt');
 
   // The × on a flying enemy says why a sword cannot reach it.
   el<HTMLElement>('#glBoard .board-token.enemy[data-enemy-kind="harpy"]').click();
   expect(el('#glEnemyHelp').textContent).toContain(t('builder.reach.airReason'));
 
-  // The member in the back reaches all three tokens and still points at the one it aims at.
+  // The member in the back reaches all four tokens and still points at the one it aims at.
   setRule(2, 0, 'nearestEnemy', 'attack');
-  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(3);
+  expect(el('#glBoard').querySelectorAll('.board-token.enemy.in-reach')).toHaveLength(4);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy.air-reach')).toHaveLength(0);
   expect(el('#glBoard').querySelectorAll('.board-token.enemy[data-arrow="true"]')).toHaveLength(1);
 

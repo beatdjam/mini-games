@@ -33,10 +33,13 @@ test('the conquest of the novice league brings its member, a seat and the rank s
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glResult .result-headline').textContent).toBe(t('result.win'));
   el<HTMLButtonElement>('#glNext').click();
+  // The sky match needs one line on the archer to win; the opening plan loses it.
+  setRule(1, 0, 'flyingEnemy', 'attack');
   await setSeed(1);
   el<HTMLButtonElement>('#glFight').click();
   expect(el('#glResult .result-headline').textContent).toBe(t('result.win'));
   el<HTMLButtonElement>('#glNext').click();
+  setRule(1, 0, 'nearestEnemy', 'attack');
   await setSeed(28);
   el<HTMLButtonElement>('#glFight').click();
 
