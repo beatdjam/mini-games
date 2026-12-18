@@ -38,6 +38,7 @@ import {
   type RetreatCheck,
   type SettledDive,
 } from './dive.ts';
+import { addDiveCarry, diveCarryAmount } from './guild/carry.ts';
 import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
 import { recordDiveDepth } from './guild/depthRecord.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
@@ -206,6 +207,8 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     end = 'return';
   } else {
     dive.depth++;
+    // The cleared floor adds its money and materials to the load the dive brings home, up to its capacity.
+    addDiveCarry(dive, DIVE_TUNE.moneyPerFloor, DIVE_TUNE.materialsPerFloor);
     // The cleared floor is reached, so the members stranded there or shallower come home.
     addRescued(dive, rescueStranded(progress, dive.dungeon, floor));
     if (dive.floorIndex + 1 >= DUNGEONS[dive.dungeon].floors.length) {
@@ -237,9 +240,10 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
       dive.money = 0;
       dive.materials = 0;
       delete dive.wearCut;
+      delete dive.carryOverflow;
     } else {
-      let money = dive.depth * DIVE_TUNE.moneyPerFloor;
-      let materials = dive.depth * DIVE_TUNE.materialsPerFloor;
+      let money = dive.money;
+      let materials = dive.materials;
       if (end === 'clear') {
         const reward = addBossReward(progress, dive, encounter);
         if (reward) {
@@ -358,7 +362,7 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
 export function withdrawGuildDive(progress: GuildProgress, dive: GuildDive): boolean {
   if (!progress.dives.includes(dive) || dive.end) return false;
   dive.end = 'return';
-  applyDiveReward(progress, dive, dive.depth * DIVE_TUNE.moneyPerFloor, dive.depth * DIVE_TUNE.materialsPerFloor);
+  applyDiveReward(progress, dive, dive.money, dive.materials);
   settleGuildDive(progress, dive);
   return true;
 }
@@ -407,6 +411,7 @@ function settledDive(dive: GuildDive): SettledDive {
     rescue: dive.leagueRescue ?? null,
   };
   if (dive.wearCut) settled.wearCut = { ...dive.wearCut };
+  if (dive.carryOverflow) settled.carryOverflow = { ...dive.carryOverflow };
   return settled;
 }
 
@@ -534,7 +539,17 @@ function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly D
     }
     return { hp: member.hp, maxHp: max.hp, alive: member.alive };
   });
-  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp, members };
+  return {
+    nextFloor: dive.floorIndex + 2,
+    allyHp,
+    allyMaxHp,
+    allyFell,
+    mageMp,
+    mageMaxMp,
+    members,
+    carry: diveCarryAmount(dive),
+    carryCapacity: DIVE_TUNE.carryCapacity,
+  };
 }
 
 function partyHpRatio(members: readonly GuildDiveMember[], maxes: readonly DiveMax[]): number {
@@ -568,6 +583,7 @@ function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'allyHpBelow':
     case 'anyAllyHpBelow':
     case 'mageMpBelow':
+    case 'carryAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
     default:
       return { when: { kind: rule.when.kind } };

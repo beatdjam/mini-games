@@ -13,7 +13,7 @@ import {
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
 import { CLASSES } from '../../data/classes.ts';
-import { WIPE_TUNE } from '../../data/dive.ts';
+import { DIVE_TUNE, WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
@@ -46,10 +46,19 @@ import {
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
-import type { GuildDive, GuildDiveMember, DiveParty, LeagueRescue, SettledDive, WearCut } from '../dive.ts';
+import type {
+  CarryOverflow,
+  GuildDive,
+  GuildDiveMember,
+  DiveParty,
+  LeagueRescue,
+  SettledDive,
+  WearCut,
+} from '../dive.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
+import { addDiveCarry } from '../guild/carry.ts';
 import { clampDungeonWear, zeroDungeonWear } from '../guild/diveWear.ts';
 import { clampDungeonRecord, zeroDungeonRecords, type DungeonRecord } from '../guild/depthRecord.ts';
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
@@ -58,7 +67,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 24;
+export const ARENA_SAVE_VERSION = 25;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -125,7 +134,33 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   22: raw => ({ ...raw, warRoomStage: migrateTrainingParties(raw) }),
   // Version 23 kept no depth records: every dungeon starts at floor 0 and no clear when an older save is read.
   23: raw => ({ ...raw, dungeonRecords: zeroDungeonRecords() }),
+  // Version 24 kept no load on a dive in progress: a saved dive carries the money and materials of the floors it
+  // cleared, held to the capacity.
+  24: raw => ({ ...raw, dives: withDiveCarry(raw.dives) }),
 };
+
+// A dive saved before the load was kept carries the gain of the floors it cleared, through the capacity.
+function withDiveCarry(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  return raw.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const dive = item as Record<string, unknown>;
+    const depth =
+      typeof dive.depth === 'number' && Number.isFinite(dive.depth) ? Math.max(0, Math.floor(dive.depth)) : 0;
+    const carry: { money: number; materials: number; carryOverflow?: CarryOverflow } = { money: 0, materials: 0 };
+    for (let floor = 0; floor < depth; floor++) {
+      addDiveCarry(carry, DIVE_TUNE.moneyPerFloor, DIVE_TUNE.materialsPerFloor);
+    }
+    const { carryOverflow, ...rest } = dive;
+    void carryOverflow;
+    return {
+      ...rest,
+      money: carry.money,
+      materials: carry.materials,
+      ...(carry.carryOverflow ? { carryOverflow: carry.carryOverflow } : {}),
+    };
+  });
+}
 
 function migrateTrainingParties(raw: RawGuildSave): number {
   const stage =
@@ -287,6 +322,9 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       rules: dive.rules,
       retreat: dive.retreat,
       depth: dive.depth,
+      money: dive.money,
+      materials: dive.materials,
+      ...(dive.carryOverflow ? { carryOverflow: dive.carryOverflow } : {}),
     })),
     settledDives: progress.settledDives.map(party => ({
       dungeon: party.dungeon,
@@ -298,6 +336,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       stranded: party.stranded,
       rescue: party.rescue,
       ...(party.wearCut ? { wearCut: party.wearCut } : {}),
+      ...(party.carryOverflow ? { carryOverflow: party.carryOverflow } : {}),
     })),
     diveParties: progress.diveParties.map(party => ({
       id: party.id,
@@ -465,6 +504,7 @@ function readSettledDives(raw: unknown): SettledDive[] {
     const dungeon = value.dungeon as DungeonId;
     const stranded = readNumber(value.stranded);
     const wearCut = readWearCut(value.wearCut);
+    const carryOverflow = readCarryOverflow(value.carryOverflow);
     const party: SettledDive = {
       dungeon,
       end: value.end,
@@ -476,6 +516,7 @@ function readSettledDives(raw: unknown): SettledDive[] {
       rescue: readLeagueRescue(value.rescue),
     };
     if (wearCut) party.wearCut = wearCut;
+    if (carryOverflow) party.carryOverflow = carryOverflow;
     parties.push(party);
   }
   return parties;
@@ -515,6 +556,11 @@ function readWearCut(raw: unknown): WearCut | null {
   const money = readCount(value.money);
   const materials = readCount(value.materials);
   return money > 0 || materials > 0 ? { money, materials } : null;
+}
+
+function readCarryOverflow(raw: unknown): CarryOverflow | null {
+  const cut = readWearCut(raw);
+  return cut ? { money: cut.money, materials: cut.materials } : null;
 }
 
 function readLeagueRescue(raw: unknown): LeagueRescue | null {
@@ -610,6 +656,7 @@ function readDive(
     diveMembers.push(member);
   }
   if (diveMembers.length === 0) return null;
+  const carryOverflow = readCarryOverflow(value.carryOverflow);
   const dive: GuildDive = {
     dungeon,
     floorIndex: clampCount(value.floorIndex, 0, floors - 1),
@@ -621,9 +668,10 @@ function readDive(
     depth: clampCount(value.depth, 0, floors),
     end: null,
     exp: 0,
-    money: 0,
-    materials: 0,
+    money: readCount(value.money),
+    materials: readCount(value.materials),
   };
+  if (carryOverflow) dive.carryOverflow = carryOverflow;
   if (isString(value.partyId) && value.partyId !== '') dive.partyId = value.partyId;
   return dive;
 }
@@ -692,7 +740,12 @@ function readRetreatRule(raw: unknown, floors: number): RetreatRule | null {
     if (floor === null) return null;
     return { when: { kind: 'reachedFloor', floor: clampCount(floor, 1, floors) } };
   }
-  if (value.kind === 'allyHpBelow' || value.kind === 'anyAllyHpBelow' || value.kind === 'mageMpBelow') {
+  if (
+    value.kind === 'allyHpBelow' ||
+    value.kind === 'anyAllyHpBelow' ||
+    value.kind === 'mageMpBelow' ||
+    value.kind === 'carryAtLeast'
+  ) {
     const pct = readNumber(value.pct);
     if (pct === null) return null;
     return { when: { kind: value.kind, pct: clampCount(pct, 1, 100) } };

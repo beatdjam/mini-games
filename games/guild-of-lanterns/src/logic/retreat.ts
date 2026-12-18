@@ -18,6 +18,8 @@ export interface RetreatView {
   mageMp: number; // the mage's total MP (0 when the mage is down)
   mageMaxMp: number;
   members: readonly RetreatMemberHp[]; // each ally's own HP
+  carry: number; // the carried load: money + materials × DIVE_TUNE.carryMaterialWeight
+  carryCapacity: number;
 }
 
 // The first row that holds, read from the top. A row that holds early wins, and no row holding returns null.
@@ -45,6 +47,8 @@ export function retreatHolds(condition: RetreatCondition, view: RetreatView): bo
       );
     case 'mageMpBelow':
       return view.mageMaxMp > 0 && view.mageMp <= (view.mageMaxMp * condition.pct) / 100;
+    case 'carryAtLeast':
+      return view.carryCapacity > 0 && view.carry * 100 >= view.carryCapacity * condition.pct;
   }
 }
 
@@ -56,6 +60,7 @@ export function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'allyHpBelow':
     case 'anyAllyHpBelow':
     case 'mageMpBelow':
+    case 'carryAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
     default:
       return { when: { kind: rule.when.kind } };

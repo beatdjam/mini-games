@@ -4,6 +4,7 @@
 import { sfx } from '@engine/audio/index.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
+import { DIVE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { SFX_GAP } from '../../data/sfx.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
@@ -32,6 +33,7 @@ import {
   launchGuildDives,
   startGuildDiveBattle,
 } from '../../logic/guildDive.ts';
+import { diveCarryAmount } from '../../logic/guild/carry.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { formatRetreat } from '../screens/departure.ts';
 import { showFightTab } from '../screens/fight.ts';
@@ -82,6 +84,7 @@ import {
   currentDive,
   currentGuildDive,
   fightSession,
+  focusedGuildParty,
   guildPlayback,
   guildPlaybacksList,
   setCurrentDive,
@@ -347,6 +350,7 @@ function startBatchFloor(partyId: string): void {
   const session = entry.session;
   const run = startGuildDiveBattle(guildArena(), entry.dive);
   session.begin(run);
+  if (focusedGuildParty() === partyId) renderGuildDiveStatus();
   if (session.speed === 'instant') session.finish();
   else session.tick();
 }
@@ -363,6 +367,7 @@ export function endBatchPartyFloor(partyId: string, run: BattleRun): void {
   playFloorSfx(record);
   paintWatchRun(guildArena(), entry, run);
   paintWatchMark(entry);
+  if (focusedGuildParty() === partyId) renderGuildDiveStatus();
   if (entry.dive.end) {
     showBatchResult();
     return;
@@ -401,7 +406,7 @@ function showBatchResult(): void {
   writeGuildProgress(guildArena());
 }
 
-function renderGuildDiveStatus(message?: readonly string[]): void {
+export function renderGuildDiveStatus(message?: readonly string[]): void {
   const box = $('glDiveStatus');
   box.replaceChildren();
   const dive = currentGuildDive();
@@ -409,12 +414,15 @@ function renderGuildDiveStatus(message?: readonly string[]): void {
     box.hidden = true;
     return;
   }
-  const lines = message ?? [
-    t('dive.status', {
-      dungeon: t(`dungeon.${dive.dungeon}`),
-      floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
-      total: DUNGEONS[dive.dungeon].floors.length,
-    }),
+  const lines = [
+    ...(message ?? [
+      t('dive.status', {
+        dungeon: t(`dungeon.${dive.dungeon}`),
+        floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
+        total: DUNGEONS[dive.dungeon].floors.length,
+      }),
+    ]),
+    t('dive.carry', { n: diveCarryAmount(dive), max: DIVE_TUNE.carryCapacity }),
   ];
   for (const text of lines) {
     const line = document.createElement('div');

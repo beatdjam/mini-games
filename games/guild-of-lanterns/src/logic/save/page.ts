@@ -234,7 +234,7 @@ function sanitizeRetreat(raw: unknown, location: PageLocation): RetreatRule {
     if (typeof floor !== 'number' || !Number.isFinite(floor)) return { when: { kind: 'never' } };
     return { when: { kind, floor: Math.max(1, Math.min(maxFloor, Math.round(floor))) } };
   }
-  if (kind === 'allyHpBelow' || kind === 'anyAllyHpBelow' || kind === 'mageMpBelow') {
+  if (kind === 'allyHpBelow' || kind === 'anyAllyHpBelow' || kind === 'mageMpBelow' || kind === 'carryAtLeast') {
     const pct = condition?.pct;
     if (typeof pct !== 'number' || !Number.isFinite(pct)) return { when: { kind: 'never' } };
     return { when: { kind, pct: Math.max(1, Math.min(100, Math.round(pct))) } };
@@ -377,6 +377,11 @@ export function makeRetreatCondition(
       return {
         kind,
         pct: previous.kind === 'mageMpBelow' ? previous.pct : DIVE_TUNE.defaultRetreatMpPct,
+      };
+    case 'carryAtLeast':
+      return {
+        kind,
+        pct: previous.kind === 'carryAtLeast' ? previous.pct : DIVE_TUNE.defaultRetreatCarryPct,
       };
     case 'never':
     case 'allyFell':

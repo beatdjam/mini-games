@@ -82,6 +82,12 @@ export interface WearCut {
   materials: number;
 }
 
+// What a full load left behind while the dive ran, by money and materials.
+export interface CarryOverflow {
+  money: number;
+  materials: number;
+}
+
 // The depth record a settled dive broke: the deepest floor before and after, and whether the dive cleared.
 export interface DiveDepthRecord {
   before: number;
@@ -109,6 +115,8 @@ export interface GuildDive {
   materials: number;
   // The money and materials the dungeon's wear took off the reward; left out when it took none.
   wearCut?: WearCut;
+  // The money and materials a full load kept the dive from carrying; left out when it kept none.
+  carryOverflow?: CarryOverflow;
   // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
   // keep it, since a settled dive leaves the guild's list.
   leagueRescue?: LeagueRescue;
@@ -141,6 +149,8 @@ export interface SettledDive {
   stranded: number | null;
   // The money and materials the dungeon's wear took off this party's reward; left out when it took none.
   wearCut?: WearCut;
+  // The money and materials a full load left behind on this party's dive; left out when it left none.
+  carryOverflow?: CarryOverflow;
   // The league's rescue of the guild when this settle left nobody to send.
   rescue: LeagueRescue | null;
 }
@@ -380,7 +390,19 @@ function retreatView(dive: DiveState): RetreatView {
     }
     return { hp: member.hp, maxHp: member.maxHp, alive: member.alive };
   });
-  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp, members };
+  const floorGain = DIVE_TUNE.moneyPerFloor + DIVE_TUNE.materialsPerFloor * DIVE_TUNE.carryMaterialWeight;
+  const carry = Math.min(DIVE_TUNE.carryCapacity, dive.depth * floorGain);
+  return {
+    nextFloor: dive.floorIndex + 2,
+    allyHp,
+    allyMaxHp,
+    allyFell,
+    mageMp,
+    mageMaxMp,
+    members,
+    carry,
+    carryCapacity: DIVE_TUNE.carryCapacity,
+  };
 }
 
 function partyHpRatio(members: readonly DiveMember[]): number {

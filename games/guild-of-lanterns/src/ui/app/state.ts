@@ -102,6 +102,7 @@ export function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'allyHpBelow':
     case 'anyAllyHpBelow':
     case 'mageMpBelow':
+    case 'carryAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
     default:
       return { when: { kind: rule.when.kind } };

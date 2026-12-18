@@ -185,6 +185,7 @@ export interface NavigationRun {
   finishDive(): void;
   finishGuildDive(): void;
   finishGuildBatch(): void;
+  renderGuildDiveStatus(): void;
 }
 
 let runActions: NavigationRun | null = null;
@@ -706,6 +707,8 @@ function renderWatchScreen(): void {
   $('glBackToGuild').textContent = t('guild.back');
   $('glFightInfoButton').hidden = true;
   $('glBatch').hidden = true;
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
   prepareFightActions(false);
   renderWatch(guildArena(), entries);
 }
@@ -719,6 +722,7 @@ function focusWatchParty(partyId: string): void {
   setFocusedGuildParty(partyId);
   setWatchVisible(false);
   renderLocation();
+  runPage().renderGuildDiveStatus();
   const run = entry.session.run ?? entry.session.lastRun;
   if (run) {
     stageField()?.render(run);

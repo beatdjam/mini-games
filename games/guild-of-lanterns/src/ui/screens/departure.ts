@@ -574,7 +574,8 @@ export function renderRetreat(onChange: () => void): void {
     else if (
       condition.kind === 'allyHpBelow' ||
       condition.kind === 'anyAllyHpBelow' ||
-      condition.kind === 'mageMpBelow'
+      condition.kind === 'mageMpBelow' ||
+      condition.kind === 'carryAtLeast'
     )
       pageData().retreat.when = { kind: condition.kind, pct: Number(value.value) };
     else return;
@@ -600,6 +601,8 @@ export function formatRetreat(condition: RetreatCondition): string {
       return t('dive.retreatAnyHp', { pct: condition.pct });
     case 'mageMpBelow':
       return t('dive.retreatMp', { pct: condition.pct });
+    case 'carryAtLeast':
+      return t('dive.retreatCarry', { pct: condition.pct });
   }
 }
 
@@ -654,7 +657,8 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
       else if (
         condition.kind === 'allyHpBelow' ||
         condition.kind === 'anyAllyHpBelow' ||
-        condition.kind === 'mageMpBelow'
+        condition.kind === 'mageMpBelow' ||
+        condition.kind === 'carryAtLeast'
       )
         diveRetreat()[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
       else return;
@@ -703,9 +707,18 @@ export function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCo
     select.hidden = false;
     return;
   }
-  if (condition.kind === 'allyHpBelow' || condition.kind === 'anyAllyHpBelow' || condition.kind === 'mageMpBelow') {
+  if (
+    condition.kind === 'allyHpBelow' ||
+    condition.kind === 'anyAllyHpBelow' ||
+    condition.kind === 'mageMpBelow' ||
+    condition.kind === 'carryAtLeast'
+  ) {
     const steps: number[] =
-      condition.kind === 'anyAllyHpBelow' ? [...DIVE_TUNE.retreatAnyHpPctSteps] : [...VIEW_TUNE.hpPctSteps];
+      condition.kind === 'carryAtLeast'
+        ? [...DIVE_TUNE.retreatCarryPctSteps]
+        : condition.kind === 'anyAllyHpBelow'
+          ? [...DIVE_TUNE.retreatAnyHpPctSteps]
+          : [...VIEW_TUNE.hpPctSteps];
     if (!steps.includes(condition.pct)) steps.push(condition.pct);
     steps.sort((a, b) => a - b);
     for (const step of steps) select.append(option(String(step), `${step}%`));

@@ -1503,7 +1503,8 @@
 
 .watch-dungeon,
 .watch-place,
-.watch-enemies {
+.watch-enemies,
+.watch-carry {
   font-size: var(--gl-font-small);
   color: var(--gl-muted);
   font-variant-numeric: tabular-nums;
@@ -1512,6 +1513,10 @@
 
 .watch-enemies {
   color: var(--gl-muted);
+}
+
+.watch-carry {
+  color: var(--gl-lamp-soft);
 }
 
 .watch-list[data-count='3'] .watch-card-head {
@@ -1524,7 +1529,8 @@
 
 .watch-list[data-count='3'] .watch-dungeon,
 .watch-list[data-count='3'] .watch-place,
-.watch-list[data-count='3'] .watch-enemies {
+.watch-list[data-count='3'] .watch-enemies,
+.watch-list[data-count='3'] .watch-carry {
   font-size: var(--gl-font-tiny);
 }
 

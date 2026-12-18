@@ -13,6 +13,10 @@
 | `DIVE_TUNE.defaultRetreatAnyHpPct` | 50 | %; 引き返す条件の「誰か1人の HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
 | `DIVE_TUNE.retreatAnyHpPctSteps` | 30・50・70 | %; 引き返す条件の「誰か1人の HP」で選べる割合 |
+| `DIVE_TUNE.carryCapacity` | 60 | 容量; 潜行の持ち帰りの上限（お金＋素材×`DIVE_TUNE.carryMaterialWeight`） |
+| `DIVE_TUNE.carryMaterialWeight` | 3 | 容量; 素材1つが占める重み |
+| `DIVE_TUNE.defaultRetreatCarryPct` | 100 | %; 引き返す条件の「持ち帰りが容量」が最初に選ぶ割合 |
+| `DIVE_TUNE.retreatCarryPctSteps` | 50・80・100 | %; 引き返す条件の「持ち帰りが容量」で選べる割合 |
 
 ギルドの潜行の経験は `DIVE_EXP_TUNE` in `src/data/dive.ts`。すべて仮。
 

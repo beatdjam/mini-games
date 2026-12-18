@@ -35,13 +35,14 @@
 | 踏破 `clear` | 最後の階を抜けた |
 | 全滅 `wipe` | 味方が全員倒れた |
 
-- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値とお金・素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
+- 帰還か踏破なら、抜けた階の数（深さ）に応じた経験値と、潜行に貯めた持ち帰りのお金・素材をギルドに持ち帰る。全滅なら持ち帰らない。`settleGuildDive` in `src/logic/guildDive.ts`。
   - 組を帰還させたときは、そのとき戦っていた階を抜けていない扱いで、そこまで抜いた階の数だけを持ち帰る。`withdrawGuildDive` in `src/logic/guildDive.ts`。
   - 経験値は、潜った仲間それぞれに同じ量が入る。人数で割らない。量は `guildDiveExperience` in `src/logic/guildDive.ts`。
     - 抜けた階ごとの量は `DIVE_EXP_TUNE.floorExp` を深さの順に足し、ダンジョンのレベルを掛けた値。
     - ダンジョンのレベルより `DIVE_EXP_TUNE.lowLevelGap` 以上高い仲間には、`DIVE_EXP_TUNE.lowLevelMul` を掛ける。
     - 上限に届いた仲間には経験が入らず、その分は捨てる。
-  - `DIVE_TUNE.moneyPerFloor` × 深さをお金として `GuildProgress.money` に、`DIVE_TUNE.materialsPerFloor` × 深さを素材として `GuildProgress.materials` に足す。
+  - 階を抜けるたびに、`DIVE_TUNE.moneyPerFloor` をお金、`DIVE_TUNE.materialsPerFloor` を素材として潜行の持ち帰りに足す。持ち帰りはお金と素材×`DIVE_TUNE.carryMaterialWeight` の合計が `DIVE_TUNE.carryCapacity` を超えない範囲で貯め、入らない増分は容量が満杯で置いてきた分として潜行に残す。定義は `addDiveCarry` in `src/logic/guild/carry.ts`。
+  - 帰還か踏破では、貯めた持ち帰りのお金を `GuildProgress.money` に、素材を `GuildProgress.materials` に足す。
   - 最後の階の主を倒した踏破では、その潜行のお金と素材に主の報酬を足す。初めて倒した主は `GuildProgress.bosses` に記録して初回の報酬を、2回目以降は繰り返しの報酬を足す。報酬の値は `BOSSES` in `src/data/bosses.ts`。
   - お金と素材には、そのダンジョンの荒れに応じた倍率を掛けて切り捨てる。倍率は荒れ0で100%、上限で `DUNGEON_WEAR_TUNE.minRewardPct`% の間を荒れの割合でつなぐ。経験には掛けない。
   - ダンジョンの荒れは0から `DUNGEON_WEAR_TUNE.max` までで、`GuildProgress.dungeonWear` に持つ。開いているダンジョンが1つだけでも荒れは付く。報酬は `DUNGEON_WEAR_TUNE.minRewardPct` を下回らないので、稼ぎが遅くなるだけで止まらない。
@@ -79,11 +80,13 @@
   - 組の表示を押すと、その組の戦う画面を大きく開く。上の帯の「組の様子へ」で眺める画面に戻り、「ギルドへ戻る」でギルドへ戻る。定義は `focusWatchParty`・`leaveFight` in `src/ui/app/navigation.ts`。
   - 縦持ちでは、眺める画面の組を縦に1列に並べる。
   - 画面の上に「森 3 / 5 階」の形で、潜っているダンジョンと階を出す。
+  - 戦う画面と眺める画面の組の欄の上の段に、持ち帰りの量を「荷 42/60」の形で出す。定義は `renderGuildDiveStatus` in `src/ui/app/run.ts`・`watchPartyModel` in `src/ui/screens/watch.ts`。
   - 階を抜けるたびに、抜けた階と残り HP、引き返す条件のどの行で引き返したか（どの行も当てはまらなければ進んだこと）を1行で出す。
   - 速さは闘技場と同じ。開発用の「すぐ結果」では階を続けて回す。「結果へ」は潜行では出さない。
   - 潜行は一度きりなので、再生の画面には「もう一度」も「組み直す」も出さない。終わった潜行は `finishGuildDiveFloor` が最後の階のまま返し、決着をやり直さない。
 - 潜行の終わりは結果の枠に、終わり方（帰還・踏破・全滅）・抜けた階・素材・仲間ごとの経験・階ごとの残り HP を出す。定義は `showGuildDiveResult`。
   - 荒れでお金か素材が減ったときは、「荒れで減った分: お金 -6・素材 -2」の形で1行出す。複数の組の結果では減った分の合計を出す。
+  - 容量が満杯で置いてきた分があるときは、「容量が満杯で置いてきた分: お金 -6・素材 -2」の形で1行出す。複数の組の結果では置いてきた分の合計を出す。全滅した潜行では出さない。
   - 最深の抜けた階の記録を更新したときは、「記録更新: 森 3階 → 5階」の形で1行出す。踏破で更新したときは末尾に「（踏破）」を添える。記録が変わらなかった潜行では出さない。
   - 主を初めて倒した踏破では、見出しの下に主を討伐した文と初回の報酬の行を出す。2回目以降の踏破では出さない。主がリーグの関所なら、そのリーグに挑めるようになった文も添える。定義は `guildDiveResultModel` in `src/ui/screens/result.ts`。
   - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、仲間ごとに入った経験を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
@@ -134,5 +137,7 @@
 | 誰か1人の HP が n% 以下 `anyAllyHpBelow` | 生きている味方のうち1人でも、自分の最大 HP の n% 以下。倒れた味方は数えない |
 | 魔法使いの MP が n% 以下 `mageMpBelow` | 魔法使いの合計 MP が、合計の最大 MP の n% 以下（倒れていれば 0） |
 
+
 - 最後の階を n にすると、その階を抜けた時点で潜行が終わるので、踏破と同じになる。選択欄に出す n は最後の階より1つ手前まで。
 - 「誰か1人の HP が n% 以下」の n は `DIVE_TUNE.retreatAnyHpPctSteps` から選ぶ。
+- 「持ち帰りが容量の n% 以上」の n は `DIVE_TUNE.retreatCarryPctSteps` から選ぶ。
