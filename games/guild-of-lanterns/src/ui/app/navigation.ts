@@ -77,6 +77,7 @@ import { memberNameText } from '../members.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
 import {
+  clampDiveFloorView,
   divePickSlots,
   moveDiveMemberTo,
   renderDiveBoss,
@@ -806,6 +807,7 @@ function renderBuildScreen(): void {
     $('glBuildBatchResult').hidden = true;
     $('glBuildBatchResult').replaceChildren();
   }
+  clampDiveFloorView();
   if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
   renderDiveBoss();
   renderDiveRecord();

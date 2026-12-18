@@ -4,6 +4,7 @@ import { PARTY } from '../../data/classes.ts';
 import { DIVE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { ENCOUNTER_IDS } from '../../data/encounters.ts';
+import { OMEN_KINDS } from '../../data/omen.ts';
 import {
   COMMON_ACTIONS,
   GAMBITS,
@@ -22,7 +23,7 @@ import {
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { SOUND_DEFAULT, type SoundSettings } from '../../data/sfx.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
-import type { ClassKind, DungeonId, Element, EncounterId } from '../../data/types.ts';
+import type { ClassKind, DungeonId, Element, EncounterId, OmenKind } from '../../data/types.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export { actionAllowed };
@@ -216,7 +217,7 @@ function dungeonFloors(location: PageLocation): number {
 }
 
 interface RawRetreat {
-  when?: { kind?: unknown; floor?: unknown; pct?: unknown };
+  when?: { kind?: unknown; floor?: unknown; pct?: unknown; omen?: unknown };
 }
 
 function isRetreatKind(value: string): value is RetreatConditionKind {
@@ -238,6 +239,13 @@ function sanitizeRetreat(raw: unknown, location: PageLocation): RetreatRule {
     const pct = condition?.pct;
     if (typeof pct !== 'number' || !Number.isFinite(pct)) return { when: { kind: 'never' } };
     return { when: { kind, pct: Math.max(1, Math.min(100, Math.round(pct))) } };
+  }
+  if (kind === 'nextFloorOmen') {
+    const omen = condition?.omen;
+    if (typeof omen !== 'string' || !(OMEN_KINDS as readonly string[]).includes(omen)) {
+      return { when: { kind: 'never' } };
+    }
+    return { when: { kind, omen: omen as OmenKind } };
   }
   return { when: { kind } };
 }
@@ -382,6 +390,11 @@ export function makeRetreatCondition(
       return {
         kind,
         pct: previous.kind === 'carryAtLeast' ? previous.pct : DIVE_TUNE.defaultRetreatCarryPct,
+      };
+    case 'nextFloorOmen':
+      return {
+        kind,
+        omen: previous.kind === 'nextFloorOmen' ? previous.omen : DIVE_TUNE.defaultRetreatOmen,
       };
     case 'never':
     case 'allyFell':

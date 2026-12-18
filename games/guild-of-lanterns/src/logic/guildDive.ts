@@ -41,6 +41,7 @@ import {
 import { addDiveCarry, diveCarryAmount } from './guild/carry.ts';
 import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
 import { recordDiveDepth } from './guild/depthRecord.ts';
+import { floorOmenAt, recordClearedFloor } from './guild/floorOmen.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
 import { masteryStatMul } from './mastery.ts';
@@ -209,6 +210,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     dive.depth++;
     // The cleared floor adds its money and materials to the load the dive brings home, up to its capacity.
     addDiveCarry(dive, DIVE_TUNE.moneyPerFloor, DIVE_TUNE.materialsPerFloor);
+    recordClearedFloor(progress, dive.dungeon, floor);
     // The cleared floor is reached, so the members stranded there or shallower come home.
     addRescued(dive, rescueStranded(progress, dive.dungeon, floor));
     if (dive.floorIndex + 1 >= DUNGEONS[dive.dungeon].floors.length) {
@@ -324,7 +326,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
   progress.dives.splice(at, 1);
-  // The dive ended: its dungeon grows trodden by the floors it cleared, and other dungeons settle a little.
+  // The dive ended: the floors it cleared stay cleared for the departure, and its dungeon grows trodden by them.
+  recordClearedFloor(progress, dive.dungeon, dive.depth);
   recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);
   // The dive ended: its dungeon keeps the deepest floor cleared and counts a clear.
   const depthRecord = recordDiveDepth(progress.dungeonRecords, dive.dungeon, dive.depth, dive.end ?? 'return');
@@ -549,6 +552,7 @@ function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly D
     members,
     carry: diveCarryAmount(dive),
     carryCapacity: DIVE_TUNE.carryCapacity,
+    nextOmen: floorOmenAt(dive.dungeon, dive.floorIndex + 1),
   };
 }
 
@@ -585,6 +589,8 @@ function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'mageMpBelow':
     case 'carryAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
+    case 'nextFloorOmen':
+      return { when: { kind: rule.when.kind, omen: rule.when.omen } };
     default:
       return { when: { kind: rule.when.kind } };
   }

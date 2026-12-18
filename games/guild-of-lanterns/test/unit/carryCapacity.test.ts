@@ -114,6 +114,7 @@ test('the carry retreat reads its shares against the capacity and the material w
     members: [],
     carry: 48,
     carryCapacity: 60,
+    nextOmen: null,
   };
   expect(retreatHolds({ kind: 'carryAtLeast', pct: 80 }, view)).toBe(true);
   expect(retreatHolds({ kind: 'carryAtLeast', pct: 100 }, view)).toBe(false);
@@ -151,8 +152,8 @@ test('a version 24 save’s dive in progress is read with the load of its cleare
   const current = JSON.parse(JSON.stringify(guildSaveShape(progress))) as RawGuildSave & {
     dives: Record<string, unknown>[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(25);
-  expect(current.v).toBe(25);
+  expect(ARENA_SAVE_VERSION).toBe(26);
+  expect(current.v).toBe(26);
   const { money, materials, carryOverflow, ...oldDive } = current.dives[0]!;
   void money;
   void materials;

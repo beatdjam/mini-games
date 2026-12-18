@@ -11,11 +11,12 @@ import {
   type RetreatRule,
 } from '../../data/gambits.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
-import { BOSSES } from '../../data/bosses.ts';
+import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
 import { CLASSES } from '../../data/classes.ts';
 import { DIVE_TUNE, WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
+import { OMEN_KINDS } from '../../data/omen.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
 import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
@@ -61,13 +62,14 @@ import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout
 import { addDiveCarry } from '../guild/carry.ts';
 import { clampDungeonWear, zeroDungeonWear } from '../guild/diveWear.ts';
 import { clampDungeonRecord, zeroDungeonRecords, type DungeonRecord } from '../guild/depthRecord.ts';
+import { zeroDungeonCleared } from '../guild/floorOmen.ts';
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
-import type { BossId, ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
+import type { BossId, ClassKind, DungeonId, Element, OmenKind, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 25;
+export const ARENA_SAVE_VERSION = 26;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -84,6 +86,7 @@ export interface RawGuildSave {
   dungeons?: unknown;
   dungeonWear?: unknown;
   dungeonRecords?: unknown;
+  dungeonCleared?: unknown;
   dives?: unknown;
   settledDives?: unknown;
   diveParties?: unknown;
@@ -137,6 +140,9 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   // Version 24 kept no load on a dive in progress: a saved dive carries the money and materials of the floors it
   // cleared, held to the capacity.
   24: raw => ({ ...raw, dives: withDiveCarry(raw.dives) }),
+  // Version 25 kept no record of the floors a dungeon's dives cleared: the deepest depth an in-progress or settled
+  // dive reached, and every floor of a dungeon whose boss is defeated, count as cleared.
+  25: raw => ({ ...raw, dungeonCleared: migrateDungeonCleared(raw) }),
 };
 
 // A dive saved before the load was kept carries the gain of the floors it cleared, through the capacity.
@@ -160,6 +166,30 @@ function withDiveCarry(raw: unknown): unknown {
       ...(carry.carryOverflow ? { carryOverflow: carry.carryOverflow } : {}),
     };
   });
+}
+
+function migrateDungeonCleared(raw: RawGuildSave): Record<DungeonId, number> {
+  const cleared = zeroDungeonCleared();
+  for (const source of [raw.dives, raw.settledDives]) {
+    if (!Array.isArray(source)) continue;
+    for (const item of source) {
+      if (!item || typeof item !== 'object') continue;
+      const value = item as { dungeon?: unknown; depth?: unknown };
+      if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) continue;
+      const depth = readNumber(value.depth);
+      if (depth === null) continue;
+      const dungeon = value.dungeon as DungeonId;
+      cleared[dungeon] = Math.max(cleared[dungeon], clampCount(depth, 0, DUNGEONS[dungeon].floors.length));
+    }
+  }
+  const bosses = Array.isArray(raw.bosses) ? raw.bosses : [];
+  for (const id of DUNGEON_IDS) {
+    const floors = DUNGEONS[id].floors;
+    const last = floors[floors.length - 1];
+    const boss = last ? bossOnEncounter(last) : null;
+    if (boss && bosses.includes(boss)) cleared[id] = floors.length;
+  }
+  return cleared;
 }
 
 function migrateTrainingParties(raw: RawGuildSave): number {
@@ -263,6 +293,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     dungeons: [],
     dungeonWear: readDungeonWear(data.dungeonWear),
     dungeonRecords: readDungeonRecords(data.dungeonRecords),
+    dungeonCleared: readDungeonCleared(data.dungeonCleared),
     dives: readDives(data.dives, rules, members),
     settledDives: readSettledDives(data.settledDives),
     diveParties: readDiveParties(data.diveParties, roster, members),
@@ -313,6 +344,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     dungeons: progress.dungeons,
     dungeonWear: progress.dungeonWear,
     dungeonRecords: progress.dungeonRecords,
+    dungeonCleared: progress.dungeonCleared,
     dives: progress.dives.map(dive => ({
       dungeon: dive.dungeon,
       floorIndex: dive.floorIndex,
@@ -549,6 +581,19 @@ function readDungeonRecords(raw: unknown): Record<DungeonId, DungeonRecord> {
   return records;
 }
 
+// Every dungeon's deepest cleared floor: a missing or broken entry starts at 0 and is held to the floors the dungeon
+// has.
+function readDungeonCleared(raw: unknown): Record<DungeonId, number> {
+  const cleared = zeroDungeonCleared();
+  if (!raw || typeof raw !== 'object') return cleared;
+  const saved = raw as Record<string, unknown>;
+  for (const id of DUNGEON_IDS) {
+    const value = readNumber(saved[id]);
+    cleared[id] = value === null ? 0 : clampCount(value, 0, DUNGEONS[id].floors.length);
+  }
+  return cleared;
+}
+
 // What a settled dive's wear took off its reward, when the save carries a non-zero cut.
 function readWearCut(raw: unknown): WearCut | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -733,7 +778,7 @@ function readRetreatRule(raw: unknown, floors: number): RetreatRule | null {
   if (!raw || typeof raw !== 'object') return null;
   const when = (raw as { when?: unknown }).when;
   if (!when || typeof when !== 'object') return null;
-  const value = when as { kind?: unknown; floor?: unknown; pct?: unknown };
+  const value = when as { kind?: unknown; floor?: unknown; pct?: unknown; omen?: unknown };
   if (typeof value.kind !== 'string' || !(RETREAT_KINDS as readonly string[]).includes(value.kind)) return null;
   if (value.kind === 'reachedFloor') {
     const floor = readNumber(value.floor);
@@ -749,6 +794,10 @@ function readRetreatRule(raw: unknown, floors: number): RetreatRule | null {
     const pct = readNumber(value.pct);
     if (pct === null) return null;
     return { when: { kind: value.kind, pct: clampCount(pct, 1, 100) } };
+  }
+  if (value.kind === 'nextFloorOmen') {
+    if (typeof value.omen !== 'string' || !(OMEN_KINDS as readonly string[]).includes(value.omen)) return null;
+    return { when: { kind: value.kind, omen: value.omen as OmenKind } };
   }
   if (value.kind === 'allyFell' || value.kind === 'never') return { when: { kind: value.kind } };
   return null;

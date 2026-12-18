@@ -69,6 +69,7 @@ test('the retreat row reads the cleared floor, a fallen ally and the shares', ()
     ],
     carry: 48,
     carryCapacity: 60,
+    nextOmen: 'flying',
   };
   expect(retreatHolds({ kind: 'never' }, view)).toBe(false);
   expect(retreatHolds({ kind: 'reachedFloor', floor: 2 }, view)).toBe(true);
@@ -85,6 +86,8 @@ test('the retreat row reads the cleared floor, a fallen ally and the shares', ()
   expect(retreatHolds({ kind: 'carryAtLeast', pct: 100 }, view)).toBe(false);
   expect(retreatHolds({ kind: 'carryAtLeast', pct: 81 }, { ...view, carry: 48 })).toBe(false);
   expect(retreatHolds({ kind: 'carryAtLeast', pct: 100 }, { ...view, carry: 60 })).toBe(true);
+  expect(retreatHolds({ kind: 'nextFloorOmen', omen: 'flying' }, view)).toBe(true);
+  expect(retreatHolds({ kind: 'nextFloorOmen', omen: 'tough' }, view)).toBe(false);
 });
 
 test('the one-ally HP retreat holds when one living ally is at or below the share, never for a downed ally', () => {
@@ -103,6 +106,7 @@ test('the one-ally HP retreat holds when one living ally is at or below the shar
     ],
     carry: 0,
     carryCapacity: 60,
+    nextOmen: null,
   };
   // The party total is 60%, but the one ally at 40% is enough to turn back.
   expect(retreatHolds({ kind: 'allyHpBelow', pct: 50 }, view)).toBe(false);
@@ -214,6 +218,7 @@ test('the retreat rows read from the top, and the first row that holds turns the
     members: [{ hp: 40, maxHp: 100, alive: true }],
     carry: 48,
     carryCapacity: 60,
+    nextOmen: 'flying',
   };
   expect(retreatRowHolds([{ when: { kind: 'never' } }, { when: { kind: 'reachedFloor', floor: 2 } }], view)).toBe(1);
   expect(retreatRowHolds([{ when: { kind: 'reachedFloor', floor: 2 } }, { when: { kind: 'never' } }], view)).toBe(0);

@@ -25,8 +25,10 @@ test('the departure previews the forest lord, and the result marks only the firs
   openForest();
   const floors = el('#glDungeonFloors').querySelectorAll<HTMLElement>('.floor-chip');
   expect(floors).toHaveLength(5);
-  expect(floors[4]!.textContent).toContain(t('encounter.lord'));
-  expect(floors[4]!.dataset.boss).toBe('forestLord');
+  // The last floor is past the departure's sight, so it reads only as its omen word.
+  expect(floors[4]!.textContent).toBe(t('omen.lord'));
+  expect(floors[4]!.dataset.omen).toBe('lord');
+  expect(floors[4]!.dataset.boss).toBeUndefined();
   expect(floors[4]!.textContent).not.toContain(t('boss.cleared'));
   const preview = el<HTMLElement>('#glDiveBoss');
   expect(preview.hidden).toBe(false);

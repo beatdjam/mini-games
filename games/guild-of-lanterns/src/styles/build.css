@@ -257,6 +257,11 @@
   color: var(--gl-lamp-soft);
 }
 
+.floor-chip.omen-floor {
+  color: var(--gl-dim);
+  cursor: default;
+}
+
 #glBuild {
   /* the build screen's own sizes (provisional, 仮) */
   --gl-build-face: 76px; /* provisional (仮): a party seat's face on the build board */

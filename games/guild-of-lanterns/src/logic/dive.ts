@@ -5,6 +5,7 @@ import { PARTY } from '../data/classes.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { GAMBITS, type ActionKind, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
+import { floorOmenAt } from './guild/floorOmen.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import type { BossId, ClassKind, DungeonId, EncounterId, PartyDestination, PartySlot, Seat } from '../data/types.ts';
 import {
@@ -402,6 +403,7 @@ function retreatView(dive: DiveState): RetreatView {
     members,
     carry,
     carryCapacity: DIVE_TUNE.carryCapacity,
+    nextOmen: floorOmenAt(dive.dungeon, dive.floorIndex + 1),
   };
 }
 

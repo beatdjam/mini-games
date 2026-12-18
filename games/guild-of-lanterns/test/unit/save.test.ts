@@ -133,7 +133,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(25);
+  expect(ARENA_SAVE_VERSION).toBe(26);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -148,9 +148,11 @@ test('a version 19 save keeps its members, experience, money and materials with 
   expect(loaded.materials).toBe(saved.materials);
   expect(loaded.conquered).toEqual(saved.conquered);
   expect(loaded.diveParties).toEqual(saved.diveParties);
-  // Version 20 → 21 starts every dungeon quiet, and 21 → 22 counts the forest lord for a guild already in the horde.
+  // Version 20 → 21 starts every dungeon quiet, 21 → 22 counts the forest lord for a guild already in the horde,
+  // and 22 → 23 counts a defeated boss's floors as cleared.
   expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
   expect(loaded.bosses).toEqual(['forestLord']);
+  expect(loaded.dungeonCleared).toEqual({ forest: 5, cave: 0, catacomb: 0 });
   expect(loaded.warRoomStage).toBe(0);
   expect(loaded.dungeonRecords).toEqual({
     forest: { deepest: 0, clears: 0 },
@@ -291,4 +293,5 @@ test('missing or wrong guild save fields take their defaults', () => {
     cave: { deepest: 0, clears: 0 },
     catacomb: { deepest: 0, clears: 0 },
   });
+  expect(loaded.dungeonCleared).toEqual({ forest: 0, cave: 0, catacomb: 0 });
 });

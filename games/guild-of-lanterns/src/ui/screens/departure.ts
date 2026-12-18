@@ -3,6 +3,7 @@
 import { closeRulePart, openRulePart } from '../parts/rulePart.ts';
 import { el, t } from '@engine/core/index.ts';
 import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
+import { PARTY } from '../../data/classes.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { DIVE_TUNE } from '../../data/dive.ts';
 import {
@@ -11,9 +12,11 @@ import {
   type RetreatCondition,
   type RetreatConditionKind,
 } from '../../data/gambits.ts';
+import { OMEN_KINDS } from '../../data/omen.ts';
 import { BACK_SEATS, FORMATION_TUNE, FRONT_SEATS, SEATS, formationFrontMax, seatRow } from '../../data/roster.ts';
-import type { DungeonId, PartySlot, Seat } from '../../data/types.ts';
+import type { DungeonId, OmenKind, PartySlot, Seat } from '../../data/types.ts';
 import { VIEW_TUNE } from '../../data/view.ts';
+import { floorOmen, floorRevealed, partyHasArcher } from '../../logic/guild/floorOmen.ts';
 import {
   detachDivePartyMember,
   diveDeparture,
@@ -48,6 +51,7 @@ import {
   setDivePickSeats,
   setDivePicks,
   setDiveRetreat,
+  setDiveFloorView,
   setReachMemberIndex,
   setSelectedMemberIndex,
 } from '../app/state.ts';
@@ -434,17 +438,45 @@ export function renderDivePicks(diving: boolean): void {
   }
 }
 
+// Whether the departure's party has an archer, who sees one floor farther into a dungeon.
+function departureHasArcher(): boolean {
+  if (pageMode() === 'dungeon') return partyHasArcher(guildArena(), divePicks());
+  return PARTY.some(slot => slot.classKind === 'archer');
+}
+
+// Keep the chosen floor inside the range the party can see: changing the party can hide the floor it was looking at.
+export function clampDiveFloorView(): void {
+  if (pageMode() !== 'dungeon') return;
+  if (floorRevealed(guildArena(), diveDungeon(), diveFloorView(), departureHasArcher())) return;
+  setDiveFloorView(0);
+}
+
+// The floor list: floors in reach of the entrance or already cleared show their encounter; the rest show one omen
+// word and cannot open the board.
 export function renderDungeonFloors(diving: boolean): void {
   const box = $('glDungeonFloors');
   box.replaceChildren();
-  const dungeon = DUNGEONS[activeDungeonId()];
+  const arena = guildArena();
+  const dungeonId = activeDungeonId();
+  const dungeon = DUNGEONS[dungeonId];
   const active = pageMode() === 'dungeon' && !diving;
-  const defeated = guildArena().bosses;
+  const hasArcher = departureHasArcher();
+  const defeated = arena.bosses;
   dungeon.floors.forEach((encounter, index) => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'floor-chip gl-chip';
     chip.dataset.diveFloor = String(index);
+    if (!floorRevealed(arena, dungeonId, index, hasArcher)) {
+      const omen = floorOmen(encounter);
+      chip.classList.add('omen-floor');
+      chip.dataset.omen = omen;
+      chip.textContent = t(`omen.${omen}`);
+      chip.disabled = true;
+      chip.setAttribute('aria-disabled', 'true');
+      box.append(chip);
+      return;
+    }
     chip.textContent = t('dungeon.floor', { n: index + 1, name: t(`encounter.${encounter}`) });
     const boss = bossOnEncounter(encounter);
     if (boss) {
@@ -578,6 +610,8 @@ export function renderRetreat(onChange: () => void): void {
       condition.kind === 'carryAtLeast'
     )
       pageData().retreat.when = { kind: condition.kind, pct: Number(value.value) };
+    else if (condition.kind === 'nextFloorOmen')
+      pageData().retreat.when = { kind: condition.kind, omen: value.value as OmenKind };
     else return;
     onChange();
   });
@@ -603,6 +637,8 @@ export function formatRetreat(condition: RetreatCondition): string {
       return t('dive.retreatMp', { pct: condition.pct });
     case 'carryAtLeast':
       return t('dive.retreatCarry', { pct: condition.pct });
+    case 'nextFloorOmen':
+      return t('dive.retreatOmen', { omen: t(`omen.${condition.omen}`) });
   }
 }
 
@@ -661,6 +697,8 @@ function renderDungeonRetreatRows(box: HTMLElement, onChange: () => void): void 
         condition.kind === 'carryAtLeast'
       )
         diveRetreat()[index] = { when: { kind: condition.kind, pct: Number(value.value) } };
+      else if (condition.kind === 'nextFloorOmen')
+        diveRetreat()[index] = { when: { kind: condition.kind, omen: value.value as OmenKind } };
       else return;
       saveCurrentDivePartyDraft();
       renderRetreat(onChange);
@@ -723,6 +761,12 @@ export function fillRetreatValue(select: HTMLSelectElement, condition: RetreatCo
     steps.sort((a, b) => a - b);
     for (const step of steps) select.append(option(String(step), `${step}%`));
     select.value = String(condition.pct);
+    select.hidden = false;
+    return;
+  }
+  if (condition.kind === 'nextFloorOmen') {
+    for (const omen of OMEN_KINDS) select.append(option(omen, t(`omen.${omen}`)));
+    select.value = condition.omen;
     select.hidden = false;
     return;
   }

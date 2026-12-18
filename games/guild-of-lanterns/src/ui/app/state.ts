@@ -104,6 +104,8 @@ export function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'mageMpBelow':
     case 'carryAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
+    case 'nextFloorOmen':
+      return { when: { kind: rule.when.kind, omen: rule.when.omen } };
     default:
       return { when: { kind: rule.when.kind } };
   }
