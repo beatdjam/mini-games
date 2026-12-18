@@ -1,0 +1,31 @@
+## 1. 戦闘の形
+
+- 固定の刻みで時間を進め、味方か敵のどちらかが全滅するまで回す。上限の時間を過ぎて両方が生きていれば引き分けにする。定義は `runBattle` in `src/logic/battle.ts`。
+- 画面は `createBattle` で戦闘を作り、`stepBattle` で1刻みずつ進める。`runBattle` は最後まで進めて結果を返す。どれも `src/logic/battle.ts`。
+  - 各キャラは行動ゲージを持ち、速さに比例して溜まる。`BATTLE_TUNE.gaugeMax` に達したら行動を1つして、ゲージを 0 に戻す。
+  - 刻みは `BATTLE_TUNE.dt`、上限は `BATTLE_TUNE.maxSec`。
+  - 同じ種・同じ設定なら、勝敗・時間・残り HP は同じになる。乱数は `src/logic/battle.ts` の `battle` 列だけから引き、種は engine の `createStreams` に渡す。
+  - 1刻みの出来事は `BattleEvent`。誰が・何を・どのルールで・誰に・何点を行い、対象ごとに効き具合 `HitEffect` を持つ。
+    - ダメージは `BATTLE_TUNE.damageVarianceMin`〜`BATTLE_TUNE.damageVarianceMax` の間で振れる。
+    - 攻撃は `CRIT_TUNE.chance` の割合で会心になり、そのダメージは `CRIT_TUNE.mul` 倍になる。対象は会心の印 `crit` を持ち、効き具合とは別に扱う。
+    - 効き具合はダメージに掛かった倍率から決める。1より大きければ `strong`、1より小さければ `weak`、それ以外は `normal`。会心の倍率と振れ幅は含めない。
+    - 弓使いの飛ぶ敵への物理攻撃、硬い敵への魔法攻撃、属性の相性で強い攻撃を `strong` にする。硬い敵への物理攻撃と、属性の相性で弱い攻撃を `weak` にする。
+    - 近接が届かない飛ぶ敵を狙ったときは、対象を `blocked` として出来事に残す。
+- 位置は `SEAT_TUNE.seats` 個の席で表す。席1から `SEAT_TUNE.frontSeats` までが前列、残りが後列。攻撃の届く距離は、自分の列と相手の列の組み合わせで `ROW_REACH` の値になる。
+  - 攻撃は、撃つ側の届く距離より遠い相手には届かない。判定は `reachHolds` in `src/logic/reach.ts`。
+  - 職業の普通の攻撃の届く距離は `CLASS_TUNE.reach`。
+  - 剣士が後列にいると、どの相手にも届かない。弓使いが前列にいると、近くを狙えるがダメージが `CLASS_TUNE.frontPenalty` 倍になる。
+  - 敵も種類ごとに届く距離を持ち、`ENEMIES.<kind>.reach` で決まる。
+  - 席の番号から列と段を出す `seatRow`・`seatColumn` は `src/data/roster.ts`。列は押し出しで同じ列の前の席へ動くために使い、ほかの意味は持たせない。
+- 飛ぶ敵は、空中にいる間と降りている間を繰り返す。近接は降りている間だけ届き、そのうえで行の距離が `reach` の内側にある必要がある。
+  - 空中の時間は `BATTLE_TUNE.flyingAirSec`、降りている時間は `BATTLE_TUNE.flyingLandSec`。
+- 片方の前列が全員倒れたら、その側の後列の生きているキャラをすぐ前列に移す。味方も敵も同じ。
+  - 味方は同じ列の前の席（4→1、5→2、6→3）へ動き、列も前列になる。前の席は空いている。
+  - 敵は席を持たないので、列だけが前列になる。並び順は変えない。
+  - 後列へ下がるは、前列が空になるならできない。前列には必ず誰かがいる。
+  - 押し出しは `pushFront` の出来事にし、動く前と後の席を持つ。画面では押し出されたキャラが前の段の席へ `VIEW_TUNE.pushSec` の時間で動く。
+- 味方は `PARTY` の4人、またはギルドから出る仲間。味方のレベルは1人ずつ `BattleOptions.levels`・伸び方は `BattleOptions.growth` で渡す。敵は `BattleOptions.enemyLevel` のレベルで戦う。
+- 出る仲間の席は、戦闘の入力 `BattleOptions.party` の並びで渡す。席の番号の小さい順に並べる。
+  - 敵の「いちばん近い味方」は、前列を先に、同じ列では今の席の番号が小さい順に選ぶ。味方の「いちばん近い敵」も同じ。
+  - 前列の人数の決まりは11章のギルドの画面。
+- 1回の戦闘は `BATTLE_TUNE.maxSec` で必ず終わる。時間切れは引き分けとして数える。
