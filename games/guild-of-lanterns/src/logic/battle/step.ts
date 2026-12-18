@@ -1,22 +1,26 @@
 // One fixed step of a battle, and the run of a whole one. The order is the order the loop always had: flying, the
 // timers, the rows, the allies' gauges and actions, the enemies' gauges and actions, then the end checks.
 import { SLOW_TUNE, type BattleTune } from '../../data/tune.ts';
+import { ACTION_TARGET, type ActionKind } from '../../data/gambits.ts';
 import { allyAct } from './ally.ts';
 import { createBattle } from './create.ts';
 import { checkForestLordSummon, enemyAct, resolveCast } from './enemy.ts';
+import { unusedRulesOf } from './report.ts';
 import { anyAlive, hasTrait, hpRatio, settleRows } from './rows.ts';
-import type { BattleOptions, BattleOutcome, BattleResult, BattleRun, Combatant } from './types.ts';
+import type { BattleEvent, BattleOptions, BattleOutcome, BattleResult, BattleRun, Combatant } from './types.ts';
 
 export function stepBattle(run: BattleRun): void {
   if (run.done) return;
   const tune = run.tune;
   run.events.length = 0;
   run.steps++;
+  const wasAlive = run.allies.map(ally => ally.alive);
   updateFlying(run.enemies, tune);
   tickTimers(run.allies, tune.dt);
   tickTimers(run.enemies, tune.dt);
   settleRows(run);
-  for (const ally of run.allies) {
+  for (let at = 0; at < run.allies.length; at++) {
+    const ally = run.allies[at]!;
     if (!ally.alive) continue;
     fillGauge(ally, tune);
     if (ally.gauge >= tune.gaugeMax) {
@@ -24,7 +28,11 @@ export function stepBattle(run: BattleRun): void {
       ally.guarding = false;
       ally.covering = false;
       ally.coverTargetId = null;
+      const firstEvent = run.events.length;
       allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit);
+      for (let index = firstEvent; index < run.events.length; index++) {
+        recordAllyEvent(run, at, run.events[index]!);
+      }
       // A cover lasts until the character's next action; a taunt runs out on its own timer.
       settleRows(run);
       checkForestLordSummon(run);
@@ -50,7 +58,45 @@ export function stepBattle(run: BattleRun): void {
       settleRows(run);
     }
   }
+  if (!run.firstFallen) {
+    for (let at = 0; at < run.allies.length; at++) {
+      const ally = run.allies[at]!;
+      if (!wasAlive[at] || ally.alive) continue;
+      run.firstFallen = { id: ally.id, row: ally.row, at: run.steps * tune.dt };
+      break;
+    }
+  }
   if (!anyAlive(run.allies) || !anyAlive(run.enemies) || run.steps * tune.dt >= tune.maxSec) run.done = true;
+}
+
+// One ally's events: count the rows that hit a target, and remember when a flyer kept an enemy action out of reach.
+function recordAllyEvent(run: BattleRun, allyIndex: number, event: BattleEvent): void {
+  if (event.rule !== null && event.targets.length > 0) {
+    const hits = run.ruleHits[allyIndex];
+    if (hits && event.rule < hits.length) hits[event.rule]++;
+  }
+  if (run.flyingBlocked) return;
+  if (event.targets.length === 0) {
+    if (
+      targetsEnemy(event.action) &&
+      run.enemies.some(enemy => enemy.alive && enemy.airborne && hasTrait(enemy, 'flying'))
+    ) {
+      run.flyingBlocked = true;
+    }
+    return;
+  }
+  for (const target of event.targets) {
+    if (target.effect !== 'blocked') continue;
+    const enemy = run.enemies.find(item => item.id === target.id);
+    if (enemy && hasTrait(enemy, 'flying')) {
+      run.flyingBlocked = true;
+      return;
+    }
+  }
+}
+
+function targetsEnemy(action: BattleEvent['action']): boolean {
+  return action in ACTION_TARGET && ACTION_TARGET[action as ActionKind] === 'enemy';
 }
 
 // The taunt and the slow tick down by hand; a taunt turns off when its time is up.
@@ -109,6 +155,9 @@ export function battleResult(run: BattleRun): BattleResult {
     steps: run.steps,
     allyHpRatio: hpRatio(run.allies),
     enemyHpRatio: hpRatio(run.enemies),
+    firstFallen: run.firstFallen ? { ...run.firstFallen } : null,
+    unusedRules: unusedRulesOf(run.allies, run.ruleHits),
+    flyingBlocked: run.flyingBlocked,
   };
 }
 

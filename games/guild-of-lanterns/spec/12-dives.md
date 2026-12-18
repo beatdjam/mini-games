@@ -50,6 +50,9 @@
   - 全滅した潜行も1回と数え、抜けた階の数をそのダンジョンの荒れに足す。試合の試し撃ちは数えない。
   - 荒れの3段は `DUNGEON_WEAR_TUNE.quietBelow` より下で「静か」、`roughBelow` より下で「荒れ気味」、それ以上で「荒れている」とする。割合の表示は `dungeonWearRewardPct` in `src/logic/guild/diveWear.ts`。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
+- 各階の `DiveFloor` は、その階で最初に倒れた味方と、その階で一度も当たらなかった作戦の行を持つ。ギルドの潜行では仲間の id を `GuildDiveMember.id` で持ち、試作の潜行では戦闘の味方の id のままにする。
+  - `DiveResult` は潜行全体で一度も当たらなかった行を `unusedRules` にまとめる。どの階でも0回だった行だけを残す。定義は `unusedRulesAcross` in `src/logic/battle/report.ts`。
+  - これらの報告の材料は保存に含めない。結果の枠に出すまでの材料として、`BattleResult`・`DiveFloor`・`DiveResult` が持つ。
 - 精算した組の結果は、全部の組が帰るまで `GuildProgress.settledDives` に取っておく。全部帰ったら `guildBatchResult` in `src/logic/guildDive.ts` が、組ごとの終わり方・深さ・経験・お金と素材・遭難と、合計を返す。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
   - 試作の画面の潜行は、味方のレベルを画面から選び、敵は敵表のレベルで戦う。ギルドの潜行は `floorLevels` の階ごとのレベルで戦う。

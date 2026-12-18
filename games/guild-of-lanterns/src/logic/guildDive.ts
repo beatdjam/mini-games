@@ -26,7 +26,16 @@ import {
   trainApprentices,
   type GuildProgress,
 } from './arena.ts';
-import { battleResult, createBattle, stepBattle, type BattleRun } from './battle.ts';
+import {
+  battleResult,
+  createBattle,
+  stepBattle,
+  unusedRulesAcross,
+  type BattleResult,
+  type BattleRun,
+  type FallenAlly,
+  type MemberUnusedRules,
+} from './battle.ts';
 import {
   floorSeed,
   type DiveEnd,
@@ -219,6 +228,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     }
   }
 
+  const report = guildFloorReport(dive, result);
   const record: DiveFloor = {
     floor,
     encounter,
@@ -227,6 +237,8 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
     allyHp: dive.members.map(member => member.hp),
     retreat,
     end,
+    firstFallen: report.firstFallen,
+    unusedRules: report.unusedRules,
   };
   dive.records.push(record);
   if (end) {
@@ -275,7 +287,29 @@ export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveR
     materials: dive.materials,
     hpRatio: partyHpRatio(dive.members, maxes),
     floors: dive.records,
+    unusedRules: unusedRulesAcross(dive.records),
   };
+}
+
+// A floor's battle report with the guild's member ids instead of the battle's slot ids (`mage-2` -> the member id).
+function guildFloorReport(
+  dive: GuildDive,
+  result: BattleResult,
+): { firstFallen: FallenAlly | null; unusedRules: MemberUnusedRules[] } {
+  const firstFallen = result.firstFallen
+    ? { ...result.firstFallen, id: guildMemberIdAtBattle(dive, result.firstFallen.id) }
+    : null;
+  const unusedRules = result.unusedRules.map(group => ({
+    id: guildMemberIdAtBattle(dive, group.id),
+    rules: group.rules.map(rule => ({ ...rule })),
+  }));
+  return { firstFallen, unusedRules };
+}
+
+// A battle ally's id ends with its slot index in the dive's member order.
+function guildMemberIdAtBattle(dive: GuildDive, battleId: string): string {
+  const at = Number(battleId.slice(battleId.lastIndexOf('-') + 1));
+  return Number.isInteger(at) ? (dive.members[at]?.id ?? battleId) : battleId;
 }
 
 // The batch's one result: every party's end, depth, experience, money, materials and the floor it left members on, with
