@@ -1,6 +1,7 @@
 // Reading the party's retreat rows between floors. The condition table lives here, so the dive loop only asks whether
 // a row holds.
 import type { RetreatCondition, RetreatRule } from '../data/gambits.ts';
+import type { OmenKind } from '../data/types.ts';
 
 // One ally's HP for a condition that looks at a single ally. A downed ally stays in the list with alive false.
 export interface RetreatMemberHp {
@@ -18,6 +19,9 @@ export interface RetreatView {
   mageMp: number; // the mage's total MP (0 when the mage is down)
   mageMaxMp: number;
   members: readonly RetreatMemberHp[]; // each ally's own HP
+  carry: number; // the carried load: money + materials × DIVE_TUNE.carryMaterialWeight
+  carryCapacity: number;
+  nextOmen: OmenKind | null; // the omen of the floor about to be entered; null when there is none
 }
 
 // The first row that holds, read from the top. A row that holds early wins, and no row holding returns null.
@@ -45,6 +49,10 @@ export function retreatHolds(condition: RetreatCondition, view: RetreatView): bo
       );
     case 'mageMpBelow':
       return view.mageMaxMp > 0 && view.mageMp <= (view.mageMaxMp * condition.pct) / 100;
+    case 'carryAtLeast':
+      return view.carryCapacity > 0 && view.carry * 100 >= view.carryCapacity * condition.pct;
+    case 'nextFloorOmen':
+      return view.nextOmen === condition.omen;
   }
 }
 
@@ -56,7 +64,10 @@ export function cloneRetreat(rule: RetreatRule): RetreatRule {
     case 'allyHpBelow':
     case 'anyAllyHpBelow':
     case 'mageMpBelow':
+    case 'carryAtLeast':
       return { when: { kind: rule.when.kind, pct: rule.when.pct } };
+    case 'nextFloorOmen':
+      return { when: { kind: rule.when.kind, omen: rule.when.omen } };
     default:
       return { when: { kind: rule.when.kind } };
   }

@@ -5,6 +5,7 @@ import { PARTY } from '../data/classes.ts';
 import { DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { GAMBITS, type ActionKind, type GambitRule, type GambitSet, type RetreatRule } from '../data/gambits.ts';
+import { floorOmenAt } from './guild/floorOmen.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import type { BossId, ClassKind, DungeonId, EncounterId, PartyDestination, PartySlot, Seat } from '../data/types.ts';
 import {
@@ -82,6 +83,19 @@ export interface WearCut {
   materials: number;
 }
 
+// What a full load left behind while the dive ran, by money and materials.
+export interface CarryOverflow {
+  money: number;
+  materials: number;
+}
+
+// The depth record a settled dive broke: the deepest floor before and after, and whether the dive cleared.
+export interface DiveDepthRecord {
+  before: number;
+  after: number;
+  cleared: boolean;
+}
+
 // A dive the guild has in progress. The guild keeps one per group, so it can hold several at once. The records and the
 // reward are for the page while the dive runs; the save keeps the dive itself.
 export interface GuildDive {
@@ -102,6 +116,8 @@ export interface GuildDive {
   materials: number;
   // The money and materials the dungeon's wear took off the reward; left out when it took none.
   wearCut?: WearCut;
+  // The money and materials a full load kept the dive from carrying; left out when it kept none.
+  carryOverflow?: CarryOverflow;
   // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
   // keep it, since a settled dive leaves the guild's list.
   leagueRescue?: LeagueRescue;
@@ -116,6 +132,9 @@ export interface GuildDive {
   // The boss the guild defeated for the first time on this dive's last floor; the result reads it to show the first
   // reward. The save does not keep it, since a settled dive leaves the guild's list.
   firstBoss?: BossId;
+  // The depth record this dive broke when it settled; the result reads it to show the record line. The save does not
+  // keep it, since a settled dive leaves the guild's list.
+  depthRecord?: DiveDepthRecord;
 }
 
 // A dive the guild settled while other parties of the batch are still out. The guild keeps its result until every
@@ -131,6 +150,8 @@ export interface SettledDive {
   stranded: number | null;
   // The money and materials the dungeon's wear took off this party's reward; left out when it took none.
   wearCut?: WearCut;
+  // The money and materials a full load left behind on this party's dive; left out when it left none.
+  carryOverflow?: CarryOverflow;
   // The league's rescue of the guild when this settle left nobody to send.
   rescue: LeagueRescue | null;
 }
@@ -370,7 +391,20 @@ function retreatView(dive: DiveState): RetreatView {
     }
     return { hp: member.hp, maxHp: member.maxHp, alive: member.alive };
   });
-  return { nextFloor: dive.floorIndex + 2, allyHp, allyMaxHp, allyFell, mageMp, mageMaxMp, members };
+  const floorGain = DIVE_TUNE.moneyPerFloor + DIVE_TUNE.materialsPerFloor * DIVE_TUNE.carryMaterialWeight;
+  const carry = Math.min(DIVE_TUNE.carryCapacity, dive.depth * floorGain);
+  return {
+    nextFloor: dive.floorIndex + 2,
+    allyHp,
+    allyMaxHp,
+    allyFell,
+    mageMp,
+    mageMaxMp,
+    members,
+    carry,
+    carryCapacity: DIVE_TUNE.carryCapacity,
+    nextOmen: floorOmenAt(dive.dungeon, dive.floorIndex + 1),
+  };
 }
 
 function partyHpRatio(members: readonly DiveMember[]): number {

@@ -2,11 +2,13 @@
 // members' small cards with face, name, HP and MP or spirit, and the mark of what it just did. A press opens one party's
 // own fight screen. The stage's drawing is in ui/fight/miniStage.ts; this file makes the cards and keeps them up to date.
 import { el, t } from '@engine/core/index.ts';
+import { DIVE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { ENCOUNTERS } from '../../data/encounters.ts';
 import type { ActionKind } from '../../data/gambits.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
 import type { GuildDive, GuildDiveMember } from '../../logic/dive.ts';
+import { diveCarryAmount } from '../../logic/guild/carry.ts';
 import { guildDiveMaxes, type DiveMax } from '../../logic/guildDive.ts';
 import { memberDef, type GuildProgress } from '../../logic/arena.ts';
 import type { BattleEvent, BattleRun } from '../../logic/battle.ts';
@@ -49,6 +51,8 @@ export interface WatchPartyModel {
   dungeonName: string;
   floor: string;
   enemiesLeft: number;
+  carry: number;
+  carryCapacity: number;
   mark: WatchMarkModel | null;
   members: WatchMemberModel[];
   dungeon: DungeonId;
@@ -76,6 +80,8 @@ export function watchPartyModel(
     dungeonName: t(`dungeon.${dive.dungeon}`),
     floor: t('watch.floor', { floor: floorIndex + 1, total: floors.length }),
     enemiesLeft: enemies,
+    carry: diveCarryAmount(dive),
+    carryCapacity: DIVE_TUNE.carryCapacity,
     mark: watchMark(dive),
     members: dive.members.map((member, at) => watchMember(arena, entry, dive, member, maxes[at], run?.allies[at], at)),
     dungeon: dive.dungeon,
@@ -173,7 +179,10 @@ export function renderWatch(arena: GuildProgress, entries: readonly GuildPlaybac
     const enemies = document.createElement('span');
     enemies.className = 'watch-enemies';
     enemies.textContent = t('watch.enemies', { n: model.enemiesLeft });
-    head.append(name, dungeon, floor, enemies);
+    const carry = document.createElement('span');
+    carry.className = 'watch-carry';
+    carry.textContent = t('dive.carry', { n: model.carry, max: model.carryCapacity });
+    head.append(name, dungeon, floor, enemies, carry);
     const mark = document.createElement('span');
     mark.className = `gl-chip watch-mark${model.mark ? ` tone-${model.mark.tone}` : ''}`;
     mark.textContent = model.mark?.text ?? '';
@@ -276,6 +285,8 @@ export function paintWatchRun(arena: GuildProgress, entry: GuildPlayback, run: B
   if (place) place.textContent = model.floor;
   const enemies = card.querySelector<HTMLElement>('.watch-enemies');
   if (enemies) enemies.textContent = t('watch.enemies', { n: model.enemiesLeft });
+  const carry = card.querySelector<HTMLElement>('.watch-carry');
+  if (carry) carry.textContent = t('dive.carry', { n: model.carry, max: model.carryCapacity });
 }
 
 // The party's floor is over: its mark and the card's tone follow its dive.
@@ -291,6 +302,13 @@ export function paintWatchMark(entry: GuildPlayback): void {
   }
   if (mark) card.dataset.tone = mark.tone;
   else delete card.dataset.tone;
+  const carry = card.querySelector<HTMLElement>('.watch-carry');
+  if (carry) {
+    carry.textContent = t('dive.carry', {
+      n: diveCarryAmount(entry.dive),
+      max: DIVE_TUNE.carryCapacity,
+    });
+  }
 }
 
 function hpWidth(member: WatchMemberModel): number {

@@ -126,6 +126,16 @@ function resultGoalLine(before: GuildProgress, after: GuildProgress): string {
     }
     return t('result.goalUnchanged', { goal: nextGoalText(afterGoal) });
   }
+  if (beforeGoal.kind === 'record' && afterGoal.kind === 'record' && beforeGoal.dungeon === afterGoal.dungeon) {
+    if (afterGoal.deepest > beforeGoal.deepest) {
+      return t('result.goalRecordMove', {
+        dungeon: t(`dungeon.${afterGoal.dungeon}`),
+        before: beforeGoal.deepest,
+        after: afterGoal.deepest,
+      });
+    }
+    return t('result.goalUnchanged', { goal: nextGoalText(afterGoal) });
+  }
   const beforeText = nextGoalText(beforeGoal);
   const afterText = nextGoalText(afterGoal);
   if (beforeText === afterText) return t('result.goalUnchanged', { goal: afterText });
@@ -548,7 +558,9 @@ export interface BossVictoryModel {
 export interface GuildDiveResultModel extends DiveResultModel {
   progress: ResultProgressModel;
   boss: BossVictoryModel | null;
+  record: string | null;
   wear: string | null;
+  leftBehind: string | null;
   expTitle: string | null;
   expShares: DiveExpShareModel[];
   stranded: string | null;
@@ -573,6 +585,14 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
         unlock: bossUnlockLine(firstBoss),
       }
     : null;
+  const depthRecord = dive.depthRecord ?? null;
+  const record = depthRecord
+    ? t(depthRecord.cleared ? 'dive.recordUpdateClear' : 'dive.recordUpdate', {
+        dungeon: t(`dungeon.${dive.dungeon}`),
+        before: depthRecord.before,
+        after: depthRecord.after,
+      })
+    : null;
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
@@ -585,7 +605,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     progress: resultProgressModel(
       arena.money - dive.money + (rescue ? rescue.cost : 0),
       arena.money,
-      dive.firstBoss ? { ...arena, bosses: arena.bosses.filter(id => id !== dive.firstBoss) } : arena,
+      arenaBeforeDive(arena, dive),
       arena,
     ),
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
@@ -594,9 +614,17 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     next: resultNextModel(arena, { dive: true, end: result.end, conquered: false }),
     jingle: result.end === 'clear' ? 'win' : null,
     boss,
+    record,
     wear:
       result.end !== 'wipe' && dive.wearCut
         ? t('dive.wearCut', { money: dive.wearCut.money, materials: dive.wearCut.materials })
+        : null,
+    leftBehind:
+      result.end !== 'wipe' && dive.carryOverflow
+        ? t('dive.carryOverflow', {
+            money: dive.carryOverflow.money,
+            materials: dive.carryOverflow.materials,
+          })
         : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
@@ -604,6 +632,25 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     rescue: rescue ? rescueLine(rescue) : null,
     rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
     rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
+  };
+}
+
+// The guild as it stood before this dive settled: its first boss is not defeated yet and its depth record is the one
+// the dive broke.
+function arenaBeforeDive(arena: GuildProgress, dive: GuildDive): GuildProgress {
+  const before = dive.firstBoss ? { ...arena, bosses: arena.bosses.filter(id => id !== dive.firstBoss) } : arena;
+  const depthRecord = dive.depthRecord;
+  if (!depthRecord) return before;
+  const current = before.dungeonRecords[dive.dungeon];
+  return {
+    ...before,
+    dungeonRecords: {
+      ...before.dungeonRecords,
+      [dive.dungeon]: {
+        deepest: depthRecord.before,
+        clears: Math.max(0, (current?.clears ?? 0) - (depthRecord.cleared ? 1 : 0)),
+      },
+    },
   };
 }
 
@@ -684,6 +731,7 @@ export interface BatchDiveResultModel {
   totalLabel: string;
   totals: string[];
   wear: string | null;
+  leftBehind: string | null;
   strandedCount: number;
 }
 
@@ -709,6 +757,13 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
     }),
     { money: 0, materials: 0 },
   );
+  const left = batch.parties.reduce(
+    (sum, party) => ({
+      money: sum.money + (party.carryOverflow?.money ?? 0),
+      materials: sum.materials + (party.carryOverflow?.materials ?? 0),
+    }),
+    { money: 0, materials: 0 },
+  );
   return {
     headline: { text: t('dive.resultTitle'), tone: anyClear ? 'win' : 'draw' },
     count: t('result.batchCount', { n: batch.parties.length }),
@@ -728,6 +783,10 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
       t('result.batchTotalStranded', { n: batch.totals.stranded }),
     ],
     wear: cut.money > 0 || cut.materials > 0 ? t('dive.wearCut', { money: cut.money, materials: cut.materials }) : null,
+    leftBehind:
+      left.money > 0 || left.materials > 0
+        ? t('dive.carryOverflow', { money: left.money, materials: left.materials })
+        : null,
     strandedCount: batch.totals.stranded,
   };
 }
@@ -956,7 +1015,9 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
   body.append(resultProgress(model.progress));
+  if (model.record) body.append(resultNote(model.record));
   if (model.wear) body.append(resultNote(model.wear));
+  if (model.leftBehind) body.append(resultNote(model.leftBehind));
   if (model.expTitle) {
     body.append(resultNote(model.expTitle));
     const list = document.createElement('div');
@@ -1008,6 +1069,7 @@ export function showGuildBatchResult(model: BatchDiveResultModel): void {
   for (const row of model.rows) table.append(batchResultRow(row));
   body.append(table);
   if (model.wear) body.append(resultNote(model.wear));
+  if (model.leftBehind) body.append(resultNote(model.leftBehind));
   const total = document.createElement('div');
   total.className = 'batch-result-total';
   const label = document.createElement('span');

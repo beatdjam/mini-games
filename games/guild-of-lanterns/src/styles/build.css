@@ -211,7 +211,8 @@
   color: var(--gl-lamp-soft);
 }
 
-.dive-wear {
+.dive-wear,
+.dive-record {
   flex: 0 0 auto;
   font-size: var(--gl-font-small);
   color: var(--gl-muted);
@@ -254,6 +255,11 @@
 
 .floor-chip.boss-floor {
   color: var(--gl-lamp-soft);
+}
+
+.floor-chip.omen-floor {
+  color: var(--gl-dim);
+  cursor: default;
 }
 
 #glBuild {

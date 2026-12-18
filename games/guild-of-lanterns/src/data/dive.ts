@@ -12,7 +12,14 @@ export const DIVE_TUNE = {
   defaultRetreatHpPct: 50, // %; the retreat builder starts the party HP rule at this share
   defaultRetreatAnyHpPct: 50, // %; the retreat builder starts the one-ally HP rule at this share
   defaultRetreatMpPct: 30, // %; the retreat builder starts the mage MP rule at this share
+  defaultRetreatOmen: 'flying', // the omen the next-floor retreat builder starts on
   retreatAnyHpPctSteps: [30, 50, 70], // %; the shares the one-ally HP retreat offers
+  carryCapacity: 60, // money + materials × carryMaterialWeight a dive may carry home
+  carryMaterialWeight: 3, // capacity units one material takes
+  defaultRetreatCarryPct: 100, // %; the retreat builder starts the carry rule at this share
+  retreatCarryPctSteps: [50, 80, 100], // %; the shares the carry retreat offers
+  omenFloorsAhead: 2, // how many floors past the entrance the departure shows before only the omen
+  omenArcherBonus: 1, // extra floor the departure shows when the party has an archer
 } as const;
 
 export type DiveTune = typeof DIVE_TUNE;

@@ -758,7 +758,8 @@
   min-width: 0;
 }
 
-.dungeon-wear {
+.dungeon-wear,
+.dungeon-record {
   font-size: var(--gl-font-tiny);
   color: var(--gl-muted);
 }

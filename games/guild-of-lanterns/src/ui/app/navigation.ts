@@ -77,11 +77,13 @@ import { memberNameText } from '../members.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
 import {
+  clampDiveFloorView,
   divePickSlots,
   moveDiveMemberTo,
   renderDiveBoss,
   renderDiveNote,
   renderDivePicks,
+  renderDiveRecord,
   renderDiveWear,
   renderDungeonFloors,
   renderRetreat,
@@ -184,6 +186,7 @@ export interface NavigationRun {
   finishDive(): void;
   finishGuildDive(): void;
   finishGuildBatch(): void;
+  renderGuildDiveStatus(): void;
 }
 
 let runActions: NavigationRun | null = null;
@@ -705,6 +708,8 @@ function renderWatchScreen(): void {
   $('glBackToGuild').textContent = t('guild.back');
   $('glFightInfoButton').hidden = true;
   $('glBatch').hidden = true;
+  $('glDiveStatus').replaceChildren();
+  $('glDiveStatus').hidden = true;
   prepareFightActions(false);
   renderWatch(guildArena(), entries);
 }
@@ -718,6 +723,7 @@ function focusWatchParty(partyId: string): void {
   setFocusedGuildParty(partyId);
   setWatchVisible(false);
   renderLocation();
+  runPage().renderGuildDiveStatus();
   const run = entry.session.run ?? entry.session.lastRun;
   if (run) {
     stageField()?.render(run);
@@ -801,8 +807,10 @@ function renderBuildScreen(): void {
     $('glBuildBatchResult').hidden = true;
     $('glBuildBatchResult').replaceChildren();
   }
+  clampDiveFloorView();
   if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
   renderDiveBoss();
+  renderDiveRecord();
   renderDiveWear();
   renderDivePicks(currentGuildDive() !== null);
   renderBuildTitle();

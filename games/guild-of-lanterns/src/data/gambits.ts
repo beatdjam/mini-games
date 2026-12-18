@@ -341,10 +341,19 @@ export const LOGIC_IDS: readonly LogicId[] = [
   'elements',
 ];
 
+import type { OmenKind } from './types.ts';
+
 // The party's one retreat row, evaluated between floors. It is a table like the character rules, so a later part can
 // add a condition without touching the dive loop.
 export type RetreatConditionKind =
-  'never' | 'reachedFloor' | 'allyFell' | 'allyHpBelow' | 'anyAllyHpBelow' | 'mageMpBelow';
+  | 'never'
+  | 'reachedFloor'
+  | 'allyFell'
+  | 'allyHpBelow'
+  | 'anyAllyHpBelow'
+  | 'mageMpBelow'
+  | 'carryAtLeast'
+  | 'nextFloorOmen';
 
 export type RetreatCondition =
   | { kind: 'never' } // go as far as the party can
@@ -352,7 +361,9 @@ export type RetreatCondition =
   | { kind: 'allyFell' } // any ally is down
   | { kind: 'allyHpBelow'; pct: number } // the party's total HP is at or below this share of its max
   | { kind: 'anyAllyHpBelow'; pct: number } // one living ally's HP is at or below this share of its max
-  | { kind: 'mageMpBelow'; pct: number }; // the mage's MP is at or below this share of its max
+  | { kind: 'mageMpBelow'; pct: number } // the mage's MP is at or below this share of its max
+  | { kind: 'carryAtLeast'; pct: number } // the dive's carried load is at or above this share of its capacity
+  | { kind: 'nextFloorOmen'; omen: OmenKind }; // the floor about to be entered reads as this omen
 
 export interface RetreatRule {
   when: RetreatCondition;
@@ -365,6 +376,8 @@ export const RETREAT_KINDS: readonly RetreatConditionKind[] = [
   'allyHpBelow',
   'anyAllyHpBelow',
   'mageMpBelow',
+  'carryAtLeast',
+  'nextFloorOmen',
 ];
 
 export const DEFAULT_RETREAT: RetreatRule = { when: { kind: 'never' } };

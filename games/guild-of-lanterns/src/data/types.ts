@@ -77,3 +77,5 @@ export interface DungeonDef {
   openLeague: string; // the league id whose conquest opens the dungeon
   floors: readonly EncounterId[];
 }
+
+export type OmenKind = 'flying' | 'tough' | 'horde' | 'lord';

@@ -106,6 +106,7 @@ export {
   dungeonWearStage,
   type DungeonWearStage,
 } from './guild/diveWear.ts';
+export { dungeonRecordOf, type DungeonRecord } from './guild/depthRecord.ts';
 export {
   finishArenaMatch,
   startArenaBattle,

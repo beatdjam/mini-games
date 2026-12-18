@@ -36,7 +36,7 @@ test('the boss preview and the first-defeat result fit the portrait screen, and 
   const build = el<HTMLElement>('#glBuild');
   expect(build.scrollWidth, 'departure build').toBeLessThanOrEqual(build.clientWidth + 1);
   const floors = [...el('#glDungeonFloors').querySelectorAll<HTMLElement>('.floor-chip')];
-  expect(floors[4]!.textContent).toContain(t('encounter.lord'));
+  expect(floors[4]!.textContent).toBe(t('omen.lord'));
   const preview = el<HTMLElement>('#glDiveBoss');
   expect(preview.hidden).toBe(false);
   expect(preview.textContent).toContain(t('enemy.forestLord'));

@@ -174,7 +174,8 @@ function wireBuildRoot(w: Wiring): void {
   });
   $('glDungeonFloors').addEventListener('click', event => {
     const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-dive-floor]');
-    if (!chip || !w.isDungeonMode() || w.currentGuildDive()) return;
+    if (!chip || chip.hasAttribute('disabled') || chip.dataset.omen) return;
+    if (!w.isDungeonMode() || w.currentGuildDive()) return;
     setDiveFloorView(Number(chip.dataset.diveFloor) || 0);
     renderDungeonFloors(w.currentGuildDive() !== null);
     w.renderBoard();
