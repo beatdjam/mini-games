@@ -82,6 +82,13 @@ export interface WearCut {
   materials: number;
 }
 
+// The depth record a settled dive broke: the deepest floor before and after, and whether the dive cleared.
+export interface DiveDepthRecord {
+  before: number;
+  after: number;
+  cleared: boolean;
+}
+
 // A dive the guild has in progress. The guild keeps one per group, so it can hold several at once. The records and the
 // reward are for the page while the dive runs; the save keeps the dive itself.
 export interface GuildDive {
@@ -116,6 +123,9 @@ export interface GuildDive {
   // The boss the guild defeated for the first time on this dive's last floor; the result reads it to show the first
   // reward. The save does not keep it, since a settled dive leaves the guild's list.
   firstBoss?: BossId;
+  // The depth record this dive broke when it settled; the result reads it to show the record line. The save does not
+  // keep it, since a settled dive leaves the guild's list.
+  depthRecord?: DiveDepthRecord;
 }
 
 // A dive the guild settled while other parties of the batch are still out. The guild keeps its result until every

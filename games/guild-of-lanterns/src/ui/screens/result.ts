@@ -126,6 +126,16 @@ function resultGoalLine(before: GuildProgress, after: GuildProgress): string {
     }
     return t('result.goalUnchanged', { goal: nextGoalText(afterGoal) });
   }
+  if (beforeGoal.kind === 'record' && afterGoal.kind === 'record' && beforeGoal.dungeon === afterGoal.dungeon) {
+    if (afterGoal.deepest > beforeGoal.deepest) {
+      return t('result.goalRecordMove', {
+        dungeon: t(`dungeon.${afterGoal.dungeon}`),
+        before: beforeGoal.deepest,
+        after: afterGoal.deepest,
+      });
+    }
+    return t('result.goalUnchanged', { goal: nextGoalText(afterGoal) });
+  }
   const beforeText = nextGoalText(beforeGoal);
   const afterText = nextGoalText(afterGoal);
   if (beforeText === afterText) return t('result.goalUnchanged', { goal: afterText });
@@ -548,6 +558,7 @@ export interface BossVictoryModel {
 export interface GuildDiveResultModel extends DiveResultModel {
   progress: ResultProgressModel;
   boss: BossVictoryModel | null;
+  record: string | null;
   wear: string | null;
   expTitle: string | null;
   expShares: DiveExpShareModel[];
@@ -573,6 +584,14 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
         unlock: bossUnlockLine(firstBoss),
       }
     : null;
+  const depthRecord = dive.depthRecord ?? null;
+  const record = depthRecord
+    ? t(depthRecord.cleared ? 'dive.recordUpdateClear' : 'dive.recordUpdate', {
+        dungeon: t(`dungeon.${dive.dungeon}`),
+        before: depthRecord.before,
+        after: depthRecord.after,
+      })
+    : null;
   return {
     end: result.end,
     headline: diveHeadlineModel(result.end),
@@ -585,7 +604,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     progress: resultProgressModel(
       arena.money - dive.money + (rescue ? rescue.cost : 0),
       arena.money,
-      dive.firstBoss ? { ...arena, bosses: arena.bosses.filter(id => id !== dive.firstBoss) } : arena,
+      arenaBeforeDive(arena, dive),
       arena,
     ),
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
@@ -594,6 +613,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     next: resultNextModel(arena, { dive: true, end: result.end, conquered: false }),
     jingle: result.end === 'clear' ? 'win' : null,
     boss,
+    record,
     wear:
       result.end !== 'wipe' && dive.wearCut
         ? t('dive.wearCut', { money: dive.wearCut.money, materials: dive.wearCut.materials })
@@ -604,6 +624,25 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
     rescue: rescue ? rescueLine(rescue) : null,
     rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
     rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
+  };
+}
+
+// The guild as it stood before this dive settled: its first boss is not defeated yet and its depth record is the one
+// the dive broke.
+function arenaBeforeDive(arena: GuildProgress, dive: GuildDive): GuildProgress {
+  const before = dive.firstBoss ? { ...arena, bosses: arena.bosses.filter(id => id !== dive.firstBoss) } : arena;
+  const depthRecord = dive.depthRecord;
+  if (!depthRecord) return before;
+  const current = before.dungeonRecords[dive.dungeon];
+  return {
+    ...before,
+    dungeonRecords: {
+      ...before.dungeonRecords,
+      [dive.dungeon]: {
+        deepest: depthRecord.before,
+        clears: Math.max(0, (current?.clears ?? 0) - (depthRecord.cleared ? 1 : 0)),
+      },
+    },
   };
 }
 
@@ -956,6 +995,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
   body.append(resultProgress(model.progress));
+  if (model.record) body.append(resultNote(model.record));
   if (model.wear) body.append(resultNote(model.wear));
   if (model.expTitle) {
     body.append(resultNote(model.expTitle));

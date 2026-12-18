@@ -17,6 +17,11 @@ test('a guild held by the forest lord sees the boss gate of the next league', ()
   expect(nextGoal(noviceConqueredBeforeBossGuild())).toBe('森の主を討伐すると群れと強風が開く');
 });
 
-test('a guild past every league sees that every league is conquered', () => {
-  expect(nextGoal(allLeaguesConqueredGuild())).toBe('すべてのリーグを制覇した');
+test('a guild past every league sees the deepest record of its dungeons', () => {
+  const arena = allLeaguesConqueredGuild();
+  expect(nextGoal(arena)).toBe('記録: 地下墓地 最深 0階');
+  arena.dungeonRecords.forest = { deepest: 5, clears: 1 };
+  expect(nextGoal(arena)).toBe('記録: 森 最深 5階');
+  arena.dungeonRecords.catacomb = { deepest: 6, clears: 0 };
+  expect(nextGoal(arena)).toBe('記録: 地下墓地 最深 6階');
 });

@@ -39,6 +39,7 @@ import {
   type SettledDive,
 } from './dive.ts';
 import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
+import { recordDiveDepth } from './guild/depthRecord.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
 import { masteryStatMul } from './mastery.ts';
@@ -321,6 +322,9 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   progress.dives.splice(at, 1);
   // The dive ended: its dungeon grows trodden by the floors it cleared, and other dungeons settle a little.
   recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);
+  // The dive ended: its dungeon keeps the deepest floor cleared and counts a clear.
+  const depthRecord = recordDiveDepth(progress.dungeonRecords, dive.dungeon, dive.depth, dive.end ?? 'return');
+  if (depthRecord) dive.depthRecord = depthRecord;
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);
   // A member this dive rescued waits out its rest from the next dive or match, not from the one that brought it home.

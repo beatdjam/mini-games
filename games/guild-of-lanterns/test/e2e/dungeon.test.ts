@@ -24,6 +24,7 @@ test('a conquered league opens the forest card, and an instant dive shows experi
   expect(card).toBeTruthy();
   expect(card.classList.contains('locked')).toBe(false);
   expect(card.querySelector('.dungeon-meta')?.textContent).toBe(t('guild.dungeonFloors', { n: 5 }));
+  expect(card.querySelector('.dungeon-record')?.textContent).toBe(t('dungeon.recordLine', { floor: 0, clears: 0 }));
   expect(card.querySelectorAll('.dungeon-foes img').length).toBeGreaterThan(0);
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="dungeons"]'), 'dungeons');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
@@ -31,6 +32,7 @@ test('a conquered league opens the forest card, and an instant dive shows experi
   // The departure uses the guild's party, its rules and the retreat rows.
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
+  expect(el('#glDiveRecord').textContent).toBe(t('dungeon.recordLine', { floor: 0, clears: 0 }));
   expect(el('#glDungeonFloors').querySelectorAll('.floor-chip')).toHaveLength(5);
   // The chosen floor keeps its words readable: the gold words do not sit on a gold ground.
   const activeFloor = el<HTMLElement>('#glDungeonFloors .floor-chip.active');
@@ -70,11 +72,18 @@ test('a conquered league opens the forest card, and an instant dive shows experi
   const result = el('#glDiveResult').textContent ?? '';
   expect(result).toContain(t('dive.money', { n: DIVE_TUNE.moneyPerFloor }));
   expect(result).toContain(t('dive.materials', { n: DIVE_TUNE.materialsPerFloor }));
+  expect(result).toContain(t('dive.recordUpdate', { dungeon: t('dungeon.forest'), before: 0, after: 1 }));
   expect(result).toContain(t('dive.expTitle'));
   expect(result).toContain(t('member.swordsman-1'));
 
   el<HTMLButtonElement>('#glGuildReturn').click();
   expect(el<HTMLElement>('#glGuild').hidden).toBe(false);
+  showGuildTab('dungeons');
+  expect(el('#glDungeons [data-dungeon="forest"] .dungeon-record')?.textContent).toBe(
+    t('dungeon.recordLine', { floor: 1, clears: 0 }),
+  );
+  el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
+  expect(el('#glDiveRecord').textContent).toBe(t('dungeon.recordLine', { floor: 1, clears: 0 }));
 });
 
 test('a bench member can be picked on the departure and sent into the dive', async () => {

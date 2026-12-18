@@ -24,6 +24,7 @@ import { memberActions, memberRow, memberSeat, normalizeFormation, normalizeMemb
 import { guildMembers, newGuildSeed, takenFor } from './memberPool.ts';
 import { arenaParts, partySeats, type ArenaParts, type ArenaSkillKind } from './rewards.ts';
 import { zeroDungeonWear } from './diveWear.ts';
+import { zeroDungeonRecords, type DungeonRecord } from './depthRecord.ts';
 import { scoutCandidates, type ScoutCandidate } from './scout.ts';
 
 // A member left behind by a wipe: where it fell and how many other dives or matches it may wait through. A rescued
@@ -47,6 +48,7 @@ export interface GuildProgress {
   fresh: string[]; // the archive's condition and action parts not used yet
   dungeons: DungeonId[]; // the dungeons the guild has opened
   dungeonWear: Record<DungeonId, number>; // how trodden each dungeon is, and so how thin its reward is
+  dungeonRecords: Record<DungeonId, DungeonRecord>; // the deepest cleared floor and clear count of each dungeon
   dives: GuildDive[]; // the dives in progress, one per group
   settledDives: SettledDive[]; // the dives settled while other groups are still out
   diveParties: DiveParty[]; // the parties the guild remembers for its dungeons, one per group
@@ -127,6 +129,7 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     fresh: [],
     dungeons: [],
     dungeonWear: zeroDungeonWear(),
+    dungeonRecords: zeroDungeonRecords(),
     dives: [],
     settledDives: [],
     diveParties: [],

@@ -9,6 +9,7 @@ import { BATTLE_DUNGEON_BACKDROPS } from '../../data/view.ts';
 import {
   divePartyDeparture,
   dungeonOpen,
+  dungeonRecordOf,
   dungeonWearOf,
   dungeonWearRewardPct,
   dungeonWearStage,
@@ -36,6 +37,7 @@ export interface DungeonCardModel {
   name: string;
   mark: string;
   floorText: string;
+  recordLabel: string;
   wearShown: boolean;
   wearStage: DungeonWearStage;
   wearLabel: string;
@@ -54,12 +56,14 @@ export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
     const open = dungeonOpen(arena, id);
     const wear = dungeonWearOf(arena.dungeonWear, id);
     const wearStage = dungeonWearStage(wear);
+    const record = dungeonRecordOf(arena.dungeonRecords, id);
     return {
       id,
       open,
       name: t(`dungeon.${id}`),
       mark: open ? t('guild.open') : t('guild.locked'),
       floorText: t('guild.dungeonFloors', { n: def.floors.length }),
+      recordLabel: t('dungeon.recordLine', { floor: record.deepest, clears: record.clears }),
       wearShown,
       wearStage,
       wearLabel: t(`dungeon.wear.${wearStage}`),
@@ -347,8 +351,11 @@ function dungeonCard(model: DungeonCardModel): HTMLElement {
   const meta = document.createElement('span');
   meta.className = 'dungeon-meta';
   meta.textContent = model.floorText;
+  const record = document.createElement('span');
+  record.className = 'dungeon-record';
+  record.textContent = model.recordLabel;
   const wear = document.createElement('span');
-  facts.append(meta);
+  facts.append(meta, record);
   if (model.wearShown) {
     wear.className = 'dungeon-wear';
     wear.dataset.stage = model.wearStage;

@@ -14,12 +14,13 @@ test('a fresh guild sees the forest card behind the novice league', () => {
   expect(card.foes.length).toBeGreaterThan(0);
 });
 
-test('a conquered league opens the forest card and names its floors', () => {
+test('a conquered league opens the forest card and names its floors and record', () => {
   const card = dungeonCardsModel(noviceConqueredGuild())[0]!;
   expect(card.open).toBe(true);
   expect(card.mark).toBe(t('guild.open'));
   expect(card.lockedLine).toBeNull();
   expect(card.floorText).toBe(t('guild.dungeonFloors', { n: 5 }));
+  expect(card.recordLabel).toBe(t('dungeon.recordLine', { floor: 0, clears: 0 }));
 });
 
 test('the rescue way names the deepest floor a stranded member waits on', () => {

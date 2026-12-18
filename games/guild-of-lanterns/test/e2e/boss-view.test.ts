@@ -52,6 +52,9 @@ test('the departure previews the forest lord, and the result marks only the firs
     }),
   );
   expect(boss?.textContent).toContain(t('boss.leagueUnlocked', { league: t('league.horde') }));
+  expect(result.textContent).toContain(
+    t('dive.recordUpdateClear', { dungeon: t('dungeon.forest'), before: 0, after: 5 }),
+  );
   noScroll(result, 'boss result frame');
   const frame = result.getBoundingClientRect();
   const battle = el('#glBattle').getBoundingClientRect();

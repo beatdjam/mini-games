@@ -133,7 +133,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(23);
+  expect(ARENA_SAVE_VERSION).toBe(24);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -152,6 +152,22 @@ test('a version 19 save keeps its members, experience, money and materials with 
   expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
   expect(loaded.bosses).toEqual(['forestLord']);
   expect(loaded.warRoomStage).toBe(0);
+  expect(loaded.dungeonRecords).toEqual({
+    forest: { deepest: 0, clears: 0 },
+    cave: { deepest: 0, clears: 0 },
+    catacomb: { deepest: 0, clears: 0 },
+  });
+});
+
+test('a version 23 save starts every dungeon record at floor 0 and no clear', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const v23 = { ...saved, v: 23, dungeonRecords: undefined };
+  const loaded = readGuildSave(v23, v23);
+  expect(loaded.dungeonRecords).toEqual({
+    forest: { deepest: 0, clears: 0 },
+    cave: { deepest: 0, clears: 0 },
+    catacomb: { deepest: 0, clears: 0 },
+  });
 });
 
 test('a save at the current version still runs the step for the next version once', () => {
@@ -229,6 +245,7 @@ test('missing or wrong guild save fields take their defaults', () => {
     rules: 'x',
     fallbacks: 'x',
     fresh: 'x',
+    dungeonRecords: 'x',
     dives: 'x',
     settledDives: 'x',
     diveParties: 'x',
@@ -269,4 +286,9 @@ test('missing or wrong guild save fields take their defaults', () => {
   expect(loaded.clearSeen).toBe(false);
   expect(loaded.warRoomStage).toBe(0);
   expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
+  expect(loaded.dungeonRecords).toEqual({
+    forest: { deepest: 0, clears: 0 },
+    cave: { deepest: 0, clears: 0 },
+    catacomb: { deepest: 0, clears: 0 },
+  });
 });

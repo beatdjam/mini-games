@@ -82,6 +82,7 @@ import {
   renderDiveBoss,
   renderDiveNote,
   renderDivePicks,
+  renderDiveRecord,
   renderDiveWear,
   renderDungeonFloors,
   renderRetreat,
@@ -803,6 +804,7 @@ function renderBuildScreen(): void {
   }
   if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
   renderDiveBoss();
+  renderDiveRecord();
   renderDiveWear();
   renderDivePicks(currentGuildDive() !== null);
   renderBuildTitle();

@@ -51,13 +51,14 @@ import { clampExperience, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
 import { clampDungeonWear, zeroDungeonWear } from '../guild/diveWear.ts';
+import { clampDungeonRecord, zeroDungeonRecords, type DungeonRecord } from '../guild/depthRecord.ts';
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
 import type { BossId, ClassKind, DungeonId, Element, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 23;
+export const ARENA_SAVE_VERSION = 24;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -73,6 +74,7 @@ export interface RawGuildSave {
   fresh?: unknown;
   dungeons?: unknown;
   dungeonWear?: unknown;
+  dungeonRecords?: unknown;
   dives?: unknown;
   settledDives?: unknown;
   diveParties?: unknown;
@@ -121,6 +123,8 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   // Version 22 opened parties with the training hall: a guild with a training hall stage counts as having built the
   // war room to the same stage, so it keeps as many parties as before.
   22: raw => ({ ...raw, warRoomStage: migrateTrainingParties(raw) }),
+  // Version 23 kept no depth records: every dungeon starts at floor 0 and no clear when an older save is read.
+  23: raw => ({ ...raw, dungeonRecords: zeroDungeonRecords() }),
 };
 
 function migrateTrainingParties(raw: RawGuildSave): number {
@@ -223,6 +227,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     fresh: Array.isArray(data.fresh) ? data.fresh.filter(isString).filter(isSkillKey).filter(unique) : [],
     dungeons: [],
     dungeonWear: readDungeonWear(data.dungeonWear),
+    dungeonRecords: readDungeonRecords(data.dungeonRecords),
     dives: readDives(data.dives, rules, members),
     settledDives: readSettledDives(data.settledDives),
     diveParties: readDiveParties(data.diveParties, roster, members),
@@ -272,6 +277,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     fresh: progress.fresh,
     dungeons: progress.dungeons,
     dungeonWear: progress.dungeonWear,
+    dungeonRecords: progress.dungeonRecords,
     dives: progress.dives.map(dive => ({
       dungeon: dive.dungeon,
       floorIndex: dive.floorIndex,
@@ -485,6 +491,21 @@ function readDungeonWear(raw: unknown): Record<DungeonId, number> {
     wear[id] = value === null ? 0 : clampDungeonWear(value);
   }
   return wear;
+}
+
+// Every dungeon's depth record: a missing or broken entry starts at no floor and no clear, and a value past the
+// dungeon's floors is held to them.
+function readDungeonRecords(raw: unknown): Record<DungeonId, DungeonRecord> {
+  const records = zeroDungeonRecords();
+  if (!raw || typeof raw !== 'object') return records;
+  const saved = raw as Record<string, unknown>;
+  for (const id of DUNGEON_IDS) {
+    const entry = saved[id];
+    if (!entry || typeof entry !== 'object') continue;
+    const value = entry as Record<string, unknown>;
+    records[id] = clampDungeonRecord({ deepest: readCount(value.deepest), clears: readCount(value.clears) }, id);
+  }
+  return records;
 }
 
 // What a settled dive's wear took off its reward, when the save carries a non-zero cut.

@@ -20,6 +20,7 @@ import {
   divePartyDeparture,
   divePartyFor,
   divingMemberIds,
+  dungeonRecordOf,
   dungeonWearOf,
   dungeonWearRewardPct,
   dungeonWearStage,
@@ -489,6 +490,20 @@ export function renderDiveBoss(): void {
     mark.textContent = t('boss.cleared');
     box.append(mark);
   }
+  box.hidden = false;
+}
+
+// The departure's one-line read of the dungeon's depth record: its deepest cleared floor and clear count.
+export function renderDiveRecord(): void {
+  const box = $('glDiveRecord');
+  box.replaceChildren();
+  if (pageMode() !== 'dungeon') {
+    box.hidden = true;
+    return;
+  }
+  const id = activeDungeonId();
+  const record = dungeonRecordOf(guildArena().dungeonRecords, id);
+  box.textContent = t('dungeon.recordLine', { floor: record.deepest, clears: record.clears });
   box.hidden = false;
 }
 
