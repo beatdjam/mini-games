@@ -54,6 +54,8 @@ jobs:
         run: npm run typecheck
       - name: 書式・スタイル・文言の確認（Prettier、ESLint、tools/check_style.js、tools/check_i18n.js）
         run: npm run lint
+      - name: 文書の量のチェックのテスト
+        run: python3 tools/check_doc_size_test.py
       - name: テストの範囲と、Chromium のジョブの表を決める
         id: scope
         env:
