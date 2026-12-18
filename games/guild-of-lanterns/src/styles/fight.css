@@ -424,7 +424,7 @@
   z-index: 2;
 }
 
-/* The development pixel-effect layer (?dev&fx=pixel2|pixel3). Everything here is provisional (仮). */
+/* The low-resolution effect layer over the fight screen. Everything here is provisional (仮). */
 .pixel-fx-canvas {
   position: absolute;
   inset: 0;
@@ -488,60 +488,6 @@
   padding: 0 2px;
 }
 
-.fx-shot {
-  position: absolute;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: #d6e2ee;
-  box-shadow: 0 0 9px #d6e2ee;
-}
-
-.fx-shot.magic {
-  background: #b58cff;
-  box-shadow: 0 0 12px #b58cff;
-}
-
-.fx-line {
-  position: absolute;
-  height: 2px;
-  transform-origin: 0 50%;
-  border-radius: 1px;
-}
-
-.fx-line.ranged {
-  background: #d6e2ee;
-  box-shadow: 0 0 4px #d6e2ee88;
-}
-
-.fx-line.heal {
-  background: #7ee08a;
-  box-shadow: 0 0 6px #7ee08a;
-}
-
-.fx-line.slash {
-  height: 5px;
-  background: linear-gradient(90deg, rgba(255, 242, 207, 0), #fff2cf);
-  box-shadow: 0 0 8px #ffe9a0;
-}
-
-.fx-line.cast {
-  height: 2px;
-  background: #ff9f43;
-  box-shadow: 0 0 5px #ff9f43;
-}
-
-.fx-line.charge {
-  height: 2px;
-  background: #ff8a5a;
-  box-shadow: 0 0 5px #ff8a5a;
-}
-
-.fx-line.taunt {
-  height: 1px;
-  box-shadow: none;
-}
-
 .float-num {
   position: absolute;
   display: flex;
@@ -552,28 +498,6 @@
   line-height: 1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.float-num-value {
-  font-size: 30px;
-  color: #f6e3b4;
-  -webkit-text-stroke: 4px var(--gl-battle-effect-ink);
-  paint-order: stroke fill;
-  text-shadow: 0 2px 0 var(--gl-battle-effect-ink);
-}
-
-.float-num.strong .float-num-value {
-  font-size: 40px;
-}
-
-.float-num.crit .float-num-value {
-  font-size: 38px;
-  color: var(--gl-battle-lamp-soft);
-}
-
-.float-num.weak .float-num-value {
-  font-size: 20px;
-  color: #9aa7b3;
 }
 
 .float-num.blocked {

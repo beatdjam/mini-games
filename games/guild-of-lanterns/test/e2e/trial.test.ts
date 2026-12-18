@@ -2,7 +2,18 @@ import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { castingGuild } from '../fixtures.ts';
 import { describeAction, describeCondition } from '../../src/ui/describe.ts';
-import { bootPage, change, $build, $guild, openTrial, select, selectMember, setSeed } from './helpers.ts';
+import { ELEMENT_VIEW, PIXEL_FX_VIEW } from '../../src/data/view.ts';
+import {
+  bootPage,
+  canvasHasColor,
+  change,
+  $build,
+  $guild,
+  openTrial,
+  select,
+  selectMember,
+  setSeed,
+} from './helpers.ts';
 
 beforeAll(async () => {
   await bootPage(castingGuild());
@@ -38,13 +49,15 @@ test('the trial one battle and the dive still work', async () => {
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="ally"]')).toHaveLength(0);
   expect(el('#glFightSeats').querySelectorAll('.seat[data-id]')).toHaveLength(4);
   expect(el('#glStage').querySelectorAll('.field-unit[data-side="enemy"]').length).toBeGreaterThan(0);
-  await expect.poll(() => document.querySelectorAll('.float-num').length, { timeout: 15000 }).toBeGreaterThan(0);
+  const layer = document.querySelector<HTMLCanvasElement>('.pixel-fx-canvas');
+  expect(layer).not.toBeNull();
+  await expect.poll(() => canvasHasColor(layer!, PIXEL_FX_VIEW.damage), { timeout: 15000, interval: 30 }).toBe(true);
   await expect
     .poll(() => document.querySelectorAll('#glParty .rule.flash').length, { timeout: 15000 })
     .toBeGreaterThan(0);
   await expect
-    .poll(() => document.querySelectorAll('.fx-shot.element-fire').length, { timeout: 15000 })
-    .toBeGreaterThan(0);
+    .poll(() => canvasHasColor(layer!, ELEMENT_VIEW.colors.fire), { timeout: 15000, interval: 30 })
+    .toBe(true);
 
   // one battle with the result at once
   el<HTMLButtonElement>('[data-speed="instant"]').click();

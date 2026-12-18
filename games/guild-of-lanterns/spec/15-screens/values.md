@@ -266,3 +266,27 @@
 | `ELEMENT_VIEW.colors.earth` | `#d8b36a` | 土の色 |
 | `ELEMENT_VIEW.colors.light` | `#ffe27a` | 光の色 |
 | `ELEMENT_VIEW.colors.dark` | `#b58cff` | 闇の色 |
+
+エフェクトの低い解像度の層とドットの字形は `PIXEL_FX_VIEW` in `src/data/view.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `PIXEL_FX_VIEW.lowResDivisor` | 4 | 倍; エフェクトの層の解像度を画面の何分の1にするか |
+| `PIXEL_FX_VIEW.glyphGap` | 1 | ドット; 字形どうしの間隔 |
+| `PIXEL_FX_VIEW.outlineDots` | 1 | ドット; 字形の暗い縁取りの太さ |
+| `PIXEL_FX_VIEW.wordScales.tag`・`mark`・`interrupt`・`push` | 2・3・4・2 | px; ラテン文字の短い語をドットで描くときの1ドットの大きさ |
+| `PIXEL_FX_VIEW.ink` | `#160f12` | 字形・火花・弾の暗い縁と影 |
+| `PIXEL_FX_VIEW.damage` | `#f6e3b4` | ふつうのダメージと回復の数字の色 |
+| `PIXEL_FX_VIEW.crit` | `#ffd25a` | 会心の数字の色 |
+| `PIXEL_FX_VIEW.weak` | `#9aa7b3` | いまひとつの数字の色 |
+| `PIXEL_FX_VIEW.ranged` | `#d6e2ee` | 遠距離の弾と線の色 |
+| `PIXEL_FX_VIEW.magic` | `#b58cff` | 属性の無い魔法の弾の色 |
+| `PIXEL_FX_VIEW.heal` | `#7ee08a` | 回復の線の色 |
+| `PIXEL_FX_VIEW.slash` | `#fff2cf` | 斬撃の線の色 |
+| `PIXEL_FX_VIEW.cast` | `#ff9f43` | 詠唱の線の色 |
+| `PIXEL_FX_VIEW.charge` | `#ff8a5a` | 溜めの線の色 |
+| `PIXEL_FX_VIEW.taunt` | `#ff9a8a` | 挑発の線の色 |
+| `PIXEL_FX_VIEW.spark` | `#7ae08a` | 当たりの星の既定の色 |
+| `PIXEL_FX_VIEW.core` | `#fffbe8` | 火花と弾のいちばん明るい段の色 |
+| `PIXEL_FX_VIEW.lightMix` | 0.45 | 倍; 明るい段を core へ寄せる割合 |
+| `PIXEL_FX_VIEW.darkMix` | 0.5 | 倍; 暗い段を ink へ寄せる割合 |
