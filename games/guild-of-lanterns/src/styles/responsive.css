@@ -261,7 +261,9 @@
     padding: 0 4px;
     border: 0;
     border-right: 1px solid var(--gl-line-faint);
-    border-radius: 0;
+    border-radius: var(--gl-radius-none);
+    box-shadow: none;
+    clip-path: none;
     background: transparent;
     color: var(--gl-muted);
   }
@@ -273,6 +275,7 @@
   #glBattle {
     height: auto;
     overflow: visible;
+    clip-path: none;
   }
   .guild-body,
   .guild-panel {
@@ -653,7 +656,9 @@
     height: 100%;
     max-height: none;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--gl-radius-none);
+    box-shadow: none;
+    clip-path: none;
     padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   }
 
@@ -729,6 +734,9 @@
     min-height: 0;
     padding: 4px;
     border: 0;
+    border-radius: var(--gl-radius-none);
+    box-shadow: none;
+    clip-path: none;
     background: transparent;
   }
   #glBuild .board {
@@ -759,20 +767,22 @@
     min-width: 0;
     min-height: var(--gl-portrait-tap);
     padding: 3px;
-    border: 1px solid var(--gl-line-soft);
-    border-radius: 8px;
+    border: 1px solid var(--gl-frame-outer);
+    border-radius: var(--gl-radius-small);
+    box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+    clip-path: var(--gl-frame-clip);
     background: var(--gl-sunk);
     color: var(--gl-text);
     font: inherit;
   }
   #glBuild .build-face.selected {
-    border-color: var(--gl-lamp);
-    box-shadow: 0 0 0 1px var(--gl-lamp) inset;
+    border-color: var(--gl-frame-outer);
+    box-shadow: inset 0 0 0 1px var(--gl-lamp);
   }
   #glBuild .build-face-img {
     width: var(--gl-portrait-face-img);
     height: var(--gl-portrait-face-img);
-    border-radius: 4px;
+    border-radius: var(--gl-face-radius);
     object-fit: cover;
     image-rendering: pixelated;
   }
@@ -847,9 +857,11 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 8px 10px 0;
-    border: 1px solid var(--gl-line);
+    border: 1px solid var(--gl-frame-outer);
     border-bottom: 0;
-    border-radius: 14px 14px 0 0;
+    border-radius: var(--gl-radius-top);
+    box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+    clip-path: var(--gl-frame-clip);
     background: linear-gradient(180deg, var(--gl-panel), var(--gl-panel-deep));
   }
   #glBuild #glParty {
@@ -1053,8 +1065,10 @@
   #glBattle .fight-subtabs button {
     flex: 1 1 0;
     min-height: var(--gl-portrait-tap);
-    border: 1px solid var(--gl-line-soft);
-    border-radius: 8px 8px 0 0;
+    border: 1px solid var(--gl-frame-outer);
+    border-radius: var(--gl-radius-top);
+    box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+    clip-path: var(--gl-frame-clip);
     background: var(--gl-sunk);
     color: var(--gl-muted);
     font-size: var(--gl-font-label);
@@ -1062,7 +1076,8 @@
     letter-spacing: 0.08em;
   }
   #glBattle .fight-subtabs button.active {
-    border-color: var(--gl-btn-main-line);
+    border-color: var(--gl-frame-outer);
+    box-shadow: inset 0 0 0 1px var(--gl-frame-brass);
     background: var(--gl-btn-main-bg);
     color: var(--gl-btn-main-ink);
   }
@@ -1092,12 +1107,14 @@
     height: 100%;
     gap: 6px;
     padding: 4px;
-    border: 1px solid var(--gl-line-soft);
-    border-radius: 8px;
+    border: 1px solid var(--gl-frame-outer);
+    border-radius: var(--gl-radius-small);
+    box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+    clip-path: var(--gl-frame-clip);
     background: rgba(24, 34, 66, 0.6);
   }
   #glBattle .seat-emblem {
-    border-radius: 4px;
+    border-radius: var(--gl-face-radius);
   }
   #glBattle .seat-name {
     font-size: 12px;
