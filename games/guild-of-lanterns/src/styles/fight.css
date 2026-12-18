@@ -424,6 +424,16 @@
   z-index: 2;
 }
 
+/* The development pixel-effect layer (?dev&fx=pixel2|pixel3). Everything here is provisional (仮). */
+.pixel-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
 .bar,
 .gl-bar {
   height: var(--gl-hp-bar);
