@@ -58,6 +58,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
   {
     id: 'sky',
     enemies: [
+      { kind: 'grunt', row: 'front' },
       { kind: 'golem', row: 'front' },
       { kind: 'harpy', row: 'back' },
       { kind: 'harpy', row: 'back' },
@@ -134,7 +135,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     id: 'crypt',
     enemies: [
       { kind: 'revenant', row: 'front' },
-      { kind: 'undead', row: 'front' },
+      { kind: 'grunt', row: 'front' },
       { kind: 'shaman', row: 'back' },
     ],
     // A companion joins through a league conquest now, not as a match reward.
@@ -144,7 +145,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     id: 'cryptDeep',
     enemies: [
       { kind: 'revenant', row: 'front' },
-      { kind: 'undead', row: 'front' },
+      { kind: 'grunt', row: 'front' },
       { kind: 'harpy', row: 'back' },
       { kind: 'harpy', row: 'back' },
       { kind: 'shaman', row: 'back' },
