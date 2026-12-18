@@ -97,7 +97,7 @@ export function lossFact(result: LossFactResult): string | null {
 const CLASS_KINDS: readonly ClassKind[] = ['swordsman', 'archer', 'mage', 'cleric'];
 
 // A battle ally's id starts with its class (`mage-3`); guild member ids and scouted ids may not name a class.
-function classNameOf(id: string): string | null {
+export function classNameOf(id: string): string | null {
   const prefix = id.split('-')[0] as ClassKind;
   return CLASS_KINDS.includes(prefix) ? t(`class.${prefix}`) : null;
 }

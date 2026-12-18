@@ -1828,6 +1828,14 @@
   overflow-wrap: anywhere;
 }
 
+.home-loss {
+  margin: 4px 0 0;
+  font-size: var(--gl-font-body);
+  line-height: 1.4;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
 .home-greeting {
   display: none;
 }

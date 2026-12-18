@@ -360,6 +360,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
   progress.dives.splice(at, 1);
+  // A dive that ends clears the receptionist's line about the last lost match.
+  progress.homeLossFact = null;
   // The dive ended: the floors it cleared stay cleared for the departure, and its dungeon grows trodden by them.
   recordClearedFloor(progress, dive.dungeon, dive.depth);
   recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);

@@ -7,4 +7,4 @@ export * from './battle/types.ts';
 export { createBattle, partyBase } from './battle/create.ts';
 export { battleResult, runBattle, stepBattle } from './battle/step.ts';
 export { aoeShare } from './battle/ally.ts';
-export { lossFact, ruleSentence, unusedRulesAcross, type LossFactResult } from './battle/report.ts';
+export { classNameOf, lossFact, ruleSentence, unusedRulesAcross, type LossFactResult } from './battle/report.ts';

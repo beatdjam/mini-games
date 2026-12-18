@@ -69,7 +69,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 26;
+export const ARENA_SAVE_VERSION = 27;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -112,6 +112,7 @@ export interface RawGuildSave {
   trainingNoticeSeen?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
+  homeLossFact?: unknown;
 }
 
 export function defaultGuildSave(): GuildProgress {
@@ -143,6 +144,8 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   // Version 25 kept no record of the floors a dungeon's dives cleared: the deepest depth an in-progress or settled
   // dive reached, and every floor of a dungeon whose boss is defeated, count as cleared.
   25: raw => ({ ...raw, dungeonCleared: migrateDungeonCleared(raw) }),
+  // Version 26 did not keep the receptionist's line about the last lost match: every guild starts without one.
+  26: raw => ({ ...raw, homeLossFact: null }),
 };
 
 // A dive saved before the load was kept carries the gain of the floors it cleared, through the capacity.
@@ -319,6 +322,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     trainingNoticeSeen: data.trainingNoticeSeen === true,
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
+    homeLossFact: typeof data.homeLossFact === 'string' && data.homeLossFact !== '' ? data.homeLossFact : null,
   };
   openTrainingHall(progress);
   refreshOpenDungeons(progress);
@@ -399,6 +403,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     trainingNoticeSeen: progress.trainingNoticeSeen,
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
+    homeLossFact: progress.homeLossFact,
   };
 }
 

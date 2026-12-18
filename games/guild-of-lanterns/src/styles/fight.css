@@ -1191,6 +1191,7 @@
   line-height: 1.5;
 }
 
+.result-report,
 .result-progress {
   display: flex;
   flex-direction: column;

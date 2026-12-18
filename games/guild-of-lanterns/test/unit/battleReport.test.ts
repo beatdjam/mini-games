@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
 import '../../src/i18n/ja.ts';
 import { GAMBITS, type GambitRule } from '../../src/data/gambits.ts';
-import { lossFact, runBattle } from '../../src/logic/battle.ts';
+import { battleResult, createBattle, lossFact, runBattle, stepBattle } from '../../src/logic/battle.ts';
+import { finishArenaMatch, startArenaBattle } from '../../src/logic/arena.ts';
 import { runGuildDive } from '../../src/logic/guildDive.ts';
-import { allLeaguesConqueredGuild } from '../fixtures.ts';
+import { guildSaveShape, readGuildSave } from '../../src/logic/save/guild.ts';
+import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 const NEAREST: GambitRule = { when: { kind: 'nearestEnemy' }, then: 'attack' };
 
@@ -96,4 +98,56 @@ test('a guild dive keeps each floor’s first fallen member and sums the rows un
   expect(result!.unusedRules.find(member => member.id === 'swordsman-1')?.rules.map(rule => rule.row)).toEqual([
     2, 3, 4, 5, 6,
   ]);
+});
+
+test('a lost match keeps its loss fact for home, a win or a dive end clears it, and the save carries it', () => {
+  const progress = freshGuild();
+  const lost = startArenaBattle(progress, 1, 1);
+  while (!lost.done) stepBattle(lost);
+  const result = battleResult(lost);
+  expect(result.outcome).toBe('lose');
+  const fact = lossFact(result);
+  expect(fact).not.toBeNull();
+  finishArenaMatch(progress, 1, lost);
+  expect(progress.homeLossFact).toBe(fact);
+
+  const shape = guildSaveShape(progress);
+  expect(readGuildSave(shape, shape).homeLossFact).toBe(fact);
+
+  const won = startArenaBattle(progress, 0, 0);
+  while (!won.done) stepBattle(won);
+  expect(battleResult(won).outcome).toBe('win');
+  finishArenaMatch(progress, 0, won);
+  expect(progress.homeLossFact).toBeNull();
+
+  const diving = noviceConqueredGuild();
+  diving.homeLossFact = '前の負けの一言';
+  const diveResult = runGuildDive(diving, {
+    dungeon: 'forest',
+    seed: 0,
+    members: diving.arenaParty.members.slice(0, 3),
+    retreat: [{ when: { kind: 'never' } }],
+  });
+  expect(diveResult).not.toBeNull();
+  expect(diving.homeLossFact).toBeNull();
+});
+
+test('a draw after a lost match leaves the loss fact until a win or a dive end', () => {
+  const progress = freshGuild();
+  progress.homeLossFact = '前の負けの一言';
+  const run = createBattle({ encounter: 'field', seed: 0, level: 1, partyGambits: [[NEAREST]] });
+  for (const ally of run.allies) {
+    ally.hp = 0;
+    ally.alive = false;
+  }
+  for (const enemy of run.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  run.done = true;
+  const drawn = battleResult(run);
+  expect(drawn.outcome).toBe('draw');
+  const settled = finishArenaMatch(progress, 0, run);
+  expect(settled.won).toBe(false);
+  expect(progress.homeLossFact).toBe('前の負けの一言');
 });

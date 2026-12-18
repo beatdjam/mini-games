@@ -479,10 +479,14 @@
     border-width: 7px 7px 7px 0;
     border-color: transparent var(--gl-panel) transparent transparent;
   }
+  #glGuild .home-loss,
   #glGuild .home-goal {
     margin: 0;
     font-size: var(--gl-font-small);
     line-height: 1.35;
+  }
+  #glGuild .home-loss {
+    color: var(--gl-lamp-soft);
   }
   #glGuild .home-greeting {
     display: block;
