@@ -57,7 +57,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 23;
+export const ARENA_SAVE_VERSION = 24;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -98,6 +98,7 @@ export interface RawGuildSave {
   trainingNoticeSeen?: unknown;
   introClosed?: unknown;
   clearSeen?: unknown;
+  homeLossFact?: unknown;
 }
 
 export function defaultGuildSave(): GuildProgress {
@@ -121,6 +122,8 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   // Version 22 opened parties with the training hall: a guild with a training hall stage counts as having built the
   // war room to the same stage, so it keeps as many parties as before.
   22: raw => ({ ...raw, warRoomStage: migrateTrainingParties(raw) }),
+  // Version 23 did not keep the receptionist's line about the last lost match: every guild starts without one.
+  23: raw => ({ ...raw, homeLossFact: null }),
 };
 
 function migrateTrainingParties(raw: RawGuildSave): number {
@@ -248,6 +251,7 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     trainingNoticeSeen: data.trainingNoticeSeen === true,
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
+    homeLossFact: typeof data.homeLossFact === 'string' && data.homeLossFact !== '' ? data.homeLossFact : null,
   };
   openTrainingHall(progress);
   refreshOpenDungeons(progress);
@@ -322,6 +326,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     trainingNoticeSeen: progress.trainingNoticeSeen,
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
+    homeLossFact: progress.homeLossFact,
   };
 }
 

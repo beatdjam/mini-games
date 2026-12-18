@@ -3,7 +3,7 @@
 import { ARENA_MATCHES, ARENA_WIN_TUNE, type ArenaMatch, type ArenaPart } from '../../data/arena.ts';
 import { LEAGUES, leagueAlwaysParts, matchGrantsReward, type League } from '../../data/leagues.ts';
 import { ROSTER_ORDER, type GuildMember } from '../../data/roster.ts';
-import { battleResult, createBattle, type BattleOutcome, type BattleRun } from '../battle.ts';
+import { battleResult, createBattle, lossFact, type BattleOutcome, type BattleRun } from '../battle.ts';
 import { arenaEnemyLevel, experienceForLevel, guildLevelCap } from '../growth.ts';
 import { masteryRankCap, masterySlotBonus, masteryStatMul, newMasteryActions } from '../mastery.ts';
 import { memberSlotsFor, normalizeMemberRules } from './party.ts';
@@ -83,6 +83,8 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
 // also raises every member's mastery rank, and the ranks' skills, rule slots and stat gain come back with it.
 export function finishArenaMatch(progress: GuildProgress, index: number, run: BattleRun): ArenaSettle {
   const result = battleResult(run);
+  if (result.outcome === 'lose') progress.homeLossFact = lossFact(result);
+  else if (result.outcome === 'win') progress.homeLossFact = null;
   const match = ARENA_MATCHES[index];
   const partyIds = deployedMembers(progress).map(member => member.id);
   const expBefore = new Map(progress.roster.map(id => [id, progress.memberExp[id] ?? 0]));

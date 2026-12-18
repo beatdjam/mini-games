@@ -353,6 +353,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   const at = progress.dives.indexOf(dive);
   if (at < 0) return;
   progress.dives.splice(at, 1);
+  // A dive that ends clears the receptionist's line about the last lost match.
+  progress.homeLossFact = null;
   // The dive ended: its dungeon grows trodden by the floors it cleared, and other dungeons settle a little.
   recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.

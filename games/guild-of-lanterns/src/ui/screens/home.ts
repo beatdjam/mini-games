@@ -250,8 +250,11 @@ export function renderHome(): void {
   const list = $('glHomeCards');
   list.replaceChildren(...cards.map(cardNode));
   list.hidden = cards.length === 0;
+  const loss = $('glHomeLoss');
+  loss.textContent = arena.homeLossFact ?? '';
+  loss.hidden = arena.homeLossFact === null;
   $('glHomeHeading').hidden = cards.length === 0;
-  $('glHomeBubble').hidden = cards.length === 0;
+  $('glHomeBubble').hidden = cards.length === 0 && arena.homeLossFact === null;
   $('glHomeGoal').textContent = nextGoal(arena);
   $('glHomeGreeting').textContent = t('home.noticeCount', { n: cards.length });
   const entries = $('glHomeEntries');

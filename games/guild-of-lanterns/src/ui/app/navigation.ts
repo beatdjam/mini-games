@@ -95,7 +95,7 @@ import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { renderHome } from '../screens/home.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
-import { hideResultFrame, prepareFightActions, resultFrameOpen } from '../screens/result.ts';
+import { hideResultFrame, prepareFightActions, resultFrameOpen, resultRebuildMemberIndex } from '../screens/result.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import { clearWatch, renderWatch } from '../screens/watch.ts';
 import {
@@ -462,7 +462,20 @@ function enterFight(): void {
 
 function openBuild(): void {
   if (isGuildMode()) return;
+  const focusMember = resultRebuildMemberIndex();
   setScreen('build');
+  if (focusMember !== null) {
+    const count = activeParty().length;
+    if (count > 0) {
+      setSelectedMemberIndex(Math.max(0, Math.min(count - 1, focusMember)));
+      setReachMemberIndex(selectedMemberIndex());
+      const first = memberFirstRule(activeRules(), selectedMemberIndex());
+      setReachAction(first.action);
+      setReachWhen(first.when);
+      hideRuleHelp();
+      $('glBuild').classList.add('sheet-open');
+    }
+  }
   resetBattle();
   renderLocation();
 }

@@ -133,7 +133,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(23);
+  expect(ARENA_SAVE_VERSION).toBe(24);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -183,6 +183,19 @@ test('a version 22 save keeps the parties the training hall opened as war room s
 
   const noHall = { ...saved, v: 22, trainingStage: 0, warRoomStage: undefined };
   expect(readGuildSave(noHall, noHall).warRoomStage).toBe(0);
+});
+
+test('a version 23 save starts without a receptionist loss line, and the current save keeps one', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const old = { ...saved, v: 23, homeLossFact: 'old line' };
+  expect(readGuildSave(old, old).homeLossFact).toBeNull();
+
+  const current = {
+    ...saved,
+    v: ARENA_SAVE_VERSION,
+    homeLossFact: '後列の魔法使いが最初に倒れた',
+  };
+  expect(readGuildSave(current, current).homeLossFact).toBe('後列の魔法使いが最初に倒れた');
 });
 
 test('an older save that already won a horde match counts the forest lord as defeated', () => {
@@ -254,6 +267,7 @@ test('missing or wrong guild save fields take their defaults', () => {
     trainingNoticeSeen: 'x',
     introClosed: 'x',
     clearSeen: 'x',
+    homeLossFact: 3,
   } as RawGuildSave;
   const loaded = readGuildSave(broken, broken);
   expect(loaded.cleared).toBe(0);
@@ -267,6 +281,7 @@ test('missing or wrong guild save fields take their defaults', () => {
   expect(loaded.materials).toBe(0);
   expect(loaded.trainingOpen).toBe(false);
   expect(loaded.clearSeen).toBe(false);
+  expect(loaded.homeLossFact).toBeNull();
   expect(loaded.warRoomStage).toBe(0);
   expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
 });
