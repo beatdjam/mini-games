@@ -4,15 +4,16 @@
 import { t } from '@engine/core/index.ts';
 import { fitText } from '@engine/ui/index.ts';
 import { isBossEnemy } from '../../data/bosses.ts';
-import { ELEMENT_VIEW, STAGE_VIEW, VIEW_TUNE, type BattleBackdropId } from '../../data/view.ts';
+import { ELEMENT_VIEW, PIXEL_FX_VIEW, STAGE_VIEW, VIEW_TUNE, type BattleBackdropId } from '../../data/view.ts';
 import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from '../../logic/battle.ts';
 import { elementMatchups, elementOfAction } from '../../logic/elements.ts';
 import { reachHolds } from '../../logic/reach.ts';
 import type { Element, EnemyKind, Row } from '../../data/types.ts';
-import { drawMonster, drawSpark, foeImage, foeReady, MONSTER_SCALE } from '../monsters.ts';
+import { drawMonster, foeImage, foeReady, MONSTER_SCALE } from '../monsters.ts';
 import { backdropState, buildBackground, prepareBackdrop } from './backdrop.ts';
 import { stageLayout, type StageUnit } from './layout.ts';
 import { DESKTOP_STAGE, stageMetrics, type StageMetrics } from '../layout.ts';
+import { bitmapTextCanvas, hasBitmapText, PixelFxLayer, type PixelCastRing, type PixelReachRing } from './pixelFx.ts';
 
 interface EnemyView {
   root: HTMLElement;
@@ -67,8 +68,6 @@ export class BattleField {
   private readonly backdropChoice: () => BattleBackdropId;
   private readonly units = new Map<string, EnemyView>();
   private readonly combatants = new Map<string, Combatant>();
-  private readonly castLines = new Map<string, HTMLElement>();
-  private readonly tauntLines = new Map<string, HTMLElement>();
   private readonly sparks: Spark[] = [];
   private readonly watchedFoes = new Set<EnemyKind>();
   private readonly watchedBackdrops = new Set<BattleBackdropId>();
@@ -87,6 +86,9 @@ export class BattleField {
   private cssH = 0;
   private dpr = 1;
   private metrics: StageMetrics = DESKTOP_STAGE;
+  private readonly pixelFx: PixelFxLayer;
+  private pxReach: PixelReachRing[] = [];
+  private pxCast: PixelCastRing[] = [];
 
   constructor(root: HTMLElement, label: FieldLabel, hooks: FieldHooks) {
     this.root = root;
@@ -94,6 +96,7 @@ export class BattleField {
     this.overlay = hooks.overlay;
     this.allyRoot = hooks.allyRoot;
     this.backdropChoice = hooks.backdrop ?? (() => 'yard');
+    this.pixelFx = new PixelFxLayer(hooks.overlay);
   }
 
   clear(): void {
@@ -101,12 +104,13 @@ export class BattleField {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
     }
+    this.pixelFx.detach();
+    this.pxReach = [];
+    this.pxCast = [];
     this.observer?.disconnect();
     this.observer = null;
     this.units.clear();
     this.combatants.clear();
-    this.castLines.clear();
-    this.tauntLines.clear();
     this.sparks.length = 0;
     this.selectedId = null;
     this.run = null;
@@ -394,11 +398,17 @@ export class BattleField {
       dy = Math.cos(now * 0.13) * amp * 0.6;
     }
     ctx.translate(dx, dy);
+    this.pxReach = [];
+    this.pxCast = [];
+    const base = this.overlay.getBoundingClientRect();
+    const stage = this.root.getBoundingClientRect();
+    const stageOffset = { x: stage.left - base.left, y: stage.top - base.top };
     this.drawBackground(ctx, w, h);
-    this.drawEnemies(ctx, run, now);
-    this.drawCasting(ctx, run);
+    this.drawEnemies(ctx, run, now, stageOffset);
+    this.drawCasting(run);
     this.drawPlates(ctx, run);
-    this.drawSparks(ctx, now);
+    this.drawSparks(now);
+    this.pixelFx.setStageEffects(this.pxCast, this.pxReach, this.sparks, stageOffset, now);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
@@ -425,7 +435,7 @@ export class BattleField {
     });
   }
 
-  private drawEnemies(ctx: CanvasRenderingContext2D, run: BattleRun, now: number): void {
+  private drawEnemies(ctx: CanvasRenderingContext2D, run: BattleRun, now: number, stageOffset: Point): void {
     for (const row of ['back', 'front'] as const) {
       for (const unit of run.enemies) {
         if (unit.row !== row) continue;
@@ -447,32 +457,42 @@ export class BattleField {
         if (!unit.alive && sink >= 1) continue;
         const y = view.groundY - view.lift + (unit.alive ? 0 : sink * this.metrics.sinkDrop);
         // A flying enemy keeps its shadow on the ground while the body is up.
-        if (unit.alive && unit.traits.includes('flying')) this.drawGroundShadow(ctx, view, row === 'back' ? 0.8 : 1);
+        if (unit.alive && unit.traits.includes('flying')) {
+          this.drawGroundShadow(ctx, view, row === 'back' ? 0.8 : 1, stageOffset);
+        }
         ctx.save();
         ctx.globalAlpha = (row === 'back' ? 0.9 : 1) * (unit.alive ? 1 : 1 - sink);
         ctx.translate(view.x, y);
         drawMonster(ctx, kind, view.height, now < view.flashUntil);
         ctx.restore();
-        if (this.selectedId !== null || this.isReachable(unit.id)) this.drawReachRing(ctx, view, unit);
+        if (this.selectedId !== null || this.isReachable(unit.id)) this.drawReachRing(view, unit);
       }
     }
   }
 
-  private drawGroundShadow(ctx: CanvasRenderingContext2D, view: EnemyView, alpha: number): void {
+  // The shadow is filled with flat cells on the same grid as the effect layer, under the enemy picture.
+  private drawGroundShadow(ctx: CanvasRenderingContext2D, view: EnemyView, alpha: number, stageOffset: Point): void {
+    const cell = PIXEL_FX_VIEW.lowResDivisor;
+    const originX = Math.round(stageOffset.x);
+    const originY = Math.round(stageOffset.y);
+    const rx = view.height * STAGE_VIEW.flyShadowWidth * 0.5;
+    const ry = view.height * STAGE_VIEW.flyShadowHeight * 0.5;
+    const startX = Math.floor((view.x - rx + originX) / cell);
+    const endX = Math.ceil((view.x + rx + originX) / cell);
+    const startY = Math.floor((view.groundY - ry + originY) / cell);
+    const endY = Math.ceil((view.groundY + ry + originY) / cell);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = STAGE_VIEW.flyShadow;
-    ctx.beginPath();
-    ctx.ellipse(
-      view.x,
-      view.groundY,
-      view.height * STAGE_VIEW.flyShadowWidth * 0.5,
-      view.height * STAGE_VIEW.flyShadowHeight * 0.5,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
+    for (let gy = startY; gy < endY; gy++) {
+      for (let gx = startX; gx < endX; gx++) {
+        const left = gx * cell - originX;
+        const top = gy * cell - originY;
+        const nx = (left + cell * 0.5 - view.x) / rx;
+        const ny = (top + cell * 0.5 - view.groundY) / ry;
+        if (nx * nx + ny * ny <= 1) ctx.fillRect(left, top, cell, cell);
+      }
+    }
     ctx.restore();
   }
 
@@ -499,35 +519,32 @@ export class BattleField {
     view.lift = p >= 1 ? view.liftTarget : view.liftFrom + (view.liftTarget - view.liftFrom) * p;
   }
 
-  private drawReachRing(ctx: CanvasRenderingContext2D, view: EnemyView, unit: Combatant): void {
+  private drawReachRing(view: EnemyView, unit: Combatant): void {
     const selected = this.selectedId === unit.id;
     const reachable = this.isReachable(unit.id);
     if (!selected && !reachable) return;
-    ctx.save();
-    ctx.strokeStyle = selected ? VIEW_TUNE.statusMarkColor : VIEW_TUNE.reachColor;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = selected ? 0.85 : 0.6;
-    ctx.beginPath();
-    ctx.ellipse(view.x, view.groundY, view.height * 0.5, view.height * 0.16, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    this.pxReach.push({
+      x: view.x,
+      y: view.groundY,
+      rx: view.height * 0.5,
+      ry: view.height * 0.16,
+      color: selected ? VIEW_TUNE.statusMarkColor : VIEW_TUNE.reachColor,
+      alpha: selected ? 0.85 : 0.6,
+    });
   }
 
-  private drawCasting(ctx: CanvasRenderingContext2D, run: BattleRun): void {
+  private drawCasting(run: BattleRun): void {
     for (const unit of run.enemies) {
       if (!unit.alive || !unit.casting) continue;
       const view = this.units.get(unit.id);
       if (!view) continue;
       const cy = view.groundY - view.lift - view.height * 0.58;
-      ctx.save();
-      ctx.strokeStyle = unit.castKind === 'charge' ? STAGE_VIEW.chargeRing : STAGE_VIEW.castRing;
-      ctx.globalAlpha = 0.85;
-      ctx.setLineDash([6, 5]);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(view.x, cy, view.height * 0.62, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      this.pxCast.push({
+        x: view.x,
+        y: cy,
+        r: view.height * 0.62,
+        color: unit.castKind === 'charge' ? STAGE_VIEW.chargeRing : STAGE_VIEW.castRing,
+      });
     }
   }
 
@@ -682,19 +699,12 @@ export class BattleField {
     ctx.restore();
   }
 
-  private drawSparks(ctx: CanvasRenderingContext2D, now: number): void {
+  private drawSparks(now: number): void {
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const spark = this.sparks[i];
       if (!spark) continue;
       const p = (now - spark.start) / (STAGE_VIEW.sparkSec * 1000);
-      if (p >= 1) {
-        this.sparks.splice(i, 1);
-        continue;
-      }
-      ctx.save();
-      ctx.globalAlpha = 1 - p;
-      drawSpark(ctx, spark.x, spark.y, spark.r * (0.6 + p * 0.8), spark.color);
-      ctx.restore();
+      if (p >= 1) this.sparks.splice(i, 1);
     }
   }
 
@@ -719,31 +729,23 @@ export class BattleField {
   }
 
   private updateCastLines(run: BattleRun): void {
-    const live = new Set<string>();
+    const pixelLines: { from: Point; to: Point; color: string }[] = [];
     for (const enemy of run.enemies) {
       if (!enemy.alive || !enemy.casting || !enemy.castTargetId) continue;
       const from = this.pointOf(enemy.id);
       const to = this.pointOf(enemy.castTargetId);
       if (!from || !to) continue;
-      live.add(enemy.id);
-      let line = this.castLines.get(enemy.id);
-      if (!line) {
-        line = document.createElement('div');
-        line.className = `fx-line cast-line ${enemy.castKind === 'charge' ? 'charge' : 'cast'}`;
-        this.overlay.append(line);
-        this.castLines.set(enemy.id, line);
-      }
-      this.placeLine(line, from, to);
+      pixelLines.push({
+        from,
+        to,
+        color: enemy.castKind === 'charge' ? PIXEL_FX_VIEW.charge : PIXEL_FX_VIEW.cast,
+      });
     }
-    for (const [id, line] of this.castLines) {
-      if (live.has(id)) continue;
-      line.remove();
-      this.castLines.delete(id);
-    }
+    this.pixelFx.setCastLines(pixelLines);
   }
 
   private updateTauntLines(run: BattleRun): void {
-    const live = new Set<string>();
+    const pixelLines: { from: Point; to: Point; color: string; alpha: number }[] = [];
     for (const ally of run.allies) {
       if (!ally.alive || !ally.taunting) continue;
       const to = this.pointOf(ally.id);
@@ -753,34 +755,15 @@ export class BattleField {
         if (enemy.id !== ally.tauntTargetId) continue;
         const from = this.pointOf(enemy.id);
         if (!from) continue;
-        const key = `${enemy.id}>${ally.id}`;
-        live.add(key);
-        let line = this.tauntLines.get(key);
-        if (!line) {
-          line = document.createElement('div');
-          line.className = 'fx-line taunt';
-          line.style.background = VIEW_TUNE.tauntLineColor;
-          line.style.opacity = String(VIEW_TUNE.tauntLineOpacity);
-          this.overlay.append(line);
-          this.tauntLines.set(key, line);
-        }
-        this.placeLine(line, from, to);
+        pixelLines.push({
+          from,
+          to,
+          color: PIXEL_FX_VIEW.taunt,
+          alpha: VIEW_TUNE.tauntLineOpacity,
+        });
       }
     }
-    for (const [key, line] of this.tauntLines) {
-      if (live.has(key)) continue;
-      line.remove();
-      this.tauntLines.delete(key);
-    }
-  }
-
-  private placeLine(line: HTMLElement, from: Point, to: Point): void {
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    line.style.left = `${from.x}px`;
-    line.style.top = `${from.y}px`;
-    line.style.width = `${Math.hypot(dx, dy)}px`;
-    line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    this.pixelFx.setTauntLines(pixelLines);
   }
 
   private setRuleBadge(id: string, rule: number | null): void {
@@ -858,64 +841,27 @@ export class BattleField {
   }
 
   private shot(kind: 'magic' | 'ranged', from: Point, to: Point, element: Element | null = null): void {
-    const node = document.createElement('div');
-    node.className = `fx-shot ${kind}${element ? ` element-${element}` : ''}`;
-    if (element) {
-      node.dataset.element = element;
-      node.style.background = ELEMENT_VIEW.colors[element];
-      node.style.boxShadow = `0 0 12px ${ELEMENT_VIEW.colors[element]}`;
-    }
-    node.style.left = `${from.x}px`;
-    node.style.top = `${from.y}px`;
-    this.overlay.append(node);
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const anim = node.animate(
-      [
-        { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 1 },
-        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 },
-      ],
-      { duration: VIEW_TUNE.attackSec * 1000, easing: 'ease-in' },
-    );
-    anim.onfinish = () => node.remove();
+    const color = element
+      ? ELEMENT_VIEW.colors[element]
+      : kind === 'magic'
+        ? PIXEL_FX_VIEW.magic
+        : PIXEL_FX_VIEW.ranged;
+    this.pixelFx.addShot(from, to, color, VIEW_TUNE.attackSec * 1000);
   }
 
   private line(kind: 'heal' | 'ranged', from: Point, to: Point): void {
-    const node = document.createElement('div');
-    node.className = `fx-line ${kind}`;
-    this.placeLine(node, from, to);
-    this.overlay.append(node);
-    const anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: VIEW_TUNE.attackSec * 1000,
-      easing: 'ease-out',
-    });
-    anim.onfinish = () => node.remove();
+    const color = kind === 'heal' ? PIXEL_FX_VIEW.heal : PIXEL_FX_VIEW.ranged;
+    this.pixelFx.addLine(from, to, color, VIEW_TUNE.attackSec * 1000);
   }
 
   // A short, sharp melee line from the actor to the target.
   private slash(from: Point, to: Point): void {
-    const node = document.createElement('div');
-    node.className = 'fx-line slash';
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const length = Math.min(Math.hypot(dx, dy) * 0.45, 96);
     const angle = Math.atan2(dy, dx);
-    node.style.left = `${to.x - Math.cos(angle) * length}px`;
-    node.style.top = `${to.y - Math.sin(angle) * length}px`;
-    node.style.width = `${length}px`;
-    node.style.transform = `rotate(${angle}rad)`;
-    this.overlay.append(node);
-    const anim = node.animate(
-      [
-        { opacity: 1, transform: `rotate(${angle}rad) scaleX(0.6)` },
-        { opacity: 0, transform: `rotate(${angle}rad) scaleX(1)` },
-      ],
-      {
-        duration: VIEW_TUNE.attackSec * 1000,
-        easing: 'ease-out',
-      },
-    );
-    anim.onfinish = () => node.remove();
+    const start = { x: to.x - Math.cos(angle) * length, y: to.y - Math.sin(angle) * length };
+    this.pixelFx.addSlash(start, to, PIXEL_FX_VIEW.slash, VIEW_TUNE.attackSec * 1000);
   }
 
   private lunge(element: HTMLElement | null, from: Point, to: Point): void {
@@ -956,7 +902,8 @@ export class BattleField {
   private mark(point: Point, text: string): void {
     const node = document.createElement('div');
     node.className = 'push-mark';
-    node.textContent = text;
+    if (hasBitmapText(text)) node.append(bitmapTextCanvas(text, PIXEL_FX_VIEW.crit, PIXEL_FX_VIEW.wordScales.push));
+    else node.textContent = text;
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 18}px`;
     this.overlay.append(node);
@@ -974,8 +921,14 @@ export class BattleField {
   private effectMark(point: Point, text: string, kind: string): void {
     const node = document.createElement('div');
     node.className = `effect-mark ${kind}`;
-    node.textContent = text;
-    node.style.color = kind === 'interrupt' ? VIEW_TUNE.interruptColor : VIEW_TUNE.statusMarkColor;
+    const color = kind === 'interrupt' ? VIEW_TUNE.interruptColor : VIEW_TUNE.statusMarkColor;
+    node.style.color = color;
+    if (hasBitmapText(text)) {
+      const scale = kind === 'interrupt' ? PIXEL_FX_VIEW.wordScales.interrupt : PIXEL_FX_VIEW.wordScales.mark;
+      node.append(bitmapTextCanvas(text, color, scale));
+    } else {
+      node.textContent = text;
+    }
     node.style.left = `${point.x}px`;
     node.style.top = `${point.y - 22}px`;
     this.overlay.append(node);
@@ -991,28 +944,51 @@ export class BattleField {
 
   private floatNumber(target: BattleEventTarget, point: Point, attackElement: Element | null = null): void {
     if (target.effect !== 'blocked' && target.damage <= 0 && target.heal <= 0) return;
+    if (target.effect === 'blocked') {
+      const node = document.createElement('div');
+      node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
+      const unit = this.combatants.get(target.id);
+      const words = unit?.airborne ? t('battle.blockedAir') : t('battle.blocked');
+      if (hasBitmapText(words)) {
+        node.append(bitmapTextCanvas(words, PIXEL_FX_VIEW.ranged, PIXEL_FX_VIEW.wordScales.tag));
+      } else {
+        node.textContent = words;
+      }
+      this.floatNode(node, point.x, point.y - 16);
+      return;
+    }
+    if (target.heal > 0) {
+      this.pixelFx.addNumber(point.x, point.y - 16, `+${target.heal}`, PIXEL_FX_VIEW.damage, VIEW_TUNE.floatSec * 1000);
+      return;
+    }
+    let color: string = PIXEL_FX_VIEW.damage;
+    if (target.crit) color = PIXEL_FX_VIEW.crit;
+    else if (target.effect === 'strong')
+      color = attackElement ? ELEMENT_VIEW.colors[attackElement] : PIXEL_FX_VIEW.damage;
+    else if (target.effect === 'weak') color = PIXEL_FX_VIEW.weak;
+    const tags: { text: string; color: string | null }[] = [];
+    if (target.effect === 'strong') {
+      tags.push({ text: `${t('battle.strong')}！`, color: attackElement ? ELEMENT_VIEW.colors[attackElement] : null });
+    }
+    if (target.crit) tags.push({ text: t('battle.crit'), color: VIEW_TUNE.critColor });
+    if (target.effect === 'weak') tags.push({ text: t('battle.weak'), color: VIEW_TUNE.weakColor });
+    this.pixelFx.addNumber(
+      point.x,
+      tags.length ? point.y - 24 : point.y - 16,
+      `-${target.damage}`,
+      color,
+      VIEW_TUNE.floatSec * 1000,
+    );
+    if (!tags.length) return;
     const node = document.createElement('div');
     node.className = `float-num ${target.effect}${target.crit ? ' crit' : ''}`;
-    if (target.effect === 'blocked') {
-      const unit = this.combatants.get(target.id);
-      node.textContent = unit?.airborne ? t('battle.blockedAir') : t('battle.blocked');
-    } else if (target.heal > 0) {
-      node.textContent = `+${target.heal}`;
-    } else {
-      const value = document.createElement('span');
-      value.className = 'float-num-value';
-      value.textContent = `-${target.damage}`;
-      node.append(value);
-      if (target.crit) value.style.color = VIEW_TUNE.critColor;
-      else if (target.effect === 'strong' && attackElement) value.style.color = ELEMENT_VIEW.colors[attackElement];
-      if (target.effect === 'strong') {
-        appendFloatTag(node, `${t('battle.strong')}！`, attackElement ? ELEMENT_VIEW.colors[attackElement] : null);
-      }
-      if (target.crit) appendFloatTag(node, t('battle.crit'), VIEW_TUNE.critColor);
-      if (target.effect === 'weak') appendFloatTag(node, t('battle.weak'), VIEW_TUNE.weakColor);
-    }
-    node.style.left = `${point.x}px`;
-    node.style.top = `${point.y - 16}px`;
+    for (const tag of tags) appendFloatTag(node, tag.text, tag.color);
+    this.floatNode(node, point.x, point.y + 2);
+  }
+
+  private floatNode(node: HTMLElement, x: number, y: number): void {
+    node.style.left = `${x}px`;
+    node.style.top = `${y}px`;
     this.overlay.append(node);
     const anim = node.animate(
       [
@@ -1029,7 +1005,11 @@ export class BattleField {
 function appendFloatTag(node: HTMLElement, text: string, color: string | null): void {
   const label = document.createElement('span');
   label.className = 'float-tag';
-  label.textContent = text;
+  if (hasBitmapText(text)) {
+    label.append(bitmapTextCanvas(text, color ?? PIXEL_FX_VIEW.crit, PIXEL_FX_VIEW.wordScales.tag));
+  } else {
+    label.textContent = text;
+  }
   if (color) label.style.color = color;
   node.append(label);
 }

@@ -56,7 +56,7 @@
   font-size: 9px;
   line-height: 1.2;
   border: 1px solid currentColor;
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
   padding: 0 3px;
   white-space: nowrap;
 }
@@ -176,10 +176,8 @@
 
 .arena {
   margin: 4px 0 8px;
-  border: 1px solid var(--gl-line-soft);
   background: var(--gl-sunk);
   padding: 8px;
-  border-radius: var(--gl-radius-small);
 }
 
 .arena-reward {
@@ -277,6 +275,9 @@
   position: relative;
   padding: 0;
   border: 0;
+  border-radius: var(--gl-radius-none);
+  box-shadow: none;
+  clip-path: none;
   background: transparent;
 }
 
@@ -313,7 +314,9 @@
   padding: 6px 8px;
   border: 0;
   background: transparent;
-  border-radius: 0;
+  border-radius: var(--gl-radius-none);
+  box-shadow: none;
+  clip-path: none;
 }
 
 .build-selects {
@@ -348,9 +351,11 @@
   flex-direction: column;
   min-height: 0;
   gap: 6px;
-  border: 1px solid var(--gl-line-soft);
+  border: 1px solid var(--gl-frame-outer);
   border-radius: var(--gl-radius);
   background: var(--gl-panel-fill);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+  clip-path: var(--gl-frame-clip);
   padding: var(--gl-pad);
 }
 
@@ -379,7 +384,7 @@
   overflow: hidden;
   border: 0;
   background: transparent;
-  border-radius: 0;
+  border-radius: var(--gl-radius-none);
 }
 
 .board-canvas {
@@ -419,7 +424,7 @@
 
 .board-token.ally {
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--gl-radius-small);
 }
 
 .board-token.ally:hover {
@@ -429,12 +434,12 @@
 .board-token.ally.selected {
   outline: 1px solid var(--gl-lamp);
   outline-offset: -1px;
-  border-radius: 6px;
+  border-radius: var(--gl-radius-small);
 }
 
 .board-token.enemy {
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--gl-radius-small);
 }
 
 .board-token.enemy:hover {
@@ -444,7 +449,7 @@
 .board-token.enemy.selected {
   outline: 1px solid var(--gl-lamp);
   outline-offset: -1px;
-  border-radius: 6px;
+  border-radius: var(--gl-radius-small);
 }
 
 .board-token.enemy.out-reach {
@@ -544,7 +549,7 @@
   font-weight: 800;
   line-height: 1.4;
   border: 1px solid currentColor;
-  border-radius: 4px;
+  border-radius: var(--gl-radius-small);
   padding: 0 4px;
   background: var(--gl-sunk);
 }
@@ -564,7 +569,7 @@
   font-size: 10px;
   color: var(--gl-dim);
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--gl-radius-small);
   cursor: pointer;
 }
 
@@ -580,7 +585,7 @@
   color: var(--gl-dim);
   background: var(--gl-seat-plate);
   border: 1px solid var(--gl-line-faint);
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
   cursor: pointer;
 }
 
@@ -608,7 +613,7 @@
   position: absolute;
   right: 4px;
   top: 4px;
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
   background: rgba(0, 0, 0, 0.55);
   color: var(--gl-danger);
   font-size: 10px;
@@ -622,9 +627,11 @@
   min-height: 0;
   overflow: hidden;
   gap: 8px;
-  border: 1px solid var(--gl-line-soft);
+  border: 1px solid var(--gl-frame-outer);
   border-radius: var(--gl-radius);
   background: var(--gl-panel-fill);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+  clip-path: var(--gl-frame-clip);
   padding: var(--gl-pad);
 }
 
@@ -636,16 +643,15 @@
 }
 
 .member {
-  border: 1px solid var(--gl-line-soft);
-  background: var(--gl-panel-fill);
-  border-radius: var(--gl-radius);
   padding: 8px;
 }
 
 .build-rules .member {
   border: 0;
   background: transparent;
-  border-radius: 0;
+  border-radius: var(--gl-radius-none);
+  box-shadow: none;
+  clip-path: none;
   padding: 0;
   position: relative;
 }
@@ -737,7 +743,9 @@
   gap: 6px;
   border: 0;
   background: transparent;
-  border-radius: 0;
+  border-radius: var(--gl-radius-none);
+  box-shadow: none;
+  clip-path: none;
   padding: 0;
 }
 
@@ -872,7 +880,7 @@
   left: 0;
   right: 0;
   height: var(--gl-rule-drop-line);
-  border-radius: 1px;
+  border-radius: var(--gl-radius-line);
   background: var(--gl-rule-drop-color);
   pointer-events: none;
   z-index: 2;
@@ -891,7 +899,7 @@
   justify-content: center;
   width: var(--gl-rule-grip-size);
   height: var(--gl-rule-move-size);
-  border-radius: 4px;
+  border-radius: var(--gl-radius-small);
   color: var(--gl-dim);
   font-size: var(--gl-font-small);
   font-weight: 900;
@@ -914,7 +922,7 @@
   height: var(--gl-rule-move-size);
   padding: 0;
   border: 1px solid var(--gl-line-faint);
-  border-radius: 4px;
+  border-radius: var(--gl-radius-small);
   background: transparent;
   color: var(--gl-muted);
   font: inherit;
@@ -946,7 +954,7 @@
   width: var(--gl-build-rule-num);
   height: var(--gl-build-rule-num);
   border: 1px solid #3a4c88;
-  border-radius: 50%;
+  border-radius: var(--gl-radius-round);
   color: var(--gl-muted);
   font-size: 17px;
   font-weight: 900;
@@ -1045,7 +1053,7 @@
   width: 100%;
   max-height: calc(100dvh - 24px);
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
-  border-radius: 14px 14px 0 0;
+  border-radius: var(--gl-radius-top);
 }
 
 .rule-sheet-choices {
@@ -1144,7 +1152,7 @@
   flex: 0 0 auto;
   padding: 0 6px;
   border: 1px solid var(--gl-danger);
-  border-radius: 5px;
+  border-radius: var(--gl-radius-small);
   background: #3a1416;
   color: #ffb0b0;
   font: inherit;
@@ -1166,7 +1174,7 @@
   text-overflow: ellipsis;
   padding: 0 6px;
   border: 1px solid var(--gl-danger);
-  border-radius: 5px;
+  border-radius: var(--gl-radius-small);
   background: #3a1416;
   color: #ffb0b0;
   font-size: var(--gl-font-tiny);
@@ -1249,7 +1257,7 @@
   border-top: 1px solid var(--gl-line);
   background: transparent;
   padding: 8px 0 0;
-  border-radius: 0;
+  border-radius: var(--gl-radius-none);
   box-shadow: none;
   flex: 0 0 auto;
 }
@@ -1265,7 +1273,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  border-radius: 0;
+  border-radius: var(--gl-radius-none);
 }
 
 #glRetreat .member-head {
@@ -1329,7 +1337,7 @@
   height: 1.7em;
   padding: 0;
   border: 1px solid var(--gl-line-faint);
-  border-radius: 4px;
+  border-radius: var(--gl-radius-small);
   background: transparent;
   color: var(--gl-muted);
   font: inherit;

@@ -308,6 +308,29 @@ export const VIEW_TUNE = {
   ruleDragThreshold: 3, // 仮; px; how far the pointer must move before the drop line shows
 };
 
+// The pixel-effect layer over the fight screen. Everything here is provisional (仮).
+export const PIXEL_FX_VIEW = {
+  lowResDivisor: 4, // 仮; the effect layer is this many times smaller than the fight screen
+  glyphGap: 1, // 仮; bitmap dots between two glyphs
+  outlineDots: 1, // 仮; bitmap dots of the dark outline
+  wordScales: { tag: 2, mark: 3, interrupt: 4, push: 2 }, // 仮; CSS px per bitmap dot of the Latin word marks
+  ink: '#160f12', // 仮; outline and dark edge
+  damage: '#f6e3b4', // 仮
+  crit: '#ffd25a', // 仮
+  weak: '#9aa7b3', // 仮
+  ranged: '#d6e2ee', // 仮
+  magic: '#b58cff', // 仮
+  heal: '#7ee08a', // 仮
+  slash: '#fff2cf', // 仮
+  cast: '#ff9f43', // 仮
+  charge: '#ff8a5a', // 仮
+  taunt: '#ff9a8a', // 仮
+  spark: '#7ae08a', // 仮
+  core: '#fffbe8', // 仮; brightest step
+  lightMix: 0.45, // 仮; how far the bright step leans to the core
+  darkMix: 0.5, // 仮; how far the dark step leans to the ink
+} as const;
+
 // The color of each attribute, used by the marks, the shots, the skill names and the matchup chart. Everything here
 // is provisional (仮).
 export const ELEMENT_VIEW: { colors: Record<Element, string> } = {

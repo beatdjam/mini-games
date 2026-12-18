@@ -21,7 +21,7 @@
   color: var(--gl-lamp-soft);
   border: 1px solid var(--gl-line-soft);
   padding: 0 5px;
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
 }
 
 .enemy-element,
@@ -29,7 +29,7 @@
   font-size: var(--gl-font-tiny);
   line-height: 1.3;
   border: 1px solid currentColor;
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
   padding: 0 5px;
   background: var(--gl-element-chip);
 }
@@ -38,7 +38,7 @@
   font-size: 10px;
   line-height: 1.3;
   border: 1px solid currentColor;
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
   padding: 0 4px;
 }
 
@@ -55,7 +55,7 @@
   border: 1px solid var(--gl-line-faint);
   background: var(--gl-sunk);
   padding: 4px 6px;
-  border-radius: var(--gl-radius-small);
+  border-radius: var(--gl-radius);
 }
 
 .element-chart-head {
@@ -108,7 +108,7 @@
   font-size: var(--gl-font-tiny);
   line-height: 1.2;
   border: 1px solid currentColor;
-  border-radius: 3px;
+  border-radius: var(--gl-radius-small);
   padding: 1px 5px;
   background: var(--gl-element-chip);
   white-space: nowrap;
@@ -173,7 +173,7 @@
   right: 5px;
   top: 50%;
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--gl-radius-line);
   background: var(--gl-danger);
   transform: rotate(-38deg);
   transform-origin: center;
@@ -187,10 +187,11 @@
   width: var(--gl-sound-width);
   max-width: calc(100% - 32px);
   padding: var(--gl-gap);
-  border: 1px solid var(--gl-line);
+  border: 1px solid var(--gl-frame-outer);
   border-radius: var(--gl-radius);
   background: linear-gradient(180deg, var(--gl-panel), var(--gl-panel-deep));
-  box-shadow: 0 var(--gl-gap) var(--gl-glow) #000a;
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+  clip-path: var(--gl-frame-clip);
 }
 
 .sound-menu-popup .sound-settings {
@@ -263,7 +264,7 @@ span.seat-emblem {
   flex: 1 1 auto;
   max-width: 96px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--gl-radius-small);
   background: var(--gl-bar-track);
   overflow: hidden;
 }

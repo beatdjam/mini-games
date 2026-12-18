@@ -115,7 +115,7 @@ a {
   top: 6px;
   width: 12px;
   height: 18px;
-  border-radius: 5px 5px 3px 3px;
+  border-radius: var(--gl-radius-lamp);
   background: radial-gradient(circle at 50% 60%, var(--gl-lamp-core), var(--gl-lamp) 45%, var(--gl-lamp-deep) 80%);
   box-shadow: 0 0 var(--gl-lamp-glow-size) var(--gl-lamp);
 }
@@ -128,7 +128,7 @@ a {
   width: 16px;
   height: 26px;
   border: 2px solid var(--gl-lamp-deep);
-  border-radius: 6px 6px 3px 3px;
+  border-radius: var(--gl-radius-lamp-frame);
 }
 
 .title {
@@ -180,9 +180,11 @@ a {
 
 .panel,
 .gl-panel {
-  border: 1px solid var(--gl-line-soft);
+  border: 1px solid var(--gl-frame-outer);
   background: var(--gl-panel-fill);
   border-radius: var(--gl-radius);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+  clip-path: var(--gl-frame-clip);
 }
 
 .panel {
@@ -238,6 +240,14 @@ button {
   border-radius: var(--gl-radius-small);
 }
 
+.gl-btn,
+.gl-btn-main {
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-small);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+  clip-path: var(--gl-frame-clip);
+}
+
 .gl-btn {
   font-weight: 700;
 }
@@ -245,15 +255,39 @@ button {
 .gl-btn-main,
 button.primary {
   background: var(--gl-btn-main-bg);
-  border-color: var(--gl-btn-main-line);
+  border-color: var(--gl-frame-outer);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-brass);
   color: var(--gl-btn-main-ink);
   font-weight: 800;
 }
 
-.gl-btn-main:hover,
-button.primary:hover {
-  border-color: var(--gl-lamp-soft);
+.gl-btn:hover:not(:disabled) {
+  border-color: var(--gl-frame-outer);
+  box-shadow: inset 0 0 0 1px var(--gl-line);
+}
+
+.gl-btn-main:hover:not(:disabled),
+button.primary:hover:not(:disabled) {
+  border-color: var(--gl-frame-outer);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-brass-light);
   color: var(--gl-btn-main-ink);
+}
+
+.gl-btn:active:not(:disabled),
+.gl-btn-main:active:not(:disabled),
+button.primary:active:not(:disabled) {
+  transform: translateY(1px);
+  border-color: var(--gl-frame-outer);
+  box-shadow:
+    inset 0 0 0 1px var(--gl-frame-outer),
+    inset 0 2px 0 rgba(0, 0, 0, 0.35);
+  background: var(--gl-panel-deep);
+}
+
+.gl-btn-main:active:not(:disabled),
+button.primary:active:not(:disabled) {
+  background: var(--gl-lamp-deep);
+  color: var(--gl-lamp-core);
 }
 
 .gl-chip {
@@ -283,7 +317,7 @@ button.primary:hover {
 select:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--gl-lamp-soft);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 button:hover {
@@ -292,7 +326,8 @@ button:hover {
 }
 
 button.active {
-  border-color: var(--gl-btn-main-line);
+  border-color: var(--gl-frame-outer);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-brass);
   color: var(--gl-btn-main-ink);
   background: var(--gl-btn-main-bg);
   font-weight: 800;

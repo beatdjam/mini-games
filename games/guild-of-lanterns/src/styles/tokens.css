@@ -85,9 +85,35 @@
   --gl-weight-title: 800;
   --gl-weight-heading: 800;
 
+  /* corners (provisional, 仮): square and close to square everywhere; only meaningful circles and the lamp's art stay round */
+  --gl-radius: 2px; /* provisional (仮): a panel, card, popup or tab */
+  --gl-radius-small: 2px; /* provisional (仮): a button, row, chip or tag */
+  --gl-radius-none: 0px;
+  --gl-radius-line: 1px; /* provisional (仮): a thin drawn line */
+  --gl-radius-round: 50%; /* provisional (仮): a meaningful circle such as a number badge */
+  --gl-radius-pill: 999px; /* provisional (仮): a bar's rounded ends */
+  --gl-radius-top: 2px 2px 0 0; /* provisional (仮): a sheet that meets a screen edge */
+  --gl-radius-lamp: 5px 5px 3px 3px; /* provisional (仮): the lamp's glass shape */
+  --gl-radius-lamp-frame: 6px 6px 3px 3px; /* provisional (仮): the lamp's frame shape */
+  --gl-radius-lamp-cap: 2px 2px 0 0; /* provisional (仮): the lamp's small cap shape */
+
+  /* stepped square frames (provisional, 仮): an outer dark line and an inner light line, with one clipped corner dot */
+  --gl-frame-outer: var(--gl-ink-deep);
+  --gl-frame-inner: var(--gl-line);
+  --gl-frame-brass: var(--gl-heading-gold);
+  --gl-frame-brass-light: var(--gl-lamp-soft);
+  --gl-frame-clip: polygon(
+    2px 0,
+    calc(100% - 2px) 0,
+    100% 2px,
+    100% calc(100% - 2px),
+    calc(100% - 2px) 100%,
+    2px 100%,
+    0 calc(100% - 2px),
+    0 2px
+  );
+
   /* dimensions (provisional, 仮) */
-  --gl-radius: 12px;
-  --gl-radius-small: 9px;
   --gl-gap: 8px;
   --gl-pad: 12px;
   --gl-glow: 12px;

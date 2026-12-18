@@ -176,3 +176,18 @@ export function rowColorCount(canvas: HTMLCanvasElement, y: number): number {
   }
   return colors.size;
 }
+
+// Whether a canvas holds at least one solid pixel of the given #rrggbb colour.
+export function canvasHasColor(canvas: HTMLCanvasElement, hex: string): boolean {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  const value = hex.replace('#', '');
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255) return true;
+  }
+  return false;
+}
