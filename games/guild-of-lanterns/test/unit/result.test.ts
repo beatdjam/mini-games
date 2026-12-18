@@ -36,6 +36,9 @@ const winResult: BattleResult = {
   steps: 617,
   allyHpRatio: 0.5,
   enemyHpRatio: 0,
+  firstFallen: null,
+  unusedRules: [],
+  flyingBlocked: false,
 };
 
 // A battle whose enemies are all down, as the arena settles a win.
@@ -50,7 +53,17 @@ function wonRun(progress: ReturnType<typeof freshGuild>, index: number) {
 }
 
 function floor(n: number, hpRatio: number): DiveFloor {
-  return { floor: n, encounter: 'sky', outcome: 'win', hpRatio, allyHp: [], retreat: null, end: null };
+  return {
+    floor: n,
+    encounter: 'sky',
+    outcome: 'win',
+    hpRatio,
+    allyHp: [],
+    retreat: null,
+    end: null,
+    firstFallen: null,
+    unusedRules: [],
+  };
 }
 
 test('the battle result names the outcome, the encounter, the time and both sides’ HP', () => {
@@ -428,6 +441,7 @@ test('the trial dive’s result shows the depth and reward, and Again leads on',
     materials: 4,
     hpRatio: 0.5,
     floors: [floor(1, 0.8), floor(2, 0.5)],
+    unusedRules: [],
   };
   const model = diveResultModel(result, 'forest');
   expect(model.headline).toEqual({ text: t('dive.end.clear'), tone: 'win' });

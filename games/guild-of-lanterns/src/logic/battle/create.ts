@@ -47,6 +47,9 @@ export function createBattle(options: BattleOptions): BattleRun {
     rng: streams.stream('battle'),
     enemyLevel,
     rules,
+    ruleHits: allies.map(ally => new Array<number>(ally.gambitRules.length).fill(0)),
+    firstFallen: null,
+    flyingBlocked: false,
   };
 }
 

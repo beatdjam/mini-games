@@ -98,12 +98,34 @@ export interface PartyBase extends MemberStats {
   attack: AttackKind;
 }
 
+// The first ally to fall in a battle: who it was, the row it stood in, and the time it fell (seconds from the start).
+export interface FallenAlly {
+  id: string;
+  row: Row;
+  at: number;
+}
+
+// One numbered gambit row that never hit anything in the battle. The row number is 1-based, as the builder shows it.
+export interface UnusedRule {
+  row: number;
+  text: string;
+}
+
+// The rows one ally never hit with. Only members with at least one unused row are listed.
+export interface MemberUnusedRules {
+  id: string;
+  rules: UnusedRule[];
+}
+
 export interface BattleResult {
   outcome: BattleOutcome;
   sec: number;
   steps: number;
   allyHpRatio: number; // the party's remaining HP over its full HP (0-1)
   enemyHpRatio: number;
+  firstFallen: FallenAlly | null; // the first ally that fell during this battle, if any
+  unusedRules: MemberUnusedRules[]; // rows that hit nothing this battle, by member
+  flyingBlocked: boolean; // an ally's enemy action could not reach a flying enemy at least once
 }
 
 // How well a hit worked, from the multipliers its damage passed through. A blocked hit never reached its target.
@@ -150,4 +172,7 @@ export interface BattleRun {
   rng: Rng;
   enemyLevel: number; // the level the enemies were made at, for minions called during the battle
   rules: BattleRules; // the tables the battle was built with
+  ruleHits: number[][]; // per ally and rule row, how many actions hit a target (the fight chip count)
+  firstFallen: FallenAlly | null; // the first ally to fall during the run
+  flyingBlocked: boolean; // an ally's enemy action could not reach a flying enemy at least once
 }

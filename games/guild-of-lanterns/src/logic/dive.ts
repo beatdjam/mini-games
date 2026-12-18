@@ -13,9 +13,12 @@ import {
   createBattle,
   partyBase,
   stepBattle,
+  unusedRulesAcross,
   type BattleGambits,
   type BattleOutcome,
   type BattleRun,
+  type FallenAlly,
+  type MemberUnusedRules,
 } from './battle.ts';
 import { masteryStatMul } from './mastery.ts';
 import { retreatRowHolds, type RetreatView } from './retreat.ts';
@@ -165,6 +168,8 @@ export interface DiveFloor {
   allyHp: readonly number[]; // each ally's HP after the floor and the rest
   retreat: RetreatCheck | null; // null on the last floor, a wipe or a battle that hit the time limit
   end: DiveEnd | null; // the end this floor brought, if any
+  firstFallen: FallenAlly | null; // the first ally that fell on this floor, if any
+  unusedRules: MemberUnusedRules[]; // rows that hit nothing on this floor, by member
 }
 
 export interface DiveState {
@@ -209,6 +214,7 @@ export interface DiveResult {
   materials: number;
   hpRatio: number;
   floors: readonly DiveFloor[];
+  unusedRules: MemberUnusedRules[]; // rows that hit nothing on any floor of the dive, by member
 }
 
 // The battle's seed on a floor comes from the dive's seed and the floor number, so one dive stays reproducible.
@@ -329,6 +335,8 @@ export function finishFloor(dive: DiveState, run: BattleRun): DiveFloor {
     allyHp: dive.members.map(member => member.hp),
     retreat,
     end,
+    firstFallen: result.firstFallen,
+    unusedRules: result.unusedRules,
   };
   dive.records.push(record);
   if (end) {
@@ -363,6 +371,7 @@ export function diveResult(dive: DiveState): DiveResult {
     materials: 0,
     hpRatio: partyHpRatio(dive.members),
     floors: dive.records,
+    unusedRules: unusedRulesAcross(dive.records),
   };
 }
 
