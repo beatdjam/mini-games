@@ -193,7 +193,8 @@
     display: none;
   }
   .topbar .title {
-    font-size: 17px;
+    font-size: 16px;
+    letter-spacing: 0.02em;
   }
   .topbar .lamp {
     width: 18px;
