@@ -49,11 +49,11 @@ import {
 } from './dive.ts';
 import { addDiveCarry, diveCarryAmount } from './guild/carry.ts';
 import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
+import { memberEquipmentBonus } from './guild/equipment.ts';
 import { dungeonRecordOf, recordDiveDepth } from './guild/depthRecord.ts';
 import { floorOmenAt, recordClearedFloor } from './guild/floorOmen.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
-import { masteryStatMul } from './mastery.ts';
 import { memberStats } from './memberStats.ts';
 import { retreatRowHolds, type RetreatView } from './retreat.ts';
 
@@ -180,6 +180,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     fallbacks,
     slotLimit,
     masteryRanks: ranks,
+    equipment: dive.members.map(member => memberEquipmentBonus(progress, member.id)),
     start: dive.members.map(member => ({
       hp: member.hp,
       mp: member.mp,
@@ -526,14 +527,22 @@ function diveBase(progress: GuildProgress, dive: GuildDive): DiveBase {
   return { party, ranks };
 }
 
-// A member's full values: its class growth over its own level and pace, and the mastery gain on HP. The battle starts
-// the member from these, so the dive's carried HP matches the battle's own numbers.
+// A member's full values: its class growth over its own level and pace, the mastery gain and its equipped items' bonus
+// on HP, attack, defence and speed. The battle starts the member from these, so the dive's carried HP matches the
+// battle's own numbers.
 function memberMaxes(progress: GuildProgress, ids: readonly string[]): DiveMax[] {
   return ids.map(id => {
     const def = memberDef(progress, id)!;
-    const stats = memberStats(def.classKind, memberLevel(progress, id), 1, BATTLE_RULES, memberGrowth(progress, id));
+    const stats = memberStats(
+      def.classKind,
+      memberLevel(progress, id),
+      memberRank(progress, id),
+      BATTLE_RULES,
+      memberGrowth(progress, id),
+      memberEquipmentBonus(progress, id),
+    );
     return {
-      hp: Math.round(stats.maxHp * masteryStatMul(memberRank(progress, id))),
+      hp: stats.maxHp,
       mp: stats.maxMp,
       spirit: stats.maxSpirit,
     };

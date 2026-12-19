@@ -85,8 +85,8 @@ export function retireMember(progress: GuildProgress, id: string): boolean {
   return true;
 }
 
-// A member leaves the guild for good. Its saved rules, seat, experience and definition go with it, and the save keeps
-// its id so it is not brought back.
+// A member leaves the guild for good. Its saved rules, seat, experience, equipment and definition go with it, and the
+// save keeps its id so it is not brought back. Its equipped items return to the warehouse.
 export function removeMember(progress: GuildProgress, id: string): void {
   const at = progress.roster.indexOf(id);
   if (at >= 0) progress.roster.splice(at, 1);
@@ -95,6 +95,11 @@ export function removeMember(progress: GuildProgress, id: string): void {
   delete progress.rules[id];
   delete progress.memberExp[id];
   delete progress.members[id];
+  const loadout = progress.equipment[id];
+  if (loadout) {
+    for (const itemId of Object.values(loadout)) if (itemId) progress.warehouse.push(itemId);
+    delete progress.equipment[id];
+  }
   delete progress.stranded[id];
   progress.downed = progress.downed.filter(other => other !== id);
   delete progress.downedRest[id];

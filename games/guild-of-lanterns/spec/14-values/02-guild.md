@@ -6,7 +6,7 @@
 | `DIVE_TUNE.restMp` | 0.2 | 階の間で、生きている味方が最大 MP に対して取り戻す割合 |
 | `DIVE_TUNE.restSpirit` | 0.2 | 階の間で、生きている味方が最大の気力に対して取り戻す割合 |
 | `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値（試作の潜行） |
-| `DIVE_TUNE.moneyPerFloor` | 6 | お金; 抜けた1階あたりの `GuildProgress.money` |
+| `DIVE_TUNE.moneyPerFloor` | 10 | お金; 抜けた1階あたりの `GuildProgress.money` |
 | `DIVE_TUNE.materialsPerFloor` | 2 | 素材; 抜けた1階あたりの `GuildProgress.materials` |
 | `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階を突破した」が最初に選ぶ階（最後の階の1つ手前まで） |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
@@ -103,3 +103,33 @@
 | --- | --- | --- |
 | `APPRENTICE_TUNE.expBase` | 10 | 経験; 潜行か試合が1回終わるたびに入る経験 |
 | `APPRENTICE_TUNE.expPerTeacherLevel` | 1 | 経験; 教師のレベル1あたりに足す経験 |
+
+装備の値は `EQUIPMENT_TUNE`・`EQUIPMENT_ITEMS` in `src/data/equipment.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `EQUIPMENT_TUNE.arenaCapPct` | 30 | %; 装備が1つの能力に足せる上乗せの上限 |
+
+| 品 `id` | 枠 | 使える職業 | 上乗せ（%） | 値段 | 店に並ぶ上限 |
+| --- | --- | --- | --- | ---: | ---: |
+| `ironSword` | 武器 | 剣士 | 攻撃 7 | 30 | 5 |
+| `huntingBow` | 武器 | 弓使い | 攻撃 5・速さ 3 | 28 | 5 |
+| `apprenticeStaff` | 武器 | 魔法使い | 攻撃 8・防御 -2 | 30 | 5 |
+| `leatherArmor` | 防具 | 全員 | HP 5・防御 3 | 32 | 5 |
+| `clothRobe` | 防具 | 全員 | HP 4・速さ 3 | 24 | 5 |
+| `woodenCharm` | 装身具 | 全員 | HP 4・速さ 2 | 20 | 5 |
+| `fighterBand` | 装身具 | 全員 | 攻撃 5・防御 -2 | 36 | 5 |
+| `steelSword` | 武器 | 剣士 | 攻撃 10・防御 2・速さ -2 | 90 | 15 |
+| `yewBow` | 武器 | 弓使い | 攻撃 9・速さ 5 | 80 | 15 |
+| `prayerStaff` | 武器 | 僧侶 | 攻撃 8・HP 5 | 84 | 15 |
+| `chainMail` | 防具 | 全員 | HP 8・防御 8・速さ -3 | 100 | 15 |
+| `travelingCloak` | 防具 | 全員 | 防御 4・速さ 7 | 76 | 15 |
+| `swiftAnklet` | 装身具 | 全員 | 速さ 8・防御 -3 | 70 | 15 |
+| `guardianRing` | 装身具 | 全員 | HP 8・防御 6・攻撃 -2 | 110 | 15 |
+| `knightBlade` | 武器 | 剣士 | 攻撃 18・防御 -4 | 220 | 30 |
+| `sageStaff` | 武器 | 魔法使い | 攻撃 15・速さ 5・HP -5 | 210 | 30 |
+| `highPriestStaff` | 武器 | 僧侶 | 攻撃 8・HP 9・防御 4 | 200 | 30 |
+| `plateArmor` | 防具 | 全員 | HP 10・防御 14・速さ -5 | 240 | 30 |
+| `mysticRobe` | 防具 | 全員 | HP 12・防御 5・速さ 4 | 190 | 30 |
+| `heroMedallion` | 装身具 | 全員 | 攻撃 14・HP 6・速さ -4 | 230 | 30 |
+| `windCharm` | 装身具 | 全員 | 速さ 15・攻撃 14・防御 -6 | 180 | 30 |

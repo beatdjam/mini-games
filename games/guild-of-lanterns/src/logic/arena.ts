@@ -130,3 +130,12 @@ export {
   trainApprentices,
   type FacilityKind,
 } from './guild/facility.ts';
+export {
+  buyItem,
+  equipItem,
+  memberEquipmentBonus,
+  sellItem,
+  shopStock,
+  shopStockAtCap,
+  unequipItem,
+} from './guild/equipment.ts';

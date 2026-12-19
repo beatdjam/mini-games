@@ -15,6 +15,7 @@ import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
 import { CLASSES } from '../../data/classes.ts';
 import { DIVE_TUNE, WIPE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
+import { EQUIPMENT_SLOTS, equipmentItem, itemUsableBy, type EquipmentLoadout } from '../../data/equipment.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { OMEN_KINDS } from '../../data/omen.ts';
 import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
@@ -68,7 +69,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 28;
+export const ARENA_SAVE_VERSION = 29;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -96,6 +97,8 @@ export interface RawGuildSave {
   memberExp?: unknown;
   money?: unknown;
   materials?: unknown;
+  warehouse?: unknown;
+  equipment?: unknown;
   guildSeed?: unknown;
   members?: unknown;
   scouts?: unknown;
@@ -152,6 +155,8 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
     void dungeonCleared;
     return { ...rest, dungeonRecords: migrateDungeonRecords(raw) };
   },
+  // Version 28 kept no equipment: every guild starts with an empty warehouse and every member with nothing equipped.
+  28: raw => ({ ...raw, warehouse: [], equipment: {} }),
 };
 
 // A dive saved before the load was kept carries the gain of the floors it cleared, through the capacity.
@@ -299,6 +304,8 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   for (const id of Object.keys(members)) {
     if (!ROSTER_ORDER.includes(id) && !roster.includes(id)) delete members[id];
   }
+  const warehouse = readWarehouse(data.warehouse);
+  const equipment = readEquipment(data.equipment, roster, members);
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
   const fallbacks = readFallbacks(data.fallbacks, roster, members);
   const arenaParty = readArenaParty(saved.arenaParty, roster, cleared);
@@ -332,6 +339,8 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     memberExp: readMemberExp(data.memberExp, conquered.length, members),
     money: readMoney(data.money),
     materials: readCount(data.materials),
+    warehouse,
+    equipment,
     guildSeed,
     members,
     scouts,
@@ -413,6 +422,8 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     memberExp: progress.memberExp,
     money: progress.money,
     materials: progress.materials,
+    warehouse: progress.warehouse,
+    equipment: progress.equipment,
     guildSeed: progress.guildSeed,
     members: progress.members,
     scouts: progress.scouts,
@@ -1055,6 +1066,39 @@ function isMemberId(id: string): boolean {
 
 function isScoutId(id: string): boolean {
   return /^scout-\d+-\d+$/.test(id);
+}
+
+// The equipment items in the guild's warehouse, one entry per copy. An item the game no longer knows is dropped.
+function readWarehouse(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isString).filter(id => equipmentItem(id) !== undefined);
+}
+
+// Each roster member's equipped items, by slot. An item the game no longer knows, a slot the item does not fill, or a
+// weapon the member's class may not use is dropped.
+function readEquipment(
+  raw: unknown,
+  roster: readonly string[],
+  members: Readonly<Record<string, GuildMember>>,
+): Record<string, EquipmentLoadout> {
+  const equipment: Record<string, EquipmentLoadout> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return equipment;
+  const saved = raw as Record<string, unknown>;
+  for (const id of roster) {
+    const member = members[id];
+    const value = saved[id];
+    if (!member || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const loadout: EquipmentLoadout = {};
+    for (const slot of EQUIPMENT_SLOTS) {
+      const itemId = (value as Record<string, unknown>)[slot];
+      if (!isString(itemId)) continue;
+      const item = equipmentItem(itemId);
+      if (!item || item.slot !== slot || !itemUsableBy(item, member.classKind)) continue;
+      loadout[slot] = itemId;
+    }
+    if (Object.keys(loadout).length > 0) equipment[id] = loadout;
+  }
+  return equipment;
 }
 
 function readCount(value: unknown): number {
