@@ -38,6 +38,7 @@ export function equipmentEffectMul(effects: EquipmentEffects | undefined, kind: 
 export interface EquipmentItem {
   id: string;
   name: string; // the i18n key of the item's name
+  picture?: string; // the picture's id: the art file is assets/items/<picture>.png; missing keeps the slot's mark
   slot: EquipmentSlot;
   classes?: readonly ClassKind[]; // weapons only: the classes that may equip it; missing fits every class
   bonus: Partial<EquipmentBonus>; // percentage points; missing stats add nothing
@@ -56,6 +57,7 @@ export const EQUIPMENT_TUNE = {
 export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   {
     id: 'ironSword',
+    picture: 'ironSword',
     name: 'equipment.name.ironSword',
     slot: 'weapon',
     classes: ['swordsman'],
@@ -65,6 +67,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'huntingBow',
+    picture: 'huntingBow',
     name: 'equipment.name.huntingBow',
     slot: 'weapon',
     classes: ['archer'],
@@ -74,6 +77,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'apprenticeStaff',
+    picture: 'apprenticeStaff',
     name: 'equipment.name.apprenticeStaff',
     slot: 'weapon',
     classes: ['mage'],
@@ -83,6 +87,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'leatherArmor',
+    picture: 'leatherArmor',
     name: 'equipment.name.leatherArmor',
     slot: 'armor',
     bonus: { hp: 5, def: 3 },
@@ -91,6 +96,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'clothRobe',
+    picture: 'clothRobe',
     name: 'equipment.name.clothRobe',
     slot: 'armor',
     bonus: { hp: 4, speed: 3 },
@@ -99,6 +105,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'woodenCharm',
+    picture: 'woodenCharm',
     name: 'equipment.name.woodenCharm',
     slot: 'accessory',
     bonus: { hp: 4, speed: 2 },
@@ -107,6 +114,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'fighterBand',
+    picture: 'fighterBand',
     name: 'equipment.name.fighterBand',
     slot: 'accessory',
     bonus: { atk: 5, def: -2 },
@@ -115,6 +123,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'steelSword',
+    picture: 'steelSword',
     name: 'equipment.name.steelSword',
     slot: 'weapon',
     classes: ['swordsman'],
@@ -124,6 +133,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'yewBow',
+    picture: 'yewBow',
     name: 'equipment.name.yewBow',
     slot: 'weapon',
     classes: ['archer'],
@@ -133,6 +143,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'prayerStaff',
+    picture: 'prayerStaff',
     name: 'equipment.name.prayerStaff',
     slot: 'weapon',
     classes: ['cleric'],
@@ -142,6 +153,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'chainMail',
+    picture: 'chainMail',
     name: 'equipment.name.chainMail',
     slot: 'armor',
     bonus: { hp: 8, def: 8, speed: -3 },
@@ -150,6 +162,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'travelingCloak',
+    picture: 'travelingCloak',
     name: 'equipment.name.travelingCloak',
     slot: 'armor',
     bonus: { def: 4, speed: 7 },
@@ -158,6 +171,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'swiftAnklet',
+    picture: 'swiftAnklet',
     name: 'equipment.name.swiftAnklet',
     slot: 'accessory',
     bonus: { speed: 8, def: -3 },
@@ -166,6 +180,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'guardianRing',
+    picture: 'guardianRing',
     name: 'equipment.name.guardianRing',
     slot: 'accessory',
     bonus: { hp: 8, def: 6, atk: -2 },
@@ -175,6 +190,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   {
     id: 'galeBow',
     name: 'equipment.name.galeBow',
+    picture: 'spare-1',
     slot: 'weapon',
     classes: ['archer'],
     bonus: { atk: 4, speed: 2 },
@@ -185,6 +201,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   {
     id: 'chantCharm',
     name: 'equipment.name.chantCharm',
+    picture: 'spare-6',
     slot: 'accessory',
     bonus: { speed: 4 },
     effect: { kind: 'fastCast', mul: 1.15 },
@@ -194,6 +211,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   {
     id: 'tauntCharm',
     name: 'equipment.name.tauntCharm',
+    picture: 'spare-7',
     slot: 'accessory',
     bonus: { hp: 4, def: 2 },
     effect: { kind: 'longTaunt', mul: 1.25 },
@@ -203,6 +221,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   {
     id: 'guardPlate',
     name: 'equipment.name.guardPlate',
+    picture: 'spare-4',
     slot: 'armor',
     bonus: { hp: 4, def: 4 },
     effect: { kind: 'strongGuard', mul: 1.25 },
@@ -211,6 +230,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'knightBlade',
+    picture: 'knightBlade',
     name: 'equipment.name.knightBlade',
     slot: 'weapon',
     classes: ['swordsman'],
@@ -220,6 +240,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'sageStaff',
+    picture: 'sageStaff',
     name: 'equipment.name.sageStaff',
     slot: 'weapon',
     classes: ['mage'],
@@ -229,6 +250,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'highPriestStaff',
+    picture: 'highPriestStaff',
     name: 'equipment.name.highPriestStaff',
     slot: 'weapon',
     classes: ['cleric'],
@@ -238,6 +260,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'plateArmor',
+    picture: 'plateArmor',
     name: 'equipment.name.plateArmor',
     slot: 'armor',
     bonus: { hp: 10, def: 14, speed: -5 },
@@ -246,6 +269,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'mysticRobe',
+    picture: 'mysticRobe',
     name: 'equipment.name.mysticRobe',
     slot: 'armor',
     bonus: { hp: 12, def: 5, speed: 4 },
@@ -254,6 +278,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'heroMedallion',
+    picture: 'heroMedallion',
     name: 'equipment.name.heroMedallion',
     slot: 'accessory',
     bonus: { atk: 14, hp: 6, speed: -4 },
@@ -262,6 +287,7 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
   },
   {
     id: 'windCharm',
+    picture: 'windCharm',
     name: 'equipment.name.windCharm',
     slot: 'accessory',
     bonus: { speed: 15, atk: 14, def: -6 },

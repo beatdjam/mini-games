@@ -36,6 +36,13 @@ import { makeCondition, writePageSave } from '../save.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
+// The item pictures a member wears, in slot order.
+function memberEquipmentMarks(memberId: string): HTMLElement | null {
+  const arena = guildArena();
+  const loadout = arena.equipment[memberId];
+  return equipmentMarks(equippedSlots(arena, memberId).map(slot => ({ slot, itemId: loadout?.[slot] ?? null })));
+}
+
 // The words a rule uses: the opponents whose attributes put the strong and weak marks on an action, and whether a
 // condition or action is new to the guild's rewards.
 export interface RuleTextInput {
@@ -334,7 +341,7 @@ function renderMemberHeader(input: RulesInput): void {
   heading.textContent = t('builder.memberRules', { name: input.memberNameAt(index) });
   const skills = skillChips(input.actionsAt(index), 'build-member-skills', input.text.opponents.length);
   body.append(name);
-  const equipment = member ? equipmentMarks(equippedSlots(guildArena(), member.id)) : null;
+  const equipment = member ? memberEquipmentMarks(member.id) : null;
   if (equipment) body.append(equipment);
   if (skills) body.append(skills);
   body.append(meta);
@@ -484,7 +491,7 @@ function renderFaces(input: RulesInput): void {
     name.className = 'build-face-name';
     name.textContent = input.memberNameAt(index);
     button.append(face, name);
-    const equipment = member ? equipmentMarks(equippedSlots(guildArena(), member.id)) : null;
+    const equipment = member ? memberEquipmentMarks(member.id) : null;
     if (equipment) button.append(equipment);
     box.append(button);
   });

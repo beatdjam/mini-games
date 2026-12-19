@@ -231,7 +231,7 @@ span.seat-emblem {
     linear-gradient(var(--gl-face-frame-top), var(--gl-face-frame-bottom)) border-box;
 }
 
-/* Equipment slot marks: small pixel shapes for a sword, a shield and a ring, with no pictures yet (provisional, 仮). */
+/* Equipment marks: an item's picture when the table names one, or a small pixel shape for its slot. */
 .equip-marks {
   display: inline-flex;
   align-items: center;
@@ -245,6 +245,18 @@ span.seat-emblem {
   width: 12px;
   height: 12px;
   background-repeat: no-repeat;
+}
+
+.equip-mark-art {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/* A picture replaces the slot's drawn mark: the mark's gradients would sit over it. */
+.equip-mark.equip-mark-art {
+  background-image: none;
 }
 
 .equip-mark-weapon {
