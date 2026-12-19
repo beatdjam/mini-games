@@ -114,7 +114,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
   {
     id: 'gale',
     enemies: [
-      { kind: 'golem', row: 'front' },
+      { kind: 'revenant', row: 'front' },
       { kind: 'storm', row: 'front' },
       { kind: 'sniper', row: 'back' },
       { kind: 'harpy', row: 'back' },
@@ -219,7 +219,7 @@ export const ARENA_MATCHES: readonly ArenaMatch[] = [
     id: 'flood',
     // three wolves, not four: with four the strongest build won 1.7%, with three 96% (2026-12-10, 200 seeds)
     enemies: [
-      { kind: 'brute', row: 'front' },
+      { kind: 'golem', row: 'front' },
       { kind: 'wolf', row: 'front' },
       { kind: 'wolf', row: 'front' },
       { kind: 'wolf', row: 'front' },

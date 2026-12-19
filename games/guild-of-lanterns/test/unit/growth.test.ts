@@ -179,7 +179,7 @@ test('the arena sends each member at its own level and the enemies at the match 
 });
 
 test('the tuned matches carry their own enemy levels and the opening matches stay as they were', () => {
-  expect(ARENA_MATCH_ENEMY_LEVELS).toEqual({ cryptDeep: 17, last: 19, wornDown: 17 });
+  expect(ARENA_MATCH_ENEMY_LEVELS).toEqual({ cryptDeep: 17, last: 19, wornDown: 17, flood: 20 });
   for (const [id, level] of Object.entries(ARENA_MATCH_ENEMY_LEVELS)) {
     expect(arenaEnemyLevelForMatch(id)).toBe(level);
   }
@@ -189,5 +189,20 @@ test('the tuned matches carry their own enemy levels and the opening matches sta
   }
   expect(arenaEnemyLevelForMatch('gale')).toBe(10);
   expect(arenaEnemyLevelForMatch('stormDeep')).toBe(14);
-  expect(arenaEnemyLevelForMatch('flood')).toBe(18);
+  expect(arenaEnemyLevelForMatch('flood')).toBe(20);
+});
+
+test('the tuned gale and flood line-ups are in the arena table', () => {
+  const lineup = (id: string): string[] =>
+    (ARENA_MATCHES.find(match => match.id === id)?.enemies ?? []).map(enemy => `${enemy.kind}:${enemy.row}`);
+  expect(lineup('gale')).toEqual(['revenant:front', 'storm:front', 'sniper:back', 'harpy:back']);
+  expect(lineup('flood')).toEqual([
+    'golem:front',
+    'wolf:front',
+    'wolf:front',
+    'wolf:front',
+    'shaman:back',
+    'shaman:back',
+    'shaman:back',
+  ]);
 });
