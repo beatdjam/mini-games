@@ -2,11 +2,12 @@ import { expect, test } from 'vitest';
 import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../../src/data/dungeons.ts';
 import { ENEMIES } from '../../src/data/enemies.ts';
-import { GROWTH_TUNE } from '../../src/data/growth.ts';
+import { ARENA_MATCH_ENEMY_LEVELS, GROWTH_TUNE } from '../../src/data/growth.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../src/data/leagues.ts';
 import { ROSTER } from '../../src/data/roster.ts';
 import {
   arenaEnemyLevel,
+  arenaEnemyLevelForMatch,
   finishArenaMatch,
   memberGrowthKind,
   memberLevel,
@@ -162,4 +163,18 @@ test('the arena sends each member at its own level and the enemies at the match 
   // The first match fights at the table's own level, which leaves its values as written.
   expect(arenaEnemyLevel(0)).toBe(3);
   expect(enemyStats(def, 3).hp).toBe(def.hp);
+});
+
+test('the tuned matches carry their own enemy levels and the opening matches stay as they were', () => {
+  expect(ARENA_MATCH_ENEMY_LEVELS).toEqual({ cryptDeep: 17, last: 19, wornDown: 17, wingWall: 31 });
+  for (const [id, level] of Object.entries(ARENA_MATCH_ENEMY_LEVELS)) {
+    expect(arenaEnemyLevelForMatch(id)).toBe(level);
+  }
+  const opening = { yard: 3, sky: 4, healers: 5, swarm: 8, horde: 9 };
+  for (const [id, level] of Object.entries(opening)) {
+    expect(arenaEnemyLevelForMatch(id)).toBe(level);
+  }
+  expect(arenaEnemyLevelForMatch('gale')).toBe(10);
+  expect(arenaEnemyLevelForMatch('stormDeep')).toBe(14);
+  expect(arenaEnemyLevelForMatch('flood')).toBe(18);
 });

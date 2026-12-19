@@ -3,7 +3,9 @@
 - 闘技場は決まった順の試合を勝ち抜く本筋の遊び。試合・敵の並び・報酬は `ARENA_MATCHES` in `src/data/arena.ts`、進行は `src/logic/arena.ts`。
   - 試合はテーマ別のリーグに分かれ、リーグの中で順に開く（8章）。
   - 試合の数と並びは `ARENA_MATCHES` で決まる。勝つと次の試合が開き、開いた試合と勝った試合は何度でも戦い直せる。
-  - 敵のレベルはリーグごとの `ARENA_ENEMY_LEVELS` で決める。リーグの最初の試合が `start`、次の試合ごとに `step` を足し、`max` で止める。仲間はそれぞれ自分のレベルで戦う（10章）。
+  - 敵のレベルはリーグごとの `ARENA_ENEMY_LEVELS` で決める。リーグの最初の試合が `start`、次の試合ごとに `step` を足し、`max` で止める。
+  - 試合ごとの上書き `ARENA_MATCH_ENEMY_LEVELS` がある試合は、その値を敵のレベルにする。
+  - 仲間はそれぞれ自分のレベルで戦う（10章）。
   - 前半は新しい作戦で解ける相手、後半は作戦を組み合わせないと解けない相手にする。
 - 条件は仲間が最初から持つ。作戦の一覧の条件は、名簿の仲間が持つ条件の合わせになる。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`、合わせ方は `arenaParts`（9章）。
   - 全員が共通の4つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
