@@ -42,29 +42,32 @@
         <button type="button" data-guild-parent="sortie" data-i18n="guild.sortie"></button>
         <button type="button" data-guild-parent="guild" data-i18n="guild.guild"></button>
       </nav>
-      <button id="glBackToGuild" type="button" class="gl-btn" data-i18n="guild.back" hidden></button>
-      <div class="topbar-group" id="glTopBuildActions" hidden>
-        <button id="glRememberParty" type="button" class="gl-btn" hidden></button>
-        <button id="glTestRun" type="button" class="gl-btn" hidden></button>
-        <button id="glFight" type="button" class="gl-btn-main"></button>
-        <span id="glFightReason" class="disabled-reason" hidden></span>
-      </div>
-      <div class="topbar-group fight-speed" id="glTopFightActions" hidden>
-        <button type="button" class="gl-btn active" data-speed="1" data-i18n="speed.x1"></button>
-        <button type="button" class="gl-btn" data-speed="2" data-i18n="speed.x2"></button>
-        <button type="button" class="gl-btn" data-speed="4" data-i18n="speed.x4"></button>
-        <button id="glSpeedInstant" type="button" class="gl-btn" data-speed="instant" data-i18n="speed.instant" hidden></button>
-        <button id="glFightInfoButton" type="button" class="gl-btn fight-info-button" aria-expanded="false" data-i18n="battle.info"></button>
-        <div id="glTopFightControls" class="fight-actions">
-          <button id="glSkipToResult" type="button" class="gl-btn" data-i18n="battle.skipToResult" hidden></button>
-          <button id="glNext" type="button" class="gl-btn" data-i18n="battle.next" hidden></button>
-          <button id="glAgain" type="button" class="gl-btn" data-i18n="battle.again" disabled></button>
-          <button id="glRebuild" type="button" class="gl-btn" data-i18n="battle.rebuild"></button>
-          <button id="glGuildReturn" type="button" class="gl-btn" data-i18n="battle.guildReturn" hidden></button>
-          <button id="glBatch" type="button" class="gl-btn"></button>
-          <button id="glResultReopen" type="button" class="gl-btn" data-i18n="result.reopen" hidden></button>
+      <button id="glTopMenuButton" type="button" class="gl-btn topbar-menu-button" aria-expanded="false" data-i18n-aria="topbar.menu" hidden>…</button>
+      <div id="glTopMenu" class="topbar-menu">
+        <button id="glBackToGuild" type="button" class="gl-btn" data-i18n="guild.back" hidden></button>
+        <div class="topbar-group" id="glTopBuildActions" hidden>
+          <button id="glRememberParty" type="button" class="gl-btn" hidden></button>
+          <button id="glTestRun" type="button" class="gl-btn" hidden></button>
+        </div>
+        <div class="topbar-group fight-speed" id="glTopFightActions" hidden>
+          <button type="button" class="gl-btn active" data-speed="1" data-i18n="speed.x1"></button>
+          <button type="button" class="gl-btn" data-speed="2" data-i18n="speed.x2"></button>
+          <button type="button" class="gl-btn" data-speed="4" data-i18n="speed.x4"></button>
+          <button id="glSpeedInstant" type="button" class="gl-btn" data-speed="instant" data-i18n="speed.instant" hidden></button>
+          <button id="glFightInfoButton" type="button" class="gl-btn fight-info-button" aria-expanded="false" data-i18n="battle.info"></button>
+          <div id="glTopFightControls" class="fight-actions">
+            <button id="glSkipToResult" type="button" class="gl-btn" data-i18n="battle.skipToResult" hidden></button>
+            <button id="glNext" type="button" class="gl-btn" data-i18n="battle.next" hidden></button>
+            <button id="glAgain" type="button" class="gl-btn" data-i18n="battle.again" disabled></button>
+            <button id="glRebuild" type="button" class="gl-btn" data-i18n="battle.rebuild"></button>
+            <button id="glGuildReturn" type="button" class="gl-btn" data-i18n="battle.guildReturn" hidden></button>
+            <button id="glBatch" type="button" class="gl-btn"></button>
+            <button id="glResultReopen" type="button" class="gl-btn" data-i18n="result.reopen" hidden></button>
+          </div>
         </div>
       </div>
+      <button id="glFight" type="button" class="gl-btn-main" hidden></button>
+      <span id="glFightReason" class="disabled-reason" hidden></span>
       <button id="glSoundButton" type="button" class="gl-btn sound-menu-button" aria-expanded="false" aria-pressed="false" data-i18n-aria="sound.settings">♪</button>
     </div>
   </header>

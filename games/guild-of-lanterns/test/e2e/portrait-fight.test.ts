@@ -49,21 +49,34 @@ test('the stage stands on top and the foot switches between the member cards and
   const switchRow = el<HTMLElement>('#glFightSubtabs').getBoundingClientRect();
   expect(switchRow.top, 'switch under the stage').toBeGreaterThanOrEqual(stage.bottom - 0.5);
 
-  // The speed buttons, the info button and the sound button share one packed row.
-  const packed = [
+  // The sound button stays in the top band, and the ellipsis opens the screen's other actions in a panel below it.
+  pressableRect(el<HTMLElement>('#glSoundButton').getBoundingClientRect(), '#glSoundButton');
+  const menuButton = el<HTMLButtonElement>('#glTopMenuButton');
+  pressableRect(menuButton.getBoundingClientRect(), '#glTopMenuButton');
+  expect(el<HTMLElement>('#glTopMenu').getClientRects()).toHaveLength(0);
+  menuButton.click();
+  expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+  const menu = el<HTMLElement>('#glTopMenu');
+  expect(menu.getClientRects().length).toBeGreaterThan(0);
+  const panel = menu.getBoundingClientRect();
+  expect(panel.left).toBeGreaterThanOrEqual(-0.5);
+  expect(panel.right).toBeLessThanOrEqual(W + 0.5);
+  for (const selector of [
     '[data-speed="1"]',
     '[data-speed="2"]',
     '[data-speed="4"]',
     '[data-speed="instant"]',
     '#glFightInfoButton',
-    '#glSoundButton',
-  ];
-  const tops = packed.map(selector => {
+    '#glRebuild',
+    '#glBackToGuild',
+  ]) {
     const rect = el<HTMLElement>(selector).getBoundingClientRect();
     pressableRect(rect, selector);
-    return rect.top;
-  });
-  for (const top of tops) expect(Math.abs(top - tops[0]!), 'packed row').toBeLessThanOrEqual(0.5);
+    expect(rect.top, `${selector} in the action panel`).toBeGreaterThanOrEqual(panel.top - 0.5);
+    expect(rect.bottom, `${selector} in the action panel`).toBeLessThanOrEqual(panel.bottom + 0.5);
+  }
+  menuButton.click();
+  expect(el<HTMLElement>('#glTopMenu').getClientRects()).toHaveLength(0);
 
   // The member cards come first; the log waits behind its own press.
   expect(el<HTMLElement>('#glFightSeats').getClientRects().length).toBeGreaterThan(0);

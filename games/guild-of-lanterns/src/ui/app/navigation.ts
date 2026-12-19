@@ -693,6 +693,11 @@ function renderLocation(): void {
   $('glBackToGuild').hidden = guild;
   $('glTopBuildActions').hidden = guild || screen() !== 'build';
   $('glTopFightActions').hidden = guild || screen() !== 'fight';
+  $('glFight').hidden = guild || screen() !== 'build';
+  $('glFightReason').hidden = guild || screen() !== 'build';
+  $('glTopMenuButton').hidden = guild;
+  $('glApp').classList.remove('top-menu-open');
+  $<HTMLButtonElement>('glTopMenuButton').setAttribute('aria-expanded', 'false');
   $('glBuildTitle').hidden = guild || screen() !== 'build';
   $('glFightLeague').hidden = guild || screen() !== 'fight';
   $('glFightTitle').hidden = guild || screen() !== 'fight';
