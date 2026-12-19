@@ -552,6 +552,7 @@ LANG.en = {
     'guild.equipmentNoChoice': 'No item fits',
     'guild.statChange': '{before} → {after}',
     'guild.detail.growth': 'Growth',
+    'guild.detail.aptitude': 'Aptitude',
     'guild.detail.expValue': '{into} / {need}',
     'guild.detail.conditions': 'Conditions',
     'guild.detail.future': 'Skills to come',

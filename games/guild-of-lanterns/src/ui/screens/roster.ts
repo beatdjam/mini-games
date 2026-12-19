@@ -11,7 +11,13 @@ import {
 } from '../../data/equipment.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import type { ActionKind, ConditionKind } from '../../data/gambits.ts';
-import { zeroAptitude, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
+import {
+  APTITUDE_STATS,
+  zeroAptitude,
+  type AptitudeStat,
+  type GrowthKind,
+  type MemberAptitude,
+} from '../../data/growth.ts';
 import { memberConditionKinds, memberElements, type GuildMember } from '../../data/roster.ts';
 import type { Element, Row } from '../../data/types.ts';
 import {
@@ -137,6 +143,31 @@ export interface RosterFutureSkillModel {
   conquests: number;
 }
 
+// One ability a member leans toward (▲) or away from (▼); the percentage itself stays on the mark's title.
+export interface AptitudeMarkModel {
+  stat: AptitudeStat;
+  text: string;
+  hint: string;
+  direction: 'up' | 'down';
+}
+
+// The ability leans a member carries, in the order the numbers are listed. A stat with no lean gets no mark.
+export function aptitudeMarkModels(aptitude: Partial<MemberAptitude> | undefined): AptitudeMarkModel[] {
+  const marks: AptitudeMarkModel[] = [];
+  for (const stat of APTITUDE_STATS) {
+    const pct = aptitude?.[stat] ?? 0;
+    if (pct === 0) continue;
+    const direction = pct > 0 ? 'up' : 'down';
+    marks.push({
+      stat,
+      text: `${t(`guild.stat.${stat}`)} ${pct > 0 ? '▲' : '▼'}`,
+      hint: `${pct > 0 ? '+' : ''}${pct}%`,
+      direction,
+    });
+  }
+  return marks;
+}
+
 // The hire button a scout's detail carries before the guild takes the scout in.
 export interface RosterHireModel {
   label: string;
@@ -159,6 +190,8 @@ export interface RosterDetailModel {
   atPersonalCap: boolean;
   growth: GrowthKind;
   growthName: string;
+  aptitude: AptitudeMarkModel[];
+  personalCapBelowGuild: boolean;
   expInto: number;
   expNeed: number;
   expAtCap: boolean;
@@ -280,6 +313,7 @@ export function rosterDetailModel(
       rank: memberRank(arena, id),
       level: path.level,
       cap: path.cap,
+      guildCap: guildLevelCap(arena.conquered.length),
       personalCap,
       atPersonalCap: memberAtPersonalCap(arena, id),
       growth: kind,
@@ -299,8 +333,9 @@ export function rosterDetailModel(
   if (!candidate) return null;
   const scout = scoutMember(candidate);
   const rank = masteryRankCap(arena.conquered.length);
+  const guildCap = guildLevelCap(arena.conquered.length);
   const personalCap = candidate.growthCap;
-  const cap = Math.min(guildLevelCap(arena.conquered.length), personalCap);
+  const cap = Math.min(guildCap, personalCap);
   const path = levelProgress(experienceForLevel(candidate.level), cap);
   const full = rosterFull(arena);
   const hire: RosterHireModel = {
@@ -316,6 +351,7 @@ export function rosterDetailModel(
     rank,
     level: path.level,
     cap: path.cap,
+    guildCap,
     personalCap,
     atPersonalCap: path.level >= personalCap,
     growth: candidate.growthKind,
@@ -337,6 +373,7 @@ interface RosterDetailInput {
   rank: number;
   level: number;
   cap: number;
+  guildCap: number;
   personalCap: number;
   atPersonalCap: boolean;
   growth: GrowthKind;
@@ -405,6 +442,8 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
     atPersonalCap: input.atPersonalCap,
     growth,
     growthName: t(`growth.${growth}`),
+    aptitude: aptitudeMarkModels(member.aptitude),
+    personalCapBelowGuild: input.personalCap < input.guildCap,
     expInto: input.expInto,
     expNeed: input.expNeed,
     expAtCap: input.expAtCap,
@@ -721,6 +760,27 @@ function detailLevel(model: RosterDetailModel): HTMLElement {
   growthValue.className = 'roster-detail-growth';
   growthValue.textContent = model.growthName;
   growth.append(growthLabel, growthValue);
+  const aptitude = document.createElement('div');
+  aptitude.className = 'roster-detail-row roster-detail-aptitude-row';
+  const aptitudeLabel = document.createElement('span');
+  aptitudeLabel.className = 'roster-detail-label';
+  aptitudeLabel.textContent = t('guild.detail.aptitude');
+  const aptitudeValue = document.createElement('span');
+  aptitudeValue.className = 'roster-detail-aptitude';
+  if (model.aptitude.length === 0) {
+    aptitudeValue.classList.add('roster-detail-none');
+    aptitudeValue.textContent = t('guild.detail.none');
+  } else {
+    for (const mark of model.aptitude) {
+      const node = document.createElement('span');
+      node.className = `aptitude-mark roster-detail-aptitude-mark ${mark.direction}`;
+      node.dataset.aptitudeStat = mark.stat;
+      node.textContent = mark.text;
+      node.title = mark.hint;
+      aptitudeValue.append(node);
+    }
+  }
+  aptitude.append(aptitudeLabel, aptitudeValue);
   const cap = document.createElement('div');
   cap.className = 'roster-detail-row';
   const capLabel = document.createElement('span');
@@ -730,6 +790,7 @@ function detailLevel(model: RosterDetailModel): HTMLElement {
   capValue.className = 'roster-detail-cap';
   capValue.dataset.personalCap = String(model.personalCap);
   capValue.textContent = t('guild.level', { n: model.personalCap });
+  if (model.personalCapBelowGuild) capValue.classList.add('below-guild-cap');
   if (model.atPersonalCap) capValue.classList.add('at-personal-cap');
   cap.append(capLabel, capValue);
   const exp = document.createElement('div');
@@ -760,7 +821,7 @@ function detailLevel(model: RosterDetailModel): HTMLElement {
     numbers.textContent = t('guild.detail.expValue', { into: model.expInto, need: model.expNeed });
     exp.append(band, numbers);
   }
-  section.append(growth, cap, exp);
+  section.append(growth, aptitude, cap, exp);
   return section;
 }
 

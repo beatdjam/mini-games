@@ -1488,6 +1488,28 @@
   color: var(--gl-dim);
 }
 
+.roster-detail-aptitude {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.aptitude-mark {
+  white-space: nowrap;
+}
+
+.aptitude-mark.up {
+  color: var(--gl-lamp-soft);
+}
+
+.aptitude-mark.down {
+  color: var(--gl-muted);
+}
+
+.roster-detail-cap.below-guild-cap,
 .roster-detail-cap.at-personal-cap {
   color: var(--gl-lamp);
 }
@@ -2308,6 +2330,27 @@
 .reception-scout-cap,
 .reception-scout-growth {
   color: var(--gl-lamp-soft);
+}
+
+.reception-scout-cap.below-guild-cap {
+  color: var(--gl-lamp);
+}
+
+.reception-scout-aptitude {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.reception-scout-aptitude > * {
+  flex: none;
 }
 
 .reception-scout-skills {

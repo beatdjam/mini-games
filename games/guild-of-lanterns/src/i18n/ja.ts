@@ -547,6 +547,7 @@ LANG.ja = {
     'guild.equipmentNoChoice': '付けられる品が無い',
     'guild.statChange': '{before} → {after}',
     'guild.detail.growth': '伸び方',
+    'guild.detail.aptitude': '素質',
     'guild.detail.expValue': '{into} / {need}',
     'guild.detail.conditions': '条件',
     'guild.detail.future': 'これから覚える技',
