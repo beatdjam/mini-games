@@ -37,21 +37,24 @@ export function dungeonRecordOf(
 }
 
 // A dive in one dungeon ended after clearing `depth` floors: the record keeps the deepest floor it cleared and counts a
-// clear. Returns the rise when the deepest floor improved, or null when the deepest record stayed.
+// clear. Returns the rise from the deepest floor at the dive's start when the deepest record improved, or null when
+// the deepest record stayed.
 export function recordDiveDepth(
   records: Record<DungeonId, DungeonRecord>,
   dungeon: DungeonId,
   depth: number,
   end: DiveEnd,
+  before: number,
 ): DiveDepthRecord | null {
   const current = dungeonRecordOf(records, dungeon);
   const floors = DUNGEONS[dungeon].floors.length;
   const cleared = Number.isFinite(depth) ? Math.max(0, Math.min(floors, Math.floor(depth))) : 0;
+  const start = Number.isFinite(before) ? Math.max(0, Math.min(floors, Math.floor(before))) : current.deepest;
   const next: DungeonRecord = {
     deepest: Math.max(current.deepest, cleared),
     clears: current.clears + (end === 'clear' ? 1 : 0),
   };
   records[dungeon] = next;
-  if (next.deepest > current.deepest) return { before: current.deepest, after: next.deepest, cleared: end === 'clear' };
+  if (next.deepest > start) return { before: start, after: next.deepest, cleared: end === 'clear' };
   return null;
 }
