@@ -26,6 +26,7 @@ import {
   diveFloorRows,
   diveResultModel,
   guildDiveResultModel,
+  resultReportModel,
   rewardModel,
   type ArenaResultInput,
 } from '../../src/ui/screens/result.ts';
@@ -36,6 +37,10 @@ const winResult: BattleResult = {
   steps: 617,
   allyHpRatio: 0.5,
   enemyHpRatio: 0,
+  firstFallen: null,
+  unusedRules: [],
+  remainingEnemies: [],
+  flyingBlocked: false,
 };
 
 // A battle whose enemies are all down, as the arena settles a win.
@@ -50,7 +55,17 @@ function wonRun(progress: ReturnType<typeof freshGuild>, index: number) {
 }
 
 function floor(n: number, hpRatio: number): DiveFloor {
-  return { floor: n, encounter: 'sky', outcome: 'win', hpRatio, allyHp: [], retreat: null, end: null };
+  return {
+    floor: n,
+    encounter: 'sky',
+    outcome: 'win',
+    hpRatio,
+    allyHp: [],
+    retreat: null,
+    end: null,
+    firstFallen: null,
+    unusedRules: [],
+  };
 }
 
 test('the battle result names the outcome, the encounter, the time and both sides’ HP', () => {
@@ -203,6 +218,60 @@ test('a won match also shows an apprentice whose lesson added experience', () =>
   expect(row).toBeDefined();
   expect(row!.gained).toBe(change!.after - before);
   expect(row!.afterRatio).toBeGreaterThan(row!.beforeRatio);
+});
+
+test('a lost match shows the first fallen ally and each row that never moved, and points Rebuild at the first member', () => {
+  const progress = freshGuild();
+  const run = wonRun(progress, 0);
+  const settle = finishArenaMatch(progress, 0, run);
+  const lose: BattleResult = {
+    ...winResult,
+    outcome: 'lose',
+    allyHpRatio: 0,
+    enemyHpRatio: 0.4,
+    firstFallen: { id: 'mage-2', row: 'back', at: 3 },
+    unusedRules: [
+      { id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] },
+      { id: 'cleric-0', rules: [{ row: 2, text: 'いちばん近い敵 → 攻撃' }] },
+    ],
+    remainingEnemies: [{ kind: 'harpy', count: 2, traits: ['flying'] }],
+  };
+  const model = arenaResultModel({
+    arena: progress,
+    result: lose,
+    settle: { ...settle, won: false, advanced: false, moneyGained: 0 },
+    match: ARENA_MATCHES[0] ?? null,
+    nextMatch: null,
+    opponentCount: 3,
+  });
+  expect(model.report).toEqual({
+    firstFallen: t('result.firstFallen', { className: t('class.mage'), row: t('row.back') }),
+    remainingEnemies: t('result.remainingEnemies', {
+      enemies: t('result.remainingEnemyTraits', {
+        name: t('enemy.harpy'),
+        n: 2,
+        traits: t('trait.flying'),
+      }),
+    }),
+    unusedRules: [
+      t('result.unusedRule', { className: t('class.archer'), row: 1 }),
+      t('result.unusedRule', { className: t('class.cleric'), row: 2 }),
+    ],
+    unusedMemberIndex: 1,
+  });
+  expect(model.report?.remainingEnemies).toBe('残った敵: 鳥 2体（飛ぶ）');
+  expect(resultReportModel({ firstFallen: null, unusedRules: [] })).toBeNull();
+  expect(
+    resultReportModel({
+      firstFallen: { id: 'scout-1-2', row: 'front', at: 1 },
+      unusedRules: [{ id: 'scout-1-2', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }],
+    }),
+  ).toEqual({
+    firstFallen: t('result.firstFallenPlain', { row: t('row.front') }),
+    remainingEnemies: null,
+    unusedRules: [t('result.unusedRulePlain', { row: 1 })],
+    unusedMemberIndex: null,
+  });
 });
 
 test('a lost match shows no gain rows', () => {
@@ -428,6 +497,7 @@ test('the trial dive’s result shows the depth and reward, and Again leads on',
     materials: 4,
     hpRatio: 0.5,
     floors: [floor(1, 0.8), floor(2, 0.5)],
+    unusedRules: [],
   };
   const model = diveResultModel(result, 'forest');
   expect(model.headline).toEqual({ text: t('dive.end.clear'), tone: 'win' });
@@ -498,6 +568,60 @@ test('the guild dive pays each member the same experience and names the stranded
   expect(wiped.expTitle).toBeNull();
   expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));
   expect(wiped.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
+});
+
+test('a wiped dive result shows the first fallen ally of the wipe floor and the rows unused on every floor', () => {
+  const progress = noviceConqueredGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.arenaParty.members.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'wipe';
+  dive!.records = [
+    {
+      ...floor(1, 0),
+      outcome: 'lose',
+      end: 'wipe',
+      firstFallen: { id: 'mage-1', row: 'back', at: 4 },
+      unusedRules: [{ id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }],
+    },
+  ];
+  const model = guildDiveResultModel(progress, dive!);
+  expect(model.report).toEqual({
+    firstFallen: t('result.firstFallen', { className: t('class.mage'), row: t('row.back') }),
+    remainingEnemies: null,
+    unusedRules: [t('result.unusedRule', { className: t('class.archer'), row: 1 })],
+    unusedMemberIndex: 1,
+  });
+
+  const trial = diveResultModel(
+    {
+      end: 'wipe',
+      depth: 0,
+      exp: 0,
+      money: 0,
+      materials: 0,
+      hpRatio: 0,
+      floors: [
+        {
+          ...floor(1, 0),
+          outcome: 'lose',
+          end: 'wipe',
+          firstFallen: { id: 'archer-2', row: 'front', at: 2 },
+          unusedRules: [],
+        },
+      ],
+      unusedRules: [],
+    },
+    'forest',
+  );
+  expect(trial.report?.firstFallen).toBe(
+    t('result.firstFallen', { className: t('class.archer'), row: t('row.front') }),
+  );
+  expect(trial.report?.unusedRules).toEqual([]);
 });
 
 test('a guild dive result shows the first boss defeat and its first reward when the dive records one', () => {

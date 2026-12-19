@@ -19,7 +19,8 @@ import {
   type GuildProgress,
   type MasteryUnlock,
 } from '../../logic/arena.ts';
-import type { BattleOutcome, BattleResult } from '../../logic/battle.ts';
+import { classNameOf } from '../../logic/battle.ts';
+import type { BattleOutcome, BattleResult, FallenAlly, MemberUnusedRules, RemainingEnemy } from '../../logic/battle.ts';
 import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue, RescueOutcome } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
@@ -147,6 +148,7 @@ export interface BattleResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  report: ResultReportModel | null;
   progress: ResultProgressModel | null;
   next: ResultNextModel;
 }
@@ -171,11 +173,85 @@ export function resultFactsModel(result: BattleResult): string[] {
   ];
 }
 
+// The report's lines for a loss: the first ally to fall, the enemies still standing and every row that never moved,
+// as plain statements. It also carries the battle slot index of the first member with an unused row, so Rebuild can
+// open that member's rules.
+export interface ResultReportModel {
+  firstFallen: string | null;
+  remainingEnemies: string | null;
+  unusedRules: string[];
+  unusedMemberIndex: number | null;
+}
+
+export interface ResultReportInput {
+  firstFallen: FallenAlly | null;
+  unusedRules: readonly MemberUnusedRules[];
+  remainingEnemies?: readonly RemainingEnemy[];
+}
+
+export function resultReportModel(input: ResultReportInput): ResultReportModel | null {
+  const firstFallen = input.firstFallen ? firstFallenLine(input.firstFallen) : null;
+  const remainingEnemies = remainingEnemiesLine(input.remainingEnemies ?? []);
+  const unusedRules: string[] = [];
+  for (const member of input.unusedRules) {
+    const className = classNameOf(member.id);
+    for (const rule of member.rules) {
+      unusedRules.push(
+        className
+          ? t('result.unusedRule', { className, row: rule.row })
+          : t('result.unusedRulePlain', { row: rule.row }),
+      );
+    }
+  }
+  if (firstFallen === null && remainingEnemies === null && unusedRules.length === 0) return null;
+  return {
+    firstFallen,
+    remainingEnemies,
+    unusedRules,
+    unusedMemberIndex: unusedMemberIndex(input.unusedRules),
+  };
+}
+
+function firstFallenLine(fallen: FallenAlly): string {
+  const className = classNameOf(fallen.id);
+  const row = t(`row.${fallen.row}`);
+  return className ? t('result.firstFallen', { className, row }) : t('result.firstFallenPlain', { row });
+}
+
+function remainingEnemiesLine(enemies: readonly RemainingEnemy[]): string | null {
+  if (enemies.length === 0) return null;
+  const join = t('result.listJoin');
+  const parts = enemies.map(enemy => {
+    const name = t(`enemy.${enemy.kind}`);
+    const traits = enemy.traits.map(trait => t(`trait.${trait}`)).join(join);
+    return traits
+      ? t('result.remainingEnemyTraits', { name, n: enemy.count, traits })
+      : t('result.remainingEnemy', { name, n: enemy.count });
+  });
+  return t('result.remainingEnemies', { enemies: parts.join(join) });
+}
+
+// The battle's ids end with the party slot index (`archer-1`), the same order the build screen lists its members in.
+function unusedMemberIndex(groups: readonly MemberUnusedRules[]): number | null {
+  const group = groups.find(member => member.rules.length > 0);
+  if (!group || !classNameOf(group.id)) return null;
+  const at = Number(group.id.slice(group.id.lastIndexOf('-') + 1));
+  return Number.isInteger(at) && at >= 0 ? at : null;
+}
+
+// A wiped dive's report: the first ally to fall on its last (wiped) floor, and the rows unused on every floor.
+function diveReportModel(result: DiveResult): ResultReportModel | null {
+  if (result.end !== 'wipe') return null;
+  const wipeFloor = result.floors[result.floors.length - 1];
+  return resultReportModel({ firstFallen: wipeFloor?.firstFallen ?? null, unusedRules: result.unusedRules });
+}
+
 export function battleResultModel(result: BattleResult, encounter: EncounterId): BattleResultModel {
   return {
     headline: resultHeadlineModel(result.outcome),
     match: t(`encounter.${encounter}`),
     facts: resultFactsModel(result),
+    report: result.outcome === 'lose' ? resultReportModel(result) : null,
     progress: null,
     next: homeNextModel(),
   };
@@ -353,6 +429,7 @@ export interface ArenaResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  report: ResultReportModel | null;
   progress: ResultProgressModel;
   gains: ArenaGainModel | null;
   conquest: ConquestModel | null;
@@ -458,6 +535,7 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
     headline: resultHeadlineModel(input.result.outcome),
     match: input.match ? t(`arena.match.${input.match.id}`) : '',
     facts,
+    report: input.result.outcome === 'lose' ? resultReportModel(input.result) : null,
     progress: resultProgressModel(
       input.arena.money - input.settle.moneyGained,
       input.arena.money,
@@ -517,6 +595,7 @@ export interface DiveResultModel {
   headline: ResultHeadlineModel;
   match: string;
   facts: string[];
+  report: ResultReportModel | null;
   progress: ResultProgressModel | null;
   floorsTitle: string | null;
   floors: DiveFloorRowModel[];
@@ -531,6 +610,7 @@ export function diveResultModel(result: DiveResult, dungeon: DungeonId, arena?: 
     headline: diveHeadlineModel(result.end),
     match: t(`dungeon.${dungeon}`),
     facts: [t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })],
+    report: diveReportModel(result),
     progress: arena ? resultProgressModel(arena.money, arena.money, arena, arena) : null,
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
@@ -602,6 +682,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
       t('dive.money', { n: result.money }),
       t('dive.materials', { n: result.materials }),
     ],
+    report: diveReportModel(result),
     progress: resultProgressModel(
       arena.money - dive.money + (rescue ? rescue.cost : 0),
       arena.money,
@@ -806,8 +887,14 @@ export function setResultAudio(audio: ResultAudio): void {
 
 // The examples of the parts the last first win showed, in the order the reveal panel draws them.
 let revealExamples: ArenaExample[] = [];
+// The member whose rules the result's Rebuild button opens, by party order; null when no row went unused.
+let rebuildMemberIndex: number | null = null;
 // The result frame the last battle or dive left, so the small button can open it again after a close.
 let lastResultBox: HTMLElement | null = null;
+
+export function resultRebuildMemberIndex(): number | null {
+  return rebuildMemberIndex;
+}
 
 export function resultFrameOpen(): boolean {
   return !$('glResult').hidden || !$('glDiveResult').hidden;
@@ -929,10 +1016,12 @@ export function showBattleResult(model: BattleResultModel): void {
   const box = $('glResult');
   restoreFightActions();
   box.replaceChildren();
+  rebuildMemberIndex = model.report?.unusedMemberIndex ?? null;
   prepareFightActions();
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.report) body.append(resultReport(model.report));
   if (model.progress) body.append(resultProgress(model.progress));
   box.append(body);
   applyFightActions({ visible: ['glAgain', 'glRebuild'], primary: 'glAgain' });
@@ -950,9 +1039,11 @@ export function showArenaResult(model: ArenaResultModel): void {
   restoreFightActions();
   box.replaceChildren();
   revealExamples = [];
+  rebuildMemberIndex = model.report?.unusedMemberIndex ?? null;
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.report) body.append(resultReport(model.report));
   body.append(resultProgress(model.progress));
   // A win shows what changed in the guild: each member's experience band and the money and materials it gained.
   if (model.gains) body.append(resultGains(model.gains));
@@ -984,10 +1075,12 @@ export function showDiveResult(model: DiveResultModel): void {
   const box = $('glDiveResult');
   restoreFightActions();
   box.replaceChildren();
+  rebuildMemberIndex = model.report?.unusedMemberIndex ?? null;
   prepareFightActions();
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.report) body.append(resultReport(model.report));
   if (model.progress) body.append(resultProgress(model.progress));
   if (model.floorsTitle) {
     body.append(resultNote(model.floorsTitle));
@@ -1008,12 +1101,14 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   const box = $('glDiveResult');
   restoreFightActions();
   box.replaceChildren();
+  rebuildMemberIndex = null;
   prepareFightActions(false);
   $('glBatch').hidden = true;
   box.append(resultHeadline(model.headline));
   if (model.boss) box.append(resultBossReveal(model.boss));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.report) body.append(resultReport(model.report));
   body.append(resultProgress(model.progress));
   if (model.record) body.append(resultNote(model.record));
   if (model.wear) body.append(resultNote(model.wear));
@@ -1299,6 +1394,23 @@ function resultMatchName(name: string): HTMLElement {
   const line = document.createElement('div');
   line.className = 'result-match';
   line.textContent = name;
+  return line;
+}
+
+function resultReport(model: ResultReportModel): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'result-report';
+  box.dataset.resultReport = '';
+  if (model.firstFallen) box.append(reportLine(model.firstFallen));
+  if (model.remainingEnemies) box.append(reportLine(model.remainingEnemies));
+  for (const text of model.unusedRules) box.append(reportLine(text));
+  return box;
+}
+
+function reportLine(text: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-line';
+  line.textContent = text;
   return line;
 }
 

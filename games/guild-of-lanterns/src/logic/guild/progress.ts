@@ -76,6 +76,7 @@ export interface GuildProgress {
   trainingNoticeSeen: boolean; // the home's notice that the training hall can be built has been taken
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
+  homeLossFact: string | null; // the last lost match's one-line fact, shown in the home bubble until a win or a dive's end
 }
 
 // The dungeons the guild's conquered leagues have opened, in the dungeon table's order.
@@ -158,6 +159,7 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     trainingNoticeSeen: false,
     introClosed: false,
     clearSeen: false,
+    homeLossFact: null,
   };
   refreshOpenDungeons(progress);
   normalizeFormation(progress);

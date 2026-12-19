@@ -52,6 +52,9 @@
   - 荒れの3段は `DUNGEON_WEAR_TUNE.quietBelow` より下で「静か」、`roughBelow` より下で「荒れ気味」、それ以上で「荒れている」とする。割合の表示は `dungeonWearRewardPct` in `src/logic/guild/diveWear.ts`。
   - 潜行が終わるたびに、そのダンジョンの記録の最深の抜けた階を、抜けた階の数と比べて深ければ更新する。踏破した潜行は踏破した回数を1つ足す。記録は潜行の精算で更新する。定義は `recordDiveDepth` in `src/logic/guild/depthRecord.ts`。
 - 階の戦闘の種は、潜行の種と階の番号から `floorSeed` で決める。同じ種と設定なら同じ潜行になる。
+- 各階の `DiveFloor` は、その階で最初に倒れた味方と、その階で一度も当たらなかった作戦の行を持つ。ギルドの潜行では仲間の id を `GuildDiveMember.id` で持ち、試作の潜行では戦闘の味方の id のままにする。
+  - `DiveResult` は潜行全体で一度も当たらなかった行を `unusedRules` にまとめる。どの階でも0回だった行だけを残す。定義は `unusedRulesAcross` in `src/logic/battle/report.ts`。
+  - これらの報告の材料は保存に含めない。結果の枠に出すまでの材料として、`BattleResult`・`DiveFloor`・`DiveResult` が持つ。
 - 精算した組の結果は、全部の組が帰るまで `GuildProgress.settledDives` に取っておく。全部帰ったら `guildBatchResult` in `src/logic/guildDive.ts` が、組ごとの終わり方・深さ・経験・お金と素材・遭難と、合計を返す。
 - 試作の画面は `createDive` で潜行を作り、`startDiveBattle` で階の戦闘を始め、`finishFloor` で次の階へ進む。`runDive` は最後まで回して `DiveResult` を返す。
   - 試作の画面の潜行は、味方のレベルを画面から選び、敵は敵表のレベルで戦う。ギルドの潜行は `floorLevels` の階ごとのレベルで戦う。
@@ -91,6 +94,7 @@
   - 主を初めて倒した踏破では、見出しの下に主を討伐した文と初回の報酬の行を出す。2回目以降の踏破では出さない。主がリーグの関所なら、そのリーグに挑めるようになった文も添える。定義は `guildDiveResultModel` in `src/ui/screens/result.ts`。
   - 帰還と踏破では、`DIVE_TUNE.moneyPerFloor` × 深さを素材として出し、仲間ごとに入った経験を名前の横に出す。全員の経験が0のときは経験の行を出さない。経験の行には、レベルが上がった仲間は「Lv（前） → （後）」、上限に届いた仲間は「上限」を添える。
   - 全滅では素材と経験は0になり、遭難した階を1行で出す。連盟の救援が来たときは遭難の行の代わりに、手当てを受けて戻ったことと、払ったお金か借りの額を1行で出す。救助で戻った仲間がいるときは、無事に戻った仲間と倒れて戻った仲間を1行ずつ出す。
+  - 全滅のときは、要点の下に最後の階で最初に倒れた味方と、全階で一度も当たらなかった作戦の行を出す。最初に倒れた味方は「最初に倒れた: 〈職業〉（〈列〉）」、行は「動かなかった行: 〈職業〉 n行目」の形で、職業が分からなければ「味方」と書く。定義は `resultReportModel`・`diveReportModel` in `src/ui/screens/result.ts`。
 - 2組以上をまとめて送ったときは、全部の組が帰るまで組ごとの結果を保持し、1枚の結果の枠に組ごとの終わり方・深さ・経験・お金と素材・遭難と合計を出す。定義は `guildBatchResult` in `src/logic/guildDive.ts`・`showGuildBatchResult` in `src/ui/screens/result.ts`。
   - ボタンは「ホームへ」と、遭難した組があれば「救助へ」。「救助へ」は受付のタブを開く。
   - 1組だけ送ったときは、今の潜行と同じ戦う画面と結果の枠を使い、眺める画面は出さない。
