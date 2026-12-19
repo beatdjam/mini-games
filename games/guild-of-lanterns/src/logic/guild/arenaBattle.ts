@@ -21,7 +21,7 @@ import {
   type GuildProgress,
 } from './progress.ts';
 import { refreshScoutCandidates } from './roster.ts';
-import { memberEquipmentBonus } from './equipment.ts';
+import { memberEquipmentBonus, memberEquipmentEffects } from './equipment.ts';
 import { recordMatchEndWear } from './diveWear.ts';
 import { trainApprentices } from './facility.ts';
 import { arenaSkillKey, dropUsedFresh, leagueConquered, type MasteryUnlock } from './rewards.ts';
@@ -59,6 +59,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
   const growth = members.map(member => memberGrowth(progress, member.id));
   const equipment = members.map(member => memberEquipmentBonus(progress, member.id));
   const aptitude = members.map(member => member.aptitude);
+  const effects = members.map(member => memberEquipmentEffects(progress, member.id));
   const partyGambits = members.map((member, at) =>
     normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
   );
@@ -80,6 +81,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
     masteryRanks: ranks,
     equipment,
     aptitude,
+    effects,
   });
 }
 

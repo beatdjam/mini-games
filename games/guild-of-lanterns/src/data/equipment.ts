@@ -1,7 +1,7 @@
-// The equipment: the three slots, the items a guild may buy and equip, and the cap on their stat bonus. An item adds
-// a percentage to a member's HP, attack, defence or speed; a weapon is limited to some classes, while armour and
-// accessories fit everyone. An item joins the shop once the guild's level cap reaches its `shopCap`. Everything here
-// is provisional (仮).
+// The equipment: the three slots, the items a guild may buy and equip, the cap on their stat bonus and the tactic
+// effects some items carry. An item adds a percentage to a member's HP, attack, defence or speed; a weapon is limited
+// to some classes, while armour and accessories fit everyone. An item joins the shop once the guild's level cap
+// reaches its `shopCap`. Everything here is provisional (仮).
 import type { ClassKind } from './types.ts';
 
 export type EquipmentSlot = 'weapon' | 'armor' | 'accessory';
@@ -18,12 +18,30 @@ export interface EquipmentBonus {
 // What one member has equipped in each slot, by item id. A missing slot is empty.
 export type EquipmentLoadout = Partial<Record<EquipmentSlot, string>>;
 
+// The four tactic effects an item can carry. `mul` is the strength of the effect; each battle applies it to its own
+// value: `flyingAim` to the archer's bonus on a flying enemy, `fastCast` to a mage's or cleric's gauge speed,
+// `longTaunt` to the taunt's seconds, and `strongGuard` divides the damage taken while guarding. Missing kinds do
+// nothing.
+export type EquipmentEffectKind = 'flyingAim' | 'fastCast' | 'longTaunt' | 'strongGuard';
+
+export interface EquipmentEffect {
+  kind: EquipmentEffectKind;
+  mul: number;
+}
+
+export type EquipmentEffects = Partial<Record<EquipmentEffectKind, number>>;
+
+export function equipmentEffectMul(effects: EquipmentEffects | undefined, kind: EquipmentEffectKind): number {
+  return effects?.[kind] ?? 1;
+}
+
 export interface EquipmentItem {
   id: string;
   name: string; // the i18n key of the item's name
   slot: EquipmentSlot;
   classes?: readonly ClassKind[]; // weapons only: the classes that may equip it; missing fits every class
   bonus: Partial<EquipmentBonus>; // percentage points; missing stats add nothing
+  effect?: EquipmentEffect; // tactic effect; effect items keep their stat bonus small
   price: number; // money the shop asks
   shopCap: number; // the guild's level cap at which the item joins the shop
 }
@@ -155,6 +173,43 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
     shopCap: 15,
   },
   {
+    id: 'galeBow',
+    name: 'equipment.name.galeBow',
+    slot: 'weapon',
+    classes: ['archer'],
+    bonus: { atk: 4, speed: 2 },
+    effect: { kind: 'flyingAim', mul: 1.25 },
+    price: 120,
+    shopCap: 15,
+  },
+  {
+    id: 'chantCharm',
+    name: 'equipment.name.chantCharm',
+    slot: 'accessory',
+    bonus: { speed: 4 },
+    effect: { kind: 'fastCast', mul: 1.15 },
+    price: 106,
+    shopCap: 15,
+  },
+  {
+    id: 'tauntCharm',
+    name: 'equipment.name.tauntCharm',
+    slot: 'accessory',
+    bonus: { hp: 4, def: 2 },
+    effect: { kind: 'longTaunt', mul: 1.25 },
+    price: 166,
+    shopCap: 15,
+  },
+  {
+    id: 'guardPlate',
+    name: 'equipment.name.guardPlate',
+    slot: 'armor',
+    bonus: { hp: 4, def: 4 },
+    effect: { kind: 'strongGuard', mul: 1.25 },
+    price: 150,
+    shopCap: 15,
+  },
+  {
     id: 'knightBlade',
     name: 'equipment.name.knightBlade',
     slot: 'weapon',
@@ -211,6 +266,43 @@ export const EQUIPMENT_ITEMS: readonly EquipmentItem[] = [
     slot: 'accessory',
     bonus: { speed: 15, atk: 14, def: -6 },
     price: 180,
+    shopCap: 30,
+  },
+  {
+    id: 'eagleBow',
+    name: 'equipment.name.eagleBow',
+    slot: 'weapon',
+    classes: ['archer'],
+    bonus: { atk: 8, speed: 4 },
+    effect: { kind: 'flyingAim', mul: 1.5 },
+    price: 300,
+    shopCap: 30,
+  },
+  {
+    id: 'starCharm',
+    name: 'equipment.name.starCharm',
+    slot: 'accessory',
+    bonus: { speed: 7 },
+    effect: { kind: 'fastCast', mul: 1.25 },
+    price: 270,
+    shopCap: 30,
+  },
+  {
+    id: 'warCryCharm',
+    name: 'equipment.name.warCryCharm',
+    slot: 'accessory',
+    bonus: { hp: 6, def: 3 },
+    effect: { kind: 'longTaunt', mul: 1.5 },
+    price: 346,
+    shopCap: 30,
+  },
+  {
+    id: 'aegisPlate',
+    name: 'equipment.name.aegisPlate',
+    slot: 'armor',
+    bonus: { hp: 5, def: 8 },
+    effect: { kind: 'strongGuard', mul: 1.5 },
+    price: 360,
     shopCap: 30,
   },
 ];

@@ -110,8 +110,9 @@
 
 ### 装備と店
 
-- 装備は武器・防具・装身具の3枠で、仲間1人は枠ごとに1つ付けられる。定義は `EQUIPMENT_ITEMS`・`EQUIPMENT_TUNE` in `src/data/equipment.ts`、仕組みは `buyItem`・`sellItem`・`equipItem`・`unequipItem`・`memberEquipmentBonus`・`shopStock` in `src/logic/guild/equipment.ts`。
-  - 品は id・名前・枠・武器だけ使える職業・能力の上乗せ（HP・攻撃・防御・速さの%）・値段・店に並ぶギルドの上限を持つ。上乗せには長所と短所のある品を混ぜる。
+- 装備は武器・防具・装身具の3枠で、仲間1人は枠ごとに1つ付けられる。定義は `EQUIPMENT_ITEMS`・`EQUIPMENT_TUNE` in `src/data/equipment.ts`、仕組みは `buyItem`・`sellItem`・`equipItem`・`unequipItem`・`memberEquipmentBonus`・`memberEquipmentEffects`・`shopStock` in `src/logic/guild/equipment.ts`。
+  - 品は id・名前・枠・武器だけ使える職業・能力の上乗せ（HP・攻撃・防御・速さの%）・効果・値段・店に並ぶギルドの上限を持つ。上乗せには長所と短所のある品を混ぜる。
+  - 効果は `flyingAim`・`fastCast`・`longTaunt`・`strongGuard` の4種で、効果のある品は能力の上乗せを小さくする。`flyingAim` は弓使いが飛ぶ敵を攻撃するときの倍率、`fastCast` は魔法使いと僧侶の行動ゲージの速さ、`longTaunt` は挑発の時間、`strongGuard` は守っているときに受けるダメージに掛かる。値は14章。
   - 武器は剣士の剣・弓使いの弓・魔法使いの杖・僧侶の錫杖で、使える職業を武器だけに限る。防具と装身具はどの職業も使える。
   - 店の品ぞろえは `shopStock` が、品の `shopCap` が今のギルドの上限のレベル以下になった品を並べる。
   - 買うと値段をお金から払い、品を倉庫に1つ入れる。売ると倉庫の品を1つ消し、値段の半額をお金に足す。装備中の品は売れないので、先に外す。
@@ -120,7 +121,8 @@
   - 武器を使えない職業の仲間には付けられない。仲間が解雇・ロストすると、付けていた品は倉庫へ戻る。
 - 装備の上乗せは `memberStats` で HP・攻撃・防御・速さに足し、MP・気力には足さない。装備の上乗せの合計は能力ごとに `EQUIPMENT_TUNE.arenaCapPct` で止め、闘技場と潜行の両方で同じ上限を掛ける。定義は `memberStats` in `src/logic/memberStats.ts`。
   - 装備の上限は装備の上乗せだけに掛け、伸び方の最深の差と素質は上限に数えずに別に掛ける。
-  - 戦闘へは `BattleOptions.equipment` で各枠の上乗せを渡す。闘技場は `startArenaBattle`、潜行は `startGuildDiveBattle` が渡す。
+  - 戦闘へは `BattleOptions.equipment` で各枠の上乗せを渡し、`BattleOptions.effects` で各枠の効果の倍率を渡す。闘技場は `startArenaBattle`、潜行は `startGuildDiveBattle` が渡す。
+  - 効果の倍率は `memberEquipmentEffects` が、その仲間が付けている品だけから効果の種ごとにまとめる。
   - 潜行が各階で持つ最大 HP・MP・気力は、装備込みの `memberStats` から出し、戦闘の最大値と一致させる。
 
 ### 名簿・解雇・引退・スカウト

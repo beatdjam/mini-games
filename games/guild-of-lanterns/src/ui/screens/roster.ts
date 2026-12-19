@@ -52,7 +52,7 @@ import { writeGuildProgress } from '../arenaSave.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { skillActions } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
-import { equipmentBonusText, equipmentMark, equipmentSlotName } from '../parts/equipment.ts';
+import { equipmentBonusText, equipmentEffectText, equipmentMark, equipmentSlotName } from '../parts/equipment.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
@@ -122,6 +122,7 @@ export interface RosterEquipmentSlotModel {
   itemId: string | null;
   itemName: string | null;
   bonus: string | null;
+  effect: string | null;
   canUnequip: boolean;
   choices: RosterEquipmentChoiceModel[];
 }
@@ -407,6 +408,7 @@ function memberEquipmentSlots(arena: GuildProgress, member: GuildMember): Roster
       itemId: equipped?.id ?? null,
       itemName: equipped ? t(equipped.name) : null,
       bonus: equipped ? equipmentBonusText(equipped) : null,
+      effect: equipped ? equipmentEffectText(equipped) : null,
       canUnequip: equipped !== undefined,
       choices,
     };
@@ -703,6 +705,12 @@ function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | nul
     name.className = 'roster-equip-slot-name';
     name.textContent = entry.itemName ?? t('guild.equipmentEmpty');
     button.append(mark, label, name);
+    if (entry.effect) {
+      const effect = document.createElement('span');
+      effect.className = 'roster-equip-slot-effect';
+      effect.textContent = entry.effect;
+      button.append(effect);
+    }
     cell.append(button);
     slots.append(cell);
   }

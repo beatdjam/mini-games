@@ -1,7 +1,7 @@
 // The shapes one battle passes around: a character, its run, the events of a step and the result. Nothing here runs.
 import type { Rng } from '@engine/core/index.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
-import type { EquipmentBonus } from '../../data/equipment.ts';
+import type { EquipmentBonus, EquipmentEffects } from '../../data/equipment.ts';
 import type { GrowthKind, MemberAptitude } from '../../data/growth.ts';
 import type { GambitActor } from '../gambit.ts';
 import type { BattleRules } from '../../data/rules.ts';
@@ -57,6 +57,7 @@ export interface Combatant extends GambitActor {
   slowTimer: number; // s left before the character's gauge fills at its usual rate
   wardTimer: number; // s left before the cleric's ward stops keeping the damage down
   interrupts: number; // how many casts an archer has interrupted
+  effects: EquipmentEffects; // tactic effect multipliers from the character's equipped items; none for enemies
 }
 
 // One source of gambit rules. The comparison and the tests pass the class sets; the page passes one list per party
@@ -84,6 +85,7 @@ export type BattleOptions = BattleGambits &
     masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
     equipment?: readonly (Partial<EquipmentBonus> | undefined)[]; // each party slot's equipment bonus; left out, none
     aptitude?: readonly (Partial<MemberAptitude> | undefined)[]; // each party slot's aptitude lean; left out, none
+    effects?: readonly (EquipmentEffects | undefined)[]; // each party slot's tactic effects; left out, none
   };
 
 // One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.

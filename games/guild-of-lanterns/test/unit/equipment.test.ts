@@ -48,7 +48,7 @@ test('the shop stock grows with the guild level cap', () => {
   expect(shopStock(horde).map(entry => entry.id)).not.toContain('knightBlade');
   expect(shopStock(all)).toHaveLength(EQUIPMENT_ITEMS.length);
   expect(shopStock(all).map(entry => entry.id)).toContain('knightBlade');
-  expect(EQUIPMENT_ITEMS).toHaveLength(21);
+  expect(EQUIPMENT_ITEMS).toHaveLength(29);
 });
 
 test('buying pays the price into the warehouse and selling returns half', () => {

@@ -135,6 +135,7 @@ export {
   equipItem,
   equippedSlots,
   memberEquipmentBonus,
+  memberEquipmentEffects,
   sellItem,
   shopStock,
   shopStockAtCap,

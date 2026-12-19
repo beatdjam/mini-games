@@ -28,6 +28,12 @@ export function equipmentBonusText(item: EquipmentItem): string {
   return parts.join(t('equipment.bonusSep'));
 }
 
+// The item's tactic effect as one short sentence, or null when it has none.
+export function equipmentEffectText(item: EquipmentItem): string | null {
+  const effect = item.effect;
+  return effect ? t(`equipment.effect.${effect.kind}`) : null;
+}
+
 // One slot's small mark: a sword, a shield or a ring drawn by CSS.
 export function equipmentMark(slot: EquipmentSlot): HTMLElement {
   const mark = document.createElement('span');

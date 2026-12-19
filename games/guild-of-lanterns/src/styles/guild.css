@@ -1585,6 +1585,14 @@
   overflow-wrap: anywhere;
 }
 
+.roster-equip-slot-effect {
+  max-width: 100%;
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
 .roster-equip-picker {
   display: flex;
   flex-direction: column;
@@ -1986,6 +1994,13 @@
 .shop-bonus {
   font-size: var(--gl-font-small);
   font-weight: 700;
+  line-height: 1.3;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
+.shop-effect {
+  font-size: var(--gl-font-tiny);
   line-height: 1.3;
   color: var(--gl-lamp-soft);
   overflow-wrap: anywhere;
