@@ -98,10 +98,10 @@ export function renderShop(): void {
   for (const card of model.warehouse) warehouse.append(warehouseItemCard(card));
 }
 
-function itemCardHead(slot: EquipmentSlot, name: string, slotName: string): HTMLElement {
+function itemCardHead(slot: EquipmentSlot, name: string, slotName: string, itemId: string): HTMLElement {
   const head = document.createElement('div');
   head.className = 'shop-card-head';
-  const mark = equipmentMark(slot);
+  const mark = equipmentMark(slot, itemId);
   mark.classList.add('shop-card-mark');
   const title = document.createElement('h3');
   title.className = 'shop-name';
@@ -156,7 +156,7 @@ function stockCard(card: ShopItemModel): HTMLElement {
   const reason = reasonNode(card.reason);
   if (reason) action.append(reason);
   foot.append(price, action);
-  item.append(itemCardHead(card.slot, card.name, card.slotName), classes, bonus);
+  item.append(itemCardHead(card.slot, card.name, card.slotName, card.id), classes, bonus);
   if (effect) item.append(effect);
   item.append(foot);
   return item;
@@ -179,7 +179,7 @@ function warehouseItemCard(card: ShopWarehouseItemModel): HTMLElement {
   sell.dataset.shopSell = card.id;
   sell.textContent = t('guild.shopSell');
   foot.append(price, sell);
-  item.append(itemCardHead(card.slot, card.name, card.slotName), classes, bonus);
+  item.append(itemCardHead(card.slot, card.name, card.slotName, card.id), classes, bonus);
   if (effect) item.append(effect);
   item.append(foot);
   return item;

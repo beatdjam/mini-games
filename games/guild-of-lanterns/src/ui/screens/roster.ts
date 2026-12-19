@@ -697,7 +697,7 @@ function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | nul
     button.dataset.rosterEquipSlot = entry.slot;
     button.setAttribute('aria-expanded', String(openSlot === entry.slot));
     if (entry.itemId) button.classList.add('filled');
-    const mark = equipmentMark(entry.slot);
+    const mark = equipmentMark(entry.slot, entry.itemId);
     const label = document.createElement('span');
     label.className = 'roster-equip-slot-label';
     label.textContent = entry.label;
@@ -731,13 +731,14 @@ function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | nul
       button.className = 'roster-equip-pick';
       button.dataset.rosterEquipMember = model.id;
       button.dataset.rosterEquipItem = choice.id;
+      const mark = equipmentMark(open.slot, choice.id);
       const name = document.createElement('span');
       name.className = 'roster-equip-pick-name';
       name.textContent = choice.name;
       const bonus = document.createElement('span');
       bonus.className = 'roster-equip-pick-bonus';
       bonus.textContent = choice.bonus;
-      button.append(name, bonus);
+      button.append(mark, name, bonus);
       picker.append(button);
     }
     if (open.canUnequip) {
