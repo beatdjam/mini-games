@@ -253,8 +253,11 @@ export function renderHome(): void {
   const loss = $('glHomeLoss');
   loss.textContent = arena.homeLossFact ?? '';
   loss.hidden = arena.homeLossFact === null;
+  const inheritance = $('glHomeInheritance');
+  inheritance.textContent = arena.homeInheritanceFact ?? '';
+  inheritance.hidden = arena.homeInheritanceFact === null;
   $('glHomeHeading').hidden = cards.length === 0;
-  $('glHomeBubble').hidden = cards.length === 0 && arena.homeLossFact === null;
+  $('glHomeBubble').hidden = cards.length === 0 && arena.homeLossFact === null && arena.homeInheritanceFact === null;
   $('glHomeGoal').textContent = nextGoal(arena);
   $('glHomeGreeting').textContent = t('home.noticeCount', { n: cards.length });
   const entries = $('glHomeEntries');

@@ -78,7 +78,7 @@
   - 素質は HP・攻撃・防御・速さのうち `minStats`〜`maxStats` 項目に、`minPct`〜`maxPct` の間の `stepPct` 刻みで0でない割合を持つ。残りの項目は0になる。
   - 素質はギルドの種から引く列を1つ足して決める。顔・名前・気質・伸び方・上限・条件を引く列の順は変えない。
   - 8つの枠（`ROSTER`）の素質はくじではなく枠が決め、全項目を0にする。
-- 仲間ごとに教師から受けた継承を持つ。仲間は `GuildMember.inheritance` に能力・技・条件のうち受けたものを保存する。
+- 仲間ごとに教師から受けた継承を持つ。仲間は `GuildMember.inheritance` に能力・技・条件のうち受けたものを保存し、種類ごとに教師の名前の鍵を `GuildMember.inheritance.from` に持つ。
   - 能力の継承は HP・攻撃・防御・速さに掛かる割合で、素質とは別に持つ。
   - 技の継承は、本来の熟練の段より前にその技を使えるようにする。`memberMasteryActions` in `src/data/roster.ts`。
   - 条件の継承は、キャラの条件とは別に使える条件を1つ足す。`memberConditionKinds` in `src/data/roster.ts`。
@@ -176,3 +176,4 @@
   - 技は教師が覚えた熟練の技のうち1つを渡す。条件は教師のキャラの条件を渡す。
   - 完了したとき、教師が個人の上限まで育っていれば弟子の個人の上限を `INHERITANCE_TUNE.capBoost.from`〜`to` レベル上げる。教師の世代が深いほど上げ幅を増やし、`INHERITANCE_TUNE.capBoost.max` で止める。
   - 継承の進み具合は `GuildProgress.inheritances` に教師ごとに持ち、通算の人数は `GuildProgress.inheritanceTaught` に持つ。
+  - 継承が完了したときは、ホームの掲示板に1行出す。文は `GuildProgress.homeInheritanceFact` に持つ（11章）。

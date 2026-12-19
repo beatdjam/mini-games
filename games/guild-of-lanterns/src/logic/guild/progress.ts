@@ -89,6 +89,7 @@ export interface GuildProgress {
   introClosed: boolean; // the guild's how-to-play panel is folded away
   clearSeen: boolean; // the clear screen has been shown once
   homeLossFact: string | null; // the last lost match's one-line fact, shown in the home bubble until a win or a dive's end
+  homeInheritanceFact: string | null; // the last finished inheritance's one-line fact, shown in the home bubble until the next end
 }
 
 // The dungeons the guild's conquered leagues have opened, in the dungeon table's order.
@@ -177,6 +178,7 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     introClosed: false,
     clearSeen: false,
     homeLossFact: null,
+    homeInheritanceFact: null,
   };
   refreshOpenDungeons(progress);
   normalizeFormation(progress);

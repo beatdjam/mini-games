@@ -122,6 +122,9 @@ export {
   buildFacility,
   facilityCost,
   facilityStage,
+  inheritanceAbilityPct,
+  inheritanceBlock,
+  inheritanceSkillChoices,
   openTrainingHall,
   removeApprentice,
   removeTeacher,
@@ -131,6 +134,7 @@ export {
   trainingHallOpen,
   trainApprentices,
   type FacilityKind,
+  type InheritanceBlock,
 } from './guild/facility.ts';
 export {
   buyItem,

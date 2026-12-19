@@ -688,8 +688,9 @@ function markRetreatHit(rowIndex: number | null = null): void {
 
 function showDiveResult(dive: DiveState): void {
   const arena = guildArena();
-  if (arena.homeLossFact !== null) {
+  if (arena.homeLossFact !== null || arena.homeInheritanceFact !== null) {
     arena.homeLossFact = null;
+    arena.homeInheritanceFact = null;
     writeGuildProgress(arena);
   }
   paintDiveResult(diveResultModel(diveResult(dive), dungeonId(), arena));

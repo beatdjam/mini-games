@@ -55,6 +55,14 @@ import { emblemImage } from '../parts/emblems.ts';
 import { equipmentBonusText, equipmentEffectText, equipmentMark, equipmentSlotName } from '../parts/equipment.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
+import {
+  activeInheritanceOf,
+  inheritanceActiveLineText,
+  inheritanceWhatLabel,
+  inheritanceProgressText,
+  receivedInheritanceRows,
+  type ReceivedInheritanceRow,
+} from '../inheritance.ts';
 import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
 import { makeCondition } from '../save.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
@@ -93,6 +101,7 @@ export interface RosterCardModel {
   cap: number;
   atPersonalCap: boolean;
   marks: RosterMarkModel[];
+  inheritance: string | null;
   revive: RosterReviveModel | null;
   dismiss: RosterActionModel;
   retire: RosterActionModel | null;
@@ -176,6 +185,12 @@ export interface RosterHireModel {
   reason: string | null;
 }
 
+export interface RosterInheritanceModel {
+  progress: string | null;
+  what: string | null;
+  received: ReceivedInheritanceRow[];
+}
+
 // The detail panel's content: the member's level against its caps, its growth, its experience band, its numbers, the
 // skills it holds and the ones still to come, and the conditions it carries. A scout waiting at the desk has no
 // experience band yet and carries the hire button instead.
@@ -203,6 +218,7 @@ export interface RosterDetailModel {
   selected: ActionKind | null;
   effect: string | null;
   conditions: RosterConditionModel[];
+  inheritance: RosterInheritanceModel;
   future: RosterFutureSkillModel[];
   preHire: boolean;
   hire: RosterHireModel | null;
@@ -265,12 +281,14 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
         : stranded !== null
           ? t('reason.dismissStranded')
           : t('reason.dismissPartyLast');
+  const found = activeInheritanceOf(arena, id);
   return {
     id,
     level: path.level,
     cap: path.cap,
     atPersonalCap: memberAtPersonalCap(arena, id),
     marks,
+    inheritance: found ? inheritanceActiveLineText(arena, found) : null,
     revive: downed
       ? {
           label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
@@ -423,6 +441,7 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
     effect: describeAction(action, opponentCount || undefined),
   }));
   const chosen = skills.find(skill => skill.action === input.selectedSkill) ?? null;
+  const found = activeInheritanceOf(arena, member.id);
   const future: RosterFutureSkillModel[] = [];
   const ranks = [...new Set((member.mastery ?? []).map(step => step.rank).filter(at => at > rank))].sort(
     (a, b) => a - b,
@@ -457,6 +476,7 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
       growth,
       member.aptitude ?? zeroAptitude(),
       input.equipmentBonus ?? undefined,
+      member.inheritance?.ability,
     ),
     equipment: input.equipment,
     skills,
@@ -467,6 +487,11 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
       name: t(`condition.${condition}`),
       hint: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
     })),
+    inheritance: {
+      progress: found ? inheritanceProgressText(found.active) : null,
+      what: found ? inheritanceWhatLabel(arena, found) : null,
+      received: receivedInheritanceRows(member),
+    },
     future,
     preHire: input.preHire,
     hire: input.hire,
@@ -551,6 +576,13 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
       marks.append(node);
     }
     body.append(marks);
+  }
+  if (card.inheritance) {
+    const line = document.createElement('span');
+    line.className = 'roster-inheritance';
+    line.dataset.rosterInheritance = card.id;
+    line.textContent = card.inheritance;
+    body.append(line);
   }
   const controls = document.createElement('div');
   controls.className = 'roster-controls';
@@ -645,6 +677,7 @@ export function rosterDetailPanel(
   const equipment = detailEquipment(model, openEquipmentSlot);
   if (equipment) blocks.append(equipment);
   blocks.append(detailLevel(model));
+  blocks.append(detailInheritance(model));
   blocks.append(detailSkills(model));
   blocks.append(detailConditions(model));
   const future = detailFuture(model);
@@ -834,6 +867,49 @@ function detailLevel(model: RosterDetailModel): HTMLElement {
   return section;
 }
 
+// The inheritance in progress with its stage and what the teacher passes on, then the inheritances the member
+// already received, each with the teacher it came from. A member with neither says none.
+function detailInheritance(model: RosterDetailModel): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block roster-detail-inheritance';
+  section.dataset.rosterInheritance = model.id;
+  if (model.inheritance.progress) {
+    const active = document.createElement('div');
+    active.className = 'roster-detail-inheritance-active';
+    const progress = document.createElement('span');
+    progress.className = 'roster-detail-inheritance-progress';
+    progress.textContent = model.inheritance.progress;
+    active.append(progress);
+    if (model.inheritance.what) {
+      const what = document.createElement('span');
+      what.className = 'roster-detail-inheritance-what';
+      what.textContent = model.inheritance.what;
+      active.append(what);
+    }
+    section.append(active);
+  }
+  section.append(heading(t('guild.detail.inheritance'), 'roster-detail-heading', 'h3'));
+  if (model.inheritance.received.length === 0) {
+    const none = document.createElement('span');
+    none.className = 'roster-detail-none';
+    none.textContent = t('guild.detail.none');
+    section.append(none);
+    return section;
+  }
+  const list = document.createElement('div');
+  list.className = 'roster-detail-inheritance-list';
+  for (const row of model.inheritance.received) {
+    const line = document.createElement('span');
+    line.className = 'roster-detail-inheritance-row';
+    line.dataset.inheritanceKind = row.kind;
+    if (row.stat) line.dataset.inheritanceStat = row.stat;
+    line.textContent = row.line;
+    list.append(line);
+  }
+  section.append(list);
+  return section;
+}
+
 function detailSkills(model: RosterDetailModel): HTMLElement {
   const section = document.createElement('section');
   section.className = 'roster-detail-block';
@@ -964,9 +1040,12 @@ function memberStatRowsFor(
   growth: GrowthKind,
   aptitude: Partial<MemberAptitude>,
   equipmentBonus?: EquipmentBonus,
+  inheritance?: Partial<MemberAptitude>,
 ): RosterStatModel[] {
-  const base = statValuesFor(classKind, level, rank, growth, aptitude);
-  const values = equipmentBonus ? statValuesFor(classKind, level, rank, growth, aptitude, equipmentBonus) : base;
+  const base = statValuesFor(classKind, level, rank, growth, aptitude, undefined, inheritance);
+  const values = equipmentBonus
+    ? statValuesFor(classKind, level, rank, growth, aptitude, equipmentBonus, inheritance)
+    : base;
   const changed = (before: number, after: number): number | null => (before === after ? null : before);
   const rows: RosterStatModel[] = [
     {

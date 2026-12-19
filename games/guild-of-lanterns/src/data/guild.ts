@@ -75,6 +75,7 @@ export interface MemberInheritance {
   ability?: MemberAptitude; // percentages added to HP, attack, defence and speed, separate from aptitude
   skill?: ActionKind; // a mastery skill learned before its rank
   condition?: ConditionKind; // one more condition the member may use
+  from?: Partial<Record<InheritanceKind, string>>; // each kind's teacher name key
 }
 
 export const INHERITANCE_TUNE = {

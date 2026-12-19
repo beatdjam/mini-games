@@ -163,8 +163,8 @@ test('a version 24 save’s dive in progress is read with the load of its cleare
   const current = JSON.parse(JSON.stringify(guildSaveShape(progress))) as RawGuildSave & {
     dives: Record<string, unknown>[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(31);
-  expect(current.v).toBe(31);
+  expect(ARENA_SAVE_VERSION).toBe(32);
+  expect(current.v).toBe(32);
   const { money, materials, carryOverflow, ...oldDive } = current.dives[0]!;
   void money;
   void materials;

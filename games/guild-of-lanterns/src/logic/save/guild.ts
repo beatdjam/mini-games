@@ -85,7 +85,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 31;
+export const ARENA_SAVE_VERSION = 32;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -133,6 +133,7 @@ export interface RawGuildSave {
   introClosed?: unknown;
   clearSeen?: unknown;
   homeLossFact?: unknown;
+  homeInheritanceFact?: unknown;
 }
 
 export function defaultGuildSave(): GuildProgress {
@@ -190,6 +191,9 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
     inheritanceTaught: {},
     members: withEmptyInheritanceMembers(raw.members),
   }),
+  // Version 31 kept no inheritance's teacher name and no home line for a finished inheritance: each saved inherited
+  // kind reads without a teacher name, and the home starts without the line.
+  31: raw => ({ ...raw, homeInheritanceFact: null }),
 };
 
 function withEmptyInheritanceMembers(raw: unknown): unknown {
@@ -425,6 +429,8 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     introClosed: data.introClosed === true,
     clearSeen: data.clearSeen === true,
     homeLossFact: typeof data.homeLossFact === 'string' && data.homeLossFact !== '' ? data.homeLossFact : null,
+    homeInheritanceFact:
+      typeof data.homeInheritanceFact === 'string' && data.homeInheritanceFact !== '' ? data.homeInheritanceFact : null,
   };
   openTrainingHall(progress);
   refreshOpenDungeons(progress);
@@ -510,6 +516,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     introClosed: progress.introClosed,
     clearSeen: progress.clearSeen,
     homeLossFact: progress.homeLossFact,
+    homeInheritanceFact: progress.homeInheritanceFact,
   };
 }
 
@@ -1108,6 +1115,15 @@ function readMemberInheritance(raw: unknown): MemberInheritance {
   }
   if (typeof saved.condition === 'string' && (CONDITION_KINDS as readonly string[]).includes(saved.condition)) {
     inheritance.condition = saved.condition as ConditionKind;
+  }
+  if (saved.from && typeof saved.from === 'object' && !Array.isArray(saved.from)) {
+    const values = saved.from as Record<string, unknown>;
+    const from: Partial<Record<InheritanceKind, string>> = {};
+    for (const kind of INHERITANCE_TUNE.kinds) {
+      const name = values[kind];
+      if (typeof name === 'string' && name !== '') from[kind] = name;
+    }
+    if (Object.keys(from).length > 0) inheritance.from = from;
   }
   return inheritance;
 }

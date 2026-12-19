@@ -481,12 +481,14 @@
     border-color: transparent var(--gl-panel) transparent transparent;
   }
   #glGuild .home-loss,
+  #glGuild .home-inheritance,
   #glGuild .home-goal {
     margin: 0;
     font-size: var(--gl-font-small);
     line-height: 1.35;
   }
-  #glGuild .home-loss {
+  #glGuild .home-loss,
+  #glGuild .home-inheritance {
     color: var(--gl-lamp-soft);
   }
   #glGuild .home-greeting {

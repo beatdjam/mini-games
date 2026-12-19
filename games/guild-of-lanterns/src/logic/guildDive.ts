@@ -403,7 +403,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   progress.settledDives.push(settledDive(dive));
   // The dive ended, so the dungeon remembers the party, its seats and its retreat rows for the next departure.
   rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat, dive.partyId);
-  // The dive ended, so every teacher's apprentice has had its lesson.
+  // The dive ended, so every teacher's apprentice has had its lesson. The last inheritance's home line gives way to a new one.
+  progress.homeInheritanceFact = null;
   trainApprentices(progress);
 }
 
