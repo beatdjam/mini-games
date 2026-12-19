@@ -3,7 +3,7 @@
 // (仮).
 import { el, t } from '@engine/core/index.ts';
 import type { ActionKind } from '../../data/gambits.ts';
-import type { GrowthKind } from '../../data/growth.ts';
+import type { GrowthKind, MemberAptitude } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
 import {
   guildParts,
@@ -127,8 +127,14 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
 
 type StatValues = Record<ScoutStatKey, number>;
 
-function statValues(classKind: ClassKind, level: number, rank: number, growth: GrowthKind): StatValues {
-  const stats = memberStats(classKind, level, rank, undefined, growth);
+function statValues(
+  classKind: ClassKind,
+  level: number,
+  rank: number,
+  growth: GrowthKind,
+  aptitude?: Partial<MemberAptitude>,
+): StatValues {
+  const stats = memberStats(classKind, level, rank, undefined, growth, undefined, aptitude);
   return {
     hp: Math.round(stats.maxHp),
     atk: Math.round(stats.atk),
@@ -143,7 +149,13 @@ function classMaxStats(arena: GuildProgress): Map<ClassKind, StatValues> {
   for (const id of arena.roster) {
     const member = memberDef(arena, id);
     if (!member) continue;
-    const values = statValues(member.classKind, memberLevel(arena, id), memberRank(arena, id), memberGrowth(arena, id));
+    const values = statValues(
+      member.classKind,
+      memberLevel(arena, id),
+      memberRank(arena, id),
+      memberGrowth(arena, id),
+      member.aptitude,
+    );
     const held = best.get(member.classKind);
     if (!held) {
       best.set(member.classKind, values);
@@ -165,6 +177,7 @@ function scoutStats(
     candidate.level,
     masteryRankCap(arena.conquered.length),
     candidate.growthKind,
+    candidate.aptitude,
   );
   const best = maxStats.get(candidate.classKind);
   return SCOUT_STAT_KEYS.map(key => ({

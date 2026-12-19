@@ -81,6 +81,37 @@ test('the card shows whole numbers rounded from the values a match uses', () => 
   }
 });
 
+test('aptitude leans HP, attack, defence and speed, leaves the pools, and is separate from the equipment cap', () => {
+  const plain = memberStats('swordsman', 5, 1);
+  const leaned = memberStats('swordsman', 5, 1, undefined, 'normal', undefined, {
+    hp: 10,
+    atk: -5,
+    def: 0,
+    speed: 10,
+  });
+  expect(leaned.maxHp).toBe(Math.round(plain.maxHp * 1.1));
+  expect(leaned.atk).toBeCloseTo(plain.atk * 0.95);
+  expect(leaned.def).toBeCloseTo(plain.def);
+  expect(leaned.speed).toBeCloseTo(plain.speed * 1.1);
+  expect(leaned.maxMp).toBe(plain.maxMp);
+  expect(leaned.maxSpirit).toBe(plain.maxSpirit);
+
+  const equipped = memberStats('swordsman', 5, 1, undefined, 'normal', { atk: 30 }, { atk: 10 });
+  expect(equipped.atk).toBeCloseTo(plain.atk * 1.3 * 1.1);
+
+  const run = createBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    gambits: GAMBITS.jack,
+    seed: 1,
+    levels: [5],
+    growth: ['normal'],
+    aptitude: [{ atk: 10 }],
+    party: [slotFor('swordsman')],
+    masteryRanks: [1],
+  });
+  expect(run.allies[0]?.atk).toBeCloseTo(plain.atk * 1.1);
+});
+
 test('the card rounds only its own numbers and leaves the battle value as it was', () => {
   const guild = freshGuild();
   const archer = ROSTER['archer-1']!;

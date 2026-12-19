@@ -3,7 +3,7 @@
 import { createStreams } from '@engine/core/index.ts';
 import { PARTY } from '../../data/classes.ts';
 import type { EquipmentBonus } from '../../data/equipment.ts';
-import { ENEMY_GROWTH, type GrowthKind } from '../../data/growth.ts';
+import { ENEMY_GROWTH, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
 import { BATTLE_RULES, type BattleRules } from '../../data/rules.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
 import type { EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../../data/types.ts';
@@ -30,6 +30,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     party,
     options.masteryRanks,
     options.equipment,
+    options.aptitude,
   );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
   const enemyLevel = options.enemyLevel ?? ENEMY_GROWTH.tableLevel;
@@ -86,6 +87,7 @@ function makeAllies(
   party: readonly PartySlot[],
   masteryRanks: readonly number[] | undefined,
   equipment: readonly (Partial<EquipmentBonus> | undefined)[] | undefined,
+  aptitudes: readonly (Partial<MemberAptitude> | undefined)[] | undefined,
 ): Combatant[] {
   const allies: Combatant[] = [];
   for (let i = 0; i < party.length; i++) {
@@ -99,6 +101,7 @@ function makeAllies(
       rules,
       growth?.[i] ?? 'normal',
       equipment?.[i],
+      aptitudes?.[i],
     );
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;

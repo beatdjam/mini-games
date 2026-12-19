@@ -80,6 +80,7 @@
 | `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
 | `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
 | `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |
+| `SCOUT_TUNE.price.perAptitude` | 1 | お金; 素質の合計1ポイントあたりに足す値段 |
 | `RESCUE_TUNE.base` | 3 | お金; 救助の依頼の基準の値段 |
 | `RESCUE_TUNE.perDungeonLevel` | 2 | お金; ダンジョンのレベル1つあたりに足す値段 |
 | `RESCUE_TUNE.perFloor` | 1 | お金; 遭難した階1つあたりに足す値段 |

@@ -11,7 +11,7 @@ import {
 } from '../../data/equipment.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import type { ActionKind, ConditionKind } from '../../data/gambits.ts';
-import type { GrowthKind } from '../../data/growth.ts';
+import { zeroAptitude, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
 import { memberConditionKinds, memberElements, type GuildMember } from '../../data/roster.ts';
 import type { Element, Row } from '../../data/types.ts';
 import {
@@ -409,7 +409,14 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
     expNeed: input.expNeed,
     expAtCap: input.expAtCap,
     expRatio: input.expRatio,
-    stats: memberStatRowsFor(member.classKind, level, rank, growth, input.equipmentBonus ?? undefined),
+    stats: memberStatRowsFor(
+      member.classKind,
+      level,
+      rank,
+      growth,
+      member.aptitude ?? zeroAptitude(),
+      input.equipmentBonus ?? undefined,
+    ),
     equipment: input.equipment,
     skills,
     selected: chosen?.action ?? null,
@@ -885,10 +892,11 @@ function memberStatRowsFor(
   level: number,
   rank: number,
   growth: GrowthKind,
+  aptitude: Partial<MemberAptitude>,
   equipmentBonus?: EquipmentBonus,
 ): RosterStatModel[] {
-  const base = statValuesFor(classKind, level, rank, growth);
-  const values = equipmentBonus ? statValuesFor(classKind, level, rank, growth, equipmentBonus) : base;
+  const base = statValuesFor(classKind, level, rank, growth, aptitude);
+  const values = equipmentBonus ? statValuesFor(classKind, level, rank, growth, aptitude, equipmentBonus) : base;
   const changed = (before: number, after: number): number | null => (before === after ? null : before);
   const rows: RosterStatModel[] = [
     {
@@ -944,6 +952,7 @@ function statValuesFor(
   level: number,
   rank: number,
   growth: GrowthKind,
+  aptitude: Partial<MemberAptitude>,
   equipment?: Partial<EquipmentBonus>,
 ): {
   hp: number;
@@ -953,7 +962,7 @@ function statValuesFor(
   mp: number;
   spirit: number;
 } {
-  const stats = memberStats(classKind, level, rank, undefined, growth, equipment);
+  const stats = memberStats(classKind, level, rank, undefined, growth, equipment, aptitude);
   return {
     hp: Math.round(stats.maxHp),
     atk: Math.round(stats.atk),
@@ -982,6 +991,7 @@ export function memberStatValues(
     memberLevel(arena, member.id),
     memberRank(arena, member.id),
     memberGrowth(arena, member.id),
+    member.aptitude ?? zeroAptitude(),
     memberEquipmentBonus(arena, member.id),
   );
 }

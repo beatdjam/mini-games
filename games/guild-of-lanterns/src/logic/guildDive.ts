@@ -181,6 +181,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     slotLimit,
     masteryRanks: ranks,
     equipment: dive.members.map(member => memberEquipmentBonus(progress, member.id)),
+    aptitude: dive.members.map(member => memberDef(progress, member.id)?.aptitude),
     start: dive.members.map(member => ({
       hp: member.hp,
       mp: member.mp,
@@ -540,6 +541,7 @@ function memberMaxes(progress: GuildProgress, ids: readonly string[]): DiveMax[]
       BATTLE_RULES,
       memberGrowth(progress, id),
       memberEquipmentBonus(progress, id),
+      def.aptitude,
     );
     return {
       hp: stats.maxHp,

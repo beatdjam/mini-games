@@ -2,8 +2,9 @@
 // roster. A candidate is drawn from the same pool as the slots, around the class and level the desk decides. It reads
 // the tables and never draws by itself.
 import type { ConditionKind } from '../../data/gambits.ts';
-import { GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
+import { aptitudeSum, zeroAptitude, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
 import { SCOUT_ROWS, SCOUT_TUNE } from '../../data/guild.ts';
+import { MEMBER_GROWTH_POOL } from '../../data/memberPool.ts';
 import { CLASS_MASTERY_STEPS, type GuildMember, type Temperament } from '../../data/roster.ts';
 import type { ClassKind, Element } from '../../data/types.ts';
 import { guildLevelCap } from '../growth.ts';
@@ -22,6 +23,7 @@ export interface ScoutCandidate {
   level: number;
   growthKind: GrowthKind;
   growthCap: number;
+  aptitude?: MemberAptitude; // the stat lean it brings; missing reads as none
   condition: ConditionKind;
   price: number;
 }
@@ -44,7 +46,7 @@ export function scoutCandidates(
     const look = drawLook(seed, `scout-${seed}-${at}`, classKind, { names: takenNames, faces: takenFaces });
     takenNames.push(look.name);
     takenFaces.push(look.face);
-    const growthCap = Math.min(GROWTH_TUNE.maxLevel, Math.max(level + 1, look.growthCap));
+    const growthCap = Math.min(MEMBER_GROWTH_POOL.capMax, Math.max(level + 1, look.growthCap));
     const elements = classKind === 'mage' ? scoutElements(seed, at) : undefined;
     candidates.push({
       id: `scout-${seed}-${at}`,
@@ -57,8 +59,9 @@ export function scoutCandidates(
       level,
       growthKind: look.growthKind,
       growthCap,
+      aptitude: look.aptitude,
       condition: look.condition,
-      price: scoutPrice(level, growthCap),
+      price: scoutPrice(level, growthCap, look.aptitude),
     });
   }
   return candidates;
@@ -72,10 +75,15 @@ export function scoutLevelRange(conquered: number): { low: number; high: number 
   return { low, high };
 }
 
-// What a scout costs: the base, its level and the levels it may still grow.
-export function scoutPrice(level: number, growthCap: number): number {
+// What a scout costs: the base, its level, the levels it may still grow and the sum of its aptitude.
+export function scoutPrice(level: number, growthCap: number, aptitude?: Partial<MemberAptitude>): number {
   const growth = Math.max(0, growthCap - level);
-  return Math.round(SCOUT_TUNE.price.base + SCOUT_TUNE.price.perLevel * level + SCOUT_TUNE.price.perGrowth * growth);
+  return Math.round(
+    SCOUT_TUNE.price.base +
+      SCOUT_TUNE.price.perLevel * level +
+      SCOUT_TUNE.price.perGrowth * growth +
+      SCOUT_TUNE.price.perAptitude * aptitudeSum(aptitude),
+  );
 }
 
 // The member a hire puts in the roster. It starts in its class's row and keeps the face, name, temperament, growth and
@@ -93,6 +101,7 @@ export function scoutMember(candidate: ScoutCandidate): GuildMember {
     faceColor: candidate.faceColor,
     growthKind: candidate.growthKind,
     growthCap: candidate.growthCap,
+    aptitude: candidate.aptitude ?? zeroAptitude(),
     condition: candidate.condition,
   };
 }

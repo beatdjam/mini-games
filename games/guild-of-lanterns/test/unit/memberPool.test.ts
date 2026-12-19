@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { FACE_POOL, faceArtId } from '../../src/data/memberPool.ts';
+import { FACE_POOL, MEMBER_GROWTH_POOL, faceArtId } from '../../src/data/memberPool.ts';
 import {
   INITIAL_MEMBERS,
   ORIGINAL_FACE_COLOR,
@@ -22,6 +22,45 @@ test('the same guild seed draws the same people, and another seed another guild'
     expect(first[id]?.id).toBe(id);
     expect(first[id]?.classKind).toBe(guildMembers(1213)[id]?.classKind);
   }
+});
+
+test('the growth cap draw spreads from 18 to 33 across many seeds', () => {
+  const caps = new Set<number>();
+  for (let seed = 1; seed <= 200; seed++) {
+    for (const member of Object.values(guildMembers(seed))) caps.add(member.growthCap);
+  }
+  expect(Math.min(...caps)).toBe(MEMBER_GROWTH_POOL.capMin);
+  expect(Math.max(...caps)).toBe(MEMBER_GROWTH_POOL.capMax);
+  expect(caps.size).toBeGreaterThan(8);
+});
+
+test('the eight slots have no aptitude and a scout draws a one- or two-stat lean repeatably', () => {
+  const zero = { hp: 0, atk: 0, def: 0, speed: 0 };
+  for (const seed of [1, 17, 9101]) {
+    for (const member of Object.values(guildMembers(seed))) expect(member.aptitude, member.id).toEqual(zero);
+  }
+  const values = new Set<number>();
+  const counts = new Set<number>();
+  for (let seed = 1; seed <= 60; seed++) {
+    const taken = takenFor(guildMembers(seed));
+    const contents = scoutCandidates(seed, 0, taken);
+    expect(scoutCandidates(seed, 0, taken).map(candidate => candidate.aptitude)).toEqual(
+      contents.map(candidate => candidate.aptitude),
+    );
+    for (const candidate of contents) {
+      const aptitude = candidate.aptitude!;
+      expect(aptitude).toBeTruthy();
+      const nonzero = Object.values(aptitude).filter(value => value !== 0);
+      expect(nonzero.length).toBeGreaterThanOrEqual(MEMBER_GROWTH_POOL.aptitude.minStats);
+      expect(nonzero.length).toBeLessThanOrEqual(MEMBER_GROWTH_POOL.aptitude.maxStats);
+      expect(Object.values(aptitude).every(value => value === 0 || Math.abs(value) <= 10)).toBe(true);
+      for (const value of nonzero) values.add(value);
+      counts.add(nonzero.length);
+    }
+  }
+  expect(values.has(10)).toBe(true);
+  expect(values.has(-10)).toBe(true);
+  expect([...counts].sort()).toEqual([1, 2]);
 });
 
 test('a guild carries one of each name and face while the pool lasts', () => {

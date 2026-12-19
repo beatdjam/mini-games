@@ -72,9 +72,10 @@ export const SCOUT_TUNE = {
   levelBelowGuildCap: 1, // a candidate's level stays this far below the guild's cap
   mageElements: 2, // attributes a scouted mage may cast
   price: {
-    base: 20, // the price before the level and the growth
+    base: 20, // the price before the level, the growth and the aptitude
     perLevel: 4, // price for each level the candidate has
     perGrowth: 1, // price for each level the candidate may still grow
+    perAptitude: 1, // price for each percentage point of the candidate's aptitude sum
   },
   classes: ['swordsman', 'archer', 'mage', 'cleric'] as readonly ClassKind[],
   elements: ALLY_ELEMENTS,

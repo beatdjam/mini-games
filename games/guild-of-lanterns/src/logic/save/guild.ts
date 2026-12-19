@@ -18,7 +18,7 @@ import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { EQUIPMENT_SLOTS, equipmentItem, itemUsableBy, type EquipmentLoadout } from '../../data/equipment.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { OMEN_KINDS } from '../../data/omen.ts';
-import { GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../../data/growth.ts';
+import { GROWTH_PACE, GROWTH_TUNE, zeroAptitude, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
 import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
 import {
@@ -32,7 +32,7 @@ import {
   type GuildMember,
   type Temperament,
 } from '../../data/roster.ts';
-import { faceBaseId } from '../../data/memberPool.ts';
+import { faceBaseId, MEMBER_GROWTH_POOL } from '../../data/memberPool.ts';
 import {
   arenaParts,
   conqueredLeagues,
@@ -69,7 +69,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 29;
+export const ARENA_SAVE_VERSION = 30;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -157,7 +157,32 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   },
   // Version 28 kept no equipment: every guild starts with an empty warehouse and every member with nothing equipped.
   28: raw => ({ ...raw, warehouse: [], equipment: {} }),
+  // Version 29 kept no aptitude: every saved member and scout candidate reads with no lean on any stat, and keeps its
+  // growth cap as saved.
+  29: raw => ({
+    ...raw,
+    members: withZeroAptitudeMembers(raw.members),
+    scouts: withZeroAptitudeScouts(raw.scouts),
+  }),
 };
+
+// A saved member or scout candidate from before the aptitude carries a zero lean on every stat.
+function withZeroAptitudeMembers(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const out: Record<string, unknown> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) out[id] = withZeroAptitude(value);
+  return out;
+}
+
+function withZeroAptitudeScouts(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  return raw.map(withZeroAptitude);
+}
+
+function withZeroAptitude(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  return { ...(raw as Record<string, unknown>), aptitude: zeroAptitude() };
+}
 
 // A dive saved before the load was kept carries the gain of the floors it cleared, through the capacity.
 function withDiveCarry(raw: unknown): unknown {
@@ -940,7 +965,8 @@ function readMember(id: string, raw: unknown): GuildMember | null {
     face,
     faceColor: readFaceColor(value.faceColor),
     growthKind: value.growthKind as GrowthKind,
-    growthCap: clampCount(growthCap, 1, GROWTH_TUNE.maxLevel),
+    growthCap: clampCount(growthCap, 1, MEMBER_GROWTH_POOL.capMax),
+    aptitude: readAptitude(value.aptitude),
     condition: value.condition as ConditionKind,
   };
 }
@@ -978,7 +1004,8 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
   const growthCap = readNumber(value.growthCap);
   if (level === null || growthCap === null) return null;
   const cappedLevel = clampCount(level, 1, GROWTH_TUNE.maxLevel);
-  const cappedGrowth = clampCount(growthCap, cappedLevel, GROWTH_TUNE.maxLevel);
+  const cappedGrowth = clampCount(growthCap, cappedLevel, MEMBER_GROWTH_POOL.capMax);
+  const aptitude = readAptitude(value.aptitude);
   const elements = readScoutElements(value.elements);
   return {
     id: value.id,
@@ -991,13 +1018,27 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
     level: cappedLevel,
     growthKind: value.growthKind as GrowthKind,
     growthCap: cappedGrowth,
+    aptitude,
     condition: value.condition as ConditionKind,
-    price: scoutPrice(cappedLevel, cappedGrowth),
+    price: scoutPrice(cappedLevel, cappedGrowth, aptitude),
   };
 }
 
 function readFaceColor(value: unknown): string {
   return typeof value === 'string' && value !== '' ? value : ORIGINAL_FACE_COLOR;
+}
+
+// A saved aptitude: each stat's percentage, held between the pool's least and most, and zero when absent or broken.
+function readAptitude(raw: unknown): MemberAptitude {
+  const aptitude = zeroAptitude();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return aptitude;
+  const saved = raw as Record<string, unknown>;
+  const pool = MEMBER_GROWTH_POOL.aptitude;
+  for (const stat of pool.stats) {
+    const value = readNumber(saved[stat]);
+    aptitude[stat] = value === null ? 0 : clampCount(value, pool.minPct, pool.maxPct);
+  }
+  return aptitude;
 }
 
 function readScoutElements(raw: unknown): Element[] {

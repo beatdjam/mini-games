@@ -58,6 +58,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
   const levels = members.map(member => memberLevel(progress, member.id));
   const growth = members.map(member => memberGrowth(progress, member.id));
   const equipment = members.map(member => memberEquipmentBonus(progress, member.id));
+  const aptitude = members.map(member => member.aptitude);
   const partyGambits = members.map((member, at) =>
     normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
   );
@@ -78,6 +79,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
     slotLimit,
     masteryRanks: ranks,
     equipment,
+    aptitude,
   });
 }
 

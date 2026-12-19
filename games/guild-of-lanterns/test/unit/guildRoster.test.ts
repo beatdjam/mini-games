@@ -3,6 +3,7 @@ import { DIVE_TUNE } from '../../src/data/dive.ts';
 import { DUNGEONS } from '../../src/data/dungeons.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
 import { GUILD_TUNE, RESCUE_TUNE, SCOUT_TUNE, START_TUNE } from '../../src/data/guild.ts';
+import { MEMBER_GROWTH_POOL } from '../../src/data/memberPool.ts';
 import { ROSTER_ORDER } from '../../src/data/roster.ts';
 import {
   deployedMembers,
@@ -50,10 +51,14 @@ test('a seed builds the same three candidates, inside the level, growth and pric
       expect(candidate.level).toBeGreaterThanOrEqual(range.low);
       expect(candidate.level).toBeLessThanOrEqual(range.high);
       expect(candidate.growthCap).toBeGreaterThan(candidate.level);
-      expect(candidate.growthCap).toBeLessThanOrEqual(GROWTH_TUNE.maxLevel);
-      expect(candidate.price).toBe(scoutPrice(candidate.level, candidate.growthCap));
-      expect(candidate.price).toBeGreaterThanOrEqual(scoutPrice(range.low, range.low + 1));
-      expect(candidate.price).toBeLessThanOrEqual(scoutPrice(range.high, GROWTH_TUNE.maxLevel));
+      expect(candidate.growthCap).toBeLessThanOrEqual(MEMBER_GROWTH_POOL.capMax);
+      expect(candidate.price).toBe(scoutPrice(candidate.level, candidate.growthCap, candidate.aptitude));
+      expect(candidate.price).toBeGreaterThanOrEqual(
+        scoutPrice(range.low, range.low + 1) - SCOUT_TUNE.price.perAptitude * 20,
+      );
+      expect(candidate.price).toBeLessThanOrEqual(
+        scoutPrice(range.high, MEMBER_GROWTH_POOL.capMax) + SCOUT_TUNE.price.perAptitude * 20,
+      );
       if (candidate.classKind === 'mage') {
         expect(candidate.elements).toHaveLength(SCOUT_TUNE.mageElements);
         expect(new Set(candidate.elements).size).toBe(SCOUT_TUNE.mageElements);

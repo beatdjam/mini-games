@@ -21,6 +21,31 @@ export const GROWTH_PACE: Readonly<Record<GrowthKind, GrowthPace>> = {
   late: { first: 0.6, after: 1.4, turnAt: 10 },
 };
 
+// The share the growth kind keeps at the deepest level, in percent of the member's ability: past `turnAt`, the pace
+// curves draw together at the normal growth and this share ramps up to the deepest level. Everything here is
+// provisional (仮).
+export const GROWTH_DEEP: Readonly<Record<GrowthKind, number>> = {
+  early: -10,
+  normal: 0,
+  late: 10,
+};
+
+// A member's own lean on its abilities: each of the four stats carries a percentage from the aptitude draw. A member
+// with no lean has zero in every stat. Everything here is provisional (仮).
+export const APTITUDE_STATS = ['hp', 'atk', 'def', 'speed'] as const;
+export type AptitudeStat = (typeof APTITUDE_STATS)[number];
+export type MemberAptitude = Record<AptitudeStat, number>;
+
+// A member with no aptitude lean, as a fresh record.
+export function zeroAptitude(): MemberAptitude {
+  return { hp: 0, atk: 0, def: 0, speed: 0 };
+}
+
+// The sum of a member's aptitude percentages, for the scout's price.
+export function aptitudeSum(aptitude: Partial<MemberAptitude> | undefined): number {
+  return APTITUDE_STATS.reduce((sum, stat) => sum + (aptitude?.[stat] ?? 0), 0);
+}
+
 // The experience the next level asks is `expBase × level ^ expPower`, rounded. The guild's level cap starts at the
 // first value and each conquered league raises it to the next. Everything here is provisional (仮).
 export const GROWTH_TUNE = {

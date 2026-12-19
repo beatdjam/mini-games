@@ -2,11 +2,12 @@ import { expect, test } from 'vitest';
 import { INITIAL_MEMBERS } from '../../src/data/roster.ts';
 import { START_TUNE } from '../../src/data/guild.ts';
 import { WIPE_TUNE } from '../../src/data/dive.ts';
-import { partyGroupCap } from '../../src/logic/arena.ts';
+import { createGuildProgress, partyGroupCap } from '../../src/logic/arena.ts';
 import { defaultPageSave, readPageSaveVersion } from '../../src/logic/save/page.ts';
 import {
   ARENA_SAVE_BASE_VERSION,
   ARENA_SAVE_VERSION,
+  guildSaveShape,
   readGuildSave,
   readGuildSaveVersion,
   type RawGuildSave,
@@ -133,7 +134,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(29);
+  expect(ARENA_SAVE_VERSION).toBe(30);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -260,6 +261,33 @@ test('a save before the base version or without its step starts from the beginni
     roster: [...INITIAL_MEMBERS],
     money: START_TUNE.money,
   });
+});
+
+test('a version 29 save reads every member and scout with no aptitude and keeps its growth cap', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave & {
+    members: Record<string, { growthCap: number }>;
+    scouts: { growthCap: number }[];
+  };
+  const old = { ...saved, v: 29 };
+  const loaded = readGuildSave(old, old);
+  const zero = { hp: 0, atk: 0, def: 0, speed: 0 };
+  for (const [id, member] of Object.entries(saved.members)) {
+    expect(loaded.members[id]!.growthCap, id).toBe(member.growthCap);
+    expect(loaded.members[id]!.aptitude, id).toEqual(zero);
+  }
+  expect(loaded.scouts.map(scout => scout.growthCap)).toEqual(saved.scouts.map(scout => scout.growthCap));
+  for (const scout of loaded.scouts) expect(scout.aptitude).toEqual(zero);
+});
+
+test('the current save keeps the aptitude of its members and scout candidates', () => {
+  const progress = createGuildProgress({ seed: 4021 });
+  const candidate = progress.scouts[0]!;
+  expect(Object.values(candidate.aptitude ?? {}).some(value => value !== 0)).toBe(true);
+  const shape = guildSaveShape(progress);
+  const loaded = readGuildSave(shape, shape);
+  expect(loaded.scouts.map(scout => scout.aptitude)).toEqual(progress.scouts.map(scout => scout.aptitude));
+  expect(loaded.scouts.map(scout => scout.price)).toEqual(progress.scouts.map(scout => scout.price));
+  for (const id of INITIAL_MEMBERS) expect(loaded.members[id]!.aptitude).toEqual(progress.members[id]!.aptitude);
 });
 
 test('a broken guild save starts from the beginning without throwing', () => {
