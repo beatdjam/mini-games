@@ -6,6 +6,7 @@ import {
   ARENA_ENEMY_LEVELS,
   ARENA_MATCH_ENEMY_LEVELS,
   ENEMY_GROWTH,
+  GROWTH_DEEP,
   GROWTH_PACE,
   GROWTH_TUNE,
   type GrowthKind,
@@ -90,14 +91,33 @@ export function levelProgress(experience: number, cap: number): LevelProgress {
 }
 
 // The weight a level carries on the class growth: each level from 2 to this one is worth its pace's share, so early
-// growth is heavy at low levels and late growth at high ones.
+// growth is heavy at low levels and late growth at high ones. Past the pace's turn the curve draws toward the normal
+// growth so every pace meets it at the deepest level, where `growthDeepMul` keeps the deepest difference.
 export function growthWeight(kind: GrowthKind, level: number): number {
   const pace = GROWTH_PACE[kind];
+  const top = Math.max(1, Math.floor(level));
   let weight = 0;
-  for (let at = 2; at <= Math.max(1, Math.floor(level)); at++) {
+  for (let at = 2; at <= top; at++) {
     weight += at <= pace.turnAt ? pace.first : pace.after;
   }
-  return weight;
+  if (kind === 'normal' || top <= pace.turnAt) return weight;
+  const capped = Math.min(top, GROWTH_TUNE.maxLevel);
+  const normal = Math.max(0, capped - 1);
+  const span = Math.max(1, GROWTH_TUNE.maxLevel - pace.turnAt);
+  const toward = Math.max(0, Math.min(1, (capped - pace.turnAt) / span));
+  return weight + (normal - weight) * toward;
+}
+
+// The share of the deepest difference a level takes: zero to the pace's turn, ramping to the growth kind's
+// `GROWTH_DEEP` percentage at the deepest level.
+export function growthDeepMul(kind: GrowthKind, level: number): number {
+  const pct = GROWTH_DEEP[kind];
+  if (pct === 0) return 1;
+  const from = GROWTH_PACE.normal.turnAt;
+  const span = Math.max(1, GROWTH_TUNE.maxLevel - from);
+  const capped = Math.min(Math.max(1, Math.floor(level)), GROWTH_TUNE.maxLevel);
+  const toward = Math.max(0, Math.min(1, (capped - from) / span));
+  return 1 + (pct / 100) * toward;
 }
 
 // The enemy's level for a match in the arena's order: the match's own override when it has one, otherwise the

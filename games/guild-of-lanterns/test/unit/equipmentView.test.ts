@@ -66,3 +66,17 @@ test('the party chips carry the slots the member has equipped', () => {
   expect(model.members.find(member => member.id === 'swordsman-1')?.equipment).toEqual(['weapon', 'armor']);
   expect(model.members.find(member => member.id === 'archer-1')?.equipment).toEqual([]);
 });
+
+test('the shop and the detail show the effect sentence for an item that carries one', () => {
+  const arena = freshGuild();
+  arena.warehouse = ['galeBow', 'ironSword'];
+  const shop = shopModel(arena);
+  expect(shop.stock.find(item => item.id === 'ironSword')?.effect).toBeNull();
+  const carried = shop.warehouse.find(item => item.id === 'galeBow')!;
+  expect(carried.effect).toBe(t('equipment.effect.flyingAim'));
+  expect(equipItem(arena, 'archer-1', 'galeBow')).toBe(true);
+  const detail = rosterDetailModel(arena, 'archer-1', null, 0)!;
+  const weapon = detail.equipment!.find(slot => slot.slot === 'weapon')!;
+  expect(weapon.effect).toBe(t('equipment.effect.flyingAim'));
+  expect(detail.equipment!.find(slot => slot.slot === 'armor')!.effect).toBeNull();
+});

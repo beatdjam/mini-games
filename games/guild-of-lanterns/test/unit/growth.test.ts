@@ -126,6 +126,19 @@ test('an early member grows faster at low levels and a late one at high levels',
   for (const member of Object.values(ROSTER)) expect(memberGrowthKind(member.id)).toBeTruthy();
 });
 
+test('at the deepest level a late member is ten percent above normal and an early one ten below', () => {
+  const level = GROWTH_TUNE.maxLevel;
+  for (const classKind of ['swordsman', 'archer', 'mage', 'cleric'] as const) {
+    const normal = memberStats(classKind, level, 1, undefined, 'normal');
+    const early = memberStats(classKind, level, 1, undefined, 'early');
+    const late = memberStats(classKind, level, 1, undefined, 'late');
+    for (const key of ['maxHp', 'atk', 'def', 'speed'] as const) {
+      expect(late[key], `${classKind}.${key}`).toBeCloseTo(normal[key] * 1.1, 0);
+      expect(early[key], `${classKind}.${key}`).toBeCloseTo(normal[key] * 0.9, 0);
+    }
+  }
+});
+
 test('a dive pays no experience to a member already at its cap', () => {
   const progress = allLeaguesConqueredGuild();
   const ids = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'];
@@ -166,7 +179,7 @@ test('the arena sends each member at its own level and the enemies at the match 
 });
 
 test('the tuned matches carry their own enemy levels and the opening matches stay as they were', () => {
-  expect(ARENA_MATCH_ENEMY_LEVELS).toEqual({ cryptDeep: 17, last: 19, wornDown: 17 });
+  expect(ARENA_MATCH_ENEMY_LEVELS).toEqual({ cryptDeep: 17, last: 19, wornDown: 17, flood: 20 });
   for (const [id, level] of Object.entries(ARENA_MATCH_ENEMY_LEVELS)) {
     expect(arenaEnemyLevelForMatch(id)).toBe(level);
   }
@@ -176,5 +189,20 @@ test('the tuned matches carry their own enemy levels and the opening matches sta
   }
   expect(arenaEnemyLevelForMatch('gale')).toBe(10);
   expect(arenaEnemyLevelForMatch('stormDeep')).toBe(14);
-  expect(arenaEnemyLevelForMatch('flood')).toBe(18);
+  expect(arenaEnemyLevelForMatch('flood')).toBe(20);
+});
+
+test('the tuned gale and flood line-ups are in the arena table', () => {
+  const lineup = (id: string): string[] =>
+    (ARENA_MATCHES.find(match => match.id === id)?.enemies ?? []).map(enemy => `${enemy.kind}:${enemy.row}`);
+  expect(lineup('gale')).toEqual(['revenant:front', 'storm:front', 'sniper:back', 'harpy:back']);
+  expect(lineup('flood')).toEqual([
+    'golem:front',
+    'wolf:front',
+    'wolf:front',
+    'wolf:front',
+    'shaman:back',
+    'shaman:back',
+    'shaman:back',
+  ]);
 });

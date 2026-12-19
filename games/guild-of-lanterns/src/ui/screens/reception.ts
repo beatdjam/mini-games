@@ -3,7 +3,7 @@
 // (仮).
 import { el, t } from '@engine/core/index.ts';
 import type { ActionKind } from '../../data/gambits.ts';
-import type { GrowthKind } from '../../data/growth.ts';
+import type { GrowthKind, MemberAptitude } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
 import {
   guildParts,
@@ -22,6 +22,7 @@ import {
 import { scoutMember, type ScoutCandidate } from '../../logic/guild/scout.ts';
 import type { RescueOutcome } from '../../logic/dive.ts';
 import { memberStats } from '../../logic/memberStats.ts';
+import { guildLevelCap } from '../../logic/growth.ts';
 import { masteryRankCap } from '../../logic/mastery.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
@@ -31,7 +32,13 @@ import { portraitUrl } from '../members.ts';
 import { skillActions } from '../parts/chips.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
-import { rosterDetailModel, rosterDetailPanel, type RosterRenderOptions } from './roster.ts';
+import {
+  aptitudeMarkModels,
+  rosterDetailModel,
+  rosterDetailPanel,
+  type AptitudeMarkModel,
+  type RosterRenderOptions,
+} from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -61,6 +68,8 @@ export interface ReceptionScoutModel {
   level: number;
   growthCap: number;
   growthKind: GrowthKind;
+  aptitude: AptitudeMarkModel[];
+  growthCapBelowGuild: boolean;
   price: number;
   stats: ReceptionScoutStatModel[];
   skills: ReceptionScoutSkillModel[];
@@ -94,6 +103,7 @@ let detailScoutSkill: ActionKind | null = null;
 export function receptionModel(arena: GuildProgress): ReceptionModel {
   const full = rosterFull(arena);
   const cap = rosterCap(arena);
+  const guildCap = guildLevelCap(arena.conquered.length);
   const maxStats = classMaxStats(arena);
   return {
     scouts: arena.scouts.map(candidate => ({
@@ -104,6 +114,8 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       level: candidate.level,
       growthCap: candidate.growthCap,
       growthKind: candidate.growthKind,
+      aptitude: aptitudeMarkModels(candidate.aptitude),
+      growthCapBelowGuild: candidate.growthCap < guildCap,
       price: candidate.price,
       stats: scoutStats(arena, candidate, maxStats),
       skills: scoutSkills(arena, candidate),
@@ -127,8 +139,14 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
 
 type StatValues = Record<ScoutStatKey, number>;
 
-function statValues(classKind: ClassKind, level: number, rank: number, growth: GrowthKind): StatValues {
-  const stats = memberStats(classKind, level, rank, undefined, growth);
+function statValues(
+  classKind: ClassKind,
+  level: number,
+  rank: number,
+  growth: GrowthKind,
+  aptitude?: Partial<MemberAptitude>,
+): StatValues {
+  const stats = memberStats(classKind, level, rank, undefined, growth, undefined, aptitude);
   return {
     hp: Math.round(stats.maxHp),
     atk: Math.round(stats.atk),
@@ -143,7 +161,13 @@ function classMaxStats(arena: GuildProgress): Map<ClassKind, StatValues> {
   for (const id of arena.roster) {
     const member = memberDef(arena, id);
     if (!member) continue;
-    const values = statValues(member.classKind, memberLevel(arena, id), memberRank(arena, id), memberGrowth(arena, id));
+    const values = statValues(
+      member.classKind,
+      memberLevel(arena, id),
+      memberRank(arena, id),
+      memberGrowth(arena, id),
+      member.aptitude,
+    );
     const held = best.get(member.classKind);
     if (!held) {
       best.set(member.classKind, values);
@@ -165,6 +189,7 @@ function scoutStats(
     candidate.level,
     masteryRankCap(arena.conquered.length),
     candidate.growthKind,
+    candidate.aptitude,
   );
   const best = maxStats.get(candidate.classKind);
   return SCOUT_STAT_KEYS.map(key => ({
@@ -260,16 +285,28 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   const level = document.createElement('span');
   level.className = 'reception-scout-level';
   level.textContent = t('guild.memberLevel', { n: scout.level });
-  const cap = document.createElement('span');
-  cap.className = 'reception-scout-cap';
-  cap.textContent = t('guild.levelCap', { n: scout.growthCap });
-  tags.append(level, cap);
+  tags.append(level);
   if (scout.growthKind !== 'normal') {
     const growth = document.createElement('span');
     growth.className = 'reception-scout-growth';
     growth.textContent = t(`growth.${scout.growthKind}`);
     tags.append(growth);
   }
+  const aptitude = document.createElement('div');
+  aptitude.className = 'reception-scout-aptitude';
+  for (const mark of scout.aptitude) {
+    const node = document.createElement('span');
+    node.className = `aptitude-mark reception-scout-aptitude-mark ${mark.direction}`;
+    node.dataset.aptitudeStat = mark.stat;
+    node.textContent = mark.text;
+    node.title = mark.hint;
+    aptitude.append(node);
+  }
+  const cap = document.createElement('span');
+  cap.className = 'reception-scout-cap';
+  if (scout.growthCapBelowGuild) cap.classList.add('below-guild-cap');
+  cap.textContent = t('guild.levelCap', { n: scout.growthCap });
+  aptitude.append(cap);
   const stats = document.createElement('div');
   stats.className = 'reception-scout-stats';
   for (const stat of scout.stats) {
@@ -311,7 +348,7 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   button.dataset.scoutHire = scout.id;
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
-  body.append(name, meta, tags, stats, skills, price, button);
+  body.append(name, meta, tags, aptitude, stats, skills, price, button);
   const hireReason = reasonNode(scout.hireReason);
   if (hireReason) body.append(hireReason);
   item.append(emblem, body);

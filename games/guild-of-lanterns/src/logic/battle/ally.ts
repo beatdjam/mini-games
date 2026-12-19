@@ -1,6 +1,7 @@
 // What a party member does on its turn: it reads its rules, and the chosen action either moves, guards, covers,
 // taunts or hits. Every random draw goes to the same place in the same order as before the split.
 import type { Rng } from '@engine/core/index.ts';
+import { equipmentEffectMul } from '../../data/equipment.ts';
 import { ACTION_COST, actionAllowed, type ActionKind } from '../../data/gambits.ts';
 import {
   AOE_TUNE,
@@ -179,7 +180,7 @@ function swordsmanAct(act: Act, action: 'taunt' | 'heavyBlow' | 'trip' | 'assaul
       }
       actor.spirit -= costAmount('taunt');
       actor.taunting = true;
-      actor.tauntTimer = TAUNT_TUNE.sec;
+      actor.tauntTimer = TAUNT_TUNE.sec * equipmentEffectMul(actor.effects, 'longTaunt');
       actor.tauntTargetId = target.id;
       events.push(selfEvent(actor.id, 'taunt', rule));
       return;

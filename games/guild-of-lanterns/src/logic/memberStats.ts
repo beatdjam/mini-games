@@ -1,10 +1,10 @@
 // A companion's values from its class growth, a level, its mastery rank and its own growth pace. The battle and the
 // roster both read them here; the roster shows them as whole numbers, so the rounding for the screen stays there.
 import { clampEquipmentBonus, type EquipmentBonus } from '../data/equipment.ts';
-import type { GrowthKind } from '../data/growth.ts';
+import type { GrowthKind, MemberAptitude } from '../data/growth.ts';
 import { BATTLE_RULES, type BattleRules } from '../data/rules.ts';
 import type { ClassKind } from '../data/types.ts';
-import { growthWeight } from './growth.ts';
+import { growthDeepMul, growthWeight } from './growth.ts';
 import { masteryStatMul } from './mastery.ts';
 
 // The values a battle starts a companion with. HP and attack carry the mastery gain; defence, speed and the pools stay
@@ -19,8 +19,10 @@ export interface MemberStats {
 }
 
 // The level is the member's own level and the pace is its own growth table; the class growth is spread over the levels
-// the pace gives it. The equipment bonus is a percentage per stat, held to the cap; it adds to HP, attack, defence and
-// speed, not to MP or spirit. The values are provisional (仮).
+// the pace gives it. The pace's deepest difference and the member's aptitude lean HP, attack, defence and speed and
+// the growth's MP and spirit; the aptitude adds nothing to MP or spirit. The equipment bonus is a percentage per stat,
+// held to the cap separately from the pace and the aptitude; it adds to HP, attack, defence and speed, not to MP or
+// spirit. The values are provisional (仮).
 export function memberStats(
   classKind: ClassKind,
   level: number,
@@ -28,19 +30,22 @@ export function memberStats(
   rules: BattleRules = BATTLE_RULES,
   growth: GrowthKind = 'normal',
   equipment?: Partial<EquipmentBonus>,
+  aptitude?: Partial<MemberAptitude>,
 ): MemberStats {
   const def = rules.classes[classKind];
   const classGrowth = rules.classTune[classKind];
   const grown = growthWeight(growth, level);
+  const deep = growthDeepMul(growth, level);
   const mul = masteryStatMul(rank);
   const bonus = clampEquipmentBonus(equipment ?? {});
-  const scale = (value: number, pct: number): number => value * (1 + pct / 100);
+  const scale = (value: number, aptitudePct: number | undefined, equipmentPct: number): number =>
+    value * deep * (1 + (aptitudePct ?? 0) / 100) * (1 + equipmentPct / 100);
   return {
-    maxHp: Math.round(scale(Math.round(def.hp + classGrowth.hp * grown) * mul, bonus.hp)),
-    maxMp: Math.round(def.mp + classGrowth.mp * grown),
-    maxSpirit: Math.round(def.spirit + classGrowth.spirit * grown),
-    atk: scale((def.atk + classGrowth.atk * grown) * mul, bonus.atk),
-    def: scale(def.def + classGrowth.def * grown, bonus.def),
-    speed: scale(def.speed + classGrowth.speed * grown, bonus.speed),
+    maxHp: Math.round(scale(Math.round(def.hp + classGrowth.hp * grown) * mul, aptitude?.hp, bonus.hp)),
+    maxMp: Math.round((def.mp + classGrowth.mp * grown) * deep),
+    maxSpirit: Math.round((def.spirit + classGrowth.spirit * grown) * deep),
+    atk: scale((def.atk + classGrowth.atk * grown) * mul, aptitude?.atk, bonus.atk),
+    def: scale(def.def + classGrowth.def * grown, aptitude?.def, bonus.def),
+    speed: scale(def.speed + classGrowth.speed * grown, aptitude?.speed, bonus.speed),
   };
 }

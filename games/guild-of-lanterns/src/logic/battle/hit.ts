@@ -1,5 +1,6 @@
 // One hit and how well it worked. The damage passes its multipliers in a fixed order, and each random draw comes
 // from the battle's stream at the same point as before.
+import { equipmentEffectMul } from '../../data/equipment.ts';
 import { CLERIC_TUNE } from '../../data/tune.ts';
 import type { BattleTune, CritTune } from '../../data/tune.ts';
 import type { Element } from '../../data/types.ts';
@@ -30,14 +31,16 @@ export function hit(
   } else {
     raw = raw * tune.physicalAtkMul - target.def * tune.physicalDefMul;
     if (hasTrait(target, 'tough')) raw *= tune.toughPhysicalMul;
-    if (attacker.classKind === 'archer' && hasTrait(target, 'flying')) raw *= tune.archerFlyingMul;
+    if (attacker.classKind === 'archer' && hasTrait(target, 'flying')) {
+      raw *= tune.archerFlyingMul * equipmentEffectMul(attacker.effects, 'flyingAim');
+    }
     // The archer's aim wavers in the front row; an aimed shot does not.
     if (!ignoreFrontPenalty && attacker.row === 'front') raw *= attacker.frontPenalty;
   }
   raw *= share;
   raw *= elementMultiplier(element, target.element);
   if (target.wardTimer > 0) raw *= CLERIC_TUNE.wardTakenMul;
-  if (target.guarding) raw *= tune.guardTakenMul;
+  if (target.guarding) raw *= tune.guardTakenMul / equipmentEffectMul(target.effects, 'strongGuard');
   const critical = rng.rand(0, 1) < crit.chance;
   if (critical) raw *= crit.mul;
   const damage = Math.max(1, Math.round(raw));
@@ -62,11 +65,13 @@ export function hitEffect(
   const magic = areaHit || attacker.attack === 'magic';
   let mul = 1;
   if (hasTrait(target, 'tough')) mul *= magic ? tune.toughMagicMul : tune.toughPhysicalMul;
-  if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) mul *= tune.archerFlyingMul;
+  if (!magic && attacker.classKind === 'archer' && hasTrait(target, 'flying')) {
+    mul *= tune.archerFlyingMul * equipmentEffectMul(attacker.effects, 'flyingAim');
+  }
   if (!magic && !ignoreFrontPenalty && attacker.row === 'front') mul *= attacker.frontPenalty;
   mul *= elementMultiplier(element, target.element);
   if (target.wardTimer > 0) mul *= CLERIC_TUNE.wardTakenMul;
-  if (target.guarding) mul *= tune.guardTakenMul;
+  if (target.guarding) mul *= tune.guardTakenMul / equipmentEffectMul(target.effects, 'strongGuard');
   if (mul > 1) return 'strong';
   if (mul < 1) return 'weak';
   return 'normal';

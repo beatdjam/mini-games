@@ -11,7 +11,7 @@ import {
 } from '../../data/memberPool.ts';
 import { ROSTER, ROSTER_ORDER, type GuildMember, type Temperament } from '../../data/roster.ts';
 import type { ConditionKind } from '../../data/gambits.ts';
-import type { GrowthKind } from '../../data/growth.ts';
+import { zeroAptitude, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
 import type { ClassKind } from '../../data/types.ts';
 
 // The names and faces the guild already shows. A draw keeps away from them so no guild carries two of a name.
@@ -29,6 +29,7 @@ export interface MemberLook {
   temperament: Temperament;
   growthKind: GrowthKind;
   growthCap: number;
+  aptitude: MemberAptitude;
   condition: ConditionKind;
 }
 
@@ -73,9 +74,27 @@ export function drawLook(seed: number, key: string, classKind: ClassKind, taken:
   const growthKind = kinds[(base >>> 12) % kinds.length]!;
   const capSpan = MEMBER_GROWTH_POOL.capMax - MEMBER_GROWTH_POOL.capMin + 1;
   const growthCap = MEMBER_GROWTH_POOL.capMin + ((base >>> 16) % capSpan);
+  // The eight slots fix their aptitude in ROSTER; a scout draws it from its own column, after every earlier column.
+  const aptitude = ROSTER[key]?.aptitude ?? drawAptitude(mix(base, 3));
   const conditions = MEMBER_CONDITION_POOL[classKind];
   const condition = conditions[(base >>> 24) % conditions.length]!;
-  return { face: face.id, faceColor, name, temperament, growthKind, growthCap, condition };
+  return { face: face.id, faceColor, name, temperament, growthKind, growthCap, aptitude, condition };
+}
+
+// Draw an aptitude lean: one or two distinct stats, each with a non-zero share from the pool's values.
+function drawAptitude(roll: number): MemberAptitude {
+  const pool = MEMBER_GROWTH_POOL.aptitude;
+  const values: number[] = [];
+  for (let pct: number = pool.minPct; pct <= pool.maxPct; pct += pool.stepPct) if (pct !== 0) values.push(pct);
+  const count = pool.minStats + (roll % (pool.maxStats - pool.minStats + 1));
+  const stats: (typeof pool.stats)[number][] = [...pool.stats];
+  const aptitude = zeroAptitude();
+  for (let at = 0; at < count; at++) {
+    const pick = mix(roll, at + 1);
+    const stat = stats.splice(pick % stats.length, 1)[0]!;
+    aptitude[stat] = values[(pick >>> 8) % values.length]!;
+  }
+  return aptitude;
 }
 
 function drawFace(base: number, classKind: ClassKind, takenFaces: readonly string[]): PoolFace {

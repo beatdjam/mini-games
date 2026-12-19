@@ -115,13 +115,27 @@
 
 `first`・`after` は、レベルごとに足す職業の伸びの倍率。`turnAt` は `first` を使う最後のレベル。
 
+伸び方の最深の差は `GROWTH_DEEP` in `src/data/growth.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `GROWTH_DEEP.early` | -10 | %; 早熟が最深のレベルに掛ける能力の割合 |
+| `GROWTH_DEEP.normal` | 0 | %; 普通が最深のレベルに掛ける能力の割合 |
+| `GROWTH_DEEP.late` | 10 | %; 大器晩成が最深のレベルに掛ける能力の割合 |
+
 仲間ごとの伸び方と個人の成長の上限は `GuildMember.growthKind`・`GuildMember.growthCap`。くじの値は `MEMBER_GROWTH_POOL` in `src/data/memberPool.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
 | `MEMBER_GROWTH_POOL.kinds` | 早熟 / 普通 / 大器晩成 | 伸び方; くじが引く伸び方の一覧 |
-| `MEMBER_GROWTH_POOL.capMin` | 24 | レベル; 個人の成長の上限の最も低い値 |
-| `MEMBER_GROWTH_POOL.capMax` | 30 | レベル; 個人の成長の上限の最も高い値 |
+| `MEMBER_GROWTH_POOL.capMin` | 18 | レベル; 個人の成長の上限の最も低い値 |
+| `MEMBER_GROWTH_POOL.capMax` | 33 | レベル; 個人の成長の上限の最も高い値 |
+| `MEMBER_GROWTH_POOL.aptitude.stats` | HP / 攻撃 / 防御 / 速さ | 能力; 素質が選ぶ項目の一覧 |
+| `MEMBER_GROWTH_POOL.aptitude.minStats` | 1 | 項目; 素質を持つ項目の最も少ない数 |
+| `MEMBER_GROWTH_POOL.aptitude.maxStats` | 2 | 項目; 素質を持つ項目の最も多い数 |
+| `MEMBER_GROWTH_POOL.aptitude.minPct` | -10 | %; 素質の割合の最も低い値 |
+| `MEMBER_GROWTH_POOL.aptitude.maxPct` | 10 | %; 素質の割合の最も高い値 |
+| `MEMBER_GROWTH_POOL.aptitude.stepPct` | 5 | %; 素質の割合の刻み幅 |
 
 敵の値の伸びは `ENEMY_GROWTH` in `src/data/growth.ts`。すべて仮。
 
@@ -149,3 +163,4 @@
 | `cryptDeep` | 17 |
 | `last` | 19 |
 | `wornDown` | 17 |
+| `flood` | 20 |

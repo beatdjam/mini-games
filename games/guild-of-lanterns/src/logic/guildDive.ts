@@ -49,7 +49,7 @@ import {
 } from './dive.ts';
 import { addDiveCarry, diveCarryAmount } from './guild/carry.ts';
 import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
-import { memberEquipmentBonus } from './guild/equipment.ts';
+import { memberEquipmentBonus, memberEquipmentEffects } from './guild/equipment.ts';
 import { dungeonRecordOf, recordDiveDepth } from './guild/depthRecord.ts';
 import { floorOmenAt, recordClearedFloor } from './guild/floorOmen.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
@@ -181,6 +181,8 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     slotLimit,
     masteryRanks: ranks,
     equipment: dive.members.map(member => memberEquipmentBonus(progress, member.id)),
+    aptitude: dive.members.map(member => memberDef(progress, member.id)?.aptitude),
+    effects: dive.members.map(member => memberEquipmentEffects(progress, member.id)),
     start: dive.members.map(member => ({
       hp: member.hp,
       mp: member.mp,
@@ -540,6 +542,7 @@ function memberMaxes(progress: GuildProgress, ids: readonly string[]): DiveMax[]
       BATTLE_RULES,
       memberGrowth(progress, id),
       memberEquipmentBonus(progress, id),
+      def.aptitude,
     );
     return {
       hp: stats.maxHp,

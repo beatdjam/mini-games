@@ -80,6 +80,7 @@
 | `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
 | `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
 | `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |
+| `SCOUT_TUNE.price.perAptitude` | 1 | お金; 素質の合計1ポイントあたりに足す値段 |
 | `RESCUE_TUNE.base` | 3 | お金; 救助の依頼の基準の値段 |
 | `RESCUE_TUNE.perDungeonLevel` | 2 | お金; ダンジョンのレベル1つあたりに足す値段 |
 | `RESCUE_TUNE.perFloor` | 1 | お金; 遭難した階1つあたりに足す値段 |
@@ -110,26 +111,43 @@
 | --- | --- | --- |
 | `EQUIPMENT_TUNE.arenaCapPct` | 30 | %; 装備が1つの能力に足せる上乗せの上限 |
 
-| 品 `id` | 枠 | 使える職業 | 上乗せ（%） | 値段 | 店に並ぶ上限 |
-| --- | --- | --- | --- | ---: | ---: |
-| `ironSword` | 武器 | 剣士 | 攻撃 7 | 30 | 5 |
-| `huntingBow` | 武器 | 弓使い | 攻撃 5・速さ 3 | 28 | 5 |
-| `apprenticeStaff` | 武器 | 魔法使い | 攻撃 8・防御 -2 | 30 | 5 |
-| `leatherArmor` | 防具 | 全員 | HP 5・防御 3 | 32 | 5 |
-| `clothRobe` | 防具 | 全員 | HP 4・速さ 3 | 24 | 5 |
-| `woodenCharm` | 装身具 | 全員 | HP 4・速さ 2 | 20 | 5 |
-| `fighterBand` | 装身具 | 全員 | 攻撃 5・防御 -2 | 36 | 5 |
-| `steelSword` | 武器 | 剣士 | 攻撃 10・防御 2・速さ -2 | 90 | 15 |
-| `yewBow` | 武器 | 弓使い | 攻撃 9・速さ 5 | 80 | 15 |
-| `prayerStaff` | 武器 | 僧侶 | 攻撃 8・HP 5 | 84 | 15 |
-| `chainMail` | 防具 | 全員 | HP 8・防御 8・速さ -3 | 100 | 15 |
-| `travelingCloak` | 防具 | 全員 | 防御 4・速さ 7 | 76 | 15 |
-| `swiftAnklet` | 装身具 | 全員 | 速さ 8・防御 -3 | 70 | 15 |
-| `guardianRing` | 装身具 | 全員 | HP 8・防御 6・攻撃 -2 | 110 | 15 |
-| `knightBlade` | 武器 | 剣士 | 攻撃 18・防御 -4 | 220 | 30 |
-| `sageStaff` | 武器 | 魔法使い | 攻撃 15・速さ 5・HP -5 | 210 | 30 |
-| `highPriestStaff` | 武器 | 僧侶 | 攻撃 8・HP 9・防御 4 | 200 | 30 |
-| `plateArmor` | 防具 | 全員 | HP 10・防御 14・速さ -5 | 240 | 30 |
-| `mysticRobe` | 防具 | 全員 | HP 12・防御 5・速さ 4 | 190 | 30 |
-| `heroMedallion` | 装身具 | 全員 | 攻撃 14・HP 6・速さ -4 | 230 | 30 |
-| `windCharm` | 装身具 | 全員 | 速さ 15・攻撃 14・防御 -6 | 180 | 30 |
+効果は品の `effect.kind` と `effect.mul` で決まる。効果の種ごとに、`flyingAim` は弓使いの飛ぶ敵への倍率に掛け、`fastCast` は魔法使いと僧侶の行動ゲージの速さに掛け、`longTaunt` は挑発の秒数に掛け、`strongGuard` は守っているときに受けるダメージの倍率を割る。
+
+| 効果 `kind` | 働く技 | 意味 |
+| --- | --- | --- |
+| `flyingAim` | 弓使いの飛ぶ敵への物理攻撃 | 飛ぶ敵への倍率を上げる |
+| `fastCast` | 魔法使いと僧侶の行動ゲージ | 行動ゲージの溜まりを速くする |
+| `longTaunt` | 剣士の挑発 | 挑発の秒数を延ばす |
+| `strongGuard` | 守っているときの被ダメージ | 守っているときに受けるダメージを減らす |
+
+| 品 `id` | 枠 | 使える職業 | 上乗せ（%） | 効果 | 値段 | 店に並ぶ上限 |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| `ironSword` | 武器 | 剣士 | 攻撃 7 | — | 30 | 5 |
+| `huntingBow` | 武器 | 弓使い | 攻撃 5・速さ 3 | — | 28 | 5 |
+| `apprenticeStaff` | 武器 | 魔法使い | 攻撃 8・防御 -2 | — | 30 | 5 |
+| `leatherArmor` | 防具 | 全員 | HP 5・防御 3 | — | 32 | 5 |
+| `clothRobe` | 防具 | 全員 | HP 4・速さ 3 | — | 24 | 5 |
+| `woodenCharm` | 装身具 | 全員 | HP 4・速さ 2 | — | 20 | 5 |
+| `fighterBand` | 装身具 | 全員 | 攻撃 5・防御 -2 | — | 36 | 5 |
+| `steelSword` | 武器 | 剣士 | 攻撃 10・防御 2・速さ -2 | — | 90 | 15 |
+| `yewBow` | 武器 | 弓使い | 攻撃 9・速さ 5 | — | 80 | 15 |
+| `prayerStaff` | 武器 | 僧侶 | 攻撃 8・HP 5 | — | 84 | 15 |
+| `chainMail` | 防具 | 全員 | HP 8・防御 8・速さ -3 | — | 100 | 15 |
+| `travelingCloak` | 防具 | 全員 | 防御 4・速さ 7 | — | 76 | 15 |
+| `swiftAnklet` | 装身具 | 全員 | 速さ 8・防御 -3 | — | 70 | 15 |
+| `guardianRing` | 装身具 | 全員 | HP 8・防御 6・攻撃 -2 | — | 110 | 15 |
+| `knightBlade` | 武器 | 剣士 | 攻撃 18・防御 -4 | — | 220 | 30 |
+| `sageStaff` | 武器 | 魔法使い | 攻撃 15・速さ 5・HP -5 | — | 210 | 30 |
+| `highPriestStaff` | 武器 | 僧侶 | 攻撃 8・HP 9・防御 4 | — | 200 | 30 |
+| `plateArmor` | 防具 | 全員 | HP 10・防御 14・速さ -5 | — | 240 | 30 |
+| `mysticRobe` | 防具 | 全員 | HP 12・防御 5・速さ 4 | — | 190 | 30 |
+| `heroMedallion` | 装身具 | 全員 | 攻撃 14・HP 6・速さ -4 | — | 230 | 30 |
+| `windCharm` | 装身具 | 全員 | 速さ 15・攻撃 14・防御 -6 | — | 180 | 30 |
+| `galeBow` | 武器 | 弓使い | 攻撃 4・速さ 2 | `flyingAim` ×1.25 | 120 | 15 |
+| `chantCharm` | 装身具 | 全員 | 速さ 4 | `fastCast` ×1.15 | 106 | 15 |
+| `tauntCharm` | 装身具 | 全員 | HP 4・防御 2 | `longTaunt` ×1.25 | 166 | 15 |
+| `guardPlate` | 防具 | 全員 | HP 4・防御 4 | `strongGuard` ×1.25 | 150 | 15 |
+| `eagleBow` | 武器 | 弓使い | 攻撃 8・速さ 4 | `flyingAim` ×1.5 | 300 | 30 |
+| `starCharm` | 装身具 | 全員 | 速さ 7 | `fastCast` ×1.25 | 270 | 30 |
+| `warCryCharm` | 装身具 | 全員 | HP 6・防御 3 | `longTaunt` ×1.5 | 346 | 30 |
+| `aegisPlate` | 防具 | 全員 | HP 5・防御 8 | `strongGuard` ×1.5 | 360 | 30 |

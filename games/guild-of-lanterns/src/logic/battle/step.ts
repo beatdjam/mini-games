@@ -1,5 +1,6 @@
 // One fixed step of a battle, and the run of a whole one. The order is the order the loop always had: flying, the
 // timers, the rows, the allies' gauges and actions, the enemies' gauges and actions, then the end checks.
+import { equipmentEffectMul } from '../../data/equipment.ts';
 import { SLOW_TUNE, type BattleTune } from '../../data/tune.ts';
 import { ACTION_TARGET, type ActionKind } from '../../data/gambits.ts';
 import { allyAct } from './ally.ts';
@@ -131,7 +132,9 @@ function tickTimers(actors: Combatant[], dt: number): void {
 
 function fillGauge(actor: Combatant, tune: BattleTune): void {
   const slow = actor.slowTimer > 0 ? SLOW_TUNE.gaugeMul : 1;
-  actor.gauge += actor.speed * tune.gaugePerSpeed * tune.dt * slow;
+  const caster = actor.classKind === 'mage' || actor.classKind === 'cleric';
+  const cast = caster ? equipmentEffectMul(actor.effects, 'fastCast') : 1;
+  actor.gauge += actor.speed * tune.gaugePerSpeed * tune.dt * slow * cast;
 }
 
 // A flying enemy comes down for a while, then rises again. Melee can reach it only while it is down.

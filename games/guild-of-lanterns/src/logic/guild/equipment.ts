@@ -7,6 +7,7 @@ import {
   equipmentItem,
   itemUsableBy,
   type EquipmentBonus,
+  type EquipmentEffects,
   type EquipmentItem,
   type EquipmentSlot,
 } from '../../data/equipment.ts';
@@ -46,6 +47,21 @@ export function memberEquipmentBonus(progress: GuildProgress, memberId: string):
     sum.speed += item.bonus.speed ?? 0;
   }
   return clampEquipmentBonus(sum);
+}
+
+// The tactic effect multipliers a member's equipped items add, multiplied per kind. Only the equipped items count.
+export function memberEquipmentEffects(progress: GuildProgress, memberId: string): EquipmentEffects {
+  const loadout = progress.equipment[memberId];
+  const effects: EquipmentEffects = {};
+  if (!loadout) return effects;
+  for (const slot of EQUIPMENT_SLOTS) {
+    const id = loadout[slot];
+    if (!id) continue;
+    const effect = equipmentItem(id)?.effect;
+    if (!effect) continue;
+    effects[effect.kind] = (effects[effect.kind] ?? 1) * effect.mul;
+  }
+  return effects;
 }
 
 // Buy an item from the shop into the warehouse. An item not yet in stock or a guild that cannot pay is refused.

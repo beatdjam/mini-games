@@ -6,7 +6,13 @@ import { equipmentItem } from '../../data/equipment.ts';
 import { buyItem, sellItem, shopStock, type GuildProgress } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
-import { equipmentBonusText, equipmentClassesText, equipmentMark, equipmentSlotName } from '../parts/equipment.ts';
+import {
+  equipmentBonusText,
+  equipmentClassesText,
+  equipmentEffectText,
+  equipmentMark,
+  equipmentSlotName,
+} from '../parts/equipment.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -18,6 +24,7 @@ export interface ShopItemModel {
   slotName: string;
   classes: string;
   bonus: string;
+  effect: string | null;
   price: number;
   buyable: boolean;
   reason: string | null;
@@ -30,6 +37,7 @@ export interface ShopWarehouseItemModel {
   slotName: string;
   classes: string;
   bonus: string;
+  effect: string | null;
   sellPrice: number;
 }
 
@@ -47,6 +55,7 @@ export function shopModel(progress: GuildProgress): ShopModel {
     slotName: equipmentSlotName(item.slot),
     classes: equipmentClassesText(item),
     bonus: equipmentBonusText(item),
+    effect: equipmentEffectText(item),
     price: item.price,
     buyable: progress.money >= item.price,
     reason: shortageReason({ money: { have: progress.money, need: item.price } }),
@@ -67,6 +76,7 @@ function warehouseCard(item: EquipmentItem): ShopWarehouseItemModel {
     slotName: equipmentSlotName(item.slot),
     classes: equipmentClassesText(item),
     bonus: equipmentBonusText(item),
+    effect: equipmentEffectText(item),
     sellPrice: item.price / 2,
   };
 }
@@ -103,14 +113,24 @@ function itemCardHead(slot: EquipmentSlot, name: string, slotName: string): HTML
   return head;
 }
 
-function itemCardLines(card: { classes: string; bonus: string }): { classes: HTMLElement; bonus: HTMLElement } {
+function itemCardLines(card: { classes: string; bonus: string; effect: string | null }): {
+  classes: HTMLElement;
+  bonus: HTMLElement;
+  effect: HTMLElement | null;
+} {
   const classes = document.createElement('span');
   classes.className = 'shop-classes';
   classes.textContent = card.classes;
   const bonus = document.createElement('span');
   bonus.className = 'shop-bonus';
   bonus.textContent = card.bonus;
-  return { classes, bonus };
+  let effect: HTMLElement | null = null;
+  if (card.effect) {
+    effect = document.createElement('span');
+    effect.className = 'shop-effect';
+    effect.textContent = card.effect;
+  }
+  return { classes, bonus, effect };
 }
 
 function stockCard(card: ShopItemModel): HTMLElement {
@@ -118,7 +138,7 @@ function stockCard(card: ShopItemModel): HTMLElement {
   item.className = 'shop-card gl-panel';
   item.dataset.shopItem = card.id;
   item.dataset.slot = card.slot;
-  const { classes, bonus } = itemCardLines(card);
+  const { classes, bonus, effect } = itemCardLines(card);
   const foot = document.createElement('div');
   foot.className = 'shop-foot';
   const price = document.createElement('span');
@@ -136,7 +156,9 @@ function stockCard(card: ShopItemModel): HTMLElement {
   const reason = reasonNode(card.reason);
   if (reason) action.append(reason);
   foot.append(price, action);
-  item.append(itemCardHead(card.slot, card.name, card.slotName), classes, bonus, foot);
+  item.append(itemCardHead(card.slot, card.name, card.slotName), classes, bonus);
+  if (effect) item.append(effect);
+  item.append(foot);
   return item;
 }
 
@@ -145,7 +167,7 @@ function warehouseItemCard(card: ShopWarehouseItemModel): HTMLElement {
   item.className = 'shop-card shop-warehouse-card gl-panel';
   item.dataset.shopWarehouseItem = card.id;
   item.dataset.slot = card.slot;
-  const { classes, bonus } = itemCardLines(card);
+  const { classes, bonus, effect } = itemCardLines(card);
   const foot = document.createElement('div');
   foot.className = 'shop-foot';
   const price = document.createElement('span');
@@ -157,7 +179,9 @@ function warehouseItemCard(card: ShopWarehouseItemModel): HTMLElement {
   sell.dataset.shopSell = card.id;
   sell.textContent = t('guild.shopSell');
   foot.append(price, sell);
-  item.append(itemCardHead(card.slot, card.name, card.slotName), classes, bonus, foot);
+  item.append(itemCardHead(card.slot, card.name, card.slotName), classes, bonus);
+  if (effect) item.append(effect);
+  item.append(foot);
   return item;
 }
 

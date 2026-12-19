@@ -7,7 +7,7 @@ import { guildParts, memberActions, rescueCost } from '../../src/logic/arena.ts'
 import { scoutMember } from '../../src/logic/guild/scout.ts';
 import { memberStats } from '../../src/logic/memberStats.ts';
 import { masteryRankCap } from '../../src/logic/mastery.ts';
-import { freshGuild } from '../fixtures.ts';
+import { allLeaguesConqueredGuild, freshGuild } from '../fixtures.ts';
 import { skillActions } from '../../src/ui/parts/chips.ts';
 import { receptionModel } from '../../src/ui/screens/reception.ts';
 
@@ -88,6 +88,26 @@ test('a scout card carries its HP, attack, defence and speed at its level, marki
     Math.round(stats.speed) > Math.round(held.speed),
   ]);
   expect(card.stats.some(stat => stat.better)).toBe(true);
+});
+
+test('a scout card carries its aptitude marks and flags a growth cap below the guild cap', () => {
+  const arena = allLeaguesConqueredGuild();
+  const candidate = arena.scouts[0]!;
+  arena.scouts = [
+    {
+      ...candidate,
+      level: 10,
+      growthCap: 18,
+      aptitude: { hp: 5, atk: 0, def: 0, speed: -10 },
+    },
+  ];
+  const card = receptionModel(arena).scouts[0]!;
+  expect(card.aptitude).toEqual([
+    { stat: 'hp', text: `${t('guild.stat.hp')} ▲`, hint: '+5%', direction: 'up' },
+    { stat: 'speed', text: `${t('guild.stat.speed')} ▼`, hint: '-10%', direction: 'down' },
+  ]);
+  expect(card.growthCapBelowGuild).toBe(true);
+  expect(receptionModel(freshGuild()).scouts.every(scout => !scout.growthCapBelowGuild)).toBe(true);
 });
 
 test('a scout card carries the names of the skills it holds at the guild’s current rank', () => {

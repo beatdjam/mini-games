@@ -2,7 +2,7 @@
 // character condition each class may carry, and the growth a draw may land on. The eight slots keep their class, row,
 // attributes and mastery; everything else in a member comes from here. Everything here is provisional (仮).
 import type { ConditionKind } from './gambits.ts';
-import type { GrowthKind } from './growth.ts';
+import type { AptitudeStat, GrowthKind } from './growth.ts';
 import { ORIGINAL_FACE_COLOR } from './roster.ts';
 import type { ClassKind } from './types.ts';
 
@@ -141,9 +141,19 @@ export const MEMBER_CONDITION_POOL: Readonly<Record<ClassKind, readonly Conditio
   cleric: ['enemyTargetingAlly'],
 };
 
-// The growth a draw may land on. The cap is the level the member may never pass. Everything here is provisional (仮).
+// The growth a draw may land on, and the aptitude lean a scout may draw: one or two distinct stats, each with a
+// non-zero percentage between `minPct` and `maxPct` in steps of `stepPct`. The cap is the level the member may never
+// pass. Everything here is provisional (仮).
 export const MEMBER_GROWTH_POOL = {
   kinds: ['early', 'normal', 'late'] as readonly GrowthKind[],
-  capMin: 24,
-  capMax: 30,
+  capMin: 18,
+  capMax: 33,
+  aptitude: {
+    stats: ['hp', 'atk', 'def', 'speed'] as readonly AptitudeStat[],
+    minStats: 1,
+    maxStats: 2,
+    minPct: -10,
+    maxPct: 10,
+    stepPct: 5,
+  },
 } as const;

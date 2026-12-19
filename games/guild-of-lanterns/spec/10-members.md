@@ -1,6 +1,6 @@
 ## 10. 仲間と気質
 
-- ギルドの仲間は、8つの枠（`ROSTER_ORDER`）と、スカウトで来る人。枠は職業・列・魔法使いの属性・熟練の技を持ち、人は顔・髪の色・名前・気質・伸び方・伸びしろ・キャラの条件を、ギルドの種からくじで決める。定義は `ROSTER` in `src/data/roster.ts`、くじの表は `FACE_POOL`・`NAME_POOL`・`MEMBER_CONDITION_POOL`・`MEMBER_GROWTH_POOL` in `src/data/memberPool.ts`、くじは `guildMembers`・`drawLook` in `src/logic/guild/memberPool.ts`。
+- ギルドの仲間は、8つの枠（`ROSTER_ORDER`）と、スカウトで来る人。枠は職業・列・魔法使いの属性・熟練の技を持ち、人は顔・髪の色・名前・気質・伸び方・伸びしろ・素質・キャラの条件を、ギルドの種からくじで決める。定義は `ROSTER` in `src/data/roster.ts`、くじの表は `FACE_POOL`・`NAME_POOL`・`MEMBER_CONDITION_POOL`・`MEMBER_GROWTH_POOL` in `src/data/memberPool.ts`、くじは `guildMembers`・`drawLook` in `src/logic/guild/memberPool.ts`。
   - 同じ種と同じ、名前に使った一覧・顔に使った一覧なら、同じ人を引く。種は `GuildProgress.guildSeed` に保存する。
   - 最初は剣士2人・弓使い1人・魔法使い1人の4人。リーグの制覇で4人来る。来る時と職業・列は枠が決める。
   - 顔は職業ごとの表から引き、見た目の性別と年を持つ。顔ごとの色の候補は元の色と3色で、元の色は `ORIGINAL_FACE_COLOR`。色はファイル名の顔 id の後ろに色の名前を付ける。色違いの絵が無い組み合わせは元の色の絵を使う。仲間は `GuildMember.face`・`GuildMember.faceColor` に保存する。
@@ -71,10 +71,16 @@
   - 上限に届いた仲間には経験がそれ以上入らない。入らなかった分は捨てる。`clampExperience` in `src/logic/growth.ts`。
 - 仲間ごとに伸び方と個人の成長の上限を持つ。仲間は `GuildMember.growthKind`・`GuildMember.growthCap` に保存し、くじの値は `MEMBER_GROWTH_POOL` in `src/data/memberPool.ts`、伸び方の割合は `GROWTH_PACE` in `src/data/growth.ts`。
   - 早熟は `turnAt` のレベルまで伸びが大きく、そのあとは小さい。大器晩成はその逆で、普通はどのレベルも同じ割合。
-  - 伸び方は2章の職業の伸びを各レベルに配る割合になる。どの伸び方も、最も深い上限のレベルでは普通とほぼ同じ値になる。
-  - 個人の成長の上限は `MEMBER_GROWTH_POOL.capMin`〜`capMax` から引く。この上限に届くと引退できる（下の「名簿・解雇・引退・スカウト」）。
-- 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
-  - 仲間の詳細の画面の能力の表も、その仲間のレベルで出す（11章）。
+  - 伸び方は2章の職業の伸びを各レベルに配る割合になる。`turnAt` より深いレベルでは、早熟と大器晩成の伸びは普通の伸びに近づく。
+  - 最深のレベルでは `GROWTH_DEEP` の割合が能力に掛かる。大器晩成は `GROWTH_DEEP.late` だけ高く、早熟は `GROWTH_DEEP.early` だけ低く、普通は `GROWTH_DEEP.normal` のまま。
+  - 個人の成長の上限は `MEMBER_GROWTH_POOL.capMin`〜`capMax` から引く。この上限は `GROWTH_TUNE.maxLevel` より大きくてもよく、レベルはギルドの上限で止まる。この上限に届くと引退できる（下の「名簿・解雇・引退・スカウト」）。
+- 仲間ごとに素質（能力のかたより）を持つ。仲間は `GuildMember.aptitude` に保存し、くじの値は `MEMBER_GROWTH_POOL.aptitude` in `src/data/memberPool.ts`。
+  - 素質は HP・攻撃・防御・速さのうち `minStats`〜`maxStats` 項目に、`minPct`〜`maxPct` の間の `stepPct` 刻みで0でない割合を持つ。残りの項目は0になる。
+  - 素質はギルドの種から引く列を1つ足して決める。顔・名前・気質・伸び方・上限・条件を引く列の順は変えない。
+  - 8つの枠（`ROSTER`）の素質はくじではなく枠が決め、全項目を0にする。
+- 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方、素質で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
+  - 伸び方の最深の差は能力全体に掛かり、素質は HP・攻撃・防御・速さに掛かる。素質は MP・気力には掛からない。
+  - 仲間の詳細の画面の能力の表も、その仲間のレベルと伸び方、素質で出す（11章）。
   - 敵のレベルは、闘技場が7章、潜行が12章。
 
 ### 熟練
@@ -104,16 +110,19 @@
 
 ### 装備と店
 
-- 装備は武器・防具・装身具の3枠で、仲間1人は枠ごとに1つ付けられる。定義は `EQUIPMENT_ITEMS`・`EQUIPMENT_TUNE` in `src/data/equipment.ts`、仕組みは `buyItem`・`sellItem`・`equipItem`・`unequipItem`・`memberEquipmentBonus`・`shopStock` in `src/logic/guild/equipment.ts`。
-  - 品は id・名前・枠・武器だけ使える職業・能力の上乗せ（HP・攻撃・防御・速さの%）・値段・店に並ぶギルドの上限を持つ。上乗せには長所と短所のある品を混ぜる。
+- 装備は武器・防具・装身具の3枠で、仲間1人は枠ごとに1つ付けられる。定義は `EQUIPMENT_ITEMS`・`EQUIPMENT_TUNE` in `src/data/equipment.ts`、仕組みは `buyItem`・`sellItem`・`equipItem`・`unequipItem`・`memberEquipmentBonus`・`memberEquipmentEffects`・`shopStock` in `src/logic/guild/equipment.ts`。
+  - 品は id・名前・枠・武器だけ使える職業・能力の上乗せ（HP・攻撃・防御・速さの%）・効果・値段・店に並ぶギルドの上限を持つ。上乗せには長所と短所のある品を混ぜる。
+  - 効果は `flyingAim`・`fastCast`・`longTaunt`・`strongGuard` の4種で、効果のある品は能力の上乗せを小さくする。`flyingAim` は弓使いが飛ぶ敵を攻撃するときの倍率、`fastCast` は魔法使いと僧侶の行動ゲージの速さ、`longTaunt` は挑発の時間、`strongGuard` は守っているときに受けるダメージに掛かる。値は14章。
   - 武器は剣士の剣・弓使いの弓・魔法使いの杖・僧侶の錫杖で、使える職業を武器だけに限る。防具と装身具はどの職業も使える。
   - 店の品ぞろえは `shopStock` が、品の `shopCap` が今のギルドの上限のレベル以下になった品を並べる。
   - 買うと値段をお金から払い、品を倉庫に1つ入れる。売ると倉庫の品を1つ消し、値段の半額をお金に足す。装備中の品は売れないので、先に外す。
   - ギルドの倉庫は `GuildProgress.warehouse` に品の id を1つ1つ持ち、同じ品も複数持てる。
   - 仲間ごとの装備は `GuildProgress.equipment` に枠ごとの品の id を持つ。付けられるのは倉庫にある品だけで、1つの品は1人だけが使う。同じ枠に付け替えると前の品は倉庫へ戻り、外すと倉庫へ戻る。
   - 武器を使えない職業の仲間には付けられない。仲間が解雇・ロストすると、付けていた品は倉庫へ戻る。
-- 装備の上乗せは `memberStats` で HP・攻撃・防御・速さに足し、MP・気力には足さない。上乗せの合計は能力ごとに `EQUIPMENT_TUNE.arenaCapPct` で止め、闘技場と潜行の両方で同じ上限を掛ける。定義は `memberStats` in `src/logic/memberStats.ts`。
-  - 戦闘へは `BattleOptions.equipment` で各枠の上乗せを渡す。闘技場は `startArenaBattle`、潜行は `startGuildDiveBattle` が渡す。
+- 装備の上乗せは `memberStats` で HP・攻撃・防御・速さに足し、MP・気力には足さない。装備の上乗せの合計は能力ごとに `EQUIPMENT_TUNE.arenaCapPct` で止め、闘技場と潜行の両方で同じ上限を掛ける。定義は `memberStats` in `src/logic/memberStats.ts`。
+  - 装備の上限は装備の上乗せだけに掛け、伸び方の最深の差と素質は上限に数えずに別に掛ける。
+  - 戦闘へは `BattleOptions.equipment` で各枠の上乗せを渡し、`BattleOptions.effects` で各枠の効果の倍率を渡す。闘技場は `startArenaBattle`、潜行は `startGuildDiveBattle` が渡す。
+  - 効果の倍率は `memberEquipmentEffects` が、その仲間が付けている品だけから効果の種ごとにまとめる。
   - 潜行が各階で持つ最大 HP・MP・気力は、装備込みの `memberStats` から出し、戦闘の最大値と一致させる。
 
 ### 名簿・解雇・引退・スカウト
@@ -127,11 +136,11 @@
   - 引退した仲間は名簿の人数に数え、闘技場の組にも潜行にも入らない。教師にだけなれる。
   - 引退した仲間が持つルールと経験は残る。
 - 受付はスカウトの候補を `SCOUT_TUNE.candidates` 人持つ。定義は `scoutCandidates`・`scoutPrice` in `src/logic/guild/scout.ts`。
-  - 候補は職業・顔・名前・今のレベル・伸び方・個人の成長の上限・キャラの条件を持つ。今のレベルは今のリーグの下限から、ギルドの上限の少し下まで。
-  - 候補の能力値（HP・攻撃・防御・速さ）は今のレベルと伸び方、今の熟練の段で計算する。同じ職業の仲間の今の値の一番高いものより高い能力値は色を変える。定義は `receptionModel`・`scoutStats` in `src/ui/screens/reception.ts`。
-  - 顔・名前・気質・伸び方・伸びしろ・キャラの条件は、ギルドの種から枠と同じくじで引く。ギルドにいる仲間と同じ名前は候補にしない。`drawLook` in `src/logic/guild/memberPool.ts`。
+  - 候補は職業・顔・名前・今のレベル・伸び方・個人の成長の上限・素質・キャラの条件を持つ。今のレベルは今のリーグの下限から、ギルドの上限の少し下まで。
+  - 候補の能力値（HP・攻撃・防御・速さ）は今のレベルと伸び方、素質、今の熟練の段で計算する。同じ職業の仲間の今の値の一番高いものより高い能力値は色を変える。定義は `receptionModel`・`scoutStats` in `src/ui/screens/reception.ts`。
+  - 顔・名前・気質・伸び方・伸びしろ・素質・キャラの条件は、ギルドの種から枠と同じくじで引く。ギルドにいる仲間と同じ名前は候補にしない。`drawLook` in `src/logic/guild/memberPool.ts`。
   - 名前は候補が `member.name.` のキーを持ち、雇ったあともそのキーで画面に出す。`memberNameById` in `src/ui/members.ts`。
-  - 値段は今のレベルと伸びしろで決まる。
+  - 値段は `SCOUT_TUNE.price` の基準・今のレベル・伸びしろ・素質の合計で決まる。
   - 候補はギルドの上限が上がったときと、潜行から帰ったときに入れ替わる。同じ種と同じ、名前に使った一覧なら同じ候補になる。
   - 雇うとお金を払い、名簿に入る。作戦は職業の初めの作戦で、条件は職業のもの。
   - 候補とスカウトで来た仲間の顔は、くじで決めた顔の絵を出す。絵がまだ無い顔は職業の紋章で代わりにする。

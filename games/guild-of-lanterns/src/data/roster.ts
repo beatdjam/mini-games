@@ -2,7 +2,7 @@
 // and the four a conquest brings fill fixed slots; the person in each slot is drawn from the pool (memberPool.ts).
 // Everything here is provisional (仮).
 import type { ActionKind, ConditionKind } from './gambits.ts';
-import type { GrowthKind } from './growth.ts';
+import { zeroAptitude, type GrowthKind, type MemberAptitude } from './growth.ts';
 import type { ClassKind, Element, Row, Seat } from './types.ts';
 
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
@@ -31,6 +31,7 @@ export interface GuildMember {
   faceColor: string; // the hair colour of the face; ORIGINAL_FACE_COLOR uses the face's own file
   growthKind: GrowthKind;
   growthCap: number;
+  aptitude?: MemberAptitude; // percentage lean on HP, attack, defence and speed; missing reads as none
   condition: ConditionKind; // the one condition the character adds to the class's own
 }
 
@@ -208,6 +209,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'early',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'lowestHpEnemy',
   },
   'swordsman-2': {
@@ -221,6 +223,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'late',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'frontAlly',
   },
   'archer-1': {
@@ -234,6 +237,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'lowestHpEnemy',
   },
   'mage-1': {
@@ -248,6 +252,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'early',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'frontAlly',
   },
   'cleric-1': {
@@ -261,6 +266,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'enemyTargetingAlly',
   },
   'archer-2': {
@@ -274,6 +280,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'late',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'enemyTargetingAlly',
   },
   'mage-2': {
@@ -288,6 +295,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'late',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'lowestHpEnemy',
   },
   'swordsman-3': {
@@ -301,6 +309,7 @@ export const ROSTER: Record<string, GuildMember> = {
     faceColor: ORIGINAL_FACE_COLOR,
     growthKind: 'normal',
     growthCap: 30,
+    aptitude: zeroAptitude(),
     condition: 'toughEnemy',
   },
 };

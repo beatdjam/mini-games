@@ -133,6 +133,8 @@ test('the detail model names the growth, both caps, the numbers, skills and cond
   expect(detail.personalCap).toBe(30);
   expect(detail.growth).toBe('early');
   expect(detail.growthName).toBe(t('growth.early'));
+  expect(detail.aptitude).toEqual([]);
+  expect(detail.personalCapBelowGuild).toBe(false);
   expect(detail.expAtCap).toBe(true);
   expect(detail.stats.map(stat => stat.key)).toEqual(['hp', 'atk', 'def', 'speed', 'spirit']);
   expect(detail.skills.map(skill => skill.action)).toEqual(['heavyBlow']);
@@ -150,6 +152,38 @@ test('the detail model names the growth, both caps, the numbers, skills and cond
   ]);
   const chosen = rosterDetailModel(freshGuild(), 'swordsman-1', 'heavyBlow', 0)!;
   expect(chosen.effect).toBe(describeAction('heavyBlow'));
+});
+
+test('the detail model turns non-zero aptitude leans into marks and flags a personal cap below the guild cap', () => {
+  const arena = allLeaguesConqueredGuild();
+  arena.members['swordsman-1'] = {
+    ...arena.members['swordsman-1']!,
+    aptitude: { hp: 0, atk: 10, def: 0, speed: -5 },
+    growthCap: 18,
+  };
+  const detail = rosterDetailModel(arena, 'swordsman-1', null, 0)!;
+  expect(detail.aptitude).toEqual([
+    { stat: 'atk', text: `${t('guild.stat.atk')} ▲`, hint: '+10%', direction: 'up' },
+    { stat: 'speed', text: `${t('guild.stat.speed')} ▼`, hint: '-5%', direction: 'down' },
+  ]);
+  expect(detail.personalCapBelowGuild).toBe(true);
+  expect(rosterDetailModel(arena, 'archer-1', null, 0)!.personalCapBelowGuild).toBe(false);
+
+  const candidate = arena.scouts[0]!;
+  arena.scouts = [
+    {
+      ...candidate,
+      level: 10,
+      growthCap: 18,
+      aptitude: { hp: 5, atk: 0, def: 0, speed: -10 },
+    },
+  ];
+  const scout = rosterDetailModel(arena, candidate.id, null, 0)!;
+  expect(scout.aptitude).toEqual([
+    { stat: 'hp', text: `${t('guild.stat.hp')} ▲`, hint: '+5%', direction: 'up' },
+    { stat: 'speed', text: `${t('guild.stat.speed')} ▼`, hint: '-10%', direction: 'down' },
+  ]);
+  expect(scout.personalCapBelowGuild).toBe(true);
 });
 
 test('a scouted member keeps the Japanese name its candidate came with', () => {
