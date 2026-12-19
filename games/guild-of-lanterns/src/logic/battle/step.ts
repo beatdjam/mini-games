@@ -7,7 +7,15 @@ import { createBattle } from './create.ts';
 import { checkForestLordSummon, enemyAct, resolveCast } from './enemy.ts';
 import { unusedRulesOf } from './report.ts';
 import { anyAlive, hasTrait, hpRatio, settleRows } from './rows.ts';
-import type { BattleEvent, BattleOptions, BattleOutcome, BattleResult, BattleRun, Combatant } from './types.ts';
+import type {
+  BattleEvent,
+  BattleOptions,
+  BattleOutcome,
+  BattleResult,
+  BattleRun,
+  Combatant,
+  RemainingEnemy,
+} from './types.ts';
 
 export function stepBattle(run: BattleRun): void {
   if (run.done) return;
@@ -157,8 +165,21 @@ export function battleResult(run: BattleRun): BattleResult {
     enemyHpRatio: hpRatio(run.enemies),
     firstFallen: run.firstFallen ? { ...run.firstFallen } : null,
     unusedRules: unusedRulesOf(run.allies, run.ruleHits),
+    remainingEnemies: remainingEnemiesOf(run.enemies),
     flyingBlocked: run.flyingBlocked,
   };
+}
+
+// The enemies still standing, one group per kind in the order they first appear in the line-up.
+function remainingEnemiesOf(enemies: readonly Combatant[]): RemainingEnemy[] {
+  const out: RemainingEnemy[] = [];
+  for (const enemy of enemies) {
+    if (!enemy.alive || enemy.enemyKind === null) continue;
+    const group = out.find(item => item.kind === enemy.enemyKind);
+    if (group) group.count++;
+    else out.push({ kind: enemy.enemyKind, count: 1, traits: enemy.traits });
+  }
+  return out;
 }
 
 // One battle to the end, for the comparison and the batch button.

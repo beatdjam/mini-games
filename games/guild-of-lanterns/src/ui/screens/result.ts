@@ -20,7 +20,7 @@ import {
   type MasteryUnlock,
 } from '../../logic/arena.ts';
 import { classNameOf } from '../../logic/battle.ts';
-import type { BattleOutcome, BattleResult, FallenAlly, MemberUnusedRules } from '../../logic/battle.ts';
+import type { BattleOutcome, BattleResult, FallenAlly, MemberUnusedRules, RemainingEnemy } from '../../logic/battle.ts';
 import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue, RescueOutcome } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
@@ -173,10 +173,12 @@ export function resultFactsModel(result: BattleResult): string[] {
   ];
 }
 
-// The report's lines for a loss: the first ally to fall and every row that never moved, as plain statements. It also
-// carries the battle slot index of the first member with an unused row, so Rebuild can open that member's rules.
+// The report's lines for a loss: the first ally to fall, the enemies still standing and every row that never moved,
+// as plain statements. It also carries the battle slot index of the first member with an unused row, so Rebuild can
+// open that member's rules.
 export interface ResultReportModel {
   firstFallen: string | null;
+  remainingEnemies: string | null;
   unusedRules: string[];
   unusedMemberIndex: number | null;
 }
@@ -184,10 +186,12 @@ export interface ResultReportModel {
 export interface ResultReportInput {
   firstFallen: FallenAlly | null;
   unusedRules: readonly MemberUnusedRules[];
+  remainingEnemies?: readonly RemainingEnemy[];
 }
 
 export function resultReportModel(input: ResultReportInput): ResultReportModel | null {
   const firstFallen = input.firstFallen ? firstFallenLine(input.firstFallen) : null;
+  const remainingEnemies = remainingEnemiesLine(input.remainingEnemies ?? []);
   const unusedRules: string[] = [];
   for (const member of input.unusedRules) {
     const className = classNameOf(member.id);
@@ -199,14 +203,32 @@ export function resultReportModel(input: ResultReportInput): ResultReportModel |
       );
     }
   }
-  if (firstFallen === null && unusedRules.length === 0) return null;
-  return { firstFallen, unusedRules, unusedMemberIndex: unusedMemberIndex(input.unusedRules) };
+  if (firstFallen === null && remainingEnemies === null && unusedRules.length === 0) return null;
+  return {
+    firstFallen,
+    remainingEnemies,
+    unusedRules,
+    unusedMemberIndex: unusedMemberIndex(input.unusedRules),
+  };
 }
 
 function firstFallenLine(fallen: FallenAlly): string {
   const className = classNameOf(fallen.id);
   const row = t(`row.${fallen.row}`);
   return className ? t('result.firstFallen', { className, row }) : t('result.firstFallenPlain', { row });
+}
+
+function remainingEnemiesLine(enemies: readonly RemainingEnemy[]): string | null {
+  if (enemies.length === 0) return null;
+  const join = t('result.listJoin');
+  const parts = enemies.map(enemy => {
+    const name = t(`enemy.${enemy.kind}`);
+    const traits = enemy.traits.map(trait => t(`trait.${trait}`)).join(join);
+    return traits
+      ? t('result.remainingEnemyTraits', { name, n: enemy.count, traits })
+      : t('result.remainingEnemy', { name, n: enemy.count });
+  });
+  return t('result.remainingEnemies', { enemies: parts.join(join) });
 }
 
 // The battle's ids end with the party slot index (`archer-1`), the same order the build screen lists its members in.
@@ -1380,6 +1402,7 @@ function resultReport(model: ResultReportModel): HTMLElement {
   box.className = 'result-report';
   box.dataset.resultReport = '';
   if (model.firstFallen) box.append(reportLine(model.firstFallen));
+  if (model.remainingEnemies) box.append(reportLine(model.remainingEnemies));
   for (const text of model.unusedRules) box.append(reportLine(text));
   return box;
 }

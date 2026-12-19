@@ -4,7 +4,8 @@ import { t } from '@engine/core/index.ts';
 import '../../i18n/ja.ts';
 import type { GambitCondition, GambitRule } from '../../data/gambits.ts';
 import type { ClassKind } from '../../data/types.ts';
-import type { BattleOutcome, Combatant, FallenAlly, MemberUnusedRules, UnusedRule } from './types.ts';
+import { sameRule } from '../gambit.ts';
+import type { BattleOutcome, Combatant, FallenAlly, MemberUnusedRules, RemainingEnemy, UnusedRule } from './types.ts';
 
 // The row as the builder's sentence reads it: condition, arrow, action. No fresh or effect marks are added here.
 export function ruleSentence(rule: GambitRule): string {
@@ -27,7 +28,8 @@ function conditionText(condition: GambitCondition): string {
 }
 
 // The rows of every ally that never hit a target in the battle. The hit count matches the fight's chips: an event with
-// a target counts, and a targetless event or the fallback does not.
+// a target counts, and a targetless event or the fallback does not. A row that repeats the condition and action of a
+// row above the same ally could never be reached, so it is left out.
 export function unusedRulesOf(
   allies: readonly Combatant[],
   ruleHits: readonly (readonly number[])[],
@@ -39,11 +41,21 @@ export function unusedRulesOf(
     const rules: UnusedRule[] = [];
     ally.gambitRules.forEach((rule, index) => {
       if ((hits[index] ?? 0) > 0) return;
+      if (repeatsRuleAbove(ally.gambitRules, index)) return;
       rules.push({ row: index + 1, text: ruleSentence(rule) });
     });
     if (rules.length > 0) out.push({ id: ally.id, rules });
   }
   return out;
+}
+
+function repeatsRuleAbove(rules: readonly GambitRule[], index: number): boolean {
+  const rule = rules[index];
+  if (!rule) return false;
+  for (let above = 0; above < index; above++) {
+    if (sameRule(rules[above]!, rule)) return true;
+  }
+  return false;
 }
 
 // The rows that never hit on any floor of a dive: a row stays only when it is unused on every floor.
@@ -70,14 +82,15 @@ export interface LossFactResult {
   outcome: BattleOutcome;
   firstFallen: FallenAlly | null;
   unusedRules: readonly MemberUnusedRules[];
-  flyingBlocked: boolean;
+  remainingEnemies: readonly RemainingEnemy[];
 }
 
-// One short fact about why the battle was lost, or null when it was not lost or no fact holds. The order is the fact the
-// enemy's flying trait blocked the party, a row that never moved, then the first ally to fall.
+// One short fact about why the battle was lost, or null when it was not lost or no fact holds. The order is the
+// flying enemies still standing at the loss, a row that never moved, then the first ally to fall.
 export function lossFact(result: LossFactResult): string | null {
   if (result.outcome !== 'lose') return null;
-  if (result.flyingBlocked) return t('lossFact.flying');
+  const flying = remainingFlying(result.remainingEnemies);
+  if (flying > 0) return t('lossFact.flying', { n: flying });
   for (const member of result.unusedRules) {
     const rule = member.rules[0];
     if (!rule) continue;
@@ -92,6 +105,12 @@ export function lossFact(result: LossFactResult): string | null {
     return className ? t('lossFact.fallen', { row, className }) : t('lossFact.fallenPlain', { row });
   }
   return null;
+}
+
+function remainingFlying(enemies: readonly RemainingEnemy[]): number {
+  let count = 0;
+  for (const enemy of enemies) if (enemy.traits.includes('flying')) count += enemy.count;
+  return count;
 }
 
 const CLASS_KINDS: readonly ClassKind[] = ['swordsman', 'archer', 'mage', 'cleric'];

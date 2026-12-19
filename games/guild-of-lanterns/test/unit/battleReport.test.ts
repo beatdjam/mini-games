@@ -34,6 +34,58 @@ test('a rule that never hit a target is counted per member with its row number a
   expect(result.unusedRules).toEqual([{ id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }]);
 });
 
+test('a repeated row of the same condition and action is left out, while a row that differs from the one above counts', () => {
+  const repeated = runBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    seed: 0,
+    level: 1,
+    party: [{ classKind: 'archer', row: 'back' }],
+    partyGambits: [
+      [
+        { when: { kind: 'flyingEnemy' }, then: 'attack' },
+        { when: { kind: 'flyingEnemy' }, then: 'attack' },
+      ],
+    ],
+  });
+  expect(repeated.unusedRules).toEqual([{ id: 'archer-0', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }]);
+
+  const different = runBattle({
+    enemies: [{ kind: 'grunt', row: 'front' }],
+    seed: 0,
+    level: 1,
+    party: [{ classKind: 'archer', row: 'back' }],
+    partyGambits: [
+      [
+        { when: { kind: 'flyingEnemy' }, then: 'attack' },
+        { when: { kind: 'healerEnemy' }, then: 'attack' },
+      ],
+    ],
+  });
+  expect(different.unusedRules).toEqual([
+    {
+      id: 'archer-0',
+      rules: [
+        { row: 1, text: '飛んでいる敵 → 攻撃' },
+        { row: 2, text: '回復役の敵 → 攻撃' },
+      ],
+    },
+  ]);
+});
+
+test('the opening plan leaves no unused rows on a sky loss, and the loss fact counts the flying enemies left', () => {
+  const progress = freshGuild();
+  const yard = startArenaBattle(progress, 0, 0);
+  while (!yard.done) stepBattle(yard);
+  finishArenaMatch(progress, 0, yard);
+  const sky = startArenaBattle(progress, 1, 1);
+  while (!sky.done) stepBattle(sky);
+  const result = battleResult(sky);
+  expect(result.outcome).toBe('lose');
+  expect(result.unusedRules).toEqual([]);
+  expect(result.remainingEnemies).toEqual([{ kind: 'harpy', count: 2, traits: ['flying'] }]);
+  expect(lossFact(result)).toBe('飛ぶ敵が2体残った');
+});
+
 test('lossFact states one short fact about a loss, not advice or a fact about a win', () => {
   const flying = runBattle({
     enemies: [{ kind: 'harpy', row: 'front' }],
@@ -44,23 +96,33 @@ test('lossFact states one short fact about a loss, not advice or a fact about a 
   });
   expect(flying.outcome).toBe('lose');
   expect(flying.flyingBlocked).toBe(true);
-  expect(lossFact(flying)).toBe('飛ぶ敵に近接だけで当たれなかった');
+  expect(flying.remainingEnemies).toEqual([{ kind: 'harpy', count: 1, traits: ['flying'] }]);
+  expect(lossFact(flying)).toBe('飛ぶ敵が1体残った');
 
   expect(
     lossFact({
       outcome: 'lose',
       firstFallen: { id: 'archer-1', row: 'back', at: 2 },
       unusedRules: [{ id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }],
-      flyingBlocked: false,
+      remainingEnemies: [],
     }),
   ).toBe('弓使いの1行目が一度も動かなかった');
 
   expect(
     lossFact({
       outcome: 'lose',
+      firstFallen: { id: 'archer-1', row: 'back', at: 2 },
+      unusedRules: [{ id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }],
+      remainingEnemies: [{ kind: 'harpy', count: 2, traits: ['flying'] }],
+    }),
+  ).toBe('飛ぶ敵が2体残った');
+
+  expect(
+    lossFact({
+      outcome: 'lose',
       firstFallen: { id: 'mage-2', row: 'back', at: 3 },
       unusedRules: [],
-      flyingBlocked: false,
+      remainingEnemies: [],
     }),
   ).toBe('後列の魔法使いが最初に倒れた');
 
@@ -69,13 +131,18 @@ test('lossFact states one short fact about a loss, not advice or a fact about a 
       outcome: 'win',
       firstFallen: null,
       unusedRules: [{ id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] }],
-      flyingBlocked: true,
+      remainingEnemies: [],
     }),
   ).toBeNull();
 });
 
 test('a guild dive keeps each floor’s first fallen member and sums the rows unused on every floor', () => {
   const progress = allLeaguesConqueredGuild();
+  progress.rules['mage-1'] = [
+    NEAREST,
+    { when: { kind: 'enemyCountAtLeast', count: 99 }, then: 'attack' },
+    { when: { kind: 'selfHpBelow', pct: 0 }, then: 'guard' },
+  ];
   const result = runGuildDive(progress, {
     dungeon: 'forest',
     seed: 0,
@@ -93,11 +160,12 @@ test('a guild dive keeps each floor’s first fallen member and sums the rows un
   expect(fourth.firstFallen?.id).toBe('archer-1');
   expect(fourth.firstFallen?.row).toBe('front');
   expect(fourth.firstFallen?.at).toBeCloseTo(3.8);
-  // Swordsman-1 was down on the fourth floor, so its first row is unused there; it hit on earlier floors.
-  expect(fourth.unusedRules.find(member => member.id === 'swordsman-1')?.rules.map(rule => rule.row)).toContain(1);
-  expect(result!.unusedRules.find(member => member.id === 'swordsman-1')?.rules.map(rule => rule.row)).toEqual([
-    2, 3, 4, 5, 6,
-  ]);
+  // Swordsman-1 was down on the fourth floor, so its first row is unused there; the rows below repeat it.
+  expect(fourth.unusedRules.find(member => member.id === 'swordsman-1')?.rules.map(rule => rule.row)).toEqual([1]);
+  // It hit with that first row on earlier floors, so none of its rows is unused across every floor.
+  expect(result!.unusedRules.find(member => member.id === 'swordsman-1')).toBeUndefined();
+  // The mage's rows 2 and 3 differ from the row above and never hold, so they stay unused on every floor.
+  expect(result!.unusedRules.find(member => member.id === 'mage-1')?.rules.map(rule => rule.row)).toEqual([2, 3]);
 });
 
 test('a lost match keeps its loss fact for home, a win or a dive end clears it, and the save carries it', () => {

@@ -39,6 +39,7 @@ const winResult: BattleResult = {
   enemyHpRatio: 0,
   firstFallen: null,
   unusedRules: [],
+  remainingEnemies: [],
   flyingBlocked: false,
 };
 
@@ -233,6 +234,7 @@ test('a lost match shows the first fallen ally and each row that never moved, an
       { id: 'archer-1', rules: [{ row: 1, text: '飛んでいる敵 → 攻撃' }] },
       { id: 'cleric-0', rules: [{ row: 2, text: 'いちばん近い敵 → 攻撃' }] },
     ],
+    remainingEnemies: [{ kind: 'harpy', count: 2, traits: ['flying'] }],
   };
   const model = arenaResultModel({
     arena: progress,
@@ -244,12 +246,20 @@ test('a lost match shows the first fallen ally and each row that never moved, an
   });
   expect(model.report).toEqual({
     firstFallen: t('result.firstFallen', { className: t('class.mage'), row: t('row.back') }),
+    remainingEnemies: t('result.remainingEnemies', {
+      enemies: t('result.remainingEnemyTraits', {
+        name: t('enemy.harpy'),
+        n: 2,
+        traits: t('trait.flying'),
+      }),
+    }),
     unusedRules: [
       t('result.unusedRule', { className: t('class.archer'), row: 1 }),
       t('result.unusedRule', { className: t('class.cleric'), row: 2 }),
     ],
     unusedMemberIndex: 1,
   });
+  expect(model.report?.remainingEnemies).toBe('残った敵: 鳥 2体（飛ぶ）');
   expect(resultReportModel({ firstFallen: null, unusedRules: [] })).toBeNull();
   expect(
     resultReportModel({
@@ -258,6 +268,7 @@ test('a lost match shows the first fallen ally and each row that never moved, an
     }),
   ).toEqual({
     firstFallen: t('result.firstFallenPlain', { row: t('row.front') }),
+    remainingEnemies: null,
     unusedRules: [t('result.unusedRulePlain', { row: 1 })],
     unusedMemberIndex: null,
   });
@@ -581,6 +592,7 @@ test('a wiped dive result shows the first fallen ally of the wipe floor and the 
   const model = guildDiveResultModel(progress, dive!);
   expect(model.report).toEqual({
     firstFallen: t('result.firstFallen', { className: t('class.mage'), row: t('row.back') }),
+    remainingEnemies: null,
     unusedRules: [t('result.unusedRule', { className: t('class.archer'), row: 1 })],
     unusedMemberIndex: 1,
   });

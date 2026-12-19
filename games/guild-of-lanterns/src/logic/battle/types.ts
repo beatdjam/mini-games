@@ -117,6 +117,13 @@ export interface MemberUnusedRules {
   rules: UnusedRule[];
 }
 
+// The enemies still alive at the end, grouped by kind in line-up order. The traits are the kind's own.
+export interface RemainingEnemy {
+  kind: EnemyKind;
+  count: number;
+  traits: readonly EnemyTrait[];
+}
+
 export interface BattleResult {
   outcome: BattleOutcome;
   sec: number;
@@ -125,6 +132,7 @@ export interface BattleResult {
   enemyHpRatio: number;
   firstFallen: FallenAlly | null; // the first ally that fell during this battle, if any
   unusedRules: MemberUnusedRules[]; // rows that hit nothing this battle, by member
+  remainingEnemies: RemainingEnemy[]; // enemies still alive at the end, grouped by kind
   flyingBlocked: boolean; // an ally's enemy action could not reach a flying enemy at least once
 }
 

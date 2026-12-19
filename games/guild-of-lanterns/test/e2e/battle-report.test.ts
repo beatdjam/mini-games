@@ -30,7 +30,17 @@ function expectedSkyLoss() {
   expect(result.outcome).toBe('lose');
   const report = resultReportModel(result);
   expect(report).not.toBeNull();
-  expect(lossFact(result)).not.toBeNull();
+  expect(report!.unusedRules).toEqual([]);
+  expect(report!.remainingEnemies).toBe(
+    t('result.remainingEnemies', {
+      enemies: t('result.remainingEnemyTraits', {
+        name: t('enemy.harpy'),
+        n: 2,
+        traits: t('trait.flying'),
+      }),
+    }),
+  );
+  expect(lossFact(result)).toBe(t('lossFact.flying', { n: 2 }));
   return { report: report!, fact: lossFact(result)! };
 }
 
@@ -61,7 +71,17 @@ test('a lost sky match shows the report lines and the home bubble shows the loss
   const lines = [...report.querySelectorAll<HTMLElement>('.result-line')].map(line => line.textContent ?? '');
   expect(lines[0]).toBe(expected.report.firstFallen);
   expect(lines[0]).toBe(t('result.firstFallen', { className: t('class.swordsman'), row: t('row.front') }));
-  expect(lines).toEqual([expected.report.firstFallen, ...expected.report.unusedRules]);
+  expect(lines[1]).toBe(expected.report.remainingEnemies);
+  expect(lines[1]).toBe(
+    t('result.remainingEnemies', {
+      enemies: t('result.remainingEnemyTraits', {
+        name: t('enemy.harpy'),
+        n: 2,
+        traits: t('trait.flying'),
+      }),
+    }),
+  );
+  expect(lines).toEqual([expected.report.firstFallen, expected.report.remainingEnemies]);
   noScroll(el<HTMLElement>('#glResult'), 'result frame in the wide layout');
 
   await page.viewport(PHONE.width, PHONE.height);
@@ -111,10 +131,9 @@ test('a lost sky match shows the report lines and the home bubble shows the loss
   }
 });
 
-test('Rebuild after a loss opens the build screen on the member with an unused row and shows the rules sheet', async () => {
+test('Rebuild after a loss opens the build screen, and the opening plan leaves no unused member for the sheet', async () => {
   const expected = expectedSkyLoss();
-  const index = expected.report.unusedMemberIndex;
-  expect(index).not.toBeNull();
+  expect(expected.report.unusedMemberIndex).toBeNull();
   await page.viewport(PHONE.width, PHONE.height);
   try {
     el<HTMLButtonElement>('#glHomeCards [data-home-card="match"] [data-home-go]').click();
@@ -123,12 +142,7 @@ test('Rebuild after a loss opens the build screen on the member with an unused r
     await loseSky();
     el<HTMLButtonElement>('#glRebuild').click();
     expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
-    expect(el<HTMLElement>('#glBuild').classList.contains('sheet-open')).toBe(true);
-    const member = el<HTMLElement>(`#glParty .member[data-member="${index}"]`);
-    expect(member.hidden).toBe(false);
-    expect(member.getClientRects().length).toBeGreaterThan(0);
-    const face = el<HTMLButtonElement>(`#glBuildFaces [data-member-index="${index}"]`);
-    expect(face.getAttribute('aria-pressed')).toBe('true');
+    expect(el<HTMLElement>('#glBuild').classList.contains('sheet-open')).toBe(false);
   } finally {
     await page.viewport(WIDE.width, WIDE.height);
   }

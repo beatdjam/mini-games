@@ -221,7 +221,7 @@ function actionReachesEveryEnemy(classKind: ClassKind, action: ActionKind): bool
   return true;
 }
 
-function sameRule(a: GambitRule, b: GambitRule): boolean {
+export function sameRule(a: GambitRule, b: GambitRule): boolean {
   return a.then === b.then && sameCondition(a.when, b.when);
 }
 
