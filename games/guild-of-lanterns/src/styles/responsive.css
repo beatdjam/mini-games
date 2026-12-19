@@ -169,11 +169,11 @@
   }
   .topbar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'brand sound'
-      'purse purse'
-      'context context';
+      'brand menu sound'
+      'purse purse purse'
+      'context context context';
     align-items: center;
     gap: 2px 8px;
     height: auto;
@@ -193,7 +193,8 @@
     display: none;
   }
   .topbar .title {
-    font-size: 17px;
+    font-size: 16px;
+    letter-spacing: 0.02em;
   }
   .topbar .lamp {
     width: 18px;
@@ -232,8 +233,51 @@
   }
   #glSoundButton {
     grid-area: sound;
+    justify-self: end;
     min-width: var(--gl-portrait-tap);
     min-height: var(--gl-portrait-tap);
+  }
+  .topbar-menu-button {
+    grid-area: menu;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
+    padding: 0 8px;
+    font-size: 18px;
+    line-height: 1;
+  }
+  .topbar-menu {
+    display: none;
+  }
+  #glApp.top-menu-open .topbar-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 4px;
+    right: 4px;
+    z-index: 22;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--gl-frame-outer);
+    border-radius: var(--gl-radius);
+    background: linear-gradient(180deg, var(--gl-panel), var(--gl-panel-deep));
+    box-shadow:
+      inset 0 0 0 1px var(--gl-frame-inner),
+      0 8px 22px #000a;
+  }
+  #glApp.top-menu-open .topbar-menu .topbar-group,
+  #glApp.top-menu-open .topbar-menu .fight-actions {
+    display: contents;
+  }
+  #glApp.top-menu-open .topbar-menu button:not([hidden]) {
+    flex: 0 0 auto;
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
+    padding: 0 12px;
   }
   .guild-purse-group {
     gap: 6px;
@@ -360,6 +404,27 @@
   }
   .result-actions button {
     min-height: var(--gl-portrait-tap);
+  }
+  #glResult .result-close,
+  #glDiveResult .result-close {
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
+  }
+  #glDiveResult.batch-result {
+    width: 100%;
+    max-width: 100%;
+  }
+  .sound-row input[type='range'] {
+    min-height: var(--gl-portrait-tap);
+  }
+  .sound-mute {
+    min-height: var(--gl-portrait-tap);
+    cursor: pointer;
+  }
+  .sound-mute input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
   }
   .hold-hint {
     position: fixed;
@@ -659,6 +724,7 @@
 
   /* The member detail takes the whole upright screen, over the tabs. */
   #glGuild .roster-detail {
+    z-index: 24;
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
@@ -671,27 +737,44 @@
     border-radius: var(--gl-radius-none);
     box-shadow: none;
     clip-path: none;
+    background: var(--gl-panel);
     padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   }
 
   /* The build screen: the board on top, the party's faces under it, then the plan sheet pulled up from the foot. The
      sheet's top bar holds the main button; the top band keeps its own main button for a closed sheet. */
   #glApp.gl-build .topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'brand sound'
-      'context context'
-      'actions actions';
+      'brand menu sound'
+      'context context context';
   }
   #glApp.gl-build .topbar-actions {
-    display: flex;
-    grid-area: actions;
-    min-width: 0;
+    display: contents;
     margin-left: 0;
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
-  #glApp.gl-build #glTopBuildActions button,
+  #glApp.gl-build .topbar-context {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    width: calc(100% - 162px);
+    min-height: var(--gl-portrait-tap);
+    padding-left: 2px;
+    padding-right: 0;
+  }
+  #glApp.gl-build #glFight {
+    position: absolute;
+    right: 12px;
+    bottom: 7px;
+    max-width: 146px;
+    white-space: nowrap;
+    min-height: var(--gl-portrait-tap);
+    padding: 0 8px;
+    font-size: var(--gl-font-small);
+  }
+  #glApp.gl-build #glFightReason {
+    display: none;
+  }
   #glApp.gl-build #glBackToGuild {
     min-height: var(--gl-portrait-tap);
     padding: 0 10px;
@@ -726,7 +809,7 @@
     --gl-portrait-sheet: 45dvh; /* provisional (仮): the plan sheet's height, a share of the visible screen */
     --gl-portrait-sheet-rise: 12px; /* provisional (仮): how far the sheet slides up as it opens */
     --gl-portrait-rule-num: 24px; /* provisional (仮): a rule row's number circle */
-    --gl-portrait-rule-move: 28px; /* provisional (仮): a rule row's up and down buttons */
+    --gl-portrait-rule-move: 44px; /* provisional (仮): a rule row's up and down buttons */
     --gl-build-face: 34px; /* provisional (仮): a party seat's face on the upright board */
     --gl-build-enemy-art: 48px; /* provisional (仮): an enemy picture on the upright board */
     --gl-build-portrait: 64px; /* provisional (仮): the picked member's portrait above the sheet's rows */
@@ -738,7 +821,7 @@
     gap: 6px;
     max-height: none;
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
   }
   #glBuild .build-board {
     flex: 0 0 auto;
@@ -759,6 +842,10 @@
   }
   #glBuild .board-meta {
     font-size: 8px;
+  }
+  #glBuild .board-seat-number {
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
   }
   #glBuild .build-faces {
     flex: 0 0 var(--gl-portrait-face-row);
@@ -818,7 +905,7 @@
     flex-direction: column;
     gap: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
   }
   #glBuild.sheet-open .build-side {
     display: flex;
@@ -869,12 +956,11 @@
   }
   #glBuild .build-rules {
     flex: 0 0 auto;
-    height: var(--gl-portrait-sheet);
+    height: auto;
     min-height: 0;
     max-height: none;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 8px 10px 0;
+    overflow: visible;
+    padding: 8px 10px 12px;
     border: 1px solid var(--gl-frame-outer);
     border-bottom: 0;
     border-radius: var(--gl-radius-top);
@@ -901,9 +987,17 @@
   }
   #glBuild #glParty .rule {
     grid-template-columns: auto var(--gl-portrait-rule-num) minmax(0, 1fr) auto;
-    grid-template-areas: 'grip num sentence counts';
+    grid-template-areas:
+      'grip num sentence counts'
+      '. . dead dead';
     gap: 2px 6px;
     padding: 7px 8px;
+  }
+  #glBuild #glParty .rule-dead-badge {
+    position: static;
+    grid-area: dead;
+    justify-self: end;
+    max-width: 100%;
   }
   #glBuild #glParty .rule + .rule {
     margin-top: 14px;
@@ -933,11 +1027,15 @@
     flex-wrap: wrap;
   }
   #glBuild #glParty .rule-word {
+    min-height: var(--gl-portrait-tap);
     padding: 4px 8px;
     font-size: 12px;
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: left;
+  }
+  #glBuild #glParty .rule-dead-mark {
+    min-height: var(--gl-portrait-tap);
   }
   #glBuild #glParty .rule-arrow {
     font-size: 15px;
@@ -1009,28 +1107,17 @@
   }
   #glApp.gl-fight .topbar {
     flex: 0 0 auto;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'brand brand'
-      'context context'
-      'actions sound'
-      'back back';
+      'brand menu sound'
+      'context context context';
   }
   #glApp.gl-fight .topbar-actions {
     display: contents;
   }
   #glApp.gl-fight #glBackToGuild {
-    grid-area: back;
-    justify-self: end;
     min-height: var(--gl-portrait-tap);
     padding: 0 10px;
-  }
-  #glApp.gl-fight .fight-speed {
-    grid-area: actions;
-    min-width: 0;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 4px;
   }
   #glApp.gl-fight .topbar .fight-speed button {
     min-width: var(--gl-portrait-tap);
@@ -1038,14 +1125,7 @@
     padding: 0 4px;
     font-size: var(--gl-font-tiny);
   }
-  #glApp.gl-fight .topbar .fight-actions {
-    flex: 1 1 100%;
-    justify-content: flex-end;
-    gap: 4px;
-  }
   #glApp.gl-fight #glSoundButton {
-    grid-area: sound;
-    align-self: start;
     min-width: var(--gl-portrait-tap);
     min-height: var(--gl-portrait-tap);
   }

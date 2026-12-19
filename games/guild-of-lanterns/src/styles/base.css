@@ -178,6 +178,15 @@ a {
   gap: 6px;
 }
 
+/* The screen actions live in the top band on a wide screen and fold into the menu on a phone held upright. */
+.topbar-menu {
+  display: contents;
+}
+
+.topbar-menu-button {
+  display: none;
+}
+
 .panel,
 .gl-panel {
   border: 1px solid var(--gl-frame-outer);

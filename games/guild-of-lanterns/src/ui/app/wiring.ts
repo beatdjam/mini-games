@@ -17,6 +17,7 @@ import {
   applySoundSettings,
   renderMuteState,
   saveSoundSettings,
+  setSoundMenuOpen,
   showSoundValues,
   toggleSoundMenu,
 } from '../parts/soundSettings.ts';
@@ -125,8 +126,37 @@ export function wireButtons(w: Wiring): void {
   wireBuildRoot(w);
   wireFightRoot(w);
   wireGuildRoot(w);
+  wireTopMenu();
   wireSoundMenu();
   wireControlSounds();
+}
+
+// The screen actions menu on a phone held upright: a press on the ellipsis opens it under the top band, and a press
+// outside, the sound button, Escape or a change of screen puts it away.
+function closeTopMenu(): void {
+  $('glApp').classList.remove('top-menu-open');
+  $<HTMLButtonElement>('glTopMenuButton').setAttribute('aria-expanded', 'false');
+}
+
+function toggleTopMenu(): void {
+  const open = !$('glApp').classList.contains('top-menu-open');
+  closeFightInfo();
+  setSoundMenuOpen(false);
+  $('glApp').classList.toggle('top-menu-open', open);
+  $<HTMLButtonElement>('glTopMenuButton').setAttribute('aria-expanded', String(open));
+}
+
+function wireTopMenu(): void {
+  $<HTMLButtonElement>('glTopMenuButton').addEventListener('click', toggleTopMenu);
+  document.addEventListener('click', event => {
+    if (!$('glApp').classList.contains('top-menu-open')) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('#glTopMenu') || target?.closest('#glTopMenuButton')) return;
+    closeTopMenu();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeTopMenu();
+  });
 }
 
 // The build screen's own choices, its board and the buttons that open or leave it.
@@ -552,7 +582,10 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
 
 // The sound menu: the button that opens it and the three settings.
 function wireSoundMenu(): void {
-  $<HTMLButtonElement>('glSoundButton').addEventListener('click', () => toggleSoundMenu(closeFightInfo));
+  $<HTMLButtonElement>('glSoundButton').addEventListener('click', () => {
+    closeTopMenu();
+    toggleSoundMenu(closeFightInfo);
+  });
   $<HTMLInputElement>('glSfxVolume').addEventListener('input', () => {
     pageData().settings.sfx = Number($<HTMLInputElement>('glSfxVolume').value);
     applySoundSettings();

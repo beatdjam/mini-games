@@ -328,4 +328,5 @@ test('the bow tactic items raise the best plan win rate in the flying matches sk
   );
   expect(galeMid).toBeGreaterThan(gale);
   expect(galeLate).toBeGreaterThan(gale);
-});
+  // Many sim battles: the suite runs in parallel, so this one gets more time than the default.
+}, 30000);

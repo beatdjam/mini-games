@@ -8,6 +8,7 @@ LANG.ja = {
     'app.titleAccent': 'LANTERNS',
     'app.back': '一覧へ',
     'app.backConfirm': 'ゲームの一覧に戻る？',
+    'topbar.menu': 'この画面の操作',
     'builder.title': '作戦を組む',
     'builder.dungeon': '潜る場所',
     'builder.dungeonFloors': '階',

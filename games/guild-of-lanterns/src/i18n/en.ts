@@ -8,6 +8,7 @@ LANG.en = {
     'app.titleAccent': 'LANTERNS',
     'app.back': 'Games',
     'app.backConfirm': 'Back to the games list?',
+    'topbar.menu': 'Screen actions',
     'builder.title': 'Build',
     'builder.dungeon': 'Where to dive',
     'builder.dungeonFloors': 'floors',
