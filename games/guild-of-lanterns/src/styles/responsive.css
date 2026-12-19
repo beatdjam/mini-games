@@ -754,7 +754,7 @@
     display: flex;
     align-items: center;
     justify-self: start;
-    width: calc(100% - 126px);
+    width: calc(100% - 162px);
     min-height: var(--gl-portrait-tap);
     padding-left: 2px;
     padding-right: 0;
@@ -763,6 +763,8 @@
     position: absolute;
     right: 12px;
     bottom: 7px;
+    max-width: 146px;
+    white-space: nowrap;
     min-height: var(--gl-portrait-tap);
     padding: 0 8px;
     font-size: var(--gl-font-small);

@@ -55,7 +55,10 @@ function expectTopbar(name: string, width: number): void {
     expect(rect.right, `${name} part right`).toBeLessThanOrEqual(bar.right + 0.5);
     expect(rect.top, `${name} part top`).toBeGreaterThanOrEqual(bar.top - 0.5);
     expect(rect.bottom, `${name} part bottom`).toBeLessThanOrEqual(bar.bottom + 0.5);
-    expect(node.scrollWidth, `${name} part width`).toBeLessThanOrEqual(node.clientWidth + 1);
+    // The context line cuts its end with an ellipsis by design, so only the other parts must fit their text.
+    if (!node.classList.contains('topbar-context')) {
+      expect(node.scrollWidth, `${name} part width`).toBeLessThanOrEqual(node.clientWidth + 1);
+    }
     expect(node.scrollHeight, `${name} part height`).toBeLessThanOrEqual(node.clientHeight + 1);
   }
   for (let i = 0; i < parts.length; i++) {
