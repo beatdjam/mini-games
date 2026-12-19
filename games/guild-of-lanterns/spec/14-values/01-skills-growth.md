@@ -149,4 +149,3 @@
 | `cryptDeep` | 17 |
 | `last` | 19 |
 | `wornDown` | 17 |
-| `wingWall` | 31 |

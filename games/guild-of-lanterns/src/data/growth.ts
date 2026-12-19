@@ -50,7 +50,6 @@ export const ARENA_MATCH_ENEMY_LEVELS: Readonly<Record<string, number>> = {
   cryptDeep: 17,
   last: 19,
   wornDown: 17,
-  wingWall: 31,
 };
 
 // An enemy's table values are written for `tableLevel`; each level past it adds the shares below of its own table
