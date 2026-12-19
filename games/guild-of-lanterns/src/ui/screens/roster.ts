@@ -2,6 +2,13 @@
 // a card's face or name opens the detail panel with the numbers, growth, experience, skills and conditions. The choices
 // are pure models; the draw functions below make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
+import {
+  EQUIPMENT_SLOTS,
+  equipmentItem,
+  itemUsableBy,
+  type EquipmentBonus,
+  type EquipmentSlot,
+} from '../../data/equipment.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import type { ActionKind, ConditionKind } from '../../data/gambits.ts';
 import type { GrowthKind } from '../../data/growth.ts';
@@ -11,10 +18,12 @@ import {
   apprenticeOf,
   dismissMember,
   divingMemberIds,
+  equipItem,
   guildParts,
   memberActions,
   memberAtPersonalCap,
   memberDef,
+  memberEquipmentBonus,
   memberGrowth,
   memberLevel,
   memberLevelProgress,
@@ -25,6 +34,7 @@ import {
   reviveMember,
   rosterCap,
   rosterFull,
+  unequipItem,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { conquestsUntilRank, masteryRankCap, newMasteryActions } from '../../logic/mastery.ts';
@@ -36,6 +46,7 @@ import { writeGuildProgress } from '../arenaSave.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { skillActions } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
+import { equipmentBonusText, equipmentMark, equipmentSlotName } from '../parts/equipment.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
@@ -44,9 +55,11 @@ import { reasonNode, shortageReason } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
-// The member whose detail panel is open, and the skill whose effect line it shows. Both drop when the panel closes.
+// The member whose detail panel is open, the skill whose effect line it shows and the equipment slot whose picker is
+// open. All drop when the panel closes.
 let detailMemberId: string | null = null;
 let detailSkill: ActionKind | null = null;
+let detailEquipmentSlot: EquipmentSlot | null = null;
 
 export type RosterMarkKind =
   'arena' | 'diveParty' | 'diving' | 'stranded' | 'downed' | 'retired' | 'teacher' | 'apprentice';
@@ -87,7 +100,24 @@ export interface RosterStatModel {
   key: string;
   label: string;
   value: number;
+  before: number | null; // the value without equipment when the equipped items change it
   hint: string;
+}
+
+export interface RosterEquipmentChoiceModel {
+  id: string;
+  name: string;
+  bonus: string;
+}
+
+export interface RosterEquipmentSlotModel {
+  slot: EquipmentSlot;
+  label: string;
+  itemId: string | null;
+  itemName: string | null;
+  bonus: string | null;
+  canUnequip: boolean;
+  choices: RosterEquipmentChoiceModel[];
 }
 
 export interface RosterSkillModel {
@@ -134,6 +164,7 @@ export interface RosterDetailModel {
   expAtCap: boolean;
   expRatio: number;
   stats: RosterStatModel[];
+  equipment: RosterEquipmentSlotModel[] | null;
   skills: RosterSkillModel[];
   selected: ActionKind | null;
   effect: string | null;
@@ -256,6 +287,8 @@ export function rosterDetailModel(
       expNeed: path.need,
       expAtCap: path.atCap,
       expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
+      equipment: memberEquipmentSlots(arena, member),
+      equipmentBonus: memberEquipmentBonus(arena, id),
       selectedSkill,
       opponentCount,
       preHire: false,
@@ -290,6 +323,8 @@ export function rosterDetailModel(
     expNeed: path.need,
     expAtCap: path.atCap,
     expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
+    equipment: null,
+    equipmentBonus: null,
     selectedSkill,
     opponentCount,
     preHire: true,
@@ -309,10 +344,36 @@ interface RosterDetailInput {
   expNeed: number;
   expAtCap: boolean;
   expRatio: number;
+  equipment: RosterEquipmentSlotModel[] | null;
+  equipmentBonus: EquipmentBonus | null;
   selectedSkill: ActionKind | null;
   opponentCount: number;
   preHire: boolean;
   hire: RosterHireModel | null;
+}
+
+// A member's three equipment slots: what each holds and the warehouse items that fit it.
+function memberEquipmentSlots(arena: GuildProgress, member: GuildMember): RosterEquipmentSlotModel[] {
+  const loadout = arena.equipment[member.id];
+  const held = [...new Set(arena.warehouse)];
+  return EQUIPMENT_SLOTS.map(slot => {
+    const equippedId = loadout?.[slot] ?? null;
+    const equipped = equippedId ? equipmentItem(equippedId) : undefined;
+    const choices = held.flatMap(id => {
+      const item = equipmentItem(id);
+      if (!item || item.slot !== slot || !itemUsableBy(item, member.classKind)) return [];
+      return [{ id: item.id, name: t(item.name), bonus: equipmentBonusText(item) }];
+    });
+    return {
+      slot,
+      label: equipmentSlotName(slot),
+      itemId: equipped?.id ?? null,
+      itemName: equipped ? t(equipped.name) : null,
+      bonus: equipped ? equipmentBonusText(equipped) : null,
+      canUnequip: equipped !== undefined,
+      choices,
+    };
+  });
 }
 
 function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): RosterDetailModel {
@@ -348,7 +409,8 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
     expNeed: input.expNeed,
     expAtCap: input.expAtCap,
     expRatio: input.expRatio,
-    stats: memberStatRowsFor(member.classKind, level, rank, growth),
+    stats: memberStatRowsFor(member.classKind, level, rank, growth, input.equipmentBonus ?? undefined),
+    equipment: input.equipment,
     skills,
     selected: chosen?.action ?? null,
     effect: chosen?.effect ?? null,
@@ -491,10 +553,13 @@ function actionWithReason(button: HTMLButtonElement, reasonText: string | null):
 function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOptions): HTMLElement | null {
   const model = rosterDetailModel(arena, id, detailSkill, options.opponentCount);
   if (!model) return null;
-  return rosterDetailPanel(model);
+  return rosterDetailPanel(model, detailEquipmentSlot);
 }
 
-export function rosterDetailPanel(model: RosterDetailModel): HTMLElement {
+export function rosterDetailPanel(
+  model: RosterDetailModel,
+  openEquipmentSlot: EquipmentSlot | null = null,
+): HTMLElement {
   const panel = document.createElement('div');
   panel.id = 'glRosterDetail';
   panel.className = 'roster-detail';
@@ -529,6 +594,8 @@ export function rosterDetailPanel(model: RosterDetailModel): HTMLElement {
   const blocks = document.createElement('div');
   blocks.className = 'roster-detail-blocks';
   blocks.append(detailStats(model));
+  const equipment = detailEquipment(model, openEquipmentSlot);
+  if (equipment) blocks.append(equipment);
   blocks.append(detailLevel(model));
   blocks.append(detailSkills(model));
   blocks.append(detailConditions(model));
@@ -560,6 +627,76 @@ function detailStats(model: RosterDetailModel): HTMLElement {
   const section = document.createElement('section');
   section.className = 'roster-detail-block';
   section.append(heading(t('guild.detail.stats'), 'roster-detail-heading', 'h3'), rosterStats(model.stats));
+  return section;
+}
+
+// The member's three equipment slots. A press on a slot opens the warehouse items that fit it under the slots, with
+// the way to take the item off when the slot holds one.
+function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | null): HTMLElement | null {
+  if (!model.equipment) return null;
+  const section = document.createElement('section');
+  section.className = 'roster-detail-block roster-detail-equipment';
+  section.dataset.rosterEquipment = model.id;
+  section.append(heading(t('guild.detail.equipment'), 'roster-detail-heading', 'h3'));
+  const slots = document.createElement('div');
+  slots.className = 'roster-equipment-slots';
+  for (const entry of model.equipment) {
+    const cell = document.createElement('div');
+    cell.className = 'roster-equipment-slot';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'roster-equip-slot';
+    button.dataset.rosterEquipSlot = entry.slot;
+    button.setAttribute('aria-expanded', String(openSlot === entry.slot));
+    if (entry.itemId) button.classList.add('filled');
+    const mark = equipmentMark(entry.slot);
+    const label = document.createElement('span');
+    label.className = 'roster-equip-slot-label';
+    label.textContent = entry.label;
+    const name = document.createElement('span');
+    name.className = 'roster-equip-slot-name';
+    name.textContent = entry.itemName ?? t('guild.equipmentEmpty');
+    button.append(mark, label, name);
+    cell.append(button);
+    slots.append(cell);
+  }
+  section.append(slots);
+  const open = model.equipment.find(entry => entry.slot === openSlot);
+  if (open) {
+    const picker = document.createElement('div');
+    picker.className = 'roster-equip-picker';
+    if (open.choices.length === 0) {
+      const none = document.createElement('span');
+      none.className = 'roster-equip-none';
+      none.textContent = t('guild.equipmentNoChoice');
+      picker.append(none);
+    }
+    for (const choice of open.choices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'roster-equip-pick';
+      button.dataset.rosterEquipMember = model.id;
+      button.dataset.rosterEquipItem = choice.id;
+      const name = document.createElement('span');
+      name.className = 'roster-equip-pick-name';
+      name.textContent = choice.name;
+      const bonus = document.createElement('span');
+      bonus.className = 'roster-equip-pick-bonus';
+      bonus.textContent = choice.bonus;
+      button.append(name, bonus);
+      picker.append(button);
+    }
+    if (open.canUnequip) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'roster-equip-remove';
+      remove.dataset.rosterEquipMember = model.id;
+      remove.dataset.rosterUnequip = open.slot;
+      remove.textContent = t('guild.equipmentRemove');
+      picker.append(remove);
+    }
+    section.append(picker);
+  }
   return section;
 }
 
@@ -706,7 +843,14 @@ function rosterStats(rows: readonly RosterStatModel[]): HTMLElement {
     const term = document.createElement('dt');
     term.textContent = row.label;
     const amount = document.createElement('dd');
-    amount.textContent = String(row.value);
+    if (row.before !== null) {
+      amount.classList.add('stat-changed');
+      amount.dataset.before = String(row.before);
+      amount.dataset.after = String(row.value);
+      amount.textContent = t('guild.statChange', { before: row.before, after: row.value });
+    } else {
+      amount.textContent = String(row.value);
+    }
     amount.title = row.hint;
     cell.append(term, amount);
     box.append(cell);
@@ -741,21 +885,55 @@ function memberStatRowsFor(
   level: number,
   rank: number,
   growth: GrowthKind,
+  equipmentBonus?: EquipmentBonus,
 ): RosterStatModel[] {
-  const values = statValuesFor(classKind, level, rank, growth);
+  const base = statValuesFor(classKind, level, rank, growth);
+  const values = equipmentBonus ? statValuesFor(classKind, level, rank, growth, equipmentBonus) : base;
+  const changed = (before: number, after: number): number | null => (before === after ? null : before);
   const rows: RosterStatModel[] = [
-    { key: 'hp', label: t('guild.stat.hp'), value: values.hp, hint: t('guild.statHint.hp') },
-    { key: 'atk', label: t('guild.stat.atk'), value: values.atk, hint: t('guild.statHint.atk') },
-    { key: 'def', label: t('guild.stat.def'), value: values.def, hint: t('guild.statHint.def') },
-    { key: 'speed', label: t('guild.stat.speed'), value: values.speed, hint: t('guild.statHint.speed') },
+    {
+      key: 'hp',
+      label: t('guild.stat.hp'),
+      value: values.hp,
+      before: changed(base.hp, values.hp),
+      hint: t('guild.statHint.hp'),
+    },
+    {
+      key: 'atk',
+      label: t('guild.stat.atk'),
+      value: values.atk,
+      before: changed(base.atk, values.atk),
+      hint: t('guild.statHint.atk'),
+    },
+    {
+      key: 'def',
+      label: t('guild.stat.def'),
+      value: values.def,
+      before: changed(base.def, values.def),
+      hint: t('guild.statHint.def'),
+    },
+    {
+      key: 'speed',
+      label: t('guild.stat.speed'),
+      value: values.speed,
+      before: changed(base.speed, values.speed),
+      hint: t('guild.statHint.speed'),
+    },
   ];
   if (values.mp > 0)
-    rows.push({ key: 'mp', label: t('guild.stat.mp'), value: values.mp, hint: t('guild.statHint.mp') });
+    rows.push({
+      key: 'mp',
+      label: t('guild.stat.mp'),
+      value: values.mp,
+      before: null,
+      hint: t('guild.statHint.mp'),
+    });
   else
     rows.push({
       key: 'spirit',
       label: t('guild.stat.spirit'),
       value: values.spirit,
+      before: null,
       hint: t('guild.statHint.spirit'),
     });
   return rows;
@@ -766,6 +944,7 @@ function statValuesFor(
   level: number,
   rank: number,
   growth: GrowthKind,
+  equipment?: Partial<EquipmentBonus>,
 ): {
   hp: number;
   atk: number;
@@ -774,7 +953,7 @@ function statValuesFor(
   mp: number;
   spirit: number;
 } {
-  const stats = memberStats(classKind, level, rank, undefined, growth);
+  const stats = memberStats(classKind, level, rank, undefined, growth, equipment);
   return {
     hp: Math.round(stats.maxHp),
     atk: Math.round(stats.atk),
@@ -803,6 +982,7 @@ export function memberStatValues(
     memberLevel(arena, member.id),
     memberRank(arena, member.id),
     memberGrowth(arena, member.id),
+    memberEquipmentBonus(arena, member.id),
   );
 }
 
@@ -838,14 +1018,39 @@ export function openRosterDetail(id: string): void {
   if (!memberDef(guildArena(), id)) return;
   detailMemberId = id;
   detailSkill = null;
+  detailEquipmentSlot = null;
 }
 
 export function closeRosterDetail(): void {
   detailMemberId = null;
   detailSkill = null;
+  detailEquipmentSlot = null;
 }
 
 // Choose the skill whose one-line effect the detail panel shows; a second press puts the line away.
 export function chooseRosterSkill(action: ActionKind): void {
   detailSkill = detailSkill === action ? null : action;
+}
+
+// Open or close one equipment slot's warehouse list under the slots.
+export function toggleRosterEquipmentSlot(slot: EquipmentSlot): void {
+  detailEquipmentSlot = detailEquipmentSlot === slot ? null : slot;
+}
+
+// Put a warehouse item on the member in its slot, save it and draw the detail again.
+export function equipRosterItem(memberId: string, itemId: string, refresh: () => void): void {
+  const arena = guildArena();
+  if (!equipItem(arena, memberId, itemId)) return;
+  writeGuildProgress(arena);
+  detailEquipmentSlot = null;
+  refresh();
+}
+
+// Take the item off the member's slot back into the warehouse, save it and draw the detail again.
+export function unequipRosterItem(memberId: string, slot: EquipmentSlot, refresh: () => void): void {
+  const arena = guildArena();
+  if (!unequipItem(arena, memberId, slot)) return;
+  writeGuildProgress(arena);
+  detailEquipmentSlot = null;
+  refresh();
 }

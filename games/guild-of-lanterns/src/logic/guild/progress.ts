@@ -6,6 +6,7 @@ import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
+import type { EquipmentLoadout } from '../../data/equipment.ts';
 import type { BossId, DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { DiveParty, GuildDive, SettledDive } from '../dive.ts';
@@ -59,6 +60,8 @@ export interface GuildProgress {
   memberExp: Record<string, number>; // the experience each member has stored
   money: number; // the guild's money, the dungeons' reward and the scouts' and rescue requests' price
   materials: number; // the guild's materials, the dungeons' reward and the revive's price
+  warehouse: string[]; // the equipment items the guild holds, by item id; one entry per copy
+  equipment: Record<string, EquipmentLoadout>; // each member's equipped item ids by slot
   guildSeed: number; // the seed every member and scout's desk is drawn from
   members: Record<string, GuildMember>; // every member the guild can name, by id, slots and scouts together
   scouts: ScoutCandidate[]; // the candidates the desk holds now
@@ -141,6 +144,8 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     memberExp,
     money: START_TUNE.money,
     materials: 0,
+    warehouse: [],
+    equipment: {},
     guildSeed,
     members,
     scouts: scoutCandidates(SCOUT_TUNE.seed, 0, takenFor(members)),

@@ -15,7 +15,7 @@ test('the guild opens on the home screen under the three top tabs', () => {
   expect(el<HTMLElement>('#glGuild').hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
-  for (const tab of ['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities']) {
+  for (const tab of ['leagues', 'roster', 'archive', 'dungeons', 'reception', 'facilities', 'shop']) {
     expect(el<HTMLElement>(`#glGuild [data-guild-panel="${tab}"]`).hidden, tab).toBe(true);
   }
   const parents = [...document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-parent]')];
@@ -43,9 +43,9 @@ test('the top tabs hold their small tabs and each keeps the one it had open', ()
   expect(el('#glGuild [data-guild-subtabs="sortie"]').hidden).toBe(false);
   expect(el('#glGuild [data-guild-subtabs="guild"]').hidden).toBe(true);
 
-  // ギルド holds its four lists and opens the small tab it had last time.
+  // ギルド holds its five lists and opens the small tab it had last time.
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
-  expect(smallTabs('guild')).toEqual(['roster', 'archive', 'reception', 'facilities']);
+  expect(smallTabs('guild')).toEqual(['roster', 'archive', 'reception', 'facilities', 'shop']);
   expect(activeTabs('guild')).toEqual(['roster']);
   expect(el<HTMLElement>('#glGuild [data-guild-panel="roster"]').hidden).toBe(false);
   el<HTMLButtonElement>('#glGuild [data-guild-subtabs="guild"] [data-guild-tab="archive"]').click();
@@ -74,6 +74,7 @@ test('every small tab shows its own list', () => {
     ['archive', '#glArchive [data-archive-key]'],
     ['reception', '#glReception .reception-scout'],
     ['facilities', '#glFacilities [data-facility]'],
+    ['shop', '#glShop [data-shop-item]'],
   ];
   for (const [tab, selector] of markers) {
     showGuildTab(tab);

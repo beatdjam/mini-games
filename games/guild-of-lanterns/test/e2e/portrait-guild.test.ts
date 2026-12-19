@@ -79,7 +79,7 @@ test('the small tabs take one row above the parent tabs and scroll sideways inst
   const tops = visible('#glGuild [data-guild-subtabs="guild"] [data-guild-tab]').map(
     button => button.getBoundingClientRect().top,
   );
-  expect(tops.length).toBe(4);
+  expect(tops.length).toBe(5);
   for (const top of tops) expect(Math.abs(top - tops[0]!)).toBeLessThanOrEqual(0.5);
   pressable('#glGuild [data-guild-subtabs="guild"] [data-guild-tab]', 'guild small tab');
 

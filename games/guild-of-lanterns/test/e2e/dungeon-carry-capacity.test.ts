@@ -8,6 +8,10 @@ import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import { forestLordGuild } from './bossFixture.ts';
 import { bootPage, change, select, setSeed, showGuildTab } from './helpers.ts';
 
+const PER_FLOOR = DIVE_TUNE.moneyPerFloor + DIVE_TUNE.materialsPerFloor * DIVE_TUNE.carryMaterialWeight;
+// A floor's load fills the capacity after this many floors; the rest is left behind.
+const FULL_FLOORS = Math.floor(DIVE_TUNE.carryCapacity / PER_FLOOR);
+
 // A guild whose party and rules clear the forest and the catacomb at the fixed seed, with everyone at the level cap.
 function carryGuild(): GuildProgress {
   const progress = forestLordGuild();
@@ -44,12 +48,12 @@ test('the carry retreat is offered, the fight screen shows the load, and an 80% 
   expect(el<HTMLElement>('#glDiveResult').hidden).toBe(false);
   expect(el('#glDiveResult .result-headline').textContent).toBe(t('dive.end.return'));
   const result = el('#glDiveResult').textContent ?? '';
-  expect(result).toContain(t('dive.money', { n: 4 * DIVE_TUNE.moneyPerFloor }));
-  expect(result).toContain(t('dive.materials', { n: 4 * DIVE_TUNE.materialsPerFloor }));
+  expect(result).toContain(t('dive.money', { n: FULL_FLOORS * DIVE_TUNE.moneyPerFloor }));
+  expect(result).toContain(t('dive.materials', { n: FULL_FLOORS * DIVE_TUNE.materialsPerFloor }));
   expect(result).not.toContain(t('dive.carryOverflow', { money: 1, materials: 1 }));
   expect(el('#glDiveStatus').textContent).toContain(
     t('dive.carry', {
-      n: 4 * (DIVE_TUNE.moneyPerFloor + DIVE_TUNE.materialsPerFloor * DIVE_TUNE.carryMaterialWeight),
+      n: FULL_FLOORS * PER_FLOOR,
       max: DIVE_TUNE.carryCapacity,
     }),
   );
@@ -59,13 +63,13 @@ test('the carry retreat is offered, the fight screen shows the load, and an 80% 
   el<HTMLButtonElement>('#glGuildReturn').click();
 });
 
-test('a full load turns the dive back at 100% carry', async () => {
+test('a full load turns the dive back at the fullest share the load can reach', async () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="catacomb"]').click();
   el<HTMLButtonElement>('#glRetreat [data-role="when-word"]').click();
   change('#glRetreat [data-role="when"]', 'carryAtLeast');
-  change('#glRetreat [data-role="value"]', '100');
-  expect(el('#glRetreat [data-role="when-word"]').textContent).toBe(t('dive.retreatCarry', { pct: 100 }));
+  change('#glRetreat [data-role="value"]', '80');
+  expect(el('#glRetreat [data-role="when-word"]').textContent).toBe(t('dive.retreatCarry', { pct: 80 }));
 
   await setSeed(0);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
@@ -73,13 +77,13 @@ test('a full load turns the dive back at 100% carry', async () => {
   expect(el<HTMLElement>('#glDiveResult').hidden).toBe(false);
   expect(el('#glDiveResult .result-headline').textContent).toBe(t('dive.end.return'));
   const result = el('#glDiveResult').textContent ?? '';
-  expect(result).toContain(t('dive.depth', { n: 5 }));
-  expect(result).toContain(t('dive.money', { n: 5 * DIVE_TUNE.moneyPerFloor }));
-  expect(result).toContain(t('dive.materials', { n: 5 * DIVE_TUNE.materialsPerFloor }));
+  expect(result).toContain(t('dive.depth', { n: FULL_FLOORS }));
+  expect(result).toContain(t('dive.money', { n: FULL_FLOORS * DIVE_TUNE.moneyPerFloor }));
+  expect(result).toContain(t('dive.materials', { n: FULL_FLOORS * DIVE_TUNE.materialsPerFloor }));
   expect(el('#glDiveStatus').textContent).toContain(
-    t('dive.carry', { n: DIVE_TUNE.carryCapacity, max: DIVE_TUNE.carryCapacity }),
+    t('dive.carry', { n: FULL_FLOORS * PER_FLOOR, max: DIVE_TUNE.carryCapacity }),
   );
   expect(el('#glDiveStatus').textContent).toContain(
-    t('dive.retreatRowHeld', { row: 1, condition: t('dive.retreatCarry', { pct: 100 }) }),
+    t('dive.retreatRowHeld', { row: 1, condition: t('dive.retreatCarry', { pct: 80 }) }),
   );
 });

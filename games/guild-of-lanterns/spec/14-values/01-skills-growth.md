@@ -141,3 +141,11 @@
 | 群れと強風のリーグ `horde` | 8 | 1 | 10 |
 | 墓所と嵐のリーグ `crypt` | 14 | 0 | 14 |
 | 深部のリーグ `deep` | 13 | 1.7 | 18 |
+
+試合ごとの敵のレベルの上書きは `ARENA_MATCH_ENEMY_LEVELS` in `src/data/growth.ts`。すべて仮。
+
+| 試合 `id` | 敵のレベル |
+| --- | ---: |
+| `cryptDeep` | 17 |
+| `last` | 19 |
+| `wornDown` | 17 |

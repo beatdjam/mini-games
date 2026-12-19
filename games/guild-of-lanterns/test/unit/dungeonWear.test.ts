@@ -109,8 +109,11 @@ test('a dive in another dungeon and an arena match let a dungeon settle and its 
   expect(progress.dungeonWear.forest).toBe(5);
   diveTo(progress, 'forest', 2);
   expect(progress.dungeonWear.forest).toBe(7);
+  // A deeper dive lets the wear pass the point where its cut shows below the recovered reward.
+  diveTo(progress, 'forest', 3);
+  expect(progress.dungeonWear.forest).toBe(10);
   const cut = diveTo(progress, 'forest', 1);
-  expect(progress.dungeonWear.forest).toBe(8);
+  expect(progress.dungeonWear.forest).toBe(11);
   expect(cut.wearCut).toBeDefined();
   const cutMoney = cut.money;
 
@@ -118,7 +121,7 @@ test('a dive in another dungeon and an arena match let a dungeon settle and its 
   const cave = diveTo(progress, 'cave', 1);
   expect(cave.money).toBe(DIVE_TUNE.moneyPerFloor);
   expect(progress.dungeonWear.cave).toBe(1);
-  expect(progress.dungeonWear.forest).toBe(7);
+  expect(progress.dungeonWear.forest).toBe(10);
 
   // An arena match lets every dungeon settle by two, whether won or lost.
   for (const won of [true, false]) {

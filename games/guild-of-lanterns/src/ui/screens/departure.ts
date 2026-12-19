@@ -6,6 +6,7 @@ import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
 import { PARTY } from '../../data/classes.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
 import { DIVE_TUNE } from '../../data/dive.ts';
+import type { EquipmentSlot } from '../../data/equipment.ts';
 import {
   DEFAULT_RETREAT,
   RETREAT_KINDS,
@@ -27,6 +28,7 @@ import {
   dungeonWearOf,
   dungeonWearRewardPct,
   dungeonWearStage,
+  equippedSlots,
   memberDef,
   memberSeat,
   partySeats,
@@ -56,6 +58,7 @@ import {
   setSelectedMemberIndex,
 } from '../app/state.ts';
 import { memberNameById } from '../members.ts';
+import { equipmentMarks } from '../parts/equipment.ts';
 import { makeRetreatCondition } from '../save.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 
@@ -75,6 +78,7 @@ export interface DepartureMemberModel {
   available: boolean;
   kind: DepartureMemberKind;
   marks: DepartureMarkModel[];
+  equipment: EquipmentSlot[];
 }
 
 export interface DepartureModel {
@@ -144,7 +148,15 @@ export function departureModel(
       }
       const inOther = marks.some(mark => mark.kind === 'arena' || mark.kind === 'party');
       const kind: DepartureMemberKind = !available ? 'unavailable' : own ? 'picked' : inOther ? 'other' : 'free';
-      return { id, name: memberNameById(arena, id), picked: own, available, kind, marks };
+      return {
+        id,
+        name: memberNameById(arena, id),
+        picked: own,
+        available,
+        kind,
+        marks,
+        equipment: equippedSlots(arena, id),
+      };
     });
   const order: Record<DepartureMemberKind, number> = { picked: 0, free: 1, other: 2, unavailable: 3 };
   members.sort((a, b) => order[a.kind] - order[b.kind]);
@@ -412,6 +424,8 @@ export function renderDivePicks(diving: boolean): void {
     name.className = 'dive-pick-name';
     name.textContent = member.name;
     button.append(name);
+    const equipment = equipmentMarks(member.equipment);
+    if (equipment) button.append(equipment);
     for (const mark of member.marks) {
       const node = document.createElement('span');
       node.className = `dive-pick-mark dive-pick-mark-${mark.kind}`;

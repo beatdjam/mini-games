@@ -45,6 +45,13 @@ export const ARENA_ENEMY_LEVELS: Readonly<Record<LeagueId, EnemyLevelRange>> = {
   deep: { start: 13, step: 1.7, max: 18 },
 };
 
+// Matches whose enemy level is set apart from the league's range. Everything here is provisional (仮).
+export const ARENA_MATCH_ENEMY_LEVELS: Readonly<Record<string, number>> = {
+  cryptDeep: 17,
+  last: 19,
+  wornDown: 17,
+};
+
 // An enemy's table values are written for `tableLevel`; each level past it adds the shares below of its own table
 // value. A lower level keeps the table values. Everything here is provisional (仮).
 export const ENEMY_GROWTH = {

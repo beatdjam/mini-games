@@ -511,8 +511,10 @@ test('the first forest clear records the forest lord and pays the first reward, 
   store.clear();
   const progress = allLeaguesConqueredGuild();
   const depths = DUNGEONS.forest.floors.length;
-  const baseMoney = depths * DIVE_TUNE.moneyPerFloor;
-  const baseMaterials = depths * DIVE_TUNE.materialsPerFloor;
+  const perFloorWeight = DIVE_TUNE.moneyPerFloor + DIVE_TUNE.materialsPerFloor * DIVE_TUNE.carryMaterialWeight;
+  const carriedFloors = Math.floor(DIVE_TUNE.carryCapacity / perFloorWeight);
+  const baseMoney = carriedFloors * DIVE_TUNE.moneyPerFloor;
+  const baseMaterials = carriedFloors * DIVE_TUNE.materialsPerFloor;
   const reward = BOSSES.forestLord;
 
   const firstDive = clearForest(progress);

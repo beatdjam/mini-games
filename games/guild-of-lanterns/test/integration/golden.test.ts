@@ -160,7 +160,7 @@ const DIVE_EXPECTED: DiveDigest[] = [
     end: 'return',
     depth: 3,
     exp: 720,
-    money: 18,
+    money: 30,
     hp: 258,
     floors: [
       {

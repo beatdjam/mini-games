@@ -231,6 +231,82 @@ span.seat-emblem {
     linear-gradient(var(--gl-face-frame-top), var(--gl-face-frame-bottom)) border-box;
 }
 
+/* Equipment slot marks: small pixel shapes for a sword, a shield and a ring, with no pictures yet (provisional, 仮). */
+.equip-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.equip-mark {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  background-repeat: no-repeat;
+}
+
+.equip-mark-weapon {
+  color: var(--gl-lamp-soft);
+  background-image:
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor);
+  background-position:
+    5px 0,
+    1px 7px,
+    5px 9px;
+  background-size:
+    2px 8px,
+    10px 2px,
+    2px 3px;
+}
+
+.equip-mark-armor {
+  color: var(--gl-muted);
+  background-image:
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor);
+  background-position:
+    1px 1px,
+    2px 7px,
+    4px 10px;
+  background-size:
+    10px 6px,
+    8px 3px,
+    4px 2px;
+}
+
+.equip-mark-accessory {
+  color: var(--gl-lamp);
+  background-image:
+    linear-gradient(var(--gl-lamp-core), var(--gl-lamp-core)), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor);
+  background-position:
+    5px 0,
+    4px 2px,
+    2px 4px,
+    8px 4px,
+    1px 6px,
+    9px 6px,
+    2px 8px,
+    8px 8px,
+    4px 10px;
+  background-size:
+    2px 2px,
+    4px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    4px 2px;
+}
+
 /* A member's level and its way to the next one: a thin band, or the cap's word in place of the band (provisional, 仮). */
 .level-row {
   display: flex;

@@ -6,7 +6,7 @@ export const DIVE_TUNE = {
   restMp: 0.2, // share of max MP a living ally recovers between floors
   restSpirit: 0.2, // share of max spirit a living ally recovers between floors
   expPerFloor: 10, // experience carried home for each cleared floor
-  moneyPerFloor: 6, // money carried home for each cleared floor
+  moneyPerFloor: 10, // money carried home for each cleared floor
   materialsPerFloor: 2, // materials carried home for each cleared floor
   defaultRetreatFloor: 5, // cleared floor the retreat builder starts on; the builder stops before the last floor
   defaultRetreatHpPct: 50, // %; the retreat builder starts the party HP rule at this share

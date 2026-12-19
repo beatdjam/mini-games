@@ -18,7 +18,7 @@ import { VIEW_TUNE } from '../../data/view.ts';
 import { SFX_GAP } from '../../data/sfx.ts';
 import type { Element, EnemySpawn, PartySlot, Row } from '../../data/types.ts';
 import type { GuildMember } from '../../data/roster.ts';
-import { markArenaUsed, type ArenaSkillKind } from '../../logic/arena.ts';
+import { equippedSlots, markArenaUsed, type ArenaSkillKind } from '../../logic/arena.ts';
 import { elementMatchups, elementOfAction } from '../../logic/elements.ts';
 import { deadRules, fallbackCondition, type DeadRuleReason } from '../../logic/gambit.ts';
 import type { BattleTally } from '../../logic/tally.ts';
@@ -28,6 +28,7 @@ import { describeAction, describeCondition } from '../describe.ts';
 import { elementColor } from '../elementHints.ts';
 import { skillChips } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
+import { equipmentMarks } from '../parts/equipment.ts';
 import { faceImage } from '../parts/faces.ts';
 import { levelRow } from '../parts/levels.ts';
 import { memberPortraitUrl } from '../members.ts';
@@ -333,6 +334,8 @@ function renderMemberHeader(input: RulesInput): void {
   heading.textContent = t('builder.memberRules', { name: input.memberNameAt(index) });
   const skills = skillChips(input.actionsAt(index), 'build-member-skills', input.text.opponents.length);
   body.append(name);
+  const equipment = member ? equipmentMarks(equippedSlots(guildArena(), member.id)) : null;
+  if (equipment) body.append(equipment);
   if (skills) body.append(skills);
   body.append(meta);
   if (member) body.append(levelRow(guildArena(), member.id, 'build-member-level'));
@@ -481,6 +484,8 @@ function renderFaces(input: RulesInput): void {
     name.className = 'build-face-name';
     name.textContent = input.memberNameAt(index);
     button.append(face, name);
+    const equipment = member ? equipmentMarks(equippedSlots(guildArena(), member.id)) : null;
+    if (equipment) button.append(equipment);
     box.append(button);
   });
 }

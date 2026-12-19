@@ -696,6 +696,10 @@
   text-overflow: ellipsis;
 }
 
+.build-member .equip-marks {
+  margin-top: 2px;
+}
+
 .build-member-level {
   margin-top: 2px;
 }

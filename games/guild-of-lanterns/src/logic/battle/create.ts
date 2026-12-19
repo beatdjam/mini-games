@@ -2,6 +2,7 @@
 // spawns, and the seeded stream the battle draws from.
 import { createStreams } from '@engine/core/index.ts';
 import { PARTY } from '../../data/classes.ts';
+import type { EquipmentBonus } from '../../data/equipment.ts';
 import { ENEMY_GROWTH, type GrowthKind } from '../../data/growth.ts';
 import { BATTLE_RULES, type BattleRules } from '../../data/rules.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
@@ -28,6 +29,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     options.start,
     party,
     options.masteryRanks,
+    options.equipment,
   );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
   const enemyLevel = options.enemyLevel ?? ENEMY_GROWTH.tableLevel;
@@ -83,13 +85,21 @@ function makeAllies(
   starts: readonly AllyStart[] | undefined,
   party: readonly PartySlot[],
   masteryRanks: readonly number[] | undefined,
+  equipment: readonly (Partial<EquipmentBonus> | undefined)[] | undefined,
 ): Combatant[] {
   const allies: Combatant[] = [];
   for (let i = 0; i < party.length; i++) {
     const slot = party[i];
     const tune = rules.classTune[slot.classKind];
     const rank = masteryRanks?.[i] ?? 1;
-    const stats = memberStats(slot.classKind, levels?.[i] ?? level, rank, rules, growth?.[i] ?? 'normal');
+    const stats = memberStats(
+      slot.classKind,
+      levels?.[i] ?? level,
+      rank,
+      rules,
+      growth?.[i] ?? 'normal',
+      equipment?.[i],
+    );
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;
     const mp = start ? clamp(start.mp, stats.maxMp) : stats.maxMp;

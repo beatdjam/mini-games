@@ -1,0 +1,68 @@
+import { expect, test } from 'vitest';
+import { t } from '@engine/core/index.ts';
+import '../../src/i18n/ja.ts';
+import { equipmentItem } from '../../src/data/equipment.ts';
+import { equipItem } from '../../src/logic/arena.ts';
+import { departureModel } from '../../src/ui/screens/departure.ts';
+import { rosterDetailModel } from '../../src/ui/screens/roster.ts';
+import { shopModel } from '../../src/ui/screens/shop.ts';
+import { freshGuild } from '../fixtures.ts';
+
+test('the shop lists the stock with its buy reasons and the warehouse with half-price sales', () => {
+  const arena = freshGuild();
+  arena.money = 25;
+  arena.warehouse = ['ironSword', 'woodenCharm'];
+  const model = shopModel(arena);
+  const sword = model.stock.find(item => item.id === 'ironSword')!;
+  expect(sword.name).toBe(t('equipment.name.ironSword'));
+  expect(sword.slotName).toBe(t('equipment.slot.weapon'));
+  expect(sword.classes).toBe(t('class.swordsman'));
+  expect(sword.bonus).toBe(t('equipment.bonusPart', { stat: t('guild.stat.atk'), value: '+7' }));
+  expect(sword.price).toBe(equipmentItem('ironSword')!.price);
+  expect(sword.buyable).toBe(false);
+  expect(sword.reason).toBe(t('reason.moneyShort', { n: 5 }));
+  const armor = model.stock.find(item => item.id === 'leatherArmor')!;
+  expect(armor.classes).toBe(t('equipment.allClasses'));
+  const charm = model.stock.find(item => item.id === 'woodenCharm')!;
+  expect(charm.buyable).toBe(true);
+  expect(charm.reason).toBeNull();
+  expect(model.warehouse.map(item => [item.id, item.sellPrice])).toEqual([
+    ['ironSword', 15],
+    ['woodenCharm', 10],
+  ]);
+});
+
+test('the detail offers only the warehouse items of the slot that the class can use, and shows the stat difference', () => {
+  const arena = freshGuild();
+  arena.warehouse = ['ironSword', 'huntingBow', 'leatherArmor'];
+  expect(equipItem(arena, 'swordsman-1', 'ironSword')).toBe(true);
+  const detail = rosterDetailModel(arena, 'swordsman-1', null, 0)!;
+  const weapon = detail.equipment!.find(slot => slot.slot === 'weapon')!;
+  expect(weapon.itemName).toBe(t('equipment.name.ironSword'));
+  expect(weapon.choices.map(choice => choice.id)).toEqual([]);
+  const armor = detail.equipment!.find(slot => slot.slot === 'armor')!;
+  expect(armor.choices.map(choice => choice.id)).toEqual(['leatherArmor']);
+  const accessory = detail.equipment!.find(slot => slot.slot === 'accessory')!;
+  expect(accessory.choices).toEqual([]);
+  const attack = detail.stats.find(stat => stat.key === 'atk')!;
+  expect(attack.before).not.toBeNull();
+  expect(attack.value).toBeGreaterThan(attack.before!);
+  const mp = detail.stats.find(stat => stat.key === 'spirit')!;
+  expect(mp.before).toBeNull();
+
+  const scout = rosterDetailModel(arena, arena.scouts[0]!.id, null, 0)!;
+  expect(scout.equipment).toBeNull();
+});
+
+test('the party chips carry the slots the member has equipped', () => {
+  const arena = freshGuild();
+  arena.warehouse = ['ironSword', 'leatherArmor'];
+  expect(equipItem(arena, 'swordsman-1', 'ironSword')).toBe(true);
+  expect(equipItem(arena, 'swordsman-1', 'leatherArmor')).toBe(true);
+  const model = departureModel(arena, ['swordsman-1'], t('guild.arenaParty'), {
+    arena: true,
+    currentPartyId: null,
+  });
+  expect(model.members.find(member => member.id === 'swordsman-1')?.equipment).toEqual(['weapon', 'armor']);
+  expect(model.members.find(member => member.id === 'archer-1')?.equipment).toEqual([]);
+});

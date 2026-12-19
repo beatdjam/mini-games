@@ -1,6 +1,7 @@
 // The shapes one battle passes around: a character, its run, the events of a step and the result. Nothing here runs.
 import type { Rng } from '@engine/core/index.ts';
 import type { ActionKind, GambitRule, GambitSet } from '../../data/gambits.ts';
+import type { EquipmentBonus } from '../../data/equipment.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { GambitActor } from '../gambit.ts';
 import type { BattleRules } from '../../data/rules.ts';
@@ -81,6 +82,7 @@ export type BattleOptions = BattleGambits &
     slotLimit?: number; // rules a character may read; left out, GAMBIT_TUNE.slots
     fallbacks?: readonly ActionKind[]; // each party slot's last-row action; left out, every slot attacks
     masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
+    equipment?: readonly (Partial<EquipmentBonus> | undefined)[]; // each party slot's equipment bonus; left out, none
   };
 
 // One party slot's state at the start of a battle: the dive passes the HP, MP and life from the last floor.

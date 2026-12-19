@@ -2,7 +2,14 @@
 // the class growth is spread over, and the level and values the enemies fight with. It reads the tables and never
 // draws. Everything here is provisional (仮).
 import { ARENA_MATCHES } from '../data/arena.ts';
-import { ARENA_ENEMY_LEVELS, ENEMY_GROWTH, GROWTH_PACE, GROWTH_TUNE, type GrowthKind } from '../data/growth.ts';
+import {
+  ARENA_ENEMY_LEVELS,
+  ARENA_MATCH_ENEMY_LEVELS,
+  ENEMY_GROWTH,
+  GROWTH_PACE,
+  GROWTH_TUNE,
+  type GrowthKind,
+} from '../data/growth.ts';
 import { leagueMatchIndexes, leagueOfMatch } from '../data/leagues.ts';
 import { ROSTER } from '../data/roster.ts';
 import type { EnemyDef } from '../data/types.ts';
@@ -93,8 +100,11 @@ export function growthWeight(kind: GrowthKind, level: number): number {
   return weight;
 }
 
-// The enemy's level for a match in the arena's order: the league's first match and a step for each next one.
+// The enemy's level for a match in the arena's order: the match's own override when it has one, otherwise the
+// league's first match and a step for each next one.
 export function arenaEnemyLevel(index: number): number {
+  const override = ARENA_MATCH_ENEMY_LEVELS[ARENA_MATCHES[index]?.id ?? ''];
+  if (override !== undefined) return override;
   const league = leagueOfMatch(index);
   if (!league) return ENEMY_GROWTH.tableLevel;
   const range = ARENA_ENEMY_LEVELS[league.id];

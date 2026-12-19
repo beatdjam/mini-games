@@ -97,6 +97,7 @@ import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { renderHome } from '../screens/home.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
+import { renderShop } from '../screens/shop.ts';
 import { hideResultFrame, prepareFightActions, resultFrameOpen, resultRebuildMemberIndex } from '../screens/result.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import { clearWatch, renderWatch } from '../screens/watch.ts';
@@ -1039,6 +1040,7 @@ const guildPanes: GuildPanes = {
   dives: renderDiveStates,
   reception: () => renderReception({ opponentCount: currentOpponents().length }),
   facilities: renderFacilities,
+  shop: renderShop,
 };
 
 function memberName(index: number): string {
