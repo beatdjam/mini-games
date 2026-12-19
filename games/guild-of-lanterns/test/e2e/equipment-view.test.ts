@@ -32,6 +32,14 @@ function noSideScroll(width: number, name: string): void {
   expect(guild.scrollWidth, `${name} guild`).toBeLessThanOrEqual(guild.clientWidth + 1);
 }
 
+function expectImagesInside(selector: string, name: string): void {
+  for (const image of visible(selector)) {
+    const rect = image.getBoundingClientRect();
+    expect(rect.left, `${name} image left`).toBeGreaterThanOrEqual(-0.5);
+    expect(rect.right, `${name} image right`).toBeLessThanOrEqual(window.innerWidth + 0.5);
+  }
+}
+
 test('the shop buys into the warehouse, shows the reason when money is short, and sells for half', () => {
   showGuildTab('shop');
   const sword = el<HTMLElement>('#glShopStock [data-shop-item="ironSword"]');
@@ -44,6 +52,10 @@ test('the shop buys into the warehouse, shows the reason when money is short, an
   expect(sword.querySelector('.shop-price')?.textContent).toBe(
     t('dive.money', { n: equipmentItem('ironSword')!.price }),
   );
+  const swordArt = sword.querySelector<HTMLImageElement>('.shop-card-mark');
+  expect(swordArt?.tagName).toBe('IMG');
+  expect(swordArt?.getAttribute('src') ?? '').toContain('ironSword');
+  expect(getComputedStyle(swordArt!).imageRendering).toBe('pixelated');
   const buySword = sword.querySelector<HTMLButtonElement>('[data-shop-buy="ironSword"]')!;
   expect(buySword.textContent).toBe(t('guild.shopBuy'));
   expect(buySword.disabled).toBe(true);
@@ -59,6 +71,8 @@ test('the shop buys into the warehouse, shows the reason when money is short, an
   const stored = el<HTMLElement>('#glShopWarehouse [data-shop-warehouse-item="woodenCharm"]');
   expect(stored.querySelector('.shop-name')?.textContent).toBe(t('equipment.name.woodenCharm'));
   expect(stored.querySelector('.shop-price')?.textContent).toBe(t('guild.shopSellPrice', { n: 10 }));
+  const storedArt = stored.querySelector<HTMLImageElement>('.shop-card-mark');
+  expect(storedArt?.getAttribute('src') ?? '').toContain('woodenCharm');
 
   stored.querySelector<HTMLButtonElement>('[data-shop-sell="woodenCharm"]')!.click();
   expect(loadGuildProgress().money).toBe(15);
@@ -87,11 +101,20 @@ test('the member detail equips from the warehouse and shows the stat difference,
   expect(el('#glRosterDetail [data-roster-equip-item="ironSword"]')).toBeTruthy();
   expect(el('#glRosterDetail [data-roster-equip-item="huntingBow"]')).toBeNull();
   expect(el('#glRosterDetail [data-roster-equip-item="leatherArmor"]')).toBeNull();
+  const pickArt = el<HTMLElement>(
+    '#glRosterDetail [data-roster-equip-item="ironSword"]',
+  ).querySelector<HTMLImageElement>('img');
+  expect(pickArt?.getAttribute('src') ?? '').toContain('ironSword');
   el<HTMLButtonElement>('#glRosterDetail [data-roster-equip-item="ironSword"]').click();
   expect(loadGuildProgress().equipment['swordsman-1']).toEqual({ weapon: 'ironSword' });
   expect(el('#glRosterDetail [data-roster-equip-slot="weapon"] .roster-equip-slot-name')?.textContent).toBe(
     t('equipment.name.ironSword'),
   );
+  const weaponArt = el<HTMLElement>(
+    '#glRosterDetail [data-roster-equip-slot="weapon"]',
+  ).querySelector<HTMLImageElement>('img');
+  expect(weaponArt?.getAttribute('src') ?? '').toContain('ironSword');
+  expect(getComputedStyle(weaponArt!).imageRendering).toBe('pixelated');
   const afterAtkText = el<HTMLElement>('#glRosterDetail [data-stat="atk"] dd').textContent;
   const afterAtk = Number(el<HTMLElement>('#glRosterDetail [data-stat="atk"] dd').dataset.after);
   expect(afterAtk).toBeGreaterThan(beforeAtk);
@@ -99,11 +122,19 @@ test('the member detail equips from the warehouse and shows the stat difference,
 
   el<HTMLButtonElement>('#glRosterDetail [data-roster-equip-slot="armor"]').click();
   expect(el('#glRosterDetail [data-roster-equip-item="leatherArmor"]')).toBeTruthy();
+  const armorPickArt = el<HTMLElement>(
+    '#glRosterDetail [data-roster-equip-item="leatherArmor"]',
+  ).querySelector<HTMLImageElement>('img');
+  expect(armorPickArt?.getAttribute('src') ?? '').toContain('leatherArmor');
   el<HTMLButtonElement>('#glRosterDetail [data-roster-equip-item="leatherArmor"]').click();
   expect(loadGuildProgress().equipment['swordsman-1']).toEqual({
     weapon: 'ironSword',
     armor: 'leatherArmor',
   });
+  const armorArt = el<HTMLElement>('#glRosterDetail [data-roster-equip-slot="armor"]').querySelector<HTMLImageElement>(
+    'img',
+  );
+  expect(armorArt?.getAttribute('src') ?? '').toContain('leatherArmor');
   expect(el<HTMLElement>('#glRosterDetail [data-stat="hp"] dd').dataset.before).toBeTruthy();
 
   const card = detail.querySelector<HTMLElement>('.roster-detail-card')!;
@@ -117,10 +148,20 @@ test('the member detail equips from the warehouse and shows the stat difference,
     'weapon',
     'armor',
   ]);
+  const chipArts = [...chip.querySelectorAll<HTMLImageElement>('.equip-mark')];
+  expect(chipArts.map(image => image.getAttribute('src') ?? '')).toEqual([
+    expect.stringContaining('ironSword'),
+    expect.stringContaining('leatherArmor'),
+  ]);
   expect(el('#glDivePicks [data-dive-pick="archer-1"]').querySelectorAll('.equip-mark')).toHaveLength(0);
   expect(
     [...el('#glMemberHead').querySelectorAll<HTMLElement>('.equip-mark')].map(mark => mark.dataset.equipSlot),
   ).toEqual(['weapon', 'armor']);
+  const headArts = [...el('#glMemberHead').querySelectorAll<HTMLImageElement>('.equip-mark')];
+  expect(headArts.map(image => image.getAttribute('src') ?? '')).toEqual([
+    expect.stringContaining('ironSword'),
+    expect.stringContaining('leatherArmor'),
+  ]);
   expect(el('#glBuild').scrollWidth).toBeLessThanOrEqual(el<HTMLElement>('#glBuild').clientWidth + 1);
 });
 
@@ -134,6 +175,7 @@ test('the shop, detail and build screens keep their width on a phone held uprigh
     expect(rect.left).toBeGreaterThanOrEqual(-0.5);
     expect(rect.right).toBeLessThanOrEqual(PHONE.width + 0.5);
   }
+  expectImagesInside('#glShop .shop-card .equip-mark-art', 'shop portrait');
   expect(
     el<HTMLElement>('#glShopStock [data-shop-buy="woodenCharm"]').getBoundingClientRect().height,
   ).toBeGreaterThanOrEqual(44);
@@ -144,7 +186,9 @@ test('the shop, detail and build screens keep their width on a phone held uprigh
   expect(el('#glRosterDetail [data-roster-equip-slot="weapon"] .roster-equip-slot-name')?.textContent).toBe(
     t('equipment.name.ironSword'),
   );
+  expectImagesInside('#glRosterDetail .equip-mark-art', 'detail portrait');
   el<HTMLButtonElement>('#glRosterDetail [data-roster-equip-slot="accessory"]').click();
+  expectImagesInside('#glRosterDetail .equip-mark-art', 'detail portrait picker');
   const detail = el<HTMLElement>('#glRosterDetail');
   expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth + 1);
   expect(detail.getBoundingClientRect().right).toBeGreaterThanOrEqual(PHONE.width - 0.5);
@@ -152,6 +196,7 @@ test('the shop, detail and build screens keep their width on a phone held uprigh
 
   openLeagueMatch('novice', 0);
   noSideScroll(PHONE.width, 'build portrait');
+  expectImagesInside('#glBuild .equip-mark-art', 'build portrait');
   const faces = visible('#glBuildFaces .build-face');
   expect(faces.length).toBeGreaterThan(0);
   for (const face of faces) {

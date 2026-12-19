@@ -1570,6 +1570,11 @@
   background: var(--gl-raised);
 }
 
+.roster-equip-slot .equip-mark-art {
+  width: 32px;
+  height: 32px;
+}
+
 .roster-equip-slot-label {
   font-size: var(--gl-font-tiny);
   letter-spacing: 0.08em;
@@ -1621,7 +1626,14 @@
 }
 
 .roster-equip-pick {
+  align-items: center;
+  justify-content: flex-start;
   font-size: var(--gl-font-small);
+}
+
+.roster-equip-pick .equip-mark-art {
+  width: 32px;
+  height: 32px;
 }
 
 .roster-equip-pick:hover,
@@ -1631,6 +1643,7 @@
 }
 
 .roster-equip-pick-name {
+  flex: 1 1 auto;
   min-width: 0;
   font-weight: 800;
   overflow-wrap: anywhere;
@@ -1964,6 +1977,11 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.shop-card-mark.equip-mark-art {
+  width: 40px;
+  height: 40px;
 }
 
 .shop-name {

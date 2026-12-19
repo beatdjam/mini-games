@@ -424,7 +424,8 @@ export function renderDivePicks(diving: boolean): void {
     name.className = 'dive-pick-name';
     name.textContent = member.name;
     button.append(name);
-    const equipment = equipmentMarks(member.equipment);
+    const loadout = progress.equipment[member.id];
+    const equipment = equipmentMarks(member.equipment.map(slot => ({ slot, itemId: loadout?.[slot] ?? null })));
     if (equipment) button.append(equipment);
     for (const mark of member.marks) {
       const node = document.createElement('span');

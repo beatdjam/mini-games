@@ -111,8 +111,9 @@
 ### 装備と店
 
 - 装備は武器・防具・装身具の3枠で、仲間1人は枠ごとに1つ付けられる。定義は `EQUIPMENT_ITEMS`・`EQUIPMENT_TUNE` in `src/data/equipment.ts`、仕組みは `buyItem`・`sellItem`・`equipItem`・`unequipItem`・`memberEquipmentBonus`・`memberEquipmentEffects`・`shopStock` in `src/logic/guild/equipment.ts`。
-  - 品は id・名前・枠・武器だけ使える職業・能力の上乗せ（HP・攻撃・防御・速さの%）・効果・値段・店に並ぶギルドの上限を持つ。上乗せには長所と短所のある品を混ぜる。
+  - 品は id・名前・絵の参照・枠・武器だけ使える職業・能力の上乗せ（HP・攻撃・防御・速さの%）・効果・値段・店に並ぶギルドの上限を持つ。上乗せには長所と短所のある品を混ぜる。
   - 効果は `flyingAim`・`fastCast`・`longTaunt`・`strongGuard` の4種で、効果のある品は能力の上乗せを小さくする。`flyingAim` は弓使いが飛ぶ敵を攻撃するときの倍率、`fastCast` は魔法使いと僧侶の行動ゲージの速さ、`longTaunt` は挑発の時間、`strongGuard` は守っているときに受けるダメージに掛かる。値は14章。
+  - 品の絵は `assets/items/<picture>.png` の48×48の透過 png で、ぼかさずに縮めて出す。絵の参照が無い品は枠の記号を出す。予備の絵は `assets/items/spare-<n>.png` に置く。
   - 武器は剣士の剣・弓使いの弓・魔法使いの杖・僧侶の錫杖で、使える職業を武器だけに限る。防具と装身具はどの職業も使える。
   - 店の品ぞろえは `shopStock` が、品の `shopCap` が今のギルドの上限のレベル以下になった品を並べる。
   - 買うと値段をお金から払い、品を倉庫に1つ入れる。売ると倉庫の品を1つ消し、値段の半額をお金に足す。装備中の品は売れないので、先に外す。
