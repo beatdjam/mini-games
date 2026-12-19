@@ -73,14 +73,19 @@
   - 早熟は `turnAt` のレベルまで伸びが大きく、そのあとは小さい。大器晩成はその逆で、普通はどのレベルも同じ割合。
   - 伸び方は2章の職業の伸びを各レベルに配る割合になる。`turnAt` より深いレベルでは、早熟と大器晩成の伸びは普通の伸びに近づく。
   - 最深のレベルでは `GROWTH_DEEP` の割合が能力に掛かる。大器晩成は `GROWTH_DEEP.late` だけ高く、早熟は `GROWTH_DEEP.early` だけ低く、普通は `GROWTH_DEEP.normal` のまま。
-  - 個人の成長の上限は `MEMBER_GROWTH_POOL.capMin`〜`capMax` から引く。この上限は `GROWTH_TUNE.maxLevel` より大きくてもよく、レベルはギルドの上限で止まる。この上限に届くと引退できる（下の「名簿・解雇・引退・スカウト」）。
+  - 個人の成長の上限は `MEMBER_GROWTH_POOL.capMin`〜`capMax` から引く。この上限は `GROWTH_TUNE.maxLevel` より大きくてもよく、レベルはギルドの上限で止まる。この上限に届くと引退でき、最深のレベルより高い上限は最深のレベルに届いたものとして扱う（下の「名簿・解雇・引退・スカウト」）。
 - 仲間ごとに素質（能力のかたより）を持つ。仲間は `GuildMember.aptitude` に保存し、くじの値は `MEMBER_GROWTH_POOL.aptitude` in `src/data/memberPool.ts`。
   - 素質は HP・攻撃・防御・速さのうち `minStats`〜`maxStats` 項目に、`minPct`〜`maxPct` の間の `stepPct` 刻みで0でない割合を持つ。残りの項目は0になる。
   - 素質はギルドの種から引く列を1つ足して決める。顔・名前・気質・伸び方・上限・条件を引く列の順は変えない。
   - 8つの枠（`ROSTER`）の素質はくじではなく枠が決め、全項目を0にする。
-- 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方、素質で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
-  - 伸び方の最深の差は能力全体に掛かり、素質は HP・攻撃・防御・速さに掛かる。素質は MP・気力には掛からない。
-  - 仲間の詳細の画面の能力の表も、その仲間のレベルと伸び方、素質で出す（11章）。
+- 仲間ごとに教師から受けた継承を持つ。仲間は `GuildMember.inheritance` に能力・技・条件のうち受けたものを保存し、種類ごとに教師の名前の鍵を `GuildMember.inheritance.from` に持つ。
+  - 能力の継承は HP・攻撃・防御・速さに掛かる割合で、素質とは別に持つ。
+  - 技の継承は、本来の熟練の段より前にその技を使えるようにする。`memberMasteryActions` in `src/data/roster.ts`。
+  - 条件の継承は、キャラの条件とは別に使える条件を1つ足す。`memberConditionKinds` in `src/data/roster.ts`。
+- 闘技場と潜行の戦闘は、仲間それぞれのレベルと伸び方、素質、継承した能力で値を出す。定義は `memberStats` in `src/logic/memberStats.ts`。
+  - 伸び方の最深の差は能力全体に掛かり、素質と継承した能力は HP・攻撃・防御・速さに掛かる。素質と継承した能力は MP・気力には掛からない。
+  - 装備の上乗せの上限は装備だけに掛け、継承した能力は上限に数えずに別に掛ける。
+  - 仲間の詳細の画面の能力の表も、その仲間のレベルと伸び方、素質、継承した能力で出す（11章）。
   - 敵のレベルは、闘技場が7章、潜行が12章。
 
 ### 熟練
@@ -91,6 +96,7 @@
   - 表の技も、職業・気質・使える属性に合うものだけを置く。
   - スカウトは、同じ職業の始めの枠の表（`CLASS_MASTERY_STEPS`）を持つ。
   - 前の保存で表が無いスカウトには、読むときに職業の表を入れる。
+  - 継承した技は、その仲間の熟練の段に関わらず使える。
 - 段が1つ上がるごとに HP と攻撃が `MASTERY_TUNE.statPerRank` だけ伸びる。戦闘へは `BattleOptions.masteryRanks` で渡す。
 - 段の技・作戦の枠の増え・能力値の上がりは、制覇の結果として返し、制覇の報酬に1行ずつ出す（11章）。返す形は `MasteryUnlock` in `src/logic/arena.ts`。
   - 技は `newMasteryActions` が、段の前後で増えた分だけを返す。
@@ -163,3 +169,11 @@
   - 見習いは闘技場の組にも潜行にも入らない。潜行か試合が1回終わるたびに経験が入る。`trainApprentices`。
   - 経験は `APPRENTICE_TUNE.expBase` に、教師のレベル × `APPRENTICE_TUNE.expPerTeacherLevel` を足した値。`apprenticeExperience`。
   - ギルドの上限と個人の成長の上限で止まり、入らない分は捨てる。
+- 教師の継承（票2669）は、見習いを付けるときに能力・技・条件のうち渡すものを1つ選んで始める。定義は `startInheritance`・`trainApprentices` in `src/logic/guild/facility.ts`、値は `INHERITANCE_TUNE` in `src/data/guild.ts`。
+  - 見習いが潜行か試合をこなすたびに1回数え、`INHERITANCE_TUNE.roundsPerStage` 回ごとに1段、`INHERITANCE_TUNE.stages` 段で完了して弟子に渡す。完了すると教師の見習いの枠が空く。
+  - 教師1人は通算 `INHERITANCE_TUNE.teacherApprentices` 人まで教えられる。弟子1人は `INHERITANCE_TUNE.apprenticeInheritances` 回まで継承を受けられ、同じ種類は重ねない。
+  - 能力は教師の個人の上限の `INHERITANCE_TUNE.ability.pctOfCap` % を HP・攻撃・防御・速さの割合として渡す。教師が継承を受けた世代ほど `INHERITANCE_TUNE.ability.generationMul` を掛けて少なくする。
+  - 技は教師が覚えた熟練の技のうち1つを渡す。条件は教師のキャラの条件を渡す。
+  - 完了したとき、教師が個人の上限まで育っていれば弟子の個人の上限を `INHERITANCE_TUNE.capBoost.from`〜`to` レベル上げる。教師の世代が深いほど上げ幅を増やし、`INHERITANCE_TUNE.capBoost.max` で止める。
+  - 継承の進み具合は `GuildProgress.inheritances` に教師ごとに持ち、通算の人数は `GuildProgress.inheritanceTaught` に持つ。
+  - 継承が完了したときは、ホームの掲示板に1行出す。文は `GuildProgress.homeInheritanceFact` に持つ（11章）。

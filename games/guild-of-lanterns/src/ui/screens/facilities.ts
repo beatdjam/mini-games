@@ -2,27 +2,39 @@
 // stage's price, and the training hall's places for a teacher and an apprentice. The choices are pure models; the draw
 // functions below make the DOM from them. Everything here is provisional (仮).
 import { el, t } from '@engine/core/index.ts';
-import { FACILITY_TUNE, type FacilityKind, type FacilityStageCost } from '../../data/guild.ts';
+import {
+  FACILITY_TUNE,
+  INHERITANCE_TUNE,
+  type FacilityKind,
+  type FacilityStageCost,
+  type InheritanceKind,
+} from '../../data/guild.ts';
+import type { ActionKind } from '../../data/gambits.ts';
 import {
   apprenticeOf,
-  appointApprentice,
   appointTeacher,
   buildFacility,
   facilityCost,
   facilityStage,
+  inheritanceAbilityPct,
+  inheritanceBlock,
+  inheritanceSkillChoices,
   memberDef,
   partyGroupCap,
   readyMemberIds,
   removeApprentice,
   removeTeacher,
   rosterCap,
+  startInheritance,
   teacherCap,
   teacherEligible,
   trainingHallOpen,
   type GuildProgress,
+  type InheritanceBlock,
 } from '../../logic/arena.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
+import { activeInheritanceOf, inheritanceAbilityValue, inheritanceActiveLineText } from '../inheritance.ts';
 import { memberNameText } from '../members.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
 
@@ -30,9 +42,20 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`
 
 const FACILITY_KINDS: readonly FacilityKind[] = ['barracks', 'warRoom', 'training'];
 
-// The facility whose places the picker is choosing for, or null while every place stays closed.
-type FacilityPicker = { kind: 'teacher' | 'apprentice'; index: number } | null;
-let facilityPicker: FacilityPicker = null;
+// The facility whose places the picker is choosing for, or null while every place stays closed. Once an apprentice is
+// picked, the picker becomes the board that chooses what the teacher passes on.
+type FacilityPicker =
+  | { kind: 'teacher'; index: number }
+  | { kind: 'apprentice'; index: number }
+  | { kind: 'inheritance'; index: number; apprenticeId: string };
+let facilityPicker: FacilityPicker | null = null;
+
+const INHERITANCE_REASONS: Record<InheritanceBlock, string> = {
+  teacherFull: 'reason.inheritanceTeacherFull',
+  alreadyReceived: 'reason.inheritanceReceived',
+  apprenticeFull: 'reason.inheritanceApprenticeFull',
+  noSkill: 'reason.inheritanceNoSkill',
+};
 
 export interface FacilityCostModel {
   money: number;
@@ -210,7 +233,21 @@ function facilityPlaces(arena: GuildProgress): HTMLElement {
         slot.apprenticeDisabled ? t('reason.noTeacher') : null,
       ),
     );
-    if (facilityPicker?.index === slot.index) row.append(placePicker(arena, facilityPicker));
+    const found = slot.teacherId ? activeInheritanceOf(arena, slot.teacherId) : null;
+    if (found) {
+      const line = document.createElement('span');
+      line.className = 'facility-place-inheritance';
+      line.dataset.facilityInheritance = String(slot.index);
+      line.textContent = inheritanceActiveLineText(arena, found);
+      row.append(line);
+    }
+    if (facilityPicker?.index === slot.index) {
+      row.append(
+        facilityPicker.kind === 'inheritance'
+          ? inheritanceBoard(arena, facilityPicker)
+          : placePicker(arena, facilityPicker),
+      );
+    }
     box.append(row);
   }
   return box;
@@ -246,7 +283,7 @@ function placeButton(
 }
 
 // The picker for one place: the members who may take it, and the way to empty it when it holds someone.
-function placePicker(arena: GuildProgress, picker: NonNullable<FacilityPicker>): HTMLElement {
+function placePicker(arena: GuildProgress, picker: { kind: 'teacher' | 'apprentice'; index: number }): HTMLElement {
   const box = document.createElement('div');
   box.className = 'facility-picker';
   const teacherId = arena.teachers[picker.index] ?? null;
@@ -272,6 +309,82 @@ function placePicker(arena: GuildProgress, picker: NonNullable<FacilityPicker>):
     box.append(clear);
   }
   return box;
+}
+
+// The board that chooses what a teacher passes to the picked apprentice: the ability and its percentages, each skill
+// the teacher knows, and the teacher's condition. Offers that cannot be chosen stay visible with their reason.
+function inheritanceBoard(
+  arena: GuildProgress,
+  picker: { kind: 'inheritance'; index: number; apprenticeId: string },
+): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'facility-picker facility-inheritance-board';
+  box.dataset.facilitySlot = String(picker.index);
+  box.dataset.facilityInheritApprentice = picker.apprenticeId;
+  const teacherId = arena.teachers[picker.index] ?? null;
+  const teacher = teacherId ? memberDef(arena, teacherId) : undefined;
+  if (!teacherId || !teacher) return box;
+  const title = document.createElement('span');
+  title.className = 'facility-inheritance-title';
+  title.textContent = t('guild.inheritance.choose');
+  box.append(title);
+  for (const kind of INHERITANCE_TUNE.kinds) {
+    const block = inheritanceBlock(arena, teacherId, picker.apprenticeId, kind);
+    if (kind === 'skill' && !block) {
+      for (const action of inheritanceSkillChoices(arena, teacherId, picker.apprenticeId)) {
+        const button = inheritanceButton(
+          picker.index,
+          kind,
+          action,
+          t('guild.inheritance.kind.skill'),
+          t(`action.${action}`),
+        );
+        box.append(button);
+      }
+      continue;
+    }
+    const option = document.createElement('div');
+    option.className = 'facility-inherit-option';
+    const value =
+      kind === 'ability'
+        ? inheritanceAbilityValue(inheritanceAbilityPct(arena, teacherId))
+        : kind === 'skill'
+          ? (() => {
+              const first = inheritanceSkillChoices(arena, teacherId, picker.apprenticeId)[0];
+              return first ? t(`action.${first}`) : '';
+            })()
+          : t(`condition.${teacher.condition}`);
+    const label = t(`guild.inheritance.kind.${kind}`);
+    const button = inheritanceButton(picker.index, kind, undefined, label, value, block !== null);
+    option.append(button);
+    const reason = reasonNode(block ? t(INHERITANCE_REASONS[block]) : null);
+    if (reason) option.append(reason);
+    box.append(option);
+  }
+  return box;
+}
+
+function inheritanceButton(
+  index: number,
+  kind: InheritanceKind,
+  action: ActionKind | undefined,
+  kindLabel: string,
+  value: string,
+  disabled = false,
+): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'facility-inherit-button';
+  button.dataset.facilityInheritKind = kind;
+  button.dataset.facilitySlot = String(index);
+  if (action) button.dataset.facilityInheritSkill = action;
+  if (value) {
+    button.textContent = t('guild.inheritance.boardOption', { kind: kindLabel, value });
+  } else {
+    button.textContent = kindLabel;
+  }
+  button.disabled = disabled;
+  return button;
 }
 
 function memberName(progress: GuildProgress, id: string): string {
@@ -314,14 +427,35 @@ export function chooseFacilityTeacher(index: number, id: string, refresh: () => 
   refresh();
 }
 
-// Put a member under the teacher at a place, replacing the apprentice already there.
+// Pick a member for the teacher's apprentice place, then open the board that chooses what the teacher passes on.
 export function chooseFacilityApprentice(index: number, id: string, refresh: () => void): void {
   const arena = guildArena();
   const teacherId = arena.teachers[index] ?? null;
   if (!teacherId) return;
   if (!readyMemberIds(arena).includes(id)) return;
-  removeApprentice(arena, teacherId);
-  if (!appointApprentice(arena, teacherId, id)) return;
+  facilityPicker = { kind: 'inheritance', index, apprenticeId: id };
+  refresh();
+}
+
+// Start the inheritance with the picked apprentice and the chosen kind (and skill): the teacher takes the member as
+// its apprentice and the progress starts at no stage and no rounds.
+export function chooseFacilityInheritance(
+  index: number,
+  apprenticeId: string,
+  kind: InheritanceKind,
+  action: ActionKind | undefined,
+  refresh: () => void,
+): void {
+  const arena = guildArena();
+  const teacherId = arena.teachers[index] ?? null;
+  if (!teacherId) return;
+  if (inheritanceBlock(arena, teacherId, apprenticeId, kind) !== null) return;
+  if (kind === 'skill') {
+    if (!action || !inheritanceSkillChoices(arena, teacherId, apprenticeId).includes(action)) return;
+  }
+  const current = arena.apprentices[teacherId] ?? null;
+  if (current && current !== apprenticeId) removeApprentice(arena, teacherId);
+  if (!startInheritance(arena, teacherId, apprenticeId, kind, action)) return;
   writeGuildProgress(arena);
   facilityPicker = null;
   refresh();

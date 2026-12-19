@@ -134,7 +134,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(30);
+  expect(ARENA_SAVE_VERSION).toBe(32);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -288,6 +288,43 @@ test('the current save keeps the aptitude of its members and scout candidates', 
   expect(loaded.scouts.map(scout => scout.aptitude)).toEqual(progress.scouts.map(scout => scout.aptitude));
   expect(loaded.scouts.map(scout => scout.price)).toEqual(progress.scouts.map(scout => scout.price));
   for (const id of INITIAL_MEMBERS) expect(loaded.members[id]!.aptitude).toEqual(progress.members[id]!.aptitude);
+});
+
+test('a version 30 save keeps its teachers and apprentices and starts every inheritance empty', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const old = {
+    ...saved,
+    v: 30,
+    trainingStage: 1,
+    teachers: ['swordsman-1'],
+    apprentices: { 'swordsman-1': 'archer-1' },
+  };
+  const loaded = readGuildSave(old, old);
+  expect(loaded.teachers).toEqual(['swordsman-1']);
+  expect(loaded.apprentices).toEqual({ 'swordsman-1': 'archer-1' });
+  expect(loaded.inheritances).toEqual({});
+  expect(loaded.inheritanceTaught).toEqual({});
+  for (const member of Object.values(loaded.members)) expect(member.inheritance).toBeUndefined();
+});
+
+test('the current save keeps a member’s inheritance and the progress a teacher is passing on', () => {
+  const progress = createGuildProgress({ seed: 4021 });
+  const member = progress.members['archer-1']!;
+  member.inheritance = {
+    ability: { hp: 3, atk: 3, def: 3, speed: 3 },
+    skill: 'aimedShot',
+    condition: 'lowestHpEnemy',
+  };
+  progress.trainingStage = 1;
+  progress.teachers = ['swordsman-1'];
+  progress.apprentices = { 'swordsman-1': 'archer-1' };
+  progress.inheritances = { 'swordsman-1': { kind: 'ability', stage: 2, rounds: 4 } };
+  progress.inheritanceTaught = { 'swordsman-1': 1 };
+  const shape = guildSaveShape(progress);
+  const loaded = readGuildSave(shape, shape);
+  expect(loaded.members['archer-1']!.inheritance).toEqual(member.inheritance);
+  expect(loaded.inheritances).toEqual(progress.inheritances);
+  expect(loaded.inheritanceTaught).toEqual(progress.inheritanceTaught);
 });
 
 test('a broken guild save starts from the beginning without throwing', () => {

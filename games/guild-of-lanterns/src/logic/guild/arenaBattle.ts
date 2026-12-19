@@ -59,6 +59,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
   const growth = members.map(member => memberGrowth(progress, member.id));
   const equipment = members.map(member => memberEquipmentBonus(progress, member.id));
   const aptitude = members.map(member => member.aptitude);
+  const inheritance = members.map(member => member.inheritance?.ability);
   const effects = members.map(member => memberEquipmentEffects(progress, member.id));
   const partyGambits = members.map((member, at) =>
     normalizeMemberRules(progress.rules[member.id] ?? [], parts, member, ranks[at] ?? 1),
@@ -81,6 +82,7 @@ export function startArenaBattle(progress: GuildProgress, index: number, seed: n
     masteryRanks: ranks,
     equipment,
     aptitude,
+    inheritance,
     effects,
   });
 }
@@ -165,7 +167,8 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
   endDownedWait(progress);
   // So does every dungeon settle a little while the guild fought in the arena.
   recordMatchEndWear(progress.dungeonWear, openDungeons(progress));
-  // So did every teacher's apprentice have its lesson.
+  // So did every teacher's apprentice have its lesson. The last inheritance's home line gives way to a new one.
+  progress.homeInheritanceFact = null;
   trainApprentices(progress);
   // The fighters always get a line, and any other member whose experience changed (an apprentice's lesson) does too.
   const expIds = [...partyIds];

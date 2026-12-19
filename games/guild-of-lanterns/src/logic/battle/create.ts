@@ -31,6 +31,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     options.masteryRanks,
     options.equipment,
     options.aptitude,
+    options.inheritance,
     options.effects,
   );
   const spawns = options.enemies ?? rules.encounters[options.encounter!].enemies;
@@ -89,6 +90,7 @@ function makeAllies(
   masteryRanks: readonly number[] | undefined,
   equipment: readonly (Partial<EquipmentBonus> | undefined)[] | undefined,
   aptitudes: readonly (Partial<MemberAptitude> | undefined)[] | undefined,
+  inheritances: readonly (Partial<MemberAptitude> | undefined)[] | undefined,
   effects: readonly (EquipmentEffects | undefined)[] | undefined,
 ): Combatant[] {
   const allies: Combatant[] = [];
@@ -104,6 +106,7 @@ function makeAllies(
       growth?.[i] ?? 'normal',
       equipment?.[i],
       aptitudes?.[i],
+      inheritances?.[i],
     );
     const start = starts?.[i];
     const hp = start ? clamp(start.hp, stats.maxHp) : stats.maxHp;

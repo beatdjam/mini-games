@@ -182,6 +182,7 @@ export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): 
     masteryRanks: ranks,
     equipment: dive.members.map(member => memberEquipmentBonus(progress, member.id)),
     aptitude: dive.members.map(member => memberDef(progress, member.id)?.aptitude),
+    inheritance: dive.members.map(member => memberDef(progress, member.id)?.inheritance?.ability),
     effects: dive.members.map(member => memberEquipmentEffects(progress, member.id)),
     start: dive.members.map(member => ({
       hp: member.hp,
@@ -402,7 +403,8 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   progress.settledDives.push(settledDive(dive));
   // The dive ended, so the dungeon remembers the party, its seats and its retreat rows for the next departure.
   rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat, dive.partyId);
-  // The dive ended, so every teacher's apprentice has had its lesson.
+  // The dive ended, so every teacher's apprentice has had its lesson. The last inheritance's home line gives way to a new one.
+  progress.homeInheritanceFact = null;
   trainApprentices(progress);
 }
 
@@ -543,6 +545,7 @@ function memberMaxes(progress: GuildProgress, ids: readonly string[]): DiveMax[]
       memberGrowth(progress, id),
       memberEquipmentBonus(progress, id),
       def.aptitude,
+      def.inheritance?.ability,
     );
     return {
       hp: stats.maxHp,

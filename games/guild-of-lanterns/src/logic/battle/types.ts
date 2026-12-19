@@ -85,6 +85,7 @@ export type BattleOptions = BattleGambits &
     masteryRanks?: readonly number[]; // each party slot's mastery rank; left out, every slot is rank 1
     equipment?: readonly (Partial<EquipmentBonus> | undefined)[]; // each party slot's equipment bonus; left out, none
     aptitude?: readonly (Partial<MemberAptitude> | undefined)[]; // each party slot's aptitude lean; left out, none
+    inheritance?: readonly (Partial<MemberAptitude> | undefined)[]; // each party slot's inherited ability lean; left out, none
     effects?: readonly (EquipmentEffects | undefined)[]; // each party slot's tactic effects; left out, none
   };
 

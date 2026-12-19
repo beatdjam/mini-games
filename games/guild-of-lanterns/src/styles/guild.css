@@ -879,6 +879,13 @@
   min-width: 0;
 }
 
+.roster-inheritance {
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
 .roster-mark {
   font-size: var(--gl-font-tiny);
   line-height: 1.3;
@@ -1488,6 +1495,34 @@
   color: var(--gl-dim);
 }
 
+.roster-detail-inheritance-active {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--gl-font-small);
+  line-height: 1.35;
+  color: var(--gl-text);
+  overflow-wrap: anywhere;
+}
+
+.roster-detail-inheritance-progress {
+  font-weight: 700;
+  color: var(--gl-lamp-soft);
+}
+
+.roster-detail-inheritance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--gl-font-small);
+  line-height: 1.35;
+  color: var(--gl-text);
+}
+
+.roster-detail-inheritance-row {
+  overflow-wrap: anywhere;
+}
+
 .roster-detail-aptitude {
   display: flex;
   flex-wrap: wrap;
@@ -1910,6 +1945,56 @@
   clip-path: var(--gl-frame-clip);
 }
 
+.facility-place-inheritance {
+  grid-column: 1 / -1;
+  font-size: var(--gl-font-tiny);
+  line-height: 1.25;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
+.facility-inheritance-board {
+  gap: 3px;
+  width: min(var(--gl-facility-picker-width), calc(100vw - 40px));
+  max-height: 260px;
+}
+
+.facility-inheritance-title {
+  padding: 2px 6px;
+  font-size: var(--gl-font-tiny);
+  letter-spacing: 0.08em;
+  color: var(--gl-dim);
+}
+
+.facility-inherit-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facility-inherit-button {
+  font-size: var(--gl-font-small);
+  line-height: 1.3;
+  padding: 4px 8px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--gl-radius-small);
+  background: transparent;
+  color: var(--gl-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.facility-inherit-button:hover:not(:disabled) {
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.facility-inherit-button:disabled {
+  opacity: 0.5;
+}
+
 .facility-pick,
 .facility-clear {
   font-size: var(--gl-font-small);
@@ -2112,7 +2197,8 @@
   overflow-wrap: anywhere;
 }
 
-.home-loss {
+.home-loss,
+.home-inheritance {
   margin: 4px 0 0;
   font-size: var(--gl-font-body);
   line-height: 1.4;

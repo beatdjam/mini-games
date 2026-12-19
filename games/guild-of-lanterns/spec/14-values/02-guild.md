@@ -105,6 +105,22 @@
 | `APPRENTICE_TUNE.expBase` | 10 | 経験; 潜行か試合が1回終わるたびに入る経験 |
 | `APPRENTICE_TUNE.expPerTeacherLevel` | 1 | 経験; 教師のレベル1あたりに足す経験 |
 
+教師の継承の値は `INHERITANCE_TUNE` in `src/data/guild.ts`。すべて仮。
+
+| 名前 | 値 | 単位・意味 |
+| --- | --- | --- |
+| `INHERITANCE_TUNE.kinds` | 能力 / 技 / 条件 | 種類; 教師が弟子に渡せるもの |
+| `INHERITANCE_TUNE.ability.pctOfCap` | 10 | %; 教師の個人の上限のうち、能力の割合として渡す分 |
+| `INHERITANCE_TUNE.ability.generationMul` | 0.5 | 倍; 1つ後の世代に渡す能力の割合に掛ける値 |
+| `INHERITANCE_TUNE.ability.stats` | HP / 攻撃 / 防御 / 速さ | 能力; 継承した能力が掛かる項目 |
+| `INHERITANCE_TUNE.roundsPerStage` | 5 | 回; 潜行か試合をこなすたびに1つ数え、1段に要る回数 |
+| `INHERITANCE_TUNE.stages` | 3 | 段; 継承が完了する段の数 |
+| `INHERITANCE_TUNE.teacherApprentices` | 2 | 人; 教師1人が通算で教えられる弟子の数 |
+| `INHERITANCE_TUNE.apprenticeInheritances` | 2 | 回; 弟子1人が受けられる継承の数 |
+| `INHERITANCE_TUNE.capBoost.from` | 1 | レベル; 第1世代の教師が弟子の個人の上限を上げる最小の幅 |
+| `INHERITANCE_TUNE.capBoost.to` | 3 | レベル; 弟子の個人の上限を上げる最大の幅 |
+| `INHERITANCE_TUNE.capBoost.max` | 33 | レベル; 継承で上げられる個人の成長の上限の最も高い値 |
+
 装備の値は `EQUIPMENT_TUNE`・`EQUIPMENT_ITEMS` in `src/data/equipment.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |

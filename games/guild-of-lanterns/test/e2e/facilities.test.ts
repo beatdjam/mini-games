@@ -51,6 +51,8 @@ test('the facilities tab builds the training hall and places a teacher and an ap
   el<HTMLButtonElement>('#glFacilities [data-facility-apprentice="0"]').click();
   expect(el('#glFacilities [data-facility-pick-apprentice="archer-1"]')).toBeTruthy();
   el<HTMLButtonElement>('#glFacilities [data-facility-pick-apprentice="archer-1"]').click();
+  expect(el('#glFacilities .facility-inheritance-board')).toBeTruthy();
+  el<HTMLButtonElement>('#glFacilities [data-facility-inherit-kind="ability"]').click();
   const apprenticePlace = el<HTMLElement>('#glFacilities [data-facility-apprentice="0"]');
   expect(apprenticePlace.classList.contains('filled')).toBe(true);
   expect(apprenticePlace.querySelector('.facility-place-name')?.textContent).toBe(t('member.archer-1'));
@@ -59,6 +61,7 @@ test('the facilities tab builds the training hall and places a teacher and an ap
   expect(saved.trainingStage).toBe(1);
   expect(saved.teachers).toEqual(['swordsman-1']);
   expect(saved.apprentices).toEqual({ 'swordsman-1': 'archer-1' });
+  expect(saved.inheritances['swordsman-1']).toEqual({ kind: 'ability', stage: 0, rounds: 0 });
   noScroll(el<HTMLElement>('.guild-panel[data-guild-panel="facilities"]'), 'facilities');
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });

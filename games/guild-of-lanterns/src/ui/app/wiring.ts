@@ -5,7 +5,7 @@ import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import type { EquipmentSlot } from '../../data/equipment.ts';
 import type { ActionKind, LogicId } from '../../data/gambits.ts';
-import type { FacilityKind } from '../../data/guild.ts';
+import type { FacilityKind, InheritanceKind } from '../../data/guild.ts';
 import type { GuildMember } from '../../data/roster.ts';
 import { SFX_GAP } from '../../data/sfx.ts';
 import type { DungeonId, EncounterId, EnemyKind } from '../../data/types.ts';
@@ -24,6 +24,7 @@ import {
 import {
   buildGuildFacility,
   chooseFacilityApprentice,
+  chooseFacilityInheritance,
   chooseFacilityTeacher,
   clearFacilityApprentice,
   clearFacilityTeacher,
@@ -508,6 +509,18 @@ function wireGuildRoot(w: Wiring): void {
       chooseFacilityApprentice(
         Number(pickApprentice.dataset.facilitySlot),
         pickApprentice.dataset.facilityPickApprentice ?? '',
+        refresh,
+      );
+      return;
+    }
+    const inherit = target.closest<HTMLButtonElement>('[data-facility-inherit-kind]');
+    if (inherit) {
+      const board = inherit.closest<HTMLElement>('.facility-inheritance-board');
+      chooseFacilityInheritance(
+        Number(inherit.dataset.facilitySlot),
+        board?.dataset.facilityInheritApprentice ?? '',
+        inherit.dataset.facilityInheritKind as InheritanceKind,
+        inherit.dataset.facilityInheritSkill as ActionKind | undefined,
         refresh,
       );
       return;

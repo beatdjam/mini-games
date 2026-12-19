@@ -1,9 +1,36 @@
 // The facilities and the people they hold: the barracks opens places in the roster, the war room one more party, the
 // training hall takes teachers, and each teacher trains one apprentice. It reads the tables and never draws.
-import { APPRENTICE_TUNE, FACILITY_TUNE, type FacilityKind, type FacilityStageCost } from '../../data/guild.ts';
+import { t } from '@engine/core/index.ts';
+import {
+  APPRENTICE_TUNE,
+  FACILITY_TUNE,
+  INHERITANCE_TUNE,
+  type FacilityKind,
+  type FacilityStageCost,
+  type InheritanceKind,
+  type MemberInheritance,
+} from '../../data/guild.ts';
+import { actionAllowed, type ActionKind } from '../../data/gambits.ts';
+import { zeroAptitude } from '../../data/growth.ts';
+import {
+  memberElementAllowed,
+  memberInheritanceCount,
+  memberMasteryActions,
+  temperamentAllows,
+  type GuildMember,
+} from '../../data/roster.ts';
+import { elementOfAction } from '../elements.ts';
 import { clampExperience, memberLevelCap } from '../growth.ts';
 import { normalizeFormation } from './party.ts';
-import { divingMemberIds, memberDef, memberLevel, readyMemberIds, type GuildProgress } from './progress.ts';
+import {
+  divingMemberIds,
+  memberDef,
+  memberLevel,
+  memberPersonalCapOf,
+  memberRank,
+  readyMemberIds,
+  type GuildProgress,
+} from './progress.ts';
 import { memberAtPersonalCap } from './roster.ts';
 
 export type { FacilityKind };
@@ -81,6 +108,7 @@ export function removeTeacher(progress: GuildProgress, id: string): boolean {
   if (at < 0) return false;
   progress.teachers.splice(at, 1);
   delete progress.apprentices[id];
+  delete progress.inheritances[id];
   return true;
 }
 
@@ -88,6 +116,7 @@ export function removeTeacher(progress: GuildProgress, id: string): boolean {
 export function removeApprentice(progress: GuildProgress, teacherId: string): boolean {
   if (!progress.apprentices[teacherId]) return false;
   delete progress.apprentices[teacherId];
+  delete progress.inheritances[teacherId];
   return true;
 }
 
@@ -110,13 +139,157 @@ export function appointApprentice(progress: GuildProgress, teacherId: string, id
   return true;
 }
 
+// Whether the action is one the member could use at all: its class, temperament and attributes allow it.
+function inheritableAction(member: GuildMember, action: ActionKind): boolean {
+  if (!actionAllowed(member.classKind, action) || !temperamentAllows(member.temperament, action)) return false;
+  const element = elementOfAction(action);
+  return element === null || memberElementAllowed(member, element);
+}
+
+// Why a teacher cannot pass this kind on to an apprentice, or null when it can.
+export type InheritanceBlock = 'teacherFull' | 'alreadyReceived' | 'apprenticeFull' | 'noSkill';
+
+export function inheritanceBlock(
+  progress: GuildProgress,
+  teacherId: string,
+  apprenticeId: string,
+  kind: InheritanceKind,
+): InheritanceBlock | null {
+  if ((progress.inheritanceTaught[teacherId] ?? 0) >= INHERITANCE_TUNE.teacherApprentices) return 'teacherFull';
+  const received = memberDef(progress, apprenticeId)?.inheritance;
+  if (kind === 'ability' && received?.ability) return 'alreadyReceived';
+  if (kind === 'skill' && received?.skill) return 'alreadyReceived';
+  if (kind === 'condition' && received?.condition) return 'alreadyReceived';
+  if (memberInheritanceCount(received) >= INHERITANCE_TUNE.apprenticeInheritances) return 'apprenticeFull';
+  if (kind === 'skill' && inheritanceSkillChoices(progress, teacherId, apprenticeId).length === 0) return 'noSkill';
+  return null;
+}
+
+// The percentage one ability inheritance hands down: the teacher's personal cap times the table's share, halved for
+// each generation the teacher already carries.
+export function inheritanceAbilityPct(progress: GuildProgress, teacherId: string): number {
+  const teacher = memberDef(progress, teacherId);
+  const generation = memberInheritanceCount(teacher?.inheritance);
+  const cap = memberPersonalCapOf(progress, teacherId);
+  return (
+    ((cap * INHERITANCE_TUNE.ability.pctOfCap) / 100) * Math.pow(INHERITANCE_TUNE.ability.generationMul, generation)
+  );
+}
+
+// The skills a teacher may pass to an apprentice: the teacher's learned mastery skills that the apprentice can use.
+export function inheritanceSkillChoices(
+  progress: GuildProgress,
+  teacherId: string,
+  apprenticeId: string,
+): ActionKind[] {
+  const teacher = memberDef(progress, teacherId);
+  const apprentice = memberDef(progress, apprenticeId);
+  if (!teacher || !apprentice) return [];
+  return memberMasteryActions(teacher, memberRank(progress, teacherId)).filter(action =>
+    inheritableAction(apprentice, action),
+  );
+}
+
+// The skill a teacher may pass: the pick it names, or its first learned skill the apprentice can use.
+function inheritedSkillPick(
+  progress: GuildProgress,
+  teacherId: string,
+  apprentice: GuildMember,
+  pick?: ActionKind,
+): ActionKind | null {
+  const teacher = memberDef(progress, teacherId);
+  if (!teacher) return null;
+  const learned = memberMasteryActions(teacher, memberRank(progress, teacherId));
+  if (learned.length === 0) return null;
+  if (pick !== undefined) return learned.includes(pick) && inheritableAction(apprentice, pick) ? pick : null;
+  return learned.find(action => inheritableAction(apprentice, action)) ?? learned[0] ?? null;
+}
+
+// Put a member under a teacher and choose what the teacher passes on: an ability, a skill or a condition. A teacher may
+// take on only `teacherApprentices` apprentices in all, and an apprentice may receive only `apprenticeInheritances`
+// inheritances and never the same kind twice. The progress starts at no stage and no rounds.
+export function startInheritance(
+  progress: GuildProgress,
+  teacherId: string,
+  apprenticeId: string,
+  kind: InheritanceKind,
+  pick?: ActionKind,
+): boolean {
+  if (!INHERITANCE_TUNE.kinds.includes(kind)) return false;
+  if (!progress.teachers.includes(teacherId)) return false;
+  const teacher = memberDef(progress, teacherId);
+  const apprentice = memberDef(progress, apprenticeId);
+  if (!teacher || !apprentice || teacherId === apprenticeId) return false;
+  const current = progress.apprentices[teacherId];
+  if (current && current !== apprenticeId) return false;
+  if (progress.inheritances[teacherId]) return false;
+  if ((progress.inheritanceTaught[teacherId] ?? 0) >= INHERITANCE_TUNE.teacherApprentices) return false;
+  const received = apprentice.inheritance;
+  if (memberInheritanceCount(received) >= INHERITANCE_TUNE.apprenticeInheritances) return false;
+  if (kind === 'ability' && received?.ability) return false;
+  if (kind === 'skill' && received?.skill) return false;
+  if (kind === 'condition' && received?.condition) return false;
+  let skill: ActionKind | undefined;
+  if (kind === 'skill') {
+    const resolved = inheritedSkillPick(progress, teacherId, apprentice, pick);
+    if (!resolved) return false;
+    skill = resolved;
+  }
+  if (!current && !appointApprentice(progress, teacherId, apprenticeId)) return false;
+  progress.inheritances[teacherId] = {
+    kind,
+    stage: 0,
+    rounds: 0,
+    ...(skill ? { pick: skill } : {}),
+  };
+  progress.inheritanceTaught[teacherId] = (progress.inheritanceTaught[teacherId] ?? 0) + 1;
+  return true;
+}
+
+// Hand the finished inheritance to the apprentice: the ability from the teacher's cap, the chosen skill or the
+// teacher's condition, and one more level of personal cap for the generation. The personal cap stops at its ceiling.
+function grantInheritance(
+  progress: GuildProgress,
+  teacherId: string,
+  apprenticeId: string,
+  kind: InheritanceKind,
+  pick?: ActionKind,
+): void {
+  const teacher = memberDef(progress, teacherId);
+  const apprentice = memberDef(progress, apprenticeId);
+  if (!teacher || !apprentice) return;
+  const generation = memberInheritanceCount(teacher.inheritance);
+  const inheritance: MemberInheritance = { ...(apprentice.inheritance ?? {}) };
+  if (kind === 'ability') {
+    const pct = inheritanceAbilityPct(progress, teacherId);
+    const ability = zeroAptitude();
+    for (const stat of INHERITANCE_TUNE.ability.stats) ability[stat] = pct;
+    inheritance.ability = ability;
+  } else if (kind === 'skill') {
+    if (!pick) return;
+    inheritance.skill = pick;
+  } else {
+    inheritance.condition = teacher.condition;
+  }
+  inheritance.from = { ...(apprentice.inheritance?.from ?? {}), [kind]: teacher.name };
+  apprentice.inheritance = inheritance;
+  if (memberAtPersonalCap(progress, teacherId)) {
+    const boost = Math.max(
+      INHERITANCE_TUNE.capBoost.from,
+      Math.min(INHERITANCE_TUNE.capBoost.to, INHERITANCE_TUNE.capBoost.from + generation),
+    );
+    apprentice.growthCap = Math.min(INHERITANCE_TUNE.capBoost.max, apprentice.growthCap + boost);
+  }
+}
+
 // The experience one finished dive or match teaches an apprentice: the base, and the teacher's level on top.
 export function apprenticeExperience(teacherLevel: number): number {
   return APPRENTICE_TUNE.expBase + APPRENTICE_TUNE.expPerTeacherLevel * Math.max(1, Math.floor(teacherLevel));
 }
 
 // Teach every apprentice once, for a dive or a match that just ended. An apprentice stops at the guild's cap and its
-// own, and the rest of the lesson is dropped.
+// own, and the rest of the lesson is dropped. The same event counts one round towards the teacher's inheritance; every
+// `roundsPerStage` rounds opens a stage, and the last stage hands the inheritance over and frees the teacher's place.
 export function trainApprentices(progress: GuildProgress): void {
   for (const [teacherId, id] of Object.entries(progress.apprentices)) {
     if (!progress.roster.includes(teacherId) || !progress.roster.includes(id)) continue;
@@ -125,5 +298,34 @@ export function trainApprentices(progress: GuildProgress): void {
     const cap = memberLevelCap(progress.conquered.length, id, def);
     const exp = apprenticeExperience(memberLevel(progress, teacherId));
     progress.memberExp[id] = clampExperience((progress.memberExp[id] ?? 0) + exp, cap);
+    const active = progress.inheritances[teacherId];
+    if (!active) continue;
+    active.rounds++;
+    if (active.rounds < INHERITANCE_TUNE.roundsPerStage) continue;
+    active.rounds = 0;
+    active.stage++;
+    if (active.stage < INHERITANCE_TUNE.stages) continue;
+    grantInheritance(progress, teacherId, id, active.kind, active.pick);
+    const teacher = memberDef(progress, teacherId);
+    if (teacher) progress.homeInheritanceFact = inheritanceDoneFact(teacher, def, active.kind, active.pick);
+    delete progress.inheritances[teacherId];
+    delete progress.apprentices[teacherId];
   }
+}
+
+// The home board's one line when an inheritance is handed over.
+function inheritanceDoneFact(
+  teacher: GuildMember,
+  apprentice: GuildMember,
+  kind: InheritanceKind,
+  pick?: ActionKind,
+): string {
+  const names = { apprentice: t(apprentice.name), teacher: t(teacher.name) };
+  if (kind === 'ability') return t('guild.inheritance.completeAbility', names);
+  if (kind === 'skill')
+    return t('guild.inheritance.completeSkill', { ...names, skill: t(`action.${pick ?? 'attack'}`) });
+  return t('guild.inheritance.completeCondition', {
+    ...names,
+    condition: t(`condition.${teacher.condition}`),
+  });
 }

@@ -60,6 +60,7 @@ export {
   readyMemberIds,
   refreshOpenDungeons,
   seatedMembers,
+  type ActiveInheritance,
   type GuildProgress,
   type StrandedMember,
 } from './guild/progress.ts';
@@ -121,14 +122,19 @@ export {
   buildFacility,
   facilityCost,
   facilityStage,
+  inheritanceAbilityPct,
+  inheritanceBlock,
+  inheritanceSkillChoices,
   openTrainingHall,
   removeApprentice,
   removeTeacher,
+  startInheritance,
   teacherCap,
   teacherEligible,
   trainingHallOpen,
   trainApprentices,
   type FacilityKind,
+  type InheritanceBlock,
 } from './guild/facility.ts';
 export {
   buyItem,

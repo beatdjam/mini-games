@@ -19,10 +19,10 @@ export interface MemberStats {
 }
 
 // The level is the member's own level and the pace is its own growth table; the class growth is spread over the levels
-// the pace gives it. The pace's deepest difference and the member's aptitude lean HP, attack, defence and speed and
-// the growth's MP and spirit; the aptitude adds nothing to MP or spirit. The equipment bonus is a percentage per stat,
-// held to the cap separately from the pace and the aptitude; it adds to HP, attack, defence and speed, not to MP or
-// spirit. The values are provisional (仮).
+// the pace gives it. The pace's deepest difference, the member's aptitude lean and the ability it inherited from its
+// teacher lean HP, attack, defence and speed and the growth's MP and spirit; neither leaning adds to MP or spirit.
+// The equipment bonus is a percentage per stat, held to the cap separately from the pace, the aptitude and the
+// inheritance; it adds to HP, attack, defence and speed, not to MP or spirit. The values are provisional (仮).
 export function memberStats(
   classKind: ClassKind,
   level: number,
@@ -31,6 +31,7 @@ export function memberStats(
   growth: GrowthKind = 'normal',
   equipment?: Partial<EquipmentBonus>,
   aptitude?: Partial<MemberAptitude>,
+  inheritance?: Partial<MemberAptitude>,
 ): MemberStats {
   const def = rules.classes[classKind];
   const classGrowth = rules.classTune[classKind];
@@ -38,14 +39,20 @@ export function memberStats(
   const deep = growthDeepMul(growth, level);
   const mul = masteryStatMul(rank);
   const bonus = clampEquipmentBonus(equipment ?? {});
-  const scale = (value: number, aptitudePct: number | undefined, equipmentPct: number): number =>
-    value * deep * (1 + (aptitudePct ?? 0) / 100) * (1 + equipmentPct / 100);
+  const scale = (
+    value: number,
+    aptitudePct: number | undefined,
+    inheritancePct: number | undefined,
+    equipmentPct: number,
+  ): number => value * deep * (1 + (aptitudePct ?? 0) / 100 + (inheritancePct ?? 0) / 100) * (1 + equipmentPct / 100);
   return {
-    maxHp: Math.round(scale(Math.round(def.hp + classGrowth.hp * grown) * mul, aptitude?.hp, bonus.hp)),
+    maxHp: Math.round(
+      scale(Math.round(def.hp + classGrowth.hp * grown) * mul, aptitude?.hp, inheritance?.hp, bonus.hp),
+    ),
     maxMp: Math.round((def.mp + classGrowth.mp * grown) * deep),
     maxSpirit: Math.round((def.spirit + classGrowth.spirit * grown) * deep),
-    atk: scale((def.atk + classGrowth.atk * grown) * mul, aptitude?.atk, bonus.atk),
-    def: scale(def.def + classGrowth.def * grown, aptitude?.def, bonus.def),
-    speed: scale(def.speed + classGrowth.speed * grown, aptitude?.speed, bonus.speed),
+    atk: scale((def.atk + classGrowth.atk * grown) * mul, aptitude?.atk, inheritance?.atk, bonus.atk),
+    def: scale(def.def + classGrowth.def * grown, aptitude?.def, inheritance?.def, bonus.def),
+    speed: scale(def.speed + classGrowth.speed * grown, aptitude?.speed, inheritance?.speed, bonus.speed),
   };
 }
