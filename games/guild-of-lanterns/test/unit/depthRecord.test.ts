@@ -2,11 +2,16 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import type { GuildProgress } from '../../src/logic/arena.ts';
-import { createGuildDive, settleGuildDive } from '../../src/logic/guildDive.ts';
+import {
+  createGuildDive,
+  finishGuildDiveFloor,
+  settleGuildDive,
+  startGuildDiveBattle,
+} from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_VERSION, guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
 import { dungeonCardsModel } from '../../src/ui/screens/dungeons.ts';
 import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
-import { allLeaguesConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
+import { allLeaguesConqueredGuild, noviceConqueredBeforeBossGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 const MEMBERS = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'] as const;
 
@@ -25,6 +30,17 @@ function settledDive(
   dive!.materials = 0;
   settleGuildDive(progress, dive!);
   return dive!;
+}
+
+// Clear the floor without fighting, so the dive keeps going or turns back by its retreat rows.
+function clearFloor(progress: GuildProgress, dive: NonNullable<ReturnType<typeof createGuildDive>>) {
+  const run = startGuildDiveBattle(progress, dive);
+  for (const enemy of run.enemies) {
+    enemy.hp = 0;
+    enemy.alive = false;
+  }
+  run.done = true;
+  return finishGuildDiveFloor(progress, dive, run);
 }
 
 test('a dive raises the deepest record and counts a clear, and a shallow dive leaves the record alone', () => {
@@ -73,6 +89,27 @@ test('each dungeon keeps its own record, the cards name it and the save keeps it
   expect(saved.v).toBe(ARENA_SAVE_VERSION);
   const loaded = readGuildSave(saved, saved);
   expect(loaded.dungeonRecords).toEqual(progress.dungeonRecords);
+});
+
+test('each cleared floor raises the record, and the result line compares the deepest at the start and end', () => {
+  const progress = noviceConqueredBeforeBossGuild();
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 0,
+    members: MEMBERS,
+    retreat: [{ when: { kind: 'reachedFloor', floor: 2 } }],
+  });
+  expect(dive).not.toBeNull();
+  const first = clearFloor(progress, dive!);
+  expect(first.end).toBeNull();
+  expect(progress.dungeonRecords.forest).toEqual({ deepest: 1, clears: 0 });
+  const second = clearFloor(progress, dive!);
+  expect(second.end).toBe('return');
+  expect(progress.dungeonRecords.forest).toEqual({ deepest: 2, clears: 0 });
+  expect(dive!.depthRecord).toEqual({ before: 0, after: 2, cleared: false });
+  expect(guildDiveResultModel(progress, dive!).record).toBe(
+    t('dive.recordUpdate', { dungeon: t('dungeon.forest'), before: 0, after: 2 }),
+  );
 });
 
 test('a record-raising dive after every league conquered moves the next goal record line', () => {

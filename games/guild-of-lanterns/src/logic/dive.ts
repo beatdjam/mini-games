@@ -135,6 +135,8 @@ export interface GuildDive {
   // The boss the guild defeated for the first time on this dive's last floor; the result reads it to show the first
   // reward. The save does not keep it, since a settled dive leaves the guild's list.
   firstBoss?: BossId;
+  // The dungeon's deepest cleared floor when the dive began; the result compares it with the deepest at the end.
+  depthRecordBefore?: number;
   // The depth record this dive broke when it settled; the result reads it to show the record line. The save does not
   // keep it, since a settled dive leaves the guild's list.
   depthRecord?: DiveDepthRecord;

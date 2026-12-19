@@ -24,6 +24,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -58,6 +59,7 @@ jobs:
     name: e2e (${{ matrix.name }})
     needs: check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false # 1 本が落ちても、ほかの本は流し切る（落ちたものだけ流し直せるように）
       matrix:
@@ -97,6 +99,7 @@ jobs:
   deploy:
     needs: [check, e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     permissions:
       contents: read
       pages: write

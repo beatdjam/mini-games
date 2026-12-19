@@ -38,6 +38,7 @@ concurrency:
 jobs:
   static:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -134,6 +135,7 @@ jobs:
     needs: static
     if: needs.static.outputs.matrix != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false # 1 本が落ちても、ほかの本は流し切る（落ちたものだけ流し直せるように）
       matrix:
@@ -166,6 +168,7 @@ jobs:
     needs: [static, e2e]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: static と e2e の結果をまとめる
         env:

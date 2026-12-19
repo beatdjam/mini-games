@@ -62,14 +62,13 @@ import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout
 import { addDiveCarry } from '../guild/carry.ts';
 import { clampDungeonWear, zeroDungeonWear } from '../guild/diveWear.ts';
 import { clampDungeonRecord, zeroDungeonRecords, type DungeonRecord } from '../guild/depthRecord.ts';
-import { zeroDungeonCleared } from '../guild/floorOmen.ts';
 import { guildMembers, takenFor } from '../guild/memberPool.ts';
 import type { BossId, ClassKind, DungeonId, Element, OmenKind, Seat } from '../../data/types.ts';
 import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 27;
+export const ARENA_SAVE_VERSION = 28;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -146,6 +145,13 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   25: raw => ({ ...raw, dungeonCleared: migrateDungeonCleared(raw) }),
   // Version 26 did not keep the receptionist's line about the last lost match: every guild starts without one.
   26: raw => ({ ...raw, homeLossFact: null }),
+  // Version 27 kept the deepest cleared floor twice, as the records' deepest and as the omens' cleared floor: the
+  // deeper of the two becomes the deepest floor, the clear count stays, and the omens' cleared floor is dropped.
+  27: raw => {
+    const { dungeonCleared, ...rest } = raw;
+    void dungeonCleared;
+    return { ...rest, dungeonRecords: migrateDungeonRecords(raw) };
+  },
 };
 
 // A dive saved before the load was kept carries the gain of the floors it cleared, through the capacity.
@@ -172,7 +178,7 @@ function withDiveCarry(raw: unknown): unknown {
 }
 
 function migrateDungeonCleared(raw: RawGuildSave): Record<DungeonId, number> {
-  const cleared = zeroDungeonCleared();
+  const cleared = Object.fromEntries(DUNGEON_IDS.map(id => [id, 0])) as Record<DungeonId, number>;
   for (const source of [raw.dives, raw.settledDives]) {
     if (!Array.isArray(source)) continue;
     for (const item of source) {
@@ -193,6 +199,26 @@ function migrateDungeonCleared(raw: RawGuildSave): Record<DungeonId, number> {
     if (boss && bosses.includes(boss)) cleared[id] = floors.length;
   }
   return cleared;
+}
+
+function migrateDungeonRecords(raw: RawGuildSave): Record<DungeonId, DungeonRecord> {
+  const records = zeroDungeonRecords();
+  const savedRecords =
+    raw.dungeonRecords && typeof raw.dungeonRecords === 'object' ? (raw.dungeonRecords as Record<string, unknown>) : {};
+  const savedCleared =
+    raw.dungeonCleared && typeof raw.dungeonCleared === 'object' ? (raw.dungeonCleared as Record<string, unknown>) : {};
+  for (const id of DUNGEON_IDS) {
+    const entry = savedRecords[id];
+    const record = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+    records[id] = clampDungeonRecord(
+      {
+        deepest: Math.max(readCount(record.deepest), readCount(savedCleared[id])),
+        clears: readCount(record.clears),
+      },
+      id,
+    );
+  }
+  return records;
 }
 
 function migrateTrainingParties(raw: RawGuildSave): number {
@@ -296,7 +322,6 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     dungeons: [],
     dungeonWear: readDungeonWear(data.dungeonWear),
     dungeonRecords: readDungeonRecords(data.dungeonRecords),
-    dungeonCleared: readDungeonCleared(data.dungeonCleared),
     dives: readDives(data.dives, rules, members),
     settledDives: readSettledDives(data.settledDives),
     diveParties: readDiveParties(data.diveParties, roster, members),
@@ -348,7 +373,6 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     dungeons: progress.dungeons,
     dungeonWear: progress.dungeonWear,
     dungeonRecords: progress.dungeonRecords,
-    dungeonCleared: progress.dungeonCleared,
     dives: progress.dives.map(dive => ({
       dungeon: dive.dungeon,
       floorIndex: dive.floorIndex,
@@ -358,6 +382,7 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       rules: dive.rules,
       retreat: dive.retreat,
       depth: dive.depth,
+      ...(dive.depthRecordBefore !== undefined ? { depthRecordBefore: dive.depthRecordBefore } : {}),
       money: dive.money,
       materials: dive.materials,
       ...(dive.carryOverflow ? { carryOverflow: dive.carryOverflow } : {}),
@@ -586,19 +611,6 @@ function readDungeonRecords(raw: unknown): Record<DungeonId, DungeonRecord> {
   return records;
 }
 
-// Every dungeon's deepest cleared floor: a missing or broken entry starts at 0 and is held to the floors the dungeon
-// has.
-function readDungeonCleared(raw: unknown): Record<DungeonId, number> {
-  const cleared = zeroDungeonCleared();
-  if (!raw || typeof raw !== 'object') return cleared;
-  const saved = raw as Record<string, unknown>;
-  for (const id of DUNGEON_IDS) {
-    const value = readNumber(saved[id]);
-    cleared[id] = value === null ? 0 : clampCount(value, 0, DUNGEONS[id].floors.length);
-  }
-  return cleared;
-}
-
 // What a settled dive's wear took off its reward, when the save carries a non-zero cut.
 function readWearCut(raw: unknown): WearCut | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -707,6 +719,7 @@ function readDive(
   }
   if (diveMembers.length === 0) return null;
   const carryOverflow = readCarryOverflow(value.carryOverflow);
+  const depthRecordBefore = readNumber(value.depthRecordBefore);
   const dive: GuildDive = {
     dungeon,
     floorIndex: clampCount(value.floorIndex, 0, floors - 1),
@@ -721,6 +734,7 @@ function readDive(
     money: readCount(value.money),
     materials: readCount(value.materials),
   };
+  if (depthRecordBefore !== null) dive.depthRecordBefore = clampCount(depthRecordBefore, 0, floors);
   if (carryOverflow) dive.carryOverflow = carryOverflow;
   if (isString(value.partyId) && value.partyId !== '') dive.partyId = value.partyId;
   return dive;

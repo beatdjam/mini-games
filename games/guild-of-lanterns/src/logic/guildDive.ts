@@ -49,7 +49,7 @@ import {
 } from './dive.ts';
 import { addDiveCarry, diveCarryAmount } from './guild/carry.ts';
 import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/diveWear.ts';
-import { recordDiveDepth } from './guild/depthRecord.ts';
+import { dungeonRecordOf, recordDiveDepth } from './guild/depthRecord.ts';
 import { floorOmenAt, recordClearedFloor } from './guild/floorOmen.ts';
 import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
@@ -127,6 +127,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     records: [],
     depth: 0,
     end: null,
+    depthRecordBefore: dungeonRecordOf(progress.dungeonRecords, options.dungeon).deepest,
     exp: 0,
     money: 0,
     materials: 0,
@@ -366,7 +367,13 @@ export function settleGuildDive(progress: GuildProgress, dive: GuildDive): void 
   recordClearedFloor(progress, dive.dungeon, dive.depth);
   recordDiveWear(progress.dungeonWear, openDungeons(progress), dive.dungeon, dive.depth);
   // The dive ended: its dungeon keeps the deepest floor cleared and counts a clear.
-  const depthRecord = recordDiveDepth(progress.dungeonRecords, dive.dungeon, dive.depth, dive.end ?? 'return');
+  const depthRecord = recordDiveDepth(
+    progress.dungeonRecords,
+    dive.dungeon,
+    dive.depth,
+    dive.end ?? 'return',
+    dive.depthRecordBefore ?? dungeonRecordOf(progress.dungeonRecords, dive.dungeon).deepest,
+  );
   if (depthRecord) dive.depthRecord = depthRecord;
   // Other dives and matches ended while this party was out; shorten those waits before this wipe adds its own party.
   endStrandedWait(progress);

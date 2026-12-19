@@ -66,6 +66,7 @@ test('the departure shows the entrance and two floors ahead, and one more with a
 test('floors the guild has cleared before stay visible, and a defeated boss counts every floor as cleared', () => {
   const progress = noviceConqueredBeforeBossGuild();
   recordClearedFloor(progress, 'forest', 4);
+  expect(progress.dungeonRecords.forest.deepest).toBe(4);
   expect(deepestClearedFloor(progress, 'forest')).toBe(4);
   expect(floorRevealed(progress, 'forest', 2, false)).toBe(true);
   expect(floorRevealed(progress, 'forest', 3, false)).toBe(true);
@@ -115,15 +116,16 @@ test('a guild dive turns back after the floor before a matching omen, and record
   const first = clearGuildFloor(progress, dive);
   expect(first.end).toBe(null);
   expect(first.retreat?.held).toBe(null);
-  expect(progress.dungeonCleared.forest).toBe(1);
+  expect(progress.dungeonRecords.forest).toEqual({ deepest: 1, clears: 0 });
   const second = clearGuildFloor(progress, dive);
   expect(second.end).toBe(null);
-  expect(progress.dungeonCleared.forest).toBe(2);
+  expect(progress.dungeonRecords.forest).toEqual({ deepest: 2, clears: 0 });
   const third = clearGuildFloor(progress, dive);
   expect(third.end).toBe('return');
   expect(third.retreat?.held).toBe(0);
   expect(dive.depth).toBe(3);
-  expect(progress.dungeonCleared.forest).toBe(3);
+  expect(progress.dungeonRecords.forest).toEqual({ deepest: 3, clears: 0 });
+  expect(dive.depthRecord).toEqual({ before: 0, after: 3, cleared: false });
   expect(floorRevealed(progress, 'forest', 2, false)).toBe(true);
   expect(floorRevealed(progress, 'forest', 3, false)).toBe(false);
 });
@@ -158,16 +160,20 @@ test('the cleared floors and a next-floor omen retreat stay through the save, an
   dive.end = 'return';
   const saved = JSON.parse(JSON.stringify(guildSaveShape(progress))) as RawGuildSave;
   const loaded = readGuildSave(saved, saved);
-  expect(loaded.dungeonCleared).toEqual({ forest: 0, cave: 3, catacomb: 0 });
+  expect(loaded.dungeonRecords.cave).toEqual({ deepest: 3, clears: 0 });
   expect(loaded.diveParties.find(party => party.destination === 'cave')?.retreat).toEqual([
     { when: { kind: 'nextFloorOmen', omen: 'lord' } },
   ]);
 
   const older = JSON.parse(JSON.stringify(saved)) as RawGuildSave;
   older.v = 23;
-  delete older.dungeonCleared;
+  older.dungeonCleared = undefined;
   older.dives = [{ dungeon: 'cave', depth: 2 }];
   older.settledDives = [{ dungeon: 'forest', depth: 4 }];
   const migrated = readGuildSave(older, older);
-  expect(migrated.dungeonCleared).toEqual({ forest: 4, cave: 2, catacomb: 0 });
+  expect(migrated.dungeonRecords).toEqual({
+    forest: { deepest: 4, clears: 0 },
+    cave: { deepest: 2, clears: 0 },
+    catacomb: { deepest: 0, clears: 0 },
+  });
 });

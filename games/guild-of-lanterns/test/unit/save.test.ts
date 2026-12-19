@@ -133,7 +133,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(27);
+  expect(ARENA_SAVE_VERSION).toBe(28);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -149,13 +149,13 @@ test('a version 19 save keeps its members, experience, money and materials with 
   expect(loaded.conquered).toEqual(saved.conquered);
   expect(loaded.diveParties).toEqual(saved.diveParties);
   // Version 20 → 21 starts every dungeon quiet, 21 → 22 counts the forest lord for a guild already in the horde,
-  // and 22 → 23 counts a defeated boss's floors as cleared.
+  // and 25 → 26 folds the defeated boss's floors and the omens' cleared floor into the depth record.
   expect(loaded.dungeonWear).toEqual({ forest: 0, cave: 0, catacomb: 0 });
   expect(loaded.bosses).toEqual(['forestLord']);
-  expect(loaded.dungeonCleared).toEqual({ forest: 5, cave: 0, catacomb: 0 });
   expect(loaded.warRoomStage).toBe(0);
+  expect(loaded).not.toHaveProperty('dungeonCleared');
   expect(loaded.dungeonRecords).toEqual({
-    forest: { deepest: 0, clears: 0 },
+    forest: { deepest: 5, clears: 0 },
     cave: { deepest: 0, clears: 0 },
     catacomb: { deepest: 0, clears: 0 },
   });
@@ -170,6 +170,27 @@ test('a version 23 save starts every dungeon record at floor 0 and no clear', ()
     cave: { deepest: 0, clears: 0 },
     catacomb: { deepest: 0, clears: 0 },
   });
+});
+
+test('a version 26 save keeps the deeper of the record and the cleared floor, and drops dungeonCleared', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const v26 = {
+    ...saved,
+    v: 26,
+    dungeonRecords: {
+      forest: { deepest: 2, clears: 3 },
+      cave: { deepest: 5, clears: 1 },
+      catacomb: { deepest: 0, clears: 0 },
+    },
+    dungeonCleared: { forest: 4, cave: 3, catacomb: 2 },
+  };
+  const loaded = readGuildSave(v26, v26);
+  expect(loaded.dungeonRecords).toEqual({
+    forest: { deepest: 4, clears: 3 },
+    cave: { deepest: 5, clears: 1 },
+    catacomb: { deepest: 2, clears: 0 },
+  });
+  expect(loaded).not.toHaveProperty('dungeonCleared');
 });
 
 test('a save at the current version still runs the step for the next version once', () => {
@@ -308,5 +329,5 @@ test('missing or wrong guild save fields take their defaults', () => {
     cave: { deepest: 0, clears: 0 },
     catacomb: { deepest: 0, clears: 0 },
   });
-  expect(loaded.dungeonCleared).toEqual({ forest: 0, cave: 0, catacomb: 0 });
+  expect(loaded).not.toHaveProperty('dungeonCleared');
 });
