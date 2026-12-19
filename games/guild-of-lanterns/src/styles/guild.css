@@ -1155,6 +1155,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.roster-stat dd.stat-changed {
+  color: var(--gl-lamp-soft);
+}
+
 .roster-elements {
   display: flex;
   flex-wrap: wrap;
@@ -1514,6 +1518,115 @@
   gap: 4px;
 }
 
+.roster-equipment-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.roster-equipment-slot {
+  min-width: 0;
+}
+
+.roster-equip-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  text-align: left;
+  border: 1px dashed var(--gl-line);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-sunk);
+}
+
+.roster-equip-slot.filled {
+  border-style: solid;
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.roster-equip-slot-label {
+  font-size: var(--gl-font-tiny);
+  letter-spacing: 0.08em;
+  color: var(--gl-dim);
+}
+
+.roster-equip-slot-name {
+  max-width: 100%;
+  font-size: var(--gl-font-small);
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--gl-name);
+  overflow-wrap: anywhere;
+}
+
+.roster-equip-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 5px;
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-sunk);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+}
+
+.roster-equip-pick,
+.roster-equip-remove {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--gl-radius-small);
+  background: transparent;
+  color: var(--gl-text);
+}
+
+.roster-equip-pick {
+  font-size: var(--gl-font-small);
+}
+
+.roster-equip-pick:hover,
+.roster-equip-remove:hover {
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.roster-equip-pick-name {
+  min-width: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.roster-equip-pick-bonus {
+  flex: 0 0 auto;
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.roster-equip-remove {
+  justify-content: flex-start;
+  margin-top: 2px;
+  border-top: 1px solid var(--gl-line-faint);
+  border-radius: var(--gl-radius-none);
+  color: var(--gl-lamp-soft);
+  font-size: var(--gl-font-small);
+}
+
+.roster-equip-none {
+  font-size: var(--gl-font-small);
+  color: var(--gl-dim);
+}
+
 .roster-detail-skill {
   cursor: pointer;
 }
@@ -1776,6 +1889,122 @@
   border-top: 1px solid var(--gl-line-faint);
   border-radius: var(--gl-radius-none);
   color: var(--gl-lamp-soft);
+}
+
+/* The shop: the stock and the warehouse in compact cards that wrap with the screen's width. */
+.shop {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 12px 8px;
+}
+
+.shop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shop-heading {
+  margin: 0;
+  font-size: var(--gl-font-tiny);
+  letter-spacing: 0.1em;
+  color: var(--gl-dim);
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.shop-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shop-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--gl-font-heading);
+  font-weight: var(--gl-weight-heading);
+  line-height: 1.3;
+  color: var(--gl-name);
+  overflow-wrap: anywhere;
+}
+
+.shop-slot {
+  flex: 0 0 auto;
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+  white-space: nowrap;
+}
+
+.shop-classes {
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  color: var(--gl-muted);
+  overflow-wrap: anywhere;
+}
+
+.shop-bonus {
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
+.shop-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--gl-line-faint);
+  padding-top: 5px;
+}
+
+.shop-price {
+  font-size: var(--gl-font-small);
+  line-height: 1.3;
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shop-buy,
+.shop-sell {
+  font-size: var(--gl-font-small);
+  padding: 3px 12px;
+}
+
+.shop-empty {
+  margin: 0;
+  font-size: var(--gl-font-small);
+  color: var(--gl-dim);
 }
 
 /* home: the receptionist on the left, the cards and the two ways in on the right */

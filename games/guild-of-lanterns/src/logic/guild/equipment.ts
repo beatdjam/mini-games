@@ -23,6 +23,13 @@ export function shopStock(progress: GuildProgress): EquipmentItem[] {
   return shopStockAtCap(guildLevelCap(progress.conquered.length));
 }
 
+// The slots a member has an item equipped in, in the table's slot order.
+export function equippedSlots(progress: GuildProgress, memberId: string): EquipmentSlot[] {
+  const loadout = progress.equipment[memberId];
+  if (!loadout) return [];
+  return EQUIPMENT_SLOTS.filter(slot => loadout[slot] !== undefined);
+}
+
 // The percentage bonus a member's equipped items add to its stats, summed per stat and held to the cap.
 export function memberEquipmentBonus(progress: GuildProgress, memberId: string): EquipmentBonus {
   const loadout = progress.equipment[memberId];

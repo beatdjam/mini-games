@@ -106,6 +106,7 @@ export interface GuildPanes {
   dives(): void;
   reception(): void;
   facilities(): void;
+  shop(): void;
 }
 
 export function renderGuild(panes: GuildPanes): void {
@@ -138,6 +139,9 @@ export function renderGuild(panes: GuildPanes): void {
       break;
     case 'facilities':
       panes.facilities();
+      break;
+    case 'shop':
+      panes.shop();
       break;
   }
 }

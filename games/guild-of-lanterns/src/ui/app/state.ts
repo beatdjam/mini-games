@@ -16,13 +16,13 @@ export type PageMode = 'guild' | 'league' | 'trial' | 'dungeon';
 export type Screen = 'build' | 'fight';
 // The top bar's three tabs, and the small tabs inside the two that have lists. The home screen has no small tab.
 export type GuildParentTab = 'home' | 'sortie' | 'guild';
-export type GuildTab = 'leagues' | 'dungeons' | 'roster' | 'archive' | 'reception' | 'facilities';
+export type GuildTab = 'leagues' | 'dungeons' | 'roster' | 'archive' | 'reception' | 'facilities' | 'shop';
 
 // The small tabs of each top tab, and the top tab a small tab belongs to. The order is the order on the screen.
 const GUILD_PARENT_TABS: Record<GuildParentTab, readonly GuildTab[]> = {
   home: [],
   sortie: ['leagues', 'dungeons'],
-  guild: ['roster', 'archive', 'reception', 'facilities'],
+  guild: ['roster', 'archive', 'reception', 'facilities', 'shop'],
 };
 const GUILD_TAB_PARENTS: Record<GuildTab, Exclude<GuildParentTab, 'home'>> = {
   leagues: 'sortie',
@@ -31,6 +31,7 @@ const GUILD_TAB_PARENTS: Record<GuildTab, Exclude<GuildParentTab, 'home'>> = {
   archive: 'guild',
   reception: 'guild',
   facilities: 'guild',
+  shop: 'guild',
 };
 
 export function guildTabsFor(parent: GuildParentTab): readonly GuildTab[] {

@@ -12,13 +12,14 @@ test('the guild frame keeps the top and small tab order and marks only the open 
   expect(model.parents.map(item => item.id)).toEqual(['home', 'sortie', 'guild']);
   expect(model.parents.filter(item => item.active).map(item => item.id)).toEqual(['guild']);
   expect(model.tab).toBe('archive');
-  expect(model.tabs.map(item => item.id)).toEqual(['roster', 'archive', 'reception', 'facilities']);
+  expect(model.tabs.map(item => item.id)).toEqual(['roster', 'archive', 'reception', 'facilities', 'shop']);
   expect(model.tabs.filter(item => item.active).map(item => item.id)).toEqual(['archive']);
   expect(guildTabsFor('home')).toEqual([]);
   expect(guildTabsFor('sortie')).toEqual(['leagues', 'dungeons']);
-  expect(guildTabsFor('guild')).toEqual(['roster', 'archive', 'reception', 'facilities']);
+  expect(guildTabsFor('guild')).toEqual(['roster', 'archive', 'reception', 'facilities', 'shop']);
   expect(guildParentOf('dungeons')).toBe('sortie');
   expect(guildParentOf('facilities')).toBe('guild');
+  expect(guildParentOf('shop')).toBe('guild');
 });
 
 test('the clear record waits until every league is conquered', () => {

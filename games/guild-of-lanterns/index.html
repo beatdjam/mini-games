@@ -98,6 +98,7 @@
       <button type="button" data-guild-tab="archive" data-i18n="guild.archive"></button>
       <button type="button" data-guild-tab="reception" data-i18n="guild.reception"></button>
       <button type="button" data-guild-tab="facilities" data-i18n="guild.facilities"></button>
+      <button type="button" data-guild-tab="shop" data-i18n="guild.shop"></button>
     </div>
     <div class="guild-body">
       <div class="guild-panel" id="glHome" data-guild-panel="home" hidden>
@@ -152,6 +153,18 @@
       </div>
       <div class="guild-panel" id="glFacilities" data-guild-panel="facilities" hidden>
         <div id="glFacilityCards" class="facility-cards"></div>
+      </div>
+      <div class="guild-panel" id="glShop" data-guild-panel="shop" hidden>
+        <div class="shop">
+          <section class="shop-section">
+            <h3 class="shop-heading" data-i18n="guild.shopStock"></h3>
+            <div id="glShopStock" class="shop-grid shop-stock"></div>
+          </section>
+          <section class="shop-section">
+            <h3 class="shop-heading" data-i18n="guild.shopWarehouse"></h3>
+            <div id="glShopWarehouse" class="shop-grid shop-warehouse"></div>
+          </section>
+        </div>
       </div>
     </div>
   </section>

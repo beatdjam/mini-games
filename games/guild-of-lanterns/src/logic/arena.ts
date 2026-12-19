@@ -133,6 +133,7 @@ export {
 export {
   buyItem,
   equipItem,
+  equippedSlots,
   memberEquipmentBonus,
   sellItem,
   shopStock,

@@ -74,9 +74,12 @@ const GUILD_TAB_PARENT = {
   archive: 'guild',
   reception: 'guild',
   facilities: 'guild',
+  shop: 'guild',
 } as const;
 
-export function showGuildTab(tab: 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception' | 'facilities'): void {
+export function showGuildTab(
+  tab: 'leagues' | 'roster' | 'archive' | 'dungeons' | 'reception' | 'facilities' | 'shop',
+): void {
   openGuild();
   el<HTMLButtonElement>(`#glGuildTabs [data-guild-parent="${GUILD_TAB_PARENT[tab]}"]`).click();
   el<HTMLButtonElement>(`#glGuild [data-guild-tab="${tab}"]`).click();
