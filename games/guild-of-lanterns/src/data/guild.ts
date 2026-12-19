@@ -1,5 +1,7 @@
 // The guild's own values: the roster's size, the scouts the desk offers, the rescue requests and the facilities. The
 // functions that read them live in src/logic/guild/. Everything here is provisional (仮).
+import type { ActionKind, ConditionKind } from './gambits.ts';
+import type { AptitudeStat, MemberAptitude } from './growth.ts';
 import type { ClassKind, Row } from './types.ts';
 import { ALLY_ELEMENTS } from './elements.ts';
 
@@ -61,6 +63,36 @@ export const FACILITY_TUNE: Readonly<Record<FacilityKind, FacilityTune>> = {
 export const APPRENTICE_TUNE = {
   expBase: 10, // experience a finished dive or match teaches
   expPerTeacherLevel: 1, // experience for each level the teacher has
+} as const;
+
+// What a teacher passes to an apprentice: an ability, a skill or a condition, chosen when the apprentice is placed.
+// A finished dive or match counts one round; every `roundsPerStage` rounds opens a stage and `stages` stages finish
+// the inheritance. One teacher may teach `teacherApprentices` apprentices in all, and one apprentice may receive
+// `apprenticeInheritances` inheritances, never the same kind twice. Everything here is provisional (仮).
+export type InheritanceKind = 'ability' | 'skill' | 'condition';
+
+export interface MemberInheritance {
+  ability?: MemberAptitude; // percentages added to HP, attack, defence and speed, separate from aptitude
+  skill?: ActionKind; // a mastery skill learned before its rank
+  condition?: ConditionKind; // one more condition the member may use
+}
+
+export const INHERITANCE_TUNE = {
+  kinds: ['ability', 'skill', 'condition'] as readonly InheritanceKind[],
+  ability: {
+    pctOfCap: 10, // % of the teacher's personal cap passed as the percentage on each stat
+    generationMul: 0.5, // each generation after the first passes this share of the last
+    stats: ['hp', 'atk', 'def', 'speed'] as readonly AptitudeStat[],
+  },
+  roundsPerStage: 5, // finished dives or matches for one stage
+  stages: 3, // stages that finish an inheritance
+  teacherApprentices: 2, // apprentices one teacher may teach in all
+  apprenticeInheritances: 2, // inheritances one apprentice may receive
+  capBoost: {
+    from: 1, // lowest levels a generation raises the personal cap by
+    to: 3, // highest levels it raises the personal cap by
+    max: 33, // highest personal cap inheritance may reach
+  },
 } as const;
 
 // The scouts: how many candidates the desk holds, the window their level comes from, the classes and the price.

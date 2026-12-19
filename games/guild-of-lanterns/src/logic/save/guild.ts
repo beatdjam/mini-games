@@ -18,8 +18,23 @@ import { DUNGEONS, DUNGEON_IDS } from '../../data/dungeons.ts';
 import { EQUIPMENT_SLOTS, equipmentItem, itemUsableBy, type EquipmentLoadout } from '../../data/equipment.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { OMEN_KINDS } from '../../data/omen.ts';
-import { GROWTH_PACE, GROWTH_TUNE, zeroAptitude, type GrowthKind, type MemberAptitude } from '../../data/growth.ts';
-import { SCOUT_TUNE, FACILITY_TUNE, START_TUNE, type FacilityKind } from '../../data/guild.ts';
+import {
+  APTITUDE_STATS,
+  GROWTH_PACE,
+  GROWTH_TUNE,
+  zeroAptitude,
+  type GrowthKind,
+  type MemberAptitude,
+} from '../../data/growth.ts';
+import {
+  SCOUT_TUNE,
+  FACILITY_TUNE,
+  INHERITANCE_TUNE,
+  START_TUNE,
+  type FacilityKind,
+  type InheritanceKind,
+  type MemberInheritance,
+} from '../../data/guild.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
 import {
   CLASS_MASTERY_STEPS,
@@ -45,6 +60,7 @@ import {
   openTrainingHall,
   partySeats,
   refreshOpenDungeons,
+  type ActiveInheritance,
   type GuildProgress,
   type StrandedMember,
 } from '../arena.ts';
@@ -69,7 +85,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 30;
+export const ARENA_SAVE_VERSION = 31;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -110,6 +126,8 @@ export interface RawGuildSave {
   trainingStage?: unknown;
   teachers?: unknown;
   apprentices?: unknown;
+  inheritances?: unknown;
+  inheritanceTaught?: unknown;
   trainingOpen?: unknown;
   trainingNoticeSeen?: unknown;
   introClosed?: unknown;
@@ -164,7 +182,28 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
     members: withZeroAptitudeMembers(raw.members),
     scouts: withZeroAptitudeScouts(raw.scouts),
   }),
+  // Version 30 kept no inheritance: every member reads with none, and every teacher starts with no progress and no
+  // apprentice taught in all. The teachers and apprentices already placed stay.
+  30: raw => ({
+    ...raw,
+    inheritances: {},
+    inheritanceTaught: {},
+    members: withEmptyInheritanceMembers(raw.members),
+  }),
 };
+
+function withEmptyInheritanceMembers(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const out: Record<string, unknown> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      out[id] = value;
+      continue;
+    }
+    out[id] = { ...(value as Record<string, unknown>), inheritance: {} };
+  }
+  return out;
+}
 
 // A saved member or scout candidate from before the aptitude carries a zero lean on every stat.
 function withZeroAptitudeMembers(raw: unknown): unknown {
@@ -342,6 +381,8 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   const trainingStage = readFacilityStage(data.trainingStage, 'training');
   const teachers = readTeachers(data.teachers, roster, trainingStage * FACILITY_TUNE.training.placesPerStage);
   const apprentices = readApprentices(data.apprentices, teachers, roster);
+  const inheritances = readInheritances(data.inheritances, apprentices);
+  const inheritanceTaught = readInheritanceTaught(data.inheritanceTaught, roster);
   const progress: GuildProgress = {
     cleared,
     conquered,
@@ -377,6 +418,8 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     trainingStage,
     teachers,
     apprentices,
+    inheritances,
+    inheritanceTaught,
     trainingOpen: data.trainingOpen === true,
     trainingNoticeSeen: data.trainingNoticeSeen === true,
     introClosed: data.introClosed === true,
@@ -460,6 +503,8 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     trainingStage: progress.trainingStage,
     teachers: progress.teachers,
     apprentices: progress.apprentices,
+    inheritances: progress.inheritances,
+    inheritanceTaught: progress.inheritanceTaught,
     trainingOpen: progress.trainingOpen,
     trainingNoticeSeen: progress.trainingNoticeSeen,
     introClosed: progress.introClosed,
@@ -954,6 +999,7 @@ function readMember(id: string, raw: unknown): GuildMember | null {
   const face = typeof value.face === 'string' ? value.face : '';
   if (growthCap === null || name === '' || face === '') return null;
   const elements = readScoutElements(value.elements);
+  const inheritance = readMemberInheritance(value.inheritance);
   return {
     id,
     classKind: value.classKind as ClassKind,
@@ -967,6 +1013,7 @@ function readMember(id: string, raw: unknown): GuildMember | null {
     growthKind: value.growthKind as GrowthKind,
     growthCap: clampCount(growthCap, 1, MEMBER_GROWTH_POOL.capMax),
     aptitude: readAptitude(value.aptitude),
+    ...(Object.keys(inheritance).length > 0 ? { inheritance } : {}),
     condition: value.condition as ConditionKind,
   };
 }
@@ -1039,6 +1086,79 @@ function readAptitude(raw: unknown): MemberAptitude {
     aptitude[stat] = value === null ? 0 : clampCount(value, pool.minPct, pool.maxPct);
   }
   return aptitude;
+}
+
+// A saved inheritance: the ability percentages, the chosen skill and the inherited condition, each held to what the
+// game knows.
+function readMemberInheritance(raw: unknown): MemberInheritance {
+  const inheritance: MemberInheritance = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return inheritance;
+  const saved = raw as Record<string, unknown>;
+  if (saved.ability && typeof saved.ability === 'object' && !Array.isArray(saved.ability)) {
+    const ability = zeroAptitude();
+    const values = saved.ability as Record<string, unknown>;
+    for (const stat of APTITUDE_STATS) {
+      const value = readNumber(values[stat]);
+      ability[stat] = value === null ? 0 : Math.max(-100, Math.min(100, value));
+    }
+    if (Object.values(ability).some(pct => pct !== 0)) inheritance.ability = ability;
+  }
+  if (typeof saved.skill === 'string' && (ACTION_KINDS as readonly string[]).includes(saved.skill)) {
+    inheritance.skill = saved.skill as ActionKind;
+  }
+  if (typeof saved.condition === 'string' && (CONDITION_KINDS as readonly string[]).includes(saved.condition)) {
+    inheritance.condition = saved.condition as ConditionKind;
+  }
+  return inheritance;
+}
+
+// The inheritance each teacher is passing now: only a teacher with an apprentice keeps one, and a stage past the last
+// one or a missing skill pick is dropped.
+function readInheritances(
+  raw: unknown,
+  apprentices: Readonly<Record<string, string>>,
+): Record<string, ActiveInheritance> {
+  const inheritances: Record<string, ActiveInheritance> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return inheritances;
+  const saved = raw as Record<string, unknown>;
+  for (const teacher of Object.keys(apprentices)) {
+    const entry = saved[teacher];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const value = entry as Record<string, unknown>;
+    if (typeof value.kind !== 'string' || !(INHERITANCE_TUNE.kinds as readonly string[]).includes(value.kind)) {
+      continue;
+    }
+    const kind = value.kind as InheritanceKind;
+    const stage = readNumber(value.stage);
+    const rounds = readNumber(value.rounds);
+    if (stage === null || rounds === null) continue;
+    if (stage < 0 || stage >= INHERITANCE_TUNE.stages) continue;
+    if (rounds < 0 || rounds >= INHERITANCE_TUNE.roundsPerStage) continue;
+    let pick: ActionKind | undefined;
+    if (kind === 'skill') {
+      if (typeof value.pick !== 'string' || !(ACTION_KINDS as readonly string[]).includes(value.pick)) continue;
+      pick = value.pick as ActionKind;
+    }
+    inheritances[teacher] = {
+      kind,
+      stage: Math.floor(stage),
+      rounds: Math.floor(rounds),
+      ...(pick ? { pick } : {}),
+    };
+  }
+  return inheritances;
+}
+
+// How many apprentices each teacher has taken on in all, held to the table's limit.
+function readInheritanceTaught(raw: unknown, roster: readonly string[]): Record<string, number> {
+  const taught: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return taught;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!roster.includes(id)) continue;
+    const count = clampCount(value, 0, INHERITANCE_TUNE.teacherApprentices);
+    if (count > 0) taught[id] = count;
+  }
+  return taught;
 }
 
 function readScoutElements(raw: unknown): Element[] {

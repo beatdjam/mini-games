@@ -5,7 +5,7 @@ import type { ActionKind, GambitRule } from '../../data/gambits.ts';
 import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
-import { SCOUT_TUNE, START_TUNE } from '../../data/guild.ts';
+import { SCOUT_TUNE, START_TUNE, type InheritanceKind } from '../../data/guild.ts';
 import type { EquipmentLoadout } from '../../data/equipment.ts';
 import type { BossId, DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
@@ -34,6 +34,15 @@ export interface StrandedMember {
   dungeon: DungeonId;
   floor: number; // 1-based floor the member fell on
   left: number; // other dives or matches that may end before the member is lost
+}
+
+// The inheritance one teacher is passing to its apprentice now: which kind, the skill picked for it, the stages that
+// are open and the finished dives or matches towards the next one.
+export interface ActiveInheritance {
+  kind: InheritanceKind;
+  pick?: ActionKind;
+  stage: number;
+  rounds: number;
 }
 
 // The guild's whole state: the arena's cleared count, the conquered leagues, the members, who is out, the rules each
@@ -73,6 +82,8 @@ export interface GuildProgress {
   trainingStage: number; // the training hall's stage; opens places for teachers
   teachers: string[]; // the members who teach at the training hall; they neither deploy nor dive
   apprentices: Record<string, string>; // the apprentice each teacher has, by teacher id
+  inheritances: Record<string, ActiveInheritance>; // the inheritance each teacher is passing now, by teacher id
+  inheritanceTaught: Record<string, number>; // the apprentices each teacher has taken on in all, by teacher id
   trainingOpen: boolean; // the training hall has opened: a member first reached its own growth cap
   trainingNoticeSeen: boolean; // the home's notice that the training hall can be built has been taken
   introClosed: boolean; // the guild's how-to-play panel is folded away
@@ -102,7 +113,9 @@ export interface GuildProgressOptions {
 
 export function createGuildProgress(options: GuildProgressOptions = {}): GuildProgress {
   const guildSeed = options.seed ?? newGuildSeed();
-  const members = options.members ? { ...options.members } : guildMembers(guildSeed);
+  const members = options.members
+    ? Object.fromEntries(Object.entries(options.members).map(([id, member]) => [id, { ...member }]))
+    : guildMembers(guildSeed);
   const parts = arenaParts(0, INITIAL_MEMBERS, members);
   const rules: Record<string, GambitRule[]> = {};
   const fallbacks: Record<string, ActionKind> = {};
@@ -157,6 +170,8 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     trainingStage: 0,
     teachers: [],
     apprentices: {},
+    inheritances: {},
+    inheritanceTaught: {},
     trainingOpen: false,
     trainingNoticeSeen: false,
     introClosed: false,

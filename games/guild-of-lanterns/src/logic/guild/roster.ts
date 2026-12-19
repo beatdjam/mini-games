@@ -1,6 +1,7 @@
 // The roster's size, the scouts the desk hires, and the members who leave it: a dismissal, a retirement or a loss. It
 // reads the tables and never draws.
 import { FACILITY_TUNE, GUILD_TUNE } from '../../data/guild.ts';
+import { GROWTH_TUNE } from '../../data/growth.ts';
 import { experienceForLevel } from '../growth.ts';
 import { normalizeFormation, normalizeMemberRules } from './party.ts';
 import {
@@ -64,10 +65,12 @@ export function dismissMember(progress: GuildProgress, id: string): boolean {
   return true;
 }
 
-// Whether the member has reached its own growth cap, the one condition a retirement asks.
+// Whether the member has reached its own growth cap, the one condition a retirement asks. A cap past the deepest level
+// the game can show counts as that deepest level.
 export function memberAtPersonalCap(progress: GuildProgress, id: string): boolean {
   if (!memberDef(progress, id)) return false;
-  return memberLevel(progress, id) >= memberPersonalCapOf(progress, id);
+  const cap = Math.min(memberPersonalCapOf(progress, id), GROWTH_TUNE.maxLevel);
+  return memberLevel(progress, id) >= cap;
 }
 
 // Retire a member at its own growth cap. A retired member keeps its place in the roster but leaves the party, and it
@@ -80,7 +83,9 @@ export function retireMember(progress: GuildProgress, id: string): boolean {
   progress.retired.push(id);
   normalizeFormation(progress);
   for (const teacher of Object.keys(progress.apprentices)) {
-    if (progress.apprentices[teacher] === id) delete progress.apprentices[teacher];
+    if (progress.apprentices[teacher] !== id) continue;
+    delete progress.apprentices[teacher];
+    delete progress.inheritances[teacher];
   }
   return true;
 }
@@ -106,8 +111,12 @@ export function removeMember(progress: GuildProgress, id: string): void {
   progress.retired = progress.retired.filter(other => other !== id);
   progress.teachers = progress.teachers.filter(other => other !== id);
   delete progress.apprentices[id];
+  delete progress.inheritances[id];
+  delete progress.inheritanceTaught[id];
   for (const teacher of Object.keys(progress.apprentices)) {
-    if (progress.apprentices[teacher] === id) delete progress.apprentices[teacher];
+    if (progress.apprentices[teacher] !== id) continue;
+    delete progress.apprentices[teacher];
+    delete progress.inheritances[teacher];
   }
   if (!progress.departed.includes(id)) progress.departed.push(id);
 }

@@ -3,6 +3,7 @@
 // Everything here is provisional (仮).
 import type { ActionKind, ConditionKind } from './gambits.ts';
 import { zeroAptitude, type GrowthKind, type MemberAptitude } from './growth.ts';
+import type { MemberInheritance } from './guild.ts';
 import type { ClassKind, Element, Row, Seat } from './types.ts';
 
 // A temperament opens some parts and closes others. A cautious member carries one more rule slot.
@@ -32,6 +33,7 @@ export interface GuildMember {
   growthKind: GrowthKind;
   growthCap: number;
   aptitude?: MemberAptitude; // percentage lean on HP, attack, defence and speed; missing reads as none
+  inheritance?: MemberInheritance; // what an earlier generation passed on; missing reads as none
   condition: ConditionKind; // the one condition the character adds to the class's own
 }
 
@@ -68,10 +70,19 @@ export const CLASS_CONDITIONS: Readonly<Record<ClassKind, readonly ConditionKind
 // The conditions a member carries: the common ones, the class's, and the character's own, in that order.
 export function memberConditionKinds(member: GuildMember): ConditionKind[] {
   const conditions: ConditionKind[] = [];
-  for (const condition of [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[member.classKind], member.condition]) {
+  const inherited = member.inheritance?.condition;
+  const list = [...COMMON_CONDITIONS, ...CLASS_CONDITIONS[member.classKind], member.condition];
+  if (inherited) list.push(inherited);
+  for (const condition of list) {
     if (!conditions.includes(condition)) conditions.push(condition);
   }
   return conditions;
+}
+
+// How many inheritances a member has received: none, one or two.
+export function memberInheritanceCount(inheritance: MemberInheritance | undefined): number {
+  if (!inheritance) return 0;
+  return (inheritance.ability ? 1 : 0) + (inheritance.skill ? 1 : 0) + (inheritance.condition ? 1 : 0);
 }
 
 // The four who are in the guild from the start: two swordsmen, one archer, one mage.
@@ -334,6 +345,8 @@ export function memberMasteryActions(member: GuildMember, rank: number): ActionK
       if (!actions.includes(action)) actions.push(action);
     }
   }
+  const inherited = member.inheritance?.skill;
+  if (inherited && !actions.includes(inherited)) actions.push(inherited);
   return actions;
 }
 

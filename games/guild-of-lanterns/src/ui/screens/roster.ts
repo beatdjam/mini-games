@@ -1024,6 +1024,7 @@ function statValuesFor(
   growth: GrowthKind,
   aptitude: Partial<MemberAptitude>,
   equipment?: Partial<EquipmentBonus>,
+  inheritance?: Partial<MemberAptitude>,
 ): {
   hp: number;
   atk: number;
@@ -1032,7 +1033,7 @@ function statValuesFor(
   mp: number;
   spirit: number;
 } {
-  const stats = memberStats(classKind, level, rank, undefined, growth, equipment, aptitude);
+  const stats = memberStats(classKind, level, rank, undefined, growth, equipment, aptitude, inheritance);
   return {
     hp: Math.round(stats.maxHp),
     atk: Math.round(stats.atk),
@@ -1063,6 +1064,7 @@ export function memberStatValues(
     memberGrowth(arena, member.id),
     member.aptitude ?? zeroAptitude(),
     memberEquipmentBonus(arena, member.id),
+    member.inheritance?.ability,
   );
 }
 

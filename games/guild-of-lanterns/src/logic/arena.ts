@@ -60,6 +60,7 @@ export {
   readyMemberIds,
   refreshOpenDungeons,
   seatedMembers,
+  type ActiveInheritance,
   type GuildProgress,
   type StrandedMember,
 } from './guild/progress.ts';
@@ -124,6 +125,7 @@ export {
   openTrainingHall,
   removeApprentice,
   removeTeacher,
+  startInheritance,
   teacherCap,
   teacherEligible,
   trainingHallOpen,
