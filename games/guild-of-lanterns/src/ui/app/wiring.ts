@@ -146,14 +146,26 @@ function toggleTopMenu(): void {
   $<HTMLButtonElement>('glTopMenuButton').setAttribute('aria-expanded', String(open));
 }
 
+// A click outside the upright screen actions menu or the sound popup puts it away at the capture step, so the press
+// still reaches its own button and a press inside either panel leaves it open.
+function closeMenusOnOutsideClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  if (
+    $('glApp').classList.contains('top-menu-open') &&
+    !target.closest('#glTopMenu') &&
+    !target.closest('#glTopMenuButton')
+  ) {
+    closeTopMenu();
+  }
+  if (!$('glSoundMenu').hidden && !target.closest('#glSoundMenu') && !target.closest('#glSoundButton')) {
+    setSoundMenuOpen(false);
+  }
+}
+
 function wireTopMenu(): void {
   $<HTMLButtonElement>('glTopMenuButton').addEventListener('click', toggleTopMenu);
-  document.addEventListener('click', event => {
-    if (!$('glApp').classList.contains('top-menu-open')) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('#glTopMenu') || target?.closest('#glTopMenuButton')) return;
-    closeTopMenu();
-  });
+  document.addEventListener('click', closeMenusOnOutsideClick, true);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeTopMenu();
   });
