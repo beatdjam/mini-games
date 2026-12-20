@@ -164,7 +164,7 @@ export function departureModel(
 }
 
 // The dive party the dungeon build screen edits: the party the page names, or the dungeon's remembered party.
-function currentDivePartyId(arena: GuildProgress): string | null {
+export function currentDivePartyId(arena: GuildProgress): string | null {
   const named = divePartyId();
   if (named !== null) return named;
   return divePartyFor(arena, diveDungeon())?.id ?? null;

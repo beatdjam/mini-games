@@ -26,7 +26,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
-import { reasonNode } from '../reasons.ts';
+import { emptyDivePartyReason, reasonNode } from '../reasons.ts';
 import { formatRetreat } from './departure.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -297,7 +297,9 @@ function divePartyCard(model: DivePartyModel): HTMLElement {
     const launchAction = document.createElement('div');
     launchAction.className = 'dive-party-action';
     launchAction.append(launch);
-    const launchReason = reasonNode(launchDisabled ? t('reason.partyEmpty') : null);
+    const launchReason = reasonNode(
+      launchDisabled ? (emptyDivePartyReason(guildArena(), model.id) ?? t('reason.partyEmpty')) : null,
+    );
     if (launchReason) launchAction.append(launchReason);
     actions.append(edit, launchAction);
   }

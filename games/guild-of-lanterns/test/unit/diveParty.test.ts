@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { INITIAL_RETREAT } from '../../src/data/gambits.ts';
 import { createGuildDive, settleGuildDive } from '../../src/logic/guildDive.ts';
-import { deployedMembers, diveDeparture } from '../../src/logic/arena.ts';
+import { deployedMembers, diveDeparture, partySeats, setDiveParty } from '../../src/logic/arena.ts';
 import { loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
 import { allLeaguesConqueredGuild } from '../fixtures.ts';
 
@@ -130,6 +130,58 @@ test('a remembered party keeps the one-ally HP retreat row through the save with
   writeGuildProgress(progress);
   const loaded = loadGuildProgress();
   expect(loaded.diveParties[0]?.retreat).toEqual([{ when: { kind: 'anyAllyHpBelow', pct: 70 } }]);
+});
+
+test('an empty remembered party opens with the arena party and keeps its retreat rows', () => {
+  const progress = rememberedGuild();
+  const empty = setDiveParty(progress, {
+    destination: 'cave',
+    members: [],
+    retreat: [{ when: { kind: 'reachedFloor', floor: 2 } }],
+  });
+  expect(empty).not.toBeNull();
+  const choice = diveDeparture(progress, 'cave');
+  expect(choice.remembered).toBe(true);
+  expect(choice.picks).toEqual(
+    deployedMembers(progress)
+      .map(member => member.id)
+      .slice(0, 4),
+  );
+  expect(choice.retreat).toEqual([{ when: { kind: 'reachedFloor', floor: 2 } }]);
+});
+
+test('an empty party with nobody in the arena picks ready members up to its seats', () => {
+  const progress = rememberedGuild();
+  progress.arenaParty.members = [];
+  progress.arenaParty.seats = {};
+  const empty = setDiveParty(progress, {
+    destination: 'cave',
+    members: [],
+    retreat: [{ when: { kind: 'never' } }],
+  });
+  expect(empty).not.toBeNull();
+  const choice = diveDeparture(progress, 'cave');
+  expect(choice.picks.length).toBeGreaterThan(0);
+  expect(choice.picks.length).toBeLessThanOrEqual(partySeats(progress.cleared));
+  for (const id of choice.picks) expect(choice.seats[id]).toBeDefined();
+});
+
+test('a dive into another dungeon moves its members out of the party that held them', () => {
+  const progress = rememberedGuild();
+  const forest = progress.diveParties[0]!;
+  expect(forest.members).toEqual(['swordsman-1', 'archer-1']);
+  const dive = createGuildDive(progress, {
+    dungeon: 'cave',
+    seed: 1,
+    members: ['swordsman-1', 'archer-1'],
+    seats: [1, 6],
+    retreat: [{ when: { kind: 'never' } }],
+  });
+  expect(dive).not.toBeNull();
+  expect(forest.members).toEqual([]);
+  const cave = progress.diveParties.find(party => party.id === dive!.partyId);
+  expect(cave?.destination).toBe('cave');
+  expect(cave?.members).toEqual(['swordsman-1', 'archer-1']);
 });
 
 test('the remembered parties are saved and read back', () => {

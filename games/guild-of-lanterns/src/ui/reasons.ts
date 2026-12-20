@@ -1,6 +1,7 @@
 // The one-line reasons a button cannot be pressed: a shortage of money, materials or roster places, and the fixed
 // reasons of the guild's other disabled controls.
 import { t } from '@engine/core/index.ts';
+import { readyMemberIds, type GuildProgress } from '../logic/arena.ts';
 
 // How many of a resource are missing, or null when what the guild holds covers the price.
 export function shortfallReason(kind: 'money' | 'materials', have: number, need: number): string | null {
@@ -30,6 +31,19 @@ export function shortageReason(lack: LackInput): string | null {
   ];
   const lines = parts.filter((part): part is string => part !== null);
   return lines.length > 0 ? lines.join(t('list.sep')) : null;
+}
+
+// The reason a dive party with no members cannot go out: its ready members are in another remembered party, and a
+// press on one of their chips moves them into this party.
+export function emptyDivePartyReason(progress: GuildProgress, partyId: string | null): string | null {
+  const current = partyId === null ? null : (progress.diveParties.find(party => party.id === partyId) ?? null);
+  if (current && current.members.length > 0) return null;
+  const ready = new Set(readyMemberIds(progress));
+  const other = progress.diveParties.findIndex(
+    party => party.id !== partyId && party.members.some(id => ready.has(id)),
+  );
+  if (other < 0) return null;
+  return t('reason.partyElsewhere', { party: t('guild.divePartyName', { n: other + 1 }) });
 }
 
 // The small line under or beside a disabled button. It carries the text itself, not a hover title.

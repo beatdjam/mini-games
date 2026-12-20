@@ -52,7 +52,7 @@ import { dungeonWearOf, dungeonWearRewardMul, recordDiveWear } from './guild/div
 import { memberEquipmentBonus, memberEquipmentEffects } from './guild/equipment.ts';
 import { dungeonRecordOf, recordDiveDepth } from './guild/depthRecord.ts';
 import { floorOmenAt, recordClearedFloor } from './guild/floorOmen.ts';
-import { partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
+import { detachDivePartyMember, divePartyFor, partyGroupCap, rememberDiveParty } from './guild/diveParty.ts';
 import { clampExperience, memberLevelCap } from './growth.ts';
 import { memberStats } from './memberStats.ts';
 import { retreatRowHolds, type RetreatView } from './retreat.ts';
@@ -135,6 +135,9 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   // A party that starts while no other is out opens a new batch, so the last batch's kept results no longer apply.
   if (progress.dives.length === 0) progress.settledDives = [];
   progress.dives.push(dive);
+  // The party that sets out keeps its chosen members: a member another remembered party held leaves that party.
+  const keep = options.partyId ?? divePartyFor(progress, options.dungeon)?.id ?? null;
+  for (const id of ids) detachDivePartyMember(progress, id, keep);
   const party = rememberDiveParty(progress, dive.dungeon, dive.members, dive.retreat, options.partyId);
   if (party) dive.partyId = party.id;
   return dive;

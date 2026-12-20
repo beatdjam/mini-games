@@ -700,6 +700,7 @@ LANG.ja = {
     'reason.noParties': '潜る組が無い',
     'reason.partyCap': '組は {n} 組まで（作戦室で増やせる）',
     'reason.partyEmpty': '潜る仲間がいない',
+    'reason.partyElsewhere': '仲間はほかの組に入っている（{party}）。押すとこの組へ移す',
     'reason.noFightMembers': '戦える仲間がいない',
     'reason.leagueLocked': '前のリーグを制覇すると開く',
     'reason.leagueBossGate': '{boss}を討伐する',

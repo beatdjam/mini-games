@@ -8,6 +8,7 @@ import type { DungeonId, Seat } from '../../data/types.ts';
 import type { DiveParty, GuildDiveMember } from '../dive.ts';
 import { cloneRetreat } from '../retreat.ts';
 import { deployedMembers, memberDef, readyMemberIds, type GuildProgress } from './progress.ts';
+import { normalizeFormation } from './party.ts';
 import { partySeats } from './rewards.ts';
 
 const DIVE_PARTY_ID = 'dive-party-';
@@ -201,17 +202,45 @@ export function rememberDiveParty(
 
 export function diveDeparture(progress: GuildProgress, dungeon: DungeonId): DiveDeparture {
   const saved = divePartyFor(progress, dungeon);
-  if (saved) return divePartyDeparture(progress, saved);
-  const picks = deployedMembers(progress)
+  if (saved && saved.members.length > 0) return divePartyDeparture(progress, saved);
+  const capacity = partySeats(progress.cleared);
+  const arena = deployedMembers(progress)
     .map(member => member.id)
     .filter(id => memberDef(progress, id) !== undefined)
-    .slice(0, partySeats(progress.cleared));
+    .slice(0, capacity);
+  let picks: string[];
+  let seats: Record<string, Seat>;
+  if (arena.length > 0) {
+    picks = arena;
+    seats = {};
+    for (const id of picks) {
+      const seat = progress.arenaParty.seats[id];
+      if (seat !== undefined) seats[id] = seat;
+    }
+  } else {
+    picks = readyMemberIds(progress)
+      .filter(id => memberDef(progress, id) !== undefined)
+      .slice(0, capacity);
+    seats = draftSeats(progress, picks);
+    picks.sort((a, b) => (seats[a] ?? 1) - (seats[b] ?? 1));
+  }
+  const retreat = saved && saved.retreat.length > 0 ? saved.retreat.map(cloneRetreat) : [cloneRetreat(INITIAL_RETREAT)];
+  return { picks, seats, retreat, remembered: saved !== null };
+}
+
+// Seats for a draft of ready members who do not all sit in the arena party: the same formation rules as the arena.
+function draftSeats(progress: GuildProgress, picks: readonly string[]): Record<string, Seat> {
+  const draft: GuildProgress = {
+    ...progress,
+    arenaParty: { id: 'dive-draft', destination: 'arena', members: [...picks], seats: {}, retreat: [] },
+  };
+  normalizeFormation(draft);
   const seats: Record<string, Seat> = {};
   for (const id of picks) {
-    const seat = progress.arenaParty.seats[id];
+    const seat = draft.arenaParty.seats[id];
     if (seat !== undefined) seats[id] = seat;
   }
-  return { picks, seats, retreat: [cloneRetreat(INITIAL_RETREAT)], remembered: false };
+  return seats;
 }
 
 // The departure screen's choice for one remembered party: its own members who can go out now, in their seats, and its

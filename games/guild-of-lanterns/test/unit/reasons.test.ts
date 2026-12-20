@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
-import { shortfallReason, shortageReason } from '../../src/ui/reasons.ts';
+import { emptyDivePartyReason, shortfallReason, shortageReason } from '../../src/ui/reasons.ts';
+import { setDiveParty } from '../../src/logic/arena.ts';
+import { allLeaguesConqueredGuild } from '../fixtures.ts';
 
 test('a money shortage names how much is missing', () => {
   expect(shortfallReason('money', 60, 100)).toBe(t('reason.moneyShort', { n: 40 }));
@@ -37,4 +39,24 @@ test('several shortages join into one line and no shortage gives no reason', () 
     ].join(t('list.sep')),
   );
   expect(shortageReason({ money: { have: 100, need: 100 }, materials: { have: 5, need: 5 } })).toBeNull();
+});
+
+test('an empty dive party whose ready members sit in another party says where they are', () => {
+  const progress = allLeaguesConqueredGuild();
+  const forest = setDiveParty(progress, {
+    destination: 'forest',
+    members: ['swordsman-1', 'archer-1'],
+    retreat: [{ when: { kind: 'never' } }],
+  });
+  const cave = setDiveParty(progress, {
+    destination: 'cave',
+    members: [],
+    retreat: [{ when: { kind: 'never' } }],
+  });
+  expect(forest).not.toBeNull();
+  expect(cave).not.toBeNull();
+  expect(emptyDivePartyReason(progress, cave!.id)).toBe(
+    t('reason.partyElsewhere', { party: t('guild.divePartyName', { n: 1 }) }),
+  );
+  expect(emptyDivePartyReason(progress, forest!.id)).toBeNull();
 });

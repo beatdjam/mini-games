@@ -706,6 +706,7 @@ LANG.en = {
     'reason.noParties': 'No parties yet',
     'reason.partyCap': 'Up to {n} parties (War Room can add more)',
     'reason.partyEmpty': 'No members to dive',
+    'reason.partyElsewhere': 'Members are in another party ({party}). Press one to move them here',
     'reason.noFightMembers': 'No members to fight',
     'reason.leagueLocked': 'Win the previous league to open it',
     'reason.leagueBossGate': 'Defeat the {boss}',
