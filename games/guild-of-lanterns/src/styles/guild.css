@@ -312,6 +312,10 @@
 }
 
 .guild-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: var(--gl-font-label);
   letter-spacing: 0.06em;
   padding: 5px 16px;
@@ -319,6 +323,43 @@
   border-radius: var(--gl-radius-small);
   box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
   clip-path: var(--gl-frame-clip);
+}
+
+.guild-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-pill);
+  background: var(--gl-lamp);
+  color: var(--gl-chip-run-ink);
+  font-size: var(--gl-font-tiny);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.guild-tabs button.active .guild-tab-badge,
+.guild-subtabs button.active .guild-tab-badge {
+  border-color: var(--gl-lamp-soft);
+  background: var(--gl-panel-deep);
+  color: var(--gl-lamp-soft);
+}
+
+.guild-parent-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--gl-radius-round);
+  background: var(--gl-lamp);
+}
+
+.guild-tabs button.active .guild-parent-dot {
+  background: var(--gl-panel-deep);
 }
 
 .guild-tabs button.active {
@@ -337,6 +378,10 @@
 }
 
 .guild-subtabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: var(--gl-font-small);
   letter-spacing: 0.06em;
   padding: 2px 12px;
@@ -1389,7 +1434,16 @@
   outline-offset: 2px;
 }
 
+.reception-scout-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
 .reception-scout-name {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -2698,7 +2752,8 @@
   color: var(--gl-name);
 }
 
-.archive-new {
+.archive-new,
+.gl-new {
   margin-left: auto;
   font-size: var(--gl-font-tiny);
   color: var(--gl-lamp-soft);

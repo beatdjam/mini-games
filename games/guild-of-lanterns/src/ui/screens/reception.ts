@@ -75,6 +75,7 @@ export interface ReceptionScoutModel {
   skills: ReceptionScoutSkillModel[];
   hireable: boolean;
   hireReason: string | null;
+  isNew: boolean;
 }
 
 export interface ReceptionRescueModel {
@@ -101,6 +102,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
   const cap = rosterCap(arena);
   const guildCap = guildLevelCap(arena.conquered.length);
   const maxStats = classMaxStats(arena);
+  const seen = new Set(arena.seenScouts);
   return {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
@@ -120,6 +122,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
         money: { have: arena.money, need: candidate.price },
         roster: { count: arena.roster.length, cap },
       }),
+      isNew: !seen.has(candidate.id),
     })),
     requests: rescueRequests(arena).map(request => ({
       dungeon: request.dungeon,
@@ -266,11 +269,20 @@ function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean): HTMLEleme
   );
   const body = document.createElement('div');
   body.className = 'reception-scout-body';
+  const head = document.createElement('div');
+  head.className = 'reception-scout-head';
   const name = document.createElement('button');
   name.type = 'button';
   name.className = 'reception-scout-name';
   name.dataset.scoutOpen = scout.id;
   name.textContent = scout.name;
+  head.append(name);
+  if (scout.isNew) {
+    const fresh = document.createElement('span');
+    fresh.className = 'reception-scout-new gl-new';
+    fresh.textContent = t('builder.new');
+    head.append(fresh);
+  }
   const meta = document.createElement('span');
   meta.className = 'reception-scout-meta';
   meta.textContent = t(`class.${scout.classKind}`);
@@ -342,7 +354,7 @@ function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean): HTMLEleme
   button.dataset.scoutHire = scout.id;
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
-  body.append(name, meta, tags, aptitude, stats, skills, price, button);
+  body.append(head, meta, tags, aptitude, stats, skills, price, button);
   const hireReason = reasonNode(scout.hireReason, rosterIsFull ? { kind: 'barracks' } : null);
   if (hireReason) body.append(hireReason);
   item.append(emblem, body);

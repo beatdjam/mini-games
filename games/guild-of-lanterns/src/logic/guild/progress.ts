@@ -6,7 +6,7 @@ import { leagueMatchIndexes, type League } from '../../data/leagues.ts';
 import { INITIAL_MEMBERS, INITIAL_PARTY, memberConditionKinds, type GuildMember } from '../../data/roster.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
 import { SCOUT_TUNE, START_TUNE, type InheritanceKind } from '../../data/guild.ts';
-import type { EquipmentLoadout } from '../../data/equipment.ts';
+import { EQUIPMENT_ITEMS, type EquipmentLoadout } from '../../data/equipment.ts';
 import type { BossId, DungeonId, PartySlot } from '../../data/types.ts';
 import type { GrowthKind } from '../../data/growth.ts';
 import type { DiveParty, GuildDive, SettledDive } from '../dive.ts';
@@ -71,6 +71,8 @@ export interface GuildProgress {
   materials: number; // the guild's materials, the dungeons' reward and the revive's price
   warehouse: string[]; // the equipment items the guild holds, by item id; one entry per copy
   equipment: Record<string, EquipmentLoadout>; // each member's equipped item ids by slot
+  seenShop: string[]; // the shop stock ids the guild has already seen
+  seenScouts: string[]; // the scout candidate ids the desk has already seen
   guildSeed: number; // the seed every member and scout's desk is drawn from
   members: Record<string, GuildMember>; // every member the guild can name, by id, slots and scouts together
   scouts: ScoutCandidate[]; // the candidates the desk holds now
@@ -130,6 +132,8 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     fallbacks[id] = 'attack';
     memberExp[id] = startExp;
   }
+  const scouts = scoutCandidates(SCOUT_TUNE.seed, 0, takenFor(members));
+  const seenShop = EQUIPMENT_ITEMS.filter(item => item.shopCap <= guildLevelCap(0)).map(item => item.id);
   const progress: GuildProgress = {
     cleared: 0,
     conquered: [],
@@ -160,9 +164,11 @@ export function createGuildProgress(options: GuildProgressOptions = {}): GuildPr
     materials: 0,
     warehouse: [],
     equipment: {},
+    seenShop,
+    seenScouts: scouts.map(scout => scout.id),
     guildSeed,
     members,
-    scouts: scoutCandidates(SCOUT_TUNE.seed, 0, takenFor(members)),
+    scouts,
     scoutSeed: SCOUT_TUNE.seed,
     departed: [],
     retired: [],

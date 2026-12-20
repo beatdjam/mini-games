@@ -44,6 +44,7 @@ export interface ShopItemModel {
   reason: string | null;
   equipMembers: ShopEquipMemberModel[];
   equipReason: string | null;
+  isNew: boolean;
 }
 
 export interface ShopWarehouseItemModel {
@@ -77,6 +78,7 @@ export function shopEquipMembers(progress: GuildProgress, item: EquipmentItem): 
 
 // The shop's cards: the stock at the guild's current cap and every copy in its warehouse.
 export function shopModel(progress: GuildProgress): ShopModel {
+  const seen = new Set(progress.seenShop);
   const stock = shopStock(progress).map(item => {
     const owned = progress.warehouse.includes(item.id);
     return {
@@ -91,6 +93,7 @@ export function shopModel(progress: GuildProgress): ShopModel {
       buyable: progress.money >= item.price,
       reason: shortageReason({ money: { have: progress.money, need: item.price } }),
       equipMembers: shopEquipMembers(progress, item),
+      isNew: !seen.has(item.id),
       equipReason: owned ? null : shortageReason({ money: { have: progress.money, need: item.price } }),
     };
   });
@@ -155,7 +158,7 @@ export function renderShop(): void {
   });
 }
 
-function itemCardHead(slot: EquipmentSlot, name: string, slotName: string, itemId: string): HTMLElement {
+function itemCardHead(slot: EquipmentSlot, name: string, slotName: string, itemId: string, isNew = false): HTMLElement {
   const head = document.createElement('div');
   head.className = 'shop-card-head';
   const mark = equipmentMark(slot, itemId);
@@ -167,6 +170,12 @@ function itemCardHead(slot: EquipmentSlot, name: string, slotName: string, itemI
   slotLabel.className = 'shop-slot';
   slotLabel.textContent = slotName;
   head.append(mark, title, slotLabel);
+  if (isNew) {
+    const fresh = document.createElement('span');
+    fresh.className = 'shop-new gl-new';
+    fresh.textContent = t('builder.new');
+    head.append(fresh);
+  }
   return head;
 }
 
@@ -216,7 +225,7 @@ function stockCard(card: ShopItemModel, open: boolean): HTMLElement {
   const reason = reasonNode(card.reason);
   if (reason) action.append(reason);
   foot.append(price, action);
-  item.append(itemCardHead(card.slot, card.name, card.slotName, card.id), classes, bonus);
+  item.append(itemCardHead(card.slot, card.name, card.slotName, card.id, card.isNew), classes, bonus);
   if (effect) item.append(effect);
   item.append(foot);
   if (open) item.append(shopEquipPicker(card.id, card));
