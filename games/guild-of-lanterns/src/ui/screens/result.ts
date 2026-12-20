@@ -28,6 +28,7 @@ import { nextGoalState, nextGoalText } from '../../logic/guild/goal.ts';
 import { describeAction, describeCondition } from '../describe.ts';
 import { growLevels, homeCards, type HomeCard, type HomeTarget } from './home.ts';
 import { heading } from '../parts/headings.ts';
+import { reasonNode } from '../reasons.ts';
 import { memberNameById, memberNameText, memberPortraitUrl } from '../members.ts';
 import { faceImage } from '../parts/faces.ts';
 import { makeCondition } from '../save.ts';
@@ -46,14 +47,18 @@ export interface FightActionsModel {
   primary: FightActionId | null;
 }
 
-// The one secondary button under a result: the next place that naturally follows. The way in is a home card's way in,
-// or the home screen itself, so the result and the home read the same model.
-export type ResultNextKind = 'dungeons' | 'match' | 'rescue' | 'home';
+// The secondary buttons under a result: the next place that naturally follows. The way in is a home card's way in,
+// or the home screen itself, so the result and the home read the same model. A wiped dive carries both rescue ways in
+// `actions`; the fields name the rescue request as the next way on.
+export type ResultNextKind = 'dungeons' | 'match' | 'rescue' | 'rescueSelf' | 'home';
 export type ResultNextTarget = HomeTarget | { kind: 'home' };
 export interface ResultNextModel {
   kind: ResultNextKind;
   label: string;
   target: ResultNextTarget;
+  disabled?: boolean;
+  reason?: string | null;
+  actions?: ResultNextModel[];
 }
 
 export interface ResultNextContext {
@@ -75,7 +80,17 @@ export function resultNextModel(arena: GuildProgress, context: ResultNextContext
   const cards = homeCards(arena);
   if (context.dive && context.end === 'wipe') {
     const rescue = cards.find(card => card.kind === 'rescue');
-    if (rescue) return nextFromCard('rescue', rescue, t('result.goRescue'));
+    if (rescue?.actions) {
+      const actions: ResultNextModel[] = rescue.actions.map(action => ({
+        kind: action.id === 'self' ? 'rescueSelf' : 'rescue',
+        label: action.go,
+        target: action.target,
+        disabled: action.disabled,
+        reason: action.reason,
+      }));
+      const order = actions.find(action => action.kind === 'rescue') ?? actions[actions.length - 1]!;
+      return { ...order, actions };
+    }
   }
   if (context.dive && context.end !== 'wipe' && growLevels(arena).length === 0) {
     const match = cards.find(card => card.kind === 'match');
@@ -984,24 +999,34 @@ function resultActions(next: ResultNextModel): HTMLElement {
     const button = $(id);
     if (!button.hidden) row.append(button);
   }
-  row.append(resultNextButton(next));
+  for (const action of next.actions ?? [next]) row.append(resultNextButton(action));
   return row;
 }
 
-// The secondary way on: the same way in a home card carries, so the click goes through the home's own walk.
-function resultNextButton(next: ResultNextModel): HTMLButtonElement {
+// The secondary way on: the same way in a home card carries, so the click goes through the home's own walk. A disabled
+// way carries its reason under the button.
+function resultNextButton(next: ResultNextModel): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'result-next-action';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'gl-btn result-next';
   button.dataset.resultNext = next.kind;
   button.dataset.homeGo = next.target.kind;
-  if (next.target.kind === 'dungeon') button.dataset.homeDungeon = next.target.dungeon;
+  if (next.target.kind === 'dungeon') {
+    button.dataset.homeDungeon = next.target.dungeon;
+    if (next.target.rescueFloor !== undefined) button.dataset.homeRescue = String(next.target.rescueFloor);
+  }
   if (next.target.kind === 'match') {
     button.dataset.homeLeague = next.target.league;
     button.dataset.homeMatch = String(next.target.match);
   }
+  button.disabled = next.disabled ?? false;
   button.textContent = next.label;
-  return button;
+  wrap.append(button);
+  const reason = reasonNode(next.reason);
+  if (reason) wrap.append(reason);
+  return wrap;
 }
 
 // The result frame keeps the headline above and the buttons below, and scrolls only this middle part when the words

@@ -581,6 +581,14 @@
   #glGuild .home-card-go {
     padding: 0 12px;
   }
+  #glGuild .home-card-multi .home-card-actions {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    justify-content: flex-start;
+  }
+  #glGuild .home-card-multi .home-card-action {
+    align-items: flex-start;
+  }
   #glGuild .home-entries {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
@@ -647,6 +655,9 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 4px;
+  }
+  #glGuild .reception-rescue-actions {
+    justify-content: flex-start;
   }
   #glGuild .reception-rescue-action {
     align-items: flex-start;

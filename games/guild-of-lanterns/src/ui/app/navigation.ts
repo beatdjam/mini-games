@@ -334,13 +334,14 @@ function openBuildScreen(): void {
 }
 
 // A dungeon card or its rescue button opens the departure builder. The party is the one the dungeon remembers, or the
-// guild's deployed one for a dungeon it has not sent a party to; a rescue names the deepest floor the stranded wait on.
-function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
+// guild's deployed one for a dungeon it has not sent a party to; a rescue names the floor the caller gives, or the
+// deepest floor the stranded wait on.
+function openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): void {
   const arena = guildArena();
   if (!dungeonOpen(arena, id)) return;
   const saved = divePartyFor(arena, id);
   setDiveDungeon(id);
-  setDiveRescueFloor(rescue ? deepestStrandedFloor(arena, id) : null);
+  setDiveRescueFloor(rescue ? (floor ?? deepestStrandedFloor(arena, id)) : null);
   setDivePartyId(null);
   setDiveFloorView(0);
   resetDivePicks();

@@ -15,6 +15,7 @@ import {
   dungeonWearStage,
   memberDef,
   partyGroupCap,
+  rescueRequests,
   type DungeonWearStage,
   type GuildProgress,
 } from '../../logic/arena.ts';
@@ -44,19 +45,24 @@ export interface DungeonCardModel {
   rewardLabel: string;
   foes: EnemyKind[];
   rescueFloor: number | null;
+  rescueCost: number | null;
   lockedLine: string | null;
 }
 
-// The dungeon cards' choices: which dungeon is open, the floors and foes it brings, and the rescue way in when a
+// The dungeon cards' choices: which dungeon is open, the floors and foes it brings, and the rescue ways in when a
 // member waits inside.
 export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
   const wearShown = true;
+  const requests = rescueRequests(arena);
   return DUNGEON_IDS.map(id => {
     const def = DUNGEONS[id];
     const open = dungeonOpen(arena, id);
     const wear = dungeonWearOf(arena.dungeonWear, id);
     const wearStage = dungeonWearStage(wear);
     const record = dungeonRecordOf(arena.dungeonRecords, id);
+    const rescueFloor = deepestStrandedFloor(arena, id);
+    const request =
+      rescueFloor === null ? null : requests.find(item => item.dungeon === id && item.floor === rescueFloor);
     return {
       id,
       open,
@@ -69,7 +75,8 @@ export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
       wearLabel: t(`dungeon.wear.${wearStage}`),
       rewardLabel: t('dungeon.rewardPct', { pct: dungeonWearRewardPct(wear) }),
       foes: dungeonEnemyKinds(id),
-      rescueFloor: deepestStrandedFloor(arena, id),
+      rescueFloor,
+      rescueCost: request?.cost ?? null,
       lockedLine: open ? null : t('guild.dungeonLocked', { league: t(`league.${def.openLeague}`) }),
     };
   });
@@ -383,7 +390,12 @@ function dungeonCard(model: DungeonCardModel): HTMLElement {
       rescue.className = 'gl-btn';
       rescue.dataset.dungeonRescue = model.id;
       rescue.textContent = t('guild.dungeonRescue');
-      actions.append(rescue);
+      const order = document.createElement('button');
+      order.type = 'button';
+      order.className = 'gl-btn';
+      order.dataset.dungeonRescueOrder = model.id;
+      order.textContent = t('guild.rescueOrderGo', { n: model.rescueCost ?? 0 });
+      actions.append(rescue, order);
     }
     body.append(actions);
   } else if (model.lockedLine) {

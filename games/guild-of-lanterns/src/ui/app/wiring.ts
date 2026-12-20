@@ -98,7 +98,7 @@ export interface Wiring {
   openGuildTab(tab: GuildTab): void;
   showLeagueMatches(leagueId: string): void;
   openLeagueMatch(leagueId: string, index: number): void;
-  openDungeonDeparture(id: DungeonId, rescue: boolean): void;
+  openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): void;
   openDiveParty(partyId: string): void;
   addDiveParty(): void;
   rememberDivePartyAndReturn(): void;
@@ -386,6 +386,11 @@ function wireGuildRoot(w: Wiring): void {
       w.openDungeonDeparture(rescue.dataset.dungeonRescue as DungeonId, true);
       return;
     }
+    const rescueOrder = target.closest<HTMLButtonElement>('[data-dungeon-rescue-order]');
+    if (rescueOrder) {
+      w.openGuildTab('reception');
+      return;
+    }
     const go = target.closest<HTMLButtonElement>('[data-dungeon-go]');
     if (go) w.openDungeonDeparture(go.dataset.dungeonGo as DungeonId, false);
   });
@@ -454,6 +459,11 @@ function wireGuildRoot(w: Wiring): void {
     const hire = target.closest<HTMLButtonElement>('[data-scout-hire]');
     if (hire) {
       hireReceptionScout(hire.dataset.scoutHire ?? '', refresh);
+      return;
+    }
+    const rescueSelf = target.closest<HTMLButtonElement>('[data-rescue-self]');
+    if (rescueSelf) {
+      w.openDungeonDeparture(rescueSelf.dataset.dungeon as DungeonId, true, Number(rescueSelf.dataset.floor));
       return;
     }
     const rescue = target.closest<HTMLButtonElement>('[data-rescue-request]');
@@ -634,7 +644,12 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     return;
   }
   if (go === 'dungeon') {
-    w.openDungeonDeparture(button.dataset.homeDungeon as DungeonId, false);
+    const rescue = button.dataset.homeRescue;
+    w.openDungeonDeparture(
+      button.dataset.homeDungeon as DungeonId,
+      rescue !== undefined,
+      rescue !== undefined ? Number(rescue) : undefined,
+    );
     return;
   }
   if (go === 'match') {

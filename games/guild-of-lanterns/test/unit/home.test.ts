@@ -9,6 +9,7 @@ import {
 } from '../fixtures.ts';
 import { FACILITY_TUNE } from '../../src/data/guild.ts';
 import { GROWTH_TUNE } from '../../src/data/growth.ts';
+import { rescueCost } from '../../src/logic/arena.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
 import {
   companionLevels,
@@ -66,7 +67,23 @@ test('stranded, next match, companions and the debt come in that order', () => {
   expect(cards.map(card => card.kind)).toEqual(['rescue', 'match', 'member', 'debt']);
   expect(cards[0]!.title).toBe(t('home.rescueTitle', { dungeon: t('dungeon.forest'), floor: 3, n: 2 }));
   expect(cards[0]!.meta).toBe(t('home.rescueMeta', { n: 2 }));
-  expect(cards[0]!.target).toEqual({ kind: 'reception' });
+  expect(cards[0]!.target).toEqual({ kind: 'dungeon', dungeon: 'forest', rescueFloor: 3 });
+  expect(cards[0]!.actions).toEqual([
+    {
+      id: 'self',
+      go: t('guild.rescueSelfGo'),
+      target: { kind: 'dungeon', dungeon: 'forest', rescueFloor: 3 },
+      disabled: false,
+      reason: null,
+    },
+    {
+      id: 'order',
+      go: t('guild.rescueOrderGo', { n: rescueCost('forest', 3, 2) }),
+      target: { kind: 'reception' },
+      disabled: false,
+      reason: null,
+    },
+  ]);
   expect(cards[1]!.title).toBe(t('arena.match.crypt'));
   expect(cards[1]!.meta).toBe(t('guild.enemyLevelOne', { n: 14 }));
   expect(cards[1]!.target).toEqual({ kind: 'match', league: 'crypt', match: 7 });
@@ -112,6 +129,19 @@ test('a dive still out gets a card that opens the dungeons tab', () => {
   expect(card).toBeDefined();
   expect(card?.title).toBe(t('home.diveTitle', { dungeon: t('dungeon.forest'), floor: 3 }));
   expect(card?.target).toEqual({ kind: 'dungeons' });
+});
+
+test('a stranded card cannot go by itself when nobody is left to send, and says why', () => {
+  const arena = allLeaguesConqueredGuild();
+  arena.roster = ['swordsman-1', 'archer-1'];
+  arena.arenaParty.members = [...arena.roster];
+  arena.stranded = {
+    'swordsman-1': { dungeon: 'forest', floor: 3, left: 2 },
+    'archer-1': { dungeon: 'forest', floor: 3, left: 2 },
+  };
+  const card = homeCards(arena).find(item => item.kind === 'rescue')!;
+  expect(card.actions![0]).toMatchObject({ id: 'self', disabled: true, reason: t('reason.noRescueMembers') });
+  expect(card.actions![1]).toMatchObject({ id: 'order', disabled: false, reason: null });
 });
 
 test('a guild past every league shows only the companions', () => {

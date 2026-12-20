@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { el, t } from '@engine/core/index.ts';
 import { companionLevels } from '../../src/ui/screens/home.ts';
 import { loadGuildProgress } from '../../src/ui/arenaSave.ts';
+import { rescueCost } from '../../src/logic/arena.ts';
 import { hordeConqueredGuild } from '../fixtures.ts';
 import { bootPage, noScroll, openGuild } from './helpers.ts';
 
@@ -22,6 +23,10 @@ function card(kind: string): HTMLElement {
 
 function cardGo(kind: string): HTMLButtonElement {
   return el<HTMLButtonElement>(`#glHomeCards [data-home-card="${kind}"] [data-home-go]`);
+}
+
+function cardAction(kind: string, action: string): HTMLButtonElement {
+  return el<HTMLButtonElement>(`#glHomeCards [data-home-card="${kind}"] [data-home-action="${action}"]`);
 }
 
 function openHome(): void {
@@ -59,8 +64,19 @@ test('the home screen shows the notice board under the receptionist', () => {
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
-test('the stranded card opens the reception', () => {
-  cardGo('rescue').click();
+test('the stranded card has both rescue ways: go yourself, or request at the reception', () => {
+  const self = cardAction('rescue', 'self');
+  expect(self.textContent).toBe(t('guild.rescueSelfGo'));
+  self.click();
+  expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
+  expect(el('#glDiveNote').textContent).toBe(
+    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: 3 }),
+  );
+  openHome();
+
+  const order = cardAction('rescue', 'order');
+  expect(order.textContent).toBe(t('guild.rescueOrderGo', { n: rescueCost('forest', 3, 2) }));
+  order.click();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="reception"]').hidden).toBe(false);
   expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="guild"]').classList.contains('active')).toBe(true);
   openHome();

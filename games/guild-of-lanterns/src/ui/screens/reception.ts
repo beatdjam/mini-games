@@ -13,6 +13,7 @@ import {
   memberGrowth,
   memberLevel,
   memberRank,
+  readyMemberIds,
   requestRescue,
   rescueRequests,
   rosterCap,
@@ -85,6 +86,8 @@ export interface ReceptionRescueModel {
   cost: number;
   payable: boolean;
   reason: string | null;
+  canGoSelf: boolean;
+  selfReason: string | null;
 }
 
 export interface ReceptionModel {
@@ -103,6 +106,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
   const guildCap = guildLevelCap(arena.conquered.length);
   const maxStats = classMaxStats(arena);
   const seen = new Set(arena.seenScouts);
+  const canGoSelf = readyMemberIds(arena).length > 0;
   return {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
@@ -131,6 +135,8 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       cost: request.cost,
       payable: arena.money >= request.cost,
       reason: shortageReason({ money: { have: arena.money, need: request.cost } }),
+      canGoSelf,
+      selfReason: canGoSelf ? null : t('reason.noRescueMembers'),
     })),
     lastRescue,
   };
@@ -377,6 +383,19 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   const price = document.createElement('span');
   price.className = 'reception-rescue-price';
   price.textContent = t('dive.money', { n: request.cost });
+  const self = document.createElement('button');
+  self.type = 'button';
+  self.className = 'reception-rescue-self gl-btn';
+  self.dataset.rescueSelf = '';
+  self.dataset.dungeon = request.dungeon;
+  self.dataset.floor = String(request.floor);
+  self.textContent = t('guild.rescueSelfGo');
+  self.disabled = !request.canGoSelf;
+  const selfAction = document.createElement('div');
+  selfAction.className = 'reception-rescue-action';
+  selfAction.append(self);
+  const selfReason = reasonNode(request.selfReason);
+  if (selfReason) selfAction.append(selfReason);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'reception-rescue-go gl-btn-main';
@@ -390,7 +409,10 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   action.append(button);
   const reason = reasonNode(request.reason);
   if (reason) action.append(reason);
-  item.append(place, members, price, action);
+  const actions = document.createElement('div');
+  actions.className = 'reception-rescue-actions';
+  actions.append(selfAction, action);
+  item.append(place, members, price, actions);
   return item;
 }
 
