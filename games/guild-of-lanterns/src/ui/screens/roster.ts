@@ -753,10 +753,18 @@ function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | nul
     const picker = document.createElement('div');
     picker.className = 'roster-equip-picker';
     if (open.choices.length === 0) {
+      const row = document.createElement('div');
+      row.className = 'roster-equip-none-row';
       const none = document.createElement('span');
       none.className = 'roster-equip-none';
       none.textContent = t('guild.equipmentNoChoice');
-      picker.append(none);
+      const shop = document.createElement('button');
+      shop.type = 'button';
+      shop.className = 'roster-equip-go-shop gl-btn';
+      shop.dataset.rosterGoShop = '';
+      shop.textContent = t('guild.equipmentGoShop');
+      row.append(none, shop);
+      picker.append(row);
     }
     for (const choice of open.choices) {
       const button = document.createElement('button');

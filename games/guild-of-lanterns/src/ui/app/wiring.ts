@@ -51,7 +51,7 @@ import {
   toggleRosterEquipmentSlot,
   unequipRosterItem,
 } from '../screens/roster.ts';
-import { buyShopItem, sellShopItem } from '../screens/shop.ts';
+import { buyShopItem, equipShopItem, sellShopItem, toggleShopEquip } from '../screens/shop.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
 import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
@@ -448,6 +448,12 @@ function wireGuildRoot(w: Wiring): void {
       );
       return;
     }
+    const goShop = target.closest<HTMLButtonElement>('[data-roster-go-shop]');
+    if (goShop) {
+      closeRosterDetail();
+      w.openGuildTab('shop');
+      return;
+    }
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
       reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));
@@ -566,7 +572,24 @@ function wireGuildRoot(w: Wiring): void {
       return;
     }
     const sell = target.closest<HTMLButtonElement>('[data-shop-sell]');
-    if (sell) sellShopItem(sell.dataset.shopSell ?? '', refresh);
+    if (sell) {
+      sellShopItem(sell.dataset.shopSell ?? '', refresh);
+      return;
+    }
+    const equip = target.closest<HTMLButtonElement>('[data-shop-equip]');
+    if (equip) {
+      toggleShopEquip(
+        equip.dataset.shopEquip ?? '',
+        equip.dataset.shopEquipSource === 'warehouse' ? 'warehouse' : 'stock',
+        Number(equip.dataset.shopEquipIndex ?? 0),
+        refresh,
+      );
+      return;
+    }
+    const pick = target.closest<HTMLButtonElement>('[data-shop-equip-member]');
+    if (pick) {
+      equipShopItem(pick.dataset.shopEquipItem ?? '', pick.dataset.shopEquipMember ?? '', refresh);
+    }
   });
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => w.startTrial('single'));
   $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(w.playClearJingle));

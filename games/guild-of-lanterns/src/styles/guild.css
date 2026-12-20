@@ -1701,8 +1701,24 @@
 }
 
 .roster-equip-none {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--gl-font-small);
   color: var(--gl-dim);
+}
+
+.roster-equip-none-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.roster-equip-go-shop {
+  flex: 0 0 auto;
+  font-size: var(--gl-font-small);
+  padding: 3px 12px;
 }
 
 .roster-detail-skill {
@@ -2135,10 +2151,64 @@
   min-width: 0;
 }
 
+.shop-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .shop-buy,
-.shop-sell {
+.shop-sell,
+.shop-equip {
   font-size: var(--gl-font-small);
   padding: 3px 12px;
+}
+
+.shop-equip-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 5px;
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-sunk);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+}
+
+.shop-equip-member {
+  min-width: 0;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: var(--gl-font-small);
+  border: 1px solid transparent;
+  border-radius: var(--gl-radius-small);
+  background: transparent;
+  color: var(--gl-text);
+  overflow-wrap: anywhere;
+}
+
+.shop-equip-member:hover:not(:disabled) {
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.shop-equip-member:disabled {
+  opacity: 0.45;
+}
+
+.shop-equip-none {
+  font-size: var(--gl-font-small);
+  color: var(--gl-dim);
+}
+
+.shop-message {
+  margin: 0;
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
 }
 
 .shop-empty {
