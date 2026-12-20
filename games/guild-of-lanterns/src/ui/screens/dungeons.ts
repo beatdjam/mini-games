@@ -205,7 +205,10 @@ function divePartyList(arena: GuildProgress): HTMLElement {
   const addBox = document.createElement('div');
   addBox.className = 'dive-party-add-box';
   addBox.append(add);
-  const addReason = reasonNode(addDisabled ? t('reason.partyCap', { n: partyGroupCap(arena) }) : null);
+  const addReason = reasonNode(
+    addDisabled ? t('reason.partyCap', { n: partyGroupCap(arena) }) : null,
+    addDisabled ? { kind: 'warRoom' } : null,
+  );
   if (addReason) addBox.append(addReason);
   section.append(addBox);
   return section;

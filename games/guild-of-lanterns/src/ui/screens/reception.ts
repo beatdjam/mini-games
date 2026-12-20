@@ -34,8 +34,8 @@ import { paintReceptionist } from '../parts/receptionist.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
 import {
   aptitudeMarkModels,
-  rosterDetailModel,
-  rosterDetailPanel,
+  openRosterDetail,
+  rosterDetailElement,
   type AptitudeMarkModel,
   type RosterRenderOptions,
 } from './roster.ts';
@@ -94,10 +94,6 @@ export interface ReceptionModel {
 
 // The last rescue the desk paid for, while the page stays open, so its row can name who came home safe and downed.
 let lastRescue: RescueOutcome | null = null;
-
-// The scout whose detail panel is open, and the skill whose effect line it shows. Both drop when the panel closes.
-let detailScoutId: string | null = null;
-let detailScoutSkill: ActionKind | null = null;
 
 // The desk's choices: the scouts' price and whether the guild can take one, and each stranded group's price.
 export function receptionModel(arena: GuildProgress): ReceptionModel {
@@ -216,7 +212,8 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
   const model = receptionModel(arena);
   const scouts = $('glReceptionScouts');
   scouts.replaceChildren();
-  for (const scout of model.scouts) scouts.append(scoutCard(scout));
+  const full = rosterFull(arena);
+  for (const scout of model.scouts) scouts.append(scoutCard(scout, full));
   $('glReceptionScoutSection').hidden = model.scouts.length === 0;
   const rescues = $('glReceptionRescues');
   rescues.replaceChildren();
@@ -232,11 +229,8 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
   $('glReceptionRescueSection').hidden = model.requests.length === 0 && model.lastRescue === null;
   const panel = $('glReception');
   panel.querySelector('.roster-detail')?.remove();
-  if (detailScoutId !== null && !arena.scouts.some(candidate => candidate.id === detailScoutId)) closeScoutDetail();
-  if (detailScoutId !== null) {
-    const detail = rosterDetailModel(arena, detailScoutId, detailScoutSkill, options.opponentCount);
-    if (detail) panel.append(rosterDetailPanel(detail));
-  }
+  const detail = rosterDetailElement(options.opponentCount);
+  if (detail) panel.append(detail);
 }
 
 function rescueNames(ids: readonly string[]): string {
@@ -254,7 +248,7 @@ function rescueResult(text: string): HTMLElement {
 // One scout: its drawn portrait when the picture is in place and the class emblem otherwise, then the name, the class,
 // the level, the growth cap and pace, the price, and the hire button. A guild that cannot pay or a full roster leaves the
 // button unpressable.
-function scoutCard(scout: ReceptionScoutModel): HTMLElement {
+function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-scout gl-panel';
   item.dataset.scout = scout.id;
@@ -349,7 +343,7 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
   body.append(name, meta, tags, aptitude, stats, skills, price, button);
-  const hireReason = reasonNode(scout.hireReason);
+  const hireReason = reasonNode(scout.hireReason, rosterIsFull ? { kind: 'barracks' } : null);
   if (hireReason) body.append(hireReason);
   item.append(emblem, body);
   return item;
@@ -388,12 +382,13 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   return item;
 }
 
-// Hire a scout: the guild pays and the scout joins the roster, then the desk and the purse are drawn again.
+// Hire a scout: the guild pays and the scout joins the roster, then the desk and the purse are drawn again with the
+// hired member's detail open.
 export function hireReceptionScout(id: string, refresh: () => void): void {
   const arena = guildArena();
   if (!hireScout(arena, id)) return;
-  if (detailScoutId === id) closeScoutDetail();
   writeGuildProgress(arena);
+  openRosterDetail(id);
   refresh();
 }
 
@@ -401,18 +396,7 @@ export function hireReceptionScout(id: string, refresh: () => void): void {
 export function openScoutDetail(id: string): void {
   const arena = guildArena();
   if (!arena.scouts.some(candidate => candidate.id === id)) return;
-  detailScoutId = id;
-  detailScoutSkill = null;
-}
-
-export function closeScoutDetail(): void {
-  detailScoutId = null;
-  detailScoutSkill = null;
-}
-
-// Choose the skill whose one-line effect the scout's detail shows; a second press puts the line away.
-export function chooseScoutSkill(action: ActionKind): void {
-  detailScoutSkill = detailScoutSkill === action ? null : action;
+  openRosterDetail(id);
 }
 
 // Pay for a rescue request: the group comes home safe or downed, then the desk and the purse are drawn again.

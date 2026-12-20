@@ -28,18 +28,14 @@ import {
   chooseFacilityTeacher,
   clearFacilityApprentice,
   clearFacilityTeacher,
+  makeTeacherFromRoster,
+  openFacilityTeacherPicker,
   toggleFacilityPicker,
 } from '../screens/facilities.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
 import { dismissTrainingNotice } from '../screens/home.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
-import {
-  chooseScoutSkill,
-  closeScoutDetail,
-  hireReceptionScout,
-  openScoutDetail,
-  requestReceptionRescue,
-} from '../screens/reception.ts';
+import { hireReceptionScout, openScoutDetail, requestReceptionRescue } from '../screens/reception.ts';
 import {
   chooseRosterSkill,
   closeRosterDetail,
@@ -311,6 +307,7 @@ function wireFightRoot(w: Wiring): void {
 // The guild's tabs and the four lists behind them, the trial and the clear screen.
 function wireGuildRoot(w: Wiring): void {
   wireGuildTabs(w.guildPanes);
+  wireGuildDetails(w);
   $('glHome').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-home-go]');
     if (button) followGo(w, button);
@@ -414,46 +411,6 @@ function wireGuildRoot(w: Wiring): void {
       renderGuild(w.guildPanes);
       return;
     }
-    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
-    if (close) {
-      closeRosterDetail();
-      renderGuild(w.guildPanes);
-      return;
-    }
-    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
-    if (skill) {
-      chooseRosterSkill(skill.dataset.rosterSkill as ActionKind);
-      renderGuild(w.guildPanes);
-      return;
-    }
-    const equipSlot = target.closest<HTMLButtonElement>('[data-roster-equip-slot]');
-    if (equipSlot) {
-      toggleRosterEquipmentSlot(equipSlot.dataset.rosterEquipSlot as EquipmentSlot);
-      renderGuild(w.guildPanes);
-      return;
-    }
-    const equipItemButton = target.closest<HTMLButtonElement>('[data-roster-equip-item]');
-    if (equipItemButton) {
-      equipRosterItem(
-        equipItemButton.dataset.rosterEquipMember ?? '',
-        equipItemButton.dataset.rosterEquipItem ?? '',
-        () => renderGuild(w.guildPanes),
-      );
-      return;
-    }
-    const unequip = target.closest<HTMLButtonElement>('[data-roster-unequip]');
-    if (unequip) {
-      unequipRosterItem(unequip.dataset.rosterEquipMember ?? '', unequip.dataset.rosterUnequip as EquipmentSlot, () =>
-        renderGuild(w.guildPanes),
-      );
-      return;
-    }
-    const goShop = target.closest<HTMLButtonElement>('[data-roster-go-shop]');
-    if (goShop) {
-      closeRosterDetail();
-      w.openGuildTab('shop');
-      return;
-    }
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
       reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));
@@ -467,6 +424,17 @@ function wireGuildRoot(w: Wiring): void {
     const retire = target.closest<HTMLButtonElement>('[data-retire]');
     if (retire) {
       retireRosterMember(retire.dataset.retire ?? '', () => renderGuild(w.guildPanes));
+      return;
+    }
+    const teach = target.closest<HTMLButtonElement>('[data-roster-make-teacher]');
+    if (teach) {
+      const result = makeTeacherFromRoster(teach.dataset.rosterMakeTeacher ?? '', () => renderGuild(w.guildPanes));
+      w.openGuildTab('facilities');
+      if (result === 'training') {
+        document
+          .querySelector<HTMLElement>('#glFacilities [data-facility="training"]')
+          ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
     }
   });
   $('glReception').addEventListener('click', event => {
@@ -475,18 +443,6 @@ function wireGuildRoot(w: Wiring): void {
     const open = target.closest<HTMLButtonElement>('[data-scout-open]');
     if (open) {
       openScoutDetail(open.dataset.scoutOpen ?? '');
-      refresh();
-      return;
-    }
-    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
-    if (close) {
-      closeScoutDetail();
-      refresh();
-      return;
-    }
-    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
-    if (skill) {
-      chooseScoutSkill(skill.dataset.rosterSkill as ActionKind);
       refresh();
       return;
     }
@@ -508,6 +464,12 @@ function wireGuildRoot(w: Wiring): void {
   $('glFacilities').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const refresh = () => renderGuild(w.guildPanes);
+    const openMember = target.closest<HTMLButtonElement>('[data-facility-open-member]');
+    if (openMember) {
+      openRosterDetail(openMember.dataset.facilityOpenMember ?? '');
+      refresh();
+      return;
+    }
     const build = target.closest<HTMLButtonElement>('[data-facility-build]');
     if (build) {
       buildGuildFacility(build.dataset.facilityBuild as FacilityKind, refresh);
@@ -553,13 +515,15 @@ function wireGuildRoot(w: Wiring): void {
       clearFacilityApprentice(Number(clearApprentice.dataset.facilitySlot), refresh);
       return;
     }
-    const teacher = target.closest<HTMLButtonElement>('[data-facility-teacher]');
+    const teacher = target.closest<HTMLElement>('[data-facility-teacher]');
     if (teacher) {
+      if (teacher.querySelector<HTMLButtonElement>('.facility-place-toggle')?.disabled) return;
       toggleFacilityPicker('teacher', Number(teacher.dataset.facilityTeacher), refresh);
       return;
     }
-    const apprentice = target.closest<HTMLButtonElement>('[data-facility-apprentice]');
+    const apprentice = target.closest<HTMLElement>('[data-facility-apprentice]');
     if (apprentice) {
+      if (apprentice.querySelector<HTMLButtonElement>('.facility-place-toggle')?.disabled) return;
       toggleFacilityPicker('apprentice', Number(apprentice.dataset.facilityApprentice), refresh);
     }
   });
@@ -594,6 +558,71 @@ function wireGuildRoot(w: Wiring): void {
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => w.startTrial('single'));
   $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(w.playClearJingle));
   $<HTMLButtonElement>('glClearClose').addEventListener('click', () => closeClear(w.openGuild));
+}
+
+// The member detail's controls and the short presses beside a reason, from whichever guild panel holds them.
+function wireGuildDetails(w: Wiring): void {
+  const refresh = (): void => renderGuild(w.guildPanes);
+  $('glGuild').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const reason = target.closest<HTMLButtonElement>('[data-reason-go]');
+    if (reason) {
+      const go = reason.dataset.reasonGo;
+      if (go === 'teacherSlot') {
+        openFacilityTeacherPicker(Number(reason.dataset.reasonSlot), refresh);
+        return;
+      }
+      if (go === 'warRoom' || go === 'barracks') {
+        closeRosterDetail();
+        w.openGuildTab('facilities');
+        document
+          .querySelector<HTMLElement>(`#glFacilities [data-facility="${go}"]`)
+          ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+      return;
+    }
+    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
+    if (close) {
+      closeRosterDetail();
+      refresh();
+      return;
+    }
+    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
+    if (skill) {
+      chooseRosterSkill(skill.dataset.rosterSkill as ActionKind);
+      refresh();
+      return;
+    }
+    const equipSlot = target.closest<HTMLButtonElement>('[data-roster-equip-slot]');
+    if (equipSlot) {
+      toggleRosterEquipmentSlot(equipSlot.dataset.rosterEquipSlot as EquipmentSlot);
+      refresh();
+      return;
+    }
+    const equipItemButton = target.closest<HTMLButtonElement>('[data-roster-equip-item]');
+    if (equipItemButton) {
+      equipRosterItem(
+        equipItemButton.dataset.rosterEquipMember ?? '',
+        equipItemButton.dataset.rosterEquipItem ?? '',
+        refresh,
+      );
+      return;
+    }
+    const unequip = target.closest<HTMLButtonElement>('[data-roster-unequip]');
+    if (unequip) {
+      unequipRosterItem(
+        unequip.dataset.rosterEquipMember ?? '',
+        unequip.dataset.rosterUnequip as EquipmentSlot,
+        refresh,
+      );
+      return;
+    }
+    const goShop = target.closest<HTMLButtonElement>('[data-roster-go-shop]');
+    if (goShop) {
+      closeRosterDetail();
+      w.openGuildTab('shop');
+    }
+  });
 }
 
 // Where a card's button goes: the home screen and the result frame's second button carry the same way in.

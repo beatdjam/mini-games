@@ -99,9 +99,12 @@ test('the scout detail shows its skills and numbers before hiring, and the hire 
   expect(hireRect.top).toBeGreaterThanOrEqual(-0.5);
   expect(hireRect.bottom).toBeLessThanOrEqual(800.5);
 
-  // Hiring pays the price, closes the panel, takes the card away and puts the scout on the roster.
+  // Hiring pays the price, opens the hired member's detail, takes the card away and puts the scout on the roster.
   hire.click();
   const after = loadGuildProgress();
+  expect(el('#glRosterDetail .roster-detail-name')?.textContent).toBe(t(candidate.name));
+  expect(el('#glRosterDetail [data-scout-detail-hire]')).toBeNull();
+  el<HTMLButtonElement>('#glRosterDetail .roster-detail-close').click();
   expect(el('#glRosterDetail')).toBeNull();
   expect(after.money).toBe(saved.money - candidate.price);
   expect(after.roster).toContain(candidate.id);

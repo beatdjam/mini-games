@@ -46,12 +46,36 @@ export function emptyDivePartyReason(progress: GuildProgress, partyId: string | 
   return t('reason.partyElsewhere', { party: t('guild.divePartyName', { n: other + 1 }) });
 }
 
-// The small line under or beside a disabled button. It carries the text itself, not a hover title.
-export function reasonNode(reason: string | null | undefined): HTMLElement | null {
+export type ReasonLink = { kind: 'warRoom' } | { kind: 'barracks' } | { kind: 'teacherSlot'; slot: number };
+
+const REASON_LINK_LABELS: Record<ReasonLink['kind'], string> = {
+  warRoom: 'reason.goWarRoom',
+  barracks: 'reason.goBarracks',
+  teacherSlot: 'reason.goTeacher',
+};
+
+// The short press beside a reason that names the screen where it can be fixed.
+function reasonLinkButton(link: ReasonLink): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'reason-link gl-btn';
+  button.dataset.reasonGo = link.kind;
+  if (link.kind === 'teacherSlot') button.dataset.reasonSlot = String(link.slot);
+  button.textContent = t(REASON_LINK_LABELS[link.kind]);
+  return button;
+}
+
+// The small line under or beside a disabled button. It carries the text itself, not a hover title, and the short
+// press to the screen that fixes it when one is named.
+export function reasonNode(reason: string | null | undefined, link: ReasonLink | null = null): HTMLElement | null {
   if (!reason) return null;
   const line = document.createElement('span');
   line.className = 'disabled-reason';
   line.dataset.disabledReason = '';
   line.textContent = reason;
-  return line;
+  if (!link) return line;
+  const row = document.createElement('div');
+  row.className = 'disabled-reason-row';
+  row.append(line, reasonLinkButton(link));
+  return row;
 }

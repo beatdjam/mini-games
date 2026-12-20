@@ -18,6 +18,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { memberNameText, portraitUrl } from '../members.ts';
+import { closeRosterDetail } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -111,6 +112,7 @@ export interface GuildPanes {
 
 export function renderGuild(panes: GuildPanes): void {
   const model = guildFrameModel(guildArena(), guildParentTab(), guildTab());
+  document.querySelectorAll<HTMLElement>('#glGuild .roster-detail').forEach(node => node.remove());
   renderGuildTabs(model);
   renderGuildPurse();
   renderGuildCap();
@@ -152,6 +154,7 @@ export function wireGuildTabs(panes: GuildPanes): void {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-parent]');
     if (!button) return;
     setSoundMenuOpen(false);
+    closeRosterDetail();
     setGuildParentTab((button.dataset.guildParent as GuildParentTab) ?? 'home');
     renderGuild(panes);
   });
@@ -159,6 +162,7 @@ export function wireGuildTabs(panes: GuildPanes): void {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-tab]');
     if (!button) return;
     setSoundMenuOpen(false);
+    closeRosterDetail();
     setGuildTab((button.dataset.guildTab as GuildTab) ?? 'leagues');
     renderGuild(panes);
   });

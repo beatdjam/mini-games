@@ -37,6 +37,7 @@ import { writeGuildProgress } from '../arenaSave.ts';
 import { activeInheritanceOf, inheritanceAbilityValue, inheritanceActiveLineText } from '../inheritance.ts';
 import { memberNameText } from '../members.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
+import { rosterDetailElement, type RosterRenderOptions } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -146,11 +147,15 @@ export function facilityApprenticeChoices(progress: GuildProgress, teacherId: st
   return readyMemberIds(progress).filter(id => id !== teacherId);
 }
 
-export function renderFacilities(): void {
+export function renderFacilities(options: RosterRenderOptions = { opponentCount: 0 }): void {
   const arena = guildArena();
   const box = $('glFacilityCards');
   box.replaceChildren();
   for (const card of facilityCards(arena)) box.append(facilityCard(card, arena));
+  const panel = $('glFacilities');
+  panel.querySelector('.roster-detail')?.remove();
+  const detail = rosterDetailElement(options.opponentCount);
+  if (detail) panel.append(detail);
 }
 
 function facilityCard(card: FacilityCardModel, arena: GuildProgress): HTMLElement {
@@ -263,21 +268,37 @@ function placeButton(
 ): HTMLElement {
   const cell = document.createElement('div');
   cell.className = 'facility-place-cell';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `facility-place-button facility-place-${kind}`;
-  button.dataset[`facility${kind === 'teacher' ? 'Teacher' : 'Apprentice'}`] = String(index);
+  const place = document.createElement('div');
+  place.className = `facility-place-button facility-place-${kind}`;
+  place.dataset[`facility${kind === 'teacher' ? 'Teacher' : 'Apprentice'}`] = String(index);
+  if (id) place.classList.add('filled');
+  if (disabled) place.classList.add('disabled');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'facility-place-toggle';
+  toggle.disabled = disabled;
   const label = document.createElement('span');
   label.className = 'facility-place-label';
   label.textContent = t(kind === 'teacher' ? 'guild.teacher' : 'guild.apprentice');
-  const value = document.createElement('span');
-  value.className = 'facility-place-name';
-  value.textContent = name;
-  if (id) button.classList.add('filled');
-  button.append(label, value);
-  button.disabled = disabled;
-  cell.append(button);
-  const reason = reasonNode(reasonText);
+  toggle.append(label);
+  if (id) {
+    const value = document.createElement('button');
+    value.type = 'button';
+    value.className = 'facility-place-name';
+    value.dataset.facilityOpenMember = id;
+    value.textContent = name;
+    place.append(toggle, value);
+  } else {
+    const value = document.createElement('span');
+    value.className = 'facility-place-name';
+    value.textContent = name;
+    place.append(toggle, value);
+  }
+  cell.append(place);
+  const reason = reasonNode(
+    reasonText,
+    reasonText && kind === 'apprentice' ? { kind: 'teacherSlot', slot: index } : null,
+  );
   if (reason) cell.append(reason);
   return cell;
 }
@@ -411,6 +432,26 @@ export function toggleFacilityPicker(kind: 'teacher' | 'apprentice', index: numb
   const same = facilityPicker?.kind === kind && facilityPicker.index === index;
   facilityPicker = same ? null : { kind, index };
   refresh();
+}
+
+// Open one teacher place's picker from the reason beside its apprentice place.
+export function openFacilityTeacherPicker(index: number, refresh: () => void): void {
+  if (facilityPicker?.kind === 'teacher' && facilityPicker.index === index) return;
+  facilityPicker = { kind: 'teacher', index };
+  refresh();
+}
+
+// Make a member from a roster card a teacher when the training hall stands and holds an open place; otherwise the
+// caller shows the training hall's card on the facilities tab.
+export function makeTeacherFromRoster(id: string, refresh: () => void): 'teacher' | 'training' | null {
+  const arena = guildArena();
+  if (!teacherEligible(arena, id) || arena.teachers.includes(id) || apprenticeOf(arena, id) !== null) return null;
+  if (arena.trainingStage > 0 && arena.teachers.length < teacherCap(arena)) {
+    chooseFacilityTeacher(arena.teachers.length, id, refresh);
+    return 'teacher';
+  }
+  facilityPicker = null;
+  return 'training';
 }
 
 // Put a member at a teacher place, replacing the teacher already there.

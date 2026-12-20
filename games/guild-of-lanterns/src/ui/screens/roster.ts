@@ -40,6 +40,7 @@ import {
   reviveMember,
   rosterCap,
   rosterFull,
+  teacherEligible,
   unequipItem,
   type GuildProgress,
 } from '../../logic/arena.ts';
@@ -65,7 +66,7 @@ import {
 } from '../inheritance.ts';
 import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
 import { makeCondition } from '../save.ts';
-import { reasonNode, shortageReason } from '../reasons.ts';
+import { reasonNode, shortageReason, type ReasonLink } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -105,6 +106,7 @@ export interface RosterCardModel {
   revive: RosterReviveModel | null;
   dismiss: RosterActionModel;
   retire: RosterActionModel | null;
+  makeTeacher: { label: string } | null;
 }
 
 export interface RosterModel {
@@ -308,6 +310,10 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
             disabled: diving,
             reason: diving ? t('reason.retireDiving') : null,
           }
+        : null,
+    makeTeacher:
+      teacherEligible(arena, id) && !arena.teachers.includes(id) && apprenticeOf(arena, id) === null
+        ? { label: t('guild.makeTeacher') }
         : null,
   };
 }
@@ -513,7 +519,7 @@ export function renderRoster(options: RosterRenderOptions): void {
   }
   box.append(list);
   if (detailMemberId !== null) {
-    const detail = rosterDetail(arena, detailMemberId, options);
+    const detail = rosterDetailElement(options.opponentCount);
     if (detail) box.append(detail);
   }
 }
@@ -603,6 +609,14 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     retire.disabled = card.retire.disabled;
     controls.append(actionWithReason(retire, card.retire.reason));
   }
+  if (card.makeTeacher) {
+    const teacher = document.createElement('button');
+    teacher.type = 'button';
+    teacher.className = 'roster-teach';
+    teacher.dataset.rosterMakeTeacher = member.id;
+    teacher.textContent = card.makeTeacher.label;
+    controls.append(teacher);
+  }
   body.append(controls);
   if (card.revive) {
     const revive = document.createElement('button');
@@ -618,11 +632,15 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
 }
 
 // A roster button with its reason line under it when the button cannot be pressed.
-function actionWithReason(button: HTMLButtonElement, reasonText: string | null): HTMLElement {
+function actionWithReason(
+  button: HTMLButtonElement,
+  reasonText: string | null,
+  link: ReasonLink | null = null,
+): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'roster-action';
   wrap.append(button);
-  const reason = reasonNode(reasonText);
+  const reason = reasonNode(reasonText, link);
   if (reason) wrap.append(reason);
   return wrap;
 }
@@ -630,15 +648,25 @@ function actionWithReason(button: HTMLButtonElement, reasonText: string | null):
 // The detail panel: the member's face, name and class, then the numbers, growth, experience band, learned skills (each
 // with its one-line effect on a press), conditions, and the skills still to come with their conquest count. A close
 // button puts it away, and a scout's detail ends with its hire button. The draw keeps the labels and numbers only.
-function rosterDetail(arena: GuildProgress, id: string, options: RosterRenderOptions): HTMLElement | null {
-  const model = rosterDetailModel(arena, id, detailSkill, options.opponentCount);
+export function rosterDetailElement(opponentCount: number): HTMLElement | null {
+  const arena = guildArena();
+  if (detailMemberId === null) return null;
+  const isMember = memberDef(arena, detailMemberId) !== undefined;
+  const isScout = arena.scouts.some(candidate => candidate.id === detailMemberId);
+  if (!isMember && !isScout) {
+    closeRosterDetail();
+    return null;
+  }
+  const model = rosterDetailModel(arena, detailMemberId, detailSkill, opponentCount);
   if (!model) return null;
-  return rosterDetailPanel(model, detailEquipmentSlot);
+  const hireLink: ReasonLink | null = model.preHire && rosterFull(arena) ? { kind: 'barracks' } : null;
+  return rosterDetailPanel(model, detailEquipmentSlot, hireLink);
 }
 
 export function rosterDetailPanel(
   model: RosterDetailModel,
   openEquipmentSlot: EquipmentSlot | null = null,
+  hireLink: ReasonLink | null = null,
 ): HTMLElement {
   const panel = document.createElement('div');
   panel.id = 'glRosterDetail';
@@ -683,14 +711,14 @@ export function rosterDetailPanel(
   const future = detailFuture(model);
   if (future) blocks.append(future);
   card.append(blocks);
-  const hire = detailHire(model);
+  const hire = detailHire(model, hireLink);
   if (hire) card.append(hire);
   panel.append(card);
   return panel;
 }
 
 // The scout's hire button at the foot of its detail, with the reason under it when it cannot be pressed.
-function detailHire(model: RosterDetailModel): HTMLElement | null {
+function detailHire(model: RosterDetailModel, hireLink: ReasonLink | null): HTMLElement | null {
   if (!model.hire) return null;
   const actions = document.createElement('div');
   actions.className = 'roster-detail-actions';
@@ -700,7 +728,7 @@ function detailHire(model: RosterDetailModel): HTMLElement | null {
   button.dataset.scoutDetailHire = model.id;
   button.textContent = model.hire.label;
   button.disabled = model.hire.disabled;
-  actions.append(actionWithReason(button, model.hire.reason));
+  actions.append(actionWithReason(button, model.hire.reason, hireLink));
   return actions;
 }
 
@@ -1182,9 +1210,10 @@ export function retireRosterMember(id: string, refresh: () => void): void {
   refresh();
 }
 
-// Open a member's detail panel. A member who has left the guild opens nothing.
+// Open a member's (or a scout candidate's) detail panel. One who has left the guild opens nothing.
 export function openRosterDetail(id: string): void {
-  if (!memberDef(guildArena(), id)) return;
+  const arena = guildArena();
+  if (!memberDef(arena, id) && !arena.scouts.some(candidate => candidate.id === id)) return;
   detailMemberId = id;
   detailSkill = null;
   detailEquipmentSlot = null;

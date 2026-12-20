@@ -1074,7 +1074,7 @@ const guildPanes: GuildPanes = {
   dungeons: renderDungeons,
   dives: renderDiveStates,
   reception: () => renderReception({ opponentCount: currentOpponents().length }),
-  facilities: renderFacilities,
+  facilities: () => renderFacilities({ opponentCount: currentOpponents().length }),
   shop: renderShop,
 };
 

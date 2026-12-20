@@ -479,6 +479,10 @@
     min-width: var(--gl-portrait-tap);
     min-height: var(--gl-portrait-tap);
   }
+  #glGuild .dive-party-add-box {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
 
   /* Home: the receptionist's bust beside the notice bubble at the top, the cards right under, then the two larger ways
      in side by side right after the cards, with any spare room left below them. */
