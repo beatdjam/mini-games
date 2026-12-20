@@ -178,10 +178,13 @@ test('the companion card counts the whole guild but the retired, the teachers an
   for (const text of cardText(card)) expect(text).not.toContain('出場');
 });
 
-test('the next match card names the forest lord while the horde league waits on its gate', () => {
+test('the next goal card names the forest lord and opens the forest while the horde league waits on its gate', () => {
   const arena = noviceConqueredBeforeBossGuild();
   const cards = homeCards(arena);
-  const match = cards.find(card => card.kind === 'match');
-  expect(match?.title).toBe(t('arena.match.swarm'));
-  expect(match?.meta).toBe(t('home.matchBossGate', { boss: t('enemy.forestLord') }));
+  const goal = cards.find(card => card.kind === 'match');
+  expect(goal?.tag).toBe(t('home.nextGoal'));
+  expect(goal?.title).toBe(t('enemy.forestLord'));
+  expect(goal?.meta).toBe(t('home.bossGateOpen', { league: t('league.horde.short') }));
+  expect(goal?.go).toBe(t('home.goDungeon', { dungeon: t('dungeon.forest') }));
+  expect(goal?.target).toEqual({ kind: 'dungeon', dungeon: 'forest' });
 });

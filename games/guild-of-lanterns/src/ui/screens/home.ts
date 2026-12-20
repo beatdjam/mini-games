@@ -6,6 +6,7 @@ import { ARENA_MATCHES } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import { LEAGUES, type League } from '../../data/leagues.ts';
+import type { BossId } from '../../data/types.ts';
 import {
   arenaEnemyLevel,
   deployedMembers,
@@ -65,6 +66,12 @@ function nextMatch(arena: GuildProgress): { league: League; index: number } | nu
     return { league, index: firstOpenMatch(arena.cleared, league.id) };
   }
   return null;
+}
+
+// The dungeon whose floors hold a boss's encounter: the ground the boss waits at the bottom of.
+function bossDungeon(boss: BossId): (typeof DUNGEON_IDS)[number] | null {
+  const encounter = BOSSES[boss].encounter;
+  return DUNGEON_IDS.find(id => DUNGEONS[id].floors.includes(encounter)) ?? null;
 }
 
 // The open dungeon whose level is closest to the guild's cap, below it first: the deepest ground it has opened. When
@@ -169,21 +176,31 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  // The next match of the arena.
+  // The next match of the arena, or the next goal at a boss gate: the dungeon where the gate's boss waits.
   const next = nextMatch(arena);
   if (next) {
-    const match = ARENA_MATCHES[next.index]!;
     const gate = leagueBossGateMissing(next.league, arena.bosses);
-    add({
-      kind: 'match',
-      tag: t('home.match'),
-      title: t(`arena.match.${match.id}`),
-      meta: gate
-        ? t('home.matchBossGate', { boss: t(`enemy.${BOSSES[gate].enemy}`) })
-        : t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
-      go: t('home.goArena'),
-      target: { kind: 'match', league: next.league.id, match: next.index },
-    });
+    if (gate) {
+      const dungeon = bossDungeon(gate)!;
+      add({
+        kind: 'match',
+        tag: t('home.nextGoal'),
+        title: t(`enemy.${BOSSES[gate].enemy}`),
+        meta: t('home.bossGateOpen', { league: t(`league.${next.league.id}.short`) }),
+        go: t('home.goDungeon', { dungeon: t(`dungeon.${dungeon}`) }),
+        target: { kind: 'dungeon', dungeon },
+      });
+    } else {
+      const match = ARENA_MATCHES[next.index]!;
+      add({
+        kind: 'match',
+        tag: t('home.match'),
+        title: t(`arena.match.${match.id}`),
+        meta: t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
+        go: t('home.goArena'),
+        target: { kind: 'match', league: next.league.id, match: next.index },
+      });
+    }
   }
 
   // The guild's companions: how many there are, their level range and the guild's cap.
