@@ -2823,6 +2823,23 @@ button.roster-mark-equipReady:active {
   margin-left: auto;
 }
 
+.archive-holder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.archive-holder:focus-visible {
+  outline: 1px solid var(--gl-lamp);
+  outline-offset: 2px;
+}
+
 .archive-face {
   display: block;
   width: var(--gl-archive-face);

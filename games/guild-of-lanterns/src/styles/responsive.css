@@ -668,6 +668,16 @@
     overflow: visible;
     overflow-wrap: anywhere;
   }
+  #glGuild .archive-head {
+    flex-wrap: wrap;
+  }
+  #glGuild .archive-holders {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 100%;
+    gap: 0;
+  }
   #glGuild .shop {
     padding: 8px 2px 12px;
   }

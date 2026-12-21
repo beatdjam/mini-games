@@ -549,6 +549,12 @@ function wireGuildRoot(w: Wiring): void {
       toggleFacilityPicker('apprentice', Number(apprentice.dataset.facilityApprentice), refresh);
     }
   });
+  $('glArchive').addEventListener('click', event => {
+    const openMember = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-facility-open-member]');
+    if (!openMember) return;
+    openRosterDetail(openMember.dataset.facilityOpenMember ?? '');
+    renderGuild(w.guildPanes);
+  });
   $('glShop').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const refresh = () => renderGuild(w.guildPanes);
