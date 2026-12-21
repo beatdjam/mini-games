@@ -54,19 +54,29 @@ test('leaving the watch screen keeps both parties and both dives', async () => {
   expect(cards).toHaveLength(2);
   for (const card of cards) {
     expect(card.querySelectorAll('.dive-party-member')).toHaveLength(4);
-    expect(card.querySelector('.dive-party-status')?.textContent).toBe(t('guild.diveDiving', { floor: 1 }));
+    expect(card.querySelector('.dive-party-status')?.textContent).toBe(
+      t('guild.diveDiving', {
+        floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 1 }),
+      }),
+    );
     expect(card.querySelector('[data-dive-resume]')?.textContent).toBe(t('guild.diveResume'));
     expect(card.querySelector('[data-dive-return]')?.textContent).toBe(t('guild.diveReturn'));
   }
   expect(document.querySelectorAll('#glDiveStates [data-dive-return]')).toHaveLength(2);
-  expect(el('#glDiveStates').textContent).toContain(t('guild.diveDiving', { floor: 1 }));
+  expect(el('#glDiveStates').textContent).toContain(
+    t('guild.diveDiving', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 1 }),
+    }),
+  );
 
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
   const diveCards = [...document.querySelectorAll<HTMLElement>('#glHomeCards [data-home-card="dive"]')];
   expect(diveCards).toHaveLength(2);
   for (const card of diveCards) {
     expect(card.querySelector('.home-card-name')?.textContent).toBe(
-      t('home.diveTitle', { dungeon: t('dungeon.forest'), floor: 1 }),
+      t('home.diveTitle', {
+        floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 1 }),
+      }),
     );
   }
   diveCards[0]!.querySelector<HTMLButtonElement>('[data-home-go]')!.click();

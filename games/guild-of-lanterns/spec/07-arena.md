@@ -7,7 +7,7 @@
   - 試合ごとの上書き `ARENA_MATCH_ENEMY_LEVELS` がある試合は、その値を敵のレベルにする。
   - 仲間はそれぞれ自分のレベルで戦う（10章）。
   - 前半は新しい作戦で解ける相手、後半は作戦を組み合わせないと解けない相手にする。
-- 条件は仲間が最初から持つ。作戦の一覧の条件は、名簿の仲間が持つ条件の合わせになる。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`、合わせ方は `arenaParts`（9章）。
+- 条件は仲間が最初から持つ。作戦の一覧の条件は、仲間が持つ条件の合わせになる。定義は `COMMON_CONDITIONS`・`CLASS_CONDITIONS` in `src/data/roster.ts`、キャラの条件の候補は `MEMBER_CONDITION_POOL` in `src/data/memberPool.ts`、合わせ方は `arenaParts`（9章）。
   - 全員が共通の4つを持ち、職業とキャラがそれぞれ条件を足す（10章）。
   - 行動は全員が `attack`・`guard`・`moveFront`・`moveBack` を持ち、1人 `ARENA_BASE.slots` 作戦の枠。職業の技は熟練で覚える（10章）。
   - 剣士は最初から `selfHpBelow` と `guard` を組んで、HP が減ったら守るを選べる。

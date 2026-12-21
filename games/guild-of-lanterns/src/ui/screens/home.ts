@@ -26,6 +26,7 @@ import {
 } from '../../logic/arena.ts';
 import { guildDiveFloor } from '../../logic/guildDive.ts';
 import { guildArena } from '../app/state.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 import { reasonNode } from '../reasons.ts';
@@ -176,8 +177,7 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
       kind: 'rescue',
       tag: t('home.rescue'),
       title: t('home.rescueTitle', {
-        dungeon: t(`dungeon.${request.dungeon}`),
-        floor: request.floor,
+        floorText: dungeonFloorText(request.dungeon, request.floor),
         n: request.members.length,
       }),
       meta: t('home.rescueMeta', { n: request.left }),
@@ -196,8 +196,7 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
       kind: 'dive',
       tag: t('home.dive'),
       title: t('home.diveTitle', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: guildDiveFloor(dive),
+        floorText: dungeonFloorText(dive.dungeon, guildDiveFloor(dive)),
       }),
       meta: t('guild.divePartyCount', { n: dive.members.length }),
       go: t('home.goDungeons'),

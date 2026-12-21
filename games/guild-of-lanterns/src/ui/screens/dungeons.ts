@@ -27,6 +27,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import { emptyDivePartyReason, reasonNode } from '../reasons.ts';
 import { formatRetreat } from './departure.ts';
 
@@ -154,7 +155,9 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
       })),
       retreats: party.retreat.map(rule => formatRetreat(rule.when)),
       diveIndex: dive ? diveIndex : null,
-      status: dive ? t('guild.diveDiving', { floor: guildDiveFloor(dive) }) : null,
+      status: dive
+        ? t('guild.diveDiving', { floorText: dungeonFloorText(party.destination as DungeonId, guildDiveFloor(dive)) })
+        : null,
       launchable: departure.picks.length > 0,
       empty: members.length === 0,
     };
@@ -430,8 +433,7 @@ export function renderDiveStates(): void {
     const names = dive.members.map(member => memberNameById(arena, member.id)).join(t('list.sep'));
     const row = stateRow(
       t('guild.diveStateRow', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: guildDiveFloor(dive),
+        floorText: dungeonFloorText(dive.dungeon, guildDiveFloor(dive)),
         total: DUNGEONS[dive.dungeon].floors.length,
         names,
       }),
@@ -440,7 +442,7 @@ export function renderDiveStates(): void {
     side.className = 'dive-state-actions';
     const status = document.createElement('span');
     status.className = 'gl-chip dive-state-status';
-    status.textContent = t('guild.diveDiving', { floor: guildDiveFloor(dive) });
+    status.textContent = t('guild.diveDiving', { floorText: dungeonFloorText(dive.dungeon, guildDiveFloor(dive)) });
     side.append(status);
     appendDiveActions(side, index);
     row.append(side);
@@ -452,8 +454,7 @@ export function renderDiveStates(): void {
     rows.push(
       stateRow(
         t('guild.strandedGroup', {
-          dungeon: t(`dungeon.${dungeon}`),
-          floor: number,
+          floorText: dungeonFloorText(dungeon as DungeonId, Number(number)),
           names,
         }),
         'dive-state-stranded',

@@ -2,6 +2,7 @@
 // button that opens the frame again. The words and rows come from pure models; the draws below make the DOM from them.
 // The frame also owns the fight's four way-on buttons while it shows: it moves them under itself and puts them back.
 import { el, pct, t } from '@engine/core/index.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import { musicVolume, sfx } from '@engine/audio/index.ts';
 import type { ArenaExample, ArenaMatch, ArenaPart } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
@@ -724,7 +725,10 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
         : null,
     expTitle: shares.some(share => share.exp > 0) ? t('dive.expTitle') : null,
     expShares: shares.map(share => diveExpShare(arena, dive, share)),
-    stranded: result.end === 'wipe' && !rescue ? t('dive.strandedNote', { floor: dive.floorIndex + 1 }) : null,
+    stranded:
+      result.end === 'wipe' && !rescue
+        ? t('dive.strandedNote', { floorText: dungeonFloorText(dive.dungeon, dive.floorIndex + 1) })
+        : null,
     rescue: rescue ? rescueLine(rescue) : null,
     rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
     rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
@@ -842,7 +846,7 @@ export function batchDiveResultModel(batch: GuildBatchResult): BatchDiveResultMo
     stranded:
       party.stranded === null
         ? t('result.batchNone')
-        : t('guild.rescuePlace', { dungeon: t(`dungeon.${party.dungeon}`), floor: party.stranded }),
+        : t('guild.rescuePlace', { floorText: dungeonFloorText(party.dungeon, party.stranded) }),
     isStranded: party.stranded !== null,
   }));
   const anyClear = batch.parties.some(party => party.end === 'clear');

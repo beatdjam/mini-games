@@ -2,6 +2,7 @@
 // a card's face or name opens the detail panel with the numbers, growth, experience, skills and conditions. The choices
 // are pure models; the draw functions below make the DOM from them.
 import { el, t } from '@engine/core/index.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import {
   EQUIPMENT_SLOTS,
   equipmentItem,
@@ -257,8 +258,7 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
     marks.push({
       kind: 'stranded',
       text: t('guild.stranded', {
-        dungeon: t(`dungeon.${stranded.dungeon}`),
-        floor: stranded.floor,
+        floorText: dungeonFloorText(stranded.dungeon, stranded.floor),
         left: stranded.left,
       }),
     });

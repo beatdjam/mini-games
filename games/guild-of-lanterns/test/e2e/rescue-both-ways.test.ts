@@ -60,7 +60,9 @@ function openHome(): void {
 function expectRescueDeparture(): void {
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
   expect(el('#glDiveNote').textContent).toBe(
-    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: deepestForestFloor() }),
+    t('guild.dungeonRescueTarget', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: deepestForestFloor() }),
+    }),
   );
 }
 

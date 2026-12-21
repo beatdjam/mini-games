@@ -38,7 +38,9 @@ test('the reception tab shows the scout cards, the rescue request and the guild 
   expect(rescue.hidden).toBe(false);
   const request = el('#glReceptionRescues .reception-rescue');
   expect(request.querySelector('.reception-rescue-place')?.textContent).toBe(
-    t('guild.rescuePlace', { dungeon: t('dungeon.forest'), floor: 2 }),
+    t('guild.rescuePlace', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 2 }),
+    }),
   );
   expect(request.querySelector('.reception-rescue-members')?.textContent).toBe(t('guild.rescueMembers', { n: 1 }));
   expect(request.querySelector('.reception-rescue-price')?.textContent).toBe(

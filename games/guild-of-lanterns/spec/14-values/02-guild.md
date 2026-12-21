@@ -8,7 +8,7 @@
 | `DIVE_TUNE.expPerFloor` | 10 | 抜けた1階あたりの経験値（試作の潜行） |
 | `DIVE_TUNE.moneyPerFloor` | 10 | お金; 抜けた1階あたりの `GuildProgress.money` |
 | `DIVE_TUNE.materialsPerFloor` | 2 | 素材; 抜けた1階あたりの `GuildProgress.materials` |
-| `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n 階を突破した」が最初に選ぶ階（最後の階の1つ手前まで） |
+| `DIVE_TUNE.defaultRetreatFloor` | 5 | 引き返す条件の「n階を突破した」が最初に選ぶ階（最後の階の1つ手前まで） |
 | `DIVE_TUNE.defaultRetreatHpPct` | 50 | %; 引き返す条件の「味方の合計 HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatAnyHpPct` | 50 | %; 引き返す条件の「誰か1人の HP」が最初に選ぶ割合 |
 | `DIVE_TUNE.defaultRetreatMpPct` | 30 | %; 引き返す条件の「魔法使いの MP」が最初に選ぶ割合 |
@@ -66,11 +66,11 @@
 | `BOSSES.forestLord.repeat.money` | 12 | お金; 2回目以降に倒したときに足す額 |
 | `BOSSES.forestLord.repeat.materials` | 4 | 素材; 2回目以降に倒したときに足す数 |
 
-名簿・スカウト・救助・施設・始めのお金・組の数の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE`・`PARTY_GROUP_TUNE` in `src/data/guild.ts`。すべて仮。
+仲間・スカウト・救助・施設・始めのお金・組の数の値は `GUILD_TUNE`・`SCOUT_TUNE`・`RESCUE_TUNE`・`FACILITY_TUNE`・`START_TUNE`・`PARTY_GROUP_TUNE` in `src/data/guild.ts`。すべて仮。
 
 | 名前 | 値 | 単位・意味 |
 | --- | --- | --- |
-| `GUILD_TUNE.rosterCap` | 8 | 人; 宿舎を建てる前の名簿の上限 |
+| `GUILD_TUNE.rosterCap` | 8 | 人; 宿舎を建てる前の仲間の上限 |
 | `PARTY_GROUP_TUNE.base` | 2 | 組; 作戦室を建てる前に持てる組の数 |
 | `SCOUT_TUNE.candidates` | 3 | 人; 受付が持つスカウトの候補の数 |
 | `SCOUT_TUNE.seed` | 1 | 種; 最初の候補の組 |
@@ -86,13 +86,13 @@
 | `RESCUE_TUNE.perFloor` | 1 | お金; 遭難した階1つあたりに足す値段 |
 | `RESCUE_TUNE.perMember` | 3 | お金; 遭難した仲間1人あたりに足す値段 |
 | `START_TUNE.money` | 30 | お金; 新しいギルドが持つお金 |
-| `FACILITY_TUNE.barracks.placesPerStage` | 2 | 人; 宿舎の段ごとに増える名簿の上限 |
-| `FACILITY_TUNE.warRoom.placesPerStage` | 1 | 組; 作戦室の段ごとに増える組の数 |
-| `FACILITY_TUNE.training.placesPerStage` | 1 | 人; 訓練所の段ごとに増える教師の数 |
+| `FACILITY_TUNE.barracks.placesPerStage` | 2 | 人; 宿舎の段階ごとに増える仲間の上限 |
+| `FACILITY_TUNE.warRoom.placesPerStage` | 1 | 組; 作戦室の段階ごとに増える組の数 |
+| `FACILITY_TUNE.training.placesPerStage` | 1 | 人; 訓練所の段階ごとに増える教師の数 |
 
-施設の段ごとの値段は `FACILITY_TUNE.<施設>.costs` in `src/data/guild.ts`。すべて仮。
+施設の段階ごとの値段は `FACILITY_TUNE.<施設>.costs` in `src/data/guild.ts`。すべて仮。
 
-| 施設 | 段1 | 段2 | 段3 |
+| 施設 | 段階1 | 段階2 | 段階3 |
 | --- | --- | --- | --- |
 | 宿舎 `barracks` | お金 30・素材 10 | お金 60・素材 20 | お金 100・素材 40 |
 | 作戦室 `warRoom` | お金 30・素材 10 | お金 60・素材 20 | お金 100・素材 40 |
@@ -113,8 +113,8 @@
 | `INHERITANCE_TUNE.ability.pctOfCap` | 10 | %; 教師の個人の上限のうち、能力の割合として渡す分 |
 | `INHERITANCE_TUNE.ability.generationMul` | 0.5 | 倍; 1つ後の世代に渡す能力の割合に掛ける値 |
 | `INHERITANCE_TUNE.ability.stats` | HP / 攻撃 / 防御 / 速さ | 能力; 継承した能力が掛かる項目 |
-| `INHERITANCE_TUNE.roundsPerStage` | 5 | 回; 潜行か試合をこなすたびに1つ数え、1段に要る回数 |
-| `INHERITANCE_TUNE.stages` | 3 | 段; 継承が完了する段の数 |
+| `INHERITANCE_TUNE.roundsPerStage` | 5 | 回; 潜行か試合をこなすたびに1つ数え、1区切りに要る回数 |
+| `INHERITANCE_TUNE.stages` | 3 | 区切り; 継承が完了する区切りの数 |
 | `INHERITANCE_TUNE.teacherApprentices` | 2 | 人; 教師1人が通算で教えられる弟子の数 |
 | `INHERITANCE_TUNE.apprenticeInheritances` | 2 | 回; 弟子1人が受けられる継承の数 |
 | `INHERITANCE_TUNE.capBoost.from` | 1 | レベル; 第1世代の教師が弟子の個人の上限を上げる最小の幅 |

@@ -566,7 +566,11 @@ test('the guild dive pays each member the same experience and names the stranded
   dive!.materials = 0;
   const wiped = guildDiveResultModel(progress, dive!);
   expect(wiped.expTitle).toBeNull();
-  expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));
+  expect(wiped.stranded).toBe(
+    t('dive.strandedNote', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 2 }),
+    }),
+  );
   expect(wiped.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
 });
 

@@ -2,6 +2,7 @@
 // right. The choices are pure models; the draw functions below make the DOM from them. Everything here is provisional
 // (仮).
 import { el, t } from '@engine/core/index.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import type { ActionKind } from '../../data/gambits.ts';
 import type { GrowthKind, MemberAptitude } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
@@ -374,8 +375,7 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   const place = document.createElement('span');
   place.className = 'reception-rescue-place';
   place.textContent = t('guild.rescuePlace', {
-    dungeon: t(`dungeon.${request.dungeon}`),
-    floor: request.floor,
+    floorText: dungeonFloorText(request.dungeon, request.floor),
   });
   const members = document.createElement('span');
   members.className = 'reception-rescue-members';

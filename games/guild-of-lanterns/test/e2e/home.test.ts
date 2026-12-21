@@ -42,7 +42,10 @@ test('the home screen shows the notice board under the receptionist', () => {
   const cards = [...document.querySelectorAll<HTMLElement>('#glHomeCards [data-home-card]')];
   expect(cards.map(node => node.dataset.homeCard)).toEqual(['rescue', 'match', 'member']);
   expect(card('rescue').querySelector('.home-card-name')!.textContent).toBe(
-    t('home.rescueTitle', { dungeon: t('dungeon.forest'), floor: 3, n: 2 }),
+    t('home.rescueTitle', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 3 }),
+      n: 2,
+    }),
   );
   expect(card('rescue').querySelector('.home-card-meta')!.textContent).toBe(t('home.rescueMeta', { n: 2 }));
   expect(card('match').querySelector('.home-card-name')!.textContent).toBe(t('arena.match.crypt'));
@@ -70,7 +73,9 @@ test('the stranded card has both rescue ways: go yourself, or request at the rec
   self.click();
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
   expect(el('#glDiveNote').textContent).toBe(
-    t('guild.dungeonRescueTarget', { dungeon: t('dungeon.forest'), floor: 3 }),
+    t('guild.dungeonRescueTarget', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 3 }),
+    }),
   );
   openHome();
 

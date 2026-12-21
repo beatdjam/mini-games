@@ -73,7 +73,7 @@
   - 早熟は `turnAt` のレベルまで伸びが大きく、そのあとは小さい。大器晩成はその逆で、普通はどのレベルも同じ割合。
   - 伸び方は2章の職業の伸びを各レベルに配る割合になる。`turnAt` より深いレベルでは、早熟と大器晩成の伸びは普通の伸びに近づく。
   - 最深のレベルでは `GROWTH_DEEP` の割合が能力に掛かる。大器晩成は `GROWTH_DEEP.late` だけ高く、早熟は `GROWTH_DEEP.early` だけ低く、普通は `GROWTH_DEEP.normal` のまま。
-  - 個人の成長の上限は `MEMBER_GROWTH_POOL.capMin`〜`capMax` から引く。この上限は `GROWTH_TUNE.maxLevel` より大きくてもよく、レベルはギルドの上限で止まる。この上限に届くと引退でき、最深のレベルより高い上限は最深のレベルに届いたものとして扱う（下の「名簿・解雇・引退・スカウト」）。
+  - 個人の成長の上限は `MEMBER_GROWTH_POOL.capMin`〜`capMax` から引く。この上限は `GROWTH_TUNE.maxLevel` より大きくてもよく、レベルはギルドの上限で止まる。この上限に届くと引退でき、最深のレベルより高い上限は最深のレベルに届いたものとして扱う（下の「仲間・解雇・引退・スカウト」）。
 - 仲間ごとに素質（能力のかたより）を持つ。仲間は `GuildMember.aptitude` に保存し、くじの値は `MEMBER_GROWTH_POOL.aptitude` in `src/data/memberPool.ts`。
   - 素質は HP・攻撃・防御・速さのうち `minStats`〜`maxStats` 項目に、`minPct`〜`maxPct` の間の `stepPct` 刻みで0でない割合を持つ。残りの項目は0になる。
   - 素質はギルドの種から引く列を1つ足して決める。顔・名前・気質・伸び方・上限・条件を引く列の順は変えない。
@@ -132,15 +132,15 @@
   - 効果の倍率は `memberEquipmentEffects` が、その仲間が付けている品だけから効果の種ごとにまとめる。
   - 潜行が各階で持つ最大 HP・MP・気力は、装備込みの `memberStats` から出し、戦闘の最大値と一致させる。
 
-### 名簿・解雇・引退・スカウト
+### 仲間・解雇・引退・スカウト
 
-- 名簿が持てる仲間の数は `GUILD_TUNE.rosterCap` と宿舎の段で決まる（下の「施設・教師・見習い」）。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
+- ギルドが持てる仲間の数は `GUILD_TUNE.rosterCap` と宿舎の段階で決まる（下の「施設・教師・見習い」）。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
 - 仲間は誰でも解雇できる。定義は `dismissMember` in `src/logic/guild/roster.ts`。
-  - 名簿の最後の1人、潜行中の仲間、遭難中の仲間、闘技場の組が空になる解雇は断る。
-  - 解雇した仲間は名簿・闘技場の組・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。
+  - 仲間の最後の1人、潜行中の仲間、遭難中の仲間、闘技場の組が空になる解雇は断る。
+  - 解雇した仲間は仲間・闘技場の組・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。
   - 遭難の待ちが尽きてロストした仲間も、`GuildProgress.departed` に残して戻さない。
 - 引退できるのは、個人の成長の上限に届いた仲間だけ。定義は `memberAtPersonalCap`・`retireMember` in `src/logic/guild/roster.ts`。
-  - 引退した仲間は名簿の人数に数え、闘技場の組にも潜行にも入らない。教師にだけなれる。
+  - 引退した仲間は仲間の人数に数え、闘技場の組にも潜行にも入らない。教師にだけなれる。
   - 引退した仲間が持つルールと経験は残る。
 - 受付はスカウトの候補を `SCOUT_TUNE.candidates` 人持つ。定義は `scoutCandidates`・`scoutPrice` in `src/logic/guild/scout.ts`。
   - 候補は職業・顔・名前・今のレベル・伸び方・個人の成長の上限・素質・キャラの条件を持つ。今のレベルは今のリーグの下限から、ギルドの上限の少し下まで。
@@ -149,20 +149,20 @@
   - 名前は候補が `member.name.` のキーを持ち、雇ったあともそのキーで画面に出す。`memberNameById` in `src/ui/members.ts`。
   - 値段は `SCOUT_TUNE.price` の基準・今のレベル・伸びしろ・素質の合計で決まる。
   - 候補はギルドの上限が上がったときと、潜行から帰ったときに入れ替わる。同じ種と同じ、名前に使った一覧なら同じ候補になる。
-  - 雇うとお金を払い、名簿に入る。作戦は職業の初めの作戦で、条件は職業のもの。
+  - 雇うとお金を払い、仲間に入る。作戦は職業の初めの作戦で、条件は職業のもの。
   - 候補とスカウトで来た仲間の顔は、くじで決めた顔の絵を出す。絵がまだ無い顔は職業の紋章で代わりにする。
 
 ### 施設・教師・見習い
 
-- 施設（票2569・票2638）は宿舎と作戦室と訓練所。建てる・増やす段ごとにお金と素材を払う。値は `FACILITY_TUNE` in `src/data/guild.ts`、仕組みは `buildFacility`・`facilityCost`・`facilityStage` in `src/logic/guild/facility.ts`。
-  - 宿舎は段ごとに名簿の上限を増やす。上限は `rosterCap` in `src/logic/guild/roster.ts`。
-  - 作戦室は段ごとに、ダンジョンへまとめて出せる組の数を増やす。組の数の上限は `PARTY_GROUP_TUNE.base` に作戦室の段を足した数で、`partyGroupCap` in `src/logic/guild/diveParty.ts`。作戦室は最初から建てられる。
-  - 訓練所は段ごとに教師の数を増やす。訓練所を建てるまで教師は置けない。`teacherCap`。
+- 施設（票2569・票2638）は宿舎と作戦室と訓練所。建てる・増やす段階ごとにお金と素材を払う。値は `FACILITY_TUNE` in `src/data/guild.ts`、仕組みは `buildFacility`・`facilityCost`・`facilityStage` in `src/logic/guild/facility.ts`。
+  - 宿舎は段階ごとに仲間の上限を増やす。上限は `rosterCap` in `src/logic/guild/roster.ts`。
+  - 作戦室は段階ごとに、ダンジョンへまとめて出せる組の数を増やす。組の数の上限は `PARTY_GROUP_TUNE.base` に作戦室の段階を足した数で、`partyGroupCap` in `src/logic/guild/diveParty.ts`。作戦室は最初から建てられる。
+  - 訓練所は段階ごとに教師の数を増やす。訓練所を建てるまで教師は置けない。`teacherCap`。
   - 訓練所は、ギルドに初めて個人の成長の上限に届いた仲間が出たときに開く（票2600）。開いたことはギルドの進み具合に覚え、その仲間がいなくなっても閉じない。定義は `trainingHallOpen`・`openTrainingHall`。
   - 訓練所が開く前は、施設のタブに訓練所の札を出さない。鍵の札も出さない。`facilityCards`。
-  - 段は表の最後で止まる。お金か素材が足りないときは建てない。訓練所が開く前は建てない。
+  - 段階は表の最後で止まる。お金か素材が足りないときは建てない。訓練所が開く前は建てない。
 - 教師は、個人の成長の上限に届いた仲間か、引退した仲間から置く。定義は `teacherEligible`・`appointTeacher` in `src/logic/guild/facility.ts`。
-  - 訓練所の段の数まで置ける。潜行中・遭難中・倒れている仲間は置かない。
+  - 訓練所の段階の数まで置ける。潜行中・遭難中・倒れている仲間は置かない。
   - 教師は闘技場の組にも潜行にも入らない。置くと闘技場の組から外す。
 - 見習いは教師1人につき1人置ける。定義は `appointApprentice` in `src/logic/guild/facility.ts`。
   - 見習いは出せる仲間から置く。置くと闘技場の組から外す。
@@ -170,7 +170,7 @@
   - 経験は `APPRENTICE_TUNE.expBase` に、教師のレベル × `APPRENTICE_TUNE.expPerTeacherLevel` を足した値。`apprenticeExperience`。
   - ギルドの上限と個人の成長の上限で止まり、入らない分は捨てる。
 - 教師の継承（票2669）は、見習いを付けるときに能力・技・条件のうち渡すものを1つ選んで始める。定義は `startInheritance`・`trainApprentices` in `src/logic/guild/facility.ts`、値は `INHERITANCE_TUNE` in `src/data/guild.ts`。
-  - 見習いが潜行か試合をこなすたびに1回数え、`INHERITANCE_TUNE.roundsPerStage` 回ごとに1段、`INHERITANCE_TUNE.stages` 段で完了して弟子に渡す。完了すると教師の見習いの枠が空く。
+  - 見習いが潜行か試合をこなすたびに1回数え、`INHERITANCE_TUNE.roundsPerStage` 回ごとに1区切り、`INHERITANCE_TUNE.stages` 区切りで完了して弟子に渡す。完了すると教師の見習いの枠が空く。
   - 教師1人は通算 `INHERITANCE_TUNE.teacherApprentices` 人まで教えられる。弟子1人は `INHERITANCE_TUNE.apprenticeInheritances` 回まで継承を受けられ、同じ種類は重ねない。
   - 能力は教師の個人の上限の `INHERITANCE_TUNE.ability.pctOfCap` % を HP・攻撃・防御・速さの割合として渡す。教師が継承を受けた世代ほど `INHERITANCE_TUNE.ability.generationMul` を掛けて少なくする。
   - 技は教師が覚えた熟練の技のうち1つを渡す。条件は教師のキャラの条件を渡す。
