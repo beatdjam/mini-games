@@ -935,6 +935,7 @@
 
 .roster-marks {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
@@ -965,6 +966,32 @@
 .roster-mark-downed,
 .roster-mark-stranded {
   color: var(--gl-danger);
+}
+
+.roster-mark-equipReady,
+.roster-mark-retireReady {
+  border-color: var(--gl-frame-outer);
+  background: var(--gl-lamp);
+  color: var(--gl-chip-run-ink);
+  font-weight: 800;
+}
+
+button.roster-mark-equipReady {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+button.roster-mark-equipReady:hover {
+  border-color: var(--gl-frame-outer);
+  background: var(--gl-lamp);
+  color: var(--gl-chip-run-ink);
+}
+
+button.roster-mark-equipReady:active {
+  background: var(--gl-lamp-deep);
+  color: var(--gl-chip-run-ink);
 }
 
 .roster-summary {

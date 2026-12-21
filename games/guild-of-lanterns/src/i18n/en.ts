@@ -553,6 +553,8 @@ LANG.en = {
     'guild.dismiss': 'Dismiss',
     'guild.retire': 'Retire',
     'guild.retired': 'Retired',
+    'guild.retireReady': 'Can retire',
+    'guild.equipReady': 'Item to equip',
     'guild.makeTeacher': 'Make teacher',
     'guild.dismissConfirm': 'Dismiss {name}? This cannot be undone.',
     'guild.clear.title': 'Clear',
