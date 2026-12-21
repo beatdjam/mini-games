@@ -569,7 +569,8 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
-  for (const mark of card.marks) item.classList.add(mark.kind);
+  // The arena mark takes a prefixed class: a bare `arena` would pick up the build screen's `.arena` box.
+  for (const mark of card.marks) item.classList.add(mark.kind === 'arena' ? 'roster-in-arena' : mark.kind);
   // The portrait is the card's way into the detail panel.
   const memberName = memberNameText(member);
   const portrait = document.createElement('button');
