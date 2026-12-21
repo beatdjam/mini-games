@@ -17,6 +17,7 @@ import {
   freshGuild,
   hordeConqueredGuild,
   hordeLastMatchGuild,
+  noviceConqueredBeforeBossGuild,
   noviceConqueredGuild,
 } from '../fixtures.ts';
 import {
@@ -650,6 +651,27 @@ test('a guild dive result shows the first boss defeat and its first reward when 
       materials: BOSSES.forestLord.first.materials,
     }),
     unlock: t('boss.leagueUnlocked', { league: t('league.horde') }),
+  });
+});
+
+test('a guild dive with everyone at the cap at a boss gate leads on to the forest departure', () => {
+  const progress = noviceConqueredBeforeBossGuild();
+  const cap = guildLevelCap(progress.conquered.length);
+  for (const id of progress.arenaParty.members) progress.memberExp[id] = experienceForLevel(cap);
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members: progress.arenaParty.members.slice(0, 3),
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'clear';
+  dive!.depth = 1;
+  const model = guildDiveResultModel(progress, dive!);
+  expect(model.next).toEqual({
+    kind: 'match',
+    label: t('home.goDungeon', { dungeon: t('dungeon.forest') }),
+    target: { kind: 'dungeon', dungeon: 'forest' },
   });
 });
 
