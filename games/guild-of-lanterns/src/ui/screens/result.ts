@@ -95,7 +95,7 @@ export function resultNextModel(arena: GuildProgress, context: ResultNextContext
   }
   if (context.dive && context.end !== 'wipe' && growLevels(arena).length === 0) {
     const match = cards.find(card => card.kind === 'match');
-    if (match) return nextFromCard('match', match, t('battle.next'));
+    if (match) return nextFromCard('match', match, match.target.kind === 'match' ? t('battle.next') : match.go);
   }
   if (!context.dive && context.conquered) {
     return { kind: 'dungeons', label: t('result.goDungeons'), target: { kind: 'dungeons' } };

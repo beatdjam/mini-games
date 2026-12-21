@@ -18,6 +18,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { makeCondition } from '../save.ts';
+import { rosterDetailElement } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -151,6 +152,11 @@ export function renderArchive(options: ArchiveRenderOptions): void {
   box.replaceChildren();
   const model = archiveModel(guildArena(), options.opponentCount);
   for (const group of model.groups) box.append(archiveGroup(group));
+  const panel = box.closest<HTMLElement>('.guild-panel');
+  if (!panel) return;
+  panel.querySelector('.roster-detail')?.remove();
+  const detail = rosterDetailElement(options.opponentCount);
+  if (detail) panel.append(detail);
 }
 
 // One kind of part under its own heading, so the archive reads as three small lists.
@@ -205,7 +211,7 @@ function archiveItem(item: ArchiveItemModel): HTMLElement {
 }
 
 // The faces of the members who hold a part, or one word when every member does. Each face keeps the member's name in
-// its title, so the card stays names and numbers.
+// its title and opens the member's detail; the card stays names and numbers.
 function archiveHolders(holders: ArchiveHoldersModel): HTMLElement {
   const box = document.createElement('span');
   box.className = 'archive-holders';
@@ -219,13 +225,19 @@ function archiveHolders(holders: ArchiveHoldersModel): HTMLElement {
   for (const id of holders.ids) {
     const member = memberDef(guildArena(), id);
     const title = member ? memberNameText(member) : '';
-    box.append(
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'archive-holder';
+    button.dataset.facilityOpenMember = id;
+    button.setAttribute('aria-label', title);
+    button.append(
       faceImage({
         className: 'archive-face',
         src: member ? (memberFaceUrl(member) ?? emblemImage(member.classKind)) : '',
         title,
       }),
     );
+    box.append(button);
   }
   return box;
 }

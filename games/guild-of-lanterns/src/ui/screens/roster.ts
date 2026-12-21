@@ -8,6 +8,7 @@ import {
   equipmentItem,
   itemUsableBy,
   type EquipmentBonus,
+  type EquipmentItem,
   type EquipmentSlot,
 } from '../../data/equipment.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
@@ -78,7 +79,16 @@ let detailSkill: ActionKind | null = null;
 let detailEquipmentSlot: EquipmentSlot | null = null;
 
 export type RosterMarkKind =
-  'arena' | 'diveParty' | 'diving' | 'stranded' | 'downed' | 'retired' | 'teacher' | 'apprentice';
+  | 'arena'
+  | 'diveParty'
+  | 'diving'
+  | 'stranded'
+  | 'downed'
+  | 'retired'
+  | 'teacher'
+  | 'apprentice'
+  | 'equipReady'
+  | 'retireReady';
 
 export interface RosterMarkModel {
   kind: RosterMarkKind;
@@ -112,6 +122,11 @@ export interface RosterCardModel {
 
 export interface RosterModel {
   cards: RosterCardModel[];
+}
+
+export interface RosterCardFlags {
+  canEquip: boolean;
+  canRetire: boolean;
 }
 
 export interface RosterStatModel {
@@ -240,8 +255,20 @@ export function rosterModel(arena: GuildProgress): RosterModel {
   };
 }
 
+// The action marks a card carries: a warehouse item the member can put in a slot, or retirement at its own cap.
+// A diving member cannot retire, and the tab's badge counts the same two flags.
+export function rosterCardFlags(arena: GuildProgress, id: string): RosterCardFlags {
+  const member = memberDef(arena, id);
+  if (!member) return { canEquip: false, canRetire: false };
+  const canEquip = EQUIPMENT_SLOTS.some(slot => warehouseItemsFor(arena, member, slot).length > 0);
+  const canRetire =
+    memberAtPersonalCap(arena, id) && !arena.retired.includes(id) && !divingMemberIds(arena).includes(id);
+  return { canEquip, canRetire };
+}
+
 // One card's choices: the level against the cap, the state marks, and the revive, dismiss and retire buttons. The
-// marks come in the order a member meets them: the arena's party, a dive, a wipe, retirement, the training hall.
+// marks come in the order a member meets them: the arena's party, a dive, a wipe, retirement, the training hall, then
+// the actions it can take.
 export function rosterCardModel(arena: GuildProgress, id: string): RosterCardModel {
   const stranded = arena.stranded[id] ?? null;
   const downed = arena.downed.includes(id);
@@ -250,6 +277,7 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
   const diving = divingMemberIds(arena).includes(id);
   const inParty = arena.arenaParty.members.includes(id);
   const divePartyAt = arena.diveParties.findIndex(party => party.members.includes(id));
+  const flags = rosterCardFlags(arena, id);
   const marks: RosterMarkModel[] = [];
   if (inParty) marks.push({ kind: 'arena', text: t('guild.arenaParty') });
   if (divePartyAt >= 0) marks.push({ kind: 'diveParty', text: t('guild.divePartyName', { n: divePartyAt + 1 }) });
@@ -267,6 +295,8 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
   if (retired) marks.push({ kind: 'retired', text: t('guild.retired') });
   if (arena.teachers.includes(id)) marks.push({ kind: 'teacher', text: t('guild.teacher') });
   else if (apprenticeOf(arena, id) !== null) marks.push({ kind: 'apprentice', text: t('guild.apprentice') });
+  if (flags.canEquip) marks.push({ kind: 'equipReady', text: t('guild.equipReady') });
+  if (flags.canRetire) marks.push({ kind: 'retireReady', text: t('guild.retireReady') });
   const path = memberLevelProgress(arena, id);
   const reviveReason =
     downed && arena.materials < WIPE_TUNE.reviveMaterials
@@ -414,18 +444,26 @@ interface RosterDetailInput {
   hire: RosterHireModel | null;
 }
 
+// The warehouse items that fit one of the member's slots and its class, in warehouse order. The detail's slot list
+// and the card's equip mark both read this.
+function warehouseItemsFor(arena: GuildProgress, member: GuildMember, slot: EquipmentSlot): EquipmentItem[] {
+  return [...new Set(arena.warehouse)].flatMap(id => {
+    const item = equipmentItem(id);
+    return item && item.slot === slot && itemUsableBy(item, member.classKind) ? [item] : [];
+  });
+}
+
 // A member's three equipment slots: what each holds and the warehouse items that fit it.
 function memberEquipmentSlots(arena: GuildProgress, member: GuildMember): RosterEquipmentSlotModel[] {
   const loadout = arena.equipment[member.id];
-  const held = [...new Set(arena.warehouse)];
   return EQUIPMENT_SLOTS.map(slot => {
     const equippedId = loadout?.[slot] ?? null;
     const equipped = equippedId ? equipmentItem(equippedId) : undefined;
-    const choices = held.flatMap(id => {
-      const item = equipmentItem(id);
-      if (!item || item.slot !== slot || !itemUsableBy(item, member.classKind)) return [];
-      return [{ id: item.id, name: t(item.name), bonus: equipmentBonusText(item) }];
-    });
+    const choices = warehouseItemsFor(arena, member, slot).map(item => ({
+      id: item.id,
+      name: t(item.name),
+      bonus: equipmentBonusText(item),
+    }));
     return {
       slot,
       label: equipmentSlotName(slot),
@@ -531,7 +569,8 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
-  for (const mark of card.marks) item.classList.add(mark.kind);
+  // The arena mark takes a prefixed class: a bare `arena` would pick up the build screen's `.arena` box.
+  for (const mark of card.marks) item.classList.add(mark.kind === 'arena' ? 'roster-in-arena' : mark.kind);
   // The portrait is the card's way into the detail panel.
   const memberName = memberNameText(member);
   const portrait = document.createElement('button');
@@ -575,11 +614,22 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     const marks = document.createElement('div');
     marks.className = 'roster-marks';
     for (const mark of card.marks) {
-      const node = document.createElement('span');
-      node.className = `roster-mark roster-mark-${mark.kind}`;
-      node.dataset.mark = mark.kind;
-      node.textContent = mark.text;
-      marks.append(node);
+      if (mark.kind === 'equipReady') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `roster-mark roster-mark-${mark.kind}`;
+        button.dataset.mark = mark.kind;
+        button.dataset.rosterOpen = member.id;
+        button.dataset.rosterEquipMark = member.id;
+        button.textContent = mark.text;
+        marks.append(button);
+      } else {
+        const node = document.createElement('span');
+        node.className = `roster-mark roster-mark-${mark.kind}`;
+        node.dataset.mark = mark.kind;
+        node.textContent = mark.text;
+        marks.append(node);
+      }
     }
     body.append(marks);
   }

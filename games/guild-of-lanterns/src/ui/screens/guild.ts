@@ -1,14 +1,11 @@
 // The guild screen's frame: the five top tabs and the clear screen. The lists behind each tab come from the screens
 // and arrive as the painters below; the frame draws only the tab that is showing.
 import { el, t } from '@engine/core/index.ts';
-import { equipmentItem, itemUsableBy } from '../../data/equipment.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import {
-  divingMemberIds,
   facilityCost,
   guildLevelCap,
   leagueConquered,
-  memberAtPersonalCap,
   memberDef,
   shopStock,
   trainingHallOpen,
@@ -29,7 +26,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { memberNameText, portraitUrl } from '../members.ts';
-import { closeRosterDetail } from './roster.ts';
+import { closeRosterDetail, rosterCardFlags } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -73,18 +70,11 @@ export function guildTabBadges(arena: GuildProgress): GuildTabBadges {
 }
 
 function rosterBadgeCount(arena: GuildProgress): number {
-  const diving = new Set(divingMemberIds(arena));
-  const usable = arena.warehouse.flatMap(id => {
-    const item = equipmentItem(id);
-    return item ? [item] : [];
-  });
   let count = 0;
   for (const id of arena.roster) {
-    const member = memberDef(arena, id);
-    if (!member) continue;
-    const canRetire = memberAtPersonalCap(arena, id) && !arena.retired.includes(id) && !diving.has(id);
-    const canEquip = usable.some(item => itemUsableBy(item, member.classKind));
-    if (canRetire || canEquip) count++;
+    const flags = rosterCardFlags(arena, id);
+    if (!flags) continue;
+    if (flags.canEquip || flags.canRetire) count++;
   }
   return count;
 }

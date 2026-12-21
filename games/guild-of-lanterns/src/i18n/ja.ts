@@ -547,6 +547,8 @@ LANG.ja = {
     'guild.dismiss': '解雇',
     'guild.retire': '引退',
     'guild.retired': '引退',
+    'guild.retireReady': '引退できる',
+    'guild.equipReady': '付けられる品',
     'guild.makeTeacher': '教師にする',
     'guild.dismissConfirm': '「{name}」を解雇する。戻せない。',
     'guild.clear.title': 'クリア',

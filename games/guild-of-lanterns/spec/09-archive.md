@@ -5,7 +5,8 @@
   - 基本の行動は `COMMON_ACTIONS` in `src/data/gambits.ts` の `attack`・`guard`・`moveFront`・`moveBack`。職業の技は作戦の一覧に入らず、仲間の熟練で覚える（10章）。
   - 作戦の枠は制覇で必ず増える（8章）。
   - 組めるのは、その仲間が持つ条件と行動だけ。行動に合わない条件は組めない（6章）。`memberRuleAllowed` が許さない組は保存から読み直しても落とす。
-- 作戦の札には、その作戦を持っている仲間の顔を小さく並べる。顔は 64 の絵をぼかさずに縮め、名前はマウスを載せたときの `title` に出す。定義は `archivePartHolders` in `src/logic/arena.ts`・`archiveItem` in `src/ui/screens/archive.ts`。
+- 作戦の札には、その作戦を持っている仲間の顔を小さく並べる。顔は 64 の絵をぼかさずに縮め、名前はマウスを載せたときの `title` と読み上げ用の `aria-label` に出す。定義は `archivePartHolders` in `src/logic/arena.ts`・`archiveItem` in `src/ui/screens/archive.ts`。
+  - 顔は押せて、押すと作戦の一覧のタブの上にその仲間の詳細を開き、閉じると作戦の一覧に戻る。縦持ちでは顔の大きさを変えず、押す所だけを 44px 以上の四角に広げる。
   - 条件・行動・作戦の枠の札を選ぶとチップの音を、行を入れ替えると行の音を鳴らす（15章）。
   - 条件は職業とキャラの表（10章）が持つ条件で決める。
   - 行動は、その仲間が熟練の段で組める行動で決める。

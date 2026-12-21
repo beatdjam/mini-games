@@ -59,6 +59,8 @@
       - これから覚える技は名前を「？」にし、その段に要る制覇の数だけを「制覇であと n」で出す。`conquestsUntilRank` in `src/logic/mastery.ts`。
       - 受付のスカウトの候補の札の顔か名前を押すと、同じ詳細の画面を開く。経験の帯の代わりに「雇う前」と出し、画面の下に「雇う」を置く。押せないときは札と同じく理由を出し、雇うと画面を閉じて仲間に入り、雇った仲間の詳細を開く。定義は `openScoutDetail`・`hireReceptionScout` in `src/ui/screens/reception.ts`。
     - 状態の印は「闘技場の組」・入っている潜る組の名前・「潜行中」「遭難」「倒れた」「引退」「教師」「見習い」。闘技場の組にいる仲間は他の印も並べて出し、遭難にはダンジョンと階・残りの回数も添える。定義は `rosterCardModel`。
+    - 札には、倉庫に付けられる品がある人に「付けられる品」、引退できる人に「引退できる」の印を出す。どちらもタブの印と同じ色にし、数え方はタブの印と同じ関数を使う（票2681）。タブの数と、印のある札の数は一致する。定義は `rosterCardModel`・`rosterCardFlags` in `src/ui/screens/roster.ts`・`guildTabBadges` in `src/ui/screens/guild.ts`。
+      - 「付けられる品」の印は押せ、押すとその人の詳細を開いて装備の欄を見せる。
     - 倒れた仲間の印には休養の残りを「倒れた（休養 あと n）」の形で添える（`GuildProgress.downedRest`）。
     - 倒れた仲間の札には、`WIPE_TUNE.reviveMaterials` の素材を払う蘇生のボタンを出す。定義は `reviveGuildMember`。
     - 札には「解雇」のボタンを出す。押すと確認を1回出し、確かめたら仲間の一覧から消える。定義は `dismissRosterMember`。

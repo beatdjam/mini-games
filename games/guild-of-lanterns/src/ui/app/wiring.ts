@@ -66,6 +66,17 @@ import {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
+// Bring the member detail's equipment section into the panel's view when the card's equip mark opened it.
+function revealRosterEquipment(): void {
+  const card = document.querySelector<HTMLElement>('#glRosterDetail .roster-detail-card');
+  const section = card?.querySelector<HTMLElement>('[data-roster-equipment]');
+  if (!card || !section) return;
+  const cardRect = card.getBoundingClientRect();
+  const sectionRect = section.getBoundingClientRect();
+  if (sectionRect.top < cardRect.top) card.scrollTop += sectionRect.top - cardRect.top - 8;
+  else if (sectionRect.bottom > cardRect.bottom) card.scrollTop += sectionRect.bottom - cardRect.bottom + 8;
+}
+
 // On a phone held upright the plan sheet waits under the board until a press brings it up; a wide screen ignores the
 // mark and keeps its column.
 function openBuildSheet(): void {
@@ -414,6 +425,7 @@ function wireGuildRoot(w: Wiring): void {
     if (open) {
       openRosterDetail(open.dataset.rosterOpen ?? '');
       renderGuild(w.guildPanes);
+      if (open.dataset.rosterEquipMark !== undefined) revealRosterEquipment();
       return;
     }
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
@@ -536,6 +548,12 @@ function wireGuildRoot(w: Wiring): void {
       if (apprentice.querySelector<HTMLButtonElement>('.facility-place-toggle')?.disabled) return;
       toggleFacilityPicker('apprentice', Number(apprentice.dataset.facilityApprentice), refresh);
     }
+  });
+  $('glArchive').addEventListener('click', event => {
+    const openMember = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-facility-open-member]');
+    if (!openMember) return;
+    openRosterDetail(openMember.dataset.facilityOpenMember ?? '');
+    renderGuild(w.guildPanes);
   });
   $('glShop').addEventListener('click', event => {
     const target = event.target as HTMLElement;

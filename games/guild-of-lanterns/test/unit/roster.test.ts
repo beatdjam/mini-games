@@ -13,9 +13,11 @@ import {
 } from '../../src/logic/arena.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
 import { conquestsUntilRank } from '../../src/logic/mastery.ts';
+import { createGuildDive } from '../../src/logic/guildDive.ts';
 import { describeAction } from '../../src/ui/describe.ts';
+import { guildTabBadges } from '../../src/ui/screens/guild.ts';
 import { allLeaguesConqueredGuild, freshGuild } from '../fixtures.ts';
-import { rosterCardModel, rosterDetailModel, rosterModel } from '../../src/ui/screens/roster.ts';
+import { rosterCardFlags, rosterCardModel, rosterDetailModel, rosterModel } from '../../src/ui/screens/roster.ts';
 
 test('the roster lists every member in the guild order with the arena party marked', () => {
   const model = rosterModel(freshGuild());
@@ -259,6 +261,56 @@ test('a scout detail names why it cannot hire when the guild is short of money o
     disabled: true,
     reason: t('reason.rosterFull', { have: 8, cap: rosterCap(full) }),
   });
+});
+
+test('a card marks a usable warehouse item and retirement, and the marks follow the tab badge', () => {
+  const arena = freshGuild();
+  arena.warehouse = ['ironSword'];
+  expect(rosterCardFlags(arena, 'swordsman-1')).toEqual({ canEquip: true, canRetire: false });
+  expect(rosterCardFlags(arena, 'archer-1')).toEqual({ canEquip: false, canRetire: false });
+  const swordCard = rosterCardModel(arena, 'swordsman-1');
+  expect(swordCard.marks.find(mark => mark.kind === 'equipReady')?.text).toBe(t('guild.equipReady'));
+  expect(rosterCardModel(arena, 'swordsman-2').marks.map(mark => mark.kind)).toContain('equipReady');
+  expect(rosterCardModel(arena, 'archer-1').marks.map(mark => mark.kind)).not.toContain('equipReady');
+  const marked = (): number =>
+    rosterModel(arena).cards.filter(card =>
+      card.marks.some(mark => mark.kind === 'equipReady' || mark.kind === 'retireReady'),
+    ).length;
+  expect(marked()).toBe(2);
+  expect(guildTabBadges(arena).roster).toBe(marked());
+
+  // Armor fits every class, and a member who can both equip and retire is still one marked card.
+  arena.warehouse = ['leatherArmor'];
+  expect(marked()).toBe(arena.roster.length);
+  expect(guildTabBadges(arena).roster).toBe(marked());
+
+  const capped = allLeaguesConqueredGuild();
+  capped.memberExp['swordsman-2'] = experienceForLevel(memberPersonalCapOf(capped, 'swordsman-2'));
+  capped.warehouse = ['ironSword'];
+  const both = rosterCardModel(capped, 'swordsman-2');
+  expect(both.retire).not.toBeNull();
+  expect(both.marks.find(mark => mark.kind === 'retireReady')?.text).toBe(t('guild.retireReady'));
+  expect(both.marks.map(mark => mark.kind)).toEqual(expect.arrayContaining(['equipReady', 'retireReady']));
+  expect(guildTabBadges(capped).roster).toBe(
+    rosterModel(capped).cards.filter(card =>
+      card.marks.some(mark => mark.kind === 'equipReady' || mark.kind === 'retireReady'),
+    ).length,
+  );
+
+  // A diving member cannot retire yet, so neither the badge nor the card counts them as ready to retire.
+  const diving = allLeaguesConqueredGuild();
+  diving.memberExp['swordsman-2'] = experienceForLevel(memberPersonalCapOf(diving, 'swordsman-2'));
+  expect(
+    createGuildDive(diving, {
+      dungeon: 'forest',
+      seed: 1,
+      members: ['swordsman-2'],
+      retreat: [{ when: { kind: 'never' } }],
+    }),
+  ).not.toBeNull();
+  expect(rosterCardFlags(diving, 'swordsman-2')).toEqual({ canEquip: false, canRetire: false });
+  expect(rosterCardModel(diving, 'swordsman-2').marks.map(mark => mark.kind)).not.toContain('retireReady');
+  expect(guildTabBadges(diving).roster).toBe(0);
 });
 
 test('the conquests still needed for a rank fall as leagues are conquered', () => {
