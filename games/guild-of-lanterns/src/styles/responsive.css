@@ -584,10 +584,30 @@
   #glGuild .home-card-multi .home-card-actions {
     grid-column: 1 / -1;
     grid-row: 4;
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 0;
   }
   #glGuild .home-card-multi .home-card-action {
-    align-items: flex-start;
+    align-items: stretch;
+  }
+  /* The short count sits beside the name, so the two ways fit under it without a fourth line. */
+  #glGuild .home-card-multi .home-card-meta {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    justify-self: end;
+    white-space: nowrap;
+  }
+  /* Two ways side by side: each takes half the row and keeps its words on one line. */
+  #glGuild .home-card-multi .home-card-go {
+    width: 100%;
+    padding: 0 6px;
+    font-size: var(--gl-font-small);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   #glGuild .home-entries {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -596,8 +616,8 @@
     margin-bottom: auto;
   }
   #glGuild .home-entry {
-    min-height: 92px;
-    padding: 12px;
+    min-height: 64px;
+    padding: 6px 12px;
     border: 1px solid var(--gl-line);
     background: var(--gl-raised);
   }
