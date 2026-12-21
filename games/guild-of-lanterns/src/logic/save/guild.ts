@@ -73,8 +73,9 @@ import type {
   SettledDive,
   WearCut,
 } from '../dive.ts';
-import { clampExperience, memberLevelCap } from '../growth.ts';
+import { clampExperience, guildLevelCap, memberLevelCap } from '../growth.ts';
 import { masteryRankCap } from '../mastery.ts';
+import { shopStockAtCap } from '../guild/equipment.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../guild/scout.ts';
 import { addDiveCarry } from '../guild/carry.ts';
 import { clampDungeonWear, zeroDungeonWear } from '../guild/diveWear.ts';
@@ -85,7 +86,7 @@ import { ACTION_KINDS, CONDITION_KINDS, parseGambitRule } from './page.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 32;
+export const ARENA_SAVE_VERSION = 33;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -115,6 +116,8 @@ export interface RawGuildSave {
   materials?: unknown;
   warehouse?: unknown;
   equipment?: unknown;
+  seenShop?: unknown;
+  seenScouts?: unknown;
   guildSeed?: unknown;
   members?: unknown;
   scouts?: unknown;
@@ -194,7 +197,25 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
   // Version 31 kept no inheritance's teacher name and no home line for a finished inheritance: each saved inherited
   // kind reads without a teacher name, and the home starts without the line.
   31: raw => ({ ...raw, homeInheritanceFact: null }),
+  // Version 32 kept no record of the shop stock and scout candidates the guild had seen: every item in stock and
+  // candidate at the desk counts as seen, so an older guild opens without a badge.
+  32: raw => ({
+    ...raw,
+    seenShop: shopStockAtCap(guildLevelCap(conqueredLeagues(clampCleared(raw.cleared)).length)).map(item => item.id),
+    seenScouts: savedScoutIds(raw.scouts),
+  }),
 };
+
+function savedScoutIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids: string[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const id = (item as Record<string, unknown>).id;
+    if (typeof id === 'string' && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
 
 function withEmptyInheritanceMembers(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
@@ -374,6 +395,14 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   }
   const warehouse = readWarehouse(data.warehouse);
   const equipment = readEquipment(data.equipment, roster, members);
+  const seenShop = readSeenIds(
+    data.seenShop,
+    shopStockAtCap(guildLevelCap(conquered.length)).map(item => item.id),
+  );
+  const seenScouts = readSeenIds(
+    data.seenScouts,
+    scouts.map(scout => scout.id),
+  );
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
   const fallbacks = readFallbacks(data.fallbacks, roster, members);
   const arenaParty = readArenaParty(saved.arenaParty, roster, cleared);
@@ -411,6 +440,8 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     materials: readCount(data.materials),
     warehouse,
     equipment,
+    seenShop,
+    seenScouts,
     guildSeed,
     members,
     scouts,
@@ -498,6 +529,8 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
     materials: progress.materials,
     warehouse: progress.warehouse,
     equipment: progress.equipment,
+    seenShop: progress.seenShop,
+    seenScouts: progress.seenScouts,
     guildSeed: progress.guildSeed,
     members: progress.members,
     scouts: progress.scouts,
@@ -1243,6 +1276,16 @@ function isMemberId(id: string): boolean {
 
 function isScoutId(id: string): boolean {
   return /^scout-\d+-\d+$/.test(id);
+}
+
+// The item ids the guild has seen, kept to the ones still at the shop or desk, once each.
+function readSeenIds(raw: unknown, allowed: readonly string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  const allowedIds = new Set(allowed);
+  return raw
+    .filter(isString)
+    .filter(id => allowedIds.has(id))
+    .filter(unique);
 }
 
 // The equipment items in the guild's warehouse, one entry per copy. An item the game no longer knows is dropped.

@@ -15,6 +15,7 @@ import {
   dungeonWearStage,
   memberDef,
   partyGroupCap,
+  rescueRequests,
   type DungeonWearStage,
   type GuildProgress,
 } from '../../logic/arena.ts';
@@ -26,7 +27,8 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
 import { foeSourceUrl } from '../monsters.ts';
-import { reasonNode } from '../reasons.ts';
+import { dungeonFloorText } from '../floorName.ts';
+import { emptyDivePartyReason, reasonNode } from '../reasons.ts';
 import { formatRetreat } from './departure.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -44,19 +46,24 @@ export interface DungeonCardModel {
   rewardLabel: string;
   foes: EnemyKind[];
   rescueFloor: number | null;
+  rescueCost: number | null;
   lockedLine: string | null;
 }
 
-// The dungeon cards' choices: which dungeon is open, the floors and foes it brings, and the rescue way in when a
+// The dungeon cards' choices: which dungeon is open, the floors and foes it brings, and the rescue ways in when a
 // member waits inside.
 export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
   const wearShown = true;
+  const requests = rescueRequests(arena);
   return DUNGEON_IDS.map(id => {
     const def = DUNGEONS[id];
     const open = dungeonOpen(arena, id);
     const wear = dungeonWearOf(arena.dungeonWear, id);
     const wearStage = dungeonWearStage(wear);
     const record = dungeonRecordOf(arena.dungeonRecords, id);
+    const rescueFloor = deepestStrandedFloor(arena, id);
+    const request =
+      rescueFloor === null ? null : requests.find(item => item.dungeon === id && item.floor === rescueFloor);
     return {
       id,
       open,
@@ -69,7 +76,8 @@ export function dungeonCardsModel(arena: GuildProgress): DungeonCardModel[] {
       wearLabel: t(`dungeon.wear.${wearStage}`),
       rewardLabel: t('dungeon.rewardPct', { pct: dungeonWearRewardPct(wear) }),
       foes: dungeonEnemyKinds(id),
-      rescueFloor: deepestStrandedFloor(arena, id),
+      rescueFloor,
+      rescueCost: request?.cost ?? null,
       lockedLine: open ? null : t('guild.dungeonLocked', { league: t(`league.${def.openLeague}`) }),
     };
   });
@@ -147,7 +155,9 @@ export function divePartyModels(arena: GuildProgress): DivePartyModel[] {
       })),
       retreats: party.retreat.map(rule => formatRetreat(rule.when)),
       diveIndex: dive ? diveIndex : null,
-      status: dive ? t('guild.diveDiving', { floor: guildDiveFloor(dive) }) : null,
+      status: dive
+        ? t('guild.diveDiving', { floorText: dungeonFloorText(party.destination as DungeonId, guildDiveFloor(dive)) })
+        : null,
       launchable: departure.picks.length > 0,
       empty: members.length === 0,
     };
@@ -205,7 +215,10 @@ function divePartyList(arena: GuildProgress): HTMLElement {
   const addBox = document.createElement('div');
   addBox.className = 'dive-party-add-box';
   addBox.append(add);
-  const addReason = reasonNode(addDisabled ? t('reason.partyCap', { n: partyGroupCap(arena) }) : null);
+  const addReason = reasonNode(
+    addDisabled ? t('reason.partyCap', { n: partyGroupCap(arena) }) : null,
+    addDisabled ? { kind: 'warRoom' } : null,
+  );
   if (addReason) addBox.append(addReason);
   section.append(addBox);
   return section;
@@ -297,7 +310,9 @@ function divePartyCard(model: DivePartyModel): HTMLElement {
     const launchAction = document.createElement('div');
     launchAction.className = 'dive-party-action';
     launchAction.append(launch);
-    const launchReason = reasonNode(launchDisabled ? t('reason.partyEmpty') : null);
+    const launchReason = reasonNode(
+      launchDisabled ? (emptyDivePartyReason(guildArena(), model.id) ?? t('reason.partyEmpty')) : null,
+    );
     if (launchReason) launchAction.append(launchReason);
     actions.append(edit, launchAction);
   }
@@ -378,7 +393,12 @@ function dungeonCard(model: DungeonCardModel): HTMLElement {
       rescue.className = 'gl-btn';
       rescue.dataset.dungeonRescue = model.id;
       rescue.textContent = t('guild.dungeonRescue');
-      actions.append(rescue);
+      const order = document.createElement('button');
+      order.type = 'button';
+      order.className = 'gl-btn';
+      order.dataset.dungeonRescueOrder = model.id;
+      order.textContent = t('guild.rescueOrderGo', { n: model.rescueCost ?? 0 });
+      actions.append(rescue, order);
     }
     body.append(actions);
   } else if (model.lockedLine) {
@@ -413,8 +433,7 @@ export function renderDiveStates(): void {
     const names = dive.members.map(member => memberNameById(arena, member.id)).join(t('list.sep'));
     const row = stateRow(
       t('guild.diveStateRow', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: guildDiveFloor(dive),
+        floorText: dungeonFloorText(dive.dungeon, guildDiveFloor(dive)),
         total: DUNGEONS[dive.dungeon].floors.length,
         names,
       }),
@@ -423,7 +442,7 @@ export function renderDiveStates(): void {
     side.className = 'dive-state-actions';
     const status = document.createElement('span');
     status.className = 'gl-chip dive-state-status';
-    status.textContent = t('guild.diveDiving', { floor: guildDiveFloor(dive) });
+    status.textContent = t('guild.diveDiving', { floorText: dungeonFloorText(dive.dungeon, guildDiveFloor(dive)) });
     side.append(status);
     appendDiveActions(side, index);
     row.append(side);
@@ -435,8 +454,7 @@ export function renderDiveStates(): void {
     rows.push(
       stateRow(
         t('guild.strandedGroup', {
-          dungeon: t(`dungeon.${dungeon}`),
-          floor: number,
+          floorText: dungeonFloorText(dungeon as DungeonId, Number(number)),
           names,
         }),
         'dive-state-stranded',

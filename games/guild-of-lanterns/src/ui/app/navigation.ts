@@ -33,7 +33,9 @@ import {
   arenaMatchWon,
   deployedMembers,
   deployedSlots,
+  detachDivePartyMember,
   diveDeparture,
+  divePartyFor,
   divingMemberIds,
   dungeonOpen,
   guildParts,
@@ -48,6 +50,7 @@ import {
   seatedMembers,
   setDiveParty,
   setMemberSeat,
+  syncDivePartyDraft,
   type ArenaParts,
   type GuildProgress,
 } from '../../logic/arena.ts';
@@ -78,6 +81,7 @@ import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
 import {
   clampDiveFloorView,
+  currentDivePartyId,
   divePickSlots,
   moveDiveMemberTo,
   renderDiveBoss,
@@ -98,6 +102,7 @@ import { renderHome } from '../screens/home.ts';
 import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
+import { emptyDivePartyReason } from '../reasons.ts';
 import { hideResultFrame, prepareFightActions, resultFrameOpen, resultRebuildMemberIndex } from '../screens/result.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import { clearWatch, renderWatch } from '../screens/watch.ts';
@@ -142,6 +147,7 @@ import {
   diveFloorView,
   divePickSeats,
   divePicks,
+  diveRetreat,
   enemyHelp,
   guildArena,
   lastArenaMatch,
@@ -328,14 +334,34 @@ function openBuildScreen(): void {
 }
 
 // A dungeon card or its rescue button opens the departure builder. The party is the one the dungeon remembers, or the
-// guild's deployed one for a dungeon it has not sent a party to; a rescue names the deepest floor the stranded wait on.
-function openDungeonDeparture(id: DungeonId, rescue: boolean): void {
-  if (!dungeonOpen(guildArena(), id)) return;
+// guild's deployed one for a dungeon it has not sent a party to; a rescue names the floor the caller gives, or the
+// deepest floor the stranded wait on.
+function openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): void {
+  const arena = guildArena();
+  if (!dungeonOpen(arena, id)) return;
+  const saved = divePartyFor(arena, id);
   setDiveDungeon(id);
-  setDiveRescueFloor(rescue ? deepestStrandedFloor(guildArena(), id) : null);
+  setDiveRescueFloor(rescue ? (floor ?? deepestStrandedFloor(arena, id)) : null);
   setDivePartyId(null);
   setDiveFloorView(0);
   resetDivePicks();
+  // A dungeon with no members yet takes the departure's chosen members, and they leave any party that held them as
+  // a press on their chip does.
+  if ((!saved || saved.members.length === 0) && divePicks().length > 0) {
+    let detached = false;
+    for (const memberId of divePicks()) {
+      if (detachDivePartyMember(arena, memberId, saved?.id ?? null) >= 0) detached = true;
+    }
+    if (saved) {
+      syncDivePartyDraft(arena, saved.id, {
+        destination: id,
+        picks: divePicks(),
+        seats: divePickSeats(),
+        retreat: diveRetreat(),
+      });
+    }
+    if (detached || saved) writeGuildProgress(arena);
+  }
   setPageMode('dungeon');
   openBuildScreen();
   renderRetreat(changed);
@@ -362,6 +388,7 @@ function addDiveParty(): void {
   const arena = guildArena();
   const dungeon = nextDivePartyDungeon(arena);
   const choice = diveDeparture(arena, dungeon);
+  for (const memberId of choice.picks) detachDivePartyMember(arena, memberId, null);
   const party = setDiveParty(arena, {
     destination: dungeon,
     members: choice.picks,
@@ -801,7 +828,11 @@ function renderBuildScreen(): void {
   $<HTMLButtonElement>('glTestRun').disabled = cannotStart;
   $<HTMLButtonElement>('glBatch').disabled = cannotStart;
   $<HTMLButtonElement>('glBuildFight').disabled = cannotStart;
-  const startReason = cannotStart ? t(isArenaMode() ? 'reason.noFightMembers' : 'reason.partyEmpty') : '';
+  const startReason = cannotStart
+    ? isArenaMode()
+      ? t('reason.noFightMembers')
+      : (emptyDivePartyReason(guildArena(), currentDivePartyId(guildArena())) ?? t('reason.partyEmpty'))
+    : '';
   for (const id of ['glFightReason', 'glBuildFightReason']) {
     const reason = $(id);
     reason.textContent = startReason;
@@ -1044,7 +1075,7 @@ const guildPanes: GuildPanes = {
   dungeons: renderDungeons,
   dives: renderDiveStates,
   reception: () => renderReception({ opponentCount: currentOpponents().length }),
-  facilities: renderFacilities,
+  facilities: () => renderFacilities({ opponentCount: currentOpponents().length }),
   shop: renderShop,
 };
 

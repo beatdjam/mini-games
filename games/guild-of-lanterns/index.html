@@ -38,9 +38,9 @@
         <span id="glGuildCap" class="guild-cap"></span>
       </div>
       <nav class="guild-tabs" id="glGuildTabs" hidden>
-        <button type="button" data-guild-parent="home" data-i18n="guild.home"></button>
-        <button type="button" data-guild-parent="sortie" data-i18n="guild.sortie"></button>
-        <button type="button" data-guild-parent="guild" data-i18n="guild.guild"></button>
+        <button type="button" data-guild-parent="home"><span data-i18n="guild.home"></span></button>
+        <button type="button" data-guild-parent="sortie"><span data-i18n="guild.sortie"></span></button>
+        <button type="button" data-guild-parent="guild"><span data-i18n="guild.guild"></span></button>
       </nav>
       <button id="glTopMenuButton" type="button" class="gl-btn topbar-menu-button" aria-expanded="false" data-i18n-aria="topbar.menu" hidden>…</button>
       <div id="glTopMenu" class="topbar-menu">
@@ -93,15 +93,15 @@
 
   <section class="panel gl-panel" id="glGuild" hidden>
     <div class="guild-subtabs" data-guild-subtabs="sortie" hidden>
-      <button type="button" data-guild-tab="leagues" data-i18n="guild.leagues"></button>
-      <button type="button" data-guild-tab="dungeons" data-i18n="guild.dungeons"></button>
+      <button type="button" data-guild-tab="leagues"><span data-i18n="guild.leagues"></span></button>
+      <button type="button" data-guild-tab="dungeons"><span data-i18n="guild.dungeons"></span></button>
     </div>
     <div class="guild-subtabs" data-guild-subtabs="guild" hidden>
-      <button type="button" data-guild-tab="roster" data-i18n="guild.roster"></button>
-      <button type="button" data-guild-tab="archive" data-i18n="guild.archive"></button>
-      <button type="button" data-guild-tab="reception" data-i18n="guild.reception"></button>
-      <button type="button" data-guild-tab="facilities" data-i18n="guild.facilities"></button>
-      <button type="button" data-guild-tab="shop" data-i18n="guild.shop"></button>
+      <button type="button" data-guild-tab="roster"><span data-i18n="guild.roster"></span></button>
+      <button type="button" data-guild-tab="archive"><span data-i18n="guild.archive"></span></button>
+      <button type="button" data-guild-tab="reception"><span data-i18n="guild.reception"></span></button>
+      <button type="button" data-guild-tab="facilities"><span data-i18n="guild.facilities"></span></button>
+      <button type="button" data-guild-tab="shop"><span data-i18n="guild.shop"></span></button>
     </div>
     <div class="guild-body">
       <div class="guild-panel" id="glHome" data-guild-panel="home" hidden>
@@ -160,6 +160,7 @@
       </div>
       <div class="guild-panel" id="glShop" data-guild-panel="shop" hidden>
         <div class="shop">
+          <p id="glShopMessage" class="shop-message" role="status" hidden></p>
           <section class="shop-section">
             <h3 class="shop-heading" data-i18n="guild.shopStock"></h3>
             <div id="glShopStock" class="shop-grid shop-stock"></div>

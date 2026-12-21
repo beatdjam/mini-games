@@ -3,6 +3,7 @@
 // this file calls that one way; the playback and the dive in progress come from runtime.ts.
 import { sfx } from '@engine/audio/index.ts';
 import { el, pct, t } from '@engine/core/index.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { DIVE_TUNE } from '../../data/dive.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
@@ -417,8 +418,7 @@ export function renderGuildDiveStatus(message?: readonly string[]): void {
   const lines = [
     ...(message ?? [
       t('dive.status', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length),
+        floorText: dungeonFloorText(dive.dungeon, Math.min(dive.floorIndex + 1, DUNGEONS[dive.dungeon].floors.length)),
         total: DUNGEONS[dive.dungeon].floors.length,
       }),
     ]),
@@ -442,8 +442,7 @@ function renderDiveStatus(message?: readonly string[]): void {
   }
   const lines = message ?? [
     t('dive.status', {
-      dungeon: t(`dungeon.${dive.dungeon}`),
-      floor: Math.min(dive.floorIndex + 1, dive.floors.length),
+      floorText: dungeonFloorText(dive.dungeon, Math.min(dive.floorIndex + 1, dive.floors.length)),
       total: dive.floors.length,
     }),
   ];

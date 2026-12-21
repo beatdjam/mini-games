@@ -130,6 +130,22 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.disabled-reason-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  min-width: 0;
+}
+
+.reason-link {
+  flex: none;
+  font-size: var(--gl-font-tiny);
+  line-height: 1.3;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
 .league-match.won {
   border-color: var(--gl-line);
   color: var(--gl-name);
@@ -296,6 +312,10 @@
 }
 
 .guild-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: var(--gl-font-label);
   letter-spacing: 0.06em;
   padding: 5px 16px;
@@ -303,6 +323,43 @@
   border-radius: var(--gl-radius-small);
   box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
   clip-path: var(--gl-frame-clip);
+}
+
+.guild-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-pill);
+  background: var(--gl-lamp);
+  color: var(--gl-chip-run-ink);
+  font-size: var(--gl-font-tiny);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.guild-tabs button.active .guild-tab-badge,
+.guild-subtabs button.active .guild-tab-badge {
+  border-color: var(--gl-lamp-soft);
+  background: var(--gl-panel-deep);
+  color: var(--gl-lamp-soft);
+}
+
+.guild-parent-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--gl-radius-round);
+  background: var(--gl-lamp);
+}
+
+.guild-tabs button.active .guild-parent-dot {
+  background: var(--gl-panel-deep);
 }
 
 .guild-tabs button.active {
@@ -321,6 +378,10 @@
 }
 
 .guild-subtabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: var(--gl-font-small);
   letter-spacing: 0.06em;
   padding: 2px 12px;
@@ -1288,12 +1349,14 @@
 }
 
 .roster-dismiss,
-.roster-retire {
+.roster-retire,
+.roster-teach {
   font-size: var(--gl-font-tiny);
   padding: 2px 8px;
 }
 
-.roster-retire {
+.roster-retire,
+.roster-teach {
   color: var(--gl-lamp-soft);
 }
 
@@ -1324,7 +1387,8 @@
 
 .roster-bench-list .roster-toggle,
 .roster-bench-list .roster-dismiss,
-.roster-bench-list .roster-retire {
+.roster-bench-list .roster-retire,
+.roster-bench-list .roster-teach {
   font-size: var(--gl-font-tiny);
   padding: 1px 6px;
 }
@@ -1370,7 +1434,16 @@
   outline-offset: 2px;
 }
 
+.reception-scout-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
 .reception-scout-name {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1701,8 +1774,24 @@
 }
 
 .roster-equip-none {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--gl-font-small);
   color: var(--gl-dim);
+}
+
+.roster-equip-none-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.roster-equip-go-shop {
+  flex: 0 0 auto;
+  font-size: var(--gl-font-small);
+  padding: 3px 12px;
 }
 
 .roster-detail-skill {
@@ -1892,7 +1981,7 @@
 .facility-place-button {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 1px;
   min-height: var(--gl-facility-place-height);
   padding: 5px 9px;
@@ -1908,8 +1997,36 @@
   background: var(--gl-raised);
 }
 
-.facility-place-button:disabled {
+.facility-place-button.disabled {
   opacity: 0.45;
+}
+
+.facility-place-toggle,
+.facility-place-button .facility-place-name {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  clip-path: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.facility-place-toggle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.facility-place-toggle:hover:not(:disabled),
+.facility-place-button .facility-place-name:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--gl-lamp);
 }
 
 .facility-place-label {
@@ -2135,10 +2252,64 @@
   min-width: 0;
 }
 
+.shop-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .shop-buy,
-.shop-sell {
+.shop-sell,
+.shop-equip {
   font-size: var(--gl-font-small);
   padding: 3px 12px;
+}
+
+.shop-equip-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 5px;
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-sunk);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+}
+
+.shop-equip-member {
+  min-width: 0;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: var(--gl-font-small);
+  border: 1px solid transparent;
+  border-radius: var(--gl-radius-small);
+  background: transparent;
+  color: var(--gl-text);
+  overflow-wrap: anywhere;
+}
+
+.shop-equip-member:hover:not(:disabled) {
+  border-color: var(--gl-line-soft);
+  background: var(--gl-raised);
+}
+
+.shop-equip-member:disabled {
+  opacity: 0.45;
+}
+
+.shop-equip-none {
+  font-size: var(--gl-font-small);
+  color: var(--gl-dim);
+}
+
+.shop-message {
+  margin: 0;
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
 }
 
 .shop-empty {
@@ -2269,10 +2440,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-.home-card-go {
+.home-card-actions {
   grid-column: 2;
   grid-row: 1 / span 3;
-  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-card-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-card-go {
   padding: 10px 18px;
   font-size: var(--gl-font-body);
   font-weight: 800;
@@ -2531,9 +2718,19 @@
   color: var(--gl-muted);
 }
 
-.reception-rescue-go {
+.reception-rescue-go,
+.reception-rescue-self {
   font-size: var(--gl-font-small);
   padding: 4px 12px;
+}
+
+.reception-rescue-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .reception-rescue-action {
@@ -2581,7 +2778,8 @@
   color: var(--gl-name);
 }
 
-.archive-new {
+.archive-new,
+.gl-new {
   margin-left: auto;
   font-size: var(--gl-font-tiny);
   color: var(--gl-lamp-soft);
@@ -2964,6 +3162,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.dive-party-add-box .disabled-reason-row {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 
 .dive-party-add-box .disabled-reason {

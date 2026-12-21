@@ -6,7 +6,7 @@ import { BOSSES } from '../../src/data/bosses.ts';
 import { LEAGUES } from '../../src/data/leagues.ts';
 import { MASTERY_TUNE } from '../../src/data/tune.ts';
 import type { BattleResult } from '../../src/logic/battle.ts';
-import { startArenaBattle } from '../../src/logic/arena.ts';
+import { rescueCost, startArenaBattle } from '../../src/logic/arena.ts';
 import { createGuildDive, settleGuildDive } from '../../src/logic/guildDive.ts';
 import { experienceForLevel, guildLevelCap } from '../../src/logic/growth.ts';
 import type { DiveFloor, DiveResult } from '../../src/logic/dive.ts';
@@ -566,7 +566,11 @@ test('the guild dive pays each member the same experience and names the stranded
   dive!.materials = 0;
   const wiped = guildDiveResultModel(progress, dive!);
   expect(wiped.expTitle).toBeNull();
-  expect(wiped.stranded).toBe(t('dive.strandedNote', { floor: 2 }));
+  expect(wiped.stranded).toBe(
+    t('dive.strandedNote', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 2 }),
+    }),
+  );
   expect(wiped.actions).toEqual({ visible: ['glGuildReturn'], primary: 'glGuildReturn' });
 });
 
@@ -684,5 +688,47 @@ test('a wiped guild dive sends the second button to the rescue', () => {
   dive!.floorIndex = 1;
   for (const member of dive!.members) progress.stranded[member.id] = { dungeon: 'forest', floor: 2, left: 2 };
   const model = guildDiveResultModel(progress, dive!);
-  expect(model.next).toEqual({ kind: 'rescue', label: t('result.goRescue'), target: { kind: 'reception' } });
+  expect(model.next).toMatchObject({
+    kind: 'rescue',
+    label: t('guild.rescueOrderGo', { n: rescueCost('forest', 2, 3) }),
+    target: { kind: 'reception' },
+  });
+  expect(model.next.actions).toEqual([
+    {
+      kind: 'rescueSelf',
+      label: t('guild.rescueSelfGo'),
+      target: { kind: 'dungeon', dungeon: 'forest', rescueFloor: 2 },
+      disabled: false,
+      reason: null,
+    },
+    {
+      kind: 'rescue',
+      label: t('guild.rescueOrderGo', { n: rescueCost('forest', 2, 3) }),
+      target: { kind: 'reception' },
+      disabled: false,
+      reason: null,
+    },
+  ]);
+});
+
+test('a wiped guild dive with nobody left to send cannot go by itself, and says why', () => {
+  const progress = noviceConqueredGuild();
+  const members = ['swordsman-1', 'archer-1', 'mage-1'];
+  progress.roster = members;
+  progress.arenaParty.members = members;
+  const dive = createGuildDive(progress, {
+    dungeon: 'forest',
+    seed: 7,
+    members,
+    retreat: [],
+  });
+  expect(dive).not.toBeNull();
+  dive!.end = 'wipe';
+  dive!.floorIndex = 1;
+  for (const member of dive!.members) progress.stranded[member.id] = { dungeon: 'forest', floor: 2, left: 2 };
+  const model = guildDiveResultModel(progress, dive!);
+  const self = model.next.actions!.find(action => action.kind === 'rescueSelf')!;
+  expect(self.disabled).toBe(true);
+  expect(self.reason).toBe(t('reason.noRescueMembers'));
+  expect(model.next.disabled).toBe(false);
 });

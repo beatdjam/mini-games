@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { INITIAL_MEMBERS } from '../../src/data/roster.ts';
 import { START_TUNE } from '../../src/data/guild.ts';
 import { WIPE_TUNE } from '../../src/data/dive.ts';
-import { createGuildProgress, partyGroupCap } from '../../src/logic/arena.ts';
+import { createGuildProgress, partyGroupCap, shopStock } from '../../src/logic/arena.ts';
 import { defaultPageSave, readPageSaveVersion } from '../../src/logic/save/page.ts';
 import {
   ARENA_SAVE_BASE_VERSION,
@@ -134,7 +134,7 @@ test('a version 19 save keeps its members, experience, money and materials with 
     roster: string[];
     diveParties: unknown[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(32);
+  expect(ARENA_SAVE_VERSION).toBe(33);
   const loaded = readGuildSave(saved as RawGuildSave, saved as RawGuildSave);
   expect(loaded.roster).toEqual(saved.roster);
   for (const [id, member] of Object.entries(saved.members)) {
@@ -325,6 +325,28 @@ test('the current save keeps a member’s inheritance and the progress a teacher
   expect(loaded.members['archer-1']!.inheritance).toEqual(member.inheritance);
   expect(loaded.inheritances).toEqual(progress.inheritances);
   expect(loaded.inheritanceTaught).toEqual(progress.inheritanceTaught);
+});
+
+test('a version 32 save reads every item in store and every candidate at the desk as already seen', () => {
+  const saved = JSON.parse(saveV19Raw) as RawGuildSave;
+  const old = { ...saved, v: 32 };
+  const loaded = readGuildSave(old, old);
+  expect(loaded.seenShop).toEqual(shopStock(loaded).map(item => item.id));
+  expect(loaded.seenScouts).toEqual(loaded.scouts.map(candidate => candidate.id));
+});
+
+test('the current save keeps the shop items and scout candidates the guild has seen', () => {
+  const progress = createGuildProgress({ seed: 4021 });
+  const seenShop = shopStock(progress)
+    .slice(0, 2)
+    .map(item => item.id);
+  const seenScouts = [progress.scouts[0]!.id];
+  progress.seenShop = seenShop;
+  progress.seenScouts = seenScouts;
+  const shape = guildSaveShape(progress);
+  const loaded = readGuildSave(shape, shape);
+  expect(loaded.seenShop).toEqual(seenShop);
+  expect(loaded.seenScouts).toEqual(seenScouts);
 });
 
 test('a broken guild save starts from the beginning without throwing', () => {

@@ -2,6 +2,7 @@
 // right. The choices are pure models; the draw functions below make the DOM from them. Everything here is provisional
 // (仮).
 import { el, t } from '@engine/core/index.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import type { ActionKind } from '../../data/gambits.ts';
 import type { GrowthKind, MemberAptitude } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
@@ -13,6 +14,7 @@ import {
   memberGrowth,
   memberLevel,
   memberRank,
+  readyMemberIds,
   requestRescue,
   rescueRequests,
   rosterCap,
@@ -34,8 +36,8 @@ import { paintReceptionist } from '../parts/receptionist.ts';
 import { reasonNode, shortageReason } from '../reasons.ts';
 import {
   aptitudeMarkModels,
-  rosterDetailModel,
-  rosterDetailPanel,
+  openRosterDetail,
+  rosterDetailElement,
   type AptitudeMarkModel,
   type RosterRenderOptions,
 } from './roster.ts';
@@ -75,6 +77,7 @@ export interface ReceptionScoutModel {
   skills: ReceptionScoutSkillModel[];
   hireable: boolean;
   hireReason: string | null;
+  isNew: boolean;
 }
 
 export interface ReceptionRescueModel {
@@ -84,6 +87,8 @@ export interface ReceptionRescueModel {
   cost: number;
   payable: boolean;
   reason: string | null;
+  canGoSelf: boolean;
+  selfReason: string | null;
 }
 
 export interface ReceptionModel {
@@ -95,16 +100,14 @@ export interface ReceptionModel {
 // The last rescue the desk paid for, while the page stays open, so its row can name who came home safe and downed.
 let lastRescue: RescueOutcome | null = null;
 
-// The scout whose detail panel is open, and the skill whose effect line it shows. Both drop when the panel closes.
-let detailScoutId: string | null = null;
-let detailScoutSkill: ActionKind | null = null;
-
 // The desk's choices: the scouts' price and whether the guild can take one, and each stranded group's price.
 export function receptionModel(arena: GuildProgress): ReceptionModel {
   const full = rosterFull(arena);
   const cap = rosterCap(arena);
   const guildCap = guildLevelCap(arena.conquered.length);
   const maxStats = classMaxStats(arena);
+  const seen = new Set(arena.seenScouts);
+  const canGoSelf = readyMemberIds(arena).length > 0;
   return {
     scouts: arena.scouts.map(candidate => ({
       id: candidate.id,
@@ -124,6 +127,7 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
         money: { have: arena.money, need: candidate.price },
         roster: { count: arena.roster.length, cap },
       }),
+      isNew: !seen.has(candidate.id),
     })),
     requests: rescueRequests(arena).map(request => ({
       dungeon: request.dungeon,
@@ -132,6 +136,8 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       cost: request.cost,
       payable: arena.money >= request.cost,
       reason: shortageReason({ money: { have: arena.money, need: request.cost } }),
+      canGoSelf,
+      selfReason: canGoSelf ? null : t('reason.noRescueMembers'),
     })),
     lastRescue,
   };
@@ -216,7 +222,8 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
   const model = receptionModel(arena);
   const scouts = $('glReceptionScouts');
   scouts.replaceChildren();
-  for (const scout of model.scouts) scouts.append(scoutCard(scout));
+  const full = rosterFull(arena);
+  for (const scout of model.scouts) scouts.append(scoutCard(scout, full));
   $('glReceptionScoutSection').hidden = model.scouts.length === 0;
   const rescues = $('glReceptionRescues');
   rescues.replaceChildren();
@@ -232,11 +239,8 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
   $('glReceptionRescueSection').hidden = model.requests.length === 0 && model.lastRescue === null;
   const panel = $('glReception');
   panel.querySelector('.roster-detail')?.remove();
-  if (detailScoutId !== null && !arena.scouts.some(candidate => candidate.id === detailScoutId)) closeScoutDetail();
-  if (detailScoutId !== null) {
-    const detail = rosterDetailModel(arena, detailScoutId, detailScoutSkill, options.opponentCount);
-    if (detail) panel.append(rosterDetailPanel(detail));
-  }
+  const detail = rosterDetailElement(options.opponentCount);
+  if (detail) panel.append(detail);
 }
 
 function rescueNames(ids: readonly string[]): string {
@@ -254,7 +258,7 @@ function rescueResult(text: string): HTMLElement {
 // One scout: its drawn portrait when the picture is in place and the class emblem otherwise, then the name, the class,
 // the level, the growth cap and pace, the price, and the hire button. A guild that cannot pay or a full roster leaves the
 // button unpressable.
-function scoutCard(scout: ReceptionScoutModel): HTMLElement {
+function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-scout gl-panel';
   item.dataset.scout = scout.id;
@@ -272,11 +276,20 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   );
   const body = document.createElement('div');
   body.className = 'reception-scout-body';
+  const head = document.createElement('div');
+  head.className = 'reception-scout-head';
   const name = document.createElement('button');
   name.type = 'button';
   name.className = 'reception-scout-name';
   name.dataset.scoutOpen = scout.id;
   name.textContent = scout.name;
+  head.append(name);
+  if (scout.isNew) {
+    const fresh = document.createElement('span');
+    fresh.className = 'reception-scout-new gl-new';
+    fresh.textContent = t('builder.new');
+    head.append(fresh);
+  }
   const meta = document.createElement('span');
   meta.className = 'reception-scout-meta';
   meta.textContent = t(`class.${scout.classKind}`);
@@ -348,8 +361,8 @@ function scoutCard(scout: ReceptionScoutModel): HTMLElement {
   button.dataset.scoutHire = scout.id;
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
-  body.append(name, meta, tags, aptitude, stats, skills, price, button);
-  const hireReason = reasonNode(scout.hireReason);
+  body.append(head, meta, tags, aptitude, stats, skills, price, button);
+  const hireReason = reasonNode(scout.hireReason, rosterIsFull ? { kind: 'barracks' } : null);
   if (hireReason) body.append(hireReason);
   item.append(emblem, body);
   return item;
@@ -362,8 +375,7 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   const place = document.createElement('span');
   place.className = 'reception-rescue-place';
   place.textContent = t('guild.rescuePlace', {
-    dungeon: t(`dungeon.${request.dungeon}`),
-    floor: request.floor,
+    floorText: dungeonFloorText(request.dungeon, request.floor),
   });
   const members = document.createElement('span');
   members.className = 'reception-rescue-members';
@@ -371,6 +383,19 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   const price = document.createElement('span');
   price.className = 'reception-rescue-price';
   price.textContent = t('dive.money', { n: request.cost });
+  const self = document.createElement('button');
+  self.type = 'button';
+  self.className = 'reception-rescue-self gl-btn';
+  self.dataset.rescueSelf = '';
+  self.dataset.dungeon = request.dungeon;
+  self.dataset.floor = String(request.floor);
+  self.textContent = t('guild.rescueSelfGo');
+  self.disabled = !request.canGoSelf;
+  const selfAction = document.createElement('div');
+  selfAction.className = 'reception-rescue-action';
+  selfAction.append(self);
+  const selfReason = reasonNode(request.selfReason);
+  if (selfReason) selfAction.append(selfReason);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'reception-rescue-go gl-btn-main';
@@ -384,16 +409,20 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   action.append(button);
   const reason = reasonNode(request.reason);
   if (reason) action.append(reason);
-  item.append(place, members, price, action);
+  const actions = document.createElement('div');
+  actions.className = 'reception-rescue-actions';
+  actions.append(selfAction, action);
+  item.append(place, members, price, actions);
   return item;
 }
 
-// Hire a scout: the guild pays and the scout joins the roster, then the desk and the purse are drawn again.
+// Hire a scout: the guild pays and the scout joins the roster, then the desk and the purse are drawn again with the
+// hired member's detail open.
 export function hireReceptionScout(id: string, refresh: () => void): void {
   const arena = guildArena();
   if (!hireScout(arena, id)) return;
-  if (detailScoutId === id) closeScoutDetail();
   writeGuildProgress(arena);
+  openRosterDetail(id);
   refresh();
 }
 
@@ -401,18 +430,7 @@ export function hireReceptionScout(id: string, refresh: () => void): void {
 export function openScoutDetail(id: string): void {
   const arena = guildArena();
   if (!arena.scouts.some(candidate => candidate.id === id)) return;
-  detailScoutId = id;
-  detailScoutSkill = null;
-}
-
-export function closeScoutDetail(): void {
-  detailScoutId = null;
-  detailScoutSkill = null;
-}
-
-// Choose the skill whose one-line effect the scout's detail shows; a second press puts the line away.
-export function chooseScoutSkill(action: ActionKind): void {
-  detailScoutSkill = detailScoutSkill === action ? null : action;
+  openRosterDetail(id);
 }
 
 // Pay for a rescue request: the group comes home safe or downed, then the desk and the purse are drawn again.

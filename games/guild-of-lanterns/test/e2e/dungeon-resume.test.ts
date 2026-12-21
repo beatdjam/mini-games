@@ -21,8 +21,7 @@ test('leaving a dive in the middle of a floor and coming back plays the same flo
   el<HTMLButtonElement>('#glFight').click();
 
   const floorLine = t('dive.status', {
-    dungeon: t('dungeon.forest'),
-    floor: 1,
+    floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 1 }),
     total: DUNGEONS.forest.floors.length,
   });
   expect(el('#glDiveStatus').textContent).toContain(floorLine);
@@ -32,7 +31,9 @@ test('leaving a dive in the middle of a floor and coming back plays the same flo
   expect(el<HTMLElement>('#glGuild').hidden).toBe(false);
   expect(el<HTMLElement>('#glDiveStates').hidden).toBe(false);
   expect(el('#glDiveStates').textContent).toContain(t('dungeon.forest'));
-  expect(el('#glDiveStates').textContent).toContain('1 / 5');
+  expect(el('#glDiveStates').textContent).toContain(
+    t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 1 }),
+  );
   const resume = el<HTMLButtonElement>('#glDiveStates [data-dive-resume="0"]');
   expect(resume.textContent).toBe(t('guild.diveResume'));
 

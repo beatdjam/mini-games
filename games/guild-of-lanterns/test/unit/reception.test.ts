@@ -148,6 +148,8 @@ test('the desk groups the stranded by dungeon and floor and prices each group', 
   expect(forest.members).toBe(2);
   expect(forest.cost).toBe(rescueCost('forest', 2, 2));
   expect(forest.payable).toBe(true);
+  expect(forest.canGoSelf).toBe(true);
+  expect(forest.selfReason).toBeNull();
   const cave = model.requests.find(request => request.dungeon === 'cave')!;
   expect(cave).toMatchObject({ floor: 4, members: 1, cost: rescueCost('cave', 4, 1), payable: true });
 });
@@ -159,4 +161,13 @@ test('a guild without the money cannot pay for a rescue request', () => {
   const request = receptionModel(arena).requests[0]!;
   expect(request.payable).toBe(false);
   expect(request.reason).toBe(t('reason.moneyShort', { n: request.cost }));
+});
+
+test('a rescue request cannot go by itself when nobody is left to send, and says why', () => {
+  const arena = freshGuild();
+  arena.arenaParty.members = [...arena.roster];
+  for (const id of arena.roster) arena.stranded[id] = { dungeon: 'forest', floor: 2, left: 3 };
+  const request = receptionModel(arena).requests[0]!;
+  expect(request.canGoSelf).toBe(false);
+  expect(request.selfReason).toBe(t('reason.noRescueMembers'));
 });

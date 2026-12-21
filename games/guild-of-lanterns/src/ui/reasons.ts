@@ -1,6 +1,7 @@
 // The one-line reasons a button cannot be pressed: a shortage of money, materials or roster places, and the fixed
 // reasons of the guild's other disabled controls.
 import { t } from '@engine/core/index.ts';
+import { readyMemberIds, type GuildProgress } from '../logic/arena.ts';
 
 // How many of a resource are missing, or null when what the guild holds covers the price.
 export function shortfallReason(kind: 'money' | 'materials', have: number, need: number): string | null {
@@ -32,12 +33,49 @@ export function shortageReason(lack: LackInput): string | null {
   return lines.length > 0 ? lines.join(t('list.sep')) : null;
 }
 
-// The small line under or beside a disabled button. It carries the text itself, not a hover title.
-export function reasonNode(reason: string | null | undefined): HTMLElement | null {
+// The reason a dive party with no members cannot go out: its ready members are in another remembered party, and a
+// press on one of their chips moves them into this party.
+export function emptyDivePartyReason(progress: GuildProgress, partyId: string | null): string | null {
+  const current = partyId === null ? null : (progress.diveParties.find(party => party.id === partyId) ?? null);
+  if (current && current.members.length > 0) return null;
+  const ready = new Set(readyMemberIds(progress));
+  const other = progress.diveParties.findIndex(
+    party => party.id !== partyId && party.members.some(id => ready.has(id)),
+  );
+  if (other < 0) return null;
+  return t('reason.partyElsewhere', { party: t('guild.divePartyName', { n: other + 1 }) });
+}
+
+export type ReasonLink = { kind: 'warRoom' } | { kind: 'barracks' } | { kind: 'teacherSlot'; slot: number };
+
+const REASON_LINK_LABELS: Record<ReasonLink['kind'], string> = {
+  warRoom: 'reason.goWarRoom',
+  barracks: 'reason.goBarracks',
+  teacherSlot: 'reason.goTeacher',
+};
+
+// The short press beside a reason that names the screen where it can be fixed.
+function reasonLinkButton(link: ReasonLink): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'reason-link gl-btn';
+  button.dataset.reasonGo = link.kind;
+  if (link.kind === 'teacherSlot') button.dataset.reasonSlot = String(link.slot);
+  button.textContent = t(REASON_LINK_LABELS[link.kind]);
+  return button;
+}
+
+// The small line under or beside a disabled button. It carries the text itself, not a hover title, and the short
+// press to the screen that fixes it when one is named.
+export function reasonNode(reason: string | null | undefined, link: ReasonLink | null = null): HTMLElement | null {
   if (!reason) return null;
   const line = document.createElement('span');
   line.className = 'disabled-reason';
   line.dataset.disabledReason = '';
   line.textContent = reason;
-  return line;
+  if (!link) return line;
+  const row = document.createElement('div');
+  row.className = 'disabled-reason-row';
+  row.append(line, reasonLinkButton(link));
+  return row;
 }

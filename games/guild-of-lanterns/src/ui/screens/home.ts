@@ -6,6 +6,7 @@ import { ARENA_MATCHES } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
 import { LEAGUES, type League } from '../../data/leagues.ts';
+import type { BossId } from '../../data/types.ts';
 import {
   arenaEnemyLevel,
   deployedMembers,
@@ -18,14 +19,17 @@ import {
   nextGoal,
   openDungeons,
   facilityCost,
+  readyMemberIds,
   rescueRequests,
   trainingHallOpen,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { guildDiveFloor } from '../../logic/guildDive.ts';
 import { guildArena } from '../app/state.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
+import { reasonNode } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -35,12 +39,22 @@ export type HomeTarget =
   | { kind: 'roster' }
   | { kind: 'facilities' }
   | { kind: 'dungeons' }
-  | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number] }
+  | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number]; rescueFloor?: number }
   | { kind: 'match'; league: string; match: number };
 
 export type HomeCardKind = 'training' | 'debt' | 'rescue' | 'dive' | 'member' | 'match';
 
-// One card: the small kind, the name, the numbers, the way in, and where the way in goes.
+// One way from a card: the words, the way in, and why it cannot be pressed when it cannot.
+export interface HomeAction {
+  id: 'self' | 'order' | 'go';
+  go: string;
+  target: HomeTarget;
+  disabled: boolean;
+  reason: string | null;
+}
+
+// One card: the small kind, the name, the numbers, the way in, and where the way in goes. A card with two ways keeps
+// both in `actions`; `go` and `target` name the first.
 export interface HomeCard {
   kind: HomeCardKind;
   tag: string;
@@ -48,6 +62,7 @@ export interface HomeCard {
   meta: string;
   go: string;
   target: HomeTarget;
+  actions?: HomeAction[];
 }
 
 export interface HomeEntry {
@@ -65,6 +80,12 @@ function nextMatch(arena: GuildProgress): { league: League; index: number } | nu
     return { league, index: firstOpenMatch(arena.cleared, league.id) };
   }
   return null;
+}
+
+// The dungeon whose floors hold a boss's encounter: the ground the boss waits at the bottom of.
+function bossDungeon(boss: BossId): (typeof DUNGEON_IDS)[number] | null {
+  const encounter = BOSSES[boss].encounter;
+  return DUNGEON_IDS.find(id => DUNGEONS[id].floors.includes(encounter)) ?? null;
 }
 
 // The open dungeon whose level is closest to the guild's cap, below it first: the deepest ground it has opened. When
@@ -136,18 +157,33 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     }))
     .filter(request => Number.isFinite(request.left))
     .sort((a, b) => a.left - b.left || dungeonOrder(a.dungeon) - dungeonOrder(b.dungeon) || a.floor - b.floor);
+  const rescueReason = readyMemberIds(arena).length > 0 ? null : t('reason.noRescueMembers');
   for (const request of rescued) {
+    const self: HomeAction = {
+      id: 'self',
+      go: t('guild.rescueSelfGo'),
+      target: { kind: 'dungeon', dungeon: request.dungeon, rescueFloor: request.floor },
+      disabled: rescueReason !== null,
+      reason: rescueReason,
+    };
+    const order: HomeAction = {
+      id: 'order',
+      go: t('guild.rescueOrderGo', { n: request.cost }),
+      target: { kind: 'reception' },
+      disabled: false,
+      reason: null,
+    };
     add({
       kind: 'rescue',
       tag: t('home.rescue'),
       title: t('home.rescueTitle', {
-        dungeon: t(`dungeon.${request.dungeon}`),
-        floor: request.floor,
+        floorText: dungeonFloorText(request.dungeon, request.floor),
         n: request.members.length,
       }),
       meta: t('home.rescueMeta', { n: request.left }),
-      go: t('home.goReception'),
-      target: { kind: 'reception' },
+      go: self.go,
+      target: self.target,
+      actions: [self, order],
     });
   }
 
@@ -160,8 +196,7 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
       kind: 'dive',
       tag: t('home.dive'),
       title: t('home.diveTitle', {
-        dungeon: t(`dungeon.${dive.dungeon}`),
-        floor: guildDiveFloor(dive),
+        floorText: dungeonFloorText(dive.dungeon, guildDiveFloor(dive)),
       }),
       meta: t('guild.divePartyCount', { n: dive.members.length }),
       go: t('home.goDungeons'),
@@ -169,21 +204,31 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  // The next match of the arena.
+  // The next match of the arena, or the next goal at a boss gate: the dungeon where the gate's boss waits.
   const next = nextMatch(arena);
   if (next) {
-    const match = ARENA_MATCHES[next.index]!;
     const gate = leagueBossGateMissing(next.league, arena.bosses);
-    add({
-      kind: 'match',
-      tag: t('home.match'),
-      title: t(`arena.match.${match.id}`),
-      meta: gate
-        ? t('home.matchBossGate', { boss: t(`enemy.${BOSSES[gate].enemy}`) })
-        : t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
-      go: t('home.goArena'),
-      target: { kind: 'match', league: next.league.id, match: next.index },
-    });
+    if (gate) {
+      const dungeon = bossDungeon(gate)!;
+      add({
+        kind: 'match',
+        tag: t('home.nextGoal'),
+        title: t(`enemy.${BOSSES[gate].enemy}`),
+        meta: t('home.bossGateOpen', { league: t(`league.${next.league.id}.short`) }),
+        go: t('home.goDungeon', { dungeon: t(`dungeon.${dungeon}`) }),
+        target: { kind: 'dungeon', dungeon },
+      });
+    } else {
+      const match = ARENA_MATCHES[next.index]!;
+      add({
+        kind: 'match',
+        tag: t('home.match'),
+        title: t(`arena.match.${match.id}`),
+        meta: t('guild.enemyLevelOne', { n: arenaEnemyLevel(next.index) }),
+        go: t('home.goArena'),
+        target: { kind: 'match', league: next.league.id, match: next.index },
+      });
+    }
   }
 
   // The guild's companions: how many there are, their level range and the guild's cap.
@@ -272,7 +317,7 @@ export function dismissTrainingNotice(): void {
   writeGuildProgress(arena);
 }
 
-// One card: the kind, the name, the numbers, and the button that goes there. The button sits across the card's rows to
+// One card: the kind, the name, the numbers, and the buttons that go there. The buttons sit across the card's rows to
 // the right, and the card keeps the height its words ask for.
 function cardNode(card: HomeCard): HTMLElement {
   const item = document.createElement('article');
@@ -288,19 +333,38 @@ function cardNode(card: HomeCard): HTMLElement {
   const meta = document.createElement('span');
   meta.className = 'home-card-meta';
   meta.textContent = card.meta;
+  const actions = card.actions ?? [{ id: 'go', go: card.go, target: card.target, disabled: false, reason: null }];
+  if (actions.length > 1) item.classList.add('home-card-multi');
+  const actionBox = document.createElement('div');
+  actionBox.className = 'home-card-actions';
+  for (const action of actions) actionBox.append(cardActionNode(card.kind, action));
+  item.append(tag, title, meta, actionBox);
+  return item;
+}
+
+function cardActionNode(kind: HomeCardKind, action: HomeAction): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'home-card-action';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'home-card-go gl-btn';
-  button.dataset.homeGo = card.target.kind;
-  if (card.kind === 'training') button.dataset.homeNotice = 'training';
-  if (card.target.kind === 'dungeon') button.dataset.homeDungeon = card.target.dungeon;
-  if (card.target.kind === 'match') {
-    button.dataset.homeLeague = card.target.league;
-    button.dataset.homeMatch = String(card.target.match);
+  button.dataset.homeAction = action.id;
+  button.dataset.homeGo = action.target.kind;
+  if (kind === 'training') button.dataset.homeNotice = 'training';
+  if (action.target.kind === 'dungeon') {
+    button.dataset.homeDungeon = action.target.dungeon;
+    if (action.target.rescueFloor !== undefined) button.dataset.homeRescue = String(action.target.rescueFloor);
   }
-  button.textContent = card.go;
-  item.append(tag, title, meta, button);
-  return item;
+  if (action.target.kind === 'match') {
+    button.dataset.homeLeague = action.target.league;
+    button.dataset.homeMatch = String(action.target.match);
+  }
+  button.disabled = action.disabled;
+  button.textContent = action.go;
+  wrap.append(button);
+  const reason = reasonNode(action.reason);
+  if (reason) wrap.append(reason);
+  return wrap;
 }
 
 // One way in: the kind, the name and the numbers. The small tab's own click opens the tab.

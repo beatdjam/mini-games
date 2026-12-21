@@ -35,7 +35,11 @@ test('a wipe that leaves the guild nobody to send brings the league, and the lea
   const notes = [...document.querySelectorAll('#glDiveResult .result-note')].map(note => note.textContent);
   expect(notes).toContain(t('dive.leagueRescueDebt', { n: CHARGE }));
   // The party is back at the guild, so the result names no stranded floor.
-  expect(notes).not.toContain(t('dive.strandedNote', { floor: 1 }));
+  expect(notes).not.toContain(
+    t('dive.strandedNote', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 1 }),
+    }),
+  );
 
   el<HTMLButtonElement>('#glGuildReturn').click();
   const money = el<HTMLElement>('#glGuildMoney');

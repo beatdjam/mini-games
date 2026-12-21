@@ -44,10 +44,18 @@ test('leaving after the first floor keeps the party and the dive and resumes on 
   const card = el<HTMLElement>('#glDungeons [data-party="dive-party-1"]');
   expect(card.querySelectorAll('.dive-party-member')).toHaveLength(MEMBERS.length);
   expect(card.querySelector('.dive-party-count')?.textContent).toBe(t('guild.divePartyCount', { n: MEMBERS.length }));
-  expect(card.querySelector('.dive-party-status')?.textContent).toBe(t('guild.diveDiving', { floor: 2 }));
+  expect(card.querySelector('.dive-party-status')?.textContent).toBe(
+    t('guild.diveDiving', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 2 }),
+    }),
+  );
   expect(card.querySelector('[data-dive-resume]')?.textContent).toBe(t('guild.diveResume'));
   expect(card.querySelector('[data-dive-return]')?.textContent).toBe(t('guild.diveReturn'));
-  expect(el('#glDiveStates').textContent).toContain(t('guild.diveDiving', { floor: 2 }));
+  expect(el('#glDiveStates').textContent).toContain(
+    t('guild.diveDiving', {
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 2 }),
+    }),
+  );
   expect(savedArena().dives).toHaveLength(1);
   expect(savedArena().diveParties?.[0]?.members).toEqual(MEMBERS);
 
@@ -55,8 +63,7 @@ test('leaving after the first floor keeps the party and the dive and resumes on 
   expect(el<HTMLElement>('#glBattle').hidden).toBe(false);
   expect(el('#glDiveStatus').textContent).toContain(
     t('dive.status', {
-      dungeon: t('dungeon.forest'),
-      floor: 2,
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: 2 }),
       total: DUNGEONS.forest.floors.length,
     }),
   );

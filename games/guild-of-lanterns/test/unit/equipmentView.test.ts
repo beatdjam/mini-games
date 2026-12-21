@@ -3,10 +3,11 @@ import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { equipmentItem } from '../../src/data/equipment.ts';
 import { equipItem } from '../../src/logic/arena.ts';
+import { createGuildDive } from '../../src/logic/guildDive.ts';
 import { departureModel } from '../../src/ui/screens/departure.ts';
 import { rosterDetailModel } from '../../src/ui/screens/roster.ts';
 import { shopModel } from '../../src/ui/screens/shop.ts';
-import { freshGuild } from '../fixtures.ts';
+import { freshGuild, hordeConqueredGuild } from '../fixtures.ts';
 
 test('the shop lists the stock with its buy reasons and the warehouse with half-price sales', () => {
   const arena = freshGuild();
@@ -79,4 +80,44 @@ test('the shop and the detail show the effect sentence for an item that carries 
   const weapon = detail.equipment!.find(slot => slot.slot === 'weapon')!;
   expect(weapon.effect).toBe(t('equipment.effect.flyingAim'));
   expect(detail.equipment!.find(slot => slot.slot === 'armor')!.effect).toBeNull();
+});
+
+test('the shop lists the members who can take each item and the money reason for a missing copy', () => {
+  const arena = freshGuild();
+  arena.money = 25;
+  arena.warehouse = ['ironSword'];
+  const model = shopModel(arena);
+  const sword = model.stock.find(item => item.id === 'ironSword')!;
+  expect(sword.equipMembers.map(member => member.id)).toEqual(['swordsman-1', 'swordsman-2']);
+  expect(sword.equipMembers.map(member => member.name)).toEqual([t('member.swordsman-1'), t('member.swordsman-2')]);
+  expect(sword.equipReason).toBeNull();
+  const armor = model.stock.find(item => item.id === 'leatherArmor')!;
+  expect(armor.equipMembers.map(member => member.id)).toEqual(['swordsman-1', 'swordsman-2', 'archer-1', 'mage-1']);
+  expect(armor.equipReason).toBe(t('reason.moneyShort', { n: 7 }));
+  const bow = model.stock.find(item => item.id === 'huntingBow')!;
+  expect(bow.equipMembers.map(member => member.id)).toEqual(['archer-1']);
+  expect(bow.equipReason).toBe(t('reason.moneyShort', { n: 3 }));
+  expect(model.warehouse[0]!.equipMembers.map(member => member.id)).toEqual(['swordsman-1', 'swordsman-2']);
+
+  const away = hordeConqueredGuild();
+  away.money = 100;
+  away.warehouse = [];
+  expect(
+    createGuildDive(away, {
+      dungeon: 'forest',
+      seed: 0,
+      members: ['swordsman-2', 'archer-1'],
+      retreat: [{ when: { kind: 'never' } }],
+    }),
+  ).not.toBeNull();
+  expect(
+    shopModel(away)
+      .stock.find(item => item.id === 'ironSword')!
+      .equipMembers.map(member => member.id),
+  ).toEqual(['swordsman-1']);
+  expect(
+    shopModel(away)
+      .stock.find(item => item.id === 'huntingBow')!
+      .equipMembers.map(member => member.id),
+  ).toEqual(['archer-2']);
 });

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
+import { rescueCost } from '../../src/logic/arena.ts';
 import { freshGuild, noviceConqueredGuild } from '../fixtures.ts';
 import { deepestStrandedFloor, dungeonCardsModel, strandedGroups } from '../../src/ui/screens/dungeons.ts';
 
@@ -11,6 +12,7 @@ test('a fresh guild sees the forest card behind the novice league', () => {
   expect(card.mark).toBe(t('guild.locked'));
   expect(card.lockedLine).toBe(t('guild.dungeonLocked', { league: t('league.novice') }));
   expect(card.rescueFloor).toBeNull();
+  expect(card.rescueCost).toBeNull();
   expect(card.foes.length).toBeGreaterThan(0);
 });
 
@@ -29,6 +31,7 @@ test('the rescue way names the deepest floor a stranded member waits on', () => 
   arena.stranded['cleric-1'] = { dungeon: 'forest', floor: 4, left: 1 };
   expect(deepestStrandedFloor(arena, 'forest')).toBe(4);
   expect(dungeonCardsModel(arena)[0]!.rescueFloor).toBe(4);
+  expect(dungeonCardsModel(arena)[0]!.rescueCost).toBe(rescueCost('forest', 4, 1));
   expect(strandedGroups(arena)).toEqual([
     ['forest:2', ['swordsman-2']],
     ['forest:4', ['cleric-1']],
@@ -37,4 +40,5 @@ test('the rescue way names the deepest floor a stranded member waits on', () => 
 
 test('a dungeon with no stranded member carries no rescue way', () => {
   expect(deepestStrandedFloor(noviceConqueredGuild(), 'forest')).toBeNull();
+  expect(dungeonCardsModel(noviceConqueredGuild())[0]!.rescueCost).toBeNull();
 });

@@ -2,6 +2,7 @@
 // pure models; the draw functions below make the DOM from them.
 import { closeRulePart, openRulePart } from '../parts/rulePart.ts';
 import { el, t } from '@engine/core/index.ts';
+import { dungeonFloorText } from '../floorName.ts';
 import { BOSSES, bossOnEncounter } from '../../data/bosses.ts';
 import { PARTY } from '../../data/classes.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
@@ -164,7 +165,7 @@ export function departureModel(
 }
 
 // The dive party the dungeon build screen edits: the party the page names, or the dungeon's remembered party.
-function currentDivePartyId(arena: GuildProgress): string | null {
+export function currentDivePartyId(arena: GuildProgress): string | null {
   const named = divePartyId();
   if (named !== null) return named;
   return divePartyFor(arena, diveDungeon())?.id ?? null;
@@ -387,8 +388,7 @@ export function renderDiveNote(): void {
     return;
   }
   box.textContent = t('guild.dungeonRescueTarget', {
-    dungeon: t(`dungeon.${diveDungeon()}`),
-    floor: diveRescueFloor(),
+    floorText: dungeonFloorText(diveDungeon(), diveRescueFloor()!),
   });
   box.hidden = false;
 }

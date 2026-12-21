@@ -28,18 +28,14 @@ import {
   chooseFacilityTeacher,
   clearFacilityApprentice,
   clearFacilityTeacher,
+  makeTeacherFromRoster,
+  openFacilityTeacherPicker,
   toggleFacilityPicker,
 } from '../screens/facilities.ts';
 import { closeClear, openClear, renderGuild, wireGuildTabs, type GuildPanes } from '../screens/guild.ts';
 import { dismissTrainingNotice } from '../screens/home.ts';
 import { renderLeagueMatches, resetArena } from '../screens/leagues.ts';
-import {
-  chooseScoutSkill,
-  closeScoutDetail,
-  hireReceptionScout,
-  openScoutDetail,
-  requestReceptionRescue,
-} from '../screens/reception.ts';
+import { hireReceptionScout, openScoutDetail, requestReceptionRescue } from '../screens/reception.ts';
 import {
   chooseRosterSkill,
   closeRosterDetail,
@@ -51,7 +47,7 @@ import {
   toggleRosterEquipmentSlot,
   unequipRosterItem,
 } from '../screens/roster.ts';
-import { buyShopItem, sellShopItem } from '../screens/shop.ts';
+import { buyShopItem, equipShopItem, sellShopItem, toggleShopEquip } from '../screens/shop.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
 import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
@@ -102,7 +98,7 @@ export interface Wiring {
   openGuildTab(tab: GuildTab): void;
   showLeagueMatches(leagueId: string): void;
   openLeagueMatch(leagueId: string, index: number): void;
-  openDungeonDeparture(id: DungeonId, rescue: boolean): void;
+  openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): void;
   openDiveParty(partyId: string): void;
   addDiveParty(): void;
   rememberDivePartyAndReturn(): void;
@@ -146,14 +142,26 @@ function toggleTopMenu(): void {
   $<HTMLButtonElement>('glTopMenuButton').setAttribute('aria-expanded', String(open));
 }
 
+// A click outside the upright screen actions menu or the sound popup puts it away at the capture step, so the press
+// still reaches its own button and a press inside either panel leaves it open.
+function closeMenusOnOutsideClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  if (
+    $('glApp').classList.contains('top-menu-open') &&
+    !target.closest('#glTopMenu') &&
+    !target.closest('#glTopMenuButton')
+  ) {
+    closeTopMenu();
+  }
+  if (!$('glSoundMenu').hidden && !target.closest('#glSoundMenu') && !target.closest('#glSoundButton')) {
+    setSoundMenuOpen(false);
+  }
+}
+
 function wireTopMenu(): void {
   $<HTMLButtonElement>('glTopMenuButton').addEventListener('click', toggleTopMenu);
-  document.addEventListener('click', event => {
-    if (!$('glApp').classList.contains('top-menu-open')) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('#glTopMenu') || target?.closest('#glTopMenuButton')) return;
-    closeTopMenu();
-  });
+  document.addEventListener('click', closeMenusOnOutsideClick, true);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeTopMenu();
   });
@@ -299,6 +307,7 @@ function wireFightRoot(w: Wiring): void {
 // The guild's tabs and the four lists behind them, the trial and the clear screen.
 function wireGuildRoot(w: Wiring): void {
   wireGuildTabs(w.guildPanes);
+  wireGuildDetails(w);
   $('glHome').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-home-go]');
     if (button) followGo(w, button);
@@ -377,6 +386,11 @@ function wireGuildRoot(w: Wiring): void {
       w.openDungeonDeparture(rescue.dataset.dungeonRescue as DungeonId, true);
       return;
     }
+    const rescueOrder = target.closest<HTMLButtonElement>('[data-dungeon-rescue-order]');
+    if (rescueOrder) {
+      w.openGuildTab('reception');
+      return;
+    }
     const go = target.closest<HTMLButtonElement>('[data-dungeon-go]');
     if (go) w.openDungeonDeparture(go.dataset.dungeonGo as DungeonId, false);
   });
@@ -402,40 +416,6 @@ function wireGuildRoot(w: Wiring): void {
       renderGuild(w.guildPanes);
       return;
     }
-    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
-    if (close) {
-      closeRosterDetail();
-      renderGuild(w.guildPanes);
-      return;
-    }
-    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
-    if (skill) {
-      chooseRosterSkill(skill.dataset.rosterSkill as ActionKind);
-      renderGuild(w.guildPanes);
-      return;
-    }
-    const equipSlot = target.closest<HTMLButtonElement>('[data-roster-equip-slot]');
-    if (equipSlot) {
-      toggleRosterEquipmentSlot(equipSlot.dataset.rosterEquipSlot as EquipmentSlot);
-      renderGuild(w.guildPanes);
-      return;
-    }
-    const equipItemButton = target.closest<HTMLButtonElement>('[data-roster-equip-item]');
-    if (equipItemButton) {
-      equipRosterItem(
-        equipItemButton.dataset.rosterEquipMember ?? '',
-        equipItemButton.dataset.rosterEquipItem ?? '',
-        () => renderGuild(w.guildPanes),
-      );
-      return;
-    }
-    const unequip = target.closest<HTMLButtonElement>('[data-roster-unequip]');
-    if (unequip) {
-      unequipRosterItem(unequip.dataset.rosterEquipMember ?? '', unequip.dataset.rosterUnequip as EquipmentSlot, () =>
-        renderGuild(w.guildPanes),
-      );
-      return;
-    }
     const revive = target.closest<HTMLButtonElement>('[data-revive]');
     if (revive) {
       reviveGuildMember(revive.dataset.revive ?? '', () => renderGuild(w.guildPanes));
@@ -449,6 +429,17 @@ function wireGuildRoot(w: Wiring): void {
     const retire = target.closest<HTMLButtonElement>('[data-retire]');
     if (retire) {
       retireRosterMember(retire.dataset.retire ?? '', () => renderGuild(w.guildPanes));
+      return;
+    }
+    const teach = target.closest<HTMLButtonElement>('[data-roster-make-teacher]');
+    if (teach) {
+      const result = makeTeacherFromRoster(teach.dataset.rosterMakeTeacher ?? '', () => renderGuild(w.guildPanes));
+      w.openGuildTab('facilities');
+      if (result === 'training') {
+        document
+          .querySelector<HTMLElement>('#glFacilities [data-facility="training"]')
+          ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
     }
   });
   $('glReception').addEventListener('click', event => {
@@ -457,18 +448,6 @@ function wireGuildRoot(w: Wiring): void {
     const open = target.closest<HTMLButtonElement>('[data-scout-open]');
     if (open) {
       openScoutDetail(open.dataset.scoutOpen ?? '');
-      refresh();
-      return;
-    }
-    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
-    if (close) {
-      closeScoutDetail();
-      refresh();
-      return;
-    }
-    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
-    if (skill) {
-      chooseScoutSkill(skill.dataset.rosterSkill as ActionKind);
       refresh();
       return;
     }
@@ -482,6 +461,11 @@ function wireGuildRoot(w: Wiring): void {
       hireReceptionScout(hire.dataset.scoutHire ?? '', refresh);
       return;
     }
+    const rescueSelf = target.closest<HTMLButtonElement>('[data-rescue-self]');
+    if (rescueSelf) {
+      w.openDungeonDeparture(rescueSelf.dataset.dungeon as DungeonId, true, Number(rescueSelf.dataset.floor));
+      return;
+    }
     const rescue = target.closest<HTMLButtonElement>('[data-rescue-request]');
     if (rescue) {
       requestReceptionRescue(rescue.dataset.dungeon as DungeonId, Number(rescue.dataset.floor), refresh);
@@ -490,6 +474,12 @@ function wireGuildRoot(w: Wiring): void {
   $('glFacilities').addEventListener('click', event => {
     const target = event.target as HTMLElement;
     const refresh = () => renderGuild(w.guildPanes);
+    const openMember = target.closest<HTMLButtonElement>('[data-facility-open-member]');
+    if (openMember) {
+      openRosterDetail(openMember.dataset.facilityOpenMember ?? '');
+      refresh();
+      return;
+    }
     const build = target.closest<HTMLButtonElement>('[data-facility-build]');
     if (build) {
       buildGuildFacility(build.dataset.facilityBuild as FacilityKind, refresh);
@@ -535,13 +525,15 @@ function wireGuildRoot(w: Wiring): void {
       clearFacilityApprentice(Number(clearApprentice.dataset.facilitySlot), refresh);
       return;
     }
-    const teacher = target.closest<HTMLButtonElement>('[data-facility-teacher]');
+    const teacher = target.closest<HTMLElement>('[data-facility-teacher]');
     if (teacher) {
+      if (teacher.querySelector<HTMLButtonElement>('.facility-place-toggle')?.disabled) return;
       toggleFacilityPicker('teacher', Number(teacher.dataset.facilityTeacher), refresh);
       return;
     }
-    const apprentice = target.closest<HTMLButtonElement>('[data-facility-apprentice]');
+    const apprentice = target.closest<HTMLElement>('[data-facility-apprentice]');
     if (apprentice) {
+      if (apprentice.querySelector<HTMLButtonElement>('.facility-place-toggle')?.disabled) return;
       toggleFacilityPicker('apprentice', Number(apprentice.dataset.facilityApprentice), refresh);
     }
   });
@@ -554,11 +546,93 @@ function wireGuildRoot(w: Wiring): void {
       return;
     }
     const sell = target.closest<HTMLButtonElement>('[data-shop-sell]');
-    if (sell) sellShopItem(sell.dataset.shopSell ?? '', refresh);
+    if (sell) {
+      sellShopItem(sell.dataset.shopSell ?? '', refresh);
+      return;
+    }
+    const equip = target.closest<HTMLButtonElement>('[data-shop-equip]');
+    if (equip) {
+      toggleShopEquip(
+        equip.dataset.shopEquip ?? '',
+        equip.dataset.shopEquipSource === 'warehouse' ? 'warehouse' : 'stock',
+        Number(equip.dataset.shopEquipIndex ?? 0),
+        refresh,
+      );
+      return;
+    }
+    const pick = target.closest<HTMLButtonElement>('[data-shop-equip-member]');
+    if (pick) {
+      equipShopItem(pick.dataset.shopEquipItem ?? '', pick.dataset.shopEquipMember ?? '', refresh);
+    }
   });
   $<HTMLButtonElement>('glTrialSingle').addEventListener('click', () => w.startTrial('single'));
   $<HTMLButtonElement>('glClearRecord').addEventListener('click', () => openClear(w.playClearJingle));
   $<HTMLButtonElement>('glClearClose').addEventListener('click', () => closeClear(w.openGuild));
+}
+
+// The member detail's controls and the short presses beside a reason, from whichever guild panel holds them.
+function wireGuildDetails(w: Wiring): void {
+  const refresh = (): void => renderGuild(w.guildPanes);
+  $('glGuild').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const reason = target.closest<HTMLButtonElement>('[data-reason-go]');
+    if (reason) {
+      const go = reason.dataset.reasonGo;
+      if (go === 'teacherSlot') {
+        openFacilityTeacherPicker(Number(reason.dataset.reasonSlot), refresh);
+        return;
+      }
+      if (go === 'warRoom' || go === 'barracks') {
+        closeRosterDetail();
+        w.openGuildTab('facilities');
+        document
+          .querySelector<HTMLElement>(`#glFacilities [data-facility="${go}"]`)
+          ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+      return;
+    }
+    const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');
+    if (close) {
+      closeRosterDetail();
+      refresh();
+      return;
+    }
+    const skill = target.closest<HTMLButtonElement>('[data-roster-skill]');
+    if (skill) {
+      chooseRosterSkill(skill.dataset.rosterSkill as ActionKind);
+      refresh();
+      return;
+    }
+    const equipSlot = target.closest<HTMLButtonElement>('[data-roster-equip-slot]');
+    if (equipSlot) {
+      toggleRosterEquipmentSlot(equipSlot.dataset.rosterEquipSlot as EquipmentSlot);
+      refresh();
+      return;
+    }
+    const equipItemButton = target.closest<HTMLButtonElement>('[data-roster-equip-item]');
+    if (equipItemButton) {
+      equipRosterItem(
+        equipItemButton.dataset.rosterEquipMember ?? '',
+        equipItemButton.dataset.rosterEquipItem ?? '',
+        refresh,
+      );
+      return;
+    }
+    const unequip = target.closest<HTMLButtonElement>('[data-roster-unequip]');
+    if (unequip) {
+      unequipRosterItem(
+        unequip.dataset.rosterEquipMember ?? '',
+        unequip.dataset.rosterUnequip as EquipmentSlot,
+        refresh,
+      );
+      return;
+    }
+    const goShop = target.closest<HTMLButtonElement>('[data-roster-go-shop]');
+    if (goShop) {
+      closeRosterDetail();
+      w.openGuildTab('shop');
+    }
+  });
 }
 
 // Where a card's button goes: the home screen and the result frame's second button carry the same way in.
@@ -570,7 +644,12 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     return;
   }
   if (go === 'dungeon') {
-    w.openDungeonDeparture(button.dataset.homeDungeon as DungeonId, false);
+    const rescue = button.dataset.homeRescue;
+    w.openDungeonDeparture(
+      button.dataset.homeDungeon as DungeonId,
+      rescue !== undefined,
+      rescue !== undefined ? Number(rescue) : undefined,
+    );
     return;
   }
   if (go === 'match') {
