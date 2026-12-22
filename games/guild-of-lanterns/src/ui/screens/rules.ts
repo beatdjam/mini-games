@@ -685,7 +685,10 @@ function renderRuleRow(input: RulesInput, memberIndex: number, model: RuleRowMod
     rule.when = choice;
     // A condition picks a kind of character; an action that does not fit it is replaced by the first that does.
     const allowed = actionsFor(input, memberIndex, rule.when);
+    const before = rule.then;
     if (!allowed.includes(rule.then) && allowed.length) rule.then = allowed[0];
+    clearAutoNote();
+    if (rule.then !== before) showAutoNote(memberIndex, slotIndex, rule.then);
     row.dataset.ruleSentence = ruleSentence(rule.when, rule.then, input.text);
     markPartUsed('condition', rule.when.kind);
     setReachMemberIndex(memberIndex);
@@ -798,6 +801,16 @@ function renderRuleRow(input: RulesInput, memberIndex: number, model: RuleRowMod
     row.append(fallthrough);
   }
   row.append(gripBox, number, sentence, counts, deadBadge);
+  if (autoNote && autoNote.member === memberIndex && autoNote.slot === slotIndex) {
+    const note = document.createElement('span');
+    note.className = 'rule-auto-note';
+    note.dataset.role = 'auto-note';
+    note.dataset.member = String(memberIndex);
+    note.dataset.slot = String(slotIndex);
+    note.setAttribute('role', 'status');
+    note.textContent = t('builder.autoActionNote', { action: t(`action.${autoNote.action}`) });
+    row.append(note);
+  }
   applyDeadMark(row, model.dead);
   applyHitMark(hits, input.hits, memberIndex, slotIndex);
   applyMissMark(misses, input.hits, memberIndex, slotIndex);
@@ -890,6 +903,27 @@ let helpMember = -1;
 let helpSlot = -1;
 // The input of the last paint, so a moved row can put its help line back after the column redraws.
 let view: RulesInput | null = null;
+
+// The short line under a row whose action changed with its condition, and the timer that takes it away.
+let autoNote: { member: number; slot: number; action: ActionKind } | null = null;
+let autoNoteTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearAutoNote(): void {
+  if (autoNoteTimer !== null) {
+    clearTimeout(autoNoteTimer);
+    autoNoteTimer = null;
+  }
+  autoNote = null;
+  for (const node of $('glParty').querySelectorAll<HTMLElement>('.rule-auto-note')) node.remove();
+}
+
+function showAutoNote(member: number, slot: number, action: ActionKind): void {
+  autoNote = { member, slot, action };
+  autoNoteTimer = setTimeout(() => {
+    autoNoteTimer = null;
+    clearAutoNote();
+  }, VIEW_TUNE.ruleAutoNoteSec * 1000);
+}
 
 function showRuleHelp(input: RulesInput, memberIndex: number, slotIndex: number): void {
   const rule = input.rulesAt(memberIndex)?.[slotIndex];

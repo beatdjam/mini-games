@@ -1947,6 +1947,13 @@ button.roster-mark-equipReady:active {
   color: var(--gl-lamp-soft);
 }
 
+.facility-built {
+  font-size: var(--gl-font-small);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--gl-lamp-soft);
+}
+
 .facility-foot {
   display: flex;
   align-items: center;

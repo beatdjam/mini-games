@@ -39,6 +39,7 @@
 | `VIEW_TUNE.ruleDropColor` | `#ffc46b` | 落とす位置の線の色 |
 | `VIEW_TUNE.ruleDragShadow` | `0 8px 18px rgba(4,7,16,0.55)` | ドラッグ中の行の影 |
 | `VIEW_TUNE.ruleDragThreshold` | 3 | px; 線を出し始めるまでに動かす距離 |
+| `VIEW_TUNE.ruleAutoNoteSec` | 3 | s; 条件に合わせて行動が替わったときに、その行へ1行を出している時間 |
 
 `LAYOUT_MIN_SCALE`・`PORTRAIT_MIN_SCALE`・`PORTRAIT_MAX_WIDTH` in `src/ui/layout.ts`、`HOLD_HINT_MS` in `src/ui/longPressHints.ts`。すべて仮。
 

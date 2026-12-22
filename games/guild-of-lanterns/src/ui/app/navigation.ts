@@ -47,6 +47,7 @@ import {
   memberRow,
   memberSeat,
   memberSlotsFor,
+  partySeats,
   seatedMembers,
   setDiveParty,
   setMemberSeat,
@@ -866,10 +867,18 @@ function renderBuildScreen(): void {
   renderDiveRecord();
   renderDiveWear();
   renderDivePicks(currentGuildDive() !== null);
+  renderArenaSeatLimit(parts.arena);
   renderBuildTitle();
   labelControls();
   renderParty();
   renderReach();
+}
+
+// The arena build's one line under the board: how many members the match can field.
+function renderArenaSeatLimit(show: boolean): void {
+  const line = $('glArenaSeats');
+  line.hidden = !show;
+  line.textContent = show ? t('builder.seatLimit', { n: partySeats(guildArena().cleared) }) : '';
 }
 
 // The league's opponents in the top row, in the order they stand: front row first, then the back.

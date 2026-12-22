@@ -120,6 +120,7 @@ export function departureModel(
   options: DepartureModelOptions = {},
 ): DepartureModel {
   const picked = new Set(picks);
+  const full = picks.length >= partySeats(arena.cleared);
   const ready = new Set(readyMemberIds(arena));
   const diving = new Set(divingMemberIds(arena));
   const isArena = options.arena ?? label === t('guild.arenaParty');
@@ -149,6 +150,7 @@ export function departureModel(
       }
       const inOther = marks.some(mark => mark.kind === 'arena' || mark.kind === 'party');
       const kind: DepartureMemberKind = !available ? 'unavailable' : own ? 'picked' : inOther ? 'other' : 'free';
+      if (isArena && full && kind === 'free') marks.push({ kind: 'bench', text: t('guild.bench') });
       return {
         id,
         name: memberNameById(arena, id),
@@ -161,7 +163,7 @@ export function departureModel(
     });
   const order: Record<DepartureMemberKind, number> = { picked: 0, free: 1, other: 2, unavailable: 3 };
   members.sort((a, b) => order[a.kind] - order[b.kind]);
-  return { label, members, full: picks.length >= partySeats(arena.cleared) };
+  return { label, members, full };
 }
 
 // The dive party the dungeon build screen edits: the party the page names, or the dungeon's remembered party.
