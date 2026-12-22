@@ -714,6 +714,7 @@ LANG.ja = {
     'reason.goWarRoom': '作戦室へ',
     'reason.goBarracks': '宿舎へ',
     'reason.goTeacher': '教師の枠へ',
+    'reason.goDungeons': 'ダンジョンへ',
     'reason.inheritanceReceived': 'もう受けた',
     'reason.inheritanceTeacherFull': '教師の枠を使い切った',
     'reason.inheritanceApprenticeFull': 'これ以上受けられない',

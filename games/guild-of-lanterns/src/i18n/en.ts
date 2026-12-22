@@ -720,6 +720,7 @@ LANG.en = {
     'reason.goWarRoom': 'To War Room',
     'reason.goBarracks': 'To Barracks',
     'reason.goTeacher': 'To teacher slots',
+    'reason.goDungeons': 'To dungeons',
     'reason.inheritanceReceived': 'Already received',
     'reason.inheritanceTeacherFull': 'This teacher has taught all they can',
     'reason.inheritanceApprenticeFull': 'Cannot receive any more',

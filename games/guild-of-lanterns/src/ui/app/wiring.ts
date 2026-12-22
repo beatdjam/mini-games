@@ -613,6 +613,10 @@ function wireGuildDetails(w: Wiring): void {
           .querySelector<HTMLElement>(`#glFacilities [data-facility="${go}"]`)
           ?.scrollIntoView({ block: 'center', inline: 'nearest' });
       }
+      if (go === 'dungeons') {
+        closeRosterDetail();
+        w.openGuildTab('dungeons');
+      }
       return;
     }
     const close = target.closest<HTMLButtonElement>('[data-roster-detail-close]');

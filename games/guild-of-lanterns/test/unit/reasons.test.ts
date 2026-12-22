@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
-import { emptyDivePartyReason, shortfallReason, shortageReason } from '../../src/ui/reasons.ts';
+import { emptyDivePartyReason, shortfallReason, shortageDungeonLink, shortageReason } from '../../src/ui/reasons.ts';
 import { setDiveParty } from '../../src/logic/arena.ts';
-import { allLeaguesConqueredGuild } from '../fixtures.ts';
+import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 test('a money shortage names how much is missing', () => {
   expect(shortfallReason('money', 60, 100)).toBe(t('reason.moneyShort', { n: 40 }));
@@ -59,4 +59,16 @@ test('an empty dive party whose ready members sit in another party says where th
     t('reason.partyElsewhere', { party: t('guild.divePartyName', { n: 1 }) }),
   );
   expect(emptyDivePartyReason(progress, forest!.id)).toBeNull();
+});
+
+test('a money or material shortage offers the dungeons only once a dungeon is open', () => {
+  const fresh = freshGuild();
+  expect(shortageDungeonLink(fresh, { money: { have: 0, need: 10 } })).toBeNull();
+  expect(shortageDungeonLink(fresh, { materials: { have: 0, need: 2 } })).toBeNull();
+
+  const open = noviceConqueredGuild();
+  expect(shortageDungeonLink(open, { money: { have: 0, need: 10 } })).toEqual({ kind: 'dungeons' });
+  expect(shortageDungeonLink(open, { materials: { have: 0, need: 2 } })).toEqual({ kind: 'dungeons' });
+  expect(shortageDungeonLink(open, { money: { have: 10, need: 10 } })).toBeNull();
+  expect(shortageDungeonLink(open, { roster: { count: 8, cap: 8 } })).toBeNull();
 });

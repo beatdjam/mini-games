@@ -36,7 +36,7 @@ import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { activeInheritanceOf, inheritanceAbilityValue, inheritanceActiveLineText } from '../inheritance.ts';
 import { memberNameText } from '../members.ts';
-import { reasonNode, shortageReason } from '../reasons.ts';
+import { reasonNode, shortageDungeonLink, shortageReason } from '../reasons.ts';
 import { rosterDetailElement, type RosterRenderOptions } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -222,7 +222,13 @@ function facilityCard(card: FacilityCardModel, arena: GuildProgress, builtNotice
     build.textContent = card.button;
     build.disabled = !card.buildable;
     action.append(build);
-    const reason = reasonNode(card.reason);
+    const link = card.cost
+      ? shortageDungeonLink(arena, {
+          money: { have: arena.money, need: card.cost.money },
+          materials: { have: arena.materials, need: card.cost.materials },
+        })
+      : null;
+    const reason = reasonNode(card.reason, link);
     if (reason) action.append(reason);
     foot.append(action);
   }
