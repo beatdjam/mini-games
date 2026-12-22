@@ -848,7 +848,7 @@
   }
   #glBuild {
     --gl-portrait-board: 300px; /* provisional (仮): the board's height on the upright build screen */
-    --gl-portrait-face-row: 56px; /* provisional (仮): the party's faces under the board */
+    --gl-portrait-face-row: 74px; /* provisional (仮): the party's faces under the board */
     --gl-portrait-face-img: 30px; /* provisional (仮): a face's picture in that row */
     --gl-portrait-sheet-bar: 48px; /* provisional (仮): the plan sheet's top bar */
     --gl-portrait-sheet: 45dvh; /* provisional (仮): the plan sheet's height, a share of the visible screen */
@@ -924,9 +924,6 @@
     box-shadow: inset 0 0 0 1px var(--gl-lamp);
   }
   #glBuild .build-face .equip-marks {
-    position: absolute;
-    top: 2px;
-    right: 2px;
     gap: 1px;
   }
   #glBuild .build-face-img {
@@ -1371,5 +1368,28 @@
   .batch-result-total {
     flex-wrap: wrap;
     gap: 6px 16px;
+  }
+}
+
+/* On the narrowest phones the seat number keeps the left corner of a party seat, so the face and name sit
+   to its right and the class line wraps inside the card instead of running under the seat number. */
+@media (max-width: 480px) {
+  #glBuild .board-token.ally {
+    padding-left: 40px;
+  }
+  #glBuild .board-card {
+    gap: 1px;
+  }
+  #glBuild .board-face {
+    width: 32px;
+    height: 32px;
+  }
+  #glBuild .board-meta {
+    line-height: 1.1;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
 }
