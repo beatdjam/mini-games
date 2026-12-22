@@ -276,6 +276,8 @@ export const BOARD_VIEW = {
 export const VIEW_TUNE = {
   speeds: [1, 2, 4] as const, // playback speeds, as a multiple of BATTLE_TUNE.dt a second
   batchRuns: 100, // battles the batch button runs
+  batchWinRateHighPct: 70, // 仮; %; a trial win rate at or above this earns the high line
+  batchWinRateLowPct: 20, // 仮; %; a trial win rate below this earns the low line
   hpPctSteps: [25, 30, 50, 75] as const, // the HP thresholds the builder offers (%)
   attackSec: 0.22, // s; a line or a shot from the actor to a target
   floatSec: 0.7, // s; a damage or heal number floats up and fades
@@ -306,6 +308,7 @@ export const VIEW_TUNE = {
   ruleDropColor: '#ffc46b', // 仮; the color of that line
   ruleDragShadow: '0 8px 18px rgba(4,7,16,0.55)', // 仮; the shadow under a lifted row
   ruleDragThreshold: 3, // 仮; px; how far the pointer must move before the drop line shows
+  ruleAutoNoteSec: 3, // s; how long the line beside a rule stays after a condition changes its action
 };
 
 // The pixel-effect layer over the fight screen. Everything here is provisional (仮).

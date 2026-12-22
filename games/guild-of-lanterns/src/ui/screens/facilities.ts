@@ -36,7 +36,7 @@ import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { activeInheritanceOf, inheritanceAbilityValue, inheritanceActiveLineText } from '../inheritance.ts';
 import { memberNameText } from '../members.ts';
-import { reasonNode, shortageReason } from '../reasons.ts';
+import { reasonNode, shortageDungeonLink, shortageReason } from '../reasons.ts';
 import { rosterDetailElement, type RosterRenderOptions } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
@@ -151,14 +151,18 @@ export function renderFacilities(options: RosterRenderOptions = { opponentCount:
   const arena = guildArena();
   const box = $('glFacilityCards');
   box.replaceChildren();
-  for (const card of facilityCards(arena)) box.append(facilityCard(card, arena));
+  const notice = facilityBuiltNotice;
+  facilityBuiltNotice = null;
+  for (const card of facilityCards(arena)) {
+    box.append(facilityCard(card, arena, notice?.kind === card.kind ? notice.text : null));
+  }
   const panel = $('glFacilities');
   panel.querySelector('.roster-detail')?.remove();
   const detail = rosterDetailElement(options.opponentCount);
   if (detail) panel.append(detail);
 }
 
-function facilityCard(card: FacilityCardModel, arena: GuildProgress): HTMLElement {
+function facilityCard(card: FacilityCardModel, arena: GuildProgress, builtNotice: string | null): HTMLElement {
   const item = document.createElement('article');
   item.className = 'facility-card gl-panel';
   item.dataset.facility = card.kind;
@@ -175,6 +179,14 @@ function facilityCard(card: FacilityCardModel, arena: GuildProgress): HTMLElemen
   effect.className = 'facility-effect';
   effect.textContent = card.effect;
   item.append(head, effect);
+  if (builtNotice) {
+    const notice = document.createElement('span');
+    notice.className = 'facility-built';
+    notice.dataset.role = 'built-notice';
+    notice.setAttribute('role', 'status');
+    notice.textContent = builtNotice;
+    item.append(notice);
+  }
   if (card.gain) {
     const gain = document.createElement('span');
     gain.className = 'facility-gain';
@@ -210,7 +222,13 @@ function facilityCard(card: FacilityCardModel, arena: GuildProgress): HTMLElemen
     build.textContent = card.button;
     build.disabled = !card.buildable;
     action.append(build);
-    const reason = reasonNode(card.reason);
+    const link = card.cost
+      ? shortageDungeonLink(arena, {
+          money: { have: arena.money, need: card.cost.money },
+          materials: { have: arena.materials, need: card.cost.materials },
+        })
+      : null;
+    const reason = reasonNode(card.reason, link);
     if (reason) action.append(reason);
     foot.append(action);
   }
@@ -417,11 +435,23 @@ function payable(progress: GuildProgress, cost: FacilityStageCost): boolean {
   return progress.money >= cost.money && progress.materials >= cost.materials;
 }
 
+// The line on the card just built or extended, shown until the facilities tab draws again.
+let facilityBuiltNotice: { kind: FacilityKind; text: string } | null = null;
+
 // Build or extend a facility, then draw the cards and the purse again.
 export function buildGuildFacility(kind: FacilityKind, refresh: () => void): void {
   const arena = guildArena();
   if (!buildFacility(arena, kind)) return;
   if (kind === 'training') arena.trainingNoticeSeen = true;
+  const card = facilityCards(arena).find(entry => entry.kind === kind);
+  if (card) {
+    facilityBuiltNotice = {
+      kind,
+      text: t('guild.facilityBuilt', { name: card.name, effect: card.effect }),
+    };
+  } else {
+    facilityBuiltNotice = null;
+  }
   writeGuildProgress(arena);
   facilityPicker = null;
   refresh();

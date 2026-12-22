@@ -68,7 +68,7 @@ import {
 } from '../inheritance.ts';
 import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
 import { makeCondition } from '../save.ts';
-import { reasonNode, shortageReason, type ReasonLink } from '../reasons.ts';
+import { reasonNode, shortageDungeonLink, shortageReason, type ReasonLink } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -553,7 +553,7 @@ export function renderRoster(options: RosterRenderOptions): void {
   list.className = 'roster-list';
   for (const card of model.cards) {
     const member = memberDef(arena, card.id);
-    if (member) list.append(rosterCard(card, member));
+    if (member) list.append(rosterCard(card, member, arena));
   }
   box.append(list);
   if (detailMemberId !== null) {
@@ -565,7 +565,7 @@ export function renderRoster(options: RosterRenderOptions): void {
 // One roster card: the face, name, class and level against the cap, then the member's state marks and buttons. The face
 // and the name open the detail panel; the numbers, skills and conditions wait there. A member at its own growth cap
 // wears the cap's hint on its level.
-function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
+function rosterCard(card: RosterCardModel, member: GuildMember, arena: GuildProgress): HTMLElement {
   const item = document.createElement('div');
   item.className = 'roster-member gl-panel';
   item.dataset.rosterMember = member.id;
@@ -675,7 +675,10 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
     revive.dataset.revive = member.id;
     revive.textContent = card.revive.label;
     revive.disabled = card.revive.disabled;
-    body.append(actionWithReason(revive, card.revive.reason));
+    const reviveLink = shortageDungeonLink(arena, {
+      materials: { have: arena.materials, need: WIPE_TUNE.reviveMaterials },
+    });
+    body.append(actionWithReason(revive, card.revive.reason, reviveLink));
   }
   item.append(portrait, body);
   return item;
@@ -685,7 +688,7 @@ function rosterCard(card: RosterCardModel, member: GuildMember): HTMLElement {
 function actionWithReason(
   button: HTMLButtonElement,
   reasonText: string | null,
-  link: ReasonLink | null = null,
+  link: ReasonLink | readonly ReasonLink[] | null = null,
 ): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'roster-action';
@@ -709,14 +712,22 @@ export function rosterDetailElement(opponentCount: number): HTMLElement | null {
   }
   const model = rosterDetailModel(arena, detailMemberId, detailSkill, opponentCount);
   if (!model) return null;
-  const hireLink: ReasonLink | null = model.preHire && rosterFull(arena) ? { kind: 'barracks' } : null;
-  return rosterDetailPanel(model, detailEquipmentSlot, hireLink);
+  const hireLinks: ReasonLink[] = [];
+  if (model.preHire) {
+    const candidate = arena.scouts.find(scout => scout.id === detailMemberId);
+    if (candidate) {
+      const dungeonLink = shortageDungeonLink(arena, { money: { have: arena.money, need: candidate.price } });
+      if (dungeonLink) hireLinks.push(dungeonLink);
+    }
+    if (rosterFull(arena)) hireLinks.push({ kind: 'barracks' });
+  }
+  return rosterDetailPanel(model, detailEquipmentSlot, hireLinks);
 }
 
 export function rosterDetailPanel(
   model: RosterDetailModel,
   openEquipmentSlot: EquipmentSlot | null = null,
-  hireLink: ReasonLink | null = null,
+  hireLinks: ReasonLink | readonly ReasonLink[] | null = null,
 ): HTMLElement {
   const panel = document.createElement('div');
   panel.id = 'glRosterDetail';
@@ -761,14 +772,14 @@ export function rosterDetailPanel(
   const future = detailFuture(model);
   if (future) blocks.append(future);
   card.append(blocks);
-  const hire = detailHire(model, hireLink);
+  const hire = detailHire(model, hireLinks);
   if (hire) card.append(hire);
   panel.append(card);
   return panel;
 }
 
 // The scout's hire button at the foot of its detail, with the reason under it when it cannot be pressed.
-function detailHire(model: RosterDetailModel, hireLink: ReasonLink | null): HTMLElement | null {
+function detailHire(model: RosterDetailModel, hireLink: ReasonLink | readonly ReasonLink[] | null): HTMLElement | null {
   if (!model.hire) return null;
   const actions = document.createElement('div');
   actions.className = 'roster-detail-actions';

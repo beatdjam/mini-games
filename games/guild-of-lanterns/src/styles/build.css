@@ -163,6 +163,10 @@
   color: var(--gl-lamp-soft);
 }
 
+.dive-pick-mark-bench {
+  border-style: dashed;
+}
+
 .dive-pick-mark-stranded,
 .dive-pick-mark-downed {
   color: var(--gl-danger);
@@ -357,6 +361,18 @@
   box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
   clip-path: var(--gl-frame-clip);
   padding: var(--gl-pad);
+}
+
+.arena-seats-line {
+  flex: 0 0 auto;
+  font-size: var(--gl-font-small);
+  line-height: 1.35;
+  color: var(--gl-muted);
+  text-align: center;
+}
+
+.arena-seats-line[hidden] {
+  display: none;
 }
 
 .build-side {
@@ -1208,6 +1224,15 @@
 
 .rule.dead .rule-effect {
   opacity: 0.5;
+}
+
+.rule-auto-note {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: var(--gl-font-tiny);
+  line-height: 1.35;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
 }
 
 .rule-fallthrough {

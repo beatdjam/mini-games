@@ -47,13 +47,8 @@
         <button id="glBackToGuild" type="button" class="gl-btn" data-i18n="guild.back" hidden></button>
         <div class="topbar-group" id="glTopBuildActions" hidden>
           <button id="glRememberParty" type="button" class="gl-btn" hidden></button>
-          <button id="glTestRun" type="button" class="gl-btn" hidden></button>
         </div>
         <div class="topbar-group fight-speed" id="glTopFightActions" hidden>
-          <button type="button" class="gl-btn active" data-speed="1" data-i18n="speed.x1"></button>
-          <button type="button" class="gl-btn" data-speed="2" data-i18n="speed.x2"></button>
-          <button type="button" class="gl-btn" data-speed="4" data-i18n="speed.x4"></button>
-          <button id="glSpeedInstant" type="button" class="gl-btn" data-speed="instant" data-i18n="speed.instant" hidden></button>
           <button id="glFightInfoButton" type="button" class="gl-btn fight-info-button" aria-expanded="false" data-i18n="battle.info"></button>
           <div id="glTopFightControls" class="fight-actions">
             <button id="glSkipToResult" type="button" class="gl-btn" data-i18n="battle.skipToResult" hidden></button>
@@ -66,8 +61,17 @@
           </div>
         </div>
       </div>
-      <button id="glFight" type="button" class="gl-btn-main" hidden></button>
-      <span id="glFightReason" class="disabled-reason" hidden></span>
+      <div class="topbar-group fight-speed" id="glFightSpeed" hidden>
+        <button type="button" class="gl-btn active" data-speed="1" aria-pressed="true" data-i18n="speed.x1"></button>
+        <button type="button" class="gl-btn" data-speed="2" aria-pressed="false" data-i18n="speed.x2"></button>
+        <button type="button" class="gl-btn" data-speed="4" aria-pressed="false" data-i18n="speed.x4"></button>
+        <button id="glSpeedInstant" type="button" class="gl-btn" data-speed="instant" aria-pressed="false" data-i18n="speed.instant" hidden></button>
+      </div>
+      <div id="glBuildActions" class="topbar-build-actions">
+        <button id="glTestRun" type="button" class="gl-btn" hidden></button>
+        <button id="glFight" type="button" class="gl-btn-main" hidden></button>
+        <span id="glFightReason" class="disabled-reason" hidden></span>
+      </div>
       <button id="glSoundButton" type="button" class="gl-btn sound-menu-button" aria-expanded="false" aria-pressed="false" data-i18n-aria="sound.settings">♪</button>
     </div>
   </header>
@@ -216,6 +220,7 @@
       <div class="build-main">
         <div class="build-board">
           <div id="glBoard" class="board"></div>
+          <div id="glArenaSeats" class="arena-seats-line" hidden></div>
         </div>
         <div id="glBuildFaces" class="build-faces"></div>
         <div class="build-side">

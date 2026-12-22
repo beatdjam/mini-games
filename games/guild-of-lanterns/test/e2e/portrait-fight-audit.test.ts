@@ -156,14 +156,7 @@ test('the upright fight and its result frames keep the band, the menu and the sc
     await setSeed(0);
     await startFight('1');
     expectTopbar('fight', W);
-    expectActionMenu('fight', W, H, [
-      '[data-speed="1"]',
-      '[data-speed="2"]',
-      '[data-speed="4"]',
-      '#glFightInfoButton',
-      '#glRebuild',
-      '#glBackToGuild',
-    ]);
+    expectActionMenu('fight', W, H, ['#glFightInfoButton', '#glRebuild', '#glBackToGuild']);
     expectOuterDoesNotScroll('fight', H);
     el<HTMLButtonElement>('[data-speed="instant"]').click();
     await waitFor('#glResult');

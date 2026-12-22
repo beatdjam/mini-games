@@ -45,12 +45,24 @@ test('the page save is written under its key with the current version', () => {
     fallbacks: defaultFallbacks(),
     retreat: { when: { kind: 'never' } },
     settings: { sfx: 0.5, bgm: 0.3, muted: false },
+    speed: 2,
   });
   expect(SAVE_KEY).toBe('guild-of-lanterns/gambit-page');
   const saved = JSON.parse(store.get(SAVE_KEY) ?? '{}') as { v?: number; level?: number; dungeon?: string };
   expect(saved.v).toBe(SAVE_VERSION);
   expect(saved.level).toBe(2);
   expect(saved.dungeon).toBe('arena');
+});
+
+test('the page save keeps the chosen playback speed, and an older or broken one starts at 1x', () => {
+  store.clear();
+  expect(defaultPageSave().speed).toBe(1);
+  writePageSave({ ...defaultPageSave(), speed: 2 });
+  expect(loadPageSave().speed).toBe(2);
+  const withoutSpeed = { ...defaultPageSave() } as Record<string, unknown>;
+  delete withoutSpeed.speed;
+  expect(readPageSaveVersion(defaultPageSave(), withoutSpeed, SAVE_VERSION).speed).toBe(1);
+  expect(readPageSaveVersion(defaultPageSave(), { ...defaultPageSave(), speed: 3 }, SAVE_VERSION).speed).toBe(1);
 });
 
 test('a rule with an action that does not fit its condition is not read', () => {

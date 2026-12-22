@@ -47,6 +47,7 @@ import {
   memberRow,
   memberSeat,
   memberSlotsFor,
+  partySeats,
   seatedMembers,
   setDiveParty,
   setMemberSeat,
@@ -720,6 +721,9 @@ function renderLocation(): void {
   $('glBackToGuild').hidden = guild;
   $('glTopBuildActions').hidden = guild || screen() !== 'build';
   $('glTopFightActions').hidden = guild || screen() !== 'fight';
+  $('glFightSpeed').hidden = guild || screen() !== 'fight';
+  const showTestRun = !guild && screen() === 'build' && buildScreenParts(buildInput()).testRun;
+  $('glTestRun').hidden = !showTestRun;
   $('glFight').hidden = guild || screen() !== 'build';
   $('glFightReason').hidden = guild || screen() !== 'build';
   $('glTopMenuButton').hidden = guild;
@@ -863,10 +867,18 @@ function renderBuildScreen(): void {
   renderDiveRecord();
   renderDiveWear();
   renderDivePicks(currentGuildDive() !== null);
+  renderArenaSeatLimit(parts.arena);
   renderBuildTitle();
   labelControls();
   renderParty();
   renderReach();
+}
+
+// The arena build's one line under the board: how many members the match can field.
+function renderArenaSeatLimit(show: boolean): void {
+  const line = $('glArenaSeats');
+  line.hidden = !show;
+  line.textContent = show ? t('builder.seatLimit', { n: partySeats(guildArena().cleared) }) : '';
 }
 
 // The league's opponents in the top row, in the order they stand: front row first, then the back.
@@ -1205,8 +1217,14 @@ function setSpeed(next: Speed): void {
   const speed: Speed = next === 'instant' && !devToolsEnabled() ? 4 : next;
   fightSession().setSpeed(speed);
   setGuildPlaybackSpeed(speed);
+  if (typeof speed === 'number' && pageData().speed !== speed) {
+    pageData().speed = speed;
+    writePageSave(pageData());
+  }
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
-    button.classList.toggle('active', button.dataset.speed === speedKey(speed));
+    const active = button.dataset.speed === speedKey(speed);
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
   });
   if (speed === 'instant') endPlaybackNow();
 }

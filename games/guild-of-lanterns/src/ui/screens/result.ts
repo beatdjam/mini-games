@@ -453,6 +453,7 @@ export interface ArenaResultModel {
   notes: string[];
   actions: FightActionsModel;
   next: ResultNextModel;
+  trial: string | null;
   jingle: JingleKind | null;
   sound: ArenaResultSound;
 }
@@ -564,6 +565,7 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
     notes,
     actions: arenaActionsModel(input.settle, input.nextMatch !== null),
     next: resultNextModel(input.arena, { dive: false, end: null, conquered: input.settle.conquered.length > 0 }),
+    trial: input.result.outcome === 'lose' ? t('arena.trialRate') : null,
     jingle:
       input.settle.conquered.length > 0
         ? 'conquest'
@@ -996,7 +998,7 @@ function applyFightActions(model: FightActionsModel): void {
   if (model.primary) $<HTMLButtonElement>(model.primary).classList.add('primary');
 }
 
-function resultActions(next: ResultNextModel): HTMLElement {
+function resultActions(next: ResultNextModel, trial: string | null = null): HTMLElement {
   const row = document.createElement('div');
   row.className = 'result-actions';
   for (const id of FIGHT_ACTION_IDS) {
@@ -1004,7 +1006,17 @@ function resultActions(next: ResultNextModel): HTMLElement {
     if (!button.hidden) row.append(button);
   }
   for (const action of next.actions ?? [next]) row.append(resultNextButton(action));
+  if (trial) row.append(resultTrialButton(trial));
   return row;
+}
+
+function resultTrialButton(label: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'gl-btn result-next';
+  button.dataset.resultTrial = '';
+  button.textContent = label;
+  return button;
 }
 
 // The secondary way on: the same way in a home card carries, so the click goes through the home's own walk. A disabled
@@ -1089,7 +1101,7 @@ export function showArenaResult(model: ArenaResultModel): void {
   prepareFightActions();
   $('glBatch').hidden = true;
   applyFightActions(model.actions);
-  box.append(resultActions(model.next));
+  box.append(resultActions(model.next, model.trial));
   box.append(resultCloseButton());
   openResultFrame(box);
   growResultBands(box);

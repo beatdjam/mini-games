@@ -22,7 +22,7 @@ import {
   equipmentSlotName,
 } from '../parts/equipment.ts';
 import { memberNameText } from '../members.ts';
-import { reasonNode, shortageReason } from '../reasons.ts';
+import { reasonNode, shortageDungeonLink, shortageReason, type ReasonLink } from '../reasons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -135,14 +135,16 @@ function shopEquipOpenFor(source: ShopEquipSource, index: number, itemId: string
 }
 
 export function renderShop(): void {
-  const model = shopModel(guildArena());
+  const arena = guildArena();
+  const model = shopModel(arena);
   const message = $('glShopMessage');
   message.textContent = shopEquipMessage ?? '';
   message.hidden = shopEquipMessage === null;
   const stock = $('glShopStock');
   stock.replaceChildren();
   for (const card of model.stock) {
-    stock.append(stockCard(card, shopEquipOpenFor('stock', 0, card.id)));
+    const link = shortageDungeonLink(arena, { money: { have: arena.money, need: card.price } });
+    stock.append(stockCard(card, shopEquipOpenFor('stock', 0, card.id), link));
   }
   const warehouse = $('glShopWarehouse');
   warehouse.replaceChildren();
@@ -199,7 +201,7 @@ function itemCardLines(card: { classes: string; bonus: string; effect: string | 
   return { classes, bonus, effect };
 }
 
-function stockCard(card: ShopItemModel, open: boolean): HTMLElement {
+function stockCard(card: ShopItemModel, open: boolean, link: ReasonLink | null): HTMLElement {
   const item = document.createElement('article');
   item.className = 'shop-card gl-panel';
   item.dataset.shopItem = card.id;
@@ -222,13 +224,13 @@ function stockCard(card: ShopItemModel, open: boolean): HTMLElement {
   buy.disabled = !card.buyable;
   buttons.append(buy, shopEquipButton(card.id, 'stock', 0));
   action.append(buttons);
-  const reason = reasonNode(card.reason);
+  const reason = reasonNode(card.reason, link);
   if (reason) action.append(reason);
   foot.append(price, action);
   item.append(itemCardHead(card.slot, card.name, card.slotName, card.id, card.isNew), classes, bonus);
   if (effect) item.append(effect);
   item.append(foot);
-  if (open) item.append(shopEquipPicker(card.id, card));
+  if (open) item.append(shopEquipPicker(card.id, card, link));
   return item;
 }
 
@@ -258,7 +260,7 @@ function warehouseItemCard(card: ShopWarehouseItemModel, index: number, open: bo
   item.append(itemCardHead(card.slot, card.name, card.slotName, card.id), classes, bonus);
   if (effect) item.append(effect);
   item.append(foot);
-  if (open) item.append(shopEquipPicker(card.id, card));
+  if (open) item.append(shopEquipPicker(card.id, card, null));
   return item;
 }
 
@@ -276,6 +278,7 @@ function shopEquipButton(itemId: string, source: ShopEquipSource, index: number)
 function shopEquipPicker(
   itemId: string,
   card: { equipMembers: ShopEquipMemberModel[]; equipReason?: string | null },
+  link: ReasonLink | null,
 ): HTMLElement {
   const picker = document.createElement('div');
   picker.className = 'shop-equip-picker';
@@ -296,7 +299,7 @@ function shopEquipPicker(
     button.disabled = Boolean(card.equipReason);
     picker.append(button);
   }
-  const reason = reasonNode(card.equipReason);
+  const reason = reasonNode(card.equipReason, link);
   if (reason) picker.append(reason);
   return picker;
 }

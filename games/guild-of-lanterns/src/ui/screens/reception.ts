@@ -33,7 +33,7 @@ import { faceImage } from '../parts/faces.ts';
 import { portraitUrl } from '../members.ts';
 import { skillActions } from '../parts/chips.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
-import { reasonNode, shortageReason } from '../reasons.ts';
+import { reasonNode, shortageDungeonLink, shortageReason, type ReasonLink } from '../reasons.ts';
 import {
   aptitudeMarkModels,
   openRosterDetail,
@@ -223,11 +223,17 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
   const scouts = $('glReceptionScouts');
   scouts.replaceChildren();
   const full = rosterFull(arena);
-  for (const scout of model.scouts) scouts.append(scoutCard(scout, full));
+  for (const scout of model.scouts) {
+    const link = shortageDungeonLink(arena, { money: { have: arena.money, need: scout.price } });
+    scouts.append(scoutCard(scout, full, link));
+  }
   $('glReceptionScoutSection').hidden = model.scouts.length === 0;
   const rescues = $('glReceptionRescues');
   rescues.replaceChildren();
-  for (const request of model.requests) rescues.append(rescueCard(request));
+  for (const request of model.requests) {
+    const link = shortageDungeonLink(arena, { money: { have: arena.money, need: request.cost } });
+    rescues.append(rescueCard(request, link));
+  }
   if (model.lastRescue) {
     if (model.lastRescue.safe.length > 0) {
       rescues.append(rescueResult(t('guild.rescueSafe', { names: rescueNames(model.lastRescue.safe) })));
@@ -258,7 +264,7 @@ function rescueResult(text: string): HTMLElement {
 // One scout: its drawn portrait when the picture is in place and the class emblem otherwise, then the name, the class,
 // the level, the growth cap and pace, the price, and the hire button. A guild that cannot pay or a full roster leaves the
 // button unpressable.
-function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean): HTMLElement {
+function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean, dungeonLink: ReasonLink | null): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-scout gl-panel';
   item.dataset.scout = scout.id;
@@ -362,14 +368,17 @@ function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean): HTMLEleme
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
   body.append(head, meta, tags, aptitude, stats, skills, price, button);
-  const hireReason = reasonNode(scout.hireReason, rosterIsFull ? { kind: 'barracks' } : null);
+  const links: ReasonLink[] = [];
+  if (dungeonLink) links.push(dungeonLink);
+  if (rosterIsFull) links.push({ kind: 'barracks' });
+  const hireReason = reasonNode(scout.hireReason, links);
   if (hireReason) body.append(hireReason);
   item.append(emblem, body);
   return item;
 }
 
 // One rescue request: where the group fell, how many wait there, the price and the request button.
-function rescueCard(request: ReceptionRescueModel): HTMLElement {
+function rescueCard(request: ReceptionRescueModel, dungeonLink: ReasonLink | null): HTMLElement {
   const item = document.createElement('article');
   item.className = 'reception-rescue gl-panel';
   const place = document.createElement('span');
@@ -407,7 +416,7 @@ function rescueCard(request: ReceptionRescueModel): HTMLElement {
   const action = document.createElement('div');
   action.className = 'reception-rescue-action';
   action.append(button);
-  const reason = reasonNode(request.reason);
+  const reason = reasonNode(request.reason, dungeonLink);
   if (reason) action.append(reason);
   const actions = document.createElement('div');
   actions.className = 'reception-rescue-actions';

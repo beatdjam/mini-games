@@ -1,7 +1,7 @@
 // The one-line reasons a button cannot be pressed: a shortage of money, materials or roster places, and the fixed
 // reasons of the guild's other disabled controls.
 import { t } from '@engine/core/index.ts';
-import { readyMemberIds, type GuildProgress } from '../logic/arena.ts';
+import { openDungeons, readyMemberIds, type GuildProgress } from '../logic/arena.ts';
 
 // How many of a resource are missing, or null when what the guild holds covers the price.
 export function shortfallReason(kind: 'money' | 'materials', have: number, need: number): string | null {
@@ -46,12 +46,22 @@ export function emptyDivePartyReason(progress: GuildProgress, partyId: string | 
   return t('reason.partyElsewhere', { party: t('guild.divePartyName', { n: other + 1 }) });
 }
 
-export type ReasonLink = { kind: 'warRoom' } | { kind: 'barracks' } | { kind: 'teacherSlot'; slot: number };
+// A shortage of money or materials can be made up in the dungeons when the guild has one open.
+export function shortageDungeonLink(progress: GuildProgress, lack: LackInput): ReasonLink | null {
+  const short = (item: { have: number; need: number } | undefined): boolean =>
+    item !== undefined && Math.ceil(item.need - item.have) > 0;
+  if (!short(lack.money) && !short(lack.materials)) return null;
+  return openDungeons(progress).length > 0 ? { kind: 'dungeons' } : null;
+}
+
+export type ReasonLink =
+  { kind: 'warRoom' } | { kind: 'barracks' } | { kind: 'teacherSlot'; slot: number } | { kind: 'dungeons' };
 
 const REASON_LINK_LABELS: Record<ReasonLink['kind'], string> = {
   warRoom: 'reason.goWarRoom',
   barracks: 'reason.goBarracks',
   teacherSlot: 'reason.goTeacher',
+  dungeons: 'reason.goDungeons',
 };
 
 // The short press beside a reason that names the screen where it can be fixed.
@@ -67,15 +77,19 @@ function reasonLinkButton(link: ReasonLink): HTMLButtonElement {
 
 // The small line under or beside a disabled button. It carries the text itself, not a hover title, and the short
 // press to the screen that fixes it when one is named.
-export function reasonNode(reason: string | null | undefined, link: ReasonLink | null = null): HTMLElement | null {
+export function reasonNode(
+  reason: string | null | undefined,
+  links: ReasonLink | readonly ReasonLink[] | null = null,
+): HTMLElement | null {
   if (!reason) return null;
   const line = document.createElement('span');
   line.className = 'disabled-reason';
   line.dataset.disabledReason = '';
   line.textContent = reason;
-  if (!link) return line;
+  const list = links ? (Array.isArray(links) ? links : [links]) : [];
+  if (list.length === 0) return line;
   const row = document.createElement('div');
   row.className = 'disabled-reason-row';
-  row.append(line, reasonLinkButton(link));
+  row.append(line, ...list.map(reasonLinkButton));
   return row;
 }

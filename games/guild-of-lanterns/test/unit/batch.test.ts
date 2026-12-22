@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { VIEW_TUNE } from '../../src/data/view.ts';
-import { arenaBatchModel, batchRate, battleBatchModel, diveBatchModel } from '../../src/ui/app/batch.ts';
+import { arenaBatchModel, batchRate, battleBatchModel, diveBatchModel, winRateAdvice } from '../../src/ui/app/batch.ts';
 
 test('the batch rate keeps one decimal place', () => {
   expect(batchRate(42)).toBe(`${((42 / VIEW_TUNE.batchRuns) * 100).toFixed(1)}%`);
@@ -27,6 +27,15 @@ test('the league test names the runs, the win rate and the average length', () =
     `${t('batch.winRateLabel')}: 50.0%`,
     t('batch.avgTimeLabel', { sec: (120 / VIEW_TUNE.batchRuns).toFixed(1) }),
   ]);
+  expect(model.advice).toBe(t('batch.adviceMid'));
+});
+
+test('the trial win rate picks the high, middle or low line at the two cut-offs', () => {
+  const runs = 100;
+  expect(winRateAdvice(VIEW_TUNE.batchWinRateHighPct, runs)).toBe(t('batch.adviceHigh'));
+  expect(winRateAdvice(VIEW_TUNE.batchWinRateHighPct - 1, runs)).toBe(t('batch.adviceMid'));
+  expect(winRateAdvice(VIEW_TUNE.batchWinRateLowPct, runs)).toBe(t('batch.adviceMid'));
+  expect(winRateAdvice(VIEW_TUNE.batchWinRateLowPct - 1, runs)).toBe(t('batch.adviceLow'));
 });
 
 test('the dive batch names each outcome, the averages and the depth bars', () => {

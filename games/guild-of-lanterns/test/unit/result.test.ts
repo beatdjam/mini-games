@@ -126,6 +126,26 @@ test('a won match shows the money before and after and the remaining goal reduce
   expect(model.progress.goal).toBe(t('result.goalLeagueMove', { league: t('league.novice'), before: 3, after: 2 }));
 });
 
+test('a won match that conquers the novice league moves the next goal to the forest lord gate', () => {
+  const progress = noviceLastMatchGuild();
+  const run = wonRun(progress, 2);
+  const settle = finishArenaMatch(progress, 2, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[2] ?? null,
+    nextMatch: null,
+    opponentCount: 4,
+  });
+  expect(model.progress.goal).toBe(
+    t('result.goalMove', {
+      before: t('home.goalLeague', { league: t('league.novice'), n: 1 }),
+      after: t('home.goalBossGate', { boss: t('enemy.forestLord'), league: t('league.horde.short') }),
+    }),
+  );
+});
+
 test('a lost match shows the money unchanged and the next goal unchanged', () => {
   const progress = freshGuild();
   const run = startArenaBattle(progress, 0, 1);
@@ -314,6 +334,7 @@ test('a won league match leads on to the next match without a replay note', () =
   expect(model.notes).toEqual([]);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glNext'], primary: 'glNext' });
   expect(model.next).toEqual({ kind: 'home', label: t('result.goHome'), target: { kind: 'home' } });
+  expect(model.trial).toBeNull();
   expect(model.jingle).toBe('win');
 });
 
@@ -443,6 +464,7 @@ test('a loss makes Rebuild the main button and leaves the next match out', () =>
   });
   expect(model.notes).toEqual([t('arena.loseHint')]);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glRebuild'], primary: 'glRebuild' });
+  expect(model.trial).toBe(t('arena.trialRate'));
   expect(model.jingle).toBe('lose');
 });
 

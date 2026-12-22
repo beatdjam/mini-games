@@ -178,6 +178,10 @@ a {
   gap: 6px;
 }
 
+.topbar-build-actions {
+  display: contents;
+}
+
 /* The screen actions live in the top band on a wide screen and fold into the menu on a phone held upright. */
 .topbar-menu {
   display: contents;

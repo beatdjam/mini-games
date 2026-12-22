@@ -789,33 +789,44 @@
   /* The build screen: the board on top, the party's faces under it, then the plan sheet pulled up from the foot. The
      sheet's top bar holds the main button; the top band keeps its own main button for a closed sheet. */
   #glApp.gl-build .topbar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     grid-template-areas:
-      'brand menu sound'
-      'context context context';
+      'brand brand menu sound'
+      'context actions actions actions';
   }
   #glApp.gl-build .topbar-actions {
     display: contents;
     margin-left: 0;
   }
   #glApp.gl-build .topbar-context {
+    grid-area: context;
     display: flex;
     align-items: center;
-    justify-self: start;
-    width: calc(100% - 162px);
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
     min-height: var(--gl-portrait-tap);
     padding-left: 2px;
     padding-right: 0;
   }
+  #glApp.gl-build .topbar-build-actions {
+    grid-area: actions;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    justify-self: end;
+    gap: 6px;
+    min-width: 0;
+  }
+  #glApp.gl-build #glTestRun,
   #glApp.gl-build #glFight {
-    position: absolute;
-    right: 12px;
-    bottom: 7px;
-    max-width: 146px;
     white-space: nowrap;
     min-height: var(--gl-portrait-tap);
     padding: 0 8px;
     font-size: var(--gl-font-small);
+  }
+  #glApp.gl-build #glTestRun {
+    min-width: var(--gl-portrait-tap);
   }
   #glApp.gl-build #glFightReason {
     display: none;
@@ -848,7 +859,7 @@
   }
   #glBuild {
     --gl-portrait-board: 300px; /* provisional (仮): the board's height on the upright build screen */
-    --gl-portrait-face-row: 56px; /* provisional (仮): the party's faces under the board */
+    --gl-portrait-face-row: 74px; /* provisional (仮): the party's faces under the board */
     --gl-portrait-face-img: 30px; /* provisional (仮): a face's picture in that row */
     --gl-portrait-sheet-bar: 48px; /* provisional (仮): the plan sheet's top bar */
     --gl-portrait-sheet: 45dvh; /* provisional (仮): the plan sheet's height, a share of the visible screen */
@@ -924,9 +935,6 @@
     box-shadow: inset 0 0 0 1px var(--gl-lamp);
   }
   #glBuild .build-face .equip-marks {
-    position: absolute;
-    top: 2px;
-    right: 2px;
     gap: 1px;
   }
   #glBuild .build-face-img {
@@ -1155,7 +1163,10 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'brand menu sound'
-      'context context context';
+      'context context context'
+      'speed speed speed';
+    gap: 0 8px;
+    padding: 5px 12px;
   }
   #glApp.gl-fight .topbar-actions {
     display: contents;
@@ -1164,11 +1175,22 @@
     min-height: var(--gl-portrait-tap);
     padding: 0 10px;
   }
-  #glApp.gl-fight .topbar .fight-speed button {
+  #glApp.gl-fight #glFightSpeed {
+    grid-area: speed;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+  }
+  #glApp.gl-fight #glFightSpeed button {
+    flex: 0 0 auto;
     min-width: var(--gl-portrait-tap);
     min-height: var(--gl-portrait-tap);
-    padding: 0 4px;
-    font-size: var(--gl-font-tiny);
+    padding: 0 8px;
+    font-size: var(--gl-font-small);
+    white-space: nowrap;
   }
   #glApp.gl-fight #glSoundButton {
     min-width: var(--gl-portrait-tap);
@@ -1371,5 +1393,35 @@
   .batch-result-total {
     flex-wrap: wrap;
     gap: 6px 16px;
+  }
+}
+
+/* On the narrowest phones the seat number keeps the left corner of a party seat, so the face and name sit
+   to its right and the class line wraps inside the card instead of running under the seat number. */
+@media (max-width: 480px) {
+  #glBuild .board-token.ally {
+    padding-left: 40px;
+  }
+  #glBuild .board-card {
+    gap: 1px;
+  }
+  #glBuild .board-face {
+    width: 32px;
+    height: 32px;
+  }
+  #glBuild .board-meta {
+    line-height: 1.1;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
+
+/* The narrowest phones: the title gives up a pixel so it stays in its column with wider system fonts. */
+@media (max-width: 380px) and (orientation: portrait) {
+  .topbar .title {
+    font-size: 15px;
   }
 }

@@ -61,19 +61,17 @@ test('the stage stands on top and the foot switches between the member cards and
   const panel = menu.getBoundingClientRect();
   expect(panel.left).toBeGreaterThanOrEqual(-0.5);
   expect(panel.right).toBeLessThanOrEqual(W + 0.5);
-  for (const selector of [
-    '[data-speed="1"]',
-    '[data-speed="2"]',
-    '[data-speed="4"]',
-    '[data-speed="instant"]',
-    '#glFightInfoButton',
-    '#glRebuild',
-    '#glBackToGuild',
-  ]) {
+  for (const selector of ['#glFightInfoButton', '#glRebuild', '#glBackToGuild']) {
     const rect = el<HTMLElement>(selector).getBoundingClientRect();
     pressableRect(rect, selector);
     expect(rect.top, `${selector} in the action panel`).toBeGreaterThanOrEqual(panel.top - 0.5);
     expect(rect.bottom, `${selector} in the action panel`).toBeLessThanOrEqual(panel.bottom + 0.5);
+  }
+  // The three speeds stand in the band without opening the panel.
+  expect(el<HTMLElement>('#glTopMenu').querySelector('[data-speed]')).toBeNull();
+  for (const speed of ['1', '2', '4', 'instant']) {
+    const rect = el<HTMLElement>(`[data-speed="${speed}"]`).getBoundingClientRect();
+    pressableRect(rect, `[data-speed="${speed}"]`);
   }
   menuButton.click();
   expect(el<HTMLElement>('#glTopMenu').getClientRects()).toHaveLength(0);
