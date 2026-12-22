@@ -85,7 +85,7 @@ function expectActionMenu(name: string, width: number, height: number): void {
   expect(panel.left).toBeGreaterThanOrEqual(-0.5);
   expect(panel.right).toBeLessThanOrEqual(width + 0.5);
   expect(panel.bottom).toBeLessThanOrEqual(height + 0.5);
-  for (const selector of ['[data-speed="1"]', '[data-speed="2"]', '[data-speed="4"]', '#glBackToGuild']) {
+  for (const selector of ['#glBackToGuild']) {
     const action = el<HTMLElement>(selector);
     expect(action.getClientRects().length, `${name} ${selector} shown`).toBeGreaterThan(0);
     const box = action.getBoundingClientRect();

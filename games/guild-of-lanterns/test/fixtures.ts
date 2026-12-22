@@ -181,6 +181,7 @@ export function writePageSaveFixture(overrides: Partial<PageSave> = {}): void {
     fallbacks: defaultFallbacks(),
     retreat: { when: { kind: 'never' } },
     settings: { sfx: 0.5, bgm: 0.3, muted: false },
+    speed: 1,
     ...overrides,
   });
 }

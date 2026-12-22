@@ -24,6 +24,7 @@ import { ALLY_ELEMENTS } from '../../data/elements.ts';
 import { SOUND_DEFAULT, type SoundSettings } from '../../data/sfx.ts';
 import { GAMBIT_TUNE } from '../../data/tune.ts';
 import type { ClassKind, DungeonId, Element, EncounterId, OmenKind } from '../../data/types.ts';
+import { VIEW_TUNE } from '../../data/view.ts';
 import { migrateSave, type SaveMigration } from './migrate.ts';
 
 export { actionAllowed };
@@ -47,6 +48,7 @@ export interface PageSave {
   fallbacks: ActionKind[]; // each party slot's fixed last row action
   retreat: RetreatRule; // the party's one retreat row
   settings: SoundSettings; // the effects and music volumes, and whether both are muted
+  speed: number; // the playback speed the player last picked, one of VIEW_TUNE.speeds
 }
 
 export const CONDITION_KINDS: readonly ConditionKind[] = [
@@ -260,6 +262,7 @@ export function defaultPageSave(): PageSave {
     fallbacks: defaultFallbacks(),
     retreat: { when: { kind: 'never' } },
     settings: { ...SOUND_DEFAULT },
+    speed: 1,
   };
 }
 
@@ -276,6 +279,10 @@ function sanitizeSettings(raw: unknown): SoundSettings {
     bgm: volume(value.bgm, SOUND_DEFAULT.bgm),
     muted: value.muted === true,
   };
+}
+
+function sanitizeSpeed(raw: unknown): number {
+  return typeof raw === 'number' && (VIEW_TUNE.speeds as readonly number[]).includes(raw) ? raw : 1;
 }
 
 // One step for each version: the function under key n turns the stored shape at version n into the shape at n+1. A
@@ -321,6 +328,7 @@ function readCurrentPageSave(data: PageSave): PageSave {
     fallbacks: sanitizeFallbacks(data.fallbacks),
     retreat: sanitizeRetreat(data.retreat, dungeon),
     settings: sanitizeSettings(data.settings),
+    speed: sanitizeSpeed(data.speed),
   };
 }
 

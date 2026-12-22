@@ -229,7 +229,7 @@ export function startPage(): void {
   $<HTMLSelectElement>('glLevel').value = String(pageData().level);
   renderLocation();
   renderRetreat(changed);
-  setSpeed(fight.speed);
+  setSpeed(pageData().speed);
   updateAgain();
   showClearIfWon(playClearJingle);
 }

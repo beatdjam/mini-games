@@ -789,33 +789,44 @@
   /* The build screen: the board on top, the party's faces under it, then the plan sheet pulled up from the foot. The
      sheet's top bar holds the main button; the top band keeps its own main button for a closed sheet. */
   #glApp.gl-build .topbar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     grid-template-areas:
-      'brand menu sound'
-      'context context context';
+      'brand brand menu sound'
+      'context actions actions actions';
   }
   #glApp.gl-build .topbar-actions {
     display: contents;
     margin-left: 0;
   }
   #glApp.gl-build .topbar-context {
+    grid-area: context;
     display: flex;
     align-items: center;
-    justify-self: start;
-    width: calc(100% - 162px);
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
     min-height: var(--gl-portrait-tap);
     padding-left: 2px;
     padding-right: 0;
   }
+  #glApp.gl-build .topbar-build-actions {
+    grid-area: actions;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    justify-self: end;
+    gap: 6px;
+    min-width: 0;
+  }
+  #glApp.gl-build #glTestRun,
   #glApp.gl-build #glFight {
-    position: absolute;
-    right: 12px;
-    bottom: 7px;
-    max-width: 146px;
     white-space: nowrap;
     min-height: var(--gl-portrait-tap);
     padding: 0 8px;
     font-size: var(--gl-font-small);
+  }
+  #glApp.gl-build #glTestRun {
+    min-width: var(--gl-portrait-tap);
   }
   #glApp.gl-build #glFightReason {
     display: none;
@@ -1152,7 +1163,10 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'brand menu sound'
-      'context context context';
+      'context context context'
+      'speed speed speed';
+    gap: 0 8px;
+    padding: 5px 12px;
   }
   #glApp.gl-fight .topbar-actions {
     display: contents;
@@ -1161,11 +1175,22 @@
     min-height: var(--gl-portrait-tap);
     padding: 0 10px;
   }
-  #glApp.gl-fight .topbar .fight-speed button {
+  #glApp.gl-fight #glFightSpeed {
+    grid-area: speed;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+  }
+  #glApp.gl-fight #glFightSpeed button {
+    flex: 0 0 auto;
     min-width: var(--gl-portrait-tap);
     min-height: var(--gl-portrait-tap);
-    padding: 0 4px;
-    font-size: var(--gl-font-tiny);
+    padding: 0 8px;
+    font-size: var(--gl-font-small);
+    white-space: nowrap;
   }
   #glApp.gl-fight #glSoundButton {
     min-width: var(--gl-portrait-tap);
