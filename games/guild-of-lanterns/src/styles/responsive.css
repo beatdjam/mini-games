@@ -1418,3 +1418,10 @@
     text-align: center;
   }
 }
+
+/* The narrowest phones: the title gives up a pixel so it stays in its column with wider system fonts. */
+@media (max-width: 380px) and (orientation: portrait) {
+  .topbar .title {
+    font-size: 15px;
+  }
+}
