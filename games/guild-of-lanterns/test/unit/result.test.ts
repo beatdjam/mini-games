@@ -334,6 +334,7 @@ test('a won league match leads on to the next match without a replay note', () =
   expect(model.notes).toEqual([]);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glNext'], primary: 'glNext' });
   expect(model.next).toEqual({ kind: 'home', label: t('result.goHome'), target: { kind: 'home' } });
+  expect(model.trial).toBeNull();
   expect(model.jingle).toBe('win');
 });
 
@@ -463,6 +464,7 @@ test('a loss makes Rebuild the main button and leaves the next match out', () =>
   });
   expect(model.notes).toEqual([t('arena.loseHint')]);
   expect(model.actions).toEqual({ visible: ['glAgain', 'glRebuild'], primary: 'glRebuild' });
+  expect(model.trial).toBe(t('arena.trialRate'));
   expect(model.jingle).toBe('lose');
 });
 

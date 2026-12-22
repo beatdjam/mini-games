@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | `VIEW_TUNE.speeds` | 1・2・4 | 倍; 再生の速さ |
 | `VIEW_TUNE.batchRuns` | 100 | 回; 「100回」と「試し撃ち」で回す数 |
+| `VIEW_TUNE.batchWinRateHighPct` | 70 | %; 試し撃ちの勝率がこれ以上なら高い方の1行を出す |
+| `VIEW_TUNE.batchWinRateLowPct` | 20 | %; 試し撃ちの勝率がこれ未満なら低い方の1行を出す |
 | `VIEW_TUNE.hpPctSteps` | 25・30・50・75 | %; HP と MP（気力）の条件で選べる段階 |
 | `VIEW_TUNE.attackSec` | 0.22 | s; 撃つ線か弾の長さ |
 | `VIEW_TUNE.floatSec` | 0.7 | s; ダメージと回復の数字が浮かんで消えるまで |

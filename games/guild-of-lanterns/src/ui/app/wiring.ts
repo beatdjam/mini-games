@@ -300,6 +300,12 @@ function wireFightRoot(w: Wiring): void {
       followGo(w, next);
       return;
     }
+    if (target.closest<HTMLButtonElement>('[data-result-trial]')) {
+      w.openBuild();
+      $('glBuild').classList.add('sheet-open');
+      runArenaTestRun(w.batchInput());
+      return;
+    }
     const build = target.closest<HTMLButtonElement>('[data-build-example]');
     if (build) w.applyArenaExample(Number(build.dataset.buildExample));
   });

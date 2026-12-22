@@ -39,8 +39,20 @@ export function battleBatchModel(wins: number, totalHp: number): BatchTextModel 
   };
 }
 
-// A league match's trial: no settlement, only the win rate and the average length.
-export function arenaBatchModel(wins: number, totalSec: number): BatchTextModel {
+// A league match's trial: no settlement, only the win rate, the average length and one line chosen by the win rate.
+export interface ArenaBatchModel extends BatchTextModel {
+  advice: string;
+}
+
+// The one line a trial's win rate earns: high at or above the high cut-off, low below the low one, middle in between.
+export function winRateAdvice(wins: number, runs: number = VIEW_TUNE.batchRuns): string {
+  const pct = runs > 0 ? (wins / runs) * 100 : 0;
+  if (pct >= VIEW_TUNE.batchWinRateHighPct) return t('batch.adviceHigh');
+  if (pct < VIEW_TUNE.batchWinRateLowPct) return t('batch.adviceLow');
+  return t('batch.adviceMid');
+}
+
+export function arenaBatchModel(wins: number, totalSec: number): ArenaBatchModel {
   return {
     title: t('batch.title'),
     lines: [
@@ -48,6 +60,7 @@ export function arenaBatchModel(wins: number, totalSec: number): BatchTextModel 
       `${t('batch.winRateLabel')}: ${batchRate(wins)}`,
       t('batch.avgTimeLabel', { sec: (totalSec / VIEW_TUNE.batchRuns).toFixed(1) }),
     ],
+    advice: winRateAdvice(wins),
   };
 }
 
@@ -140,6 +153,9 @@ export function runArenaTestRun(input: BatchInput): void {
   box.replaceChildren();
   box.append(titleLine(model.title));
   for (const line of model.lines) box.append(textLine(line));
+  const advice = textLine(model.advice);
+  advice.dataset.batchAdvice = '';
+  box.append(advice);
   box.hidden = false;
 }
 
