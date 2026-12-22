@@ -126,6 +126,26 @@ test('a won match shows the money before and after and the remaining goal reduce
   expect(model.progress.goal).toBe(t('result.goalLeagueMove', { league: t('league.novice'), before: 3, after: 2 }));
 });
 
+test('a won match that conquers the novice league moves the next goal to the forest lord gate', () => {
+  const progress = noviceLastMatchGuild();
+  const run = wonRun(progress, 2);
+  const settle = finishArenaMatch(progress, 2, run);
+  const model = arenaResultModel({
+    arena: progress,
+    result: battleResult(run),
+    settle,
+    match: ARENA_MATCHES[2] ?? null,
+    nextMatch: null,
+    opponentCount: 4,
+  });
+  expect(model.progress.goal).toBe(
+    t('result.goalMove', {
+      before: t('home.goalLeague', { league: t('league.novice'), n: 1 }),
+      after: t('home.goalBossGate', { boss: t('enemy.forestLord'), league: t('league.horde.short') }),
+    }),
+  );
+});
+
 test('a lost match shows the money unchanged and the next goal unchanged', () => {
   const progress = freshGuild();
   const run = startArenaBattle(progress, 0, 1);
