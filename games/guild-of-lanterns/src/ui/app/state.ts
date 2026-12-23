@@ -14,21 +14,24 @@ export type PageMode = 'guild' | 'league' | 'trial' | 'dungeon';
 // The guild's lists share the top tabs; a league, a dungeon or the trial opens the build screen, and the fight button
 // opens the fight screen.
 export type Screen = 'build' | 'fight';
-// The top bar's three tabs, and the small tabs inside the two that have lists. The home screen has no small tab.
-export type GuildParentTab = 'home' | 'sortie' | 'guild';
+// The five tabs along the bottom (or the top band on a wide screen). The companions and guild tabs hold a switch
+// above their contents; the home, arena and dungeon tabs open their one screen directly.
+export type GuildParentTab = 'home' | 'leagues' | 'dungeons' | 'roster' | 'guild';
 export type GuildTab = 'leagues' | 'dungeons' | 'roster' | 'archive' | 'reception' | 'facilities' | 'shop';
 
-// The small tabs of each top tab, and the top tab a small tab belongs to. The order is the order on the screen.
+// The destinations of each tab, and the tab a destination belongs to. The order is the order on the screen.
 const GUILD_PARENT_TABS: Record<GuildParentTab, readonly GuildTab[]> = {
   home: [],
-  sortie: ['leagues', 'dungeons'],
-  guild: ['roster', 'archive', 'reception', 'facilities', 'shop'],
+  leagues: ['leagues'],
+  dungeons: ['dungeons'],
+  roster: ['roster', 'archive'],
+  guild: ['reception', 'shop', 'facilities'],
 };
 const GUILD_TAB_PARENTS: Record<GuildTab, Exclude<GuildParentTab, 'home'>> = {
-  leagues: 'sortie',
-  dungeons: 'sortie',
-  roster: 'guild',
-  archive: 'guild',
+  leagues: 'leagues',
+  dungeons: 'dungeons',
+  roster: 'roster',
+  archive: 'roster',
   reception: 'guild',
   facilities: 'guild',
   shop: 'guild',
@@ -50,8 +53,10 @@ let currentScreen: Screen = 'build';
 let currentGuildParent: GuildParentTab = 'home';
 let currentGuildTab: GuildTab = 'leagues';
 const rememberedGuildTabs: Record<Exclude<GuildParentTab, 'home'>, GuildTab> = {
-  sortie: 'leagues',
-  guild: 'roster',
+  leagues: 'leagues',
+  dungeons: 'dungeons',
+  roster: 'roster',
+  guild: 'reception',
 };
 let selectedLeagueId = '';
 let currentArenaMatch = 0;
@@ -216,7 +221,7 @@ export function setScreen(next: Screen): void {
   currentScreen = next;
 }
 
-// A small tab opens its top tab too, so a jump straight to a tab lands where that tab is now.
+// A destination opens its tab too, so a jump straight to a destination lands where that destination is now.
 export function setGuildTab(next: GuildTab): void {
   const parent = guildParentOf(next);
   currentGuildTab = next;
@@ -224,7 +229,7 @@ export function setGuildTab(next: GuildTab): void {
   rememberedGuildTabs[parent] = next;
 }
 
-// Switching top tabs opens the small tab that list had open the last time.
+// Switching tabs opens the destination that tab had open the last time.
 export function setGuildParentTab(next: GuildParentTab): void {
   currentGuildParent = next;
   if (next !== 'home') currentGuildTab = rememberedGuildTabs[next];

@@ -10,6 +10,8 @@ import { unusedRulesOf } from './report.ts';
 import { anyAlive, hasTrait, hpRatio, settleRows } from './rows.ts';
 import type {
   BattleEvent,
+  BattleHistory,
+  BattleHistoryEvent,
   BattleOptions,
   BattleOutcome,
   BattleResult,
@@ -17,12 +19,14 @@ import type {
   Combatant,
   RemainingEnemy,
 } from './types.ts';
+import type { RuleSkip } from '../gambit.ts';
 
 export function stepBattle(run: BattleRun): void {
   if (run.done) return;
   const tune = run.tune;
   run.events.length = 0;
   run.steps++;
+  const stepAt = run.steps * tune.dt;
   const wasAlive = run.allies.map(ally => ally.alive);
   updateFlying(run.enemies, tune);
   tickTimers(run.allies, tune.dt);
@@ -38,7 +42,12 @@ export function stepBattle(run: BattleRun): void {
       ally.covering = false;
       ally.coverTargetId = null;
       const firstEvent = run.events.length;
-      allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit);
+      const skips: RuleSkip[] = [];
+      allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit, skips);
+      if (!(ally.id in run.history.firstActionAt)) run.history.firstActionAt[ally.id] = stepAt;
+      for (const skip of skips) {
+        run.history.skips.push({ at: stepAt, allyId: ally.id, allyIndex: at, ...skip });
+      }
       for (let index = firstEvent; index < run.events.length; index++) {
         recordAllyEvent(run, at, run.events[index]!);
       }
@@ -67,6 +76,7 @@ export function stepBattle(run: BattleRun): void {
       settleRows(run);
     }
   }
+  recordHistory(run, stepAt);
   if (!run.firstFallen) {
     for (let at = 0; at < run.allies.length; at++) {
       const ally = run.allies[at]!;
@@ -76,6 +86,40 @@ export function stepBattle(run: BattleRun): void {
     }
   }
   if (!anyAlive(run.allies) || !anyAlive(run.enemies) || run.steps * tune.dt >= tune.maxSec) run.done = true;
+}
+
+// Keep this step's events with the time and the actor's kind, so a finished battle can name what caused its loss.
+// It copies only what the report reads and never touches the battle's state or stream.
+function recordHistory(run: BattleRun, at: number): void {
+  for (const event of run.events) {
+    const ally = run.allies.find(item => item.id === event.actorId);
+    const enemy = ally ? undefined : run.enemies.find(item => item.id === event.actorId);
+    const entry: BattleHistoryEvent = {
+      at,
+      actorId: event.actorId,
+      actorSide: ally ? 'ally' : 'enemy',
+      actorClass: ally?.classKind ?? null,
+      actorEnemy: enemy?.enemyKind ?? null,
+      action: event.action,
+      rule: event.rule,
+      targets: event.targets.map(target => ({ ...target })),
+    };
+    if (event.move) entry.move = event.move;
+    if (event.overHeal !== undefined) entry.overHeal = event.overHeal;
+    if (event.healTargetId !== undefined) entry.healTargetId = event.healTargetId;
+    run.history.events.push(entry);
+  }
+}
+
+function cloneHistory(history: BattleHistory): BattleHistory {
+  return {
+    events: history.events.map(event => ({
+      ...event,
+      targets: event.targets.map(target => ({ ...target })),
+    })),
+    skips: history.skips.map(skip => ({ ...skip })),
+    firstActionAt: { ...history.firstActionAt },
+  };
 }
 
 // One ally's events: count the rows that hit a target, and remember when a flyer kept an enemy action out of reach.
@@ -170,6 +214,7 @@ export function battleResult(run: BattleRun): BattleResult {
     unusedRules: unusedRulesOf(run.allies, run.ruleHits),
     remainingEnemies: remainingEnemiesOf(run.enemies),
     flyingBlocked: run.flyingBlocked,
+    history: cloneHistory(run.history),
   };
 }
 

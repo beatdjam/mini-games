@@ -123,6 +123,22 @@ export function buildHeading(input: BuildHeadingInput): string {
   return t('battle.trialHeading', { encounter: t(`encounter.${input.encounter}`) });
 }
 
+// The match's own words on the build screen: the foe's line in its own voice and the one thing that makes the match
+// hard. A trial and a dungeon departure have no match and show neither.
+export interface ArenaMatchIntro {
+  line: string;
+  trait: string;
+}
+
+export function arenaMatchIntro(matchIndex: number): ArenaMatchIntro | null {
+  const match = ARENA_MATCHES[matchIndex];
+  if (!match) return null;
+  return {
+    line: t(`arena.match.${match.id}.line`),
+    trait: t(`arena.match.${match.id}.trait`),
+  };
+}
+
 // What the build screen is for, in the top row: the league and its match, or the dungeon about to be entered.
 export function buildPurpose(input: BuildHeadingInput): string {
   if (input.mode === 'league') {

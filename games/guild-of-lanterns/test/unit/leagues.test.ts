@@ -77,6 +77,7 @@ test('the match list marks the won, open and locked matches and names the next o
   expect(model!.rows.filter(row => row.current).map(row => row.index)).toEqual([2]);
   expect(model!.rows[0]!.won).toBe(true);
   expect(model!.rows[2]!.mark).toBe(t('arena.open'));
+  expect(model!.rows[2]!.trait).toBe(t('arena.match.healers.trait'));
   expect(model!.main).toEqual({ index: 2, label: t('guild.matchGo', { match: t('arena.match.healers') }) });
   expect(model!.confirming).toBe(true);
   expect(model!.hint).toBe(t('guild.leagueHint'));
@@ -91,6 +92,7 @@ test('a fresh match list locks the later matches and keeps the first one open', 
     current: true,
     disabled: false,
     mark: t('arena.open'),
+    trait: t('arena.match.yard.trait'),
     reward: null,
     lockReason: null,
   });
@@ -100,6 +102,7 @@ test('a fresh match list locks the later matches and keeps the first one open', 
     current: false,
     disabled: true,
     mark: t('arena.locked'),
+    trait: null,
     lockReason: t('guild.matchLockedReason'),
   });
   expect(model!.main).toEqual({ index: 0, label: t('guild.matchGo', { match: t('arena.match.yard') }) });

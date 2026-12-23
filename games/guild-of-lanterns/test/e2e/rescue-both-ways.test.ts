@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
-import { rescueRequests } from '../../src/logic/arena.ts';
+import { homeGuide, rescueRequests } from '../../src/logic/arena.ts';
 import { loadGuildProgress } from '../../src/ui/arenaSave.ts';
 import { fullRosterGuild } from '../fixtures.ts';
 import { bootPage, change, openGuild, setSeed, showGuildTab } from './helpers.ts';
@@ -57,11 +57,11 @@ function openHome(): void {
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
 }
 
-function expectRescueDeparture(): void {
+function expectRescueDeparture(floor = deepestForestFloor()): void {
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
   expect(el('#glDiveNote').textContent).toBe(
     t('guild.dungeonRescueTarget', {
-      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor: deepestForestFloor() }),
+      floorText: t('dungeon.floorLabel', { dungeon: t('dungeon.forest'), floor }),
     }),
   );
 }
@@ -122,21 +122,25 @@ test('after a wipe the result frame and the home card both lead to going yoursel
   expectRescueDeparture();
   openGuild();
 
-  // The home's stranded card carries both ways too.
+  // The home's receptionist sends the guild to the rescue departure and leaves no matching rescue card.
   openHome();
-  const homeSelf = el<HTMLButtonElement>('#glHomeCards [data-home-card="rescue"] [data-home-action="self"]');
-  expect(homeSelf.textContent).toBe(t('guild.rescueSelfGo'));
-  expect(homeSelf.disabled).toBe(false);
+  const guide = homeGuide(loadGuildProgress());
+  expect(guide.kind).toBe('rescue');
+  expect(guide.target.kind).toBe('dungeon');
+  const guideFloor = guide.target.kind === 'dungeon' ? guide.target.rescueFloor : undefined;
+  expect(
+    document.querySelector(
+      `#glHomeCards [data-home-card="rescue"] [data-home-action="self"][data-home-rescue="${guideFloor}"]`,
+    ),
+  ).toBeNull();
+  const homeSelf = el<HTMLButtonElement>('#glHomeGuideGo');
+  expect(homeSelf.textContent).toBe(guide.label);
+  expect(homeSelf.dataset.homeGo).toBe('dungeon');
   expect(homeSelf.dataset.homeDungeon).toBe('forest');
-  expect(homeSelf.dataset.homeRescue).toBe(String(deepestForestFloor()));
+  expect(homeSelf.dataset.homeRescue).toBe(String(guideFloor));
   homeSelf.click();
-  expectRescueDeparture();
+  expectRescueDeparture(guideFloor ?? 1);
   openGuild();
-  openHome();
-  const homeOrder = el<HTMLButtonElement>('#glHomeCards [data-home-card="rescue"] [data-home-action="order"]');
-  expect(homeOrder.textContent).toBe(t('guild.rescueOrderGo', { n: current.cost }));
-  homeOrder.click();
-  expect(el<HTMLElement>('#glGuild [data-guild-panel="reception"]').hidden).toBe(false);
 
   // The dungeon card's request button sits beside its own rescue way and opens the reception.
   showGuildTab('dungeons');

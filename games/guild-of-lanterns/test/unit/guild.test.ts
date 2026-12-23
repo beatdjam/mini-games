@@ -6,18 +6,27 @@ import { allLeaguesConqueredGuild, freshGuild, noviceConqueredGuild } from '../f
 import { guildClearModel, guildFrameModel } from '../../src/ui/screens/guild.ts';
 import { guildParentOf, guildTabsFor } from '../../src/ui/app/state.ts';
 
-test('the guild frame keeps the top and small tab order and marks only the open tab', () => {
-  const model = guildFrameModel(freshGuild(), 'guild', 'archive');
-  expect(model.parent).toBe('guild');
-  expect(model.parents.map(item => item.id)).toEqual(['home', 'sortie', 'guild']);
-  expect(model.parents.filter(item => item.active).map(item => item.id)).toEqual(['guild']);
+test('the guild frame keeps the five tabs and the switch order and marks only the open one', () => {
+  const model = guildFrameModel(freshGuild(), 'roster', 'archive');
+  expect(model.parent).toBe('roster');
+  expect(model.parents.map(item => item.id)).toEqual(['home', 'leagues', 'dungeons', 'roster', 'guild']);
+  expect(model.parents.filter(item => item.active).map(item => item.id)).toEqual(['roster']);
   expect(model.tab).toBe('archive');
-  expect(model.tabs.map(item => item.id)).toEqual(['roster', 'archive', 'reception', 'facilities', 'shop']);
+  expect(model.tabs.map(item => item.id)).toEqual(['roster', 'archive']);
   expect(model.tabs.filter(item => item.active).map(item => item.id)).toEqual(['archive']);
+  expect(guildFrameModel(freshGuild(), 'guild', 'shop').tabs.map(item => item.id)).toEqual([
+    'reception',
+    'shop',
+    'facilities',
+  ]);
   expect(guildTabsFor('home')).toEqual([]);
-  expect(guildTabsFor('sortie')).toEqual(['leagues', 'dungeons']);
-  expect(guildTabsFor('guild')).toEqual(['roster', 'archive', 'reception', 'facilities', 'shop']);
-  expect(guildParentOf('dungeons')).toBe('sortie');
+  expect(guildTabsFor('leagues')).toEqual(['leagues']);
+  expect(guildTabsFor('dungeons')).toEqual(['dungeons']);
+  expect(guildTabsFor('roster')).toEqual(['roster', 'archive']);
+  expect(guildTabsFor('guild')).toEqual(['reception', 'shop', 'facilities']);
+  expect(guildParentOf('leagues')).toBe('leagues');
+  expect(guildParentOf('dungeons')).toBe('dungeons');
+  expect(guildParentOf('archive')).toBe('roster');
   expect(guildParentOf('facilities')).toBe('guild');
   expect(guildParentOf('shop')).toBe('guild');
 });

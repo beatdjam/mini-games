@@ -1,4 +1,4 @@
-// A phone held upright: the guild fits the 390x844 screen without a sideways scroll, the three parent tabs stand at the
+// A phone held upright: the guild fits the 390x844 screen without a sideways scroll, the five tabs stand at the
 // screen's foot, and each is large enough to press.
 import { beforeAll, expect, test } from 'vitest';
 import { el } from '@engine/core/index.ts';
@@ -22,7 +22,7 @@ test('the guild fits the phone held upright without a sideways scroll', () => {
 });
 
 test('the parent tabs stand at the screen’s foot and take a press', () => {
-  for (const parent of ['home', 'sortie', 'guild']) {
+  for (const parent of ['home', 'leagues', 'dungeons', 'roster', 'guild']) {
     const button = el<HTMLButtonElement>(`#glGuildTabs [data-guild-parent="${parent}"]`);
     const rect = button.getBoundingClientRect();
     expect(rect.left, parent).toBeGreaterThanOrEqual(0);
@@ -40,6 +40,6 @@ test('the parent tabs stand at the screen’s foot and take a press', () => {
   expect(sound.height).toBeGreaterThanOrEqual(44);
 
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
-  expect(el<HTMLElement>('#glGuild [data-guild-panel="roster"]').hidden).toBe(false);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="reception"]').hidden).toBe(false);
   expect(el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').classList.contains('active')).toBe(true);
 });

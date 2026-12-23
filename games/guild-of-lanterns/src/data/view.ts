@@ -309,6 +309,7 @@ export const VIEW_TUNE = {
   ruleDragShadow: '0 8px 18px rgba(4,7,16,0.55)', // 仮; the shadow under a lifted row
   ruleDragThreshold: 3, // 仮; px; how far the pointer must move before the drop line shows
   ruleAutoNoteSec: 3, // s; how long the line beside a rule stays after a condition changes its action
+  lossSceneLeadSec: 1.5, // s; how far before a loss reason's moment the scene review starts
 };
 
 // The pixel-effect layer over the fight screen. Everything here is provisional (仮).

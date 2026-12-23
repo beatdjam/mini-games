@@ -56,8 +56,10 @@ function describe(node: HTMLElement): string {
 // so neither is a thing a name can run into.
 function screenBoxes(): { node: HTMLElement; rect: DOMRect }[] {
   const build = el<HTMLElement>('#glBuild');
+  const actions = el<HTMLElement>('#glBuildActions');
   return [...build.querySelectorAll<HTMLElement>('*')]
     .filter(node => !node.closest('[hidden]') && node.getClientRects().length > 0)
+    .filter(node => !actions.contains(node))
     .filter(node => !node.classList.contains('board-canvas'))
     .filter(node => !node.classList.contains('board-mark') && !node.classList.contains('reach-mark'))
     .filter(node => {

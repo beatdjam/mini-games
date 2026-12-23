@@ -140,6 +140,46 @@ export interface BattleResult {
   unusedRules: MemberUnusedRules[]; // rows that hit nothing this battle, by member
   remainingEnemies: RemainingEnemy[]; // enemies still alive at the end, grouped by kind
   flyingBlocked: boolean; // an ally's enemy action could not reach a flying enemy at least once
+  history?: BattleHistory; // the recorded events and skipped rows the loss reasons read; older callers may leave it out
+}
+
+// The kind of enemy blow a damage event was: a plain attack, a charged heavy blow, or the storm's area hit.
+export type EnemyMove = 'attack' | 'heavyAttack' | 'area';
+
+// One event kept with the time it happened, the actor's side and kind, and the optional markers the view does not show.
+export interface BattleHistoryEvent {
+  at: number;
+  actorId: string;
+  actorSide: Side;
+  actorClass: ClassKind | null;
+  actorEnemy: EnemyKind | null;
+  action: BattleEventAction;
+  rule: number | null;
+  move?: EnemyMove;
+  targets: readonly BattleEventTarget[];
+  overHeal?: number;
+  healTargetId?: string;
+}
+
+// A row an ally passed over on a turn, with why. A cost skip records the pool, the cost and what the ally held then.
+export interface BattleRuleSkip {
+  at: number;
+  allyId: string;
+  allyIndex: number;
+  rule: number;
+  action: ActionKind;
+  reason: 'cost' | 'noTarget' | 'unreachable';
+  pool?: 'mp' | 'spirit';
+  need?: number;
+  have?: number;
+}
+
+// The battle's compact record for the loss reasons: the events by time, the rows skipped on each turn, and the first
+// turn each ally acted. Recording it never draws a random value or changes a battle outcome.
+export interface BattleHistory {
+  events: BattleHistoryEvent[];
+  skips: BattleRuleSkip[];
+  firstActionAt: Record<string, number>;
 }
 
 // How well a hit worked, from the multipliers its damage passed through. A blocked hit never reached its target.
@@ -169,6 +209,9 @@ export interface BattleEvent {
   interruptedCast?: 'heal' | 'heavyAttack' | 'area'; // what the stopped cast would have done
   delayed?: boolean; // a trip pushed the target's next action later
   aimMoved?: boolean; // a taunt turned a charged hit from its first aim
+  move?: EnemyMove; // enemy damage only: a charged heavy blow or the area hit; left out on a plain attack
+  overHeal?: number; // heal or mend: the part of the heal that restored no HP because the target was close to full
+  healTargetId?: string; // heal or mend: the ally it aimed at, kept even when the target was full and targets stays empty
   fromSeat?: Seat; // pushFront only: the ally's seat before it moved; left out on an enemy
   toSeat?: Seat; // pushFront only: the ally's seat after it moved; left out on an enemy
 }
@@ -189,4 +232,5 @@ export interface BattleRun {
   ruleHits: number[][]; // per ally and rule row, how many actions hit a target (the fight chip count)
   firstFallen: FallenAlly | null; // the first ally to fall during the run
   flyingBlocked: boolean; // an ally's enemy action could not reach a flying enemy at least once
+  history: BattleHistory; // the event log and skipped rows kept for the final loss reasons
 }

@@ -5,11 +5,93 @@
 }
 
 .arena-enemies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  align-items: stretch;
+}
+
+.arena-enemies[hidden] {
+  display: none !important;
+}
+
+.arena-enemy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--gl-line-soft);
+  border-radius: var(--gl-radius-small);
+  background: var(--gl-sunk);
+}
+
+.foe-face {
+  display: block;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.foe-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.foe-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
+}
+
+.arena-enemy-name {
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--gl-name);
+  overflow-wrap: anywhere;
+}
+
+.arena-enemy-count {
+  font-size: 12px;
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.foe-element {
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  border-radius: var(--gl-radius-small);
+  padding: 0 4px;
+  background: var(--gl-sunk);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.foe-hp {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gl-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.foe-feature {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--gl-muted);
+  overflow-wrap: anywhere;
 }
 
 .arena-row {
@@ -29,27 +111,6 @@
 .arena-row-empty {
   font-size: var(--gl-font-tiny);
   color: var(--gl-dim);
-}
-
-.arena-enemy {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--gl-line-soft);
-  background: var(--gl-sunk);
-  padding: 3px 6px;
-  border-radius: var(--gl-radius-small);
-}
-
-.arena-enemy-name {
-  font-weight: 600;
-  font-size: var(--gl-font-small);
-}
-
-.arena-enemy-count {
-  font-size: var(--gl-font-tiny);
-  color: var(--gl-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .reach-mark {
@@ -122,8 +183,9 @@
   gap: 3px 4px;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--gl-font-small);
-  padding: 2px 8px;
+  min-height: 32px;
+  font-size: 14px;
+  padding: 3px 10px;
   color: var(--gl-muted);
 }
 
@@ -209,16 +271,20 @@
 }
 
 .dive-note {
-  font-size: var(--gl-font-small);
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
 }
 
 .dive-wear,
 .dive-record {
   flex: 0 0 auto;
-  font-size: var(--gl-font-small);
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--gl-muted);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .dive-boss {
@@ -230,7 +296,7 @@
   gap: 4px 8px;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--gl-font-small);
+  font-size: 14px;
   line-height: 1.4;
   color: var(--gl-muted);
 }
@@ -266,9 +332,9 @@
 
 #glBuild {
   /* the build screen's own sizes (provisional, 仮) */
-  --gl-build-face: 76px; /* provisional (仮): a party seat's face on the build board */
-  --gl-build-portrait: 96px; /* provisional (仮): the picked member's portrait above the rules */
-  --gl-build-enemy-art: 96px; /* provisional (仮): an enemy picture on the build board */
+  --gl-build-face: 40px; /* provisional (仮): a party seat's face on the build board */
+  --gl-build-portrait: 64px; /* provisional (仮): the picked member's portrait above the rules */
+  --gl-build-enemy-art: 52px; /* provisional (仮): an enemy picture on the build board */
   --gl-build-rule-num: 34px; /* provisional (仮): a rule row's number circle */
   --gl-rule-grip-size: 14px; /* provisional (仮): a rule row's drag grip */
   --gl-rule-move-size: 18px; /* provisional (仮): a rule row's up and down buttons */
@@ -283,6 +349,126 @@
   box-shadow: none;
   clip-path: none;
   background: transparent;
+}
+
+.build-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.build-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(360px, 0.88fr);
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.build-left,
+.build-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.build-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.build-section-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.build-section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: var(--gl-lamp-soft);
+}
+
+.build-section-kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: var(--gl-heading-gold);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.build-section-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--gl-muted);
+  overflow-wrap: anywhere;
+}
+
+.build-match-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.build-match-line {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--gl-lamp-shade);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--gl-muted);
+  overflow-wrap: anywhere;
+}
+
+.build-match-trait {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
+.build-destination-section {
+  flex: 0 0 auto;
+}
+
+.build-lineup-section,
+.build-plan-section,
+.build-retreat-section {
+  min-height: 0;
+}
+
+.build-lineup-section {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.build-plan-section {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.build-plan-section .build-rules {
+  flex: 1 1 auto;
 }
 
 .build-top {
@@ -301,7 +487,12 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.build-floors-row .arena-enemies {
+  flex: 1 1 100%;
 }
 
 .build-title {
@@ -313,7 +504,8 @@
   margin-bottom: 0;
 }
 
-.build-settings .arena {
+.build-settings .arena,
+.build-destination-section .arena {
   margin: 0;
   padding: 6px 8px;
   border: 0;
@@ -342,18 +534,11 @@
   margin-bottom: 4px;
 }
 
-.build-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 46%);
-  gap: 12px;
-  flex: 1;
-  min-height: 0;
-}
-
 .build-board {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 360px;
   gap: 6px;
   border: 1px solid var(--gl-frame-outer);
   border-radius: var(--gl-radius);
@@ -365,7 +550,7 @@
 
 .arena-seats-line {
   flex: 0 0 auto;
-  font-size: var(--gl-font-small);
+  font-size: 14px;
   line-height: 1.35;
   color: var(--gl-muted);
   text-align: center;
@@ -375,22 +560,104 @@
   display: none;
 }
 
-.build-side {
+.build-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.build-face {
+  position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 64px;
+  min-height: 52px;
+  padding: 4px 8px;
+  border: 1px solid var(--gl-frame-outer);
+  border-radius: var(--gl-radius-small);
+  box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
+  clip-path: var(--gl-frame-clip);
+  background: var(--gl-sunk);
+  color: var(--gl-text);
+  font: inherit;
 }
 
-/* The upright screen's own parts: the faces under the board and the plan sheet's top bar. A wide screen keeps its
-   column and leaves both out. */
-.build-faces,
-.build-sheet-bar {
-  display: none;
+.build-face.selected {
+  box-shadow: inset 0 0 0 1px var(--gl-lamp);
 }
 
-.build-side > .build-rules {
-  flex: 1 1 auto;
+.build-face-img {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--gl-face-radius);
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.build-face-name {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.build-face .equip-marks {
+  margin-top: 0;
+}
+
+.build-rules .build-member,
+.build-rules #glMemberHead {
+  flex: 0 0 auto;
+}
+
+.build-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  min-height: 54px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--gl-line-soft);
+  background: rgba(18, 26, 56, 0.96);
+}
+
+.build-actions .disabled-reason {
+  flex: 1 1 100%;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+#glFight {
+  min-width: min(240px, 100%);
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+#glTestRun {
+  min-height: 38px;
+  padding: 0 12px;
+  border-color: var(--gl-line-soft);
+  background: transparent;
+  color: var(--gl-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+#glTestRun:hover:not(:disabled) {
+  border-color: var(--gl-lamp);
+  color: var(--gl-lamp-soft);
 }
 
 .board {
@@ -488,7 +755,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   max-width: 100%;
 }
@@ -511,7 +778,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--gl-font-body);
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   color: var(--gl-name);
@@ -522,7 +789,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--gl-font-tiny);
+  font-size: 10px;
   font-weight: 700;
   line-height: 1.2;
   color: var(--gl-muted);
@@ -641,14 +908,15 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
-  gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  gap: 2px;
   border: 1px solid var(--gl-frame-outer);
   border-radius: var(--gl-radius);
   background: var(--gl-panel-fill);
   box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
   clip-path: var(--gl-frame-clip);
-  padding: var(--gl-pad);
+  padding: 3px 8px;
 }
 
 #glParty {
@@ -694,7 +962,7 @@
 }
 
 .build-member-name {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 900;
   line-height: 1.15;
   color: var(--gl-name);
@@ -704,20 +972,20 @@
 }
 
 .build-member-meta {
-  font-size: var(--gl-font-small);
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.3;
   color: var(--gl-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .build-member .equip-marks {
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .build-member-level {
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .build-member-level .level-band {
@@ -729,7 +997,7 @@
   flex-wrap: wrap;
   gap: 3px;
   min-width: 0;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .build-member-heading {
@@ -737,7 +1005,7 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: var(--gl-font-heading);
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -748,7 +1016,7 @@
   margin-top: 2px;
   border-top: 1px solid var(--gl-line-faint);
   padding-top: 5px;
-  font-size: var(--gl-font-small);
+  font-size: 14px;
   line-height: 1.45;
   color: var(--gl-muted);
   flex: 0 0 auto;
@@ -793,7 +1061,7 @@
 }
 
 .enemy-help-line {
-  font-size: var(--gl-font-small);
+  font-size: 14px;
   line-height: 1.45;
   color: var(--gl-muted);
 }
@@ -830,19 +1098,21 @@
 .rule {
   position: relative;
   display: grid;
-  grid-template-columns: auto var(--gl-build-rule-num) minmax(0, 1fr) auto;
-  grid-template-areas: 'grip num sentence counts';
-  align-items: center;
-  gap: 2px 10px;
+  grid-template-columns: auto var(--gl-build-rule-num) minmax(0, 1fr);
+  grid-template-areas:
+    'grip num sentence'
+    'grip num counts';
+  align-items: start;
+  gap: 2px 8px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 4px 8px;
   border: 1px solid var(--gl-line-faint);
   border-radius: var(--gl-radius-small);
   background: rgba(14, 20, 48, 0.4);
 }
 
 .rule + .rule {
-  margin-top: 22px;
+  margin-top: 6px;
 }
 
 /* The fixed last row: the same shape as a rule but no grip, number or move buttons. A dashed edge marks a row that
@@ -853,8 +1123,8 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'sentence';
   align-items: center;
-  margin: 22px 0 0;
-  padding: 10px 12px;
+  margin: 8px 0 0;
+  padding: 5px 8px;
   border: 1px dashed var(--gl-line-soft);
   border-radius: var(--gl-radius-small);
   background: rgba(14, 20, 48, 0.25);
@@ -872,8 +1142,8 @@
   min-width: 0;
   max-width: 100%;
   width: auto;
-  padding: 1px 4px;
-  font-size: var(--gl-font-small);
+  padding: 2px 6px;
+  font-size: 14px;
   border-color: var(--gl-line-soft);
   background: var(--gl-sunk);
 }
@@ -881,11 +1151,11 @@
 /* A member with many rule slots needs the fixed last row inside the same column, so the gaps shrink a step. */
 .member.many-rules .rule + .rule,
 .member.many-rules .fallback-rule {
-  margin-top: 12px;
+  margin-top: 3px;
 }
 
 .member.many-rules .rule-fallthrough {
-  top: -12px;
+  top: -4px;
 }
 
 .rule.dragging {
@@ -990,10 +1260,11 @@
 .rule-sentence {
   grid-area: sentence;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 6px;
   min-width: 0;
-  font-size: var(--gl-font-body);
+  font-size: 15px;
   line-height: 1.4;
   color: var(--gl-text);
 }
@@ -1003,30 +1274,44 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
   flex: 0 1 auto;
 }
 
 .rule-word {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   min-width: 0;
   max-width: 100%;
-  padding: 5px 12px;
-  border: 0;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
   border-radius: var(--gl-radius-small);
   background: var(--gl-chip-bg);
-  color: inherit;
+  color: var(--gl-text);
   font: inherit;
-  font-size: var(--gl-font-body);
-  font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.rule-word-when {
+  background: #223063;
+  border-color: #3f5f9e;
+}
+
+.rule-word-then {
+  background: #4a2f20;
+  border-color: #8a5c38;
+  color: #ffe3bd;
 }
 
 .rule-word:hover {
-  border-color: transparent;
+  border-color: var(--gl-lamp);
   box-shadow: 0 0 0 1px var(--gl-lamp) inset;
   color: var(--gl-lamp-soft);
 }
@@ -1041,8 +1326,8 @@
   min-width: 0;
   max-width: 100%;
   width: auto;
-  padding: 1px 4px;
-  font-size: var(--gl-font-small);
+  padding: 4px 6px;
+  font-size: 14px;
   border-color: var(--gl-line-soft);
   background: var(--gl-sunk);
 }
@@ -1136,25 +1421,34 @@
 .rule-counts {
   grid-area: counts;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 2px 10px;
+  min-width: 0;
 }
 
 .rule-hits {
-  text-align: right;
-  font-size: var(--gl-font-body);
-  font-weight: 900;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   color: var(--gl-muted);
 }
 
 .rule-miss {
-  text-align: right;
-  font-size: var(--gl-font-tiny);
-  line-height: 1.2;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rule-hits:empty,
+.rule-miss:empty {
+  display: none;
 }
 
 .rule-dead-badge {
@@ -1238,7 +1532,7 @@
 .rule-fallthrough {
   position: absolute;
   left: 4px;
-  top: -20px;
+  top: -7px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1253,7 +1547,7 @@
   content: '';
   display: block;
   width: 1px;
-  height: 18px;
+  height: 7px;
   background: var(--gl-line);
 }
 
@@ -1391,4 +1685,16 @@
   padding: 3px 8px;
   font-size: var(--gl-font-small);
   line-height: 1.4;
+}
+
+/* The one-line reminder of the first loss reason on the build screen opened by fixing the plan. */
+.build-loss-reason {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--gl-lamp);
+  background: var(--gl-sunk);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
 }

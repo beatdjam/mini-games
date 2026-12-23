@@ -136,7 +136,7 @@ test('Rebuild after a loss opens the build screen, and the opening plan leaves n
   expect(expected.report.unusedMemberIndex).toBeNull();
   await page.viewport(PHONE.width, PHONE.height);
   try {
-    el<HTMLButtonElement>('#glHomeCards [data-home-card="match"] [data-home-go]').click();
+    el<HTMLButtonElement>('#glHomeGuideGo').click();
     expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
     expect(el('#glBuildTitle').textContent).toContain(t('arena.match.sky'));
     await loseSky();

@@ -101,6 +101,17 @@ export {
 export { requestRescue, rescueCost, rescueRequests, type RescueRequest } from './guild/rescue.ts';
 export { nextGoal } from './guild/goal.ts';
 export {
+  HOME_GUIDE_RULES,
+  bossDungeon,
+  homeDungeon,
+  homeGuide,
+  nextMatch,
+  type GuideKind,
+  type GuideParent,
+  type GuideTarget,
+  type HomeGuide,
+} from './guild/guide.ts';
+export {
   dungeonWearOf,
   dungeonWearRewardMul,
   dungeonWearRewardPct,

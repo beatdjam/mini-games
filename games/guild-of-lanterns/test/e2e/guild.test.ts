@@ -11,7 +11,7 @@ beforeAll(async () => {
   await bootPage(freshGuild());
 });
 
-test('the guild opens on the home screen under the three top tabs', () => {
+test('the guild opens on the home screen under the five tabs with an icon above each name', () => {
   expect(el<HTMLElement>('#glGuild').hidden).toBe(false);
   expect(el('#glLayout').hidden).toBe(true);
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
@@ -19,54 +19,94 @@ test('the guild opens on the home screen under the three top tabs', () => {
     expect(el<HTMLElement>(`#glGuild [data-guild-panel="${tab}"]`).hidden, tab).toBe(true);
   }
   const parents = [...document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-parent]')];
-  expect(parents.map(button => button.dataset.guildParent)).toEqual(['home', 'sortie', 'guild']);
+  expect(parents.map(button => button.dataset.guildParent)).toEqual(['home', 'leagues', 'dungeons', 'roster', 'guild']);
   expect(
     parents.filter(button => button.classList.contains('active')).map(button => button.dataset.guildParent),
   ).toEqual(['home']);
+  for (const button of parents) {
+    const icon = button.querySelector('svg.guild-tab-icon');
+    expect(icon, `${button.dataset.guildParent} icon`).not.toBeNull();
+    expect(icon!.getBoundingClientRect().top, `${button.dataset.guildParent} icon above`).toBeLessThan(
+      button.querySelector('span')!.getBoundingClientRect().top,
+    );
+  }
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(800);
 });
 
-test('the top tabs hold their small tabs and each keeps the one it had open', () => {
+test('the tabs open their own screen, and the companions and guild switches keep the one they had open', () => {
   showGuildTab('dungeons');
-  const smallTabs = (parent: string): string[] =>
-    [...document.querySelectorAll<HTMLButtonElement>(`#glGuild [data-guild-subtabs="${parent}"] [data-guild-tab]`)].map(
+  const switchTabs = (parent: string): string[] =>
+    [...document.querySelectorAll<HTMLButtonElement>(`#glGuild [data-guild-switch="${parent}"] [data-guild-tab]`)].map(
       button => button.dataset.guildTab ?? '',
     );
   const activeTabs = (parent: string): string[] =>
-    [...document.querySelectorAll<HTMLButtonElement>(`#glGuild [data-guild-subtabs="${parent}"] [data-guild-tab]`)]
+    [...document.querySelectorAll<HTMLButtonElement>(`#glGuild [data-guild-switch="${parent}"] [data-guild-tab]`)]
       .filter(button => button.classList.contains('active'))
       .map(button => button.dataset.guildTab ?? '');
+  const visibleSwitches = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('#glGuild [data-guild-switch]')]
+      .filter(row => !row.hidden)
+      .map(row => row.dataset.guildSwitch ?? '');
 
-  // 出撃 holds the arena and the dungeons, and the dungeons are the small tab that was open.
-  expect(smallTabs('sortie')).toEqual(['leagues', 'dungeons']);
-  expect(activeTabs('sortie')).toEqual(['dungeons']);
-  expect(el('#glGuild [data-guild-subtabs="sortie"]').hidden).toBe(false);
-  expect(el('#glGuild [data-guild-subtabs="guild"]').hidden).toBe(true);
-
-  // ギルド holds its five lists and opens the small tab it had last time.
-  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
-  expect(smallTabs('guild')).toEqual(['roster', 'archive', 'reception', 'facilities', 'shop']);
-  expect(activeTabs('guild')).toEqual(['roster']);
-  expect(el<HTMLElement>('#glGuild [data-guild-panel="roster"]').hidden).toBe(false);
-  el<HTMLButtonElement>('#glGuild [data-guild-subtabs="guild"] [data-guild-tab="archive"]').click();
-  expect(activeTabs('guild')).toEqual(['archive']);
-  expect(el<HTMLElement>('#glGuild [data-guild-panel="archive"]').hidden).toBe(false);
-
-  // Going back to 出撃 keeps the dungeons open; going back to ギルド keeps the archive open.
-  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="sortie"]').click();
+  // The arena and the dungeons are each their own tab, with no switch above the content.
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="leagues"]').click();
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="leagues"]').hidden).toBe(false);
+  expect(visibleSwitches()).toEqual([]);
+  expect(el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="leagues"]').classList.contains('active')).toBe(true);
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="dungeons"]').click();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="dungeons"]').hidden).toBe(false);
-  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
-  expect(el<HTMLElement>('#glGuild [data-guild-panel="archive"]').hidden).toBe(false);
+  expect(visibleSwitches()).toEqual([]);
 
-  // The home screen has no small tab and hides every list.
+  // 仲間 holds the roster and the archive, and opens the switch it had last time.
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="roster"]').click();
+  expect(switchTabs('roster')).toEqual(['roster', 'archive']);
+  expect(activeTabs('roster')).toEqual(['roster']);
+  expect(visibleSwitches()).toEqual(['roster']);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="roster"]').hidden).toBe(false);
+  const rosterDesc = el<HTMLElement>('#glGuild [data-guild-switch="roster"] [data-guild-switch-desc]').textContent;
+  expect(rosterDesc).toBe(t('guild.rosterDesc'));
+  el<HTMLButtonElement>('#glGuild [data-guild-switch="roster"] [data-guild-tab="archive"]').click();
+  expect(activeTabs('roster')).toEqual(['archive']);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="archive"]').hidden).toBe(false);
+  expect(el('#glGuild [data-guild-switch="roster"] [data-guild-switch-desc]').textContent).toBe(t('guild.archiveDesc'));
+
+  // ギルド holds reception, shop and facilities, with the description above the content.
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
+  expect(switchTabs('guild')).toEqual(['reception', 'shop', 'facilities']);
+  expect(activeTabs('guild')).toEqual(['reception']);
+  expect(visibleSwitches()).toEqual(['guild']);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="reception"]').hidden).toBe(false);
+  expect(el('#glGuild [data-guild-switch="guild"] [data-guild-switch-desc]').textContent).toBe(
+    t('guild.receptionDesc'),
+  );
+  el<HTMLButtonElement>('#glGuild [data-guild-switch="guild"] [data-guild-tab="shop"]').click();
+  expect(activeTabs('guild')).toEqual(['shop']);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="shop"]').hidden).toBe(false);
+  expect(el('#glGuild [data-guild-switch="guild"] [data-guild-switch-desc]').textContent).toBe(t('guild.shopDesc'));
+  el<HTMLButtonElement>('#glGuild [data-guild-switch="guild"] [data-guild-tab="facilities"]').click();
+  expect(activeTabs('guild')).toEqual(['facilities']);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="facilities"]').hidden).toBe(false);
+  expect(el('#glGuild [data-guild-switch="guild"] [data-guild-switch-desc]').textContent).toBe(
+    t('guild.facilitiesDesc'),
+  );
+
+  // Going back to ダンジョン keeps the dungeons; going back to 仲間 keeps the archive; ギルド keeps the facilities.
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="dungeons"]').click();
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="dungeons"]').hidden).toBe(false);
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="roster"]').click();
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="archive"]').hidden).toBe(false);
+  el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="guild"]').click();
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="facilities"]').hidden).toBe(false);
+
+  // The home screen has no switch and hides every list.
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
-  expect(el('#glGuild [data-guild-subtabs="sortie"]').hidden).toBe(true);
-  expect(el('#glGuild [data-guild-subtabs="guild"]').hidden).toBe(true);
+  expect(visibleSwitches()).toEqual([]);
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
   expect(el<HTMLElement>('#glGuild [data-guild-panel="archive"]').hidden).toBe(true);
+  expect(el<HTMLElement>('#glGuild [data-guild-panel="facilities"]').hidden).toBe(true);
 });
 
-test('every small tab shows its own list', () => {
+test('every destination shows its own list', () => {
   const markers: [Parameters<typeof showGuildTab>[0], string][] = [
     ['leagues', '#glLeagues .league'],
     ['dungeons', '#glDungeons [data-dungeon]'],

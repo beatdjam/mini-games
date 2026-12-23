@@ -578,13 +578,6 @@ export function renderDiveWear(): void {
 export function renderRetreat(onChange: () => void): void {
   const box = $('glRetreat');
   box.replaceChildren();
-  const head = document.createElement('div');
-  head.className = 'member-head';
-  const title = document.createElement('span');
-  title.className = 'member-name';
-  title.textContent = t('builder.retreat');
-  head.append(title);
-  box.append(head);
   if (pageMode() === 'dungeon') {
     renderDungeonRetreatRows(box, onChange);
     return;

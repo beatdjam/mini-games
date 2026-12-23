@@ -1,4 +1,4 @@
-// The horde league waits for the forest lord: its locked card names the gate, and the home's next-goal card names the
+// The horde league waits for the forest lord: its locked card names the gate, and the home's receptionist names the
 // forest lord and opens the forest's departure screen while the guild is stopped at the gate.
 import { beforeAll, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
@@ -10,14 +10,13 @@ beforeAll(async () => {
   await bootPage(noviceConqueredBeforeBossGuild());
 });
 
-test('the home next-goal card opens the forest departure and the locked horde card names the forest lord gate', () => {
-  const card = el<HTMLElement>('#glHomeCards [data-home-card="match"]');
-  expect(card.querySelector('.home-card-tag')?.textContent).toBe(t('home.nextGoal'));
-  expect(card.querySelector('.home-card-name')?.textContent).toBe(t('enemy.forestLord'));
-  expect(card.querySelector('.home-card-meta')?.textContent).toBe(
-    t('home.bossGateOpen', { league: t('league.horde.short') }),
+test('the home receptionist opens the forest departure and the locked horde card names the forest lord gate', () => {
+  expect(document.querySelector('#glHomeCards [data-home-card="match"]')).toBeNull();
+  const guide = el<HTMLElement>('#glHomeGuide');
+  expect(guide.textContent).toContain(
+    t('home.guideBoss', { boss: t('enemy.forestLord'), dungeon: t('dungeon.forest') }),
   );
-  const go = card.querySelector<HTMLButtonElement>('[data-home-go]')!;
+  const go = el<HTMLButtonElement>('#glHomeGuideGo');
   expect(go.textContent).toBe(t('home.goDungeon', { dungeon: t('dungeon.forest') }));
   expect(go.dataset.homeGo).toBe('dungeon');
   expect(go.dataset.homeDungeon).toBe('forest');
@@ -34,22 +33,21 @@ test('the home next-goal card opens the forest departure and the locked horde ca
   expect(horde.querySelector('[data-disabled-reason]')?.textContent).toBe(gate);
 });
 
-test('the next-goal card stays inside the phone screen and keeps its press at least 44px', async () => {
+test('the next-stop guide stays inside the phone screen and keeps its press at least 44px', async () => {
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
   await page.viewport(390, 844);
   try {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    const card = el<HTMLElement>('#glHomeCards [data-home-card="match"]');
-    const go = card.querySelector<HTMLButtonElement>('[data-home-go]')!;
-    for (const node of [card, go]) {
+    const guide = el<HTMLElement>('#glHomeGuide');
+    const go = el<HTMLButtonElement>('#glHomeGuideGo');
+    for (const node of [guide, go]) {
       const rect = node.getBoundingClientRect();
       expect(rect.left).toBeGreaterThanOrEqual(-0.5);
       expect(rect.right).toBeLessThanOrEqual(390.5);
     }
     expect(go.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    for (const text of card.querySelectorAll<HTMLElement>('.home-card-tag, .home-card-name, .home-card-meta')) {
-      expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth + 0.5);
-    }
+    const text = el<HTMLElement>('#glHomeGuideText');
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth + 0.5);
   } finally {
     await page.viewport(1280, 800);
   }

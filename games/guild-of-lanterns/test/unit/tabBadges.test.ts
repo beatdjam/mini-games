@@ -16,21 +16,25 @@ const EMPTY = {
   shop: 0,
 };
 
-test('a new guild starts with no badge on any small tab and no dot on a parent tab', () => {
+test('a new guild starts with no badge on any destination or tab', () => {
   const arena = freshGuild();
   expect(guildTabBadges(arena)).toEqual(EMPTY);
   const model = guildFrameModel(arena, 'guild', 'shop');
-  expect(model.parents.map(parent => [parent.id, parent.dot])).toEqual([
-    ['home', false],
-    ['sortie', false],
-    ['guild', false],
+  expect(model.parents.map(parent => [parent.id, parent.badge])).toEqual([
+    ['home', 0],
+    ['leagues', 0],
+    ['dungeons', 0],
+    ['roster', 0],
+    ['guild', 0],
   ]);
   expect(model.tabs.map(tab => [tab.id, tab.badge])).toEqual([
+    ['reception', 0],
+    ['shop', 0],
+    ['facilities', 0],
+  ]);
+  expect(guildFrameModel(arena, 'roster', 'roster').tabs.map(tab => [tab.id, tab.badge])).toEqual([
     ['roster', 0],
     ['archive', 0],
-    ['reception', 0],
-    ['facilities', 0],
-    ['shop', 0],
   ]);
 });
 
@@ -99,13 +103,24 @@ test('the facility badge counts the facilities the guild can build or extend now
   expect(guildTabBadges(arena).facilities).toBe(0);
 });
 
-test('a parent tab carries one dot when any of its small tabs has a badge', () => {
+test('a tab carries the sum of the badges of the destinations behind it', () => {
   const arena = freshGuild();
   arena.warehouse = ['woodenCharm'];
   const model = guildFrameModel(arena, 'home', 'leagues');
-  expect(model.parents.find(parent => parent.id === 'guild')?.dot).toBe(true);
-  expect(model.parents.find(parent => parent.id === 'sortie')?.dot).toBe(false);
+  expect(model.parents.find(parent => parent.id === 'roster')?.badge).toBe(arena.roster.length);
+  expect(model.parents.find(parent => parent.id === 'guild')?.badge).toBe(0);
+  expect(model.parents.find(parent => parent.id === 'leagues')?.badge).toBe(0);
+  const roster = guildFrameModel(arena, 'roster', 'roster');
+  expect(roster.tabs.find(tab => tab.id === 'roster')?.badge).toBe(arena.roster.length);
+  expect(roster.tabs.find(tab => tab.id === 'archive')?.badge).toBe(0);
+
+  arena.money = 1000;
+  arena.materials = 10;
+  const badges = guildTabBadges(arena);
+  expect(badges.facilities).toBeGreaterThan(0);
   const guild = guildFrameModel(arena, 'guild', 'shop');
-  expect(guild.tabs.find(tab => tab.id === 'roster')?.badge).toBe(arena.roster.length);
+  expect(guild.parents.find(parent => parent.id === 'guild')?.badge).toBe(
+    badges.reception + badges.shop + badges.facilities,
+  );
   expect(guild.tabs.find(tab => tab.id === 'shop')?.badge).toBe(0);
 });

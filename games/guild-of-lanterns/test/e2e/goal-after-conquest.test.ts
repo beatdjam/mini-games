@@ -14,8 +14,7 @@ beforeAll(async () => {
 });
 
 test('the conquest result and the home screen name the forest lord gate as the next goal', async () => {
-  const card = el<HTMLElement>('#glHomeCards [data-home-card="match"]');
-  card.querySelector<HTMLButtonElement>('[data-home-go]')!.click();
+  el<HTMLButtonElement>('#glHomeGuideGo').click();
   await setSeed(28);
   el<HTMLButtonElement>('[data-speed="instant"]').click();
   el<HTMLButtonElement>('#glFight').click();

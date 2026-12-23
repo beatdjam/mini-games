@@ -75,12 +75,12 @@ test('an action and the fixed last row use the same sheet', () => {
 });
 
 test('the plan sheet and its choices reach their last row inside the visible height', () => {
-  // The sheet opens inside the visible height, with the main button above the browser's foot.
-  const main = el<HTMLElement>('#glBuildFight').getBoundingClientRect();
+  // The plan stays inside the visible height, with the main button above the browser's foot.
+  const main = el<HTMLElement>('#glFight').getBoundingClientRect();
   expect(main.top).toBeGreaterThanOrEqual(0);
   expect(main.bottom).toBeLessThanOrEqual(H + 0.5);
   const rules = el<HTMLElement>('#glBuild .build-rules');
-  expect(rules.clientHeight, 'the sheet has room for its rows').toBeGreaterThan(120);
+  expect(rules.clientHeight, 'the plan has room for its rows').toBeGreaterThan(120);
 
   const last = visible('#glParty .fallback-rule[data-member="0"]')[0];
   expect(last).toBeTruthy();

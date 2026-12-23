@@ -52,7 +52,7 @@ test('the new guild home dungeon way in shows the locked state and does not open
   expect(el('#glDungeons [data-dungeon-go="forest"]')).toBeNull();
 });
 
-test('the sound popup closes when a parent or small tab changes', () => {
+test('the sound popup closes when a tab or switch changes', () => {
   const soundButton = el<HTMLButtonElement>('#glSoundButton');
   const soundMenu = el<HTMLElement>('#glSoundMenu');
   expect(soundMenu.hidden).toBe(true);
@@ -68,7 +68,7 @@ test('the sound popup closes when a parent or small tab changes', () => {
   expect(soundMenu.hidden).toBe(true);
   soundButton.click();
   expect(soundMenu.hidden).toBe(false);
-  el<HTMLButtonElement>('#glGuild [data-guild-tab="roster"]').click();
+  el<HTMLButtonElement>('#glGuild [data-guild-switch="guild"] [data-guild-tab="shop"]').click();
   expect(soundMenu.hidden).toBe(true);
   expect(soundButton.getAttribute('aria-expanded')).toBe('false');
 });

@@ -18,6 +18,7 @@ import {
   type BattleOutcome,
   type BattleRun,
   type FallenAlly,
+  type LossReason,
   type MemberUnusedRules,
 } from './battle.ts';
 import { masteryStatMul } from './mastery.ts';
@@ -140,6 +141,9 @@ export interface GuildDive {
   // The depth record this dive broke when it settled; the result reads it to show the record line. The save does not
   // keep it, since a settled dive leaves the guild's list.
   depthRecord?: DiveDepthRecord;
+  // The loss reasons of a wiped dive's last floor; the result reads them, and the save does not keep them, since a
+  // settled dive leaves the guild's list.
+  lossReasons?: LossReason[];
 }
 
 // A dive the guild settled while other parties of the batch are still out. The guild keeps its result until every

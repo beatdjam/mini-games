@@ -155,6 +155,7 @@ export interface LeagueMatchRowModel {
   disabled: boolean;
   mark: string;
   foes: LeagueFoe[];
+  trait: string | null;
   reward: string | null;
   lockReason: string | null;
 }
@@ -227,6 +228,7 @@ function leagueMatchRowModel(
     disabled: !open || !match,
     mark: won ? t('arena.won') : open ? t('arena.open') : t('arena.locked'),
     foes: (match ? matchEnemyKinds(match) : []).map(kind => ({ kind, alt: t(`enemy.${kind}`) })),
+    trait: open && match ? t(`arena.match.${match.id}.trait`) : null,
     reward:
       match && matchGrantsReward(index) && match.reward.length > 0
         ? t('arena.rewardWon', { parts: match.reward.map(arenaPartLabel).join(t('list.sep')) })
@@ -455,6 +457,12 @@ function leagueMatchRow(model: LeagueMatchRowModel): HTMLElement {
     reward.className = 'league-match-reward';
     reward.textContent = model.reward;
     detail.append(reward);
+  }
+  if (model.trait !== null) {
+    const trait = document.createElement('span');
+    trait.className = 'league-match-trait';
+    trait.textContent = model.trait;
+    detail.append(trait);
   }
   if (model.lockReason !== null) {
     const lockReason = document.createElement('span');

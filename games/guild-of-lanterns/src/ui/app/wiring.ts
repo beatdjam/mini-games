@@ -50,7 +50,7 @@ import {
 import { buyShopItem, equipShopItem, sellShopItem, toggleShopEquip } from '../screens/shop.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
-import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
+import { renderRetreat, toggleDivePick } from '../screens/departure.ts';
 import { presetRules, type PageLocation } from '../save.ts';
 import { runArenaTestRun, runBatch, type BatchInput } from './batch.ts';
 import {
@@ -123,6 +123,7 @@ export interface Wiring {
   showEnemyHelp(kind: EnemyKind, seat: number, count: number, name?: string, reach?: ReachMark | null): void;
   moveFormationTo(seat: number): void;
   applyArenaExample(index: number): void;
+  reviewScene(atSec: number): void;
   activeMember(index: number): GuildMember | null;
   setSpeed(next: Speed): void;
   skipToResult(): void;
@@ -190,9 +191,7 @@ function wireBuildRoot(w: Wiring): void {
   $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
     pageData().encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
     w.changed();
-    w.renderBuildTitle();
-    w.renderParty();
-    w.renderReach();
+    w.renderBuildScreen();
   });
   $<HTMLSelectElement>('glLevel').addEventListener('change', () => {
     pageData().level = Number($<HTMLSelectElement>('glLevel').value) || 1;
@@ -205,7 +204,6 @@ function wireBuildRoot(w: Wiring): void {
     w.renderParty();
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
-  $<HTMLButtonElement>('glBuildFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glRememberParty').addEventListener('click', () => w.rememberDivePartyAndReturn());
   $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.leaveFight());
@@ -232,8 +230,7 @@ function wireBuildRoot(w: Wiring): void {
     if (!chip || chip.hasAttribute('disabled') || chip.dataset.omen) return;
     if (!w.isDungeonMode() || w.currentGuildDive()) return;
     setDiveFloorView(Number(chip.dataset.diveFloor) || 0);
-    renderDungeonFloors(w.currentGuildDive() !== null);
-    w.renderBoard();
+    w.renderBuildScreen();
   });
   $('glBoard').addEventListener('click', event => {
     const target = event.target as HTMLElement;
@@ -295,6 +292,11 @@ function wireFightRoot(w: Wiring): void {
       closeResultFrame($('glResult'));
       return;
     }
+    const scene = target.closest<HTMLButtonElement>('[data-result-scene]');
+    if (scene) {
+      w.reviewScene(Number(scene.dataset.sceneSec) || 0);
+      return;
+    }
     const next = target.closest<HTMLButtonElement>('[data-result-next]');
     if (next) {
       followGo(w, next);
@@ -313,6 +315,11 @@ function wireFightRoot(w: Wiring): void {
     const target = event.target as HTMLElement;
     if (target.closest('.result-close')) {
       closeResultFrame($('glDiveResult'));
+      return;
+    }
+    const scene = target.closest<HTMLButtonElement>('[data-result-scene]');
+    if (scene) {
+      w.reviewScene(Number(scene.dataset.sceneSec) || 0);
       return;
     }
     const next = target.closest<HTMLButtonElement>('[data-result-next]');
@@ -682,6 +689,15 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
   }
   if (go === 'match') {
     w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
+    return;
+  }
+  if (go === 'dive') {
+    w.resumeGuildDive(Number(button.dataset.homeDive));
+    return;
+  }
+  if (go === 'member') {
+    openRosterDetail(button.dataset.homeMember ?? '');
+    w.openGuildTab('roster');
     return;
   }
   if (go === 'reception' || go === 'roster' || go === 'dungeons' || go === 'facilities') w.openGuildTab(go as GuildTab);

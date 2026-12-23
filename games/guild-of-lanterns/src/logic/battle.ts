@@ -8,3 +8,10 @@ export { createBattle, partyBase } from './battle/create.ts';
 export { battleResult, runBattle, stepBattle } from './battle/step.ts';
 export { aoeShare } from './battle/ally.ts';
 export { classNameOf, lossFact, ruleSentence, unusedRulesAcross, type LossFactResult } from './battle/report.ts';
+export {
+  lossReasons,
+  type LossReason,
+  type LossReasonKind,
+  type LossReasonMember,
+  type LossReasonText,
+} from './battle/lossReason.ts';

@@ -1,4 +1,7 @@
 import { expect, test } from 'vitest';
+import { LANG } from '@engine/core/index.ts';
+import '../../src/i18n/ja.ts';
+import '../../src/i18n/en.ts';
 import { ARENA_MATCHES, ARENA_WIN_TUNE } from '../../src/data/arena.ts';
 import { actionAllowed, pairAllowed, type GambitRule } from '../../src/data/gambits.ts';
 import { LEAGUES, leagueAlwaysParts, leagueMatchIndexes } from '../../src/data/leagues.ts';
@@ -415,6 +418,18 @@ test('every reward part has a usage example from the parts held at that point', 
       expect(pairAllowed(example.condition, example.action)).toBe(true);
     }
   });
+});
+
+test('every arena match carries its line and trait in both languages', () => {
+  expect(ARENA_MATCHES).toHaveLength(15);
+  for (const match of ARENA_MATCHES) {
+    for (const code of ['ja', 'en']) {
+      for (const field of ['line', 'trait']) {
+        const key = `arena.match.${match.id}.${field}`;
+        expect(LANG[code]?.ui[key], key).toBeTruthy();
+      }
+    }
+  }
 });
 
 test('a match win adds no condition, and a new member brings its own conditions into the archive', () => {

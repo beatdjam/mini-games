@@ -55,17 +55,17 @@ const waysIn: readonly [string, () => void][] = [
     },
   ],
   [
-    'sortie dungeons tab and dungeon card',
+    'dungeons tab and dungeon card',
     () => {
       showGuildTab('dungeons');
       el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
     },
   ],
   [
-    'home rescue card',
+    'home guide rescue',
     () => {
       el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
-      el<HTMLButtonElement>('#glHomeCards [data-home-card="rescue"] [data-home-action="self"]').click();
+      el<HTMLButtonElement>('#glHomeGuideGo').click();
     },
   ],
   [
@@ -148,7 +148,7 @@ test('the departure keeps the floor preview inside the screen at wide, phone and
     openArenaBuild();
     el<HTMLButtonElement>('#glBackToGuild').click();
     el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
-    el<HTMLButtonElement>('#glHomeCards [data-home-card="rescue"] [data-home-action="self"]').click();
+    el<HTMLButtonElement>('#glHomeGuideGo').click();
     expectForestDeparture(name);
 
     const build = el<HTMLElement>('#glBuild');
