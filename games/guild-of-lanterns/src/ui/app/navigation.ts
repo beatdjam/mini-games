@@ -61,6 +61,7 @@ import type { ReachMark } from '../../logic/reach.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import {
   allySeat,
+  arenaMatchIntro,
   boardModel,
   buildHeading,
   buildScreenParts,
@@ -883,6 +884,17 @@ function renderFirstSection(parts: BuildScreenParts): void {
   const dungeon = parts.floors;
   $('glFirstTitle').textContent = t(dungeon ? 'builder.destinationTitle' : 'builder.foeTitle');
   $('glFirstDesc').textContent = t(dungeon ? 'builder.destinationDesc' : 'builder.foeDesc');
+  const intro = parts.arena ? arenaMatchIntro(arenaMatch()) : null;
+  const box = $('glMatchIntro');
+  if (!intro) {
+    box.hidden = true;
+    $('glMatchLine').textContent = '';
+    $('glMatchTrait').textContent = '';
+    return;
+  }
+  $('glMatchLine').textContent = intro.line;
+  $('glMatchTrait').textContent = intro.trait;
+  box.hidden = false;
 }
 
 // One foe card in the top group: its face, name, HP, element and one-line traits.

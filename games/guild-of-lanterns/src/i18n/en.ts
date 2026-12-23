@@ -462,20 +462,64 @@ LANG.en = {
     'arena.reveal.example': '{className}: {then} on {when}',
     'arena.reveal.build': 'Build',
     'arena.match.yard': 'Drill Yard',
+    'arena.match.yard.line': '"By the book, then. I won\'t go easy on you."',
+    'arena.match.yard.trait': 'Three soldiers in a line, nothing more. Hit the same one together and they fall fast.',
     'arena.match.sky': 'Sky Match',
+    'arena.match.sky.line': '"Keep an eye on the sky, or you\'ll regret it."',
+    'arena.match.sky.trait':
+      "The harpies in the back fly out of a sword's reach most of the time, and they peck away while you chip at the tough golem.",
     'arena.match.healers': 'Hall of Healers',
+    'arena.match.healers.line': '"A few cuts don\'t matter. Those two will mend them."',
+    'arena.match.healers.trait':
+      'Two shamans in the back heal whoever is hurt. Work from the front and the tough golem never falls.',
     'arena.match.swarm': 'Swarm',
+    'arena.match.swarm.line': '"Go on, count them. They\'ll bite while you do."',
+    'arena.match.swarm.trait':
+      'Four quick wolves below and two harpies above. Each one is weak, but the blows never stop.',
     'arena.match.horde': 'Horde Wall',
+    'arena.match.horde.line': '"The pack won\'t shrink. We won\'t let it."',
+    'arena.match.horde.trait':
+      'Three shamans stand behind four wolves. Wounds get mended, so finish them at once or stop the healing.',
     'arena.match.gale': 'Gale Match',
+    'arena.match.gale.line': '"Can you stay standing until the wind dies down?"',
+    'arena.match.gale.trait':
+      'The storm strikes everyone from the air, and the sniper picks the weakest in your back row. The front is not all you must guard.',
     'arena.match.wall': 'Stone Wall',
+    'arena.match.wall.line': '"The wolves reach you before you crack the rock."',
+    'arena.match.wall.trait':
+      'Blades and arrows barely bite the golem, while three wolves run around it. Which goes first?',
     'arena.match.crypt': 'Crypt Match',
+    'arena.match.crypt.line': '"Those who rest here no longer fear dying."',
+    'arena.match.crypt.trait':
+      'The revenant guards well and hits hard, and the shaman behind it mends its wounds. A long fight favours them.',
     'arena.match.cryptDeep': 'Deep Crypt',
+    'arena.match.cryptDeep.line': '"You came this deep? Then watch above you, too."',
+    'arena.match.cryptDeep.trait':
+      'While the revenant holds you up, two harpies reach your back row from above. A shaman waits behind.',
     'arena.match.stormDeep': 'Deep Storm',
+    'arena.match.stormDeep.line': '"Rain, wind and rock are all on our side."',
+    'arena.match.stormDeep.trait':
+      'The storm wears everyone down while a tough golem and two shamans buy it time. Your healing falls behind.',
     'arena.match.mixedDeep': 'Deep Mixed',
+    'arena.match.mixedDeep.line': '"Once the big one winds up, it\'s too late."',
+    'arena.match.mixedDeep.trait':
+      'The brute gathers its strength, then lands a crushing blow. Chase the harpies and the shaman and you will miss it.',
     'arena.match.last': 'Final Match',
+    'arena.match.last.line': '"Show me everything you\'ve learned, all at once."',
+    'arena.match.last.trait':
+      'A guarded revenant, a tough golem, flying harpies and a healing shaman. One job each will not be enough.',
     'arena.match.wornDown': 'Attrition',
+    'arena.match.wornDown.line': '"No hurry. You\'ll run out of breath first."',
+    'arena.match.wornDown.trait':
+      'None of the three in front fall easily. It will be long, so spend spirit and MP with care.',
     'arena.match.wingWall': 'Wing Wall',
+    'arena.match.wingWall.line': '"Think the front is open? Look again."',
+    'arena.match.wingWall.trait':
+      'The harpies hold the front, and swords miss them in flight. The golem and the shaman hide behind.',
     'arena.match.flood': 'Flood',
+    'arena.match.flood.line': '"Push us back. We\'ll rise again and again."',
+    'arena.match.flood.trait':
+      'Three shamans keep a golem and three wolves on their feet. Where you break them decides how it ends.',
     'arena.matchHeading': '{league}, match {n}: {name}',
     'arena.matchPurpose': '{league}, match {n}',
     'arena.matchLine': '{league} · match {n}',

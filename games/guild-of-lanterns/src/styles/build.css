@@ -418,6 +418,32 @@
   overflow-wrap: anywhere;
 }
 
+.build-match-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.build-match-line {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--gl-lamp-shade);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--gl-muted);
+  overflow-wrap: anywhere;
+}
+
+.build-match-trait {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}
+
 .build-destination-section {
   flex: 0 0 auto;
 }

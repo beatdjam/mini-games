@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
+import { ARENA_MATCHES } from '../../src/data/arena.ts';
 import { PARTY } from '../../src/data/classes.ts';
 import { ENCOUNTERS } from '../../src/data/encounters.ts';
 import { LEAGUES } from '../../src/data/leagues.ts';
@@ -9,6 +10,7 @@ import type { ClassKind, Element, PartySlot, Row, Seat } from '../../src/data/ty
 import { memberSeat } from '../../src/logic/arena.ts';
 import {
   allySeat,
+  arenaMatchIntro,
   boardModel,
   buildHeading,
   buildPurpose,
@@ -165,6 +167,15 @@ test('the build heading names the league match, the trial, the dive or the guild
   expect(buildHeading({ mode: 'dungeon', league: null, matchIndex: 0, dungeonId: 'forest', encounter: 'field' })).toBe(
     t('dive.departHeading', { dungeon: t('dungeon.forest') }),
   );
+});
+
+test('a league match has its line and trait, and the trial or the dungeon has none', () => {
+  expect(arenaMatchIntro(0)).toEqual({
+    line: t('arena.match.yard.line'),
+    trait: t('arena.match.yard.trait'),
+  });
+  expect(arenaMatchIntro(-1)).toBeNull();
+  expect(arenaMatchIntro(ARENA_MATCHES.length)).toBeNull();
 });
 
 test('the build screen keeps only the top row and the main button apart', () => {
