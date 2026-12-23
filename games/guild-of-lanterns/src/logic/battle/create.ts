@@ -55,6 +55,7 @@ export function createBattle(options: BattleOptions): BattleRun {
     ruleHits: allies.map(ally => new Array<number>(ally.gambitRules.length).fill(0)),
     firstFallen: null,
     flyingBlocked: false,
+    history: { events: [], skips: [], firstActionAt: {} },
   };
 }
 

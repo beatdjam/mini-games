@@ -3,6 +3,7 @@
 import { CLASSES } from '../data/classes.ts';
 import { CLASS_TUNE, GAMBIT_TUNE } from '../data/tune.ts';
 import {
+  ACTION_COST,
   ACTION_TARGET,
   actionAffordable,
   actionAllowed,
@@ -110,6 +111,17 @@ export interface ChosenAction {
   rule: number | null;
 }
 
+// Why the rule reader passed over one row on a turn. The battle keeps these for the loss reasons; other callers leave
+// the trace out.
+export interface RuleSkip {
+  rule: number;
+  action: ActionKind;
+  reason: 'cost' | 'noTarget' | 'unreachable';
+  pool?: 'mp' | 'spirit';
+  need?: number;
+  have?: number;
+}
+
 // The first rule whose condition picks a character the action can reach is the character's action this turn. A rule
 // whose condition picks no one, whose chosen one is out of reach, or whose cost the character cannot pay is passed
 // over. A list longer than the slot count is cut there: the extra rules are never read. The index is kept so a view
@@ -119,6 +131,7 @@ export function chooseRule(
   view: GambitView,
   slotLimit = GAMBIT_TUNE.slots,
   fallback: ActionKind = 'attack',
+  skips?: RuleSkip[],
 ): ChosenAction {
   const limit = Math.min(rules.length, slotLimit);
   for (let i = 0; i < limit; i++) {
@@ -127,10 +140,30 @@ export function chooseRule(
     // A class skill the character cannot run stays as it was (the battle falls back); a skill of its own class that
     // it cannot pay for is passed over, so the rows below can act instead.
     const ownSkill = view.self.classKind !== null && actionAllowed(view.self.classKind, rule.then);
-    if (ownSkill && !actionAffordable(rule.then, view.self)) continue;
+    if (ownSkill && !actionAffordable(rule.then, view.self)) {
+      if (skips) {
+        const cost = ACTION_COST[rule.then];
+        const pool = cost?.pool;
+        skips.push({
+          rule: i,
+          action: rule.then,
+          reason: 'cost',
+          ...(pool ? { pool } : {}),
+          ...(cost ? { need: cost.amount } : {}),
+          ...(pool ? { have: view.self[pool] } : {}),
+        });
+      }
+      continue;
+    }
     const target = conditionTarget(rule.when, view, rule.then);
-    if (!target) continue;
-    if (!actionReaches(rule.then, view.self, target)) continue;
+    if (!target) {
+      if (skips) skips.push({ rule: i, action: rule.then, reason: 'noTarget' });
+      continue;
+    }
+    if (!actionReaches(rule.then, view.self, target)) {
+      if (skips) skips.push({ rule: i, action: rule.then, reason: 'unreachable' });
+      continue;
+    }
     return { action: rule.then, target, rule: i };
   }
   return fallbackChoice(fallback, view);

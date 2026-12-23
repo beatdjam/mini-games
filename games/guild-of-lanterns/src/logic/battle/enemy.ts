@@ -8,7 +8,7 @@ import { cancelCast, startCast } from './cast.ts';
 import { makeEnemy } from './create.ts';
 import { hit, hitEffect } from './hit.ts';
 import { hasLivingRow, hasTrait, lowestHpRatioOther, nearestTarget } from './rows.ts';
-import type { BattleEvent, BattleEventTarget, BattleRun, Combatant } from './types.ts';
+import type { BattleEvent, BattleEventTarget, BattleRun, Combatant, EnemyMove } from './types.ts';
 
 export function enemyAct(
   actor: Combatant,
@@ -65,7 +65,7 @@ function startHeavyAttack(actor: Combatant, allies: Combatant[], tune: BattleTun
     actor.aimTarget = target;
     startCast(actor, 'charge', 'heavyAttack', target.id, tune.chargeSec, events);
   } else {
-    events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [] });
+    events.push({ actorId: actor.id, action: 'enemyAttack', rule: null, targets: [], move: 'heavyAttack' });
   }
 }
 
@@ -82,6 +82,7 @@ function enemyStrike(
   mul: number,
   action: 'enemyAttack',
   aimMoved = false,
+  move?: EnemyMove,
 ): void {
   const target = coverTarget(actor, intended, allies);
   actor.aimTarget = target;
@@ -101,6 +102,7 @@ function enemyStrike(
           crit: hitResult.crit,
         },
       ],
+      ...(move ? { move } : {}),
     };
   } else if (target) {
     event = {
@@ -108,9 +110,10 @@ function enemyStrike(
       action,
       rule: null,
       targets: [{ id: target.id, damage: 0, heal: 0, effect: 'blocked', crit: false }],
+      ...(move ? { move } : {}),
     };
   } else {
-    event = { actorId: actor.id, action, rule: null, targets: [] };
+    event = { actorId: actor.id, action, rule: null, targets: [], ...(move ? { move } : {}) };
   }
   if (aimMoved) event.aimMoved = true;
   events.push(event);
@@ -153,7 +156,7 @@ export function resolveCast(
     const intended = taunter ?? stored ?? nearestTarget(allies);
     const aimMoved = taunter !== null && taunter.id !== targetId;
     const mul = actor.enemyKind === 'forestLord' ? tune.forestLordHeavyMul : tune.bruteHeavyMul;
-    enemyStrike(actor, intended, allies, tune, crit, rng, events, mul, 'enemyAttack', aimMoved);
+    enemyStrike(actor, intended, allies, tune, crit, rng, events, mul, 'enemyAttack', aimMoved, 'heavyAttack');
     return;
   }
   // The storm's area hit reaches every living ally.
@@ -170,7 +173,7 @@ export function resolveCast(
       crit: hitResult.crit,
     });
   }
-  events.push({ actorId: actor.id, action: 'enemyArea', rule: null, targets });
+  events.push({ actorId: actor.id, action: 'enemyArea', rule: null, targets, move: 'area' });
 }
 
 // The enemy's hit on the ally a swordsman is covering goes to that swordsman, if the enemy can reach it.

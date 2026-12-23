@@ -16,7 +16,7 @@ import {
 } from '../../data/tune.ts';
 import type { Element } from '../../data/types.ts';
 import { elementOfAction } from '../elements.ts';
-import { chooseRule, type GambitView } from '../gambit.ts';
+import { chooseRule, type GambitView, type RuleSkip } from '../gambit.ts';
 import { reachHolds } from '../reach.ts';
 import { cancelCast } from './cast.ts';
 import { hit, hitEffect } from './hit.ts';
@@ -59,10 +59,11 @@ export function allyAct(
   rng: Rng,
   events: BattleEvent[],
   slotLimit: number,
+  skips?: RuleSkip[],
 ): void {
   if (actor.classKind === null) return;
   const view: GambitView = { self: actor, allies, enemies };
-  const chosen = chooseRule(actor.gambitRules, view, slotLimit, actor.fallbackAction);
+  const chosen = chooseRule(actor.gambitRules, view, slotLimit, actor.fallbackAction, skips);
   const act: Act = {
     actor,
     allies,
@@ -358,17 +359,28 @@ function mageMend(act: Act): void {
     return;
   }
   if (target.hp >= target.maxHp) {
-    events.push({ actorId: actor.id, action: 'mend', rule, targets: [] });
+    const overHeal = Math.round(target.maxHp * tune.mendHealRatio);
+    events.push({
+      actorId: actor.id,
+      action: 'mend',
+      rule,
+      targets: [],
+      ...(overHeal > 0 ? { overHeal, healTargetId: target.id } : {}),
+    });
     return;
   }
   actor.mp -= costAmount('mend');
   const before = target.hp;
-  target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * tune.mendHealRatio));
+  const potential = Math.round(target.maxHp * tune.mendHealRatio);
+  target.hp = Math.min(target.maxHp, target.hp + potential);
+  const healed = target.hp - before;
+  const overHeal = potential - healed;
   events.push({
     actorId: actor.id,
     action: 'mend',
     rule,
-    targets: [{ id: target.id, damage: 0, heal: target.hp - before, effect: 'normal', crit: false }],
+    targets: [{ id: target.id, damage: 0, heal: healed, effect: 'normal', crit: false }],
+    ...(overHeal > 0 ? { overHeal, healTargetId: target.id } : {}),
   });
 }
 
@@ -402,17 +414,28 @@ function clericHeal(act: Act): void {
     return;
   }
   if (target.hp >= target.maxHp) {
-    events.push({ actorId: actor.id, action: 'heal', rule, targets: [] });
+    const overHeal = Math.round(target.maxHp * CLERIC_TUNE.healRatio);
+    events.push({
+      actorId: actor.id,
+      action: 'heal',
+      rule,
+      targets: [],
+      ...(overHeal > 0 ? { overHeal, healTargetId: target.id } : {}),
+    });
     return;
   }
   actor.mp -= costAmount('heal');
   const before = target.hp;
-  target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * CLERIC_TUNE.healRatio));
+  const potential = Math.round(target.maxHp * CLERIC_TUNE.healRatio);
+  target.hp = Math.min(target.maxHp, target.hp + potential);
+  const healed = target.hp - before;
+  const overHeal = potential - healed;
   events.push({
     actorId: actor.id,
     action: 'heal',
     rule,
-    targets: [{ id: target.id, damage: 0, heal: target.hp - before, effect: 'normal', crit: false }],
+    targets: [{ id: target.id, damage: 0, heal: healed, effect: 'normal', crit: false }],
+    ...(overHeal > 0 ? { overHeal, healTargetId: target.id } : {}),
   });
 }
 
