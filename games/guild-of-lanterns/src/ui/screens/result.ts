@@ -78,7 +78,7 @@ export function homeNextModel(): ResultNextModel {
 // The secondary button's place: a wiped dive goes to the rescue, a dive with everyone at the cap goes to the next
 // match, and a conquest goes to the dungeons. Home answers everything else.
 export function resultNextModel(arena: GuildProgress, context: ResultNextContext): ResultNextModel {
-  const cards = homeCards(arena);
+  const cards = homeCards(arena, null);
   if (context.dive && context.end === 'wipe') {
     const rescue = cards.find(card => card.kind === 'rescue');
     if (rescue?.actions) {

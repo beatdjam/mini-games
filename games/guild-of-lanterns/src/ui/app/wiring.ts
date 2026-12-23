@@ -680,6 +680,15 @@ function followGo(w: Wiring, button: HTMLButtonElement): void {
     w.openLeagueMatch(button.dataset.homeLeague ?? '', Number(button.dataset.homeMatch));
     return;
   }
+  if (go === 'dive') {
+    w.resumeGuildDive(Number(button.dataset.homeDive));
+    return;
+  }
+  if (go === 'member') {
+    openRosterDetail(button.dataset.homeMember ?? '');
+    w.openGuildTab('roster');
+    return;
+  }
   if (go === 'reception' || go === 'roster' || go === 'dungeons' || go === 'facilities') w.openGuildTab(go as GuildTab);
 }
 

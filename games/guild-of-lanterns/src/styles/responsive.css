@@ -326,6 +326,10 @@
     top: 3px;
     right: 4px;
   }
+  .topbar .guild-tabs button > .guild-tab-next {
+    top: 6px;
+    left: 8px;
+  }
   #glGuild,
   #glBuild,
   #glBattle {
@@ -549,6 +553,20 @@
     margin: 0;
     font-size: var(--gl-font-small);
     line-height: 1.35;
+  }
+  #glGuild .home-guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin-top: 2px;
+  }
+  #glGuild .home-guide-text {
+    font-size: var(--gl-font-body);
+    line-height: 1.35;
+  }
+  #glGuild .home-guide-go {
+    width: 100%;
+    padding: 6px 10px;
+    font-size: var(--gl-font-body);
   }
   #glGuild .home-loss,
   #glGuild .home-inheritance {

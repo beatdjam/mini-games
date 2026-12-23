@@ -26,7 +26,7 @@ function cardText(card: HomeCard): string[] {
 
 test('a new guild has the next match and the companions', () => {
   const arena = freshGuild();
-  const cards = homeCards(arena);
+  const cards = homeCards(arena, null);
   expect(cards.map(card => card.kind)).toEqual(['match', 'member']);
   expect(cards[0]!.title).toBe(t('arena.match.yard'));
   expect(cards[0]!.meta).toBe(t('guild.enemyLevelOne', { n: 3 }));
@@ -63,7 +63,7 @@ test('stranded, next match, companions and the debt come in that order', () => {
     'cleric-1': { dungeon: 'forest', floor: 3, left: 2 },
   };
   arena.money = -40;
-  const cards = homeCards(arena);
+  const cards = homeCards(arena, null);
   expect(cards.map(card => card.kind)).toEqual(['rescue', 'match', 'member', 'debt']);
   expect(cards[0]!.title).toBe(
     t('home.rescueTitle', {
@@ -105,7 +105,7 @@ test('the stranded groups come soonest first and every group keeps a card', () =
     'cleric-1': { dungeon: 'forest', floor: 4, left: 3 },
     'swordsman-2': { dungeon: 'forest', floor: 4, left: 3 },
   };
-  const cards = homeCards(arena);
+  const cards = homeCards(arena, null);
   expect(cards.map(card => card.kind)).toEqual(['rescue', 'rescue', 'match', 'member']);
   expect(cards[0]!.title).toBe(
     t('home.rescueTitle', {
@@ -158,7 +158,7 @@ test('a stranded card cannot go by itself when nobody is left to send, and says 
     'swordsman-1': { dungeon: 'forest', floor: 3, left: 2 },
     'archer-1': { dungeon: 'forest', floor: 3, left: 2 },
   };
-  const card = homeCards(arena).find(item => item.kind === 'rescue')!;
+  const card = homeCards(arena, null).find(item => item.kind === 'rescue')!;
   expect(card.actions![0]).toMatchObject({ id: 'self', disabled: true, reason: t('reason.noRescueMembers') });
   expect(card.actions![1]).toMatchObject({ id: 'order', disabled: false, reason: null });
 });
@@ -229,7 +229,7 @@ test('the companion card counts the whole guild but the retired, the teachers an
 
 test('the next goal card names the forest lord and opens the forest while the horde league waits on its gate', () => {
   const arena = noviceConqueredBeforeBossGuild();
-  const cards = homeCards(arena);
+  const cards = homeCards(arena, null);
   const goal = cards.find(card => card.kind === 'match');
   expect(goal?.tag).toBe(t('home.nextGoal'));
   expect(goal?.title).toBe(t('enemy.forestLord'));

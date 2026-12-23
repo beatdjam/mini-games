@@ -5,24 +5,26 @@ import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { BOSSES } from '../../data/bosses.ts';
 import { DUNGEON_IDS, DUNGEONS } from '../../data/dungeons.ts';
-import { LEAGUES, type League } from '../../data/leagues.ts';
-import type { BossId } from '../../data/types.ts';
+import { LEAGUES } from '../../data/leagues.ts';
 import {
   arenaEnemyLevel,
+  bossDungeon,
   deployedMembers,
-  firstOpenMatch,
   guildLevelCap,
+  homeDungeon,
+  homeGuide,
   leagueBossGateMissing,
-  leagueConquered,
   memberDef,
   memberLevel,
   nextGoal,
-  openDungeons,
+  nextMatch,
   facilityCost,
   readyMemberIds,
   rescueRequests,
   trainingHallOpen,
+  type GuideTarget,
   type GuildProgress,
+  type HomeGuide,
 } from '../../logic/arena.ts';
 import { guildDiveFloor } from '../../logic/guildDive.ts';
 import { guildArena } from '../app/state.ts';
@@ -40,7 +42,11 @@ export type HomeTarget =
   | { kind: 'facilities' }
   | { kind: 'dungeons' }
   | { kind: 'dungeon'; dungeon: (typeof DUNGEON_IDS)[number]; rescueFloor?: number }
-  | { kind: 'match'; league: string; match: number };
+  | { kind: 'match'; league: string; match: number }
+  | { kind: 'dive'; index: number }
+  | { kind: 'member'; member: string };
+
+export { homeDungeon, homeGuide } from '../../logic/arena.ts';
 
 export type HomeCardKind = 'training' | 'debt' | 'rescue' | 'dive' | 'member' | 'match';
 
@@ -72,31 +78,6 @@ export interface HomeEntry {
   meta: string;
 }
 
-// The next match still to win: the first league not conquered and its first open match. A guild past every league has
-// none.
-function nextMatch(arena: GuildProgress): { league: League; index: number } | null {
-  for (const league of LEAGUES) {
-    if (leagueConquered(arena.cleared, league)) continue;
-    return { league, index: firstOpenMatch(arena.cleared, league.id) };
-  }
-  return null;
-}
-
-// The dungeon whose floors hold a boss's encounter: the ground the boss waits at the bottom of.
-function bossDungeon(boss: BossId): (typeof DUNGEON_IDS)[number] | null {
-  const encounter = BOSSES[boss].encounter;
-  return DUNGEON_IDS.find(id => DUNGEONS[id].floors.includes(encounter)) ?? null;
-}
-
-// The open dungeon whose level is closest to the guild's cap, below it first: the deepest ground it has opened. When
-// every open dungeon stands above the cap, the lowest one is the way in.
-export function homeDungeon(arena: GuildProgress, cap: number): (typeof DUNGEON_IDS)[number] | null {
-  const open = openDungeons(arena);
-  if (open.length === 0) return null;
-  const sorted = [...open].sort((a, b) => DUNGEONS[b].level - DUNGEONS[a].level);
-  return sorted.find(id => DUNGEONS[id].level <= cap) ?? sorted[sorted.length - 1]!;
-}
-
 // The deployed members' levels that are still below the guild's cap, lowest first: the sign that someone still has room
 // to train. The result frame reads it to know when everyone has reached the cap.
 export function growLevels(arena: GuildProgress): number[] {
@@ -125,7 +106,8 @@ export function companionLevels(arena: GuildProgress): number[] {
 
 // The board's cards, top to bottom: the training hall's one-time notice, the stranded groups, the next match, the
 // guild's companions, and the league's loan. A card states what is true now; nothing here tells the player what to do.
-export function homeCards(arena: GuildProgress): HomeCard[] {
+// A card whose way in is the receptionist's next stop is left out, so the home has one main way to that screen.
+export function homeCards(arena: GuildProgress, guide: HomeGuide | null = homeGuide(arena)): HomeCard[] {
   const cards: HomeCard[] = [];
   const add = (card: HomeCard): void => {
     cards.push(card);
@@ -262,7 +244,26 @@ export function homeCards(arena: GuildProgress): HomeCard[] {
     });
   }
 
-  return cards;
+  if (!guide) return cards;
+  return cards.filter(card => !cardMatchesGuide(card, guide));
+}
+
+// Whether a card opens the same place as the receptionist's next stop.
+function cardMatchesGuide(card: HomeCard, guide: HomeGuide): boolean {
+  return sameHomeTarget(card.target, guide.target);
+}
+
+function sameHomeTarget(target: HomeTarget, guide: GuideTarget): boolean {
+  if (target.kind !== guide.kind) return false;
+  if (target.kind === 'dungeon' && guide.kind === 'dungeon') {
+    return target.dungeon === guide.dungeon && (target.rescueFloor ?? null) === (guide.rescueFloor ?? null);
+  }
+  if (target.kind === 'match' && guide.kind === 'match') {
+    return target.league === guide.league && target.match === guide.match;
+  }
+  if (target.kind === 'dive' && guide.kind === 'dive') return target.index === guide.index;
+  if (target.kind === 'member' && guide.kind === 'member') return target.member === guide.member;
+  return target.kind === 'facilities' && guide.kind === 'facilities';
 }
 
 // The two small ways in under the cards: the arena with the next match's name, and one dungeon with its floors and
@@ -291,7 +292,8 @@ export function homeEntries(arena: GuildProgress): HomeEntry[] {
 export function renderHome(): void {
   paintReceptionist($('glHomeReceptionist'));
   const arena = guildArena();
-  const cards = homeCards(arena);
+  const guide = homeGuide(arena);
+  const cards = homeCards(arena, guide);
   const list = $('glHomeCards');
   list.replaceChildren(...cards.map(cardNode));
   list.hidden = cards.length === 0;
@@ -301,9 +303,13 @@ export function renderHome(): void {
   const inheritance = $('glHomeInheritance');
   inheritance.textContent = arena.homeInheritanceFact ?? '';
   inheritance.hidden = arena.homeInheritanceFact === null;
-  $('glHomeHeading').hidden = cards.length === 0;
-  $('glHomeBubble').hidden = cards.length === 0 && arena.homeLossFact === null && arena.homeInheritanceFact === null;
+  $('glHomeHeading').hidden = false;
+  $('glHomeBubble').hidden = false;
   $('glHomeGoal').textContent = nextGoal(arena);
+  $('glHomeGuideText').textContent = guide.text;
+  const guideButton = $<HTMLButtonElement>('glHomeGuideGo');
+  guideButton.textContent = guide.label;
+  applyHomeTarget(guideButton, guide.target);
   $('glHomeGreeting').textContent = t('home.noticeCount', { n: cards.length });
   const entries = $('glHomeEntries');
   entries.replaceChildren(...homeEntries(arena).map(entryNode));
@@ -342,6 +348,22 @@ function cardNode(card: HomeCard): HTMLElement {
   return item;
 }
 
+// The data the click walks with: the kind of way in and the place it names. The home's guide button and the cards
+// share it, so the same click handler opens both.
+function applyHomeTarget(button: HTMLButtonElement, target: HomeTarget): void {
+  button.dataset.homeGo = target.kind;
+  if (target.kind === 'dungeon') {
+    button.dataset.homeDungeon = target.dungeon;
+    if (target.rescueFloor !== undefined) button.dataset.homeRescue = String(target.rescueFloor);
+  }
+  if (target.kind === 'match') {
+    button.dataset.homeLeague = target.league;
+    button.dataset.homeMatch = String(target.match);
+  }
+  if (target.kind === 'dive') button.dataset.homeDive = String(target.index);
+  if (target.kind === 'member') button.dataset.homeMember = target.member;
+}
+
 function cardActionNode(kind: HomeCardKind, action: HomeAction): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'home-card-action';
@@ -349,16 +371,8 @@ function cardActionNode(kind: HomeCardKind, action: HomeAction): HTMLElement {
   button.type = 'button';
   button.className = 'home-card-go gl-btn';
   button.dataset.homeAction = action.id;
-  button.dataset.homeGo = action.target.kind;
+  applyHomeTarget(button, action.target);
   if (kind === 'training') button.dataset.homeNotice = 'training';
-  if (action.target.kind === 'dungeon') {
-    button.dataset.homeDungeon = action.target.dungeon;
-    if (action.target.rescueFloor !== undefined) button.dataset.homeRescue = String(action.target.rescueFloor);
-  }
-  if (action.target.kind === 'match') {
-    button.dataset.homeLeague = action.target.league;
-    button.dataset.homeMatch = String(action.target.match);
-  }
   button.disabled = action.disabled;
   button.textContent = action.go;
   wrap.append(button);
