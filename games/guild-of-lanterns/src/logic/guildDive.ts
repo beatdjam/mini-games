@@ -13,6 +13,8 @@ import {
   endStrandedWait,
   guildParts,
   leagueRescue,
+  memberActions,
+  memberConditions,
   memberDef,
   memberGrowth,
   memberLevel,
@@ -29,11 +31,13 @@ import {
 import {
   battleResult,
   createBattle,
+  lossReasons,
   stepBattle,
   unusedRulesAcross,
   type BattleResult,
   type BattleRun,
   type FallenAlly,
+  type LossReasonMember,
   type MemberUnusedRules,
 } from './battle.ts';
 import {
@@ -263,6 +267,7 @@ export function finishGuildDiveFloor(progress: GuildProgress, dive: GuildDive, r
       dive.materials = 0;
       delete dive.wearCut;
       delete dive.carryOverflow;
+      dive.lossReasons = lossReasons(result, guildDiveReasonMembers(progress, dive));
     } else {
       let money = dive.money;
       let materials = dive.materials;
@@ -304,6 +309,26 @@ export function guildDiveResult(progress: GuildProgress, dive: GuildDive): DiveR
     floors: dive.records,
     unusedRules: unusedRulesAcross(dive.records),
   };
+}
+
+// The wiped floor's party as the loss reasons see it: battle slot ids map to the party order, and each member's
+// current conditions and actions let a fix name only what that member can use now.
+function guildDiveReasonMembers(progress: GuildProgress, dive: GuildDive): LossReasonMember[] {
+  const parts = guildParts(progress);
+  return dive.members.flatMap((member, at) => {
+    const def = memberDef(progress, member.id);
+    if (!def) return [];
+    const rank = memberRank(progress, member.id);
+    return [
+      {
+        id: `${def.classKind}-${at}`,
+        classKind: def.classKind,
+        nameKey: def.name,
+        conditions: memberConditions(parts, def, rank),
+        actions: memberActions(parts, def, rank),
+      },
+    ];
+  });
 }
 
 // A floor's battle report with the guild's member ids instead of the battle's slot ids (`mage-2` -> the member id).

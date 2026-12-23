@@ -9,19 +9,32 @@ import { BOSSES } from '../../data/bosses.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
 import type { GuildMember } from '../../data/roster.ts';
+import type { GambitCondition } from '../../data/gambits.ts';
 import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
 import type { BossId, DungeonId, EncounterId } from '../../data/types.ts';
 import {
+  deployedMembers,
   guildLevelCap,
   guildParts,
+  memberActions,
+  memberConditions,
   memberDef,
+  memberRank,
   memberSlotsFor,
   type ArenaSettle,
   type GuildProgress,
   type MasteryUnlock,
 } from '../../logic/arena.ts';
-import { classNameOf } from '../../logic/battle.ts';
-import type { BattleOutcome, BattleResult, FallenAlly, MemberUnusedRules, RemainingEnemy } from '../../logic/battle.ts';
+import { classNameOf, lossReasons } from '../../logic/battle.ts';
+import type {
+  BattleOutcome,
+  BattleResult,
+  FallenAlly,
+  LossReason,
+  LossReasonMember,
+  MemberUnusedRules,
+  RemainingEnemy,
+} from '../../logic/battle.ts';
 import type { DiveEnd, DiveFloor, DiveResult, GuildDive, LeagueRescue, RescueOutcome } from '../../logic/dive.ts';
 import { levelProgress, memberLevelCap } from '../../logic/growth.ts';
 import { guildDiveResult, type GuildBatchResult } from '../../logic/guildDive.ts';
@@ -116,6 +129,145 @@ export interface ResultHeadlineModel {
 export interface ResultProgressModel {
   money: string;
   goal: string;
+}
+
+// One loss reason as the result frame shows it: heading, one-sentence body, the optional fix and the moment in the
+// battle the scene button opens.
+export interface ResultLossReasonModel {
+  title: string;
+  body: string;
+  fix: string | null;
+  atSec: number;
+}
+
+// One member's work in a lost match: what it dealt, took and healed, and each rule row's hits and misses.
+export interface ResultWorkRowModel {
+  label: string;
+  hits: number;
+  misses: number;
+}
+
+export interface ResultWorkMemberModel {
+  id: string;
+  name: string;
+  portrait: string | null;
+  dealt: number;
+  taken: number;
+  heal: number;
+  rows: ResultWorkRowModel[];
+}
+
+function lossReasonModels(result: BattleResult, members: readonly LossReasonMember[]): ResultLossReasonModel[] {
+  return lossReasons(result, members).map(reason => ({
+    title: lossReasonText(reason.title),
+    body: lossReasonText(reason.body),
+    fix: reason.fix ? lossReasonText(reason.fix) : null,
+    atSec: reason.atSec,
+  }));
+}
+
+function lossReasonText(text: LossReason['title']): string {
+  return t(text.key, text.params);
+}
+
+function lossReasonModelsFromSaved(reasons: readonly LossReason[] | undefined): ResultLossReasonModel[] {
+  if (!reasons) return [];
+  return reasons.map(reason => ({
+    title: lossReasonText(reason.title),
+    body: lossReasonText(reason.body),
+    fix: reason.fix ? lossReasonText(reason.fix) : null,
+    atSec: reason.atSec,
+  }));
+}
+
+function arenaLossReasonMembers(arena: GuildProgress): LossReasonMember[] {
+  const parts = guildParts(arena);
+  return deployedMembers(arena).map((member, at) => {
+    const rank = memberRank(arena, member.id);
+    return {
+      id: `${member.classKind}-${at}`,
+      classKind: member.classKind,
+      nameKey: member.name,
+      conditions: memberConditions(parts, member, rank),
+      actions: memberActions(parts, member, rank),
+    };
+  });
+}
+
+// The row's condition as the builder names it, including the value a valued condition carries.
+function conditionText(when: GambitCondition): string {
+  switch (when.kind) {
+    case 'enemyCountAtLeast':
+      return t('condition.enemyCountValue', { n: when.count });
+    case 'enemyWeakTo':
+      return t('condition.enemyWeakToValue', { element: t(`element.${when.element}`) });
+    case 'allyHpBelow':
+      return t('condition.allyHpBelowValue', { pct: when.pct });
+    case 'selfHpBelow':
+      return t('condition.selfHpBelowValue', { pct: when.pct });
+    default:
+      return t(`condition.${when.kind}`);
+  }
+}
+
+function arenaWorkModel(arena: GuildProgress, result: BattleResult): ResultWorkMemberModel[] {
+  const events = result.history?.events ?? [];
+  return deployedMembers(arena).map((member, at) => {
+    const battleId = `${member.classKind}-${at}`;
+    const rules = arena.rules[member.id] ?? [];
+    const hits = rules.map(() => 0);
+    const misses = rules.map(() => 0);
+    let dealt = 0;
+    let taken = 0;
+    let heal = 0;
+    for (const event of events) {
+      if (event.actorSide === 'ally') {
+        if (event.actorId !== battleId) continue;
+        for (const target of event.targets) {
+          dealt += target.damage;
+          heal += target.heal;
+        }
+        if (event.rule !== null && event.rule >= 0 && event.rule < rules.length) {
+          if (event.targets.length === 0) misses[event.rule]++;
+          else hits[event.rule]++;
+        }
+      } else {
+        for (const target of event.targets) if (target.id === battleId) taken += target.damage;
+      }
+    }
+    return {
+      id: member.id,
+      name: memberNameText(member),
+      portrait: memberPortraitUrl(member),
+      dealt,
+      taken,
+      heal,
+      rows: rules.map((rule, index) => ({
+        label: t('result.workRow', {
+          n: index + 1,
+          condition: conditionText(rule.when),
+          action: t(`action.${rule.then}`),
+        }),
+        hits: hits[index] ?? 0,
+        misses: misses[index] ?? 0,
+      })),
+    };
+  });
+}
+
+// The heading of the first loss reason, kept on the build screen after "fix the plan" opens it.
+let firstLossReasonTitle: string | null = null;
+
+export function resultLossReasonTitle(): string | null {
+  return firstLossReasonTitle;
+}
+
+export function clearResultLossReason(): void {
+  firstLossReasonTitle = null;
+}
+
+function setFirstLossReason(title: string | null): void {
+  firstLossReasonTitle = title;
 }
 
 function resultProgressModel(
@@ -446,6 +598,9 @@ export interface ArenaResultModel {
   match: string;
   facts: string[];
   report: ResultReportModel | null;
+  enemyLeft: string | null;
+  reasons: ResultLossReasonModel[];
+  work: ResultWorkMemberModel[];
   progress: ResultProgressModel;
   gains: ArenaGainModel | null;
   conquest: ConquestModel | null;
@@ -548,11 +703,16 @@ export function arenaResultModel(input: ArenaResultInput): ArenaResultModel {
       Math.max(0, input.arena.conquered.length - input.settle.conquered.length),
     ),
   };
+  const lose = input.result.outcome === 'lose';
+  const reasons = lose ? lossReasonModels(input.result, arenaLossReasonMembers(input.arena)) : [];
   return {
     headline: resultHeadlineModel(input.result.outcome),
     match: input.match ? t(`arena.match.${input.match.id}`) : '',
     facts,
-    report: input.result.outcome === 'lose' ? resultReportModel(input.result) : null,
+    report: lose ? resultReportModel(input.result) : null,
+    enemyLeft: lose ? t('result.enemyLeft', { pct: pct(input.result.enemyHpRatio) }) : null,
+    reasons,
+    work: lose ? arenaWorkModel(input.arena, input.result) : [],
     progress: resultProgressModel(
       input.arena.money - input.settle.moneyGained,
       input.arena.money,
@@ -614,6 +774,7 @@ export interface DiveResultModel {
   match: string;
   facts: string[];
   report: ResultReportModel | null;
+  reasons: ResultLossReasonModel[];
   progress: ResultProgressModel | null;
   floorsTitle: string | null;
   floors: DiveFloorRowModel[];
@@ -629,6 +790,7 @@ export function diveResultModel(result: DiveResult, dungeon: DungeonId, arena?: 
     match: t(`dungeon.${dungeon}`),
     facts: [t('dive.depth', { n: result.depth }), t('dive.reward', { exp: result.exp, money: result.money })],
     report: diveReportModel(result),
+    reasons: [],
     progress: arena ? resultProgressModel(arena.money, arena.money, arena, arena) : null,
     floorsTitle: result.floors.length ? t('dive.floorsTitle') : null,
     floors: diveFloorRows(result.floors),
@@ -701,6 +863,7 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
       t('dive.materials', { n: result.materials }),
     ],
     report: diveReportModel(result),
+    reasons: lossReasonModelsFromSaved(dive.lossReasons),
     progress: resultProgressModel(
       arena.money - dive.money + (rescue ? rescue.cost : 0),
       arena.money,
@@ -1077,26 +1240,40 @@ export function showBattleResult(model: BattleResultModel): void {
 
 export function showArenaResult(model: ArenaResultModel): void {
   const box = $('glResult');
+  setFirstLossReason(model.reasons[0]?.title ?? null);
   restoreFightActions();
   box.replaceChildren();
   revealExamples = [];
   rebuildMemberIndex = model.report?.unusedMemberIndex ?? null;
   box.append(resultHeadline(model.headline));
   const body = resultBody();
-  body.append(resultMatchName(model.match), resultFacts(model.facts));
-  if (model.report) body.append(resultReport(model.report));
-  body.append(resultProgress(model.progress));
-  // A win shows what changed in the guild: each member's experience band and the money and materials it gained.
-  if (model.gains) body.append(resultGains(model.gains));
-  // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
-  // in the same frame as the new parts.
-  if (model.conquest) body.append(conquestReveal(model.conquest));
-  // A first win shows the parts it added, each with one way to use it.
-  if (model.reward) {
-    revealExamples = model.reward.parts.map(part => part.exampleAt);
-    body.append(rewardReveal(model.reward));
+  if (model.headline.tone === 'lose') {
+    if (model.enemyLeft) body.append(resultLossSummary(model.enemyLeft));
+    if (model.reasons.length) body.append(resultReasons(model.reasons));
+    if (model.work.length) body.append(resultWork(model.work));
+    const fine: HTMLElement[] = [];
+    if (model.report) fine.push(resultReport(model.report));
+    fine.push(resultProgress(model.progress));
+    fine.push(resultMatchName(model.match));
+    fine.push(resultFacts(model.facts));
+    for (const note of model.notes) fine.push(resultNote(note));
+    body.append(resultFine(fine));
+  } else {
+    body.append(resultMatchName(model.match), resultFacts(model.facts));
+    if (model.report) body.append(resultReport(model.report));
+    body.append(resultProgress(model.progress));
+    // A win shows what changed in the guild: each member's experience band and the money and materials it gained.
+    if (model.gains) body.append(resultGains(model.gains));
+    // A conquest shows the member it brought, any seat it opened, and the skills, slots and stats its new rank opened,
+    // in the same frame as the new parts.
+    if (model.conquest) body.append(conquestReveal(model.conquest));
+    // A first win shows the parts it added, each with one way to use it.
+    if (model.reward) {
+      revealExamples = model.reward.parts.map(part => part.exampleAt);
+      body.append(rewardReveal(model.reward));
+    }
+    for (const note of model.notes) body.append(resultNote(note));
   }
-  for (const note of model.notes) body.append(resultNote(note));
   box.append(body);
   prepareFightActions();
   $('glBatch').hidden = true;
@@ -1121,6 +1298,7 @@ export function showDiveResult(model: DiveResultModel): void {
   box.append(resultHeadline(model.headline));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.reasons.length) body.append(resultReasons(model.reasons));
   if (model.report) body.append(resultReport(model.report));
   if (model.progress) body.append(resultProgress(model.progress));
   if (model.floorsTitle) {
@@ -1149,6 +1327,7 @@ export function showGuildDiveResult(model: GuildDiveResultModel): void {
   if (model.boss) box.append(resultBossReveal(model.boss));
   const body = resultBody();
   body.append(resultMatchName(model.match), resultFacts(model.facts));
+  if (model.reasons.length) body.append(resultReasons(model.reasons));
   if (model.report) body.append(resultReport(model.report));
   body.append(resultProgress(model.progress));
   if (model.record) body.append(resultNote(model.record));
@@ -1436,6 +1615,122 @@ function resultMatchName(name: string): HTMLElement {
   line.className = 'result-match';
   line.textContent = name;
   return line;
+}
+
+function resultLossSummary(enemyLeft: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'result-loss-summary';
+  const remaining = document.createElement('span');
+  remaining.className = 'result-loss-remaining';
+  remaining.dataset.resultEnemyLeft = '';
+  remaining.textContent = enemyLeft;
+  line.append(remaining);
+  return line;
+}
+
+function resultReasons(reasons: readonly ResultLossReasonModel[]): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'result-reasons';
+  section.dataset.resultReasons = '';
+  const title = document.createElement('h3');
+  title.className = 'result-reasons-title';
+  title.textContent = t('result.whyLost');
+  section.append(title);
+  for (const reason of reasons) {
+    const card = document.createElement('article');
+    card.className = 'result-reason';
+    card.dataset.resultReason = '';
+    const heading = document.createElement('div');
+    heading.className = 'result-reason-title';
+    heading.textContent = reason.title;
+    const body = document.createElement('p');
+    body.className = 'result-reason-body';
+    body.textContent = reason.body;
+    card.append(heading, body);
+    if (reason.fix) {
+      const fix = document.createElement('div');
+      fix.className = 'result-reason-fix';
+      const label = document.createElement('span');
+      label.className = 'result-reason-fix-label';
+      label.textContent = t('result.reasonFixLabel');
+      const text = document.createElement('span');
+      text.className = 'result-reason-fix-text';
+      text.textContent = reason.fix;
+      fix.append(label, text);
+      card.append(fix);
+    }
+    const see = document.createElement('button');
+    see.type = 'button';
+    see.className = 'result-reason-see';
+    see.dataset.resultScene = '';
+    see.dataset.sceneSec = String(reason.atSec);
+    see.textContent = t('result.seeScene');
+    card.append(see);
+    section.append(card);
+  }
+  return section;
+}
+
+function resultWork(members: readonly ResultWorkMemberModel[]): HTMLElement {
+  const details = document.createElement('details');
+  details.className = 'result-work';
+  details.dataset.resultWork = '';
+  const summary = document.createElement('summary');
+  summary.textContent = t('result.workTitle');
+  details.append(summary);
+  const body = document.createElement('div');
+  body.className = 'result-work-body';
+  for (const member of members) {
+    const block = document.createElement('div');
+    block.className = 'result-work-member';
+    block.dataset.workMember = member.id;
+    const head = document.createElement('div');
+    head.className = 'result-work-head';
+    if (member.portrait) {
+      head.append(faceImage({ className: 'result-work-face', src: member.portrait, alt: member.name }));
+    }
+    const words = document.createElement('div');
+    words.className = 'result-work-words';
+    const name = document.createElement('div');
+    name.className = 'result-work-name';
+    name.textContent = member.name;
+    const stats = document.createElement('div');
+    stats.className = 'result-work-stats';
+    const parts = [t('result.workDealt', { n: member.dealt }), t('result.workTaken', { n: member.taken })];
+    if (member.heal > 0) parts.push(t('result.workHeal', { n: member.heal }));
+    stats.textContent = parts.join(t('list.sep'));
+    words.append(name, stats);
+    head.append(words);
+    block.append(head);
+    const rows = document.createElement('div');
+    rows.className = 'result-work-rows';
+    for (const row of member.rows) {
+      const line = document.createElement('div');
+      line.className = row.hits === 0 ? 'result-work-row zero' : 'result-work-row';
+      const label = document.createElement('span');
+      label.className = 'result-work-row-label';
+      label.textContent = row.label;
+      const count = document.createElement('span');
+      count.className = 'result-work-count';
+      const counts = [t('result.workHits', { n: row.hits })];
+      if (row.misses > 0) counts.push(t('result.workMisses', { n: row.misses }));
+      count.textContent = counts.join(' ');
+      line.append(label, count);
+      rows.append(line);
+    }
+    block.append(rows);
+    body.append(block);
+  }
+  details.append(body);
+  return details;
+}
+
+function resultFine(parts: readonly HTMLElement[]): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'result-fine';
+  box.dataset.resultFine = '';
+  box.append(...parts);
+  return box;
 }
 
 function resultReport(model: ResultReportModel): HTMLElement {

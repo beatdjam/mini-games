@@ -123,6 +123,7 @@ export interface Wiring {
   showEnemyHelp(kind: EnemyKind, seat: number, count: number, name?: string, reach?: ReachMark | null): void;
   moveFormationTo(seat: number): void;
   applyArenaExample(index: number): void;
+  reviewScene(atSec: number): void;
   activeMember(index: number): GuildMember | null;
   setSpeed(next: Speed): void;
   skipToResult(): void;
@@ -291,6 +292,11 @@ function wireFightRoot(w: Wiring): void {
       closeResultFrame($('glResult'));
       return;
     }
+    const scene = target.closest<HTMLButtonElement>('[data-result-scene]');
+    if (scene) {
+      w.reviewScene(Number(scene.dataset.sceneSec) || 0);
+      return;
+    }
     const next = target.closest<HTMLButtonElement>('[data-result-next]');
     if (next) {
       followGo(w, next);
@@ -309,6 +315,11 @@ function wireFightRoot(w: Wiring): void {
     const target = event.target as HTMLElement;
     if (target.closest('.result-close')) {
       closeResultFrame($('glDiveResult'));
+      return;
+    }
+    const scene = target.closest<HTMLButtonElement>('[data-result-scene]');
+    if (scene) {
+      w.reviewScene(Number(scene.dataset.sceneSec) || 0);
       return;
     }
     const next = target.closest<HTMLButtonElement>('[data-result-next]');

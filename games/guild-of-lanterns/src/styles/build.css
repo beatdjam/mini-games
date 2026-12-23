@@ -1686,3 +1686,15 @@
   font-size: var(--gl-font-small);
   line-height: 1.4;
 }
+
+/* The one-line reminder of the first loss reason on the build screen opened by fixing the plan. */
+.build-loss-reason {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--gl-lamp);
+  background: var(--gl-sunk);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--gl-lamp-soft);
+  overflow-wrap: anywhere;
+}

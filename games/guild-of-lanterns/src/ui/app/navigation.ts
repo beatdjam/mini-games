@@ -109,7 +109,14 @@ import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues 
 import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
 import { emptyDivePartyReason } from '../reasons.ts';
-import { hideResultFrame, prepareFightActions, resultFrameOpen, resultRebuildMemberIndex } from '../screens/result.ts';
+import {
+  clearResultLossReason,
+  hideResultFrame,
+  prepareFightActions,
+  resultFrameOpen,
+  resultLossReasonTitle,
+  resultRebuildMemberIndex,
+} from '../screens/result.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import { clearWatch, renderWatch } from '../screens/watch.ts';
 import {
@@ -306,6 +313,7 @@ export function hideBox(box: HTMLElement): void {
 }
 
 function openGuild(): void {
+  clearResultLossReason();
   setPageMode('guild');
   setScreen('build');
   setResetConfirming(false);
@@ -331,6 +339,7 @@ function openGuildTab(tab: GuildTab): void {
 // The one build screen: a league match, a dungeon departure and the trial open it the same way. Only the top row and
 // the main button tell them apart.
 function openBuildScreen(): void {
+  clearResultLossReason();
   setScreen('build');
   setSelectedMemberIndex(0);
   setReachMemberIndex(0);
@@ -875,6 +884,7 @@ function renderBuildScreen(): void {
   renderArenaSeatLimit(parts.arena);
   renderBuildTitle();
   labelControls();
+  renderBuildLossReason();
   renderParty();
   renderReach();
 }
@@ -965,6 +975,14 @@ function renderFoeList(box: HTMLElement, opponents: readonly EnemySpawn[], show:
   box.hidden = !show;
   if (!show) return;
   for (const placement of enemyPlacements(opponents)) box.append(foeCard(placement));
+}
+
+// The first loss reason stays as one line on the build screen opened by "fix the plan".
+function renderBuildLossReason(): void {
+  const line = $('glBuildLossReason');
+  const title = resultLossReasonTitle();
+  line.hidden = title === null;
+  line.textContent = title === null ? '' : t('result.lossReasonKeep', { reason: title });
 }
 
 // The arena build's one line under the board: how many members the match can field.

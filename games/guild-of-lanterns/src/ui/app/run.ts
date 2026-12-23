@@ -15,6 +15,7 @@ import {
   memberRank,
   memberRuleAllowed,
   startArenaBattle,
+  type GuildProgress,
 } from '../../logic/arena.ts';
 import { battleResult, createBattle, type BattleEvent, type BattleRun } from '../../logic/battle.ts';
 import {
@@ -44,11 +45,14 @@ import {
   arenaResultModel,
   batchDiveResultModel,
   battleResultModel,
+  clearResultLossReason,
+  closeResultFrame,
   closeRewardReveal,
   diveResultModel,
   guildDiveResultModel,
   hideResultFrame,
   prepareFightActions,
+  reopenResultFrame,
   revealExampleAt,
   showArenaResult as paintArenaResult,
   showBattleResult,
@@ -117,6 +121,18 @@ import type { FightSession, Speed } from '../fight/session.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
+// The setup the last battle started from, kept so a loss reason can replay the same battle without settling it again.
+type SceneReplay =
+  | { kind: 'arena'; arena: GuildProgress; index: number; seed: number }
+  | { kind: 'guildDive'; arena: GuildProgress; dive: GuildDive }
+  | { kind: 'dive'; dive: DiveState };
+let sceneReplay: SceneReplay | null = null;
+let reviewingScene = false;
+
+function cloneScene<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 // A test decides the seed the next battle starts from, so the run is the same every time. The next battle takes it
 // once; after that the page draws its own seeds again. Not used by the game itself.
 export function setNextSeedForTest(seed: number | null): void {
@@ -129,6 +145,8 @@ export function updateAgain(): void {
 }
 
 export function startRun(newSeed: boolean): void {
+  reviewingScene = false;
+  clearResultLossReason();
   // The guild's dive runs once: "Again" never starts it over, so a dive that settled cannot be fought and paid twice.
   if (isDungeonMode() && !newSeed) return;
   // A match with no member who can go out does not start.
@@ -145,11 +163,14 @@ export function startRun(newSeed: boolean): void {
 }
 
 function startArenaRun(newSeed: boolean): void {
+  reviewingScene = false;
   setCurrentDive(null);
   const fight = fightSession();
   const seed = fight.takeSeed(newSeed);
   setLastArenaMatch(arenaMatch());
-  const run = startArenaBattle(guildArena(), arenaMatch(), seed);
+  const arena = guildArena();
+  sceneReplay = { kind: 'arena', arena: cloneScene(arena), index: arenaMatch(), seed };
+  const run = startArenaBattle(arena, arenaMatch(), seed);
   $('glSeed').textContent = String(seed);
   updateAgain();
   hideResultFrame($('glResult'));
@@ -191,9 +212,11 @@ function startDive(newSeed: boolean): void {
 }
 
 function startDiveFloor(): void {
+  reviewingScene = false;
   const dive = currentDive();
   if (!dive || dive.end) return;
   const fight = fightSession();
+  sceneReplay = { kind: 'dive', dive: cloneScene(dive) };
   const run = startDiveBattle(dive);
   fight.begin(run);
   renderDiveStatus();
@@ -236,10 +259,13 @@ function startGuildDiveRun(newSeed: boolean): void {
 }
 
 export function startGuildDiveFloor(): void {
+  reviewingScene = false;
   const dive = currentGuildDive();
   if (!dive || dive.end) return;
   const fight = fightSession();
-  const run = startGuildDiveBattle(guildArena(), dive);
+  const arena = guildArena();
+  sceneReplay = { kind: 'guildDive', arena: cloneScene(arena), dive: cloneScene(dive) };
+  const run = startGuildDiveBattle(arena, dive);
   fight.begin(run);
   renderGuildDiveStatus();
   if (fight.speed === 'instant') finishGuildDive();
@@ -349,7 +375,9 @@ function startBatchFloor(partyId: string): void {
   const entry = guildPlayback(partyId);
   if (!entry || entry.dive.end) return;
   const session = entry.session;
-  const run = startGuildDiveBattle(guildArena(), entry.dive);
+  const arena = guildArena();
+  sceneReplay = { kind: 'guildDive', arena: cloneScene(arena), dive: cloneScene(entry.dive) };
+  const run = startGuildDiveBattle(arena, entry.dive);
   session.begin(run);
   if (focusedGuildParty() === partyId) renderGuildDiveStatus();
   if (session.speed === 'instant') session.finish();
@@ -724,9 +752,38 @@ function showResult(result: ReturnType<typeof battleResult>): void {
 
 // The run the playback reached the end of: the mode that owns it settles it.
 export function settleRun(run: BattleRun): void {
+  if (reviewingScene) {
+    reviewingScene = false;
+    $('glSkipToResult').hidden = true;
+    reopenResultFrame();
+    return;
+  }
   updateSkipToResult();
   if (currentGuildDive()) endGuildDiveFloor(run);
   else if (currentDive()) endDiveFloor(run);
   else if (isArenaMode()) endArenaMatch(run);
   else showResult(battleResult(run));
+}
+
+// Replay the last battle from just before a loss reason's moment, then return to the result frame without settling.
+export function reviewScene(atSec: number): void {
+  const replay = sceneReplay;
+  if (!replay) return;
+  const run =
+    replay.kind === 'arena'
+      ? startArenaBattle(replay.arena, replay.index, replay.seed)
+      : replay.kind === 'guildDive'
+        ? startGuildDiveBattle(replay.arena, replay.dive)
+        : startDiveBattle(replay.dive);
+  reviewingScene = true;
+  const box = !$('glResult').hidden ? $('glResult') : !$('glDiveResult').hidden ? $('glDiveResult') : null;
+  if (box) closeResultFrame(box);
+  $('glResultReopen').hidden = true;
+  $('glSkipToResult').hidden = true;
+  $('glLog').replaceChildren();
+  stageField()?.clear();
+  const fight = fightSession();
+  fight.beginReview(run, Math.max(0, atSec - VIEW_TUNE.lossSceneLeadSec));
+  if (run.done || fight.speed === 'instant') fight.finish();
+  else fight.tick();
 }

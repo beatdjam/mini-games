@@ -151,6 +151,28 @@ export class FightSession {
     this.showRun(run);
   }
 
+  // Put a reviewed run on the stage from just before a past moment: step it without drawing or logging until the
+  // review start, then draw its state so the timer can play the rest with the usual speed.
+  beginReview(run: BattleRun, fromSec: number): void {
+    this.stopTimer();
+    this.previousRun = null;
+    this.tally = emptyTally(this.hooks.activeRows());
+    this.shown = null;
+    this.clearGlow();
+    this.currentRun = run;
+    this.labels = new Map();
+    this.lastRules = new Map();
+    for (const unit of [...run.allies, ...run.enemies]) this.labels.set(unit.id, this.hooks.label(unit, run));
+    const allyIds = new Set(run.allies.map(unit => unit.id));
+    while (!run.done && run.steps * run.tune.dt < fromSec) {
+      stepBattle(run);
+      if (this.tally) tallyInto(this.tally, run.events);
+      for (const event of run.events) if (allyIds.has(event.actorId)) this.lastRules.set(event.actorId, event.rule);
+    }
+    this.hooks.hitsChanged();
+    this.hooks.draw(run);
+  }
+
   // Put a run on the stage without touching the counts, for the next floor of an instant dive.
   showRun(run: BattleRun): void {
     this.currentRun = run;
