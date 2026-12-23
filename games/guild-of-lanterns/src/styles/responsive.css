@@ -1030,6 +1030,7 @@
     flex-wrap: wrap;
   }
   #glBuild #glParty .rule-word {
+    min-width: var(--gl-portrait-tap);
     min-height: var(--gl-portrait-tap);
     padding: 6px 10px;
     font-size: 14px;
