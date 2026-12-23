@@ -46,7 +46,7 @@ async function expectBand(name: string, width: number, height: number, portrait:
   expect(barRect.right, `${name} band right`).toBeLessThanOrEqual(width + 0.5);
   expect(barRect.height, `${name} band height`).toBeLessThanOrEqual(portrait ? 120 : 60);
   const parts = visible(
-    '.topbar-brand, .topbar .title, .topbar-context, #glGuildPurse, #glSoundButton, #glTopMenuButton, #glTestRun, #glFight, #glFightSpeed button',
+    '.topbar-brand, .topbar .title, .topbar-context, #glGuildPurse, #glSoundButton, #glTopMenuButton, #glFightSpeed button',
   ).filter(node => !node.closest('[hidden]'));
   expect(parts.length, `${name} band parts`).toBeGreaterThan(0);
   for (const node of parts) {

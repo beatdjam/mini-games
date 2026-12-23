@@ -50,35 +50,39 @@ function wholeText(selector: string, name: string): void {
   }
 }
 
-test('the board sits on top, a face opens the plan sheet, and every row of the member can be read', () => {
+test('the board sits in the lineup after the foes, the plan stays open, and every row of the member can be read', () => {
   openLeagueMatch('novice', 1);
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
   noSideScroll('build');
 
-  // The board is above the party's faces, and every face takes a finger inside the screen.
+  // The three groups read from the top: foes, lineup with the board and the party faces, then the plan.
+  const foes = el<HTMLElement>('#glBuildTop').getBoundingClientRect();
   const board = el<HTMLElement>('#glBoard').getBoundingClientRect();
+  const plan = el<HTMLElement>('#glBuildFaces').getBoundingClientRect();
+  expect(board.top, 'lineup under the foes').toBeGreaterThanOrEqual(foes.bottom - 0.5);
+  expect(plan.top, 'plan under the lineup').toBeGreaterThanOrEqual(board.bottom - 0.5);
+
+  // The faces in the plan select the member, and every face takes a finger inside the screen.
   const faces = visible('#glBuildFaces .build-face');
   expect(faces.length).toBeGreaterThan(0);
   for (const face of faces) {
     const rect = face.getBoundingClientRect();
-    expect(rect.top, 'face under the board').toBeGreaterThanOrEqual(board.bottom - 0.5);
     expect(rect.left).toBeGreaterThanOrEqual(-0.5);
     expect(rect.right).toBeLessThanOrEqual(W + 0.5);
     expect(rect.width).toBeGreaterThanOrEqual(44);
     expect(rect.height).toBeGreaterThanOrEqual(44);
   }
 
-  // The sheet waits closed, but the top band keeps the main button in reach.
-  expect(visible('#glParty .rule')).toHaveLength(0);
-  pressable('#glFight', 'top main button');
+  // The plan rows are open without a press, and the main button stays fixed at the screen's foot.
+  expect(visible('#glParty .rule').length).toBeGreaterThan(1);
+  const main = el<HTMLElement>('#glFight').getBoundingClientRect();
+  expect(main.bottom).toBeLessThanOrEqual(H + 0.5);
+  expect(main.top).toBeGreaterThanOrEqual(0);
+  pressable('#glFight', 'main button');
 
-  // A press on the first face opens the sheet and brings up that member's rows.
-  const firstFaceBottom = faces[0]!.getBoundingClientRect().bottom;
+  // Pressing a face picks that member and keeps the plan open.
   faces[0]!.click();
   expect(el<HTMLElement>('#glBuild').classList.contains('sheet-open')).toBe(true);
-  const sheetBar = el<HTMLElement>('#glBuild .build-sheet-bar').getBoundingClientRect();
-  expect(sheetBar.top, 'sheet under the faces').toBeGreaterThanOrEqual(firstFaceBottom - 0.5);
-  pressable('#glBuildFight', 'sheet main button');
 
   const rows = visible('#glParty .rule[data-member="0"]');
   expect(rows.length).toBeGreaterThan(1);
@@ -103,25 +107,36 @@ test('the board sits on top, a face opens the plan sheet, and every row of the m
   expect(sentence(1)).toBe(first);
 });
 
-test('the dungeon departure wraps the floor, party and retreat chips above the board', () => {
+test('the dungeon departure reads destination, lineup, retreat and plan in that order', () => {
   showGuildTab('dungeons');
   el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();
   expect(el<HTMLElement>('#glBuild').hidden).toBe(false);
   noSideScroll('dungeon departure');
 
+  const destination = el<HTMLElement>('#glBuildTop').getBoundingClientRect();
+  const board = el<HTMLElement>('#glBoard').getBoundingClientRect();
+  const retreat = el<HTMLElement>('#glRetreatSection').getBoundingClientRect();
+  const plan = el<HTMLElement>('#glBuildFaces').getBoundingClientRect();
+  expect(board.top, 'lineup under the destination').toBeGreaterThanOrEqual(destination.bottom - 0.5);
+  expect(retreat.top, 'retreat under the lineup').toBeGreaterThanOrEqual(board.bottom - 0.5);
+  expect(plan.top, 'plan under the retreat').toBeGreaterThanOrEqual(retreat.bottom - 0.5);
+
+  const floors = visible('#glDungeonFloors .floor-chip');
+  for (const node of floors) {
+    const rect = node.getBoundingClientRect();
+    expect(rect.bottom, 'floor chip above the board').toBeLessThanOrEqual(board.top + 0.5);
+  }
+  const picks = visible('#glDivePicks .dive-pick');
+  expect(picks.length, 'dive party chips').toBeGreaterThan(0);
+  for (const node of picks) {
+    const rect = node.getBoundingClientRect();
+    expect(rect.bottom, 'party chip above the board').toBeLessThanOrEqual(board.top + 0.5);
+  }
   for (const [selector, name] of [
     ['#glDungeonFloors .floor-chip', 'floor chip'],
     ['#glDivePicks .dive-pick', 'party chip'],
     ['#glRetreat .retreat-word', 'retreat chip'],
   ] as const) {
-    const nodes = visible(selector);
-    expect(nodes.length, `${name} count`).toBeGreaterThan(0);
-    // The press checks below scroll the page, so read the board again for each group of chips.
-    const board = el<HTMLElement>('#glBoard').getBoundingClientRect().top;
-    for (const node of nodes) {
-      const rect = node.getBoundingClientRect();
-      expect(rect.bottom, `${name} above the board`).toBeLessThanOrEqual(board + 0.5);
-    }
     pressable(selector, name);
     wholeText(selector, name);
   }

@@ -399,7 +399,7 @@ function renderFallbackRow(input: RulesInput, memberIndex: number): HTMLElement 
   thenPart.className = 'rule-part fallback-then-part';
   const thenWord = document.createElement('button');
   thenWord.type = 'button';
-  thenWord.className = 'rule-word gl-chip';
+  thenWord.className = 'rule-word gl-chip rule-word-then';
   thenWord.dataset.role = 'fallback-word';
   thenWord.dataset.member = String(memberIndex);
   thenWord.textContent = actionLabel(action, input.text);
@@ -861,7 +861,7 @@ function applyHitMark(node: HTMLElement, hits: RulesInput['hits'], memberIndex: 
     node.textContent = '';
     return;
   }
-  node.textContent = t(hits.average ? 'builder.hitsAvg' : 'builder.hits', {
+  node.textContent = t(hits.average ? 'builder.hitsAvg' : 'builder.rowHits', {
     n: hits.average ? value.toFixed(1) : String(value),
   });
   if (value === 0) {

@@ -50,7 +50,7 @@ import {
 import { buyShopItem, equipShopItem, sellShopItem, toggleShopEquip } from '../screens/shop.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
 import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
-import { renderDungeonFloors, renderRetreat, toggleDivePick } from '../screens/departure.ts';
+import { renderRetreat, toggleDivePick } from '../screens/departure.ts';
 import { presetRules, type PageLocation } from '../save.ts';
 import { runArenaTestRun, runBatch, type BatchInput } from './batch.ts';
 import {
@@ -190,9 +190,7 @@ function wireBuildRoot(w: Wiring): void {
   $<HTMLSelectElement>('glEncounter').addEventListener('change', () => {
     pageData().encounter = $<HTMLSelectElement>('glEncounter').value as EncounterId;
     w.changed();
-    w.renderBuildTitle();
-    w.renderParty();
-    w.renderReach();
+    w.renderBuildScreen();
   });
   $<HTMLSelectElement>('glLevel').addEventListener('change', () => {
     pageData().level = Number($<HTMLSelectElement>('glLevel').value) || 1;
@@ -205,7 +203,6 @@ function wireBuildRoot(w: Wiring): void {
     w.renderParty();
   });
   $<HTMLButtonElement>('glFight').addEventListener('click', () => w.enterFight());
-  $<HTMLButtonElement>('glBuildFight').addEventListener('click', () => w.enterFight());
   $<HTMLButtonElement>('glRememberParty').addEventListener('click', () => w.rememberDivePartyAndReturn());
   $<HTMLButtonElement>('glTestRun').addEventListener('click', () => runArenaTestRun(w.batchInput()));
   $<HTMLButtonElement>('glBackToGuild').addEventListener('click', () => w.leaveFight());
@@ -232,8 +229,7 @@ function wireBuildRoot(w: Wiring): void {
     if (!chip || chip.hasAttribute('disabled') || chip.dataset.omen) return;
     if (!w.isDungeonMode() || w.currentGuildDive()) return;
     setDiveFloorView(Number(chip.dataset.diveFloor) || 0);
-    renderDungeonFloors(w.currentGuildDive() !== null);
-    w.renderBoard();
+    w.renderBuildScreen();
   });
   $('glBoard').addEventListener('click', event => {
     const target = event.target as HTMLElement;

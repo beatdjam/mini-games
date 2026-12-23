@@ -59,19 +59,16 @@
     height: auto;
     overflow: visible;
   }
-  .build-top,
   .build-main,
   .fight-bottom {
     grid-template-columns: minmax(0, 1fr);
     max-height: none;
     overflow: visible;
   }
-  .build-top {
+  .build-main {
     display: flex;
     flex-direction: column;
-  }
-  .build-main {
-    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
   .board {
     min-height: 420px;
@@ -115,7 +112,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .rule {
-    grid-template-columns: auto 1.6em minmax(0, 1fr) auto;
+    grid-template-columns: auto 1.6em minmax(0, 1fr);
   }
   .formation-seats,
   .seat-grid {
@@ -783,13 +780,13 @@
     padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   }
 
-  /* The build screen: the board on top, the party's faces under it, then the plan sheet pulled up from the foot. The
-     sheet's top bar holds the main button; the top band keeps its own main button for a closed sheet. */
+  /* The build screen: the foes or destination first, then the lineup and board, the retreat conditions and the plan.
+     The one main button and the test run stay at the foot. */
   #glApp.gl-build .topbar {
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'brand brand menu sound'
-      'context actions actions actions';
+      'brand menu sound'
+      'context context context';
   }
   #glApp.gl-build .topbar-actions {
     display: contents;
@@ -802,31 +799,9 @@
     justify-self: stretch;
     width: 100%;
     min-width: 0;
-    min-height: var(--gl-portrait-tap);
+    min-height: 0;
     padding-left: 2px;
     padding-right: 0;
-  }
-  #glApp.gl-build .topbar-build-actions {
-    grid-area: actions;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    justify-self: end;
-    gap: 6px;
-    min-width: 0;
-  }
-  #glApp.gl-build #glTestRun,
-  #glApp.gl-build #glFight {
-    white-space: nowrap;
-    min-height: var(--gl-portrait-tap);
-    padding: 0 8px;
-    font-size: var(--gl-font-small);
-  }
-  #glApp.gl-build #glTestRun {
-    min-width: var(--gl-portrait-tap);
-  }
-  #glApp.gl-build #glFightReason {
-    display: none;
   }
   #glApp.gl-build #glBackToGuild {
     min-height: var(--gl-portrait-tap);
@@ -856,25 +831,41 @@
   }
   #glBuild {
     --gl-portrait-board: 300px; /* provisional (仮): the board's height on the upright build screen */
-    --gl-portrait-face-row: 74px; /* provisional (仮): the party's faces under the board */
-    --gl-portrait-face-img: 30px; /* provisional (仮): a face's picture in that row */
-    --gl-portrait-sheet-bar: 48px; /* provisional (仮): the plan sheet's top bar */
-    --gl-portrait-sheet: 45dvh; /* provisional (仮): the plan sheet's height, a share of the visible screen */
-    --gl-portrait-sheet-rise: 12px; /* provisional (仮): how far the sheet slides up as it opens */
+    --gl-portrait-face-img: 30px; /* provisional (仮): a face's picture in the plan's face row */
     --gl-portrait-rule-num: 24px; /* provisional (仮): a rule row's number circle */
     --gl-portrait-rule-move: 44px; /* provisional (仮): a rule row's up and down buttons */
     --gl-build-face: 34px; /* provisional (仮): a party seat's face on the upright board */
     --gl-build-enemy-art: 48px; /* provisional (仮): an enemy picture on the upright board */
-    --gl-build-portrait: 64px; /* provisional (仮): the picked member's portrait above the sheet's rows */
+    --gl-build-portrait: 64px; /* provisional (仮): the picked member's portrait above the rules */
+  }
+  #glBuild .build-body {
+    flex: 0 0 auto;
   }
   #glBuild .build-main {
     display: flex;
     flex: 0 0 auto;
     flex-direction: column;
-    gap: 6px;
+    gap: 12px;
+    height: auto;
     max-height: none;
     min-height: 0;
     overflow: visible;
+  }
+  #glBuild .build-left,
+  #glBuild .build-side {
+    flex: 0 0 auto;
+    gap: 12px;
+    min-height: 0;
+    overflow: visible;
+  }
+  #glBuild .build-section {
+    gap: 5px;
+  }
+  #glBuild .build-section-desc {
+    font-size: 14px;
+  }
+  #glBuild .arena-enemies {
+    grid-template-columns: minmax(0, 1fr);
   }
   #glBuild .build-board {
     flex: 0 0 auto;
@@ -901,24 +892,23 @@
     min-height: var(--gl-portrait-tap);
   }
   #glBuild .build-faces {
-    flex: 0 0 var(--gl-portrait-face-row);
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+    gap: 6px;
     min-width: 0;
-    padding: 0 2px;
+    padding: 0;
   }
   #glBuild .build-face {
     position: relative;
     display: flex;
-    flex: 1 1 0;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
     min-width: 0;
-    min-height: var(--gl-portrait-tap);
-    padding: 3px;
+    min-height: 64px;
+    padding: 4px;
     border: 1px solid var(--gl-frame-outer);
     border-radius: var(--gl-radius-small);
     box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
@@ -943,66 +933,11 @@
   }
   #glBuild .build-face-name {
     max-width: 100%;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     line-height: 1.2;
     text-align: center;
     overflow-wrap: anywhere;
-  }
-  #glBuild .build-side {
-    display: none;
-    flex: 0 0 auto;
-    flex-direction: column;
-    gap: 0;
-    min-height: 0;
-    overflow: visible;
-  }
-  #glBuild.sheet-open .build-side {
-    display: flex;
-    animation: glSheetUp 180ms ease-out;
-  }
-  @keyframes glSheetUp {
-    from {
-      transform: translateY(var(--gl-portrait-sheet-rise));
-      opacity: 0;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
-  }
-  #glBuild .build-sheet-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-    min-height: var(--gl-portrait-sheet-bar);
-    padding: 0 2px;
-  }
-  #glBuild .build-sheet-title {
-    min-width: 0;
-    font-size: var(--gl-font-heading);
-    font-weight: var(--gl-weight-heading);
-    line-height: 1.3;
-    letter-spacing: 0.08em;
-    color: var(--gl-heading-gold);
-    text-transform: uppercase;
-  }
-  #glBuild .build-sheet-action {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  #glBuild .build-sheet-main {
-    min-height: var(--gl-portrait-tap);
-    padding: 0 16px;
-    font-size: var(--gl-font-body);
-    font-weight: 800;
-  }
-  #glBuild .build-sheet-action .disabled-reason {
-    text-align: right;
   }
   #glBuild .build-rules {
     flex: 0 0 auto;
@@ -1010,13 +945,12 @@
     min-height: 0;
     max-height: none;
     overflow: visible;
-    padding: 8px 10px 12px;
+    padding: 10px;
     border: 1px solid var(--gl-frame-outer);
-    border-bottom: 0;
-    border-radius: var(--gl-radius-top);
+    border-radius: var(--gl-radius);
     box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
     clip-path: var(--gl-frame-clip);
-    background: linear-gradient(180deg, var(--gl-panel), var(--gl-panel-deep));
+    background: var(--gl-panel-fill);
   }
   #glBuild #glParty {
     overflow: visible;
@@ -1029,19 +963,20 @@
     font-size: 18px;
   }
   #glBuild .build-member-meta {
-    font-size: 10px;
+    font-size: 14px;
     white-space: normal;
   }
   #glBuild .build-member-skills {
     display: none;
   }
   #glBuild #glParty .rule {
-    grid-template-columns: auto var(--gl-portrait-rule-num) minmax(0, 1fr) auto;
+    grid-template-columns: auto var(--gl-portrait-rule-num) minmax(0, 1fr);
     grid-template-areas:
-      'grip num sentence counts'
-      '. . dead dead';
-    gap: 2px 6px;
-    padding: 7px 8px;
+      'grip num sentence'
+      'grip num counts'
+      'dead dead dead';
+    gap: 4px 6px;
+    padding: 8px;
   }
   #glBuild #glParty .rule-dead-badge {
     position: static;
@@ -1050,7 +985,7 @@
     max-width: 100%;
   }
   #glBuild #glParty .rule + .rule {
-    margin-top: 14px;
+    margin-top: 10px;
   }
   #glBuild #glParty .rule-grip-box {
     gap: 2px;
@@ -1071,17 +1006,19 @@
   #glBuild #glParty .rule-sentence {
     flex-wrap: wrap;
     gap: 4px;
-    font-size: 12px;
+    font-size: 14px;
   }
   #glBuild #glParty .rule-part {
     flex-wrap: wrap;
   }
   #glBuild #glParty .rule-word {
     min-height: var(--gl-portrait-tap);
-    padding: 4px 8px;
-    font-size: 12px;
+    padding: 6px 10px;
+    font-size: 14px;
     white-space: normal;
+    overflow: visible;
     overflow-wrap: anywhere;
+    text-overflow: clip;
     text-align: left;
   }
   #glBuild #glParty .rule-dead-mark {
@@ -1091,25 +1028,16 @@
     font-size: 15px;
   }
   #glBuild #glParty .rule-counts {
-    font-size: 10px;
+    font-size: 12px;
   }
   #glBuild #glParty .rule-fallthrough {
-    top: -15px;
+    top: -9px;
   }
   #glBuild #glRuleHelp {
-    font-size: var(--gl-font-tiny);
+    font-size: 14px;
   }
 
-  /* The dungeon's departure keeps the floor chips, the party and the retreat conditions above the board, wrapping
-     instead of running past an edge. */
-  #glBuild .build-top {
-    flex: 0 0 auto;
-    min-width: 0;
-  }
-  #glBuild .build-settings {
-    gap: 6px;
-    min-width: 0;
-  }
+  /* The dungeon's departure wraps the floor chips, party chips and retreat chips above and below the board. */
   #glBuild .build-floors-row,
   #glBuild .build-selects,
   #glBuild .dungeon-floors,
@@ -1145,6 +1073,30 @@
   #glBuild #glRetreat .retreat-remove {
     width: var(--gl-portrait-tap);
     height: var(--gl-portrait-tap);
+  }
+  #glBuild .build-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding: 8px 2px calc(8px + env(safe-area-inset-bottom));
+    background: var(--gl-panel-deep);
+    border-top: 1px solid var(--gl-line);
+  }
+  #glBuild .build-actions #glFight {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 52px;
+    padding: 0 12px;
+    font-size: 16px;
+  }
+  #glBuild .build-actions #glTestRun {
+    flex: 0 0 auto;
+    min-width: var(--gl-portrait-tap);
+    min-height: var(--gl-portrait-tap);
+    padding: 0 10px;
+    font-size: 14px;
   }
 
   /* The fight screen fills one viewport: the stage on top, then the 仲間/ログ switch and its pane. The member cards

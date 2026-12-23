@@ -69,11 +69,6 @@
         <button type="button" class="gl-btn" data-speed="4" aria-pressed="false" data-i18n="speed.x4"></button>
         <button id="glSpeedInstant" type="button" class="gl-btn" data-speed="instant" aria-pressed="false" data-i18n="speed.instant" hidden></button>
       </div>
-      <div id="glBuildActions" class="topbar-build-actions">
-        <button id="glTestRun" type="button" class="gl-btn" hidden></button>
-        <button id="glFight" type="button" class="gl-btn-main" hidden></button>
-        <span id="glFightReason" class="disabled-reason" hidden></span>
-      </div>
       <button id="glSoundButton" type="button" class="gl-btn sound-menu-button" aria-expanded="false" aria-pressed="false" data-i18n-aria="sound.settings">♪</button>
     </div>
   </header>
@@ -186,65 +181,88 @@
 
   <div id="glLayout" hidden>
     <section class="panel gl-panel" id="glBuild" hidden>
-      <div class="build-top" id="glBuildTop">
-        <div class="build-settings">
-          <div class="build-floors-row">
-            <h2 id="glBuildPurpose" class="gl-head build-title"></h2>
-            <div id="glArenaEnemies" class="arena-enemies" hidden></div>
-            <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
-            <div id="glDiveBoss" class="dive-boss" hidden></div>
-            <div id="glDiveRecord" class="dive-record" hidden></div>
-            <div id="glDiveWear" class="dive-wear" hidden></div>
+      <div class="build-body">
+        <div class="build-main">
+          <div class="build-left">
+            <section class="build-section build-destination-section" id="glBuildTop">
+              <div class="build-section-head">
+                <h2 id="glFirstTitle" class="build-section-title"></h2>
+                <span id="glBuildPurpose" class="gl-head build-section-kicker"></span>
+              </div>
+              <p id="glFirstDesc" class="build-section-desc"></p>
+              <div class="build-floors-row">
+                <div id="glDungeonFloors" class="dungeon-floors" hidden></div>
+                <div id="glDiveBoss" class="dive-boss" hidden></div>
+                <div id="glDiveRecord" class="dive-record" hidden></div>
+                <div id="glDiveWear" class="dive-wear" hidden></div>
+                <div id="glDiveNote" class="dive-note" hidden></div>
+                <div id="glArenaEnemies" class="arena-enemies" hidden></div>
+                <div id="glDiveFoes" class="arena-enemies dive-foes" hidden></div>
+              </div>
+              <section id="glArena" class="arena gl-panel" hidden>
+                <div id="glArenaReward" class="arena-reward"></div>
+              </section>
+              <div class="build-selects">
+                <div class="row" id="glDungeonRow">
+                  <label for="glDungeon" data-i18n="builder.dungeon"></label>
+                  <select id="glDungeon"></select>
+                </div>
+                <div class="row" id="glEncounterRow">
+                  <label for="glEncounter" data-i18n="builder.encounter"></label>
+                  <select id="glEncounter"></select>
+                </div>
+                <div class="row" id="glLevelRow">
+                  <label for="glLevel" data-i18n="builder.level"></label>
+                  <select id="glLevel"></select>
+                </div>
+                <div class="row" id="glPresetRow">
+                  <label for="glPreset" data-i18n="builder.preset"></label>
+                  <select id="glPreset"></select>
+                  <button id="glLoadPreset" type="button" data-i18n="builder.loadPreset"></button>
+                </div>
+              </div>
+            </section>
+            <section class="build-section build-lineup-section" id="glLineup">
+              <div class="build-section-head">
+                <h3 class="build-section-title" data-i18n="builder.lineupTitle"></h3>
+              </div>
+              <p class="build-section-desc" data-i18n="builder.lineupDesc"></p>
+              <div id="glDivePicks" class="dive-picks" hidden></div>
+              <div class="build-board">
+                <div id="glBoard" class="board"></div>
+                <div id="glArenaSeats" class="arena-seats-line" hidden></div>
+              </div>
+            </section>
           </div>
-          <section id="glArena" class="arena gl-panel" hidden>
-            <div id="glArenaReward" class="arena-reward"></div>
-          </section>
-          <div class="build-selects">
-            <div class="row" id="glDungeonRow">
-              <label for="glDungeon" data-i18n="builder.dungeon"></label>
-              <select id="glDungeon"></select>
-            </div>
-            <div class="row" id="glEncounterRow">
-              <label for="glEncounter" data-i18n="builder.encounter"></label>
-              <select id="glEncounter"></select>
-            </div>
-            <div class="row" id="glLevelRow">
-              <label for="glLevel" data-i18n="builder.level"></label>
-              <select id="glLevel"></select>
-            </div>
-            <div class="row" id="glPresetRow">
-              <label for="glPreset" data-i18n="builder.preset"></label>
-              <select id="glPreset"></select>
-              <button id="glLoadPreset" type="button" data-i18n="builder.loadPreset"></button>
-            </div>
+          <div class="build-side">
+            <section class="build-section build-retreat-section" id="glRetreatSection" hidden>
+              <div class="build-section-head">
+                <h3 class="build-section-title" data-i18n="builder.retreat"></h3>
+              </div>
+              <p class="build-section-desc" data-i18n="builder.retreatDesc"></p>
+              <section class="member retreat" id="glRetreat"></section>
+            </section>
+            <section class="build-section build-plan-section">
+              <div class="build-section-head">
+                <h3 class="build-section-title" data-i18n="builder.planTitle"></h3>
+              </div>
+              <p class="build-section-desc" data-i18n="builder.planDesc"></p>
+              <div id="glBuildFaces" class="build-faces"></div>
+              <div class="build-rules">
+                <div id="glMemberHead" class="build-member" hidden></div>
+                <div id="glParty"></div>
+                <div id="glRuleHelp" class="rule-help" hidden></div>
+                <div id="glEnemyHelp" class="enemy-help gl-panel" hidden></div>
+                <div id="glBuildBatchResult" hidden></div>
+              </div>
+            </section>
           </div>
-          <div id="glDivePicks" class="dive-picks" hidden></div>
-          <div id="glDiveNote" class="dive-note" hidden></div>
-          <section class="member retreat" id="glRetreat"></section>
         </div>
       </div>
-      <div class="build-main">
-        <div class="build-board">
-          <div id="glBoard" class="board"></div>
-          <div id="glArenaSeats" class="arena-seats-line" hidden></div>
-        </div>
-        <div id="glBuildFaces" class="build-faces"></div>
-        <div class="build-side">
-          <div class="build-sheet-bar">
-            <span class="build-sheet-title" data-i18n="builder.title"></span>
-            <div class="build-sheet-action">
-              <span id="glBuildFightReason" class="disabled-reason" hidden></span>
-              <button id="glBuildFight" type="button" class="gl-btn-main build-sheet-main"></button>
-            </div>
-          </div>
-          <div class="build-rules">
-            <div id="glMemberHead" class="build-member" hidden></div>
-            <div id="glParty"></div>
-            <div id="glRuleHelp" class="rule-help" hidden></div>
-            <div id="glEnemyHelp" class="enemy-help gl-panel" hidden></div>
-            <div id="glBuildBatchResult" hidden></div>
-          </div>
-        </div>
+      <div class="build-actions" id="glBuildActions" hidden>
+        <span id="glFightReason" class="disabled-reason" hidden></span>
+        <button id="glTestRun" type="button" class="gl-btn" hidden></button>
+        <button id="glFight" type="button" class="gl-btn-main" hidden></button>
       </div>
     </section>
 

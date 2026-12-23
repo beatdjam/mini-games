@@ -43,7 +43,7 @@ function expectTopbar(name: string, width: number): void {
   expect(barRect.right, `${name} band right`).toBeLessThanOrEqual(width + 0.5);
   expect(barRect.height, `${name} band height`).toBeLessThanOrEqual(120);
   const parts = visible(
-    '.topbar-brand, .topbar .title, .topbar-context, #glGuildPurse, #glSoundButton, #glTopMenuButton, #glFight',
+    '.topbar-brand, .topbar .title, .topbar-context, #glGuildPurse, #glSoundButton, #glTopMenuButton',
   ).filter(node => !node.closest('[hidden]'));
   expect(parts.length, `${name} band parts`).toBeGreaterThan(0);
   for (const node of parts) {

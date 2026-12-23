@@ -72,9 +72,13 @@ import {
   type BoardInput,
   type BuildHeadingInput,
   type BuildHeadingMode,
+  type BuildScreenParts,
+  type EnemyPlacement,
 } from '../build/model.ts';
 import { describeEnemy } from '../describe.ts';
-import { elementChip } from '../elementHints.ts';
+import { elementChip, elementNames } from '../elementHints.ts';
+import { foeSourceUrl } from '../monsters.ts';
+import { elementMatchups } from '../../logic/elements.ts';
 import { renderFightSeats as paintFightSeats } from '../fight/seats.ts';
 import type { Speed } from '../fight/session.ts';
 import { memberNameText } from '../members.ts';
@@ -272,7 +276,7 @@ function changed(): void {
 }
 
 export function resetBattle(): void {
-  fightSession().clear();
+  fightSession().clear(true);
   setCurrentDive(null);
   setCurrentGuildDive(null);
   setReplaying(false);
@@ -726,6 +730,7 @@ function renderLocation(): void {
   $('glTestRun').hidden = !showTestRun;
   $('glFight').hidden = guild || screen() !== 'build';
   $('glFightReason').hidden = guild || screen() !== 'build';
+  $('glBuildActions').hidden = guild || screen() !== 'build';
   $('glTopMenuButton').hidden = guild;
   $('glApp').classList.remove('top-menu-open');
   $<HTMLButtonElement>('glTopMenuButton').setAttribute('aria-expanded', 'false');
@@ -831,22 +836,20 @@ function renderBuildScreen(): void {
   $<HTMLButtonElement>('glFight').disabled = cannotStart;
   $<HTMLButtonElement>('glTestRun').disabled = cannotStart;
   $<HTMLButtonElement>('glBatch').disabled = cannotStart;
-  $<HTMLButtonElement>('glBuildFight').disabled = cannotStart;
   const startReason = cannotStart
     ? isArenaMode()
       ? t('reason.noFightMembers')
       : (emptyDivePartyReason(guildArena(), currentDivePartyId(guildArena())) ?? t('reason.partyEmpty'))
     : '';
-  for (const id of ['glFightReason', 'glBuildFightReason']) {
-    const reason = $(id);
-    reason.textContent = startReason;
-    reason.hidden = startReason === '';
-  }
+  const reason = $('glFightReason');
+  reason.textContent = startReason;
+  reason.hidden = startReason === '';
   clampSelection();
   $('glBuildTop').hidden = false;
   $('glBuildPurpose').textContent = parts.heading;
   $('glEncounterRow').hidden = parts.selects !== 'all';
   $('glRetreat').hidden = !parts.retreat;
+  $('glRetreatSection').hidden = !parts.retreat;
   $('glLevelRow').hidden = parts.selects === 'none';
   $('glPresetRow').hidden = parts.selects === 'none';
   $('glArena').hidden = !parts.arena;
@@ -855,7 +858,8 @@ function renderBuildScreen(): void {
   $('glDungeonRow').hidden = parts.selects === 'none';
   $('glDungeonFloors').hidden = !parts.floors;
   if (parts.arena) renderArena();
-  renderArenaEnemies(parts.arena);
+  renderFirstSection(parts);
+  renderFoeSummary();
   renderDiveNote();
   if (!parts.arena) {
     $('glBuildBatchResult').hidden = true;
@@ -874,41 +878,88 @@ function renderBuildScreen(): void {
   renderReach();
 }
 
+// The first group's heading and one-line description: the arena's opponents or the dungeon's destination.
+function renderFirstSection(parts: BuildScreenParts): void {
+  const dungeon = parts.floors;
+  $('glFirstTitle').textContent = t(dungeon ? 'builder.destinationTitle' : 'builder.foeTitle');
+  $('glFirstDesc').textContent = t(dungeon ? 'builder.destinationDesc' : 'builder.foeDesc');
+}
+
+// One foe card in the top group: its face, name, HP, element and one-line traits.
+function foeCard(placement: EnemyPlacement): HTMLElement {
+  const def = ENEMIES[placement.kind];
+  const card = document.createElement('article');
+  card.className = 'arena-enemy foe-card';
+  card.dataset.enemyKind = placement.kind;
+  const face = document.createElement('img');
+  face.className = 'foe-face';
+  face.src = foeSourceUrl(placement.kind);
+  face.alt = '';
+  face.draggable = false;
+  face.setAttribute('aria-hidden', 'true');
+  const body = document.createElement('div');
+  body.className = 'foe-body';
+  const head = document.createElement('div');
+  head.className = 'foe-head';
+  const name = document.createElement('span');
+  name.className = 'arena-enemy-name foe-name';
+  name.textContent = placement.name;
+  head.append(name);
+  if (placement.count > 1) {
+    const count = document.createElement('span');
+    count.className = 'arena-enemy-count foe-count';
+    count.textContent = t('board.count', { n: placement.count });
+    head.append(count);
+  }
+  if (def.element) head.append(elementChip(def.element, 'foe-element'));
+  const hp = document.createElement('span');
+  hp.className = 'foe-hp';
+  hp.textContent = `${t('battle.hpLabel')} ${def.hp}`;
+  head.append(hp);
+  body.append(head);
+  const feature = document.createElement('p');
+  feature.className = 'foe-feature';
+  feature.textContent = foeFeatureText(placement.kind);
+  body.append(feature);
+  card.append(face, body);
+  return card;
+}
+
+function foeFeatureText(kind: EnemyKind): string {
+  const def = ENEMIES[kind];
+  const traits = def.traits.map(trait => t(`trait.${trait}`)).join(t('list.sep'));
+  const core =
+    traits ||
+    (kind === 'brute' || kind === 'storm' || kind === 'forestLord'
+      ? t(`builder.foeMove.${kind}`)
+      : t('enemy.noTraits'));
+  if (!def.element) return core;
+  const strong = elementMatchups(def.element).strong;
+  if (!strong.length) return core;
+  return `${core} ${t('enemy.weakTo', { elements: elementNames(strong) })}`;
+}
+
+// The opponents in the first group: the arena's match, the trial's encounter or the selected dungeon floor.
+function renderFoeSummary(): void {
+  const foes = currentOpponents();
+  const showArena = (isArenaMode() || pageMode() === 'trial') && foes.length > 0;
+  const showDive = isDungeonMode() && foes.length > 0;
+  renderFoeList($('glArenaEnemies'), showArena ? foes : [], showArena);
+  renderFoeList($('glDiveFoes'), showDive ? foes : [], showDive);
+}
+
+function renderFoeList(box: HTMLElement, opponents: readonly EnemySpawn[], show: boolean): void {
+  box.replaceChildren();
+  box.hidden = !show;
+  if (!show) return;
+  for (const placement of enemyPlacements(opponents)) box.append(foeCard(placement));
+}
+
 // The arena build's one line under the board: how many members the match can field.
 function renderArenaSeatLimit(show: boolean): void {
   const line = $('glArenaSeats');
   line.hidden = !show;
   line.textContent = show ? t('builder.seatLimit', { n: partySeats(guildArena().cleared) }) : '';
-}
-
-// The league's opponents in the top row, in the order they stand: front row first, then the back.
-function renderArenaEnemies(show: boolean): void {
-  const box = $('glArenaEnemies');
-  box.replaceChildren();
-  if (!show) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  const label = document.createElement('span');
-  label.className = 'arena-row-label';
-  label.textContent = t('builder.enemies');
-  box.append(label);
-  for (const placement of enemyPlacements(currentOpponents())) {
-    const chip = document.createElement('span');
-    chip.className = 'arena-enemy';
-    const name = document.createElement('span');
-    name.className = 'arena-enemy-name';
-    name.textContent = placement.name;
-    chip.append(name);
-    if (placement.count > 1) {
-      const count = document.createElement('span');
-      count.className = 'arena-enemy-count';
-      count.textContent = t('board.count', { n: placement.count });
-      chip.append(count);
-    }
-    box.append(chip);
-  }
 }
 
 function renderFightScreen(): void {
@@ -972,7 +1023,6 @@ function labelControls(): void {
   $('glBackToGuild').textContent = parts.back;
   $('glRememberParty').textContent = t('guild.divePartyRemember');
   $('glFight').textContent = parts.primary;
-  $('glBuildFight').textContent = parts.primary;
   $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
   $('glTestRun').textContent = t('arena.testRun');
 }

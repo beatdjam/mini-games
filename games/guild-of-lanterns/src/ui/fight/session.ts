@@ -292,13 +292,14 @@ export class FightSession {
     return this.currentRun !== null && !this.currentRun.done;
   }
 
-  // 片付け: stop every timer the playback owns and forget the run, its names, counts and light.
-  clear(): void {
+  // 片付け: stop every timer the playback owns and forget the run, its names, counts and light. Keeping the shown
+  // counts leaves the last battle's marks on the build screen until the next battle begins.
+  clear(keepShown = false): void {
     this.stopTimer();
     this.currentRun = null;
     this.previousRun = null;
     this.tally = null;
-    this.shown = null;
+    if (!keepShown) this.shown = null;
     this.clearGlow();
     this.clearFlash();
     this.labels = new Map();
