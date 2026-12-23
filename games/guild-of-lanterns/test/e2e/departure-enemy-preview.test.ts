@@ -55,7 +55,7 @@ const waysIn: readonly [string, () => void][] = [
     },
   ],
   [
-    'sortie dungeons tab and dungeon card',
+    'dungeons tab and dungeon card',
     () => {
       showGuildTab('dungeons');
       el<HTMLButtonElement>('#glDungeons [data-dungeon-go="forest"]').click();

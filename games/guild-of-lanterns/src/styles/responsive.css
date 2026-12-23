@@ -158,7 +158,6 @@
   :root {
     --gl-portrait-nav: 58px; /* provisional (仮): the parent tabs' height at the foot */
     --gl-portrait-tap: 44px; /* provisional (仮): the smallest press on the screen */
-    --gl-portrait-subtabs: 58px; /* provisional (仮): the small tabs' row above the parent tabs */
     --gl-portrait-art: 168px; /* provisional (仮): the receptionist's height on the home and reception screens */
     --gl-portrait-art-width: 220px; /* provisional (仮): the receptionist's widest on those screens */
     --gl-portrait-home-art: 148px; /* provisional (仮): the receptionist's bust height on the upright home */
@@ -293,7 +292,7 @@
     bottom: 0;
     z-index: 20;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
     margin: 0;
     padding: 0 0 env(safe-area-inset-bottom);
@@ -302,8 +301,9 @@
     background: var(--gl-panel-deep);
   }
   .topbar .guild-tabs button {
+    min-width: 0;
     min-height: var(--gl-portrait-nav);
-    padding: 0 4px;
+    padding: 2px 2px;
     border: 0;
     border-right: 1px solid var(--gl-line-faint);
     border-radius: var(--gl-radius-none);
@@ -311,9 +311,23 @@
     clip-path: none;
     background: transparent;
     color: var(--gl-muted);
+    font-size: var(--gl-font-tiny);
+    letter-spacing: 0.02em;
+  }
+  .topbar .guild-tabs button.active {
+    color: var(--gl-lamp-soft);
+    background: linear-gradient(rgba(242, 182, 79, 0.18), transparent);
   }
   .topbar .guild-tabs button:last-child {
     border-right: 0;
+  }
+  .topbar .guild-tabs .guild-tab-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .topbar .guild-tabs button > .guild-tab-badge {
+    top: 3px;
+    right: 4px;
   }
   #glGuild,
   #glBuild,
@@ -441,37 +455,20 @@
     pointer-events: none;
   }
 
-  /* The guild's small tabs: one row above the parent tabs, which scrolls sideways when the words are wider than the
-     phone. Home has no small tab, so the row stays hidden there. */
-  #glGuild .guild-subtabs {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--gl-portrait-nav);
-    z-index: 19;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 6px;
-    margin: 0;
-    padding: 6px 10px;
-    border-top: 1px solid var(--gl-line);
-    border-bottom: 1px solid var(--gl-line-faint);
-    background: var(--gl-panel-deep);
-    overflow-x: auto;
-    overflow-y: hidden;
+  /* The companions and guild switches sit above the contents in the normal flow, not in the fixed tab row. */
+  #glGuild .guild-switch {
+    padding: 4px 10px 6px;
   }
-  #glGuild .guild-subtabs[hidden] {
-    display: none;
+  #glGuild .guild-switch-tabs {
+    flex-wrap: wrap;
   }
-  #glGuild .guild-subtabs button {
-    flex: 0 0 auto;
+  #glGuild .guild-switch button {
     min-height: var(--gl-portrait-tap);
     padding: 0 12px;
     white-space: nowrap;
   }
-  /* Room under the last card for the fixed small tabs and the parent tabs. */
-  #glGuild .guild-body {
-    padding-bottom: calc(var(--gl-portrait-subtabs) + 16px);
+  #glGuild .guild-switch-desc {
+    font-size: var(--gl-font-small);
   }
   /* Every press on the guild's screens takes a finger: the lists' buttons keep a 44px square. */
   #glGuild button,

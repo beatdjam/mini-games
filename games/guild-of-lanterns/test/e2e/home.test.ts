@@ -91,7 +91,7 @@ test('the stranded card has both rescue ways: go yourself, or request at the rec
 test('the member card opens the party and comes home', () => {
   cardGo('member').click();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="roster"]').hidden).toBe(false);
-  expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="guild"]').classList.contains('active')).toBe(true);
+  expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="roster"]').classList.contains('active')).toBe(true);
   openHome();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="home"]').hidden).toBe(false);
   expect(card('member')).not.toBeNull();

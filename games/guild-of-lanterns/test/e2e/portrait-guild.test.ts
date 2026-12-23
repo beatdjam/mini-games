@@ -2,7 +2,7 @@
 // one sideways-scrolling row, and nothing spills out of the 390x844 screen. The main presses keep a 44px height and the
 // cards' words are not cut.
 import { beforeAll, expect, test } from 'vitest';
-import { el } from '@engine/core/index.ts';
+import { el, t } from '@engine/core/index.ts';
 import { fullRosterGuild } from '../fixtures.ts';
 import { bootPage, showGuildTab } from './helpers.ts';
 
@@ -64,31 +64,45 @@ test('the home screen stands the receptionist over the cards and the two ways in
   wholeText('#glHomeEntries .home-entry-name', 'home entry name');
 });
 
-test('the small tabs take one row above the parent tabs and scroll sideways instead of wrapping', () => {
-  showGuildTab('facilities');
-  const guildRow = el<HTMLElement>('#glGuild [data-guild-subtabs="guild"]');
-  expect(guildRow.hidden).toBe(false);
-  const style = getComputedStyle(guildRow);
-  expect(style.flexWrap).toBe('nowrap');
-  expect(style.overflowX).toBe('auto');
-  const rowRect = guildRow.getBoundingClientRect();
-  expect(rowRect.left).toBeLessThanOrEqual(0.5);
-  expect(rowRect.right).toBeGreaterThanOrEqual(W - 0.5);
-  // The row sits directly on the parent tabs' top edge.
-  expect(Math.abs(rowRect.bottom - el<HTMLElement>('#glGuildTabs').getBoundingClientRect().top)).toBeLessThanOrEqual(1);
-  const tops = visible('#glGuild [data-guild-subtabs="guild"] [data-guild-tab]').map(
-    button => button.getBoundingClientRect().top,
-  );
-  expect(tops.length).toBe(5);
+test('the five tabs take one fixed row at the foot, and the switches sit above the contents in the normal flow', () => {
+  const tabs = visible('#glGuildTabs [data-guild-parent]');
+  expect(tabs).toHaveLength(5);
+  const tops = tabs.map(button => button.getBoundingClientRect().top);
   for (const top of tops) expect(Math.abs(top - tops[0]!)).toBeLessThanOrEqual(0.5);
-  pressable('#glGuild [data-guild-subtabs="guild"] [data-guild-tab]', 'guild small tab');
+  for (const button of tabs) {
+    const rect = button.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(-0.5);
+    expect(rect.right).toBeLessThanOrEqual(W + 0.5);
+    expect(rect.top).toBeGreaterThanOrEqual(H - 59);
+    expect(rect.bottom).toBeLessThanOrEqual(H + 0.5);
+    expect(rect.width).toBeGreaterThanOrEqual(44);
+    expect(rect.height).toBeGreaterThanOrEqual(44);
+    expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
+  }
+
+  showGuildTab('facilities');
+  const guildSwitch = el<HTMLElement>('#glGuild [data-guild-switch="guild"]');
+  expect(guildSwitch.hidden).toBe(false);
+  expect(getComputedStyle(guildSwitch).position).not.toBe('fixed');
+  const switchRect = guildSwitch.getBoundingClientRect();
+  const panelRect = el<HTMLElement>('#glGuild [data-guild-panel="facilities"]').getBoundingClientRect();
+  expect(switchRect.top).toBeLessThan(panelRect.top);
+  expect(switchRect.bottom).toBeLessThanOrEqual(panelRect.top + 1);
+  expect(guildSwitch.querySelector('[data-guild-switch-desc]')!.textContent).toBe(t('guild.facilitiesDesc'));
+  pressable('#glGuild [data-guild-switch="guild"] [data-guild-tab]', 'guild switch');
+
+  showGuildTab('archive');
+  const rosterSwitch = el<HTMLElement>('#glGuild [data-guild-switch="roster"]');
+  expect(rosterSwitch.hidden).toBe(false);
+  expect(el<HTMLElement>('#glGuild [data-guild-switch="guild"]').hidden).toBe(true);
+  expect(getComputedStyle(rosterSwitch).position).not.toBe('fixed');
+  pressable('#glGuild [data-guild-switch="roster"] [data-guild-tab]', 'roster switch');
 
   showGuildTab('dungeons');
-  expect(el<HTMLElement>('#glGuild [data-guild-subtabs="sortie"]').hidden).toBe(false);
-  pressable('#glGuild [data-guild-subtabs="sortie"] [data-guild-tab]', 'sortie small tab');
+  expect(visible('#glGuild [data-guild-switch] [data-guild-tab]')).toHaveLength(0);
 
   el<HTMLButtonElement>('#glGuildTabs [data-guild-parent="home"]').click();
-  expect(visible('#glGuild [data-guild-subtabs] [data-guild-tab]')).toHaveLength(0);
+  expect(visible('#glGuild [data-guild-switch] [data-guild-tab]')).toHaveLength(0);
 });
 
 test('the arena and the dungeons keep their cards in one column and their presses inside the screen', () => {

@@ -312,17 +312,32 @@
 }
 
 .guild-tabs button {
+  position: relative;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  font-size: var(--gl-font-label);
+  gap: 1px;
+  min-width: 0;
+  font-size: var(--gl-font-small);
+  line-height: 1.1;
   letter-spacing: 0.06em;
-  padding: 5px 16px;
+  padding: 3px 10px;
   border: 1px solid var(--gl-frame-outer);
   border-radius: var(--gl-radius-small);
   box-shadow: inset 0 0 0 1px var(--gl-frame-inner);
   clip-path: var(--gl-frame-clip);
+}
+
+.guild-tabs button > span {
+  overflow-wrap: anywhere;
+}
+
+.guild-tab-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
 }
 
 .guild-tab-badge {
@@ -344,22 +359,16 @@
 }
 
 .guild-tabs button.active .guild-tab-badge,
-.guild-subtabs button.active .guild-tab-badge {
+.guild-switch button.active .guild-tab-badge {
   border-color: var(--gl-lamp-soft);
   background: var(--gl-panel-deep);
   color: var(--gl-lamp-soft);
 }
 
-.guild-parent-dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--gl-radius-round);
-  background: var(--gl-lamp);
-}
-
-.guild-tabs button.active .guild-parent-dot {
-  background: var(--gl-panel-deep);
+.guild-tabs button > .guild-tab-badge {
+  position: absolute;
+  top: 2px;
+  right: 4px;
 }
 
 .guild-tabs button.active {
@@ -369,15 +378,22 @@
   background: var(--gl-btn-main-bg);
 }
 
-/* the small tabs of the open top tab, in the guild screen's top row */
-.guild-subtabs {
+/* the switch above the companions and guild contents */
+.guild-switch {
   display: flex;
   flex: 0 0 auto;
-  gap: 6px;
-  padding: 3px 10px 2px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px 10px 6px;
 }
 
-.guild-subtabs button {
+.guild-switch-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.guild-switch button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -391,11 +407,18 @@
   clip-path: var(--gl-frame-clip);
 }
 
-.guild-subtabs button.active {
+.guild-switch button.active {
   border-color: var(--gl-frame-outer);
   box-shadow: inset 0 0 0 1px var(--gl-frame-brass);
   color: var(--gl-btn-main-ink);
   background: var(--gl-btn-main-bg);
+}
+
+.guild-switch-desc {
+  margin: 0;
+  font-size: var(--gl-font-body);
+  line-height: 1.4;
+  color: var(--gl-muted);
 }
 
 .guild-body {

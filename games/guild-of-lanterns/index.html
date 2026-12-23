@@ -38,9 +38,11 @@
         <span id="glGuildCap" class="guild-cap"></span>
       </div>
       <nav class="guild-tabs" id="glGuildTabs" hidden>
-        <button type="button" data-guild-parent="home"><span data-i18n="guild.home"></span></button>
-        <button type="button" data-guild-parent="sortie"><span data-i18n="guild.sortie"></span></button>
-        <button type="button" data-guild-parent="guild"><span data-i18n="guild.guild"></span></button>
+        <button type="button" data-guild-parent="home"><svg class="guild-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11 12 4l9 7v9H3zM10 20v-6h4v6"/></svg><span data-i18n="guild.home"></span></button>
+        <button type="button" data-guild-parent="leagues"><svg class="guild-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3l14 14M19 3 5 17M4 15l5 5M20 15l-5 5"/></svg><span data-i18n="guild.leagues"></span></button>
+        <button type="button" data-guild-parent="dungeons"><svg class="guild-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 21V10a8 8 0 0 1 16 0v11M9 21v-8h6v8"/></svg><span data-i18n="guild.dungeons"></span></button>
+        <button type="button" data-guild-parent="roster"><svg class="guild-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 1 1 0 6M17 14c3 0 5 2 5 6"/></svg><span data-i18n="guild.roster"></span></button>
+        <button type="button" data-guild-parent="guild"><svg class="guild-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3v18M6 4h12l-3 4 3 4H6"/></svg><span data-i18n="guild.guild"></span></button>
       </nav>
       <button id="glTopMenuButton" type="button" class="gl-btn topbar-menu-button" aria-expanded="false" data-i18n-aria="topbar.menu" hidden>…</button>
       <div id="glTopMenu" class="topbar-menu">
@@ -96,16 +98,20 @@
   </div>
 
   <section class="panel gl-panel" id="glGuild" hidden>
-    <div class="guild-subtabs" data-guild-subtabs="sortie" hidden>
-      <button type="button" data-guild-tab="leagues"><span data-i18n="guild.leagues"></span></button>
-      <button type="button" data-guild-tab="dungeons"><span data-i18n="guild.dungeons"></span></button>
+    <div class="guild-switch" data-guild-switch="roster" hidden>
+      <div class="guild-switch-tabs">
+        <button type="button" data-guild-tab="roster"><span data-i18n="guild.roster"></span></button>
+        <button type="button" data-guild-tab="archive"><span data-i18n="guild.archive"></span></button>
+      </div>
+      <p class="guild-switch-desc" data-guild-switch-desc></p>
     </div>
-    <div class="guild-subtabs" data-guild-subtabs="guild" hidden>
-      <button type="button" data-guild-tab="roster"><span data-i18n="guild.roster"></span></button>
-      <button type="button" data-guild-tab="archive"><span data-i18n="guild.archive"></span></button>
-      <button type="button" data-guild-tab="reception"><span data-i18n="guild.reception"></span></button>
-      <button type="button" data-guild-tab="facilities"><span data-i18n="guild.facilities"></span></button>
-      <button type="button" data-guild-tab="shop"><span data-i18n="guild.shop"></span></button>
+    <div class="guild-switch" data-guild-switch="guild" hidden>
+      <div class="guild-switch-tabs">
+        <button type="button" data-guild-tab="reception"><span data-i18n="guild.reception"></span></button>
+        <button type="button" data-guild-tab="shop"><span data-i18n="guild.shop"></span></button>
+        <button type="button" data-guild-tab="facilities"><span data-i18n="guild.facilities"></span></button>
+      </div>
+      <p class="guild-switch-desc" data-guild-switch-desc></p>
     </div>
     <div class="guild-body">
       <div class="guild-panel" id="glHome" data-guild-panel="home" hidden>

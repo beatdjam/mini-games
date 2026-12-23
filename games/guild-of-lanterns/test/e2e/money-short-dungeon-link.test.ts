@@ -1,5 +1,5 @@
 // A guild that can pay less than the shop asks: the reason beside the buy button carries the way to the open dungeons,
-// and the press opens the sortie's dungeons tab. The link stays inside the wide, upright and tester screens.
+// and the press opens the dungeons tab. The link stays inside the wide, upright and tester screens.
 import { beforeAll, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { el, t } from '@engine/core/index.ts';
@@ -25,8 +25,7 @@ test('a shop item short of money offers the dungeons and its press opens the dun
   expect(go.textContent).toBe(t('reason.goDungeons'));
   go.click();
   expect(el<HTMLElement>('#glGuild [data-guild-panel="dungeons"]').hidden).toBe(false);
-  expect(el<HTMLElement>('#glGuild [data-guild-tab="dungeons"]').classList.contains('active')).toBe(true);
-  expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="sortie"]').classList.contains('active')).toBe(true);
+  expect(el<HTMLElement>('#glGuildTabs [data-guild-parent="dungeons"]').classList.contains('active')).toBe(true);
   expect(el('#glDungeons')).not.toBeNull();
 });
 

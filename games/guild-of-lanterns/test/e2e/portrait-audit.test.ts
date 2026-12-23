@@ -118,9 +118,7 @@ function expectGuildScreenReachesLast(name: string, width: number): void {
   const panel = document.querySelector<HTMLElement>('.guild-panel:not([hidden])')!;
   const guildNode = el<HTMLElement>('#glGuild');
   expect(guildNode.scrollWidth, `${name} guild sideways`).toBeLessThanOrEqual(guildNode.clientWidth + 1);
-  const barTop = Math.min(
-    ...visible('#glGuildTabs, .guild-subtabs:not([hidden])').map(node => node.getBoundingClientRect().top),
-  );
+  const barTop = Math.min(...visible('#glGuildTabs').map(node => node.getBoundingClientRect().top));
   window.scrollTo(0, document.documentElement.scrollHeight);
   const parts = [...panel.querySelectorAll<HTMLElement>('*')].filter(
     node => node.getClientRects().length > 0 && !node.closest('[hidden]'),

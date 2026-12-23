@@ -30,13 +30,13 @@ import { closeRosterDetail, rosterCardFlags } from './roster.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
-// The top bar's tabs, in the order the HTML lays them out.
-export const GUILD_PARENT_TABS: readonly GuildParentTab[] = ['home', 'sortie', 'guild'];
+// The five tabs along the bottom or the top band, in the order the HTML lays them out.
+export const GUILD_PARENT_TABS: readonly GuildParentTab[] = ['home', 'leagues', 'dungeons', 'roster', 'guild'];
 
 export interface GuildParentItem {
   id: GuildParentTab;
   active: boolean;
-  dot: boolean;
+  badge: number;
 }
 
 export interface GuildTabItem {
@@ -50,6 +50,7 @@ export interface GuildFrameModel {
   parents: GuildParentItem[];
   tab: GuildTab;
   tabs: GuildTabItem[];
+  badges: GuildTabBadges;
   showClearRecord: boolean;
 }
 
@@ -102,8 +103,8 @@ function facilityBadgeCount(arena: GuildProgress): number {
   return count;
 }
 
-// The frame's choices: which top tab and small tab are open, and the clear record's button once every league is
-// conquered.
+// The frame's choices: which tab and destination are open, and the clear record's button once every league is
+// conquered. A tab carries the sum of the counts of the destinations behind it.
 export function guildFrameModel(arena: GuildProgress, parent: GuildParentTab, tab: GuildTab): GuildFrameModel {
   const badges = guildTabBadges(arena);
   return {
@@ -111,10 +112,11 @@ export function guildFrameModel(arena: GuildProgress, parent: GuildParentTab, ta
     parents: GUILD_PARENT_TABS.map(id => ({
       id,
       active: id === parent,
-      dot: guildTabsFor(id).some(child => badges[child] > 0),
+      badge: guildTabsFor(id).reduce((sum, child) => sum + badges[child], 0),
     })),
     tab,
     tabs: guildTabsFor(parent).map(id => ({ id, active: id === tab, badge: badges[id] })),
+    badges,
     showClearRecord: allLeaguesConquered(arena),
   };
 }
@@ -239,7 +241,7 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
-// The tab clicks: a top tab opens the small tab that list had, and a small tab opens its own list.
+// The tab clicks: a tab opens the destination that list had, and a switch above the content opens its own list.
 export function wireGuildTabs(panes: GuildPanes): void {
   $('glGuildTabs').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-guild-parent]');
@@ -263,15 +265,18 @@ function renderGuildTabs(model: GuildFrameModel): void {
   document.querySelectorAll<HTMLButtonElement>('#glGuildTabs [data-guild-parent]').forEach(button => {
     const item = model.parents.find(entry => entry.id === button.dataset.guildParent);
     button.classList.toggle('active', item?.active === true);
-    renderParentDot(button, item?.dot === true);
-  });
-  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-subtabs]').forEach(row => {
-    row.hidden = row.dataset.guildSubtabs !== model.parent;
-  });
-  document.querySelectorAll<HTMLButtonElement>('#glGuild [data-guild-tab]').forEach(button => {
-    const item = model.tabs.find(entry => entry.id === button.dataset.guildTab);
-    button.classList.toggle('active', item?.active === true);
     renderTabBadge(button, item?.badge ?? 0);
+  });
+  document.querySelectorAll<HTMLElement>('#glGuild [data-guild-switch]').forEach(row => {
+    const shown = row.dataset.guildSwitch === model.parent;
+    row.hidden = !shown;
+    const desc = row.querySelector<HTMLElement>('[data-guild-switch-desc]');
+    if (desc && shown) desc.textContent = t(`guild.${model.tab}Desc`);
+    row.querySelectorAll<HTMLButtonElement>('[data-guild-tab]').forEach(button => {
+      const item = model.tabs.find(entry => entry.id === button.dataset.guildTab);
+      button.classList.toggle('active', shown && item?.active === true);
+      renderTabBadge(button, model.badges[button.dataset.guildTab as GuildTab] ?? 0);
+    });
   });
   const shown = model.parent === 'home' ? 'home' : model.tab;
   document.querySelectorAll<HTMLElement>('#glGuild [data-guild-panel]').forEach(panel => {
@@ -292,20 +297,6 @@ function renderTabBadge(button: HTMLButtonElement, count: number): void {
     button.append(badge);
   }
   badge.textContent = String(count);
-}
-
-function renderParentDot(button: HTMLButtonElement, show: boolean): void {
-  const existing = button.querySelector<HTMLElement>(':scope > [data-guild-dot]');
-  if (!show) {
-    existing?.remove();
-    return;
-  }
-  if (existing) return;
-  const dot = document.createElement('span');
-  dot.className = 'guild-parent-dot';
-  dot.dataset.guildDot = '';
-  dot.setAttribute('aria-hidden', 'true');
-  button.append(dot);
 }
 
 function renderClearRecord(show: boolean): void {
