@@ -1,6 +1,8 @@
 // The page's screens: which root is on, the guild's lists behind its tabs, the build screen's party and rules, and the
 // walk from a card to the screen it opens. The state is in state.ts and the running handles are in runtime.ts; this file
 // reads them and draws, and asks run.ts for a playback through initNavigation so the imports run one way.
+import { ENEMY_GROWTH } from '../../data/growth.ts';
+import { arenaEnemyLevel, enemyStats } from '../../logic/growth.ts';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { PARTY } from '../../data/classes.ts';
@@ -936,7 +938,7 @@ function foeCard(placement: EnemyPlacement): HTMLElement {
   if (def.element) head.append(elementChip(def.element, 'foe-element'));
   const hp = document.createElement('span');
   hp.className = 'foe-hp';
-  hp.textContent = `${t('battle.hpLabel')} ${def.hp}`;
+  hp.textContent = `${t('battle.hpLabel')} ${enemyStats(def, currentEnemyLevel()).hp}`;
   head.append(hp);
   body.append(head);
   const feature = document.createElement('p');
@@ -1286,6 +1288,16 @@ function currentOpponents(): readonly EnemySpawn[] {
   }
   if (isDiveMode()) return [];
   return ENCOUNTERS[pageData().encounter].enemies;
+}
+
+// The level those opponents fight at, as the battle makes them: the match's, the viewed floor's, or the table's own.
+function currentEnemyLevel(): number {
+  if (isArenaMode()) return arenaEnemyLevel(arenaMatch());
+  if (isDungeonMode()) {
+    const levels = DUNGEONS[dungeonId()].floorLevels;
+    return levels[Math.max(0, Math.min(levels.length - 1, diveFloorView()))] ?? ENEMY_GROWTH.tableLevel;
+  }
+  return ENEMY_GROWTH.tableLevel;
 }
 
 function speedKey(value: Speed): string {
