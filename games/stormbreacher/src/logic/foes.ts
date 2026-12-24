@@ -356,7 +356,7 @@ function stepSalvo(g: Game, dt: number): void {
     g.emit('salvo', { n: line });
     if (!g.flags.salvoSeen) {
       g.flags.salvoSeen = true;
-      say(g, 'sergeant', 'firstSalvo', 4, true);
+      if (!g.march) say(g, 'sergeant', 'firstSalvo', 4, true); // (nobody needs telling by then)
     }
   } else if (s.st === 'aim' && s.t > SALVO.aim) {
     s.st = 'fire';

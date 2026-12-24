@@ -3,7 +3,7 @@ import { FIRST_ROSTER, RECRUIT_NAMES } from '../data/names.ts';
 import { type MarchId, ROUTES, wallIdOf } from '../data/routes.ts';
 import { MARCH, NEST } from '../data/tune.ts';
 import { stepCannons } from './cannon.ts';
-import { addMan, newId, spawnEnemy } from './combat.ts';
+import { addMan, alive, newId, spawnEnemy } from './combat.ts';
 import { damp } from './math.ts';
 import { LEGS, LORRIES } from './marches.ts';
 import { groundY } from './terrain.ts';
@@ -118,6 +118,12 @@ function arrive(g: Game): void {
   for (const e of g.enemies) e.hp = 0;
   g.bullets.length = 0;
   g.zones.length = 0;
+  // they come up on both sides of the mech
+  alive(g).forEach((m, i) => {
+    m.task = 'cheer';
+    m.gx = g.mech.x + (i % 2 ? 1 : -1) * (2.7 + Math.floor(i / 2) * 1.25);
+    m.gz = g.mech.z + (i % 3) * 0.9 - 0.4;
+  });
   g.emit('arrived', null);
 }
 export function stepMarch(g: Game, id: MarchId, dt: number): void {

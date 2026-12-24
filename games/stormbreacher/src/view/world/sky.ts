@@ -7,7 +7,7 @@ const SKY_VERTEX_SHADER =
   'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 
 const SKY_FRAGMENT_SHADER = `
-uniform float uT,uDawn,uFl;
+uniform float uT,uDawn,uFl,uSun;
 uniform vec3 uFog;
 varying vec3 vD;
 ${NOISE_GLSL}
@@ -25,7 +25,7 @@ void main() {
   cc=mix(cc,vec3(.95,.5,.24)*(.4+c2),uDawn*(1.-h)*.9);
   s=mix(s,cc,cl*smoothstep(.0,.12,h));
   s+=uFl*vec3(.55,.65,.85)*(cl*.7+.12);
-  float sun=max(dot(d,normalize(vec3(.12,.085,-1.))),0.);
+  float sun=max(dot(d,normalize(vec3(.12,.085,-uSun))),0.);
   s+=uDawn*(vec3(1.4,.62,.2)*pow(sun,9.)*.42+vec3(3.,1.7,.8)*pow(sun,900.)*2.4);
   gl_FragColor=vec4(s,1.);
 }`;
@@ -41,6 +41,7 @@ export function makeSky(
     uniforms: {
       uT: uniforms.time,
       uDawn: uniforms.dawn,
+      uSun: uniforms.sun,
       uFl: uniforms.flash,
       uFog: { value: new THREE.Color() },
     },

@@ -1,10 +1,11 @@
 // The four marches, part by part. Each brings one new way to use what the drill taught.
 import { BRIDGE, CAPITAL, type MarchId, ROUTES, STATION, TOWN } from '../data/routes.ts';
 import { addCannon, liveCannons } from './cannon.ts';
-import { count, spawnEnemy } from './combat.ts';
+import { count, say, spawnEnemy } from './combat.ts';
 import { roll } from './dice.ts';
 import {
   cannonGoal,
+  chat,
   fromAhead,
   fromSide,
   goTo,
@@ -37,6 +38,7 @@ const bridge: Leg[] = [
     },
     step(g, march, dt) {
       once(march, 'order', march.t > 5, () => order(g, 'bridgeOrder'));
+      once(march, 'chat', march.t > 9, () => chat(g, 'bridgeChat1'));
       trickle(g, march, dt, 7, 4, () => fromAhead(g, 4));
       return goTo('escort', -1432);
     },
@@ -63,6 +65,7 @@ const bridge: Leg[] = [
     step(g, march, dt) {
       once(march, 'hounds', march.t > 7, () => hounds(g, 3));
       once(march, 'more', march.t > 16, () => hounds(g, 3));
+      once(march, 'chat', march.t > 4.5, () => chat(g, 'bridgeChat2'));
       trickle(g, march, dt, 8, 5, () => fromAhead(g, 4));
       return goTo('escort', -1488);
     },
@@ -131,6 +134,7 @@ const town: Leg[] = [
       snipersAt(g, [window(-1, -1944)]);
     },
     step(g, march, dt) {
+      once(march, 'chat', march.t > 4.5, () => chat(g, 'townChat1'));
       once(march, 'right', march.t > 8, () => fromSide(g, 4, 1));
       trickle(g, march, dt, 8, 5, () => fromSide(g, 4, side()));
       return wallGoal(g.walls[0]);
@@ -145,6 +149,7 @@ const town: Leg[] = [
     },
     step(g, march, dt) {
       once(march, 'left', march.t > 7, () => fromSide(g, 5, -1));
+      once(march, 'chat', march.t > 21, () => chat(g, 'townChat2'));
       once(march, 'hounds', march.t > 13, () => hounds(g, 4, side()));
       once(march, 'ram', march.t > 18, () => sendRam(g));
       trickle(g, march, dt, 7, 6, () => fromSide(g, 4, side()));
@@ -198,6 +203,7 @@ const station: Leg[] = [
       spawnEnemy(g, 'nest', -9, -2441, { offset: 1, range: 70 });
     },
     step(g, march, dt) {
+      once(march, 'chat', march.t > 4.5, () => chat(g, 'stationChat1'));
       once(march, 'hounds', march.t > 7, () => hounds(g, 3));
       trickle(g, march, dt, 7, 5, () => fromAhead(g, 4));
       return goTo('march', -2424);
@@ -215,6 +221,7 @@ const station: Leg[] = [
       STATION.trainZ.forEach((z, i) => addCannon(march, 'car', { x: STATION.railX, y: 5, z }, i === 1 ? 2 : 1));
     },
     step(g, march, dt) {
+      once(march, 'chat', march.t > 12, () => chat(g, 'stationChat2'));
       once(march, 'left', march.t > 6, () => fromSide(g, 4, -1));
       once(march, 'ram', march.t > 20, () => sendRam(g));
       trickle(g, march, dt, 8, 5, () => fromSide(g, 4, march.t % 2 < 1 ? 1 : -1, 10));
@@ -261,6 +268,10 @@ const capital: Leg[] = [
       snipersAt(g, [roof(1, -2936)]);
     },
     step(g, march, dt) {
+      once(march, 'chat', march.t > 5, () => {
+        chat(g, 'capitalChat1');
+        say(g, 'sergeant', 'capitalNotebook', 3.6);
+      });
       once(march, 'second', march.t > 9, () => snipersAt(g, [roof(-1, -2940)]));
       once(march, 'hounds', march.t > 12, () => hounds(g, 3));
       trickle(g, march, dt, 7, 5, () => fromAhead(g, 4));
@@ -290,6 +301,7 @@ const capital: Leg[] = [
       fromSide(g, 5, -1);
     },
     step(g, march, dt) {
+      once(march, 'chat', march.t > 28, () => chat(g, 'capitalChat2'));
       once(march, 'rams', march.t > 8, () => sendRam(g));
       once(march, 'snipers', march.t > 12, () => snipersAt(g, [roof(1, -3044), roof(-1, -3048)]));
       once(march, 'hounds', march.t > 18, () => hounds(g, 5));

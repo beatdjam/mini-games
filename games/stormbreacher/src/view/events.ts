@@ -223,7 +223,9 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
           ? t('big.bounceGate')
           : shut?.opens === 'sappers' || (c.g.zone > 0 && c.g.zone < 3)
             ? t('big.bounceWall')
-            : t('big.bounceWire');
+            : c.g.march && !shut
+              ? t('big.bounceSide')
+              : t('big.bounceWire');
       say.big(t('big.bounce'), why);
     },
     pierced(_e, c) {

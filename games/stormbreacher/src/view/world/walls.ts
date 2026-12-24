@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createRng } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
-import { DRILL, GATE_Z } from '../../data/field.ts';
+import { DRILL, GATE_Z, type WallDef } from '../../data/field.ts';
 import { MARCH_IDS, type MarchId, ROUTES, wallIdOf } from '../../data/routes.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
@@ -217,6 +217,24 @@ export function makeDrillWall(scene: THREE.Scene, mats: WorldMaterials): WorldWa
 
 // the lines across the marches; whatever stands beside them (house fronts, rails, parapets) is in their own files
 const MARCH_WIDTH: Record<MarchId, number> = { bridge: 10.6, town: 13.4, station: 26, capital: 22 };
+// two iron leaves instead of the cracked stone
+function hangDoors(line: WorldWall, w: WallDef, mats: WorldMaterials): void {
+  const part = line.parts.find(p => p.need);
+  if (!part?.mesh) return;
+  const width = part.x1 - part.x0;
+  const b = new Build().box(width, 1.6, 2.6, COLOR.stone, 0, w.height - 0.9, 0, { c: 0.2 });
+  b.mirror(s => {
+    const x = (s * width) / 4;
+    b.box(width / 2 - 0.1, w.height - 1.6, 1, '#34383c', x, (w.height - 1.6) / 2, 0, { c: 0.15 });
+    for (let i = 0; i < 5; i++) b.box(width / 2 - 0.6, 0.45, 0.4, COLOR.ironDark, x, 1.4 + i * 2.9, 0.6, { c: 0.06 });
+    for (const dx of [-2.4, 0, 2.4])
+      b.box(0.4, w.height - 2.4, 0.36, COLOR.ironDark, x + dx, (w.height - 1.6) / 2, 0.62, { c: 0.05 });
+    b.add(new THREE.TorusGeometry(0.6, 0.11, 6, 14), COLOR.brass, s * 0.9, 5, 0.95);
+  });
+  const doors = b.mesh(mats.steelMat, mats.glow);
+  part.mesh.remove(...part.mesh.children);
+  part.mesh.add(doors);
+}
 export function makeMarchWalls(scene: THREE.Scene, mats: WorldMaterials): WorldWall[] {
   const { next } = createRng(63);
   return MARCH_IDS.flatMap(march =>
@@ -226,6 +244,7 @@ export function makeMarchWalls(scene: THREE.Scene, mats: WorldMaterials): WorldW
       const height = w.height - 0.4;
       const line = makeWallLine(scene, mats, next, 2, w.z, height, thick, strip(-wide, wide, w.parts));
       line.id = wallIdOf(march, i);
+      if (w.opens === 'shell') hangDoors(line, w, mats);
       return line;
     }),
   );

@@ -57,7 +57,7 @@ export function createSkyView(): SkyView {
     // the shadows are drawn around the mech only
     const at = c.mode === 'title' ? { x: 0, z: -4 } : c.g.mech;
     key.target.position.set(at.x, 0, at.z - 12);
-    key.position.set(at.x + 26, lerp(50, 20, dawn), at.z - 64);
+    key.position.set(at.x + 26, lerp(50, 20, dawn), at.z - 64 * U.sun.value);
     fill.target.position.set(at.x, 0, at.z);
     fill.position.set(at.x - 22, 26, at.z + 40);
   }
@@ -71,6 +71,7 @@ export function createSkyView(): SkyView {
           : 0;
       c.dawn = damp(c.dawn, morning, 2, dt);
       c.dark = g.mission === 'church' ? damp(c.dark, g.night.dark, 2, dt) : 0;
+      U.sun.value = g.march?.id === 'capital' ? -1 : 1; // it lights the palace, and the way they came
       const flash = lightning(c, dt);
       U.dawn.value = c.dawn;
       U.flash.value = flash * 0.5;

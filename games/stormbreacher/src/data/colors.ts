@@ -21,5 +21,8 @@ export const COLOR = {
   wood: 0x5a4631,
   canvas: 0x6a6a4e, // tents and the lorries' covers
   enemyEye: 0xff3a1e,
+  stone: 0x6a6459,
+  stoneDark: 0x4a463f,
+  stoneLight: 0x746d61,
   candle: 0xffb45c,
 };

@@ -8,6 +8,7 @@ export interface WorldUniforms {
   beamP: { value: THREE.Vector4 };
   held: { value: number };
   dawn: { value: number };
+  sun: { value: number }; // 1: it comes up ahead (north), -1: behind
   flash: { value: number };
 }
 

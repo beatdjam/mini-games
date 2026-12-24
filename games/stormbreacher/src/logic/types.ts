@@ -354,8 +354,9 @@ export interface Night {
   checkpoint: NightCheckpoint;
 }
 
-export type Speaker = 'sergeant' | 'hq';
+export type Speaker = 'sergeant' | 'hq' | 'man';
 export interface RadioLine {
+  name?: string; // of the man who speaks (his name id)
   who: Speaker;
   key: string; // radio.<key> in the language files
   sec: number;

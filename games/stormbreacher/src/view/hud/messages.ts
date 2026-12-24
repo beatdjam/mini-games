@@ -57,7 +57,7 @@ export function createMessages(): Messages {
       radio.classList.toggle('on', !!line);
       if (!line) return;
       left = line.sec;
-      el('#radio b').textContent = t(`who.${line.who}`);
+      el('#radio b').textContent = line.name ? t(`name.${line.name}`) : t(`who.${line.who}`);
       el('#radio p').textContent = t(`radio.${line.key}`);
       onRadio();
     },

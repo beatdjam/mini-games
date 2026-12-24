@@ -96,6 +96,12 @@ export function createCameraView(foes: FoeView): CameraView {
   function arrival(g: Game, cam: THREE.PerspectiveCamera, sec: number): number {
     const m = g.mech;
     const u = smooth(0, 8, sec);
+    if (g.march?.id === 'capital') {
+      // from the palace steps: all of them, and the avenue in the sun behind
+      cam.position.set(m.x - 3.4 + u * 1.2, m.y + lerp(3.2, 5.2, u), m.z - lerp(9, 14, u));
+      cam.lookAt(m.x, m.y + lerp(2.6, 3.4, u), m.z + 20);
+      return lerp(50, 44, u);
+    }
     cam.position.set(clamp(m.x - 5, -8, 8) - u * 1.4, m.y + lerp(1.8, 4, u), m.z + lerp(10, 17, u));
     cam.lookAt(m.x + lerp(1.2, 2.4, u), m.y + lerp(4, 5.4, u), m.z - 34);
     return lerp(52, 45, u);

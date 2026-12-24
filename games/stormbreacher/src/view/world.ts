@@ -35,6 +35,7 @@ export const U: WorldUniforms = {
   beamP: { value: new THREE.Vector4(0, 0, 0, 0) },
   held: { value: 40 },
   dawn: { value: 0 },
+  sun: { value: 1 },
   flash: { value: 0 },
 };
 
