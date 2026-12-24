@@ -18,6 +18,13 @@ export function say(g: Game, who: Speaker, key: string, sec: number, now = false
   g.emit('radio', { who, key, sec, now });
 }
 
+// One of the men says it, by name: those who have been there longest first, and another one at every `turn`.
+export function chat(g: Game, key: string, turn: number, sec = 3.6): void {
+  const men = alive(g);
+  const old = men.filter(m => m.vet);
+  const from = old.length ? old : men;
+  if (from.length) g.emit('radio', { who: 'man', name: from[turn % from.length].name, key, sec, now: false });
+}
 export function addMan(g: Game, x: number, z: number): Man {
   g.named++;
   const m: Man = {
