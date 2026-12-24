@@ -405,12 +405,13 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/core/progress.ts` | セーブを変える操作（`spendBits`・`equipWeapon`・`recordBossKill` など。セーブを書き換えるのは `src/core/` の中だけ） |
 | `src/core/rules.ts` | 定義を使う計算式（進行度、ドロップ、改造後の武器、売値） |
 | `src/i18n/text.ts` | 言語ファイルの名前と説明を定義に流し込む（`i18nApplyData` を `setI18nHook` で登録し、`setLang` のたびに呼ばれる） |
-| `src/world/level.ts` | いまのステージ（`level`）の状態と、生成・描画をまとめる `buildLevel`（シードを受け取る）と固定マップから作る `buildFixedLevel`（テスト用）、部屋の位置の取得、マップの開示（当たり判定と経路は engine/src/world/tiles.ts） |
+| `src/world/level.ts` | いまのステージ（`level`）の状態、部屋の位置の取得、マップの開示（当たり判定と経路は engine/src/world/tiles.ts） |
+| `src/world/levelBuild.ts` | ステージの生成・描画をまとめる `buildLevel`（シードを受け取る）と、固定マップから作る `buildFixedLevel`（テスト用）。前のステージの片付けもここ |
 | `src/world/levelGen.ts` | `generateLevel`: engine の生成（engine/src/world/dungeon.ts。部屋・通路・高台・瓦礫・橋・アリーナ）にセクターの設定を渡し、ゲーム側の危険床・ボスアリーナの柱・開始部屋を足す。乱数は渡された `Rng` だけから引くので、同じシードなら同じ地形になる。three.js も DOM も使わない |
 | `src/world/levelMesh.ts` | 地形の three.js のメッシュ（床・壁・足場・坂・遮蔽物・天井・ネオン看板）。看板の位置と色はシードから作る別の乱数で決める |
 | `src/world/hazards.ts` | 危険床の描画・周期・ダメージ |
 | `src/world/portals.ts` | ゲートの生成（`makePortal`） |
-| `src/world/entities.ts` | 弾・拾い物の生成、敵の生成（敵オブジェクトの項目一覧もここ）。パーティクルは engine/src/render/fx.ts |
+| `src/world/entities.ts` | 弾・拾い物の生成、敵の生成（敵オブジェクトの項目一覧もここ）。毎フレームの動きは `setEntityUpdates` で受け取る（渡すのは src/flow/update.ts の `boot`）。パーティクルは engine/src/render/fx.ts |
 | `src/world/models.ts` | 敵・拾い物の three.js モデル（トルーパーの関節、盾、狙撃手の目、拾い物の形）、予告レーザーの線 |
 | `src/world/render.ts` | 弾などの共有ジオメトリ、床と壁のテクスチャ |
 | `src/core/stages.ts` | 区画番号の計算（セクターの並び、区画ラベル、難易度、被ダメージの伸び） |

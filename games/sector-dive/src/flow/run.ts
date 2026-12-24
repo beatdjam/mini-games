@@ -23,7 +23,8 @@ import {
   setSuspend,
   storeWeapons,
 } from '../core/progress.ts';
-import { buildLevel, level, randomTileIn, roomSpot } from '../world/level.ts';
+import { level, randomTileIn, roomSpot } from '../world/level.ts';
+import { buildLevel } from '../world/levelBuild.ts';
 import { makePortal } from '../world/portals.ts';
 import { addPickup, boss, spawnEnemy } from '../world/entities.ts';
 import { player, run, setPlayer, setRun } from '../actors/player.ts';

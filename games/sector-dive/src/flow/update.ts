@@ -19,7 +19,7 @@ import { tickClock, time } from './clock.ts';
 import { updateMusic } from './music.ts';
 import { level, reveal } from '../world/level.ts';
 import { updateHazards } from '../world/hazards.ts';
-import { ENEMY_GROUP, nearPickupDist, setNear, setTarget, target } from '../world/entities.ts';
+import { ENEMY_GROUP, nearPickupDist, setEntityUpdates, setNear, setTarget, target } from '../world/entities.ts';
 import { GUNFX, curVM } from '../actors/viewmodel.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
 import { damagePlayer, kitHealAmount } from '../actors/combat.ts';
@@ -33,6 +33,7 @@ import { endRun, nextStage } from './run.ts';
 import { state } from './state.ts';
 import { openPerk } from '../screens/perk.ts';
 import { renderBase } from '../screens/base.ts';
+import { updateEnemy } from '../actors/enemies.ts';
 import { updateEBullets, updatePBullets } from '../actors/bullets.ts';
 // Per-frame systems of Sector Dive, run by the engine loop (engine/src/core/loop.ts) in this order
 LOOP.mode = () => state;
@@ -385,7 +386,7 @@ function collectChip(p: Pickup) {
   sfx('chip');
   openPerk(t('perk.title'));
 }
-export function updatePickup(p: Pickup, dt: number) {
+function updatePickup(p: Pickup, dt: number) {
   p.t += dt;
   const d = pickupDistance(p);
   if (p.kind === 'bit') {
@@ -406,7 +407,7 @@ export function updatePickup(p: Pickup, dt: number) {
   p.mesh.rotation.y += dt * 2;
   if (p.kind === 'chip') p.mesh.rotation.x += dt;
 }
-export function updateWave(w: Wave, dt: number) {
+function updateWave(w: Wave, dt: number) {
   w.r += w.speed * dt;
   w.mesh.scale.set(w.r, 1, w.r);
   w.mesh.material.opacity = 0.75 * (1 - w.r / w.max);
@@ -424,6 +425,7 @@ export function updateWave(w: Wave, dt: number) {
 const PLAY = ['play'];
 // registers the systems and starts the loop; main.ts calls this once every module has loaded
 export function boot() {
+  setEntityUpdates({ enemy: updateEnemy, pickup: updatePickup, wave: updateWave });
   addSystem({ name: 'player', order: 0, modes: PLAY, update: updatePlayer });
   ENEMY_GROUP.system.modes = PLAY; // enemies: engine world group, updateEnemy per enemy (order 10)
   addSystem({ name: 'playerBullets', order: 20, modes: PLAY, update: updatePBullets });

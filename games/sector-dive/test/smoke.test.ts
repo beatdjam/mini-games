@@ -79,7 +79,8 @@ import {
   readinessScore,
   readyAfterReboot,
 } from '../src/core/rules.ts';
-import { buildFixedLevel, buildLevel, level, reveal, roomSpot } from '../src/world/level.ts';
+import { level, reveal, roomSpot } from '../src/world/level.ts';
+import { buildFixedLevel, buildLevel } from '../src/world/levelBuild.ts';
 import { hazardState } from '../src/world/hazards.ts';
 import { generateLevel } from '../src/world/levelGen.ts';
 import type { GeneratedLevel } from '../src/world/levelGen.ts';
