@@ -1,11 +1,26 @@
 // The light over the field: storm, lightning, the church without lamps, and the morning.
 import { damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
+import type { MarchId } from '../data/routes.ts';
+import type { Game } from '../logic/types.ts';
 import type { Ctx } from './ctx.ts';
 import { U } from './world.ts';
 
 export interface SkyView {
   draw: (c: Ctx, dt: number) => void;
+}
+// How light it is: [on the way, at the end]. The capital gets lighter with every part, up to the morning of the last day.
+const LIGHT: Record<MarchId, [number, number]> = {
+  bridge: [0.3, 0.6],
+  town: [0.12, 0.3],
+  station: [0, 0.2],
+  capital: [0.02, 1],
+};
+function marchLight(g: Game): number {
+  if (!g.march) return 0;
+  const [way, end] = LIGHT[g.march.id];
+  if (g.phase === 'won') return lerp(way, end, smooth(0.5, 8, g.gun.t));
+  return g.march.id === 'capital' ? way + g.march.part * 0.09 : way;
 }
 export function createSkyView(): SkyView {
   let nextLightning = 6;
@@ -42,16 +57,21 @@ export function createSkyView(): SkyView {
     // the shadows are drawn around the mech only
     const at = c.mode === 'title' ? { x: 0, z: -4 } : c.g.mech;
     key.target.position.set(at.x, 0, at.z - 12);
-    key.position.set(at.x + 26, lerp(50, 20, dawn), at.z - 64);
+    key.position.set(at.x + 26, lerp(50, 20, dawn), at.z - 64 * U.sun.value);
     fill.target.position.set(at.x, 0, at.z);
     fill.position.set(at.x - 22, 26, at.z + 40);
   }
   return {
     draw(c, dt) {
       const { g } = c;
-      const morning = g.mission !== 'drill' && g.phase === 'won' && g.gun.st === 'done' ? smooth(0.5, 9, g.gun.t) : 0;
+      const morning = g.march
+        ? marchLight(g)
+        : g.mission !== 'drill' && g.phase === 'won' && g.gun.st === 'done'
+          ? smooth(0.5, 9, g.gun.t)
+          : 0;
       c.dawn = damp(c.dawn, morning, 2, dt);
       c.dark = g.mission === 'church' ? damp(c.dark, g.night.dark, 2, dt) : 0;
+      U.sun.value = g.march?.id === 'capital' ? -1 : 1; // it lights the palace, and the way they came
       const flash = lightning(c, dt);
       U.dawn.value = c.dawn;
       U.flash.value = flash * 0.5;

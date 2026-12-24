@@ -1,5 +1,6 @@
 // The sea and the ships burning off the shore.
 import * as THREE from 'three';
+import { BRIDGE } from '../../data/routes.ts';
 import { Build, NOISE_GLSL } from '../geo.ts';
 import { put } from './put.ts';
 import type { WorldMaterials, WorldUniforms } from './types.ts';
@@ -18,6 +19,7 @@ void main() {
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`;
 
+const SURF = 'smoothstep(17.,5.,vW.z+n*7.+sin(uT*.8)*2.)'; // foam along the beach
 const SEA_FRAGMENT_SHADER = `
 uniform float uT,uDawn,uFl;
 uniform vec3 uFog;
@@ -26,7 +28,7 @@ varying float vH;
 ${NOISE_GLSL}
 void main() {
   float n=f3(vec3(vW.x*.5,uT*.4,vW.z*.5));
-  float foam=smoothstep(.95,1.5,vH+n*.7)*.5+smoothstep(17.,5.,vW.z+n*7.+sin(uT*.8)*2.)*smoothstep(.42,.62,n);
+  float foam=smoothstep(.95,1.5,vH+n*.7)*.5+${SURF}*smoothstep(.42,.62,n);
   vec3 c=mix(vec3(.012,.022,.03),vec3(.05,.08,.1),n*.8+vH*.2);
   c+=vec3(.5,.28,.1)*uDawn*pow(n,3.)*1.6;
   c=mix(c,vec3(.32,.37,.4)*(.6+uDawn),clamp(foam,0.,1.));
@@ -64,6 +66,20 @@ export function makeSea(
   const sea = new THREE.Mesh(geometry, material);
   scene.add(sea);
   return sea;
+}
+
+// The river under the bridge: the sea's water without its surf.
+export function makeRiver(scene: THREE.Scene, sea: THREE.ShaderMaterial): void {
+  const { nearZ, farZ, waterY } = BRIDGE;
+  const geometry = new THREE.PlaneGeometry(320, nearZ - farZ + 16, 80, 40);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, 0, (nearZ + farZ) / 2);
+  const material = new THREE.ShaderMaterial({
+    uniforms: sea.uniforms, // shared, so the fog and the morning reach it too
+    vertexShader: SEA_VERTEX_SHADER.replace('p.y=-1.25', `p.y=${waterY.toFixed(2)}`),
+    fragmentShader: SEA_FRAGMENT_SHADER.replace(SURF, '0.'),
+  });
+  scene.add(new THREE.Mesh(geometry, material));
 }
 
 function makeShip(steelMat: THREE.Material, glow: THREE.Material): THREE.Group {

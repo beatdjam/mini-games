@@ -56,12 +56,14 @@ export const RETURN = {
 export const SALVO = { rest: 2.3, aim: 0.95, fire: 1.35, range: 32, shots: 5 };
 export const SAPPERS = { men: 4, sec: 10, thickSec: 15, near: 27, fuseSec: 3 };
 export const MORTAR = { r: 4.2, sec: 2.2 };
-export type EnemyKind = 'grunt' | 'hound' | 'nest' | 'tank' | 'ram' | 'target';
+export type EnemyKind = 'grunt' | 'hound' | 'nest' | 'tank' | 'ram' | 'target' | 'sniper' | 'barge';
 export const ENEMIES: Record<EnemyKind, { hp: number; r: number; h: number }> = {
   grunt: { hp: 19, r: 0.8, h: 2.5 },
   hound: { hp: 18, r: 0.8, h: 1.5 },
   nest: { hp: 190, r: 3.4, h: 5.6 },
   tank: { hp: 520, r: 2.6, h: 2.8 },
+  sniper: { hp: 30, r: 0.9, h: 1.9 }, // in a window
+  barge: { hp: 95, r: 3.6, h: 3 }, // on the river, a machine gun on its tower
   target: { hp: 14, r: 1, h: 2.6 }, // a board in the drill yard
   ram: { hp: 150, r: 1.9, h: 3.5 }, // their own moving wall: only a charge breaks it
 };
@@ -81,4 +83,20 @@ export const CHURCH = {
 export const WALKER = { hits: 3, start: -62, stop: -21, speed: 0.95, aimSec: 3.6, firstWait: 6, wait: 5.2, line: 2.9 };
 // The drill: pressure for the first lesson, and the old gun's seconds
 export const DRILL_TUNE = { take: 20, reload: 2.2, aim: 4, hold: 12 };
+export const NEST = { cycle: 4.1, warm: 0.75, fire: 2.35, everySec: 0.105, menShare: 0.62 };
+// The marches
+export const MARCH = {
+  men: 8, // at least this many set out
+  minMen: 6, // after a retry
+  vetHp: 80,
+  recruitHp: 60,
+  gruntHp: 24,
+  truckHp: 260,
+  truckSpeed: 4.4,
+  truckGap: 9, // m between the lorries, and behind the mech
+  truckShare: 0.4, // of the shots go to the lorries
+  quietSec: 3, // so long after a gun falls silent at a barricade another gunner mans it
+};
+export const CANNON = { firstWait: 4, wait: 4.2, aimSec: 3.4, line: 2.9, blast: 5.2 };
+export const SNIPER = { aimSec: 1.9, reload: 2.6, range: 62, damage: 26, pressure: 12 };
 export const GATE_GUN = { aimSec: 5.6, holdSec: 7 };

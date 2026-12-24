@@ -8,6 +8,7 @@ export interface WorldUniforms {
   beamP: { value: THREE.Vector4 };
   held: { value: number };
   dawn: { value: number };
+  sun: { value: number }; // 1: it comes up ahead (north), -1: behind
   flash: { value: number };
 }
 
@@ -86,7 +87,6 @@ export interface World {
   search: SearchLight[];
   doors: Door[];
   gateLine: WorldWall;
-  gateCrack: THREE.Object3D;
   gun: WorldGun;
   far: THREE.Group;
   ships: THREE.Group[];

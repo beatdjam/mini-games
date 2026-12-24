@@ -2,9 +2,8 @@
 import { seedDice } from '../../src/logic/dice.ts';
 import { newSortie, retrySortie, stepSortie } from '../../src/logic/sortie.ts';
 import type { Controls, Game, GameEvents, Mission } from '../../src/logic/types.ts';
-import { beachBot, newMind } from './beachBot.ts';
-import { churchBot } from './churchBot.ts';
-import { drillBot } from './drillBot.ts';
+import { newMind } from './beachBot.ts';
+import { BOTS } from './bots.ts';
 
 export interface RunOptions {
   mission: Mission;
@@ -25,7 +24,12 @@ export const FPS = 60;
 
 // moments no one can pass without the shield
 const mustGuard = (g: Game): boolean =>
-  g.gun.st === 'aim' || g.gun.st === 'catch' || g.gun.st === 'hold' || g.mech.shell || g.night.walker?.st === 'aim';
+  g.gun.st === 'aim' ||
+  g.gun.st === 'catch' ||
+  g.gun.st === 'hold' ||
+  g.mech.shell ||
+  g.night.walker?.st === 'aim' ||
+  !!g.march?.cannons.some(c => c.st === 'aim');
 function shieldRule(g: Game, c: Controls, rule: RunOptions['shield']): void {
   if (!rule || mustGuard(g)) return;
   if (rule === 'always') c.guard = true;
@@ -38,7 +42,7 @@ export function runSortie(o: RunOptions): RunResult {
     events[type] = (events[type] ?? 0) + 1;
   });
   const mind = newMind(o.care ?? true, o.seed % 2 === 1);
-  const bot = { drill: drillBot, beach: beachBot, church: churchBot }[o.mission];
+  const bot = BOTS[o.mission];
   let frames = 0;
   for (; frames < FPS * (o.maxSec ?? 300) && g.gun.st !== 'done'; frames++) {
     const c = bot(g, mind, o.skill ?? 0.8);

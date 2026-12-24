@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { atLeast, type Ctx } from './ctx.ts';
-import { mech, poseMech, shield } from './models.ts';
+import { assaultShield } from './assaultShield.ts';
+import { poseMech } from './models.ts';
+import { playerMech } from './playerMech.ts';
 
 export interface MechView {
   draw: (c: Ctx, dt: number) => void;
@@ -11,8 +13,8 @@ export interface MechView {
 }
 export function createMechView(c: Ctx): MechView {
   const { scene } = c.stage;
-  const body = mech(c.mats.hero, c.mats.glow, { bare: true, pods: false });
-  const plate = shield(c.mats.shield, c.mats.glow);
+  const body = playerMech(c.mats.hero, c.mats.glow);
+  const plate = assaultShield(c.mats.shield, c.mats.glow);
   const lamp = new THREE.PointLight(0xffa860, 0, 26, 2);
   scene.add(body.root, lamp);
   body.body.add(plate.root);
@@ -77,17 +79,17 @@ export function createMechView(c: Ctx): MechView {
     );
     plate.root.scale.setScalar(m.broken > 0 ? 0.94 : 1);
     for (const w of plate.wings) w.w.rotation.y = -w.s * lerp(2.75, 0.24, smooth(0.25, 1, up));
-    // it heats up with the pressure, and ten lamps on its back count it
+    // it heats up with the pressure, and the lamps on its back count it
     const k = m.press / 100;
     const beat = Math.sin(ctx.t * 45);
     const heat = k * k * 1.15 + block * 0.35 + (critical ? 0.5 + 0.5 * beat : 0);
     plate.hm.color.setRGB(heat * 2.6, heat * heat * 1.1, heat * heat * heat * 0.5);
     plate.sm.forEach((lampMat, i) => {
-      const lit = k * 10 > i ? (critical ? 3 + 3 * beat : 2.4) : 0;
+      const lit = k * plate.sm.length > i ? (critical ? 3 + 3 * beat : 2.4) : 0;
       const [green, blue] = critical ? [1.2, 0.9] : [0.62, 0.14];
       lampMat.color.setRGB(0.02 + lit * 1.5, 0.015 + lit * green, 0.01 + lit * blue);
     });
-    ctx.mats.shield.userData.flash.value = block * 0.12;
+    ctx.mats.shield.userData.flash.value = block * 0.045;
     ctx.mats.hero.userData.flash.value = ctx.feel.hurt * 0.1;
   }
   function drawLight(ctx: Ctx, up: number, critical: boolean): void {

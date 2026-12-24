@@ -1,6 +1,7 @@
 // The panels over the picture: paused, defeated, and the result with everyone's names.
 import { el, t } from '@engine/core/index.ts';
 import { alive } from '../logic/combat.ts';
+import { nextMission } from '../data/areas.ts';
 import type { Game } from '../logic/types.ts';
 
 const MANY_LOST = 7; // up to this many fallen on the beach, the sergeant thanks you
@@ -15,6 +16,7 @@ export function showPause(on: boolean, lockFailed = false): void {
 }
 function tipFor(g: Game): string {
   if (g.mission === 'church') return g.night.part > 0 ? t(`tip.night${g.night.part}`) : t('tip.default');
+  if (g.march) return g.why === 'convoy' ? t('tip.convoy') : t(`tip.${g.march.id}`);
   if (g.why === 'squad') return t('tip.squad');
   return g.zone === 3 ? t('tip.gate') : t('tip.default');
 }
@@ -29,6 +31,7 @@ export const hideEnd = (): void => open('#end', false);
 function lastWord(g: Game): string {
   if (g.mission === 'drill') return t('end.drillWord');
   if (g.mission === 'church') return g.lostMen ? t('end.churchFew') : t('end.churchAll');
+  if (g.march) return g.lostMen ? t(`end.${g.march.id}Few`) : t(`end.${g.march.id}All`);
   if (!g.lostMen) return t('end.beachAll');
   return g.lostMen <= MANY_LOST ? t('end.beachMost') : t('end.beachFew');
 }
@@ -38,8 +41,10 @@ function named(tag: 'b' | 'i' | 's', text: string): HTMLElement {
   e.textContent = text;
   return e;
 }
-export function showEnd(g: Game, sec: number): void {
+// `fallen`: everyone who fell since the landing; the last mission reads out all of them
+export function showEnd(g: Game, sec: number, fallen: readonly string[]): void {
   const church = g.mission === 'church';
+  const next = nextMission(g.mission);
   const men = alive(g);
   const wounded = g.wounded.filter(w => !w.dead);
   const rows: [value: string, words: string][] = [
@@ -49,14 +54,12 @@ export function showEnd(g: Game, sec: number): void {
     [String(g.deaths), t('end.retries')],
   ];
   if (g.mission === 'drill') rows.length = 0;
+  const trucks = g.march?.trucks ?? [];
+  if (trucks.length)
+    rows.unshift([t('end.trucksOf', { n: trucks.filter(o => !o.dead).length, of: trucks.length }), t('end.trucks')]);
   if (church) rows.unshift([t('end.count', { n: wounded.length }), t('end.wounded')]);
-  const [code, title] = {
-    drill: [t('end.drillCode'), t('end.drillTitle')],
-    beach: [t('end.beachCode'), t('end.beachTitle')],
-    church: [t('end.churchCode'), t('end.churchTitle')],
-  }[g.mission];
-  el('#end .en').textContent = code;
-  el('#end h2').textContent = title;
+  el('#end .en').textContent = t(`end.${g.mission}Code`);
+  el('#end h2').textContent = t(`end.${g.mission}Title`);
   el('#end .res').replaceChildren(
     ...rows.map(([value, words]) => {
       const cell = document.createElement('div');
@@ -70,10 +73,11 @@ export function showEnd(g: Game, sec: number): void {
   el('#end .names').replaceChildren(
     ...men.map(m => named('b', m.vet ? t('end.vet', { name: name(m.name) }) : name(m.name))),
     ...wounded.map(w => named('i', name(w.name))),
-    ...g.fallen.map(id => named('s', name(id))),
+    ...(next ? g.fallen : fallen).map(id => named('s', name(id))),
   );
   el('#end .cm').textContent = lastWord(g);
-  el('#next').hidden = church;
-  el('#next').textContent = g.mission === 'drill' ? t('end.toBeach') : t('end.next', { n: men.length });
+  el('#next').hidden = !next;
+  el('#next').textContent =
+    g.mission === 'drill' ? t('end.toBeach') : next ? t('end.next', { name: t(`title.${next}`), n: men.length }) : '';
   open('#end', true);
 }

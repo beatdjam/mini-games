@@ -29,19 +29,17 @@ function startMortars(g: Game, every: number): void {
   g.mortar.every = every;
 }
 
-// Nothing left to fire at the shield would leave the wire or the cracked gate shut, so someone climbs back to a gun.
+// Nothing left to fire at the shield would leave the wire shut, so someone climbs back to a gun.
 function refillGuns(g: Game, dt: number): void {
   const w = nextWall(g);
   const m = g.mech;
-  const cracked = g.gun.st === 'cracked';
-  if (!w || (w.opens !== 'charge' && !cracked)) return;
+  if (w?.opens !== 'charge') return;
   const need = Math.min(...w.parts.map(p => p.need));
   const firing = g.enemies.some(e => (e.kind === 'nest' && !e.doom) || e.kind === 'tank');
   g.dry = m.press >= need || firing || g.sappers || m.z > w.z + 60 ? 0 : g.dry + dt;
   if (g.dry <= 3.2) return;
   g.dry = 0;
-  if (cracked) spawnEnemy(g, 'nest', m.x < 0 ? GATE_NEST_X : -GATE_NEST_X, GATE_NEST_Z, { offset: 3.2, range: 52 });
-  else spawnEnemy(g, 'nest', m.x < -10 ? NEST_X[1] : NEST_X[0], NEST_Z, { offset: 3.2, range: 92 });
+  spawnEnemy(g, 'nest', m.x < -10 ? NEST_X[1] : NEST_X[0], NEST_Z, { offset: 3.2, range: 92 });
   once(g, 'newGunner', true, () => say(g, 'sergeant', 'newGunner', 3.2, true));
 }
 
@@ -174,14 +172,13 @@ function gate(g: Game, dt: number): Objective {
   });
   g.mortar.on = false;
   g.trickle = (g.trickle ?? 3) - dt;
-  if (g.trickle < 0 && (g.gun.st === 'idle' || g.gun.st === 'cracked')) {
+  if (g.trickle < 0 && g.gun.st === 'idle') {
     g.trickle = 9;
     if (count(g, 'grunt') < 4) gruntWave(g, 3, { fromZ: -215, landZ: Math.max(g.mech.z - 22, -222), height: 0.5 });
   }
   const at = { x: 0, z: GATE_Z };
   if (g.gun.st === 'idle') return { key: 'gate', ...at };
   if (g.gun.st === 'aim') return { key: 'gateAim', ...at };
-  if (g.gun.st === 'cracked') return { key: 'gateCrack', ...at, need: g.walls[g.zone].parts[0].need };
   return { key: 'gateBack', ...at };
 }
 

@@ -135,6 +135,12 @@ export class Build {
     return this.add(new THREE.IcosahedronGeometry(r, o.det ?? 1), color, x, y, z, o);
   }
 
+  // a straight pipe between two points
+  pipe(from: Vec3, to: Vec3, r: number, color: ColorValue, seg = 7): this {
+    const line = new THREE.LineCurve3(new THREE.Vector3(...from), new THREE.Vector3(...to));
+    return this.add(new THREE.TubeGeometry(line, 1, r, seg), color, 0, 0, 0);
+  }
+
   mirror(fn: (side: number) => void): this {
     fn(-1);
     fn(1);
@@ -168,6 +174,14 @@ export class Build {
     if (geometries.glow) group.add(new THREE.Mesh(geometries.glow, glowMat));
     return group;
   }
+}
+
+// Parts written for a model that faces +z (as Muse makes them), turned to the game's -z. Its left, +x, goes to -x.
+export function facingNorth(b: Build, mat: THREE.Material, glow: THREE.Material, size = 1): THREE.Group {
+  const group = b.mesh(mat, glow);
+  group.rotation.y = Math.PI;
+  group.scale.setScalar(size);
+  return group;
 }
 
 export interface SteelOptions {

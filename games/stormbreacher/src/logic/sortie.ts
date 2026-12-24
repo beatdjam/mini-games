@@ -8,6 +8,7 @@ import { addMan } from './combat.ts';
 import { setUpDrill, stepDrill } from './drill.ts';
 import { stepFoes } from './foes.ts';
 import { idleGun, stepGateGun, stepWon } from './gateGun.ts';
+import { retryMarch, setUpMarch, stepMarch } from './march.ts';
 import { stepMech } from './mech.ts';
 import { stepMortars } from './mortar.ts';
 import { stepBlowing, stepSappers } from './sappers.ts';
@@ -86,12 +87,14 @@ export function newSortie(mission: Mission, emit: Emit, roster: readonly string[
     dry: 0,
     checkpoint: { x: 0, z: 3, zone: 0, men: 0, flags: {} },
     night: emptyNight(),
+    march: null,
     lesson: { n: 0, t: 0 },
     focus: null,
     objective: null,
   };
   if (mission === 'church') setUpChurch(g, roster);
   else if (mission === 'drill') setUpDrill(g, SQUAD.start);
+  else if (mission !== 'beach') setUpMarch(g, mission, roster);
   else for (let i = 0; i < SQUAD.start; i++) addMan(g, ((i % 3) - 1) * 1.3, 11.4 + Math.floor(i / 3) * 1.45);
   return g;
 }
@@ -117,7 +120,8 @@ export function stepSortie(g: Game, controls: Controls, real: number): void {
   if (g.mission === 'church') stepChurch(g, dt);
   else if (g.mission === 'drill') stepDrill(g, dt);
   else {
-    stepBeach(g, dt);
+    if (g.mission === 'beach') stepBeach(g, dt);
+    else stepMarch(g, g.mission, dt);
     stepSappers(g, dt);
     stepBlowing(g, dt);
   }
@@ -165,6 +169,7 @@ export function retrySortie(g: Game): void {
   g.gun = idleGun();
   g.thrown = null;
   if (g.mission === 'church') retryChurch(g);
+  else if (g.mission !== 'beach' && g.mission !== 'drill') retryMarch(g, g.mission);
   else retryBeach(g);
   g.emit('retry', null);
 }
@@ -189,7 +194,6 @@ function retryBeach(g: Game): void {
   const w = g.walls[c.zone];
   // the hole is still there: go on from it
   if (w?.gap && w.opens === 'sappers') g.blowing = { wall: w, part: w.gap, t: 0, lit: false };
-  if (w?.opens === 'shell' && w.parts[0].fuse >= 1) g.gun.st = 'cracked';
   // knocked down around the blast: the charge has to be set again
   for (const line of g.walls) {
     if (line.gap || line.opens !== 'sappers') continue;

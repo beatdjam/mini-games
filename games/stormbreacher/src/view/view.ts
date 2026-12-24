@@ -1,4 +1,5 @@
 // The whole picture: builds the parts once, then draws the sortie it is given.
+import { t } from '@engine/core/index.ts';
 import { clamp } from '../logic/math.ts';
 import { lookBetween } from '../logic/dice.ts';
 import type { Emit, Game } from '../logic/types.ts';
@@ -86,6 +87,7 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
     if (g.phase === 'won' && g.gun.st === 'done') return 4;
     if (mode === 'intro') return 1;
     if (g.mission === 'church') return NIGHT_MUSIC[g.night.part] ?? 2;
+    if (g.march) return g.march.cannons.some(o => o.st !== 'dead') || g.mech.press > 55 ? 3 : 2;
     if (g.gun.st === 'aim' || g.gun.st === 'catch' || g.gun.st === 'hold') return 1;
     return g.zone >= 2 || g.mech.press > 55 ? 3 : 2;
   }
@@ -113,6 +115,10 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
       scenery.reset(ctx);
       for (const w of world.walls) for (const p of w.parts) if (p.mesh) p.mesh.visible = true;
       camera.start(ctx);
+      if (g.march) {
+        hud.messages.big(t(`big.${g.march.id}`), t(`big.${g.march.id}Sub`));
+        ctx.dawn = 0.1;
+      }
     },
     draw(dt) {
       const { g, feel, fx } = ctx;

@@ -1,5 +1,6 @@
 // Four men run to the wall and set charges with their backs to the fight. Only they can do it, and every one lost
 // slows it. The charges open the wall; the shield takes the blast for the squad, and that pressure clears the far side.
+import { AREAS } from '../data/areas.ts';
 import { PRESSURE, SAPPERS } from '../data/tune.ts';
 import { alive, hurtMan, hurtMech, say, spawnEnemy } from './combat.ts';
 import { between, roll } from './dice.ts';
@@ -13,7 +14,7 @@ const THICK = 80; // a part that needs more than this takes thickSec
 function startJob(g: Game, w: Wall): void {
   const m = g.mech;
   const part = w.parts.reduce((a, b) => (Math.abs(a.cx - m.x) < Math.abs(b.cx - m.x) ? a : b));
-  const ready = w.id === 1 ? g.zoneT > 5 : g.flags.innerWall;
+  const ready = g.march ? true : w.id === 1 ? g.zoneT > 5 : g.flags.innerWall;
   if (!ready || w.parts.some(p => p.fuse >= 1) || Math.hypot(part.cx - m.x, w.z - m.z) >= SAPPERS.near) return;
   g.sappers = { wall: w, part, nextWave: 0.6, side: roll() < 0.5 ? -1 : 1, waves: 0 };
   g.emit('sapStart', { wall: w, part });
@@ -39,13 +40,14 @@ function siege(g: Game, job: SapperJob): void {
   const { side, part, wall } = job;
   job.side *= -1;
   const n = wall.id === 1 && job.waves === 1 ? 2 : 3;
+  const reach = Math.min(23, AREAS[g.mission].half + 1);
   for (let i = 0; i < n; i++) {
-    const x = clamp(part.cx + side * between(15, 22), -23, 23);
+    const x = clamp(part.cx + side * between(15, 22), -reach, reach);
     const z = wall.z + between(11, 24);
     const drop = { t: 0.7 + i * 0.12, sec: 0.7, fromX: x + side * 3, fromZ: z + between(-2, 2), height: 0.5 };
     spawnEnemy(g, 'grunt', x, z, { gx: x, gz: z, drop, siege: side, cd: between(0.9, 1.6) });
   }
-  if (job.waves % 3 === 2) houndWave(g, 2, side);
+  if (job.waves % 3 === 2 && !g.march) houndWave(g, 2, side);
   g.emit('siege', { side, x: part.cx + side * 18, z: wall.z + 17 });
 }
 export function stepSappers(g: Game, dt: number): void {

@@ -22,8 +22,26 @@ export interface Parts {
 }
 type Handlers = { [K in keyof GameEvents]?: (data: GameEvents[K], c: Ctx) => void };
 
-const KILL_SIZE: Record<EnemyKind, number> = { grunt: 0.85, hound: 1.3, nest: 3, tank: 2.6, ram: 2.4, target: 0.7 };
-const KILL_CHUNKS: Record<EnemyKind, number> = { grunt: 5, hound: 5, nest: 26, tank: 18, ram: 5, target: 6 };
+const KILL_SIZE: Record<EnemyKind, number> = {
+  grunt: 0.85,
+  hound: 1.3,
+  nest: 3,
+  tank: 2.6,
+  ram: 2.4,
+  target: 0.7,
+  sniper: 0.9,
+  barge: 3,
+};
+const KILL_CHUNKS: Record<EnemyKind, number> = {
+  grunt: 5,
+  hound: 5,
+  nest: 26,
+  tank: 18,
+  ram: 5,
+  target: 6,
+  sniper: 4,
+  barge: 22,
+};
 const line = (who: RadioLine['who'], key: string, sec: number): RadioLine => ({ who, key, sec, now: false });
 const around = (r: number): number => lookBetween(-r, r);
 
@@ -92,12 +110,14 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       });
       c.sound.boom(size * 0.7, volumeAt(c, e.x, e.z), panAt(c, e.x));
       if (e.kind === 'ram') say.pop(t('pop.ram'), 'good');
+      if (e.kind === 'sniper') say.pop(t('pop.sniper'), 'good');
+      if (e.kind === 'barge') say.pop(t('pop.barge'), 'good');
       if (e.kind !== 'tank' && e.kind !== 'nest') return;
       foes.wrecks.push({ x: e.x, y: e.y, z: e.z, t: 0 });
       if (src !== 'men') say.pop(e.kind === 'tank' ? t('pop.tank') : t('pop.nest'), 'good');
     },
-    doomed(_e, c) {
-      if (c.g.gun.st !== 'cracked') say.pop(t('pop.doomed'), 'good'); // those went with the gate
+    doomed() {
+      say.pop(t('pop.doomed'), 'good');
     },
     land: (e, c) => c.fx.dust(e.x, e.z, 0.7),
     order: (_e, c) => c.sound.tick(),
@@ -197,12 +217,15 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     bounce(_d, c) {
       c.sound.deny();
       c.fx.shake = 0.7;
+      const shut = c.g.march && c.g.walls.find(w => !w.gap);
       const why =
-        c.g.zone === 3 && c.g.gun.st !== 'cracked'
+        shut?.opens === 'shell' || c.g.zone === 3
           ? t('big.bounceGate')
-          : c.g.zone > 0 && c.g.zone < 3
+          : shut?.opens === 'sappers' || (c.g.zone > 0 && c.g.zone < 3)
             ? t('big.bounceWall')
-            : t('big.bounceWire');
+            : c.g.march && !shut
+              ? t('big.bounceSide')
+              : t('big.bounceWire');
       say.big(t('big.bounce'), why);
     },
     pierced(_e, c) {
@@ -272,7 +295,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       if (model?.mesh) model.mesh.visible = false;
     },
     secure({ wall }, c) {
-      const words = [t('big.wire'), t('big.seaWall'), t('big.innerWall')][wall.id];
+      const words = c.g.march ? t('big.through') : [t('big.wire'), t('big.seaWall'), t('big.innerWall')][wall.id];
       c.sound.good();
       c.sound.shout();
       if (wall.id) camera.widen(2.4);
@@ -318,22 +341,16 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2.4);
     },
     holdReady: (_d, c) => c.sound.crit(),
-    gateCrack(_d, c) {
-      guns.crackGate(c);
-      c.sound.boom(3, 1);
-      c.sound.bigClang();
-      c.feel.flash = 0.6;
-      say.big(t('big.gateCrack'), t('big.gateCrackSub'));
-    },
     finalCharge(_d, c) {
       c.sound.breach(1);
       c.sound.shout();
       c.feel.rush = 1.4;
       c.fx.shake = 1.4;
-      say.big(t('big.final'));
+      say.radio({ ...line('sergeant', 'gateOpen', 3), now: true });
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2.4);
     },
     gate(_d, c) {
+      say.big(t('big.gateDown'));
       guns.openGate(c);
       for (let k = 0; k < 9; k++) {
         const at: [number, number, number] = [around(8), lookBetween(0, 11), GATE_Z + around(2)];
@@ -351,7 +368,6 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.sound.good();
       c.sound.shout();
       c.fx.boom(c.g.mech.x, 0, c.g.mech.z, 2.4, { shake: 0.9, dust: true });
-      later(300, () => say.radio(line('sergeant', 'gateOpen', 3)));
       later(4600, () => say.radio(line('hq', 'morning', 5)));
     },
   };
@@ -369,7 +385,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.boom(d.x, 1.5, d.z, 3.6, { chunks: 24, shake: 1.2, metal: true });
       c.sound.boom(3, 1);
       c.feel.flash = 0.4;
-      say.big(t('big.ramBlow'), t('big.ramBlowSub'));
+      say.big(c.g.march ? t('big.ramBlowRoad') : t('big.ramBlow'), t('big.ramBlowSub'));
     },
     dark(_d, c) {
       c.sound.shatter();
@@ -430,6 +446,62 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     },
   };
 
+  const march: Handlers = {
+    part: (_d, c) => c.sound.good(),
+    truckHit(d, c) {
+      c.fx.spark(d.x, d.y, d.z, around(4), lookBetween(1, 5), around(4), { w: 0.04, l: 0.25 });
+      if (lookRoll() < 0.3) c.sound.clang(0.05);
+    },
+    truckLost(d, c) {
+      c.fx.boom(d.x, d.y + 1, d.z, 3, { chunks: 24, shake: 1, metal: true });
+      c.sound.boom(2.6, 1);
+      foes.wrecks.push({ x: d.x, y: d.y, z: d.z, t: 0 });
+      say.pop(t('pop.truckLost'), 'bad');
+    },
+    sniperAim: (e, c) => c.sound.whistle(0.9, panAt(c, e.x)),
+    snipe(e, c) {
+      c.fx.fire(e.x, e.y + e.lift + 1.4, e.z, 0.7, { l: 0.08, sp: 0, vy: 0 });
+      c.sound.boom(0.5, 0.7 * volumeAt(c, e.x, e.z), panAt(c, e.x));
+    },
+    bargeGun(e, c) {
+      const flash = { l: 0.06, sp: 0, vy: 0, c: [9, 4, 1.4] as [number, number, number] };
+      c.fx.fire(e.x - Math.sin(e.yaw) * 1.6, e.y + e.lift + 2.3, e.z - Math.cos(e.yaw) * 1.6, 0.8, flash);
+      c.sound.enemyGun(volumeAt(c, e.x, e.z), panAt(c, e.x));
+    },
+    cannonAim: (_d, c) => c.sound.charge(3.4),
+    cannonFire(d, c) {
+      guns.shootCannon(c, d.c, d.x, d.z);
+      c.sound.boom(2.4, 1);
+    },
+    cannonCaught(_d, c) {
+      c.sound.bigClang();
+      c.sound.boom(2, 0.8);
+      c.fx.shake = 1.1;
+      c.feel.kick = 2.4;
+      c.feel.flash = 0.45;
+      c.fx.ring(c.g.mech.x, c.g.mech.z, 2);
+    },
+    cannonHit(d, c) {
+      guns.burstCannon(c, d, 3);
+      c.sound.boom(2.6, 1);
+      c.sound.bigClang();
+      say.big(t('big.cannonHit'));
+    },
+    cannonDead(d, c) {
+      guns.burstCannon(c, d, 7);
+      c.sound.boom(3.2, 1);
+      c.feel.flash = 0.6;
+      say.big({ boat: t('big.boatDown'), car: t('big.carDown'), palace: t('big.palaceDown') }[d.kind]);
+    },
+    arrived(_d, c) {
+      const key = c.g.mission;
+      c.sound.good();
+      c.sound.shout();
+      later(700, () => say.radio(line('sergeant', `${key}Won`, 4.5)));
+      later(5400, () => say.radio(line('hq', `${key}Next`, 5)));
+    },
+  };
+
   const common: Handlers = {
     shellBack(d, c) {
       c.sound.breach(1);
@@ -444,7 +516,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.boom(c.g.mech.x, 1, c.g.mech.z, 3, { shake: 1.2, metal: true, chunks: 26 });
     },
   };
-  const handlers: Handlers = { ...shots, ...shield, ...men, ...beach, ...church, ...drill, ...common };
+  const handlers: Handlers = { ...shots, ...shield, ...men, ...beach, ...church, ...drill, ...march, ...common };
   return {
     handle<K extends keyof GameEvents>(type: K, data: GameEvents[K], c: Ctx): void {
       handlers[type]?.(data, c);

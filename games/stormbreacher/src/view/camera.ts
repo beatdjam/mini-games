@@ -1,6 +1,7 @@
 // The camera: low behind the last man of the squad, and the shots of the landing, the lost second wave and the morning.
 import * as THREE from 'three';
 import { CHURCH_Z, GATE_Z } from '../data/field.ts';
+import type { MarchId } from '../data/routes.ts';
 import { clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -9,6 +10,8 @@ import { holeAt } from '../logic/walls.ts';
 import type { Ctx } from './ctx.ts';
 import type { FoeView } from './foeView.ts';
 
+// how far to the side the eye may go in the marches: no house fronts and no tower may swallow it
+const EYE_HALF: Record<MarchId, number> = { bridge: 16, town: 12.4, station: 16, capital: 19 };
 const CUT_SEC = 5.2; // the cutscene of the second wave (logic/beach.ts)
 export interface CameraView {
   draw: (c: Ctx, dt: number) => void;
@@ -18,7 +21,7 @@ export interface CameraView {
 // Is there a wall, a nest or a tank at this point of the line from the mech to the eye?
 function blocked(g: Game, x: number, y: number, z: number, high: boolean): boolean {
   const wall = g.walls.some(
-    w => w.id > 0 && !high && Math.abs(z - w.z) < 2.1 && y < w.height + 0.6 && !holeAt(w, x, 0.3),
+    w => w.height > 2.5 && !high && Math.abs(z - w.z) < 2.1 && y < w.height + 0.6 && !holeAt(w, x, 0.3),
   );
   return (
     wall ||
@@ -47,7 +50,8 @@ export function createCameraView(foes: FoeView): CameraView {
     const wide = pour > 0 ? smooth(0, 0.5, pour) : 0;
     const rise = 6.1 + up * 0.4 + wide * 1.1 + sapView * 3.6;
     const back = 13.4 + up * 1.6 + wide * 3 + sapView * 1.6;
-    const side = 2.6 - up * 0.8;
+    // over the other shoulder when the lorries drive behind the mech's right
+    const side = (2.6 - up * 0.8) * (g.march?.trucks.length ? -1 : 1);
     // from a point over the mech's shoulder outwards, as far as nothing stands between
     const from = { x: m.x + cos * side * 0.5, z: m.z - sin * side * 0.5 };
     const to = { x: m.x + sin * back + cos * side, y: m.y + rise - pitch * 6.5, z: m.z + cos * back - sin * side };
@@ -63,6 +67,7 @@ export function createCameraView(foes: FoeView): CameraView {
     const y = lerp(m.y + 5.4, to.y, near) + (1 - near) * 4.2;
     const rate = m.charge || g.gun.st === 'fly' ? 7 : 16;
     eye.set(damp(eye.x, x, rate, dt), damp(eye.y, Math.max(y, groundY(x, z) + 1.3), 10, dt), damp(eye.z, z, rate, dt));
+    if (g.march) eye.x = clamp(eye.x, -EYE_HALF[g.march.id], EYE_HALF[g.march.id]);
     // through a hole, not through the wall beside it
     for (const w of g.walls)
       if (w.id > 0 && w.gap && Math.abs(eye.z - w.z) < 4.5 && eye.y < w.height + 2)
@@ -87,6 +92,20 @@ export function createCameraView(foes: FoeView): CameraView {
     eye.copy(cam.position);
     return lerp(64, 57, e);
   }
+  // behind the last of them, looking where the mech looks
+  function arrival(g: Game, cam: THREE.PerspectiveCamera, sec: number): number {
+    const m = g.mech;
+    const u = smooth(0, 8, sec);
+    if (g.march?.id === 'capital') {
+      // from the palace steps: all of them, and the avenue in the sun behind
+      cam.position.set(m.x - 3.4 + u * 1.2, m.y + lerp(3.2, 5.2, u), m.z - lerp(9, 14, u));
+      cam.lookAt(m.x, m.y + lerp(2.6, 3.4, u), m.z + 20);
+      return lerp(50, 44, u);
+    }
+    cam.position.set(clamp(m.x - 5, -8, 8) - u * 1.4, m.y + lerp(1.8, 4, u), m.z + lerp(10, 17, u));
+    cam.lookAt(m.x + lerp(1.2, 2.4, u), m.y + lerp(4, 5.4, u), m.z - 34);
+    return lerp(52, 45, u);
+  }
   function morning(c: Ctx): number {
     const cam = c.stage.camera;
     const { t } = c.g.gun;
@@ -96,6 +115,7 @@ export function createCameraView(foes: FoeView): CameraView {
       cam.lookAt(lerp(1.6, 1.2, u), lerp(1.7, 3.6, u), CHURCH_Z - 16);
       return lerp(54, 47, u);
     }
+    if (c.g.march) return arrival(c.g, cam, t);
     const u = smooth(0, 7, t);
     cam.position.set(lerp(-4.6, -6.4, u), lerp(1.7, 2.7, u), GATE_Z + lerp(9, 15, u));
     cam.lookAt(lerp(1.4, 3.4, u), lerp(4.2, 5.4, u), GATE_Z - 40);
@@ -118,7 +138,7 @@ export function createCameraView(foes: FoeView): CameraView {
     const eyeZ = c.stage.camera.position.z;
     const fighting = c.mode === 'play' && !g.cut && g.phase === 'play';
     for (const wall of c.world.walls) {
-      const w = g.walls[wall.id];
+      const w = g.walls.find(o => o.id === wall.id);
       if (w?.opens !== 'sappers') continue;
       const hide = fighting && eyeZ < wall.z + 2.5 && g.mech.z > wall.z + 1;
       for (const p of wall.parts) {

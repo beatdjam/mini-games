@@ -34,7 +34,7 @@ function walk(g: Game, w: Walker, dt: number): void {
   g.emit('walkAim', null);
 }
 // How the mech stands to the line of fire: `off` = metres beside it, `along` = 0 at the walker .. 1 at the church.
-export function toLine(g: Game, w: Walker): { off: number; along: number } {
+export function toLine(g: Game, w: { x: number; z: number; tx: number; tz: number }): { off: number; along: number } {
   const m = g.mech;
   const dx = w.tx - w.x;
   const dz = w.tz - w.z;

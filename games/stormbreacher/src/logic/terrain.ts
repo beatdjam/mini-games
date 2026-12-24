@@ -1,6 +1,7 @@
 // The height of the ground. Two places share one world: the beach (z 10 → -236) and the church (around CHURCH_Z).
 import { createRng } from '@engine/core/index.ts';
 import { CHURCH_Z, DRILL, FIELD_HALF } from '../data/field.ts';
+import { BRIDGE } from '../data/routes.ts';
 import { fbm, lerp, noise, smooth } from './math.ts';
 
 interface Crater {
@@ -12,6 +13,7 @@ interface Crater {
 // north of this line the ground is the church's
 const CHURCH_FROM_Z = -450;
 const DRILL_FROM_Z = -800;
+const MARCHES_FROM_Z = -1240;
 
 // the order of the draws is the shape of the ground: do not reorder
 const beachCraters: Crater[] = [];
@@ -48,7 +50,20 @@ function drillY(x: number, z: number): number {
   const edge = Math.max(Math.abs(x) - 34, z - DRILL.mechZ - 26, DRILL.cannonZ - 22 - z);
   return (fbm(x * 0.2, z * 0.2) - 0.5) * 0.25 + Math.min(Math.max(0, edge) * 0.4, 6);
 }
+// The streets, the platform and the avenue are paved; the bridge is a deck over the river.
+const paved = (x: number, z: number): number => (fbm(x * 0.3, z * 0.3) - 0.5) * 0.16;
+export const onDeck = (x: number, z: number): boolean =>
+  Math.abs(x) < BRIDGE.deckHalf + 0.6 && z < BRIDGE.nearZ && z > BRIDGE.farZ;
+function marchY(x: number, z: number): number {
+  if (z < -1750) return paved(x, z);
+  const { nearZ, farZ, waterY } = BRIDGE;
+  if (onDeck(x, z)) return 0;
+  // the banks rise out of the water at both ends
+  const bank = Math.max(smooth(nearZ - 8, nearZ + 4, z), smooth(farZ + 8, farZ - 4, z));
+  return lerp(waterY - 1.5, (fbm(x * 0.12, z * 0.12) - 0.5) * 1.2, bank);
+}
 export function groundY(x: number, z: number): number {
+  if (z < MARCHES_FROM_Z) return marchY(x, z);
   if (z < DRILL_FROM_Z) return drillY(x, z);
   if (z < CHURCH_FROM_Z) return churchY(x, z - CHURCH_Z);
   let y = z > -14 ? lerp(0, -2.6, smooth(-14, 22, z)) : 0;

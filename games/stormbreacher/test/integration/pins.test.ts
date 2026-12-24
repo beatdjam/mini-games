@@ -29,9 +29,9 @@ function pin(mission: Mission, seed: number, skill: number, care = true): string
 test('the beach', () => {
   expect([pin('beach', 1, 0.8), pin('beach', 2, 0.3), pin('beach', 3, 0.8, false)]).toMatchInlineSnapshot(`
     [
-      "won 6272 frames, 0 deaths, 7 lost, 500e575e",
-      "won 6150 frames, 0 deaths, 8 lost, 306aa96e",
-      "won 6410 frames, 0 deaths, 13 lost, 59ce581",
+      "won 6306 frames, 0 deaths, 7 lost, 672932b8",
+      "won 6182 frames, 0 deaths, 8 lost, 54a0ba5a",
+      "won 6413 frames, 0 deaths, 13 lost, eec32814",
     ]
   `);
 });
