@@ -293,3 +293,32 @@ test('a dropped weapon and the loadout come fully loaded, options and chips incl
   expect(newPlayer([newWeapon('smg', 1), null]).weapons[0]!.mag, 'no option: the bare magazine').toBe(WEAPONS.smg.mag);
   setPlayer(null);
 });
+test('a weapon dropped by a wall on a deck lies on the deck, in reach', () => {
+  startRun();
+  // a deck two tiles long with walls round it, its floor 2 m up
+  const i = 5,
+    j = 5;
+  grid.fill(0);
+  hgt.fill(0);
+  ramp.fill(-1);
+  cover.fill(0);
+  for (const k of [j * W + i, j * W + i + 1]) {
+    grid[k] = 1;
+    hgt[k] = 2;
+  }
+  // past each wall, and past the corner (the player stands 0.45 m off a wall and drops up to 0.6 m to each side)
+  for (const [x, z] of [
+    [i * T - 0.15, (j + 0.5) * T],
+    [(i + 2) * T + 0.15, (j + 0.5) * T],
+    [(i + 1) * T, j * T - 0.15],
+    [(i + 1) * T, (j + 1) * T + 0.15],
+    [i * T - 0.15, j * T - 0.15],
+  ] as const) {
+    const p = addPickup('weapon', x, z, { w: newWeapon('smg', 0) });
+    expect(p.y, `dropped at ${x}, ${z}`).toBe(3);
+    expect(Math.hypot(p.x - x, p.z - z), 'close to where it was dropped').toBeLessThan(0.7);
+  }
+  const inside = addPickup('weapon', (i + 0.5) * T, (j + 0.5) * T, { w: newWeapon('smg', 0) });
+  expect([inside.x, inside.z], 'a drop on the floor stays where it is').toEqual([(i + 0.5) * T, (j + 0.5) * T]);
+  endRun('abandon');
+});
