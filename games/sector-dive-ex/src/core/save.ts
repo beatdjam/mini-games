@@ -209,24 +209,33 @@ function loadSharedSettings(): SaveData['settings'] | null {
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isWeapon = (w: unknown): w is WeaponItem =>
   isRecord(w) && !!WEAPONS[String(w.id)] && !!RARITY[Number(w.r)] && (!w.opts || Array.isArray(w.opts));
-const COUNTS = ['bits', 'shortcut', 'startTier', 'peak', 'best', 'runs', 'bossKills'] as const;
 function canResume(sn: unknown): boolean {
   if (!isRecord(sn) || !isRecord(sn.run) || !isRecord(sn.P)) return false;
   const { stage, route } = sn.run,
-    held = sn.P.weapons;
+    held = [sn.P.weapons, sn.P.bag];
   return (
     Number.isFinite(stage) &&
     Array.isArray(route) &&
     route.length > 0 &&
     route.every(n => !!BIOMES[n]) &&
-    (!Array.isArray(held) || held.every(w => w === null || isWeapon(w)))
+    held.every(list => list === undefined || (Array.isArray(list) && list.every(w => w === null || isWeapon(w))))
   );
+}
+// the numbers of a group that hold something else go back to the default's
+function restoreNumbers(group: Record<string, unknown>, base: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(base)) if (typeof v === 'number' && !Number.isFinite(group[k])) group[k] = v;
 }
 function dropBroken(out: SaveData) {
   const base = defaultSave();
   for (const k of ['up', 'unlocked', 'bossSeen', 'settings'] as const)
     if (!isRecord(out[k])) Object.assign(out, { [k]: base[k] });
-  for (const k of COUNTS) if (!Number.isFinite(out[k])) out[k] = 0;
+  restoreNumbers(out as unknown as Record<string, unknown>, { ...base, loop: undefined });
+  restoreNumbers(out.up, base.up);
+  restoreNumbers(
+    out.settings as unknown as Record<string, unknown>,
+    base.settings as unknown as Record<string, unknown>,
+  );
+  if (isRecord(out.mods)) for (const [id, m] of Object.entries(out.mods)) if (!isRecord(m)) delete out.mods[id];
   if (Array.isArray(out.loadout)) out.loadout = out.loadout.map(w => (isWeapon(w) ? w : null));
   if (Array.isArray(out.stash)) out.stash = out.stash.filter(isWeapon);
   const rec: unknown = out.records;
