@@ -1,5 +1,5 @@
 // The one line at the bottom that says what to do right now, and with which key.
-import { PRESSURE, RETURN, WALKER } from '../../data/tune.ts';
+import { CANNON, PRESSURE, RETURN, WALKER } from '../../data/tune.ts';
 import { chargeReach } from '../../logic/charge.ts';
 import type { Game } from '../../logic/types.ts';
 import { toLine } from '../../logic/walker.ts';
@@ -22,11 +22,16 @@ function forBigGuns(g: Game, up: boolean): Prompt | null {
   if (g.mech.shell)
     return {
       keys: 'letShift',
-      ask: { church: 'sendBack', beach: 'sendBackGate', drill: 'sendBackGun' }[g.mission],
+      ask: g.mission === 'church' ? 'sendBack' : g.mission === 'beach' ? 'sendBackGate' : 'sendBackGun',
       now: true,
     };
   if (walker?.st === 'aim') {
     if (toLine(g, walker).off >= WALKER.line) return { ask: 'toLine', now: true };
+    return up ? { ask: 'keepCatch', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
+  }
+  const cannon = g.march?.cannons.find(o => o.st === 'aim');
+  if (cannon) {
+    if (toLine(g, cannon).off >= CANNON.line) return { ask: 'toLine', now: true };
     return up ? { ask: 'keepCatch', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
   }
   if (g.mission === 'drill' && g.gun.st === 'cracked') return null;

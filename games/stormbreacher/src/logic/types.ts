@@ -1,9 +1,12 @@
 // The state of a sortie. The rules change it, the view reads it.
+import type { Mission } from '../data/areas.ts';
+import type { MarchId } from '../data/routes.ts';
 import type { EnemyKind } from '../data/tune.ts';
 
-export type Mission = 'drill' | 'beach' | 'church';
+export type { Mission } from '../data/areas.ts';
+
 export type Phase = 'play' | 'lost' | 'won';
-export type LostWhy = 'mech' | 'squad' | 'wounded';
+export type LostWhy = 'mech' | 'squad' | 'wounded' | 'convoy';
 
 // What the player asks for in one step. mx / mz: -1..1 to the right / forward of `yaw`.
 export interface Controls {
@@ -111,7 +114,7 @@ export interface Enemy {
   t: number;
   cd: number;
   flash: number;
-  target: Mech | Person | null;
+  target: Mech | Person | Truck | null;
   doom: number; // the squad's charges end it at this time (0: no)
   // grunt
   gx: number;
@@ -213,7 +216,17 @@ export type ObjectiveKey =
   | 'drillCharge'
   | 'drillThrough'
   | 'drillShell'
-  | 'drillBack';
+  | 'drillBack'
+  | 'march' // go on
+  | 'escort'
+  | 'barricade'
+  | 'snipers'
+  | 'holdOut'
+  | 'cannon'
+  | 'cannonAim'
+  | 'cannonBack'
+  | 'engine'
+  | 'palace';
 export type AltKey = 'crack' | 'thin' | 'thick' | 'ramReady' | 'ramWait';
 export interface Objective {
   key: ObjectiveKey;
@@ -223,7 +236,9 @@ export interface Objective {
   fuse?: number; // sappers: how far along
   dawn?: number; // 0..1 of the night
   home?: { done: number; all: number; left: number }; // rescue
-  hits?: number; // walker
+  hits?: number; // walker, great guns
+  y?: number; // how high it stands (great guns)
+  hitsOf?: number; // how many it takes in all (default: the walker's three)
   targets?: number; // drill: boards still standing
   alt?: { key: AltKey; x: number; z: number }; // a second mark
 }
@@ -267,6 +282,51 @@ export interface Walker {
   tx: number;
   tz: number;
   fall: number;
+}
+// a lorry of the convoy
+export interface Truck {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  dead: boolean;
+  speed: number;
+}
+// a great gun of the marches: the gunboat's, the train's, the palace's
+export interface Cannon {
+  kind: 'boat' | 'car' | 'palace';
+  x: number;
+  y: number; // of the muzzle
+  z: number;
+  st: 'wait' | 'aim' | 'dead';
+  t: number;
+  tx: number; // what it aims at
+  tz: number;
+  hits: number;
+  need: number; // hits that silence it
+}
+export interface MarchCheckpoint {
+  part: number;
+  x: number;
+  z: number;
+  men: { name: string; vet: boolean }[];
+  trucks: Truck[];
+  fallen: string[];
+  lost: number;
+}
+export interface March {
+  id: MarchId;
+  part: number;
+  t: number; // seconds into the part
+  flags: Record<string, boolean>;
+  trickle: number; // seconds to the next small wave
+  quiet: number; // seconds without a gun that fills the shield
+  gunSide: number; // where the next gunner sits (-1 left, 1 right)
+  trucks: Truck[];
+  cannons: Cannon[];
+  checkpoint: MarchCheckpoint;
 }
 export interface Checkpoint {
   x: number;
@@ -376,6 +436,18 @@ export interface GameEvents {
   dawn: null;
   lesson: { n: number };
   drillHit: null;
+  part: { n: number };
+  truckHit: { x: number; y: number; z: number };
+  truckLost: Truck;
+  snipe: Enemy;
+  sniperAim: Enemy;
+  bargeGun: Enemy;
+  cannonAim: Cannon;
+  cannonFire: { c: Cannon; ok: boolean; x: number; z: number };
+  cannonCaught: null;
+  cannonHit: Cannon;
+  cannonDead: Cannon;
+  arrived: null;
 }
 export type DamageSource = 'men' | 'charge' | 'blast';
 export type Emit = <K extends keyof GameEvents>(type: K, data: GameEvents[K]) => void;
@@ -420,6 +492,7 @@ export interface Game {
   dry: number; // seconds with nothing to fill the shield
   checkpoint: Checkpoint;
   night: Night;
+  march: March | null; // the four marches
   lesson: { n: number; t: number }; // the drill: which one, and seconds into it
   focus: { x: number; z: number } | null; // the enemies gather around this (null: the mech)
   objective: Objective | null;

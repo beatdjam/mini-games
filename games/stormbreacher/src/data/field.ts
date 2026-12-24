@@ -20,12 +20,6 @@ export const DRILL = {
   ] as [number, number][],
   cannonZ: -1070,
 };
-// where the mech may go: metres to each side, and from north to south
-export const AREAS = {
-  beach: { half: FIELD_HALF, north: -Infinity, south: Infinity },
-  church: { half: CHURCH_HALF, north: CHURCH_Z - 46, south: CHURCH_Z + 4 },
-  drill: { half: 16, north: -1050, south: -978 },
-};
 
 // The four lines of the beach. `need`: the pressure that breaks a part by ramming it. `opens`: what it takes
 // before that: nothing for the wire, the sappers' charges for the sea wall and the inner wall (they open the hole

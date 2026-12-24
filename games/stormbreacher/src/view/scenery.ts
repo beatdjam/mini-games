@@ -126,9 +126,8 @@ export function createScenery(c: Ctx): Scenery {
       ctx.fx.boom(x, groundY(x, z), z, lookBetween(1.2, 2.4), { chunks: 0, dust: true });
       ctx.sound.boom(1.4, 0.16, clamp(x / 40, -1, 1));
     }
-    const farZ = { church: CHURCH_Z - 70, drill: DRILL.cannonZ - 60, beach: Math.min(-90, ctx.g.mech.z - 60) }[
-      ctx.g.mission
-    ];
+    const far = { church: CHURCH_Z - 70, drill: DRILL.cannonZ - 60, beach: Math.min(-90, ctx.g.mech.z - 60) };
+    const farZ = ctx.g.march ? ctx.g.mech.z - 130 : far[ctx.g.mission as keyof typeof far];
     for (let i = 0; i < 3; i++)
       if (ctx.dawn < 0.3 && lookRoll() < 0.05)
         farGuns.push({

@@ -6,10 +6,10 @@ import '../../src/i18n/en.ts';
 import { boot, type App } from '../../src/app/boot.ts';
 import { save, SAVE_KEY } from '../../src/app/storage.ts';
 import { seedDice } from '../../src/logic/dice.ts';
+import { MARCH_IDS } from '../../src/data/routes.ts';
 import type { Mission } from '../../src/logic/types.ts';
-import { beachBot, newMind } from '../bots/beachBot.ts';
-import { churchBot } from '../bots/churchBot.ts';
-import { drillBot } from '../bots/drillBot.ts';
+import { newMind } from '../bots/beachBot.ts';
+import { BOTS } from '../bots/bots.ts';
 
 const FRAME = 1 / 30;
 let app: App;
@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 function play(mission: Mission, until: () => boolean, maxSec: number): void {
   const mind = newMind();
-  const bot = { drill: drillBot, beach: beachBot, church: churchBot }[mission];
+  const bot = BOTS[mission];
   app.pilot = g => bot(g, mind, 0.8);
   app.start(mission);
   for (let i = 0; i < maxSec / FRAME && !until(); i++) {
@@ -38,7 +38,8 @@ test('the title offers the missions once the men are loaded, and the drill first
   expect(el<HTMLButtonElement>('#goDrill').disabled).toBe(false);
   expect(el('#goDrill').classList.contains('alt')).toBe(false);
   expect(el<HTMLButtonElement>('#goBeach').disabled).toBe(false);
-  expect(el<HTMLButtonElement>('#goChurch').disabled).toBe(false);
+  // the rest open one after the other
+  expect(el<HTMLButtonElement>('#goChurch').disabled).toBe(true);
   expect(el('#title .lead b').textContent).toBe(t('title.lead3'));
 });
 test('the drill ends with the names of the squad, and goes on to the beach', () => {
@@ -74,8 +75,16 @@ test('the church is held until morning', () => {
   seedDice(5);
   play('church', () => visible('#end'), 320);
   expect(visible('#end')).toBe(true);
-  expect(el('#next').hidden).toBe(true);
+  expect(el('#next').hidden).toBe(false);
 });
+test('the marches go on from there, and the last one ends the campaign', () => {
+  for (const mission of MARCH_IDS) {
+    seedDice(7);
+    play(mission, () => visible('#end'), 700);
+    expect(visible('#end'), mission).toBe(true);
+    expect(el('#next').hidden).toBe(mission === 'capital');
+  }
+}, 240000);
 test('pausing stops the fight, and going on starts it again', () => {
   app.start('church');
   app.pilot = null;

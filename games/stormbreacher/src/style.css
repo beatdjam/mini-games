@@ -859,9 +859,20 @@ button.alt:hover {
   padding: 4px 8px;
   font-size: 12px;
 }
-#title button + button.alt,
-#title button + button {
-  margin-left: 10px;
+#missions {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: 8px;
+}
+#missions button {
+  padding: 11px 26px 11px 18px;
+  font-size: 15px;
+  text-align: left;
+}
+@media (max-width: 900px) {
+  #missions {
+    grid-template-columns: repeat(2, max-content);
+  }
 }
 #prompt kbd[hidden] {
   display: none;

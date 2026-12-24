@@ -1,6 +1,6 @@
 // The shape of the saved data. Reading and writing storage is in app/storage.ts.
 import type { StoreMigration } from '@engine/core/index.ts';
-import type { Mission } from './types.ts';
+import { type Mission, MISSIONS } from '../data/areas.ts';
 
 export interface MissionRecord {
   clears: number;
@@ -9,7 +9,8 @@ export interface MissionRecord {
 }
 export interface SaveData {
   v: number;
-  roster: string[]; // name ids of the men who came through the beach last
+  roster: string[]; // name ids of the men who are still there, from the last mission won
+  fallen: string[]; // and of all who fell on the way since the landing
   records: Record<Mission, MissionRecord>;
 }
 export interface Settings {
@@ -17,21 +18,37 @@ export interface Settings {
   sens: number; // look speed
   mute: boolean;
 }
-export const SAVE_VERSION = 1;
-export const MIGRATIONS: readonly StoreMigration<SaveData>[] = [];
-
 const newRecord = (): MissionRecord => ({ clears: 0, bestSec: null, mostMen: 0 });
 export const defaultSave = (): SaveData => ({
   v: SAVE_VERSION,
   roster: [],
-  records: { drill: newRecord(), beach: newRecord(), church: newRecord() },
+  fallen: [],
+  records: Object.fromEntries(MISSIONS.map(id => [id, newRecord()])) as Record<Mission, MissionRecord>,
 });
+export const SAVE_VERSION = 2;
+// 2: the four marches, and the names of the fallen
+export const MIGRATIONS: readonly StoreMigration<SaveData>[] = [
+  [2, save => ({ ...save, fallen: save.fallen ?? [], records: { ...defaultSave().records, ...save.records } })],
+];
 export const defaultSettings = (): Settings => ({ lang: null, sens: 1, mute: false });
 
-export function recordClear(save: SaveData, mission: Mission, sec: number, men: readonly string[]): void {
+// a mission is open when the one before it was won
+export function isOpenTo(save: SaveData, mission: Mission): boolean {
+  const before = MISSIONS[MISSIONS.indexOf(mission) - 1];
+  return mission === 'drill' || mission === 'beach' || save.records[before].clears > 0;
+}
+export interface Outcome {
+  mission: Mission;
+  sec: number;
+  men: readonly string[];
+  fallen: readonly string[];
+}
+export function recordClear(save: SaveData, { mission, sec, men, fallen }: Outcome): void {
   const r = save.records[mission];
   r.clears++;
   r.bestSec = r.bestSec === null ? sec : Math.min(r.bestSec, sec);
   r.mostMen = Math.max(r.mostMen, men.length);
-  if (mission === 'beach') save.roster = [...men];
+  if (mission === 'drill') return;
+  save.roster = [...men];
+  save.fallen = mission === 'beach' ? [...fallen] : [...save.fallen, ...fallen];
 }

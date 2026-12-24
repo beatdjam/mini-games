@@ -132,7 +132,7 @@ export function beachBot(g: Game, mind: BotMind, skill: number): Controls {
   c.aim = faced(g) ?? c.aim;
   return c;
 }
-function withSappers(g: Game, mind: BotMind, c: Controls, enemies: Enemy[], nests: Enemy[]): Controls {
+export function withSappers(g: Game, mind: BotMind, c: Controls, enemies: Enemy[], nests: Enemy[]): Controls {
   const m = g.mech;
   const job = g.sappers;
   if (!job) return c;
@@ -174,7 +174,7 @@ interface Seen {
   near: { e: Enemy; d: number } | null;
   o: { x: number; z: number };
 }
-function standAndFight(g: Game, mind: BotMind, c: Controls, skill: number, seen: Seen): void {
+export function standAndFight(g: Game, mind: BotMind, c: Controls, skill: number, seen: Seen): void {
   const m = g.mech;
   const yawTo = (x: number, z: number): number => Math.atan2(-(x - m.x), -(z - m.z));
   const far = (e: { x: number; z: number }): number => Math.hypot(e.x - m.x, e.z - m.z);

@@ -6,10 +6,14 @@ import { makeDrillYard } from './world/drillYard.ts';
 import { makeFarTown, makeFortress, makeGateGun } from './world/fortress.ts';
 import { makeGround } from './world/ground.ts';
 import { makeProps } from './world/props.ts';
-import { makeSea, makeShips } from './world/sea.ts';
+import { makeRiver, makeSea, makeShips } from './world/sea.ts';
 import { makeSky } from './world/sky.ts';
 import type { World, WorldMaterials, WorldUniforms } from './world/types.ts';
-import { makeDrillWall, makeGate, makeWalls } from './world/walls.ts';
+import { makeDrillWall, makeGate, makeMarchWalls, makeWalls } from './world/walls.ts';
+import { makeBridge } from './world/bridge.ts';
+import { makeCapital } from './world/capital.ts';
+import { makeStation } from './world/station.ts';
+import { makeTown } from './world/town.ts';
 
 export type {
   Door,
@@ -46,7 +50,13 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
   const { doors, gateLine, gateCrack } = makeGate(scene, mats);
   walls.push(gateLine);
   walls.push(makeDrillWall(scene, mats));
+  walls.push(...makeMarchWalls(scene, mats));
   const drill = makeDrillYard(scene, mats);
+  makeRiver(scene, sea.material);
+  makeBridge(scene, mats);
+  makeTown(scene, mats);
+  makeStation(scene, mats);
+  makeCapital(scene, mats);
   const gun = makeGateGun(scene, mats);
   const far = makeFarTown(scene, mats);
   makeChurch(scene, mats, random);

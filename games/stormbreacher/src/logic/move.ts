@@ -1,5 +1,6 @@
 // Moving the mech over the ground: the edges of the field, the lines, and the things too big to walk through.
-import { AREAS, RUINS } from '../data/field.ts';
+import { AREAS } from '../data/areas.ts';
+import { RUINS } from '../data/field.ts';
 import { clamp } from './math.ts';
 import { footY } from './terrain.ts';
 import type { Game, Mech } from './types.ts';
@@ -32,6 +33,7 @@ export function moveMech(g: Game, dx: number, dz: number): void {
   }
   for (const e of g.enemies)
     if (e.kind === 'nest' || e.kind === 'tank') pushOut(m, e.x, e.z, e.kind === 'nest' ? NEST_R : TANK_R);
+  for (const t of g.march?.trucks ?? []) pushOut(m, t.x, t.z, t.dead ? 2.4 : 3.4);
   for (const [x, z] of RUINS) pushOut(m, x, z, RUIN_R);
   for (const w of g.walls)
     if (w.id >= g.zone && !w.gap && m.z < w.z + 2.6) {

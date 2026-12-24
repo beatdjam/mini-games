@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createRng } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
 import { DRILL, GATE_Z } from '../../data/field.ts';
+import { MARCH_IDS, type MarchId, ROUTES, wallIdOf } from '../../data/routes.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
 import { put } from './put.ts';
@@ -212,6 +213,22 @@ export function makeDrillWall(scene: THREE.Scene, mats: WorldMaterials): WorldWa
   const line = makeWallLine(scene, mats, next, 2, DRILL.wallZ, 5, 1.8, strip(-32, 32, [hole]));
   line.id = DRILL.wallId; // (built like the inner wall, with its cracks)
   return line;
+}
+
+// the lines across the marches; whatever stands beside them (house fronts, rails, parapets) is in their own files
+const MARCH_WIDTH: Record<MarchId, number> = { bridge: 10.6, town: 13.4, station: 26, capital: 22 };
+export function makeMarchWalls(scene: THREE.Scene, mats: WorldMaterials): WorldWall[] {
+  const { next } = createRng(63);
+  return MARCH_IDS.flatMap(march =>
+    ROUTES[march].walls.map((w, i) => {
+      const wide = MARCH_WIDTH[march];
+      const thick = w.opens === 'charge' ? 1.4 : 2.4;
+      const height = w.height - 0.4;
+      const line = makeWallLine(scene, mats, next, 2, w.z, height, thick, strip(-wide, wide, w.parts));
+      line.id = wallIdOf(march, i);
+      return line;
+    }),
+  );
 }
 
 export function makeGate(

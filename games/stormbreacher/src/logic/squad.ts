@@ -1,4 +1,5 @@
 // The men: where each one goes, how low he keeps, and whom he shoots.
+import { AREAS } from '../data/areas.ts';
 import { CHURCH, SQUAD } from '../data/tune.ts';
 import { alive, shoot } from './combat.ts';
 import { between } from './dice.ts';
@@ -108,6 +109,7 @@ function moveMan(g: Game, m: Man, o: Order, s: Scene, dt: number): Moved {
   const wasZ = m.z;
   m.x += vx * dt;
   m.z += vz * dt;
+  if (g.march) m.x = clamp(m.x, -AREAS[g.mission].half, AREAS[g.mission].half);
   for (const w of g.walls) {
     if (!w.gap || Math.abs(m.z - w.z) >= 1.3) continue;
     m.x = clamp(m.x, w.gap.x0 + 1.2, w.gap.x1 - 1.2);
@@ -147,16 +149,16 @@ function targetFor(g: Game, m: Man, s: Scene): Enemy | null {
   let near: number = SQUAD.range;
   if (ready && m.speed < 5.5)
     for (const e of g.enemies) {
-      if (e.hp <= 0 || e.kind === 'nest' || e.kind === 'ram') continue;
+      if (e.hp <= 0 || e.kind === 'nest' || e.kind === 'ram' || e.kind === 'sniper') continue;
       const d = Math.hypot(e.x - m.x, e.z - m.z);
-      const seen = g.mission === 'beach' || Math.hypot(e.x - g.mech.x, e.z - g.mech.z) < s.see || d < 8;
+      const seen = g.mission !== 'church' || Math.hypot(e.x - g.mech.x, e.z - g.mech.z) < s.see || d < 8;
       if (d >= near || !seen || !clearShot(g, m.z, e.z, m.x, e.x)) continue;
       near = d;
       target = e;
     }
   if (!g.mark) return target;
   const { e } = g.mark;
-  const seen = g.mission === 'beach' || g.night.dark < 0.5 || Math.hypot(e.x - g.mech.x, e.z - g.mech.z) < s.see + 6;
+  const seen = g.mission !== 'church' || g.night.dark < 0.5 || Math.hypot(e.x - g.mech.x, e.z - g.mech.z) < s.see + 6;
   if (Math.hypot(e.x - m.x, e.z - m.z) >= SQUAD.lockRange || !seen || !clearShot(g, m.z, e.z, m.x, e.x)) return target;
   g.mark.ready++;
   return ready && m.speed < 6.5 ? e : target;

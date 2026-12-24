@@ -2,6 +2,8 @@
 import { addSystem, defaultLang, el, lang, LANG, LOOP, setLang, startLoop, turnToward } from '@engine/core/index.ts';
 import * as THREE from 'three';
 import { underCrosshair } from '../logic/aim.ts';
+import { MISSIONS, nextMission } from '../data/areas.ts';
+import { isOpenTo } from '../logic/save.ts';
 import { alive } from '../logic/combat.ts';
 import { newSortie, retrySortie, stepSortie } from '../logic/sortie.ts';
 import type { Controls, Game, Mission } from '../logic/types.ts';
@@ -15,8 +17,17 @@ const STEP = 1 / 90; // the rules run at a fixed rate, whatever the screen does 
 const STEPS_MAX = 8; // in one frame; a slower computer gets a slower game instead of a jumpy one
 const PILOT_TURN = 6; // rad/s
 const LOST_AFTER = 1500; // ms from the defeat to its panel
-const END_AFTER: Record<Mission, number> = { drill: 0.5, beach: 11.5, church: 13 }; // seconds before the result
+const END_AFTER: Record<Mission, number> = {
+  drill: 0.5,
+  beach: 11.5,
+  church: 13,
+  bridge: 9,
+  town: 9,
+  station: 9,
+  capital: 13,
+}; // seconds before the result
 
+const buttonOf = (id: Mission): string => `#go${id[0].toUpperCase()}${id.slice(1)}`;
 export interface App {
   view: View;
   ready: Promise<void>; // the figures are loaded, a sortie can start
@@ -137,13 +148,9 @@ export function boot(): App {
     if (settled) return;
     settled = true;
     const sec = Math.round(g.clock);
-    settleClear(
-      g.mission,
-      sec,
-      alive(g).map(m => m.name),
-    );
+    settleClear({ mission: g.mission, sec, men: alive(g).map(m => m.name), fallen: g.fallen });
     input.letGo();
-    showEnd(g, sec);
+    showEnd(g, sec, save.fallen);
   }
 
   addSystem({
@@ -171,20 +178,23 @@ export function boot(): App {
   function offerDrill(): void {
     const { drill, beach } = save.records;
     const first = !drill.clears && !beach.clears;
-    el('#goDrill').classList.toggle('alt', !first);
-    el('#goBeach').classList.toggle('alt', first);
+    // the furthest one that is open stands out; a new player's is the drill
+    const open = MISSIONS.filter(id => isOpenTo(save, id));
+    const lit = first ? 'drill' : open[open.length - 1];
+    for (const id of MISSIONS) {
+      const button = el<HTMLButtonElement>(buttonOf(id));
+      button.disabled = !open.includes(id);
+      button.classList.toggle('alt', id !== lit);
+    }
   }
   function ready(): void {
     el('#loading').hidden = true;
     offerDrill();
-    for (const id of ['#goDrill', '#goBeach', '#goChurch']) el<HTMLButtonElement>(id).disabled = false;
   }
   function wirePage(): void {
     const on = (id: string, run: () => void): void => el(id).addEventListener('click', run);
-    on('#goBeach', () => start('beach'));
-    on('#goChurch', () => start('church'));
-    on('#next', () => start(ctx.g.mission === 'drill' ? 'beach' : 'church'));
-    on('#goDrill', () => start('drill'));
+    for (const id of MISSIONS) on(buttonOf(id), () => start(id));
+    on('#next', () => start(nextMission(ctx.g.mission) ?? ctx.g.mission));
     on('#replay', () => start(ctx.g.mission));
     on('#again', () => start(ctx.g.mission));
     on('#resume', resume);

@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { COLOR } from '../data/colors.ts';
 import { DRILL, GATE_Z } from '../data/field.ts';
-import { DRILL_TUNE, GATE_GUN, SHELL, WALKER } from '../data/tune.ts';
+import { CANNON, DRILL_TUNE, GATE_GUN, SHELL, WALKER } from '../data/tune.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
-import type { Walker } from '../logic/types.ts';
+import type { Cannon, Walker } from '../logic/types.ts';
 import { atLeast, type Ctx, laser, volumeAt } from './ctx.ts';
 import { battery } from './foeModels.ts';
+import { createMarchGuns } from './marchGuns.ts';
 import { U } from './world.ts';
 
 const SHELL_SEC = 0.09;
@@ -20,6 +21,8 @@ export interface BigGuns {
   // a shell from the muzzle to (x, z)
   shootGate: (c: Ctx, x: number, z: number) => void;
   shootWalker: (c: Ctx, x: number, z: number) => void;
+  shootCannon: (c: Ctx, from: Cannon, x: number, z: number) => void;
+  burstCannon: (c: Ctx, at: Cannon, n: number) => void;
   sendBack: (c: Ctx, d: { ok: boolean; fx: number; fz: number; d: number }) => void;
   burstWalker: (c: Ctx) => void;
   crackGate: (c: Ctx) => void; // the shell came back: the gate is cracked and the gun above it is hit
@@ -95,6 +98,8 @@ export function createBigGuns(c: Ctx): BigGuns {
     return { v, heat };
   });
   scene.add(halo, orb, walker.root);
+
+  const marchGuns = createMarchGuns(c);
 
   let flight: Flight | null = null;
   let wayBack: WayBack | null = null;
@@ -201,6 +206,23 @@ export function createBigGuns(c: Ctx): BigGuns {
     laser(ctx, muzzle, p.set(x, 2.4, z - 2.5), 0.04 + k * k * 0.25, 0.5 + k * 2);
     U.beam.value.set(0, DRILL.cannonZ, x / l, (z - DRILL.cannonZ) / l);
     U.beamP.value.set(1, 2.9, k, 0);
+  }
+  // the guns of the marches: the one that aims glows and draws its line
+  function drawCannons(ctx: Ctx, _dt: number): void {
+    const { g } = ctx;
+    const c = g.march?.cannons.find(o => o.st === 'aim');
+    U.beamP.value.x = 0;
+    haloMat.uniforms.k.value = 0;
+    if (!c) return;
+    const k = clamp(c.t / CANNON.aimSec, 0, 1);
+    marchGuns.muzzleOf(c, muzzle);
+    glowAt(muzzle, 5 + k * 22, k * k * 1.3);
+    const [dx, dz] = [c.tx - c.x, c.tz - c.z];
+    const l = Math.hypot(dx, dz) || 1;
+    laser(ctx, muzzle, p.set(c.tx, 1.2, c.tz), 0.04 + k * k * 0.25, 0.5 + k * 2);
+    U.beam.value.set(c.x, c.z, dx / l, dz / l);
+    U.beamP.value.set(1, CANNON.line, k, 0);
+    atLeast(ctx, k * k * 0.1);
   }
   // the shell stopped on the shield, before it is let go
   function drawCaught(ctx: Ctx): void {
@@ -336,9 +358,11 @@ export function createBigGuns(c: Ctx): BigGuns {
   return {
     draw(ctx, dt) {
       drawFlight(ctx, dt);
+      marchGuns.draw(ctx, dt);
       if (ctx.g.mission !== 'church') walker.root.visible = false;
       if (ctx.g.mission === 'church') drawWalker(ctx, dt);
       else if (ctx.g.mission === 'drill') drawDrillGun(ctx, dt);
+      else if (ctx.g.march) drawCannons(ctx, dt);
       else {
         drawGateGun(ctx, dt);
         drawGateFall(ctx, dt);
@@ -357,8 +381,18 @@ export function createBigGuns(c: Ctx): BigGuns {
     sendBack(ctx, d) {
       const m = ctx.g.mech;
       const sec = Math.max(0.2, d.d / SHELL.speed);
-      const rise = { church: 5.5, beach: 3.5, drill: 0 }[ctx.g.mission];
+      const rise = ctx.g.march ? 3.5 : { church: 5.5, beach: 3.5, drill: 0 }[ctx.g.mission as 'church'];
       wayBack = { t: 0, sec, hits: d.ok, rise, x: m.x + d.fx * 3, z: m.z + d.fz * 3, fx: d.fx, fz: d.fz };
+    },
+    shootCannon(ctx, from, x, z) {
+      marchGuns.muzzleOf(from, muzzle);
+      shoot(ctx, muzzle, new THREE.Vector3(x, 2.4, z), 2.6);
+    },
+    burstCannon(ctx, at, n) {
+      for (let i = 0; i < n; i++) {
+        const [x, y, z] = [at.x + lookBetween(-3, 3), at.y + lookBetween(-3, 1.5), at.z + lookBetween(-3, 3)];
+        ctx.fx.boom(x, y, z, lookBetween(1.6, 3), { air: true, metal: true, chunks: 14, shake: 0.9 });
+      }
     },
     burstWalker(ctx) {
       walker.body.getWorldPosition(p);

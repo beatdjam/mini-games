@@ -1,6 +1,6 @@
 // The HUD: what to do, how the squad stands, and the ring of pressure around the crosshair.
 import { el, t } from '@engine/core/index.ts';
-import { PRESSURE, SALVO, SQUAD } from '../../data/tune.ts';
+import { PRESSURE, SALVO, SQUAD, WALKER } from '../../data/tune.ts';
 import { alive } from '../../logic/combat.ts';
 import type { Game, Objective } from '../../logic/types.ts';
 import { angDiff } from '../../logic/math.ts';
@@ -24,9 +24,10 @@ export interface Hud {
 }
 
 function goalNote(g: Game, o: Objective): string {
-  if (o.hits !== undefined) return t('goal.hits', { n: o.hits });
+  if (o.hits !== undefined) return t('goal.hits', { n: o.hits, of: o.hitsOf ?? WALKER.hits });
   if (o.home) return t('goal.outside', { n: o.home.left });
-  if (o.targets !== undefined) return t('goal.targets', { n: o.targets });
+  if (o.targets !== undefined)
+    return o.key === 'snipers' ? t('goal.snipersLeft', { n: o.targets }) : t('goal.targets', { n: o.targets });
   if (o.key === 'drillWait') return '';
   if (o.dawn !== undefined) return '';
   if (o.fuse !== undefined) {
@@ -47,7 +48,7 @@ function drawGoal(g: Game, on: boolean): void {
   // the bar at the top: the charges, the night, or how many are back
   let bar: [words: string, part: number] | null = null;
   if (o?.fuse !== undefined) bar = [t('bar.fuse'), o.fuse];
-  else if (o?.dawn !== undefined) bar = [t('bar.dawn'), o.dawn];
+  else if (o?.dawn !== undefined) bar = [o.key === 'holdOut' ? t('bar.holdOut') : t('bar.dawn'), o.dawn];
   else if (o?.home) bar = [t('bar.home', { ...o.home }), o.home.done / Math.max(1, o.home.all)];
   show(el('#sap'), on && !!bar);
   if (!bar) return;
@@ -65,7 +66,11 @@ function drawSquad(g: Game): void {
   const lying = g.wounded.filter(w => !w.dead);
   const out = lying.filter(w => w.outside).length;
   const words = out ? t('men.woundedOut', { n: lying.length, out }) : t('men.wounded', { n: lying.length });
-  setText(el('#wnd'), g.mission === 'church' ? words : '');
+  const trucks = g.march?.trucks ?? [];
+  const driving = trucks.filter(o => !o.dead);
+  const armour = Math.round((100 * driving.reduce((a, o) => a + o.hp / o.maxHp, 0)) / Math.max(1, driving.length));
+  const convoy = trucks.length ? t('men.trucks', { n: driving.length, of: trucks.length, armour }) : '';
+  setText(el('#wnd'), g.mission === 'church' ? words : convoy);
 }
 function pressureWords(g: Game, need: number): string {
   const m = g.mech;

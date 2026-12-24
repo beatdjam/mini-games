@@ -6,7 +6,7 @@ import { between } from './dice.ts';
 import { clamp, lerp } from './math.ts';
 import type { Game, Wall, WallPart } from './types.ts';
 
-const NO_WALL_Z = -1e4; // only the beach has a line in front
+const NO_WALL_Z = -1e4; // no line in front
 
 export const inPart = (p: WallPart, x: number, pad = 0): boolean => x > p.x0 + pad && x < p.x1 - pad;
 export const holeAt = (w: Wall, x: number, pad = 0): WallPart | undefined =>
@@ -14,8 +14,8 @@ export const holeAt = (w: Wall, x: number, pad = 0): WallPart | undefined =>
 // the line that is still shut
 export const nextWall = (g: Game): Wall | undefined => g.walls.find(w => !w.gap);
 export function frontZ(g: Game): number {
-  if (g.mission !== 'beach') return NO_WALL_Z;
-  return nextWall(g)?.z ?? GATE_Z;
+  if (g.mission === 'beach') return nextWall(g)?.z ?? GATE_Z;
+  return (g.march && nextWall(g)?.z) ?? NO_WALL_Z;
 }
 // Does a wall stop someone at x going from z0 to z1? `pad`: how near he may come.
 export function wallStops(g: Game, x: number, z0: number, z1: number, pad: number): boolean {
@@ -26,10 +26,11 @@ export function wallStops(g: Game, x: number, z0: number, z1: number, pad: numbe
   }
   return false;
 }
-// Shots pass over the wire, and through holes.
+const isLow = (w: Wall): boolean => w.height < 2.5;
+// Shots pass over the wire and the barricades, and through holes.
 export function clearShot(g: Game, z0: number, z1: number, x0: number, x1: number): boolean {
   for (const w of g.walls) {
-    if (w.id === 0 || (z0 - w.z) * (z1 - w.z) >= 0) continue;
+    if (isLow(w) || (z0 - w.z) * (z1 - w.z) >= 0) continue;
     if (!holeAt(w, lerp(x0, x1, (w.z - z0) / (z1 - z0)))) return false;
   }
   return true;
@@ -37,6 +38,11 @@ export function clearShot(g: Game, z0: number, z1: number, x0: number, x1: numbe
 
 // The squad takes the line: a checkpoint, and everyone runs through the hole.
 export function secure(g: Game, w: Wall, p: WallPart): void {
+  if (g.mission !== 'beach') {
+    for (const e of g.enemies) if (e.kind === 'nest' && Math.abs(e.z - w.z) < 12) e.doom = g.t + between(0.4, 1.4);
+    g.emit('secure', { wall: w, part: p });
+    return;
+  }
   g.zone = w.id + 1;
   g.checkpoint = { x: p.cx, z: w.z - 7, zone: g.zone, men: alive(g).length, flags: { ...g.flags } };
   g.bullets = g.bullets.filter(b => b.ours);
@@ -77,7 +83,7 @@ export function breakWall(g: Game, w: Wall, p: WallPart): void {
   p.alive = false;
   if (!w.gap) {
     w.gap = p;
-    if (g.mission === 'beach') secure(g, w, p);
+    if (g.mission !== 'drill') secure(g, w, p);
   }
   g.emit('wall', { wall: w, part: p });
   slowDown(g, 0.22, 0.32);

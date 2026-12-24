@@ -4,7 +4,7 @@ import { SQUAD_NAMES } from '../data/names.ts';
 import { between, roll } from './dice.ts';
 import { forward, yawTo } from './math.ts';
 import { footY, groundY } from './terrain.ts';
-import type { DamageSource, Drop, Enemy, Game, LostWhy, Man, Speaker, Wounded } from './types.ts';
+import type { DamageSource, Drop, Enemy, Game, LostWhy, Man, Speaker, Truck, Wounded } from './types.ts';
 
 let nextId = 1;
 export const newId = (): number => nextId++;
@@ -217,6 +217,15 @@ export function hurtEnemy(g: Game, e: Enemy, amount: number, src: DamageSource):
   if (e.kind === 'hound') blast(g, { x: e.x, z: e.z, r: 3.6, enemy: 26, men: 0 });
 }
 
+export function hurtTruck(g: Game, t: Truck, damage: number): void {
+  if (t.dead || g.phase !== 'play') return;
+  t.hp -= damage;
+  if (t.hp > 0) return;
+  t.dead = true;
+  t.speed = 0;
+  g.emit('truckLost', t);
+  if (g.march?.trucks.every(o => o.dead)) lose(g, 'convoy');
+}
 export function blast(g: Game, b: { x: number; z: number; r: number; enemy: number; men: number }): void {
   for (const e of g.enemies) {
     if (e.hp <= 0) continue;
@@ -224,6 +233,7 @@ export function blast(g: Game, b: { x: number; z: number; r: number; enemy: numb
     if (d < b.r) hurtEnemy(g, e, b.enemy * (1 - (Math.max(0, d) / b.r) * 0.5), 'blast');
   }
   if (!b.men) return;
+  for (const t of g.march?.trucks ?? []) if (Math.hypot(t.x - b.x, t.z - b.z) < b.r + 1.5) hurtTruck(g, t, b.men * 0.6);
   for (const m of everyone(g)) {
     const d = Math.hypot(m.x - b.x, m.z - b.z);
     if (d < b.r) hurtMan(g, m, b.men * (1 - (d / b.r) * 0.6));

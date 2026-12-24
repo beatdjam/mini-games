@@ -1,6 +1,6 @@
 // Shots in the air, and what each one meets first: the shield, the mech, a man, an enemy, a wall, the ground.
 import { MECH } from '../data/tune.ts';
-import { blast, everyone, hurtEnemy, hurtMan, hurtMech, isLying } from './combat.ts';
+import { blast, everyone, hurtEnemy, hurtMan, hurtMech, hurtTruck, isLying } from './combat.ts';
 import { roll } from './dice.ts';
 import { clamp, forward, lerp } from './math.ts';
 import { groundY } from './terrain.ts';
@@ -61,8 +61,18 @@ function onMen(g: Game, b: Bullet): boolean {
       b.passed = true;
       continue;
     }
-    hurtMan(g, p, b.damage * (g.mission === 'beach' ? FLESH.beach : lying ? FLESH.lying : FLESH.church));
+    hurtMan(g, p, b.damage * (g.mission !== 'church' ? FLESH.beach : lying ? FLESH.lying : FLESH.church));
     g.emit('manHit', b);
+    if (b.shell) shellBurst(g, b);
+    return true;
+  }
+  return false;
+}
+function onTrucks(g: Game, b: Bullet): boolean {
+  for (const t of g.march?.trucks ?? []) {
+    if (t.dead || Math.abs(b.x - t.x) > 1.4 || Math.abs(b.z - t.z) > 3.2 || b.y > t.y + 3) continue;
+    hurtTruck(g, t, b.damage);
+    g.emit('truckHit', { x: b.x, y: b.y, z: b.z });
     if (b.shell) shellBurst(g, b);
     return true;
   }
@@ -85,7 +95,7 @@ function onEnemies(g: Game, b: Bullet, was: Point): boolean {
 }
 function onWall(g: Game, b: Bullet, was: Point): boolean {
   const hit = g.walls.some(
-    w => (was.z - w.z) * (b.z - w.z) <= 0 && w.id > 0 && b.y < w.height - 0.4 && !holeAt(w, b.x),
+    w => (was.z - w.z) * (b.z - w.z) <= 0 && w.height > 2.5 && b.y < w.height - 0.4 && !holeAt(w, b.x),
   );
   if (!hit) return false;
   g.emit('spat', { x: b.x, y: b.y, z: was.z, ours: b.ours });
@@ -107,7 +117,9 @@ export function stepBullets(g: Game, dt: number): void {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.z += b.vz * dt;
-    const met = b.ours ? onEnemies(g, b, was) : onShield(g, b, was) || onMech(g, b, was) || onMen(g, b);
+    const met = b.ours
+      ? onEnemies(g, b, was)
+      : onShield(g, b, was) || onMech(g, b, was) || onMen(g, b) || onTrucks(g, b);
     if (met || onWall(g, b, was) || onGround(g, b)) continue;
     g.bullets[n++] = b;
   }

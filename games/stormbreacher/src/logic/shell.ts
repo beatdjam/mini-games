@@ -3,16 +3,27 @@
 import { DRILL, GATE_Z } from '../data/field.ts';
 import { SHELL } from '../data/tune.ts';
 import { angDiff, forward, yawTo } from './math.ts';
-import type { Game } from './types.ts';
+import type { Cannon, Game } from './types.ts';
 
 export function catchShell(g: Game): void {
   const m = g.mech;
   m.shell = true;
   m.press = Math.min(99, m.press + SHELL.pressure);
 }
+// of the guns that still fire, the one the mech faces
+function aimedCannon(g: Game): Cannon | null {
+  const m = g.mech;
+  const off = (c: Cannon): number => Math.abs(angDiff(m.yaw, yawTo(m.x, m.z, c.x, c.z)));
+  return (
+    g.march?.cannons
+      .filter(c => c.st !== 'dead')
+      .reduce<Cannon | null>((a, c) => (a && off(a) <= off(c) ? a : c), null) ?? null
+  );
+}
 // what the shell can break: the battery that walks, the fortress gate, or the old gun of the drill
 function goalOf(g: Game): { x: number; z: number } | null {
   if (g.mission === 'church') return g.night.walker;
+  if (g.march) return aimedCannon(g);
   return { x: 0, z: g.mission === 'drill' ? DRILL.cannonZ : GATE_Z };
 }
 // Sends it the way the mech faces. `g.thrown` runs down until it lands (null: it missed).

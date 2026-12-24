@@ -1,6 +1,7 @@
 // Wet ground that also carries every warning mark.
 import * as THREE from 'three';
 import { FIELD_HALF } from '../../data/field.ts';
+import { type MarchId, ROUTES } from '../../data/routes.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { NOISE_GLSL } from '../geo.ts';
 import type { WorldUniforms } from './types.ts';
@@ -13,6 +14,7 @@ const GROUND_COLOR_REPLACEMENT = `
   vec3 mud=mix(vec3(.026,.021,.016),vec3(.07,.057,.043),a2);
   vec3 gc=mix(sand,mud,clamp(inland+(a1-.5)*1.5,0.,1.));
   gc=mix(gc,vec3(.085,.085,.082)*(.7+a2*.6),smoothstep(-205.,-216.,vW.z)*step(-450.,vW.z)*.85);
+  gc=mix(gc,vec3(.075,.074,.07)*(.65+a2*.6),step(vW.z,-1750.));
   float wet=smoothstep(.5,.6,a1+(.5-a2)*.16)*(1.-smoothstep(.6,2.5,vW.y));
   wet=max(wet,smoothstep(-.35,-.9,vW.y));
   gc*=mix(1.,.5,wet);
@@ -115,4 +117,8 @@ export function makeGround(scene: THREE.Scene, uniforms: WorldUniforms): void {
   addGroundPlane(scene, material, 150, 310, 150, 310, -120);
   addGroundPlane(scene, material, 190, 170, 160, 144, -640);
   addGroundPlane(scene, material, 130, 190, 65, 95, -1040);
+  const middle = (id: MarchId): number => (ROUTES[id].startZ + ROUTES[id].endZ) / 2;
+  addGroundPlane(scene, material, 200, 330, 50, 110, middle('bridge'));
+  for (const id of ['town', 'station', 'capital'] as const)
+    addGroundPlane(scene, material, 150, 330, 50, 110, middle(id));
 }

@@ -1,12 +1,15 @@
 // The enemies, drawn part by part as instances, their shots, and what is left of the big ones.
 import * as THREE from 'three';
-import { RETURN } from '../data/tune.ts';
+import { BRIDGE } from '../data/routes.ts';
+import { RETURN, SNIPER } from '../data/tune.ts';
 import { clamp, damp } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
 import type { Enemy } from '../logic/types.ts';
 import { type Ctx, laser } from './ctx.ts';
 import { parts, pillbox } from './foeModels.ts';
+import { barge } from './march/boats.ts';
+import { sniper } from './march/sniper.ts';
 
 type PartGeometry = ReturnType<typeof parts.gruntBody>;
 export interface Wreck {
@@ -22,7 +25,7 @@ export interface FoeView {
   nests: { model: THREE.Object3D; enemy: number }[];
 }
 const TANK_LOCK = 1.25; // s, the length of the aiming line (logic/foes.ts)
-const FEW = { grunts: 36, hounds: 20, tanks: 3, rams: 4, nests: 4, targets: 3 }; // as many as can be drawn at once
+const FEW = { grunts: 36, hounds: 20, tanks: 3, rams: 4, nests: 4, targets: 3, snipers: 4, barges: 4 }; // as many as can be drawn at once
 
 // one part of a kind of enemy: call `add` for each one alive, then `end`
 function instanced(scene: THREE.Scene, geo: PartGeometry, max: number, solid: THREE.Material, glow: THREE.Material) {
@@ -72,6 +75,8 @@ export function createFoeView(c: Ctx): FoeView {
     tankTurret: part(parts.tankTurret(), FEW.tanks),
     ram: part(parts.ramBody(), FEW.rams),
     target: part(parts.target(), FEW.targets),
+    sniper: part(sniper(), FEW.snipers),
+    barge: part(barge(), FEW.barges),
   };
   const nests = Array.from({ length: FEW.nests }, () => {
     const model = pillbox(c.mats.concrete, c.mats.glow);
@@ -139,6 +144,19 @@ export function createFoeView(c: Ctx): FoeView {
     a.set(e.x - Math.sin(e.turret) * 5, e.y + 2.35, e.z - Math.cos(e.turret) * 5);
     laser(ctx, a, b.set(m.x, m.y + 2.2, m.z), 0.05 + near * 0.16, 0.6 + near * 2);
   }
+  function drawSniper(ctx: Ctx, e: Enemy): void {
+    pieces.sniper.add(place(e.x, e.y + e.lift, e.z, e.yaw), e.flash);
+    if (e.lock <= 0 || !e.target) return;
+    const near = 1 - e.lock / SNIPER.aimSec;
+    a.set(e.x, e.y + e.lift + 1.4, e.z);
+    laser(ctx, a, b.set(e.target.x, e.target.y + 1.2, e.target.z), 0.03 + near * 0.07, 0.8 + near * 2.4);
+  }
+  function drawBarge(ctx: Ctx, e: Enemy): void {
+    const y = BRIDGE.waterY + Math.sin(ctx.t * 1.3 + e.id) * 0.12;
+    pieces.barge.add(place(e.x, y, e.z, e.yaw), e.flash);
+    const glow = { l: 0.05, sp: 0, vy: 0, c: [5, 0.7, 0.2] as [number, number, number], a: e.warm * 0.6 };
+    if (e.warm > 0) ctx.fx.fire(e.x, e.y + e.lift + 2.4, e.z, 0.5 + e.warm, glow);
+  }
   function drawNest(ctx: Ctx, e: Enemy, dt: number): void {
     const taken = (id: number): boolean => ctx.g.enemies.some(o => o.id === id && o.hp > 0);
     const nest = nests.find(n => n.enemy === e.id) ?? nests.find(n => !taken(n.enemy));
@@ -191,6 +209,8 @@ export function createFoeView(c: Ctx): FoeView {
         else if (e.kind === 'ram') drawRam(ctx, e);
         else if (e.kind === 'target') pieces.target.add(place(e.x, e.y, e.z, 0), e.flash);
         else if (e.kind === 'tank') drawTank(ctx, e);
+        else if (e.kind === 'sniper') drawSniper(ctx, e);
+        else if (e.kind === 'barge') drawBarge(ctx, e);
         else drawNest(ctx, e, dt);
       }
       for (const p of Object.values(pieces)) p.end();
