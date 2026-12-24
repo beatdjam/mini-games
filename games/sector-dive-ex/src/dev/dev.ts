@@ -15,7 +15,7 @@ import { renderBase } from '../screens/base.ts';
 import { DEV_VIEWS } from './views/index.ts';
 import { findDevView } from './views/view.ts';
 // ================= dev hooks =================
-// URL hash hooks for checking the game without playing it by hand. See SPEC.md, chapter 10.
+// URL hash hooks for checking the game without playing it by hand. See spec/13-dev.md.
 
 // dev: ?plain draws every sector the plain way (no sector's own look), to compare with what was there before
 if (new URLSearchParams(location.search).has('plain')) {

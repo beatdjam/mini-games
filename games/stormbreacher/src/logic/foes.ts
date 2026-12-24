@@ -9,7 +9,7 @@ import { groundY } from './terrain.ts';
 import type { Drop, Enemy, Game } from './types.ts';
 import { clearShot, frontZ, wallStops } from './walls.ts';
 
-const BARGE = { cycle: 5.4, fire: 2.6 };
+const BARGE = { cycle: 5.4, fire: 2.6, menShare: 0.85, damage: 6 };
 const GRUNT = { speed: 5.4, tooNear: 7, menShare: 0.62, salvoMenShare: 0.4 };
 const HOUND_SPEED = 11.5;
 const RAM = { speed: 1.9, heldSpeed: 0.2, blast: 9, men: 120 };
@@ -322,9 +322,9 @@ function stepBarge(g: Game, e: Enemy, dist: number, dt: number): void {
   const u = (e.t + e.offset) % BARGE.cycle;
   e.warm = u > BARGE.cycle - NEST.warm ? (u - BARGE.cycle + NEST.warm) / NEST.warm : 0;
   e.firing = u < BARGE.fire && dist < 60;
-  if (u < e.cycleWas) e.target = pickTarget(g, e, 0.5);
+  if (u < e.cycleWas) e.target = pickTarget(g, e, BARGE.menShare);
   e.cycleWas = u;
-  const target = targetOf(g, e, 0.5);
+  const target = targetOf(g, e, BARGE.menShare);
   e.yaw = yawTo(e.x, e.z, target.x, target.z);
   if (!e.firing || e.cd > 0) return;
   e.cd = NEST.everySec;
@@ -336,7 +336,7 @@ function stepBarge(g: Game, e: Enemy, dist: number, dt: number): void {
     to: [target.x, target.y + (target === m ? 2.4 : 1), target.z + sweep],
     speed: 54,
     spread: 1,
-    damage: 3.4,
+    damage: BARGE.damage,
     pressure: 0.7,
   });
   g.emit('bargeGun', e);

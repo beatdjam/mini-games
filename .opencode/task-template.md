@@ -21,11 +21,12 @@
 ## 変更内容
 
 1. `<file>`: <何をどう変えるか>
-2. `games/<game-id>/SPEC.md` <行範囲>: <対応する記述の直し>（章を `spec/` に分けたゲーム（今は stormbreacher と guild-of-lanterns）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次）
+2. `games/<game-id>/SPEC.md` <行範囲>: <対応する記述の直し>（章を `spec/` に分けたゲーム（今は stormbreacher・guild-of-lanterns・sector-dive-ex）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次）
 
 ## やらないこと
 
-- <触らないファイル・範囲>
+- <触らないファイル・範囲。並べて回す票があれば、そちらが触るファイル>
+- <物を置く・形を作る票だけ> 置いてはいけない範囲を寸法で書く（例: 歩く所（x が -4〜4 m）に置かない）
 - commit・push はしない
 
 ## 完了条件
