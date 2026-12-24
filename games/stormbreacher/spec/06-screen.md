@@ -23,4 +23,8 @@
 
 ## 素材
 
-歩兵の形は `assets/human.glb`（Quaternius、CC0）。装備と腕の構えはコードで足す（`src/view/soldiers.ts`）。
+歩兵の体と動きは `assets/human.glb`（Quaternius、CC0）。その上に、コードで組んだ物を着せる。
+
+- ヘルメット・胸の装備と背嚢・銃: `src/view/soldierKit.ts`。作者が Muse で作ったモデルを、画面に並べる人数に合わせて軽くした
+- ズボン・ブーツ・袖: `src/view/soldierLimbs.ts`。関節から関節へ置く。全員分をまとめて描く
+- 構えとしゃがみ: `src/view/soldiers.ts`

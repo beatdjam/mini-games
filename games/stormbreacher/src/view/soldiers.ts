@@ -4,13 +4,18 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import humanUrl from '../../assets/human.glb?url';
 import type { Man, Wounded } from '../logic/types.ts';
-import { Build } from './geo.ts';
+import { createSoldierKit, type SoldierKit } from './soldierKit.ts';
+import { createSoldierLimbs, type SoldierLimbs } from './soldierLimbs.ts';
 
 type Soldier = Man | Wounded;
 type AnimationName = 'Run' | 'Walk' | 'Idle' | 'Death';
 
 const ANIMATION_NAMES: AnimationName[] = ['Run', 'Walk', 'Idle', 'Death'];
 const UP = new THREE.Vector3(0, 1, 0);
+// where the kit hangs, from the head and the upper spine (m, front is +z)
+const HELMET_AT = new THREE.Vector3(0, 0.19, 0.01);
+const HELMET_SIZE = 1.3; // the figure's head is larger than the kit's
+const CARRIER_AT = new THREE.Vector3(0, -0.02, 0);
 const aimQuaternion = new THREE.Quaternion();
 const parentQuaternion = new THREE.Quaternion();
 const upperPosition = new THREE.Vector3();
@@ -26,12 +31,6 @@ const rightDirection = new THREE.Vector3();
 const polePoint = new THREE.Vector3();
 const rifleEuler = new THREE.Euler();
 const workQuaternion = new THREE.Quaternion();
-
-interface Parts {
-  helmet: THREE.BufferGeometry;
-  pack: THREE.BufferGeometry;
-  rifle: THREE.BufferGeometry;
-}
 
 export interface SoldierView {
   root: THREE.Group;
@@ -51,34 +50,7 @@ export interface SoldierView {
 export interface Squad {
   list: SoldierView[];
   pose(s: SoldierView, man: Soldier, dt: number): void;
-}
-
-function solidOf(build: Build): THREE.BufferGeometry {
-  const { solid } = build.geos();
-  if (!solid) throw new Error('a part of the kit has no shape');
-  return solid;
-}
-// Helmet, pack and rifle, in metres.
-function buildParts(): Parts {
-  const helmet = solidOf(
-    new Build()
-      .add(new THREE.SphereGeometry(0.196, 16, 9, 0, 6.3, 0, 1.6), '#4b523b', 0, 0, 0)
-      .add(new THREE.CylinderGeometry(0.2, 0.236, 0.045, 16), '#40462f', 0, -0.005, 0),
-  );
-  const pack = solidOf(
-    new Build()
-      .box(0.34, 0.4, 0.17, '#5a5238', 0, 0, 0, { c: 0.05 })
-      .cyl(0.075, 0.075, 0.4, '#6d6a4c', 0, 0.24, 0, { rz: Math.PI / 2, seg: 8 })
-      .box(0.13, 0.17, 0.09, '#463f2b', -0.12, -0.07, 0.11, { c: 0.02 }),
-  );
-  const rifle = solidOf(
-    new Build()
-      .box(0.045, 0.07, 0.5, '#4a2f1d', 0, 0, 0.06, { c: 0.012 })
-      .box(0.05, 0.13, 0.27, '#4a2f1d', 0, -0.035, 0.4, { c: 0.015 })
-      .cyl(0.013, 0.013, 0.62, '#24282b', 0, 0.026, -0.42, { rx: Math.PI / 2, seg: 6 })
-      .box(0.036, 0.05, 0.22, '#24282b', 0, 0.035, 0.12, { c: 0.008 }),
-  );
-  return { helmet, pack, rifle };
+  finish(): void; // once a frame, after the last man
 }
 
 function findSourceMesh(scene: THREE.Object3D): THREE.SkinnedMesh {
@@ -132,7 +104,7 @@ function makeCloth(minY: number, height: number): THREE.MeshStandardMaterial {
 function makeSoldier(
   source: THREE.Group,
   cloth: THREE.MeshStandardMaterial,
-  parts: Parts,
+  parts: SoldierKit,
   kit: THREE.Material,
   animations: THREE.AnimationClip[],
   index: number,
@@ -151,8 +123,9 @@ function makeSoldier(
   o.scale.multiplyScalar(scale);
   o.rotation.y = Math.PI;
   const helm = new THREE.Mesh(parts.helmet, kit);
-  const pack = new THREE.Mesh(parts.pack, kit);
+  const pack = new THREE.Mesh(parts.carrier, kit);
   const rifle = new THREE.Mesh(parts.rifle, kit);
+  helm.scale.setScalar(HELMET_SIZE);
   helm.castShadow = true;
   pack.castShadow = true;
   rifle.castShadow = true;
@@ -215,6 +188,31 @@ function solveArm(
   lowerPosition.normalize();
   aimBone(upper, lowerPosition.clone());
   aimBone(lower, endPosition.clone());
+}
+
+const shoulder = new THREE.Vector3();
+const middle = new THREE.Vector3();
+const end = new THREE.Vector3();
+const front = new THREE.Vector3();
+const SIDES = ['Left', 'Right'];
+// trousers and sleeves along the bones, where the pose has put them
+function dressLimbs(s: SoldierView, limbs: SoldierLimbs): void {
+  const { bones } = s;
+  s.root.updateMatrixWorld(true);
+  bones.Hips.getWorldQuaternion(workQuaternion);
+  front.set(0, 0, 1).applyQuaternion(workQuaternion);
+  for (const side of SIDES) {
+    bones[`${side}UpLeg`].getWorldPosition(shoulder);
+    bones[`${side}Leg`].getWorldPosition(middle);
+    bones[`${side}Foot`].getWorldPosition(end);
+    limbs.lay('thigh', shoulder, middle, front);
+    limbs.lay('shin', middle, end, front);
+    bones[`${side}Arm`].getWorldPosition(shoulder);
+    bones[`${side}ForeArm`].getWorldPosition(middle);
+    bones[`${side}Hand`].getWorldPosition(end);
+    limbs.lay('sleeve', shoulder, middle, front);
+    limbs.lay('forearm', middle, end, front);
+  }
 }
 
 function isWounded(person: Soldier): person is Wounded {
@@ -302,12 +300,12 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
   }
   bones.Head.getWorldPosition(firstPoint);
   bones.Head.getWorldQuaternion(workQuaternion);
-  s.helm.position.copy(firstPoint).add(secondPoint.set(0, 0.19, 0.01).applyQuaternion(workQuaternion));
+  s.helm.position.copy(firstPoint).add(secondPoint.copy(HELMET_AT).applyQuaternion(workQuaternion));
   s.root.worldToLocal(s.helm.position);
   s.helm.quaternion.copy(s.root.quaternion).invert().multiply(workQuaternion);
   bones.Spine2.getWorldPosition(firstPoint);
   bones.Spine2.getWorldQuaternion(workQuaternion);
-  s.pack.position.copy(firstPoint).add(secondPoint.set(0, 0.02, -0.2).applyQuaternion(workQuaternion));
+  s.pack.position.copy(firstPoint).add(secondPoint.copy(CARRIER_AT).applyQuaternion(workQuaternion));
   s.root.worldToLocal(s.pack.position);
   s.pack.quaternion.copy(s.root.quaternion).invert().multiply(workQuaternion);
 }
@@ -321,12 +319,20 @@ export async function loadSoldiers(scene: THREE.Scene, mats: { kit: THREE.Materi
   const minY = bounds.min.y;
   const height = bounds.max.y - bounds.min.y;
   const cloth = makeCloth(minY, height);
-  const parts = buildParts();
+  const parts = createSoldierKit();
+  const limbs = createSoldierLimbs(scene, mats.kit, count);
   const list: SoldierView[] = [];
   for (let i = 0; i < count; i++) {
     const soldier = makeSoldier(gltf.scene, cloth, parts, mats.kit, gltf.animations, i);
     scene.add(soldier.root);
     list.push(soldier);
   }
-  return { list, pose: poseSoldier };
+  return {
+    list,
+    pose(s, man, dt) {
+      poseSoldier(s, man, dt);
+      dressLimbs(s, limbs);
+    },
+    finish: limbs.finish,
+  };
 }

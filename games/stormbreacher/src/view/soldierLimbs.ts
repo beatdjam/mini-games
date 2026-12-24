@@ -1,0 +1,101 @@
+// Trousers, boots and sleeves over the thin figure underneath. Every limb of every man is one instance of a few shapes,
+// laid from joint to joint, so they cost four draws however many men there are.
+import * as THREE from 'three';
+import { Build } from './geo.ts';
+
+type LimbKind = 'thigh' | 'shin' | 'sleeve' | 'forearm';
+export interface SoldierLimbs {
+  // lays a limb from one joint to the next; `front` is the way the man's knees or elbows look
+  lay: (kind: LimbKind, from: THREE.Vector3, to: THREE.Vector3, front: THREE.Vector3) => void;
+  finish: () => void; // call once a frame, after all the men
+}
+const CLOTH = {
+  trousers: '#3b402d',
+  dark: '#2b3022',
+  pocket: '#4d4a36',
+  boot: '#4a3b2a',
+  sole: '#1d1a16',
+  glove: '#33322a',
+};
+
+// Each shape hangs from its joint down to -length, its front at +z.
+interface LimbShape {
+  length: number; // m
+  geometry: THREE.BufferGeometry;
+}
+function shape(length: number, build: Build): LimbShape {
+  const { solid } = build.geos();
+  if (!solid) throw new Error('a limb has no shape');
+  return { length, geometry: solid };
+}
+function shapes(): Record<LimbKind, LimbShape> {
+  const thigh = new Build()
+    .cyl(0.098, 0.082, 0.42, CLOTH.trousers, 0, -0.21, 0, { seg: 8 })
+    .box(0.05, 0.16, 0.14, CLOTH.pocket, 0.09, -0.24, 0)
+    .box(0.05, 0.16, 0.14, CLOTH.pocket, -0.09, -0.24, 0);
+  const shin = new Build()
+    .cyl(0.08, 0.066, 0.3, CLOTH.trousers, 0, -0.15, 0, { seg: 8 })
+    .box(0.125, 0.15, 0.06, CLOTH.dark, 0, -0.01, 0.065) // knee pad
+    .cyl(0.07, 0.076, 0.17, CLOTH.boot, 0, -0.35, 0, { seg: 8 })
+    .box(0.115, 0.09, 0.27, CLOTH.boot, 0, -0.42, 0.05)
+    .box(0.125, 0.035, 0.29, CLOTH.sole, 0, -0.465, 0.05);
+  const sleeve = new Build()
+    .cyl(0.076, 0.062, 0.28, CLOTH.trousers, 0, -0.14, 0, { seg: 7 })
+    .ball(0.078, CLOTH.trousers, 0, 0, 0);
+  const forearm = new Build()
+    .cyl(0.06, 0.047, 0.22, CLOTH.trousers, 0, -0.11, 0, { seg: 7 })
+    .box(0.075, 0.09, 0.075, CLOTH.glove, 0, -0.25, 0);
+  return {
+    thigh: shape(0.42, thigh),
+    shin: shape(0.42, shin),
+    sleeve: shape(0.28, sleeve),
+    forearm: shape(0.25, forearm),
+  };
+}
+
+export function createSoldierLimbs(scene: THREE.Scene, kit: THREE.Material, men: number): SoldierLimbs {
+  const make = ({ length, geometry }: LimbShape) => {
+    const mesh = new THREE.InstancedMesh(geometry, kit, men * 2);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.count = 0;
+    scene.add(mesh);
+    return { mesh, length, n: 0 };
+  };
+  const all = shapes();
+  const limbs = {
+    thigh: make(all.thigh),
+    shin: make(all.shin),
+    sleeve: make(all.sleeve),
+    forearm: make(all.forearm),
+  };
+  const matrix = new THREE.Matrix4();
+  const up = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const ahead = new THREE.Vector3();
+  const size = new THREE.Vector3(1, 1, 1);
+  return {
+    lay(kind, from, to, front) {
+      const limb = limbs[kind];
+      if (limb.n >= men * 2) return;
+      up.copy(from).sub(to);
+      const long = up.length();
+      if (long < 0.01) return;
+      up.divideScalar(long);
+      side.crossVectors(up, front).normalize();
+      ahead.crossVectors(side, up);
+      matrix
+        .makeBasis(side, up, ahead)
+        .scale(size.set(1, long / limb.length, 1))
+        .setPosition(from);
+      limb.mesh.setMatrixAt(limb.n++, matrix);
+    },
+    finish() {
+      for (const limb of Object.values(limbs)) {
+        limb.mesh.count = limb.n;
+        limb.mesh.instanceMatrix.needsUpdate = true;
+        limb.n = 0;
+      }
+    },
+  };
+}
