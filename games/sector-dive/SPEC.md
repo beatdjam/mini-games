@@ -43,7 +43,7 @@
 - **エイム補正**: なし / 弱 / 強。強いほど、照準から少しずれた敵にも弾が寄る
 - **ボタン配置の編集**: 設定か一時停止から開く。射撃・左の射撃・ダッシュ・リロード・回復をドラッグで動かし、0.7〜1.6倍に拡大縮小できる
 - **全画面**: 設定・一時停止・右上ボタンで切り替え。ホーム画面に追加（PWA）すると最初から全画面・横向きで起動する
-- **画面のスリープ**: 潜行中は画面が暗くならない（ボス練習・中断からの再開も同じ。一時停止中・バッグを開いている間も続く）。アプリやタブを切り替えて戻ったときは取り直す。拠点と結果画面に戻ったら止める（`keepAwake` in engine/src/ui/ui.ts。on にするのは `startRun`・`startPractice`・`resumeRun` が共通で通る `enterDive`、off は`endRun`・`endPractice`・`goBase`。どれも src/flow/run.ts）。ブラウザが対応していないときは何もしない
+- **画面のスリープ**: 潜行中は画面が暗くならない（ボス練習・中断からの再開も同じ。一時停止中・バッグを開いている間も続く）。アプリやタブを切り替えて戻ったときは取り直す。拠点と結果画面に戻ったら止める（`keepAwake` in engine/src/ui/ui.ts。on にするのは `startRun`・`startPractice`・`resumeRun` が共通で通る `enterDive`、off は`endRun`・`endPractice`（どれも src/flow/run.ts）と `goBase`（src/flow/goBase.ts））。ブラウザが対応していないときは何もしない
 
 ## 3. プレイヤー
 
@@ -419,6 +419,7 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/actors/newPlayer.ts` | 潜行を始めるときのプレイヤーの初期値（`newPlayer`。拠点強化と出撃装備を入れる） |
 | `src/actors/weapons.ts` | 武器の生成（レアリティ・+値・オプションの抽選）、オプション・チップを込みにした数値、名前と説明の文字列 |
 | `src/actors/viewmodel.ts` | 構えている銃のモデルと切り替え、反動・マズルフラッシュ |
+| `src/actors/playerView.ts` | カメラ（目の位置・揺れ）と、構えている銃の動き |
 | `src/actors/firing.ts` | 照準と狙う敵の選び、射撃、リロード |
 | `src/actors/gear.ts` | 持っている武器とキットの操作（持ち替え・拾う・しまう・回復） |
 | `src/actors/combat.ts` | 被弾、敵へのダメージ、爆発、撃破（報酬・連鎖爆発・分裂）、区画制圧、回復キットの回復量 |
@@ -428,8 +429,10 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/actors/bosses/spawn.ts` | どのボスを出すか（`spawnBoss`）と、ボス戦の始まり |
 | `src/actors/bosses/<名前>.ts` | ボス1体ずつの生成と行動 |
 | `src/flow/state.ts` | 今どの画面か（`state`）、画面の切り替え（`show`）、潜行中の HUD の出し入れ |
-| `src/flow/run.ts` | 潜行の流れ（出撃、区画の生成、次の区画、帰還・ロストの集計、拠点へ戻る）、ボス練習 |
-| `src/flow/suspend.ts` | 中断・再開・チェックポイントと、拠点の中断データの欄 |
+| `src/flow/run.ts` | 潜行の流れ（出撃、区画の生成、次の区画、帰還・ロストの集計）、ボス練習 |
+| `src/flow/goBase.ts` | 拠点へ戻る（`goBase`。結果画面から、または中断 `suspendRun`） |
+| `src/flow/checkpoint.ts` | チェックポイント（中断データの作成 `checkpoint` と復元 `restoreSnapshot`） |
+| `src/flow/suspend.ts` | 中断データからの再開・破棄と、拠点の中断データの欄 |
 | `src/flow/attract.ts` | 拠点画面の背景（スタート部屋をゆっくり回るカメラ） |
 | `src/flow/update.ts` | 毎フレームのシステムの登録（プレイヤー・敵・弾・拾い物・ゲートなど）。ループ自体は engine/src/core/loop.ts |
 | `src/flow/clock.ts` | 遊んでいる時間の時計（点滅や回転の描画が読む） |

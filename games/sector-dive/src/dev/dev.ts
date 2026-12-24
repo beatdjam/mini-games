@@ -20,7 +20,7 @@ import { updateHitDirs, weaponHud } from '../ui/hud.ts';
 import { changeLang } from '../ui/settings.ts';
 import { endRun, startPractice, startRun, startStage } from '../flow/run.ts';
 import { setState, show } from '../flow/state.ts';
-import { suspendRun } from '../flow/suspend.ts';
+import { suspendRun } from '../flow/goBase.ts';
 import { openPerk } from '../screens/perk.ts';
 import { showTab } from '../screens/base.ts';
 import { drawShareCard, shareData, shareText } from '../ui/share.ts';

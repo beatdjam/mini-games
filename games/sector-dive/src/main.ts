@@ -52,6 +52,7 @@ import './flow/state.ts';
 import './flow/attract.ts';
 import './flow/run.ts';
 import './flow/suspend.ts';
+import './flow/goBase.ts';
 import './screens/perk.ts';
 import './screens/pause.ts';
 import './screens/bag.ts';
