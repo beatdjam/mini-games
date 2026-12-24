@@ -26,7 +26,7 @@ type Titan = Boss & {
   stripped: boolean;
   revived: boolean;
   beam: { visible: boolean };
-  ringAt: { visible: boolean };
+  ringAt: { visible: boolean; position: { x: number; z: number } };
 };
 const K = BOSS_META.titan.tune;
 const titan = () => boss as Titan;
@@ -105,6 +105,32 @@ test('at no health it falls and takes nothing, then gets up with a little health
   expect(boss, 'gone').toBeNull();
   expect(level.portals.length, 'the way home').toBe(1);
   endRun('extract');
+});
+
+test('a leap: its ring follows the player, then stays where the leap comes down', () => {
+  meet(1);
+  const e = titan();
+  e.st = 'leapWind';
+  e.timer = K.leapWind;
+  const at = () => [e.ringAt.position.x, e.ringAt.position.z],
+    here = () => [player.x, player.z];
+  while (e.timer - 1 / 60 > K.leapLock) {
+    player.x += 0.02;
+    const was = here();
+    tick(1);
+    expect(at(), 'it follows').toEqual(was);
+  }
+  const locked = at();
+  while (e.st === 'leapWind') {
+    player.x += 0.1;
+    tick(1);
+    if (e.st === 'leapWind') expect(at(), 'it has stopped').toEqual(locked);
+  }
+  expect(e.st).toBe('leap');
+  while (e.st === 'leap') tick(1);
+  expect(at(), 'and lands there').toEqual(locked);
+  expect(Math.hypot(e.x - locked[0]!, e.z - locked[1]!)).toBeLessThan(0.5);
+  endRun('abandon');
 });
 
 test('second stage: the grab catches a player in front, holds them and throws them', () => {
