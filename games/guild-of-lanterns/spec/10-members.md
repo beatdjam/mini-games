@@ -136,8 +136,9 @@
 
 - ギルドが持てる仲間の数は `GUILD_TUNE.rosterCap` と宿舎の段階で決まる（下の「施設・教師・見習い」）。上限に達したらスカウトは雇えない。制覇で来る仲間は上限を超えてよい。定義は `rosterCap`・`hireScout` in `src/logic/guild/roster.ts` と `finishArenaMatch` in `src/logic/guild/arenaBattle.ts`。
 - 仲間は誰でも解雇できる。定義は `dismissMember` in `src/logic/guild/roster.ts`。
-  - 仲間の最後の1人、潜行中の仲間、遭難中の仲間、闘技場の組が空になる解雇は断る。
-  - 解雇した仲間は仲間・闘技場の組・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。
+  - 仲間の最後の1人、潜行中の仲間、遭難中の仲間、闘技場の組が空になる解雇、出せる最後の1人は断る。
+  - 出せる最後の1人は、潜行中の組が無く、ほかの仲間が全員、遭難・倒れ・引退のときの残りの1人。いなくなると救援も休養も進まない。教師と見習いは訓練所から戻せるので、出せる人に数える。引退も同じ決まりで断る。定義は `lastToSend`。
+  - 解雇した仲間は仲間・闘技場の組・ルール・経験から消え、戻らない。`GuildProgress.departed` に残す。リーグの制覇で来た仲間も、そのあとの勝ちで戻らない。
   - 遭難の待ちが尽きてロストした仲間も、`GuildProgress.departed` に残して戻さない。
 - 引退できるのは、個人の成長の上限に届いた仲間だけ。定義は `memberAtPersonalCap`・`retireMember` in `src/logic/guild/roster.ts`。
   - 引退した仲間は仲間の人数に数え、闘技場の組にも潜行にも入らない。教師にだけなれる。

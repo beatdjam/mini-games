@@ -21,6 +21,7 @@ import {
   memberRank,
   normalizeMemberRules,
   openDungeons,
+  partySeats,
   readyMemberIds,
   refreshScoutCandidates,
   rescueStranded,
@@ -94,11 +95,12 @@ interface DiveBase {
 export function createGuildDive(progress: GuildProgress, options: GuildDiveOptions): GuildDive | null {
   if (!openDungeons(progress).includes(options.dungeon)) return null;
   const ready = new Set(readyMemberIds(progress));
+  const capacity = partySeats(progress.cleared);
   const ids: string[] = [];
   const preferred: (Seat | undefined)[] = [];
   options.members.forEach((id, at) => {
     if (!memberDef(progress, id) || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) return;
-    if (ids.length >= SEATS.length) return;
+    if (ids.length >= capacity) return;
     ids.push(id);
     preferred.push(options.seats?.[at]);
   });
@@ -623,7 +625,8 @@ function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly D
     allyMaxHp += max.hp;
     if (!member.alive) allyFell = true;
     if (memberDef(progress, member.id)?.classKind === 'mage') {
-      mageMp += member.mp;
+      // A fallen mage keeps its leftover MP on the dive, but it counts as none here.
+      if (member.alive) mageMp += member.mp;
       mageMaxMp += max.mp;
     }
     return { hp: member.hp, maxHp: max.hp, alive: member.alive };

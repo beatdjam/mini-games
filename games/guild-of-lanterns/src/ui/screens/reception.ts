@@ -30,7 +30,7 @@ import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
-import { portraitUrl } from '../members.ts';
+import { memberNameById, portraitUrl } from '../members.ts';
 import { skillActions } from '../parts/chips.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
 import { reasonNode, shortageDungeonLink, shortageReason, type ReasonLink } from '../reasons.ts';
@@ -250,7 +250,7 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
 }
 
 function rescueNames(ids: readonly string[]): string {
-  return ids.map(id => t(`member.${id}`)).join(t('list.sep'));
+  return ids.map(id => memberNameById(guildArena(), id)).join(t('list.sep'));
 }
 
 // The line under the requests that names the members the last rescue brought home.

@@ -401,7 +401,8 @@ function retreatView(dive: DiveState): RetreatView {
     allyMaxHp += member.maxHp;
     if (!member.alive) allyFell = true;
     if (member.classKind === 'mage') {
-      mageMp += member.mp;
+      // A fallen mage keeps its leftover MP on the dive, but it counts as none here.
+      if (member.alive) mageMp += member.mp;
       mageMaxMp += member.maxMp;
     }
     return { hp: member.hp, maxHp: member.maxHp, alive: member.alive };
