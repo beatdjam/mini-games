@@ -34,8 +34,8 @@ export interface View {
 export function createView(canvas: HTMLCanvasElement, first: Game): View {
   const stage = createStage(canvas);
   const mats = createMaterials();
-  const { steel, concrete, glow, rubble, kit } = mats;
-  const world = makeWorld(stage.scene, { steelMat: steel, conc: concrete, glow, conc2: rubble, kit });
+  const { steel, concrete, glow, rubble } = mats;
+  const world = makeWorld(stage.scene, { steelMat: steel, conc: concrete, glow });
   const ctx: Ctx = {
     g: first,
     mode: 'title',

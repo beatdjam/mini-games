@@ -32,6 +32,15 @@ const nodeProject = (id: string, layer: 'unit' | 'integration') => ({
   },
 });
 
+const SB_THREE = [
+  'three',
+  ...['EffectComposer', 'RenderPass', 'ShaderPass', 'UnrealBloomPass'].map(
+    f => `three/examples/jsm/postprocessing/${f}.js`,
+  ),
+  'three/examples/jsm/loaders/GLTFLoader.js',
+  'three/examples/jsm/utils/SkeletonUtils.js',
+];
+
 // the page layer: the game's page booted in Chromium. A game with a test/e2e/ folder keeps its page tests (and setup.ts)
 // there (STORMBREACHER). A game without one (Sector Dive Extended) keeps them where they were, in test/ itself: the
 // project reads every test file under test/ except the node layers, and the setup is test/setup.ts
@@ -39,6 +48,8 @@ const e2eProject = (id: string) => {
   const own = existsSync(`games/${id}/test/e2e`);
   return {
     resolve: { alias: { '@engine': resolve('engine/src') } },
+    // STORMBREACHER uses these parts of three; found only while a test loads, they would make Vite reload the page under it
+    ...(id === 'stormbreacher' ? { optimizeDeps: { include: SB_THREE } } : {}),
     test: {
       name: `${id}-e2e`,
       include: own ? [`games/${id}/test/e2e/**/*.test.ts`] : [`games/${id}/test/**/*.test.ts`],
