@@ -6,7 +6,6 @@ import type { ArenaExample } from '../../data/arena.ts';
 import type { JingleKind } from '../../data/music.ts';
 import { heading } from '../parts/headings.ts';
 import { faceImage } from '../parts/faces.ts';
-import type { ResultHeadlineModel, ResultProgressModel, ResultReportModel } from '../result/reportModel.ts';
 import type { ResultLossReasonModel, ResultWorkMemberModel } from '../result/lossModel.ts';
 import type {
   ConquestMemberModel,
@@ -35,6 +34,16 @@ import {
   batchGoButton,
 } from '../result/actions.ts';
 import { openResultFrame } from '../result/frame.ts';
+import {
+  resultBody,
+  resultHeadline,
+  resultMatchName,
+  resultReport,
+  resultProgress,
+  resultFacts,
+  resultNote,
+  resultCloseButton,
+} from '../result/parts.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -61,14 +70,6 @@ let rebuildMemberIndex: number | null = null;
 
 export function resultRebuildMemberIndex(): number | null {
   return rebuildMemberIndex;
-}
-
-// The result frame keeps the headline above and the buttons below, and scrolls only this middle part when the words
-// do not fit the screen's height.
-function resultBody(): HTMLElement {
-  const body = document.createElement('div');
-  body.className = 'result-body';
-  return body;
 }
 
 export function showBattleResult(model: BattleResultModel): void {
@@ -429,13 +430,6 @@ function diveTraceRow(floor: DiveFloorRowModel): HTMLElement {
   return row;
 }
 
-function resultHeadline(model: ResultHeadlineModel): HTMLElement {
-  const line = document.createElement('div');
-  line.className = `result-headline ${model.tone}`;
-  line.textContent = model.text;
-  return line;
-}
-
 function resultBossReveal(boss: BossVictoryModel): HTMLElement {
   const box = document.createElement('section');
   box.className = 'result-boss';
@@ -453,13 +447,6 @@ function resultBossReveal(boss: BossVictoryModel): HTMLElement {
     box.append(unlock);
   }
   return box;
-}
-
-function resultMatchName(name: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-match';
-  line.textContent = name;
-  return line;
 }
 
 function resultLossSummary(enemyLeft: string): HTMLElement {
@@ -578,50 +565,6 @@ function resultFine(parts: readonly HTMLElement[]): HTMLElement {
   return box;
 }
 
-function resultReport(model: ResultReportModel): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'result-report';
-  box.dataset.resultReport = '';
-  if (model.firstFallen) box.append(reportLine(model.firstFallen));
-  if (model.remainingEnemies) box.append(reportLine(model.remainingEnemies));
-  for (const text of model.unusedRules) box.append(reportLine(text));
-  return box;
-}
-
-function reportLine(text: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-line';
-  line.textContent = text;
-  return line;
-}
-
-function resultProgress(model: ResultProgressModel): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'result-progress';
-  const money = document.createElement('div');
-  money.className = 'result-line';
-  money.dataset.resultProgress = 'money';
-  money.textContent = model.money;
-  const goal = document.createElement('div');
-  goal.className = 'result-line';
-  goal.dataset.resultProgress = 'goal';
-  goal.textContent = model.goal;
-  box.append(money, goal);
-  return box;
-}
-
-function resultFacts(lines: readonly string[]): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'result-facts';
-  for (const text of lines) {
-    const line = document.createElement('div');
-    line.className = 'result-line';
-    line.textContent = text;
-    box.append(line);
-  }
-  return box;
-}
-
 // The win's changes: the experience band of each member who fought and the money and material rows that grew.
 function resultGains(model: ArenaGainModel): HTMLElement {
   const box = document.createElement('section');
@@ -704,21 +647,6 @@ function growResultBands(box: HTMLElement): void {
       }
     });
   });
-}
-
-function resultNote(text: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-note';
-  line.textContent = text;
-  return line;
-}
-
-function resultCloseButton(): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'result-close';
-  button.textContent = t('result.close');
-  return button;
 }
 
 function textLine(text: string): HTMLElement {
