@@ -37,3 +37,7 @@ export const atLeast = (c: Ctx, shake: number): void => {
 export function laser(c: Ctx, a: THREE.Vector3, b: THREE.Vector3, width: number, k: number): void {
   c.fx.tracer(b.x, b.y, b.z, b.x - a.x, b.y - a.y, b.z - a.z, width * 2, [k * 3, k * 0.35, k * 0.12]);
 }
+// a great gun's muzzle glows as it is about to fire (k: 0..1)
+export function heatMuzzle(mat: THREE.MeshBasicMaterial, k: number): void {
+  mat.color.setRGB(k * k * 12, k * k * 4, k * 2);
+}

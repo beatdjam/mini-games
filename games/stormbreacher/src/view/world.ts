@@ -17,12 +17,10 @@ import { makeTown } from './world/town.ts';
 
 export type {
   Door,
-  DoorFly,
   SearchLight,
   World,
   WorldGun,
   WorldMaterials,
-  WorldSolid,
   WorldUniforms,
   WorldWall,
   WorldWallPart,
@@ -45,7 +43,7 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
   makeGround(scene, U);
   const sea = makeSea(scene, U);
   const sky = makeSky(scene, U);
-  const { solids, coneMat, search } = makeProps(scene, mats, random);
+  const { coneMat, search } = makeProps(scene, mats, random);
   const walls = makeWalls(scene, mats, random);
   makeFortress(scene, mats);
   const { doors, gateLine } = makeGate(scene, mats);
@@ -59,7 +57,7 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
   makeStation(scene, mats);
   makeCapital(scene, mats);
   const gun = makeGateGun(scene, mats);
-  const far = makeFarTown(scene, mats);
+  makeFarTown(scene, mats);
   makeChurch(scene, mats, random);
   const ships = makeShips(scene, mats);
   const update = (_dt: number, t: number, fog: THREE.Color, dawn: number): void => {
@@ -82,19 +80,10 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
   return {
     drill,
     walls,
-    solids,
-    animated: [],
-    mats,
-    sea,
     sky,
-    coneMat,
-    search,
     doors,
-    gateLine,
     gun,
-    far,
     ships,
-    sink: 0,
     update,
   };
 }

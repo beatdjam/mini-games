@@ -1,7 +1,7 @@
 // The enemies, one kind at a time.
 import { AREAS } from '../data/areas.ts';
 import { CHURCH_Z, HOME } from '../data/field.ts';
-import { MARCH, NEST, PRESSURE, SALVO, SNIPER } from '../data/tune.ts';
+import { MARCH, NEST, PRESSURE, SALVO, SNIPER, TANK } from '../data/tune.ts';
 import { alive, blast, everyone, hurtEnemy, hurtMech, say, shoot } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { angDiff, clamp, damp, forward, lerp, yawTo } from './math.ts';
@@ -13,7 +13,6 @@ const BARGE = { cycle: 5.4, fire: 2.6, menShare: 0.85, damage: 6 };
 const GRUNT = { speed: 5.4, tooNear: 7, menShare: 0.62, salvoMenShare: 0.4 };
 const HOUND_SPEED = 11.5;
 const RAM = { speed: 1.9, heldSpeed: 0.2, blast: 9, men: 120 };
-const TANK = { range: 62, lockSec: 1.25, reload: 3.4, keep: 27, half: 3 };
 
 // Whom a shooter goes for. The sappers and the wounded draw fire first; then `menShare` of the shots go to the squad.
 function pickTarget(g: Game, e: Enemy, menShare: number): Enemy['target'] {

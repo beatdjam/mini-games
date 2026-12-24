@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CHURCH_Z, GATE_Z } from '../data/field.ts';
 import type { MarchId } from '../data/routes.ts';
+import { CUT_SEC } from '../data/tune.ts';
 import { clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -13,7 +14,6 @@ import { modelOf } from './standWalls.ts';
 
 // how far to the side the eye may go in the marches: no house fronts and no tower may swallow it
 const EYE_HALF: Record<MarchId, number> = { bridge: 16, town: 12.4, station: 16, capital: 19 };
-const CUT_SEC = 5.2; // the cutscene of the second wave (logic/beach.ts)
 export interface CameraView {
   draw: (c: Ctx, dt: number) => void;
   start: (c: Ctx) => void;

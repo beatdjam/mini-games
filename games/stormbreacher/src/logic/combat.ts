@@ -4,7 +4,7 @@ import { between, roll } from './dice.ts';
 import { forward, yawTo } from './math.ts';
 import { nextOfSquad } from './roster.ts';
 import { footY, groundY } from './terrain.ts';
-import type { DamageSource, Drop, Enemy, Game, LostWhy, Man, Speaker, Truck, Wounded } from './types.ts';
+import type { DamageSource, Drop, Enemy, Game, LostWhy, Man, Objective, Speaker, Truck, Wounded } from './types.ts';
 
 let nextId = 1;
 export const newId = (): number => nextId++;
@@ -14,6 +14,11 @@ export const everyone = (g: Game): (Man | Wounded)[] => (g.wounded.length ? [...
 export const isLying = (p: Man | Wounded): p is Wounded => 'outside' in p;
 export const count = (g: Game, kind: EnemyKind): number => g.enemies.filter(e => e.kind === kind && e.hp > 0).length;
 
+// the enemy's shield that is nearest to its goal, as the second mark
+export function markRam(g: Game, o: Objective): void {
+  const ram = g.enemies.filter(e => e.kind === 'ram' && e.hp > 0).sort((a, b) => b.z - a.z)[0];
+  if (ram) o.alt = { key: g.mech.press >= PRESSURE.minCharge ? 'ramReady' : 'ramWait', x: ram.x, z: ram.z };
+}
 export function say(g: Game, who: Speaker, key: string, sec: number, now = false): void {
   g.emit('radio', { who, key, sec, now });
 }
@@ -78,7 +83,7 @@ export function spawnEnemy(g: Game, kind: EnemyKind, x: number, z: number, o: Sp
   const def = ENEMIES[kind];
   const t = between(0, 1);
   const cd = between(0.8, 2.2);
-  roll(); // keeps the sequence of draws of the recorded runs (test/integration/replay.test.ts)
+  roll(); // keeps the sequence of draws of the recorded runs (test/integration/pins.test.ts)
   const hp = o.hp ?? def.hp;
   const e: Enemy = {
     id: newId(),

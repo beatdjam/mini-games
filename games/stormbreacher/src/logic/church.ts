@@ -2,7 +2,7 @@
 import { CHURCH_Z, HOME } from '../data/field.ts';
 import { FIRST_ROSTER, WOUNDED_NAMES } from '../data/names.ts';
 import { CHURCH, type EnemyKind, MAX_ENEMIES } from '../data/tune.ts';
-import { addMan, count, lose, newId, say, spawnEnemy, chat } from './combat.ts';
+import { addMan, count, lose, markRam, newId, say, spawnEnemy, chat } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { clamp, damp, yawTo } from './math.ts';
 import { postAt } from './night.ts';
@@ -11,8 +11,7 @@ import { groundY } from './terrain.ts';
 import type { Game, Night, Objective, Wounded } from './types.ts';
 import { newWalker, stepWalker } from './walker.ts';
 
-export const CHURCH_ZONE = 10;
-const RESCUE = 2; // the part in which the four outside are brought in
+const CHURCH_ZONE = 10;
 const DARK = 3;
 const MECH_Z = CHURCH_Z - 4.5;
 
@@ -299,9 +298,6 @@ export function stepChurch(g: Game, dt: number): void {
     lose(g, 'wounded');
     return;
   }
-  const objective = PARTS[n.part](g, dt);
-  g.objective = objective;
-  const ram = g.enemies.filter(e => e.kind === 'ram' && e.hp > 0).sort((a, b) => b.z - a.z)[0];
-  if (ram) objective.alt = { key: g.mech.press >= 20 ? 'ramReady' : 'ramWait', x: ram.x, z: ram.z };
+  g.objective = PARTS[n.part](g, dt);
+  markRam(g, g.objective);
 }
-export const isRescuing = (g: Game): boolean => g.mission === 'church' && g.night.part === RESCUE;

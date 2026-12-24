@@ -3,7 +3,7 @@ import { FIRST_ROSTER } from '../data/names.ts';
 import { type MarchId, ROUTES, wallIdOf } from '../data/routes.ts';
 import { MARCH, NEST } from '../data/tune.ts';
 import { stepCannons } from './cannon.ts';
-import { addMan, alive, newId, spawnEnemy } from './combat.ts';
+import { addMan, alive, markRam, newId, spawnEnemy } from './combat.ts';
 import { damp } from './math.ts';
 import { LEGS, LORRIES } from './marches.ts';
 import { recruits } from './roster.ts';
@@ -11,7 +11,7 @@ import { groundY } from './terrain.ts';
 import type { Game, March, MarchCheckpoint, Truck } from './types.ts';
 import { nextWall } from './walls.ts';
 
-export const MARCH_ZONE = 30;
+const MARCH_ZONE = 30;
 const LANE_X = 3; // the lorries keep to one side, the men to the other
 
 function muster(g: Game, men: { name: string; vet: boolean }[]): void {
@@ -144,8 +144,7 @@ export function stepMarch(g: Game, id: MarchId, dt: number): void {
   if (!march.t) leg.enter(g, march);
   march.t += dt;
   g.objective = leg.step(g, march, dt);
-  const ram = g.enemies.filter(e => e.kind === 'ram' && e.hp > 0).sort((a, b) => b.z - a.z)[0];
-  if (ram) g.objective.alt = { key: g.mech.press >= 20 ? 'ramReady' : 'ramWait', x: ram.x, z: ram.z };
+  markRam(g, g.objective);
   driveTrucks(g, march, dt);
   stepCannons(g, march, dt);
   keepFire(g, march, dt);

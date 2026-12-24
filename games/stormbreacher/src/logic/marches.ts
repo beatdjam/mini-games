@@ -17,6 +17,7 @@ import {
   sapperGoal,
   sendRam,
   snipersAt,
+  tankGoal,
   tell,
   trickle,
   wallGoal,
@@ -104,9 +105,8 @@ const bridge: Leg[] = [
     step(g, march, dt) {
       once(march, 'hounds', march.t > 8, () => hounds(g, 3));
       trickle(g, march, dt, 9, 5, () => fromAhead(g, 4));
-      const tank = g.enemies.find(e => e.kind === 'tank');
-      if (tank && reached(g, ROUTES.bridge.endZ + 24)) return { key: 'tank', x: tank.x, z: tank.z, need: 50 };
-      return goTo('escort', ROUTES.bridge.endZ + 4);
+      const near = reached(g, ROUTES.bridge.endZ + 24);
+      return (near && tankGoal(g)) || goTo('escort', ROUTES.bridge.endZ + 4);
     },
     done: g => reached(g, ROUTES.bridge.endZ + 8) && !count(g, 'tank'),
   },
@@ -187,8 +187,7 @@ const town: Leg[] = [
     step(g, march, dt) {
       once(march, 'second', march.t > 10, () => spawnEnemy(g, 'tank', 6, -2084, { stop: -2068, cd: 3 }));
       trickle(g, march, dt, 9, 4, () => fromSide(g, 4, side()));
-      const tank = g.enemies.find(e => e.kind === 'tank');
-      return tank ? { key: 'tank', x: tank.x, z: tank.z, need: 50 } : goTo('march', ROUTES.town.endZ + 4);
+      return tankGoal(g) ?? goTo('march', ROUTES.town.endZ + 4);
     },
     done: (g, march) => march.t > 11 && !count(g, 'tank') && reached(g, ROUTES.town.endZ + 12),
   },
@@ -251,8 +250,7 @@ const station: Leg[] = [
     step(g, march, dt) {
       once(march, 'right', march.t > 8, () => fromSide(g, 4, 1));
       trickle(g, march, dt, 8, 5, () => fromAhead(g, 4));
-      const tank = g.enemies.find(e => e.kind === 'tank');
-      return tank ? { key: 'tank', x: tank.x, z: tank.z, need: 50 } : goTo('march', ROUTES.station.endZ + 4);
+      return tankGoal(g) ?? goTo('march', ROUTES.station.endZ + 4);
     },
     done: g => !count(g, 'tank'),
   },
@@ -287,10 +285,10 @@ const capital: Leg[] = [
     },
     step(g, march, dt) {
       once(march, 'ram', march.t > 9, () => sendRam(g));
-      const tank = g.enemies.find(e => e.kind === 'tank');
+      const tank = tankGoal(g);
       if (!tank) return sapperGoal(g, g.walls[1]);
       trickle(g, march, dt, 8, 5, () => fromSide(g, 4, side()));
-      return { key: 'tank', x: tank.x, z: tank.z, need: 50 };
+      return tank;
     },
     done: g => opened(g, 1) && !g.blowing,
   },

@@ -1,6 +1,7 @@
 // What the four marches are made of: who comes, from where, and what is asked for.
 import { AREAS } from '../data/areas.ts';
 import { MARCH, MAX_ENEMIES } from '../data/tune.ts';
+import { liveCannons } from './cannon.ts';
 import { count, say, spawnEnemy } from './combat.ts';
 import { between } from './dice.ts';
 import { clamp } from './math.ts';
@@ -88,6 +89,11 @@ export const goTo = (key: Objective['key'], z: number, more: Partial<Objective> 
   z,
   ...more,
 });
+// the tank, while there is one
+export function tankGoal(g: Game): Objective | null {
+  const tank = g.enemies.find(e => e.kind === 'tank');
+  return tank ? { key: 'tank', x: tank.x, z: tank.z, need: 50 } : null;
+}
 export const wallGoal = (w: Wall, key: Objective['key'] = 'barricade'): Objective => ({
   key,
   x: w.parts[0].cx,
@@ -102,7 +108,7 @@ export function sapperGoal(g: Game, w: Wall): Objective {
   return { key: 'toCrack', x, z: w.z + 2 };
 }
 export function cannonGoal(g: Game, march: March): Objective {
-  const live = march.cannons.filter(c => c.st !== 'dead');
+  const live = liveCannons(g);
   const at = live.find(c => c.st === 'aim') ?? live[0] ?? march.cannons[0];
   const hits = march.cannons.reduce((a, c) => a + c.hits, 0);
   const key = g.mech.shell ? 'cannonBack' : at.st === 'aim' ? 'cannonAim' : 'cannon';
