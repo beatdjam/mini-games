@@ -1,108 +1,31 @@
-import type { ContinueFrom, RunState, Snapshot } from '../data/types.ts';
+import type { Snapshot } from '../data/types.ts';
 import { el } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { toast } from '@engine/ui/index.ts';
-import { exitLock, releaseInputs, requestLock } from '@engine/ui/index.ts';
+import { requestLock } from '@engine/ui/index.ts';
 import { track } from '@engine/core/index.ts';
 import { BIOMES } from '../data/biomes.ts';
 import { PER } from '../data/progress.ts';
 import { basicW, isArcade, persist, save } from '../core/save.ts';
-import { setContinueFrom, setSuspend, settleArcadeBossArea, settleBossArea } from '../core/progress.ts';
+import {
+  setContinueFrom,
+  setSuspend,
+  settleArcadeBossArea,
+  settleBossArea,
+  restoreContinue,
+} from '../core/progress.ts';
 import { perkIdOf } from '../core/rules.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
-import { building, packSeen } from '../world/building.ts';
+import { run, setPlayer, setRun } from '../actors/player.ts';
+import { newPlayer } from '../actors/playerBuild.ts';
 import { areaPlaceName, stageInfo, stageLabel } from '../core/stages.ts';
 import { onDataClick } from '@engine/ui/index.ts';
-import { beginDive, endRun, enterDive, goBase } from './run.ts';
-import { RUN_KINDS } from './runKind.ts';
+import { beginDive, endRun, enterDive } from './run.ts';
+import { setBuilding } from '../world/building.ts';
 
 // ---- suspend / resume ----
-// the snapshot keeps the run and the player's build; resuming regenerates the current stage from its start
-const SNAP_SKIP = [
-  'x',
-  'z',
-  'yaw',
-  'pitch',
-  'tile',
-  'bob',
-  'fy',
-  'vy',
-  'inv',
-  'dashT',
-  'sprint',
-  'ddx',
-  'ddz',
-  'reloadT',
-  'reloadMax',
-  'fireCd',
-  'stDelay',
-];
-// the optional run fields: only those can be left out of a checkpoint
-type RunSnapSkipped = { [K in keyof RunState]-?: undefined extends RunState[K] ? K : never }[keyof RunState];
-// run fields the checkpoint does not keep: the ones only a practice uses, and the flags a finished run sets
-const RUN_SNAP_SKIP: RunSnapSkipped[] = [
-  'forceBoss', // the boss a practice is for: practice is never checkpointed
-  't0', // when a practice began: practice is never checkpointed
-  'cleared', // set when a practice's boss goes down: practice is never checkpointed
-];
 let discardArm = false; // the discard button shows its confirmation
-// ARCADE: the save's values that resetArcadeProgress drops, kept as they were at the last checkpoint (the stage's head)
-type ArcadeHead = Omit<ContinueFrom, 'suspend' | 'time' | 'continues'>;
-let arcadeHead: ArcadeHead | null = null;
-const deepCopy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-// Checkpoint: the run is saved every time a stage (floor or boss room) starts, and deleted when the run ends.
-// If the page is killed (e.g. a phone closing a backgrounded browser) or the player suspends by hand,
-// the next launch offers RESUME from the start of that stage, with the state it had when the stage began.
-function makeSnapshot() {
-  // the explored map goes into the checkpoint with the building's state
-  if (run.bld && building) run.bld.seen = packSeen(building);
-  const p: Record<string, unknown> = {};
-  Object.entries(player).forEach(([k, v]) => {
-    if (!SNAP_SKIP.includes(k)) p[k] = v;
-  });
-  // everything in the run that is not in RUN_SNAP_SKIP, so fields added later are saved without touching this
-  const r: RunState = { ...run };
-  for (const k of RUN_SNAP_SKIP) delete r[k];
-  // a run with no boss down yet may have no list: the checkpoint always carries one
-  if (!r.bosses) r.bosses = [];
-  return {
-    // a deep copy, so progress after this stage's start stays out of the checkpoint
-    run: JSON.parse(JSON.stringify(r)),
-    P: JSON.parse(JSON.stringify(p)),
-  };
-}
-export function checkpoint() {
-  if (!run || !RUN_KINDS[run.kind].save || !player) return;
-  setSuspend(makeSnapshot());
-  // ARCADE: keep what the save holds now too: a death drops it, and the CONTINUE puts it back
-  if (isArcade()) {
-    arcadeHead = {
-      bits: save.bits,
-      up: deepCopy(save.up),
-      loadout: deepCopy(save.loadout),
-      stash: deepCopy(save.stash),
-      shortcut: save.shortcut,
-      startTier: save.startTier,
-      peak: save.peak,
-      bossArea: deepCopy(save.records.bossArea),
-    };
-  }
-  persist();
-}
-// ARCADE: the dive died. Keep the stage's head (the last checkpoint) and the save as it was then for the result screen's
-// CONTINUE; the run's clock and the CONTINUEs used so far go with it. Returns whether there is a head to go back to.
-export function saveContinueFrom(time: number, continues: number): boolean {
-  const sn = save.suspend;
-  if (!arcadeHead || !sn) return false;
-  setContinueFrom({ suspend: deepCopy(sn), ...arcadeHead, time, continues });
-  return true;
-}
-export function suspendRun() {
-  // the checkpoint from the start of this stage is already saved; progress since then is dropped
-  releaseInputs();
-  exitLock();
+export function disarmDiscard() {
   discardArm = false;
-  goBase();
 }
 // the levels in output were added to the chips' damage (+8% each) until 2026-10-23; a dive suspended before that
 // has them in dmgMul, and gets them back as a multiplier of their own (lvlDmg, from save.up as newPlayer sets it)
@@ -180,3 +103,19 @@ onDataClick(el('#suspendBox'), [
     }
   },
 ]);
+
+// ARCADE: the result screen's CONTINUE goes back to the stage the dive died in: the checkpoint's head, the save as it
+// was there, the dive's clock from the death, and one more CONTINUE on the count
+export function continueRun() {
+  const from = save.continueFrom;
+  if (!from || !isArcade()) return;
+  setBuilding(null); // the building left from the death must be made again from the checkpoint's seed
+  restoreContinue(from);
+  const sn = from.suspend;
+  sn.run.time = from.time;
+  sn.run.continues = from.continues + 1;
+  setSuspend(sn);
+  setContinueFrom(null);
+  resumeRun();
+}
+el('#btnContinue').addEventListener('click', continueRun);

@@ -8,7 +8,8 @@ import { SAVE_KEY, basicW, defaultSave, devSetArcade, loadSaveFrom, newEndlessRe
 import { loopsCleared, startNextLoop } from '../src/core/progress.ts';
 import { progressOf, scaledDepth, startDmgMul, startMaxHp, supplyPicks } from '../src/core/rules.ts';
 import { run } from '../src/actors/player.ts';
-import { endRun, goBase, startRun } from '../src/flow/run.ts';
+import { endRun, startRun } from '../src/flow/run.ts';
+import { goBase } from '../src/flow/home.ts';
 import { bootGame } from './helpers.ts';
 
 beforeAll(async () => {

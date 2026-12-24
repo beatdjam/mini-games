@@ -5,7 +5,7 @@ import { t } from '@engine/core/index.ts';
 import { W, cover, grid, hgt, ramp, tileCenter, tileIndex } from '@engine/world/index.ts';
 import { drawTileMap } from '@engine/ui/index.ts';
 import type { MapMarker, TileStyle } from '@engine/ui/index.ts';
-import { level } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { building } from '../world/building.ts';
 import { enemies } from '../world/entities.ts';
 import { player, run } from '../actors/player.ts';

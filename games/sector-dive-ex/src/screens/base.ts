@@ -7,7 +7,7 @@ import { RARITY, WEAPONS, WEAPON_ORDER } from '../data/weapons.ts';
 import { BOSS_META, BOSS_ORDER } from '../data/bosses.ts';
 import { LOOP_TUNE, RESTRICTIONS, STASH_MAX, TUNE, UPGRADES, isMilestone } from '../data/progress.ts';
 import { BASE_TAB_KEY, basicW, isArcade, persist, save } from '../core/save.ts';
-import { keyText } from '../ui/input.ts';
+import { keyText } from '../ui/keyText.ts';
 import {
   buyUpgrade,
   canStartChallenge,
@@ -33,9 +33,10 @@ import {
   sellValue,
   supplyPicks,
 } from '../core/rules.ts';
-import { player, newPlayer, setPlayer } from '../actors/player.ts';
+import { player, setPlayer } from '../actors/player.ts';
+import { newPlayer } from '../actors/playerBuild.ts';
 import { stageLabel, tierLabel } from '../core/stages.ts';
-import { weaponName, weaponOptsHTML, weaponStats } from '../actors/weapons.ts';
+import { weaponName, weaponOptsHTML, weaponStats, weaponReachText } from '../actors/weapons.ts';
 import { renderSettings } from '@engine/ui/index.ts';
 import { showBaseFeedback } from '../ui/feedback.ts';
 import { startPractice, startRun } from '../flow/run.ts';
@@ -61,13 +62,6 @@ const challengeWeapon = (): string | null =>
   save.challenge?.restriction === 'weapon' ? (save.challenge.weapon ?? null) : null;
 // a weapon's numbers as it would be right after diving: the level's points in, no chips, its own options
 // in (so weapons in the base can be compared; player may still be the last run's player, chips and all)
-// what the one-target DPS leaves out: the rail's damage past `far` metres, the rocket's blast radius
-export const weaponReachText = (s: ReturnType<typeof weaponStats>): string =>
-  s.farDps
-    ? t('weapon.far', { m: s.far, dps: Math.round(s.farDps) })
-    : s.blast
-      ? t('weapon.blast', { m: s.blast.toFixed(1) })
-      : '';
 export function weaponStatText(w: WeaponItem) {
   const d = WEAPONS[w.id],
     keep = player;

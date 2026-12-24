@@ -10,12 +10,13 @@ import { boss, nearPickup, target } from '../world/entities.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
 import { magSize, weaponName, weaponText, weaponStats } from '../actors/weapons.ts';
 import { state } from '../flow/state.ts';
-import { level } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { bossAreaOn } from '../core/bossArea.ts';
 import { map3d, map3dAllowed } from './map3d.ts';
-import { time } from '../flow/update.ts';
-import { keyText, moveKeysText } from './input.ts';
+import { time } from '../flow/clock.ts';
+import { keyText, moveKeysText } from './keyText.ts';
 import { ICON, hud2, slotHtml } from './hud2.ts';
+import { gun } from '@engine/render/index.ts';
 const hpFill = el('#hpFill'),
   hpNum = el('#hpNum'),
   hpBar = el('#hpBar'),
@@ -314,4 +315,12 @@ export function updateHint() {
   if (isTouch) h.textContent = '';
   else if (document.body.classList.contains('nolock')) h.textContent = t('hud.hintTouchLook');
   else h.textContent = locked || state !== 'play' ? '' : t('hud.hintLock');
+}
+
+// shows or hides everything of the play screen: the HUD, the touch buttons, the gun in hand (and closes the big map)
+export function setPlayUI(on: boolean) {
+  el('#hud').hidden = !on;
+  el('#touch').hidden = !on;
+  gun.visible = on;
+  if (!on) bigmap.hidden = true;
 }

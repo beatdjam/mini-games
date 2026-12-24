@@ -56,7 +56,6 @@ const noTestFiles = new Set([
   '.prettierrc.json',
   '.prettierignore',
   '.dependency-cruiser.cjs',
-  '.dependency-cruiser-known-violations.json',
 ]);
 const noTestFolders = ['.claude/', '.opencode/', 'tools/trailer/'];
 const buildTestFiles = new Set(['index.html', 'privacy.html', 'tools/build.test.ts', 'vitest.build.config.ts']);
