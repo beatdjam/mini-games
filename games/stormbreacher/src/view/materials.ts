@@ -1,5 +1,6 @@
 // The few materials everything is painted with. Colours are in the vertices.
 import * as THREE from 'three';
+import { COLOR } from '../data/colors.ts';
 import { steel, type SteelMaterial } from './geo.ts';
 
 export interface Materials {
@@ -26,7 +27,7 @@ export const createMaterials = (): Materials => ({
   foe: steel({ rough: 0.42, metal: 0.65 }),
   concrete: concrete(),
   rubble: new THREE.MeshStandardMaterial({
-    color: 0x1c1a17,
+    color: COLOR.soot,
     roughness: 0.95,
     flatShading: true,
     envMapIntensity: 0.5,

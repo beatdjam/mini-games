@@ -1,5 +1,5 @@
 // Puts the game together: the page, the loop, and the way from the title through a sortie to its result.
-import { addSystem, defaultLang, el, lang, LANG, LOOP, setLang, startLoop } from '@engine/core/index.ts';
+import { addSystem, defaultLang, el, lang, LANG, LOOP, setLang, startLoop, turnToward } from '@engine/core/index.ts';
 import * as THREE from 'three';
 import { underCrosshair } from '../logic/aim.ts';
 import { alive } from '../logic/combat.ts';
@@ -13,6 +13,7 @@ import { changeSettings, initStorage, save, settings, settleClear } from './stor
 
 const STEP = 1 / 90; // the rules run at a fixed rate, whatever the screen does (s)
 const STEPS_MAX = 8; // in one frame; a slower computer gets a slower game instead of a jumpy one
+const PILOT_TURN = 6; // rad/s
 const LOST_AFTER = 1500; // ms from the defeat to its panel
 const END_AFTER: Record<Mission, number> = { beach: 11.5, church: 13 }; // seconds of the morning before the result
 
@@ -113,7 +114,7 @@ export function boot(): App {
     const { g } = ctx;
     const was = g.phase;
     const c = controls();
-    if (app.pilot) ctx.yaw = c.yaw;
+    if (app.pilot) ctx.yaw = turnToward(ctx.yaw, c.yaw, PILOT_TURN * dt); // the camera turns the way a hand would
     left = Math.min(left + dt, STEP * STEPS_MAX);
     while (left >= STEP) {
       left -= STEP;

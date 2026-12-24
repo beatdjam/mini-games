@@ -12,6 +12,8 @@ export const COLOR = {
   red: 0x7d2720,
   brass: 0x8c6b35,
   warmLight: 0xffb060,
+  ventCold: 0x100804,
+  soot: 0x1c1a17, // rubble, and the black of warning stripes
   sandbag: 0x6f6248,
   sandbagLight: 0x7b6d50,
   sandbagDark: 0x665a43,

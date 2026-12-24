@@ -1,5 +1,6 @@
 // The walls across the front and the fortress gate.
 import * as THREE from 'three';
+import { COLOR } from '../../data/colors.ts';
 import { GATE_Z } from '../../data/field.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
@@ -84,7 +85,7 @@ function addCracks(build: Build, random: () => number, width: number, height: nu
       1,
       0.5,
       0.12,
-      i % 2 ? '#c9952a' : '#1c1a17',
+      i % 2 ? '#c9952a' : COLOR.soot,
       -width / 2 + 0.9 + (i * (width - 1.8)) / 6,
       0.45,
       thickness / 2 + 0.4,

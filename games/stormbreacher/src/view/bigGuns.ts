@@ -1,6 +1,7 @@
 // The two great guns: the fortress gun over the gate, and the battery that walks to the church. Both charge up in a
 // glow, draw their line on the ground, and send one heavy shell.
 import * as THREE from 'three';
+import { COLOR } from '../data/colors.ts';
 import { GATE_Z } from '../data/field.ts';
 import { GATE_GUN, WALKER } from '../data/tune.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
@@ -88,7 +89,7 @@ export function createBigGuns(c: Ctx): BigGuns {
   walker.root.visible = false;
   walker.root.rotation.y = Math.PI;
   const vents = walker.vents.map(v => {
-    const heat = new THREE.MeshBasicMaterial({ color: 0x100804 });
+    const heat = new THREE.MeshBasicMaterial({ color: COLOR.ventCold });
     v.core.material = heat;
     return { v, heat };
   });

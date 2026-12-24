@@ -228,7 +228,10 @@ export function battery(mat: THREE.Material, glow: THREE.Material): BatteryModel
     const vent = new THREE.Group();
     vent.position.set(s * 2.45, 2.0, 0.9);
     vent.rotation.z = -s * 0.32;
-    const core = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 2.6), new THREE.MeshBasicMaterial({ color: 0x100804 }));
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 1.1, 2.6),
+      new THREE.MeshBasicMaterial({ color: COLOR.ventCold }),
+    );
     vent.add(core);
     const flap = new THREE.Group();
     flap.position.set(s * 0.3, 0.75, 0);
