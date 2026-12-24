@@ -345,7 +345,7 @@
     - 起きている敵が戸口に立っていると、どいて閉まるまで始まらない。開いたままでは閉じ込められていないため。待つ間に外へ出たら鍵が外れ、また入ると閉まる
     - ロックダウン中とボス戦中に部屋の外へ出たときは、ドアの鍵が外れ、中へ戻るとまた閉まる（`shutOnlyWithPlayerIn`）。外に取り残されると、部屋は開かずエレベーターも動かないため。鍵のかかったドアも、起きている敵が戸口に立っている間は閉まらないので、そこから外へ出られる
     - ドアが閉まったとき部屋の外にいるその部屋の敵（プレイヤーを追って出た敵、階段でほかの階へついて行った敵）は、部屋の敵に数えない。外に締め出された敵は中で倒せず、部屋が片付かなくなるため。どの部屋の敵でもない敵として、その場に残る。ロックダウン中に一度外へ出て戻ったときも同じ（`releaseStrays`）
-- **中断からの再開**: 最後に階を切り替えた時点から再開する（`packSeen`・`unpackSeen` in src/world/building.ts。チェックポイントに入れる）。チェックポイントは、その階に入った時点の写し（`run` も `P` も深いコピー。`makeSnapshot` in src/flow/suspend.ts）。そのあとの進み具合は入らない
+- **中断からの再開**: 最後に階を切り替えた時点から再開する（`packSeen`・`unpackSeen` in src/world/building.ts。チェックポイントに入れる）。チェックポイントは、その階に入った時点の写し（`run` も `P` も深いコピー。`makeSnapshot` in src/flow/checkpoint.ts）。そのあとの進み具合は入らない
   - 建物は同じシードから作り直し、倒しきった部屋は空のまま
   - マップも、その時点までに見た所が開いた状態で戻る（全部の階ぶん）
   - 階段で来た階なら階段の上（踊り場）、エレベーターで来た階ならその床の上から始まる
@@ -388,13 +388,13 @@
   - 残す: `unlocked`（武器の解放）・`bossSeen`・`bossKills`・`runs`・`best`・`records.cleared`・`records.bestTime`・`records.endless`（ENDLESS の記録の行）・`settings`
   - ENDLESS の `fallBackToMilestone` と `storeWeapons` は通らない（帰還が無いため）
   - 結果の画面の、ビット・持ち帰った武器・ショートカットの行は出さない（`RUN_RESULT_ROWS` in src/screens/result.ts）
-- **コンティニュー**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue` in index.html、`endRun`・`continueRun` in src/flow/run.ts）。押すと、死んだ階の頭（その階に入ったときのチェックポイント）から続けられる。ENDLESS・放棄・クリア・ボス練習では出さない
-  - 戻る所: 今のチェックポイント（`save.suspend`）の中身を `save.continueFrom` に取っておいたもの（`checkpoint`・`saveContinueFrom` in src/flow/suspend.ts）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭（ボス戦の始め）から。倒した部屋は倒したまま
+- **コンティニュー**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue` in index.html、`endRun` in src/flow/run.ts、`continueRun` in src/flow/suspend.ts）。押すと、死んだ階の頭（その階に入ったときのチェックポイント）から続けられる。ENDLESS・放棄・クリア・ボス練習では出さない
+  - 戻る所: 今のチェックポイント（`save.suspend`）の中身を `save.continueFrom` に取っておいたもの（`checkpoint`・`saveContinueFrom` in src/flow/checkpoint.ts）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭（ボス戦の始め）から。倒した部屋は倒したまま
   - 戻す値: `bits`・`up`・`loadout`・`stash`・`shortcut`・`startTier`・`peak`・`records.bossArea`（`resetArcadeProgress` が消す値。`restoreContinue` in src/core/progress.ts）。`continueFrom` は `resetArcadeProgress` では消さず、`startRun`・`goBase`・クリア・放棄で消す
   - 時間: 死ぬまでにかかった時間も足す（再開した `run.time` は、死んだときの値から続く）
   - 回数: 制限しない。`RunState.continues` がその潜行のコンティニュー回数で、結果の画面に行を出す（0回なら出さない）。押すたびに1増える
   - 押したとき: 死んだ建物が残っていると作り直されないので、`setBuilding(null)` してから `resumeRun()` で再開する（`continueRun` in src/flow/run.ts）
-- **時間と記録**: `RunState.time` が、遊んでいる間だけ毎フレーム増える（`updatePlayer` in src/flow/update.ts）。一時停止の間と中断していた間は数えない。中断と再開では、チェックポイントに入っている値から続く（`checkpoint`・`resumeRun` in src/flow/suspend.ts）
+- **時間と記録**: `RunState.time` が、遊んでいる間だけ毎フレーム増える（`updatePlayer` in src/flow/update.ts）。一時停止の間と中断していた間は数えない。中断と再開では、チェックポイントに入っている値から続く（`checkpoint` in src/flow/checkpoint.ts、`resumeRun` in src/flow/suspend.ts）
   - クリアすると `records.cleared = true` にし、`records.bestTime`（ノーコンティニューのいちばん速いタイム、秒、既定 `null`）を短いほうに更新する（`recordBestTime` in src/core/progress.ts）。コンティニューありのクリアは `records.bestTimeContinued` と、そのときの回数 `records.bestTimeContinuedCount` を更新する。古いセーブは読み込みで `null` に揃える（`loadSaveFrom` in src/core/save.ts。セーブの版は上げない）
   - 結果の画面に、かかった時間と、その潜行のコンティニュー回数（0回なら出さない）を出し、記録を更新したら「新記録」（コンティニューありなら「新記録（コンティニューあり）」）を出す
 - **ENDLESS との分かれ道**: モードで分けるのは `isArcade()` in src/core/save.ts を見る所だけ。テストと開発用に `devSetArcade` で切り替えられる（開発サーバーの `#modes` から ARCADE を選ぶのと同じ）

@@ -33,9 +33,10 @@ import { addPickup, enemies } from '../src/world/entities.ts';
 import { player, run } from '../src/actors/player.ts';
 import { hurtEnemy } from '../src/actors/combat.ts';
 import { stageLabel } from '../src/core/stages.ts';
-import { goBase, startRun, startStage, useLink } from '../src/flow/run.ts';
+import { startRun, startStage, useLink } from '../src/flow/run.ts';
+import { goBase, suspendRun } from '../src/flow/home.ts';
 import { building, devCourtOpen, makeBuilding, packSeen, roomDoors, setBuilding } from '../src/world/building.ts';
-import { resumeRun, suspendRun } from '../src/flow/suspend.ts';
+import { resumeRun } from '../src/flow/suspend.ts';
 import { tick, bootGame, killRoom, goToFloor, enterBuilding } from './helpers.ts';
 
 beforeAll(bootGame);

@@ -56,7 +56,7 @@ import {
 } from '../ui/hud.ts';
 import { hud2 } from '../ui/hud2.ts';
 import { attract, buildAttract } from './attract.ts';
-import { endRun, enterBossRoom, nextStage, returnToHall } from './run.ts';
+import { crossToFloor, endRun, enterBossRoom, nextStage, returnToHall } from './run.ts';
 import { liftRiding, onPlayerTile, onRoomCleared, ridingY, updateFloorEvents } from './events.ts';
 import { keysTurnMap3D, updateMap3D } from '../ui/map3d.ts';
 import { state } from './state.ts';
@@ -277,7 +277,7 @@ function updatePlayerTile() {
       tileZ = Math.floor(player.z / T);
     computeFlow(tileX, tileZ);
     reveal(tileX, tileZ);
-    onPlayerTile(tile);
+    onPlayerTile(tile, crossToFloor);
   }
 }
 
@@ -334,7 +334,7 @@ function updateBuildingFloor(dt: number) {
     if (!e.dead && (e.active || e.boss)) movers.push(e);
   });
   updateDoorMeshes(movers, dt);
-  updateFloorEvents(dt);
+  updateFloorEvents(dt, crossToFloor);
   updateFollowers(dt);
   if (building)
     showNeighbourFloorsIfChanged(building, player.x, player.z, liftRiding(), doorPassChanges(), doorOpenChanges());

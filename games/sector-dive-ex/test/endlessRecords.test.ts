@@ -11,7 +11,8 @@ import { run } from '../src/actors/player.ts';
 import { boss } from '../src/world/entities.ts';
 import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { bossDown } from '../src/flow/bossDown.ts';
-import { endRun, goBase, startRun, startStage } from '../src/flow/run.ts';
+import { endRun, startRun, startStage } from '../src/flow/run.ts';
+import { goBase } from '../src/flow/home.ts';
 import { bootGame } from './helpers.ts';
 
 beforeAll(async () => {

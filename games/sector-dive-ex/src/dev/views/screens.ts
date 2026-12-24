@@ -9,7 +9,7 @@ import { openBag } from '../../screens/bag.ts';
 import { pause } from '../../screens/pause.ts';
 import { openLevelUp } from '../../screens/levelup.ts';
 import { startRun } from '../../flow/run.ts';
-import { suspendRun } from '../../flow/suspend.ts';
+import { suspendRun } from '../../flow/home.ts';
 // dev view: #view-wipe opens the data wipe dialog on the base screen (for screenshots)
 export function showWipe() {
   setTimeout(() => el('#btnWipe').click(), 300);

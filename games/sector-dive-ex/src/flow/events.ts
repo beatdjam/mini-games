@@ -24,7 +24,7 @@ import { progressOf } from '../core/rules.ts';
 import { usingRestriction } from '../core/progress.ts';
 import { refreshRunText } from '../ui/runText.ts';
 import { openPerk } from '../screens/perk.ts';
-import { crossToFloor, pickEnemyType, roomEnemyCount } from './run.ts';
+import { pickEnemyType, roomEnemyCount } from './roster.ts';
 import { state } from './state.ts';
 import { inBossRoom, isLockdownRoom, markCleared, roomsLeft } from '../world/buildingRooms.ts';
 // What happens on a building floor: walking over a stairwell's landing or riding a lift moves on to the next floor,
@@ -288,6 +288,9 @@ export function onBossDown() {
 }
 
 // ---- between floors ----
+// what taking a link of the building to one of its floors does: flow/run.ts crossToFloor, handed in by flow/update.ts
+// (flow/run.ts reads this file)
+type CrossToFloor = (link: number, floor: number) => void;
 // how far a link goes down, from the upper floor's ground to the lower's (m)
 const liftDrop = (l: BuildingLink): number => building!.grounds[l.upper]! - building!.grounds[l.lower]!;
 // the lift being ridden (its link), null when no ride is on
@@ -305,7 +308,7 @@ export function ridingY(): number | null {
   return -r.dir * liftDrop(l) * ease;
 }
 // a lift: standing on its platform for a moment starts the ride; at its end the next floor is the one being played
-function updateLift(dt: number) {
+function updateLift(dt: number, cross: CrossToFloor) {
   const b = building!,
     W = world().W,
     r = ev.ride;
@@ -319,7 +322,7 @@ function updateLift(dt: number) {
     if (pad) pad.mesh.position.y = ridingY()! - 0.06;
     if (r.t < LIFT_TIME * (l.lower - l.upper)) return;
     player.fy = -r.dir * liftDrop(l);
-    crossToFloor(r.link, r.dir > 0 ? l.lower : l.upper); // resets these events: the ride is over
+    cross(r.link, r.dir > 0 ? l.lower : l.upper); // resets these events: the ride is over
     return;
   }
   const n = b.links.findIndex(
@@ -341,21 +344,21 @@ function updateLift(dt: number) {
 }
 // a stairwell: its landing is two tiles that are floor on both floors (world/building.ts). Stepping onto the one
 // nearer the stairs from the upper floor, or the far one from the lower floor, makes the other floor the one played
-function crossStairs(tile: number): boolean {
+function crossStairs(tile: number, cross: CrossToFloor): boolean {
   const n = building!.links.findIndex(
     l =>
       l.kind === 'stairs' && ((l.upper === level.floor && tile === l.b) || (l.lower === level.floor && tile === l.a)),
   );
   if (n < 0) return false;
   const l = building!.links[n]!;
-  crossToFloor(n, l.upper === level.floor ? l.lower : l.upper);
+  cross(n, l.upper === level.floor ? l.lower : l.upper);
   return true;
 }
 
 // the player stepped onto a new tile of a building floor
-export function onPlayerTile(tile: number) {
+export function onPlayerTile(tile: number, cross: CrossToFloor) {
   if (level.floor < 0) return;
-  crossStairs(tile);
+  crossStairs(tile, cross);
 }
 
 // A room that shuts behind the player (the lockdown room, the boss room) shuts once they are inside it and clear of
@@ -411,7 +414,7 @@ function shutOnlyWithPlayerIn(room: number) {
 }
 
 // every frame on a building floor: the lockdown, the lifts, and waiting in front of the locked boss door opens it
-export function updateFloorEvents(dt: number) {
+export function updateFloorEvents(dt: number, cross: CrossToFloor) {
   if (level.floor < 0) return;
   shutBehindPlayer();
   if (ev.ldActive) {
@@ -425,7 +428,7 @@ export function updateFloorEvents(dt: number) {
       sfx('alarm');
     }
   }
-  updateLift(dt);
+  updateLift(dt, cross);
   const hall = level.hall;
   if (!hall || ev.bossStarted || !world().doorLock?.[hall.door]) return;
   const W = world().W,

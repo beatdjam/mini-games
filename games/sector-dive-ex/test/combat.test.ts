@@ -11,7 +11,8 @@ import { enemies, isShielded, removeEnemyMesh, spawnEnemy, spawnPBullet } from '
 import { player, run } from '../src/actors/player.ts';
 import { damagePlayer, explode, hurtEnemy } from '../src/actors/combat.ts';
 import { hitDirs } from '../src/ui/hud.ts';
-import { endRun, goBase, startRun, startStage } from '../src/flow/run.ts';
+import { endRun, startRun, startStage } from '../src/flow/run.ts';
+import { goBase } from '../src/flow/home.ts';
 import { updatePBullets } from '../src/actors/bullets.ts';
 import { COLOR } from '../src/data/colors.ts';
 import { tick, bootGame } from './helpers.ts';

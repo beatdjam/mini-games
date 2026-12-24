@@ -8,7 +8,7 @@ import { bigmap } from '../ui/hud.ts';
 import { renderSettings } from '@engine/ui/index.ts';
 import { setState, show, state } from '../flow/state.ts';
 import { endRun } from '../flow/run.ts';
-import { suspendRun } from '../flow/suspend.ts';
+import { suspendRun } from '../flow/home.ts';
 import { RUN_KINDS } from '../flow/runKind.ts';
 import { statsHTML } from '../ui/runText.ts';
 export function pause() {

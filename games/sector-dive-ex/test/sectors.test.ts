@@ -31,7 +31,8 @@ import { boss, enemies, removeEnemyMesh, setBoss, spawnEnemy } from '../src/worl
 import { player, run } from '../src/actors/player.ts';
 import { hurtEnemy } from '../src/actors/combat.ts';
 import { spawnBoss } from '../src/actors/bosses/spawn.ts';
-import { endRun, goBase, startRun, startStage } from '../src/flow/run.ts';
+import { endRun, startRun, startStage } from '../src/flow/run.ts';
+import { goBase } from '../src/flow/home.ts';
 import { building, makeBuilding } from '../src/world/building.ts';
 import { tick, bootGame, failInfo, goToFloor } from './helpers.ts';
 

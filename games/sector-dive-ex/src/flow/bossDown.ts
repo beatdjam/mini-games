@@ -29,7 +29,7 @@ import { COLOR } from '../data/colors.ts';
 import { bossAreaOn } from '../core/bossArea.ts';
 import { progressOf } from '../core/rules.ts';
 import { endRun } from './run.ts';
-import { checkpoint } from './suspend.ts';
+import { checkpoint } from './checkpoint.ts';
 import { onBossDown } from './events.ts';
 import { putRoomGates, putBossGates } from './bossGates.ts';
 import { BOSS_ROOM_ORDER } from '../data/bossRooms.ts';
