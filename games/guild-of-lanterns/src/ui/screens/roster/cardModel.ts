@@ -5,6 +5,7 @@ import { EQUIPMENT_SLOTS } from '../../../data/equipment.ts';
 import {
   apprenticeOf,
   divingMemberIds,
+  lastToSend,
   memberAtPersonalCap,
   memberDef,
   memberLevelProgress,
@@ -76,13 +77,16 @@ export function rosterModel(arena: GuildProgress): RosterModel {
 }
 
 // The action marks a card carries: a warehouse item the member can put in a slot, or retirement at its own cap.
-// A diving member cannot retire, and the tab's badge counts the same two flags.
+// A diving member and the last one the guild can send cannot retire, and the tab's badge counts the same two flags.
 export function rosterCardFlags(arena: GuildProgress, id: string): RosterCardFlags {
   const member = memberDef(arena, id);
   if (!member) return { canEquip: false, canRetire: false };
   const canEquip = EQUIPMENT_SLOTS.some(slot => warehouseItemsFor(arena, member, slot).length > 0);
   const canRetire =
-    memberAtPersonalCap(arena, id) && !arena.retired.includes(id) && !divingMemberIds(arena).includes(id);
+    memberAtPersonalCap(arena, id) &&
+    !arena.retired.includes(id) &&
+    !divingMemberIds(arena).includes(id) &&
+    !lastToSend(arena, id);
   return { canEquip, canRetire };
 }
 
@@ -122,8 +126,13 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
     downed && arena.materials < WIPE_TUNE.reviveMaterials
       ? shortageReason({ materials: { have: arena.materials, need: WIPE_TUNE.reviveMaterials } })
       : null;
+  const lastOut = lastToSend(arena, id);
   const dismissDisabled =
-    arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.arenaParty.members.length <= 1);
+    arena.roster.length <= 1 ||
+    diving ||
+    stranded !== null ||
+    lastOut ||
+    (inParty && arena.arenaParty.members.length <= 1);
   const dismissReason = !dismissDisabled
     ? null
     : arena.roster.length <= 1
@@ -132,7 +141,9 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
         ? t('reason.dismissDiving')
         : stranded !== null
           ? t('reason.dismissStranded')
-          : t('reason.dismissPartyLast');
+          : lastOut
+            ? t('reason.dismissLastToSend')
+            : t('reason.dismissPartyLast');
   const found = activeInheritanceOf(arena, id);
   return {
     id,
@@ -157,8 +168,8 @@ export function rosterCardModel(arena: GuildProgress, id: string): RosterCardMod
       memberAtPersonalCap(arena, id) && !retired
         ? {
             label: t('guild.retire'),
-            disabled: diving,
-            reason: diving ? t('reason.retireDiving') : null,
+            disabled: diving || lastOut,
+            reason: diving ? t('reason.retireDiving') : lastOut ? t('reason.retireLastToSend') : null,
           }
         : null,
     makeTeacher:
