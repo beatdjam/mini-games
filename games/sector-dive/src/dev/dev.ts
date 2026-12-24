@@ -26,7 +26,7 @@ import { showTab } from '../screens/base.ts';
 import { drawShareCard, shareData, shareText } from '../ui/share.ts';
 import { update } from '../flow/update.ts';
 // ================= dev hooks =================
-// URL hash hooks for checking the game without playing it by hand. See SPEC.md, chapter 10.
+// URL hash hooks for checking the game without playing it by hand. See SPEC.md 11.5.
 
 // dev seed: ?seed=<n> builds every level from that seed (the same level each time)
 const seedParam = new URLSearchParams(location.search).get('seed');
