@@ -270,7 +270,7 @@ LANG.en = {
 
     // ---- stats panel ----
     'stats.title': 'Current stats',
-    'stats.titleNote': 'Base upgrades, chips and the weapon in hand ({w}) included',
+    'stats.titleNote': 'Levels, chips and the weapon in hand ({w}) included',
     'stats.maxHp': 'Max HP',
     'stats.dmg': 'Damage',
     'stats.rate': 'Fire rate',
@@ -421,7 +421,7 @@ LANG.en = {
     'run.kitUsedNow': 'Kits full, so you used it on the spot (HP +{n})',
     'run.practiceStart': 'Boss practice started.',
     'boss.phase2': 'Phase two',
-    'boss.hall': 'THE DEEPEST',
+    'boss.hall': 'DEEPEST POINT',
     'boss.hallPlace': 'Unknown area',
     'boss.beaten': 'beaten',
     'boss.beatenCount': 'Beaten {n}/{max}',
@@ -450,7 +450,7 @@ LANG.en = {
     'boss.titanArmour': 'The armor stopped it',
     'boss.titanRise': 'TITAN is getting back up',
     'boss.titanOpen': 'The way to TITAN is open',
-    'boss.titanCleared': 'The deepest enemy is down.',
+    'boss.titanCleared': 'The enemy at the deepest point is down.',
   },
   data: {
     weapons: {
@@ -463,7 +463,7 @@ LANG.en = {
       rail: { name: 'Railgun', desc: 'A heavy piercing round. 1.5× damage beyond 15 m. Always accurate.' },
       launcher: {
         name: 'Launcher',
-        desc: 'A slow rocket. Hits every enemy in the blast, with full damage near the centre, and 1.5× on the one it strikes. Fire it up close and you get caught too.',
+        desc: 'A slow rocket. Hits every enemy in the blast, with full damage near the center, and 1.5× on the one it strikes. Fire it up close and you get caught too.',
       },
     },
     rarity: { 0: { name: 'Standard' }, 1: { name: 'Improved' }, 2: { name: 'Prototype' } },
@@ -591,12 +591,12 @@ LANG.en = {
     },
     upgrades: {
       hp: { name: 'Plating', desc: l => `Max HP +15 (now +${l * 15})` },
-      dmg: { name: 'Output', desc: l => `Damage x1.03, on top of the chips (now x${Math.pow(1.03, l).toFixed(2)})` },
+      dmg: { name: 'Output', desc: l => `Damage ×1.03, on top of the chips (now ×${Math.pow(1.03, l).toFixed(2)})` },
       spd: { name: 'Drive', desc: l => `Move speed +5% (now +${l * 5}%)` },
       dash: { name: 'Cooling', desc: l => `Stamina regen +12% (now +${l * 12}%)` },
       gain: { name: 'Salvage', desc: l => `Bit gain +15% (now +${l * 15}%)` },
       stam: { name: 'Endurance', desc: l => `Max stamina +20 (now +${l * 20})` },
-      kit: { name: 'First Aid', desc: l => `Med kits at the start of a dive +1 (now ${1 + l})` },
+      kit: { name: 'Med Kits', desc: l => `Med kits at the start of a dive +1 (now ${1 + l})` },
       chip: { name: 'Starting Chips', desc: l => `Pick chips at the start of a dive (now ${l})` },
       choice: { name: 'Wider Choice', desc: l => `Chip offers show 4 cards (${l ? 'owned' : 'not owned'})` },
     },

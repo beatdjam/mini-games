@@ -114,12 +114,16 @@ function drawKeys(g: Game): void {
   setClass(el('#k2'), up && m.press >= PRESSURE.minCharge ? 'on' : '');
   setText(el('#k2 kbd'), up ? t('do.click') : t('key.open'));
   setText(el('#k2 span'), up ? t('keys.charge') : t('keys.open'));
+  el('[data-tap="charge"]').classList.toggle('ready', m.press >= PRESSURE.minCharge && m.broken <= 0);
+  el('[data-tap="shield"]').classList.toggle('broken', m.broken > 0);
 }
+// (app/input.ts keeps body.touch: the keys are named by what the player uses now)
+const handOf = (): 'do' | 'touch' => (document.body.classList.contains('touch') ? 'touch' : 'do');
 function drawPrompt(g: Game, returns: number): void {
   const prompt = promptFor(g, returns);
   const key = el('#prompt kbd');
   key.hidden = !prompt?.keys;
-  setText(key, prompt?.keys ? t(`do.${prompt.keys}`) : '');
+  setText(key, prompt?.keys ? t(`${handOf()}.${prompt.keys}`) : '');
   setText(el('#prompt span'), prompt ? t(`ask.${prompt.ask}`) : '');
   setClass(el('#prompt'), prompt ? `has${prompt.now ? ' now' : ''}` : '');
 }

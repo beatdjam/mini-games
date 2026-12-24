@@ -1,5 +1,7 @@
 // The player's mech and its shield.
 import * as THREE from 'three';
+import { t } from '@engine/core/index.ts';
+import { alive } from '../logic/combat.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { atLeast, type Ctx } from './ctx.ts';
@@ -118,7 +120,15 @@ export function createMechView(c: Ctx): MechView {
   return {
     lamp,
     draw(ctx, dt) {
-      const up = smooth(0, 1, ctx.g.mech.guard);
+      const { g } = ctx;
+      // at the very end it stands the shield up, with the name of everyone who came along
+      const home = g.march?.id === 'capital' && g.phase === 'won' ? smooth(7.6, 9.4, g.gun.t) : 0;
+      const names = home ? [...alive(g).map(m => m.name), ...ctx.fallen, ...g.fallen] : [];
+      plate.write(
+        [...new Set(names)].map(id => t(`name.${id}`)),
+        home,
+      );
+      const up = Math.max(home, smooth(0, 1, g.mech.guard));
       const critical = ctx.g.mech.press >= 100;
       ctx.feel.block = damp(ctx.feel.block, 0, 9, dt);
       drawBody(ctx, up, dt);

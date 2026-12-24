@@ -356,7 +356,7 @@ LANG.en = {
       rail: { name: 'Railgun', desc: 'A heavy piercing round. 1.5× damage beyond 15 m. Always accurate.' },
       launcher: {
         name: 'Launcher',
-        desc: 'A slow rocket. Hits every enemy in the blast, with full damage near the centre. Fire it up close and you get caught too.',
+        desc: 'A slow rocket. Hits every enemy in the blast, with full damage near the center. Fire it up close and you get caught too.',
       },
     },
     rarity: { 0: { name: 'Standard' }, 1: { name: 'Improved' }, 2: { name: 'Prototype' } },
@@ -430,7 +430,7 @@ LANG.en = {
       split: {
         name: 'Split Shot',
         desc: () =>
-          '+1 projectile. +20% total damage when all hit (shared among them). Max 7. The launcher fires 3 at most; the rest goes into damage',
+          '+1 projectile. +20% total damage when all hit (shared among them). Up to +7 projectiles. The launcher fires 3 at most; the rest goes into damage',
         curText: c => `Projectiles +${c}`,
       },
       light: { name: 'Lightweight', desc: v => `Move speed +${pct(v)}`, curText: c => `Move speed +${pct(c)}` },
