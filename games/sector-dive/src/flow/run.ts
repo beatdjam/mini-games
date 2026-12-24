@@ -26,7 +26,8 @@ import {
 import { buildLevel, level, randomTileIn, roomSpot } from '../world/level.ts';
 import { makePortal } from '../world/portals.ts';
 import { addPickup, boss, spawnEnemy } from '../world/entities.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
+import { player, run, setPlayer, setRun } from '../actors/player.ts';
+import { newPlayer } from '../actors/newPlayer.ts';
 import { difficultyAt, isBossStage, stageInfo, stageLabel, tierLabel } from '../core/stages.ts';
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
 import { spawnBoss } from '../actors/bosses/common.ts';

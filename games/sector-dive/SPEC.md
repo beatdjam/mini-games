@@ -414,7 +414,8 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/world/models.ts` | 敵・拾い物の three.js モデル（トルーパーの関節、盾、狙撃手の目、拾い物の形）、予告レーザーの線 |
 | `src/world/render.ts` | 弾などの共有ジオメトリ、床と壁のテクスチャ |
 | `src/core/stages.ts` | 区画番号の計算（セクターの並び、区画ラベル、難易度、被ダメージの伸び） |
-| `src/actors/player.ts` | プレイヤーと潜行の状態（`player`・`run`）、プレイヤーの初期値、手に持っている武器 |
+| `src/actors/player.ts` | プレイヤーと潜行の状態（`player`・`run`）、手に持っている武器 |
+| `src/actors/newPlayer.ts` | 潜行を始めるときのプレイヤーの初期値（`newPlayer`。拠点強化と出撃装備を入れる） |
 | `src/actors/weapons.ts` | 武器の生成（レアリティ・+値・オプションの抽選）、オプション・チップを込みにした数値、名前と説明の文字列 |
 | `src/actors/viewmodel.ts` | 構えている銃のモデルと切り替え、反動・マズルフラッシュ |
 | `src/actors/firing.ts` | 照準と狙う敵の選び、射撃、リロード |
@@ -428,6 +429,7 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/flow/suspend.ts` | 中断・再開・チェックポイントと、拠点の中断データの欄 |
 | `src/flow/attract.ts` | 拠点画面の背景（スタート部屋をゆっくり回るカメラ） |
 | `src/flow/update.ts` | 毎フレームのシステムの登録（プレイヤー・敵・弾・拾い物・ゲートなど）。ループ自体は engine/src/core/loop.ts |
+| `src/flow/clock.ts` | 遊んでいる時間の時計（点滅や回転の描画が読む） |
 | `src/flow/music.ts` | どの場面でどの BGM の層を鳴らすか（再生は engine、曲のデータは `src/data/music.ts`） |
 | `src/screens/perk.ts` | チップ選択画面 |
 | `src/screens/pause.ts` | 一時停止画面と「現在の性能」の欄 |
@@ -440,6 +442,7 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/ui/settings.ts` | 設定の項目（言語・全画面・オート射撃・エイム補助・感度・音量・タッチ用の項目）と、変えたときの保存・反映。パネルは `engine/ui/settings.ts`。細かい中身は表の下の補足 |
 | `src/ui/minimap.ts` | ミニマップと大きなマップに何をどの色で出すか（`drawMap`。描くのは `engine/ui/minimap.ts`）。入った部屋の寝ている敵も出す（未入室の部屋の敵は出さない） |
 | `src/ui/input.ts` | キーとボタンの割り当て（`INPUT`。キーは操作の名前で引く）、持ち替え・拾う・回復、保存した割り当ての読み込み（`applyKeyBindings`）、画面に出すキーの文字（`keyText`） |
+| `src/ui/guide.ts` | 遊び方の操作一覧（`renderGuide`）。中身は表の下の補足 |
 | `src/ui/share.ts` | 結果のシェア（結果カードの画像と投稿文、パネル。共有・コピー・保存・X 投稿の部品は `engine/ui/share.ts`） |
 | `src/ui/feedback.ts` | 感想フォームを開く導線と、フォームに入れるプレイ情報 |
 | `src/dev/dev.ts` | 開発用フック（`#view-…` など） |
@@ -448,7 +451,8 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 ファイルの表の補足:
 
 - `src/data/*.ts` の中身: `weapons`（武器・レアリティ・オプション・改造費）、`enemies`（敵と調整値）、`bosses`（ボスの体力・大きさ・攻撃パターンの数値 `tune`）、`viewmodels`（構えている銃の形）、`level`（壁・目線・台・遮蔽物の高さ）、`biomes`（セクター）、`progress`（区画数・`TUNE`・拠点強化・再起動）、`perks`（チップ）、`controls`（ボタン配置、PC のキー操作と既定のキー、操作一覧）、`sfx`（効果音のレシピ）、`music`（曲調）、`colors`（共通の色。`COLOR` は three.js 用の数値、`CSS_COLOR` は canvas 用の文字列）
-- `src/ui/settings.ts`: 言語の切り替え、全画面ボタン、タッチボタンの設定（`TOUCH_LAYOUT`）、PC 用の「キー設定」ボタン、遊び方の一覧もここ。遊び方の PC の表は、言語ファイルの文（`{dash}`＝その操作の今のキー、`{forward.0}`＝最初のキーだけ）に今の割り当てを入れて作る（`renderGuide`）
+- `src/ui/settings.ts`: 言語の切り替え、全画面ボタン、タッチボタンの設定（`TOUCH_LAYOUT`）、PC 用の「キー設定」ボタンもここ
+- `src/ui/guide.ts`: 遊び方の PC の表は、言語ファイルの文（`{dash}`＝その操作の今のキー、`{forward.0}`＝最初のキーだけ）に今の割り当てを入れて作る（`renderGuide`）
 - プレイヤー側の調整値（HP、スタミナ、ダッシュ、回復キット、チップ率、死亡時のビット）は `src/data/progress.ts` の `TUNE` にまとめてある
 - 描画: 3Dモデルや画像は使わず、図形と Canvas で作ったテクスチャだけで描く
 

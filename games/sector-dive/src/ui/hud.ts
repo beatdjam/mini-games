@@ -10,7 +10,7 @@ import { boss, nearPickup, target } from '../world/entities.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
 import { magSize, weaponName, weaponText, weaponStats } from '../actors/weapons.ts';
 import { state } from '../flow/state.ts';
-import { time } from '../flow/update.ts';
+import { time } from '../flow/clock.ts';
 import { keyText } from './input.ts';
 const hpFill = el('#hpFill'),
   hpNum = el('#hpNum'),

@@ -15,6 +15,7 @@ import { EYE, PORTAL } from '../data/level.ts';
 import { KIT_MAX, TUNE } from '../data/progress.ts';
 import { GAIN_OPT_PER_LEVEL, SPEED_OPT_PER_LEVEL } from '../data/weapons.ts';
 import { save } from '../core/save.ts';
+import { tickClock, time } from './clock.ts';
 import { updateMusic } from './music.ts';
 import { level, reveal } from '../world/level.ts';
 import { updateHazards } from '../world/hazards.ts';
@@ -60,11 +61,6 @@ const PICKUP_HOVER_Y = 1; // height a kit, chip or weapon rests at above the flo
 const KIT_PICK_R = 1.1; // med kit pick-up radius (m)
 const CHIP_PICK_R = 1.3; // chip pick-up radius (m)
 const WAVE_HIT_WIDTH = 0.6; // shockwave ring thickness that hurts (m)
-// seconds of play time (drives blinking and animations)
-export let time = 0;
-export function tickClock(dt: number) {
-  time += dt;
-}
 // one play step by hand (tests)
 export function update(dt: number) {
   runSystems(dt, 'play');
@@ -281,7 +277,7 @@ function updateFiring(dt: number) {
 }
 
 function updatePlayer(dt: number) {
-  time += dt;
+  tickClock(dt);
   const input = readMoveInput();
   updateStickDash(dt);
   const moveDir = worldMoveDir(input);

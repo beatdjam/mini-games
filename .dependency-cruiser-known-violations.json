@@ -5225,14 +5225,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/combat.ts",
+        "name": "games/sector-dive/src/actors/enemies.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -5520,6 +5520,57 @@
   },
   {
     "type": "cycle",
+    "from": "games/sector-dive/src/actors/bosses/crusher.ts",
+    "to": "games/sector-dive/src/ui/hud.ts",
+    "unresolvedTo": "../../ui/hud.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/enemies.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/bosses/common.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/bosses/crusher.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
     "from": "games/sector-dive/src/actors/bosses/phantom.ts",
     "to": "games/sector-dive/src/world/level.ts",
     "unresolvedTo": "../../world/level.ts",
@@ -5707,6 +5758,13 @@
         ]
       },
       {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
         "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
@@ -5751,37 +5809,49 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/bullets.ts",
+        "name": "games/sector-dive/src/actors/enemies.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/actors/bullets.ts",
-    "to": "games/sector-dive/src/ui/hud.ts",
-    "unresolvedTo": "../ui/hud.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
+      },
       {
-        "name": "games/sector-dive/src/ui/hud.ts",
+        "name": "games/sector-dive/src/actors/bosses/common.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/level.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/hazards.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/run.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -5843,6 +5913,57 @@
   {
     "type": "cycle",
     "from": "games/sector-dive/src/actors/combat.ts",
+    "to": "games/sector-dive/src/actors/bosses/common.ts",
+    "unresolvedTo": "./bosses/common.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/actors/bosses/common.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/enemies.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/actors/combat.ts",
     "to": "games/sector-dive/src/actors/firing.ts",
     "unresolvedTo": "./firing.ts",
     "dependencyTypes": [
@@ -5869,7 +5990,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/enemies.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -5920,51 +6048,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/combat.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/actors/combat.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "../flow/state.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/actors/enemies.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6001,7 +6092,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/enemies.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6100,8 +6198,8 @@
   {
     "type": "cycle",
     "from": "games/sector-dive/src/actors/enemies.ts",
-    "to": "games/sector-dive/src/actors/bosses/common.ts",
-    "unresolvedTo": "./bosses/common.ts",
+    "to": "games/sector-dive/src/world/entities.ts",
+    "unresolvedTo": "../world/entities.ts",
     "dependencyTypes": [
       "local",
       "import"
@@ -6111,34 +6209,6 @@
       "name": "no-circular"
     },
     "cycle": [
-      {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bullets.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
       {
         "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
@@ -6157,9 +6227,9 @@
   },
   {
     "type": "cycle",
-    "from": "games/sector-dive/src/actors/enemies.ts",
-    "to": "games/sector-dive/src/actors/combat.ts",
-    "unresolvedTo": "./combat.ts",
+    "from": "games/sector-dive/src/actors/firing.ts",
+    "to": "games/sector-dive/src/ui/hud.ts",
+    "unresolvedTo": "../ui/hud.ts",
     "dependencyTypes": [
       "local",
       "import"
@@ -6169,6 +6239,159 @@
       "name": "no-circular"
     },
     "cycle": [
+      {
+        "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/firing.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/actors/firing.ts",
+    "to": "games/sector-dive/src/world/entities.ts",
+    "unresolvedTo": "../world/entities.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/update.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/firing.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/flow/attract.ts",
+    "to": "games/sector-dive/src/world/entities.ts",
+    "unresolvedTo": "../world/entities.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/update.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/attract.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/flow/attract.ts",
+    "to": "games/sector-dive/src/world/level.ts",
+    "unresolvedTo": "../world/level.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/world/level.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/enemies.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/bosses/common.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
       {
         "name": "games/sector-dive/src/actors/combat.ts",
         "dependencyTypes": [
@@ -6178,307 +6401,6 @@
       },
       {
         "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bullets.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/enemies.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/actors/enemies.ts",
-    "to": "games/sector-dive/src/world/entities.ts",
-    "unresolvedTo": "../world/entities.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/enemies.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/actors/firing.ts",
-    "to": "games/sector-dive/src/ui/hud.ts",
-    "unresolvedTo": "../ui/hud.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/firing.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/actors/firing.ts",
-    "to": "games/sector-dive/src/world/entities.ts",
-    "unresolvedTo": "../world/entities.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/firing.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/actors/player.ts",
-    "to": "games/sector-dive/src/actors/weapons.ts",
-    "unresolvedTo": "./weapons.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/actors/weapons.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/player.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/flow/attract.ts",
-    "to": "games/sector-dive/src/flow/update.ts",
-    "unresolvedTo": "./update.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/attract.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/flow/attract.ts",
-    "to": "games/sector-dive/src/world/entities.ts",
-    "unresolvedTo": "../world/entities.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/attract.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/flow/attract.ts",
-    "to": "games/sector-dive/src/world/level.ts",
-    "unresolvedTo": "../world/level.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/world/level.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/enemies.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6550,7 +6472,21 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/run.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6624,7 +6560,7 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/ui/hud.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6696,51 +6632,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/ui/input.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/flow/run.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "./state.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/actors/combat.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6897,13 +6796,6 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
         "name": "games/sector-dive/src/ui/hud.ts",
         "dependencyTypes": [
           "local",
@@ -6911,58 +6803,42 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/flow/run.ts",
-    "to": "games/sector-dive/src/screens/result.ts",
-    "unresolvedTo": "../screens/result.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/screens/result.ts",
+        "name": "games/sector-dive/src/actors/enemies.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/state.ts",
+        "name": "games/sector-dive/src/actors/bosses/common.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/ui/hud.ts",
+        "name": "games/sector-dive/src/world/level.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/world/hazards.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -6999,7 +6875,21 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/screens/bag.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/screens/base.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7138,7 +7028,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7210,7 +7107,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7227,9 +7131,9 @@
   },
   {
     "type": "cycle",
-    "from": "games/sector-dive/src/flow/state.ts",
-    "to": "games/sector-dive/src/ui/hud.ts",
-    "unresolvedTo": "../ui/hud.ts",
+    "from": "games/sector-dive/src/flow/update.ts",
+    "to": "games/sector-dive/src/actors/bullets.ts",
+    "unresolvedTo": "../actors/bullets.ts",
     "dependencyTypes": [
       "local",
       "import"
@@ -7240,6 +7144,13 @@
     },
     "cycle": [
       {
+        "name": "games/sector-dive/src/actors/bullets.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
         "name": "games/sector-dive/src/ui/hud.ts",
         "dependencyTypes": [
           "local",
@@ -7247,7 +7158,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/state.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7295,8 +7213,8 @@
   {
     "type": "cycle",
     "from": "games/sector-dive/src/flow/update.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "./state.ts",
+    "to": "games/sector-dive/src/actors/firing.ts",
+    "unresolvedTo": "../actors/firing.ts",
     "dependencyTypes": [
       "local",
       "import"
@@ -7307,7 +7225,7 @@
     },
     "cycle": [
       {
-        "name": "games/sector-dive/src/flow/state.ts",
+        "name": "games/sector-dive/src/actors/firing.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7315,6 +7233,13 @@
       },
       {
         "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7388,14 +7313,14 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/state.ts",
+        "name": "games/sector-dive/src/ui/hud.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/ui/hud.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7426,6 +7351,13 @@
     "cycle": [
       {
         "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7675,78 +7607,6 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/base.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/bag.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/bag.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "../flow/state.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bullets.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
         "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
@@ -7754,42 +7614,7 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/enemies.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/level.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/hazards.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/combat.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/run.ts",
+        "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -7898,256 +7723,6 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/base.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/bag.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/bag.ts",
-    "to": "games/sector-dive/src/ui/hud.ts",
-    "unresolvedTo": "../ui/hud.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/bag.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/bag.ts",
-    "to": "games/sector-dive/src/ui/input.ts",
-    "unresolvedTo": "../ui/input.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/bag.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/base.ts",
-    "to": "games/sector-dive/src/flow/suspend.ts",
-    "unresolvedTo": "../flow/suspend.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/suspend.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/base.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/base.ts",
-    "to": "games/sector-dive/src/ui/input.ts",
-    "unresolvedTo": "../ui/input.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/combat.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/base.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/keys.ts",
-    "to": "games/sector-dive/src/ui/settings.ts",
-    "unresolvedTo": "../ui/settings.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/ui/settings.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/keys.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/pause.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "../flow/state.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bullets.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
         "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
@@ -8155,28 +7730,155 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/enemies.ts",
+        "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
+        "name": "games/sector-dive/src/screens/base.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/world/level.ts",
+        "name": "games/sector-dive/src/ui/input.ts",
         "dependencyTypes": [
           "local",
           "import"
         ]
       },
       {
-        "name": "games/sector-dive/src/world/hazards.ts",
+        "name": "games/sector-dive/src/screens/bag.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/screens/bag.ts",
+    "to": "games/sector-dive/src/ui/hud.ts",
+    "unresolvedTo": "../ui/hud.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/ui/hud.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/screens/bag.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/screens/bag.ts",
+    "to": "games/sector-dive/src/ui/input.ts",
+    "unresolvedTo": "../ui/input.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/screens/bag.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/screens/base.ts",
+    "to": "games/sector-dive/src/flow/suspend.ts",
+    "unresolvedTo": "../flow/suspend.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/flow/suspend.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/run.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/screens/base.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "games/sector-dive/src/screens/base.ts",
+    "to": "games/sector-dive/src/ui/input.ts",
+    "unresolvedTo": "../ui/input.ts",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "games/sector-dive/src/ui/input.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -8197,7 +7899,7 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/screens/pause.ts",
+        "name": "games/sector-dive/src/screens/base.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -8258,20 +7960,6 @@
     "cycle": [
       {
         "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/base.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -8383,143 +8071,6 @@
   },
   {
     "type": "cycle",
-    "from": "games/sector-dive/src/screens/perk.ts",
-    "to": "games/sector-dive/src/ui/hud.ts",
-    "unresolvedTo": "../ui/hud.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/perk.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/screens/result.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "../flow/state.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bullets.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/enemies.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/level.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/hazards.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/combat.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/screens/result.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
     "from": "games/sector-dive/src/ui/hud.ts",
     "to": "games/sector-dive/src/ui/input.ts",
     "unresolvedTo": "./input.ts",
@@ -8541,117 +8092,6 @@
       },
       {
         "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/ui/hud.ts",
-    "to": "games/sector-dive/src/world/entities.ts",
-    "unresolvedTo": "../world/entities.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/flow/update.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/ui/input.ts",
-    "to": "games/sector-dive/src/actors/firing.ts",
-    "unresolvedTo": "../actors/firing.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/actors/firing.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive/src/ui/input.ts",
-    "to": "games/sector-dive/src/flow/state.ts",
-    "unresolvedTo": "../flow/state.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive/src/flow/state.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/input.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -8783,6 +8223,27 @@
         ]
       },
       {
+        "name": "games/sector-dive/src/ui/input.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/actors/combat.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "games/sector-dive/src/flow/run.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
         "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
@@ -8850,21 +8311,7 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/flow/run.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/actors/bosses/common.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/ui/hud.ts",
+        "name": "games/sector-dive/src/world/entities.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -9003,6 +8450,13 @@
         ]
       },
       {
+        "name": "games/sector-dive/src/world/entities.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
         "name": "games/sector-dive/src/flow/update.ts",
         "dependencyTypes": [
           "local",
@@ -9010,14 +8464,7 @@
         ]
       },
       {
-        "name": "games/sector-dive/src/actors/bullets.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive/src/world/entities.ts",
+        "name": "games/sector-dive/src/ui/minimap.ts",
         "dependencyTypes": [
           "local",
           "import"

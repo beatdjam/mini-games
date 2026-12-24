@@ -44,7 +44,8 @@ import {
   readyAfterReboot,
   sellValue,
 } from '../core/rules.ts';
-import { player, newPlayer, setPlayer } from '../actors/player.ts';
+import { player, setPlayer } from '../actors/player.ts';
+import { newPlayer } from '../actors/newPlayer.ts';
 import { stageLabel, tierLabel } from '../core/stages.ts';
 import { weaponName, weaponOptsHTML, weaponStats } from '../actors/weapons.ts';
 import { renderSettings } from '@engine/ui/index.ts';
