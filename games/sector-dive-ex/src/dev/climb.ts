@@ -3,7 +3,8 @@ import { UPGRADES } from '../data/progress.ts';
 import { save } from '../core/save.ts';
 import { buyUpgrade } from '../core/progress.ts';
 import { nextLevelCost } from '../core/rules.ts';
-import { newPlayer, player, setPlayer } from '../actors/player.ts';
+import { player, setPlayer } from '../actors/player.ts';
+import { newPlayer } from '../actors/playerBuild.ts';
 import { weaponStats } from '../actors/weapons.ts';
 import { nextPoint } from './bot.ts';
 // What a player does at the base between dives, for the bot that goes on diving (sim/bot.sim.ts, dev/views/bot.ts)

@@ -1775,36 +1775,6 @@
   },
   {
     "type": "cycle",
-    "from": "games/sector-dive-ex/src/actors/player.ts",
-    "to": "games/sector-dive-ex/src/actors/weapons.ts",
-    "unresolvedTo": "./weapons.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive-ex/src/actors/weapons.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive-ex/src/actors/player.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
     "from": "games/sector-dive-ex/src/flow/attract.ts",
     "to": "games/sector-dive-ex/src/world/entities.ts",
     "unresolvedTo": "../world/entities.ts",
@@ -3703,36 +3673,6 @@
       },
       {
         "name": "games/sector-dive-ex/src/screens/base.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "games/sector-dive-ex/src/screens/keys.ts",
-    "to": "games/sector-dive-ex/src/ui/settings.ts",
-    "unresolvedTo": "../ui/settings.ts",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "games/sector-dive-ex/src/ui/settings.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "games/sector-dive-ex/src/screens/keys.ts",
         "dependencyTypes": [
           "local",
           "import"

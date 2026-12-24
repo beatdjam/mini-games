@@ -21,7 +21,8 @@ import {
   spawnEnemy,
   spawnPBullet,
 } from '../src/world/entities.ts';
-import { player, newPlayer, setPlayer } from '../src/actors/player.ts';
+import { player, setPlayer } from '../src/actors/player.ts';
+import { newPlayer } from '../src/actors/playerBuild.ts';
 import { fillMag, rollWeapon, magSize, newWeapon } from '../src/actors/weapons.ts';
 import { kitHealAmount } from '../src/actors/combat.ts';
 import { findTarget, fire, shotId } from '../src/actors/firing.ts';

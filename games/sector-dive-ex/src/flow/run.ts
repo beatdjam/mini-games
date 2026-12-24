@@ -69,7 +69,8 @@ import type { FloorPlan } from '../world/building.ts';
 import { makePortal, makeTerminal } from '../world/portals.ts';
 import { arcadeBossOf, bossAreaOn, bossRoomBiome } from '../core/bossArea.ts';
 import { addPickup, boss, enemies, spawnEnemy } from '../world/entities.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
+import { player, run, setPlayer, setRun } from '../actors/player.ts';
+import { newPlayer } from '../actors/playerBuild.ts';
 import {
   bossStageOf,
   buildingStage,
