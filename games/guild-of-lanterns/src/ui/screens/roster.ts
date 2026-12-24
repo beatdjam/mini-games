@@ -1,74 +1,57 @@
 // The guild's roster tab: every member as one card with the face, name, class, level and the state it is in. A press on
-// a card's face or name opens the detail panel with the numbers, growth, experience, skills and conditions. The choices
-// are pure models; the draw functions below make the DOM from them.
+// a card's face or name opens the detail panel with the numbers, growth, experience, skills and conditions. This file
+// holds which detail is open, draws the tab and answers its presses; the pure models and the DOM of each part are in
+// roster/.
 import { el, t } from '@engine/core/index.ts';
-import { dungeonFloorText } from '../floorName.ts';
-import {
-  EQUIPMENT_SLOTS,
-  equipmentItem,
-  itemUsableBy,
-  type EquipmentBonus,
-  type EquipmentItem,
-  type EquipmentSlot,
-} from '../../data/equipment.ts';
+import type { EquipmentSlot } from '../../data/equipment.ts';
 import { WIPE_TUNE } from '../../data/dive.ts';
-import type { ActionKind, ConditionKind } from '../../data/gambits.ts';
+import type { GuildMember } from '../../data/roster.ts';
+import type { ActionKind } from '../../data/gambits.ts';
 import {
-  APTITUDE_STATS,
-  zeroAptitude,
-  type AptitudeStat,
-  type GrowthKind,
-  type MemberAptitude,
-} from '../../data/growth.ts';
-import { memberConditionKinds, memberElements, type GuildMember } from '../../data/roster.ts';
-import type { Element, Row } from '../../data/types.ts';
-import {
-  apprenticeOf,
   dismissMember,
-  divingMemberIds,
   equipItem,
-  guildParts,
-  memberActions,
-  memberAtPersonalCap,
   memberDef,
-  memberEquipmentBonus,
-  memberGrowth,
-  memberLevel,
-  memberLevelProgress,
-  memberPersonalCapOf,
-  memberRank,
-  memberSlotsFor,
   retireMember,
   reviveMember,
-  rosterCap,
   rosterFull,
-  teacherEligible,
   unequipItem,
   type GuildProgress,
 } from '../../logic/arena.ts';
-import { conquestsUntilRank, masteryRankCap, newMasteryActions } from '../../logic/mastery.ts';
-import { experienceForLevel, guildLevelCap, levelProgress } from '../../logic/growth.ts';
-import { scoutMember } from '../../logic/guild/scout.ts';
-import { memberStats } from '../../logic/memberStats.ts';
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
-import { describeAction, describeCondition } from '../describe.ts';
-import { skillActions } from '../parts/chips.ts';
+import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
+import { reasonNode, shortageDungeonLink, type ReasonLink } from '../reasons.ts';
 import { emblemImage } from '../parts/emblems.ts';
-import { equipmentBonusText, equipmentEffectText, equipmentMark, equipmentSlotName } from '../parts/equipment.ts';
+import { equipmentMark } from '../parts/equipment.ts';
 import { faceImage } from '../parts/faces.ts';
 import { heading } from '../parts/headings.ts';
-import {
-  activeInheritanceOf,
-  inheritanceActiveLineText,
-  inheritanceWhatLabel,
-  inheritanceProgressText,
-  receivedInheritanceRows,
-  type ReceivedInheritanceRow,
-} from '../inheritance.ts';
-import { memberNameText, memberPortraitUrl, portraitUrl } from '../members.ts';
-import { makeCondition } from '../save.ts';
-import { reasonNode, shortageDungeonLink, shortageReason, type ReasonLink } from '../reasons.ts';
+import { rosterModel, type RosterCardModel } from './roster/cardModel.ts';
+import { rosterDetailModel, type RosterDetailModel } from './roster/detailModel.ts';
+import type { RosterStatModel } from './roster/stats.ts';
+
+export { rosterCardFlags, rosterCardModel, rosterModel } from './roster/cardModel.ts';
+export type {
+  RosterActionModel,
+  RosterCardFlags,
+  RosterCardModel,
+  RosterMarkKind,
+  RosterMarkModel,
+  RosterModel,
+  RosterReviveModel,
+} from './roster/cardModel.ts';
+export { aptitudeMarkModels, rosterDetailModel } from './roster/detailModel.ts';
+export type {
+  AptitudeMarkModel,
+  RosterConditionModel,
+  RosterDetailModel,
+  RosterFutureSkillModel,
+  RosterHireModel,
+  RosterInheritanceModel,
+  RosterSkillModel,
+} from './roster/detailModel.ts';
+export type { RosterEquipmentChoiceModel, RosterEquipmentSlotModel } from './roster/equipmentModel.ts';
+export { memberElementChoices, memberMeta } from './roster/memberMeta.ts';
+export { memberStatValues, type RosterStatModel } from './roster/stats.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -78,468 +61,9 @@ let detailMemberId: string | null = null;
 let detailSkill: ActionKind | null = null;
 let detailEquipmentSlot: EquipmentSlot | null = null;
 
-export type RosterMarkKind =
-  | 'arena'
-  | 'diveParty'
-  | 'diving'
-  | 'stranded'
-  | 'downed'
-  | 'retired'
-  | 'teacher'
-  | 'apprentice'
-  | 'equipReady'
-  | 'retireReady';
-
-export interface RosterMarkModel {
-  kind: RosterMarkKind;
-  text: string;
-}
-
-export interface RosterActionModel {
-  label: string;
-  disabled: boolean;
-  reason: string | null;
-}
-
-export interface RosterReviveModel {
-  label: string;
-  disabled: boolean;
-  reason: string | null;
-}
-
-export interface RosterCardModel {
-  id: string;
-  level: number;
-  cap: number;
-  atPersonalCap: boolean;
-  marks: RosterMarkModel[];
-  inheritance: string | null;
-  revive: RosterReviveModel | null;
-  dismiss: RosterActionModel;
-  retire: RosterActionModel | null;
-  makeTeacher: { label: string } | null;
-}
-
-export interface RosterModel {
-  cards: RosterCardModel[];
-}
-
-export interface RosterCardFlags {
-  canEquip: boolean;
-  canRetire: boolean;
-}
-
-export interface RosterStatModel {
-  key: string;
-  label: string;
-  value: number;
-  before: number | null; // the value without equipment when the equipped items change it
-  hint: string;
-}
-
-export interface RosterEquipmentChoiceModel {
-  id: string;
-  name: string;
-  bonus: string;
-}
-
-export interface RosterEquipmentSlotModel {
-  slot: EquipmentSlot;
-  label: string;
-  itemId: string | null;
-  itemName: string | null;
-  bonus: string | null;
-  effect: string | null;
-  canUnequip: boolean;
-  choices: RosterEquipmentChoiceModel[];
-}
-
-export interface RosterSkillModel {
-  action: ActionKind;
-  name: string;
-  effect: string;
-}
-
-export interface RosterConditionModel {
-  kind: ConditionKind;
-  name: string;
-  hint: string;
-}
-
-export interface RosterFutureSkillModel {
-  rank: number;
-  conquests: number;
-}
-
-// One ability a member leans toward (▲) or away from (▼); the percentage itself stays on the mark's title.
-export interface AptitudeMarkModel {
-  stat: AptitudeStat;
-  text: string;
-  hint: string;
-  direction: 'up' | 'down';
-}
-
-// The ability leans a member carries, in the order the numbers are listed. A stat with no lean gets no mark.
-export function aptitudeMarkModels(aptitude: Partial<MemberAptitude> | undefined): AptitudeMarkModel[] {
-  const marks: AptitudeMarkModel[] = [];
-  for (const stat of APTITUDE_STATS) {
-    const pct = aptitude?.[stat] ?? 0;
-    if (pct === 0) continue;
-    const direction = pct > 0 ? 'up' : 'down';
-    marks.push({
-      stat,
-      text: `${t(`guild.stat.${stat}`)} ${pct > 0 ? '▲' : '▼'}`,
-      hint: `${pct > 0 ? '+' : ''}${pct}%`,
-      direction,
-    });
-  }
-  return marks;
-}
-
-// The hire button a scout's detail carries before the guild takes the scout in.
-export interface RosterHireModel {
-  label: string;
-  disabled: boolean;
-  reason: string | null;
-}
-
-export interface RosterInheritanceModel {
-  progress: string | null;
-  what: string | null;
-  received: ReceivedInheritanceRow[];
-}
-
-// The detail panel's content: the member's level against its caps, its growth, its experience band, its numbers, the
-// skills it holds and the ones still to come, and the conditions it carries. A scout waiting at the desk has no
-// experience band yet and carries the hire button instead.
-export interface RosterDetailModel {
-  id: string;
-  name: string;
-  face: string;
-  faceColor: string;
-  classKind: GuildMember['classKind'];
-  level: number;
-  cap: number;
-  personalCap: number;
-  atPersonalCap: boolean;
-  growth: GrowthKind;
-  growthName: string;
-  aptitude: AptitudeMarkModel[];
-  personalCapBelowGuild: boolean;
-  expInto: number;
-  expNeed: number;
-  expAtCap: boolean;
-  expRatio: number;
-  stats: RosterStatModel[];
-  equipment: RosterEquipmentSlotModel[] | null;
-  skills: RosterSkillModel[];
-  selected: ActionKind | null;
-  effect: string | null;
-  conditions: RosterConditionModel[];
-  inheritance: RosterInheritanceModel;
-  future: RosterFutureSkillModel[];
-  preHire: boolean;
-  hire: RosterHireModel | null;
-}
-
 // What the draw needs from the build screen: how many opponents the skills' effect lines name.
 export interface RosterRenderOptions {
   opponentCount: number;
-}
-
-// The roster's cards in the guild's order. Every member the guild holds gets one, with the marks of the state it is in
-// and the buttons it may use. The members in the arena's party wear its mark; a dive or a wipe adds its own.
-export function rosterModel(arena: GuildProgress): RosterModel {
-  return {
-    cards: arena.roster.filter(id => memberDef(arena, id)).map(id => rosterCardModel(arena, id)),
-  };
-}
-
-// The action marks a card carries: a warehouse item the member can put in a slot, or retirement at its own cap.
-// A diving member cannot retire, and the tab's badge counts the same two flags.
-export function rosterCardFlags(arena: GuildProgress, id: string): RosterCardFlags {
-  const member = memberDef(arena, id);
-  if (!member) return { canEquip: false, canRetire: false };
-  const canEquip = EQUIPMENT_SLOTS.some(slot => warehouseItemsFor(arena, member, slot).length > 0);
-  const canRetire =
-    memberAtPersonalCap(arena, id) && !arena.retired.includes(id) && !divingMemberIds(arena).includes(id);
-  return { canEquip, canRetire };
-}
-
-// One card's choices: the level against the cap, the state marks, and the revive, dismiss and retire buttons. The
-// marks come in the order a member meets them: the arena's party, a dive, a wipe, retirement, the training hall, then
-// the actions it can take.
-export function rosterCardModel(arena: GuildProgress, id: string): RosterCardModel {
-  const stranded = arena.stranded[id] ?? null;
-  const downed = arena.downed.includes(id);
-  const restLeft = arena.downedRest[id] ?? WIPE_TUNE.restAfter;
-  const retired = arena.retired.includes(id);
-  const diving = divingMemberIds(arena).includes(id);
-  const inParty = arena.arenaParty.members.includes(id);
-  const divePartyAt = arena.diveParties.findIndex(party => party.members.includes(id));
-  const flags = rosterCardFlags(arena, id);
-  const marks: RosterMarkModel[] = [];
-  if (inParty) marks.push({ kind: 'arena', text: t('guild.arenaParty') });
-  if (divePartyAt >= 0) marks.push({ kind: 'diveParty', text: t('guild.divePartyName', { n: divePartyAt + 1 }) });
-  if (diving) marks.push({ kind: 'diving', text: t('guild.diving') });
-  if (stranded) {
-    marks.push({
-      kind: 'stranded',
-      text: t('guild.stranded', {
-        floorText: dungeonFloorText(stranded.dungeon, stranded.floor),
-        left: stranded.left,
-      }),
-    });
-  }
-  if (downed) marks.push({ kind: 'downed', text: t('guild.downedMark', { n: restLeft }) });
-  if (retired) marks.push({ kind: 'retired', text: t('guild.retired') });
-  if (arena.teachers.includes(id)) marks.push({ kind: 'teacher', text: t('guild.teacher') });
-  else if (apprenticeOf(arena, id) !== null) marks.push({ kind: 'apprentice', text: t('guild.apprentice') });
-  if (flags.canEquip) marks.push({ kind: 'equipReady', text: t('guild.equipReady') });
-  if (flags.canRetire) marks.push({ kind: 'retireReady', text: t('guild.retireReady') });
-  const path = memberLevelProgress(arena, id);
-  const reviveReason =
-    downed && arena.materials < WIPE_TUNE.reviveMaterials
-      ? shortageReason({ materials: { have: arena.materials, need: WIPE_TUNE.reviveMaterials } })
-      : null;
-  const dismissDisabled =
-    arena.roster.length <= 1 || diving || stranded !== null || (inParty && arena.arenaParty.members.length <= 1);
-  const dismissReason = !dismissDisabled
-    ? null
-    : arena.roster.length <= 1
-      ? t('reason.rosterLast')
-      : diving
-        ? t('reason.dismissDiving')
-        : stranded !== null
-          ? t('reason.dismissStranded')
-          : t('reason.dismissPartyLast');
-  const found = activeInheritanceOf(arena, id);
-  return {
-    id,
-    level: path.level,
-    cap: path.cap,
-    atPersonalCap: memberAtPersonalCap(arena, id),
-    marks,
-    inheritance: found ? inheritanceActiveLineText(arena, found) : null,
-    revive: downed
-      ? {
-          label: t('guild.revive', { n: WIPE_TUNE.reviveMaterials }),
-          disabled: arena.materials < WIPE_TUNE.reviveMaterials,
-          reason: reviveReason,
-        }
-      : null,
-    dismiss: {
-      label: t('guild.dismiss'),
-      disabled: dismissDisabled,
-      reason: dismissReason,
-    },
-    retire:
-      memberAtPersonalCap(arena, id) && !retired
-        ? {
-            label: t('guild.retire'),
-            disabled: diving,
-            reason: diving ? t('reason.retireDiving') : null,
-          }
-        : null,
-    makeTeacher:
-      teacherEligible(arena, id) && !arena.teachers.includes(id) && apprenticeOf(arena, id) === null
-        ? { label: t('guild.makeTeacher') }
-        : null,
-  };
-}
-
-// The detail panel's choices: the member's level against the guild's and its own cap, the pace it grows at, how far its
-// experience has come, its numbers, the skills it holds and the ones still to come, and the conditions it carries. A
-// learned skill keeps its one-line effect; a skill still to come keeps only its rank's conquest count. A scout waiting
-// at the desk carries the same detail before hiring, with the hire button in place of the experience band.
-export function rosterDetailModel(
-  arena: GuildProgress,
-  id: string,
-  selectedSkill: ActionKind | null,
-  opponentCount: number,
-): RosterDetailModel | null {
-  const member = memberDef(arena, id);
-  if (member) {
-    const path = memberLevelProgress(arena, id);
-    const kind = memberGrowth(arena, id);
-    const personalCap = memberPersonalCapOf(arena, id);
-    return detailModelFrom(arena, {
-      member,
-      rank: memberRank(arena, id),
-      level: path.level,
-      cap: path.cap,
-      guildCap: guildLevelCap(arena.conquered.length),
-      personalCap,
-      atPersonalCap: memberAtPersonalCap(arena, id),
-      growth: kind,
-      expInto: path.into,
-      expNeed: path.need,
-      expAtCap: path.atCap,
-      expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
-      equipment: memberEquipmentSlots(arena, member),
-      equipmentBonus: memberEquipmentBonus(arena, id),
-      selectedSkill,
-      opponentCount,
-      preHire: false,
-      hire: null,
-    });
-  }
-  const candidate = arena.scouts.find(scout => scout.id === id);
-  if (!candidate) return null;
-  const scout = scoutMember(candidate);
-  const rank = masteryRankCap(arena.conquered.length);
-  const guildCap = guildLevelCap(arena.conquered.length);
-  const personalCap = candidate.growthCap;
-  const cap = Math.min(guildCap, personalCap);
-  const path = levelProgress(experienceForLevel(candidate.level), cap);
-  const full = rosterFull(arena);
-  const hire: RosterHireModel = {
-    label: t('guild.scoutHire'),
-    disabled: full || arena.money < candidate.price,
-    reason: shortageReason({
-      money: { have: arena.money, need: candidate.price },
-      roster: { count: arena.roster.length, cap: rosterCap(arena) },
-    }),
-  };
-  return detailModelFrom(arena, {
-    member: scout,
-    rank,
-    level: path.level,
-    cap: path.cap,
-    guildCap,
-    personalCap,
-    atPersonalCap: path.level >= personalCap,
-    growth: candidate.growthKind,
-    expInto: path.into,
-    expNeed: path.need,
-    expAtCap: path.atCap,
-    expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
-    equipment: null,
-    equipmentBonus: null,
-    selectedSkill,
-    opponentCount,
-    preHire: true,
-    hire,
-  });
-}
-
-interface RosterDetailInput {
-  member: GuildMember;
-  rank: number;
-  level: number;
-  cap: number;
-  guildCap: number;
-  personalCap: number;
-  atPersonalCap: boolean;
-  growth: GrowthKind;
-  expInto: number;
-  expNeed: number;
-  expAtCap: boolean;
-  expRatio: number;
-  equipment: RosterEquipmentSlotModel[] | null;
-  equipmentBonus: EquipmentBonus | null;
-  selectedSkill: ActionKind | null;
-  opponentCount: number;
-  preHire: boolean;
-  hire: RosterHireModel | null;
-}
-
-// The warehouse items that fit one of the member's slots and its class, in warehouse order. The detail's slot list
-// and the card's equip mark both read this.
-function warehouseItemsFor(arena: GuildProgress, member: GuildMember, slot: EquipmentSlot): EquipmentItem[] {
-  return [...new Set(arena.warehouse)].flatMap(id => {
-    const item = equipmentItem(id);
-    return item && item.slot === slot && itemUsableBy(item, member.classKind) ? [item] : [];
-  });
-}
-
-// A member's three equipment slots: what each holds and the warehouse items that fit it.
-function memberEquipmentSlots(arena: GuildProgress, member: GuildMember): RosterEquipmentSlotModel[] {
-  const loadout = arena.equipment[member.id];
-  return EQUIPMENT_SLOTS.map(slot => {
-    const equippedId = loadout?.[slot] ?? null;
-    const equipped = equippedId ? equipmentItem(equippedId) : undefined;
-    const choices = warehouseItemsFor(arena, member, slot).map(item => ({
-      id: item.id,
-      name: t(item.name),
-      bonus: equipmentBonusText(item),
-    }));
-    return {
-      slot,
-      label: equipmentSlotName(slot),
-      itemId: equipped?.id ?? null,
-      itemName: equipped ? t(equipped.name) : null,
-      bonus: equipped ? equipmentBonusText(equipped) : null,
-      effect: equipped ? equipmentEffectText(equipped) : null,
-      canUnequip: equipped !== undefined,
-      choices,
-    };
-  });
-}
-
-function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): RosterDetailModel {
-  const { member, rank, level, growth, opponentCount } = input;
-  const skills = skillActions(memberActions(guildParts(arena), member, rank)).map(action => ({
-    action,
-    name: t(`action.${action}`),
-    effect: describeAction(action, opponentCount || undefined),
-  }));
-  const chosen = skills.find(skill => skill.action === input.selectedSkill) ?? null;
-  const found = activeInheritanceOf(arena, member.id);
-  const future: RosterFutureSkillModel[] = [];
-  const ranks = [...new Set((member.mastery ?? []).map(step => step.rank).filter(at => at > rank))].sort(
-    (a, b) => a - b,
-  );
-  for (const rankAt of ranks) {
-    const conquests = conquestsUntilRank(arena.conquered.length, rankAt);
-    const count = newMasteryActions(member, rankAt - 1, rankAt).length;
-    for (let index = 0; index < count; index++) future.push({ rank: rankAt, conquests });
-  }
-  return {
-    id: member.id,
-    name: memberNameText(member),
-    face: member.face,
-    faceColor: member.faceColor,
-    classKind: member.classKind,
-    level,
-    cap: input.cap,
-    personalCap: input.personalCap,
-    atPersonalCap: input.atPersonalCap,
-    growth,
-    growthName: t(`growth.${growth}`),
-    aptitude: aptitudeMarkModels(member.aptitude),
-    personalCapBelowGuild: input.personalCap < input.guildCap,
-    expInto: input.expInto,
-    expNeed: input.expNeed,
-    expAtCap: input.expAtCap,
-    expRatio: input.expRatio,
-    stats: memberStatRowsFor(
-      member.classKind,
-      level,
-      rank,
-      growth,
-      member.aptitude ?? zeroAptitude(),
-      input.equipmentBonus ?? undefined,
-      member.inheritance?.ability,
-    ),
-    equipment: input.equipment,
-    skills,
-    selected: chosen?.action ?? null,
-    effect: chosen?.effect ?? null,
-    conditions: memberConditionKinds(member).map(condition => ({
-      kind: condition,
-      name: t(`condition.${condition}`),
-      hint: describeCondition(makeCondition(condition, { kind: 'nearestEnemy' })),
-    })),
-    inheritance: {
-      progress: found ? inheritanceProgressText(found.active) : null,
-      what: found ? inheritanceWhatLabel(arena, found) : null,
-      received: receivedInheritanceRows(member),
-    },
-    future,
-    preHire: input.preHire,
-    hire: input.hire,
-  };
 }
 
 export function renderRoster(options: RosterRenderOptions): void {
@@ -1106,142 +630,6 @@ function rosterStats(rows: readonly RosterStatModel[]): HTMLElement {
     box.append(cell);
   }
   return box;
-}
-
-export function memberMeta(
-  arena: GuildProgress,
-  member: GuildMember,
-  row: Row = member.row,
-  withTemperament = true,
-): string {
-  const rank = memberRank(arena, member.id);
-  const parts = [
-    t(`class.${member.classKind}`),
-    t(`row.${row}`),
-    t('guild.slotCount', { n: memberSlotsFor(guildParts(arena), member, rank) }),
-  ];
-  if (withTemperament) parts.splice(2, 0, t(`temperament.${member.temperament}`));
-  return parts.join(t('guild.metaSep'));
-}
-
-// The attributes a member may cast: only a mage names them.
-export function memberElementChoices(member: GuildMember): readonly Element[] {
-  return member.classKind === 'mage' ? memberElements(member) : [];
-}
-
-// The panel's numbers with their names and one-line hints, in the order the table draws them.
-function memberStatRowsFor(
-  classKind: GuildMember['classKind'],
-  level: number,
-  rank: number,
-  growth: GrowthKind,
-  aptitude: Partial<MemberAptitude>,
-  equipmentBonus?: EquipmentBonus,
-  inheritance?: Partial<MemberAptitude>,
-): RosterStatModel[] {
-  const base = statValuesFor(classKind, level, rank, growth, aptitude, undefined, inheritance);
-  const values = equipmentBonus
-    ? statValuesFor(classKind, level, rank, growth, aptitude, equipmentBonus, inheritance)
-    : base;
-  const changed = (before: number, after: number): number | null => (before === after ? null : before);
-  const rows: RosterStatModel[] = [
-    {
-      key: 'hp',
-      label: t('guild.stat.hp'),
-      value: values.hp,
-      before: changed(base.hp, values.hp),
-      hint: t('guild.statHint.hp'),
-    },
-    {
-      key: 'atk',
-      label: t('guild.stat.atk'),
-      value: values.atk,
-      before: changed(base.atk, values.atk),
-      hint: t('guild.statHint.atk'),
-    },
-    {
-      key: 'def',
-      label: t('guild.stat.def'),
-      value: values.def,
-      before: changed(base.def, values.def),
-      hint: t('guild.statHint.def'),
-    },
-    {
-      key: 'speed',
-      label: t('guild.stat.speed'),
-      value: values.speed,
-      before: changed(base.speed, values.speed),
-      hint: t('guild.statHint.speed'),
-    },
-  ];
-  if (values.mp > 0)
-    rows.push({
-      key: 'mp',
-      label: t('guild.stat.mp'),
-      value: values.mp,
-      before: null,
-      hint: t('guild.statHint.mp'),
-    });
-  else
-    rows.push({
-      key: 'spirit',
-      label: t('guild.stat.spirit'),
-      value: values.spirit,
-      before: null,
-      hint: t('guild.statHint.spirit'),
-    });
-  return rows;
-}
-
-function statValuesFor(
-  classKind: GuildMember['classKind'],
-  level: number,
-  rank: number,
-  growth: GrowthKind,
-  aptitude: Partial<MemberAptitude>,
-  equipment?: Partial<EquipmentBonus>,
-  inheritance?: Partial<MemberAptitude>,
-): {
-  hp: number;
-  atk: number;
-  def: number;
-  speed: number;
-  mp: number;
-  spirit: number;
-} {
-  const stats = memberStats(classKind, level, rank, undefined, growth, equipment, aptitude, inheritance);
-  return {
-    hp: Math.round(stats.maxHp),
-    atk: Math.round(stats.atk),
-    def: Math.round(stats.def),
-    speed: Math.round(stats.speed),
-    mp: stats.maxMp,
-    spirit: stats.maxSpirit,
-  };
-}
-
-// A member's values with its class growth at the member's own level and pace and its own mastery gain, as a match sends
-// them. The panel shows them as whole numbers; the battle keeps the raw attack and defence they round from.
-export function memberStatValues(
-  arena: GuildProgress,
-  member: GuildMember,
-): {
-  hp: number;
-  atk: number;
-  def: number;
-  speed: number;
-  mp: number;
-  spirit: number;
-} {
-  return statValuesFor(
-    member.classKind,
-    memberLevel(arena, member.id),
-    memberRank(arena, member.id),
-    memberGrowth(arena, member.id),
-    member.aptitude ?? zeroAptitude(),
-    memberEquipmentBonus(arena, member.id),
-    member.inheritance?.ability,
-  );
 }
 
 // Pay the materials to bring a downed member back, then redraw the roster.
