@@ -420,10 +420,12 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/actors/weapons.ts` | 武器の生成（レアリティ・+値・オプションの抽選）、オプション・チップを込みにした数値、名前と説明の文字列 |
 | `src/actors/viewmodel.ts` | 構えている銃のモデルと切り替え、反動・マズルフラッシュ |
 | `src/actors/firing.ts` | 照準と狙う敵の選び、射撃、リロード |
+| `src/actors/gear.ts` | 持っている武器とキットの操作（持ち替え・拾う・しまう・回復） |
 | `src/actors/combat.ts` | 被弾、敵へのダメージ、爆発、撃破（報酬・連鎖爆発・分裂）、区画制圧、回復キットの回復量 |
 | `src/actors/enemies.ts` | 敵1体の毎フレームの行動（`updateEnemy`。敵は engine の world のグループ `enemy` に入っていて、エンジンが呼ぶ） |
 | `src/actors/bullets.ts` | 弾の毎フレームの処理（当たり判定、盾、ショットガンの全弾ボーナスなど） |
 | `src/actors/bosses/common.ts` | ボスの共通処理（生成、体力倍率、怒り判定 `isEnraged`、パターン切替 `nextPattern`、手下の召喚 `spawnMinion`、撃破後の処理） |
+| `src/actors/bosses/spawn.ts` | どのボスを出すか（`spawnBoss`）と、ボス戦の始まり |
 | `src/actors/bosses/<名前>.ts` | ボス1体ずつの生成と行動 |
 | `src/flow/state.ts` | 今どの画面か（`state`）、画面の切り替え（`show`）、潜行中の HUD の出し入れ |
 | `src/flow/run.ts` | 潜行の流れ（出撃、区画の生成、次の区画、帰還・ロストの集計、拠点へ戻る）、ボス練習 |
@@ -442,7 +444,8 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/ui/hud.ts` | HUD、被弾方向の表示（部品は `engine/ui/hitdir.ts`） |
 | `src/ui/settings.ts` | 設定の項目（言語・全画面・オート射撃・エイム補助・感度・音量・タッチ用の項目）と、変えたときの保存・反映。パネルは `engine/ui/settings.ts`。細かい中身は表の下の補足 |
 | `src/ui/minimap.ts` | ミニマップと大きなマップに何をどの色で出すか（`drawMap`。描くのは `engine/ui/minimap.ts`）。入った部屋の寝ている敵も出す（未入室の部屋の敵は出さない） |
-| `src/ui/input.ts` | キーとボタンの割り当て（`INPUT`。キーは操作の名前で引く）、持ち替え・拾う・回復、保存した割り当ての読み込み（`applyKeyBindings`）、画面に出すキーの文字（`keyText`） |
+| `src/ui/input.ts` | キーとボタンの割り当て（`INPUT`。キーは操作の名前で引く）、保存した割り当ての読み込み（`applyKeyBindings`） |
+| `src/ui/keyText.ts` | 画面に出すキーの文字（`keyText`） |
 | `src/ui/guide.ts` | 遊び方の操作一覧（`renderGuide`）。中身は表の下の補足 |
 | `src/ui/share.ts` | 結果のシェア（結果カードの画像と投稿文、パネル。共有・コピー・保存・X 投稿の部品は `engine/ui/share.ts`） |
 | `src/ui/feedback.ts` | 感想フォームを開く導線と、フォームに入れるプレイ情報 |

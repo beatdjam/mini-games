@@ -22,7 +22,7 @@ import { updateHazards } from '../world/hazards.ts';
 import { ENEMY_GROUP, nearPickupDist, setEntityUpdates, setNear, setTarget, target } from '../world/entities.ts';
 import { GUNFX, curVM } from '../actors/viewmodel.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
-import { damagePlayer, kitHealAmount } from '../actors/combat.ts';
+import { damagePlayer, kitHealAmount, onPlayerDown } from '../actors/combat.ts';
 import { findTarget, shotId, tryFire } from '../actors/firing.ts';
 import { magSize, weaponOptCount } from '../actors/weapons.ts';
 import { controlState } from '../ui/input.ts';
@@ -426,6 +426,7 @@ const PLAY = ['play'];
 // registers the systems and starts the loop; main.ts calls this once every module has loaded
 export function boot() {
   setEntityUpdates({ enemy: updateEnemy, pickup: updatePickup, wave: updateWave });
+  onPlayerDown(() => endRun('dead'));
   addSystem({ name: 'player', order: 0, modes: PLAY, update: updatePlayer });
   ENEMY_GROUP.system.modes = PLAY; // enemies: engine world group, updateEnemy per enemy (order 10)
   addSystem({ name: 'playerBullets', order: 20, modes: PLAY, update: updatePBullets });

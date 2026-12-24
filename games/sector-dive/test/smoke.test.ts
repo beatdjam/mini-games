@@ -112,10 +112,12 @@ import {
 import { damagePlayer, explode, kitHealAmount, hurtEnemy } from '../src/actors/combat.ts';
 import { difficultyAt, damageScaleAt, stageInfo, stageLabel } from '../src/core/stages.ts';
 import { findTarget, fire, shotId } from '../src/actors/firing.ts';
-import { bossDifficulty, spawnBoss } from '../src/actors/bosses/common.ts';
+import { bossDifficulty } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { KEY_ACTIONS } from '../src/data/controls.ts';
 import { setKeyBindings } from '../src/core/progress.ts';
-import { applyKeyBindings, controlState, equipNearby, stowNearby } from '../src/ui/input.ts';
+import { equipNearby, stowNearby } from '../src/actors/gear.ts';
+import { applyKeyBindings, controlState } from '../src/ui/input.ts';
 import { bigmap, hitDirs, updateHud } from '../src/ui/hud.ts';
 import { markers } from '../src/ui/minimap.ts';
 import { changeLang } from '../src/ui/settings.ts';

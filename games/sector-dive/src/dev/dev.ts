@@ -15,7 +15,7 @@ import { addPickup, enemies, removeEnemyMesh, spawnEnemy } from '../world/entiti
 import { player, run } from '../actors/player.ts';
 import { damagePlayer } from '../actors/combat.ts';
 import { magSize, newWeapon } from '../actors/weapons.ts';
-import { normalizeWeapons } from '../ui/input.ts';
+import { normalizeWeapons } from '../actors/gear.ts';
 import { updateHitDirs, weaponHud } from '../ui/hud.ts';
 import { changeLang } from '../ui/settings.ts';
 import { endRun, startPractice, startRun, startStage } from '../flow/run.ts';
