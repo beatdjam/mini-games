@@ -2,7 +2,7 @@
 import { CHURCH_Z, HOME } from '../data/field.ts';
 import { FIRST_ROSTER, RECRUIT_NAMES, WOUNDED_NAMES } from '../data/names.ts';
 import { CHURCH, type EnemyKind, MAX_ENEMIES } from '../data/tune.ts';
-import { addMan, count, lose, newId, say, spawnEnemy } from './combat.ts';
+import { addMan, count, lose, newId, say, spawnEnemy, chat } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { clamp, damp, yawTo } from './math.ts';
 import { postAt } from './night.ts';
@@ -169,6 +169,7 @@ function front(g: Game): Objective {
     say(g, 'sergeant', 'houndsRight', 2);
   });
   once(g, 'right', t > 20, () => comeIn(g, 'grunt', 6, 0.55));
+  once(g, 'chat', t > 23, () => chat(g, 'churchChat1', 1));
   once(g, 'last', t > 27, () => {
     comeIn(g, 'hound', 4, -0.7);
     comeIn(g, 'grunt', 5, 0);
@@ -255,6 +256,7 @@ function dark(g: Game): Objective {
     say(g, 'sergeant', 'dark', 2.6, true);
   });
   once(g, 'light', t > 3.4, () => say(g, 'sergeant', 'light', 4));
+  once(g, 'chat', t > 15, () => chat(g, 'churchChat2', 3));
   const beat = Math.floor((t - 3) / 5.4);
   if (t > 3 && t < 34 && n.beat !== beat) {
     n.beat = beat;

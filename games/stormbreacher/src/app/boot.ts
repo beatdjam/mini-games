@@ -19,12 +19,12 @@ const PILOT_TURN = 6; // rad/s
 const LOST_AFTER = 1500; // ms from the defeat to its panel
 const END_AFTER: Record<Mission, number> = {
   drill: 0.5,
-  beach: 11.5,
+  beach: 13.5,
   church: 13,
   bridge: 9,
   town: 9,
   station: 9,
-  capital: 13,
+  capital: 16.5,
 }; // seconds before the result
 
 const buttonOf = (id: Mission): string => `#go${id[0].toUpperCase()}${id.slice(1)}`;
@@ -79,7 +79,7 @@ export function boot(): App {
     settled = false;
     left = 0;
     endT = 0;
-    view.begin(newSortie(mission, view.emit, rosterFor(save, mission)));
+    view.begin(newSortie(mission, view.emit, rosterFor(save, mission)), allFallen(save, mission));
     if (!app.pilot) input.grab();
   }
   function retry(): void {
