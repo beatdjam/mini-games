@@ -11,7 +11,7 @@ ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 git -C "$D" init -q
 git -C "$D" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 mkdir -p "$D/tools" "$D/.tasks" "$D/.wt/t10/.tasks"
-cp "$SRC/queue_mark.sh" "$SRC/queue_status.py" "$SRC/run_queue.sh" "$D/tools/"
+cp "$SRC/queue_mark.sh" "$SRC/queue_status.py" "$SRC/run_queue.sh" "$SRC/oc_common.sh" "$D/tools/"
 T=$D/.tasks
 printf '# タスク: ひとつめ\n\ngit switch -c chore/one origin/master\n' >"$T/10-chore-one.md"
 printf '# タスク: ふたつめ\n\ngit switch -c chore/two origin/master\n' >"$T/20-chore-two.md"

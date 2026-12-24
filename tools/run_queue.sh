@@ -1,36 +1,46 @@
 #!/usr/bin/env bash
-# .tasks/queue.txt の票を、種類（レーン）ごとに回す。
+# .tasks/queue.txt の票を、種類（レーン）ごとに回す。使う手順と、止まったときの対処は .opencode/queue-guide.md。
 #
 #   tools/run_queue.sh            回す（Mac がスリープしないよう caffeinate の下で動く）
-#   tools/run_queue.sh --dry-run  何をどのレーンでどの順に回すかだけ出す（DRY=1 でも同じ）
+#   tools/run_queue.sh --dry-run  何をどのレーンでどの順に回すかだけ出す（DRY=1 でも同じ）。ロック・ログ・状態のページに触れない
 #
-# - 票ごとに作業ツリー（.wt/t<番号>。そのブランチの作業ツリーが既にあればそれ）で実行役を起動する
-# - queue.txt の行末の印でレーンを決める。印が無ければ @browser
-#     @browser  Chromium を使う。同時に1本（今までどおり、レーンの順も今までどおり）
+# queue.txt
+# - 1行に「<番号> <土台>... [@レーン]」。例: 「110 master @browser」「160 110 @node」「160 110 @review」（# から後と空行は読まない）
+# - 土台は master か、先に回す票の番号（その票の未レビューのコミットの上に積む）。2つ目からは merge する
+# - 次の票を選ぶたびに先頭から読み直す（回している途中で順を入れ替えると、次から反映される）
+# - 行末の印でレーンを決める。印が無ければ @browser
+#     @browser  Chromium を使う。同時に1本。順番を飛ばさない
 #     @node     unit・integration だけ・調べ物・文書。同時に NODE_LANES 本（既定 3）
-#     @review   Haiku の一次レビュー。<番号> <土台> @review。同時に REVIEW_LANES 本（既定 3）
-# - 次の票は、レーンに空きがあり、土台の票が済んでいるものから選ぶ。土台が回っている最中のものは待つ
-# - 1つのレーンの票が止まっても、ほかのレーンは続ける。止まった票はログに残す
-#   印なし（@browser だけ）でも同じ。止まった票は飛ばして、頼らない次の票へ進む。止まった票を土台にした票は回さない
-# - 起動したきり止まったら（セッションが出てこなければ）起動し直す
-# - 終わったら result を .tasks/ に写し、変更を「WIP（未レビュー）」のコミットにする。push・PR はしない
-# - 回し終えた印は .tasks/<番号>-<名前>.result.md。あれば飛ばす。Claude が引き取った票（queue.log の最後が「Claude が回している」。tools/queue_mark.sh）も飛ばす。票が消えていれば（レビュー済み）飛ばす
-# - 次の票を選ぶたびに queue.txt を先頭から読み直す（回している途中で順を入れ替えると、次から反映される）
-# - queue.txt の2列目からは土台。master か、先に回す票の番号（その票の未レビューのコミットの上に積む）
-# - result が出なかったときは、混雑で落ちたなら少し待って続きから回し直す。それでも出なければ止める（そのレーンだけ）
-# - OpenCode の使える量（月などの枠）が尽きて落ちたときは、待っても戻らないので、理由をログに書いて全レーンを止める（キューごと止まる）
-#   止めるとき、途中の作業ツリーの変更は「WIP（途中・枠切れで止めた）」のコミットにして残す（起動し直すと続きから回る）
-# - merge がぶつかったときは、その票を止める（ほかのレーンは続ける）
-# - queue.txt の例: 「110 master @browser」「160 110 @node」「160 110 @review」（# から後と空行は読まない）。.tasks/ はコミットしないので、手元で書く
-# - 実行役は環境変数 RUNNER（既定 opencode）。RUNNER=claude なら Claude Code の CLI で回す（@review は haiku）
-# - 止めるときは Ctrl-C か kill（INT・TERM・HUP）。起動しているレーンのサブシェルとその子（opencode・claude）を
-#   まとめて止め、自分が持っているロック（.tasks/.worktree.lock・.start.lock・.queue.lock）を消す。止めたことはログに残る
-#   kill -9 だと後始末が走らない（子が残る。CLAUDE.md の「止める」を見る）
-# - キューは1つだけ。.tasks/.queue.lock を持てなければ（別のキューが動いている）止める。--dry-run は持たず、何も消さない
-# - 終了コードは、止まった票があれば 1、全部回せたら 0
+#     @review   Haiku の一次レビュー。その番号の票の作業ツリーで .opencode/review-guide.md の観点を渡し、
+#               .tasks/review-<番号>.md を書かせる。同時に REVIEW_LANES 本（既定 3）
+#
+# 次に回す票
+# - レーンに空きがあり、土台の票が済んでいるものから選ぶ。済んだと見るのは、WIP のコミットができて result が .tasks/ に写った後
+# - result がある票・Claude が引き取った票（queue_mark.sh）・消えた票（レビュー済み）は飛ばす。
+#   @review は、一次レビュー済みの票と、キューの外でレビュー中の票（queue_mark.sh <番号> reviewing）も飛ばす
+# - 同じ番号の票は、実装でも一次レビューでも、走っている間は2本目を起動しない
+# - 止まった票は飛ばして、頼らない次の票へ進む（夜通し回すとき、1本で全部が止まらないため）。止まった票を土台にした票は回さない
+#
+# 1本の票
+# - 作業ツリー（.wt/t<番号>。そのブランチの作業ツリーが既にあればそれ）に票・context/・draft/・ほかの票の result を写し、実行役を起動する
+# - 起動は1本ずつ。session list に --title が出るまで次のレーンを起動しない。出なければ止めて起動し直す
+# - 終わったら変更を「WIP（未レビュー）」のコミットにし、result を .tasks/ に写す。push・PR はしない
+# - result が出ずに混雑で落ちたなら、BUSY_WAIT 秒待って同じセッションの続きから回し直す（BUSY_TRIES 回まで）。それでも出なければその票を止める
 # - 実行役のログは作業ツリーの .tasks/ に置く。実装は oc-<番号>.log（RUNNER=claude なら claude-<番号>.log）、
 #   一次レビューは oc-review-<番号>.log（claude-review-<番号>.log）
-# 経過は .tasks/queue.log に書く。Claude が戻ったら、result と WIP のコミットを番号の順にレビューする。
+#
+# 実行役は環境変数 RUNNER（既定 opencode）。RUNNER=claude なら Claude Code の CLI で回す（実装は sonnet、@review は haiku）。
+# 権限はこのスクリプトのフラグで渡し、commit・push・依存の追加を止める（Bash を許しているので完全ではない）
+#
+# 止まり方
+# - 使える量（月などの枠）が尽きて落ちたときは、待っても戻らないので、理由をログに書いて全レーンを止める。
+#   途中の変更は「WIP（途中・枠切れで止めた）」のコミットにして残す（pre-commit は通さない。起動し直すと続きから回る）
+# - Ctrl-C か kill（INT・TERM・HUP）で、レーンのサブシェルとその子（opencode・claude）をまとめて止め、自分のロック
+#   （.tasks/.worktree.lock・.start.lock・.queue.lock）を消す。止めている最中にもう1度送っても、後始末は最後まで行く
+# - キューは1つだけ。.tasks/.queue.lock の持ち主が生きていれば起動しない（持ち主が死んだロックは取り直す）
+# - 終了コード: 全部回せたら 0、止まった票があるか枠切れなら 1、Ctrl-C なら 130、kill なら 143
+#
+# 経過は .tasks/queue.log。環境変数 QUEUE_STATUS_FILE に書き出す先を渡すと、票の状態のページ（tools/queue_status.py）も書く
 if [ -z "${QUEUE_CAFFEINATED:-}" ] && [ "${DRY:-0}" != 1 ] && [ "${1:-}" != "--dry-run" ] && command -v caffeinate >/dev/null; then
   exec env QUEUE_CAFFEINATED=1 caffeinate -i "$0" "$@"
 fi
@@ -40,15 +50,14 @@ DRY=${DRY:-0}
 # 作業ツリーから動かしても、本体（.git がある所）の .tasks/ を見る
 R=$(dirname "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)")
 T=$R/.tasks
-# QUEUE_OPENCODE・OPENCODE_BIN・CLAUDE_BIN は、テストで偽の実行役に替えるため
-OC=${QUEUE_OPENCODE:-${OPENCODE_BIN:-${OC:-$HOME/.opencode/bin/opencode}}}
+# OpenCode の起動とログの読み方（$OC・oc_exec・busy_log・limit_log）
+. "$(dirname "$0")/oc_common.sh"
+# CLAUDE_BIN は、テストで偽の実行役に替えるため
 CLAUDE=${CLAUDE_BIN:-${CLAUDE:-claude}}
 LOG=$T/queue.log
 # 混雑で落ちたときに、待つ秒数と回し直す回数
 BUSY_WAIT=60
 BUSY_TRIES=5
-# 混雑かどうかを見るログの末尾の行数
-BUSY_TAIL=10
 # レーンの本数（@browser は1本ずつ）
 NODE_LANES=${NODE_LANES:-3}
 REVIEW_LANES=${REVIEW_LANES:-3}
@@ -125,16 +134,6 @@ worktree_of() { # そのブランチを開いている作業ツリー
   git -C "$R" worktree list --porcelain | awk -v b="refs/heads/$1" '/^worktree /{p=$2} $0=="branch " b {print p}'
 }
 dirty() { [ -n "$(git -C "$1" status --porcelain -- . ':(exclude)node_modules' ':(exclude).tasks')" ]; }
-# ログの末尾が、サーバーの混雑で落ちたときのものか
-busy_log() {
-  local tail; tail=$(tail -n "$BUSY_TAIL" "$1" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')
-  printf '%s\n' "$tail" | grep -q 'Upstream request failed' || return 1
-  printf '%s\n' "$tail" | grep -qE 'overloaded|at capacity'
-}
-# ログの末尾が、OpenCode の使える量が尽きたときのものなら、その理由（「usage limit reached (monthly, resets in 5d 11h)」）を出す
-limit_log() {
-  tail -n "$BUSY_TAIL" "$1" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -m1 -oE 'usage limit reached( \([^)]*\))?'
-}
 # 上限の秒数で打ち切って、コマンドを流す（macOS に timeout は無い）。コマンドの出力と終了コードを返す
 # 出力はファイルに受ける（打ち切ったコマンドの孫がパイプを持ったままだと、$(…) が返らなくなるため）
 timed() { # 秒 コマンド...
@@ -271,8 +270,7 @@ run_oc() {
   start_lock "$n" || { log "票$n: 起動のロックが取れない。止める（レーン ${kind}。ほかのレーンは続ける）"; return 1; }
   for ((try=1;try<=START_TRIES;try++)); do
     title="$n-q$try-$(date +%H%M%S)"
-    env -C "$wt" PWD="$wt" OPENCODE_DISABLE_CLAUDE_CODE=1 "$OC" run --standalone --title "$title" $mflag "$prompt" \
-      </dev/null >"$logf" 2>&1 &
+    oc_exec "$wt" --title "$title" $mflag "$prompt" >"$logf" 2>&1 &
     pid=$!
     for ((i=1;i<=START_POLLS;i++)); do
       sleep "$START_POLL_SEC"
@@ -296,15 +294,17 @@ run_oc() {
 
 # Claude Code の CLI で回す。編集と確認は許し、commit・push・依存の追加は止める。
 # プロンプトは標準入力で渡す（--allowedTools などの可変長フラグに食われないように）
+claude_exec() { # 作業ツリー 種類
+  env -C "$1" PWD="$1" "$CLAUDE" -p --model "$(model_of "$2")" \
+    --permission-mode acceptEdits --permission-prompts none \
+    --allowedTools "Bash,Read,Write,Edit,Glob,Grep" \
+    --disallowedTools "Bash(git commit:*),Bash(git push:*),Bash(git -C:*),Bash(git -c:*),Bash(npm install:*),Bash(npm ci:*),Bash(npm i:*)"
+}
 run_claude() {
   local n=$1 wt=$2 prompt=$3 kind=$4 logf st
   logf=$(runlog_of "$wt" "$n" "$kind")
   log "票$n: 起動した（claude -p --model $(model_of "$kind")、レーン ${kind}）"
-  printf '%s' "$prompt" | env -C "$wt" PWD="$wt" "$CLAUDE" -p --model "$(model_of "$kind")" \
-    --permission-mode acceptEdits --permission-prompts none \
-    --allowedTools "Bash,Read,Write,Edit,Glob,Grep" \
-    --disallowedTools "Bash(git commit:*),Bash(git push:*),Bash(git -C:*),Bash(git -c:*),Bash(npm install:*),Bash(npm ci:*),Bash(npm i:*)" \
-    >"$logf" 2>&1
+  printf '%s' "$prompt" | claude_exec "$wt" "$kind" >"$logf" 2>&1
   st=$?
   # 終了コードが 0 でなくても（ターン上限など）、result が書けていれば続きを進める。止めるかは result の有無で決める
   [ "$st" = 0 ] || log "票$n: claude が終了コード $st で終わった（result があれば続ける、レーン ${kind}）"
@@ -324,16 +324,11 @@ retry_busy() { # n wt target kind logf cont
     log "票$n: 混雑で止まったので、${BUSY_WAIT}秒待って続きから回す（$tries 回目、レーン ${kind}）"
     sleep "$BUSY_WAIT"
     if [ "$RUNNER" = claude ]; then
-      printf '%s' "$cont" | env -C "$wt" PWD="$wt" "$CLAUDE" -p --model "$(model_of "$kind")" \
-        --permission-mode acceptEdits --permission-prompts none \
-        --allowedTools "Bash,Read,Write,Edit,Glob,Grep" \
-        --disallowedTools "Bash(git commit:*),Bash(git push:*),Bash(git -C:*),Bash(git -c:*),Bash(npm install:*),Bash(npm ci:*),Bash(npm i:*)" \
-        >>"$logf" 2>&1
+      printf '%s' "$cont" | claude_exec "$wt" "$kind" >>"$logf" 2>&1
     else
       id=$(session_of "$wt" "$OC_TITLE")
       [ -z "$id" ] && { log "票$n: 続きを渡すセッションが見つからない。止める（レーン ${kind}。ほかのレーンは続ける）"; return 1; }
-      env -C "$wt" PWD="$wt" OPENCODE_DISABLE_CLAUDE_CODE=1 "$OC" run --standalone --session "$id" "$cont" \
-        </dev/null >>"$logf" 2>&1
+      ( oc_exec "$wt" --session "$id" "$cont" ) >>"$logf" 2>&1
     fi
   done
   [ -f "$path" ]
@@ -395,7 +390,7 @@ work() { # 番号 レーン 土台
   for b in context draft; do [ -d "$T/$b" ] && cp -R "$T/$b" "$wt/.tasks/"; done
   for r in "$T"/*.result.md; do [ -f "$r" ] && [ ! -f "$wt/.tasks/$(basename "$r")" ] && cp "$r" "$wt/.tasks/"; done
 
-  prompt=".tasks/$name.md の票をやって。テスト・e2e・撮影は、裏（バックグラウンド）に回さず、前で流して終わるまで待つ。1回のコマンドが2分を超えそうなら、コマンドの時間の上限（timeout）を 600000 ms に延ばして呼ぶか、unit と integration に分ける・ファイルを半分ずつに分けるなど、2分以内で終わる単位に分けて流す。裏に回ったと出たら、その場で止めて、同じテストを分けて前で流し直す"
+  prompt=".tasks/$name.md の票をやって。$OC_FOREGROUND_RULE"
   if [ "${refs[*]}" != origin/master ]; then
     prompt="${prompt}。この票が前提にしている前の票は、まだ master に入っていない。このブランチの土台（WIP（未レビュー）のコミット）に入っている。「master に入っているか」は、作業ツリーのコードに入っていれば満たしたとみなしてよい"
   fi
