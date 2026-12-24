@@ -13,48 +13,26 @@ import {
   divePartyFor,
   dungeonOpen,
   leagueOpen,
-  partySeats,
   setDiveParty,
   syncDivePartyDraft,
 } from '../../logic/arena.ts';
 import type { BattleRun } from '../../logic/battle.ts';
 import { clearSettledDives, withdrawGuildDive } from '../../logic/guildDive.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
-import {
-  arenaMatchIntro,
-  buildHeading,
-  buildScreenParts,
-  memberFirstRule,
-  type BuildHeadingInput,
-  type BuildHeadingMode,
-  type BuildScreenParts,
-} from '../build/model.ts';
+import { buildScreenParts, memberFirstRule } from '../build/model.ts';
 import { renderFightSeats as paintFightSeats } from '../fight/seats.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
-import {
-  clampDiveFloorView,
-  currentDivePartyId,
-  renderDiveBoss,
-  renderDiveNote,
-  renderDivePicks,
-  renderDiveRecord,
-  renderDiveWear,
-  renderDungeonFloors,
-  renderRetreat,
-  resetDivePicks,
-  saveCurrentDivePartyDraft,
-} from '../screens/departure.ts';
+import { renderRetreat, resetDivePicks, saveCurrentDivePartyDraft } from '../screens/departure.ts';
 import { deepestStrandedFloor, nextDivePartyDungeon, renderDiveStates, renderDungeons } from '../screens/dungeons.ts';
 import { renderFacilities } from '../screens/facilities.ts';
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { renderHome } from '../screens/home.ts';
-import { renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
+import { renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
-import { emptyDivePartyReason } from '../reasons.ts';
-import { clearResultLossReason, resultLossReasonTitle, resultRebuildMemberIndex } from '../screens/result.ts';
+import { clearResultLossReason, resultRebuildMemberIndex } from '../screens/result.ts';
 import { resultFrameOpen } from '../result/frame.ts';
 import { prepareFightActions } from '../result/actions.ts';
 import { renderRoster } from '../screens/roster.ts';
@@ -62,7 +40,6 @@ import { renderWatch } from '../screens/watch.ts';
 import { writePageSave, type PageLocation } from '../save.ts';
 import { syncMusic } from './music.ts';
 import {
-  currentGuildDive,
   fightSession,
   focusedGuildParty,
   guildPlayback,
@@ -112,18 +89,10 @@ import {
   sceneNow,
   currentOpponents,
 } from './mode.ts';
-import {
-  activeMember,
-  activeParty,
-  activeRules,
-  activeFallback,
-  clampSelection,
-  memberName,
-  ruleTextInput,
-} from './party.ts';
+import { activeMember, activeParty, activeRules, activeFallback, memberName, ruleTextInput } from './party.ts';
 import { runPage, resetBattle, updateSkipToResult } from './playback.ts';
-import { changed, renderReach, renderParty, hideRuleHelp } from './buildEdit.ts';
-import { renderFoeSummary } from './buildFoes.ts';
+import { changed, hideRuleHelp } from './buildEdit.ts';
+import { buildInput, renderBuildScreen, labelControls } from './buildScreen.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -463,104 +432,6 @@ export function leaveFight(): void {
   openGuild();
 }
 
-function buildMode(): BuildHeadingMode {
-  return isArenaMode() ? 'league' : isDungeonMode() ? 'dungeon' : isDiveMode() ? 'dive' : 'trial';
-}
-
-// What the one build screen reads: the way in, the league match, the dungeon and the encounter. The top row, the main
-// button and the top band all come from it, so the way in changes nothing else on the screen.
-function buildInput(): BuildHeadingInput {
-  return {
-    mode: buildMode(),
-    league: isArenaMode() ? selectedLeagueData() : null,
-    matchIndex: arenaMatch(),
-    dungeonId: dungeonId(),
-    encounter: pageData().encounter,
-  };
-}
-
-export function renderBuildScreen(): void {
-  const parts = buildScreenParts(buildInput());
-  const cannotStart = (isArenaMode() || isDungeonMode()) && activeParty().length === 0;
-  $<HTMLButtonElement>('glFight').disabled = cannotStart;
-  $<HTMLButtonElement>('glTestRun').disabled = cannotStart;
-  $<HTMLButtonElement>('glBatch').disabled = cannotStart;
-  const startReason = cannotStart
-    ? isArenaMode()
-      ? t('reason.noFightMembers')
-      : (emptyDivePartyReason(guildArena(), currentDivePartyId(guildArena())) ?? t('reason.partyEmpty'))
-    : '';
-  const reason = $('glFightReason');
-  reason.textContent = startReason;
-  reason.hidden = startReason === '';
-  clampSelection();
-  $('glBuildTop').hidden = false;
-  $('glBuildPurpose').textContent = parts.heading;
-  $('glEncounterRow').hidden = parts.selects !== 'all';
-  $('glRetreat').hidden = !parts.retreat;
-  $('glRetreatSection').hidden = !parts.retreat;
-  $('glLevelRow').hidden = parts.selects === 'none';
-  $('glPresetRow').hidden = parts.selects === 'none';
-  $('glArena').hidden = !parts.arena;
-  $('glRememberParty').hidden = !parts.picks;
-  $('glTestRun').hidden = !parts.testRun;
-  $('glDungeonRow').hidden = parts.selects === 'none';
-  $('glDungeonFloors').hidden = !parts.floors;
-  if (parts.arena) renderArena();
-  renderFirstSection(parts);
-  renderFoeSummary();
-  renderDiveNote();
-  if (!parts.arena) {
-    $('glBuildBatchResult').hidden = true;
-    $('glBuildBatchResult').replaceChildren();
-  }
-  clampDiveFloorView();
-  if (!parts.arena && parts.floors) renderDungeonFloors(currentGuildDive() !== null);
-  renderDiveBoss();
-  renderDiveRecord();
-  renderDiveWear();
-  renderDivePicks(currentGuildDive() !== null);
-  renderArenaSeatLimit(parts.arena);
-  renderBuildTitle();
-  labelControls();
-  renderBuildLossReason();
-  renderParty();
-  renderReach();
-}
-
-// The first group's heading and one-line description: the arena's opponents or the dungeon's destination.
-function renderFirstSection(parts: BuildScreenParts): void {
-  const dungeon = parts.floors;
-  $('glFirstTitle').textContent = t(dungeon ? 'builder.destinationTitle' : 'builder.foeTitle');
-  $('glFirstDesc').textContent = t(dungeon ? 'builder.destinationDesc' : 'builder.foeDesc');
-  const intro = parts.arena ? arenaMatchIntro(arenaMatch()) : null;
-  const box = $('glMatchIntro');
-  if (!intro) {
-    box.hidden = true;
-    $('glMatchLine').textContent = '';
-    $('glMatchTrait').textContent = '';
-    return;
-  }
-  $('glMatchLine').textContent = intro.line;
-  $('glMatchTrait').textContent = intro.trait;
-  box.hidden = false;
-}
-
-// The first loss reason stays as one line on the build screen opened by "fix the plan".
-function renderBuildLossReason(): void {
-  const line = $('glBuildLossReason');
-  const title = resultLossReasonTitle();
-  line.hidden = title === null;
-  line.textContent = title === null ? '' : t('result.lossReasonKeep', { reason: title });
-}
-
-// The arena build's one line under the board: how many members the match can field.
-function renderArenaSeatLimit(show: boolean): void {
-  const line = $('glArenaSeats');
-  line.hidden = !show;
-  line.textContent = show ? t('builder.seatLimit', { n: partySeats(guildArena().cleared) }) : '';
-}
-
 function renderFightScreen(): void {
   $('glBattle').classList.remove('watching');
   $('glWatch').hidden = true;
@@ -573,10 +444,6 @@ function renderFightScreen(): void {
     prepareActions: prepareFightActions,
     renderSeats: () => renderFightSeats(),
   });
-}
-
-export function renderBuildTitle(): void {
-  $('glBuildTitle').textContent = buildHeading(buildInput());
 }
 
 function fightHeadingParts(): { line: string; title: string } {
@@ -593,25 +460,6 @@ function fightHeadingParts(): { line: string; title: string } {
   if (isDungeonMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
   if (isDiveMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
   return { line: t('battle.trialTitle'), title: t(`encounter.${pageData().encounter}`) };
-}
-
-function labelControls(): void {
-  const parts = buildScreenParts(buildInput());
-  $('glBackToGuild').textContent = parts.back;
-  $('glRememberParty').textContent = t('guild.divePartyRemember');
-  $('glFight').textContent = parts.primary;
-  $('glBatch').textContent = t(isDiveMode() ? 'battle.diveBatch' : 'battle.batch');
-  $('glTestRun').textContent = t('arena.testRun');
-}
-
-export function renderArena(): void {
-  const league = selectedLeagueData();
-  const indexes = leagueMatchIndexes(league);
-  if (!indexes.includes(arenaMatch()) || !arenaMatchOpen(guildArena().cleared, arenaMatch())) {
-    setArenaMatch(indexes.find(index => index <= guildArena().cleared) ?? indexes[0] ?? 0);
-  }
-  renderArenaReward();
-  $('glArena').hidden = $('glArenaReward').hidden;
 }
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.

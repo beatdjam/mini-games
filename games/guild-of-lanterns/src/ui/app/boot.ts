@@ -36,8 +36,6 @@ import {
   openLeagueMatch,
   openNextArenaMatch,
   rememberDivePartyAndReturn,
-  renderBuildScreen,
-  renderBuildTitle,
   renderFightSeats,
   renderLocation,
   replayRun,
@@ -46,6 +44,7 @@ import {
   showLeagueMatches,
   startTrial,
 } from './navigation.ts';
+import { renderBuildScreen, renderBuildTitle } from './buildScreen.ts';
 import {
   changed,
   moveFormationTo,
