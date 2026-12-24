@@ -3,6 +3,14 @@
 import { firstNonBlank, isDigit, wordAt } from './text.ts';
 import { MAX_COUNT } from './context.ts';
 import type { EditorHost } from './context.ts';
+import type { Motion } from './types.ts';
+import { adjustNumber, joinLines, put, simpleEdit, toggleCase } from './editing.ts';
+import { startInsertCommand } from './insert.ts';
+import { resolveMotion } from './motion.ts';
+import { pendingKey } from './pending.ts';
+import { replayLastChange } from './replay.ts';
+import { repeatSearchTarget, searchWordTarget } from './search.ts';
+import { undo } from './undo.ts';
 
 const MOTION_KEYS = new Set(['h', 'j', 'k', 'l', '0', '^', '$', 'w', 'b', 'e', 'W', 'B', 'E', 'G', 'H', 'M', 'L']);
 const JUMP_KEYS = new Set(['G', 'H', 'M', 'L', '{', '}', '%']);
@@ -17,7 +25,7 @@ export function normalKey(host: EditorHost, key: string): boolean {
     host.count = 0;
     return true;
   }
-  if (host.pending) return host.pendingKey(key);
+  if (host.pending) return pendingKey(host, key);
   if (key === 'd' || key === 'c' || key === 'y' || key === '>' || key === '<') {
     host.pending = { kind: 'op', op: key, count: host.count, count2: 0 };
     host.count = 0;
@@ -44,37 +52,37 @@ export function normalKey(host: EditorHost, key: string): boolean {
   if (key === '.') {
     const count = host.takeCount();
     if (!host.lastChange) return false;
-    host.replayLastChange(count);
+    replayLastChange(host, count);
     return true;
   }
   if (key === 'C-a' || key === 'C-x') {
-    host.adjustNumber(key === 'C-a' ? 1 : -1, host.takeCount() || 1);
+    adjustNumber(host, key === 'C-a' ? 1 : -1, host.takeCount() || 1);
     return true;
   }
   if (INSERT_KEYS.has(key)) {
-    host.startInsertCommand(key, host.takeCount() || 1);
+    startInsertCommand(host, key, host.takeCount() || 1);
     return true;
   }
   if (SIMPLE_EDIT_KEYS.has(key)) {
-    host.simpleEdit(key);
+    simpleEdit(host, key);
     return true;
   }
   if (key === 'p' || key === 'P') {
-    host.put(key === 'P', host.takeCount() || 1);
+    put(host, key === 'P', host.takeCount() || 1);
     return true;
   }
   if (key === 'J') {
-    host.joinLines(host.count || 2);
+    joinLines(host, host.count || 2);
     host.count = 0;
     return true;
   }
   if (key === '~') {
-    host.toggleCase(host.takeCount());
+    toggleCase(host, host.takeCount());
     return true;
   }
   if (key === 'u') {
     const count = host.takeCount() || 1;
-    for (let i = 0; i < count; i++) host.undo();
+    for (let i = 0; i < count; i++) undo(host);
     return true;
   }
   if (key === 'v' || key === 'V') {
@@ -120,14 +128,14 @@ export function motionKey(host: EditorHost, key: string): boolean {
   if (key === 'n' || key === 'N') {
     if (!host.lastSearch) return false;
     const count = host.takeCount() || 1;
-    const to = host.repeatSearchTarget(key, count);
+    const to = repeatSearchTarget(host, key, count);
     host.lastJump = { ...host.cursor };
     if (to) host.moveTo(to);
     return true;
   }
   if (key === '*' || key === '#') {
     if (!wordAt(host.lines, host.cursor)) return false;
-    const to = host.searchWordTarget(key === '*' ? 1 : -1, host.takeCount() || 1);
+    const to = searchWordTarget(host, key === '*' ? 1 : -1, host.takeCount() || 1);
     host.lastJump = { ...host.cursor };
     if (to) host.moveTo(to);
     return true;
@@ -139,12 +147,22 @@ export function motionKey(host: EditorHost, key: string): boolean {
     return true;
   }
   if (key === ';' || key === ',') {
-    host.moveToMotion(host.resolveMotion(key, host.takeCount()), false);
+    moveToMotion(host, resolveMotion(host.lines, host.cursor, host.mode, host.lastFind, key, host.takeCount()), false);
     return true;
   }
   if (MOTION_KEYS.has(key) || LINE_MOTION_KEYS.has(key)) {
-    host.moveToMotion(host.resolveMotion(key, host.takeCount()), JUMP_KEYS.has(key));
+    moveToMotion(
+      host,
+      resolveMotion(host.lines, host.cursor, host.mode, host.lastFind, key, host.takeCount()),
+      JUMP_KEYS.has(key),
+    );
     return true;
   }
   return false;
+}
+
+function moveToMotion(host: EditorHost, motion: Motion | null, jump: boolean): void {
+  if (!motion) return;
+  if (jump) host.lastJump = { ...host.cursor };
+  host.moveTo(motion.to);
 }

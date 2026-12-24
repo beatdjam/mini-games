@@ -1,10 +1,12 @@
 // INSERT mode: the commands that enter it, the keys typed inside it, and the count repeat on Escape.
 import { firstNonBlank, offsetOf, posAt } from './text.ts';
 import type { EditorHost } from './context.ts';
+import { insertText } from './editing.ts';
+import { pushUndo } from './undo.ts';
 import type { Pos } from '../../data/types.ts';
 
 export function startInsertCommand(host: EditorHost, key: string, count = 1): void {
-  host.pushUndo();
+  pushUndo(host);
   host.insertRepeat = count;
   host.insertOpensLine = key === 'o' || key === 'O';
   let pos: Pos;
@@ -112,7 +114,7 @@ function finishInsert(host: EditorHost): void {
       host.cursor = host.normalizeNormal({ line: endLine, col: Math.max(0, endCol - 1) });
     } else {
       const extra = typed.repeat(repeat - 1);
-      host.insertText(extra, posAt(host.lines, endOffset));
+      insertText(host, extra, posAt(host.lines, endOffset));
       host.cursor = host.normalizeNormal(posAt(host.lines, endOffset + extra.length - 1));
     }
   } else {

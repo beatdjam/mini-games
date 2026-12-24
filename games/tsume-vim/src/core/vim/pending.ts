@@ -3,18 +3,23 @@
 import { findCharOnLine, firstNonBlank, isDigit, textObject as resolveTextObject } from './text.ts';
 import { MAX_COUNT } from './context.ts';
 import type { EditorHost } from './context.ts';
+import { replaceChars } from './editing.ts';
+import { MOTION_KINDS, operatorMotionKind, resolveGMotion } from './motion.ts';
+import { applyLineOp, applyOperator, operatorMotion } from './operator.ts';
+import { repeatSearchTarget, searchWordTarget } from './search.ts';
 import type { MotionKind, Pending } from './types.ts';
 
 type PendingHandler = (host: EditorHost, pending: Pending, key: string) => boolean;
 
-const HANDLERS: Record<Pending['kind'], PendingHandler> = {
+// visual.ts finishes `vi` / `va` and a visual `r` itself: they act on the selection.
+type VisualKind = 'visualText' | 'visualReplace';
+
+const HANDLERS: Record<Exclude<Pending['kind'], VisualKind>, PendingHandler> = {
   op: handleOp,
   opFind: handleOpFind,
   opG: handleOpG,
   opMark: handleOpMark,
   opText: handleOpText,
-  visualText: handleVisualText,
-  visualReplace: handleVisualReplace,
   register: handleRegister,
   g: handleG,
   mark: handleMark,
@@ -25,7 +30,7 @@ const HANDLERS: Record<Pending['kind'], PendingHandler> = {
 
 export function pendingKey(host: EditorHost, key: string): boolean {
   const pending = host.pending;
-  if (!pending) return false;
+  if (!pending || pending.kind === 'visualText' || pending.kind === 'visualReplace') return false;
   if (key === 'Escape') {
     host.pending = null;
     host.count = 0;
@@ -43,7 +48,7 @@ function handleOp(host: EditorHost, pending: Pending, key: string): boolean {
   const total = (pending.count || 1) * (pending.count2 || 1);
   const explicit = pending.count > 0 || pending.count2 > 0;
   if (key === pending.op) {
-    host.applyLineOp(pending.op, total);
+    applyLineOp(host, pending.op, total);
     host.pending = null;
     return true;
   }
@@ -69,14 +74,14 @@ function handleOp(host: EditorHost, pending: Pending, key: string): boolean {
   if (key === 'n' || key === 'N') {
     host.pending = null;
     if (!host.lastSearch) return true;
-    const to = host.repeatSearchTarget(key, total);
-    if (to) host.applyOperator(pending.op, { to, inclusive: false, linewise: false });
+    const to = repeatSearchTarget(host, key, total);
+    if (to) applyOperator(host, pending.op, { to, inclusive: false, linewise: false });
     return true;
   }
   if (key === '*' || key === '#') {
     host.pending = null;
-    const to = host.searchWordTarget(key === '*' ? 1 : -1, total);
-    if (to) host.applyOperator(pending.op, { to, inclusive: false, linewise: false });
+    const to = searchWordTarget(host, key === '*' ? 1 : -1, total);
+    if (to) applyOperator(host, pending.op, { to, inclusive: false, linewise: false });
     return true;
   }
   if (key === "'" || key === '`') {
@@ -91,16 +96,16 @@ function handleOp(host: EditorHost, pending: Pending, key: string): boolean {
     host.pending = { kind: 'opG', op: pending.op, count: total };
     return true;
   }
-  const motion = host.operatorMotion(pending.op, key, total, explicit);
+  const motion = operatorMotion(host, pending.op, key, total, explicit);
   if (!motion) {
     // a motion that fails (dk on the first line, a missing df) does nothing
-    if (host.hasMotionKind(key)) {
+    if (MOTION_KINDS[key] !== undefined) {
       host.pending = null;
       return true;
     }
     return false;
   }
-  host.applyOperator(pending.op, motion);
+  applyOperator(host, pending.op, motion);
   host.pending = null;
   return true;
 }
@@ -117,18 +122,18 @@ function handleOpFind(host: EditorHost, pending: Pending, key: string): boolean 
   host.lastFind = { char: key, dir: pending.dir, till: pending.till };
   if (!to) return true;
   const kind: MotionKind = pending.dir === 1 ? 'inclusive' : 'exclusive';
-  host.applyOperator(pending.op, { to, inclusive: kind === 'inclusive', linewise: false });
+  applyOperator(host, pending.op, { to, inclusive: kind === 'inclusive', linewise: false });
   return true;
 }
 
 function handleOpG(host: EditorHost, pending: Pending, key: string): boolean {
   if (pending.kind !== 'opG') return false;
   host.pending = null;
-  const motion = host.resolveGMotion(key, pending.count);
+  const motion = resolveGMotion(host.lines, host.cursor, key, pending.count);
   if (!motion) return true;
   const moveKey = key === 'g' ? 'gg' : `g${key}`;
-  const kind = host.operatorMotionKind(moveKey, motion);
-  host.applyOperator(pending.op, { ...motion, inclusive: kind === 'inclusive', linewise: kind === 'linewise' });
+  const kind = operatorMotionKind(host.lastFind, moveKey, motion);
+  applyOperator(host, pending.op, { ...motion, inclusive: kind === 'inclusive', linewise: kind === 'linewise' });
   return true;
 }
 
@@ -138,7 +143,7 @@ function handleOpMark(host: EditorHost, pending: Pending, key: string): boolean 
   if (!/^[a-z]$/.test(key) || !host.marks[key]) return true;
   const target = host.marks[key];
   const to = pending.linewise ? { line: target.line, col: firstNonBlank(host.lines, target.line) } : { ...target };
-  host.applyOperator(pending.op, { to, inclusive: false, linewise: pending.linewise });
+  applyOperator(host, pending.op, { to, inclusive: false, linewise: pending.linewise });
   return true;
 }
 
@@ -147,7 +152,7 @@ function handleOpText(host: EditorHost, pending: Pending, key: string): boolean 
   host.pending = null;
   const range = resolveTextObject(host.lines, host.cursor, key, pending.around);
   if (!range) return true;
-  host.applyOperator(pending.op, { ...range, linewise: false });
+  applyOperator(host, pending.op, { ...range, linewise: false });
   return true;
 }
 
@@ -155,8 +160,10 @@ function handleG(host: EditorHost, pending: Pending, key: string): boolean {
   if (pending.kind !== 'g') return false;
   host.pending = null;
   const count = pending.count > 0 ? pending.count : 1;
-  const motion = host.resolveGMotion(key, count);
-  if (motion) host.moveToMotion(motion, key === 'g');
+  const motion = resolveGMotion(host.lines, host.cursor, key, count);
+  if (!motion) return true;
+  if (key === 'g') host.lastJump = { ...host.cursor };
+  host.moveTo(motion.to);
   return true;
 }
 
@@ -212,26 +219,10 @@ function handleFind(host: EditorHost, pending: Pending, key: string): boolean {
   return true;
 }
 
-// Never reached: visualKey (visual.ts) finishes `vi`/`va` before the table, because Escape there also leaves
-// visual mode. The entry stays so the table covers every pending kind.
-function handleVisualText(host: EditorHost, pending: Pending, _key: string): boolean {
-  if (pending.kind !== 'visualText') return false;
-  host.pending = null;
-  return true;
-}
-
-function handleVisualReplace(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'visualReplace') return false;
-  host.pending = null;
-  if (key.length !== 1) return false;
-  host.replaceVisual(key);
-  return true;
-}
-
 function handleReplace(host: EditorHost, pending: Pending, key: string): boolean {
   if (pending.kind !== 'replace') return false;
   host.pending = null;
   if (key.length !== 1) return false;
-  host.replaceChars(key, pending.count);
+  replaceChars(host, key, pending.count);
   return true;
 }

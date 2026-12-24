@@ -2,6 +2,7 @@
 import type { Pos } from '../../data/types.ts';
 import { offsetOf, posAt, wordAt } from './text.ts';
 import type { EditorHost } from './context.ts';
+import { applyOperator } from './operator.ts';
 
 export function searchKey(host: EditorHost, key: string): boolean {
   if (key === 'Escape') {
@@ -19,7 +20,7 @@ export function searchKey(host: EditorHost, key: string): boolean {
         host.lastSearch = { pattern, dir: host.searchDirection, wholeWord: false };
         host.lastJump = { ...host.cursor };
         const to = scanPattern(host, pattern, host.searchDirection, false, operator.count);
-        if (to) host.applyOperator(operator.op, { to, inclusive: false, linewise: false });
+        if (to) applyOperator(host, operator.op, { to, inclusive: false, linewise: false });
       }
       // `c` starts INSERT; the other operators stay in NORMAL
       if (host.mode === 'search') host.mode = 'normal';

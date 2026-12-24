@@ -2,6 +2,10 @@
 import type { Pos } from '../../data/types.ts';
 import { before, textObject as resolveTextObject } from './text.ts';
 import type { EditorHost } from './context.ts';
+import { indentLines, joinSelected, putVisual, replaceRange, toggleRange } from './editing.ts';
+import { motionKey } from './normal.ts';
+import { charwiseOp, linewiseOp } from './operator.ts';
+import { pendingKey } from './pending.ts';
 import type { Operator } from './types.ts';
 
 type VisualOp = 'd' | 'x' | 'y' | 'c' | 's' | '>' | '<' | 'J' | 'p' | 'P' | '~' | 'D' | 'X' | 'Y' | 'C' | 'S';
@@ -25,7 +29,14 @@ export function visualKey(host: EditorHost, key: string): boolean {
     }
     return true;
   }
-  if (host.pending) return host.pendingKey(key);
+  if (host.pending?.kind === 'visualReplace') {
+    host.pending = null;
+    if (key === 'Escape') return true;
+    if (key.length !== 1) return false;
+    replaceVisual(host, key);
+    return true;
+  }
+  if (host.pending) return pendingKey(host, key);
   if (key === 'i' || key === 'a') {
     host.pending = { kind: 'visualText', around: key === 'a' };
     return true;
@@ -63,7 +74,7 @@ export function visualKey(host: EditorHost, key: string): boolean {
     applyVisual(host, key);
     return true;
   }
-  return host.motionKey(key);
+  return motionKey(host, key);
 }
 
 // The selected characters. A linewise selection covers each line to its end.
@@ -90,43 +101,43 @@ function applyVisual(host: EditorHost, op: VisualOp): void {
   host.mode = 'normal';
   host.anchor = null;
   if (op === '>' || op === '<') {
-    host.indentLines(first, last, op === '>' ? 1 : -1);
+    indentLines(host, first, last, op === '>' ? 1 : -1);
     return;
   }
   if (op === 'J') {
-    host.joinSelected(first, last);
+    joinSelected(host, first, last);
     return;
   }
   if (op === 'p' || op === 'P') {
-    host.putVisual(from, to, linewise, op === 'P');
+    putVisual(host, from, to, linewise, op === 'P');
     return;
   }
   if (op === 'D' || op === 'X') {
-    host.linewiseOp('d', first, last);
+    linewiseOp(host, 'd', first, last);
     return;
   }
   if (op === 'Y') {
-    host.linewiseOp('y', first, last);
+    linewiseOp(host, 'y', first, last);
     return;
   }
   if (op === 'C' || op === 'S') {
-    host.linewiseOp('c', first, last);
+    linewiseOp(host, 'c', first, last);
     return;
   }
   if (op === '~') {
-    host.toggleRange(from, to);
+    toggleRange(host, from, to);
     host.cursor = host.normalizeNormal(from);
     return;
   }
   const action: Operator = op === 'x' ? 'd' : op === 's' ? 'c' : op;
-  if (linewise) host.linewiseOp(action, first, last);
-  else host.charwiseOp(action, from, to, true);
+  if (linewise) linewiseOp(host, action, first, last);
+  else charwiseOp(host, action, from, to, true);
 }
 
-export function replaceVisual(host: EditorHost, char: string): void {
+function replaceVisual(host: EditorHost, char: string): void {
   const { from, to } = selectionRange(host);
   host.mode = 'normal';
   host.anchor = null;
-  host.replaceRange(from, to, char);
+  replaceRange(host, from, to, char);
   host.cursor = host.normalizeNormal(from);
 }

@@ -1,6 +1,7 @@
 // The `:` command line: line-number jumps and literal :s / :%s replacement.
 import { firstNonBlank, replaceAll, replaceFirst } from './text.ts';
 import type { EditorHost } from './context.ts';
+import { pushUndo } from './undo.ts';
 
 export function commandKey(host: EditorHost, key: string): boolean {
   if (key === 'Escape') {
@@ -57,7 +58,7 @@ function runCommand(host: EditorHost): void {
     if (next !== text) changed.push({ line, text: next });
   }
   if (!changed.length) return;
-  host.pushUndo();
+  pushUndo(host);
   for (const change of changed) host.lines[change.line] = change.text;
   host.cursor = host.normalizeNormal({ line: changed[0].line, col: 0 });
 }

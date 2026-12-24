@@ -2,6 +2,9 @@
 import type { Pos } from '../../data/types.ts';
 import { before, charAt, charClass, firstNonBlank, isBlank, offsetOf, wordEnd } from './text.ts';
 import type { EditorHost } from './context.ts';
+import { indentLines, removeRange, yankLines } from './editing.ts';
+import { operatorMotionKind, resolveMotion } from './motion.ts';
+import { pushUndo } from './undo.ts';
 import type { Motion, Operator } from './types.ts';
 
 export function operatorMotion(
@@ -17,10 +20,10 @@ export function operatorMotion(
     return { to: { line: host.cursor.line, col: 0 }, inclusive: false, linewise: true };
   }
   if (op === 'c' && (key === 'w' || key === 'W')) return changeWordMotion(host, key, count);
-  const motion = host.resolveMotion(key, count, explicit);
+  const motion = resolveMotion(host.lines, host.cursor, host.mode, host.lastFind, key, count, explicit);
   if (!motion) return null;
   const adjusted = key === 'w' || key === 'W' ? stopWordAtLineEnd(host, motion) : motion;
-  const kind = host.operatorMotionKind(key, adjusted);
+  const kind = operatorMotionKind(host.lastFind, key, adjusted);
   return { ...adjusted, inclusive: kind === 'inclusive', linewise: kind === 'linewise' };
 }
 
@@ -29,7 +32,7 @@ function changeWordMotion(host: EditorHost, key: 'w' | 'W', count: number): Moti
   const big = key === 'W';
   const ch = charAt(host.lines, host.cursor);
   if (isBlank(ch)) {
-    const motion = host.resolveMotion(key, count, true);
+    const motion = resolveMotion(host.lines, host.cursor, host.mode, host.lastFind, key, count, true);
     return motion ?? { to: { ...host.cursor }, inclusive: false, linewise: false };
   }
   const line = host.lines[host.cursor.line] ?? '';
@@ -54,10 +57,6 @@ export function applyLineOp(host: EditorHost, op: Operator, count: number): void
   const from = host.cursor.line;
   const to = Math.min(host.lines.length - 1, from + Math.max(1, count) - 1);
   linewiseOp(host, op, from, to, op === 'y');
-}
-
-export function yankLines(host: EditorHost, from: number, to: number): void {
-  host.registers.store(host.lines.slice(from, to + 1).join('\n'), true);
 }
 
 export function applyOperator(host: EditorHost, op: Operator, motion: Motion): void {
@@ -93,15 +92,15 @@ export function linewiseOp(
   yankToFirstNonBlank = false,
 ): void {
   if (op === 'y') {
-    host.yankLines(from, to);
+    yankLines(host, from, to);
     host.cursor = { line: from, col: yankToFirstNonBlank ? firstNonBlank(host.lines, from) : 0 };
     return;
   }
   if (op === '>' || op === '<') {
-    host.indentLines(from, to, op === '>' ? 1 : -1);
+    indentLines(host, from, to, op === '>' ? 1 : -1);
     return;
   }
-  host.pushUndo(op === 'd' ? { line: from, col: firstNonBlank(host.lines, from) } : undefined);
+  pushUndo(host, op === 'd' ? { line: from, col: firstNonBlank(host.lines, from) } : undefined);
   const removed = host.lines.slice(from, to + 1);
   host.registers.store(removed.join('\n'), true);
   host.lines.splice(from, to - from + 1);
@@ -130,8 +129,8 @@ export function charwiseOp(host: EditorHost, op: Operator, from: Pos, to: Pos, i
     host.cursor = host.normalizeNormal(from);
     return;
   }
-  host.pushUndo();
-  const removed = host.removeRange(from, to, inclusive);
+  pushUndo(host);
+  const removed = removeRange(host, from, to, inclusive);
   host.registers.store(removed, false);
   if (op === 'c') {
     host.cursor = host.normalizeInsert(from);

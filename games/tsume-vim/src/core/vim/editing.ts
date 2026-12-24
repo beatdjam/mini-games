@@ -10,13 +10,14 @@ import {
   samePos,
 } from './text.ts';
 import type { EditorHost } from './context.ts';
+import { pushUndo } from './undo.ts';
 
 const INDENT = '  ';
 
 export function adjustNumber(host: EditorHost, delta: number, count: number): void {
   const result = adjustNumberInLine(host.line, host.cursor.col, delta, count);
   if (!result) return;
-  host.pushUndo();
+  pushUndo(host);
   host.lines[host.cursor.line] = result.line;
   host.cursor = host.normalizeNormal({ line: host.cursor.line, col: result.col });
 }
@@ -36,7 +37,7 @@ export function simpleEdit(host: EditorHost, key: string): void {
     return;
   }
   if (key === 's') {
-    host.pushUndo();
+    pushUndo(host);
     deleteChars(host, count, false);
     host.mode = 'insert';
     return;
@@ -46,8 +47,12 @@ export function simpleEdit(host: EditorHost, key: string): void {
     return;
   }
   if (key === 'Y') {
-    host.yankLines(host.cursor.line, Math.min(host.lines.length - 1, host.cursor.line + count - 1));
+    yankLines(host, host.cursor.line, Math.min(host.lines.length - 1, host.cursor.line + count - 1));
   }
+}
+
+export function yankLines(host: EditorHost, from: number, to: number): void {
+  host.registers.store(host.lines.slice(from, to + 1).join('\n'), true);
 }
 
 export function deleteChars(host: EditorHost, count: number, record = true): void {
@@ -57,7 +62,7 @@ export function deleteChars(host: EditorHost, count: number, record = true): voi
   if (n <= 0) return;
   const line = host.line;
   const start = dir > 0 ? host.cursor.col : host.cursor.col - n;
-  if (record) host.pushUndo();
+  if (record) pushUndo(host);
   host.registers.store(line.slice(start, start + n), false);
   host.lines[host.cursor.line] = line.slice(0, start) + line.slice(start + n);
   host.cursor = host.normalizeNormal({ line: host.cursor.line, col: start });
@@ -68,7 +73,7 @@ export function deleteToEnd(host: EditorHost, insert: boolean, count = 1): void 
     if (insert) host.mode = 'insert';
     return;
   }
-  host.pushUndo();
+  pushUndo(host);
   const start = host.cursor.col;
   const n = Math.max(1, count);
   const endLine = Math.min(host.lines.length - 1, host.cursor.line + n - 1);
@@ -91,7 +96,7 @@ export function deleteToEnd(host: EditorHost, insert: boolean, count = 1): void 
 }
 
 export function replaceLines(host: EditorHost, count: number): void {
-  host.pushUndo();
+  pushUndo(host);
   const from = host.cursor.line;
   const to = Math.min(host.lines.length - 1, from + Math.max(1, count) - 1);
   const removed = host.lines.slice(from, to + 1);
@@ -112,7 +117,7 @@ export function replaceChars(host: EditorHost, char: string, count: number): voi
 
 // Replaces every character in the range with `char`, keeping newlines.
 export function replaceRange(host: EditorHost, from: Pos, to: Pos, char: string): void {
-  host.pushUndo();
+  pushUndo(host);
   const start = offsetOf(host.lines, from);
   const end = offsetOf(host.lines, to) + 1;
   const text = host.text;
@@ -130,7 +135,7 @@ export function toggleCase(host: EditorHost, count: number): void {
 
 // Swaps the case of every character in the range, keeping newlines.
 export function toggleRange(host: EditorHost, from: Pos, to: Pos): void {
-  host.pushUndo();
+  pushUndo(host);
   const start = offsetOf(host.lines, from);
   const end = offsetOf(host.lines, to) + 1;
   const text = host.text;
@@ -154,7 +159,7 @@ export function joinSelected(host: EditorHost, from: number, to: number): void {
 }
 
 function joinRange(host: EditorHost, from: number, to: number): void {
-  host.pushUndo();
+  pushUndo(host);
   const end = Math.min(to, host.lines.length - 1);
   const { text, col } = joinLinesAt(host.lines, from, end);
   host.lines.splice(from, end - from + 1, text);
@@ -164,13 +169,12 @@ function joinRange(host: EditorHost, from: number, to: number): void {
 export function put(host: EditorHost, beforeCursor: boolean, count: number): void {
   const reg = host.registers.read();
   if (!reg || (!reg.text && !reg.linewise)) return;
-  host.pushUndo();
+  pushUndo(host);
   if (reg.linewise) {
     const at = host.cursor.line + (beforeCursor ? 0 : 1);
     const block = Array.from({ length: count }, () => reg.text).join('\n');
     insertLines(host, block, at);
-    host.cursor = { line: at, col: firstNonBlank(host.lines, at) };
-    host.normalizeCursor();
+    host.cursor = host.normalizeNormal({ line: at, col: firstNonBlank(host.lines, at) });
     return;
   }
   const at = beforeCursor ? host.cursor.col : host.line.length === 0 ? 0 : host.cursor.col + 1;
@@ -183,7 +187,7 @@ export function put(host: EditorHost, beforeCursor: boolean, count: number): voi
     // a put that spans lines leaves the cursor on its first inserted character
     host.cursor = { line: pos.line, col: at };
   }
-  host.normalizeCursor();
+  host.cursor = host.normalizeNormal(host.cursor);
 }
 
 // Inserts text at pos, splitting the line where the text has newlines.
@@ -201,7 +205,7 @@ export function insertLines(host: EditorHost, text: string, line: number): void 
 // Visual p/P: delete the selection, then put the register in its place.
 export function putVisual(host: EditorHost, from: Pos, to: Pos, linewise: boolean, keepUnnamed: boolean): void {
   const reg = host.registers.read();
-  host.pushUndo();
+  pushUndo(host);
   let start: Pos;
   if (linewise) {
     const removed = host.lines.slice(from.line, to.line + 1);
@@ -253,7 +257,7 @@ export function removeRange(host: EditorHost, from: Pos, to: Pos, inclusive: boo
 }
 
 export function indentLines(host: EditorHost, from: number, to: number, dir: 1 | -1): void {
-  host.pushUndo();
+  pushUndo(host);
   for (let line = from; line <= to; line++) {
     const text = host.lines[line];
     if (text === '') continue; // empty lines get no indent
