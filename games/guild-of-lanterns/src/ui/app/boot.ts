@@ -36,7 +36,6 @@ import {
   openLeagueMatch,
   openNextArenaMatch,
   rememberDivePartyAndReturn,
-  renderFightSeats,
   renderLocation,
   replayRun,
   resumeGuildDive,
@@ -44,6 +43,7 @@ import {
   showLeagueMatches,
   startTrial,
 } from './navigation.ts';
+import { renderFightSeats } from './fightScreen.ts';
 import { renderBuildScreen, renderBuildTitle } from './buildScreen.ts';
 import {
   changed,

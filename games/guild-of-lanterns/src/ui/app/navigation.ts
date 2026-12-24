@@ -2,9 +2,7 @@
 // walk from a card to the screen it opens. The state is in state.ts and the running handles are in runtime.ts; this file
 // reads them and draws, and asks run.ts for a playback through initNavigation so the imports run one way.
 import { el, t } from '@engine/core/index.ts';
-import { ARENA_MATCHES } from '../../data/arena.ts';
-import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
-import { BATTLE_TUNE } from '../../data/tune.ts';
+import { LEAGUES } from '../../data/leagues.ts';
 import type { DungeonId } from '../../data/types.ts';
 import {
   arenaMatchOpen,
@@ -16,17 +14,14 @@ import {
   setDiveParty,
   syncDivePartyDraft,
 } from '../../logic/arena.ts';
-import type { BattleRun } from '../../logic/battle.ts';
 import { clearSettledDives, withdrawGuildDive } from '../../logic/guildDive.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { buildScreenParts, memberFirstRule } from '../build/model.ts';
-import { renderFightSeats as paintFightSeats } from '../fight/seats.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
 import { renderRetreat, resetDivePicks, saveCurrentDivePartyDraft } from '../screens/departure.ts';
 import { deepestStrandedFloor, nextDivePartyDungeon, renderDiveStates, renderDungeons } from '../screens/dungeons.ts';
 import { renderFacilities } from '../screens/facilities.ts';
-import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { renderHome } from '../screens/home.ts';
 import { renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
@@ -34,9 +29,7 @@ import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
 import { clearResultLossReason, resultRebuildMemberIndex } from '../screens/result.ts';
 import { resultFrameOpen } from '../result/frame.ts';
-import { prepareFightActions } from '../result/actions.ts';
 import { renderRoster } from '../screens/roster.ts';
-import { renderWatch } from '../screens/watch.ts';
 import { writePageSave, type PageLocation } from '../save.ts';
 import { syncMusic } from './music.ts';
 import {
@@ -51,7 +44,6 @@ import {
   watchVisible,
 } from './runtime.ts';
 import {
-  arenaMatch,
   divePickSeats,
   divePicks,
   diveRetreat,
@@ -78,21 +70,12 @@ import {
   setSelectedMemberIndex,
   type GuildTab,
 } from './state.ts';
-import {
-  isGuildMode,
-  isArenaMode,
-  isDiveMode,
-  isDungeonMode,
-  dungeonId,
-  selectedLeagueData,
-  nextLeagueMatch,
-  sceneNow,
-  currentOpponents,
-} from './mode.ts';
-import { activeMember, activeParty, activeRules, activeFallback, memberName, ruleTextInput } from './party.ts';
+import { isGuildMode, isArenaMode, isDungeonMode, nextLeagueMatch, sceneNow, currentOpponents } from './mode.ts';
+import { activeParty, activeRules } from './party.ts';
 import { runPage, resetBattle, updateSkipToResult } from './playback.ts';
 import { changed, hideRuleHelp } from './buildEdit.ts';
-import { buildInput, renderBuildScreen, labelControls } from './buildScreen.ts';
+import { buildInput, renderBuildScreen } from './buildScreen.ts';
+import { renderWatchScreen, renderFightScreen, renderFightSeats } from './fightScreen.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -370,23 +353,6 @@ export function renderLocation(): void {
   }
 }
 
-// The watch screen: every party's small battle in the fight frame. The top band keeps the one speed and the way back to
-// the guild; the cards open one party's own fight screen.
-function renderWatchScreen(): void {
-  const entries = guildPlaybacksList();
-  $('glBattle').classList.add('watching');
-  $('glWatch').hidden = false;
-  $('glFightLeague').textContent = t('battle.diveTitle');
-  $('glFightTitle').textContent = t('watch.title', { n: entries.length });
-  $('glBackToGuild').textContent = t('guild.back');
-  $('glFightInfoButton').hidden = true;
-  $('glBatch').hidden = true;
-  $('glDiveStatus').replaceChildren();
-  $('glDiveStatus').hidden = true;
-  prepareFightActions(false);
-  renderWatch(guildArena(), entries);
-}
-
 // One party's card was pressed: its own fight screen opens on the run it has now, with the lines it has logged so far.
 export function focusWatchParty(partyId: string): void {
   if (resultFrameOpen()) return;
@@ -432,36 +398,6 @@ export function leaveFight(): void {
   openGuild();
 }
 
-function renderFightScreen(): void {
-  $('glBattle').classList.remove('watching');
-  $('glWatch').hidden = true;
-  $('glFightInfoButton').hidden = false;
-  paintFightScreen({
-    arena: isArenaMode(),
-    dungeon: isDungeonMode(),
-    heading: fightHeadingParts(),
-    labelControls,
-    prepareActions: prepareFightActions,
-    renderSeats: () => renderFightSeats(),
-  });
-}
-
-function fightHeadingParts(): { line: string; title: string } {
-  if (isArenaMode()) {
-    const league = selectedLeagueData();
-    const indexes = leagueMatchIndexes(league);
-    const match = ARENA_MATCHES[arenaMatch()];
-    const position = Math.max(1, indexes.indexOf(arenaMatch()) + 1);
-    return {
-      line: t('arena.matchLine', { league: t(`league.${league.id}`), n: position }),
-      title: match ? t(`arena.match.${match.id}`) : '',
-    };
-  }
-  if (isDungeonMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
-  if (isDiveMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
-  return { line: t('battle.trialTitle'), title: t(`encounter.${pageData().encounter}`) };
-}
-
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
 export const guildPanes: GuildPanes = {
   home: renderHome,
@@ -475,26 +411,3 @@ export const guildPanes: GuildPanes = {
   facilities: () => renderFacilities({ opponentCount: currentOpponents().length }),
   shop: renderShop,
 };
-
-// The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.
-export function renderFightSeats(run: BattleRun | null = fightSession().run ?? fightSession().lastRun): void {
-  paintFightSeats({
-    party: activeParty(),
-    allies: run?.allies ?? null,
-    events: run?.events ?? null,
-    allyAt: index => run?.allies[index] ?? null,
-    memberAt: activeMember,
-    memberNameAt: memberName,
-    rulesAt: index => activeRules()[index] ?? [],
-    fallbackAt: activeFallback,
-    hits: fightSession().hits,
-    litChip: (memberIndex, slotIndex) => fightSession().chipLit(memberIndex, slotIndex),
-    acting: memberIndex => fightSession().memberActing(memberIndex),
-    lastRuleAt: id => fightSession().lastRuleAt(id),
-    selected: id => stageField()?.isSelected(id) ?? false,
-    onToggleSelect: id => stageField()?.toggleSelect(id),
-    text: ruleTextInput(),
-    gaugeMax: run?.tune.gaugeMax ?? BATTLE_TUNE.gaugeMax,
-    animate: fightSession().speed !== 'instant',
-  });
-}
