@@ -26,10 +26,19 @@ import { level } from './level.ts';
 import { player, run } from '../actors/player.ts';
 import { damageScaleAt } from '../core/stages.ts';
 import { buildEnemyMesh, buildPickupMesh, makeLaser } from './models.ts';
-import { updateEnemy } from '../actors/enemies.ts';
-import { updatePickup, updateWave } from '../flow/update.ts';
 import { COLOR } from '../data/colors.ts';
 // ================= entities =================
+// what each entity does in a frame. That code is above this layer (it hurts the player, opens screens), so boot
+// (src/flow/update.ts) hands it in before the first entity is made
+interface EntityUpdates {
+  enemy(e: Enemy, dt: number): void;
+  pickup(p: Pickup, dt: number): void;
+  wave(w: Wave, dt: number): void;
+}
+let entityUpdates: EntityUpdates;
+export function setEntityUpdates(u: EntityUpdates) {
+  entityUpdates = u;
+}
 const HOMING_SIZE = 1.3; // size of the bosses' homing bullets (shootHoming)
 // pickups and shockwaves live in the engine world (engine/src/core/world.ts) with tag 'pickup' / 'wave'
 // enemies (bosses included) are an engine world group updated at order 10; `enemies` is that group's list
@@ -298,7 +307,7 @@ export const isSniper = (e: Enemy): e is Sniper => !e.boss && !!e.def.sniper;
 export const isTrooper = (e: Enemy): e is Trooper => !e.boss && !!e.def.humanoid;
 export function spawnEnemyObj<T extends Enemy>(e: T): T {
   e.tag = 'enemy';
-  e.update = (dt: number) => updateEnemy(e, dt);
+  e.update = (dt: number) => entityUpdates.enemy(e, dt);
   return spawn(e);
 }
 export function removeEnemyMesh(e: Enemy) {
@@ -357,7 +366,7 @@ export function addPickup(kind: PickupKind, x: number, z: number, extra?: { valu
     { tag: 'pickup' as const, kind, x: px, z: pz, y: baseY, mesh, t: rand(0, 6), dead: false },
     extra || {},
   );
-  p.update = (dt: number) => updatePickup(p, dt);
+  p.update = (dt: number) => entityUpdates.pickup(p, dt);
   return spawn(p);
 }
 export function dropBits(x: number, z: number, total: number) {
@@ -378,5 +387,5 @@ export function spawnWave(x: number, z: number, speed: number, max: number, dmg:
   m.scale.set(0.5, 1, 0.5);
   dynGroup.add(m);
   const w: Wave = spawn({ tag: 'wave' as const, x, z, r: 0.5, speed, max, dmg, hit: false, mesh: m, dead: false });
-  w.update = (dt: number) => updateWave(w, dt);
+  w.update = (dt: number) => entityUpdates.wave(w, dt);
 }

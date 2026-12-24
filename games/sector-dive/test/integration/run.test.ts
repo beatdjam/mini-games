@@ -5,14 +5,15 @@ import { clickData, element, pointer, pressKey } from './page.ts';
 vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 await import('../../src/main.ts');
 const { update } = await import('../../src/flow/update.ts');
-const { endRun, goBase, startRun } = await import('../../src/flow/run.ts');
+const { endRun, startRun } = await import('../../src/flow/run.ts');
+const { goBase } = await import('../../src/flow/goBase.ts');
 const flow = await import('../../src/flow/state.ts');
 const actor = await import('../../src/actors/player.ts');
 const { damagePlayer, hurtEnemy } = await import('../../src/actors/combat.ts');
 const world = await import('../../src/world/entities.ts');
 const { addPickup, enemies, spawnEnemy } = world;
 const { newWeapon } = await import('../../src/actors/weapons.ts');
-const { buildLevel } = await import('../../src/world/level.ts');
+const { buildLevel } = await import('../../src/world/levelBuild.ts');
 const { BIOMES } = await import('../../src/data/biomes.ts');
 const tiles = await import('@engine/world/index.ts'); // its maps are replaced with every level: read them through this
 const { T, blocked } = tiles;

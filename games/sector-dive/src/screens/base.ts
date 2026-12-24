@@ -16,7 +16,7 @@ import {
 import { BOSS_META, BOSS_ORDER } from '../data/bosses.ts';
 import { REBOOT_UP, STASH_MAX, TUNE, UPGRADES } from '../data/progress.ts';
 import { BASE_TAB_KEY, basicW, persist, save } from '../core/save.ts';
-import { keyText } from '../ui/input.ts';
+import { keyText } from '../ui/keyText.ts';
 import {
   applyReboot,
   buyRebootUpgrade,
@@ -44,7 +44,8 @@ import {
   readyAfterReboot,
   sellValue,
 } from '../core/rules.ts';
-import { player, newPlayer, setPlayer } from '../actors/player.ts';
+import { player, setPlayer } from '../actors/player.ts';
+import { newPlayer } from '../actors/newPlayer.ts';
 import { stageLabel, tierLabel } from '../core/stages.ts';
 import { weaponName, weaponOptsHTML, weaponStats } from '../actors/weapons.ts';
 import { renderSettings } from '@engine/ui/index.ts';

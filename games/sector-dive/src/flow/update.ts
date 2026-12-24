@@ -1,30 +1,30 @@
 import type { Pickup, Wave } from '../data/types.ts';
-import { distXZ, rand } from '@engine/core/index.ts';
+import { distXZ } from '@engine/core/index.ts';
 import { LOOP, addSystem, runSystems, startLoop, stopFrame } from '@engine/core/index.ts';
 import { WORLD, query, sweepWorld } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { sfx, unlockAudio } from '@engine/audio/index.ts';
 import { setMusic } from '@engine/audio/index.ts';
-import { camera, gun } from '@engine/render/index.ts';
 import { FX } from '@engine/render/index.ts';
 import { STEP, T, computeFlow, floorY, moveCircle, tileIndex } from '@engine/world/index.ts';
 import { toast } from '@engine/ui/index.ts';
 import { fire2Held, fireHeld, joy, mouseFire } from '@engine/ui/index.ts';
 import { actionDown } from '@engine/ui/index.ts';
-import { EYE, PORTAL } from '../data/level.ts';
+import { PORTAL } from '../data/level.ts';
 import { KIT_MAX, TUNE } from '../data/progress.ts';
 import { GAIN_OPT_PER_LEVEL, SPEED_OPT_PER_LEVEL } from '../data/weapons.ts';
 import { save } from '../core/save.ts';
+import { tickClock, time } from './clock.ts';
 import { updateMusic } from './music.ts';
 import { level, reveal } from '../world/level.ts';
 import { updateHazards } from '../world/hazards.ts';
-import { ENEMY_GROUP, nearPickupDist, setNear, setTarget, target } from '../world/entities.ts';
-import { GUNFX, curVM } from '../actors/viewmodel.ts';
+import { ENEMY_GROUP, nearPickupDist, setEntityUpdates, setNear, setTarget, target } from '../world/entities.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
-import { damagePlayer, kitHealAmount } from '../actors/combat.ts';
+import { updateCamera, updateGunView } from '../actors/playerView.ts';
+import { damagePlayer, kitHealAmount, onPlayerDown } from '../actors/combat.ts';
 import { findTarget, shotId, tryFire } from '../actors/firing.ts';
 import { magSize, weaponOptCount } from '../actors/weapons.ts';
-import { controlState } from '../ui/input.ts';
+import { controlState } from '../ui/controlState.ts';
 import { drawMap } from '../ui/minimap.ts';
 import { screenFx, bctx, bigmap, mctx, mini, updateHitDirs, updateHitMark, updateHud, weaponHud } from '../ui/hud.ts';
 import { attract, buildAttract } from './attract.ts';
@@ -32,6 +32,7 @@ import { endRun, nextStage } from './run.ts';
 import { state } from './state.ts';
 import { openPerk } from '../screens/perk.ts';
 import { renderBase } from '../screens/base.ts';
+import { updateEnemy } from '../actors/enemies.ts';
 import { updateEBullets, updatePBullets } from '../actors/bullets.ts';
 // Per-frame systems of Sector Dive, run by the engine loop (engine/src/core/loop.ts) in this order
 LOOP.mode = () => state;
@@ -45,8 +46,6 @@ const MOVE_STEP = 0.3; // the player moves at most this far at a time (m); see m
 const GRAVITY = 26; // m/s^2, falling after a ledge or a drop
 const GROUND_EPS = 0.01; // within this of the floor counts as standing on it (m)
 const BOB_RATE = 9; // head-bob phase speed while moving (rad/s)
-const SHAKE_DECAY = 1.2; // screen shake fades by this per second
-const GUN_KICK_DECAY = 0.7; // gun recoil fades by this per second
 const VIGNETTE_DECAY = 2; // damage vignette fades by this per second
 const MINIMAP_INTERVAL = 0.15; // seconds between map redraws
 const MAX_SHOTS_PER_FRAME = 8; // cap on rounds fired in one frame (fire rate faster than the frame rate)
@@ -60,11 +59,6 @@ const PICKUP_HOVER_Y = 1; // height a kit, chip or weapon rests at above the flo
 const KIT_PICK_R = 1.1; // med kit pick-up radius (m)
 const CHIP_PICK_R = 1.3; // chip pick-up radius (m)
 const WAVE_HIT_WIDTH = 0.6; // shockwave ring thickness that hurts (m)
-// seconds of play time (drives blinking and animations)
-export let time = 0;
-export function tickClock(dt: number) {
-  time += dt;
-}
 // one play step by hand (tests)
 export function update(dt: number) {
   runSystems(dt, 'play');
@@ -214,47 +208,6 @@ function updatePlayerTile() {
   }
 }
 
-// the camera at the player's eye with head bob, moved by (sx, sy, sz) of shake
-function aimCamera(sx = 0, sy = 0, sz = 0) {
-  camera.position.set(player.x + sx, player.fy + EYE + Math.sin(player.bob) * 0.05 + sy, player.z + sz);
-  camera.rotation.set(player.pitch, player.yaw, 0);
-}
-// camera: head bob and screen shake (shake draws 3 random numbers per frame, in x, y, z order)
-function updateCamera(dt: number) {
-  screenFx.shake = Math.max(0, screenFx.shake - dt * SHAKE_DECAY);
-  const shakeRange = screenFx.shake * screenFx.shake;
-  aimCamera(rand(-shakeRange, shakeRange), rand(-shakeRange, shakeRange), rand(-shakeRange, shakeRange));
-}
-// the camera and the gun in hand put on the player at once, for a stage just set up: the play systems that move them
-// do not run while the start chips are picked (state 'perk'), and the camera was still where the base's backdrop left it
-export function placeView() {
-  aimCamera();
-  updateGunView(0);
-}
-
-// 0 -> 1 -> 0 over a reload (how far the gun is lowered and tilted); 0 when not reloading
-function reloadPhase(): number {
-  if (player.reloadT <= 0) return 0;
-  const progress = 1 - player.reloadT / player.reloadMax;
-  return Math.sin(Math.PI * progress);
-}
-
-// the gun in hand: bob, recoil, reload dip and muzzle flash
-function updateGunView(dt: number) {
-  GUNFX.gunKick = Math.max(0, GUNFX.gunKick - dt * GUN_KICK_DECAY);
-  const viewModel = curVM!,
-    restPos = viewModel.userData.pos;
-  const reload = reloadPhase();
-  gun.position.set(
-    restPos[0] + Math.cos(player.bob * 0.5) * 0.012,
-    restPos[1] + Math.abs(Math.sin(player.bob * 0.5)) * 0.012 - GUNFX.gunKick * 0.3 - reload * 0.18,
-    restPos[2] + GUNFX.gunKick,
-  );
-  gun.rotation.set(GUNFX.gunKick * 1.6 - reload * 0.7, 0, reload * 0.5);
-  GUNFX.flashT -= dt;
-  viewModel.userData.flash.visible = GUNFX.flashT > 0;
-}
-
 function updateReload(dt: number) {
   if (player.reloadT > 0) {
     player.reloadT -= dt;
@@ -281,7 +234,7 @@ function updateFiring(dt: number) {
 }
 
 function updatePlayer(dt: number) {
-  time += dt;
+  tickClock(dt);
   const input = readMoveInput();
   updateStickDash(dt);
   const moveDir = worldMoveDir(input);
@@ -391,7 +344,7 @@ function collectChip(p: Pickup) {
   sfx('chip');
   openPerk(t('perk.title'));
 }
-export function updatePickup(p: Pickup, dt: number) {
+function updatePickup(p: Pickup, dt: number) {
   p.t += dt;
   const d = pickupDistance(p);
   if (p.kind === 'bit') {
@@ -412,7 +365,7 @@ export function updatePickup(p: Pickup, dt: number) {
   p.mesh.rotation.y += dt * 2;
   if (p.kind === 'chip') p.mesh.rotation.x += dt;
 }
-export function updateWave(w: Wave, dt: number) {
+function updateWave(w: Wave, dt: number) {
   w.r += w.speed * dt;
   w.mesh.scale.set(w.r, 1, w.r);
   w.mesh.material.opacity = 0.75 * (1 - w.r / w.max);
@@ -430,6 +383,8 @@ export function updateWave(w: Wave, dt: number) {
 const PLAY = ['play'];
 // registers the systems and starts the loop; main.ts calls this once every module has loaded
 export function boot() {
+  setEntityUpdates({ enemy: updateEnemy, pickup: updatePickup, wave: updateWave });
+  onPlayerDown(() => endRun('dead'));
   addSystem({ name: 'player', order: 0, modes: PLAY, update: updatePlayer });
   ENEMY_GROUP.system.modes = PLAY; // enemies: engine world group, updateEnemy per enemy (order 10)
   addSystem({ name: 'playerBullets', order: 20, modes: PLAY, update: updatePBullets });

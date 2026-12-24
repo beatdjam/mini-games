@@ -44,7 +44,7 @@
 - **エイム補正**: なし / 弱 / 強。強いほど、照準から少しずれた敵にも弾が寄る
 - **ボタン配置の編集**: 設定か一時停止から開く。射撃・左の射撃・ダッシュ・リロード・回復をドラッグで動かし、0.7〜1.6倍に拡大縮小できる
 - **全画面**: 設定・一時停止・右上ボタンで切り替え。ホーム画面に追加（PWA）すると最初から全画面・横向きで起動する
-- **画面のスリープ**: 潜行中は画面が暗くならない（ボス練習・中断からの再開も同じ。一時停止中・バッグを開いている間も続く）。アプリやタブを切り替えて戻ったときは取り直す。拠点と結果画面に戻ったら止める（`keepAwake` in engine/src/ui/ui.ts。on にするのは `startRun`・`startPractice`・`resumeRun` が共通で通る `enterDive`、off は`endRun`・`endPractice`・`goBase`。どれも src/flow/run.ts）。ブラウザが対応していないときは何もしない
+- **画面のスリープ**: 潜行中は画面が暗くならない（ボス練習・中断からの再開も同じ。一時停止中・バッグを開いている間も続く）。アプリやタブを切り替えて戻ったときは取り直す。拠点と結果画面に戻ったら止める（`keepAwake` in engine/src/ui/ui.ts。on にするのは `startRun`・`startPractice`・`resumeRun` が共通で通る `enterDive`、off は`endRun`・`endPractice`（どれも src/flow/run.ts）と `goBase`（src/flow/goBase.ts））。ブラウザが対応していないときは何もしない
 
 ## 3. プレイヤー
 
@@ -407,29 +407,37 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/core/progress.ts` | セーブを変える操作（`spendBits`・`equipWeapon`・`recordBossKill` など。セーブを書き換えるのは `src/core/` の中だけ） |
 | `src/core/rules.ts` | 定義を使う計算式（進行度、ドロップ、改造後の武器、売値） |
 | `src/i18n/text.ts` | 言語ファイルの名前と説明を定義に流し込む（`i18nApplyData` を `setI18nHook` で登録し、`setLang` のたびに呼ばれる） |
-| `src/world/level.ts` | いまのステージ（`level`）の状態と、生成・描画をまとめる `buildLevel`（シードを受け取る）と固定マップから作る `buildFixedLevel`（テスト用）、部屋の位置の取得、マップの開示（当たり判定と経路は engine/src/world/tiles.ts） |
+| `src/world/level.ts` | いまのステージ（`level`）の状態、部屋の位置の取得、マップの開示（当たり判定と経路は engine/src/world/tiles.ts） |
+| `src/world/levelBuild.ts` | ステージの生成・描画をまとめる `buildLevel`（シードを受け取る）と、固定マップから作る `buildFixedLevel`（テスト用）。前のステージの片付けもここ |
 | `src/world/levelGen.ts` | `generateLevel`: engine の生成（engine/src/world/dungeon.ts。部屋・通路・高台・瓦礫・橋・アリーナ）にセクターの設定を渡し、ゲーム側の危険床・ボスアリーナの柱・開始部屋を足す。乱数は渡された `Rng` だけから引くので、同じシードなら同じ地形になる。three.js も DOM も使わない |
 | `src/world/levelMesh.ts` | 地形の three.js のメッシュ（床・壁・足場・坂・遮蔽物・天井・ネオン看板）。看板の位置と色はシードから作る別の乱数で決める |
 | `src/world/hazards.ts` | 危険床の描画・周期・ダメージ |
 | `src/world/portals.ts` | ゲートの生成（`makePortal`） |
-| `src/world/entities.ts` | 弾・拾い物の生成、敵の生成（敵オブジェクトの項目一覧もここ）。パーティクルは engine/src/render/fx.ts |
+| `src/world/entities.ts` | 弾・拾い物の生成、敵の生成（敵オブジェクトの項目一覧もここ）。毎フレームの動きは `setEntityUpdates` で受け取る（渡すのは src/flow/update.ts の `boot`）。パーティクルは engine/src/render/fx.ts |
 | `src/world/models.ts` | 敵・拾い物の three.js モデル（トルーパーの関節、盾、狙撃手の目、拾い物の形）、予告レーザーの線 |
 | `src/world/render.ts` | 弾などの共有ジオメトリ、床と壁のテクスチャ |
 | `src/core/stages.ts` | 区画番号の計算（セクターの並び、区画ラベル、難易度、被ダメージの伸び） |
-| `src/actors/player.ts` | プレイヤーと潜行の状態（`player`・`run`）、プレイヤーの初期値、手に持っている武器 |
+| `src/actors/player.ts` | プレイヤーと潜行の状態（`player`・`run`）、手に持っている武器 |
+| `src/actors/newPlayer.ts` | 潜行を始めるときのプレイヤーの初期値（`newPlayer`。拠点強化と出撃装備を入れる） |
 | `src/actors/weapons.ts` | 武器の生成（レアリティ・+値・オプションの抽選）、オプション・チップを込みにした数値、名前と説明の文字列 |
 | `src/actors/viewmodel.ts` | 構えている銃のモデルと切り替え、反動・マズルフラッシュ |
+| `src/actors/playerView.ts` | カメラ（目の位置・揺れ）と、構えている銃の動き |
 | `src/actors/firing.ts` | 照準と狙う敵の選び、射撃、リロード |
+| `src/actors/gear.ts` | 持っている武器とキットの操作（持ち替え・拾う・しまう・回復） |
 | `src/actors/combat.ts` | 被弾、敵へのダメージ、爆発、撃破（報酬・連鎖爆発・分裂）、区画制圧、回復キットの回復量 |
 | `src/actors/enemies.ts` | 敵1体の毎フレームの行動（`updateEnemy`。敵は engine の world のグループ `enemy` に入っていて、エンジンが呼ぶ） |
 | `src/actors/bullets.ts` | 弾の毎フレームの処理（当たり判定、盾、ショットガンの全弾ボーナスなど） |
 | `src/actors/bosses/common.ts` | ボスの共通処理（生成、体力倍率、怒り判定 `isEnraged`、パターン切替 `nextPattern`、手下の召喚 `spawnMinion`、撃破後の処理） |
+| `src/actors/bosses/spawn.ts` | どのボスを出すか（`spawnBoss`）と、ボス戦の始まり |
 | `src/actors/bosses/<名前>.ts` | ボス1体ずつの生成と行動 |
 | `src/flow/state.ts` | 今どの画面か（`state`）、画面の切り替え（`show`）、潜行中の HUD の出し入れ |
-| `src/flow/run.ts` | 潜行の流れ（出撃、区画の生成、次の区画、帰還・ロストの集計、拠点へ戻る）、ボス練習 |
-| `src/flow/suspend.ts` | 中断・再開・チェックポイントと、拠点の中断データの欄 |
+| `src/flow/run.ts` | 潜行の流れ（出撃、区画の生成、次の区画、帰還・ロストの集計）、ボス練習 |
+| `src/flow/goBase.ts` | 拠点へ戻る（`goBase`。結果画面から、または中断 `suspendRun`） |
+| `src/flow/checkpoint.ts` | チェックポイント（中断データの作成 `checkpoint` と復元 `restoreSnapshot`） |
+| `src/flow/suspend.ts` | 中断データからの再開・破棄と、拠点の中断データの欄 |
 | `src/flow/attract.ts` | 拠点画面の背景（スタート部屋をゆっくり回るカメラ） |
 | `src/flow/update.ts` | 毎フレームのシステムの登録（プレイヤー・敵・弾・拾い物・ゲートなど）。ループ自体は engine/src/core/loop.ts |
+| `src/flow/clock.ts` | 遊んでいる時間の時計（点滅や回転の描画が読む） |
 | `src/flow/music.ts` | どの場面でどの BGM の層を鳴らすか（再生は engine、曲のデータは `src/data/music.ts`） |
 | `src/screens/perk.ts` | チップ選択画面 |
 | `src/screens/pause.ts` | 一時停止画面と「現在の性能」の欄 |
@@ -441,7 +449,9 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 | `src/ui/hud.ts` | HUD、被弾方向の表示（部品は `engine/src/ui/hitdir.ts`） |
 | `src/ui/settings.ts` | 設定の項目（言語・全画面・オート射撃・エイム補助・感度・音量・タッチ用の項目）と、変えたときの保存・反映。パネルは `engine/src/ui/settings.ts`。細かい中身は表の下の補足 |
 | `src/ui/minimap.ts` | ミニマップと大きなマップに何をどの色で出すか（`drawMap`。描くのは `engine/src/ui/minimap.ts`）。入った部屋の寝ている敵も出す（未入室の部屋の敵は出さない） |
-| `src/ui/input.ts` | キーとボタンの割り当て（`INPUT`。キーは操作の名前で引く）、持ち替え・拾う・回復、保存した割り当ての読み込み（`applyKeyBindings`）、画面に出すキーの文字（`keyText`） |
+| `src/ui/input.ts` | キーとボタンの割り当て（`INPUT`。キーは操作の名前で引く）、保存した割り当ての読み込み（`applyKeyBindings`） |
+| `src/ui/keyText.ts` | 画面に出すキーの文字（`keyText`） |
+| `src/ui/guide.ts` | 遊び方の操作一覧（`renderGuide`）。中身は表の下の補足 |
 | `src/ui/share.ts` | 結果のシェア（結果カードの画像と投稿文、パネル。共有・コピー・保存・X 投稿の部品は `engine/src/ui/share.ts`） |
 | `src/ui/feedback.ts` | 感想フォームを開く導線と、フォームに入れるプレイ情報 |
 | `src/dev/dev.ts` | 開発用フック（`#view-…` など） |
@@ -450,7 +460,8 @@ BGM は音楽ファイルを使わず、Web Audio でその場で合成する（
 ファイルの表の補足:
 
 - `src/data/*.ts` の中身: `weapons`（武器・レアリティ・オプション・改造費）、`enemies`（敵と調整値）、`bosses`（ボスの体力・大きさ・攻撃パターンの数値 `tune`）、`viewmodels`（構えている銃の形）、`level`（壁・目線・台・遮蔽物の高さ）、`biomes`（セクター）、`progress`（区画数・`TUNE`・拠点強化・再起動）、`perks`（チップ）、`controls`（ボタン配置、PC のキー操作と既定のキー、操作一覧）、`sfx`（効果音のレシピ）、`music`（曲調）、`colors`（共通の色。`COLOR` は three.js 用の数値、`CSS_COLOR` は canvas 用の文字列）
-- `src/ui/settings.ts`: 言語の切り替え、全画面ボタン、タッチボタンの設定（`TOUCH_LAYOUT`）、PC 用の「キー設定」ボタン、遊び方の一覧もここ。遊び方の PC の表は、言語ファイルの文（`{dash}`＝その操作の今のキー、`{forward.0}`＝最初のキーだけ）に今の割り当てを入れて作る（`renderGuide`）
+- `src/ui/settings.ts`: 言語の切り替え、全画面ボタン、タッチボタンの設定（`TOUCH_LAYOUT`）、PC 用の「キー設定」ボタンもここ
+- `src/ui/guide.ts`: 遊び方の PC の表は、言語ファイルの文（`{dash}`＝その操作の今のキー、`{forward.0}`＝最初のキーだけ）に今の割り当てを入れて作る（`renderGuide`）
 - プレイヤー側の調整値（HP、スタミナ、ダッシュ、回復キット、チップ率、死亡時のビット）は `src/data/progress.ts` の `TUNE` にまとめてある
 - 描画: 3Dモデルや画像は使わず、図形と Canvas で作ったテクスチャだけで描く
 

@@ -79,7 +79,8 @@ import {
   readinessScore,
   readyAfterReboot,
 } from '../src/core/rules.ts';
-import { buildFixedLevel, buildLevel, level, reveal, roomSpot } from '../src/world/level.ts';
+import { level, reveal, roomSpot } from '../src/world/level.ts';
+import { buildFixedLevel, buildLevel } from '../src/world/levelBuild.ts';
 import { hazardState } from '../src/world/hazards.ts';
 import { generateLevel } from '../src/world/levelGen.ts';
 import type { GeneratedLevel } from '../src/world/levelGen.ts';
@@ -97,7 +98,8 @@ import {
   spawnPBullet,
   spawnWave,
 } from '../src/world/entities.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../src/actors/player.ts';
+import { player, run, setPlayer, setRun } from '../src/actors/player.ts';
+import { newPlayer } from '../src/actors/newPlayer.ts';
 import {
   critChance,
   fillMag,
@@ -110,16 +112,21 @@ import {
 import { damagePlayer, explode, kitHealAmount, hurtEnemy } from '../src/actors/combat.ts';
 import { difficultyAt, damageScaleAt, stageInfo, stageLabel } from '../src/core/stages.ts';
 import { findTarget, fire, shotId } from '../src/actors/firing.ts';
-import { bossDifficulty, spawnBoss } from '../src/actors/bosses/common.ts';
+import { bossDifficulty } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { KEY_ACTIONS } from '../src/data/controls.ts';
 import { setKeyBindings } from '../src/core/progress.ts';
-import { applyKeyBindings, controlState, equipNearby, stowNearby } from '../src/ui/input.ts';
+import { equipNearby, stowNearby } from '../src/actors/gear.ts';
+import { controlState } from '../src/ui/controlState.ts';
+import { applyKeyBindings } from '../src/ui/input.ts';
 import { bigmap, hitDirs, updateHud } from '../src/ui/hud.ts';
 import { markers } from '../src/ui/minimap.ts';
-import { changeLang, renderGuide } from '../src/ui/settings.ts';
-import { endRun, goBase, nextStage, pickEnemyType, startPractice, startRun, startStage } from '../src/flow/run.ts';
+import { changeLang } from '../src/ui/settings.ts';
+import { renderGuide } from '../src/ui/guide.ts';
+import { goBase, suspendRun } from '../src/flow/goBase.ts';
+import { endRun, nextStage, pickEnemyType, startPractice, startRun, startStage } from '../src/flow/run.ts';
 import { setState, show, state } from '../src/flow/state.ts';
-import { discardSuspended, resumeRun, suspendRun } from '../src/flow/suspend.ts';
+import { discardSuspended, resumeRun } from '../src/flow/suspend.ts';
 import { openPerk } from '../src/screens/perk.ts';
 import { pause, statsHTML } from '../src/screens/pause.ts';
 import { renderBase, showTab, weaponStatText } from '../src/screens/base.ts';

@@ -8,7 +8,7 @@ import { addPickup } from '../world/entities.ts';
 import { player, run } from '../actors/player.ts';
 import { kitHealAmount } from '../actors/combat.ts';
 import { weaponName, weaponOptsHTML, weaponStats } from '../actors/weapons.ts';
-import { normalizeWeapons, useKit } from '../ui/input.ts';
+import { normalizeWeapons, useKit } from '../actors/gear.ts';
 import { bigmap, weaponHud } from '../ui/hud.ts';
 import { setState, show, state } from '../flow/state.ts';
 import { statsHTML } from './pause.ts';
