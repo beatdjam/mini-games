@@ -32,8 +32,16 @@ function randomRng(): Rng {
   };
 }
 
-// `salt` holds the value mixed into the seed for each stream (a 32-bit constant). Each stream needs its own.
+// `salt` holds the value mixed into the seed for each stream (a 32-bit constant). Each stream needs its own: two
+// with one salt would draw the same numbers, so that throws. A salt of 0 gives the same numbers as rng(); it is for a
+// game that draws nothing from rng().
 export function createStreams<T extends string>(salt: Record<T, number>): Streams<T> {
+  const used = new Set<number>();
+  for (const name in salt) {
+    const s = salt[name] >>> 0;
+    if (used.has(s)) throw new Error(`createStreams: ${name} needs a salt of its own`);
+    used.add(s);
+  }
   let current = randomRng();
   // the seed in use, or null while the run is not seeded
   let currentSeed: number | null = null;

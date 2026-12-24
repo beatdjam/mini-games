@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { H, T, W, hgt, inBounds, tileCenter, tileCoord } from '@engine/world/index.ts';
 import type { Biome } from '../data/types.ts';
 import { player, run } from '../actors/player.ts';
-import { damagePlayer } from '../actors/combat.ts';
 import { damageScaleAt } from '../core/stages.ts';
-import { level } from './level.ts';
+import { level } from './levelState.ts';
 import { lookOf } from './looks.ts';
 const HAZARD_CYCLE = 3; // hazard floor cycle (s): live, then off
 const HAZARD_LIVE = 1.4; // seconds live (an area starts right after this: hazards off)
@@ -63,7 +62,8 @@ export function hazardState() {
   const t = hazT % HAZARD_CYCLE;
   return t < HAZARD_LIVE ? 'on' : t > HAZARD_WARN_FROM ? 'warn' : 'off';
 }
-export function updateHazards(dt: number) {
+// (`hurt`: what being hit does to the player, actors/combat.ts damagePlayer)
+export function updateHazards(dt: number, hurt: (dmg: number) => void) {
   if (!hazMat) return;
   hazT += dt;
   const st = hazardState();
@@ -72,5 +72,5 @@ export function updateHazards(dt: number) {
     j = tileCoord(player.z),
     k = j * W + i;
   if (st === 'on' && inBounds(i, j) && level.hazardTiles[k] && player.fy < hgt[k] + HAZARD_REACH_Y)
-    damagePlayer(HAZARD_DMG * damageScaleAt(run.stage));
+    hurt(HAZARD_DMG * damageScaleAt(run.stage));
 }

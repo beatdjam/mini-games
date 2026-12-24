@@ -2,14 +2,14 @@ import { el } from '@engine/core/index.ts';
 import { PER } from '../../data/progress.ts';
 import { player, run } from '../../actors/player.ts';
 import { fillMag, newWeapon } from '../../actors/weapons.ts';
-import { normalizeWeapons } from '../../ui/input.ts';
+import { normalizeWeapons } from '../../actors/carried.ts';
 import { weaponHud } from '../../ui/hud.ts';
 import { showTab } from '../../screens/base.ts';
 import { openBag } from '../../screens/bag.ts';
 import { pause } from '../../screens/pause.ts';
 import { openLevelUp } from '../../screens/levelup.ts';
 import { startRun } from '../../flow/run.ts';
-import { suspendRun } from '../../flow/suspend.ts';
+import { suspendRun } from '../../flow/home.ts';
 // dev view: #view-wipe opens the data wipe dialog on the base screen (for screenshots)
 export function showWipe() {
   setTimeout(() => el('#btnWipe').click(), 300);

@@ -1,5 +1,16 @@
 import { expect, test, vi } from 'vitest';
-import { clamp, createRng, distXZ, pct, randi, shuffle, turnToward, wrapAngle, yawToward } from '../src/core/util.ts';
+import {
+  clamp,
+  clockText,
+  createRng,
+  distXZ,
+  pct,
+  randi,
+  shuffle,
+  turnToward,
+  wrapAngle,
+  yawToward,
+} from '../src/core/util.ts';
 import {
   clearStore,
   decodeStore,
@@ -13,9 +24,9 @@ import {
   unpackBits,
   type StoreMigration,
 } from '../src/core/store.ts';
-import { LOOP, addSystem, frameDue, loopFrame, runSystems, stopFrame } from '../src/core/loop.ts';
+import { LOOP, addSystem, frameDue, loopFrame, runSystems, startLoop, stopFrame } from '../src/core/loop.ts';
 import { WORLD, clearWorld, query, spawn, worldGroup } from '../src/core/world.ts';
-import { LANG, fillData, lang, setI18nHook, setLang, t } from '../src/core/i18n.ts';
+import { LANG, applyStaticText, defaultLang, fillData, lang, setI18nHook, setLang, t } from '../src/core/i18n.ts';
 import { ANALYTICS, TRACK_LOG, track } from '../src/core/analytics.ts';
 import { FEEDBACK, FEEDBACK_INFO_MAX, feedbackReady, feedbackUrl } from '../src/core/feedback.ts';
 import { renderer } from '../src/render/render.ts';
@@ -397,4 +408,204 @@ test('langslots: withLang puts the blank language fields in every entry first, t
   expect(table.b!.hp).toBe(2);
   const list = withLang<Def, 'name' | 'desc'>([{ hp: 3 }], { name: '-', desc: '' });
   expect(list).toEqual([{ hp: 3, name: '-', desc: '' }]);
+});
+
+// ---------- the traps of the store ----------
+test('store: a conversion has to change the save in place; one that returns a new save is refused', () => {
+  type Save = { v: number; gold: number };
+  const fresh = (): Save => ({ v: 1, gold: 0 });
+  // @ts-expect-error a step that returns the new save does not fit StoreMigration
+  const returnsNew: StoreMigration<Save>[] = [[1, data => ({ ...data, gold: 9 })]];
+  expect(() => migrateStore(fresh(), { v: 0 }, 1, returnsNew)).toThrow('in place');
+  // a value typed any gets past the type: only the check finds it
+  const anyValue: StoreMigration<Save>[] = [[1, (_data, raw) => raw.gold]];
+  expect(() => migrateStore(fresh(), { v: 0, gold: 3 }, 1, anyValue)).toThrow('in place');
+  // no save, or one already converted: the step does not run, so there is nothing to refuse
+  expect(migrateStore(fresh(), null, 1, returnsNew)).toEqual(fresh());
+  expect(migrateStore(fresh(), { v: 1 }, 1, returnsNew)).toEqual(fresh());
+});
+test('store: conversions out of order, twice to one version or past the version are refused, saved or not', () => {
+  const step = (to: number): StoreMigration<{ v: number }> => [to, () => undefined],
+    run = (...to: number[]) => migrateStore({ v: 3 }, null, 3, to.map(step));
+  expect(() => run(3, 2)).toThrow('out of order');
+  expect(() => run(2, 2)).toThrow('out of order');
+  expect(() => run(2, 4)).toThrow('past the version');
+  expect(run(1, 3).v).toBe(3);
+});
+test('store: raw is a copy of its own, so a conversion that changes data still reads the stored values', () => {
+  const key = 'engine-test-raw';
+  saveStore(key, { list: [1, 2], extra: { a: 1 } });
+  const { data, raw } = loadStore<Record<string, any>>(key, () => ({ list: [] }));
+  data.list.push(3);
+  data.extra.a = 9;
+  expect(raw).toEqual({ list: [1, 2], extra: { a: 1 } });
+  clearStore(key);
+});
+test('store: a stored list is not a save', () => {
+  const key = 'engine-test-list';
+  localStorage.setItem(key, '[1,2]');
+  expect(loadStore(key, () => ({ a: 1 }))).toEqual({ data: { a: 1 }, raw: null });
+  clearStore(key);
+});
+test('store: a stored value of another kind replaces the default, null included', () => {
+  const key = 'engine-test-kinds';
+  saveStore(key, { a: null, b: 5, c: { x: 1 } });
+  const { data } = loadStore<Record<string, unknown>>(key, () => ({ a: { x: 1 }, b: { x: 1 }, c: [1] }));
+  expect(data).toEqual({ a: null, b: 5, c: { x: 1 } });
+  clearStore(key);
+});
+test('store: with the storage blocked nothing throws, and saveStore says the save was not stored', () => {
+  const key = 'engine-test-blocked';
+  expect(saveStore(key, { a: 1 })).toBe(true);
+  const blocked = () => {
+    throw new DOMException('blocked', 'QuotaExceededError');
+  };
+  const spies = (['getItem', 'setItem', 'removeItem'] as const).map(name =>
+    vi.spyOn(Storage.prototype, name).mockImplementation(blocked),
+  );
+  try {
+    expect(saveStore(key, { a: 2 })).toBe(false);
+    expect(loadStore(key, () => ({ a: 0 }))).toEqual({ data: { a: 0 }, raw: null });
+    expect(prefGet(key, 'fallback')).toBe('fallback');
+    prefSet(key, 'v');
+    clearStore(key);
+  } finally {
+    spies.forEach(s => s.mockRestore());
+  }
+  expect(loadStore(key, () => ({ a: 0 })).data.a, 'the stored save is as it was').toBe(1);
+  clearStore(key);
+});
+
+// ---------- random numbers ----------
+test('util: createRng keeps the numbers it has always given (levels and pictures are built from them)', () => {
+  const r = createRng(42);
+  expect([r.next(), r.next(), r.next()]).toEqual([0.6011037519201636, 0.44829055899754167, 0.8524657934904099]);
+  // the lowest 32 bits of the seed count
+  expect(createRng(2 ** 32 + 7).next()).toBe(createRng(7).next());
+  expect(createRng(-1).next()).toBe(createRng(0xffffffff).next());
+});
+test('util: randi reaches both ends, shuffle works on the list it is given', () => {
+  const r = createRng(3),
+    seen = new Set(Array.from({ length: 200 }, () => r.randi(2, 4)));
+  expect([...seen].sort()).toEqual([2, 3, 4]);
+  const list = [1, 2, 3];
+  expect(r.shuffle(list)).toBe(list);
+  expect(Array.from({ length: 50 }, () => r.rand(5, 6)).every(v => v >= 5 && v < 6)).toBe(true);
+});
+test('util: clockText writes minutes and two digits of seconds', () => {
+  expect([0, 5, 75, 600, 3661].map(clockText)).toEqual(['0:00', '0:05', '1:15', '10:00', '61:01']);
+});
+
+// ---------- the loop ----------
+test('loop: dt is capped after a stall and never negative', () => {
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0),
+    seen: number[] = [],
+    sys = addSystem({ name: 't-dt', update: dt => seen.push(dt) });
+  try {
+    loopFrame(3e9);
+    seen.length = 0;
+    loopFrame(3e9 + 20);
+    loopFrame(3e9 + 10); // a frame timed before the last one
+    loopFrame(3e9 + 9000);
+    near(seen[0]!, 0.02);
+    eq(seen[1], 0, 'time does not run backwards');
+    eq(seen[2], LOOP.maxDt, 'a stall is one long frame at most');
+  } finally {
+    sys.enabled = false;
+    raf.mockRestore();
+  }
+});
+test('loop: a second startLoop does not start a second loop', () => {
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+  try {
+    startLoop();
+    startLoop();
+    expect(raf).toHaveBeenCalledTimes(1);
+  } finally {
+    raf.mockRestore();
+  }
+});
+test('loop: a system off or bound to modes is left out; an order left undefined is 0', () => {
+  const log: string[] = [],
+    add = (name: string, more: object) => addSystem({ name, update: () => log.push(name), ...more }),
+    made = [
+      add('after', { order: 1 }),
+      add('zero', { order: undefined, enabled: undefined }),
+      add('before', { order: -1 }),
+      add('off', { enabled: false }),
+      add('modes', { modes: ['m'] }),
+    ];
+  const mode = LOOP.mode;
+  try {
+    runSystems(0.01, null);
+    expect(log, 'no mode: only the systems of every mode').toEqual(['before', 'zero', 'after']);
+    log.length = 0;
+    LOOP.mode = () => 'm';
+    runSystems(0.01);
+    expect(log, 'the mode is asked of the game').toEqual(['before', 'zero', 'modes', 'after']);
+  } finally {
+    LOOP.mode = mode;
+    made.forEach(s => (s.enabled = false));
+  }
+});
+test('world: a group made after its objects takes them over, and a tag has one group', () => {
+  const first = spawn({ tag: 't-moved' }),
+    other = spawn({ tag: 't-stays' }),
+    rest = WORLD.groups['*'].list;
+  const g = worldGroup('t-moved', 6);
+  expect(g.list).toEqual([first]);
+  expect(query('t-moved')).toEqual([first]);
+  expect(WORLD.groups['*'].list).toBe(rest);
+  expect(rest).toContain(other);
+  expect(rest).not.toContain(first);
+  expect(() => worldGroup('t-moved', 7)).toThrow('t-moved');
+  g.system.enabled = false;
+  clearWorld('t-moved');
+  clearWorld('t-stays');
+});
+
+// ---------- texts ----------
+test('i18n: a missing key gives the key and says so; a value left out leaves an empty place', () => {
+  LANG.ja = { name: '日本語', ui: { n: '{n} 個', zero: '{n}' }, data: {} };
+  setLang('ja');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    eq(t('no.such.key'), 'no.such.key');
+    expect(warn).toHaveBeenCalledWith('i18n: missing', 'no.such.key');
+  } finally {
+    warn.mockRestore();
+  }
+  eq(t('n', {}), ' 個');
+  eq(t('zero', { n: 0 }), '0', 'a 0 is a value');
+  eq(t('n'), '{n} 個', 'without values the text is as written');
+});
+test('i18n: static text also goes into the aria, alt and content attributes', () => {
+  LANG.ja = { name: '日本語', ui: { a: 'あ', b: 'い', c: 'う' }, data: {} };
+  setLang('ja');
+  const box = document.createElement('div');
+  box.innerHTML = '<i data-i18n-aria="a"></i><img data-i18n-alt="b"><meta data-i18n-content="c">';
+  applyStaticText(box);
+  eq(box.querySelector('i')!.getAttribute('aria-label'), 'あ');
+  eq(box.querySelector('img')!.getAttribute('alt'), 'い');
+  eq(box.querySelector('meta')!.getAttribute('content'), 'う');
+  eq(document.documentElement.lang, 'ja');
+});
+test('i18n: fillData finds an entry by code, by place in a list and by key; one that is not there is left out', () => {
+  const list: Record<string, unknown>[] = [{ code: 'x' }, {}];
+  fillData(list, { x: { name: 'X' }, 1: { name: 'one' }, nobody: { name: '?' } });
+  expect(list).toEqual([{ code: 'x', name: 'X' }, { name: 'one' }]);
+  const table: Record<string, unknown> = { a: { hp: 1 } };
+  fillData(table, { a: { name: 'A' }, b: { name: 'B' } });
+  expect(table).toEqual({ a: { hp: 1, name: 'A' } });
+});
+test('i18n: the first language follows the browser: ja, else en', () => {
+  const of = vi.spyOn(navigator, 'language', 'get');
+  try {
+    of.mockReturnValue('ja-JP');
+    eq(defaultLang(), 'ja');
+    of.mockReturnValue('fr');
+    eq(defaultLang(), 'en');
+  } finally {
+    of.mockRestore();
+  }
 });

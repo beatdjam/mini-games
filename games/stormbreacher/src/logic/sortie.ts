@@ -39,7 +39,13 @@ const newMech = (): Mech => ({
   fireWas: false,
   shell: false,
 });
-export function newSortie(mission: Mission, emit: Emit, roster: readonly string[] = []): Game {
+// `roster`: who comes along from the mission before; `gone`: those who fell in all of them so far
+export function newSortie(
+  mission: Mission,
+  emit: Emit,
+  roster: readonly string[] = [],
+  gone: readonly string[] = [],
+): Game {
   const g: Game = {
     emit,
     mission,
@@ -60,7 +66,7 @@ export function newSortie(mission: Mission, emit: Emit, roster: readonly string[
     lostMen: 0,
     deaths: 0,
     fallen: [],
-    named: 0,
+    gone,
     mech: newMech(),
     men: [],
     wounded: [],
@@ -169,7 +175,7 @@ export function retrySortie(g: Game): void {
   g.gun = idleGun();
   g.thrown = null;
   if (g.mission === 'church') retryChurch(g);
-  else if (g.mission !== 'beach' && g.mission !== 'drill') retryMarch(g, g.mission);
+  else if (g.mission !== 'beach' && g.mission !== 'drill') retryMarch(g);
   else retryBeach(g);
   g.emit('retry', null);
 }

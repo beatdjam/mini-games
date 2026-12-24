@@ -1,5 +1,6 @@
-// The two great guns: the fortress gun over the gate, and the battery that walks to the church. Both charge up in a
-// glow, draw their line on the ground, and send one heavy shell.
+// The great guns: the fortress's over the gate, the battery that walks to the church, the old one of the drill, and
+// those of the marches (their models are in marchGuns.ts). All of them charge up in a glow, draw their line on the
+// ground, and send one heavy shell.
 import * as THREE from 'three';
 import { COLOR } from '../data/colors.ts';
 import { DRILL, GATE_Z } from '../data/field.ts';
@@ -8,7 +9,7 @@ import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
 import type { Cannon, Mission, Walker } from '../logic/types.ts';
-import { atLeast, type Ctx, laser, volumeAt } from './ctx.ts';
+import { atLeast, type Ctx, heatMuzzle, laser, volumeAt } from './ctx.ts';
 import { battery } from './battery.ts';
 import { createMarchGuns } from './marchGuns.ts';
 import { U } from './world.ts';
@@ -28,6 +29,10 @@ export interface BigGuns {
   burstWalker: (c: Ctx) => void;
   openGate: (c: Ctx) => void;
   reset: (c: Ctx) => void;
+}
+interface Place {
+  x: number;
+  z: number;
 }
 interface Flight {
   t: number;
@@ -115,9 +120,15 @@ export function createBigGuns(c: Ctx): BigGuns {
     halo.scale.setScalar(size);
     haloMat.uniforms.k.value = k;
   }
-  const heatMuzzle = (mat: THREE.MeshBasicMaterial, k: number): void => {
-    mat.color.setRGB(k * k * 12, k * k * 4, k * 2);
-  };
+  // the line of fire from a gun at `from` to `to`: a red beam from the muzzle, and its width drawn on the ground
+  function drawLine(ctx: Ctx, from: Place, to: Place, line: { high: number; half: number; k: number }): void {
+    const { high, half, k } = line;
+    const [dx, dz] = [to.x - from.x, to.z - from.z];
+    const l = Math.hypot(dx, dz) || 1;
+    laser(ctx, muzzle, p.set(to.x, high, to.z), 0.04 + k * k * 0.25, 0.5 + k * 2);
+    U.beam.value.set(from.x, from.z, dx / l, dz / l);
+    U.beamP.value.set(1, half, k, 0);
+  }
   function shoot(ctx: Ctx, from: THREE.Vector3, to: THREE.Vector3, size: number): void {
     flight = { t: 0, from: from.clone(), to };
     ctx.fx.boom(from.x, from.y, from.z, size, { air: true, chunks: 0, shake: 0.5 });
@@ -206,7 +217,7 @@ export function createBigGuns(c: Ctx): BigGuns {
     U.beamP.value.set(1, 2.9, k, 0);
   }
   // the guns of the marches: the one that aims glows and draws its line
-  function drawCannons(ctx: Ctx, _dt: number): void {
+  function drawCannons(ctx: Ctx): void {
     const { g } = ctx;
     const c = g.march?.cannons.find(o => o.st === 'aim');
     U.beamP.value.x = 0;
@@ -215,11 +226,7 @@ export function createBigGuns(c: Ctx): BigGuns {
     const k = clamp(c.t / CANNON.aimSec, 0, 1);
     marchGuns.muzzleOf(c, muzzle);
     glowAt(muzzle, 5 + k * 22, k * k * 1.3);
-    const [dx, dz] = [c.tx - c.x, c.tz - c.z];
-    const l = Math.hypot(dx, dz) || 1;
-    laser(ctx, muzzle, p.set(c.tx, 1.2, c.tz), 0.04 + k * k * 0.25, 0.5 + k * 2);
-    U.beam.value.set(c.x, c.z, dx / l, dz / l);
-    U.beamP.value.set(1, CANNON.line, k, 0);
+    drawLine(ctx, c, { x: c.tx, z: c.tz }, { high: 1.2, half: CANNON.line, k });
     atLeast(ctx, k * k * 0.1);
   }
   // the shell stopped on the shield, before it is let go
@@ -340,12 +347,7 @@ export function createBigGuns(c: Ctx): BigGuns {
     glowAt(muzzle, 6 + k * 24, k * k * 1.3);
     drawVents(ctx, w, dt);
     if (k > 0) {
-      const dx = w.tx - w.x;
-      const dz = w.tz - w.z;
-      const l = Math.hypot(dx, dz);
-      laser(ctx, muzzle, p.set(w.tx, 1.2, w.tz), 0.04 + k * k * 0.25, 0.5 + k * 2);
-      U.beam.value.set(w.x, w.z, dx / l, dz / l);
-      U.beamP.value.set(1, WALKER.line, k, 0);
+      drawLine(ctx, w, { x: w.tx, z: w.tz }, { high: 1.2, half: WALKER.line, k });
       atLeast(ctx, k * k * 0.12);
     }
     if (fall <= 0 || lookRoll() >= 0.2) return;
@@ -360,7 +362,7 @@ export function createBigGuns(c: Ctx): BigGuns {
       if (ctx.g.mission !== 'church') walker.root.visible = false;
       if (ctx.g.mission === 'church') drawWalker(ctx, dt);
       else if (ctx.g.mission === 'drill') drawDrillGun(ctx, dt);
-      else if (ctx.g.march) drawCannons(ctx, dt);
+      else if (ctx.g.march) drawCannons(ctx);
       else {
         drawGateGun(ctx, dt);
         drawGateFall(ctx, dt);

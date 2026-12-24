@@ -141,7 +141,7 @@ function makeWallLine(
   thickness: number,
   segments: WallSegment[],
 ): WorldWall {
-  const line: WorldWall = { id, z, h: height, gap: null, parts: [] };
+  const line: WorldWall = { id, z, parts: [] };
   for (const segment of segments) {
     const width = segment.x1 - segment.x0;
     const centerX = (segment.x0 + segment.x1) / 2;
@@ -156,15 +156,11 @@ function makeWallLine(
       id === 0 ? groundY(centerX, z) : -0.3,
     );
     line.parts.push({
-      line,
       x0: segment.x0,
       x1: segment.x1,
       cx: centerX,
-      z,
-      h: id === 0 ? 1.4 : height,
       need: segment.need || 0,
       mesh,
-      alive: true,
     });
   }
   return line;
@@ -272,14 +268,11 @@ export function makeGate(scene: THREE.Scene, mats: WorldMaterials): { doors: Doo
   const gateLine: WorldWall = {
     id: 3,
     z: GATE_Z,
-    h: 15,
-    gap: null,
     parts: [
-      { x0: -9, x1: 9, cx: 0, z: GATE_Z, h: 15, need: 999, alive: true, mesh: gate },
-      { x0: -80, x1: -9, z: GATE_Z, h: 15, need: 0, alive: true },
-      { x0: 9, x1: 80, z: GATE_Z, h: 15, need: 0, alive: true },
+      { x0: -9, x1: 9, cx: 0, need: 999, mesh: gate },
+      { x0: -80, x1: -9, need: 0 },
+      { x0: 9, x1: 80, need: 0 },
     ],
   };
-  for (const part of gateLine.parts) part.line = gateLine;
   return { doors, gateLine };
 }

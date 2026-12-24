@@ -27,7 +27,7 @@
   - `disposeTree` もここにある（入口は `@engine/render`）
   - ゲーム側: 各グループの `.system.modes` に動くモード。オブジェクトに `tag`, `update`, `mesh`
 - `src/core/util.ts`: 小さな関数
-  - `el`, `rand`, `randi`（両端を含む）, `pick`, `clamp`, `shuffle`（渡した配列を並べ替えて返す）, `pct`
+  - `el`, `rand`, `randi`（両端を含む）, `pick`, `clamp`, `shuffle`（渡した配列を並べ替えて返す）, `pct`, `clockText(sec)`（整数の秒を `1:15` の形にする）
   - `createRng(seed)`: 同じシードなら同じ並びになる乱数。`next`・`rand`・`randi`・`pick`・`shuffle` を持つ。型 `Rng`
   - `distXZ`: x-z 平面の距離
   - `yawToward`: (dx, dz) を向く yaw。0 が -z、左回りが正
@@ -35,7 +35,7 @@
   - `turnToward`: 近いほうへ最大 max だけ向きを変える
   - `isTouch`: タッチの端末かどうか。`initInput` が body に `touch` / `desk` クラスを付ける
 - `src/core/streams.ts`: 名前ごとに分けた乱数の列
-  - `createStreams(salt)`: 列の名前と、列ごとに種へ混ぜる値（salt）の表から、`seed(n)`・`rng()`・`stream(name)` を持つもの（型 `Streams`）を返す
+  - `createStreams(salt)`: 列の名前と、列ごとに種へ混ぜる値（salt。列ごとに違う値）の表から、`seed(n)`・`rng()`・`stream(name)` を持つもの（型 `Streams`）を返す
   - `seed(n)`: 種を入れ直し、作った列を忘れる。`rng()` は列を持たない所の乱数、`stream(name)` は種と salt を混ぜた所から始まる列
   - `rng()`・`stream(name)` は引くたびに呼ぶ。返ってきた物を取っておくと、`seed(n)` のあとも古い並びのまま
   - 種を入れていないときは、どれも `Math.random` から引く
@@ -45,8 +45,8 @@
 - `src/core/langslots.ts`: `withLang(table, blank)`（SPEC 10章）
   - ゲーム側: 言語ファイルが入れる項目の空の値。中身は `setLang` のときに `fillData` で入れる
 - `src/core/store.ts`: セーブと小さな保存（[SPEC 11章](spec/11-save.md)）
-  - `loadStore(key, defaults)`, `saveStore`, `clearStore`, `mergeDefaults`
-  - `migrateStore(data, raw, version, migrations)`: 版付きのセーブを今の版へ。型 `StoreMigration<T>`。変換は渡された `data` を書き換える（戻り値は使わない）
+  - `loadStore(key, defaults)`, `saveStore`（保存できたかを返す）, `clearStore`, `mergeDefaults`
+  - `migrateStore(data, raw, version, migrations)`: 版付きのセーブを今の版へ。型 `StoreMigration<T>`。変換は渡された `data` を書き換え、何も返さない（値を返すと型エラー）
   - `encodeStore` / `decodeStore`: セーブを端末間で移す1行のコード
   - `packBits` / `unpackBits`: オン・オフの並びの短い文字列
   - `prefGet` / `prefSet`: タブの記憶など小さな値
@@ -184,7 +184,7 @@
 どれも [SPEC 8章](spec/08-audio.md)。
 
 - `src/audio/audio.ts`: 効果音。`sfx(name, gap?)`, `sfxLayers(name, gap, layers)`, `SFX`、合成の部品 `tone`・`noiseBurst`・`sweepTone`・`gunshot`、音の時計 `audioNow()`
-  - 音を出せるようにする `unlockAudio()`・`audioInit()`、音量 `setVolumes(sfx, bgm)`・`applySfxVolume()`
+  - 音を出せるようにする `unlockAudio()`・`audioInit()`、音量 `setVolumes(sfx, bgm)`（すぐ効く。`applySfxVolume()` は中で呼ばれる）
   - ゲーム側: `Object.assign(SFX, { 名前: () => {...} })` で効果音のレシピを入れる。音量は `setVolumes`（0〜1）
 - `src/audio/music.ts`: BGM の再生。`setMusic(name, boss)`, `stopMusic()`, `setMusicMix(kind)`, `musicVolume(duck)`、器 `MUSIC_STYLES`・`LAYER_MIX`・`MUSIC`、`musicInit`（`audioInit` が呼ぶ）。型 `MusicStyle`・`MusicPart`
   - 入口に無い: `bossArrangement(st)`、`musicTick`、`SCALES`（音階の名前。`MusicStyle.scale` に書く: `minor`・`dorian`・`phrygian`・`locrian`・`harmonic`）

@@ -1,6 +1,7 @@
 // The marches after a defeat, and who sets out on the next one.
 import { expect, test } from 'vitest';
 import { migrateStore } from '@engine/core/index.ts';
+import { AREAS, MISSIONS } from '../../src/data/areas.ts';
 import { ROUTES } from '../../src/data/routes.ts';
 import {
   allFallen,
@@ -14,6 +15,7 @@ import {
 } from '../../src/logic/save.ts';
 import { newSortie, retrySortie, stepSortie } from '../../src/logic/sortie.ts';
 import type { Controls, Game, March, Mission } from '../../src/logic/types.ts';
+import { breakWall } from '../../src/logic/walls.ts';
 
 const still: Controls = { mx: 0, mz: 0, yaw: 0, fire: false, guard: false, dash: false, aim: null };
 function run(g: Game, c: Controls, sec: number): void {
@@ -105,4 +107,59 @@ test('a save from before the marches keeps its men and its records', () => {
   expect(save.records.beach).toEqual(beach);
   expect(save.records.capital.clears).toBe(0);
   expect(allFallen(save)).toEqual([]);
+});
+test('nothing is said before the first step, when the screen is not ready for it yet', () => {
+  for (const mission of MISSIONS) {
+    const early: string[] = [];
+    let started = false;
+    const g = newSortie(mission, type => {
+      if (!started) early.push(type);
+    });
+    expect(early, mission).toEqual([]);
+    started = true;
+    stepSortie(g, still, 1 / 60);
+  }
+});
+test('the guns silenced in an earlier part still stand there after a defeat', () => {
+  const { g, march } = marching('station');
+  march.part = 2;
+  march.t = 0;
+  run(g, still, 0.1);
+  for (const c of march.cannons) c.st = 'dead';
+  run(g, still, 0.1);
+  expect(march.part).toBe(3);
+  lose(g);
+  run(g, still, 0.1);
+  expect(march.cannons.map(c => c.st)).toEqual(['dead', 'dead', 'dead']);
+});
+test('a charge through a wall whose fuse burns is the end of that wall, and of the blast', () => {
+  const g = newSortie('beach', () => {});
+  const [wire, wall] = g.walls;
+  breakWall(g, wire, wire.parts[0]);
+  const [part] = wall.parts;
+  part.fuse = 1;
+  g.blowing = { wall, part, t: 0, lit: true };
+  g.zone = 1;
+  breakWall(g, wall, part);
+  expect(g.blowing).toBeNull();
+  const men = g.men.length;
+  run(g, still, 4);
+  expect(g.zone).toBe(2);
+  expect(g.men.length).toBe(men); // the others joined once
+});
+test('the men at the sandbags stay there, however far the mech goes', () => {
+  const g = newSortie('church', () => {});
+  for (let i = 0; i < 12 * 60; i++) {
+    Object.assign(g.mech, { x: 32, z: AREAS.church.north, hp: 100 });
+    stepSortie(g, still, 1 / 60);
+  }
+  expect(g.men.filter(m => !m.dead).every(m => m.task === 'post')).toBe(true);
+});
+test('grunts leap down only from a wall that is near', () => {
+  const { g } = marching('bridge');
+  run(g, still, 0.1);
+  const [wall] = g.walls;
+  expect(g.enemies.length).toBeGreaterThan(0);
+  expect(g.mech.z - wall.z).toBeGreaterThan(50);
+  expect(g.enemies.every(e => !e.drop)).toBe(true);
 });

@@ -1,15 +1,16 @@
 // What the four marches are made of: who comes, from where, and what is asked for.
 import { AREAS } from '../data/areas.ts';
 import { MARCH, MAX_ENEMIES } from '../data/tune.ts';
+import { liveCannons } from './cannon.ts';
 import { count, say, spawnEnemy } from './combat.ts';
 import { between } from './dice.ts';
 import { clamp } from './math.ts';
 import type { Game, March, Objective, Wall } from './types.ts';
 import { nextWall } from './walls.ts';
 
-// One part of a march. `enter` runs once; `step` says what to do; it is over when `done` says so.
+// One part of a march. `enter` runs once, in its first step; `step` says what to do; it is over when `done` says so.
 export interface Leg {
-  enter?: (g: Game, march: March) => void;
+  enter: (g: Game, march: March) => void;
   step: (g: Game, march: March, dt: number) => Objective;
   done: (g: Game, march: March) => boolean;
 }
@@ -20,6 +21,7 @@ export function once(march: March, key: string, when: boolean, run: () => void):
   march.flags[key] = true;
   run();
 }
+const LEAP = 22; // they come down from the line when it is this near to their places; else they walk in (m)
 // grunts out of the dark ahead, but on this side of the next line
 export function fromAhead(g: Game, n: number): void {
   const wall = nextWall(g);
@@ -28,9 +30,16 @@ export function fromAhead(g: Game, n: number): void {
   for (let i = 0; i < n && g.enemies.length < MAX_ENEMIES; i++) {
     const x = between(-side, side);
     const z = Math.max(m.z - between(30, 40), wall ? wall.z + 5 : -Infinity);
-    const drop = wall ? { t: 0.8 + i * 0.13, sec: 0.8, fromX: x, fromZ: wall.z, height: wall.height } : undefined;
     const gz = Math.max(m.z - between(15, 24), wall ? wall.z + 5 : -Infinity);
-    spawnEnemy(g, 'grunt', x, z, { gx: x + between(-3, 3), gz, drop, cd: between(1, 2), hp: MARCH.gruntHp });
+    const leaps = wall && gz - wall.z < LEAP;
+    const drop = leaps ? { t: 0.8 + i * 0.13, sec: 0.8, fromX: x, fromZ: wall.z, height: wall.height } : undefined;
+    spawnEnemy(g, 'grunt', x, z, {
+      gx: clamp(x + between(-3, 3), -side, side),
+      gz,
+      drop,
+      cd: between(1, 2),
+      hp: MARCH.gruntHp,
+    });
   }
 }
 // grunts from a side street
@@ -80,6 +89,11 @@ export const goTo = (key: Objective['key'], z: number, more: Partial<Objective> 
   z,
   ...more,
 });
+// the tank, while there is one
+export function tankGoal(g: Game): Objective | null {
+  const tank = g.enemies.find(e => e.kind === 'tank');
+  return tank ? { key: 'tank', x: tank.x, z: tank.z, need: 50 } : null;
+}
 export const wallGoal = (w: Wall, key: Objective['key'] = 'barricade'): Objective => ({
   key,
   x: w.parts[0].cx,
@@ -94,7 +108,7 @@ export function sapperGoal(g: Game, w: Wall): Objective {
   return { key: 'toCrack', x, z: w.z + 2 };
 }
 export function cannonGoal(g: Game, march: March): Objective {
-  const live = march.cannons.filter(c => c.st !== 'dead');
+  const live = liveCannons(g);
   const at = live.find(c => c.st === 'aim') ?? live[0] ?? march.cannons[0];
   const hits = march.cannons.reduce((a, c) => a + c.hits, 0);
   const key = g.mech.shell ? 'cannonBack' : at.st === 'aim' ? 'cannonAim' : 'cannon';

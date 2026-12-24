@@ -1,10 +1,12 @@
 // engine: The main loop. The engine owns requestAnimationFrame, caps dt, runs the systems, then draws the frame
 // (LOOP.render: render/render.ts sets it in initRender to draw the scene and the in-hand viewmodel pass).
 // - addSystem({ name, order, modes, update(dt) }): order = lower runs first (default 0); modes = names of the modes it
-//   runs in (omit to run in every mode). Returns the system; change .modes / .enabled on it later if needed.
+//   runs in (omit to run in every mode). Returns the system, a new object: change .modes / .enabled on it later if
+//   needed (not on the object passed in). The order is read once, here.
 // - LOOP.mode(): the game says which mode it is in (e.g. 'play', 'base', 'pause'); read once at the start of each frame.
 // - stopFrame(): skip the remaining systems for this frame (e.g. after moving to the next level).
-// - runSystems(dt, mode): run one step by hand (tests do this); startLoop(): begin.
+// - runSystems(dt, mode): run one step by hand (tests do this); startLoop(): begin (a second
+//   call does nothing: two loops would run every system twice a frame).
 // - LOOP.maxFps: at most this many frames a second (0: as many as the screen shows). A screen faster than that skips
 //   its frames in between, so the frames are as many, and feel the same, in a heavy place and a light one.
 // - LOOP.draw: false draws nothing (the systems still run, and the screen is cleared once); true draws as usual.
@@ -25,7 +27,7 @@ export interface SystemDef {
   update(dt: number): void;
 }
 export interface System extends SystemDef {
-  order: number;
+  readonly order: number;
   enabled: boolean;
 }
 export const LOOP: LoopConfig = { mode: () => null, maxDt: 0.05, maxFps: 0, draw: true };
@@ -38,7 +40,7 @@ let loopDue = 0; // when the next frame is due, with LOOP.maxFps (ms)
 let drawn = 0;
 export const framesDrawn = (): number => drawn;
 export function addSystem(s: SystemDef): System {
-  const sys: System = Object.assign({ order: 0, enabled: true }, s);
+  const sys: System = { ...s, order: s.order ?? 0, enabled: s.enabled ?? true };
   systems.push(sys);
   systems.sort((a, b) => a.order - b.order);
   return sys;
@@ -68,13 +70,17 @@ export function frameDue(now: number): boolean {
 export function loopFrame(now: number) {
   requestAnimationFrame(loopFrame);
   if (!frameDue(now)) return;
-  const dt = Math.min(LOOP.maxDt, (now - loopLast) / 1000);
+  // (the first frame's time can be a little before startLoop's: time never runs backwards for the systems)
+  const dt = Math.max(0, Math.min(LOOP.maxDt, (now - loopLast) / 1000));
   loopLast = now;
   runSystems(dt);
   if (LOOP.draw) drawn++;
   LOOP.render?.();
 }
+let loopStarted = false; // startLoop has run
 export function startLoop() {
+  if (loopStarted) return;
+  loopStarted = true;
   loopLast = performance.now();
   requestAnimationFrame(loopFrame);
 }
