@@ -3,10 +3,6 @@
 // engine's files can be split without touching the games; core is the engine's lowest layer; and a cycle runs its
 // modules in an order nobody can see.
 
-// STORMBREACHER's pieces that may move into the engine later (D-23). They take every value as an argument and read
-// nothing of the game, so they can be lifted out as they are. Add a file here when it is ready.
-const SB_PORTABLE = '^games/stormbreacher/src/(logic/(mech|fcs)|data/tuneTypes)\\.ts$';
-
 module.exports = {
   forbidden: [
     {
@@ -66,14 +62,6 @@ module.exports = {
       comment: 'stormbreacher: the game itself does not read the dev hooks, so the public page keeps them out',
       from: { path: '^games/stormbreacher/src/app/' },
       to: { path: '^games/stormbreacher/src/dev/' },
-    },
-    {
-      name: 'sb-portable-no-game',
-      severity: 'error',
-      comment:
-        'stormbreacher: the pieces that may move into the engine read nothing of the game; values come in as arguments',
-      from: { path: SB_PORTABLE },
-      to: { path: '^games/', pathNot: SB_PORTABLE },
     },
     // GUILD OF LANTERNS's layers (only that game: the other games have a data/ folder too)
     {

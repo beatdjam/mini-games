@@ -1,58 +1,114 @@
-// The play input: the touch screen and the keyboard / mouse read together into one MechInput (SB-030 keyboard). The
-// game and the dev views use this instead of either device's reader.
-import { el, isTouch } from '@engine/core/index.ts';
-import { cursorAimInput, mergeInput } from '../logic/input.ts';
-import type { MechInput } from '../logic/mech.ts';
-import { holdMouseFireUntilRelease, initKeyboard, readKeyboard } from './keyboard.ts';
-import { initTouch, readTouch } from './touch.ts';
+// Mouse and keys. The mouse is held by the canvas in a sortie; everything can also be done from a trackpad and keys.
+import { clamp } from '../logic/math.ts';
+import type { Controls } from '../logic/types.ts';
 
-export { cursorAimInput, holdMouseFireUntilRelease };
+const LOOK = 0.0021; // rad for each pixel the mouse moves
+const LOOK_GUARD = 0.8; // slower behind the shield
+const KEY_YAW = 1.9; // rad/s with the arrow keys
+const KEY_PITCH = 0.7;
+const PITCH_MIN = -0.42;
+const PITCH_MAX = 0.34;
+const LEFT_BUTTON = 0;
+const RIGHT_BUTTON = 2;
 
-export interface PlayRead {
-  input: MechInput;
-  lock: boolean; // the lock display, shared by the touch lock button and the lock key
-  sub: boolean; // the touch sub button, the sub key, or the right mouse button
-  use: boolean; // the touch use button or the use key
-  melee: boolean; // the touch melee button or the melee key
-  cursor: { x: number; y: number } | null; // the cursor on the canvas in normalized coordinates (-1 to 1, + up); null until it moves
-  drag: { x: number; y: number } | null; // the right touch finger's move from where it went down (px); null without a touch drag
+export interface InputHooks {
+  look: () => { yaw: number; pitch: number }; // where the player looks; the fields are changed here
+  turning: () => boolean; // the mouse turns the view now
+  guarding: () => boolean;
+  sens: () => number;
+  press: () => void; // a mouse button went down
+  pause: () => void; // P or Escape
+  lost: (failed: boolean) => void; // the mouse was let go by the browser, or could not be taken
 }
-
-let ready = false; // initPlayInput has run (a second call does nothing)
-let cursorAt: { x: number; y: number } | null = null; // the cursor's last place on the canvas, normalized; null until it moves
-
-// Starts both readers. On a PC the touch screen stays hidden and the cursor stays on the screen: a mousemove gives the
-// canvas's normalized point, even over a button above it.
-export function initPlayInput() {
-  if (ready) return;
-  ready = true;
-  initKeyboard();
-  initTouch({ show: isTouch });
-  const canvas = el('#gl');
-  if (isTouch) return;
-  // The window, not the canvas: the pause and fullscreen buttons take the events, and the point must keep following there.
-  window.addEventListener('mousemove', event => {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    cursorAt = {
-      x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      y: -(((event.clientY - rect.top) / rect.height) * 2 - 1),
-    };
+export interface Input {
+  read: () => Omit<Controls, 'yaw' | 'aim'>;
+  dashDone: () => void;
+  turnByKeys: (dt: number) => void;
+  grab: () => void;
+  letGo: () => void;
+}
+export function createInput(canvas: HTMLCanvasElement, hooks: InputHooks): Input {
+  const keys = new Set<string>();
+  const mouse = { fire: false, guard: false };
+  let dash = false;
+  let wanted = false; // the game holds the mouse on purpose
+  const down = (...codes: string[]): boolean => codes.some(c => keys.has(c));
+  const release = (): void => {
+    keys.clear();
+    mouse.fire = false;
+    mouse.guard = false;
+  };
+  function turn(yaw: number, pitch: number): void {
+    const look = hooks.look();
+    look.yaw += yaw;
+    look.pitch = clamp(look.pitch + pitch, PITCH_MIN, PITCH_MAX);
+  }
+  addEventListener('mousemove', e => {
+    if (!document.pointerLockElement || !hooks.turning()) return;
+    const k = LOOK * hooks.sens() * (hooks.guarding() ? LOOK_GUARD : 1);
+    turn(-e.movementX * k, -e.movementY * k);
   });
-}
-
-// This frame's input: both readers are read (each clears what it keeps for one read) and then merged.
-export function readInput(dt: number): PlayRead {
-  const touch = readTouch();
-  const keyboard = readKeyboard(dt);
-  const merged = mergeInput(touch.input, keyboard.input);
+  addEventListener('mousedown', e => {
+    if (e.button === LEFT_BUTTON) mouse.fire = true;
+    if (e.button === RIGHT_BUTTON) mouse.guard = true;
+    hooks.press();
+  });
+  addEventListener('mouseup', e => {
+    if (e.button === LEFT_BUTTON) mouse.fire = false;
+    if (e.button === RIGHT_BUTTON) mouse.guard = false;
+  });
+  addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('keydown', e => {
+    if (e.code === 'Space' && !e.repeat) dash = true;
+    keys.add(e.code);
+    if (hooks.turning() && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault();
+    if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) hooks.pause();
+  });
+  addEventListener('keyup', e => keys.delete(e.code));
+  addEventListener('blur', () => {
+    release();
+    hooks.lost(false);
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement || !wanted) return;
+    wanted = false;
+    hooks.lost(false);
+  });
+  const failed = (): void => {
+    wanted = false;
+    // (a browser may refuse right after Escape; a moment later the lock may still have come)
+    setTimeout(() => {
+      if (!document.pointerLockElement) hooks.lost(true);
+    }, 60);
+  };
+  document.addEventListener('pointerlockerror', failed);
   return {
-    input: merged,
-    lock: keyboard.lock,
-    sub: touch.sub || keyboard.sub,
-    use: touch.use || keyboard.use,
-    melee: touch.melee || keyboard.melee,
-    cursor: cursorAt,
-    drag: isTouch ? touch.drag : null,
+    read: () => ({
+      mx: (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0),
+      mz: (down('KeyW') ? 1 : 0) - (down('KeyS') ? 1 : 0),
+      fire: mouse.fire || down('KeyE'),
+      guard: mouse.guard || down('ShiftLeft', 'ShiftRight'),
+      dash,
+    }),
+    dashDone() {
+      dash = false;
+    },
+    turnByKeys(dt) {
+      const k = hooks.sens() * dt;
+      const yaw = (down('ArrowLeft') ? 1 : 0) - (down('ArrowRight') ? 1 : 0);
+      const pitch = (down('ArrowUp') ? 1 : 0) - (down('ArrowDown') ? 1 : 0);
+      if (yaw || pitch) turn(yaw * KEY_YAW * k, pitch * KEY_PITCH * k);
+    },
+    grab() {
+      wanted = true;
+      // newer browsers return a promise here, which the types of this TypeScript do not know
+      const asked = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      asked?.catch(failed);
+    },
+    letGo() {
+      wanted = false;
+      release();
+      if (document.pointerLockElement) document.exitPointerLock();
+    },
   };
 }

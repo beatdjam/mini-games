@@ -16,7 +16,7 @@ const BASE_SCREEN: Record<string, string> = {
   'guild-of-lanterns': '#glApp',
   'sector-dive': '#scrBase',
   'sector-dive-ex': '#scrBase',
-  stormbreacher: '#sbApp',
+  stormbreacher: '#title',
   'tsume-vim': '#tvApp',
 };
 
