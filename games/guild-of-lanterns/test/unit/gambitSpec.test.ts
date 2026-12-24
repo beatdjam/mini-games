@@ -39,6 +39,8 @@ function unit(enemy: boolean): GambitActor {
     airborne: false,
     casting: enemy && below(3) === 0,
     aimTarget: null,
+    aimStep: 0,
+    actedStep: 0,
   };
 }
 
@@ -48,7 +50,11 @@ function field(): GambitView {
   self.alive = true;
   self.hp = Math.max(1, self.hp);
   const enemies = Array.from({ length: 1 + below(6) }, () => unit(true));
-  for (const enemy of enemies) enemy.aimTarget = allies[below(allies.length + 1)] ?? null;
+  for (const ally of allies) ally.actedStep = below(6);
+  for (const enemy of enemies) {
+    enemy.aimTarget = allies[below(allies.length + 1)] ?? null;
+    enemy.aimStep = below(6);
+  }
   return { self, allies, enemies };
 }
 
@@ -87,7 +93,7 @@ function expected(when: GambitCondition, { self, allies, enemies }: GambitView):
     case 'enemyWeakTo':
       return weak(foes.filter(foe => foe.element !== null && ELEMENT_BEATS[when.element] === foe.element));
     case 'enemyTargetingSelf':
-      return near(foes.filter(foe => foe.aimTarget === self));
+      return near(foes.filter(foe => foe.aimTarget === self && foe.aimStep >= self.actedStep));
     case 'enemyTargetingAlly':
       return near(foes.filter(foe => foe.aimTarget?.alive && foe.aimTarget !== self));
     case 'allyHpBelow':

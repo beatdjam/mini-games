@@ -283,6 +283,8 @@ function enemyGambitActor(kind: EnemyKind, row: Row): GambitActor {
     airborne: def.traits.includes('flying'),
     casting: false,
     aimTarget: null,
+    aimStep: 0,
+    actedStep: 0,
   };
 }
 
@@ -315,6 +317,8 @@ function selectedGambitActor(ally: BoardAllyInput): GambitActor {
     airborne: false,
     casting: false,
     aimTarget: null,
+    aimStep: 0,
+    actedStep: 0,
   };
 }
 
