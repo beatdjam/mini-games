@@ -1,3 +1,4 @@
+import type { Weapon } from '../data/types.ts';
 import { el } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { sfx } from '@engine/audio/index.ts';
@@ -20,7 +21,6 @@ import { hideTerminalParts, openPerk } from './perk.ts';
 // chip screen's card is used, with its own words and a "done" button (#scrPerk[data-mode="level"]; the bot reads
 // that: dev/bot.ts)
 let afterDone: (() => void) | null = null;
-function render() {
 // what saves the dive once a level is bought: flow/suspend.ts checkpoint, handed over by main.ts (flow/suspend.ts
 // reaches this file through flow/run.ts and flow/update.ts, so importing it from here would close a cycle). The level is
 // the save's at once, so the checkpoint has to have paid for it: resumed from the one before, the dive had the bits back
@@ -29,6 +29,7 @@ let saveBought = () => {};
 export function setSaveBought(fn: () => void) {
   saveBought = fn;
 }
+function render() {
   const cost = nextLevelCost(),
     bits = Math.floor(run.bits);
   el('#perkTitle').textContent = t('level.title', { n: levelOf() });
@@ -50,8 +51,10 @@ export function setSaveBought(fn: () => void) {
   }
   renderSell();
 }
+// A basic weapon is not sold: every dive is handed a new one for nothing, so it would be bits for nothing each time
+const sellable = (w: Weapon | null): w is Weapon => !!w && !w.basic;
 // what the bag's weapons would bring, all together
-const bagTotal = () => player.bag.reduce((sum, w) => sum + (w ? sellValue(w) : 0), 0);
+const bagTotal = () => player.bag.reduce((sum, w) => sum + (sellable(w) ? sellValue(w) : 0), 0);
 // "sell all" in the head asks once, like the pause screen's abandon: the first click arms it, the second sells the bag
 let sellAllArmed = false;
 function armSellAll(on: boolean, total: number) {
@@ -64,7 +67,7 @@ function armSellAll(on: boolean, total: number) {
 // the bag's weapons, each a button that sells it (none: the part is hidden)
 function renderSell() {
   const list = el('#sellList'),
-    any = player.bag.some(Boolean);
+    any = player.bag.some(sellable);
   el('#sellAll').hidden = !any;
   armSellAll(false, bagTotal());
   el('#sellHead').hidden = !any;
@@ -72,7 +75,7 @@ function renderSell() {
   list.innerHTML = '';
   list.style.setProperty('--n', '3');
   player.bag.forEach((w, i) => {
-    if (!w) return;
+    if (!sellable(w)) return;
     const b = document.createElement('button');
     b.className = 'perk';
     b.dataset.sell = String(i);
@@ -82,8 +85,8 @@ function renderSell() {
   });
 }
 function sell(i: number) {
-  const w = player.bag[i];
-  if (!w) return;
+  const w = player.bag[i] ?? null;
+  if (!sellable(w)) return;
   run.bits += sellValue(w);
   player.bag[i] = null;
   sfx('pick');
@@ -94,7 +97,7 @@ function sellAll() {
   const total = bagTotal();
   if (!total) return;
   run.bits += total;
-  player.bag.fill(null);
+  player.bag = player.bag.map(w => (sellable(w) ? null : w));
   sfx('pick');
   weaponHud();
   render();
@@ -106,10 +109,10 @@ function buy(id: string) {
   addLevelPoint(id);
   applyLevelPoint(player, id);
   persist();
+  saveBought();
   sfx('chip');
   weaponHud();
   // (a starting chip's point: a chip to pick now, then back here)
-  saveBought();
   if (id === 'chip') {
     openPerk(t('perk.title'), 'level', () => {
       saveBought(); // with the chip picked
