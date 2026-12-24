@@ -99,7 +99,8 @@ export function drawGroundShadow<K extends string>(
   for (const kind of def.moving) show(meshes[kind]);
 }
 
-// Takes the shadows out of the scene and frees the plate and the patch they share.
+// Takes the shadows out of the scene and frees the plate and the material they share. The patch (def.disc) is the
+// game's: it is not freed here.
 export function removeGroundShadowView<K extends string>(view: GroundShadowView<K>): void {
   scene.remove(view.group);
   for (const mesh of Object.values<THREE.InstancedMesh>(view.meshes)) mesh.dispose();

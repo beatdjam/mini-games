@@ -1,0 +1,23 @@
+# 8. 音（audio/）
+
+- 効果音も BGM も、音声ファイルを使わず Web Audio で合成する
+- 効果音: `sfx(name, gap?)` が `SFX[name]` を鳴らす（`SFX` は engine の器で、ゲームが `Object.assign(SFX, {...})` で中身を入れる）。出口に軽いコンプレッサー
+  - `gap`（ミリ秒）を渡すと、同じ名前の音が前に鳴ってから `gap` たつまでは鳴らさない。渡さなければ間引かない
+  - `SFX` に無い名前は、音が動き出したあとに呼ぶと例外になる。動き出す前（最初の操作の前、テスト）は何もせずに戻るので、名前の間違いに気づけない
+  - `sfxLayers(name, gap, layers)`: 同じ間引きで、`SFX` の代わりに渡した層（下の「層の表」）を鳴らす
+- 効果音の `noiseBurst`・`sweepTone` は最後の引数に `pan`（−1が左・1が右・省略で0）を受け、その層の音を `StereoPannerNode` に通す。`StereoPannerNode` の無い環境では真ん中で鳴らす
+- BGM: `MUSIC_STYLES`（調・音階・和音の進行・テンポ・パターン。ゲームが中身を入れる）を鳴らす。層（pad / arp / bass / drums / tension / mel / amb）の混ぜ方は `LAYER_MIX` を `setMusicMix(kind)` で切り替える。混ぜ方に書いていない層は 0（鳴らない）になる
+  - ボス戦は同じ曲調を速く激しくしたアレンジにできる（`setMusic(name, true)`）。`mel` を持ち `arp` を持たない曲では、旋律をそのまま残し、打楽器と8分のベースだけを強くする
+  - `musicVolume(duck?)` は BGM の音量を入れ直す（`duck` は 0〜1。一時停止中に小さくするなど）。`stopMusic()` は今の曲を止める
+- BGM の名前は engine が1つも知らない
+  - `setMusic(name, boss)` は `MUSIC_STYLES[name]` を鳴らし、無い名前は `MUSIC.fallback`（曲の名前）の曲を鳴らす
+  - `fallback` が `null`（既定）か、その曲も無いときは何も鳴らさず、今の曲もそのまま
+  - 層の混ぜ方は `MUSIC.mixOf(name, boss)` が返す `LAYER_MIX` のキーで決まる。`null`（既定）を返すか `LAYER_MIX` に無いキーなら、混ぜ方は変えない
+  - 混ぜ方が切り替わる速さ（各層の音量を寄せる時定数、秒）は `MUSIC.fadeOf(mix)` で決まる（既定は 1.2 秒）
+- **部屋の響き**: `setRoom(spec)` で、音全体に残響を付ける（`RoomSpec`: 長さ `seconds`・減り方 `decay`・`damping`（Hz）・戻す量 `wet`・BGM を送る量 `musicSend`）。呼ばないゲームの音は変わらない
+  - 最初の操作で音が動き出す前に呼ぶ。あとから呼ぶと効果音の残響は作り直されるが、BGM のつなぎ先は動き出したときのままで、新しい残響には入らない
+- **層の表**: `playLayers(t, layers)` は、層（`Layer`: 種類 `noise`・`sine`・`triangle`・`fm`・`ks`・`grain` と、フィルター・音の高さ・音量の形・始まり・長さ・響きへ送る量）を重ねて1つの音にする。`t` は音の時計（`audioNow()`）
+  - `playHeldLayers` は止めるまで鳴り続け、止める関数を返す。`playVoices(t, voices)` は、もう1つの書き方（`VoiceSpec`: `tone` か `noise`）の層を重ねる
+  - `pluck` は弦の音。`pluckCached` は高さごとに1回だけ計算した弦の音を使い回す。覚えておくのは高さだけなので、同じ高さを違う `cutoff` で鳴らしても、最初の `cutoff` の音色になる（`clearKsCache()` で忘れる）
+- 音量はゲームが `setVolumes(sfx, bgm)`（0〜1）で入れる。`setVolumes` は値を覚えるだけなので、音が動き出したあとに変えたら、続けて `applySfxVolume()`（効果音）と `musicVolume()`（BGM）を呼ぶ
+- 最初のタップ・クリック・キー入力まで音は出ない（`audioInit`）。ゲームは起動時に `unlockAudio()` を1回呼ぶ。スマホではタッチの pointerdown では音を出せない（指を離したときなら出せる）ので、音が実際に動き出すまで、どの入力でも試し直す

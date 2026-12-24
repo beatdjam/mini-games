@@ -24,7 +24,7 @@ export interface ScreenRect {
 // The rectangle round a box on a screen of width x height px: the box's eight corners projected by the camera, then
 // the smallest rectangle that holds them, cut to the screen. null when a corner is behind the camera (the box is
 // beside or round the camera, where a frame would mean nothing) or when the rectangle is wholly off the screen. The
-// camera's matrices must be current (updateMatrixWorld, which the renderer does before a frame).
+// camera's place is brought up to date here; its projection matrix must be current (updateProjectionMatrix).
 export function screenRect(box: Aabb, cam: THREE.Camera, width: number, height: number): ScreenRect | null {
   cam.updateMatrixWorld();
   let minX = Infinity;
