@@ -1,6 +1,6 @@
 # engine の全体像
 
-engine がどういう考え方で組まれているかをまとめる。関数の一覧は [README.md](README.md)、細かい規則は [SPEC.md](SPEC.md) にある。先にこれを読んでから、必要なところだけそちらを引く想定。
+engine がどういう考え方で組まれているかをまとめる。関数の一覧は [README.md](README.md)、細かい規則は [SPEC.md](SPEC.md)（章ごとのファイルの目次）にある。先にこれを読んでから、必要なところだけそちらを引く想定。
 
 ## 1. ひとことで言うと
 
@@ -34,11 +34,12 @@ flowchart TB
     DATA["data/ i18n/<br/>定義と文言（ロジックなし）"]
   end
   subgraph ENGINE["engine/src/"]
-    CORE["core/<br/>loop・world・i18n・store・dev・analytics・feedback・util"]
-    REND["render/<br/>three.js・手の銃・FX"]
-    WORLD["world/<br/>タイル・ダンジョン生成・弾・追跡"]
+    CORE["core/<br/>loop・world・i18n・store・streams・dev・analytics・feedback・stale・util"]
+    REND["render/<br/>three.js・手の銃・FX・材質と模型・窓・カメラ"]
+    WORLD["world/<br/>タイル・ダンジョン生成・複数階・ドア・当たり・弾・追跡"]
     AUD["audio/<br/>効果音・BGM"]
-    UI["ui/<br/>入力・タッチ配置・トースト"]
+    UI["ui/<br/>入力・タッチ配置・設定・地図・トースト"]
+    TRAIL["trailer/<br/>トレイラーの撮影（開発時だけ）"]
   end
   THREE["three（npm）"]
 
@@ -132,8 +133,8 @@ engine がゲームのことを知らずに済むよう、受け取り口は4種
 flowchart LR
   subgraph G["ゲーム"]
     g1["LOOP.mode = () => state"]
-    g2["Object.assign(INPUT, {...})<br/>Object.assign(TOUCH_LAYOUT, {...})"]
-    g3["Object.assign(SFX, {...})<br/>MUSIC_STYLES / LAYER_MIX / MUSIC"]
+    g2["Object.assign(INPUT, {...})<br/>TOUCH_LAYOUT / MUSIC / SETTINGS"]
+    g3["Object.assign(SFX, {...})<br/>MUSIC_STYLES / LAYER_MIX / LANG"]
     g4["addSystem / spawn / worldGroup<br/>setI18nHook / setTileWorld / setVolumes"]
   end
   subgraph E["engine"]
@@ -149,9 +150,9 @@ flowchart LR
 
 | 種類 | 例 | engine 側から見ると |
 |---|---|---|
-| 設定オブジェクト | `LOOP`, `INPUT`, `TOUCH_LAYOUT`, `MUSIC` | 「今のモードは？」「キーが押された」など、engine から呼び出す窓口 |
+| 設定オブジェクト | `LOOP`, `INPUT`, `TOUCH_LAYOUT`, `MUSIC`, `SETTINGS` | 「今のモードは？」「キーが押された」など、engine から呼び出す窓口 |
 | 器 | `SFX`, `MUSIC_STYLES`, `LAYER_MIX`, `LANG` | `sfx('shot')` のように名前で引く中身 |
-| 登録関数 | `addSystem`, `spawn`, `worldGroup`, `setI18nHook`, `devHook`, `defineActions` | 毎フレーム呼ぶもの、条件で呼ぶもの |
+| 登録関数 | `addSystem`, `spawn`, `worldGroup`, `setI18nHook`, `defineActions` | 毎フレーム呼ぶもの、条件で呼ぶもの |
 | 受け渡し関数 | `setTileWorld`, `setVolumes`, `importBindings` / `changedBindings` | engine が持つ状態をゲームが入れ替える（ES モジュールでは他のモジュールの変数に代入できないため）。キーの割り当ては、ゲームのセーブとこの2つでやり取りする |
 
 新しい機能を engine に足すときも、この4つのどれかで受け取る。
@@ -176,16 +177,16 @@ sequenceDiagram
   B->>L: startLoop()
 ```
 
-import が循環していると、読み込みの順番は保証されない。なので、他のモジュールの値を使う処理を読み込み時に走らせない。全部読み込み終わった `src/main.ts` の最後からだけ起動する。
+import が循環していると、読み込みの順番は保証されない。なので、他のモジュールの値を使う処理を読み込み時に走らせない。全部読み込み終わった `src/main.ts` の最後からだけ起動する。図の関数の並びは Sector Dive Extended のもの。engine の初期化は `initRender` → `initInput` → `initTouchLayout` → `applyLayout` の順を守る（`initTouchLayout` は、`initInput` が受け取った `#touch` を使うため）。
 
 ゲームは読み込み時に `renderer` を読まない（`initRender` の前。`scene`・`camera`・`dynGroup` は読み込み時にある）。テストの setup は先に初期化するので、これを破っても `npm test` は通り、`npm run test:build` で落ちる。
 
 ## 7. 状態の持ち主
 
-- 状態は、それを持つモジュールが export する。書き換えは持ち主の関数（`setPlayer`, `setState`, `setBoss` など）か、共有のオブジェクト（`screenFx`, `GUNFX`, `CTRL`）の中身を通す
+- 状態は、それを持つモジュールが export する。書き換えは持ち主の関数（`setPlayer`, `setState`, `setBoss` など）か、共有のオブジェクト（`screenFx`, `GUNFX`, `controlState`）の中身を通す
 - 永続化するもの（セーブ）は `core/store.ts` の `loadStore` / `saveStore`。既定値に深く重ねて読むので、新しい項目を足しても古いセーブが壊れない
 - 音声・描画など、ブラウザの資源は engine が持つ。`actx` は最初のユーザー操作までは null
 
 ## 8. 確かめ方
 
-engine のテストはループの順番・モード・world の片付けなどを見る。ゲームのスモークテスト（`games/<id>/test/`）は実際のループの部品を `runSystems` で手で回す。流し方はリポジトリの README「開発」。
+engine のテスト（`engine/test/`）は、フォルダやファイルごとに engine の部品だけを見る。ゲームのページを起動するテスト（`games/<id>/test/`）は、実際のループの部品を `runSystems` で手で回す。流し方はリポジトリの README「開発」。
