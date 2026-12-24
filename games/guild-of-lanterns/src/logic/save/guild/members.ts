@@ -29,7 +29,7 @@ import { clampExperience, memberLevelCap } from '../../growth.ts';
 import { guildMembers, takenFor } from '../../guild/memberPool.ts';
 import { scoutCandidates, scoutPrice, type ScoutCandidate } from '../../guild/scout.ts';
 import { ACTION_KINDS, CONDITION_KINDS } from '../page.ts';
-import { clampCount, isString, readCount, readNumber, unique } from './values.ts';
+import { clampCount, isKeyOf, isString, readCount, readNumber, unique } from './values.ts';
 
 // The members the guild can name: the eight slots, filled from the save or from the guild's seed when a row is
 // missing, and every scout it hired. A row whose shape or slot class no longer fits is dropped.
@@ -54,10 +54,10 @@ function readMember(id: string, raw: unknown): GuildMember | null {
   const value = raw as Record<string, unknown>;
   const slot = ROSTER[id];
   if (slot && value.classKind !== slot.classKind) return null;
-  if (typeof value.classKind !== 'string' || !(value.classKind in CLASSES)) return null;
+  if (!isKeyOf(CLASSES, value.classKind)) return null;
   if (value.row !== 'front' && value.row !== 'back') return null;
-  if (typeof value.temperament !== 'string' || !(value.temperament in TEMPERAMENTS)) return null;
-  if (typeof value.growthKind !== 'string' || !(value.growthKind in GROWTH_PACE)) return null;
+  if (!isKeyOf(TEMPERAMENTS, value.temperament)) return null;
+  if (!isKeyOf(GROWTH_PACE, value.growthKind)) return null;
   if (typeof value.condition !== 'string' || !(CONDITION_KINDS as readonly string[]).includes(value.condition)) {
     return null;
   }
@@ -116,9 +116,9 @@ function readScoutCandidate(raw: unknown): ScoutCandidate | null {
   if (typeof value.id !== 'string' || !isScoutId(value.id)) return null;
   if (typeof value.name !== 'string' || value.name === '') return null;
   if (typeof value.face !== 'string' || value.face === '') return null;
-  if (typeof value.classKind !== 'string' || !(value.classKind in CLASSES)) return null;
-  if (typeof value.temperament !== 'string' || !(value.temperament in TEMPERAMENTS)) return null;
-  if (typeof value.growthKind !== 'string' || !(value.growthKind in GROWTH_PACE)) return null;
+  if (!isKeyOf(CLASSES, value.classKind)) return null;
+  if (!isKeyOf(TEMPERAMENTS, value.temperament)) return null;
+  if (!isKeyOf(GROWTH_PACE, value.growthKind)) return null;
   if (typeof value.condition !== 'string' || !(CONDITION_KINDS as readonly string[]).includes(value.condition)) {
     return null;
   }
@@ -224,7 +224,7 @@ export function readRoster(
     if (conquered.includes(league.id) && league.recruit) ids.add(league.recruit);
   }
   if (Array.isArray(raw)) {
-    for (const id of raw) if (isString(id) && members[id]) ids.add(id);
+    for (const id of raw) if (isKeyOf(members, id)) ids.add(id);
   }
   for (const id of departed) ids.delete(id);
   return [...ROSTER_ORDER, ...Object.keys(members).filter(id => !ROSTER_ORDER.includes(id))].filter(id => ids.has(id));
@@ -253,8 +253,8 @@ export function readMemberExp(
   const exp: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return exp;
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    const def = members[id];
-    if (!def) continue;
+    if (!isKeyOf(members, id)) continue;
+    const def = members[id]!;
     exp[id] = clampExperience(readCount(value), memberLevelCap(conquered, id, def));
   }
   return exp;

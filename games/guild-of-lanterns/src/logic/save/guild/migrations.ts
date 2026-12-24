@@ -19,7 +19,7 @@ import { shopStockAtCap } from '../../guild/equipment.ts';
 import type { SaveMigration } from '../migrate.ts';
 import { clampCleared } from './arena.ts';
 import type { RawGuildSave } from './shape.ts';
-import { clampCount, readCount, readNumber } from './values.ts';
+import { clampCount, isKeyOf, readCount, readNumber } from './values.ts';
 
 // One step for each version: the function under key n turns the stored shape at version n into the shape at n+1. A
 // ticket that changes the saved shape raises ARENA_SAVE_VERSION and adds its step here at the same time.
@@ -175,7 +175,7 @@ function migrateDungeonCleared(raw: RawGuildSave): Record<DungeonId, number> {
     for (const item of source) {
       if (!item || typeof item !== 'object') continue;
       const value = item as { dungeon?: unknown; depth?: unknown };
-      if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) continue;
+      if (!isKeyOf(DUNGEONS, value.dungeon)) continue;
       const depth = readNumber(value.depth);
       if (depth === null) continue;
       const dungeon = value.dungeon as DungeonId;

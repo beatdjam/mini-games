@@ -113,14 +113,25 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
   const rules = readRules(data.rules, cleared, roster, conquered.length, members);
   const fallbacks = readFallbacks(data.fallbacks, roster, members);
   const arenaParty = readArenaParty(saved.arenaParty, roster, cleared);
-  const downed = readDowned(data.downed, roster);
+  // A member is in one place at a time. A save that names it in several keeps the first of a dive, the revive, a
+  // dungeon's floor and the training hall, so each reader below picks from the members the earlier ones left.
+  const dives = readDives(data.dives, roster, rules, members);
+  const diving = new Set(dives.flatMap(dive => dive.members.map(member => member.id)));
+  const home = roster.filter(id => !diving.has(id));
+  const downed = readDowned(data.downed, home);
   const downedRest = readDownedRest(data.downedRest, downed);
-  const retired = readRetired(data.retired, roster);
+  const stranded = readStranded(data.stranded, home, downed);
+  const atGuild = home.filter(id => !downed.includes(id) && !stranded[id]);
+  const retired = readRetired(data.retired, home);
   const barracksStage = readFacilityStage(data.barracksStage, 'barracks');
   const warRoomStage = readFacilityStage(data.warRoomStage, 'warRoom');
   const trainingStage = readFacilityStage(data.trainingStage, 'training');
-  const teachers = readTeachers(data.teachers, roster, trainingStage * FACILITY_TUNE.training.placesPerStage);
-  const apprentices = readApprentices(data.apprentices, teachers, roster);
+  const teachers = readTeachers(data.teachers, atGuild, trainingStage * FACILITY_TUNE.training.placesPerStage);
+  const apprentices = readApprentices(
+    data.apprentices,
+    teachers,
+    atGuild.filter(id => !retired.includes(id)),
+  );
   const inheritances = readInheritances(data.inheritances, apprentices);
   const inheritanceTaught = readInheritanceTaught(data.inheritanceTaught, roster);
   const progress: GuildProgress = {
@@ -135,10 +146,10 @@ function readCurrentGuildSave(data: RawGuildSave): GuildProgress {
     dungeons: [],
     dungeonWear: readDungeonWear(data.dungeonWear),
     dungeonRecords: readDungeonRecords(data.dungeonRecords),
-    dives: readDives(data.dives, rules, members),
+    dives,
     settledDives: readSettledDives(data.settledDives),
     diveParties: readDiveParties(data.diveParties, roster, members),
-    stranded: readStranded(data.stranded, roster, downed),
+    stranded,
     downed,
     downedRest,
     rescueSeed: readRescueSeed(data.rescueSeed),

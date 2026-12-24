@@ -248,7 +248,7 @@ function filledSave(): Record<string, unknown> {
       carryOverflow: { money: 3, materials: 4 },
     },
   ];
-  progress.stranded = { 'mage-2': { dungeon: 'forest', floor: 3, left: 4 } };
+  progress.stranded = { 'archer-1': { dungeon: 'forest', floor: 3, left: 4 } };
   progress.downed = ['archer-2'];
   progress.downedRest = { 'archer-2': 2 };
   progress.rescueSeed = 9;

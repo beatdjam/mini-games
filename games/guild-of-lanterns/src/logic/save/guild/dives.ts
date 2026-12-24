@@ -3,7 +3,7 @@
 import { WIPE_TUNE } from '../../../data/dive.ts';
 import { DUNGEONS, DUNGEON_IDS } from '../../../data/dungeons.ts';
 import type { GambitRule } from '../../../data/gambits.ts';
-import { isSeat, type GuildMember } from '../../../data/roster.ts';
+import { SEATS, isSeat, type GuildMember } from '../../../data/roster.ts';
 import type { DungeonId, Seat } from '../../../data/types.ts';
 import type { StrandedMember } from '../../arena.ts';
 import type {
@@ -20,32 +20,38 @@ import { clampDungeonRecord, zeroDungeonRecords, type DungeonRecord } from '../.
 import { clampDungeonWear, zeroDungeonWear } from '../../guild/diveWear.ts';
 import { parseGambitRule } from '../page.ts';
 import { readFallbacks, readRetreatRules } from './rules.ts';
-import { clampCount, isString, readCount, readNumber, readSeed, unique } from './values.ts';
+import { clampCount, isKeyOf, isString, readCount, readNumber, readSeed, unique } from './values.ts';
 
 // The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats, the rules they
-// took into it and the retreat rows. A dive that no longer fits the dungeon table is dropped.
+// took into it and the retreat rows. A dive that no longer fits the dungeon table is dropped, and so is one left without
+// a member: a member who left the guild or is already out on an earlier dive is taken off.
 export function readDives(
   raw: unknown,
+  roster: readonly string[],
   guildRules: Readonly<Record<string, readonly GambitRule[]>>,
   members: Readonly<Record<string, GuildMember>>,
 ): GuildDive[] {
   if (!Array.isArray(raw)) return [];
   const dives: GuildDive[] = [];
+  const free = new Set(roster);
   for (const item of raw) {
-    const dive = readDive(item, guildRules, members);
-    if (dive) dives.push(dive);
+    const dive = readDive(item, free, guildRules, members);
+    if (!dive) continue;
+    dives.push(dive);
+    for (const member of dive.members) free.delete(member.id);
   }
   return dives;
 }
 
 function readDive(
   raw: unknown,
+  free: ReadonlySet<string>,
   guildRules: Readonly<Record<string, readonly GambitRule[]>>,
   members: Readonly<Record<string, GuildMember>>,
 ): GuildDive | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) return null;
+  if (!isKeyOf(DUNGEONS, value.dungeon)) return null;
   const dungeon = value.dungeon as DungeonId;
   const floors = DUNGEONS[dungeon].floors.length;
   if (!Array.isArray(value.members)) return null;
@@ -53,7 +59,9 @@ function readDive(
   for (const entry of value.members) {
     const member = readDiveMember(entry, members);
     if (!member) return null;
-    diveMembers.push(member);
+    if (!free.has(member.id) || diveMembers.some(other => other.id === member.id)) continue;
+    const seat = [member.seat, ...SEATS].find(item => diveMembers.every(other => other.seat !== item));
+    if (seat !== undefined) diveMembers.push({ ...member, seat });
   }
   if (diveMembers.length === 0) return null;
   const carryOverflow = readCarryOverflow(value.carryOverflow);
@@ -113,7 +121,7 @@ function readDiveRules(
 function readDiveMember(raw: unknown, members: Readonly<Record<string, GuildMember>>): GuildDiveMember | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.id !== 'string' || !members[value.id] || !isSeat(value.seat)) return null;
+  if (!isKeyOf(members, value.id) || !isSeat(value.seat)) return null;
   const hp = readNumber(value.hp);
   const mp = readNumber(value.mp);
   const spirit = readNumber(value.spirit);
@@ -136,7 +144,7 @@ export function readSettledDives(raw: unknown): SettledDive[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const value = item as Record<string, unknown>;
-    if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) continue;
+    if (!isKeyOf(DUNGEONS, value.dungeon)) continue;
     if (value.end !== 'return' && value.end !== 'clear' && value.end !== 'wipe') continue;
     const dungeon = value.dungeon as DungeonId;
     const stranded = readNumber(value.stranded);
@@ -220,7 +228,7 @@ function readDiveParty(
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.id !== 'string' || value.id === '' || seen.has(value.id)) return null;
-  if (typeof value.destination !== 'string' || !(value.destination in DUNGEONS)) return null;
+  if (!isKeyOf(DUNGEONS, value.destination)) return null;
   const dungeon = value.destination as DungeonId;
   const ids: string[] = [];
   if (Array.isArray(value.members)) {
@@ -310,7 +318,7 @@ export function readStranded(
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!roster.includes(id) || downed.includes(id) || !value || typeof value !== 'object') continue;
     const entry = value as { dungeon?: unknown; floor?: unknown; left?: unknown };
-    if (typeof entry.dungeon !== 'string' || !(entry.dungeon in DUNGEONS)) continue;
+    if (!isKeyOf(DUNGEONS, entry.dungeon)) continue;
     const dungeon = entry.dungeon as DungeonId;
     const floor = readNumber(entry.floor);
     const left = readNumber(entry.left);
