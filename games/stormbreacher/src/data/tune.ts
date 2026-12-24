@@ -25,6 +25,8 @@ export const PRESSURE = {
   nest: 22, // a machine-gun nest's ammunition going up
   blast: 60, // the squad's own charges, taken for them
 };
+// A great gun's shell on the shield (logic/shell.ts)
+export const SHELL = { pressure: 60, speed: 95, aim: 0.35 }; // aim: rad off the goal it may be thrown
 export const CHARGE = { reach: 9, reachPerPressure: 0.2, damage: 160, damagePerPressure: 4.2, critHeal: 15 };
 export const SQUAD = {
   start: 12,

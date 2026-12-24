@@ -1,11 +1,12 @@
-// The last beat of the beach: the fortress gun's one shot is the biggest danger, and the only thing strong enough to
-// open the gate.
+// The last beat of the beach: no charge goes through the gate, but the fortress gun's own shell cracks it. Catch it,
+// throw it back at the gate, and charge through the crack with the pressure it left.
 import { GATE_Z } from '../data/field.ts';
 import { GATE_GUN } from '../data/tune.ts';
 import { alive, hurtEnemy, hurtMan, hurtMech, say } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { angDiff, clamp, damp, forward, yawTo } from './math.ts';
 import { moveMech } from './move.ts';
+import { catchShell, shellLands, throwShell } from './shell.ts';
 import { groundY } from './terrain.ts';
 import type { Game } from './types.ts';
 import { slowDown } from './walls.ts';
@@ -29,6 +30,17 @@ function idle(g: Game, dt: number): void {
   g.emit('gunAim', null);
   say(g, 'hq', 'gunAim', 5.4, true);
 }
+// it loads another
+function again(g: Game): void {
+  g.gun.st = 'idle';
+  g.gun.t = -3;
+  say(g, 'sergeant', 'gunAgain', 4);
+}
+function next(g: Game, st: Game['gun']['st'], event: 'holdReady' | 'gateCrack'): void {
+  g.gun.st = st;
+  g.gun.t = 0;
+  g.emit(event, null);
+}
 function fire(g: Game): void {
   const { gun, mech: m } = g;
   const caught = m.guard > 0.7 && Math.abs(angDiff(m.yaw, yawTo(m.x, m.z, 0, GATE_Z))) < 0.7;
@@ -36,8 +48,7 @@ function fire(g: Game): void {
   if (caught) {
     gun.st = 'catch';
     gun.t = 0;
-    m.press = 100;
-    m.over = 0;
+    catchShell(g);
     g.zones.length = 0;
     for (const e of g.enemies) if (e.kind !== 'nest') hurtEnemy(g, e, 999, 'charge');
     g.bullets = g.bullets.filter(b => b.ours);
@@ -45,12 +56,10 @@ function fire(g: Game): void {
     slowDown(g, 0.25, 0.7);
     return;
   }
-  gun.st = 'idle';
-  gun.t = -3;
   g.emit('boom', { x: m.x, z: m.z, s: 3.4, mortar: false });
   hurtMech(g, 58, 0, GATE_Z);
   for (const p of g.men) if (Math.hypot(p.x - m.x, p.z - m.z) < 9) hurtMan(g, p, roll() < 0.5 ? 60 : 12);
-  if (g.phase === 'play') say(g, 'sergeant', 'gunAgain', 4);
+  if (g.phase === 'play') again(g);
 }
 function letGo(g: Game): void {
   const { gun, mech: m } = g;
@@ -76,17 +85,22 @@ export function stepGateGun(g: Game, dt: number): void {
     m.z = Math.min(m.z, -171);
     if (gun.t > GATE_GUN.aimSec) fire(g);
   } else if (gun.st === 'catch') {
-    m.press = 100;
     moveMech(g, 0, Math.max(0, 1 - gun.t / 2.1) * 5.4 * dt);
     m.yaw += angDiff(m.yaw, yawTo(m.x, m.z, 0, GATE_Z)) * Math.min(1, dt * 3);
-    if (gun.t > 2.1) {
-      gun.st = 'hold';
-      gun.t = 0;
-      g.emit('holdReady', null);
-    }
+    if (gun.t > 2.1) next(g, 'hold', 'holdReady');
   } else if (gun.st === 'hold') {
-    m.press = 100;
-    if (gun.t > GATE_GUN.holdSec) gun.st = 'release';
+    if (gun.t > GATE_GUN.holdSec) throwShell(g);
+    if (m.shell) return;
+    if (g.thrown !== null) gun.st = 'back';
+    else again(g); // thrown past the gate
+  } else if (gun.st === 'back') {
+    if (!shellLands(g, dt)) return;
+    g.walls[GATE_WALL].parts[0].fuse = 1;
+    // the blast takes the machine guns beside the gate, so the way to the crack is open
+    for (const e of g.enemies) if (e.kind === 'nest') e.doom = g.t + between(0.1, 0.7);
+    next(g, 'cracked', 'gateCrack');
+    slowDown(g, 0.25, 0.5);
+    say(g, 'sergeant', 'gateCrack', 3, true);
   } else if (gun.st === 'release') letGo(g);
 }
 

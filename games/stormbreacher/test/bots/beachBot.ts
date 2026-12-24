@@ -74,7 +74,15 @@ export function beachBot(g: Game, mind: BotMind, skill: number): Controls {
   if (g.gun.st === 'aim' || g.gun.st === 'catch' || g.gun.st === 'hold') {
     c.guard = true;
     c.yaw = yawTo(0, -236);
-    if (g.gun.st === 'hold' && g.gun.t > 0.6) c.fire = true;
+    if (g.gun.st === 'hold' && g.gun.t > 0.6) c.guard = false; // throws the shell back
+    return c;
+  }
+  if (g.gun.st === 'cracked' && m.press >= 60) {
+    c.guard = true;
+    c.yaw = yawTo(0, -236);
+    if (Math.hypot(m.x, m.z + 236) < chargeReach(m.press) && Math.abs(angDiff(c.yaw, m.yaw)) < 0.3)
+      c.fire = mind.n % 2 === 0;
+    else c.mz = 1;
     return c;
   }
   if (g.blowing) {

@@ -1,5 +1,6 @@
 // The walls across the front and the fortress gate.
 import * as THREE from 'three';
+import { createRng } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
 import { GATE_Z } from '../../data/field.ts';
 import { groundY } from '../../logic/terrain.ts';
@@ -205,7 +206,10 @@ export function makeWalls(scene: THREE.Scene, mats: WorldMaterials, random: () =
   return walls;
 }
 
-export function makeGate(scene: THREE.Scene, mats: WorldMaterials): { doors: Door[]; gateLine: WorldWall } {
+export function makeGate(
+  scene: THREE.Scene,
+  mats: WorldMaterials,
+): { doors: Door[]; gateLine: WorldWall; gateCrack: THREE.Object3D } {
   const gate = new THREE.Group();
   const doors: Door[] = [];
   for (const s of [-1, 1]) {
@@ -222,6 +226,12 @@ export function makeGate(scene: THREE.Scene, mats: WorldMaterials): { doors: Doo
     gate.add(mesh);
     doors.push({ m: mesh, s });
   }
+  // shown when the fortress gun's shell has come back to it
+  const cracks = new Build();
+  addCracks(cracks, createRng(77).next, 13, 11, 2.6);
+  const gateCrack = cracks.mesh(mats.conc, mats.glow);
+  gateCrack.visible = false;
+  gate.add(gateCrack);
   gate.position.set(0, 0, GATE_Z + 0.6);
   scene.add(gate);
   const gateLine: WorldWall = {
@@ -236,5 +246,5 @@ export function makeGate(scene: THREE.Scene, mats: WorldMaterials): { doors: Doo
     ],
   };
   for (const part of gateLine.parts) part.line = gateLine;
-  return { doors, gateLine };
+  return { doors, gateLine, gateCrack };
 }

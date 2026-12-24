@@ -48,7 +48,7 @@ export interface Mech {
   charge: Charge | null;
   fireBuffer: number; // a press just before the shield is up still counts for this long
   fireWas: boolean;
-  loaded: boolean; // the walking battery's shell is in the shield
+  shell: boolean; // a great gun's shell is on the shield
 }
 
 export type ManTask =
@@ -172,13 +172,13 @@ export interface WallPart {
   cx: number;
   need: number;
   alive: boolean;
-  fuse: number; // the sappers' work, 0..1
+  fuse: number; // how far it is prepared, 0..1: the sappers' work, or the crack in the gate
 }
 export interface Wall {
   id: number;
   z: number;
   height: number;
-  charged: boolean;
+  opens: 'charge' | 'sappers' | 'shell';
   parts: WallPart[];
   gap: WallPart | null; // the part the squad goes through
 }
@@ -195,6 +195,8 @@ export type ObjectiveKey =
   | 'stand'
   | 'gate'
   | 'gateAim'
+  | 'gateBack'
+  | 'gateCrack'
   | 'church'
   | 'front'
   | 'left'
@@ -236,7 +238,8 @@ export interface Blowing {
   lit: boolean; // the fuse burns; then the hole is open and has to be swept
 }
 export interface GateGun {
-  st: 'idle' | 'aim' | 'catch' | 'hold' | 'release' | 'fly' | 'done';
+  // aims, is caught, waits on the shield, flies back, the gate is cracked; then the last charge
+  st: 'idle' | 'aim' | 'catch' | 'hold' | 'back' | 'cracked' | 'release' | 'fly' | 'done';
   t: number;
   x: number;
   z: number;
@@ -255,7 +258,6 @@ export interface Walker {
   tx: number;
   tz: number;
   fall: number;
-  back: number | null; // seconds until its own shell comes back to it
 }
 export interface Checkpoint {
   x: number;
@@ -340,6 +342,7 @@ export interface GameEvents {
   gunFire: { x: number; z: number };
   caught: null;
   holdReady: null;
+  gateCrack: null;
   finalCharge: null;
   gate: null;
   wonStop: null;
@@ -360,7 +363,7 @@ export interface GameEvents {
   walkCaught: null;
   walkHit: { n: number };
   walkFall: null;
-  giveBack: { ok: boolean; fx: number; fz: number; d: number };
+  shellBack: { ok: boolean; fx: number; fz: number; d: number };
   dawn: null;
 }
 export type DamageSource = 'men' | 'charge' | 'blast';
@@ -397,6 +400,7 @@ export interface Game {
   held: number; // the ground is ours up to this z (it glides there)
   mortar: { on: boolean; t: number; every: number };
   gun: GateGun;
+  thrown: number | null; // seconds until the shell thrown back lands
   mark: { e: Enemy; ready: number; at: number } | null; // whom the squad shoots at
   salvo: Salvo;
   sappers: SapperJob | null;

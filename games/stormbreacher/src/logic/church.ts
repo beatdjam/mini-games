@@ -284,7 +284,7 @@ function battery(g: Game, dt: number): Objective {
   }
   if (!w) return { key: 'rumble', x: 0, z: CHURCH_Z - 30 };
   stepWalker(g, w, dt);
-  const key = g.mech.loaded ? 'walkerBack' : w.st === 'aim' ? 'walkerAim' : 'walker';
+  const key = g.mech.shell ? 'walkerBack' : w.st === 'aim' ? 'walkerAim' : 'walker';
   return { key, x: w.x, z: w.z, hits: w.hits };
 }
 const PARTS = [arrive, front, rescue, dark, battery];

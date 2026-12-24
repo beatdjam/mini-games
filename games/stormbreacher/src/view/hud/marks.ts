@@ -15,7 +15,8 @@ function goalHeight(g: Game, o: Objective): number {
   if (o.key === 'walker' || o.key === 'walkerAim' || o.key === 'walkerBack') return 13;
   if (g.mission === 'church') return 3;
   if (o.key === 'tank') return 5;
-  if (o.key === 'gate' || o.key === 'gateAim') return 11;
+  if (o.key === 'gate' || o.key === 'gateAim' || o.key === 'gateBack') return 11;
+  if (o.key === 'gateCrack') return 7;
   return g.zone === 0 ? 3.4 : 6.4;
 }
 function goalWords(o: Objective, ready: boolean): string {
