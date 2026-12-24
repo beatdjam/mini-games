@@ -316,7 +316,7 @@ LANG.ja = {
     'big.shatter': '盾、破断',
     'big.shatterSub': '圧を溜めすぎた。冷えるまで構えられない',
     'big.bounce': '破れない',
-    'big.bounceGate': '突撃では破れない。要塞砲の砲弾を撃ち返して、吹き飛ばせ',
+    'big.bounceGate': '突撃では破れない。大砲の砲弾を撃ち返して、吹き飛ばせ',
     'big.bounceWall': 'この壁は体当たりでは無理だ。工兵に爆薬を任せろ',
     'big.bounceSide': '開いた所から外れている',
     'big.bounceWire': '圧が足りない',
