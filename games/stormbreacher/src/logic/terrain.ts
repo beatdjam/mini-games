@@ -1,0 +1,65 @@
+// The height of the ground. Two places share one world: the beach (z 10 → -236) and the church (around CHURCH_Z).
+import { createRng } from '@engine/core/index.ts';
+import { CHURCH_Z, FIELD_HALF } from '../data/field.ts';
+import { fbm, lerp, noise, smooth } from './math.ts';
+
+interface Crater {
+  x: number;
+  z: number;
+  r: number;
+  depth: number;
+}
+// north of this line the ground is the church's
+const CHURCH_FROM_Z = -450;
+
+// the order of the draws is the shape of the ground: do not reorder
+const beachCraters: Crater[] = [];
+const beachRng = createRng(11);
+for (let i = 0; i < 46; i++) {
+  const x = (beachRng.next() - 0.5) * 60;
+  const z = -8 - beachRng.next() * 220;
+  const r = 2 + beachRng.next() * 3.4;
+  beachCraters.push({ x, z, r, depth: 0.35 + beachRng.next() * 0.6 });
+}
+const churchCraters: Crater[] = [];
+const churchRng = createRng(31);
+for (let i = 0; i < 26; i++) {
+  const angle = (churchRng.next() - 0.5) * 2.6;
+  const far = 17 + churchRng.next() * 34;
+  const r = 1.8 + churchRng.next() * 3;
+  churchCraters.push({ x: Math.sin(angle) * far, z: -Math.cos(angle) * far, r, depth: 0.3 + churchRng.next() * 0.5 });
+}
+
+function churchY(x: number, z: number): number {
+  let y =
+    (fbm(x * 0.06 + 40, z * 0.06) - 0.5) * 1.5 * smooth(9, 20, Math.hypot(x, z)) +
+    (fbm(x * 0.33, z * 0.33) - 0.5) * 0.2;
+  for (const c of churchCraters) {
+    const d = Math.hypot(x - c.x, z - c.z) / c.r;
+    if (d < 1.4) y += d < 1 ? -c.depth * (1 - d * d) : c.depth * 0.3 * Math.sin((d - 1) * 7.85);
+  }
+  const edge = Math.max(Math.abs(x) - 36, -z - 58, z - 24);
+  if (edge > 0) y += Math.min(edge * 0.35, 6) * (0.6 + noise(x * 0.1, z * 0.1));
+  return y;
+}
+export function groundY(x: number, z: number): number {
+  if (z < CHURCH_FROM_Z) return churchY(x, z - CHURCH_Z);
+  let y = z > -14 ? lerp(0, -2.6, smooth(-14, 22, z)) : 0;
+  y += (fbm(x * 0.07 + 9, z * 0.07) - 0.5) * 1.1 + (fbm(x * 0.35, z * 0.35) - 0.5) * 0.22;
+  for (const c of beachCraters) {
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const d = Math.sqrt(dx * dx + dz * dz) / c.r;
+    if (d < 1.5) y += d < 1 ? -c.depth * (1 - d * d) : c.depth * 0.32 * Math.sin((d - 1) * 6.283);
+  }
+  const edge = Math.abs(x) - FIELD_HALF - 3;
+  if (edge > 0) y += Math.min(edge * 0.55, 9) * (0.7 + noise(x * 0.2, z * 0.12) * 0.7);
+  return y;
+}
+// Where feet stand: the landing craft's deck and its ramp carry them down to the sand.
+const DECK_Y = -0.42;
+export function footY(x: number, z: number): number {
+  const ground = groundY(x, z);
+  if (Math.abs(x) >= 4 || z <= -0.8) return ground;
+  return Math.max(ground, z > 4.6 ? DECK_Y : lerp(groundY(x, -0.8), DECK_Y, (z + 0.8) / 5.4));
+}
