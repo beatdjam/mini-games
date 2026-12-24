@@ -831,6 +831,7 @@ LANG.ja = {
     'reason.dismissPartyLast': '闘技場の組を空にできない',
     'reason.retireDiving': '潜行中は引退できない',
     'reason.retireLastToSend': '出せる最後の1人は引退できない',
+    'reason.equipDiving': '潜行中は装備を替えられない',
     'reason.noTeacher': '教師を先に置く',
     'reason.goWarRoom': '作戦室へ',
     'reason.goBarracks': '宿舎へ',

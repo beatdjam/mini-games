@@ -77,16 +77,13 @@ export function rosterModel(arena: GuildProgress): RosterModel {
 }
 
 // The action marks a card carries: a warehouse item the member can put in a slot, or retirement at its own cap.
-// A diving member and the last one the guild can send cannot retire, and the tab's badge counts the same two flags.
+// A diving member does neither, the last one the guild can send cannot retire, and the tab's badge counts the same two flags.
 export function rosterCardFlags(arena: GuildProgress, id: string): RosterCardFlags {
   const member = memberDef(arena, id);
   if (!member) return { canEquip: false, canRetire: false };
-  const canEquip = EQUIPMENT_SLOTS.some(slot => warehouseItemsFor(arena, member, slot).length > 0);
-  const canRetire =
-    memberAtPersonalCap(arena, id) &&
-    !arena.retired.includes(id) &&
-    !divingMemberIds(arena).includes(id) &&
-    !lastToSend(arena, id);
+  const diving = divingMemberIds(arena).includes(id);
+  const canEquip = !diving && EQUIPMENT_SLOTS.some(slot => warehouseItemsFor(arena, member, slot).length > 0);
+  const canRetire = memberAtPersonalCap(arena, id) && !arena.retired.includes(id) && !diving && !lastToSend(arena, id);
   return { canEquip, canRetire };
 }
 

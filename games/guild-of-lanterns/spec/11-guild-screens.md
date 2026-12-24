@@ -57,7 +57,7 @@
     - 札のレベルは「Lv n / m」の形で出す。n は今のレベル、m は今育てられる上限で、ギルドの上限と個人の上限の小さい方。個人の上限で止まっている仲間は数字の色を変え、`title` に「伸びしろの上限」を出す。`rosterCardModel`。
     - 札の顔か名前を押すと、その仲間の詳細の画面を開く。横持ちでは中央のパネル、縦持ちでは下のタブより上に全画面で出す。閉じるボタンで閉じる。定義は `rosterDetailElement` in `src/ui/screens/roster.ts`・`rosterDetailModel` in `src/ui/screens/roster/detailModel.ts`・`rosterDetailPanel` in `src/ui/screens/roster/detailPanel.ts`。
       - 詳細には能力値（HP・攻撃・防御・速さ・気力か MP）を出し、数字の説明は `title` に置く。値はその仲間のレベルと伸び方（10章）の職業の伸びと熟練の伸び、素質、継承した能力で計算する。装備で値が変わるときは、その数字を「攻撃 33 → 37」の形にして装備の前の値と後の値を並べる。定義は `memberStats` in `src/logic/memberStats.ts`・`memberStatValues` in `src/ui/screens/roster/stats.ts`・`rosterStats` in `src/ui/screens/roster/detailPanel.ts`。
-      - 詳細には装備の欄を3枠（武器・防具・装身具）に並べ、枠ごとに付けている品の絵と名前を出す（絵の無い品は枠の記号）。枠を押すと、その枠に付けられる倉庫の品の一覧を開き、選ぶと付く。一覧の品にも絵を添え、付けている枠の一覧には「外す」も置く。効果のある品を付けている枠には、効果の説明を1行で出す。定義は `detailEquipment` in `src/ui/screens/roster/detailPanel.ts`・`memberEquipmentSlots` in `src/ui/screens/roster/equipmentModel.ts`。雇う前のスカウトの候補には装備の欄を出さない。
+      - 詳細には装備の欄を3枠（武器・防具・装身具）に並べ、枠ごとに付けている品の絵と名前を出す（絵の無い品は枠の記号）。枠を押すと、その枠に付けられる倉庫の品の一覧を開き、選ぶと付く。一覧の品にも絵を添え、付けている枠の一覧には「外す」も置く。効果のある品を付けている枠には、効果の説明を1行で出す。定義は `detailEquipment` in `src/ui/screens/roster/detailPanel.ts`・`memberEquipmentSlots` in `src/ui/screens/roster/equipmentModel.ts`。雇う前のスカウトの候補には装備の欄を出さない。潜行中の仲間は枠を押せない見た目にし、替えられない理由を1行で出す。
         - 付けられる品が無いときは「付けられる品が無い」の横に「店へ」を置き、押すと店のタブを開く。
       - 詳細には伸び方・素質・伸びしろの上限・経験の帯を出す。上限に届いた仲間は帯の代わりに「上限」と出す。伸びしろの上限がギルドの上限より低い仲間は、伸びしろの上限の数字の色を変える。
       - 素質の行には、素質の割合が0でない能力だけを「攻撃 ▲」「速さ ▼」のように能力名と向きの印で並べ、割合は印の `title` に置く。素質の無い仲間は「なし」と出す。`aptitudeMarkModels`。

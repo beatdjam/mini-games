@@ -11,7 +11,14 @@ import type { BossId, DungeonId } from '../../data/types.ts';
 import { arenaEnemyLevel, guildLevelCap } from '../growth.ts';
 import { teacherCap, teacherEligible } from './facility.ts';
 import { nextGoalState } from './goal.ts';
-import { deployedMembers, memberDef, memberLevel, openDungeons, type GuildProgress } from './progress.ts';
+import {
+  deployedMembers,
+  divingMemberIds,
+  memberDef,
+  memberLevel,
+  openDungeons,
+  type GuildProgress,
+} from './progress.ts';
 import { rescueRequests } from './rescue.ts';
 import { leagueBossGateMissing, leagueConquered } from './rewards.ts';
 import { memberAtPersonalCap } from './roster.ts';
@@ -113,9 +120,10 @@ function retireCandidate(arena: GuildProgress): string | null {
 }
 
 function equipCandidate(arena: GuildProgress): { memberId: string; item: EquipmentItem } | null {
+  const diving = divingMemberIds(arena);
   for (const id of arena.roster) {
     const member = memberDef(arena, id);
-    if (!member) continue;
+    if (!member || diving.includes(id)) continue;
     for (const raw of arena.warehouse) {
       const item = equipmentItem(raw);
       if (item && itemUsableBy(item, member.classKind)) return { memberId: id, item };

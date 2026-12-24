@@ -847,6 +847,7 @@ LANG.en = {
     'reason.dismissPartyLast': "Can't leave the arena party empty",
     'reason.retireDiving': "Can't retire while diving",
     'reason.retireLastToSend': "Can't retire the last companion able to go out",
+    'reason.equipDiving': "Can't change equipment while diving",
     'reason.noTeacher': 'Place a teacher first',
     'reason.goWarRoom': 'To War Room',
     'reason.goBarracks': 'To Barracks',
