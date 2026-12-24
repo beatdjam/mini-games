@@ -12,7 +12,7 @@ import { runDive } from '../../logic/dive.ts';
 import { emptyTally, tallyInto } from '../../logic/tally.ts';
 import { randomSeed, type FightSession } from '../fight/session.ts';
 import { heading } from '../parts/headings.ts';
-import { hideResultFrame } from '../screens/result.ts';
+import { hideResultFrame } from '../result/frame.ts';
 import { arenaMatch, guildArena, pageData } from './state.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);

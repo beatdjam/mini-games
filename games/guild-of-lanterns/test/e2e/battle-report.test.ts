@@ -7,7 +7,7 @@ import { el, t } from '@engine/core/index.ts';
 import { freshGuild } from '../fixtures.ts';
 import { finishArenaMatch, startArenaBattle } from '../../src/logic/arena.ts';
 import { battleResult, lossFact, stepBattle } from '../../src/logic/battle.ts';
-import { resultReportModel } from '../../src/ui/screens/result.ts';
+import { resultReportModel } from '../../src/ui/result/reportModel.ts';
 import { bootPage, leagueMatch, noScroll, setSeed, showLeagueMatches } from './helpers.ts';
 
 const PHONE = { width: 390, height: 844 };
