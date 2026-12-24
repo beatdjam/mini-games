@@ -157,6 +157,7 @@
   - 遭難した仲間は `GuildProgress.stranded` に、ダンジョン・階・残りの回数を持つ。倒れた仲間は `GuildProgress.downed` に、休養の残りを `GuildProgress.downedRest` に持つ。救助の種は `GuildProgress.rescueSeed` に持つ（12章）。
   - お金（`GuildProgress.money`）は借りでマイナスになる。保存もマイナスのまま読み戻す。
   - 保存の版は `ARENA_SAVE_VERSION`。保存の版から今の版まで、版 n の保存を n+1 の形にする段を `SAVE_MIGRATIONS` に置いて順に当ててから読む。版を上げる票は段を1つ足す。
+    - 版と形は `src/logic/save/guild/shape.ts`、段は `src/logic/save/guild/migrations.ts`、項目ごとの読み方は同じフォルダの役割ごとのファイル、読む流れは `readGuildSave` in `src/logic/save/guild.ts`。
   - 起点の版 `ARENA_SAVE_BASE_VERSION` より前の版の保存と、段が足りない版の保存は読まずに、最初から始める。
   - 仲間とスカウトの候補は顔と色を持つ。色を持たない版19の保存は `SAVE_MIGRATIONS[19]` が全員の色を元の色にし、古い色の接尾辞が付いた顔は元の顔 id に戻す。
   - 闘技場の組が空の保存は、空のまま読み戻す。遭難・倒れた仲間が多く、まだ誰も闘技場の組を組み直していない状態を保つため。
