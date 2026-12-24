@@ -5,6 +5,8 @@ import type { Snapshot } from '../src/data/types.ts';
 import { el } from '@engine/core/index.ts';
 import { tileIndex } from '@engine/world/index.ts';
 import { encodeStore } from '@engine/core/index.ts';
+import { setVolumes } from '@engine/audio/index.ts';
+import { bgmVolume } from '@engine/audio/audioCore.ts';
 import { ENEMY_TUNE } from '../src/data/enemies.ts';
 import { WEAPONS } from '../src/data/weapons.ts';
 import {
@@ -38,6 +40,7 @@ import {
   sellValue,
   startDmgMul,
 } from '../src/core/rules.ts';
+import { equipWeapon } from '../src/core/progress.ts';
 import { level } from '../src/world/level.ts';
 import { makeTerminal } from '../src/world/portals.ts';
 import { applyLevelPoint, currentWeapon, player, run } from '../src/actors/player.ts';
@@ -646,6 +649,7 @@ test('broken save: what cannot be read is dropped, the rest is kept, and the bas
   for (const k of ['up', 'unlocked', 'bossSeen', 'settings', 'records', 'loadout', 'stash', 'suspend', 'challenge'])
     expect(load({ [k]: null }).bits, `${k}: nothing`).toBe(5);
   expect(load({ bits: 'many' }).bits, 'bits that are no number').toBe(0);
+  expect(load({ up: { hp: 'x', dmg: 3 } }).up, 'a level that is no number').toMatchObject({ hp: 0, dmg: 3 });
   expect(load({ stash: [null, { id: 'gone', r: 0 }, { id: 'smg', r: 9 }, good] }).stash).toEqual([good]);
   expect(load({ loadout: [{ id: 'gone', r: 0 }, good] }).loadout).toEqual([basicW('pistol'), good]);
   expect(load({ records: { endless: [null] } }).records.endless).toEqual([]);
@@ -656,6 +660,7 @@ test('broken save: what cannot be read is dropped, the rest is kept, and the bas
     { run: { ...run0, route: [99] }, P: {} },
     { run: { ...run0, stage: null }, P: {} },
     { run: run0, P: { weapons: [{ id: 'gone', r: 0 }, null] } },
+    { run: run0, P: { bag: 4 } },
   ])
     expect(load({ suspend }).suspend, JSON.stringify(suspend)).toBeNull();
   expect(load({ suspend: { run: run0, P: { hp: 50, maxHp: 100 } } }).suspend, 'one that can be read').not.toBeNull();
@@ -687,4 +692,26 @@ test('save version 2: a dive suspended in the boss area stays in it when the dep
   expect(save.suspend!.run.stage).toBe(15 * PER);
   el('#btnWipe').click();
   el('#btnWipeGo').click();
+});
+test('suspend: a stash weapon equipped at the base meanwhile is back in the stash after coming home', () => {
+  goBase();
+  startRun();
+  tick(2);
+  suspendRun();
+  const mine = newWeapon('rail', 2, false, 9);
+  save.stash = [];
+  equipWeapon(0, mine);
+  resumeRun();
+  endRun('extract');
+  expect(save.loadout[0]!.id, 'what the dive came home with').toBe('pistol');
+  expect(save.stash, 'not lost').toContain(mine);
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('full wipe: the volumes go back at once', () => {
+  goBase();
+  setVolumes(0, 0);
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+  expect(bgmVolume).toBe(defaultSave().settings.bgm);
 });

@@ -3,14 +3,17 @@
 import { beforeAll, expect, test } from 'vitest';
 import { clearWorld } from '@engine/core/index.ts';
 import { V3 } from '@engine/render/index.ts';
-import { H, T, W, activeTileGrid, cover, grid, hgt, ramp } from '@engine/world/index.ts';
+import { H, T, W, activeTileGrid, blocked, cover, grid, hgt, ramp } from '@engine/world/index.ts';
 import { PER } from '../src/data/progress.ts';
 import { level, roomSpot } from '../src/world/level.ts';
-import { enemies, isShielded, removeEnemyMesh, spawnEnemy, spawnPBullet } from '../src/world/entities.ts';
+import { addPickup, enemies, isShielded, removeEnemyMesh, spawnEnemy, spawnPBullet } from '../src/world/entities.ts';
 import { player, run } from '../src/actors/player.ts';
 import { damagePlayer, explode, hurtEnemy } from '../src/actors/combat.ts';
 import { hitDirs } from '../src/ui/hud.ts';
 import { endRun, goBase, startRun, startStage } from '../src/flow/run.ts';
+import { state } from '../src/flow/state.ts';
+import { updatePickups } from '../src/flow/update.ts';
+import { save } from '../src/core/save.ts';
 import { updatePBullets } from '../src/actors/bullets.ts';
 import { COLOR } from '../src/data/colors.ts';
 import { tick, bootGame } from './helpers.ts';
@@ -232,4 +235,55 @@ test('hit direction: a hit from behind shows the arc, one from in front does not
   damagePlayer(1, { x: player.x + 3, z: player.z + 8 });
   if (!hitDirs.some(d => d.t > 0)) throw new Error('no hit arc for a hit from behind');
   goBase();
+});
+test('a dive that ended stays ended: a chip underfoot, and a boss that goes down in the same frame', () => {
+  goBase();
+  startRun();
+  tick(2);
+  run.bits = 100;
+  const bits0 = save.bits;
+  addPickup('chip', player.x, player.z);
+  const e = spawnEnemy('brute', player.x + 1, player.z, -1, 1);
+  player.inv = 0;
+  player.hp = 1;
+  damagePlayer(1e6);
+  expect(state).toBe('result');
+  const got = save.bits - bits0,
+    kills = run.kills;
+  updatePickups(1 / 60);
+  expect(state, 'no chip to choose').toBe('result');
+  hurtEnemy(e, 1e9, false);
+  expect([e.dead, run.kills], 'nothing goes down any more').toEqual([undefined, kills]);
+  expect(save.bits - bits0, 'the bits are paid once').toBe(got);
+  goBase();
+});
+test("a splitter's halves by a wall come out beside it, not inside it", () => {
+  startRun();
+  tick(3);
+  enemies.slice().forEach(e => {
+    e.dead = true;
+    removeEnemyMesh(e);
+  });
+  clearWorld('enemy');
+  // one tile of floor, walls all round; the splitter against each of its side walls
+  const i = 5,
+    j = 5;
+  grid.fill(0);
+  hgt.fill(0);
+  ramp.fill(-1);
+  cover.fill(0);
+  grid[j * W + i] = 1;
+  player.chain = 0;
+  for (const x of [i * T + 0.6, (i + 1) * T - 0.6]) {
+    hurtEnemy(spawnEnemy('splitter', x, j * T + 0.6, -1, 1), 1e9, false);
+    const minis = enemies.filter(e => !e.dead && !e.boss && e.type === 'mini');
+    expect(minis.length).toBe(2);
+    for (const m of minis) expect(blocked(m.x, m.z, m.r), `at ${m.x}, ${m.z}`).toBe(false);
+    minis.forEach(m => {
+      m.dead = true;
+      removeEnemyMesh(m);
+    });
+    clearWorld('enemy');
+  }
+  endRun('abandon');
 });

@@ -2,7 +2,7 @@ import { clamp, el, rand } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { sfx } from '@engine/audio/index.ts';
 import { toast } from '@engine/ui/index.ts';
-import { INPUT, locked, tapBtn } from '@engine/ui/index.ts';
+import { INPUT, locked, releaseInputs, tapBtn } from '@engine/ui/index.ts';
 import { actionOf, defineActions, importBindings, keyLabel, keysOf } from '@engine/ui/index.ts';
 import { KEY_ACTIONS } from '../data/controls.ts';
 import { BAG_MAX } from '../data/progress.ts';
@@ -35,6 +35,12 @@ export const moveKeysText = (): string => ['forward', 'left', 'back', 'right'].m
 // dash request, the dash button held (touch) and for how long, the run kept on after letting it go (touch), and the
 // full-stick dash timer
 export const controlState = { dashReq: false, dashHeld: false, heldT: 0, runLatch: false, stickT: 0, stickArmed: true };
+// Lets go of everything held. A button pressed between a dive's end and its result screen is hidden before it is let go:
+// a new dive must not set out with it down
+export function dropHeldInput() {
+  releaseInputs();
+  Object.assign(controlState, { dashReq: false, dashHeld: false, heldT: 0, runLatch: false });
+}
 // dev: the bot is playing: a lost mouse lock or a hidden page does not pause (its buttons still do)
 let autoPause = true;
 export function setAutoPause(on: boolean) {
@@ -56,6 +62,8 @@ Object.assign(INPUT, {
   key: (e: KeyboardEvent) => {
     const action = actionOf(e.code);
     if (e.code === 'Tab') e.preventDefault();
+    // a held key acts once (it used up every med kit, or flicked the bag open and shut); only the dash repeats
+    if (e.repeat && action !== 'dash') return;
     if (state === 'bag' && (action === 'bag' || e.code === 'Escape')) {
       closeBag();
       return;

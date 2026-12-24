@@ -199,10 +199,7 @@ export function startChallenge(restriction: RestrictionId, strength: number, wea
 export function endChallenge(): boolean {
   const challenge = save.challenge;
   if (!challenge || save.suspend !== null) return false;
-  if (challenge.restriction === 'weapon') {
-    const picked = save.loadout.filter((w): w is WeaponItem => !!w && !w.basic);
-    storeWeapons(challenge.main.loadout ?? save.loadout, picked);
-  }
+  if (challenge.restriction === 'weapon' && challenge.main.loadout) storeWeapons(challenge.main.loadout, []);
   save.shortcut = challenge.main.shortcut;
   save.startTier = challenge.main.startTier;
   save.records.bossArea = challenge.main.bossArea;
@@ -211,8 +208,10 @@ export function endChallenge(): boolean {
   return true;
 }
 // extraction: the equipped weapons are the next loadout, the bag goes to the stash (the cheapest is sold when it is
-// full). Returns the bits from the weapons sold
+// full), and so do the found weapons that were in the loadout (put there while the dive was suspended, or picked in a
+// weapon challenge that ends). Returns the bits from the weapons sold
 export function storeWeapons(equipped: (WeaponItem | null)[], bag: WeaponItem[]): number {
+  save.stash.push(...save.loadout.filter((w): w is WeaponItem => !!w && !w.basic));
   save.loadout = equipped;
   if (!save.loadout[0]) save.loadout[0] = fallbackWeapon();
   let sold = 0;
