@@ -26,10 +26,10 @@ import {
   diveFloorRows,
   diveResultModel,
   guildDiveResultModel,
-  resultReportModel,
   rewardModel,
   type ArenaResultInput,
 } from '../../src/ui/screens/result.ts';
+import { resultReportModel } from '../../src/ui/result/reportModel.ts';
 import { arenaActionsModel } from '../../src/ui/result/nextModel.ts';
 
 const winResult: BattleResult = {
