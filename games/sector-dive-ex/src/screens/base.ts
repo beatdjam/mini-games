@@ -1,5 +1,5 @@
 import type { BossKind, EndlessRecord, WeaponItem } from '../data/types.ts';
-import { el, isTouch, pct } from '@engine/core/index.ts';
+import { clockText, el, isTouch, pct } from '@engine/core/index.ts';
 import { prefGet, prefSet } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { audioInit, sfx } from '@engine/audio/index.ts';
@@ -123,7 +123,6 @@ onDataClick(el('.tabs'), [
 const levelCard = el('#levelCard');
 const levelCardNodes = [...levelCard.childNodes];
 const bestTimeText = (sec: number | null): string => (sec === null ? t('base.notCleared') : clockText(sec));
-const clockText = (sec: number): string => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 // ENDLESS's records: one row for each loop and restriction. A weapon challenge's key is 'weapon:<id>'
 const restrictionText = (id: string): string => {
   if (id === 'none') return t('base.recordsNone');

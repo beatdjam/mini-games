@@ -2,20 +2,12 @@
 // bevels, a box, a turned box, a rod, a lumpy bag) and flat decals laid on a face. A model made with them is one
 // BufferGeometry, so a wall or a plate is still one draw.
 import * as THREE from 'three';
+import { createRng } from '../core/util.ts';
 
 export type V = [number, number, number];
 
 // A small deterministic random sequence, so a model is the same every time it is built.
-export function sequence(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export const sequence = (seed: number): (() => number) => createRng(seed).next;
 
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

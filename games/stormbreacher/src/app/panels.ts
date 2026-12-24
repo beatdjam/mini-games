@@ -1,5 +1,5 @@
 // The panels over the picture: paused, defeated, and the result with everyone's names.
-import { el, t } from '@engine/core/index.ts';
+import { clockText, el, t } from '@engine/core/index.ts';
 import { alive } from '../logic/combat.ts';
 import { nextMission } from '../data/areas.ts';
 import type { Game } from '../logic/types.ts';
@@ -35,7 +35,6 @@ function lastWord(g: Game): string {
   if (!g.lostMen) return t('end.beachAll');
   return g.lostMen <= MANY_LOST ? t('end.beachMost') : t('end.beachFew');
 }
-const clock = (sec: number): string => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 function named(tag: 'b' | 'i' | 's', text: string): HTMLElement {
   const e = document.createElement(tag);
   e.textContent = text;
@@ -50,7 +49,7 @@ export function showEnd(g: Game, sec: number, fallen: readonly string[]): void {
   const rows: [value: string, words: string][] = [
     [t('end.count', { n: men.length }), t('end.men')],
     [t('end.count', { n: g.lostMen }), t('end.lost')],
-    [clock(sec), t('end.time')],
+    [clockText(sec), t('end.time')],
     [String(g.deaths), t('end.retries')],
   ];
   if (g.mission === 'drill') rows.length = 0;
