@@ -46,7 +46,6 @@ import {
   closeResultFrame,
   closeRewardReveal,
   hideResultFrame,
-  prepareFightActions,
   reopenResultFrame,
   revealExampleAt,
   showArenaResult as paintArenaResult,
@@ -55,6 +54,7 @@ import {
   showGuildBatchResult,
   showGuildDiveResult as paintGuildDiveResult,
 } from '../screens/result.ts';
+import { prepareFightActions } from '../result/actions.ts';
 import { batchDiveResultModel, diveResultModel, guildDiveResultModel } from '../result/diveModel.ts';
 import { arenaResultModel, battleResultModel } from '../result/battleModel.ts';
 import { markPartUsed } from '../screens/rules.ts';

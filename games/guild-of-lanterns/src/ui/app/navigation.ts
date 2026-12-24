@@ -114,11 +114,11 @@ import { emptyDivePartyReason } from '../reasons.ts';
 import {
   clearResultLossReason,
   hideResultFrame,
-  prepareFightActions,
   resultFrameOpen,
   resultLossReasonTitle,
   resultRebuildMemberIndex,
 } from '../screens/result.ts';
+import { prepareFightActions } from '../result/actions.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import { clearWatch, renderWatch } from '../screens/watch.ts';
 import {
