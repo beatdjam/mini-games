@@ -1,0 +1,157 @@
+{
+  "player": {
+    "name": "player",
+    "source": "buildProtoMech(MECH_TUNE.height, 'player')",
+    "triangles": 17808,
+    "meshes": 13,
+    "materials": 1,
+    "nodes": 16,
+    "tree": "root\n└─ hips\n   ├─ torso [mesh]\n   │  ├─ head [mesh]\n   │  ├─ arm_R [mesh]\n   │  │  └─ forearm_R [mesh]\n   │  │     └─ weapon_R [mesh]\n   │  │        └─ muzzle\n   │  └─ arm_L [mesh]\n   │     └─ forearm_L [mesh]\n   ├─ leg_R_upper [mesh]\n   │  └─ leg_R_lower [mesh]\n   │     └─ foot_R [mesh]\n   └─ leg_L_upper [mesh]\n      └─ leg_L_lower [mesh]\n         └─ foot_L [mesh]",
+    "height": 3.9388917666591885,
+    "width": 3.3314319400763654,
+    "depth": 4.322938848697358,
+    "minY": 0,
+    "maxY": 3.9388917666591885,
+    "dropped": [
+      "手続き型の CanvasTexture（色・法線・粗さの絵、汚れ・継ぎ目・リベット）は glb に入れず、パレットの色を頂点の色にした",
+      "材質ごとの metalness / roughness / emissive / envMapIntensity は1つの頂点色の MeshStandardMaterial（roughness 0.7, metalness 0.15）にまとめた（発光は明るい頂点色で近似）",
+      "SkinnedMesh のスキン（skinIndex / skinWeight）は使わず、関節ごとの剛体メッシュにした",
+      "ブーストの炎のコーン（PROTO_BACKS[].exhaust、透明・加算合成）は書き出さない"
+    ],
+    "file": "player.glb",
+    "bytes": 1937128
+  },
+  "ally_sniper": {
+    "name": "ally_sniper",
+    "source": "buildAllyMech('run', 'sniper') -> buildProtoMech(ALLY_TUNE.height, 'allySniper')",
+    "triangles": 16368,
+    "meshes": 13,
+    "materials": 1,
+    "nodes": 16,
+    "tree": "root\n└─ hips\n   ├─ torso [mesh]\n   │  ├─ head [mesh]\n   │  ├─ arm_R [mesh]\n   │  │  └─ forearm_R [mesh]\n   │  │     └─ weapon_R [mesh]\n   │  │        └─ muzzle\n   │  └─ arm_L [mesh]\n   │     └─ forearm_L [mesh]\n   ├─ leg_R_upper [mesh]\n   │  └─ leg_R_lower [mesh]\n   │     └─ foot_R [mesh]\n   └─ leg_L_upper [mesh]\n      └─ leg_L_lower [mesh]\n         └─ foot_L [mesh]",
+    "height": 4.08397345033184,
+    "width": 2.8589172372293348,
+    "depth": 4.527442463205014,
+    "minY": -5.551115123125783e-17,
+    "maxY": 4.08397345033184,
+    "dropped": [
+      "手続き型の CanvasTexture（色・法線・粗さの絵、汚れ・継ぎ目・リベット）は glb に入れず、パレットの色を頂点の色にした",
+      "材質ごとの metalness / roughness / emissive / envMapIntensity は1つの頂点色の MeshStandardMaterial（roughness 0.7, metalness 0.15）にまとめた（発光は明るい頂点色で近似）",
+      "SkinnedMesh のスキン（skinIndex / skinWeight）は使わず、関節ごとの剛体メッシュにした",
+      "ブーストの炎のコーン（PROTO_BACKS[].exhaust、透明・加算合成）は書き出さない"
+    ],
+    "file": "ally_sniper.glb",
+    "bytes": 1781692
+  },
+  "ally_scout": {
+    "name": "ally_scout",
+    "source": "buildAllyMech('run', 'scout') -> buildProtoMech(ALLY_TUNE.height, 'allyScout')",
+    "triangles": 20052,
+    "meshes": 13,
+    "materials": 1,
+    "nodes": 15,
+    "tree": "root\n└─ hips\n   ├─ torso [mesh]\n   │  ├─ head [mesh]\n   │  ├─ arm_R [mesh]\n   │  │  └─ forearm_R [mesh]\n   │  │     └─ weapon_R [mesh]\n   │  └─ arm_L [mesh]\n   │     └─ forearm_L [mesh]\n   ├─ leg_R_upper [mesh]\n   │  └─ leg_R_lower [mesh]\n   │     └─ foot_R [mesh]\n   └─ leg_L_upper [mesh]\n      └─ leg_L_lower [mesh]\n         └─ foot_L [mesh]",
+    "height": 3.892612037303178,
+    "width": 2.6656000118255614,
+    "depth": 2.2721201522804826,
+    "minY": -5.551115123125783e-17,
+    "maxY": 3.892612037303178,
+    "dropped": [
+      "手続き型の CanvasTexture（色・法線・粗さの絵、汚れ・継ぎ目・リベット）は glb に入れず、パレットの色を頂点の色にした",
+      "材質ごとの metalness / roughness / emissive / envMapIntensity は1つの頂点色の MeshStandardMaterial（roughness 0.7, metalness 0.15）にまとめた（発光は明るい頂点色で近似）",
+      "SkinnedMesh のスキン（skinIndex / skinWeight）は使わず、関節ごとの剛体メッシュにした",
+      "ブーストの炎のコーン（PROTO_BACKS[].exhaust、透明・加算合成）は書き出さない",
+      "この kit の武器表に muzzle が無いので muzzle の節は置いていない"
+    ],
+    "file": "ally_scout.glb",
+    "bytes": 2179184
+  },
+  "enemy_grunt": {
+    "name": "enemy_grunt",
+    "source": "bakeProtoMech(ENEMY_KITS.grunt, ENEMIES.grunt.height, 'full') / buildProtoMech(ENEMIES.grunt.height, 'enemyRifle')",
+    "triangles": 14364,
+    "meshes": 13,
+    "materials": 1,
+    "nodes": 16,
+    "tree": "root\n└─ hips\n   ├─ torso [mesh]\n   │  ├─ head [mesh]\n   │  ├─ arm_R [mesh]\n   │  │  └─ forearm_R [mesh]\n   │  │     └─ weapon_R [mesh]\n   │  │        └─ muzzle\n   │  └─ arm_L [mesh]\n   │     └─ forearm_L [mesh]\n   ├─ leg_R_upper [mesh]\n   │  └─ leg_R_lower [mesh]\n   │     └─ foot_R [mesh]\n   └─ leg_L_upper [mesh]\n      └─ leg_L_lower [mesh]\n         └─ foot_L [mesh]",
+    "height": 3.0746452979232846,
+    "width": 2.451038975539891,
+    "depth": 3.087792140173769,
+    "minY": -5.551115123125783e-17,
+    "maxY": 3.0746452979232846,
+    "dropped": [
+      "手続き型の CanvasTexture（色・法線・粗さの絵、汚れ・継ぎ目・リベット）は glb に入れず、パレットの色を頂点の色にした",
+      "材質ごとの metalness / roughness / emissive / envMapIntensity は1つの頂点色の MeshStandardMaterial（roughness 0.7, metalness 0.15）にまとめた（発光は明るい頂点色で近似）",
+      "SkinnedMesh のスキン（skinIndex / skinWeight）は使わず、関節ごとの剛体メッシュにした",
+      "ブーストの炎のコーン（PROTO_BACKS[].exhaust、透明・加算合成）は書き出さない"
+    ],
+    "file": "enemy_grunt.glb",
+    "bytes": 1565052
+  },
+  "enemy_assault": {
+    "name": "enemy_assault",
+    "source": "bakeProtoMech(ENEMY_KITS.assault, ENEMIES.assault.height, 'full') / buildProtoMech(ENEMIES.assault.height, 'enemyGunner')",
+    "triangles": 15432,
+    "meshes": 13,
+    "materials": 1,
+    "nodes": 15,
+    "tree": "root\n└─ hips\n   ├─ torso [mesh]\n   │  ├─ head [mesh]\n   │  ├─ arm_R [mesh]\n   │  │  └─ forearm_R [mesh]\n   │  │     └─ weapon_R [mesh]\n   │  └─ arm_L [mesh]\n   │     └─ forearm_L [mesh]\n   ├─ leg_R_upper [mesh]\n   │  └─ leg_R_lower [mesh]\n   │     └─ foot_R [mesh]\n   └─ leg_L_upper [mesh]\n      └─ leg_L_lower [mesh]\n         └─ foot_L [mesh]",
+    "height": 2.389451532176883,
+    "width": 2.1744000911712646,
+    "depth": 3.097920015389769,
+    "minY": 1.1102230246251565e-16,
+    "maxY": 2.389451532176883,
+    "dropped": [
+      "手続き型の CanvasTexture（色・法線・粗さの絵、汚れ・継ぎ目・リベット）は glb に入れず、パレットの色を頂点の色にした",
+      "材質ごとの metalness / roughness / emissive / envMapIntensity は1つの頂点色の MeshStandardMaterial（roughness 0.7, metalness 0.15）にまとめた（発光は明るい頂点色で近似）",
+      "SkinnedMesh のスキン（skinIndex / skinWeight）は使わず、関節ごとの剛体メッシュにした",
+      "ブーストの炎のコーン（PROTO_BACKS[].exhaust、透明・加算合成）は書き出さない",
+      "この kit の武器表に muzzle が無いので muzzle の節は置いていない"
+    ],
+    "file": "enemy_assault.glb",
+    "bytes": 1680244
+  },
+  "enemy_heavy": {
+    "name": "enemy_heavy",
+    "source": "bakeProtoMech(ENEMY_KITS.heavy, ENEMIES.heavy.height, 'full') / buildProtoMech(ENEMIES.heavy.height, 'enemyHeavy')",
+    "triangles": 16344,
+    "meshes": 13,
+    "materials": 1,
+    "nodes": 16,
+    "tree": "root\n└─ hips\n   ├─ torso [mesh]\n   │  ├─ head [mesh]\n   │  ├─ arm_R [mesh]\n   │  │  └─ forearm_R [mesh]\n   │  │     └─ weapon_R [mesh]\n   │  │        └─ muzzle\n   │  └─ arm_L [mesh]\n   │     └─ forearm_L [mesh]\n   ├─ leg_R_upper [mesh]\n   │  └─ leg_R_lower [mesh]\n   │     └─ foot_R [mesh]\n   └─ leg_L_upper [mesh]\n      └─ leg_L_lower [mesh]\n         └─ foot_L [mesh]",
+    "height": 3.7002056725430084,
+    "width": 3.2445000505447386,
+    "depth": 3.6024242936501905,
+    "minY": 0,
+    "maxY": 3.7002056725430084,
+    "dropped": [
+      "手続き型の CanvasTexture（色・法線・粗さの絵、汚れ・継ぎ目・リベット）は glb に入れず、パレットの色を頂点の色にした",
+      "材質ごとの metalness / roughness / emissive / envMapIntensity は1つの頂点色の MeshStandardMaterial（roughness 0.7, metalness 0.15）にまとめた（発光は明るい頂点色で近似）",
+      "SkinnedMesh のスキン（skinIndex / skinWeight）は使わず、関節ごとの剛体メッシュにした",
+      "ブーストの炎のコーン（PROTO_BACKS[].exhaust、透明・加算合成）は書き出さない"
+    ],
+    "file": "enemy_heavy.glb",
+    "bytes": 1778844
+  },
+  "droid": {
+    "name": "droid",
+    "source": "buildDroidGeometries('near') / soldierMeshes(..., 'near')",
+    "triangles": 3948,
+    "meshes": 2,
+    "materials": 1,
+    "nodes": 3,
+    "tree": "root\n└─ body [mesh]\n   └─ head [mesh]",
+    "height": 1.4695650726556777,
+    "width": 0.6600000262260437,
+    "depth": 0.5874999910593033,
+    "minY": 0,
+    "maxY": 1.4695650726556777,
+    "dropped": [
+      "体と頭の「塗り（MeshLambertMaterial）」と「発光（MeshBasicMaterial）」の2材質・2グループを、1つの頂点色の MeshStandardMaterial にまとめた（発光は明るい頂点色で近似）",
+      "UV 属性は落とした",
+      "遠景用の簡素な形（detail = far）は書き出さず、近景用の near だけを書き出した"
+    ],
+    "file": "droid.glb",
+    "bytes": 429000
+  }
+}

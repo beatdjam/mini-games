@@ -1,0 +1,2 @@
+import { newGame, step, won, retry } from '../src/rules.js'; import { bot } from './bot.js';
+const h={}; let G; for(let i=0;i<20;i++){ G=newGame((k,d)=>{ if(k==='hurt'&&G.M.guard>0.6&&G.zone===1){ let a=d.a-G.M.yaw; a=Math.atan2(Math.sin(a),Math.cos(a)); const q=Math.round(Math.abs(a)*57/15)*15; h[q]=(h[q]||0)+1; } }); const st={right:i%2}; for(let t=0;t<200&&G.gun.st!=='done'&&G.deaths<5;t+=1/60){ step(G,bot(G,st,0.8),1/60); if(G.phase==='won')won(G,1/60); if(G.phase==='lost')retry(G);} } console.log('構え中に受けた角度',h);

@@ -1,0 +1,254 @@
+{
+  "pillbox": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 6890,
+    "exportMeshes": 2,
+    "exportBounds": {
+      "height": 6,
+      "width": 12.026570320129396,
+      "depth": 8.183222293853762
+    }
+  },
+  "fort_wall": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 2867,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 12,
+      "width": 12,
+      "depth": 6.032000064849855
+    }
+  },
+  "fort_gun": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 7426,
+    "exportMeshes": 3,
+    "exportBounds": {
+      "height": 10,
+      "width": 16,
+      "depth": 6.000000000000002
+    }
+  },
+  "shutter_magazine": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 3946,
+    "exportMeshes": 2,
+    "exportBounds": {
+      "height": 10.519999980926514,
+      "width": 11.949999809265137,
+      "depth": 2.490000009536745
+    }
+  },
+  "shutter_fortress_gun": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 5978,
+    "exportMeshes": 2,
+    "exportBounds": {
+      "height": 12.519999980926514,
+      "width": 17.949999809265137,
+      "depth": 1.9900000095367454
+    }
+  },
+  "shutter_gate": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 5208,
+    "exportMeshes": 2,
+    "exportBounds": {
+      "height": 14.519999980926514,
+      "width": 13.949999809265137,
+      "depth": 2.490000009536745
+    }
+  },
+  "warden": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 35868,
+    "exportMeshes": 14,
+    "exportBounds": {
+      "height": 6.45274888250749,
+      "width": 5.651381289672852,
+      "depth": 6.3847634280700145
+    }
+  },
+  "craft": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 384,
+    "exportMeshes": 2,
+    "exportBounds": {
+      "height": 5.29999977350235,
+      "width": 7.079999923706055,
+      "depth": 16.828879216837116
+    }
+  },
+  "wreck_truck": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 276,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 3.640000104904175,
+      "width": 10.207409858703613,
+      "depth": 4.380000114440918
+    }
+  },
+  "wreck_boat": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 168,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 2.444331645965576,
+      "width": 11.19705581665039,
+      "depth": 5.331796646118164
+    }
+  },
+  "wreck_armor": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 300,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 4.887758731842041,
+      "width": 9.199999809265137,
+      "depth": 5.119999885559082
+    }
+  },
+  "rubble_concrete": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 552,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 0.37269804114475846,
+      "width": 0.9449381530284882,
+      "depth": 0.9310236275196075
+    }
+  },
+  "rubble_iron": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 168,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 0.3990411637350917,
+      "width": 0.7736708223819733,
+      "depth": 0.933501660823822
+    }
+  },
+  "rubble_wood": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 168,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 0.3860748466104269,
+      "width": 0.9204118549823761,
+      "depth": 0.9045523405075073
+    }
+  },
+  "decor_ammo_crates": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 120,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 1.3200000524520874,
+      "width": 2.4470982551574707,
+      "depth": 1.1973623633384705
+    }
+  },
+  "decor_drums": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 196,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 1.3099999502301216,
+      "width": 0.9200000166893005,
+      "depth": 0.9200000166893005
+    }
+  },
+  "decor_steel_frame": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 156,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 2.4600000381469727,
+      "width": 3.119999885559082,
+      "depth": 0.9200000166893005
+    }
+  },
+  "decor_light_pole": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 96,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 5,
+      "width": 0.800000011920929,
+      "depth": 1.3535406291484833
+    }
+  },
+  "decor_sandbag_emplacement": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 396,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 0.7796000335365534,
+      "width": 2.928015351295471,
+      "depth": 1.5274332165718079
+    }
+  },
+  "decor_comms_box": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 132,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 2.299999952316284,
+      "width": 1.559999942779541,
+      "depth": 1.1800000071525574
+    }
+  },
+  "decor_broken_fence": {
+    "triangleMatch": true,
+    "meshMatch": true,
+    "minYZero": true,
+    "exportTriangles": 84,
+    "exportMeshes": 1,
+    "exportBounds": {
+      "height": 1.3070303334388882,
+      "width": 3.7983360290527344,
+      "depth": 0.4400000050663948
+    }
+  }
+}

@@ -1,0 +1,9 @@
+import {open,W,S} from './lib.mjs';
+// real-Esc-like: lock refused by SecurityError only on resume; also corpse replay & second-run leftovers
+const {br,p}=await open({q:'?auto=1'});await p.evaluate(()=>{__sb.ff(8)});await p.keyboard.press('Escape');await W(p,200);await p.say('auto paused');
+await br.close();
+{const {br,p}=await open({});await p.click('#go');await p.evaluate(()=>{__sb.ff(4)});await p.evaluate(()=>{__sb.goto(3);__sb.G.gun.st='release'});for(let i=0;i<60;i++){await p.evaluate(()=>__sb.ff(.5));if(await p.evaluate(()=>document.querySelector('#end').classList.contains('on')))break}await W(p,200);await p.say('end');await p.click('#replay');await W(p,2000);await p.say('replay');await p.evaluate(()=>__sb.skipIntro());await W(p,1500);await p.screenshot({path:S+'second-play.png'});await p.say('2nd play');
+ // die in 2nd run; retry in zone 2 cutscene again
+ await p.evaluate(()=>{__sb.goto(2);__sb.G.tz=0});await p.evaluate(()=>__sb.ff(5.6));console.log('cut1',await p.evaluate(()=>!!__sb.G.cut));await p.evaluate(()=>{__sb.ff(6);const G=__sb.G;G.M.hp=1;G.deaths=0;G.bul.push({x:G.M.x,y:2,z:G.M.z,vx:0,vy:0,vz:0,own:2,dmg:50,pw:0,l:1});__sb.ff(.2)});await W(p,1900);await p.say('dead');await p.click('#retry');await W(p,300);console.log('cut again right after retry',await p.evaluate(()=>[!!__sb.G.cut,__sb.G.tz,__sb.G.en.map(e=>e.kind).join()]));await p.screenshot({path:S+'retry-cut.png'});
+ // bounce text at gate
+ await p.evaluate(()=>{const G=__sb.G;G.cut=null;__sb.goto(3);G.M.x=0;G.M.z=-220;G.M.press=99;G.M.guard=1;G.tz=0;G.gun={st:'idle',t:0,x:0,z:0};__sb.yaw=0;G.M.yaw=0});await p.mouse.down({button:'right'});await W(p,250);await p.mouse.down();await W(p,500);await p.mouse.up();await p.screenshot({path:S+'gate-bounce.png'});console.log(await p.evaluate(()=>document.querySelector('#big').innerText));console.log(p.logs);await br.close();}

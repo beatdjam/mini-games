@@ -1,0 +1,19 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>STORMBREACHER — 強襲上陸</title><link rel="stylesheet" href="style.css"></head><body>
+<canvas id="c"></canvas>
+<div id="hud" class="off">
+  <div id="obj"><b></b><span></span></div>
+  <div id="men"><i></i><div class="dots"></div><span></span><em id="wnd"></em></div><div id="tgt"></div>
+  <div id="radio"><b></b><p></p></div>
+  <div id="cross"><svg viewBox="-60 -60 120 120"><circle class="bg" r="44"/><circle class="pr" r="44"/><circle class="nd" r="44"/><path class="x" d="M-13 0H-6M6 0H13M0 -13V-6M0 6V13"/><circle class="dot" r="1.6"/></svg><b id="pv"></b></div>
+  <div id="prompt"></div>
+  <div id="bot"><div class="lb">装甲</div><div class="bar"><i id="hp"></i></div><div class="keys"><span id="k1"><kbd>Shift</kbd>盾を構える</span><span id="k2"><kbd>クリック / E</kbd>射撃</span><span id="k3"><kbd>Space</kbd>回避</span></div></div>
+  <div id="mark"><b></b><span></span></div><div id="mark2"><b></b><span></span></div><div id="sap"><span>爆薬の設置</span><u><i></i></u></div><div id="side"><b></b>敵</div><div id="arcs"></div><div id="big"></div><div id="pops"></div>
+</div>
+<div id="bars"><i></i><i></i></div><div id="fade"></div>
+<div id="title"><div class="in"><p class="en">OPERATION LANTERN TIDE / 0447</p><h1>STORM<br>BREACHER</h1><p class="lead">嵐の夜明け前、劣勢の浜へ上陸する。<br>あなたは4メートルの動く防壁だ。<b>敵が撃つ間は盾を閉じ、撃ち終わったら開けて味方に撃たせる。</b><br>その背中を、12人の歩兵が付いてくる。</p>
+<ul><li><kbd>W A S D</kbd>移動</li><li><kbd>マウス / 矢印キー</kbd>向き</li><li><kbd>Shift 長押し（右ボタンでも）</kbd>盾を構える</li><li><kbd>構えたままクリック / E</kbd>圧を解き放ち、突破する</li><li><kbd>盾を下ろして敵を見る</kbd>歩兵がその敵を撃つ（受けた分だけ強い）</li><li><kbd>Space</kbd>回避</li></ul>
+<button id="go">1　強襲上陸</button> <button id="go2" class="alt">2　夜明けまで</button><p class="sm"><label><input type="checkbox" id="gun"> 比べる用：前の版の撃ち合い（自機に機関砲、盾の開け閉めなし）</label></p><p class="sm" id="load">兵を集めている…</p><p class="sm">PC 向け。トラックパッドだけでも遊べます。音が出ます。Esc で一時停止</p></div></div>
+<div id="pause" class="ov"><div><h2>一時停止</h2><button id="resume">続ける</button><label>視点の速さ<input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><label><input id="mute" type="checkbox">音を消す</label><button id="again" class="sub">最初からやり直す</button></div></div>
+<div id="lost" class="ov"><div><p class="en">SIGNAL LOST</p><h2></h2><p class="tip"></p><button id="retry">確保した線から再出撃</button></div></div>
+<div id="end" class="ov"><div><p class="en">0511 / 突破口を確保</p><h2>夜が明けた</h2><div class="res"></div><div class="names"></div><p class="cm"></p><button id="next">次の夜へ</button> <button id="replay" class="sub">もう一度</button></div></div>
+<script src="game.js"></script></body></html>

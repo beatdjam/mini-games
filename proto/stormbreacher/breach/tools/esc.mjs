@@ -1,0 +1,10 @@
+import {open,W} from './lib.mjs';
+const {br,p}=await open({headful:true,init:()=>{window.ev=[];document.addEventListener('pointerlockerror',()=>ev.push('lockerror'),true);addEventListener('keydown',e=>ev.push('kd '+e.code),true);const f=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){const r=f.call(this);r&&r.catch&&r.catch(e=>ev.push('reject '+e.name+': '+e.message));return r}}});
+const ev=()=>p.evaluate(()=>ev.splice(0).join(' | '));
+await p.click('#go');await W(p,500);await p.evaluate(()=>__sb.skipIntro());await W(p,500);await p.say('play');console.log(await ev());
+await p.keyboard.press('Escape');await W(p,250);await p.say('Esc');console.log(await ev());
+await p.click('#resume');await W(p,400);await p.say('resume soon after Esc');console.log(await ev());
+await p.mouse.move(300,300);await p.mouse.move(400,300);await W(p,100);await p.say('mouse');
+await W(p,1500);await p.mouse.down();await W(p,200);await p.mouse.up();await W(p,200);await p.say('click in play later');console.log(await ev());
+await p.keyboard.press('Escape');await W(p,250);await p.say('Esc2');await W(p,2000);await p.keyboard.press('Escape');await W(p,400);await p.say('Esc to resume after 2s');console.log(await ev());
+console.log(p.logs);await br.close();

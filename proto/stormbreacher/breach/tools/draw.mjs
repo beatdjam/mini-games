@@ -1,0 +1,7 @@
+import {open,W,S} from './lib.mjs';
+for(const [w,h] of [[1280,800],[1920,1080],[2560,1440],[600,1000],[800,450],[390,700]]){const {br,p}=await open({vp:{width:w,height:h},q:'?dev=1'});const n=`${w}x${h}`;await p.screenshot({path:S+n+'-title.png'});await p.click('#go',{timeout:3000}).catch(e=>console.log(n,'GO not clickable'));await p.evaluate(()=>__sb.skipIntro());await W(p,1200);await p.keyboard.down('ShiftLeft');await W(p,5000);await p.evaluate(()=>{const M=__sb.G.M;M.press=60;M.hp=80});await W(p,300);const f=await p.evaluate(()=>__sb.fps);await p.screenshot({path:S+n+'-play.png'});
+await p.evaluate(()=>{__sb.goto(2)});await W(p,300);await p.evaluate(()=>{__sb.G.tz=20;__sb.G.flags.c0=true;__sb.G.M.z=-118;__sb.G.M.hp=100});await W(p,4000);const f2=await p.evaluate(()=>[__sb.fps,__sb.G.en.length]);
+await p.keyboard.press('KeyP');await W(p,300);await p.screenshot({path:S+n+'-pause.png'});await p.keyboard.press('KeyP');
+await p.evaluate(()=>{const G=__sb.G;__sb.goto(3);G.M.hp=100;G.gun.st='release'});await W(p,3500);await p.evaluate(()=>{if(__sb.G.gun.st==='done')__sb.G.gun.t=8});await W(p,11500);await p.screenshot({path:S+n+'-end.png'});
+const fit=await p.evaluate(()=>['#title .in','#go','#end>div','#replay','#radio','.keys','#bot .bar'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return s+':'+[r.left,r.top,r.right,r.bottom].map(Math.round)}).join(' '));
+console.log(n,'fps',Math.round(f),Math.round(f2[0]),'en',f2[1],JSON.stringify(await p.st()),fit,p.logs.slice(0,5));await br.close();}
