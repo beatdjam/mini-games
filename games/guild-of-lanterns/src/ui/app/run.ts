@@ -58,10 +58,7 @@ import { arenaResultModel, battleResultModel } from '../result/battleModel.ts';
 import { markPartUsed } from '../screens/rules.ts';
 import { paintWatchMark, paintWatchRun } from '../screens/watch.ts';
 import {
-  activeParts,
-  activeRules,
   hideBox,
-  memberConditionFor,
   openGuild,
   renderArena,
   renderFightSeats,
@@ -71,6 +68,7 @@ import {
   resetBattle,
   updateSkipToResult,
 } from './navigation.ts';
+import { activeParts, activeRules, memberConditionFor } from './party.ts';
 import {
   currentOpponents,
   dungeonId,
