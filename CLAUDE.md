@@ -4,7 +4,10 @@
 
 - **更新履歴**: ゲームのフォルダ（`games/<game-id>/`）を触るコミットには、末尾に `Changelog: 追加|調整|修正 | 本文`（遊ぶ人に関係しない変更は `Changelog: なし`）を書く。書き方は README「更新履歴のルール」。`python3 tools/check_changelog.py origin/master HEAD` で確かめられる
 - **仕様書**: 数値・ルール・操作・表示を変えたら、同じコミットで `games/<game-id>/SPEC.md` も直す。章を `spec/` に分けたゲーム（今は stormbreacher・guild-of-lanterns・sector-dive-ex）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次
-- **確認**: `npm run typecheck`、`npm run lint`（スタイルと文言）、変更が届く範囲のテスト（Chrome は `CHROME=` で指定）を通してから push する。範囲の目安は、足したテスト・変えたファイルを import しているテスト・広く効く変更ならそのゲームの project（`npx vitest run --project '<id>-*'`）。リポジトリ全体の `npm test` は手元で毎回流さない。CI は `tools/test_scope.js` が決めた範囲を流す（1つのゲームの中だけの変更はそのゲーム、engine・tools・設定などを触れば全部。全部がいつも流れるのは master の Deploy Pages。詳しくは README の「CI と公開」）。engine・tools・設定を触るときは、触った所のテストと、影響が届きそうなゲームの project を流す。全体は PR の CI が流す。手元で流して待つ必要のない変更（積み直しで版の番号やコメントだけがぶつかった、テストの期待を1行直した、など）は、`typecheck`・`lint` だけ流して push し、テストは CI に任せる
+- **確認**: `npm run typecheck`、`npm run lint`（スタイルと文言）、変更が届く範囲のテスト（Chrome は `CHROME=` で指定）を通してから push する
+  - 範囲の目安: 足したテスト・変えたファイルを import しているテスト・広く効く変更ならそのゲームの project（`npx vitest run --project '<id>-*'`）。engine・tools・設定を触るときは、触った所のテストと、影響が届きそうなゲームの project
+  - リポジトリ全体の `npm test` は手元で毎回流さない。PR の CI が、変えたファイルに合わせた範囲を流す（README の「CI と公開」）
+  - 手元で待つ必要のない変更（積み直しで版の番号やコメントだけがぶつかった、テストの期待を1行直した、など）は、`typecheck`・`lint` だけ流して push し、テストは CI に任せる
 - **テストの置き場**: ページ（three の描画・DOM・ゲームの状態の全体）が要らないテストは node の層（`games/<id>/test/unit/`・`test/integration/`）に置く。Chromium のテストは CPU を食い合うので遅い。node で動くかは、import をたどって決める（`@engine/ui` は import しただけで `document` に触る。それを import している `src/core/` や `src/flow/` も node では読めない）
 - **バランスの調整**（敵・ボス・武器・チップの数値、体力や被ダメージに関わる変更）: 変える前と後に `npm run sim`（ボットによる試行。`games/sector-dive-ex/sim/README.md`）を同じシードで流し、プレイヤーの型ごとの差を PR の説明に書く。数字そのものではなく、前後の差と、狙っていない型への影響を見る
 - **PR**: 1つの修正・調整につき1本。PR の CI（Checks・Changelog）が通ってから、マージをユーザーに頼む
@@ -35,50 +38,31 @@
 
 ## OpenCode に実装を渡すとき
 
-`worker` の代わりに、実装を OpenCode に任せることがある。Claude はタスク票を書き、OpenCode は票とコードだけを読んで作業する。OpenCode 側の決まりは `.opencode/rules.md`、モデルと権限（commit・push などを止める）は `opencode.json`。
+`worker` の代わりに、実装を OpenCode に任せることがある。Claude が票を書き、OpenCode は票とコードだけを読んで作業する。
 
-1. **票を書く**: 作業ブランチを切ってから、`.tasks/<番号>-<名前>.md` に票を書く（`.tasks/` はコミットしない）。形は `.opencode/task-template.md` に合わせる
-   - 番号は優先度。10・20・30 と10刻みで付け、小さい順に回す。あとから間に入れるときは 15 のように空いた番号を使う
-   - 名前はブランチ名の `/` を `-` にしたもの（ブランチ `refactor/foo` なら `20-refactor-foo.md`）
-   - 範囲が決まった作業は、起票（票の下書き）と調査を OpenCode に任せる。Claude は範囲と目的を決めて渡す。企画メモは `.tasks/context/` にコピーして渡し、下書きは `.tasks/draft/` に書かせる（決まりは `.opencode/draft-guide.md`）
-   - 返ってきた下書きと調査結果は、Claude が事実を確かめてから番号を付けて `.tasks/` に上げる。grep の件数（`src/dev/` などの漏れ）と「ぶつかりそうな作業」は必ず確かめ直す。行番号は使わず、シンボル名で書かせる
-   - 範囲や方針を決める作業と、試作（spike）・企画の票は Claude がやる
-     - 試作のコードは、`exp/<名前>` のブランチにコミットして push までする（マージはしない）。あとで比べ直すとき（Extended の `exp/sdx-endless-early-pace`）にも使う。コミットしないと作業ツリーと一緒に消える（STORMBREACHER の縦切り PoC は、ブランチが空のままコードが消えた）
-   - OpenCode はこの会話を知らない。前提・触るファイル・変更内容・完了条件を票の中で完結させる
-   - 読む範囲は、SPEC.md も含めてファイルと行範囲で指定する
-   - OpenCode は STYLE.md を読まない。このタスクに関わる決まりは、票の「守る書き方」に写す
-   - 完了条件は、確認のコマンドの結果で判定できる形にする
-   - 期待値（「この入力ならこうなる」）は、票に書く前に実物で確かめる。詰めvim では、Claude が頭で書いた Vim の期待値が3回違っていた
-   - 票の大きさ: 実装の票は typecheck・lint・unit・integration まで（`@node`）。e2e・絵・描く回数・重さの測定は別の確認の票（`@browser`、`xxx5-check-*` の形）にする。1票に1つの変更。変えるファイルが15を超える、またはセッションが30分を超えそうなら段に分ける。例外は、小さな直しで e2e が1本で済むとき
-   - STORMBREACHER の e2e で時間を進めるときは、`runSystems` で手で回し、描画は止める（`games/stormbreacher/test/e2e/game.test.ts`）。描画のフレームを待たない（CI には GPU が無く、1 フレームに数秒かかる）
-   - 下書きの事実確認は、書いたのとは別のモデル（Claude のサブエージェント）に、観点ごとに分けて並べて任せると漏れが見つかる。重い指摘は Claude が自分でも確かめる
-2. **渡す**: ユーザーが OpenCode に票を渡す。OpenCode は票のブランチに移り、編集と確認だけを行う。commit・push はしない。結果は `.tasks/<番号>-<名前>.result.md` に書く。Claude から `opencode run` をバックグラウンドで起動してもよい（出力は読まず、終わったら result を読む）
-   - 起動: `env -C <作業ツリー> PWD=<作業ツリー> OPENCODE_DISABLE_CLAUDE_CODE=1 ~/.opencode/bin/opencode run --standalone --title "<票の番号>" "<票> の票をやって"`。`--dir` は無い。`--standalone` と `PWD` が無いと、共有のサービスにつながって、起動した場所（Vault など）で作業してしまう
-   - 起動したきり止まることがある。数秒後に `opencode session list` に `--title` のセッションが出たかを確かめ、出なければ止めて起動し直す。並べるときは、1本ずつ起動して確かめてから次を起動する
-   - 並べてよいもの・1本ずつのもの: テストは Chromium を使うので、テストを流すコードの票は一度に1本。文書の票・下書き・調査（テストを流さないもの）は、作業ツリーを分ければ並べてよい
-   - テスト・e2e・撮影は、裏（バックグラウンド）に回さず、前で流して終わるまで待つ。1回のコマンドが2分を超えそうなら、コマンドの時間の上限（timeout）を 600000 ms に延ばして呼ぶか、unit と integration に分ける・ファイルを半分ずつに分けるなど、2分以内で終わる単位に分けて流す。裏に回ったと出たら、その場で止めて、同じテストを分けて前で流し直す（時間切れが裏に回り、待っている間にセッションが終わって result を書けず、キューが止まる）
-   - 再開: セッションはリポジトリ単位で残る。`opencode run --session <ID> "続きをやって"`（`--continue` は並べているときに別の票を拾う）
-   - まとめて回す: Claude の枠が切れているあいだは、ユーザーが `tools/run_queue.sh` で `.tasks/queue.txt` の票を回す（変更は「WIP（未レビュー）」のコミットになり、push はしない）。Claude は票を上げたら `queue.txt` に順番と土台を足しておく。回している途中で `queue.txt` の順を入れ替えても、次に選ぶ票から反映される（止めて起動し直さなくてよい）
-   - `queue.txt` の行末に印を付けて、レーンを分ける。印が無ければ `@browser`
-     - `@browser`: Chromium を使う。同時に1本。順番は今までどおり
-     - `@node`: unit・integration だけ・調べ物・文書。同時に `NODE_LANES` 本（既定 3）
-     - `@review`: Haiku の一次レビュー。`<番号> <土台> @review` で、その番号の票の作業ツリーで `.opencode/review-guide.md` の観点のレビューを立て、`.tasks/review-<番号>.md` を書かせる。同時に `REVIEW_LANES` 本（既定 3）
-   - 次の票は、レーンに空きがあり、土台の票が済んでいるものから選ぶ。土台が回っている最中のものは待つ。1つのレーンが止まっても、ほかのレーンは続ける（止まった票はログに残る）。印が無い（`@browser` だけの）キューも同じで、止まった票は飛ばして、その票に頼らない次の票へ進む（夜通し回すとき、1本で全部が止まらないため）。止まった票を土台にしている票は回さない（ログに「土台の票N が回らないので回さない」、状態のページは「止まった」）。止まった票があれば、最後は終了コード 1。例: `1455 master @browser`、`1460 1455 @node`、`1460 1455 @review`
-   - 土台の票が済んだと見るのは、その票の WIP のコミットができて result が `.tasks/` に写った後。土台の票が走っている間は、result があっても待つ。同じ番号の票は、実装でも一次レビューでも、走っている間は2本目を起動しない（`queue.txt` を読み直して印や行が変わっても同じ）
-   - 起動は1本ずつ。`opencode session list` に `--title` が出るまで、次のレーンを起動しない（`.tasks/.start.lock` で待たせる）。出なければ止めて起動し直す
-   - 止める: Ctrl-C か `kill <PID>`（INT・TERM・HUP）。起動しているレーンのサブシェルとその子（opencode・claude）をプロセスグループごと止め、自分が持っているロック（`.tasks/.queue.lock`・`.worktree.lock`・`.start.lock`）を消す。止めている最中にもう1度送っても、後始末は最後まで行く。止めたことは `queue.log` に残る。終了コードは、Ctrl-C なら 130、kill なら 143、止まった票があれば 1（全部回せたら 0）
-   - 止めたあと、起動し直す前に: Ctrl-C・kill で止められた票の作業ツリー（`.wt/t<番号>`）には途中の変更が残るので、起動し直すと「未コミットの変更がある。止める」で止まる。`git -C .wt/t<番号> status` で見て、要らなければ `stash` か `reset --hard` してから回す。OpenCode の枠切れで全レーンを止めたときは、途中の変更をキューが「WIP（途中・枠切れで止めた）: 票<番号> …」のコミット（`Changelog: なし`。pre-commit は通さない）にして残すので、そのまま起動し直してよい。result が無い票は回し直され、プロンプトに「前の回が途中で止まった」と足して続きから回す（そのコミットは残る。レビューのとき、続きの WIP（未レビュー）と合わせて見る）。`kill -9`（と、親が OOM で死んだとき）は後始末が走らない。子（opencode・claude）が残るので、`ps` で探して止め、`.tasks/.*.lock` を消してから起動し直す（持ち主が死んだロックは、次の起動が取り直す）
-   - キューは1つだけ。別のキューが動いていると（`.tasks/.queue.lock` の持ち主が生きている）、起動しない。このレーンの版より前のキュー（レーンが無い版）には排他が無いので、並べて回さない。前の版が動いている間は、`queue.txt` に `@node` などの印を書かない（前の版は印を土台の票番号と読み、プロンプトに間違った文が付く）。新しい版に切り替わってから書く
-   - `--dry-run` は何も変えない（ロック・状態のページ・ログに触れない）。回している最中に流してよい
-   - 実行役は環境変数 `RUNNER`（既定 `opencode`）。`RUNNER=claude` なら Claude Code の CLI（実装は `claude -p --model sonnet`、`@review` は `--model haiku`）で回す。プロンプトは標準入力で渡す（可変長のフラグに食われないように）。権限はスクリプトが `--permission-mode acceptEdits` と `--allowedTools` で渡し、commit・push・依存の追加は止める（`.claude/settings.json` は無いので、スクリプトのフラグで渡している。`git -C … commit` も止めるが、Bash を許しているので完全ではない）
-   - 実行役のログは作業ツリーの `.tasks/` に置く。実装は `oc-<番号>.log`（`RUNNER=claude` なら `claude-<番号>.log`）、一次レビューは `oc-review-<番号>.log`（`claude-review-<番号>.log`）で、混ざらない
-   - 作業ツリーには、票と一緒に `.tasks/` の `context/`・`draft/`・ほかの票の result も写る。戻ったら、`.tasks/queue.log` と result を見て、WIP のコミットを番号の順にレビューする。OpenCode がサーバーの混雑で途中で止まったときは、少し待って同じセッションの続きから回し直す（`BUSY_WAIT` 秒を `BUSY_TRIES` 回まで）。OpenCode の使える量（月の枠など）が尽きたときは、待っても戻らないので、理由をログに書いて全レーンを止め、キューごと止まる（終了コード 1。止まると状態のページの頭に「キューが止まっている」が出る）。環境変数 `QUEUE_STATUS_FILE` に書き出す先を渡すと、票の状態のページ（`tools/queue_status.py`。票ごとの状態・レーン・開いている PR・下書き・ログの最後）を書く（書くのはキューの親だけ。一時ファイルに書いてから置き換える。止まった票は「止まった」、一次レビューの行は実装の状態に使わず、レーンの節に出す。`@review` のレーンが回している票は「レビュー中」と出る。キューが `queue_mark.sh <番号> reviewing` のレビュー中の票は、`@review` で重ねて起動しない。休止中のゲームは `.tasks/paused.txt` に「票のファイル名に入る短い名前 理由」と1行ずつ書くと、その票を上の表から外して「休止中のゲームの票」の節に出す）。外から見るためのページで、Claude も票を上げたり PR を出したりしたら `python3 tools/queue_status.py --out <同じ先>` で書き直す
-   - Claude がキューの票を引き取って回すときは、`tools/queue_mark.sh <番号> claude` を呼ぶ（`queue.log` に「Claude が回している」を書く。`run_queue.sh` はその票を飛ばし、状態のページにも出る）
-   - 回し終えたら `tools/queue_mark.sh <番号> review`（作業ツリーの result を `.tasks/` に写し、レビュー待ちにする）
-   - レビュー（OpenCode の Haiku・Claude のサブエージェント）を起動するときは `tools/queue_mark.sh <番号> reviewing`（状態のページに「レビュー中」と出る。キューでもキュー外でも同じ）
-   - 仕上げた（PR に出した・マージされた）ら `tools/queue_mark.sh <番号> done [PR 番号]`（票・result・review を `.tasks/done/` に移し、`queue.txt` から消す）。どれも `QUEUE_STATUS_FILE` があれば状態のページを書き直す
-   - モデルは Flash（`opencode-go/deepseek-v4.1-flash`）。Pro は約2〜4.5倍遅く、出来は少し丁寧な程度だった。Flash で回して、レビューで差し戻す
-3. **レビュー**: result を読み、`git diff` と確認の実行で見る。見る点は `.opencode/review-guide.md`（一次レビューを Haiku・Sonnet に任せるときも、これを観点として渡す）。直しが要るときは、票に「差し戻し」の節を足して渡し直すか、小さければメインで直す
-   - result を読む前に、更新時刻が今回の実行より新しいかを見る（`ls -l .tasks/<番号>-<名前>.result.md`）。前の回の result が残っていると、やっていない票を「完了」と読み違える
-4. **まとめ**: コミット・push・PR はメインで行う（上の4と同じ）。`games/<id>/` を触るコミットには `Changelog:` 行を付ける（README の「更新履歴のルール」。OpenCode の結果をコミットするときも同じ。CI が PR の全部のコミットを1本ずつ見る）。コミットしたら、票と result は消す（残したい学びは Obsidian のメモに書く。経緯はコミットと PR に残る）
-   - 既にある PR に直しを push する前に、`gh pr view <番号> --json state` でマージ済みでないかを見る。マージ済みなら、master から新しいブランチを切って別の PR にする（#512 は、マージ後に push して直しが載らなかった）
+### 手順
+
+1. **票を書く**: 作業ブランチを切ってから、`.tasks/<番号>-<名前>.md` に書く。書く前に `.opencode/ticket-guide.md` を読む
+2. **渡す**: `tools/oc_start.sh` で起動し、`--wait` を裏で流して終わりを待つ。まとめて回すなら `tools/run_queue.sh`。動かす前に `.opencode/run-guide.md` を読む。OpenCode は編集と確認だけを行い、結果を `.tasks/<番号>-<名前>.result.md` に書く
+3. **一次レビュー**: Haiku に `.opencode/review-guide.md` を観点として渡す。実装した本人の自動操縦では見つからなかった詰み（やられて再出撃したあと）を、これが見つけた
+4. **レビュー**: Claude が result を読み、`git diff` と確認の実行で見る。直しが要るときは、票に「差し戻し」の節を足して渡し直すか、小さければメインで直す
+5. **まとめ**: コミット・push・PR はメインで行う。OpenCode の結果をコミットするときも、`games/<id>/` を触るコミットには `Changelog:` 行を付ける（CI が PR の全部のコミットを1本ずつ見る）。済んだら票と result を片づける（キューの票は `tools/queue_mark.sh <番号> done`）。残したい学びは Obsidian のメモに書く
+
+### 決まり
+
+- 並べる票は、触るファイルが重ならない形に切る。Chromium のテストを流す票は一度に1本
+- 票には、置いてはいけない範囲（「歩く所に置かない」など）を寸法で書く
+- result を読む前に、更新時刻が今回の実行より新しいかを見る（`--wait` は確かめている）。前の回の result が残っていると、やっていない票を「完了」と読み違える
+- モデルは Flash（`opencode.json` の既定）。Pro は約2〜4.5倍遅く、出来は少し丁寧な程度だった。Flash で回して、レビューで差し戻す
+- 既にある PR に直しを push する前に、`gh pr view <番号> --json state` でマージ済みでないかを見る。マージ済みなら、master から新しいブランチを切って別の PR にする（#512 は、マージ後に push して直しが載らなかった）
+
+### 道具と文書
+
+| 何 | どこ |
+|---|---|
+| 票の書き方・分け方 | `.opencode/ticket-guide.md`、形は `.opencode/task-template.md` |
+| 起動・キュー・票の状態・止まったときの対処 | `.opencode/run-guide.md` |
+| レビューの観点 | `.opencode/review-guide.md` |
+| OpenCode 側の決まり | `.opencode/rules.md`（下書きは `.opencode/draft-guide.md`）、モデルと権限は `opencode.json` |
+
+止まったら（何も出ない・混雑・枠切れ・result が無い）、`.opencode/run-guide.md` の「止まったとき」を見る。

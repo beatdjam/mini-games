@@ -1,7 +1,7 @@
 # コードと文書の書き方
 
 このリポジトリでコードや文書を書くときの決まり。Claude Code は作業の前に読む（CLAUDE.md から参照）。
-**[自動]** の付いた項目は、`npm run typecheck` と `npm run lint`（Prettier、ESLint、`tools/check_style.js`、`tools/check_i18n.js`）が確かめる。PR ごとに CI（`.github/workflows/checks.yml`）でも、テスト・ビルドと一緒に流れる。
+**[自動]** の付いた項目は、`npm run typecheck` と `npm run lint`（Prettier、ESLint、`tools/check_style.js`、`tools/check_i18n.js`、依存の規則の `npm run deps`）が確かめる。PR ごとに CI（`.github/workflows/checks.yml`）でも、テスト・ビルドと一緒に流れる。
 
 ## 1. 型（TypeScript）
 
@@ -53,7 +53,7 @@
 ## 4. engine とゲームの境界
 
 - **[自動]** engine はゲームを import しない。ゲームの事情は、設定オブジェクト・登録関数・ゲームが中身を入れる器で受け取る（`engine/ARCHITECTURE.md`）
-- engine に関数を足したら `engine/test/<フォルダ>.test.ts`（core・world・render・ui・audio・trailer。world のドアは doors、複数階は floors）にテストを足し、`engine/README.md` の表に書く
+- engine に関数を足したら、そのファイルのテスト（`engine/test/<ファイル名>.test.ts`。無ければ `<フォルダ>.test.ts`）にテストを足し、名前を `engine/README.md` の一覧に、動きの決まりを `engine/spec/` の該当の章に書く。ゲームが使うなら、フォルダの入口（`index.ts`）にも足す
 - どのゲームでもそのまま使えるもの（ゲームの名前・数値・ルールを持たないもの）は engine に置く。ゲーム固有のもの（ルール・データ・見た目の作り）はゲームに置く。迷ったらゲームに置き、2本目で要るとわかったときに切り出す（候補は `engine/README.md`「まだ切り出していないもの」）
 
 ## 5. データの定義（`games/<id>/src/data/`）
@@ -103,7 +103,7 @@
 ## 7. 文書（README・SPEC.md・engine の文書）
 
 - SPEC は今の仕様を書く（数値・ルール・操作・表示を変えたら同じコミットで直す。CLAUDE.md）。「今までどおり」「〜に変えた」「〜から上げた」「前は〜だった」のような変更の経緯の言い回しは書かない（経緯はコミット・PR・更新履歴に）
-  - 章を `spec/` に分けたゲーム（今は stormbreacher・guild-of-lanterns・sector-dive-ex）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次
+  - 章を `spec/` に分けたもの（今は stormbreacher・guild-of-lanterns・sector-dive-ex と engine）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次
   - 値の表の「単位・意味」の欄にも経緯を書かない（「SB-2333 で 40 から縮めた」は書かない）
   - 票の番号（`SB-2340`）は、仕組みの見出しの箇条に1回だけ書いてよい（どの PR で入ったかを `git log --grep` で引けるようにするため）。文の途中ごとには付けない
 - 値は1か所に書く。数値は値の表（名前・値・単位・意味）に置き、文では名前（`HOLD_TUNE.holdSec`）で指す。同じ数値を文と表の両方に書かない（片方だけ直されて食い違うため）
