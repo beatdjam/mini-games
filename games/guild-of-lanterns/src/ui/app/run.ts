@@ -42,9 +42,7 @@ import { showFightTab } from '../screens/fight.ts';
 import { leagueMatchIndexes } from '../../data/leagues.ts';
 import { showClearIfWon } from '../screens/guild.ts';
 import {
-  arenaResultModel,
   batchDiveResultModel,
-  battleResultModel,
   clearResultLossReason,
   closeResultFrame,
   closeRewardReveal,
@@ -60,6 +58,7 @@ import {
   showGuildBatchResult,
   showGuildDiveResult as paintGuildDiveResult,
 } from '../screens/result.ts';
+import { arenaResultModel, battleResultModel } from '../result/battleModel.ts';
 import { markPartUsed } from '../screens/rules.ts';
 import { paintWatchMark, paintWatchRun } from '../screens/watch.ts';
 import {
