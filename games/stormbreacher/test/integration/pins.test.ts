@@ -39,7 +39,7 @@ test('the church', () => {
   expect([pin('church', 5, 0.8), pin('church', 6, 0.3), pin('church', 7, 0.8, false)]).toMatchInlineSnapshot(`
     [
       "won 7986 frames, 0 deaths, 2 lost, 3396e834",
-      "won 9143 frames, 1 deaths, 12 lost, 5372f35b",
+      "won 9143 frames, 1 deaths, 12 lost, f0adf3a7",
       "not yet 18000 frames, 8 deaths, 11 lost, 125b71ae",
     ]
   `);

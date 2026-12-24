@@ -1,6 +1,5 @@
 // The charge: the stored pressure let go at once. It runs down what stands in the way and breaks the wire.
 import { AREAS } from '../data/areas.ts';
-import { FIELD_HALF } from '../data/field.ts';
 import { CHARGE, MECH } from '../data/tune.ts';
 import { hurtEnemy } from './combat.ts';
 import { clamp } from './math.ts';
@@ -80,7 +79,7 @@ export function stepCharge(g: Game, c: Charge, dt: number): void {
   const d = Math.min(c.left, speed * dt);
   const wide = 2.7 + 2.2 * k;
   const { half: side, north, south } = AREAS[g.mission];
-  const half = (g.mission === 'church' ? FIELD_HALF : side) - 1.5;
+  const half = side - 1.5;
   const nz = clamp(m.z + c.fz * d, north - OVERRUN, Math.min(7, south));
   const nx = throughWalls(g, c, clamp(m.x + c.fx * d, -half, half), nz);
   if (nx === null) return;

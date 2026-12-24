@@ -1,5 +1,7 @@
 // Nobody goes where there is no way: through a wall beside its hole, off the river, or past the end of the road.
 import { expect, test } from 'vitest';
+import { AREAS } from '../../src/data/areas.ts';
+import { CHURCH_Z } from '../../src/data/field.ts';
 import { BRIDGE, ROUTES } from '../../src/data/routes.ts';
 import { spawnEnemy } from '../../src/logic/combat.ts';
 import { seedDice } from '../../src/logic/dice.ts';
@@ -69,3 +71,11 @@ test.each(['town', 'station', 'capital', 'bridge'] as const)(
     expect(g.mech.z).toBeGreaterThan(last - 0.5);
   },
 );
+test('a charge at the side of the churchyard goes from where the mech stands', () => {
+  const g = alone('church');
+  const x = AREAS.church.half - 3;
+  Object.assign(g.mech, { x, z: CHURCH_Z - 20, guard: 1, press: 50 });
+  watch(g, { ...still, guard: true, fire: true }, 0.2, [], () => {});
+  expect(g.mech.charge).not.toBeNull();
+  expect(g.mech.x).toBeCloseTo(x, 0);
+});
