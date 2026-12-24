@@ -21,6 +21,14 @@ import { hideTerminalParts, openPerk } from './perk.ts';
 // that: dev/bot.ts)
 let afterDone: (() => void) | null = null;
 function render() {
+// what saves the dive once a level is bought: flow/suspend.ts checkpoint, handed over by main.ts (flow/suspend.ts
+// reaches this file through flow/run.ts and flow/update.ts, so importing it from here would close a cycle). The level is
+// the save's at once, so the checkpoint has to have paid for it: resumed from the one before, the dive had the bits back
+// to spend again
+let saveBought = () => {};
+export function setSaveBought(fn: () => void) {
+  saveBought = fn;
+}
   const cost = nextLevelCost(),
     bits = Math.floor(run.bits);
   el('#perkTitle').textContent = t('level.title', { n: levelOf() });
@@ -101,8 +109,12 @@ function buy(id: string) {
   sfx('chip');
   weaponHud();
   // (a starting chip's point: a chip to pick now, then back here)
+  saveBought();
   if (id === 'chip') {
-    openPerk(t('perk.title'), 'level', () => openLevelUp(afterDone ?? undefined));
+    openPerk(t('perk.title'), 'level', () => {
+      saveBought(); // with the chip picked
+      openLevelUp(afterDone ?? undefined);
+    });
     return;
   }
   render();

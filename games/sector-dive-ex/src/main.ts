@@ -57,6 +57,7 @@ import { checkpoint } from './flow/suspend.ts';
 import './screens/perk.ts';
 import './screens/pause.ts';
 import './screens/bag.ts';
+import { setSaveBought } from './screens/levelup.ts';
 import './screens/result.ts';
 import './screens/base.ts';
 import './screens/challenge.ts';
@@ -73,6 +74,7 @@ import { boot } from './flow/update.ts';
 ANALYTICS.game = 'sector-dive-ex'; // sent with every analytics event
 FEEDBACK.game = 'sector-dive-ex'; // filled into the feedback form
 setSaveBeatenRoom(checkpoint);
+setSaveBought(checkpoint);
 setTitanSpawner(spawnTitan);
 setArcadeClear(() => endRun('clear'));
 setLang(save.settings.lang || defaultLang());
