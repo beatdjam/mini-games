@@ -1,5 +1,4 @@
-// The smallest steps that once broke the guild, one test for each. A test marked `test.fails` holds a bug that is still
-// there; drop the mark together with the fix.
+// The smallest steps that once broke the guild, one test for each.
 import { expect, test } from 'vitest';
 import '../../src/i18n/ja.ts';
 import { WIPE_TUNE } from '../../src/data/dive.ts';
@@ -191,8 +190,7 @@ test('a member who leaves is taken out of the remembered parties at once', () =>
   expect(progress.diveParties.flatMap(party => party.members)).not.toContain('cleric-1');
 });
 
-// The result frame reads the rescued members' names from the fixed slot names, not from the member the guild drew.
-test.fails('the dive result names a rescued member by its own name', () => {
+test('the dive result names a rescued member by its own name', () => {
   const progress = createGuildProgress({ seed: 5 });
   progress.cleared = 3;
   progress.conquered = ['novice'];
