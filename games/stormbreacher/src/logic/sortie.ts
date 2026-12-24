@@ -194,7 +194,6 @@ function retryBeach(g: Game): void {
   const w = g.walls[c.zone];
   // the hole is still there: go on from it
   if (w?.gap && w.opens === 'sappers') g.blowing = { wall: w, part: w.gap, t: 0, lit: false };
-  if (w?.opens === 'shell' && w.parts[0].fuse >= 1) g.gun.st = 'cracked';
   // knocked down around the blast: the charge has to be set again
   for (const line of g.walls) {
     if (line.gap || line.opens !== 'sappers') continue;

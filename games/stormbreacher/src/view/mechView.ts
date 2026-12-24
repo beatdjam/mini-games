@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { atLeast, type Ctx } from './ctx.ts';
-import { mech, poseMech, shield } from './models.ts';
+import { poseMech, shield } from './models.ts';
+import { playerMech } from './playerMech.ts';
 
 export interface MechView {
   draw: (c: Ctx, dt: number) => void;
@@ -11,7 +12,7 @@ export interface MechView {
 }
 export function createMechView(c: Ctx): MechView {
   const { scene } = c.stage;
-  const body = mech(c.mats.hero, c.mats.glow, { bare: true, pods: false });
+  const body = playerMech(c.mats.hero, c.mats.glow);
   const plate = shield(c.mats.shield, c.mats.glow);
   const lamp = new THREE.PointLight(0xffa860, 0, 26, 2);
   scene.add(body.root, lamp);

@@ -116,8 +116,8 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       foes.wrecks.push({ x: e.x, y: e.y, z: e.z, t: 0 });
       if (src !== 'men') say.pop(e.kind === 'tank' ? t('pop.tank') : t('pop.nest'), 'good');
     },
-    doomed(_e, c) {
-      if (c.g.gun.st !== 'cracked') say.pop(t('pop.doomed'), 'good'); // those went with the gate
+    doomed() {
+      say.pop(t('pop.doomed'), 'good');
     },
     land: (e, c) => c.fx.dust(e.x, e.z, 0.7),
     order: (_e, c) => c.sound.tick(),
@@ -219,7 +219,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.shake = 0.7;
       const shut = c.g.march && c.g.walls.find(w => !w.gap);
       const why =
-        shut?.opens === 'shell' || (c.g.zone === 3 && c.g.gun.st !== 'cracked')
+        shut?.opens === 'shell' || c.g.zone === 3
           ? t('big.bounceGate')
           : shut?.opens === 'sappers' || (c.g.zone > 0 && c.g.zone < 3)
             ? t('big.bounceWall')
@@ -339,22 +339,16 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2.4);
     },
     holdReady: (_d, c) => c.sound.crit(),
-    gateCrack(_d, c) {
-      guns.crackGate(c);
-      c.sound.boom(3, 1);
-      c.sound.bigClang();
-      c.feel.flash = 0.6;
-      say.big(t('big.gateCrack'), t('big.gateCrackSub'));
-    },
     finalCharge(_d, c) {
       c.sound.breach(1);
       c.sound.shout();
       c.feel.rush = 1.4;
       c.fx.shake = 1.4;
-      say.big(t('big.final'));
+      say.radio({ ...line('sergeant', 'gateOpen', 3), now: true });
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2.4);
     },
     gate(_d, c) {
+      say.big(t('big.gateDown'));
       guns.openGate(c);
       for (let k = 0; k < 9; k++) {
         const at: [number, number, number] = [around(8), lookBetween(0, 11), GATE_Z + around(2)];
@@ -372,7 +366,6 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.sound.good();
       c.sound.shout();
       c.fx.boom(c.g.mech.x, 0, c.g.mech.z, 2.4, { shake: 0.9, dust: true });
-      later(300, () => say.radio(line('sergeant', 'gateOpen', 3)));
       later(4600, () => say.radio(line('hq', 'morning', 5)));
     },
   };

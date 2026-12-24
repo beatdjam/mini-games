@@ -864,6 +864,10 @@ button.alt:hover {
   grid-template-columns: repeat(4, max-content);
   gap: 8px;
 }
+#missions button:disabled {
+  background: #26302e;
+  color: #64736f;
+}
 #missions button {
   padding: 11px 26px 11px 18px;
   font-size: 15px;

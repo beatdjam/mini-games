@@ -47,7 +47,7 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
   const { solids, coneMat, search } = makeProps(scene, mats, random);
   const walls = makeWalls(scene, mats, random);
   makeFortress(scene, mats);
-  const { doors, gateLine, gateCrack } = makeGate(scene, mats);
+  const { doors, gateLine } = makeGate(scene, mats);
   walls.push(gateLine);
   walls.push(makeDrillWall(scene, mats));
   walls.push(...makeMarchWalls(scene, mats));
@@ -90,7 +90,6 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
     search,
     doors,
     gateLine,
-    gateCrack,
     gun,
     far,
     ships,

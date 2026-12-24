@@ -34,12 +34,6 @@ function forBigGuns(g: Game, up: boolean): Prompt | null {
     if (toLine(g, cannon).off >= CANNON.line) return { ask: 'toLine', now: true };
     return up ? { ask: 'keepCatch', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
   }
-  if (g.mission === 'drill' && g.gun.st === 'cracked') return null;
-  if (g.gun.st === 'cracked') {
-    const { need = 0, x, z } = g.objective ?? { x: 0, z: 0 };
-    const near = Math.hypot(x - g.mech.x, z - g.mech.z) < chargeReach(g.mech.press) + 2;
-    return near && g.mech.press >= need ? { keys: up ? 'click' : 'shiftClick', ask: 'crack', now: true } : null;
-  }
   if (g.gun.st !== 'aim') return null;
   return up
     ? { ask: g.mission === 'drill' ? 'keepCatch' : 'keepGate', now: false }

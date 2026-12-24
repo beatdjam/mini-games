@@ -50,7 +50,8 @@ export function createCameraView(foes: FoeView): CameraView {
     const wide = pour > 0 ? smooth(0, 0.5, pour) : 0;
     const rise = 6.1 + up * 0.4 + wide * 1.1 + sapView * 3.6;
     const back = 13.4 + up * 1.6 + wide * 3 + sapView * 1.6;
-    const side = 2.6 - up * 0.8;
+    // over the other shoulder when the lorries drive behind the mech's right
+    const side = (2.6 - up * 0.8) * (g.march?.trucks.length ? -1 : 1);
     // from a point over the mech's shoulder outwards, as far as nothing stands between
     const from = { x: m.x + cos * side * 0.5, z: m.z - sin * side * 0.5 };
     const to = { x: m.x + sin * back + cos * side, y: m.y + rise - pitch * 6.5, z: m.z + cos * back - sin * side };

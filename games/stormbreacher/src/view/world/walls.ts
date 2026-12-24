@@ -231,10 +231,7 @@ export function makeMarchWalls(scene: THREE.Scene, mats: WorldMaterials): WorldW
   );
 }
 
-export function makeGate(
-  scene: THREE.Scene,
-  mats: WorldMaterials,
-): { doors: Door[]; gateLine: WorldWall; gateCrack: THREE.Object3D } {
+export function makeGate(scene: THREE.Scene, mats: WorldMaterials): { doors: Door[]; gateLine: WorldWall } {
   const gate = new THREE.Group();
   const doors: Door[] = [];
   for (const s of [-1, 1]) {
@@ -251,12 +248,6 @@ export function makeGate(
     gate.add(mesh);
     doors.push({ m: mesh, s });
   }
-  // shown when the fortress gun's shell has come back to it
-  const cracks = new Build();
-  addCracks(cracks, createRng(77).next, 13, 11, 2.6);
-  const gateCrack = cracks.mesh(mats.conc, mats.glow);
-  gateCrack.visible = false;
-  gate.add(gateCrack);
   gate.position.set(0, 0, GATE_Z + 0.6);
   scene.add(gate);
   const gateLine: WorldWall = {
@@ -271,5 +262,5 @@ export function makeGate(
     ],
   };
   for (const part of gateLine.parts) part.line = gateLine;
-  return { doors, gateLine, gateCrack };
+  return { doors, gateLine };
 }

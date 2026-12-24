@@ -23,7 +23,7 @@ export const DRILL = {
 
 // The four lines of the beach. `need`: the pressure that breaks a part by ramming it. `opens`: what it takes
 // before that: nothing for the wire, the sappers' charges for the sea wall and the inner wall (they open the hole
-// themselves), and the fortress's own shell for the gate (it cracks it, and the charge goes through the crack).
+// themselves), and the fortress's own shell for the gate (thrown back, it blows it in).
 export interface WallDef {
   z: number;
   height: number; // shots pass over this (m)

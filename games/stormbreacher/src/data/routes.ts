@@ -55,7 +55,7 @@ export const ROUTES: Record<MarchId, RouteDef> = {
   },
   capital: {
     startZ: -2900,
-    endZ: -3084,
+    endZ: -3112,
     half: 15,
     walls: [
       across(-2948, LOW, 'charge', 40),

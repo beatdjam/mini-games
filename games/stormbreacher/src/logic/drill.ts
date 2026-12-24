@@ -96,7 +96,7 @@ function shell(g: Game, dt: number): Objective {
       gun.t = 0;
     }
   } else if (gun.st === 'back' && shellLands(g, dt)) {
-    gun.st = 'cracked';
+    gun.st = 'broken';
     g.emit('drillHit', null);
     next(g);
   }

@@ -159,7 +159,7 @@ function atGate(): Game {
   catchShell(g);
   return g;
 }
-test('the gate does not give way to a charge before it is cracked', () => {
+test('the gate does not give way to a charge', () => {
   const g = atGate();
   Object.assign(g.mech, { shell: false, press: 99, z: -215 });
   g.gun.st = 'idle';
@@ -168,18 +168,17 @@ test('the gate does not give way to a charge before it is cracked', () => {
   expect(heard).toContain('bounce');
   expect(g.phase).toBe('play');
 });
-test('letting go throws the fortress shell back: the gate cracks, and a charge with the pressure left breaks it', () => {
+test('letting go throws the fortress shell back: it blows the gate in, and the mech runs through', () => {
   const g = atGate();
-  expect(g.mech.press).toBe(70);
   run(g, still, 1);
-  expect(heard).toContain('gateCrack');
-  expect(g.gun.st).toBe('cracked');
-  expect(g.mech.press).toBeGreaterThanOrEqual(70); // throwing it back costs nothing
-  g.mech.z = -218;
-  run(g, guard, 0.3);
-  run(g, { ...guard, fire: true }, 0.2);
-  expect(heard).toContain('finalCharge');
+  expect(heard).toContain('gate');
   expect(g.phase).toBe('won');
+  expect(g.walls[3].gap).not.toBeNull();
+  expect(heard).not.toContain('finalCharge');
+  run(g, still, 6);
+  expect(heard).toContain('finalCharge');
+  expect(g.gun.st).toBe('done');
+  expect(g.mech.z).toBeLessThan(g.walls[3].z);
 });
 test('a shell thrown past the gate is lost, and the gun loads again', () => {
   const g = atGate();
@@ -187,15 +186,7 @@ test('a shell thrown past the gate is lost, and the gun loads again', () => {
   run(g, { ...still, yaw: 1.2 }, 0.5);
   expect(g.mech.shell).toBe(false);
   expect(g.gun.st).toBe('idle');
-  expect(g.walls[3].parts[0].fuse).toBe(0);
-});
-test('knocked down after the gate is cracked, the crack is still there', () => {
-  const g = atGate();
-  run(g, still, 1);
-  g.checkpoint = { x: 0, z: -172, zone: 3, men: 8, flags: {} };
-  g.phase = 'lost';
-  retrySortie(g);
-  expect(g.gun.st).toBe('cracked');
+  expect(g.walls[3].gap).toBeNull();
 });
 test('letting go throws the walking battery its own shell', () => {
   const g = sortie('church');
@@ -209,13 +200,4 @@ test('letting go throws the walking battery its own shell', () => {
   run(g, still, 1.2);
   expect(heard).toContain('shellBack');
   expect(g.night.walker.hits).toBe(1);
-});
-test('with the gate cracked and the pressure spent, someone mans a gun again', () => {
-  const g = atGate();
-  run(g, still, 1);
-  Object.assign(g.mech, { press: 0, z: -205 });
-  g.enemies = [];
-  g.men = [];
-  run(g, guard, 5);
-  expect(g.enemies.some(e => e.kind === 'nest')).toBe(true);
 });

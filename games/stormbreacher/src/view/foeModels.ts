@@ -9,7 +9,7 @@ export const parts = {
     new Build()
       .box(1.15, 0.95, 0.95, COLOR.grey, 0, 1.75, 0.02, { taper: [0.8, 0.85], c: 0.13 })
       .box(0.72, 0.36, 0.5, COLOR.greyDark, 0, 2.2, -0.28, { c: 0.08 })
-      .box(0.46, 0.09, 0.08, '#ff3a1e', 0, 2.2, -0.55, { glow: 6, c: 0.01 })
+      .box(0.46, 0.09, 0.08, COLOR.enemyEye, 0, 2.2, -0.55, { glow: 6, c: 0.01 })
       .box(0.8, 0.6, 0.42, COLOR.greyDark, 0, 1.75, 0.6, { c: 0.07 })
       .cyl(0.09, 0.12, 0.5, COLOR.dark, -0.25, 2.25, 0.62, { seg: 7 })
       .box(0.75, 0.3, 0.6, COLOR.dark, 0, 1.2, 0, { c: 0.05 })
@@ -48,7 +48,7 @@ export const parts = {
       .box(4.3, 3.1, 0.34, COLOR.grey, 0, 1.95, -0.7, { c: 0.1 })
       .box(4.5, 0.34, 0.5, COLOR.greyDark, 0, 0.62, -0.72, { c: 0.05 })
       .box(4.5, 0.3, 0.46, COLOR.greyDark, 0, 3.38, -0.72, { c: 0.05 })
-      .box(1.5, 0.2, 0.12, '#ff3a1e', 0, 2.75, -0.92, { glow: 5, c: 0.02 })
+      .box(1.5, 0.2, 0.12, COLOR.enemyEye, 0, 2.75, -0.92, { glow: 5, c: 0.02 })
       .box(0.9, 0.9, 1.1, COLOR.red, 0, 1.35, 0.25, { c: 0.1 })
       .box(3.4, 0.24, 1.7, COLOR.dark, 0, 0.72, 0.3, { c: 0.05 });
     body.mirror(s => {

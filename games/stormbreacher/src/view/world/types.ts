@@ -86,7 +86,6 @@ export interface World {
   search: SearchLight[];
   doors: Door[];
   gateLine: WorldWall;
-  gateCrack: THREE.Object3D;
   gun: WorldGun;
   far: THREE.Group;
   ships: THREE.Group[];

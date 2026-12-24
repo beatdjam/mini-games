@@ -25,7 +25,6 @@ export interface BigGuns {
   burstCannon: (c: Ctx, at: Cannon, n: number) => void;
   sendBack: (c: Ctx, d: { ok: boolean; fx: number; fz: number; d: number }) => void;
   burstWalker: (c: Ctx) => void;
-  crackGate: (c: Ctx) => void; // the shell came back: the gate is cracked and the gun above it is hit
   openGate: (c: Ctx) => void;
   reset: (c: Ctx) => void;
 }
@@ -148,15 +147,13 @@ export function createBigGuns(c: Ctx): BigGuns {
   function drawGateGun(ctx: Ctx, dt: number): void {
     const { g, world, fx } = ctx;
     const { gun, mech: m } = g;
-    if (g.zone === 3 && g.phase === 'play' && gun.st !== 'idle' && gun.st !== 'cracked') {
+    if (g.zone === 3 && g.phase === 'play' && gun.st !== 'idle') {
       const yaw = Math.atan2(gun.x, gun.z - GATE_Z) + Math.PI;
       world.gun.turret.rotation.y = damp(world.gun.turret.rotation.y, yaw, 4, dt);
       world.gun.barrel.rotation.x = damp(world.gun.barrel.rotation.x, -0.42, 3, dt);
     }
-    const door = g.walls[3].parts[0];
-    world.gateCrack.visible = door.fuse >= 1 && door.alive;
     // the gun hangs down, burning, once its own shell came back
-    if (gun.st === 'cracked') {
+    if (g.phase === 'won') {
       world.gun.barrel.rotation.x = damp(world.gun.barrel.rotation.x, 0.35, 2, dt);
       if (lookRoll() < 0.25) {
         world.gun.maw.getWorldPosition(p);
@@ -400,14 +397,6 @@ export function createBigGuns(c: Ctx): BigGuns {
         const [x, y, z] = [p.x + lookBetween(-4, 4), p.y + lookBetween(-1, 4), p.z + lookBetween(-3, 3)];
         ctx.fx.boom(x, y, z, lookBetween(1.6, 3), { air: true, metal: true, chunks: 16, shake: 1 });
       }
-    },
-    crackGate(ctx) {
-      for (let i = 0; i < 6; i++) {
-        const [x, y] = [lookBetween(-5, 5), lookBetween(2, 11)];
-        ctx.fx.boom(x, y, GATE_Z + 2, lookBetween(1.6, 3), { metal: true, chunks: 14, shake: 1 });
-      }
-      ctx.world.gun.maw.getWorldPosition(p);
-      ctx.fx.boom(p.x, p.y, p.z, 3, { air: true, metal: true, chunks: 12, shake: 0.6 });
     },
     openGate(ctx) {
       turretFall = 0.01;

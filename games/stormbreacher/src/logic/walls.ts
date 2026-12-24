@@ -88,6 +88,14 @@ export function breakWall(g: Game, w: Wall, p: WallPart): void {
   g.emit('wall', { wall: w, part: p });
   slowDown(g, 0.22, 0.32);
 }
+// something bigger than the mech takes the line away
+export function blowIn(g: Game, w: Wall): void {
+  const [p] = w.parts;
+  p.alive = false;
+  w.gap = p;
+  g.emit('wall', { wall: w, part: p });
+  slowDown(g, 0.18, 0.7);
+}
 // time runs at `rate` for `sec`: the weight of a heavy hit
 export function slowDown(g: Game, rate: number, sec: number): void {
   g.slow = rate;

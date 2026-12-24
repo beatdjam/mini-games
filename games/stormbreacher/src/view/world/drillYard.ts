@@ -8,7 +8,7 @@ import { put } from './put.ts';
 import type { DrillYard, WorldMaterials } from './types.ts';
 
 const WOOD = COLOR.wood;
-const CANVAS = '#6a6a4e';
+const CANVAS = COLOR.canvas;
 
 function addLamps(b: Build): void {
   for (const z of [6, -14, -52, -78])

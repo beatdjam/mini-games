@@ -22,6 +22,7 @@ import {
   wallGoal,
 } from './marchTools.ts';
 import type { Game } from './types.ts';
+import { blowIn } from './walls.ts';
 
 const side = (): number => (roll() < 0.5 ? -1 : 1);
 const barge = (g: Game, x: number, offset = 0): void =>
@@ -313,15 +314,17 @@ const capital: Leg[] = [
   },
   {
     enter(g) {
-      g.walls[2].parts[0].fuse = 1; // their last shell went into the gate
+      blowIn(g, g.walls[2]); // their last shell went into the gate
       tell(g, 'capitalGate', 5);
       fromAhead(g, 6);
+      spawnEnemy(g, 'ram', 0, CAPITAL.gateZ - 18);
+      g.emit('ram', null);
     },
     step(g, march, dt) {
-      trickle(g, march, dt, 7, 5, () => fromAhead(g, 4));
-      return wallGoal(g.walls[2], 'palace');
+      trickle(g, march, dt, 5, 5, () => fromAhead(g, 4));
+      return goTo('palace', ROUTES.capital.endZ);
     },
-    done: g => opened(g, 2),
+    done: g => reached(g, ROUTES.capital.endZ + 5),
   },
 ];
 export const LEGS: Record<MarchId, Leg[]> = { bridge, town, station, capital };

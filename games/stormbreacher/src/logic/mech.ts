@@ -1,7 +1,6 @@
 // The mech: a wall that walks. The shield catches the enemy's fire, and throws it back when it is let go.
-import { GATE_Z } from '../data/field.ts';
 import { MECH, PRESSURE, RETURN } from '../data/tune.ts';
-import { chargeReach, startCharge, stepCharge } from './charge.ts';
+import { startCharge, stepCharge } from './charge.ts';
 import { alive, hurtMech, shoot } from './combat.ts';
 import { between } from './dice.ts';
 import { lockOn } from './lock.ts';
@@ -80,19 +79,10 @@ function stepPressure(g: Game, dt: number): void {
   g.emit('shatter', null);
   hurtMech(g, PRESSURE.burstDamage, m.x, m.z - 1);
 }
-// The cracked gate gives way to a charge from near enough; that one is the last of the mission (logic/gateGun.ts).
-function breaksGate(g: Game, c: Controls): boolean {
-  const m = g.mech;
-  const need = g.walls[g.zone]?.parts[0].need ?? 0;
-  if (g.gun.st !== 'cracked' || m.press < need) return false;
-  const near = Math.hypot(m.x, m.z - GATE_Z) < chargeReach(m.press) + 2;
-  return near && Math.abs(angDiff(c.yaw, yawTo(m.x, m.z, 0, GATE_Z))) < 0.6;
-}
 function release(g: Game, c: Controls): void {
   const m = g.mech;
   if (m.shell) throwShell(g);
   else if (g.gun.st === 'catch') return;
-  else if (breaksGate(g, c)) g.gun.st = 'release';
   else if (m.press >= PRESSURE.minCharge) {
     m.yaw = c.yaw;
     startCharge(g, ...forward(c.yaw));

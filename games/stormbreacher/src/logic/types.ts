@@ -176,7 +176,7 @@ export interface WallPart {
   cx: number;
   need: number;
   alive: boolean;
-  fuse: number; // how far it is prepared, 0..1: the sappers' work, or the crack in the gate
+  fuse: number; // how far it is prepared, 0..1: the sappers' work
 }
 export interface Wall {
   id: number;
@@ -200,7 +200,6 @@ export type ObjectiveKey =
   | 'gate'
   | 'gateAim'
   | 'gateBack'
-  | 'gateCrack'
   | 'church'
   | 'front'
   | 'left'
@@ -262,15 +261,15 @@ export interface Blowing {
   lit: boolean; // the fuse burns; then the hole is open and has to be swept
 }
 export interface GateGun {
-  // aims, is caught, waits on the shield, flies back, the gate is cracked; then the last charge
-  st: 'idle' | 'aim' | 'catch' | 'hold' | 'back' | 'cracked' | 'release' | 'fly' | 'done';
+  // aims, is caught, waits on the shield, flies back (broken: the drill's gun after that); the gate is open, the mech
+  // runs in
+  st: 'idle' | 'aim' | 'catch' | 'hold' | 'back' | 'broken' | 'open' | 'fly' | 'done';
   t: number;
   x: number;
   z: number;
   fx: number;
   fz: number;
   left: number;
-  hit: boolean;
 }
 export interface Walker {
   x: number;
@@ -411,7 +410,6 @@ export interface GameEvents {
   gunFire: { x: number; z: number };
   caught: null;
   holdReady: null;
-  gateCrack: null;
   finalCharge: null;
   gate: null;
   wonStop: null;

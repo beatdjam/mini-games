@@ -1,5 +1,5 @@
-// The last beat of the beach: no charge goes through the gate, but the fortress gun's own shell cracks it. Catch it,
-// throw it back at the gate, and charge through the crack with the pressure it left.
+// The last beat of the beach: no charge goes through the gate, but the fortress gun's own shell does. Catch it, throw it
+// back, and the gate is gone; the mech and the squad pour in.
 import { GATE_Z } from '../data/field.ts';
 import { GATE_GUN } from '../data/tune.ts';
 import { alive, hurtEnemy, hurtMan, hurtMech, say } from './combat.ts';
@@ -12,8 +12,9 @@ import type { Game } from './types.ts';
 import { slowDown } from './walls.ts';
 
 const GATE_WALL = 3;
+const OPEN_SEC = 1.5; // from the blast until the mech runs in
 
-export const idleGun = (): Game['gun'] => ({ st: 'idle', t: 0, x: 0, z: 0, fx: 0, fz: 0, left: 0, hit: false });
+export const idleGun = (): Game['gun'] => ({ st: 'idle', t: 0, x: 0, z: 0, fx: 0, fz: 0, left: 0 });
 
 function track(g: Game, dt: number): void {
   g.gun.x = damp(g.gun.x, g.mech.x, 5, dt);
@@ -36,7 +37,7 @@ function again(g: Game): void {
   g.gun.t = -3;
   say(g, 'sergeant', 'gunAgain', 4);
 }
-function next(g: Game, st: Game['gun']['st'], event: 'holdReady' | 'gateCrack'): void {
+function next(g: Game, st: Game['gun']['st'], event: 'holdReady'): void {
   g.gun.st = st;
   g.gun.t = 0;
   g.emit(event, null);
@@ -61,7 +62,23 @@ function fire(g: Game): void {
   for (const p of g.men) if (Math.hypot(p.x - m.x, p.z - m.z) < 9) hurtMan(g, p, roll() < 0.5 ? 60 : 12);
   if (g.phase === 'play') again(g);
 }
-function letGo(g: Game): void {
+// its own shell takes the gate, and with it everyone who held it
+function burst(g: Game): void {
+  const w = g.walls[GATE_WALL];
+  w.parts[0].alive = false;
+  w.gap = w.parts[0];
+  g.zone = GATE_WALL + 1;
+  g.gun.st = 'open';
+  g.gun.t = 0;
+  g.phase = 'won';
+  g.mech.press = 0;
+  for (const e of g.enemies) e.hp = 0;
+  g.bullets.length = 0;
+  g.zones.length = 0;
+  g.emit('gate', null);
+  slowDown(g, 0.16, 1.1);
+}
+function runIn(g: Game): void {
   const { gun, mech: m } = g;
   const x = clamp(m.x, -4, 4);
   m.yaw = yawTo(m.x, m.z, x, GATE_Z);
@@ -69,9 +86,6 @@ function letGo(g: Game): void {
   gun.st = 'fly';
   gun.t = 0;
   gun.left = Math.hypot(m.x - x, m.z - GATE_Z) + 7;
-  m.press = 0;
-  m.guard = 1;
-  g.phase = 'won';
   g.emit('finalCharge', null);
   slowDown(g, 0.1, 0.25);
 }
@@ -95,20 +109,17 @@ export function stepGateGun(g: Game, dt: number): void {
     else again(g); // thrown past the gate
   } else if (gun.st === 'back') {
     if (!shellLands(g, dt)) return;
-    g.walls[GATE_WALL].parts[0].fuse = 1;
-    // the blast takes the machine guns beside the gate, so the way to the crack is open
-    for (const e of g.enemies) if (e.kind === 'nest') e.doom = g.t + between(0.1, 0.7);
-    next(g, 'cracked', 'gateCrack');
-    slowDown(g, 0.25, 0.5);
-    say(g, 'sergeant', 'gateCrack', 3, true);
-  } else if (gun.st === 'release') letGo(g);
+    burst(g);
+  }
 }
 
-// Runs once the sortie is won: the mech flies into the gate, and the squad pours in.
+// Runs once the sortie is won: the gate falls, the mech runs in through the smoke, and the squad follows.
 export function stepWon(g: Game, dt: number): void {
   const { gun, mech: m } = g;
   if (gun.st !== 'fly') {
     gun.t += dt;
+    if (gun.st === 'open' && gun.t > OPEN_SEC) runIn(g);
+    if (gun.st !== 'done') return;
     m.guard = Math.max(0, m.guard - dt * 2);
     return;
   }
@@ -120,16 +131,6 @@ export function stepWon(g: Game, dt: number): void {
   m.vz = gun.fz * 9;
   m.guard = 1;
   gun.left -= d;
-  if (!gun.hit && m.z < GATE_Z + 4) {
-    const w = g.walls[GATE_WALL];
-    gun.hit = true;
-    w.parts[0].alive = false;
-    w.gap = w.parts[0];
-    g.zone = GATE_WALL + 1;
-    g.emit('gate', null);
-    slowDown(g, 0.16, 1.1);
-    for (const e of g.enemies) e.hp = 0;
-  }
   if (gun.left > 0) return;
   gun.st = 'done';
   gun.t = 0;
