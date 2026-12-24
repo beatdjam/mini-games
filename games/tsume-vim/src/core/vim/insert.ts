@@ -1,32 +1,46 @@
 // INSERT mode: the commands that enter it, the keys typed inside it, and the count repeat on Escape.
-import { firstNonBlank, offsetOf, posAt } from './text.ts';
+import { indentWidth } from './text.ts';
 import type { EditorHost } from './context.ts';
-import { insertText } from './editing.ts';
-import { pushUndo } from './undo.ts';
 import type { Pos } from '../../data/types.ts';
+import { carryMarks, spliceLines } from './editing.ts';
+import { pushUndo } from './undo.ts';
+
+// Enters INSERT at the cursor. undoPushed: the command changed the buffer already, so the typing is part of it.
+export function beginInsert(host: EditorHost, undoPushed: boolean, repeat = 1, opensLine = false): void {
+  host.mode = 'insert';
+  host.insertRepeat = repeat;
+  host.insertOpensLine = opensLine;
+  host.insertKeys = [];
+  host.insertUndoPushed = undoPushed;
+}
 
 export function startInsertCommand(host: EditorHost, key: string, count = 1): void {
-  pushUndo(host);
-  host.insertRepeat = count;
-  host.insertOpensLine = key === 'o' || key === 'O';
-  let pos: Pos;
-  if (key === 'i') {
-    pos = host.normalizeInsert(host.cursor);
-  } else if (key === 'a') {
-    pos = host.normalizeInsert({ line: host.cursor.line, col: host.cursor.col + 1 });
-  } else if (key === 'I') {
-    pos = { line: host.cursor.line, col: firstNonBlank(host.lines, host.cursor.line) };
-  } else if (key === 'A') {
-    pos = { line: host.cursor.line, col: host.line.length };
+  host.repeatable = true;
+  const { line, col } = host.cursor;
+  const opensLine = key === 'o' || key === 'O';
+  if (opensLine) {
+    pushUndo(host);
+    const at = key === 'o' ? line + 1 : line;
+    spliceLines(host, at, 0, ['']);
+    host.cursor = { line: at, col: 0 };
   } else {
-    const line = key === 'o' ? host.cursor.line + 1 : host.cursor.line;
-    host.lines.splice(line, 0, '');
-    pos = { line, col: 0 };
+    const cols: Record<string, number> = { i: col, a: col + 1, I: indentWidth(host.lines, line), A: host.line.length };
+    host.cursor = host.normalizeInsert({ line, col: cols[key] });
   }
-  host.cursor = pos;
-  host.insertStartLine = pos.line;
-  host.insertStartOffset = offsetOf(host.lines, pos);
-  host.mode = 'insert';
+  beginInsert(host, opensLine, count, opensLine);
+}
+
+// Where the arrow keys go. They end the typed text: a count or `.` repeats only what is typed after them.
+function arrowTarget(host: EditorHost, key: string): Pos | null {
+  const { line, col } = host.cursor;
+  if (key === 'ArrowLeft') return { line, col: col - 1 };
+  if (key === 'ArrowRight') return { line, col: col + 1 };
+  if (key === 'ArrowUp') return { line: line - 1, col: Math.min(host.wantedCol, host.lines[line - 1]?.length ?? col) };
+  if (key === 'ArrowDown')
+    return { line: line + 1, col: Math.min(host.wantedCol, host.lines[line + 1]?.length ?? col) };
+  if (key === 'Home') return { line, col: 0 };
+  if (key === 'End') return { line, col: host.line.length };
+  return null;
 }
 
 export function insertKey(host: EditorHost, key: string): boolean {
@@ -34,94 +48,58 @@ export function insertKey(host: EditorHost, key: string): boolean {
     finishInsert(host);
     return true;
   }
-  if (key === 'Enter') {
-    const line = host.line;
-    const head = line.slice(0, host.cursor.col);
-    const tail = line.slice(host.cursor.col);
-    host.lines.splice(host.cursor.line, 1, head, tail);
-    host.cursor = { line: host.cursor.line + 1, col: 0 };
+  const target = arrowTarget(host, key);
+  if (target) {
+    const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+    const inside = target.line >= 0 && target.line < host.lines.length;
+    if (inside) host.moveTo(target, vertical ? host.wantedCol : undefined);
+    beginInsert(host, false);
+    if (host.record) host.record = { keys: ['i'], count: 0, register: null, selection: null };
     return true;
   }
-  if (key === 'Backspace') {
-    if (host.cursor.col > 0) {
-      const line = host.line;
-      host.lines[host.cursor.line] = line.slice(0, host.cursor.col - 1) + line.slice(host.cursor.col);
-      host.cursor = { line: host.cursor.line, col: host.cursor.col - 1 };
-    } else if (host.cursor.line > 0) {
-      const prev = host.lines[host.cursor.line - 1];
-      const line = host.lines[host.cursor.line];
-      host.lines.splice(host.cursor.line - 1, 2, prev + line);
-      host.cursor = { line: host.cursor.line - 1, col: prev.length };
-    }
-    return true;
-  }
-  if (key === 'Delete') {
-    const line = host.line;
-    if (host.cursor.col < line.length) {
-      host.lines[host.cursor.line] = line.slice(0, host.cursor.col) + line.slice(host.cursor.col + 1);
-    } else if (host.cursor.line < host.lines.length - 1) {
-      host.lines.splice(host.cursor.line, 2, line + host.lines[host.cursor.line + 1]);
-    }
-    return true;
-  }
-  if (key === 'ArrowLeft') {
-    host.cursor = { line: host.cursor.line, col: Math.max(0, host.cursor.col - 1) };
-    return true;
-  }
-  if (key === 'ArrowRight') {
-    host.cursor = { line: host.cursor.line, col: Math.min(host.line.length, host.cursor.col + 1) };
-    return true;
-  }
-  if (key === 'ArrowUp' || key === 'ArrowDown') {
-    const line = Math.max(0, Math.min(host.lines.length - 1, host.cursor.line + (key === 'ArrowUp' ? -1 : 1)));
-    host.cursor = { line, col: Math.min(host.cursor.col, host.lines[line].length) };
-    return true;
-  }
-  if (key === 'Home') {
-    host.cursor = { line: host.cursor.line, col: 0 };
-    return true;
-  }
-  if (key === 'End') {
-    host.cursor = { line: host.cursor.line, col: host.line.length };
-    return true;
-  }
-  if (key.length === 1) {
-    const line = host.line;
-    host.lines[host.cursor.line] = line.slice(0, host.cursor.col) + key + line.slice(host.cursor.col);
-    host.cursor = { line: host.cursor.line, col: host.cursor.col + 1 };
-    return true;
-  }
-  return false;
+  if (!edit(host, key)) return false;
+  host.insertKeys.push(key);
+  return true;
 }
 
-// Escape repeats the typed text when the insert had a count, as Vim does.
-function finishInsert(host: EditorHost): void {
-  const repeat = host.insertRepeat;
-  const endLine = host.cursor.line;
-  const endCol = host.cursor.col;
-  if (repeat > 1 && host.insertOpensLine) {
-    const block = host.lines.slice(host.insertStartLine, endLine + 1);
-    const added = Array.from({ length: repeat - 1 }, () => block).flat();
-    host.lines.splice(endLine + 1, 0, ...added);
-    host.cursor = host.normalizeNormal({
-      line: endLine + (repeat - 1) * block.length,
-      col: Math.max(0, endCol - 1),
-    });
-  } else if (repeat > 1) {
-    const endOffset = offsetOf(host.lines, { line: endLine, col: endCol });
-    const typed = host.text.slice(host.insertStartOffset, endOffset);
-    if (!typed) {
-      host.cursor = host.normalizeNormal({ line: endLine, col: Math.max(0, endCol - 1) });
-    } else {
-      const extra = typed.repeat(repeat - 1);
-      insertText(host, extra, posAt(host.lines, endOffset));
-      host.cursor = host.normalizeNormal(posAt(host.lines, endOffset + extra.length - 1));
-    }
+// A typed character, Enter, Backspace or Delete. False when the key does nothing in INSERT.
+function edit(host: EditorHost, key: string): boolean {
+  if (key.length !== 1 && key !== 'Enter' && key !== 'Backspace' && key !== 'Delete') return false;
+  const { line, col } = host.cursor;
+  const text = host.line;
+  if (key === 'Backspace' && line === 0 && col === 0) return true;
+  if (key === 'Delete' && line === host.lines.length - 1 && col === text.length) return true;
+  if (!host.insertUndoPushed) pushUndo(host);
+  host.insertUndoPushed = true;
+  if (key === 'Enter') {
+    host.lines[line] = text.slice(0, col);
+    spliceLines(host, line + 1, 0, [text.slice(col)]);
+    host.cursor = { line: line + 1, col: 0 };
+  } else if (key === 'Backspace' && col === 0) {
+    host.cursor = { line: line - 1, col: host.lines[line - 1].length };
+    carryMarks(host, line, line - 1, host.cursor.col);
+    host.lines[line - 1] += text;
+    spliceLines(host, line, 1);
+  } else if (key === 'Backspace') {
+    host.lines[line] = text.slice(0, col - 1) + text.slice(col);
+    host.cursor = { line, col: col - 1 };
+  } else if (key === 'Delete' && col === text.length) {
+    carryMarks(host, line + 1, line, col);
+    host.lines[line] += host.lines[line + 1];
+    spliceLines(host, line + 1, 1);
+  } else if (key === 'Delete') {
+    host.lines[line] = text.slice(0, col) + text.slice(col + 1);
   } else {
-    host.cursor = host.normalizeNormal({ line: endLine, col: Math.max(0, endCol - 1) });
+    host.lines[line] = text.slice(0, col) + key + text.slice(col);
+    host.cursor = { line, col: col + 1 };
   }
+  return true;
+}
+
+// Escape types the text again when the insert had a count, as Vim does. `o` opens a new line each time.
+function finishInsert(host: EditorHost): void {
+  const again = host.insertOpensLine ? ['Enter', ...host.insertKeys] : host.insertKeys;
+  for (let i = 1; i < host.insertRepeat; i++) for (const key of again) edit(host, key);
   host.mode = 'normal';
-  host.anchor = null;
-  host.insertRepeat = 1;
-  host.insertOpensLine = false;
+  host.cursor = host.normalizeNormal({ line: host.cursor.line, col: host.cursor.col - 1 });
 }

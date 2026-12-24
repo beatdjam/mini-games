@@ -3,19 +3,20 @@
 import type { Pos } from '../../data/types.ts';
 import { before } from './text.ts';
 import { Registers } from './registers.ts';
-import type { Find, Mode, Operator, Pending, Search, Snapshot } from './types.ts';
+import type { Change, Find, Mode, Operator, Pending, Search, SelectionSize, Snapshot } from './types.ts';
 import type { EditorHost } from './context.ts';
 import { normalKey } from './normal.ts';
 import { commandKey } from './command.ts';
 import { insertKey } from './insert.ts';
 import { visualKey } from './visual.ts';
 import { searchKey } from './search.ts';
-import { redo } from './undo.ts';
 import { handleTracked } from './replay.ts';
 
 export class EditorCore implements EditorHost {
   lines: string[];
   cursor: Pos;
+  wantedCol = 0;
+  aimed = false;
   mode: Mode = 'normal';
   anchor: Pos | null = null;
   readonly registers = new Registers();
@@ -30,27 +31,26 @@ export class EditorCore implements EditorHost {
   count = 0;
   lastFind: Find | null = null;
   lastSearch: Search | null = null;
-  // the mode to go back to after a search, so / in visual keeps the selection
   searchReturn: Mode = 'normal';
-  // the operator waiting for the pattern after / or ?
-  operatorSearch: { op: Operator; count: number } | null = null;
+  searchCount = 1;
+  searchOperator: Operator | null = null;
   undoStack: Snapshot[] = [];
   redoStack: Snapshot[] = [];
-  // the keys of the change being recorded, and the keys of the last finished change (for `.`)
-  record: string[] | null = null;
-  recordText = '';
-  lastChange: string[] | null = null;
+  record: Change | null = null;
+  lastChange: Change | null = null;
+  repeatable = false;
+  lastSelection: SelectionSize | null = null;
   replaying = false;
   undoPushedForReplay = false;
-  // how many times the text typed in the current insert is repeated (3i#)
   insertRepeat = 1;
-  insertStartLine = 0;
-  insertStartOffset = 0;
+  insertKeys: string[] = [];
   insertOpensLine = false;
+  insertUndoPushed = false;
 
   constructor(lines: string[], cursor: Pos, marks: Record<string, Pos> = {}) {
     this.lines = lines.length ? [...lines] : [''];
     this.cursor = this.normalizeNormal(cursor);
+    this.wantedCol = this.cursor.col;
     for (const [name, pos] of Object.entries(marks)) this.marks[name] = this.normalizeNormal(pos);
   }
 
@@ -95,14 +95,6 @@ export class EditorCore implements EditorHost {
   }
 
   handle(key: string): boolean {
-    if (key === 'C-r') {
-      if (this.mode === 'normal') {
-        const count = this.takeCount() || 1;
-        for (let i = 0; i < count; i++) redo(this);
-        return true;
-      }
-      return false;
-    }
     if (this.mode === 'insert') return insertKey(this, key);
     if (this.mode === 'search') return searchKey(this, key);
     if (this.mode === 'command') return commandKey(this, key);
@@ -110,9 +102,11 @@ export class EditorCore implements EditorHost {
     return normalKey(this, key);
   }
 
-  moveTo(pos: Pos): void {
-    const visual = this.mode === 'visual' || this.mode === 'visual-line';
-    this.cursor = visual ? this.normalizeVisual(pos) : this.normalizeNormal(pos);
+  moveTo(pos: Pos, wantedCol = pos.col): void {
+    // Visual mode can sit on the line's end, after the last character
+    this.cursor = this.mode === 'normal' ? this.normalizeNormal(pos) : this.normalizeInsert(pos);
+    this.wantedCol = wantedCol;
+    this.aimed = true;
   }
 
   takeCount(): number {
@@ -124,13 +118,6 @@ export class EditorCore implements EditorHost {
   normalizeNormal(pos: Pos): Pos {
     const line = Math.max(0, Math.min(this.lines.length - 1, pos.line));
     const col = Math.max(0, Math.min(Math.max(0, this.lines[line].length - 1), pos.col));
-    return { line, col };
-  }
-
-  // Visual mode can sit on the newline after the last character.
-  normalizeVisual(pos: Pos): Pos {
-    const line = Math.max(0, Math.min(this.lines.length - 1, pos.line));
-    const col = Math.max(0, Math.min(this.lines[line].length, pos.col));
     return { line, col };
   }
 

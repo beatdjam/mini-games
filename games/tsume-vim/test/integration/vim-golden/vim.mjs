@@ -38,9 +38,9 @@ for s:case in readfile(s:dir .. '/in.jsonl')
   call setline(1, s:c.lines)
   exe "normal! a \\<BS>\\<Esc>"
   set ul=1000
-  if has_key(s:c, 'mark')
-    call setpos("'m", [0, s:c.mark[0] + 1, s:c.mark[1] + 1, 0])
-  endif
+  for [s:name, s:at] in items(s:c.marks)
+    call setpos("'" .. s:name, [0, s:at[0] + 1, s:at[1] + 1, 0])
+  endfor
   call cursor(s:c.start[0] + 1, s:c.start[1] + 1)
   normal! m'
   silent! call feedkeys(eval('"' .. s:c.keys .. '"'), 'tx')
@@ -53,7 +53,7 @@ qa!
 
 const escapeKey = key => (SPECIAL[key] ? `\\<${SPECIAL[key]}>` : key.replace(/[\\"]/g, '\\$&'));
 
-// cases: { lines, start: [line, col], keys: string[], mark?: [line, col] } (mark is where mark m is set).
+// cases: { lines, start: [line, col], keys: string[], marks: { name: [line, col] } }.
 // Each result is { lines, cursor: [line, col], reg, type }: the buffer, and the unnamed register with its type (v / V).
 export function runVim(cases) {
   const dir = mkdtempSync(join(tmpdir(), 'vim-golden-'));

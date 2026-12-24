@@ -1,20 +1,21 @@
 // The pending-key table: once a key starts something (an operator, `g`, `f`, `m`, `r`, ...), the next key is
 // looked up by the kind of pending state and finishes or extends it.
-import { findCharOnLine, firstNonBlank, isDigit, textObject as resolveTextObject } from './text.ts';
+import { findCharOnLine, firstNonBlank, isDigit } from './text.ts';
 import { MAX_COUNT } from './context.ts';
 import type { EditorHost } from './context.ts';
+import type { Motion, Operator, Pending } from './types.ts';
 import { replaceChars } from './editing.ts';
-import { MOTION_KINDS, operatorMotionKind, resolveGMotion } from './motion.ts';
-import { applyLineOp, applyOperator, operatorMotion } from './operator.ts';
-import { repeatSearchTarget, searchWordTarget } from './search.ts';
-import type { MotionKind, Pending } from './types.ts';
-
-type PendingHandler = (host: EditorHost, pending: Pending, key: string) => boolean;
+import { isJump, resolveMotion, withJump } from './motion.ts';
+import { textObject } from './objects.ts';
+import { applyLineOp, applyOperator } from './operator.ts';
+import { startSearch, repeatSearch, searchWord } from './search.ts';
 
 // visual.ts finishes `vi` / `va` and a visual `r` itself: they act on the selection.
 type VisualKind = 'visualText' | 'visualReplace';
+type Kind = Exclude<Pending['kind'], VisualKind>;
+type Handler<K extends Kind> = (host: EditorHost, pending: Extract<Pending, { kind: K }>, key: string) => boolean;
 
-const HANDLERS: Record<Exclude<Pending['kind'], VisualKind>, PendingHandler> = {
+const HANDLERS: { [K in Kind]: Handler<K> } = {
   op: handleOp,
   opFind: handleOpFind,
   opG: handleOpG,
@@ -28,201 +29,158 @@ const HANDLERS: Record<Exclude<Pending['kind'], VisualKind>, PendingHandler> = {
   replace: handleReplace,
 };
 
+// Every handler starts with nothing pending, and sets it again when it needs another key.
 export function pendingKey(host: EditorHost, key: string): boolean {
-  const pending = host.pending;
+  const { pending } = host;
   if (!pending || pending.kind === 'visualText' || pending.kind === 'visualReplace') return false;
+  host.pending = null;
   if (key === 'Escape') {
-    host.pending = null;
     host.count = 0;
     return true;
   }
-  return HANDLERS[pending.kind](host, pending, key);
+  // the table pairs each kind with its own handler, which the index type cannot say
+  const handler = HANDLERS[pending.kind] as Handler<Kind>;
+  return handler(host, pending, key);
 }
 
-function handleOp(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'op') return false;
-  if (isDigit(key) && !(key === '0' && pending.count2 === 0)) {
-    pending.count2 = Math.min(MAX_COUNT, pending.count2 * 10 + Number(key));
+// Whether `key` adds a digit to a count that is `count` so far (0 is a digit only after another).
+export const isCountKey = (key: string, count: number): boolean => isDigit(key) && (key !== '0' || count > 0);
+export const addDigit = (count: number, key: string): number => Math.min(MAX_COUNT, count * 10 + Number(key));
+
+export const findDirection = (key: string): { dir: 1 | -1; till: boolean } | null => {
+  const at = 'fFtT'.indexOf(key);
+  return key.length !== 1 || at < 0 ? null : { dir: at % 2 ? -1 : 1, till: at > 1 };
+};
+
+type Of<K extends Pending['kind']> = Extract<Pending, { kind: K }>;
+
+function handleOp(host: EditorHost, pending: Of<'op'>, key: string): boolean {
+  const { op } = pending;
+  if (isCountKey(key, pending.count2)) {
+    host.pending = { ...pending, count2: addDigit(pending.count2, key) };
     return true;
   }
+  const typed = pending.count > 0 || pending.count2 > 0;
   const total = (pending.count || 1) * (pending.count2 || 1);
-  const explicit = pending.count > 0 || pending.count2 > 0;
-  if (key === pending.op) {
-    applyLineOp(host, pending.op, total);
-    host.pending = null;
+  const count = typed ? total : 0;
+  if (key === op) {
+    applyLineOp(host, op, total);
     return true;
   }
-  if (key === 'f' || key === 'F' || key === 't' || key === 'T') {
-    host.pending = {
-      kind: 'opFind',
-      op: pending.op,
-      count: total,
-      dir: key === 'f' || key === 't' ? 1 : -1,
-      till: key === 't' || key === 'T',
-    };
+  const find = findDirection(key);
+  if (find) {
+    host.pending = { kind: 'opFind', op, count, ...find };
     return true;
   }
   if (key === '/' || key === '?') {
-    host.operatorSearch = { op: pending.op, count: total };
-    host.pending = null;
-    host.searchReturn = 'normal';
-    host.mode = 'search';
-    host.searchText = '';
-    host.searchDirection = key === '/' ? 1 : -1;
+    startSearch(host, key, total, op);
     return true;
   }
-  if (key === 'n' || key === 'N') {
-    host.pending = null;
-    if (!host.lastSearch) return true;
-    const to = repeatSearchTarget(host, key, total);
-    if (to) applyOperator(host, pending.op, { to, inclusive: false, linewise: false });
-    return true;
-  }
-  if (key === '*' || key === '#') {
-    host.pending = null;
-    const to = searchWordTarget(host, key === '*' ? 1 : -1, total);
-    if (to) applyOperator(host, pending.op, { to, inclusive: false, linewise: false });
+  if (key === 'n' || key === 'N' || key === '*' || key === '#') {
+    const to = key === 'n' || key === 'N' ? repeatSearch(host, key, total) : searchWord(host, key, total);
+    if (to) withJump(host, () => applyOperator(host, op, { to, inclusive: false, linewise: false }));
     return true;
   }
   if (key === "'" || key === '`') {
-    host.pending = { kind: 'opMark', op: pending.op, linewise: key === "'" };
+    host.pending = { kind: 'opMark', op, linewise: key === "'" };
     return true;
   }
   if (key === 'i' || key === 'a') {
-    host.pending = { kind: 'opText', op: pending.op, around: key === 'a' };
+    host.pending = { kind: 'opText', op, around: key === 'a', count: total };
     return true;
   }
   if (key === 'g') {
-    host.pending = { kind: 'opG', op: pending.op, count: total };
+    host.pending = { kind: 'opG', op, count };
     return true;
   }
-  const motion = operatorMotion(host, pending.op, key, total, explicit);
-  if (!motion) {
-    // a motion that fails (dk on the first line, a missing df) does nothing
-    if (MOTION_KINDS[key] !== undefined) {
-      host.pending = null;
-      return true;
-    }
-    return false;
-  }
-  applyOperator(host, pending.op, motion);
-  host.pending = null;
-  return true;
+  return operateTo(host, op, key, count);
 }
 
-function handleOpFind(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'opFind') return false;
-  if (key.length !== 1) {
-    host.pending = null;
-    return false;
-  }
-  const to = findCharOnLine(host.lines, host.cursor, key, pending.dir, pending.till, pending.count);
-  host.pending = null;
+function find(host: EditorHost, pending: Of<'find'> | Of<'opFind'>, key: string): Motion | null {
+  const { dir, till, count } = pending;
   // Vim remembers the character even when the search fails, for ; and ,
-  host.lastFind = { char: key, dir: pending.dir, till: pending.till };
-  if (!to) return true;
-  const kind: MotionKind = pending.dir === 1 ? 'inclusive' : 'exclusive';
-  applyOperator(host, pending.op, { to, inclusive: kind === 'inclusive', linewise: false });
+  host.lastFind = { char: key, dir, till };
+  const to = findCharOnLine(host.lines, host.cursor, key, dir, till, count);
+  return to && { to, inclusive: dir === 1, linewise: false };
+}
+
+function handleOpFind(host: EditorHost, pending: Of<'opFind'>, key: string): boolean {
+  if (key.length !== 1) return false;
+  applyOperator(host, pending.op, find(host, pending, key));
   return true;
 }
 
-function handleOpG(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'opG') return false;
-  host.pending = null;
-  const motion = resolveGMotion(host.lines, host.cursor, key, pending.count);
-  if (!motion) return true;
-  const moveKey = key === 'g' ? 'gg' : `g${key}`;
-  const kind = operatorMotionKind(host.lastFind, moveKey, motion);
-  applyOperator(host, pending.op, { ...motion, inclusive: kind === 'inclusive', linewise: kind === 'linewise' });
+function handleFind(host: EditorHost, pending: Of<'find'>, key: string): boolean {
+  if (key.length !== 1) return false;
+  const motion = find(host, pending, key);
+  if (motion) host.moveTo(motion.to);
   return true;
 }
 
-function handleOpMark(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'opMark') return false;
-  host.pending = null;
-  if (!/^[a-z]$/.test(key) || !host.marks[key]) return true;
-  const target = host.marks[key];
-  const to = pending.linewise ? { line: target.line, col: firstNonBlank(host.lines, target.line) } : { ...target };
-  applyOperator(host, pending.op, { to, inclusive: false, linewise: pending.linewise });
+function handleOpG(host: EditorHost, pending: Of<'opG'>, key: string): boolean {
+  return operateTo(host, pending.op, `g${key}`, pending.count);
+}
+
+function operateTo(host: EditorHost, op: Operator, key: string, count: number): boolean {
+  const motion = resolveMotion(host, key, count, op);
+  if (motion && isJump(key)) withJump(host, () => applyOperator(host, op, motion));
+  else applyOperator(host, op, motion);
+  return motion !== undefined;
+}
+
+function handleG(host: EditorHost, pending: Of<'g'>, key: string): boolean {
+  const motion = resolveMotion(host, `g${key}`, pending.count);
+  if (motion) {
+    const move = (): void => host.moveTo(motion.to, motion.wantedCol);
+    if (key === 'g') withJump(host, move);
+    else move();
+  }
+  return motion !== undefined;
+}
+
+function handleOpText(host: EditorHost, pending: Of<'opText'>, key: string): boolean {
+  const view = { lines: host.lines, cursor: host.cursor, anchor: null };
+  applyOperator(host, pending.op, textObject(view, key, pending.around, pending.count));
   return true;
 }
 
-function handleOpText(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'opText') return false;
-  host.pending = null;
-  const range = resolveTextObject(host.lines, host.cursor, key, pending.around);
-  if (!range) return true;
-  applyOperator(host, pending.op, { ...range, linewise: false });
-  return true;
-}
-
-function handleG(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'g') return false;
-  host.pending = null;
-  const count = pending.count > 0 ? pending.count : 1;
-  const motion = resolveGMotion(host.lines, host.cursor, key, count);
-  if (!motion) return true;
-  if (key === 'g') host.lastJump = { ...host.cursor };
-  host.moveTo(motion.to);
-  return true;
-}
-
-function handleRegister(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'register') return false;
-  host.pending = null;
-  if (!/^[a-zA-Z"]$/.test(key)) return true;
+function handleRegister(host: EditorHost, _pending: Of<'register'>, key: string): boolean {
+  if (!/^[a-zA-Z"]$/.test(key)) return false;
   host.registers.select(key);
   return true;
 }
 
-function handleMark(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'mark') return false;
-  host.pending = null;
-  if (!/^[a-z]$/.test(key)) return true;
+function handleMark(host: EditorHost, _pending: Of<'mark'>, key: string): boolean {
+  if (!/^[a-z]$/.test(key)) return false;
   host.marks[key] = { ...host.cursor };
   return true;
 }
 
-function handleJumpMark(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'jumpMark') return false;
-  host.pending = null;
-  if (key === '`') {
-    if (!host.lastJump) return true;
-    const target = { ...host.lastJump };
-    host.lastJump = { ...host.cursor };
-    host.moveTo(target);
-    return true;
-  }
-  if (key === "'") {
-    if (!host.lastJump) return true;
-    const target = { line: host.lastJump.line, col: firstNonBlank(host.lines, host.lastJump.line) };
-    host.lastJump = { ...host.cursor };
-    host.moveTo(target);
-    return true;
-  }
-  if (!/^[a-z]$/.test(key) || !host.marks[key]) return true;
-  const target = host.marks[key];
-  const to = pending.linewise ? { line: target.line, col: firstNonBlank(host.lines, target.line) } : { ...target };
-  host.lastJump = { ...host.cursor };
-  host.moveTo(to);
+function markMotion(host: EditorHost, name: string, linewise: boolean): Motion | null {
+  const mark = name === "'" || name === '`' ? host.lastJump : host.marks[name];
+  if (!mark) return null;
+  const line = Math.min(mark.line, host.lines.length - 1);
+  const col = linewise ? firstNonBlank(host.lines, line) : Math.min(mark.col, Math.max(0, host.lines[line].length - 1));
+  return { to: { line, col }, inclusive: false, linewise };
+}
+
+function handleOpMark(host: EditorHost, pending: Of<'opMark'>, key: string): boolean {
+  const motion = markMotion(host, key, pending.linewise);
+  if (motion) withJump(host, () => applyOperator(host, pending.op, motion));
   return true;
 }
 
-function handleFind(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'find') return false;
-  host.pending = null;
-  if (key.length !== 1) return false;
-  const to = findCharOnLine(host.lines, host.cursor, key, pending.dir, pending.till, pending.count);
-  // Vim remembers the character even when the search fails, for ; and ,
-  host.lastFind = { char: key, dir: pending.dir, till: pending.till };
-  if (to) host.moveTo(to);
+function handleJumpMark(host: EditorHost, pending: Of<'jumpMark'>, key: string): boolean {
+  const motion = markMotion(host, key, pending.linewise);
+  if (motion) withJump(host, () => host.moveTo(motion.to));
   return true;
 }
 
-function handleReplace(host: EditorHost, pending: Pending, key: string): boolean {
-  if (pending.kind !== 'replace') return false;
-  host.pending = null;
+function handleReplace(host: EditorHost, pending: Of<'replace'>, key: string): boolean {
   if (key.length !== 1) return false;
   replaceChars(host, key, pending.count);
   return true;
 }
+
+export const operatorKey = (key: string): Operator | null =>
+  key === 'd' || key === 'c' || key === 'y' || key === '>' || key === '<' ? key : null;

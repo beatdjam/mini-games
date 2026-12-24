@@ -1,268 +1,163 @@
-// Buffer edits that are not tied to one operator: x/X/D/C/s/S, put, J, ~, r, >/< and the line/range helpers.
+// Changes to the buffer: the line and range helpers every edit goes through, and the edits that are not operators
+// (put, J, ~, r, Ctrl-a/x).
 import type { Pos } from '../../data/types.ts';
-import {
-  adjustNumber as adjustNumberInLine,
-  before,
-  firstNonBlank,
-  joinLinesAt,
-  offsetOf,
-  posAt,
-  samePos,
-} from './text.ts';
+import { adjustNumber as adjustNumberInLine, firstNonBlank, joinLinesAt } from './text.ts';
 import type { EditorHost } from './context.ts';
+import type { Register } from './types.ts';
 import { pushUndo } from './undo.ts';
 
 const INDENT = '  ';
 
-export function adjustNumber(host: EditorHost, delta: number, count: number): void {
-  const result = adjustNumberInLine(host.line, host.cursor.col, delta, count);
-  if (!result) return;
-  pushUndo(host);
-  host.lines[host.cursor.line] = result.line;
-  host.cursor = host.normalizeNormal({ line: host.cursor.line, col: result.col });
+// Moves every mark and the last jump, or drops them where `moved` gives null.
+function adjustMarks(host: EditorHost, moved: (pos: Pos) => Pos | null): void {
+  const marks = Object.entries(host.marks).map(([name, pos]) => [name, moved(pos)] as const);
+  host.marks = Object.fromEntries(marks.filter((mark): mark is [string, Pos] => mark[1] !== null));
+  host.lastJump = host.lastJump && moved(host.lastJump);
 }
 
-export function simpleEdit(host: EditorHost, key: string): void {
-  const count = host.takeCount() || 1;
-  if (key === 'x' || key === 'X') {
-    deleteChars(host, key === 'x' ? count : -count);
-    return;
-  }
-  if (key === 'D') {
-    deleteToEnd(host, false, count);
-    return;
-  }
-  if (key === 'C') {
-    deleteToEnd(host, true, count);
-    return;
-  }
-  if (key === 's') {
-    pushUndo(host);
-    deleteChars(host, count, false);
-    host.mode = 'insert';
-    return;
-  }
-  if (key === 'S') {
-    replaceLines(host, count);
-    return;
-  }
-  if (key === 'Y') {
-    yankLines(host, host.cursor.line, Math.min(host.lines.length - 1, host.cursor.line + count - 1));
-  }
+// Replaces `remove` lines from `at` with `insert`. Marks below move along; marks on lines that go are dropped.
+export function spliceLines(host: EditorHost, at: number, remove: number, insert: string[] = []): void {
+  host.lines.splice(at, remove, ...insert);
+  const shift = insert.length - remove;
+  if (!shift) return;
+  adjustMarks(host, pos => {
+    if (pos.line >= at + remove) return { line: pos.line + shift, col: pos.col };
+    return pos.line >= at + insert.length ? null : pos;
+  });
 }
 
-export function yankLines(host: EditorHost, from: number, to: number): void {
-  host.registers.store(host.lines.slice(from, to + 1).join('\n'), true);
+// The marks of a line whose text now stands on another line, `by` columns further right.
+export function carryMarks(host: EditorHost, from: number, to: number, by: number): void {
+  adjustMarks(host, pos => (pos.line === from ? { line: to, col: Math.max(0, pos.col + by) } : pos));
 }
 
-export function deleteChars(host: EditorHost, count: number, record = true): void {
-  if (count === 0) return;
-  const dir = count > 0 ? 1 : -1;
-  const n = Math.min(Math.abs(count), dir > 0 ? host.line.length - host.cursor.col : host.cursor.col);
-  if (n <= 0) return;
-  const line = host.line;
-  const start = dir > 0 ? host.cursor.col : host.cursor.col - n;
-  if (record) pushUndo(host);
-  host.registers.store(line.slice(start, start + n), false);
-  host.lines[host.cursor.line] = line.slice(0, start) + line.slice(start + n);
-  host.cursor = host.normalizeNormal({ line: host.cursor.line, col: start });
+// The column just past the end of a range on its last line. A range never reaches past the line's end.
+const endCol = (lines: string[], to: Pos, inclusive: boolean): number =>
+  Math.min(lines[to.line].length, to.col + (inclusive ? 1 : 0));
+
+export function rangeText(lines: string[], from: Pos, to: Pos, inclusive: boolean): string {
+  const end = endCol(lines, to, inclusive);
+  if (from.line === to.line) return lines[from.line].slice(from.col, end);
+  return [lines[from.line].slice(from.col), ...lines.slice(from.line + 1, to.line), lines[to.line].slice(0, end)].join(
+    '\n',
+  );
 }
 
-export function deleteToEnd(host: EditorHost, insert: boolean, count = 1): void {
-  if (!host.line.length) {
-    if (insert) host.mode = 'insert';
-    return;
-  }
-  pushUndo(host);
-  const start = host.cursor.col;
-  const n = Math.max(1, count);
-  const endLine = Math.min(host.lines.length - 1, host.cursor.line + n - 1);
-  const removed =
-    host.line.slice(start) +
-    (endLine > host.cursor.line ? '\n' + host.lines.slice(host.cursor.line + 1, endLine + 1).join('\n') : '');
-  host.registers.store(removed, false);
-  const head = host.line.slice(0, start);
-  if (n > 1 && !head) {
-    host.lines.splice(host.cursor.line, endLine - host.cursor.line + 1);
-    if (!host.lines.length) host.lines = [''];
-  } else {
-    host.lines.splice(host.cursor.line, endLine - host.cursor.line + 1, head);
-  }
-  const line = Math.min(host.cursor.line, host.lines.length - 1);
-  host.cursor = insert
-    ? { line, col: Math.min(start, host.lines[line].length) }
-    : host.normalizeNormal({ line, col: Math.max(0, start - 1) });
-  if (insert) host.mode = 'insert';
-}
-
-export function replaceLines(host: EditorHost, count: number): void {
-  pushUndo(host);
-  const from = host.cursor.line;
-  const to = Math.min(host.lines.length - 1, from + Math.max(1, count) - 1);
-  const removed = host.lines.slice(from, to + 1);
-  host.registers.store(removed.join('\n'), true);
-  host.lines.splice(from, to - from + 1, '');
-  host.cursor = { line: from, col: 0 };
-  host.mode = 'insert';
-}
-
-export function replaceChars(host: EditorHost, char: string, count: number): void {
-  const n = Math.min(Math.max(1, count), host.line.length - host.cursor.col);
-  if (n <= 0) return;
-  const from = { ...host.cursor };
-  const to = { line: host.cursor.line, col: host.cursor.col + n - 1 };
-  replaceRange(host, from, to, char);
-  host.cursor = { line: host.cursor.line, col: host.cursor.col + n - 1 };
-}
-
-// Replaces every character in the range with `char`, keeping newlines.
-export function replaceRange(host: EditorHost, from: Pos, to: Pos, char: string): void {
-  pushUndo(host);
-  const start = offsetOf(host.lines, from);
-  const end = offsetOf(host.lines, to) + 1;
-  const text = host.text;
-  host.lines = (text.slice(0, start) + text.slice(start, end).replace(/[^\n]/g, char) + text.slice(end)).split('\n');
-}
-
-export function toggleCase(host: EditorHost, count: number): void {
-  const n = Math.min(Math.max(1, count), host.line.length - host.cursor.col);
-  if (n <= 0) return;
-  const from = { ...host.cursor };
-  const to = { line: host.cursor.line, col: host.cursor.col + n - 1 };
-  toggleRange(host, from, to);
-  host.cursor = host.normalizeNormal({ line: from.line, col: from.col + n });
-}
-
-// Swaps the case of every character in the range, keeping newlines.
-export function toggleRange(host: EditorHost, from: Pos, to: Pos): void {
-  pushUndo(host);
-  const start = offsetOf(host.lines, from);
-  const end = offsetOf(host.lines, to) + 1;
-  const text = host.text;
-  const swapped = text
-    .slice(start, end)
-    .replace(/[^\n]/g, c => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()));
-  host.lines = (text.slice(0, start) + swapped + text.slice(end)).split('\n');
-}
-
-export function joinLines(host: EditorHost, count: number): void {
-  const start = host.cursor.line;
-  if (start >= host.lines.length - 1) return;
-  const n = Math.min(Math.max(2, count), host.lines.length - start);
-  joinRange(host, start, start + n - 1);
-}
-
-// Visual J always joins down: a one-line selection joins the next line too.
-export function joinSelected(host: EditorHost, from: number, to: number): void {
-  if (from >= host.lines.length - 1) return;
-  joinRange(host, from, Math.max(to, from + 1));
-}
-
-function joinRange(host: EditorHost, from: number, to: number): void {
-  pushUndo(host);
-  const end = Math.min(to, host.lines.length - 1);
-  const { text, col } = joinLinesAt(host.lines, from, end);
-  host.lines.splice(from, end - from + 1, text);
-  host.cursor = host.normalizeNormal({ line: from, col });
-}
-
-export function put(host: EditorHost, beforeCursor: boolean, count: number): void {
-  const reg = host.registers.read();
-  if (!reg || (!reg.text && !reg.linewise)) return;
-  pushUndo(host);
-  if (reg.linewise) {
-    const at = host.cursor.line + (beforeCursor ? 0 : 1);
-    const block = Array.from({ length: count }, () => reg.text).join('\n');
-    insertLines(host, block, at);
-    host.cursor = host.normalizeNormal({ line: at, col: firstNonBlank(host.lines, at) });
-    return;
-  }
-  const at = beforeCursor ? host.cursor.col : host.line.length === 0 ? 0 : host.cursor.col + 1;
-  const text = reg.text.repeat(count);
-  const pos = { line: host.cursor.line, col: at };
-  insertText(host, text, pos);
-  if (!text.includes('\n')) {
-    host.cursor = { line: pos.line, col: Math.max(0, at + text.length - 1) };
-  } else {
-    // a put that spans lines leaves the cursor on its first inserted character
-    host.cursor = { line: pos.line, col: at };
-  }
-  host.cursor = host.normalizeNormal(host.cursor);
+export function removeRange(host: EditorHost, from: Pos, to: Pos, inclusive: boolean): void {
+  const { lines } = host;
+  lines[from.line] = lines[from.line].slice(0, from.col) + lines[to.line].slice(endCol(lines, to, inclusive));
+  if (to.line > from.line) carryMarks(host, to.line, from.line, from.col);
+  spliceLines(host, from.line + 1, to.line - from.line);
 }
 
 // Inserts text at pos, splitting the line where the text has newlines.
 export function insertText(host: EditorHost, text: string, pos: Pos): void {
   const line = host.lines[pos.line];
-  const parts = (line.slice(0, pos.col) + text + line.slice(pos.col)).split('\n');
-  host.lines.splice(pos.line, 1, ...parts);
+  const [first, ...rest] = (line.slice(0, pos.col) + text + line.slice(pos.col)).split('\n');
+  host.lines[pos.line] = first;
+  spliceLines(host, pos.line + 1, 0, rest);
 }
 
-// Inserts text as whole lines above `line`.
-export function insertLines(host: EditorHost, text: string, line: number): void {
-  host.lines.splice(line, 0, ...text.split('\n'));
+// Rewrites the characters of a range, line by line.
+export function mapRange(host: EditorHost, from: Pos, to: Pos, change: (text: string) => string): void {
+  for (let line = from.line; line <= to.line; line++) {
+    const text = host.lines[line];
+    const start = line === from.line ? from.col : 0;
+    const end = line === to.line ? Math.min(text.length, to.col + 1) : text.length;
+    host.lines[line] = text.slice(0, start) + change(text.slice(start, end)) + text.slice(end);
+  }
 }
 
-// Visual p/P: delete the selection, then put the register in its place.
-export function putVisual(host: EditorHost, from: Pos, to: Pos, linewise: boolean, keepUnnamed: boolean): void {
-  const reg = host.registers.read();
+export const swapCase = (text: string): string =>
+  text.replace(/./g, c => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()));
+
+export function adjustNumber(host: EditorHost, delta: number, count: number): void {
+  host.repeatable = true;
+  const result = adjustNumberInLine(host.line, host.cursor.col, delta, count);
+  // Vim counts this as a change even when the line has no number
   pushUndo(host);
-  let start: Pos;
-  if (linewise) {
-    const removed = host.lines.slice(from.line, to.line + 1);
-    if (!keepUnnamed) host.registers.store(removed.join('\n'), true);
-    host.lines.splice(from.line, to.line - from.line + 1);
-    start = { line: Math.min(from.line, host.lines.length), col: 0 };
-  } else {
-    const removed = removeRange(host, from, to, true);
-    if (!keepUnnamed) host.registers.store(removed, false);
-    start = { ...from };
-  }
-  if (!reg || (!reg.text && !reg.linewise)) {
-    if (!host.lines.length) host.lines = [''];
-    host.cursor = host.normalizeNormal(start);
-    return;
-  }
-  if (linewise) {
-    insertLines(host, reg.text, start.line);
-    const col = reg.linewise ? firstNonBlank(host.lines, start.line) : 0;
-    host.cursor = host.normalizeNormal({ line: start.line, col });
-    return;
-  }
-  if (reg.linewise) {
-    insertText(host, `\n${reg.text}\n`, start);
-    const col = firstNonBlank(host.lines, start.line + 1);
-    host.cursor = host.normalizeNormal({ line: start.line + 1, col });
-    return;
-  }
-  insertText(host, reg.text, start);
-  host.cursor = host.normalizeNormal(
-    reg.text.includes('\n') ? start : { line: start.line, col: start.col + reg.text.length - 1 },
-  );
+  if (!result) return;
+  host.lines[host.cursor.line] = result.line;
+  host.cursor = { line: host.cursor.line, col: result.col };
 }
 
-// Removes a characterwise range and returns the removed text.
-export function removeRange(host: EditorHost, from: Pos, to: Pos, inclusive: boolean): string {
-  const a = before(from, to) || samePos(from, to) ? from : to;
-  const b = before(from, to) || samePos(from, to) ? to : from;
-  const start = offsetOf(host.lines, a);
-  let end = offsetOf(host.lines, b) + (inclusive ? 1 : 0);
-  // an exclusive motion that lands at the start of the next line stops at the end of this one
-  if (!inclusive && b.col === 0 && b.line > a.line)
-    end = offsetOf(host.lines, { line: b.line - 1, col: host.lines[b.line - 1].length });
-  const text = host.text.slice(start, end);
-  const rest = host.text.slice(0, start) + host.text.slice(end);
-  host.lines = rest.length ? rest.split('\n') : [''];
-  host.cursor = host.normalizeNormal(posAt(host.lines, Math.min(start, rest.length)));
-  return text;
-}
-
-export function indentLines(host: EditorHost, from: number, to: number, dir: 1 | -1): void {
+// `3r#` needs three characters: with fewer left on the line it does nothing.
+export function replaceChars(host: EditorHost, char: string, count: number): void {
+  const { line, col } = host.cursor;
+  if (col + count > host.line.length) return;
+  host.repeatable = true;
   pushUndo(host);
+  const to = { line, col: col + count - 1 };
+  mapRange(host, host.cursor, to, text => char.repeat(text.length));
+  host.cursor = to;
+}
+
+export function toggleCase(host: EditorHost, count: number): void {
+  if (!host.line) return;
+  host.repeatable = true;
+  pushUndo(host);
+  const { line, col } = host.cursor;
+  mapRange(host, host.cursor, { line, col: col + count - 1 }, swapCase);
+  host.cursor = host.normalizeNormal({ line, col: col + count });
+}
+
+// Joins `count` lines, at least two. `J` on the last line does nothing; a larger count joins what there is.
+export function joinLines(host: EditorHost, count: number): void {
+  const from = host.cursor.line;
+  const left = host.lines.length - from;
+  if (count <= 2 && left < 2) return;
+  // `.` repeats the lines there were, not the count
+  if (host.record && count > left) host.record.count = left;
+  host.repeatable = true;
+  pushUndo(host);
+  if (left < 2) {
+    host.cursor = { line: from, col: 0 };
+    return;
+  }
+  const lines = Math.min(Math.max(2, count), left);
+  const { text, col, shifts } = joinLinesAt(host.lines, from, from + lines - 1);
+  shifts.forEach((by, i) => carryMarks(host, from + 1 + i, from, by));
+  host.lines[from] = text;
+  spliceLines(host, from + 1, lines - 1);
+  host.cursor = host.normalizeNormal({ line: from, col });
+}
+
+export function indentLines(host: EditorHost, from: number, to: number, dir: 1 | -1, amount = 1): void {
+  const width = INDENT.length * amount;
   for (let line = from; line <= to; line++) {
     const text = host.lines[line];
     if (text === '') continue; // empty lines get no indent
-    if (dir > 0) host.lines[line] = INDENT + text;
-    else host.lines[line] = text.startsWith(INDENT) ? text.slice(INDENT.length) : text.replace(/^ {1,2}/, '');
+    host.lines[line] = dir > 0 ? ' '.repeat(width) + text : text.replace(new RegExp(`^ {1,${width}}`), '');
   }
-  host.cursor = host.normalizeNormal({ line: from, col: firstNonBlank(host.lines, from) });
+  host.cursor = { line: from, col: firstNonBlank(host.lines, from) };
+}
+
+export function put(host: EditorHost, before: boolean, count: number): void {
+  const register = host.registers.read();
+  host.repeatable = true;
+  if (!register) return;
+  pushUndo(host);
+  putRegister(host, register, before, count);
+}
+
+// Puts the text before or after the cursor. Lines go above or below it, or between the halves of the line when it
+// is split at the cursor (a put over selected characters).
+export function putRegister(host: EditorHost, reg: Register, before: boolean, count: number, splitLine = false): void {
+  const { line } = host.cursor;
+  const col = before ? host.cursor.col : Math.min(host.line.length, host.cursor.col + 1);
+  if (reg.linewise) {
+    const block = Array.from({ length: count }, () => reg.text.split('\n')).flat();
+    if (splitLine) insertText(host, '\n', { line, col });
+    const at = before && !splitLine ? line : line + 1;
+    spliceLines(host, at, 0, block);
+    host.cursor = { line: at, col: firstNonBlank(host.lines, at) };
+    return;
+  }
+  const text = reg.text.repeat(count);
+  insertText(host, text, { line, col });
+  // text that spans lines leaves the cursor on its first character
+  host.cursor = host.normalizeNormal({
+    line,
+    col: text === '' ? host.cursor.col : text.includes('\n') ? col : col + text.length - 1,
+  });
 }

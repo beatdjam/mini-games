@@ -215,9 +215,6 @@ describe('editor', () => {
     const paren = new Editor(['if (ready) {'], { line: 0, col: 0 });
     type(paren, ['c', 'i', '(', 'd', 'o', 'n', 'e', 'Escape']);
     expect(paren.lines).toEqual(['if (done) {']);
-    const word = new Editor(['hello world'], { line: 0, col: 5 });
-    type(word, ['c', 'i', 'w', 'g', 'o', 'o', 'd', 'Escape']);
-    expect(word.lines).toEqual(['hello good']);
   });
 
   test('text objects: words, quotes and brackets', () => {
@@ -648,5 +645,117 @@ describe('editor', () => {
     const many = new Editor(['x 0x1f -5 Abc'], { line: 0, col: 2 });
     type(many, ['1', '2', 'C-x']);
     expect(many.lines).toEqual(['x 0x13 -5 Abc']);
+  });
+
+  // Each of these is also in vim-golden, with what the real Vim does; here they are by name.
+  test('dl deletes the last character of a line', () => {
+    const editor = new Editor(['cat'], { line: 0, col: 2 });
+    type(editor, ['d', 'l']);
+    expect(editor.lines).toEqual(['ca']);
+  });
+
+  test('ciw on a space changes the space', () => {
+    const editor = new Editor(['hello world'], { line: 0, col: 5 });
+    type(editor, ['c', 'i', 'w', '_', 'Escape']);
+    expect(editor.lines).toEqual(['hello_world']);
+  });
+
+  test('j and k keep the column across a shorter line, and $ keeps the end', () => {
+    const editor = new Editor(['alpha', 'b', 'charlie'], { line: 0, col: 4 });
+    type(editor, ['j', 'j']);
+    expect(editor.cursor).toEqual({ line: 2, col: 4 });
+    type(editor, ['$', 'k', 'k']);
+    expect(editor.cursor).toEqual({ line: 0, col: 4 });
+  });
+
+  test('w stops on an empty line', () => {
+    const editor = new Editor(['one', '', 'two'], { line: 0, col: 0 });
+    type(editor, ['w']);
+    expect(editor.cursor).toEqual({ line: 1, col: 0 });
+  });
+
+  test('a count that runs past the last line reaches it, and fails only from there', () => {
+    const editor = new Editor(['a', 'b', 'c'], { line: 1, col: 0 });
+    type(editor, ['5', '+']);
+    expect(editor.cursor.line).toBe(2);
+    type(editor, ['2', 'd', 'd']);
+    expect(editor.lines).toEqual(['a', 'b', 'c']);
+  });
+
+  test('3r needs three characters', () => {
+    const editor = new Editor(['ab'], { line: 0, col: 0 });
+    type(editor, ['3', 'r', 'x']);
+    expect(editor.lines).toEqual(['ab']);
+  });
+
+  test('* looks for the word after the cursor when it is on punctuation', () => {
+    const editor = new Editor(['(foo) foo'], { line: 0, col: 0 });
+    type(editor, ['*']);
+    expect(editor.cursor).toEqual({ line: 0, col: 6 });
+  });
+
+  test('a count before / and m does not leak into the next command', () => {
+    const editor = new Editor(['a b a b a', 'x'], { line: 0, col: 0 });
+    type(editor, ['2', '/', 'a', 'Enter']);
+    expect(editor.cursor).toEqual({ line: 0, col: 8 });
+    type(editor, ['3', 'm', 'q', '0', 'x']);
+    expect(editor.lines).toEqual([' b a b a', 'x']);
+  });
+
+  test('an insert that types nothing is not a change to undo', () => {
+    const editor = new Editor(['abc'], { line: 0, col: 0 });
+    type(editor, ['x', 'i', 'Escape', 'u']);
+    expect(editor.lines).toEqual(['abc']);
+  });
+
+  test('. repeats a change of a selection, of the same size', () => {
+    const editor = new Editor(['aabbcc'], { line: 0, col: 0 });
+    type(editor, ['v', 'l', 'd', '.']);
+    expect(editor.lines).toEqual(['cc']);
+  });
+
+  test('. repeats the last command that ran, even when it changed no text', () => {
+    const editor = new Editor(['a1', 'b2'], { line: 0, col: 1 });
+    type(editor, ['~', 'j', '0', '.']);
+    expect(editor.lines).toEqual(['a1', 'B2']);
+  });
+
+  test('a count on . replaces the one typed after the operator', () => {
+    const editor = new Editor(['a b c d e f'], { line: 0, col: 0 });
+    type(editor, ['d', '3', 'w', '2', '.']);
+    expect(editor.lines).toEqual(['f']);
+  });
+
+  test('a register name stays selected while a count is typed', () => {
+    const editor = new Editor(['a b c'], { line: 0, col: 0 });
+    type(editor, ['"', 'q', '2', 'd', 'w', 'x', '"', 'q', 'p']);
+    expect(editor.lines).toEqual(['a b ']);
+  });
+
+  test('marks move with their line, and go when it is deleted', () => {
+    const editor = new Editor(['one', 'two', 'three'], { line: 2, col: 0 });
+    type(editor, ['m', 'a', 'g', 'g', 'd', 'd', "'", 'a']);
+    expect(editor.cursor).toEqual({ line: 1, col: 0 });
+    type(editor, ['d', 'd', "'", 'a', 'x']);
+    expect(editor.lines).toEqual(['wo']);
+  });
+
+  test('leaving visual mode past the end of a line puts the cursor back on it', () => {
+    const editor = new Editor(['ab', 'cd'], { line: 0, col: 0 });
+    type(editor, ['v', '$', 'Escape', 'x']);
+    expect(editor.lines).toEqual(['a', 'cd']);
+  });
+
+  test('di( across lines leaves the brackets on lines of their own', () => {
+    const editor = new Editor(['f(', '  a,', '  b', ')'], { line: 1, col: 2 });
+    type(editor, ['d', 'i', '(']);
+    expect(editor.lines).toEqual(['f(', ')']);
+  });
+
+  test(':s works without the last slash and leaves the cursor on the first non-blank', () => {
+    const editor = new Editor(['  old value'], { line: 0, col: 6 });
+    type(editor, [':', 's', '/', 'o', 'l', 'd', '/', 'n', 'e', 'w', 'Enter']);
+    expect(editor.lines).toEqual(['  new value']);
+    expect(editor.cursor).toEqual({ line: 0, col: 2 });
   });
 });

@@ -9,9 +9,10 @@ function runEngine(c) {
   const core = new EditorCore(
     c.lines,
     { line: c.start[0], col: c.start[1] },
-    { m: { line: c.mark[0], col: c.mark[1] } },
+    { m: { line: c.marks.m[0], col: c.marks.m[1] } },
   );
   core.lastJump = { ...core.cursor };
+  core.registers.unnamed = { text: '', linewise: false };
   let unhandled = null;
   for (const key of c.keys) if (!core.feed(key)) unhandled ??= key;
   if (core.mode !== 'normal' || core.pending) core.feed('Escape');
@@ -22,6 +23,7 @@ function runEngine(c) {
     reg: reg.text + (reg.linewise ? '\n' : ''),
     type: reg.linewise ? 'V' : 'v',
     unhandled,
+    nothingToRepeat: c.keys.includes('.') && !core.lastChange,
   };
 }
 
@@ -35,6 +37,8 @@ for (const family of Object.keys(FAMILIES)) {
   results.forEach((vim, i) => {
     const c = cases[i];
     const ours = runEngine(c);
+    // with nothing to repeat yet, Vim repeats the setup of the buffer
+    if (ours.nothingToRepeat) return;
     let kind = null;
     if (JSON.stringify(ours.lines) !== JSON.stringify(vim.lines)) kind = 'text';
     else if (ours.cursor.join() !== vim.cursor.join()) kind = 'cursor';

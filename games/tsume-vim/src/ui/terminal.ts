@@ -342,7 +342,8 @@ function renderBuffer(): void {
       body.append(span);
     }
     if (insertHere && editor.cursor.col >= line.length) body.append(insertCursor());
-    if (editor.mode !== 'insert' && editor.cursor.line === lineIndex && line.length === 0) {
+    // an empty line, or the line's end in VISUAL
+    if (editor.mode !== 'insert' && editor.cursor.line === lineIndex && editor.cursor.col >= line.length) {
       const cursor = document.createElement('span');
       cursor.className = 'cur';
       cursor.textContent = '\u00a0';

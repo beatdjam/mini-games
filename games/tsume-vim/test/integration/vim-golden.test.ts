@@ -1,52 +1,48 @@
 // Compares the engine with the real Vim 9.1 results in vim-golden/cases.json (made by vim-golden/generate.mjs).
 import { describe, expect, test } from 'vitest';
 import raw from './vim-golden/cases.json?raw';
-import { Editor } from '../../src/core/vim/editor.ts';
+import { EditorCore } from '../../src/core/vim/core.ts';
 
-type GoldenCase = {
-  group: string;
-  lines: string[];
-  start: [number, number];
-  keys: string;
-  lines_after: string[];
-  cursor: [number, number];
+type At = [number, number];
+type Golden = {
+  // `mark` is where mark m stands
+  buffers: { lines: string[]; mark: At }[];
+  // family, buffer, start, keys, then what Vim made of them: lines, cursor, and the unnamed register (in an array
+  // when it is characters rather than lines)
+  cases: [string, number, At, string, string[], At, string | [string]][];
 };
 
-const SPECIAL: Record<string, string> = { Esc: 'Escape', CR: 'Enter' };
+const NAMES: Record<string, string> = { Esc: 'Escape', CR: 'Enter', BS: 'Backspace', Del: 'Delete' };
 const keysOf = (keys: string): string[] =>
   keys
-    .split(/(<[A-Za-z-]+>)/)
-    .flatMap(part => (/^<[A-Za-z-]+>$/.test(part) ? [SPECIAL[part.slice(1, -1)] ?? part.slice(1, -1)] : [...part]));
+    .split(/(<(?:Esc|CR|BS|Del|C-[arx]|Arrow[A-Z][a-z]+|Home|End)>)/)
+    .flatMap(part => (/^<.+>$/.test(part) ? [NAMES[part.slice(1, -1)] ?? part.slice(1, -1)] : [...part]));
+const pos = ([line, col]: At) => ({ line, col });
 
 // cases.json is written by generate.mjs in exactly this shape
-const cases = JSON.parse(raw) as GoldenCase[];
-const groups = [...new Set(cases.map(c => c.group))];
+const { buffers, cases } = JSON.parse(raw) as Golden;
 
 describe('vim golden', () => {
-  for (const group of groups) {
-    const groupCases = cases.filter(c => c.group === group);
-    test(group, () => {
+  for (const family of new Set(cases.map(c => c[0]))) {
+    const group = cases.filter(c => c[0] === family);
+    test(family, () => {
       const failures: string[] = [];
-      for (const c of groupCases) {
-        const editor = new Editor(c.lines, { line: c.start[0], col: c.start[1] }, { m: { line: 3, col: 6 } });
-        let unhandled: string | null = null;
-        for (const key of keysOf(c.keys)) {
-          if (!editor.feed(key)) {
-            unhandled = key;
-            break;
-          }
-        }
-        const linesOk = JSON.stringify(editor.lines) === JSON.stringify(c.lines_after);
-        const cursorOk = editor.cursor.line === c.cursor[0] && editor.cursor.col === c.cursor[1];
-        if (!unhandled && linesOk && cursorOk) continue;
-        const actual = unhandled
-          ? `unhandled ${JSON.stringify(unhandled)}`
-          : `${JSON.stringify(editor.lines)} @${editor.cursor.line},${editor.cursor.col}`;
+      for (const [, buffer, start, keys, ...vim] of group) {
+        const { lines, mark } = buffers[buffer];
+        const editor = new EditorCore(lines, pos(start), { m: pos(mark) });
+        editor.lastJump = pos(start);
+        editor.registers.unnamed = { text: '', linewise: false };
+        const unhandled = keysOf(keys).filter(key => !editor.feed(key));
+        const { text, linewise } = editor.registers.unnamed;
+        const register = linewise ? `${text}\n` : [text];
+        const ours = [editor.lines, [editor.cursor.line, editor.cursor.col], register];
+        if (!unhandled.length && JSON.stringify(ours) === JSON.stringify(vim)) continue;
         failures.push(
-          `@${c.start[0]},${c.start[1]} ${c.keys}\n  engine ${actual}\n  vim    ${JSON.stringify(c.lines_after)} @${c.cursor[0]},${c.cursor[1]}`,
+          `${JSON.stringify(lines)} @${start} ${keys} ${unhandled.length ? `(unhandled ${unhandled})` : ''}\n` +
+            `  engine ${JSON.stringify(ours)}\n  vim    ${JSON.stringify(vim)}`,
         );
       }
-      expect(failures, `${group}: ${failures.length} of ${groupCases.length} cases differ`).toEqual([]);
+      expect(failures, `${family}: ${failures.length} of ${group.length} cases differ`).toEqual([]);
     });
   }
 });

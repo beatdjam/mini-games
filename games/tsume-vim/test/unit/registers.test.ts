@@ -27,6 +27,7 @@ describe('registers', () => {
     registers.select('a');
     registers.finishKey(false);
     registers.finishKey(true);
-    expect(registers.read()).toEqual({ text: '', linewise: false });
+    registers.store('plain', false);
+    expect(registers.read()).toEqual({ text: 'plain', linewise: false });
   });
 });

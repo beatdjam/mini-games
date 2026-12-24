@@ -1,12 +1,13 @@
 // The key sequences compare.mjs tries, by family, and the buffers and starting cursors they run on.
-const BUFFERS = [
+export const BUFFERS = [
   ['foo (bar) baz', '  qux "x y" end', '', 'one {two} three', 'last line 42'],
   ['if (a[0] < f(x, y)) {', '  s = \'it\' + "q";  ', '  ', '}', '', '', 'a.b-c  d_e'],
   ['  lead', 'x', 'tail  ', '', 'foo foo.foo', '-7 0x0f 009'],
   ['single, line; here'],
   ['', 'a', ''],
 ];
-const MARKS = [
+// where mark m stands in each buffer
+export const MARKS = [
   [3, 6],
   [1, 4],
   [4, 5],
@@ -75,7 +76,7 @@ export const FAMILIES = {
     ...cross(['v'], OBJECTS, ['d']),
     ...cross(['vi(', 'viw', 'va"', 'v2', 'vl', 'V'], ['i(', 'iw', 'aw', 'i"'], ['d']),
   ],
-  vop: cross(['yiw', 'yy'], ['v', 'vl', 'vj', 'vk', 'vb', 'v$', 'V', 'Vj', 'v2j'], VISUAL_OPS),
+  vop: cross(['yiw', 'yy'], ['v', 'vl', 'vj', 'vk', 'vb', 'v$', 'V', 'Vj', 'Vk', 'v2j'], VISUAL_OPS),
   vcount: cross(['v', 'V', 'vj'], ['2>', '3J', '2p', '2~'], ['']).map(k => `yiw${k}`),
   change1: CHANGES,
   undo: cross(CHANGES, ['u', 'u<C-r>', 'wxuu', 'wx2u<C-r>']),
@@ -85,6 +86,7 @@ export const FAMILIES = {
     ...['"a2dw"aP', '"ayyddp"aP', '"ayiwV"ap', '"ayiwv"ap"aP', '"add"ap.', '"ayy"byw"bP"ap', 'yiwxP', 'yiw"axP', '"bp'],
     ...['"ayyjdd"ap', '"add"Add"ap', '"ayiwcw<Esc>"ap', '"acw#<Esc>"ap', '"aD"ap', '"aJ', '"a~', 'dwu"ap', 'yyvd"ap'],
   ],
+  mark: cross(CHANGES, ["'mx", '`mx', "u'mx", "G''x", 'G``x']),
   insert: [
     ...['i<Del><Esc>', 'A<Del><Esc>', 'i<BS><BS><Esc>', 'I<BS><Esc>', 'i<ArrowLeft>#<Esc>', 'i<ArrowRight>#<Esc>'],
     ...['i<ArrowUp>#<Esc>', 'i<ArrowDown>#<Esc>', 'i<Home>#<Esc>', 'i<End>#<Esc>', '2iab<CR><Esc>', '2A<CR>x<Esc>'],
@@ -134,13 +136,24 @@ function starts(lines) {
   return lines.flatMap((line, row) => Array.from({ length: Math.max(1, line.length) }, (_, col) => [row, col]));
 }
 
+// Where the comparison and the game knowingly differ:
+// - Vim's `.` after `v$` overflows a column number and selects towards the start of the line.
+// - Vim tells a buffer with no lines from one with an empty line; the game always has a line. It matters once the
+//   only line is deleted.
+// - A `.` that fails leaves its typed text to run as commands, but only because the keys are fed under :silent!.
+// - `.` types a Backspace again that had nothing to delete.
+export function isKnownDifference({ lines, text }) {
+  if (!/\./.test(text)) return lines.length === 1 && /dd|[vV].*d|yyVp/.test(text) && text.length > 4;
+  return lines.length === 1 || /^(v\$|i<BS>|[23]?(cc|[CS])#|ci|V|v[li]|yyV|3J)/.test(text) || text.endsWith('.u');
+}
+
 // Every sequence of a family from every cursor position of every buffer (one position each for the random ones).
 export function casesOf(family) {
   return BUFFERS.flatMap((lines, b) => {
     const all = starts(lines);
     return FAMILIES[family].flatMap((text, i) => {
       const at = family === 'random' ? [all[i % all.length]] : all;
-      return at.map(start => ({ lines, start, mark: MARKS[b], text, keys: keysOf(text) }));
+      return at.map(start => ({ lines, buffer: b, start, marks: { m: MARKS[b] }, text, keys: keysOf(text) }));
     });
   });
 }
