@@ -29,18 +29,18 @@ function pin(mission: Mission, seed: number, skill: number, care = true): string
 test('the beach', () => {
   expect([pin('beach', 1, 0.8), pin('beach', 2, 0.3), pin('beach', 3, 0.8, false)]).toMatchInlineSnapshot(`
     [
-      "won 9140 frames, 2 deaths, 16 lost, 35021c4a",
-      "won 10045 frames, 2 deaths, 24 lost, 3e2b75f3",
-      "not yet 18000 frames, 6 deaths, 63 lost, 5d2ca6bf",
+      "won 6251 frames, 0 deaths, 7 lost, 589d0f3d",
+      "won 6127 frames, 0 deaths, 8 lost, f4ac014e",
+      "won 6358 frames, 0 deaths, 13 lost, 61c200fa",
     ]
   `);
 });
 test('the church', () => {
   expect([pin('church', 5, 0.8), pin('church', 6, 0.3), pin('church', 7, 0.8, false)]).toMatchInlineSnapshot(`
     [
-      "won 7961 frames, 0 deaths, 2 lost, c09c27c7",
-      "won 9995 frames, 1 deaths, 5 lost, 5eafbc77",
-      "not yet 18000 frames, 7 deaths, 8 lost, 39e3e347",
+      "won 7964 frames, 0 deaths, 2 lost, 2936a4fe",
+      "won 9115 frames, 1 deaths, 14 lost, b4c008db",
+      "not yet 18000 frames, 8 deaths, 11 lost, 125b71ae",
     ]
   `);
 });

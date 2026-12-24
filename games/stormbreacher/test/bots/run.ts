@@ -10,7 +10,7 @@ export interface RunOptions {
   seed: number;
   skill?: number;
   care?: boolean;
-  shield?: 'always' | 'never'; // overrides what the bot does with the shield (default: it opens and shuts)
+  shield?: 'always' | 'never'; // overrides what the bot does with the shield (default: it takes the volleys and lets go)
   maxSec?: number;
   each?: (g: Game, frame: number) => void;
 }

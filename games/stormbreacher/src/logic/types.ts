@@ -36,7 +36,6 @@ export interface Mech {
   hp: number;
   hurtT: number; // seconds since the last hit
   guard: number; // the shield: 0 down .. 1 up
-  guardT: number; // seconds it has been up
   press: number; // 0..100
   took: number; // the pressure this one stand has taken
   over: number; // seconds at 100
@@ -297,7 +296,7 @@ export interface RadioLine {
 export interface GameEvents {
   radio: RadioLine;
   guard: { up: boolean };
-  volley: { k: number };
+  returnFire: { k: number };
   crit: { k: number };
   shatter: null;
   charge: { k: number; crit: boolean };
@@ -399,8 +398,6 @@ export interface Game {
   mortar: { on: boolean; t: number; every: number };
   gun: GateGun;
   mark: { e: Enemy; ready: number; at: number } | null; // whom the squad shoots at
-  volley: number; // seconds left of the volley
-  volleyK: number;
   salvo: Salvo;
   sappers: SapperJob | null;
   blowing: Blowing | null;

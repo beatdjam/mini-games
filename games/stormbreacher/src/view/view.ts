@@ -92,9 +92,9 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
     const { sound, g } = ctx;
     sound.level = musicLevel();
     if (!sound.rainBed || !sound.hum) return;
-    sound.rainBed.k.gain.value = 0.035 * (1 - ctx.dawn);
-    sound.hum.k.gain.value = g.mech.guard * g.mech.press * 0.0022;
-    sound.hum.b.frequency.value = 80 + g.mech.press * 2.2;
+    sound.rainBed.gain.gain.value = 0.035 * (1 - ctx.dawn);
+    sound.hum.gain.gain.value = g.mech.guard * g.mech.press * 0.0022;
+    sound.hum.filter.frequency.value = 80 + g.mech.press * 2.2;
   }
   return {
     ctx,

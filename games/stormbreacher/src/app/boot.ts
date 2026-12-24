@@ -18,6 +18,7 @@ const END_AFTER: Record<Mission, number> = { beach: 11.5, church: 13 }; // secon
 
 export interface App {
   view: View;
+  ready: Promise<void>; // the figures are loaded, a sortie can start
   start: (mission: Mission) => void;
   retry: () => void;
   // the dev hooks and the tests play through this: it stands in for the player's hands
@@ -38,7 +39,8 @@ export function boot(): App {
   let pausedFrom: Mode = 'play';
   let settled = false;
 
-  const app: App = { view, start, retry, pilot: null };
+  const loaded = view.load();
+  const app: App = { view, ready: loaded, start, retry, pilot: null };
   const input: Input = createInput(canvas, {
     look: () => ctx,
     turning: () => ctx.mode === 'play' || ctx.mode === 'intro',
@@ -157,7 +159,7 @@ export function boot(): App {
   LOOP.render = () => view.render(1 / 60);
   startLoop();
   wirePage();
-  view.load().then(ready, () => {
+  loaded.then(ready, () => {
     el('#loading').dataset.i18n = 'app.failed';
     setLang(lang);
   });

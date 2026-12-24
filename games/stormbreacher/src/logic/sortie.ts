@@ -23,7 +23,6 @@ const newMech = (): Mech => ({
   hp: MECH.hp,
   hurtT: 9,
   guard: 0,
-  guardT: 0,
   press: 0,
   took: 0,
   over: 0,
@@ -78,8 +77,6 @@ export function newSortie(mission: Mission, emit: Emit, roster: readonly string[
     mortar: { on: false, t: 3, every: 3.6 },
     gun: idleGun(),
     mark: null,
-    volley: 0,
-    volleyK: 0,
     salvo: { st: 'rest', t: 0, line: 0 },
     sappers: null,
     blowing: null,
@@ -135,7 +132,6 @@ export function retrySortie(g: Game): void {
   const c = g.checkpoint;
   const m = g.mech;
   g.salvo = { st: 'rest', t: 0, line: 0 };
-  g.volley = 0;
   g.enemies.length = 0;
   g.bullets.length = 0;
   g.zones.length = 0;

@@ -128,11 +128,19 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       feel.kick = 1;
       say.pop(t('pop.press', { n: Math.round(d.pressure) }), 'press');
     },
-    volley(d, c) {
-      hud.countVolley();
+    returnFire(d, c) {
+      const m = c.g.mech;
+      const [x, z] = [m.x - Math.sin(m.yaw) * 2.4, m.z - Math.cos(m.yaw) * 2.4];
+      hud.countReturn();
       c.sound.volley(d.k);
-      say.pop(d.k > 0.75 ? t('pop.volleyFull') : t('pop.volley'), 'good');
-      if (d.k > 0.75) atLeast(c, 0.3);
+      say.pop(d.k > 0.75 ? t('pop.backFull') : t('pop.back'), 'press');
+      for (let i = 0; i < 5; i++) {
+        const [px, py] = [x + around(2) * Math.cos(m.yaw), m.y + lookBetween(1, 4)];
+        c.fx.fire(px, py, z, 0.9 + d.k, { l: 0.12, sp: 0.4, vy: 0, c: [9, 6, 3] });
+      }
+      c.fx.light(x, m.y + 3, z, 3 + 5 * d.k, 0.2);
+      c.feel.kick = Math.max(c.feel.kick, 0.5 + d.k);
+      atLeast(c, 0.15 + 0.3 * d.k);
     },
     crit: (_d, c) => c.sound.crit(),
     deny: d => say.pop(t('pop.deny', { n: d.need }), 'bad'),

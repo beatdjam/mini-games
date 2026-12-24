@@ -15,7 +15,7 @@ export const MECH = {
   mercy: 0.13, // each time it went down, the next try takes this much less damage...
   mercyMax: 0.4, // ...up to this
 };
-// The shield turns fire into pressure (0..100). The charge spends it; what one stand took sets the squad's next volley.
+// The shield turns fire into pressure (0..100). The charge spends it; what one stand took also flies back when it is let go.
 export const PRESSURE = {
   minCharge: 20,
   critSec: 2.4, // at 100 the plates hold this long, then burst
@@ -34,14 +34,22 @@ export const SQUAD = {
   hp: 46,
   mend: 5, // hp a second when nothing is hitting them
   range: 40,
-  shutRange: 11, // with the shield up they only look after themselves
   lockRange: 52,
-  damage: 8,
-  lockDamage: 11,
-  lockNestDamage: 26,
+  damage: 3,
+  lockDamage: 4,
+  lockNestDamage: 10,
 };
-// The squad's volley when the shield opens: k = what the shield took / fullAt (0..1).
-export const VOLLEY = { fullAt: 20, sec: 0.9, secPerK: 1.5, power: 1.2, powerPerK: 1.3, idlePower: 0.6 };
+// Letting the shield go throws back what it caught: k = what this stand took / fullAt (0..1).
+export const RETURN = {
+  fullAt: 20,
+  least: 2, // took less than this: nothing to throw
+  rounds: 4,
+  roundsPerK: 14,
+  damage: 16,
+  damagePerK: 10,
+  cone: 0.55, // rad to each side of the way the mech faces
+  range: 38,
+};
 // The enemy line keeps time: reload, level the rifles, fire together.
 export const SALVO = { rest: 2.3, aim: 0.95, fire: 1.35, range: 32, shots: 5 };
 export const SAPPERS = { men: 4, sec: 10, thickSec: 15, near: 27, fuseSec: 3 };

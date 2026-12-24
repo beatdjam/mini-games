@@ -4,14 +4,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import humanUrl from '../../assets/human.glb?url';
 import type { Man, Wounded } from '../logic/types.ts';
+import { Build } from './geo.ts';
 
-type Point3 = [number, number, number];
 type Soldier = Man | Wounded;
 type AnimationName = 'Run' | 'Walk' | 'Idle' | 'Death';
 
 const ANIMATION_NAMES: AnimationName[] = ['Run', 'Walk', 'Idle', 'Death'];
 const UP = new THREE.Vector3(0, 1, 0);
-const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 const aimQuaternion = new THREE.Quaternion();
 const parentQuaternion = new THREE.Quaternion();
 const upperPosition = new THREE.Vector3();
@@ -27,14 +26,6 @@ const rightDirection = new THREE.Vector3();
 const polePoint = new THREE.Vector3();
 const rifleEuler = new THREE.Euler();
 const workQuaternion = new THREE.Quaternion();
-
-interface PartOptions {
-  rx?: number;
-  ry?: number;
-  rz?: number;
-  c?: number;
-  seg?: number;
-}
 
 interface Parts {
   helmet: THREE.BufferGeometry;
@@ -62,126 +53,31 @@ export interface Squad {
   pose(s: SoldierView, man: Soldier, dt: number): void;
 }
 
-// A box whose corners and long edges are chamfered.
-function chamfer(width: number, height: number, depth: number, bevel: number): THREE.BufferGeometry {
-  const cut = Math.min(bevel, width * 0.45, height * 0.45, depth * 0.45);
-  const vertex = (axis: number, sx: number, sy: number, sz: number): Point3 => {
-    if (axis === 0) return [(sx * width) / 2, sy * (height / 2 - cut), sz * (depth / 2 - cut)];
-    if (axis === 1) return [sx * (width / 2 - cut), (sy * height) / 2, sz * (depth / 2 - cut)];
-    return [sx * (width / 2 - cut), sy * (height / 2 - cut), (sz * depth) / 2];
-  };
-  const out: number[] = [];
-  const triangle = (a: Point3, b: Point3, c: Point3): void => {
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const middle =
-      normal[0] * (a[0] + b[0] + c[0]) + normal[1] * (a[1] + b[1] + c[1]) + normal[2] * (a[2] + b[2] + c[2]);
-    if (middle >= 0) out.push(...a, ...b, ...c);
-    else out.push(...a, ...c, ...b);
-  };
-  const quad = (a: Point3, b: Point3, c: Point3, d: Point3): void => {
-    triangle(a, b, c);
-    triangle(a, c, d);
-  };
-  for (const s of [-1, 1]) {
-    quad(vertex(0, s, -1, -1), vertex(0, s, 1, -1), vertex(0, s, 1, 1), vertex(0, s, -1, 1));
-    quad(vertex(1, -1, s, -1), vertex(1, 1, s, -1), vertex(1, 1, s, 1), vertex(1, -1, s, 1));
-    quad(vertex(2, -1, -1, s), vertex(2, 1, -1, s), vertex(2, 1, 1, s), vertex(2, -1, 1, s));
-    for (const t of [-1, 1]) {
-      quad(vertex(0, s, t, -1), vertex(0, s, t, 1), vertex(1, s, t, 1), vertex(1, s, t, -1));
-      quad(vertex(0, s, -1, t), vertex(0, s, 1, t), vertex(2, s, 1, t), vertex(2, s, -1, t));
-      quad(vertex(1, -1, s, t), vertex(1, 1, s, t), vertex(2, 1, s, t), vertex(2, -1, s, t));
-      for (const u of [-1, 1]) triangle(vertex(0, s, t, u), vertex(1, s, t, u), vertex(2, s, t, u));
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-  return geometry;
+function solidOf(build: Build): THREE.BufferGeometry {
+  const { solid } = build.geos();
+  if (!solid) throw new Error('a part of the kit has no shape');
+  return solid;
 }
-
-function mergedPart(positions: number[], colors: number[]): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// Chamfered boxes and cylinders with vertex colours, merged into one solid geometry.
-class PartBuilder {
-  private readonly positions: number[] = [];
-  private readonly colors: number[] = [];
-
-  add(geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number, options: PartOptions = {}): this {
-    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-    const euler = new THREE.Euler(options.rx || 0, options.ry || 0, options.rz || 0);
-    const quaternion = new THREE.Quaternion().setFromEuler(euler);
-    const position = new THREE.Vector3(x, y, z);
-    const matrix = new THREE.Matrix4().compose(position, quaternion, UNIT_SCALE);
-    flat.applyMatrix4(matrix);
-    const converted = new THREE.Color(color).convertSRGBToLinear();
-    const array = flat.getAttribute('position').array;
-    for (let i = 0; i < array.length; i++) this.positions.push(array[i]);
-    for (let i = 0; i < array.length / 3; i++) this.colors.push(converted.r, converted.g, converted.b);
-    return this;
-  }
-
-  box(
-    width: number,
-    height: number,
-    depth: number,
-    color: string,
-    x: number,
-    y: number,
-    z: number,
-    options: PartOptions = {},
-  ): this {
-    return this.add(
-      chamfer(width, height, depth, options.c ?? Math.min(width, height, depth) * 0.14),
-      color,
-      x,
-      y,
-      z,
-      options,
-    );
-  }
-
-  cyl(
-    r1: number,
-    r2: number,
-    height: number,
-    color: string,
-    x: number,
-    y: number,
-    z: number,
-    options: PartOptions = {},
-  ): this {
-    return this.add(new THREE.CylinderGeometry(r1, r2, height, options.seg || 10), color, x, y, z, options);
-  }
-
-  solid(): THREE.BufferGeometry {
-    return mergedPart(this.positions, this.colors);
-  }
-}
-
 // Helmet, pack and rifle, in metres.
 function buildParts(): Parts {
-  const helmet = new PartBuilder()
-    .add(new THREE.SphereGeometry(0.196, 16, 9, 0, 6.3, 0, 1.6), '#4b523b', 0, 0, 0)
-    .add(new THREE.CylinderGeometry(0.2, 0.236, 0.045, 16), '#40462f', 0, -0.005, 0)
-    .solid();
-  const pack = new PartBuilder()
-    .box(0.34, 0.4, 0.17, '#5a5238', 0, 0, 0, { c: 0.05 })
-    .cyl(0.075, 0.075, 0.4, '#6d6a4c', 0, 0.24, 0, { rz: Math.PI / 2, seg: 8 })
-    .box(0.13, 0.17, 0.09, '#463f2b', -0.12, -0.07, 0.11, { c: 0.02 })
-    .solid();
-  const rifle = new PartBuilder()
-    .box(0.045, 0.07, 0.5, '#4a2f1d', 0, 0, 0.06, { c: 0.012 })
-    .box(0.05, 0.13, 0.27, '#4a2f1d', 0, -0.035, 0.4, { c: 0.015 })
-    .cyl(0.013, 0.013, 0.62, '#24282b', 0, 0.026, -0.42, { rx: Math.PI / 2, seg: 6 })
-    .box(0.036, 0.05, 0.22, '#24282b', 0, 0.035, 0.12, { c: 0.008 })
-    .solid();
+  const helmet = solidOf(
+    new Build()
+      .add(new THREE.SphereGeometry(0.196, 16, 9, 0, 6.3, 0, 1.6), '#4b523b', 0, 0, 0)
+      .add(new THREE.CylinderGeometry(0.2, 0.236, 0.045, 16), '#40462f', 0, -0.005, 0),
+  );
+  const pack = solidOf(
+    new Build()
+      .box(0.34, 0.4, 0.17, '#5a5238', 0, 0, 0, { c: 0.05 })
+      .cyl(0.075, 0.075, 0.4, '#6d6a4c', 0, 0.24, 0, { rz: Math.PI / 2, seg: 8 })
+      .box(0.13, 0.17, 0.09, '#463f2b', -0.12, -0.07, 0.11, { c: 0.02 }),
+  );
+  const rifle = solidOf(
+    new Build()
+      .box(0.045, 0.07, 0.5, '#4a2f1d', 0, 0, 0.06, { c: 0.012 })
+      .box(0.05, 0.13, 0.27, '#4a2f1d', 0, -0.035, 0.4, { c: 0.015 })
+      .cyl(0.013, 0.013, 0.62, '#24282b', 0, 0.026, -0.42, { rx: Math.PI / 2, seg: 6 })
+      .box(0.036, 0.05, 0.22, '#24282b', 0, 0.035, 0.12, { c: 0.008 }),
+  );
   return { helmet, pack, rifle };
 }
 

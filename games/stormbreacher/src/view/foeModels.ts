@@ -167,7 +167,7 @@ export interface BatteryModel {
   body: THREE.Group;
   turret: THREE.Group;
   gun: THREE.Group;
-  maw: THREE.Mesh;
+  maw: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   vents: BatteryVent[];
   legs: BatteryLeg[];
 }

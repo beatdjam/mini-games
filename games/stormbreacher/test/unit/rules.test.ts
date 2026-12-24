@@ -46,21 +46,32 @@ test('the raised shield turns a bullet into pressure; without it the mech is hur
   expect(g.mech.press).toBe(5);
   expect(g.mech.hp).toBeLessThan(100);
 });
-test('opening the shield after a stand that took fire gives a volley, and the pressure stays', () => {
+test('letting the shield go throws back what it took, and the pressure stays', () => {
   const g = sortie('church');
-  run(g, guard, 0.7);
-  shotAt(g);
+  const e = spawnEnemy(g, 'grunt', 0, CHURCH_Z - 24, { hold: 99, hp: 40 });
   run(g, guard, 0.4);
-  run(g, still, 0.2);
-  expect(heard).toContain('volley');
-  expect(g.volley).toBeGreaterThan(0);
-  expect(g.mech.press).toBe(5);
+  shotAt(g);
+  run(g, guard, 0.3);
+  const { press } = g.mech;
+  expect(press).toBeGreaterThan(0);
+  g.men = []; // nobody else shoots at it
+  run(g, still, 0.6);
+  expect(heard).toContain('returnFire');
+  expect(e.hp).toBeLessThan(40);
+  expect(g.mech.press).toBe(press);
 });
-test('a stand that took nothing gives no volley', () => {
+test('a stand that took nothing throws nothing back', () => {
   const g = sortie('church');
   run(g, guard, 1);
   run(g, still, 0.3);
-  expect(heard).not.toContain('volley');
+  expect(heard).not.toContain('returnFire');
+});
+test('the squad shoots at whoever the mech faces, behind the raised shield too', () => {
+  const g = sortie('church');
+  spawnEnemy(g, 'grunt', 0, CHURCH_Z - 22, { hold: 99, hp: 999 });
+  run(g, guard, 1);
+  expect(g.mark?.ready).toBeGreaterThan(0);
+  expect(heard).toContain('rifle');
 });
 test('held at full pressure too long, the shield bursts and is gone for a while', () => {
   const g = sortie('church');
@@ -84,7 +95,7 @@ test('rifles do nothing to a ram; a charge breaks it', () => {
 });
 test('the enemy line fires together and then reloads', () => {
   const g = sortie('church');
-  for (let i = 0; i < 4; i++) spawnEnemy(g, 'grunt', i * 2 - 3, CHURCH_Z - 22, { hold: 99 });
+  for (let i = 0; i < 4; i++) spawnEnemy(g, 'grunt', i * 2 - 3, CHURCH_Z - 22, { hold: 99, hp: 999 });
   run(g, guard, SALVO.rest + 0.1);
   expect(g.salvo.st).toBe('aim');
   expect(heard).not.toContain('gruntGun');

@@ -1,6 +1,5 @@
 // What goes on around the fight: the landing craft, signal flares, the ships, the fire of a war further off, and the
 // small signs over the men.
-import * as THREE from 'three';
 import { CHURCH_Z } from '../data/field.ts';
 import { clamp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';

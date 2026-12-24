@@ -1,5 +1,5 @@
 // The machine points and the squad shoots: whoever stands nearest to the way it faces, held until the player clearly
-// looks at another. It works behind the closed shield too, so the next volley can be chosen before it opens.
+// looks at another.
 import { between } from './dice.ts';
 import { angDiff, yawTo } from './math.ts';
 import { sight } from './night.ts';
@@ -39,7 +39,6 @@ export function lockOn(g: Game, c: Controls): void {
   }
   if (e === held) return;
   g.mark = { e, ready: 0, at: g.t };
-  if (g.mech.guard < 0.5)
-    for (const m of g.men) if (m.task !== 'fetch' && m.task !== 'plant') m.cd = Math.min(m.cd, between(0.05, 0.35));
+  for (const m of g.men) if (m.task !== 'fetch' && m.task !== 'plant') m.cd = Math.min(m.cd, between(0.05, 0.35));
   g.emit('order', e);
 }

@@ -1,6 +1,7 @@
 // Marks on places of the field: the goal, the other choice, the enemy the squad aims at, and the men left outside.
 import { el, t } from '@engine/core/index.ts';
 import { HOME } from '../../data/field.ts';
+import { RETURN } from '../../data/tune.ts';
 import { angDiff, clamp } from '../../logic/math.ts';
 import type { Game, Man, Objective, Wounded } from '../../logic/types.ts';
 import type { Ctx } from '../ctx.ts';
@@ -52,9 +53,8 @@ function drawGoal(c: Ctx, on: boolean): void {
 }
 
 function lockWords(g: Game, ready: number): string {
-  if (!ready) return t('lock.none');
-  if (g.mech.guard > 0.5) return g.mech.took > 2 ? t('lock.ready') : t('lock.aim');
-  return g.volley > 0 ? t('lock.volley', { n: ready }) : t('lock.fire', { n: ready });
+  if (g.mech.guard > 0.5 && g.mech.took > RETURN.least) return t('lock.ready');
+  return ready ? t('lock.fire', { n: ready }) : t('lock.none');
 }
 function drawLock(c: Ctx, on: boolean): void {
   const { g } = c;
@@ -78,7 +78,8 @@ function drawLock(c: Ctx, on: boolean): void {
   setStyle(frame, 'top', `${at.y.toFixed(2)}%`);
   setStyle(frame, 'width', `${size.toFixed(1)}px`);
   setStyle(frame, 'height', `${size.toFixed(1)}px`);
-  const state = !mark.ready ? 'none' : g.mech.guard > 0.5 ? 'wait' : g.volley > 0 ? 'vol' : 'fire';
+  const loaded = g.mech.guard > 0.5 && g.mech.took > RETURN.least;
+  const state = loaded ? 'wait' : mark.ready ? 'fire' : 'none';
   setClass(frame, state);
   setStyle(el('#tgt u i'), 'width', `${Math.max(0, (e.hp / e.maxHp) * 100).toFixed(1)}%`);
   setText(el('#tgt span'), lockWords(g, mark.ready));

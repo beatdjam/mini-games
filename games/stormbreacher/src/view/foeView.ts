@@ -1,5 +1,6 @@
 // The enemies, drawn part by part as instances, their shots, and what is left of the big ones.
 import * as THREE from 'three';
+import { RETURN } from '../data/tune.ts';
 import { clamp, damp } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -166,8 +167,10 @@ export function createFoeView(c: Ctx): FoeView {
     const { g, fx } = ctx;
     for (const s of g.bullets) {
       const long = s.ours ? 0.045 : s.shell ? 0.075 : 0.05;
-      const wide = s.ours ? (g.volley > 0 ? 0.17 : 0.12) : s.shell ? 0.75 : 0.27;
-      fx.tracer(s.x, s.y, s.z, s.vx * long, s.vy * long, s.vz * long, wide, s.ours ? [1.6, 6, 3.6] : [7, 2.1, 0.5]);
+      const thrown = s.ours && s.damage >= RETURN.damage;
+      const wide = thrown ? 0.3 : s.ours ? 0.12 : s.shell ? 0.75 : 0.27;
+      const colour: [number, number, number] = thrown ? [8, 5, 1.6] : s.ours ? [1.6, 6, 3.6] : [7, 2.1, 0.5];
+      fx.tracer(s.x, s.y, s.z, s.vx * long, s.vy * long, s.vz * long, wide, colour);
     }
     // the mortar shells are seen only as they come down
     for (const z of g.zones) {

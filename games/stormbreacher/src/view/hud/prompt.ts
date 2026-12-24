@@ -9,7 +9,7 @@ export interface Prompt {
   ask: string; // ask.<ask>
   now: boolean; // act at once: large and beating
 }
-const OPEN_HINTS = 5; // the hint to open the shield goes away after this many volleys
+const LET_GO_HINTS = 5; // the hint to let the shield go stops after this many returns
 
 function forSappers(g: Game, up: boolean): Prompt | null {
   if (!g.blowing) return null;
@@ -37,18 +37,18 @@ function forRam(g: Game, up: boolean): Prompt | null {
     return { keys: up ? 'click' : 'shiftClick', ask: 'ram', now: true };
   return up && d < 4 ? { ask: 'ramHold', now: false } : null;
 }
-function forSalvo(g: Game, up: boolean, volleys: number): Prompt | null {
+function forSalvo(g: Game, up: boolean, returns: number): Prompt | null {
   const { salvo, mech: m } = g;
-  if (salvo.st !== 'rest') return up || m.broken > 0 ? null : { keys: 'holdShift', ask: 'shut', now: true };
+  if (salvo.st !== 'rest') return up || m.broken > 0 ? null : { keys: 'holdShift', ask: 'take', now: true };
   const nestFires = g.enemies.some(e => e.kind === 'nest' && e.firing);
-  if (salvo.t <= 0.15 || !up || m.took <= 6 || volleys >= OPEN_HINTS || nestFires) return null;
-  return { keys: 'letShift', ask: 'open', now: true };
+  if (salvo.t <= 0.15 || !up || m.took <= 6 || returns >= LET_GO_HINTS || nestFires) return null;
+  return { keys: 'letShift', ask: 'letGo', now: true };
 }
-// `volleys`: how many the player has given so far
-export function promptFor(g: Game, volleys: number): Prompt | null {
+// `returns`: how many times the player has thrown fire back so far
+export function promptFor(g: Game, returns: number): Prompt | null {
   const m = g.mech;
   const up = m.guard > 0.5;
-  const urgent = forSappers(g, up) ?? forBigGuns(g, up) ?? forRam(g, up) ?? forSalvo(g, up, volleys);
+  const urgent = forSappers(g, up) ?? forBigGuns(g, up) ?? forRam(g, up) ?? forSalvo(g, up, returns);
   if (urgent) return urgent;
   if (g.mission === 'beach' && g.zone === 0 && !g.flags.raised) return { keys: 'holdShift', ask: 'first', now: false };
   const o = g.objective;

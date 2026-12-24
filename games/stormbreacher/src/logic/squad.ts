@@ -1,5 +1,5 @@
 // The men: where each one goes, how low he keeps, and whom he shoots.
-import { CHURCH, SQUAD, VOLLEY } from '../data/tune.ts';
+import { CHURCH, SQUAD } from '../data/tune.ts';
 import { alive, shoot } from './combat.ts';
 import { between } from './dice.ts';
 import { angDiff, clamp, damp, forward, yawTo } from './math.ts';
@@ -127,23 +127,23 @@ function catchUp(g: Game, m: Man, dt: number): void {
   m.z = g.mech.z + 13;
   m.task = 'follow';
 }
-function crouchOf(g: Game, m: Man, s: Scene, toGo: number, shut: boolean): number {
+function crouchOf(g: Game, m: Man, s: Scene, toGo: number): number {
   if (m.task === 'cheer') return 0;
   if (m.task === 'assault') return 0.12;
   const inCover =
     (m.task === 'plant' && toGo < 1) ||
-    (m.task === 'post' && toGo < 1 && shut) ||
+    (m.task === 'post' && toGo < 1 && g.mech.guard > 0.5) ||
     (m.task === 'follow' && g.mech.guard > 0.5 && toGo < 2.5);
   if (inCover) return 0.8;
   if (!s.underFire) return 0.25;
   return m.speed > 1 ? 0.45 : 0.95;
 }
-// The nearest one he sees for himself; the one the mech looks at comes before it while the shield is open.
-function targetFor(g: Game, m: Man, s: Scene, shut: boolean): Enemy | null {
+// The one the mech looks at, or else the nearest one he sees for himself.
+function targetFor(g: Game, m: Man, s: Scene): Enemy | null {
   if (!hasGun(m)) return null;
   const ready = m.cd < 0.25;
   let target: Enemy | null = null;
-  let near = shut ? SQUAD.shutRange : SQUAD.range;
+  let near: number = SQUAD.range;
   if (ready && m.speed < 5.5)
     for (const e of g.enemies) {
       if (e.hp <= 0 || e.kind === 'nest' || e.kind === 'ram') continue;
@@ -158,12 +158,11 @@ function targetFor(g: Game, m: Man, s: Scene, shut: boolean): Enemy | null {
   const seen = g.mission === 'beach' || g.night.dark < 0.5 || Math.hypot(e.x - g.mech.x, e.z - g.mech.z) < s.see + 6;
   if (Math.hypot(e.x - m.x, e.z - m.z) >= SQUAD.lockRange || !seen || !clearShot(g, m.z, e.z, m.x, e.x)) return target;
   g.mark.ready++;
-  return !shut && ready && m.speed < 6.5 ? e : target;
+  return ready && m.speed < 6.5 ? e : target;
 }
-function fireAt(g: Game, m: Man, e: Enemy, shut: boolean): void {
+function fireAt(g: Game, m: Man, e: Enemy): void {
   const locked = !!g.mark && g.mark.e === e;
-  m.cd =
-    between(0.75, 1.5) * (m.vet ? 0.72 : 1) * (locked ? 0.42 : 1) * (g.volley <= 0 ? 1.35 : 1) * 0.8 * (shut ? 1.8 : 1);
+  m.cd = between(0.75, 1.5) * (m.vet ? 0.72 : 1) * (locked ? 0.42 : 1);
   const base = !locked ? SQUAD.damage : e.kind === 'nest' ? SQUAD.lockNestDamage : SQUAD.lockDamage;
   shoot(g, {
     ours: true,
@@ -171,7 +170,7 @@ function fireAt(g: Game, m: Man, e: Enemy, shut: boolean): void {
     to: [e.x, e.y + 1.4 + e.lift, e.z],
     speed: 120,
     spread: locked ? 0.45 : 0.8,
-    damage: base * (g.volley > 0 ? VOLLEY.power + VOLLEY.powerPerK * g.volleyK : VOLLEY.idlePower),
+    damage: base,
     pressure: 0,
   });
   g.emit('rifle', m);
@@ -183,16 +182,15 @@ function stepMan(g: Game, m: Man, s: Scene, dt: number): void {
   const order = orderFor(g, m, s);
   byTheHole(g, m, order);
   const { toGo, vx, vz } = moveMan(g, m, order, s, dt);
-  const shut = g.mech.guard > 0.5 && m.task !== 'assault';
-  m.crouch = damp(m.crouch, crouchOf(g, m, s, toGo, shut), 8, dt);
-  const target = targetFor(g, m, s, shut);
+  m.crouch = damp(m.crouch, crouchOf(g, m, s, toGo), 8, dt);
+  const target = targetFor(g, m, s);
   m.aiming = !!target || (m.aiming && m.cd > -0.3 && m.aimHold > 0);
   m.aimHold = target ? 0.6 : m.aimHold - dt;
   let want = m.speed > 0.9 ? yawTo(0, 0, vx, vz) : g.mech.yaw;
   if (target) want = yawTo(m.x, m.z, target.x, target.z);
   if (m.task === 'plant' && toGo < 1) want = 0; // faces the wall
   m.yaw += angDiff(m.yaw, want) * Math.min(1, dt * 9);
-  if (target && m.cd <= 0) fireAt(g, m, target, shut);
+  if (target && m.cd <= 0) fireAt(g, m, target);
 }
 export function stepSquad(g: Game, dt: number): void {
   const mech = g.mech;

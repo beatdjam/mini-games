@@ -1,26 +1,44 @@
-// The mech: a wall that walks. Shut, the shield takes the fire and the squad reloads behind it; open, they shoot.
-import { MECH, PRESSURE, VOLLEY } from '../data/tune.ts';
+// The mech: a wall that walks. The shield catches the enemy's fire, and throws it back when it is let go.
+import { MECH, PRESSURE, RETURN } from '../data/tune.ts';
 import { startCharge, stepCharge } from './charge.ts';
-import { alive, hurtMech } from './combat.ts';
+import { alive, hurtMech, shoot } from './combat.ts';
 import { between } from './dice.ts';
 import { lockOn } from './lock.ts';
-import { angDiff, clamp, damp, forward } from './math.ts';
+import { angDiff, clamp, damp, forward, yawTo } from './math.ts';
 import { moveMech } from './move.ts';
-import type { Controls, Game } from './types.ts';
+import type { Controls, Enemy, Game } from './types.ts';
 import { giveBack } from './walker.ts';
-import { slowDown } from './walls.ts';
+import { clearShot, slowDown } from './walls.ts';
 
 const FIRE_BUFFER = 0.22; // a press this long before the shield is up still counts (s)
 
-// The squad waited behind the shield: they fire together, the harder the more it took.
-function openVolley(g: Game): void {
+// Lets the shield go: what it caught in this stand flies back at whoever stands in front, the more the more it took.
+function throwBack(g: Game): void {
   const m = g.mech;
-  if (m.guardT <= 0.5 || m.broken > 0 || m.took <= 2) return;
-  g.volleyK = Math.min(1, m.took / VOLLEY.fullAt);
-  g.volley = VOLLEY.sec + VOLLEY.secPerK * g.volleyK;
-  for (const p of g.men)
-    if (!p.dead && p.task !== 'plant' && p.task !== 'fetch' && p.task !== 'cheer') p.cd = between(0, 0.16);
-  g.emit('volley', { k: g.volleyK });
+  if (m.broken > 0 || m.took <= RETURN.least) return;
+  const k = Math.min(1, m.took / RETURN.fullAt);
+  const [fx, fz] = forward(m.yaw);
+  const aside = (e: Enemy): number => Math.abs(angDiff(m.yaw, yawTo(m.x, m.z, e.x, e.z)));
+  const targets = g.enemies
+    .filter(e => e.hp > 0 && aside(e) < RETURN.cone && Math.hypot(e.x - m.x, e.z - m.z) < RETURN.range)
+    .filter(e => clearShot(g, m.z, e.z, m.x, e.x))
+    .sort((a, b) => aside(a) - aside(b));
+  const rounds = Math.round(RETURN.rounds + RETURN.roundsPerK * k);
+  for (let i = 0; i < rounds; i++) {
+    const side = between(-MECH.shieldHalf, MECH.shieldHalf) * 0.8;
+    const up = between(1, 4);
+    const x = m.x + fx * MECH.shieldOut - fz * side;
+    const z = m.z + fz * MECH.shieldOut + fx * side;
+    const e = targets[i % Math.max(1, targets.length)];
+    const wide = m.yaw + between(-RETURN.cone, RETURN.cone) * 0.6;
+    const to: [number, number, number] = e
+      ? [e.x + e.vx * 0.1, e.y + e.h * 0.55 + e.lift, e.z + e.vz * 0.1]
+      : [x - Math.sin(wide) * 30, m.y + 1.5, z - Math.cos(wide) * 30];
+    const damage = RETURN.damage + RETURN.damagePerK * k;
+    shoot(g, { ours: true, from: [x, m.y + up, z], to, speed: 110, spread: 0.6, damage, pressure: 0 });
+  }
+  m.push = Math.max(m.push, 2 + 5 * k);
+  g.emit('returnFire', { k });
 }
 function stepShield(g: Game, c: Controls, dt: number): void {
   const m = g.mech;
@@ -35,10 +53,8 @@ function stepShield(g: Game, c: Controls, dt: number): void {
   }
   if (!up && was) {
     g.emit('guard', { up: false });
-    openVolley(g);
+    throwBack(g);
   }
-  g.volley = Math.max(0, g.volley - dt);
-  m.guardT = up ? m.guardT + dt : 0;
 }
 // At 100 it is worth the most, for as long as the plates last.
 function stepPressure(g: Game, caught: boolean, dt: number): void {

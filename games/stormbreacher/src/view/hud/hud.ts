@@ -18,7 +18,7 @@ export interface Hud {
   messages: Messages;
   marks: Marks;
   hurtFrom: (yaw: number, look: number) => void; // a red arc on the side the hit came from
-  countVolley: () => void;
+  countReturn: () => void;
   draw: (c: Ctx, dt: number) => void;
   reset: () => void;
 }
@@ -54,8 +54,7 @@ function drawGoal(g: Game, on: boolean): void {
 }
 function drawSquad(g: Game): void {
   const live = alive(g);
-  const doing = g.mech.guard > 0.5 ? t('men.load') : g.volley > 0 ? t('men.volley') : t('men.fire');
-  setText(el('#men i'), doing);
+  setText(el('#men i'), t('men.title'));
   setText(el('#men > span'), t('men.count', { n: live.length }));
   [...el('#men .dots').children].forEach((dot, i) => {
     const m = live[i];
@@ -95,7 +94,6 @@ function drawRing(c: Ctx, on: boolean, hot: boolean): void {
     ['hot', hot],
     ['gap', gap],
     ['sv', salvo.st !== 'rest'],
-    ['vo', g.volley > 0],
     ['off', m.press < 1 && m.guard < 0.5 && !salvo.line],
   ];
   const names = states.filter(([, yes]) => yes).map(([name]) => name);
@@ -112,8 +110,8 @@ function drawKeys(g: Game): void {
   setText(el('#k2 kbd'), up ? t('do.click') : t('key.open'));
   setText(el('#k2 span'), up ? t('keys.charge') : t('keys.open'));
 }
-function drawPrompt(g: Game, volleys: number): void {
-  const prompt = promptFor(g, volleys);
+function drawPrompt(g: Game, returns: number): void {
+  const prompt = promptFor(g, returns);
   const key = el('#prompt kbd');
   key.hidden = !prompt?.keys;
   setText(key, prompt?.keys ? t(`do.${prompt.keys}`) : '');
@@ -124,12 +122,12 @@ function drawPrompt(g: Game, volleys: number): void {
 export function createHud(): Hud {
   const messages = createMessages();
   const marks = createMarks();
-  let volleys = 0;
+  let returns = 0;
   el('#men .dots').replaceChildren(...Array.from({ length: SQUAD.max }, () => document.createElement('u')));
   return {
     messages,
     marks,
-    countVolley: () => void volleys++,
+    countReturn: () => void returns++,
     hurtFrom(yaw, look) {
       const arc = document.createElement('i');
       arc.style.transform = `rotate(${angDiff(yaw, look)}rad)`;
@@ -148,11 +146,11 @@ export function createHud(): Hud {
       drawSquad(g);
       drawRing(c, on, !!g.mark);
       drawKeys(g);
-      drawPrompt(g, volleys);
+      drawPrompt(g, returns);
       marks.draw(c, on, dt);
     },
     reset() {
-      volleys = 0;
+      returns = 0;
       messages.clear();
     },
   };
