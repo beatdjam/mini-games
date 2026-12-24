@@ -3,11 +3,10 @@ import { CHURCH_Z, HOME } from '../data/field.ts';
 import { WALKER } from '../data/tune.ts';
 import { hurtMan, hurtMech, say } from './combat.ts';
 import { between, roll } from './dice.ts';
-import { angDiff, clamp, forward, yawTo } from './math.ts';
+import { angDiff, clamp, yawTo } from './math.ts';
+import { catchShell, shellLands } from './shell.ts';
 import type { Game, Walker } from './types.ts';
 import { slowDown } from './walls.ts';
-
-const SHELL_SPEED = 95; // m/s, on its way back
 
 export const newWalker = (): Walker => ({
   x: between(-8, 8),
@@ -19,7 +18,6 @@ export const newWalker = (): Walker => ({
   tx: HOME.x,
   tz: HOME.z,
   fall: 0,
-  back: null,
 });
 
 function walk(g: Game, w: Walker, dt: number): void {
@@ -53,9 +51,7 @@ function fire(g: Game, w: Walker): void {
   const ok = along > 0.1 && along < 1 && off < WALKER.line && m.guard > 0.7 && face < 0.75;
   g.emit('walkFire', { ok, x: ok ? m.x : w.tx, z: ok ? m.z : w.tz });
   if (ok) {
-    m.press = 100;
-    m.over = 0;
-    m.loaded = true;
+    catchShell(g);
     m.push = 20;
     g.emit('walkCaught', null);
     slowDown(g, 0.25, 0.45);
@@ -74,7 +70,7 @@ function dawn(g: Game): void {
   g.gun.st = 'done';
   g.gun.t = 0;
   g.mech.press = 0;
-  g.mech.loaded = false;
+  g.mech.shell = false;
   for (const e of g.enemies) e.hp = 0;
   g.bullets.length = 0;
   g.emit('dawn', null);
@@ -88,10 +84,7 @@ export function stepWalker(g: Game, w: Walker, dt: number): void {
   }
   if (w.st === 'walk') walk(g, w, dt);
   else if (w.t > WALKER.aimSec) fire(g, w);
-  if (w.back === null) return;
-  w.back -= dt;
-  if (w.back > 0) return;
-  w.back = null;
+  if (!shellLands(g, dt)) return;
   w.hits++;
   w.t = 0;
   w.st = 'walk';
@@ -101,20 +94,4 @@ export function stepWalker(g: Game, w: Walker, dt: number): void {
   w.st = 'fall';
   w.fall = 0;
   g.emit('walkFall', null);
-}
-// The pressure is let go with the battery's own shell in the shield. Returns true if there was one.
-export function giveBack(g: Game, yaw: number): boolean {
-  const w = g.night.walker;
-  const m = g.mech;
-  if (!m.loaded || !w) return false;
-  m.loaded = false;
-  const ok = Math.abs(angDiff(yaw, yawTo(m.x, m.z, w.x, w.z))) < 0.3;
-  const [fx, fz] = forward(yaw);
-  const d = Math.hypot(w.x - m.x, w.z - m.z);
-  m.press = 0;
-  m.over = 0;
-  m.push = 9;
-  g.emit('giveBack', { ok, fx, fz, d });
-  if (ok) w.back = d / SHELL_SPEED;
-  return true;
 }

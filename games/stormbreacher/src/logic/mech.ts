@@ -1,13 +1,14 @@
 // The mech: a wall that walks. The shield catches the enemy's fire, and throws it back when it is let go.
+import { GATE_Z } from '../data/field.ts';
 import { MECH, PRESSURE, RETURN } from '../data/tune.ts';
-import { startCharge, stepCharge } from './charge.ts';
+import { chargeReach, startCharge, stepCharge } from './charge.ts';
 import { alive, hurtMech, shoot } from './combat.ts';
 import { between } from './dice.ts';
 import { lockOn } from './lock.ts';
 import { angDiff, clamp, damp, forward, yawTo } from './math.ts';
 import { moveMech } from './move.ts';
+import { throwShell } from './shell.ts';
 import type { Controls, Enemy, Game } from './types.ts';
-import { giveBack } from './walker.ts';
 import { clearShot, slowDown } from './walls.ts';
 
 const FIRE_BUFFER = 0.22; // a press this long before the shield is up still counts (s)
@@ -42,7 +43,8 @@ function throwBack(g: Game): void {
 }
 function stepShield(g: Game, c: Controls, dt: number): void {
   const m = g.mech;
-  const want = c.guard && m.broken <= 0 && !m.charge && g.phase === 'play';
+  // (while the shell pushes it back the mech holds on by itself)
+  const want = (c.guard || g.gun.st === 'catch') && m.broken <= 0 && !m.charge && g.phase === 'play';
   m.broken = Math.max(0, m.broken - dt);
   const was = m.guard > 0.5;
   m.guard = clamp(m.guard + (want ? dt * 6.5 : -dt * 5), 0, 1);
@@ -53,14 +55,14 @@ function stepShield(g: Game, c: Controls, dt: number): void {
   }
   if (!up && was) {
     g.emit('guard', { up: false });
-    throwBack(g);
+    if (m.shell) throwShell(g);
+    else throwBack(g);
   }
 }
 // At 100 it is worth the most, for as long as the plates last.
-function stepPressure(g: Game, caught: boolean, dt: number): void {
+function stepPressure(g: Game, dt: number): void {
   const m = g.mech;
-  if (m.loaded) m.over = Math.min(m.over, PRESSURE.critSec * 0.4);
-  if (caught) return;
+  if (m.shell) m.press = Math.min(m.press, 99); // it does not burst with a great shell on it
   if (m.press < 100) {
     m.over = 0;
     return;
@@ -77,16 +79,23 @@ function stepPressure(g: Game, caught: boolean, dt: number): void {
   g.emit('shatter', null);
   hurtMech(g, PRESSURE.burstDamage, m.x, m.z - 1);
 }
-// Lets go of what is in the shield. Returns true when the walking battery's shell went back (nothing else this step).
-function release(g: Game, c: Controls, caught: boolean): boolean {
+// The cracked gate gives way to a charge from near enough; that one is the last of the mission (logic/gateGun.ts).
+function breaksGate(g: Game, c: Controls): boolean {
   const m = g.mech;
-  if (caught) g.gun.st = 'release';
-  else if (m.loaded && giveBack(g, c.yaw)) return true;
+  const need = g.walls[g.zone]?.parts[0].need ?? 0;
+  if (g.gun.st !== 'cracked' || m.press < need) return false;
+  const near = Math.hypot(m.x, m.z - GATE_Z) < chargeReach(m.press) + 2;
+  return near && Math.abs(angDiff(c.yaw, yawTo(m.x, m.z, 0, GATE_Z))) < 0.6;
+}
+function release(g: Game, c: Controls): void {
+  const m = g.mech;
+  if (m.shell) throwShell(g);
+  else if (g.gun.st === 'catch') return;
+  else if (breaksGate(g, c)) g.gun.st = 'release';
   else if (m.press >= PRESSURE.minCharge) {
     m.yaw = c.yaw;
     startCharge(g, ...forward(c.yaw));
   } else g.emit('deny', { need: PRESSURE.minCharge });
-  return false;
 }
 function startDash(g: Game, c: Controls): void {
   const m = g.mech;
@@ -136,7 +145,7 @@ export function stepMech(g: Game, c: Controls, dt: number): void {
   const turn = m.charge ? 0 : m.guard > 0.5 ? 3.4 : 9;
   m.yaw += clamp(angDiff(m.yaw, c.yaw), -turn * dt, turn * dt);
   const caught = g.gun.st === 'catch' || g.gun.st === 'hold';
-  stepPressure(g, caught, dt);
+  stepPressure(g, dt);
   if (m.charge) {
     stepCharge(g, m.charge, dt);
     return;
@@ -145,10 +154,7 @@ export function stepMech(g: Game, c: Controls, dt: number): void {
   m.fireBuffer -= dt;
   if (m.fireBuffer > 0 && c.guard && m.guard > 0.6) {
     m.fireBuffer = 0;
-    if (release(g, c, caught)) {
-      m.fireWas = true;
-      return;
-    }
+    release(g, c);
   }
   m.fireWas = c.fire;
   if (c.dash && m.dashWait <= 0 && !caught) startDash(g, c);

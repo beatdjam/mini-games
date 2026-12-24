@@ -96,7 +96,9 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       foes.wrecks.push({ x: e.x, y: e.y, z: e.z, t: 0 });
       if (src !== 'men') say.pop(e.kind === 'tank' ? t('pop.tank') : t('pop.nest'), 'good');
     },
-    doomed: () => say.pop(t('pop.doomed'), 'good'),
+    doomed(_e, c) {
+      if (c.g.gun.st !== 'cracked') say.pop(t('pop.doomed'), 'good'); // those went with the gate
+    },
     land: (e, c) => c.fx.dust(e.x, e.z, 0.7),
     order: (_e, c) => c.sound.tick(),
   };
@@ -195,7 +197,12 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     bounce(_d, c) {
       c.sound.deny();
       c.fx.shake = 0.7;
-      const why = c.g.zone === 3 ? t('big.bounceGate') : c.g.zone > 0 ? t('big.bounceWall') : t('big.bounceWire');
+      const why =
+        c.g.zone === 3 && c.g.gun.st !== 'cracked'
+          ? t('big.bounceGate')
+          : c.g.zone > 0 && c.g.zone < 3
+            ? t('big.bounceWall')
+            : t('big.bounceWire');
       say.big(t('big.bounce'), why);
     },
     pierced(_e, c) {
@@ -311,6 +318,13 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2.4);
     },
     holdReady: (_d, c) => c.sound.crit(),
+    gateCrack(_d, c) {
+      guns.crackGate(c);
+      c.sound.boom(3, 1);
+      c.sound.bigClang();
+      c.feel.flash = 0.6;
+      say.big(t('big.gateCrack'), t('big.gateCrackSub'));
+    },
     finalCharge(_d, c) {
       c.sound.breach(1);
       c.sound.shout();
@@ -381,14 +395,6 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.feel.flash = 0.5;
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2);
     },
-    giveBack(d, c) {
-      c.sound.breach(1);
-      c.fx.shake = 1;
-      c.feel.rush = 0.8;
-      guns.sendBack(c, d);
-      c.fx.ring(c.g.mech.x, c.g.mech.z, 2.2);
-      if (!d.ok) say.big(t('big.missed'), t('big.missedSub'));
-    },
     walkHit(d, c) {
       guns.burstWalker(c);
       c.sound.boom(3, 1);
@@ -407,6 +413,14 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
   };
 
   const common: Handlers = {
+    shellBack(d, c) {
+      c.sound.breach(1);
+      c.fx.shake = 1;
+      c.feel.rush = 0.8;
+      guns.sendBack(c, d);
+      c.fx.ring(c.g.mech.x, c.g.mech.z, 2.2);
+      if (!d.ok) say.big(t('big.missed'), t('big.missedSub'));
+    },
     lost(_d, c) {
       c.sound.boom(3, 1);
       c.fx.boom(c.g.mech.x, 1, c.g.mech.z, 3, { shake: 1.2, metal: true, chunks: 26 });

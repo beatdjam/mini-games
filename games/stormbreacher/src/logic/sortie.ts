@@ -35,7 +35,7 @@ const newMech = (): Mech => ({
   charge: null,
   fireBuffer: 0,
   fireWas: false,
-  loaded: false,
+  shell: false,
 });
 export function newSortie(mission: Mission, emit: Emit, roster: readonly string[] = []): Game {
   const g: Game = {
@@ -69,13 +69,14 @@ export function newSortie(mission: Mission, emit: Emit, roster: readonly string[
       id,
       z: w.z,
       height: w.height,
-      charged: w.charged,
+      opens: w.opens,
       gap: null,
-      parts: w.parts.map(p => ({ ...p, cx: (p.x0 + p.x1) / 2, alive: true, fuse: w.charged ? 0 : 1 })),
+      parts: w.parts.map(p => ({ ...p, cx: (p.x0 + p.x1) / 2, alive: true, fuse: w.opens === 'charge' ? 1 : 0 })),
     })),
     held: 30,
     mortar: { on: false, t: 3, every: 3.6 },
     gun: idleGun(),
+    thrown: null,
     mark: null,
     salvo: { st: 'rest', t: 0, line: 0 },
     sappers: null,
@@ -150,7 +151,7 @@ export function retrySortie(g: Game): void {
     dashT: 0,
     guard: 0,
     push: 0,
-    loaded: false,
+    shell: false,
   });
   g.phase = 'play';
   g.why = null;
@@ -158,6 +159,7 @@ export function retrySortie(g: Game): void {
   g.slow = 1;
   g.slowT = 0;
   g.gun = idleGun();
+  g.thrown = null;
   if (g.mission === 'church') retryChurch(g);
   else retryBeach(g);
   g.emit('retry', null);
@@ -182,10 +184,11 @@ function retryBeach(g: Game): void {
   g.mortar.t = 5;
   const w = g.walls[c.zone];
   // the hole is still there: go on from it
-  if (w?.gap && w.charged) g.blowing = { wall: w, part: w.gap, t: 0, lit: false };
+  if (w?.gap && w.opens === 'sappers') g.blowing = { wall: w, part: w.gap, t: 0, lit: false };
+  if (w?.opens === 'shell' && w.parts[0].fuse >= 1) g.gun.st = 'cracked';
   // knocked down around the blast: the charge has to be set again
   for (const line of g.walls) {
-    if (line.gap || !line.charged) continue;
+    if (line.gap || line.opens !== 'sappers') continue;
     for (const p of line.parts) if (p.fuse >= 1) p.fuse = 0.5;
   }
 }

@@ -12,6 +12,8 @@ const HELD_TO = [30, -44, -98, -178, -260]; // the ground behind this z is ours,
 const CUT_SEC = 5.2;
 const NEST_X = [-21, 0.5]; // the two machine guns on the sea wall
 const NEST_Z = -77.5;
+const GATE_NEST_X = 15.5; // and one on each side of the gate
+const GATE_NEST_Z = GATE_Z + 6.5;
 
 function once(g: Game, key: string, when: boolean, run: () => void): void {
   if (g.flags[key] || !when) return;
@@ -27,17 +29,19 @@ function startMortars(g: Game, every: number): void {
   g.mortar.every = every;
 }
 
-// Nothing left to fire at the shield would leave the wire shut, so someone climbs back to the guns.
+// Nothing left to fire at the shield would leave the wire or the cracked gate shut, so someone climbs back to a gun.
 function refillGuns(g: Game, dt: number): void {
   const w = nextWall(g);
   const m = g.mech;
-  if (!w || w.id > 0) return;
+  const cracked = g.gun.st === 'cracked';
+  if (!w || (w.opens !== 'charge' && !cracked)) return;
   const need = Math.min(...w.parts.map(p => p.need));
   const firing = g.enemies.some(e => (e.kind === 'nest' && !e.doom) || e.kind === 'tank');
   g.dry = m.press >= need || firing || g.sappers || m.z > w.z + 60 ? 0 : g.dry + dt;
   if (g.dry <= 3.2) return;
   g.dry = 0;
-  spawnEnemy(g, 'nest', m.x < -10 ? NEST_X[1] : NEST_X[0], NEST_Z, { offset: 3.2, range: 92 });
+  if (cracked) spawnEnemy(g, 'nest', m.x < 0 ? GATE_NEST_X : -GATE_NEST_X, GATE_NEST_Z, { offset: 3.2, range: 52 });
+  else spawnEnemy(g, 'nest', m.x < -10 ? NEST_X[1] : NEST_X[0], NEST_Z, { offset: 3.2, range: 92 });
   once(g, 'newGunner', true, () => say(g, 'sergeant', 'newGunner', 3.2, true));
 }
 
@@ -163,19 +167,22 @@ function innerWall(g: Game, dt: number): Objective {
 function gate(g: Game, dt: number): Objective {
   once(g, 'gate', g.zoneT > 1, () => {
     for (const m of alive(g)) m.hp = SQUAD.hp;
-    spawnEnemy(g, 'nest', -15.5, GATE_Z + 6.5, { offset: 0, range: 52 });
-    spawnEnemy(g, 'nest', 15.5, GATE_Z + 6.5, { offset: 2.1, range: 52 });
+    spawnEnemy(g, 'nest', -GATE_NEST_X, GATE_NEST_Z, { offset: 0, range: 52 });
+    spawnEnemy(g, 'nest', GATE_NEST_X, GATE_NEST_Z, { offset: 2.1, range: 52 });
     gruntWave(g, 4, { fromZ: -200, landZ: -190, height: 0.5 });
     say(g, 'sergeant', 'gate', 3);
   });
   g.mortar.on = false;
   g.trickle = (g.trickle ?? 3) - dt;
-  if (g.trickle < 0 && g.gun.st === 'idle') {
+  if (g.trickle < 0 && (g.gun.st === 'idle' || g.gun.st === 'cracked')) {
     g.trickle = 9;
     if (count(g, 'grunt') < 4) gruntWave(g, 3, { fromZ: -215, landZ: Math.max(g.mech.z - 22, -222), height: 0.5 });
   }
-  if (g.gun.st === 'aim') return { key: 'gateAim', x: 0, z: GATE_Z };
-  return { key: 'gate', x: 0, z: GATE_Z, need: 100 };
+  const at = { x: 0, z: GATE_Z };
+  if (g.gun.st === 'idle') return { key: 'gate', ...at };
+  if (g.gun.st === 'aim') return { key: 'gateAim', ...at };
+  if (g.gun.st === 'cracked') return { key: 'gateCrack', ...at, need: g.walls[g.zone].parts[0].need };
+  return { key: 'gateBack', ...at };
 }
 
 // the cutscene of the second wave going down; the fight waits for it

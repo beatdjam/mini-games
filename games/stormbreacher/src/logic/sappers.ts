@@ -50,7 +50,7 @@ function siege(g: Game, job: SapperJob): void {
 }
 export function stepSappers(g: Game, dt: number): void {
   const w = nextWall(g);
-  if (g.blowing || !w || !w.charged || g.phase !== 'play' || g.cut) {
+  if (g.blowing || !w || w.opens !== 'sappers' || g.phase !== 'play' || g.cut) {
     g.sappers = null;
     return;
   }

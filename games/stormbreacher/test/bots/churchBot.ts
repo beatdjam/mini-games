@@ -22,10 +22,9 @@ export function churchBot(g: Game, mind: BotMind, skill: number): Controls {
     if (l > 0.7) head(c, gx, gz, l);
   };
   const w = g.night.walker;
-  if (m.loaded && w) {
-    c.guard = true;
+  if (m.shell && w) {
     c.yaw = yawTo(w.x, w.z);
-    if (Math.abs(angDiff(m.yaw, c.yaw)) < 0.2) c.fire = every2;
+    c.guard = Math.abs(angDiff(m.yaw, c.yaw)) > 0.2; // lets go once it faces it
     return c;
   }
   if (w && w.st === 'aim' && care) {

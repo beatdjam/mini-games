@@ -67,7 +67,6 @@ function drawSquad(g: Game): void {
 }
 function pressureWords(g: Game, need: number): string {
   const m = g.mech;
-  if (g.gun.st === 'catch' || g.gun.st === 'hold') return '';
   if (m.broken > 0) return t('gauge.broken', { n: m.broken.toFixed(1) });
   if (m.press >= 100) return t('gauge.crit');
   if (m.press <= 0.5 && m.guard <= 0.5) return '';
@@ -79,8 +78,7 @@ function drawRing(c: Ctx, on: boolean, hot: boolean): void {
   const { g } = c;
   const m = g.mech;
   const { salvo } = g;
-  const caught = g.gun.st === 'catch' || g.gun.st === 'hold';
-  const full = m.press >= 100 && !caught ? 1 - m.over / PRESSURE.critSec : m.press / 100;
+  const full = m.press >= 100 ? 1 - m.over / PRESSURE.critSec : m.press / 100;
   const need = Math.min(100, g.objective?.need ?? 0);
   setStyle(el('#cross .pr'), 'stroke-dasharray', `${(full * RING).toFixed(1)} 999`);
   setStyle(el('#cross .nd'), 'stroke-dasharray', need ? `0 ${((need / 100) * RING - 1).toFixed(1)} 2.5 999` : '0 999');

@@ -3,8 +3,10 @@ import { CHURCH_Z } from '../../src/data/field.ts';
 import { PRESSURE, SALVO } from '../../src/data/tune.ts';
 import { hurtEnemy, hurtMan, shoot, spawnEnemy } from '../../src/logic/combat.ts';
 import { seedDice } from '../../src/logic/dice.ts';
+import { catchShell } from '../../src/logic/shell.ts';
 import { newSortie, retrySortie, stepSortie } from '../../src/logic/sortie.ts';
 import type { Controls, Game, GameEvents, Mission } from '../../src/logic/types.ts';
+import { newWalker } from '../../src/logic/walker.ts';
 
 const still: Controls = { mx: 0, mz: 0, yaw: 0, fire: false, guard: false, dash: false, aim: null };
 const guard: Controls = { ...still, guard: true };
@@ -141,4 +143,79 @@ test('knocked down while the fuse burns, the charge can be set again', () => {
   retrySortie(g);
   expect(g.blowing).toBeNull();
   expect(wall.parts[0].fuse).toBeLessThan(1);
+});
+
+// at the fortress gate, with the gun's shell just caught
+function atGate(): Game {
+  const g = sortie('beach');
+  for (const w of g.walls.slice(0, 3)) {
+    w.parts[0].alive = false;
+    w.gap = w.parts[0];
+  }
+  Object.assign(g, { zone: 3, zoneWas: 3, zoneT: 5 });
+  Object.assign(g.mech, { x: 0, z: -205, guard: 1, press: 10 });
+  g.flags.gate = true;
+  g.gun.st = 'hold';
+  catchShell(g);
+  return g;
+}
+test('the gate does not give way to a charge before it is cracked', () => {
+  const g = atGate();
+  Object.assign(g.mech, { shell: false, press: 99, z: -215 });
+  g.gun.st = 'idle';
+  run(g, guard, 0.1);
+  run(g, { ...guard, fire: true }, 1);
+  expect(heard).toContain('bounce');
+  expect(g.phase).toBe('play');
+});
+test('letting go throws the fortress shell back: the gate cracks, and a charge with the pressure left breaks it', () => {
+  const g = atGate();
+  expect(g.mech.press).toBe(70);
+  run(g, still, 1);
+  expect(heard).toContain('gateCrack');
+  expect(g.gun.st).toBe('cracked');
+  expect(g.mech.press).toBeGreaterThanOrEqual(70); // throwing it back costs nothing
+  g.mech.z = -218;
+  run(g, guard, 0.3);
+  run(g, { ...guard, fire: true }, 0.2);
+  expect(heard).toContain('finalCharge');
+  expect(g.phase).toBe('won');
+});
+test('a shell thrown past the gate is lost, and the gun loads again', () => {
+  const g = atGate();
+  g.mech.yaw = 1.2;
+  run(g, { ...still, yaw: 1.2 }, 0.5);
+  expect(g.mech.shell).toBe(false);
+  expect(g.gun.st).toBe('idle');
+  expect(g.walls[3].parts[0].fuse).toBe(0);
+});
+test('knocked down after the gate is cracked, the crack is still there', () => {
+  const g = atGate();
+  run(g, still, 1);
+  g.checkpoint = { x: 0, z: -172, zone: 3, men: 8, flags: {} };
+  g.phase = 'lost';
+  retrySortie(g);
+  expect(g.gun.st).toBe('cracked');
+});
+test('letting go throws the walking battery its own shell', () => {
+  const g = sortie('church');
+  g.night.part = 4;
+  g.night.flags = { walker: true, line: true };
+  g.night.walker = { ...newWalker(), x: 0, st: 'walk' };
+  g.mech.guard = 1;
+  catchShell(g);
+  run(g, guard, 0.2);
+  expect(heard).not.toContain('shellBack');
+  run(g, still, 1.2);
+  expect(heard).toContain('shellBack');
+  expect(g.night.walker.hits).toBe(1);
+});
+test('with the gate cracked and the pressure spent, someone mans a gun again', () => {
+  const g = atGate();
+  run(g, still, 1);
+  Object.assign(g.mech, { press: 0, z: -205 });
+  g.enemies = [];
+  g.men = [];
+  run(g, guard, 5);
+  expect(g.enemies.some(e => e.kind === 'nest')).toBe(true);
 });

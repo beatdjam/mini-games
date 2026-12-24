@@ -24,7 +24,7 @@ export const FPS = 60;
 
 // moments no one can pass without the shield
 const mustGuard = (g: Game): boolean =>
-  g.gun.st === 'aim' || g.gun.st === 'catch' || g.gun.st === 'hold' || g.mech.loaded || g.night.walker?.st === 'aim';
+  g.gun.st === 'aim' || g.gun.st === 'catch' || g.gun.st === 'hold' || g.mech.shell || g.night.walker?.st === 'aim';
 function shieldRule(g: Game, c: Controls, rule: RunOptions['shield']): void {
   if (!rule || mustGuard(g)) return;
   if (rule === 'always') c.guard = true;

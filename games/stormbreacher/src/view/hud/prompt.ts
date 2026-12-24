@@ -18,13 +18,17 @@ function forSappers(g: Game, up: boolean): Prompt | null {
 }
 function forBigGuns(g: Game, up: boolean): Prompt | null {
   const { walker } = g.night;
-  if (g.mech.loaded) return { keys: 'click', ask: 'sendBack', now: true };
+  if (g.gun.st === 'catch') return { ask: 'endure', now: false };
+  if (g.mech.shell) return { keys: 'letShift', ask: g.mission === 'church' ? 'sendBack' : 'sendBackGate', now: true };
   if (walker?.st === 'aim') {
     if (toLine(g, walker).off >= WALKER.line) return { ask: 'toLine', now: true };
     return up ? { ask: 'keepCatch', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
   }
-  if (g.gun.st === 'hold') return { keys: 'click', ask: 'gate', now: true };
-  if (g.gun.st === 'catch') return { ask: 'endure', now: false };
+  if (g.gun.st === 'cracked') {
+    const { need = 0, x, z } = g.objective ?? { x: 0, z: 0 };
+    const near = Math.hypot(x - g.mech.x, z - g.mech.z) < chargeReach(g.mech.press) + 2;
+    return near && g.mech.press >= need ? { keys: up ? 'click' : 'shiftClick', ask: 'crack', now: true } : null;
+  }
   if (g.gun.st !== 'aim') return null;
   return up ? { ask: 'keepGate', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
 }

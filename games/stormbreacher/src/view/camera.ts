@@ -119,7 +119,7 @@ export function createCameraView(foes: FoeView): CameraView {
     const fighting = c.mode === 'play' && !g.cut && g.phase === 'play';
     for (const wall of c.world.walls) {
       const w = g.walls[wall.id];
-      if (!w?.charged) continue;
+      if (w?.opens !== 'sappers') continue;
       const hide = fighting && eyeZ < wall.z + 2.5 && g.mech.z > wall.z + 1;
       for (const p of wall.parts) {
         const broken = !!p.need && w.parts.some(q => !q.alive && Math.abs(q.cx - (p.cx ?? 0)) < 0.5);

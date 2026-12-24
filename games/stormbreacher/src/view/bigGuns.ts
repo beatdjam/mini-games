@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { COLOR } from '../data/colors.ts';
 import { GATE_Z } from '../data/field.ts';
-import { GATE_GUN, WALKER } from '../data/tune.ts';
+import { GATE_GUN, SHELL, WALKER } from '../data/tune.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -13,7 +13,6 @@ import { battery } from './foeModels.ts';
 import { U } from './world.ts';
 
 const SHELL_SEC = 0.09;
-const SHELL_BACK_SPEED = 95; // m/s (logic/walker.ts)
 const TURRET_Y = 20.6;
 
 export interface BigGuns {
@@ -23,6 +22,7 @@ export interface BigGuns {
   shootWalker: (c: Ctx, x: number, z: number) => void;
   sendBack: (c: Ctx, d: { ok: boolean; fx: number; fz: number; d: number }) => void;
   burstWalker: (c: Ctx) => void;
+  crackGate: (c: Ctx) => void; // the shell came back: the gate is cracked and the gun above it is hit
   openGate: (c: Ctx) => void;
   reset: (c: Ctx) => void;
 }
@@ -35,6 +35,7 @@ interface WayBack {
   t: number;
   sec: number;
   hits: boolean;
+  rise: number; // how much higher than the shield it strikes (m)
   x: number;
   z: number;
   fx: number;
@@ -132,7 +133,7 @@ export function createBigGuns(c: Ctx): BigGuns {
     const b = wayBack;
     b.t += dt;
     const u = b.t / b.sec;
-    p.set(b.x + b.fx * SHELL_BACK_SPEED * b.t, 2.6 + (b.hits ? 5.5 * u : 0), b.z + b.fz * SHELL_BACK_SPEED * b.t);
+    p.set(b.x + b.fx * SHELL.speed * b.t, 2.6 + (b.hits ? b.rise * u : 0), b.z + b.fz * SHELL.speed * b.t);
     ctx.fx.tracer(p.x, p.y, p.z, b.fx * 9, 0.4, b.fz * 9, 1.7, [12, 6, 2]);
     ctx.fx.fire(p.x, p.y, p.z, 1.6, { l: 0.25 });
     if (u >= 1) wayBack = null;
@@ -142,10 +143,20 @@ export function createBigGuns(c: Ctx): BigGuns {
   function drawGateGun(ctx: Ctx, dt: number): void {
     const { g, world, fx } = ctx;
     const { gun, mech: m } = g;
-    if (g.zone === 3 && g.phase === 'play' && gun.st !== 'idle') {
+    if (g.zone === 3 && g.phase === 'play' && gun.st !== 'idle' && gun.st !== 'cracked') {
       const yaw = Math.atan2(gun.x, gun.z - GATE_Z) + Math.PI;
       world.gun.turret.rotation.y = damp(world.gun.turret.rotation.y, yaw, 4, dt);
       world.gun.barrel.rotation.x = damp(world.gun.barrel.rotation.x, -0.42, 3, dt);
+    }
+    const door = g.walls[3].parts[0];
+    world.gateCrack.visible = door.fuse >= 1 && door.alive;
+    // the gun hangs down, burning, once its own shell came back
+    if (gun.st === 'cracked') {
+      world.gun.barrel.rotation.x = damp(world.gun.barrel.rotation.x, 0.35, 2, dt);
+      if (lookRoll() < 0.25) {
+        world.gun.maw.getWorldPosition(p);
+        fx.smoke(p.x, p.y, p.z, 2, { l: 3, a: 0.5, vy: 4 });
+      }
     }
     world.gun.maw.getWorldPosition(muzzle);
     const k = gun.st === 'aim' ? gun.t / GATE_GUN.aimSec : 0;
@@ -174,7 +185,7 @@ export function createBigGuns(c: Ctx): BigGuns {
   // the shell stopped on the shield, before it is let go
   function drawCaught(ctx: Ctx): void {
     const { gun, mech: m } = ctx.g;
-    orb.visible = gun.st === 'catch' || gun.st === 'hold';
+    orb.visible = m.shell;
     if (!orb.visible) return;
     const size = gun.st === 'catch' ? 1.9 - gun.t * 0.32 : 1.15;
     orb.position.set(m.x - Math.sin(m.yaw) * 3.4, 2.9, m.z - Math.cos(m.yaw) * 3.4);
@@ -323,8 +334,9 @@ export function createBigGuns(c: Ctx): BigGuns {
     },
     sendBack(ctx, d) {
       const m = ctx.g.mech;
-      const sec = Math.max(0.2, d.d / SHELL_BACK_SPEED);
-      wayBack = { t: 0, sec, hits: d.ok, x: m.x + d.fx * 3, z: m.z + d.fz * 3, fx: d.fx, fz: d.fz };
+      const sec = Math.max(0.2, d.d / SHELL.speed);
+      const rise = ctx.g.mission === 'church' ? 5.5 : 3.5;
+      wayBack = { t: 0, sec, hits: d.ok, rise, x: m.x + d.fx * 3, z: m.z + d.fz * 3, fx: d.fx, fz: d.fz };
     },
     burstWalker(ctx) {
       walker.body.getWorldPosition(p);
@@ -332,6 +344,14 @@ export function createBigGuns(c: Ctx): BigGuns {
         const [x, y, z] = [p.x + lookBetween(-4, 4), p.y + lookBetween(-1, 4), p.z + lookBetween(-3, 3)];
         ctx.fx.boom(x, y, z, lookBetween(1.6, 3), { air: true, metal: true, chunks: 16, shake: 1 });
       }
+    },
+    crackGate(ctx) {
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = [lookBetween(-5, 5), lookBetween(2, 11)];
+        ctx.fx.boom(x, y, GATE_Z + 2, lookBetween(1.6, 3), { metal: true, chunks: 14, shake: 1 });
+      }
+      ctx.world.gun.maw.getWorldPosition(p);
+      ctx.fx.boom(p.x, p.y, p.z, 3, { air: true, metal: true, chunks: 12, shake: 0.6 });
     },
     openGate(ctx) {
       turretFall = 0.01;
