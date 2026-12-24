@@ -1,12 +1,12 @@
 // Reads the written words out of the engine's LANG.ja. src/i18n/ja.ts holds them; tools/check_i18n.js checks their shape.
 import { LANG } from '@engine/core/index.ts';
-import type { ChapterText, EndlessText, HelpRow, LevelText } from '../data/types.ts';
+import type { ChapterText, HelpRow, LevelText } from '../data/types.ts';
 
 interface TextData {
   chapters: Record<string, ChapterText>;
   levels: Record<string, LevelText>;
   help: HelpRow[];
-  endless: { kinds: Record<string, EndlessText> };
+  endless: { kinds: Record<string, LevelText> };
 }
 
 // ja.ts is checked by tools/check_i18n.js, so its data has this shape at runtime.
@@ -24,6 +24,6 @@ export function helpRows(): HelpRow[] {
   return data().help ?? [];
 }
 
-export function endlessText(kind: string): EndlessText {
+export function endlessText(kind: string): LevelText {
   return data().endless?.kinds[kind] ?? { title: kind, brief: '', hint: '', explanation: '' };
 }

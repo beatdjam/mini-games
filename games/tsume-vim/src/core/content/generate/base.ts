@@ -4,7 +4,7 @@ import type { Pos } from '../../../data/types.ts';
 
 export type Rng = () => number;
 
-export interface Extra {
+interface Extra {
   targetCursor?: Pos;
   marks?: Record<string, Pos>;
 }

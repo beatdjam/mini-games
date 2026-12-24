@@ -51,7 +51,7 @@ export function removeRange(host: EditorHost, from: Pos, to: Pos, inclusive: boo
 }
 
 // Inserts text at pos, splitting the line where the text has newlines.
-export function insertText(host: EditorHost, text: string, pos: Pos): void {
+function insertText(host: EditorHost, text: string, pos: Pos): void {
   const line = host.lines[pos.line];
   const [first, ...rest] = (line.slice(0, pos.col) + text + line.slice(pos.col)).split('\n');
   host.lines[pos.line] = first;

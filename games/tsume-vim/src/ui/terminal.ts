@@ -1,14 +1,13 @@
 // The screen: course list, the two buffers, the status line, hints and the solved panel. Every key goes to one Editor.
 import { LEVELS } from '../core/content/catalog.ts';
-import { track } from '@engine/core/index.ts';
 import { Editor } from '../core/vim/editor.ts';
 import { generateLevel } from '../core/content/generate/index.ts';
 import { loadEndlessBest, loadProgress, recordSolve, saveEndlessBest, type Progress } from '../core/progress.ts';
 import { samePos } from '../core/vim/text.ts';
 import type { Level, LevelText } from '../data/types.ts';
-import { applyStaticText, t } from '@engine/core/index.ts';
+import { applyStaticText, t, track } from '@engine/core/index.ts';
 import { chapterText, endlessText, helpRows, levelText } from '../i18n/text.ts';
-import { charSpan, ensureCursorVisible, insertCursor, newLineRow } from './dom.ts';
+import { charSpan, emptyCursor, ensureCursorVisible, insertCursor, newLineRow } from './dom.ts';
 import { getElements, type Elements } from './elements.ts';
 import { keyLabel, keyOf, SPECIAL_KEYS } from './keyboard.ts';
 
@@ -344,10 +343,7 @@ function renderBuffer(): void {
     if (insertHere && editor.cursor.col >= line.length) body.append(insertCursor());
     // an empty line, or the line's end in VISUAL
     if (editor.mode !== 'insert' && editor.cursor.line === lineIndex && editor.cursor.col >= line.length) {
-      const cursor = document.createElement('span');
-      cursor.className = 'cur';
-      cursor.textContent = '\u00a0';
-      body.append(cursor);
+      body.append(emptyCursor('cur'));
     }
     fragment.append(row);
   });
@@ -369,10 +365,7 @@ function renderGoal(): void {
       body.append(span);
     }
     if (target && target.line === lineIndex && line.length === 0) {
-      const cursor = document.createElement('span');
-      cursor.className = 'gcur';
-      cursor.textContent = '\u00a0';
-      body.append(cursor);
+      body.append(emptyCursor('gcur'));
     }
     fragment.append(row);
   });

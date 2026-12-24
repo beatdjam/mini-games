@@ -9,7 +9,7 @@ import type { Motion, Operator } from './types.ts';
 const exclusive = (to: Pos): Motion => ({ to, inclusive: false, linewise: false });
 const inclusive = (to: Pos): Motion => ({ to, inclusive: true, linewise: false });
 
-export const isVisual = (host: EditorHost): boolean => host.mode === 'visual' || host.mode === 'visual-line';
+const isVisual = (host: EditorHost): boolean => host.mode === 'visual' || host.mode === 'visual-line';
 
 // The motions that `''` comes back from.
 const JUMP_KEYS = new Set(['gg', 'G', 'H', 'M', 'L', '{', '}', '%']);

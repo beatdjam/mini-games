@@ -6,14 +6,14 @@ import { inIndent, unmatchedBracket, Walker, wordBackward, wordEnd, wordEndBackw
 import type { Motion } from './types.ts';
 
 // The cursor and, in Visual mode, the other end of the selection.
-export interface ObjectView {
+interface ObjectView {
   lines: string[];
   cursor: Pos;
   anchor: Pos | null;
 }
 
 // `from` is where the object starts (the selection's other end in Visual mode) and `to` where the cursor goes.
-export type ObjectMotion = Motion & { from: Pos };
+type ObjectMotion = Motion & { from: Pos };
 
 const BLOCKS: Record<string, string> = {
   '(': '()',
