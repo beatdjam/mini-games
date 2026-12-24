@@ -646,7 +646,7 @@ export function formatRetreat(condition: RetreatCondition): string {
     case 'mageMpBelow':
       return t('dive.retreatMp', { pct: condition.pct });
     case 'carryAtLeast':
-      return t('dive.retreatCarry', { pct: condition.pct });
+      return condition.pct >= 100 ? t('dive.retreatCarryFull') : t('dive.retreatCarry', { pct: condition.pct });
     case 'nextFloorOmen':
       return t('dive.retreatOmen', { omen: t(`omen.${condition.omen}`) });
   }

@@ -439,6 +439,7 @@ LANG.en = {
     'dive.retreatAnyHp': 'one ally HP at or below {pct}%',
     'dive.retreatMp': "the mage's MP at or below {pct}%",
     'dive.retreatCarry': 'load at or above {pct}% of capacity',
+    'dive.retreatCarryFull': 'load full (some left behind)',
     'dive.carry': 'Load {n}/{max}',
     'dive.retreatOmen': 'when the next floor is {omen}',
     'dive.held': 'held',

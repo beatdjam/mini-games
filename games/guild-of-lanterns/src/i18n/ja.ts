@@ -434,6 +434,7 @@ LANG.ja = {
     'dive.retreatAnyHp': '誰か1人の HP が {pct}% 以下',
     'dive.retreatMp': '魔法使いの MP が {pct}% 以下',
     'dive.retreatCarry': '持ち帰りが容量の {pct}% 以上',
+    'dive.retreatCarryFull': '持ち帰りが満杯（入らない荷が出た）',
     'dive.carry': '荷 {n}/{max}',
     'dive.retreatOmen': '次の階が{omen}のとき',
     'dive.held': '当てはまった',
