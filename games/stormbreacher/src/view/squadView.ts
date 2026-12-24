@@ -28,6 +28,7 @@ export async function createSquadView(c: Ctx): Promise<SquadView> {
         figure.root.visible = !!person;
         if (person) squad.pose(figure, person, dt);
       });
+      squad.finish();
     },
   };
 }
