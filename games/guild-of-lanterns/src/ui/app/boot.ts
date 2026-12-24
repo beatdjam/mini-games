@@ -25,18 +25,13 @@ import {
   activeMember,
   activeRules,
   addDiveParty,
-  battleBackdrop,
   battleInProgress,
   changed,
   clampSelection,
-  dungeonId,
   enterFight,
   focusWatchParty,
   guildPanes,
   initNavigation,
-  isArenaMode,
-  isDiveMode,
-  isDungeonMode,
   leaveFight,
   moveFormationTo,
   openBuild,
@@ -60,7 +55,6 @@ import {
   resetBattle,
   resumeGuildDive,
   returnGuildDive,
-  sceneNow,
   selectMember,
   setSpeed,
   showEnemyHelp,
@@ -69,6 +63,7 @@ import {
   startTrial,
   unitLabel,
 } from './navigation.ts';
+import { battleBackdrop, dungeonId, isArenaMode, isDiveMode, isDungeonMode, sceneNow } from './mode.ts';
 import { playJingle, jinglePlaying } from './music.ts';
 import {
   currentGuildDive,

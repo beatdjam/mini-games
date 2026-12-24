@@ -60,14 +60,8 @@ import { paintWatchMark, paintWatchRun } from '../screens/watch.ts';
 import {
   activeParts,
   activeRules,
-  currentOpponents,
-  dungeonId,
   hideBox,
-  isArenaMode,
-  isDiveMode,
-  isDungeonMode,
   memberConditionFor,
-  nextLeagueMatch,
   openGuild,
   renderArena,
   renderFightSeats,
@@ -75,10 +69,18 @@ import {
   renderLocation,
   renderParty,
   resetBattle,
-  sceneNow,
-  selectedLeagueData,
   updateSkipToResult,
 } from './navigation.ts';
+import {
+  currentOpponents,
+  dungeonId,
+  isArenaMode,
+  isDiveMode,
+  isDungeonMode,
+  nextLeagueMatch,
+  sceneNow,
+  selectedLeagueData,
+} from './mode.ts';
 import { playFloorSfx, playJingle, syncMusic } from './music.ts';
 import {
   currentDive,

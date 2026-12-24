@@ -1,14 +1,11 @@
 // The page's screens: which root is on, the guild's lists behind its tabs, the build screen's party and rules, and the
 // walk from a card to the screen it opens. The state is in state.ts and the running handles are in runtime.ts; this file
 // reads them and draws, and asks run.ts for a playback through initNavigation so the imports run one way.
-import { ENEMY_GROWTH } from '../../data/growth.ts';
-import { arenaEnemyLevel, enemyStats } from '../../logic/growth.ts';
+import { enemyStats } from '../../logic/growth.ts';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { PARTY } from '../../data/classes.ts';
-import { DUNGEONS } from '../../data/dungeons.ts';
 import { ALLY_ELEMENTS } from '../../data/elements.ts';
-import { ENCOUNTERS } from '../../data/encounters.ts';
 import { ENEMIES } from '../../data/enemies.ts';
 import {
   pairAllowed,
@@ -17,18 +14,10 @@ import {
   type GambitCondition,
   type GambitRule,
 } from '../../data/gambits.ts';
-import { LEAGUES, leagueMatchIndexes, type League } from '../../data/leagues.ts';
-import { isStrongMatch, sceneMusic, type MusicScene } from '../../data/music.ts';
+import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
 import { memberElements, seatRow, type GuildMember } from '../../data/roster.ts';
 import { BATTLE_TUNE, GAMBIT_TUNE } from '../../data/tune.ts';
 import type { DungeonId, Element, EnemyKind, EnemySpawn, PartySlot, Row, Seat } from '../../data/types.ts';
-import {
-  BATTLE_DUNGEON_BACKDROPS,
-  BATTLE_ENCOUNTER_BACKDROPS,
-  BATTLE_LEAGUE_BACKDROPS,
-  BATTLE_MATCH_BACKDROPS,
-  type BattleBackdropId,
-} from '../../data/view.ts';
 import {
   arenaFresh,
   arenaMatchOpen,
@@ -107,7 +96,7 @@ import { renderFacilities } from '../screens/facilities.ts';
 import { renderFightScreen as paintFightScreen } from '../screens/fight.ts';
 import { renderGuild, type GuildPanes } from '../screens/guild.ts';
 import { renderHome } from '../screens/home.ts';
-import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
+import { renderArenaReward, renderLeagueMatches, renderLeagues } from '../screens/leagues.ts';
 import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
 import { emptyDivePartyReason } from '../reasons.ts';
@@ -132,7 +121,7 @@ import {
   writePageSave,
   type PageLocation,
 } from '../save.ts';
-import { syncMusic, type ScreenSong } from './music.ts';
+import { syncMusic } from './music.ts';
 import { devToolsEnabled } from './dev.ts';
 import {
   buildBoard,
@@ -153,8 +142,6 @@ import {
 } from './runtime.ts';
 import {
   arenaMatch,
-  diveDungeon,
-  diveFloorView,
   divePickSeats,
   divePicks,
   diveRetreat,
@@ -168,7 +155,6 @@ import {
   reachWhen,
   replaying,
   screen,
-  selectedLeague,
   selectedMemberIndex,
   setArenaMatch,
   setDiveDungeon,
@@ -191,6 +177,18 @@ import {
   setSelectedMemberIndex,
   type GuildTab,
 } from './state.ts';
+import {
+  isGuildMode,
+  isArenaMode,
+  isDiveMode,
+  isDungeonMode,
+  dungeonId,
+  selectedLeagueData,
+  nextLeagueMatch,
+  sceneNow,
+  currentOpponents,
+  currentEnemyLevel,
+} from './mode.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -217,26 +215,9 @@ function runPage(): NavigationRun {
   return runActions;
 }
 
-function isGuildMode(): boolean {
-  return pageMode() === 'guild';
-}
-
-function isArenaMode(): boolean {
-  return pageMode() === 'league';
-}
-
-function isDiveMode(): boolean {
-  return pageMode() === 'trial' && pageData().dungeon !== 'single';
-}
-
-// The guild's dive: the departure builder and the playback both keep this mode.
-function isDungeonMode(): boolean {
-  return pageMode() === 'dungeon';
-}
-
 // The battle is still playing on the fight screen: a run is going, or a dive is between its floors, and no result
 // frame has shown yet. Leaving then asks once before the page goes back to the games list.
-function battleInProgress(): boolean {
+export function battleInProgress(): boolean {
   if (screen() !== 'fight') return false;
   const parties = guildPlaybacksList();
   if (parties.length > 0) return parties.some(party => !party.dive.end) || guildPlaybackInProgress();
@@ -245,34 +226,7 @@ function battleInProgress(): boolean {
   return fightSession().inProgress();
 }
 
-function dungeonId(): DungeonId {
-  if (isDungeonMode()) return diveDungeon();
-  const location = pageData().dungeon;
-  return location === 'single' || location === 'arena' ? 'forest' : location;
-}
-
-function selectedLeagueData(): League {
-  return LEAGUES.find(league => league.id === selectedLeague()) ?? LEAGUES[0]!;
-}
-
-// The open match of the chosen league, or null when every match in it is won.
-function nextLeagueMatch(): number | null {
-  return leagueNextMatch(guildArena(), selectedLeagueData());
-}
-
-// The screen's song: the guild, the build screen and the dungeon's departure have their own, and a fight takes its
-// battlefield's colour. A strong fight is the fight's own strong arrangement, not the engine's boss arrangement.
-function sceneNow(): ScreenSong {
-  let scene: MusicScene = 'guild';
-  if (!isGuildMode()) {
-    if (isDungeonMode() || isDiveMode()) scene = screen() === 'build' ? 'dungeon' : 'fight';
-    else if (screen() === 'build') scene = 'build';
-    else scene = isArenaMode() && isStrongMatch(arenaMatch()) ? 'strong' : 'fight';
-  }
-  return { name: sceneMusic(scene, battleBackdrop()), boss: false };
-}
-
-function changed(): void {
+export function changed(): void {
   if (isArenaMode() || isDungeonMode()) writeGuildProgress(guildArena());
   else writePageSave(pageData());
   resetBattle();
@@ -309,7 +263,7 @@ export function hideBox(box: HTMLElement): void {
   box.replaceChildren();
 }
 
-function openGuild(): void {
+export function openGuild(): void {
   clearResultLossReason();
   setPageMode('guild');
   setScreen('build');
@@ -322,13 +276,13 @@ function openGuild(): void {
 }
 
 // The home screen: the guild with its first top tab open.
-function openGuildHome(): void {
+export function openGuildHome(): void {
   setGuildParentTab('home');
   openGuild();
 }
 
 // One small tab of the guild: a result's way in opens the guild on that tab's own top tab.
-function openGuildTab(tab: GuildTab): void {
+export function openGuildTab(tab: GuildTab): void {
   setGuildTab(tab);
   openGuild();
 }
@@ -348,7 +302,7 @@ function openBuildScreen(): void {
 // A dungeon card or its rescue button opens the departure builder. The party is the one the dungeon remembers, or the
 // guild's deployed one for a dungeon it has not sent a party to; a rescue names the floor the caller gives, or the
 // deepest floor the stranded wait on.
-function openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): void {
+export function openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): void {
   const arena = guildArena();
   if (!dungeonOpen(arena, id)) return;
   const saved = divePartyFor(arena, id);
@@ -381,7 +335,7 @@ function openDungeonDeparture(id: DungeonId, rescue: boolean, floor?: number): v
 
 // A party card's own press opens the departure builder on that remembered party, so its members, seats and retreat
 // rows are the ones the card shows.
-function openDiveParty(partyId: string): void {
+export function openDiveParty(partyId: string): void {
   const party = guildArena().diveParties.find(item => item.id === partyId);
   if (!party) return;
   setDiveDungeon(party.destination as DungeonId);
@@ -396,7 +350,7 @@ function openDiveParty(partyId: string): void {
 
 // Add a party up to the war room's count: it starts on an open dungeon no party has gone to yet, with the arena's own
 // party as its first draft, and opens that party's departure builder.
-function addDiveParty(): void {
+export function addDiveParty(): void {
   const arena = guildArena();
   const dungeon = nextDivePartyDungeon(arena);
   const choice = diveDeparture(arena, dungeon);
@@ -414,14 +368,14 @@ function addDiveParty(): void {
 
 // Keep the party the departure builder shows and go back to the dungeon's tab. The edits are already kept as they
 // happen; this press saves the draft once more before leaving the screen.
-function rememberDivePartyAndReturn(): void {
+export function rememberDivePartyAndReturn(): void {
   saveCurrentDivePartyDraft();
   openGuildTab('dungeons');
 }
 
 // A dive the guild kept goes back to the fight screen at the floor it stopped on. Two or more dives still out go
 // back to the watch screen, with every party running from its own floor.
-function resumeGuildDive(index: number): void {
+export function resumeGuildDive(index: number): void {
   const arena = guildArena();
   const active = arena.dives.filter(dive => !dive.end);
   if (active.length === 0) return;
@@ -445,7 +399,7 @@ function resumeGuildDive(index: number): void {
 
 // The guild calls one dive home from the dungeon tab: the floors it cleared pay as a retreat, its floor in progress
 // stays uncleared, and the guild redraws on the tab it is showing.
-function returnGuildDive(index: number): void {
+export function returnGuildDive(index: number): void {
   const arena = guildArena();
   const dive = arena.dives[index];
   if (!dive || !withdrawGuildDive(arena, dive)) return;
@@ -455,7 +409,7 @@ function returnGuildDive(index: number): void {
 }
 
 // A league card opens its matches in the guild; the build screen waits behind a match.
-function showLeagueMatches(leagueId: string): void {
+export function showLeagueMatches(leagueId: string): void {
   const league = LEAGUES.find(item => item.id === leagueId);
   if (!league || !leagueOpen(guildArena().cleared, league, guildArena().bosses)) return;
   setSelectedLeague(league.id);
@@ -467,7 +421,7 @@ function showLeagueMatches(leagueId: string): void {
   renderLocation();
 }
 
-function openLeagueMatch(leagueId: string, index: number): void {
+export function openLeagueMatch(leagueId: string, index: number): void {
   const league = LEAGUES.find(item => item.id === leagueId);
   if (
     !league ||
@@ -485,7 +439,7 @@ function openLeagueMatch(leagueId: string, index: number): void {
   openBuildScreen();
 }
 
-function startTrial(location: PageLocation): void {
+export function startTrial(location: PageLocation): void {
   setPageMode('trial');
   pageData().dungeon = location;
   $<HTMLSelectElement>('glDungeon').value = location;
@@ -496,14 +450,14 @@ function startTrial(location: PageLocation): void {
 
 // The fight button moves to the fight screen and starts the battle there. Going back to the build screen keeps the
 // chosen match and rules. A match with no member who can go out does not start.
-function enterFight(): void {
+export function enterFight(): void {
   if ((isArenaMode() || isDungeonMode()) && activeParty().length === 0) return;
   setScreen('fight');
   renderLocation();
   runPage().startRun(true);
 }
 
-function openBuild(): void {
+export function openBuild(): void {
   if (isGuildMode()) return;
   const focusMember = resultRebuildMemberIndex();
   setScreen('build');
@@ -524,14 +478,14 @@ function openBuild(): void {
 }
 
 // "Again" replays the match just fought; a win has already moved the arena on, so it steps back first.
-function replayRun(): void {
+export function replayRun(): void {
   const last = lastArenaMatch();
   if (isArenaMode() && last !== null) setArenaMatch(last);
   runPage().startRun(false);
 }
 
 // "Next match" opens the build screen on the open match of the chosen league.
-function openNextArenaMatch(): void {
+export function openNextArenaMatch(): void {
   const next = nextLeagueMatch();
   if (next === null) {
     openGuild();
@@ -541,7 +495,7 @@ function openNextArenaMatch(): void {
   openBuild();
 }
 
-function selectMember(index: number): void {
+export function selectMember(index: number): void {
   const count = activeParty().length;
   setSelectedMemberIndex(count === 0 ? 0 : Math.max(0, Math.min(count - 1, index)));
   setReachMemberIndex(selectedMemberIndex());
@@ -556,7 +510,7 @@ function selectMember(index: number): void {
 
 // An enemy token takes over the rules column: the name, attribute and count, then one line each for its traits, its own
 // move and the attributes that beat it. A target a melee cannot reach while it flies says why.
-function showEnemyHelp(
+export function showEnemyHelp(
   kind: EnemyKind,
   seat: number,
   count: number,
@@ -616,7 +570,7 @@ function hideEnemyHelp(): void {
   box.replaceChildren();
 }
 
-function activeParts(): ArenaParts {
+export function activeParts(): ArenaParts {
   return guildParts(guildArena());
 }
 
@@ -646,13 +600,13 @@ function dungeonSlots(): PartySlot[] {
   return divePickSlots();
 }
 
-function activeMember(index: number): GuildMember | null {
+export function activeMember(index: number): GuildMember | null {
   if (isArenaMode()) return deployedMembers(guildArena())[index] ?? null;
   if (isDungeonMode()) return dungeonMembers()[index] ?? null;
   return null;
 }
 
-function activeParty(): readonly PartySlot[] {
+export function activeParty(): readonly PartySlot[] {
   if (isArenaMode()) return deployedSlots(guildArena());
   if (isDungeonMode()) return dungeonSlots();
   return PARTY;
@@ -663,7 +617,7 @@ function memberSlotCount(index: number): number {
   return member ? memberSlotsFor(activeParts(), member, memberRank(guildArena(), member.id)) : GAMBIT_TUNE.slots;
 }
 
-function activeRules(): GambitRule[][] {
+export function activeRules(): GambitRule[][] {
   if (isArenaMode()) return deployedMembers(guildArena()).map(member => guildArena().rules[member.id] ?? []);
   if (isDungeonMode()) return dungeonMembers().map(member => guildArena().rules[member.id] ?? []);
   return pageData().rules;
@@ -709,7 +663,11 @@ function elementChoices(memberIndex: number): readonly Element[] {
 }
 
 // A condition bound to a member: an attribute the member cannot cast falls back to one it can.
-function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: GambitCondition): GambitCondition {
+export function memberConditionFor(
+  member: GuildMember,
+  kind: ConditionKind,
+  previous: GambitCondition,
+): GambitCondition {
   const condition = makeCondition(kind, previous);
   if (condition.kind !== 'enemyWeakTo') return condition;
   const choices = memberElementChoices(member);
@@ -719,7 +677,7 @@ function memberConditionFor(member: GuildMember, kind: ConditionKind, previous: 
 
 // The guild is the first screen. A league or the trial opens the build screen; the fight button opens the fight
 // screen. Both keep the guild's three lists behind the top tabs.
-function renderLocation(): void {
+export function renderLocation(): void {
   setSoundMenuOpen(false);
   const guild = isGuildMode();
   $('glApp').classList.toggle('gl-build', !guild && screen() === 'build');
@@ -777,7 +735,7 @@ function renderWatchScreen(): void {
 }
 
 // One party's card was pressed: its own fight screen opens on the run it has now, with the lines it has logged so far.
-function focusWatchParty(partyId: string): void {
+export function focusWatchParty(partyId: string): void {
   if (resultFrameOpen()) return;
   const entry = guildPlayback(partyId);
   if (!entry) return;
@@ -809,7 +767,7 @@ function showWatchFromFocus(): void {
 }
 
 // The top band's way back: from one party's fight screen to the watch screen, and from the watch screen to the guild.
-function leaveFight(): void {
+export function leaveFight(): void {
   if (resultFrameOpen()) {
     openGuild();
     return;
@@ -837,7 +795,7 @@ function buildInput(): BuildHeadingInput {
   };
 }
 
-function renderBuildScreen(): void {
+export function renderBuildScreen(): void {
   const parts = buildScreenParts(buildInput());
   const cannotStart = (isArenaMode() || isDungeonMode()) && activeParty().length === 0;
   $<HTMLButtonElement>('glFight').disabled = cannotStart;
@@ -1003,7 +961,7 @@ function renderFightScreen(): void {
   });
 }
 
-function renderBuildTitle(): void {
+export function renderBuildTitle(): void {
   $('glBuildTitle').textContent = buildHeading(buildInput());
 }
 
@@ -1023,19 +981,7 @@ function fightHeadingParts(): { line: string; title: string } {
   return { line: t('battle.trialTitle'), title: t(`encounter.${pageData().encounter}`) };
 }
 
-// A match picks its own battlefield; a match with no entry uses the league's default. The trial borrows the nearest
-// encounter's field, and a dive walks its dungeon's own field.
-function battleBackdrop(): BattleBackdropId {
-  if (isArenaMode()) {
-    const match = ARENA_MATCHES[arenaMatch()];
-    const own = match ? BATTLE_MATCH_BACKDROPS[match.id] : undefined;
-    return own ?? BATTLE_LEAGUE_BACKDROPS[selectedLeagueData().id] ?? 'yard';
-  }
-  if (isDungeonMode() || isDiveMode()) return BATTLE_DUNGEON_BACKDROPS[dungeonId()] ?? 'forest';
-  return BATTLE_ENCOUNTER_BACKDROPS[pageData().encounter] ?? 'yard';
-}
-
-function clampSelection(): void {
+export function clampSelection(): void {
   const count = activeParty().length;
   if (count === 0) {
     setSelectedMemberIndex(0);
@@ -1054,7 +1000,7 @@ function labelControls(): void {
   $('glTestRun').textContent = t('arena.testRun');
 }
 
-function renderArena(): void {
+export function renderArena(): void {
   const league = selectedLeagueData();
   const indexes = leagueMatchIndexes(league);
   if (!indexes.includes(arenaMatch()) || !arenaMatchOpen(guildArena().cleared, arenaMatch())) {
@@ -1064,14 +1010,14 @@ function renderArena(): void {
   $('glArena').hidden = $('glArenaReward').hidden;
 }
 
-function renderReach(): void {
+export function renderReach(): void {
   if (isGuildMode() || screen() !== 'build') return;
   setReachAction(reachActionFor(reachAction()));
   renderBoard();
 }
 
 // The board reads the same state as the rule column: the seats, the opponents and what the picked action reaches.
-function renderBoard(): void {
+export function renderBoard(): void {
   const board = buildBoard();
   if (!board || isGuildMode() || screen() !== 'build') return;
   const model = boardModel(boardInput());
@@ -1155,7 +1101,7 @@ function memberUnavailableMark(arena: GuildProgress, id: string): string | null 
 }
 
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
-const guildPanes: GuildPanes = {
+export const guildPanes: GuildPanes = {
   home: renderHome,
   leagues: renderLeagues,
   matches: renderLeagueMatches,
@@ -1185,7 +1131,7 @@ function activeMemberRow(member: GuildMember): Row {
 
 // Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
 // member to its new place.
-function moveFormationTo(seat: number): void {
+export function moveFormationTo(seat: number): void {
   if (isDungeonMode()) {
     if (currentGuildDive()) return;
     const member = activeMember(selectedMemberIndex());
@@ -1247,13 +1193,13 @@ function ruleTextInput(): RuleTextInput {
 }
 
 // The enemy help takes the rule column's place; drawing the rows always brings them back.
-function renderParty(): void {
+export function renderParty(): void {
   hideEnemyHelp();
   clampSelection();
   paintParty(rulesInput());
 }
 
-function renderHits(): void {
+export function renderHits(): void {
   paintHits(rulesInput());
 }
 
@@ -1272,34 +1218,11 @@ function memberNumber(index: number): number {
   return number;
 }
 
-// The attributes of the opponents the builder shows: the arena's chosen match, the departure's chosen floor, or the
-// one encounter.
-function currentOpponents(): readonly EnemySpawn[] {
-  if (isArenaMode()) return ARENA_MATCHES[arenaMatch()]?.enemies ?? [];
-  if (isDungeonMode()) {
-    const floors = DUNGEONS[dungeonId()].floors;
-    const encounter = floors[Math.max(0, Math.min(floors.length - 1, diveFloorView()))];
-    return encounter ? ENCOUNTERS[encounter].enemies : [];
-  }
-  if (isDiveMode()) return [];
-  return ENCOUNTERS[pageData().encounter].enemies;
-}
-
-// The level those opponents fight at, as the battle makes them: the match's, the viewed floor's, or the table's own.
-function currentEnemyLevel(): number {
-  if (isArenaMode()) return arenaEnemyLevel(arenaMatch());
-  if (isDungeonMode()) {
-    const levels = DUNGEONS[dungeonId()].floorLevels;
-    return levels[Math.max(0, Math.min(levels.length - 1, diveFloorView()))] ?? ENEMY_GROWTH.tableLevel;
-  }
-  return ENEMY_GROWTH.tableLevel;
-}
-
 function speedKey(value: Speed): string {
   return value === 'instant' ? 'instant' : String(value);
 }
 
-function setSpeed(next: Speed): void {
+export function setSpeed(next: Speed): void {
   // A saved instant never survives outside the development entries: the speeds a player picks are the multipliers.
   const speed: Speed = next === 'instant' && !devToolsEnabled() ? 4 : next;
   fightSession().setSpeed(speed);
@@ -1341,18 +1264,18 @@ function canSkipToResult(): boolean {
   return isArenaMode() && arenaMatchWon(guildArena().cleared, arenaMatch());
 }
 
-function updateSkipToResult(): void {
+export function updateSkipToResult(): void {
   $('glSkipToResult').hidden = !canSkipToResult();
 }
 
-function skipToResult(): void {
+export function skipToResult(): void {
   if (!canSkipToResult()) return;
   endPlaybackNow();
   updateSkipToResult();
 }
 
 // The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.
-function renderFightSeats(run: BattleRun | null = fightSession().run ?? fightSession().lastRun): void {
+export function renderFightSeats(run: BattleRun | null = fightSession().run ?? fightSession().lastRun): void {
   paintFightSeats({
     party: activeParty(),
     allies: run?.allies ?? null,
@@ -1374,7 +1297,7 @@ function renderFightSeats(run: BattleRun | null = fightSession().run ?? fightSes
   });
 }
 
-function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
+export function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
   const index = Number(unit.id.split('-').pop());
   if (unit.classKind) {
     const member = activeMember(index);
@@ -1388,58 +1311,3 @@ function unitLabel(unit: BattleRun['allies'][number], run: BattleRun): string {
   }
   return unit.id;
 }
-
-export {
-  activeMember,
-  activeParts,
-  activeParty,
-  activeRules,
-  addDiveParty,
-  battleBackdrop,
-  battleInProgress,
-  changed,
-  clampSelection,
-  currentOpponents,
-  dungeonId,
-  enterFight,
-  focusWatchParty,
-  guildPanes,
-  isArenaMode,
-  isDiveMode,
-  isDungeonMode,
-  leaveFight,
-  memberConditionFor,
-  moveFormationTo,
-  nextLeagueMatch,
-  openBuild,
-  openDiveParty,
-  openDungeonDeparture,
-  openGuild,
-  openGuildHome,
-  openGuildTab,
-  openLeagueMatch,
-  openNextArenaMatch,
-  rememberDivePartyAndReturn,
-  renderArena,
-  renderBoard,
-  renderBuildScreen,
-  renderBuildTitle,
-  renderFightSeats,
-  renderHits,
-  renderLocation,
-  renderParty,
-  renderReach,
-  replayRun,
-  resumeGuildDive,
-  returnGuildDive,
-  sceneNow,
-  selectMember,
-  selectedLeagueData,
-  setSpeed,
-  showEnemyHelp,
-  showLeagueMatches,
-  skipToResult,
-  startTrial,
-  unitLabel,
-  updateSkipToResult,
-};
