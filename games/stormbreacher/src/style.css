@@ -888,3 +888,380 @@ button.alt:hover {
 #mark2 span {
   display: block;
 }
+
+/* ---- touch: body.touch while the player uses the fingers (app/input.ts) ---- */
+:root {
+  --sl: env(safe-area-inset-left, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --st: env(safe-area-inset-top, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+}
+body {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body.touch #title,
+body.touch .ov {
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.tap,
+.full,
+body.touch .desk,
+#touch,
+#turn {
+  display: none;
+}
+body.touch .tap,
+body.touch .full:not([hidden]) {
+  display: inline-block;
+}
+body.touch .sm.tap {
+  display: block;
+}
+body.touch #touch {
+  display: block;
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+body.touch #hud.off ~ #touch {
+  display: none;
+}
+.tb {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  background: rgba(8, 12, 14, 0.5);
+  color: var(--ink);
+  font-weight: 700;
+  text-shadow: 0 1px 4px #000;
+}
+/* the finger may land a little beside the button */
+.tb::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+.tb.down {
+  background: rgba(255, 181, 74, 0.45);
+  border-color: var(--amb);
+}
+#bars.on ~ #touch .tb,
+#bars.on ~ #touch #stick {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-tap='shield'] {
+  right: calc(var(--sr) + 28px);
+  bottom: calc(var(--sb) + 18px);
+  width: 108px;
+  height: 108px;
+  border-color: var(--grn);
+  font-size: 21px;
+}
+[data-tap='shield'].broken {
+  border-color: var(--red);
+  color: var(--dim);
+}
+[data-tap='charge'] {
+  right: calc(var(--sr) + 44px);
+  bottom: calc(var(--sb) + 140px);
+  width: 76px;
+  height: 76px;
+  font-size: 16px;
+  color: var(--dim);
+}
+[data-tap='charge'].ready {
+  border-color: var(--amb);
+  color: var(--amb);
+  box-shadow: 0 0 14px rgba(255, 150, 40, 0.6);
+}
+[data-tap='dash'] {
+  right: calc(var(--sr) + 150px);
+  bottom: calc(var(--sb) + 18px);
+  width: 76px;
+  height: 76px;
+  font-size: 16px;
+}
+[data-tap='pause'] {
+  right: calc(var(--sr) + 14px);
+  top: calc(var(--st) + 12px);
+  width: 44px;
+  height: 44px;
+  grid-template-columns: auto auto;
+  place-content: center;
+  gap: 5px;
+}
+[data-tap='pause'] u {
+  width: 4px;
+  height: 15px;
+  background: var(--ink);
+}
+#stick {
+  display: none;
+  position: absolute;
+  width: 124px;
+  height: 124px;
+  margin: -62px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(8, 12, 14, 0.35);
+  pointer-events: none;
+}
+#stick.on {
+  display: block;
+}
+#stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px;
+  border-radius: 50%;
+  background: rgba(233, 228, 214, 0.55);
+}
+/* the thumbs cover the lower corners, so what was there moves to the top and the middle */
+body.touch .keys {
+  display: none;
+}
+body.touch #obj {
+  left: calc(var(--sl) + 20px);
+  top: calc(var(--st) + 14px);
+  max-width: 34vw;
+}
+body.touch #men {
+  right: calc(var(--sr) + 72px);
+  top: calc(var(--st) + 12px);
+}
+body.touch #radio {
+  left: calc(var(--sl) + 20px);
+  top: calc(var(--st) + 80px);
+  bottom: auto;
+  max-width: 30vw;
+}
+body.touch #bot {
+  left: 50%;
+  bottom: calc(var(--sb) + 14px);
+  width: 200px;
+  margin-left: -100px;
+}
+body.touch #side {
+  top: 40%;
+}
+body.touch #side.l {
+  left: 24%;
+}
+body.touch #side.r {
+  right: 24%;
+}
+body.touch .ov {
+  padding: var(--st) var(--sr) var(--sb) var(--sl);
+}
+/* (auto margins, not centring: the top of a panel taller than the screen can still be scrolled to) */
+body.touch .ov > div,
+body.touch #end > div {
+  margin: auto;
+}
+body.touch .ov button {
+  min-height: 44px;
+}
+body.touch #sens {
+  width: 220px;
+  height: 36px;
+  vertical-align: middle;
+}
+body.touch #mute {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+}
+@media (max-height: 500px) {
+  body.touch #obj b {
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  body.touch #obj span,
+  body.touch #men span,
+  body.touch #men i,
+  body.touch #wnd {
+    font-size: 12px;
+  }
+  body.touch #men .dots {
+    gap: 3px;
+    margin: 3px 0 2px;
+  }
+  body.touch #men .dots u {
+    width: 7px;
+    height: 15px;
+  }
+  body.touch #radio {
+    padding: 6px 12px 7px;
+  }
+  body.touch #radio p {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  body.touch #sap {
+    top: calc(var(--st) + 10px);
+    width: 200px;
+    margin-left: -100px;
+    font-size: 12px;
+  }
+  body.touch #cross {
+    width: 92px;
+    height: 92px;
+    margin: -46px;
+  }
+  body.touch #prompt {
+    bottom: calc(var(--sb) + 98px);
+    font-size: 15px;
+  }
+  body.touch #prompt.now {
+    font-size: 17px;
+  }
+  body.touch #prompt kbd {
+    font-size: 13px;
+  }
+  body.touch #prompt.has::before {
+    width: 420px;
+    height: 36px;
+  }
+  body.touch #big {
+    font-size: 30px;
+  }
+  body.touch #big small {
+    font-size: 13px;
+  }
+  /* the title in two columns: what the game is, and the missions */
+  body.touch #title {
+    padding: calc(var(--st) + 12px) calc(var(--sr) + 20px) calc(var(--sb) + 12px) calc(var(--sl) + 20px);
+    background: rgba(4, 7, 9, 0.72);
+  }
+  body.touch #title .in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+    width: 100%;
+    margin: auto;
+  }
+  body.touch #title .go {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+  }
+  body.touch #title h1 {
+    font-size: 38px;
+    margin: 4px 0 8px;
+  }
+  body.touch #title .en {
+    font-size: 10px;
+  }
+  body.touch .lead {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  body.touch #title ul {
+    grid-template-columns: auto;
+    gap: 5px;
+    width: auto;
+    margin: 10px 0 0;
+    font-size: 12px;
+  }
+  body.touch #title kbd {
+    font-size: 11px;
+    padding: 1px 6px;
+  }
+  body.touch #missions {
+    grid-template-columns: repeat(2, auto);
+  }
+  body.touch #missions button {
+    min-height: 44px;
+    padding: 8px 20px 8px 14px;
+    font-size: 13px;
+  }
+  body.touch #title .sm .sub {
+    min-height: 40px;
+    padding: 4px 12px;
+  }
+  body.touch .ov > div {
+    padding: 12px 20px;
+  }
+  body.touch .ov h2 {
+    font-size: 26px;
+    margin: 4px 0 8px;
+  }
+  body.touch .ov label {
+    margin: 6px;
+  }
+  body.touch .ov .tip,
+  body.touch .ov .cm {
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 0 0 12px;
+  }
+  body.touch #lost button,
+  body.touch #end button,
+  body.touch #pause button {
+    font-size: 14px;
+    padding: 10px 26px;
+  }
+  body.touch .res {
+    margin: 4px 0 10px;
+  }
+  body.touch .res div b {
+    font-size: 24px;
+  }
+  body.touch .names {
+    margin: 0 0 10px;
+    font-size: 12px;
+  }
+}
+@media (orientation: portrait) {
+  body.touch #turn {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    background: #06080a;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  #turn b {
+    width: 92px;
+    height: 52px;
+    border: 3px solid var(--amb);
+    border-radius: 9px;
+  }
+}
+/* the lowest screens: what the buttons do matters more there than the story */
+@media (max-height: 375px) {
+  body.touch .lead span,
+  body.touch .lead br {
+    display: none;
+  }
+  body.touch #title h1 {
+    font-size: 30px;
+    margin: 4px 0;
+  }
+  body.touch #title ul {
+    margin: 5px 0 0;
+    gap: 2px 10px;
+    font-size: 11px;
+  }
+  body.touch #radio {
+    top: calc(var(--st) + 74px);
+  }
+  body.touch #radio p {
+    font-size: 12px;
+  }
+}

@@ -34,7 +34,7 @@ import { ruinProps } from './looks/ruin/props.ts';
 // (props.ts). What they share is in world/looks/ itself: the shape of a look and which picture a tile gets
 // (common.ts), the painters' tools (paint.ts), the tools for the props (props.ts), the numbers of the boss room's walls
 // and floors (hallWalls.ts). To add one: make its folder and write the two files, add its line to MAKERS here, put its
-// words in i18n/signs.ts and describe it in SPEC.md.
+// words in i18n/signs.ts and describe it in spec/12-looks/.
 export type { Look, WallPics } from './looks/common.ts';
 export {
   FLOOR_PLAIN_SHARE,

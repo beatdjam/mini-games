@@ -63,4 +63,6 @@ export function recordClear(save: SaveData, { mission, sec, men, fallen }: Outco
 export function rosterFor(save: SaveData, mission: Mission): readonly string[] {
   return save.men[MISSIONS[MISSIONS.indexOf(mission) - 1]] ?? [];
 }
-export const allFallen = (save: SaveData): string[] => MISSIONS.flatMap(id => save.fallen[id] ?? []);
+// everyone who fell, or only those before `mission`
+export const allFallen = (save: SaveData, mission?: Mission): string[] =>
+  MISSIONS.slice(0, mission ? MISSIONS.indexOf(mission) : undefined).flatMap(id => save.fallen[id] ?? []);

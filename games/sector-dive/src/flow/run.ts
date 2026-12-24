@@ -23,23 +23,24 @@ import {
   setSuspend,
   storeWeapons,
 } from '../core/progress.ts';
-import { buildLevel, level, randomTileIn, roomSpot } from '../world/level.ts';
+import { level, randomTileIn, roomSpot } from '../world/level.ts';
+import { buildLevel } from '../world/levelBuild.ts';
 import { makePortal } from '../world/portals.ts';
 import { addPickup, boss, spawnEnemy } from '../world/entities.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
+import { player, run, setPlayer, setRun } from '../actors/player.ts';
+import { newPlayer } from '../actors/newPlayer.ts';
 import { difficultyAt, isBossStage, stageInfo, stageLabel, tierLabel } from '../core/stages.ts';
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
-import { spawnBoss } from '../actors/bosses/common.ts';
-import { keyText, moveKeysText, normalizeWeapons } from '../ui/input.ts';
+import { spawnBoss } from '../actors/bosses/spawn.ts';
+import { normalizeWeapons } from '../actors/gear.ts';
+import { keyText, moveKeysText } from '../ui/keyText.ts';
 import { updateHint, weaponHud } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
 import { refreshRunText } from '../screens/pause.ts';
-import { renderBase } from '../screens/base.ts';
 import { showPracticeResult, showRunResult } from '../screens/result.ts';
 import { setPlayUI, setState, show, state } from './state.ts';
-import { checkpoint } from './suspend.ts';
-import { buildAttract } from './attract.ts';
-import { placeView } from './update.ts';
+import { checkpoint } from './checkpoint.ts';
+import { placeView } from '../actors/playerView.ts';
 
 // toast and timer lengths (ms)
 const FIRST_TOAST_MS = 4200; // the how-to-play toast shown when a run opens with no chips to pick
@@ -88,7 +89,7 @@ function pickStartChips(tier: number) {
 }
 // ---- the parts every way into a dive shares (startRun, startPractice, resumeRun in suspend.ts) ----
 // first, before the run is set up: sound on, fullscreen on touch, the screen kept awake until the run ends
-// (endRun, endPractice, goBase turn it off)
+// (endRun, endPractice, goBase in goBase.ts turn it off)
 export function enterDive() {
   audioInit();
   if (isTouch && !isFullscreen()) enterFs();
@@ -330,16 +331,4 @@ export function endRun(kind: RunEnd) {
   persist();
   showRunResult(kind, rows);
 }
-el('#btnBack').addEventListener('click', goBase);
-export function goBase() {
-  setState('base');
-  keepAwake(false);
-  setRun(null);
-  setPlayer(null);
-  setPlayUI(false);
-  show('#scrBase');
-  renderBase();
-  setMusic('BASE');
-  musicVolume(1);
-  buildAttract();
-}
+el('#btnAbandon').addEventListener('click', () => endRun('abandon'));

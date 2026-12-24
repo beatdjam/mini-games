@@ -106,3 +106,30 @@ test('the language changes on the title', () => {
   el('#lang').click();
   expect(el('#goBeach').textContent).toBe(was);
 });
+test('a finger brings the touch controls up, aims behind the shield, and leaves nothing held after a pause', () => {
+  app.pilot = null;
+  const finger = (type: string, on: EventTarget, x: number, y: number): boolean =>
+    on.dispatchEvent(
+      new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }),
+    );
+  finger('pointerdown', el('#gl'), 5, 5);
+  finger('pointerup', el('#gl'), 5, 5);
+  expect(document.body.classList.contains('touch')).toBe(true);
+  app.start('church');
+  runSystems(FRAME);
+  expect(visible('#touch')).toBe(true);
+  const { ctx } = app.view;
+  finger('pointerdown', el('[data-tap="shield"]'), 300, 100);
+  finger('pointermove', window, 200, 100);
+  for (let i = 0; i < 10; i++) runSystems(FRAME);
+  expect(ctx.g.mech.guard).toBeGreaterThan(0.5);
+  expect(ctx.yaw).toBeGreaterThan(0);
+  finger('pointerdown', el('[data-tap="pause"]'), 400, 10);
+  expect(visible('#pause')).toBe(true);
+  el('#resume').click();
+  for (let i = 0; i < 15; i++) runSystems(FRAME);
+  expect(ctx.g.mech.guard).toBeLessThan(0.5);
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+  dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+  expect(visible('#touch')).toBe(false);
+});

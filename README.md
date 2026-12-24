@@ -7,18 +7,19 @@
 
 ```
 index.html                   トップページ（ゲーム一覧）
-engine/src/                  ゲームをまたいで使うコア（ループ・描画・当たり判定・弾・音・入力・文言など。engine/SPEC.md）
+engine/src/                  ゲームをまたいで使うコア（ループ・描画・当たり判定・弾・音・入力・文言など）
+engine/README.md             engine のファイルと関数の一覧。仕様は engine/SPEC.md（章は engine/spec/）、考え方は engine/ARCHITECTURE.md
 engine/test/                 engine のテスト（Vitest）
-games/<game-id>/test/        各ゲームのスモークテスト（Vitest）と、そのページの用意（setup.ts）
-vitest.config.ts             テストの設定（Vitest のブラウザモード。Chromium で動かす）
+games/<game-id>/test/        各ゲームのテスト（Vitest）と、そのページの用意（setup.ts）。ページの要らないテストは unit/・integration/ に置く
+vitest.config.ts             テストの設定（ページを使うテストは Vitest のブラウザモードで Chromium の中、unit/・integration/ は Node で動かす）
 vitest.build.config.ts       ビルドのテストの設定（Node で動かす）
 games/<game-id>/index.html   各ゲームのページ。入口の src/main.ts を1つ読む
 games/<game-id>/src/main.ts  入口。全モジュールを読み込み、最後に起動処理をする
-games/<game-id>/src/         ゲームのモジュール（data・i18n・core・world・actors・flow・ui・dev）
+games/<game-id>/src/         ゲームのモジュール（フォルダの分け方は各ゲームの SPEC.md）
 games/<game-id>/SPEC.md      各ゲームの仕様書兼説明書（章を spec/ に分けたゲームは SPEC.md が目次）
 games/<game-id>/updates.html 更新履歴（公開ごと、Actions が生成）
 public/                      名前を変えずにそのまま出すファイル（PWA の manifest とアイコン）
-tools/                       文言キーとスタイルの確認、ビルドのテスト（build.test.ts）、更新履歴の生成と Changelog 行の確認
+tools/                       文言キー・スタイル・文書の確認、ビルドのテスト（build.test.ts）、更新履歴の生成と Changelog 行の確認、トレイラーの撮影（trailer/）など
 vite.config.js               開発サーバーとビルドの設定
 eslint.config.js             ESLint の設定（値の変え方の決まり。npm run lint が流す）
 CLAUDE.md                    Claude Code が作業時に守る決まり（コミット前の確認、サブエージェントへの振り分け）
@@ -26,7 +27,7 @@ STYLE.md                     コードと文書の書き方の決まり（型・
 .claude/agents/              Claude Code のサブエージェント（worker: 決まった変更の実行、scout: 調べるだけ）
 .github/workflows/pages.yml  GitHub Pages への公開（テストとビルドをして dist/ を出す）
 .github/workflows/changelog.yml  PR の Changelog 行の確認
-.github/workflows/checks.yml PR ごとの確認（型チェック・lint・テスト・ビルド。公開ジョブと同じ）
+.github/workflows/checks.yml PR ごとの確認（型チェック・lint・テスト・ビルド。テストは PR が変えた範囲に絞る）
 ```
 
 ## 開発
@@ -42,9 +43,9 @@ STYLE.md                     コードと文書の書き方の決まり（型・
 
 - `npm run dev`: 開発サーバー（http://localhost:8765/）。ファイルを保存すればブラウザに反映される
 - `npm run typecheck`: 型チェック（`tsconfig.json` の1本でリポジトリ全体を見る。型の決まりは STYLE.md）。Vite は型を取り除いて動かすだけなので、型の間違いはこれで見つける
-- `npm run lint`: コードの書式（Prettier。`npm run format` で整える）と、ESLint（`eslint.config.js`。変えない値は `const`、1つの文で代入は1つ、引数へ代入しない）と、STYLE.md の決まりのうち機械で確かめられるもの（`tools/check_style.js`）と、全ゲームの文言キーの照合（`tools/check_i18n.js`）
+- `npm run lint`: コードの書式（Prettier。`npm run format` で整える）と、ESLint（`eslint.config.js`。変えない値は `const`、1つの文で代入は1つ、引数へ代入しない）と、STYLE.md の決まりのうち機械で確かめられるもの（`tools/check_style.js`）と、全ゲームの文言キーの照合（`tools/check_i18n.js`）と、依存の向きと循環（`npm run deps`。決まりは `.dependency-cruiser.cjs`）を確かめる。400行を超えた文書は警告だけ出す（`tools/check_doc_size.py`）
 - `npm run build`: 公開用に `dist/` を作る。`npm run preview` で、公開と同じ `/mini-games/` の下で確かめられる
-- `npm test`: engine のテストと、各ゲームのスモークテスト（`games/<game-id>/test/`）を Vitest で流す。Chromium の中で動かし、テスト1件ずつが結果に出る。どれか失敗すると終了コード1。Chrome の場所は `CHROME=...` で指定する（無ければ Playwright のもの）
+- `npm test`: engine のテストと、全ゲームのテスト（`games/<game-id>/test/`）を Vitest で流す。ページを使うテストは Chromium の中、`unit/`・`integration/` は Node で動かし、テスト1件ずつが結果に出る。どれか失敗すると終了コード1。1つのゲームだけなら、`unit/`・`integration/` のあるゲームは `npx vitest run --project '<game-id>-*'`、無いゲーム（sector-dive・tsume-vim）は `--project <game-id>`。Chrome の場所は `CHROME=...` で指定する（無ければ Playwright のもの）
 - `npm run test:engine`: engine のテストだけ（`vitest run --project engine`。`npx vitest` なら変更を見張って流し直す）
 - `npm run test:build`: 公開用のビルドを `dist-test/` へ作り、全ゲームについて、版番号が `version.json` と合うこと、GA のタグが入っていること、Chromium でページを開いてエラーが出ず拠点画面が出ることを確かめる（`tools/build.test.ts`）
 - `npm run sim`: ボット（自動で遊ぶプレイヤー）に潜行を遊ばせて、結果を表にする（バランスを見るための道具。テストではなく、CI では流さない）。Chromium の中で、画面を描かずに実時間の数百倍で回す。プレイヤーの型（初心者・探索型・速攻型 × 自動射撃あり・なし）ごとの集計が `sim-results/`（コミットしない）に出る。今あるのは Sector Dive Extended。使い方・型・表の読み方は `games/sector-dive-ex/sim/README.md`
@@ -58,7 +59,7 @@ STYLE.md                     コードと文書の書き方の決まり（型・
 
 ### CI と公開
 
-- PR を作ると、Actions（`checks.yml`）が型チェック・lint・テスト・ビルドを流す。テストは、PR が変えたファイルに合わせて絞る（`tools/test_scope.js`）: 1つのゲームの中だけを変えた PR は、そのゲームのスモークテストとビルドのテストだけ。engine・`tools/`・設定・ワークフローなどを変えた PR は全部（`npm test` と `npm run test:build`）。文書（`*.md`）だけの PR はテストなし。master への公開ジョブ（`pages.yml`）は、いつも全部のテストを流す。マージの前に、ここが通っていることを確かめる。テストの結果は Actions の実行画面のサマリに出て、JUnit と HTML のレポート（`test-results/`）は実行結果の Artifacts（`test-report`）からダウンロードできる
+- PR を作ると、Actions（`checks.yml`）が型チェック・lint・テスト・ビルドを流す。テストは、PR が変えたファイルに合わせて絞る（`tools/test_scope.js`）: 1つのゲームの中だけを変えた PR は、そのゲームのテストとビルドのテストだけ。engine・`package.json`・ビルドやテストの設定・`checks.yml` などを変えた PR は全部（`npm test` と `npm run test:build`）。トップページや `public/` だけの PR はビルドのテストだけ。文書（`*.md`）や、CI のテストに関係しない道具・ワークフロー（一覧は `tools/test_scope.js`）だけの PR はテストなし。master への公開ジョブ（`pages.yml`）は、いつも全部のテストを流す。マージの前に、ここが通っていることを確かめる。テストの結果は Actions の実行画面のサマリに出て、JUnit と HTML のレポート（`test-results/`）は実行結果の Artifacts（`test-report`）からダウンロードできる
 - 公開: master に push すると、Actions が同じ確認をもう一度してから GitHub Pages に出す（どれかが失敗すれば公開しない）。ビルドのたびに版番号が付き、キャッシュに残った古いページは最新版に切り替わる（engine/SPEC.md「キャッシュ対策」）
 
 ## 更新履歴のルール
