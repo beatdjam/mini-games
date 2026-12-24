@@ -1,6 +1,6 @@
 // The run and the base, driven through the page's own keys and buttons.
 import { beforeEach, expect, test, vi } from 'vitest';
-import { clickData, element, pointer, pressKey } from './page.ts';
+import { clickData, element, pointer, pressKey, releaseKey } from './page.ts';
 
 vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 await import('../../src/main.ts');
@@ -143,4 +143,13 @@ test('a boss that goes down after the player died gives nothing', () => {
   expect(boss.dead).toBe(true);
   expect(data.save.shortcut).toBe(0);
   expect(data.save.bossKills).toBe(0);
+});
+
+test('fire held while the dive starts shoots at once', () => {
+  pressKey('KeyF');
+  startRun();
+  const { mag } = actor.currentWeapon();
+  update(FRAME);
+  releaseKey('KeyF');
+  expect(actor.currentWeapon().mag).toBe(mag - 1);
 });

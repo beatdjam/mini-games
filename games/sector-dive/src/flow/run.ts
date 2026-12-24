@@ -34,7 +34,6 @@ import { rollWeapon, weaponText } from '../actors/weapons.ts';
 import { spawnBoss } from '../actors/bosses/spawn.ts';
 import { normalizeWeapons } from '../actors/gear.ts';
 import { keyText, moveKeysText } from '../ui/keyText.ts';
-import { controlState } from '../ui/controlState.ts';
 import { updateHint, weaponHud } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
 import { refreshRunText } from '../screens/pause.ts';
@@ -93,9 +92,6 @@ function pickStartChips(tier: number) {
 // (endRun, endPractice, goBase in goBase.ts turn it off)
 export function enterDive() {
   audioInit();
-  // buttons pressed between the last run's end and its result screen are hidden before they are let go
-  releaseInputs();
-  controlState.dashReq = false;
   if (isTouch && !isFullscreen()) enterFs();
   keepAwake(true);
 }
