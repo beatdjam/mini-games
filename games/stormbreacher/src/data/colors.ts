@@ -2,10 +2,15 @@
 
 export const COLOR = {
   olive: 0x5d6650,
+  oliveLight: 0x69745a,
+  rubber: 0x1d1f21,
   oliveDark: 0x3d4437,
   dark: 0x23272a,
   steel: 0x6f7678,
   gunmetal: 0x33383c,
+  iron: 0x3d4249,
+  ironLight: 0x565d66,
+  rust: 0x6e4a33,
   orange: 0xd8742a,
   grey: 0x4a4f57,
   greyDark: 0x2f3339,

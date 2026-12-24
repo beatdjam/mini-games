@@ -61,7 +61,7 @@ function onMen(g: Game, b: Bullet): boolean {
       b.passed = true;
       continue;
     }
-    hurtMan(g, p, b.damage * (g.mission !== 'church' ? FLESH.beach : lying ? FLESH.lying : FLESH.church));
+    hurtMan(g, p, b.damage * (g.mission === 'beach' || g.march ? FLESH.beach : lying ? FLESH.lying : FLESH.church));
     g.emit('manHit', b);
     if (b.shell) shellBurst(g, b);
     return true;

@@ -1,7 +1,8 @@
 // Every model shape is built from geometry: each one has vertices and none of them are NaN.
 import * as THREE from 'three';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { battery, craft, mortarPit, parts, pillbox, shield } from '../../src/view/models.ts';
+import { battery, craft, mortarPit, parts, pillbox } from '../../src/view/models.ts';
+import { assaultShield } from '../../src/view/assaultShield.ts';
 import { playerMech } from '../../src/view/playerMech.ts';
 import type { BuildGeometries } from '../../src/view/geo.ts';
 
@@ -75,7 +76,7 @@ const shapes: [string, () => THREE.Object3D][] = [
   ['craft', () => craft(mat, glow).root],
   ['pillbox', () => pillbox(mat, glow)],
   ['mortarPit', () => mortarPit(mat, glow)],
-  ['shield', () => shield(mat, glow).root],
+  ['shield', () => assaultShield(mat, glow).root],
   ['battery', () => battery(mat, glow).root],
 ];
 

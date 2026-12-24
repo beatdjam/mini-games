@@ -37,6 +37,7 @@ export function throwShell(g: Game): void {
   const ok = Math.abs(angDiff(m.yaw, yawTo(m.x, m.z, goal.x, goal.z))) < SHELL.aim;
   const [fx, fz] = forward(m.yaw);
   g.thrown = ok ? d / SHELL.speed : null;
+  if (g.march) g.march.thrownAt = aimedCannon(g);
   g.emit('shellBack', { ok, fx, fz, d });
 }
 // true in the step in which it lands

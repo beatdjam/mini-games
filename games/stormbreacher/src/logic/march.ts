@@ -30,6 +30,7 @@ function checkpointOf(g: Game, march: Omit<March, 'checkpoint'>): MarchCheckpoin
     z: g.mech.z,
     men: g.men.filter(m => !m.dead).map(m => ({ name: m.name, vet: m.vet })),
     trucks: march.trucks.map(t => ({ ...t })),
+    walls: g.walls.map(w => ({ open: !!w.gap, alive: w.parts.map(p => p.alive) })),
     fallen: [...g.fallen],
     lost: g.lostMen,
   };
@@ -63,7 +64,18 @@ export function setUpMarch(g: Game, id: MarchId, roster: readonly string[]): voi
       speed: 0,
     };
   });
-  const march = { id, part: 0, t: 0, flags: {}, trickle: 5, quiet: MARCH.quietSec, gunSide: 1, trucks, cannons: [] };
+  const march = {
+    id,
+    part: 0,
+    t: 0,
+    flags: {},
+    trickle: 5,
+    quiet: MARCH.quietSec,
+    gunSide: 1,
+    trucks,
+    cannons: [],
+    thrownAt: null,
+  };
   g.march = { ...march, checkpoint: checkpointOf(g, march) };
   LEGS[id][0].enter?.(g, g.march);
 }
@@ -139,22 +151,42 @@ export function stepMarch(g: Game, id: MarchId, dt: number): void {
   keepFire(g, march, dt);
   if (leg.done(g, march)) nextPart(g, march, id);
 }
+// The lines stand as they did when the part began. A charge that was already burning is half lost: it is set again.
+function closeWalls(g: Game, c: MarchCheckpoint): void {
+  g.walls.forEach((w, i) => {
+    const was = c.walls[i];
+    if (!was.open) w.gap = null;
+    w.parts.forEach((p, k) => {
+      p.alive = was.alive[k];
+      if (p.alive && w.opens === 'sappers') p.fuse = Math.min(p.fuse, 0.5);
+    });
+  });
+}
+// A lorry lost on the way stays lost, unless it was the last. The others are patched up to half.
+function patchTrucks(march: March): void {
+  const none = march.trucks.every(t => t.dead);
+  march.trucks = march.checkpoint.trucks.map((was, i) => {
+    const now = none ? was : march.trucks[i];
+    return { ...was, dead: now.dead, hp: now.dead ? 0 : Math.max(now.hp, was.maxHp * 0.5) };
+  });
+}
 export function retryMarch(g: Game, id: MarchId): void {
   const { march } = g;
   if (!march) return;
   const c = march.checkpoint;
   Object.assign(g.mech, { x: c.x, z: c.z });
   const men = c.men.slice();
-  while (men.length < MARCH.minMen)
-    men.push({ name: RECRUIT_NAMES[(g.deaths * 3 + men.length) % RECRUIT_NAMES.length], vet: false });
+  const spare = RECRUIT_NAMES.filter(name => !men.some(m => m.name === name));
+  for (let i = 0; men.length < MARCH.minMen; i++)
+    men.push({ name: spare[(g.deaths * 3 + i) % spare.length], vet: false });
   muster(g, men);
   g.fallen = [...c.fallen];
   g.lostMen = c.lost;
   g.zone = MARCH_ZONE;
   g.sappers = null;
   g.blowing = null;
-  // a lorry that was nearly gone gets patched, so the convoy can always be brought through
-  march.trucks = c.trucks.map(t => ({ ...t, hp: t.dead ? 0 : Math.max(t.hp, t.maxHp * 0.5) }));
+  closeWalls(g, c);
+  patchTrucks(march);
   Object.assign(march, { part: c.part, t: 0, flags: {}, trickle: 5, quiet: 0 });
   march.cannons = [];
   LEGS[id][c.part].enter?.(g, march);

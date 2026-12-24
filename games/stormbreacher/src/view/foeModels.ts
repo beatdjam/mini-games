@@ -91,15 +91,43 @@ export const parts = {
       .box(0.3, 0.46, 0.12, COLOR.greyDark, 0, -0.82, -0.11, { rx: -0.35 })
       .box(0.42, 0.18, 0.84, COLOR.greyDark, 0, -1.16, -0.08)
       .geos(),
-  // A walking bomb on four short legs.
-  houndBody: (): BuildGeometries =>
+  // A suicide runner: a low iron torso on four dog legs, with a red charge on its back.
+  houndBody: (): BuildGeometries => {
+    const body = new Build()
+      .cyl(0.3, 0.3, 1.15, COLOR.grey, 0, 0.92, 0.12, { rx: Math.PI / 2, seg: 8 })
+      .box(0.56, 0.16, 0.7, IRON_LIGHT, 0, 1.12, 0.12, { rx: 0.08 })
+      .box(0.1, 0.36, 0.72, COLOR.grey, -0.3, 0.9, 0.05)
+      .box(0.1, 0.36, 0.72, COLOR.grey, 0.3, 0.9, 0.05)
+      .box(0.44, 0.4, 0.42, COLOR.greyDark, 0, 0.94, -0.5, { rx: -0.12 })
+      .box(0.48, 0.12, 0.4, COLOR.grey, 0, 1.16, -0.47, { rx: 0.1 })
+      .cyl(0.15, 0.18, 0.16, COLOR.dark, 0, 0.96, -0.72, { rx: -Math.PI / 2, seg: 6 })
+      .ball(0.11, COLOR.enemyEye, 0, 0.96, -0.79, { glow: 6, det: 1 })
+      .box(0.34, 0.16, 0.3, COLOR.grey, 0, 0.7, -0.59, { rx: -0.3 })
+      .cyl(0.24, 0.24, 0.78, COLOR.red, 0, 1.26, 0.18, { rx: Math.PI / 2, seg: 10 })
+      .cyl(0.255, 0.255, 0.1, COLOR.dark, 0, 1.26, -0.08, { rx: Math.PI / 2, seg: 6 })
+      .cyl(0.255, 0.255, 0.1, COLOR.dark, 0, 1.26, 0.44, { rx: Math.PI / 2, seg: 6 })
+      .cyl(0.1, 0.13, 0.16, IRON_LIGHT, 0, 1.26, -0.26, { rx: -Math.PI / 2, seg: 6 })
+      .ball(0.055, COLOR.enemyEye, 0, 1.5, 0.18, { glow: 4, det: 0 })
+      .cyl(0.025, 0.045, 0.36, COLOR.greyDark, 0, 1.05, 0.63, { rx: -1.05, seg: 5 })
+      .box(0.09, 0.09, 0.09, COLOR.red, 0, 1.18, 0.78);
+    for (const side of [-1, 1]) {
+      body.cyl(0.05, 0.07, 0.3, IRON_LIGHT, side * 0.26, 1.12, -0.36, {
+        rx: -0.9,
+        rz: side * 0.5,
+        seg: 5,
+      });
+    }
+    return body.geos();
+  },
+  // One dog leg: hip at the origin and the foot sole at y = -0.82.
+  houndLeg: (): BuildGeometries =>
     new Build()
-      .box(0.85, 0.62, 1.5, COLOR.greyDark, 0, 0.92, 0, { taper: [0.75, 0.85], c: 0.12 })
-      .cyl(0.36, 0.36, 0.95, COLOR.red, 0, 1.25, 0.12, { rx: Math.PI / 2, seg: 12 })
-      .ball(0.2, '#ff2a10', 0, 1.0, -0.8, { glow: 6 })
-      .box(0.9, 0.12, 0.3, '#c9a227', 0, 1.05, 0.5, { c: 0.02 })
+      .cyl(0.11, 0.11, 0.16, COLOR.greyDark, 0, 0, 0, { rz: Math.PI / 2, seg: 6 })
+      .cyl(0.1, 0.1, 0.461, COLOR.grey, 0, -0.238, -0.092, { rx: 0.412, seg: 5 })
+      .cyl(0.1, 0.1, 0.18, IRON_LIGHT, 0, -0.475, -0.198, { rz: Math.PI / 2, seg: 5 })
+      .cyl(0.07, 0.07, 0.325, COLOR.greyDark, 0, -0.62, -0.099, { rx: -0.464, seg: 5 })
+      .box(0.14, 0.12, 0.44, COLOR.dark, 0, -0.76, -0.14)
       .geos(),
-  houndLeg: (): BuildGeometries => new Build().box(0.17, 0.85, 0.22, COLOR.dark, 0, -0.38, 0, { c: 0.04 }).geos(),
   // The empire's own shield: a riveted plate on wheels with a charge lashed behind it.
   // a painted board on a post
   target: () =>
@@ -111,22 +139,59 @@ export const parts = {
       .cyl(0.2, 0.2, 0.08, '#ff5a30', 0, 1.75, 0.09, { rx: Math.PI / 2, seg: 12, glow: 1.6 })
       .geos(),
   ramBody: (): BuildGeometries => {
-    const body = new Build()
-      .box(4.3, 3.1, 0.34, COLOR.grey, 0, 1.95, -0.7, { c: 0.1 })
-      .box(4.5, 0.34, 0.5, COLOR.greyDark, 0, 0.62, -0.72, { c: 0.05 })
-      .box(4.5, 0.3, 0.46, COLOR.greyDark, 0, 3.38, -0.72, { c: 0.05 })
-      .box(1.5, 0.2, 0.12, COLOR.enemyEye, 0, 2.75, -0.92, { glow: 5, c: 0.02 })
-      .box(0.9, 0.9, 1.1, COLOR.red, 0, 1.35, 0.25, { c: 0.1 })
+    const body = new Build();
+    // Three riveted plates, red bands, three lit slits and a row of spikes.
+    for (let i = 0; i < 3; i++) {
+      body.box(1.44, 3.0, 0.28, i % 2 ? IRON_LIGHT : COLOR.grey, -1.44 + i * 1.44, 1.95, -0.72, { c: 0.04 });
+    }
+    body
+      .cyl(0.22, 0.22, 4.5, COLOR.greyDark, 0, 3.33, -0.72, { rz: Math.PI / 2, seg: 4 })
+      .cyl(0.24, 0.24, 4.5, COLOR.greyDark, 0, 0.62, -0.72, { rz: Math.PI / 2, seg: 4 })
+      .cyl(0.09, 0.09, 4.4, COLOR.red, 0, 3.05, -0.87, { rz: Math.PI / 2, seg: 4 })
+      .cyl(0.09, 0.09, 4.4, COLOR.red, 0, 1.18, -0.87, { rz: Math.PI / 2, seg: 4 })
+      .box(4.4, 0.28, 0.08, COLOR.dark, 0, 2.75, -0.86)
       .box(3.4, 0.24, 1.7, COLOR.dark, 0, 0.72, 0.3, { c: 0.05 });
-    body.mirror(s => {
+    for (const x of [-1.44, 0, 1.44]) {
       body
-        .box(0.3, 2.9, 0.5, COLOR.greyDark, s * 1.55, 1.95, -0.78, { c: 0.05 })
-        .cyl(0.55, 0.55, 0.3, COLOR.dark, s * 1.75, 0.55, 0.35, { rz: Math.PI / 2, seg: 14 })
-        .box(0.16, 0.16, 2.2, COLOR.dark, s * 1.2, 1.9, 0.3, { rx: -0.75, c: 0.03 });
-      for (let i = 0; i < 4; i++) {
-        body.box(0.62, 0.16, 0.08, i % 2 ? '#c9a227' : COLOR.dark, s * 0.9, 1.05 + i * 0.3, -0.9, {
-          rz: s * 0.5,
-          c: 0.01,
+        .box(0.56, 0.1, 0.08, COLOR.enemyEye, x, 2.75, -0.89, { glow: 5 })
+        .cyl(0.1, 0.1, 0.72, COLOR.greyDark, x, 2.92, -0.88, { rz: Math.PI / 2, rx: 0.2, seg: 4 });
+    }
+    for (let i = 0; i < 7; i++) {
+      body.cyl(0.01, 0.06, 0.24, IRON_LIGHT, -2.0 + i * 0.667, 3.58, -0.7, { rx: -0.18, seg: 4 });
+    }
+    for (const y of [1.48, 2.55]) {
+      for (const x of [-1.8, -0.6, 0.6, 1.8]) {
+        body.cyl(0.045, 0.045, 0.06, IRON_LIGHT, x, y, -0.88, { rx: Math.PI / 2, seg: 4 });
+      }
+    }
+    // Axle, back frame and the red charge bundle strapped behind the wall.
+    body
+      .cyl(0.07, 0.07, 3.6, COLOR.dark, 0, 0.55, 0.35, { rz: Math.PI / 2, seg: 6 })
+      .box(1.15, 0.95, 0.14, RUST, 0, 1.35, -0.38)
+      .cyl(0.13, 0.13, 1.25, COLOR.dark, 0, 1.05, -0.17, { rz: Math.PI / 2, seg: 4 })
+      .cyl(0.13, 0.13, 1.25, COLOR.dark, 0, 1.65, -0.17, { rz: Math.PI / 2, seg: 4 })
+      .cyl(0.07, 0.07, 0.2, IRON_LIGHT, 0, 1.88, -0.17, { seg: 6 });
+    for (let i = 0; i < 4; i++) {
+      body.cyl(0.13, 0.13, 0.82, COLOR.red, -0.42 + i * 0.28, 1.35, -0.17, { seg: 6 });
+    }
+    for (const y of [1.1, 2.15, 3.1]) {
+      body.cyl(0.09, 0.09, 4.1, COLOR.greyDark, 0, y, -0.44, { rz: Math.PI / 2, seg: 4 });
+    }
+    body.mirror(side => {
+      body
+        .cyl(0.1, 0.1, 2.9, COLOR.greyDark, side * 1.8, 1.95, -0.5, { seg: 4 })
+        .cyl(0.1, 0.1, 2.9, COLOR.greyDark, side * 0.6, 1.95, -0.5, { seg: 4 })
+        .cyl(0.07, 0.07, 1.651, COLOR.greyDark, side * 1.75, 1.275, -0.045, { rx: 2.643, seg: 5 })
+        .cyl(0.055, 0.055, 1.236, COLOR.greyDark, side * 1.1, 1.025, -0.045, { rx: 2.448, seg: 5 })
+        .cyl(0.55, 0.55, 0.28, COLOR.dark, side * 1.75, 0.55, 0.35, { rz: Math.PI / 2, seg: 10 })
+        .cyl(0.39, 0.39, 0.32, COLOR.greyDark, side * 1.75, 0.55, 0.35, { rz: Math.PI / 2, seg: 6 })
+        .cyl(0.16, 0.16, 0.36, RUST, side * 1.75, 0.55, 0.35, { rz: Math.PI / 2, seg: 5 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        body.cyl(0.09, 0.09, 0.32, IRON_LIGHT, side * 1.75, 0.55 + Math.sin(a) * 0.44, 0.35 + Math.cos(a) * 0.44, {
+          rz: Math.PI / 2,
+          rx: a,
+          seg: 4,
         });
       }
     });
@@ -273,167 +338,5 @@ export function mortarPit(mat: THREE.Material, glow: THREE.Material): THREE.Grou
   return build.mesh(mat, glow);
 }
 
-export interface BatteryVent {
-  core: THREE.Mesh;
-  flap: THREE.Group;
-  s: number;
-}
-
-export interface BatteryLeg {
-  hip: THREE.Group;
-  knee: THREE.Group;
-  foot: THREE.Group;
-  sx: number;
-  sz: number;
-  L1: number;
-  L2: number;
-  fx: number;
-  fz: number;
-  tx: number;
-  tz: number;
-  t: number;
-  lift: number;
-  set: boolean;
-  ox: number;
-  oz: number;
-}
-
-export interface BatteryModel {
-  root: THREE.Group;
-  body: THREE.Group;
-  turret: THREE.Group;
-  gun: THREE.Group;
-  maw: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
-  vents: BatteryVent[];
-  legs: BatteryLeg[];
-}
-
-// The coastal siege walker: a gun battery on four legs. Its heat vents are the way in.
-export function battery(mat: THREE.Material, glow: THREE.Material): BatteryModel {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const turret = new THREE.Group();
-  const legs: BatteryLeg[] = [];
-  root.add(body);
-  body.position.y = 7.2;
-  body.add(turret);
-  turret.position.y = 1.6;
-  const hull = new Build()
-    .box(8.5, 2.6, 9.5, COLOR.grey, 0, 0, 0, { taper: [0.86, 0.88], c: 0.4 })
-    .box(6.6, 1.3, 2.0, COLOR.greyDark, 0, -0.5, -4.8, { rx: 0.35, c: 0.2 })
-    .cyl(2.9, 3.2, 0.7, COLOR.dark, 0, 1.4, 0, { seg: 20 })
-    .box(5, 1.6, 5, COLOR.dark, 0, -1.7, 0, { c: 0.3 });
-  hull.mirror(s => {
-    hull.box(0.5, 1.6, 7.5, COLOR.red, s * 4.2, 0.1, 0, { c: 0.1 });
-    for (let i = 0; i < 4; i++) {
-      hull.box(0.3, 0.3, 0.14, COLOR.warmLight, s * (0.9 + i * 0.6), -0.1, -5.8, { glow: 2.5 });
-    }
-    hull
-      .cyl(0.6, 0.6, 1.8, COLOR.gunmetal, s * 3.2, 2.2, 3.8, { seg: 12 })
-      .cyl(0.45, 0.6, 1.2, COLOR.dark, s * 3.2, 3.5, 3.8, { seg: 12 });
-  });
-  body.add(hull.mesh(mat, glow));
-  const turretMesh = new Build()
-    .box(5.4, 2.4, 6.2, COLOR.grey, 0, 1.0, 0.2, { taper: [0.75, 0.8], c: 0.4 })
-    .box(2.4, 1.7, 1.6, COLOR.greyDark, 0, 1.0, -3.3, { c: 0.2 })
-    .box(2.0, 0.24, 0.2, '#ff2a12', 0, 1.95, -2.75, { glow: 7 })
-    .box(1.6, 0.9, 1.8, COLOR.greyDark, 0, 2.5, 0.4, { taper: [0.8, 0.8], c: 0.15 })
-    .cyl(0.05, 0.08, 4, COLOR.dark, 1.6, 4, 1.4, { seg: 5 });
-  turretMesh.mirror(s => {
-    turretMesh
-      .box(1.1, 1.3, 2.4, COLOR.greyDark, s * 3.1, 1.1, 0.2, { c: 0.15 })
-      .cyl(0.16, 0.16, 2.2, COLOR.dark, s * 3.1, 1.1, -1.9, { rx: Math.PI / 2 })
-      .cyl(0.16, 0.16, 2.2, COLOR.dark, s * 3.4, 1.1, -1.9, { rx: Math.PI / 2 });
-  });
-  turret.add(turretMesh.mesh(mat, glow));
-  const gun = new THREE.Group();
-  gun.position.set(0, 1.0, -3.6);
-  turret.add(gun);
-  const barrel = new Build()
-    .cyl(0.62, 0.85, 9, COLOR.gunmetal, 0, 0, -4.4, { rx: Math.PI / 2, seg: 16 })
-    .cyl(0.95, 0.95, 1.4, COLOR.dark, 0, 0, -8.7, { rx: Math.PI / 2, seg: 16 });
-  for (let i = 0; i < 4; i++) {
-    barrel.cyl(0.95, 0.95, 0.3, COLOR.greyDark, 0, 0, -1.6 - i * 0.9, { rx: Math.PI / 2, seg: 16 });
-  }
-  gun.add(barrel.mesh(mat, glow));
-  const maw = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-  maw.position.z = -9.2;
-  gun.add(maw);
-  const vents: BatteryVent[] = [];
-  for (const s of [-1, 1]) {
-    const vent = new THREE.Group();
-    vent.position.set(s * 2.45, 2.0, 0.9);
-    vent.rotation.z = -s * 0.32;
-    const core = new THREE.Mesh(
-      new THREE.BoxGeometry(0.5, 1.1, 2.6),
-      new THREE.MeshBasicMaterial({ color: COLOR.ventCold }),
-    );
-    vent.add(core);
-    const flap = new THREE.Group();
-    flap.position.set(s * 0.3, 0.75, 0);
-    flap.add(new Build().box(0.24, 1.5, 3.0, COLOR.greyDark, 0, -0.75, 0, { c: 0.07 }).mesh(mat, glow));
-    vent.add(flap);
-    turret.add(vent);
-    vents.push({ core, flap, s });
-  }
-  const corners: [number, number][] = [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ];
-  for (const [sx, sz] of corners) {
-    const hip = new THREE.Group();
-    const knee = new THREE.Group();
-    hip.position.set(sx * 3.9, -0.4, sz * 3.2);
-    hip.rotation.order = 'YXZ';
-    const L1 = 5.2;
-    const L2 = 7.8;
-    knee.position.x = L1;
-    hip.add(
-      new Build()
-        .ball(1.15, COLOR.gunmetal, 0, 0, 0, { det: 2 })
-        .box(L1, 1.35, 1.5, COLOR.grey, L1 / 2, 0.1, 0, { c: 0.25 })
-        .box(L1 * 0.6, 0.35, 1.7, COLOR.red, L1 / 2, 0.75, 0, { c: 0.08 })
-        .cyl(0.2, 0.2, L1 * 0.8, COLOR.steel, L1 / 2, -0.75, 0, { rz: Math.PI / 2 })
-        .mesh(mat, glow),
-    );
-    knee.add(
-      new Build()
-        .cyl(0.95, 0.95, 1.7, COLOR.gunmetal, 0, 0, 0, { rx: Math.PI / 2, seg: 14 })
-        .box(L2, 1.1, 1.25, COLOR.greyDark, L2 / 2, 0, 0, { c: 0.2 })
-        .box(L2 * 0.5, 1.4, 1.5, COLOR.grey, L2 * 0.42, 0.1, 0, { c: 0.2 })
-        .ball(0.9, COLOR.dark, L2 - 0.1, 0, 0)
-        .mesh(mat, glow),
-    );
-    const foot = new THREE.Group();
-    foot.add(
-      new Build()
-        .cyl(1.5, 2.0, 0.8, COLOR.dark, 0, 0.4, 0, { seg: 8 })
-        .cyl(0.7, 1.2, 1.0, COLOR.greyDark, 0, 1.1, 0, { seg: 8 })
-        .mesh(mat, glow),
-    );
-    hip.add(knee);
-    body.add(hip);
-    root.add(foot);
-    legs.push({
-      hip,
-      knee,
-      foot,
-      sx,
-      sz,
-      L1,
-      L2,
-      fx: 0,
-      fz: 0,
-      tx: 0,
-      tz: 0,
-      t: 1,
-      lift: 0,
-      set: false,
-      ox: 0,
-      oz: 0,
-    });
-  }
-  return { root, body, turret, gun, maw, vents, legs };
-}
+export { battery } from './battery.ts';
+export type { BatteryLeg, BatteryModel, BatteryVent } from './battery.ts';

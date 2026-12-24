@@ -312,6 +312,7 @@ export interface MarchCheckpoint {
   z: number;
   men: { name: string; vet: boolean }[];
   trucks: Truck[];
+  walls: { open: boolean; alive: boolean[] }[];
   fallen: string[];
   lost: number;
 }
@@ -325,6 +326,7 @@ export interface March {
   gunSide: number; // where the next gunner sits (-1 left, 1 right)
   trucks: Truck[];
   cannons: Cannon[];
+  thrownAt: Cannon | null; // the gun a caught shell was sent back to
   checkpoint: MarchCheckpoint;
 }
 export interface Checkpoint {

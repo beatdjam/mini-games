@@ -83,7 +83,7 @@ export function breakWall(g: Game, w: Wall, p: WallPart): void {
   p.alive = false;
   if (!w.gap) {
     w.gap = p;
-    if (g.mission !== 'drill') secure(g, w, p);
+    if (g.mission === 'beach' || g.march) secure(g, w, p);
   }
   g.emit('wall', { wall: w, part: p });
   slowDown(g, 0.22, 0.32);

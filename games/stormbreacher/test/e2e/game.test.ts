@@ -57,11 +57,11 @@ test('the beach is played to its result, and the survivors are kept', () => {
   expect(visible('#end')).toBe(true);
   const names = [...el('#end .names').querySelectorAll('b')].map(b => b.textContent);
   expect(names.length).toBeGreaterThan(0);
-  expect(names).toEqual(save.roster.map(id => t(`name.${id}`)));
+  expect(names).toEqual((save.men.beach ?? []).map(id => t(`name.${id}`)));
   expect(localStorage.getItem(SAVE_KEY)).toContain('"clears":1');
 });
 test('those men hold the church the next night', () => {
-  const roster = [...save.roster];
+  const roster = [...(save.men.beach ?? [])];
   seedDice(5);
   app.pilot = () => ({ mx: 0, mz: 0, yaw: 0, fire: false, guard: true, dash: false, aim: null });
   el('#next').click();

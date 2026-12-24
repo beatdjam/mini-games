@@ -7,14 +7,15 @@ import { CANNON, DRILL_TUNE, GATE_GUN, SHELL, WALKER } from '../data/tune.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
-import type { Cannon, Walker } from '../logic/types.ts';
+import type { Cannon, Mission, Walker } from '../logic/types.ts';
 import { atLeast, type Ctx, laser, volumeAt } from './ctx.ts';
-import { battery } from './foeModels.ts';
+import { battery } from './battery.ts';
 import { createMarchGuns } from './marchGuns.ts';
 import { U } from './world.ts';
 
 const SHELL_SEC = 0.09;
 const TURRET_Y = 20.6;
+const RISE: Partial<Record<Mission, number>> = { church: 5.5, drill: 0 }; // how high a shell strikes (default 3.5 m)
 
 export interface BigGuns {
   draw: (c: Ctx, dt: number) => void;
@@ -378,7 +379,7 @@ export function createBigGuns(c: Ctx): BigGuns {
     sendBack(ctx, d) {
       const m = ctx.g.mech;
       const sec = Math.max(0.2, d.d / SHELL.speed);
-      const rise = ctx.g.march ? 3.5 : { church: 5.5, beach: 3.5, drill: 0 }[ctx.g.mission as 'church'];
+      const rise = RISE[ctx.g.mission] ?? 3.5;
       wayBack = { t: 0, sec, hits: d.ok, rise, x: m.x + d.fx * 3, z: m.z + d.fz * 3, fx: d.fx, fz: d.fz };
     },
     shootCannon(ctx, from, x, z) {

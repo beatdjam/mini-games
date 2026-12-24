@@ -51,11 +51,8 @@ function fire(g: Game, c: Cannon): void {
   for (const t of g.march?.trucks ?? []) if (Math.hypot(t.x - c.tx, t.z - c.tz) < CANNON.blast) hurtTruck(g, t, 90);
   if (Math.hypot(m.x - c.tx, m.z - c.tz) < CANNON.blast) hurtMech(g, 26, c.x, c.z);
 }
-function land(g: Game): void {
-  const m = g.mech;
-  // the one it was thrown at is still the one the mech faces most
-  const off = (c: Cannon): number => Math.abs(angDiff(m.yaw, yawTo(m.x, m.z, c.x, c.z)));
-  const c = liveCannons(g).sort((a, b) => off(a) - off(b))[0];
+function land(g: Game, march: March): void {
+  const c = march.thrownAt;
   if (!c) return;
   c.hits++;
   c.t = 0;
@@ -64,7 +61,7 @@ function land(g: Game): void {
   slowDown(g, 0.25, 0.45);
 }
 export function stepCannons(g: Game, march: March, dt: number): void {
-  if (shellLands(g, dt)) land(g);
+  if (shellLands(g, dt)) land(g, march);
   const live = liveCannons(g);
   if (!live.length) return;
   for (const c of live) c.t += dt;

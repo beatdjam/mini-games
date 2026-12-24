@@ -3,7 +3,7 @@ import { addSystem, defaultLang, el, lang, LANG, LOOP, setLang, startLoop, turnT
 import * as THREE from 'three';
 import { underCrosshair } from '../logic/aim.ts';
 import { MISSIONS, nextMission } from '../data/areas.ts';
-import { isOpenTo } from '../logic/save.ts';
+import { allFallen, isOpenTo, rosterFor } from '../logic/save.ts';
 import { alive } from '../logic/combat.ts';
 import { newSortie, retrySortie, stepSortie } from '../logic/sortie.ts';
 import type { Controls, Game, Mission } from '../logic/types.ts';
@@ -79,7 +79,7 @@ export function boot(): App {
     settled = false;
     left = 0;
     endT = 0;
-    view.begin(newSortie(mission, view.emit, save.roster));
+    view.begin(newSortie(mission, view.emit, rosterFor(save, mission)));
     if (!app.pilot) input.grab();
   }
   function retry(): void {
@@ -150,7 +150,7 @@ export function boot(): App {
     const sec = Math.round(g.clock);
     settleClear({ mission: g.mission, sec, men: alive(g).map(m => m.name), fallen: g.fallen });
     input.letGo();
-    showEnd(g, sec, save.fallen);
+    showEnd(g, sec, allFallen(save));
   }
 
   addSystem({

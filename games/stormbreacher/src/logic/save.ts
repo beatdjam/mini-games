@@ -7,10 +7,12 @@ export interface MissionRecord {
   bestSec: number | null;
   mostMen: number; // the most men who saw the morning
 }
+type Names = Partial<Record<Mission, string[]>>;
 export interface SaveData {
   v: number;
-  roster: string[]; // name ids of the men who are still there, from the last mission won
-  fallen: string[]; // and of all who fell on the way since the landing
+  // by mission, from its last win: the name ids of the men who came through, and of those who fell
+  men: Names;
+  fallen: Names;
   records: Record<Mission, MissionRecord>;
 }
 export interface Settings {
@@ -21,14 +23,19 @@ export interface Settings {
 const newRecord = (): MissionRecord => ({ clears: 0, bestSec: null, mostMen: 0 });
 export const defaultSave = (): SaveData => ({
   v: SAVE_VERSION,
-  roster: [],
-  fallen: [],
+  men: {},
+  fallen: {},
   records: Object.fromEntries(MISSIONS.map(id => [id, newRecord()])) as Record<Mission, MissionRecord>,
 });
 export const SAVE_VERSION = 2;
-// 2: the four marches, and the names of the fallen
+// 2: the men are kept by mission, not only those of the beach
 export const MIGRATIONS: readonly StoreMigration<SaveData>[] = [
-  [2, save => ({ ...save, fallen: save.fallen ?? [], records: { ...defaultSave().records, ...save.records } })],
+  [
+    2,
+    (save, raw) => {
+      if (Array.isArray(raw.roster)) save.men = { beach: raw.roster };
+    },
+  ],
 ];
 export const defaultSettings = (): Settings => ({ lang: null, sens: 1, mute: false });
 
@@ -49,6 +56,11 @@ export function recordClear(save: SaveData, { mission, sec, men, fallen }: Outco
   r.bestSec = r.bestSec === null ? sec : Math.min(r.bestSec, sec);
   r.mostMen = Math.max(r.mostMen, men.length);
   if (mission === 'drill') return;
-  save.roster = [...men];
-  save.fallen = mission === 'beach' ? [...fallen] : [...save.fallen, ...fallen];
+  save.men[mission] = [...men];
+  save.fallen[mission] = [...fallen];
 }
+// who sets out: the men who came through the mission before (playing an old one again changes only what follows it)
+export function rosterFor(save: SaveData, mission: Mission): readonly string[] {
+  return save.men[MISSIONS[MISSIONS.indexOf(mission) - 1]] ?? [];
+}
+export const allFallen = (save: SaveData): string[] => MISSIONS.flatMap(id => save.fallen[id] ?? []);

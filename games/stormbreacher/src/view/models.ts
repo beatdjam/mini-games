@@ -1,8 +1,6 @@
-// How the player's mech moves, and its shield. Models face -z.
+// How the player's mech moves. Models face -z.
 import * as THREE from 'three';
-import { COLOR } from '../data/colors.ts';
 import { lookRoll } from '../logic/dice.ts';
-import { Build } from './geo.ts';
 
 export interface MechLeg {
   hip: THREE.Group;
@@ -32,19 +30,6 @@ export interface MechPose {
   roll?: number;
   dash?: number;
   boost?: number;
-}
-
-export interface ShieldWing {
-  w: THREE.Group;
-  s: number;
-}
-
-export interface ShieldModel {
-  root: THREE.Group;
-  wings: ShieldWing[];
-  hm: THREE.MeshBasicMaterial;
-  sm: THREE.MeshBasicMaterial[];
-  heat: { value: number };
 }
 
 // Two-bone legs that step under the body along the direction of travel.
@@ -101,94 +86,8 @@ export function poseMech(
   }
 }
 
-function makeHeatTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('2d canvas is not available');
-  context.fillStyle = '#000';
-  context.fillRect(0, 0, 64, 64);
-  context.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 26; i++) {
-    const x = 12 + lookRoll() * 40;
-    const y = 12 + lookRoll() * 40;
-    const r = 6 + lookRoll() * 14;
-    const gradient = context.createRadialGradient(x, y, 0, x, y, r);
-    gradient.addColorStop(0, 'rgba(120,120,120,1)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 64, 64);
-  }
-  return new THREE.CanvasTexture(canvas);
-}
-
-function buildShieldPlate(
-  mat: THREE.Material,
-  glow: THREE.Material,
-  heatMap: THREE.MeshBasicMaterial,
-  w: number,
-  h: number,
-  x: number,
-): THREE.Group {
-  const plate = new Build()
-    .box(w, h, 0.3, COLOR.olive, x, 0, 0, { c: 0.12 })
-    .box(w * 0.86, 0.2, 0.16, COLOR.orange, x, h * 0.36, -0.19, { c: 0.02 })
-    .box(w * 0.86, 0.2, 0.16, COLOR.orange, x, -h * 0.36, -0.19, { c: 0.02 })
-    .box(w * 0.7, h * 0.5, 0.14, COLOR.oliveDark, x, 0, -0.2, { c: 0.05 })
-    .box(w * 0.8, h * 0.8, 0.12, COLOR.dark, x, 0, 0.2, { c: 0.04 });
-  const plateGroup = plate.mesh(mat, glow);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.96, h * 0.96), heatMap);
-  face.position.set(x, 0, -0.3);
-  face.rotation.y = Math.PI;
-  plateGroup.add(face);
-  return plateGroup;
-}
-
-// The breaching shield: three heavy plates that unfold, a ram spine, and slits on the inside that show the pressure.
-export function shield(mat: THREE.Material, glow: THREE.Material): ShieldModel {
-  const root = new THREE.Group();
-  const heat = { value: 0 };
-  const wings: ShieldWing[] = [];
-  const heatMaterial = new THREE.MeshBasicMaterial({
-    map: makeHeatTexture(),
-    color: 0x000000,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const centerPlate = buildShieldPlate(mat, glow, heatMaterial, 1.9, 4.5, 0);
-  centerPlate.add(
-    new Build()
-      .box(0.42, 4.7, 0.5, COLOR.steel, 0, 0, -0.28, { c: 0.14 })
-      .box(0.8, 0.9, 0.7, COLOR.gunmetal, 0, 0.1, 0.45, { c: 0.1 })
-      .mesh(mat, glow),
-  );
-  root.add(centerPlate);
-  const slitMaterials: THREE.MeshBasicMaterial[] = [];
-  for (let i = 0; i < 10; i++) {
-    const slitMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0806 });
-    slitMaterials.push(slitMaterial);
-    const slit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.05), slitMaterial);
-    slit.position.set(0, -1.75 + i * 0.39, 0.29);
-    centerPlate.add(slit);
-  }
-  for (const s of [-1, 1]) {
-    const wing = new THREE.Group();
-    wing.position.set(s * 0.95, 0, 0);
-    wing.add(buildShieldPlate(mat, glow, heatMaterial, 1.95, 4.0, s * 0.98));
-    for (let i = 0; i < 10; i++) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.05), slitMaterials[i]);
-      strip.position.set(s * 1.8, -1.6 + i * 0.355, 0.29);
-      wing.add(strip);
-    }
-    root.add(wing);
-    wings.push({ w: wing, s });
-  }
-  return { root, wings, hm: heatMaterial, sm: slitMaterials, heat };
-}
-
-export { battery, mortarPit, parts, pillbox } from './foeModels.ts';
-export type { BatteryLeg, BatteryModel, BatteryVent } from './foeModels.ts';
+export { battery } from './battery.ts';
+export { mortarPit, parts, pillbox } from './foeModels.ts';
+export type { BatteryLeg, BatteryModel, BatteryVent } from './battery.ts';
 export { craft } from './craft.ts';
 export type { CraftModel } from './craft.ts';
