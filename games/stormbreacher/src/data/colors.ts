@@ -1,0 +1,18 @@
+// Shared colours. COLOR is for three.js (number).
+
+export const COLOR = {
+  olive: 0x5d6650,
+  oliveDark: 0x3d4437,
+  dark: 0x23272a,
+  steel: 0x6f7678,
+  gunmetal: 0x33383c,
+  orange: 0xd8742a,
+  grey: 0x4a4f57,
+  greyDark: 0x2f3339,
+  red: 0x7d2720,
+  brass: 0x8c6b35,
+  warmLight: 0xffb060,
+  sandbag: 0x6f6248,
+  sandbagLight: 0x7b6d50,
+  sandbagDark: 0x665a43,
+};
