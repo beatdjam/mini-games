@@ -30,7 +30,7 @@ import {
 } from '../../src/logic/guildDive.ts';
 import { guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
 import { memberNameById } from '../../src/ui/members.ts';
-import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
+import { guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
 import { allLeaguesConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 const NEVER: RetreatRule = { when: { kind: 'never' } };

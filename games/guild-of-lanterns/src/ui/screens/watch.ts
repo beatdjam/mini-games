@@ -17,7 +17,7 @@ import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
 import type { GuildPlayback } from '../app/runtime.ts';
 import { MiniStage } from '../fight/miniStage.ts';
-import { actionLabel, type RuleTextInput } from './rules.ts';
+import { actionLabel, type RuleTextInput } from '../build/ruleModel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 

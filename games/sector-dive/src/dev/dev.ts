@@ -8,24 +8,25 @@ import { BIOMES } from '../data/biomes.ts';
 import { PER } from '../data/progress.ts';
 import { PERKS } from '../data/perks.ts';
 import { basicW, save } from '../core/save.ts';
-import { devSeed, level } from '../world/level.ts';
+import { level } from '../world/level.ts';
+import { devSeed } from '../world/levelBuild.ts';
 import { setHazardClock } from '../world/hazards.ts';
 import { addPickup, enemies, removeEnemyMesh, spawnEnemy } from '../world/entities.ts';
 import { player, run } from '../actors/player.ts';
 import { damagePlayer } from '../actors/combat.ts';
 import { magSize, newWeapon } from '../actors/weapons.ts';
-import { normalizeWeapons } from '../ui/input.ts';
+import { normalizeWeapons } from '../actors/gear.ts';
 import { updateHitDirs, weaponHud } from '../ui/hud.ts';
 import { changeLang } from '../ui/settings.ts';
 import { endRun, startPractice, startRun, startStage } from '../flow/run.ts';
 import { setState, show } from '../flow/state.ts';
-import { suspendRun } from '../flow/suspend.ts';
+import { suspendRun } from '../flow/goBase.ts';
 import { openPerk } from '../screens/perk.ts';
 import { showTab } from '../screens/base.ts';
 import { drawShareCard, shareData, shareText } from '../ui/share.ts';
 import { update } from '../flow/update.ts';
 // ================= dev hooks =================
-// URL hash hooks for checking the game without playing it by hand. See SPEC.md, chapter 10.
+// URL hash hooks for checking the game without playing it by hand. See SPEC.md 11.5.
 
 // dev seed: ?seed=<n> builds every level from that seed (the same level each time)
 const seedParam = new URLSearchParams(location.search).get('seed');

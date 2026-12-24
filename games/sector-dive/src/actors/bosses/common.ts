@@ -13,7 +13,7 @@ import { banner, toast } from '@engine/ui/index.ts';
 import { BOSS_META, BOSS_TUNE } from '../../data/bosses.ts';
 import { hpGrowth } from '../../data/progress.ts';
 import { persist, save } from '../../core/save.ts';
-import { openShortcut, recordBossKill, recordBossSeen, recordPeak, unlockReboot } from '../../core/progress.ts';
+import { openShortcut, recordBossKill, recordPeak, unlockReboot } from '../../core/progress.ts';
 import { rebootMul, progressOf } from '../../core/rules.ts';
 import { level } from '../../world/level.ts';
 import { makePortal } from '../../world/portals.ts';
@@ -30,12 +30,6 @@ import {
 import { damageScaleAt, difficultyAt, stageInfo, tierLabel } from '../../core/stages.ts';
 import { rollWeapon } from '../weapons.ts';
 import { run } from '../player.ts';
-import { spawnWatcher } from './watcher.ts';
-import { spawnCrusher } from './crusher.ts';
-import { spawnCore } from './core.ts';
-import { spawnPhantom } from './phantom.ts';
-import { spawnTrinity } from './trinity.ts';
-import { spawnBastion } from './bastion.ts';
 import { screenFx } from '../../ui/hud.ts';
 import { track } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
@@ -198,25 +192,6 @@ export function bossPhase(e: Boss) {
   sfx('bigboom');
   clearPool(eBullets);
   toast(t('boss.phase2'), 2000);
-}
-// the lookup wraps each call (not the function itself): the boss files import this one, so at load time
-// their exports may not exist yet
-const BOSS_SPAWNERS: Record<string, () => void> = {
-  watcher: () => spawnWatcher(),
-  crusher: () => spawnCrusher(),
-  core: () => spawnCore(),
-  phantom: () => spawnPhantom(),
-  trinity: () => spawnTrinity(),
-  bastion: () => spawnBastion(),
-};
-// candidates per sector are listed in BIOMES[].bosses; each boss lives in src/actors/bosses/<name>.ts
-export function spawnBoss(kind: string) {
-  if (!run.practice && !save.bossSeen[kind]) {
-    recordBossSeen(kind);
-    persist();
-  } // practice doesn't count as an encounter
-  BOSS_SPAWNERS[kind]!();
-  setMusic(level.biome.code, true); // boss arrangement of this sector's theme
 }
 // the fight is over: music, shake and sound, then clear the minions, bullets and shockwaves left in the arena
 function clearBattle(e: Boss) {

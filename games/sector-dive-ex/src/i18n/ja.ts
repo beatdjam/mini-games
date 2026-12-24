@@ -265,7 +265,7 @@ LANG.ja = {
 
     // ---- stats panel ----
     'stats.title': '現在の性能',
-    'stats.titleNote': '拠点強化・チップ・手持ち武器（{w}）込み',
+    'stats.titleNote': 'レベル・チップ・手持ち武器（{w}）込み',
     'stats.maxHp': '最大HP',
     'stats.dmg': '与ダメージ',
     'stats.rate': '連射速度',
