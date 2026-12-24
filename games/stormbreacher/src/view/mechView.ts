@@ -11,12 +11,12 @@ import { playerMech } from './playerMech.ts';
 
 export interface MechView {
   draw: (c: Ctx, dt: number) => void;
-  lamp: THREE.PointLight; // the shield's glow on what is around it
 }
 export function createMechView(c: Ctx): MechView {
   const { scene } = c.stage;
   const body = playerMech(c.mats.hero, c.mats.glow);
   const plate = assaultShield(c.mats.shield, c.mats.glow);
+  // the shield's glow on what is around it
   const lamp = new THREE.PointLight(0xffa860, 0, 26, 2);
   scene.add(body.root, lamp);
   body.body.add(plate.root);
@@ -118,12 +118,11 @@ export function createMechView(c: Ctx): MechView {
     if (m.hp < 35 && lookRoll() < 0.2) fx.smoke(m.x + lookBetween(-0.6, 0.6), m.y + 4.4, m.z + 0.9, 0.5, { a: 0.5 });
   }
   return {
-    lamp,
     draw(ctx, dt) {
       const { g } = ctx;
       // at the very end it stands the shield up, with the name of everyone who came along
       const home = g.march?.id === 'capital' && g.phase === 'won' ? smooth(7.6, 9.4, g.gun.t) : 0;
-      const names = home ? [...alive(g).map(m => m.name), ...ctx.fallen, ...g.fallen] : [];
+      const names = home ? [...alive(g).map(m => m.name), ...g.gone, ...g.fallen] : [];
       plate.write(
         [...new Set(names)].map(id => t(`name.${id}`)),
         home,

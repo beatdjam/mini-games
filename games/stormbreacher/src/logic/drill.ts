@@ -7,7 +7,7 @@ import { angDiff, yawTo } from './math.ts';
 import { catchShell, shellLands, throwShell } from './shell.ts';
 import type { Game, Objective } from './types.ts';
 
-export const DRILL_ZONE = 20;
+const DRILL_ZONE = 20;
 
 export function setUpDrill(g: Game, men: number): void {
   Object.assign(g.mech, { x: 0, z: DRILL.mechZ, yaw: 0 });
