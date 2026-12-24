@@ -85,12 +85,12 @@ import {
   tierLabel,
 } from '../core/stages.ts';
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
-import { spawnBoss } from '../actors/bosses/common.ts';
-import { normalizeWeapons } from '../ui/input.ts';
+import { spawnBoss } from '../actors/bosses/spawn.ts';
+import { normalizeWeapons } from '../actors/carried.ts';
 import { keyText, moveKeysText } from '../ui/keyText.ts';
 import { updateHint, weaponHud, setPlayUI } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
-import { refreshRunText } from '../screens/pause.ts';
+import { refreshRunText } from '../ui/runText.ts';
 import { renderBase } from '../screens/base.ts';
 import { showPracticeResult, showRunResult } from '../screens/result.ts';
 import type { RunResultFacts } from '../screens/result.ts';

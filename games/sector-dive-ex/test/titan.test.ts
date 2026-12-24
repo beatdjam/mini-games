@@ -11,7 +11,7 @@ import { currentWeapon, player } from '../src/actors/player.ts';
 import { wDmgMul } from '../src/actors/weapons.ts';
 import { rushDamage, setRushBuild } from '../src/dev/views/bossRush.ts';
 import { hurtEnemy } from '../src/actors/combat.ts';
-import { spawnBoss } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { boss } from '../src/world/entities.ts';
 import { level } from '../src/world/levelState.ts';
 import { endRun, goBase, startPractice } from '../src/flow/run.ts';

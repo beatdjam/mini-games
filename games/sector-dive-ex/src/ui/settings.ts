@@ -19,7 +19,7 @@ import { player } from '../actors/player.ts';
 import { setState, show, state } from '../flow/state.ts';
 import { renderBase } from '../screens/base.ts';
 import { openKeyDialog } from '../screens/keys.ts';
-import { refreshRunText } from '../screens/pause.ts';
+import { refreshRunText } from './runText.ts';
 import { updateHint, weaponHud } from './hud.ts';
 // languageSetting() lists the languages that are registered when it runs, so they must be loaded before this file
 import '../i18n/ja.ts';

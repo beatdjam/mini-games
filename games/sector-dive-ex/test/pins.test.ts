@@ -12,7 +12,7 @@ import { ENEMY } from '../src/data/enemies.ts';
 import { WEAPON_ORDER } from '../src/data/weapons.ts';
 import { player } from '../src/actors/player.ts';
 import { rollWeapon } from '../src/actors/weapons.ts';
-import { spawnBoss } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { boss, enemies } from '../src/world/entities.ts';
 import { devPlainLooks } from '../src/world/looks.ts';
 import { buildEnemyMesh, buildPickupMesh } from '../src/world/models.ts';

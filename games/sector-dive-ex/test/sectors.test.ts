@@ -30,7 +30,7 @@ import { makePortal } from '../src/world/portals.ts';
 import { boss, enemies, removeEnemyMesh, setBoss, spawnEnemy } from '../src/world/entities.ts';
 import { player, run } from '../src/actors/player.ts';
 import { hurtEnemy } from '../src/actors/combat.ts';
-import { spawnBoss } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { endRun, goBase, startRun, startStage } from '../src/flow/run.ts';
 import { building, makeBuilding } from '../src/world/building.ts';
 import { tick, bootGame, failInfo, goToFloor } from './helpers.ts';

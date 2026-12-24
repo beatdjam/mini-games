@@ -17,12 +17,12 @@ import { spheres, startReload } from '../actors/firing.ts';
 import { boss, eBullets, enemies, nearPickup } from '../world/entities.ts';
 import { hazardState } from '../world/hazards.ts';
 import { weaponStats } from '../actors/weapons.ts';
-import { kitHealAmount } from '../actors/combat.ts';
+import { kitHealAmount, equipNearby, normalizeWeapons, stowNearby, useKit } from '../actors/carried.ts';
 import { building } from '../world/building.ts';
 import type { Portal } from '../world/portals.ts';
 import { level } from '../world/levelState.ts';
 import { state } from '../flow/state.ts';
-import { controlState, equipNearby, normalizeWeapons, setAutoPause, stowNearby, useKit } from '../ui/input.ts';
+import { controlState, setAutoPause } from '../ui/input.ts';
 import { distXZ, el, yawToward, wrapAngle, turnToward } from '@engine/core/index.ts';
 // ================= a player that plays by itself (dev) =================
 // For looking at the balance without playing by hand: a bot that walks the building's route, fights what it sees and

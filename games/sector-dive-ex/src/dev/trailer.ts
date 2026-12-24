@@ -26,7 +26,7 @@ import { makeTerminal } from '../world/portals.ts';
 import { COLOR } from '../data/colors.ts';
 import { t as say } from '@engine/core/index.ts';
 import { boss, enemies, spawnEnemy } from '../world/entities.ts';
-import { spawnBoss } from '../actors/bosses/common.ts';
+import { spawnBoss } from '../actors/bosses/spawn.ts';
 import { devPlainLooks } from '../world/looks.ts';
 import { useSparkLooks } from '../world/models/sparkLooks.ts';
 import { devPlainGuns } from '../actors/viewmodel.ts';
@@ -39,7 +39,7 @@ import { ridingY } from '../flow/events.ts';
 import { goBase, startRun, startStage } from '../flow/run.ts';
 import { state } from '../flow/state.ts';
 import { firstStageOf, tierLabel } from '../core/stages.ts';
-import { refreshRunText } from '../screens/pause.ts';
+import { refreshRunText } from '../ui/runText.ts';
 import { openModeSelect } from '../screens/mode.ts';
 // the boss a `building` line names (boss=...), if it is one
 const namedBoss = (l: ScriptLine): BossKind | undefined => (isBossKind(l.named.boss) ? l.named.boss : undefined);

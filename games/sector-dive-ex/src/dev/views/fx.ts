@@ -10,7 +10,7 @@ import { magSize } from '../../actors/weapons.ts';
 import { basicW } from '../../core/save.ts';
 import { damagePlayer } from '../../actors/combat.ts';
 import { setFireHeld } from '@engine/ui/index.ts';
-import { normalizeWeapons } from '../../ui/input.ts';
+import { normalizeWeapons } from '../../actors/carried.ts';
 import { updateHitDirs, weaponHud } from '../../ui/hud.ts';
 import { level } from '../../world/levelState.ts';
 import { setHazardClock } from '../../world/hazards.ts';

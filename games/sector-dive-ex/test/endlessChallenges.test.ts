@@ -26,7 +26,7 @@ import { damagePlayer, hurtEnemy } from '../src/actors/combat.ts';
 import { player, run } from '../src/actors/player.ts';
 import { newWeapon, shotDamage } from '../src/actors/weapons.ts';
 import { addPickup, boss, spawnEnemy } from '../src/world/entities.ts';
-import { spawnBoss } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { openPerk } from '../src/screens/perk.ts';
 import { openLevelUp } from '../src/screens/levelup.ts';
 import { endRun, goBase, startRun } from '../src/flow/run.ts';

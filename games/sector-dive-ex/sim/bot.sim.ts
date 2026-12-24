@@ -9,7 +9,7 @@ import { levelOf, readiness, readinessScore, setDropOnly } from '../src/core/rul
 import { WEAPONS, WEAPON_ORDER } from '../src/data/weapons.ts';
 import { BOSS_AREA_START_TIER, PER, levelCost } from '../src/data/progress.ts';
 import { fillMag, newWeapon, wDmgMul } from '../src/actors/weapons.ts';
-import { normalizeWeapons } from '../src/ui/input.ts';
+import { normalizeWeapons } from '../src/actors/carried.ts';
 import { defaultSave, devSetArcade, save, setSave } from '../src/core/save.ts';
 import { devBossAreaGear, devBossAreaStart, setStartTier } from '../src/core/progress.ts';
 import { devBossArea } from '../src/core/bossArea.ts';

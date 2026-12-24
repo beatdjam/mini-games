@@ -22,11 +22,22 @@ import { reveal, showNeighbourFloorsIfChanged, sightHallDoor, updateFollowers } 
 import { level } from '../world/levelState.ts';
 import { building } from '../world/building.ts';
 import { updateHazards } from '../world/hazards.ts';
-import { ENEMY_GROUP, enemies, nearPickupDist, setNear, setTarget, target } from '../world/entities.ts';
+import {
+  ENEMY_GROUP,
+  enemies,
+  nearPickupDist,
+  setNear,
+  setTarget,
+  target,
+  setEntityUpdates,
+} from '../world/entities.ts';
 import { doorOpenChanges, doorPassChanges, updateDoorMeshes } from '../world/doors.ts';
 import type { DoorMover } from '@engine/world/index.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
-import { damagePlayer, kitHealAmount } from '../actors/combat.ts';
+import { updateEnemy } from '../actors/enemies.ts';
+import { bossDown } from './bossDown.ts';
+import { damagePlayer, setCombatEvents } from '../actors/combat.ts';
+import { kitHealAmount } from '../actors/carried.ts';
 import { findTarget, shotId, tryFire, visibleRange } from '../actors/firing.ts';
 import { magSize, weaponOptCount } from '../actors/weapons.ts';
 import { controlState } from '../ui/input.ts';
@@ -46,7 +57,7 @@ import {
 import { hud2 } from '../ui/hud2.ts';
 import { attract, buildAttract } from './attract.ts';
 import { endRun, enterBossRoom, nextStage, returnToHall } from './run.ts';
-import { liftRiding, onPlayerTile, ridingY, updateFloorEvents } from './events.ts';
+import { liftRiding, onPlayerTile, onRoomCleared, ridingY, updateFloorEvents } from './events.ts';
 import { keysTurnMap3D, updateMap3D } from '../ui/map3d.ts';
 import { state } from './state.ts';
 import { openPerk } from '../screens/perk.ts';
@@ -454,7 +465,7 @@ function collectChip(p: Pickup) {
   sfx('chip');
   openPerk(t('perk.title'), undefined, undefined, 1, !!p.rare);
 }
-export function updatePickup(p: Pickup, dt: number) {
+function updatePickup(p: Pickup, dt: number) {
   p.t += dt;
   const d = pickupDistance(p);
   if (p.kind === 'bit') {
@@ -476,7 +487,7 @@ export function updatePickup(p: Pickup, dt: number) {
   // a chip tumbles too (with a look, only its board: the pool of light under it stays level)
   if (p.kind === 'chip') (p.mesh.userData.tumble ?? p.mesh).rotation.x += dt;
 }
-export function updateWave(w: Wave, dt: number) {
+function updateWave(w: Wave, dt: number) {
   w.r += w.speed * dt;
   w.mesh.scale.set(w.r, 1, w.r);
   w.mesh.material.opacity = 0.75 * (1 - w.r / w.max);
@@ -494,6 +505,8 @@ export function updateWave(w: Wave, dt: number) {
 const PLAY = ['play'];
 // registers the systems and starts the loop; main.ts calls this once every module has loaded
 export function boot() {
+  setEntityUpdates({ enemy: updateEnemy, pickup: updatePickup, wave: updateWave });
+  setCombatEvents({ playerDead: () => endRun('dead'), roomCleared: onRoomCleared, bossDown });
   addSystem({ name: 'player', order: 0, modes: PLAY, update: updatePlayer });
   ENEMY_GROUP.system.modes = PLAY; // enemies: engine world group, updateEnemy per enemy (order 10)
   addSystem({ name: 'playerBullets', order: 20, modes: PLAY, update: updatePBullets });

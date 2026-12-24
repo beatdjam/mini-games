@@ -51,10 +51,19 @@ const ROCKET_STEEL = 0x6f777f; // a rocket's body
 import { player, run } from '../actors/player.ts';
 import { damageScaleAt } from '../core/stages.ts';
 import { buildEnemyMesh, buildPickupMesh, makeLaser } from './models.ts';
-import { updateEnemy } from '../actors/enemies.ts';
-import { updatePickup, updateWave } from '../flow/update.ts';
 import { COLOR } from '../data/colors.ts';
 // ================= entities =================
+// What an enemy, a pickup and a shockwave do each frame. That code reads this file and the screens above it, so it is
+// handed over at the start-up (flow/update.ts boot)
+interface EntityUpdates {
+  enemy: (e: Enemy, dt: number) => void;
+  pickup: (p: Pickup, dt: number) => void;
+  wave: (w: Wave, dt: number) => void;
+}
+let updates!: EntityUpdates;
+export function setEntityUpdates(u: EntityUpdates) {
+  updates = u;
+}
 const HOMING_SIZE = 1.3; // size of the bosses' homing bullets (shootHoming)
 // pickups and shockwaves live in the engine world (engine/src/core/world.ts) with tag 'pickup' / 'wave'
 // enemies (bosses included) are an engine world group updated at order 10; `enemies` is that group's list
@@ -332,15 +341,15 @@ export function spawnEnemy(type: string, x: number, z: number, room: number, dif
   }
   return spawnEnemyObj(e);
 }
-// joins the enemy group; each frame the engine calls updateEnemy (src/actors/enemies.ts)
 // type guards: the fields of a shield / sniper / trooper / repair drone are set by spawnEnemy for exactly those types
 export const isShielded = (e: Enemy): e is Shielded => !e.boss && !!e.def.shield;
 export const isSniper = (e: Enemy): e is Sniper => !e.boss && !!e.def.sniper;
 export const isTrooper = (e: Enemy): e is Trooper => !e.boss && !!e.def.humanoid;
 export const isMedic = (e: Enemy): e is Medic => !e.boss && !!e.def.medic;
+// joins the enemy group; each frame the engine calls updateEnemy (src/actors/enemies.ts)
 export function spawnEnemyObj<T extends Enemy>(e: T): T {
   e.tag = 'enemy';
-  e.update = (dt: number) => updateEnemy(e, dt);
+  e.update = (dt: number) => updates.enemy(e, dt);
   return spawn(e);
 }
 export function removeEnemyMesh(e: Enemy) {
@@ -392,7 +401,7 @@ export function addPickup(
     { tag: 'pickup' as const, kind, x: px, z: pz, y: baseY, mesh, t: rand(0, 6), dead: false },
     extra || {},
   );
-  p.update = (dt: number) => updatePickup(p, dt);
+  p.update = (dt: number) => updates.pickup(p, dt);
   return spawn(p);
 }
 export function dropBits(x: number, z: number, total: number) {
@@ -417,5 +426,5 @@ export function spawnWave(x: number, z: number, speed: number, max: number, dmg:
   m.scale.set(0.5, 1, 0.5);
   dynGroup.add(m);
   const w: Wave = spawn({ tag: 'wave' as const, x, z, r: 0.5, speed, max, dmg, hit: false, mesh: m, dead: false });
-  w.update = (dt: number) => updateWave(w, dt);
+  w.update = (dt: number) => updates.wave(w, dt);
 }

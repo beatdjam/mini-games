@@ -24,9 +24,8 @@ import {
 import { player, setPlayer } from '../src/actors/player.ts';
 import { newPlayer } from '../src/actors/playerBuild.ts';
 import { fillMag, rollWeapon, magSize, newWeapon } from '../src/actors/weapons.ts';
-import { kitHealAmount } from '../src/actors/combat.ts';
+import { kitHealAmount, equipNearby, stowNearby } from '../src/actors/carried.ts';
 import { findTarget, fire, shotId } from '../src/actors/firing.ts';
-import { equipNearby, stowNearby } from '../src/ui/input.ts';
 import { updateHud } from '../src/ui/hud.ts';
 import { endRun, startRun } from '../src/flow/run.ts';
 import * as THREE from 'three';

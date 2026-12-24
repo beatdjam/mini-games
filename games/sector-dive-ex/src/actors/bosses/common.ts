@@ -3,27 +3,14 @@ import * as THREE from 'three';
 import { clamp, el } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { sfx } from '@engine/audio/index.ts';
-import { setMusic } from '@engine/audio/index.ts';
 import { dynGroup } from '@engine/render/index.ts';
 import { burst, fireball } from '@engine/render/index.ts';
 import { clearPool } from '@engine/world/index.ts';
 import { floorY, tileIndex } from '@engine/world/index.ts';
-import { query } from '@engine/core/index.ts';
 import { banner, toast } from '@engine/ui/index.ts';
 import { BOSS_META, BOSS_TUNE } from '../../data/bosses.ts';
-import { BOSS_ROOM_ORDER } from '../../data/bossRooms.ts';
-import { hpGrowth, isMilestone } from '../../data/progress.ts';
-import { isArcade, modeTune, persist, save } from '../../core/save.ts';
-import {
-  allBossRoomsBeaten,
-  openShortcut,
-  recordBossKill,
-  recordBossRoomBeaten,
-  recordBossSeen,
-  recordEndlessTitan,
-  recordPeak,
-  recordTitanClear,
-} from '../../core/progress.ts';
+import { hpGrowth } from '../../data/progress.ts';
+import { modeTune } from '../../core/save.ts';
 import { progressOf } from '../../core/rules.ts';
 import { bossAreaOn } from '../../core/bossArea.ts';
 import { arenaCenter } from '../../world/level.ts';
@@ -31,32 +18,10 @@ import { level } from '../../world/levelState.ts';
 import { BOSS_POOL_SIDE } from '../../world/models/bosses/shared.ts';
 import { bossHullMat, groundPool } from '../../world/models/machine.ts';
 import { plainLooks } from '../../world/looks.ts';
-import { onBossDown } from '../../flow/events.ts';
-import { RUN_KINDS } from '../../flow/runKind.ts';
-import { makePortal, makeTerminal } from '../../world/portals.ts';
-import {
-  addPickup,
-  dropBits,
-  eBullets,
-  enemies,
-  removeEnemyMesh,
-  setBoss,
-  spawnEnemy,
-  spawnEnemyObj,
-} from '../../world/entities.ts';
-import { damageScaleAt, difficultyAt, stageInfo, tierLabel } from '../../core/stages.ts';
-import { rollWeapon } from '../weapons.ts';
+import { eBullets, enemies, setBoss, spawnEnemy, spawnEnemyObj } from '../../world/entities.ts';
+import { damageScaleAt, difficultyAt, stageInfo } from '../../core/stages.ts';
 import { run } from '../player.ts';
-import { spawnWatcher } from './watcher.ts';
-import { spawnCrusher } from './crusher.ts';
-import { spawnCore } from './core.ts';
-import { spawnPhantom } from './phantom.ts';
-import { spawnTrinity } from './trinity.ts';
-import { spawnBastion } from './bastion.ts';
-import { spawnHoist } from './hoist.ts';
-import { spawnSurgeon } from './surgeon.ts';
 import { screenFx } from '../../ui/hud.ts';
-import { track } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
 // ================= bosses =================
 // the bosses' shared timings and heights
@@ -70,13 +35,6 @@ const BOSS_DEF_R = 1.8; // r of the boss's `def` (the enemy-def shape the generi
 const BOSS_GLOW = 0.3; // emissive intensity of the body at rest (baseEI)
 const BOSS_FIRST_TIMER = 2.2; // starting value of the pattern timer (s); bosses that need another set it in their spawn
 const BOSS_BASE_DMG = 10; // attack damage before damageScaleAt
-const BOSS_WEAPON_ROLL_PER_PROGRESS = 0.03; // added to the weapon's lucky roll for each point of progress
-const BOSS_WEAPON_LUCKY_ABOVE = 0.9; // a lucky roll above this raises the weapon's minimum rarity
-const BOSS_WEAPON_MIN_RARITY = 1; // minimum rarity of the weapon (index into RARITY: 1 = ★★)
-const BOSS_WEAPON_LUCKY_RARITY = 2; // minimum rarity on a lucky roll (★★★)
-const BOSS_WEAPON_PROGRESS_BONUS = 2; // the weapon is rolled as if this many progress points deeper
-const BOSS_BEATEN_TOAST_MS = 2600; // the "beaten n/8" toast (ms)
-const TITAN_CLEARED_TOAST_MS = 4200; // the toast for the first time TITAN is down (ms)
 // boss health multiplier: 1.33 x hpMul at the D1 boss (progress 4), then x growth per depth (about 4.0 at D3),
 // sliding down to x lateGrowth per depth deeper in (hpGrowth in src/data/progress.ts)
 export function bossDifficulty() {
@@ -270,37 +228,10 @@ export function bossPhase(e: Boss) {
   clearPool(eBullets);
   toast(t('boss.phase2'), 2000);
 }
-// TITAN's spawner, handed over by main.ts: actors/bosses/titan.ts reads this file through actors/combat.ts, and a new
-// boss adds no import cycle this way
-let spawnTitan = () => {};
-export function setTitanSpawner(fn: () => void) {
-  spawnTitan = fn;
-}
-// the lookup wraps each call (not the function itself): the boss files import this one, so at load time
-// their exports may not exist yet
-const BOSS_SPAWNERS: Record<BossKind, () => void> = {
-  watcher: () => spawnWatcher(),
-  crusher: () => spawnCrusher(),
-  core: () => spawnCore(),
-  phantom: () => spawnPhantom(),
-  trinity: () => spawnTrinity(),
-  bastion: () => spawnBastion(),
-  hoist: () => spawnHoist(),
-  surgeon: () => spawnSurgeon(),
-  titan: () => spawnTitan(),
-};
 // the boss being spawned is met for the first time, or in boss practice (there to learn it): its hint is shown
 let hintDue = false;
-// candidates per sector are listed in BIOMES[].bosses; each boss lives in src/actors/bosses/<name>.ts
-export function spawnBoss(kind: BossKind) {
-  const practice = run.kind === 'practice';
-  hintDue = practice || !save.bossSeen[kind];
-  if (!practice && !save.bossSeen[kind]) {
-    recordBossSeen(kind);
-    persist();
-  } // practice doesn't count as an encounter
-  BOSS_SPAWNERS[kind]();
-  setMusic(level.biome.code, true); // boss arrangement of this sector's theme
+export function setHintDue(on: boolean) {
+  hintDue = on;
 }
 // a boss's hint on how to fight it (a toast): only when the boss is met for the first time, and in boss practice
 export function bossHint(key: string, ms: number) {
@@ -308,162 +239,6 @@ export function bossHint(key: string, ms: number) {
 }
 // is the enemy in the boss's arena: anywhere in a boss arena, inside the boss room on a building floor (the enemies
 // in the floor's other rooms have nothing to do with the fight)
-function inArena(o: Enemy): boolean {
+export function inArena(o: Enemy): boolean {
   return !level.hall || level.roomOf[tileIndex(o.x, o.z)] === level.hall.room;
-}
-// the fight is over: music, shake and sound, then clear the minions, bullets and shockwaves left in the arena
-function clearBattle(e: Boss) {
-  setMusic(level.biome.code);
-  screenFx.shake = 0.6;
-  sfx('bigboom');
-  if (e.beams)
-    e.beams.forEach((b: THREE.Object3D) => {
-      b.visible = false;
-    });
-  enemies.forEach(o => {
-    if (!o.dead && !o.boss && inArena(o)) {
-      o.dead = true;
-      burst(o.x, o.mesh.position.y, o.z, o.def.color, 10, 7, 0.6);
-      removeEnemyMesh(o);
-    }
-  });
-  clearPool(eBullets);
-  query('wave').forEach(w => {
-    w.dead = true;
-  }); // a shockwave still spreading must not kill the player after the win
-}
-function hideBossBar() {
-  el('#bossBar').hidden = true;
-  setBoss(null);
-}
-// progress: progressOf(run.stage)
-function giveBossRewards(e: Boss, progress: number) {
-  run.bosses = run.bosses || [];
-  run.bosses.push(e.kind);
-  track('boss_defeated', { target: e.kind, level: stageInfo(run.stage).tier + 1 });
-  dropBits(e.x, e.z, BOSS_TUNE.bits * BOSS_TUNE.bitsKept * bossDifficulty());
-  addPickup('chip', e.cx, e.cz + 4);
-  addPickup('kit', e.cx + 2, e.cz + 5);
-  const roll = Math.random() + progress * BOSS_WEAPON_ROLL_PER_PROGRESS;
-  const minRarity = roll > BOSS_WEAPON_LUCKY_ABOVE ? BOSS_WEAPON_LUCKY_RARITY : BOSS_WEAPON_MIN_RARITY;
-  addPickup('weapon', e.cx - 2, e.cz + 5, { w: rollWeapon(progress + BOSS_WEAPON_PROGRESS_BONUS, minRarity) });
-}
-// the gates round (cx, cz), the middle of the arena, once the boss of depth `tier` is down: forward and back to base,
-// and at a milestone a terminal between them, where the dive's bits buy levels (screens/levelup.ts). Also when the
-// player comes back to the boss room's floor after the fight (flow/events.ts resetFloorEvents)
-export function putBossGates(cx: number, cz: number, tier: number) {
-  makePortal(cx + 6, cz - 2, COLOR.amber, 'next', t('boss.forward'));
-  // ARCADE: a dive is never taken back to the base (it is given up from the pause screen), and every boss is a place to
-  // spend the dive's bits
-  if (isArcade()) {
-    makeTerminal(cx, cz - 2, COLOR.lime, t('boss.terminal'));
-    return;
-  }
-  makePortal(cx - 6, cz - 2, COLOR.cyan, 'extract', t('boss.extract'));
-  if (isMilestone(tier)) makeTerminal(cx, cz - 2, COLOR.lime, t('boss.terminal'));
-}
-// a beaten boss room's gate, at (cx, cz) in the middle of the room: back to the hall, where the run goes on
-export function putRoomGates(cx: number, cz: number) {
-  makePortal(cx, cz - 2, COLOR.cyan, 'hall', t('boss.toHall'));
-}
-// what saves the run once a boss room's boss is down: flow/suspend.ts checkpoint, handed over by main.ts. flow/suspend.ts
-// reaches this file through flow/run.ts, so importing it from here would close a cycle
-let saveBeatenRoom = () => {};
-export function setSaveBeatenRoom(fn: () => void) {
-  saveBeatenRoom = fn;
-}
-// What ends an ARCADE dive when TITAN is down: flow/run.ts endRun('clear'), handed over by main.ts (flow/run.ts imports
-// this file, so importing it back would close a cycle)
-let endArcadeClear = () => {};
-export function setArcadeClear(fn: () => void) {
-  endArcadeClear = fn;
-}
-// the kill counts toward the save: deepest depth, the next shortcut
-function recordBossProgress(tier: number) {
-  recordBossKill();
-  const newTier = tier + 1;
-  recordPeak(newTier);
-  const opens = newTier > save.shortcut;
-  if (opens) openShortcut(newTier);
-  // ARCADE: no gate back to base and no start depth to choose (putBossGates), only the terminal and the way on
-  if (isArcade()) toast(t('boss.arcadeNext'), 3200);
-  else if (opens) toast(t('boss.shortcut', { tier: tierLabel(newTier) }), 4200);
-  else toast(t('boss.choose'), 3200);
-  persist();
-}
-export function bossDown(e: Boss) {
-  e.onDown?.();
-  clearBattle(e);
-  if (!RUN_KINDS[run.kind].rewards) {
-    // practice: no rewards, no progress; just a way home
-    makePortal(e.cx, e.cz - 2, COLOR.cyan, 'extract', t('boss.toBase'));
-    hideBossBar();
-    run.cleared = true;
-    toast(t('boss.practiceWon'), 2600);
-    return;
-  }
-  const tier = stageInfo(run.stage).tier;
-  // TITAN, the boss area's last boss: its clear stays in the save and the depth's shortcut opens as for any boss. The
-  // room beaten records are for the eight rooms, so TITAN does not touch them
-  if (e.kind === 'titan' && bossAreaOn() && stageInfo(run.stage).area && run.area?.at === 'room') {
-    // ARCADE: TITAN is the end of the dive. The clear stays in the save; the dive's own gains do not (flow/run.ts endRun)
-    if (isArcade()) {
-      const first = !save.records.cleared;
-      recordTitanClear();
-      hideBossBar();
-      if (first) giveBossRewards(e, progressOf(run.stage));
-      else {
-        dropBits(e.x, e.z, BOSS_TUNE.bits * BOSS_TUNE.bitsKept * bossDifficulty());
-        track('boss_defeated', { target: e.kind, level: tier + 1 });
-      }
-      recordBossKill();
-      endArcadeClear();
-      return;
-    }
-    const first = !save.records.cleared;
-    recordTitanClear();
-    recordEndlessTitan(run.time ?? 0);
-    onBossDown(); // (the door stays shut in the boss area's one-floor room)
-    putRoomGates(e.cx, e.cz);
-    hideBossBar();
-    recordBossProgress(stageInfo(run.stage).tier);
-    // beaten again, as a room's boss: only its bits
-    if (first) giveBossRewards(e, progressOf(run.stage));
-    else {
-      dropBits(e.x, e.z, BOSS_TUNE.bits * BOSS_TUNE.bitsKept * bossDifficulty());
-      track('boss_defeated', { target: e.kind, level: tier + 1 });
-    }
-    // over recordBossProgress's toast: it offers a choice of gates this room does not have
-    toast(first ? t('boss.titanCleared') : t('boss.toHall'), TITAN_CLEARED_TOAST_MS);
-    saveBeatenRoom();
-    return;
-  }
-  // a boss room of the boss area: the same rewards the first time, only its bits after that, and no shortcut (the
-  // room beaten is kept in the save, so a death or a resume does not take it back)
-  if (bossAreaOn() && stageInfo(run.stage).area && run.area?.at === 'room') {
-    const first = recordBossRoomBeaten(run.area.boss);
-    onBossDown(); // (the door stays shut in the boss area's one-floor room)
-    putRoomGates(e.cx, e.cz);
-    if (first) {
-      giveBossRewards(e, progressOf(run.stage));
-      recordBossKill();
-      toast(
-        allBossRoomsBeaten()
-          ? t('boss.titanOpen')
-          : t('boss.beatenCount', { n: save.records.bossArea?.beaten.length ?? 0, max: BOSS_ROOM_ORDER.length }),
-        BOSS_BEATEN_TOAST_MS,
-      );
-    } else {
-      dropBits(e.x, e.z, BOSS_TUNE.bits * BOSS_TUNE.bitsKept * bossDifficulty());
-      track('boss_defeated', { target: e.kind, level: tier + 1 });
-    }
-    hideBossBar();
-    saveBeatenRoom();
-    return;
-  }
-  giveBossRewards(e, progressOf(run.stage));
-  putBossGates(e.cx, e.cz, tier);
-  onBossDown();
-  hideBossBar();
-  recordBossProgress(tier);
 }

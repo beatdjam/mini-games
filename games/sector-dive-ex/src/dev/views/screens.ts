@@ -2,7 +2,7 @@ import { el } from '@engine/core/index.ts';
 import { PER } from '../../data/progress.ts';
 import { player, run } from '../../actors/player.ts';
 import { fillMag, newWeapon } from '../../actors/weapons.ts';
-import { normalizeWeapons } from '../../ui/input.ts';
+import { normalizeWeapons } from '../../actors/carried.ts';
 import { weaponHud } from '../../ui/hud.ts';
 import { showTab } from '../../screens/base.ts';
 import { openBag } from '../../screens/bag.ts';

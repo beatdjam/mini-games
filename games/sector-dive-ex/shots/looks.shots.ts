@@ -14,7 +14,7 @@ import { ENEMY } from '../src/data/enemies.ts';
 import { WEAPON_ORDER } from '../src/data/weapons.ts';
 import { player } from '../src/actors/player.ts';
 import { newWeapon } from '../src/actors/weapons.ts';
-import { spawnBoss } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { startPractice, startRun } from '../src/flow/run.ts';
 import { show, setState } from '../src/flow/state.ts';
 import { update } from '../src/flow/update.ts';

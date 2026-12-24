@@ -380,7 +380,7 @@
 - **出発**: 出撃の深度はいつも D1（tier 0）。`save.startTier` は見ない（`startRun` in src/flow/run.ts）。潜行を始める前に、その挑戦のぶんの進み具合をまっさらにする
 - **ボスエリア**: 8セクターの次の深度に置き、ボス部屋は初めは全部未撃破にする（`settleArcadeBossArea` in src/core/progress.ts）
 - **ルートとボス**: 順路は ENDLESS と同じく、潜るたびに8セクターの順番が混ざる（`newRoute`）。各深度の建物のボスは、そのセクターのボス部屋の割り当てのボスに固定する（`BOSS_ROOMS` の逆引き、`arcadeBossOf` in src/core/bossArea.ts。建物を作るのは `ensureBuilding` in src/flow/run.ts）。8セクターと8体のボスは1対1
-- **ボスのあとのゲート**: どの深度のボスを倒しても、前進のゲートと強化ターミナルを出す。帰還のゲートは出さない（`putBossGates` in src/actors/bosses/common.ts）。ボスエリアの広間にも帰還のゲートは出さない（`startStage` in src/flow/run.ts）。途中でやめるのは一時停止の「中断」と「放棄」だけ。倒したときの案内は「撃破。強化してから、前進のゲートで次へ」（`boss.arcadeNext`。`recordBossProgress` in src/actors/bosses/common.ts）。帰還やショートカットの案内は出さない
+- **ボスのあとのゲート**: どの深度のボスを倒しても、前進のゲートと強化ターミナルを出す。帰還のゲートは出さない（`putBossGates` in src/flow/bossGates.ts）。ボスエリアの広間にも帰還のゲートは出さない（`startStage` in src/flow/run.ts）。途中でやめるのは一時停止の「中断」と「放棄」だけ。倒したときの案内は「撃破。強化してから、前進のゲートで次へ」（`boss.arcadeNext`。`recordBossProgress` in src/flow/bossDown.ts）。帰還やショートカットの案内は出さない
 - **ターミナルの振り先**: ARCADE では回復キットの振り先を出さない（潜行が終わるとレベルが消えるので、キット1個をレベル1枠で買うだけになるため。`MODE_TUNE.arcade.hiddenUpgrades` in src/data/progress.ts）
 - **クリア**: ボスエリアの TITAN を倒すと、その場で潜行を終えて結果の画面を出す（`endRun('clear')` in src/flow/run.ts）。`RunEnd` に `'clear'` があり、結果の札は `CLEARED`（`RUN_END` in src/core/rules.ts）。TITAN のあとの部屋のゲートは出さない。ENDLESS の TITAN は今までどおり部屋へ戻る
 - **終わったとき**: 死亡・放棄・クリアのどれでも、潜行の進み具合をまっさらに戻す（`resetArcadeProgress` in src/core/progress.ts）
@@ -420,7 +420,7 @@
   - `titan`: その行で TITAN を倒したか（周をクリアしたか。`partial` の行でも `true` になる）
 - **書き足す所**
   - `endRun`（ENDLESS で、ボス練習でないとき）: `recordEndlessRun` が `sec`・`kills`・`dives`・`deaths`・`best` を更新する
-  - ENDLESS で TITAN を倒したとき（`bossDown` in src/actors/bosses/common.ts の ARCADE でない分岐）: `recordEndlessTitan` が `titan` を `true` にし、`titanSec` を入れる（`null` で `partial` でないときだけ）
+  - ENDLESS で TITAN を倒したとき（`bossDown` in src/flow/bossDown.ts の ARCADE でない分岐）: `recordEndlessTitan` が `titan` を `true` にし、`titanSec` を入れる（`null` で `partial` でないときだけ）
 - **古いセーブ**: セーブの版は上げない。`loadSaveFrom` in src/core/save.ts で入れ物が無ければ、周 1・`'none'` の行を1つ作る。保存されていたセーブ（`raw` がある）で `runs > 0` なら、その行は `partial: true`、`best` は今の `save.best`、ほかは 0（`titanSec` は `null`）。まっさらなセーブは `partial: false` の行を1つ持つ。`partial` の行は TITAN までの時間を入れない。`loop` の無い古いセーブは `loop: 1` にし、`titan` の無い行は周 1 なら `records.cleared`、それ以外は `false` で埋める
 - **見せ方**: ENDLESS の拠点だけ。`#sideCards` の「記録」のカード（`data-go="records"`）と `.tabs` の「記録」から、ペイン `data-pane="records"` を開く（ARCADE ではカードもタブも隠す。新しい見た目の拠点は、レベルと同じくタブを出さず、ホームのカードから開く）。行は周の番号の小さい順に並べる。行ごとに「周と縛り」「最深」「TITAN まで」「撃破数」「潜った回数」「倒れた回数」を並べる。周と縛りの表示は「1周目・縛りなし」（英語は `Loop 1 · No restriction`）。最深は `stageLabel(best - 1)`（0 なら「—」）、TITAN までは `clockText`（`null` なら「—」）。`partial` の行には、行の下に「時間・撃破数・回数は、記録を始めてから数えています」と出す
 - ARCADE の記録（`records.bestTime` と `save.best`）は今までどおりで、ARCADE の潜行では行を書き足さない。`resetArcadeProgress` も行を消さない
@@ -487,7 +487,7 @@
   - 補給を受けたあとは、その建物の部屋を制圧してもチップは出ない（回復キットとビットになる。ロックダウンの報酬も回復キットになる）
   - 表示: 枚数と注意は、ボス部屋のドアの前に立ったときの案内に出す
   - ねらい: 階段とエレベーターで部屋を飛ばして進みやすいので、飛ばした人がボスで詰まないようにする。全部回るほうが多いので、回る意味は残る。Sector Dive のショートカット補給と同じ考え方
-- **強化ターミナル**: 節目の深度のボスを倒すと、ボス部屋にレベルアップと武器の売却の置き物が出る（2026-10-18。`makeTerminal` in src/world/portals.ts、置くのは `giveBossRewards` in src/actors/bosses/common.ts）
+- **強化ターミナル**: 節目の深度のボスを倒すと、ボス部屋にレベルアップと武器の売却の置き物が出る（2026-10-18。`makeTerminal` in src/world/portals.ts、置くのは `putBossGates` in src/flow/bossGates.ts）
   - 出る所: 節目の深度（DEPTH 4・7・10…）のボスを倒すと、ボス部屋の「前進」と「帰還」のゲートの間に、強化ターミナル（緑の操作盤と床の輪。上に「強化」）が出る
   - ミニマップにも「強化」と出る
   - 開く: 輪に入ると画面が開く。一度離れて（2.2m）入り直すと、また開く（ゲートの `clear` と同じ。src/flow/update.ts）。ボス練習には出ない
