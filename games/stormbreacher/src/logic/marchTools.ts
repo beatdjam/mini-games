@@ -1,7 +1,7 @@
 // What the four marches are made of: who comes, from where, and what is asked for.
 import { AREAS } from '../data/areas.ts';
 import { MARCH, MAX_ENEMIES } from '../data/tune.ts';
-import { alive, count, say, spawnEnemy } from './combat.ts';
+import { count, say, spawnEnemy } from './combat.ts';
 import { between } from './dice.ts';
 import { clamp } from './math.ts';
 import type { Game, March, Objective, Wall } from './types.ts';
@@ -99,14 +99,6 @@ export function cannonGoal(g: Game, march: March): Objective {
   const hits = march.cannons.reduce((a, c) => a + c.hits, 0);
   const key = g.mech.shell ? 'cannonBack' : at.st === 'aim' ? 'cannonAim' : 'cannon';
   return { key, x: at.x, y: at.y + 2.5, z: at.z, hits, hitsOf: march.cannons.reduce((a, c) => a + c.need, 0) };
-}
-// One of the men says it, by name: those who have been there longest first, and another one in every part.
-export function chat(g: Game, key: string, sec = 3.6): void {
-  const men = alive(g);
-  const old = men.filter(m => m.vet);
-  const from = old.length ? old : men;
-  if (from.length)
-    g.emit('radio', { who: 'man', name: from[(g.march?.part ?? 0) % from.length].name, key, sec, now: false });
 }
 export const tell = (g: Game, key: string, sec = 4): void => say(g, 'sergeant', key, sec, true);
 export const order = (g: Game, key: string, sec = 4.4): void => say(g, 'hq', key, sec);

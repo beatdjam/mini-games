@@ -368,7 +368,8 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.sound.good();
       c.sound.shout();
       c.fx.boom(c.g.mech.x, 0, c.g.mech.z, 2.4, { shake: 0.9, dust: true });
-      later(4600, () => say.radio(line('hq', 'morning', 5)));
+      later(4600, () => say.radio(line('hq', 'morning', 4)));
+      later(9000, () => say.radio(line('sergeant', c.g.lostMen ? 'beachNotebook' : 'beachNobody', 4)));
     },
   };
 

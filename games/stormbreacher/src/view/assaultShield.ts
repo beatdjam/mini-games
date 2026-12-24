@@ -15,6 +15,7 @@ export interface ShieldModel {
   wings: ShieldWing[];
   hm: THREE.MeshBasicMaterial; // the glow of the front as it heats up
   sm: THREE.MeshBasicMaterial[]; // the lamps, from the bottom up
+  write: (names: readonly string[], k: number) => void; // in chalk on the front; `k` 0..1: how clearly
 }
 const TALL = 4.5;
 const MIDDLE = 2.24; // width of the middle plate
@@ -113,6 +114,46 @@ function heatTexture(): THREE.CanvasTexture {
   }
   return new THREE.CanvasTexture(canvas);
 }
+// The names, in two columns down the middle plate.
+function chalk(): { mesh: THREE.Mesh; write: ShieldModel['write'] } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 1024;
+  const texture = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0, depthWrite: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(MIDDLE * 0.94, TALL * 0.92), mat);
+  mesh.position.set(0, TALL / 2, 0.27);
+  mesh.visible = false;
+  let written = '';
+  return {
+    mesh,
+    write(names, k) {
+      mesh.visible = k > 0;
+      mat.opacity = k;
+      const all = names.join();
+      if (!mesh.visible || all === written) return;
+      written = all;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      const rows = Math.ceil(names.length / 2);
+      const high = Math.min(150, 980 / Math.max(1, rows));
+      const top = (canvas.height - rows * high) / 2;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#f1ece0';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      names.forEach((name, i) => {
+        context.save();
+        context.translate(i % 2 ? 384 : 128, top + (Math.floor(i / 2) + 0.5) * high);
+        context.rotate(((i * 7) % 5) * 0.022 - 0.044); // nobody writes straight on a shield
+        context.font = `700 ${Math.round(Math.min(66, high * 0.62))}px "Hiragino Maru Gothic ProN", "Comic Sans MS", sans-serif`;
+        context.fillText(name, 0, 0, 236);
+        context.restore();
+      });
+      texture.needsUpdate = true;
+    },
+  };
+}
 export function assaultShield(mat: THREE.Material, glow: THREE.Material): ShieldModel {
   const root = new THREE.Group();
   const hm = new THREE.MeshBasicMaterial({
@@ -136,7 +177,10 @@ export function assaultShield(mat: THREE.Material, glow: THREE.Material): Shield
   middleFront(middle);
   middleFrame(middle);
   middleWorks(middle);
-  root.add(plate(middle, MIDDLE, 0));
+  const front = plate(middle, MIDDLE, 0);
+  const names = chalk();
+  front.add(names.mesh);
+  root.add(front);
   const lens = new THREE.CylinderGeometry(0.1, 0.1, 0.05, 10).rotateX(QUARTER);
   const wings = [-1, 1].map((s): ShieldWing => {
     const w = new THREE.Group();
@@ -151,5 +195,5 @@ export function assaultShield(mat: THREE.Material, glow: THREE.Material): Shield
     root.add(w);
     return { w, s };
   });
-  return { root, wings, hm, sm };
+  return { root, wings, hm, sm, write: names.write };
 }
