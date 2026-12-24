@@ -117,10 +117,15 @@ el('#btnDash').addEventListener('pointerdown', e => {
     el('#btnDash').setPointerCapture(e.pointerId);
   } catch (err) {}
 });
-for (const type of ['pointerup', 'pointercancel'])
-  el('#btnDash').addEventListener(type, () => {
-    controlState.dashHeld = false;
-  });
+const letGoOfDash = () => {
+  controlState.dashHeld = false;
+};
+for (const type of ['pointerup', 'pointercancel']) el('#btnDash').addEventListener(type, letGoOfDash);
+// (the engine lets go of its own keys and buttons at the same times)
+window.addEventListener('blur', letGoOfDash);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) letGoOfDash();
+});
 tapBtn(el('#btnReload'), () => {
   if (state === 'play') startReload();
 });

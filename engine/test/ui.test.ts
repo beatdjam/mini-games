@@ -941,3 +941,39 @@ test('input: the page hidden pauses, only in play', () => {
     hidden.mockRestore();
   }
 });
+test('input: a window that loses the focus, or a page hidden, lets go of every key and button', () => {
+  const touch = el('#touch'),
+    hold = () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+      pointer(touch, 'pointerdown', 1, 50, 100);
+      pointer(touch, 'pointermove', 1, 50, 60);
+      pointer(el('#btnFire'), 'pointerdown', 2);
+      pointer(el('#btnFire2'), 'pointerdown', 3);
+      ok(keys.KeyW && joy.y < 0 && fireHeld && fire2Held, 'held');
+    },
+    expectFree = (what: string) => {
+      ok(!keys.KeyW && joy.id === null && joy.y === 0, what + ': key and stick');
+      ok(!fireHeld && !fire2Held && !el('#btnFire').classList.contains('down'), what + ': buttons');
+    };
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  let pauses = 0;
+  try {
+    withInput({ active: () => false, pause: () => pauses++ }, () => {
+      hold();
+      window.dispatchEvent(new Event('blur'));
+      expectFree('blur');
+      hold();
+      document.dispatchEvent(new Event('visibilitychange'));
+      ok(keys.KeyW && fireHeld, 'coming back to the page lets go of nothing');
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expectFree('hidden, out of play too');
+      eq(pauses, 0);
+      // a key still down when the focus is back counts again with its next repeat
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', repeat: true }));
+      ok(keys.KeyW);
+    });
+  } finally {
+    hidden.mockRestore();
+  }
+});

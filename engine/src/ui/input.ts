@@ -5,6 +5,7 @@ import { canvas } from '../render/render.ts';
 // - PC: keys[code] is true while held (right-hand Shift / Ctrl / Alt / Meta are stored as the left-hand code); mouse look while the pointer is locked to canvas (#gl); left button -> mouseFire.
 // - Touch (#touch): the left 45% of the screen is the move stick (joy.x / joy.y in -1..1, drawn with #joyBase / #joyKnob),
 //   the rest drags the view. #btnFire: hold to fire (fireHeld), dragging it also turns the view. #btnFire2: hold (fire2Held).
+// - When the window loses the focus or the page is hidden, everything held is let go (releaseInputs).
 // - tapBtn(btn, fn) binds a touch button that acts on press.
 // - initInput({ touch, fire, fire2 }): takes the page's elements and registers the listeners (as the game starts; a
 //   second call does nothing). Nothing here touches the page as it loads.
@@ -259,8 +260,12 @@ export function initInput(refs: { touch: HTMLElement; fire: HTMLElement; fire2: 
   window.addEventListener('keyup', e => {
     keys[normalizeCode(e.code)] = false;
   });
+  // the keyup and pointerup of what is held go to whatever has the focus now, so nothing may stay held here
+  window.addEventListener('blur', releaseInputs);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && INPUT.active()) INPUT.pause();
+    if (!document.hidden) return;
+    releaseInputs();
+    if (INPUT.active()) INPUT.pause();
   });
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('contextmenu', e => e.preventDefault());
