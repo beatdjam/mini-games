@@ -5,43 +5,34 @@ import { enemyStats } from '../../logic/growth.ts';
 import { el, t } from '@engine/core/index.ts';
 import { ARENA_MATCHES } from '../../data/arena.ts';
 import { ENEMIES } from '../../data/enemies.ts';
-import type { ActionKind } from '../../data/gambits.ts';
 import { LEAGUES, leagueMatchIndexes } from '../../data/leagues.ts';
 import { BATTLE_TUNE } from '../../data/tune.ts';
-import type { DungeonId, EnemyKind, EnemySpawn, Seat } from '../../data/types.ts';
+import type { DungeonId, EnemyKind, EnemySpawn } from '../../data/types.ts';
 import {
   arenaMatchOpen,
-  deployedMembers,
   detachDivePartyMember,
   diveDeparture,
   divePartyFor,
   dungeonOpen,
   leagueOpen,
   partySeats,
-  seatedMembers,
   setDiveParty,
-  setMemberSeat,
   syncDivePartyDraft,
 } from '../../logic/arena.ts';
 import type { BattleRun } from '../../logic/battle.ts';
 import { clearSettledDives, withdrawGuildDive } from '../../logic/guildDive.ts';
-import type { ReachMark } from '../../logic/reach.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import {
   arenaMatchIntro,
-  boardModel,
   buildHeading,
   buildScreenParts,
   enemyPlacements,
-  enemySeat,
   memberFirstRule,
-  reachActionFor,
   type BuildHeadingInput,
   type BuildHeadingMode,
   type BuildScreenParts,
   type EnemyPlacement,
 } from '../build/model.ts';
-import { describeEnemy } from '../describe.ts';
 import { elementChip, elementNames } from '../elementHints.ts';
 import { foeSourceUrl } from '../monsters.ts';
 import { elementMatchups } from '../../logic/elements.ts';
@@ -51,7 +42,6 @@ import { renderArchive } from '../screens/archive.ts';
 import {
   clampDiveFloorView,
   currentDivePartyId,
-  moveDiveMemberTo,
   renderDiveBoss,
   renderDiveNote,
   renderDivePicks,
@@ -76,17 +66,9 @@ import { resultFrameOpen } from '../result/frame.ts';
 import { prepareFightActions } from '../result/actions.ts';
 import { renderRoster } from '../screens/roster.ts';
 import { renderWatch } from '../screens/watch.ts';
-import {
-  hideRuleHelp as clearRuleHelp,
-  refreshRuleMarks as paintRuleMarks,
-  renderHits as paintHits,
-  renderParty as paintParty,
-  type RulesInput,
-} from '../screens/rules.ts';
 import { writePageSave, type PageLocation } from '../save.ts';
 import { syncMusic } from './music.ts';
 import {
-  buildBoard,
   currentGuildDive,
   fightSession,
   focusedGuildParty,
@@ -103,21 +85,17 @@ import {
   divePickSeats,
   divePicks,
   diveRetreat,
-  enemyHelp,
   guildArena,
   lastArenaMatch,
   pageData,
   pageMode,
-  reachAction,
   screen,
   selectedMemberIndex,
   setArenaMatch,
   setDiveDungeon,
   setDiveFloorView,
   setDivePartyId,
-  setDivePicks,
   setDiveRescueFloor,
-  setEnemyHelp,
   setGuildParentTab,
   setGuildTab,
   setLeagueDetail,
@@ -146,29 +124,16 @@ import {
 import {
   activeMember,
   activeParty,
-  memberSlotCount,
   activeRules,
   activeFallback,
-  conditionKinds,
-  availableActions,
-  elementChoices,
   clampSelection,
   memberName,
-  activeMemberRow,
   ruleTextInput,
 } from './party.ts';
 import { runPage, resetBattle, updateSkipToResult } from './playback.ts';
-import { boardInput } from './boardInput.ts';
+import { changed, renderReach, renderParty, hideRuleHelp } from './buildEdit.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
-
-export function changed(): void {
-  if (isArenaMode() || isDungeonMode()) writeGuildProgress(guildArena());
-  else writePageSave(pageData());
-  resetBattle();
-  refreshRuleMarks();
-  renderReach();
-}
 
 export function openGuild(): void {
   clearResultLossReason();
@@ -400,88 +365,6 @@ export function openNextArenaMatch(): void {
   }
   setArenaMatch(next);
   openBuild();
-}
-
-export function selectMember(index: number): void {
-  const count = activeParty().length;
-  setSelectedMemberIndex(count === 0 ? 0 : Math.max(0, Math.min(count - 1, index)));
-  setReachMemberIndex(selectedMemberIndex());
-  // The arrow follows the picked member's first rule, the row the rule column highlights, not a fixed default.
-  const first = memberFirstRule(activeRules(), selectedMemberIndex());
-  setReachAction(first.action);
-  setReachWhen(first.when);
-  hideRuleHelp();
-  renderParty();
-  renderReach();
-}
-
-// An enemy token takes over the rules column: the name, attribute and count, then one line each for its traits, its own
-// move and the attributes that beat it. A target a melee cannot reach while it flies says why.
-export function showEnemyHelp(
-  kind: EnemyKind,
-  seat: number,
-  count: number,
-  name = t(`enemy.${kind}`),
-  reach: ReachMark | null = null,
-): void {
-  setEnemyHelp({ seat, kind, count });
-  hideRuleHelp();
-  $('glParty').hidden = true;
-  $('glMemberHead').hidden = true;
-  const box = $('glEnemyHelp');
-  box.replaceChildren();
-  const head = document.createElement('div');
-  head.className = 'enemy-help-head';
-  const nameNode = document.createElement('span');
-  nameNode.className = 'enemy-help-name';
-  nameNode.textContent = name;
-  head.append(nameNode);
-  const def = ENEMIES[kind];
-  if (def.element) {
-    head.append(enemyHelpSeparator(), elementChip(def.element, 'enemy-help-element'));
-  }
-  head.append(enemyHelpSeparator());
-  const amount = document.createElement('span');
-  amount.className = 'enemy-help-count';
-  amount.textContent = t('board.count', { n: count });
-  head.append(amount);
-  box.append(head);
-  if (reach === 'air') {
-    const reason = document.createElement('div');
-    reason.className = 'enemy-help-line enemy-help-reason';
-    reason.textContent = t('builder.reach.airReason');
-    box.append(reason);
-  }
-  for (const line of describeEnemy(kind)) {
-    const node = document.createElement('div');
-    node.className = 'enemy-help-line';
-    node.textContent = line;
-    box.append(node);
-  }
-  box.hidden = false;
-  renderBoard();
-}
-
-function enemyHelpSeparator(): HTMLElement {
-  const node = document.createElement('span');
-  node.className = 'enemy-help-sep';
-  node.textContent = t('list.sep');
-  return node;
-}
-
-function hideEnemyHelp(): void {
-  setEnemyHelp(null);
-  $('glParty').hidden = false;
-  const box = $('glEnemyHelp');
-  box.hidden = true;
-  box.replaceChildren();
-}
-
-function setActiveFallback(index: number, action: ActionKind): void {
-  const member = activeMember(index);
-  if (member) guildArena().fallbacks[member.id] = action;
-  else if (index < pageData().fallbacks.length) pageData().fallbacks[index] = action;
-  changed();
 }
 
 // The guild is the first screen. A league or the trial opens the build screen; the fight button opens the fight
@@ -809,28 +692,6 @@ export function renderArena(): void {
   $('glArena').hidden = $('glArenaReward').hidden;
 }
 
-export function renderReach(): void {
-  if (isGuildMode() || screen() !== 'build') return;
-  setReachAction(reachActionFor(reachAction()));
-  renderBoard();
-}
-
-// The board reads the same state as the rule column: the seats, the opponents and what the picked action reaches.
-export function renderBoard(): void {
-  const board = buildBoard();
-  if (!board || isGuildMode() || screen() !== 'build') return;
-  const model = boardModel(boardInput());
-  const help = enemyHelp();
-  if (
-    help &&
-    !model.enemies.some(token => token.kind === help.kind && enemySeat(token.row, token.slot) === help.seat)
-  ) {
-    hideEnemyHelp();
-    model.selectedEnemySeat = null;
-  }
-  board.render(model);
-}
-
 // The guild frame in screens/guild.ts asks for only the open tab's lists; these are the painters it calls.
 export const guildPanes: GuildPanes = {
   home: renderHome,
@@ -844,80 +705,6 @@ export const guildPanes: GuildPanes = {
   facilities: () => renderFacilities({ opponentCount: currentOpponents().length }),
   shop: renderShop,
 };
-
-// Move the chosen member to a seat: an empty seat takes it, an occupied seat swaps the two. The selection follows the
-// member to its new place.
-export function moveFormationTo(seat: number): void {
-  if (isDungeonMode()) {
-    if (currentGuildDive()) return;
-    const member = activeMember(selectedMemberIndex());
-    if (!member) return;
-    moveDiveMemberTo(member.id, seat as Seat, () => {
-      renderParty();
-      renderReach();
-    });
-    return;
-  }
-  if (!isArenaMode()) return;
-  const member = activeMember(selectedMemberIndex());
-  if (!member) return;
-  if (!setMemberSeat(guildArena(), member.id, seat as Seat)) return;
-  writeGuildProgress(guildArena());
-  setDivePicks(seatedMembers(guildArena()).map(item => item.id));
-  const at = deployedMembers(guildArena()).findIndex(item => item.id === member.id);
-  if (at >= 0) {
-    setSelectedMemberIndex(at);
-    setReachMemberIndex(at);
-  }
-  renderParty();
-  renderReach();
-}
-
-// The rule column and the board share the page's state; the screen reads it through this input.
-function rulesInput(): RulesInput {
-  return {
-    party: activeParty(),
-    selected: selectedMemberIndex(),
-    memberAt: activeMember,
-    rulesAt: index => activeRules()[index] ?? [],
-    slotCount: memberSlotCount,
-    conditionKindsAt: conditionKinds,
-    elementsAt: elementChoices,
-    actionsAt: availableActions,
-    fallbackAt: activeFallback,
-    memberRowOf: activeMemberRow,
-    memberNameAt: memberName,
-    text: ruleTextInput(),
-    hits: fightSession().shownHits,
-    repaint: renderParty,
-    refresh: () => {
-      renderParty();
-      renderReach();
-    },
-    onChanged: changed,
-    onFallback: setActiveFallback,
-    onReach: renderReach,
-  };
-}
-
-// The enemy help takes the rule column's place; drawing the rows always brings them back.
-export function renderParty(): void {
-  hideEnemyHelp();
-  clampSelection();
-  paintParty(rulesInput());
-}
-
-export function renderHits(): void {
-  paintHits(rulesInput());
-}
-
-function refreshRuleMarks(): void {
-  paintRuleMarks(rulesInput());
-}
-
-function hideRuleHelp(): void {
-  clearRuleHelp();
-}
 
 // The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.
 export function renderFightSeats(run: BattleRun | null = fightSession().run ?? fightSession().lastRun): void {

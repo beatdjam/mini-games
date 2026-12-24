@@ -57,7 +57,8 @@ import { batchDiveResultModel, diveResultModel, guildDiveResultModel } from '../
 import { arenaResultModel, battleResultModel } from '../result/battleModel.ts';
 import { markPartUsed } from '../screens/rules.ts';
 import { paintWatchMark, paintWatchRun } from '../screens/watch.ts';
-import { openGuild, renderArena, renderFightSeats, renderHits, renderLocation, renderParty } from './navigation.ts';
+import { openGuild, renderArena, renderFightSeats, renderLocation } from './navigation.ts';
+import { renderHits, renderParty } from './buildEdit.ts';
 import { hideBox, resetBattle, updateSkipToResult } from './playback.ts';
 import { activeParts, activeRules, memberConditionFor } from './party.ts';
 import {

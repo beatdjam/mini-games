@@ -23,12 +23,10 @@ import { type BatchInput } from './batch.ts';
 import { devToolsEnabled } from './dev.ts';
 import {
   addDiveParty,
-  changed,
   enterFight,
   focusWatchParty,
   guildPanes,
   leaveFight,
-  moveFormationTo,
   openBuild,
   openDiveParty,
   openDungeonDeparture,
@@ -38,22 +36,26 @@ import {
   openLeagueMatch,
   openNextArenaMatch,
   rememberDivePartyAndReturn,
-  renderBoard,
   renderBuildScreen,
   renderBuildTitle,
   renderFightSeats,
-  renderHits,
   renderLocation,
-  renderParty,
-  renderReach,
   replayRun,
   resumeGuildDive,
   returnGuildDive,
-  selectMember,
-  showEnemyHelp,
   showLeagueMatches,
   startTrial,
 } from './navigation.ts';
+import {
+  changed,
+  moveFormationTo,
+  renderBoard,
+  renderHits,
+  renderParty,
+  renderReach,
+  selectMember,
+  showEnemyHelp,
+} from './buildEdit.ts';
 import { battleInProgress, initNavigation, resetBattle, setSpeed, skipToResult } from './playback.ts';
 import { activeMember, activeRules, clampSelection, unitLabel } from './party.ts';
 import { battleBackdrop, dungeonId, isArenaMode, isDiveMode, isDungeonMode, sceneNow } from './mode.ts';
