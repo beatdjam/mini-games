@@ -60,7 +60,7 @@ LANG.ja = {
     'set.keys': 'キー設定',
     'keys.title': 'キー設定',
     'keys.note': '変えたい操作のキーをクリックして、割り当てたいキーを押す。1つの操作に2つまで。Esc でやめる。',
-    'keys.press': 'キーを押してください',
+    'keys.press': 'キーを入力',
     'keys.none': '未設定',
     'keys.moved': '{key} は「{action}」から外した',
     'keys.reset': '既定に戻す',
