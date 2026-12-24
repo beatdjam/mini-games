@@ -114,4 +114,5 @@ export function makeGround(scene: THREE.Scene, uniforms: WorldUniforms): void {
   const material = makeGroundMaterial(uniforms);
   addGroundPlane(scene, material, 150, 310, 150, 310, -120);
   addGroundPlane(scene, material, 190, 170, 160, 144, -640);
+  addGroundPlane(scene, material, 130, 190, 65, 95, -1040);
 }

@@ -16,6 +16,7 @@ const TANK = { range: 62, lockSec: 1.25, reload: 3.4, keep: 27 };
 
 // Whom a shooter goes for. The sappers and the wounded draw fire first; then `menShare` of the shots go to the squad.
 function pickTarget(g: Game, e: Enemy, menShare: number): Enemy['target'] {
+  if (g.mission === 'drill') return g.mech;
   if (e.siege) {
     const team = alive(g).filter(m => m.task === 'plant');
     if (team.length && roll() < 0.62) return team[Math.floor(roll() * team.length)];
@@ -298,6 +299,7 @@ const STEP: Record<Enemy['kind'], (g: Game, e: Enemy, dist: number, dt: number) 
   hound: stepHound,
   ram: stepRam,
   tank: stepTank,
+  target: () => {}, // it only stands there
 };
 export function stepFoes(g: Game, dt: number): void {
   const m = g.mech;
@@ -316,7 +318,7 @@ export function stepFoes(g: Game, dt: number): void {
     STEP[e.kind](g, e, Math.hypot(m.x - e.x, m.z - e.z), dt);
     if (e.kind !== 'nest') {
       e.y = groundY(e.x, e.z);
-      if (e.z > m.z + (e.siege || g.mission === 'church' ? 60 : 24)) continue; // left behind
+      if (e.z > m.z + (e.siege || g.mission !== 'beach' ? 60 : 24)) continue; // left behind
     }
     g.enemies[n++] = e;
   }

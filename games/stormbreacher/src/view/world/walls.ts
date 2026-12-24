@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createRng } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
-import { GATE_Z } from '../../data/field.ts';
+import { DRILL, GATE_Z } from '../../data/field.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
 import { put } from './put.ts';
@@ -204,6 +204,14 @@ export function makeWalls(scene: THREE.Scene, mats: WorldMaterials, random: () =
     ),
   );
   return walls;
+}
+
+export function makeDrillWall(scene: THREE.Scene, mats: WorldMaterials): WorldWall {
+  const hole = { x0: -5, x1: 5, need: DRILL.need };
+  const { next } = createRng(41);
+  const line = makeWallLine(scene, mats, next, 2, DRILL.wallZ, 5, 1.8, strip(-32, 32, [hole]));
+  line.id = DRILL.wallId; // (built like the inner wall, with its cracks)
+  return line;
 }
 
 export function makeGate(

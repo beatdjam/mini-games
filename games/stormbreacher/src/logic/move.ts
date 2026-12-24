@@ -1,5 +1,5 @@
 // Moving the mech over the ground: the edges of the field, the lines, and the things too big to walk through.
-import { CHURCH_HALF, CHURCH_Z, FIELD_HALF, RUINS } from '../data/field.ts';
+import { AREAS, RUINS } from '../data/field.ts';
 import { clamp } from './math.ts';
 import { footY } from './terrain.ts';
 import type { Game, Mech } from './types.ts';
@@ -20,11 +20,9 @@ function pushOut(m: Mech, x: number, z: number, r: number): void {
 }
 export function moveMech(g: Game, dx: number, dz: number): void {
   const m = g.mech;
-  const church = g.mission === 'church';
-  const half = church ? CHURCH_HALF : FIELD_HALF;
+  const { half, north, south } = AREAS[g.mission];
   m.x = clamp(m.x + dx, -half + EDGE, half - EDGE);
-  const step = church ? clamp(m.z + dz, CHURCH_Z - 46, CHURCH_Z + 4) - m.z : dz;
-  const nz = m.z + step;
+  const nz = m.z + (clamp(m.z + dz, north, south) - m.z);
   if (wallStops(g, m.x, m.z, nz, 2.6)) m.vz = 0;
   else m.z = Math.min(nz, 10);
   for (const w of g.walls) {

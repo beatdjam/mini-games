@@ -69,7 +69,13 @@ export interface WorldGun {
   maw: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
 }
 
+export interface DrillYard {
+  barrel: THREE.Group;
+  maw: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+}
+
 export interface World {
+  drill: DrillYard;
   walls: WorldWall[];
   solids: WorldSolid[];
   animated: THREE.Object3D[];

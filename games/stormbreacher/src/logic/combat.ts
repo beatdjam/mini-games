@@ -159,7 +159,7 @@ export function lose(g: Game, why: LostWhy): void {
 export function hurtMech(g: Game, amount: number, fromX: number, fromZ: number): void {
   const m = g.mech;
   if (m.charge || g.cut || g.phase !== 'play' || m.dashT > 0) return;
-  const damage = amount * (1 - Math.min(MECH.mercyMax, g.deaths * MECH.mercy));
+  const damage = g.mission === 'drill' ? 0 : amount * (1 - Math.min(MECH.mercyMax, g.deaths * MECH.mercy));
   m.hp -= damage;
   m.hurtT = 0;
   g.emit('hurt', { damage, yaw: yawTo(m.x, m.z, fromX, fromZ) });
@@ -167,7 +167,7 @@ export function hurtMech(g: Game, amount: number, fromX: number, fromZ: number):
 }
 
 export function hurtMan(g: Game, p: Man | Wounded, damage: number): void {
-  if (p.dead || g.cut) return;
+  if (p.dead || g.cut || g.mission === 'drill') return;
   // those left outside lie low until the squad goes for them
   if (isLying(p) && p.outside && g.night.part < 2) return;
   p.hp -= damage * (!isLying(p) && p.task === 'assault' ? 0.45 : 1);

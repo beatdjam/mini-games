@@ -109,7 +109,7 @@ export function createCameraView(foes: FoeView): CameraView {
       c.stage.camera.lookAt(24 + u * 2, 4.5, 62);
       return 23 - u * 3;
     }
-    if (c.g.phase === 'won' && c.g.gun.st === 'done') return morning(c);
+    if (c.g.phase === 'won' && c.g.gun.st === 'done' && c.g.mission !== 'drill') return morning(c);
     return follow(c, dt);
   }
   // a wall or a nest that comes between the eye and the squad is taken away

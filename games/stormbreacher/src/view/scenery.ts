@@ -1,6 +1,6 @@
 // What goes on around the fight: the landing craft, signal flares, the ships, the fire of a war further off, and the
 // small signs over the men.
-import { CHURCH_Z } from '../data/field.ts';
+import { CHURCH_Z, DRILL } from '../data/field.ts';
 import { clamp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -126,7 +126,9 @@ export function createScenery(c: Ctx): Scenery {
       ctx.fx.boom(x, groundY(x, z), z, lookBetween(1.2, 2.4), { chunks: 0, dust: true });
       ctx.sound.boom(1.4, 0.16, clamp(x / 40, -1, 1));
     }
-    const farZ = ctx.g.mission === 'church' ? CHURCH_Z - 70 : Math.min(-90, ctx.g.mech.z - 60);
+    const farZ = { church: CHURCH_Z - 70, drill: DRILL.cannonZ - 60, beach: Math.min(-90, ctx.g.mech.z - 60) }[
+      ctx.g.mission
+    ];
     for (let i = 0; i < 3; i++)
       if (ctx.dawn < 0.3 && lookRoll() < 0.05)
         farGuns.push({

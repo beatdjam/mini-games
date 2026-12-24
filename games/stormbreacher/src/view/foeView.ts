@@ -22,7 +22,7 @@ export interface FoeView {
   nests: { model: THREE.Object3D; enemy: number }[];
 }
 const TANK_LOCK = 1.25; // s, the length of the aiming line (logic/foes.ts)
-const FEW = { grunts: 36, hounds: 20, tanks: 3, rams: 4, nests: 4 }; // as many as can be drawn at once
+const FEW = { grunts: 36, hounds: 20, tanks: 3, rams: 4, nests: 4, targets: 3 }; // as many as can be drawn at once
 
 // one part of a kind of enemy: call `add` for each one alive, then `end`
 function instanced(scene: THREE.Scene, geo: PartGeometry, max: number, solid: THREE.Material, glow: THREE.Material) {
@@ -71,6 +71,7 @@ export function createFoeView(c: Ctx): FoeView {
     tankHull: part(parts.tankHull(), FEW.tanks),
     tankTurret: part(parts.tankTurret(), FEW.tanks),
     ram: part(parts.ramBody(), FEW.rams),
+    target: part(parts.target(), FEW.targets),
   };
   const nests = Array.from({ length: FEW.nests }, () => {
     const model = pillbox(c.mats.concrete, c.mats.glow);
@@ -188,6 +189,7 @@ export function createFoeView(c: Ctx): FoeView {
         if (e.kind === 'grunt') drawGrunt(e, dt);
         else if (e.kind === 'hound') drawHound(ctx, e, dt);
         else if (e.kind === 'ram') drawRam(ctx, e);
+        else if (e.kind === 'target') pieces.target.add(place(e.x, e.y, e.z, 0), e.flash);
         else if (e.kind === 'tank') drawTank(ctx, e);
         else drawNest(ctx, e, dt);
       }

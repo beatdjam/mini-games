@@ -27,6 +27,7 @@ export const hideLost = (): void => open('#lost', false);
 export const hideEnd = (): void => open('#end', false);
 
 function lastWord(g: Game): string {
+  if (g.mission === 'drill') return t('end.drillWord');
   if (g.mission === 'church') return g.lostMen ? t('end.churchFew') : t('end.churchAll');
   if (!g.lostMen) return t('end.beachAll');
   return g.lostMen <= MANY_LOST ? t('end.beachMost') : t('end.beachFew');
@@ -47,9 +48,15 @@ export function showEnd(g: Game, sec: number): void {
     [clock(sec), t('end.time')],
     [String(g.deaths), t('end.retries')],
   ];
+  if (g.mission === 'drill') rows.length = 0;
   if (church) rows.unshift([t('end.count', { n: wounded.length }), t('end.wounded')]);
-  el('#end .en').textContent = church ? t('end.churchCode') : t('end.beachCode');
-  el('#end h2').textContent = church ? t('end.churchTitle') : t('end.beachTitle');
+  const [code, title] = {
+    drill: [t('end.drillCode'), t('end.drillTitle')],
+    beach: [t('end.beachCode'), t('end.beachTitle')],
+    church: [t('end.churchCode'), t('end.churchTitle')],
+  }[g.mission];
+  el('#end .en').textContent = code;
+  el('#end h2').textContent = title;
   el('#end .res').replaceChildren(
     ...rows.map(([value, words]) => {
       const cell = document.createElement('div');
@@ -67,6 +74,6 @@ export function showEnd(g: Game, sec: number): void {
   );
   el('#end .cm').textContent = lastWord(g);
   el('#next').hidden = church;
-  el('#next').textContent = t('end.next', { n: men.length });
+  el('#next').textContent = g.mission === 'drill' ? t('end.toBeach') : t('end.next', { n: men.length });
   open('#end', true);
 }

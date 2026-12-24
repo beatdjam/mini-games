@@ -15,7 +15,7 @@ const STEP = 1 / 90; // the rules run at a fixed rate, whatever the screen does 
 const STEPS_MAX = 8; // in one frame; a slower computer gets a slower game instead of a jumpy one
 const PILOT_TURN = 6; // rad/s
 const LOST_AFTER = 1500; // ms from the defeat to its panel
-const END_AFTER: Record<Mission, number> = { beach: 11.5, church: 13 }; // seconds of the morning before the result
+const END_AFTER: Record<Mission, number> = { drill: 0.5, beach: 11.5, church: 13 }; // seconds before the result
 
 export interface App {
   view: View;
@@ -101,6 +101,7 @@ export function boot(): App {
     view.begin(newSortie('beach', () => {}));
     ctx.mode = 'title';
     el('#title').classList.remove('gone');
+    offerDrill();
   }
 
   const forward = new THREE.Vector3();
@@ -166,15 +167,24 @@ export function boot(): App {
   });
   return app;
 
+  // whoever has not finished anything yet is shown to the drill first; it can be passed over
+  function offerDrill(): void {
+    const { drill, beach } = save.records;
+    const first = !drill.clears && !beach.clears;
+    el('#goDrill').classList.toggle('alt', !first);
+    el('#goBeach').classList.toggle('alt', first);
+  }
   function ready(): void {
     el('#loading').hidden = true;
-    for (const id of ['#goBeach', '#goChurch']) el<HTMLButtonElement>(id).disabled = false;
+    offerDrill();
+    for (const id of ['#goDrill', '#goBeach', '#goChurch']) el<HTMLButtonElement>(id).disabled = false;
   }
   function wirePage(): void {
     const on = (id: string, run: () => void): void => el(id).addEventListener('click', run);
     on('#goBeach', () => start('beach'));
     on('#goChurch', () => start('church'));
-    on('#next', () => start('church'));
+    on('#next', () => start(ctx.g.mission === 'drill' ? 'beach' : 'church'));
+    on('#goDrill', () => start('drill'));
     on('#replay', () => start(ctx.g.mission));
     on('#again', () => start(ctx.g.mission));
     on('#resume', resume);

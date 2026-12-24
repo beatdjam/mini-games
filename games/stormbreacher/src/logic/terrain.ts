@@ -1,6 +1,6 @@
 // The height of the ground. Two places share one world: the beach (z 10 → -236) and the church (around CHURCH_Z).
 import { createRng } from '@engine/core/index.ts';
-import { CHURCH_Z, FIELD_HALF } from '../data/field.ts';
+import { CHURCH_Z, DRILL, FIELD_HALF } from '../data/field.ts';
 import { fbm, lerp, noise, smooth } from './math.ts';
 
 interface Crater {
@@ -11,6 +11,7 @@ interface Crater {
 }
 // north of this line the ground is the church's
 const CHURCH_FROM_Z = -450;
+const DRILL_FROM_Z = -800;
 
 // the order of the draws is the shape of the ground: do not reorder
 const beachCraters: Crater[] = [];
@@ -42,7 +43,13 @@ function churchY(x: number, z: number): number {
   if (edge > 0) y += Math.min(edge * 0.35, 6) * (0.6 + noise(x * 0.1, z * 0.1));
   return y;
 }
+// the drill yard is nearly flat, with a bank all around
+function drillY(x: number, z: number): number {
+  const edge = Math.max(Math.abs(x) - 34, z - DRILL.mechZ - 26, DRILL.cannonZ - 22 - z);
+  return (fbm(x * 0.2, z * 0.2) - 0.5) * 0.25 + Math.min(Math.max(0, edge) * 0.4, 6);
+}
 export function groundY(x: number, z: number): number {
+  if (z < DRILL_FROM_Z) return drillY(x, z);
   if (z < CHURCH_FROM_Z) return churchY(x, z - CHURCH_Z);
   let y = z > -14 ? lerp(0, -2.6, smooth(-14, 22, z)) : 0;
   y += (fbm(x * 0.07 + 9, z * 0.07) - 0.5) * 1.1 + (fbm(x * 0.35, z * 0.35) - 0.5) * 0.22;

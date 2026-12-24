@@ -5,6 +5,7 @@ import { stepBeach, stepCut } from './beach.ts';
 import { stepBullets } from './bullets.ts';
 import { emptyNight, retryChurch, setUpChurch, stepChurch } from './church.ts';
 import { addMan } from './combat.ts';
+import { setUpDrill, stepDrill } from './drill.ts';
 import { stepFoes } from './foes.ts';
 import { idleGun, stepGateGun, stepWon } from './gateGun.ts';
 import { stepMech } from './mech.ts';
@@ -85,10 +86,12 @@ export function newSortie(mission: Mission, emit: Emit, roster: readonly string[
     dry: 0,
     checkpoint: { x: 0, z: 3, zone: 0, men: 0, flags: {} },
     night: emptyNight(),
+    lesson: { n: 0, t: 0 },
     focus: null,
     objective: null,
   };
   if (mission === 'church') setUpChurch(g, roster);
+  else if (mission === 'drill') setUpDrill(g, SQUAD.start);
   else for (let i = 0; i < SQUAD.start; i++) addMan(g, ((i % 3) - 1) * 1.3, 11.4 + Math.floor(i / 3) * 1.45);
   return g;
 }
@@ -112,6 +115,7 @@ export function stepSortie(g: Game, controls: Controls, real: number): void {
   const yaw = g.phase === 'won' ? 0 : g.mech.yaw;
   const c: Controls = held ? { mx: 0, mz: 0, yaw, fire: false, guard: false, dash: false, aim: null } : controls;
   if (g.mission === 'church') stepChurch(g, dt);
+  else if (g.mission === 'drill') stepDrill(g, dt);
   else {
     stepBeach(g, dt);
     stepSappers(g, dt);

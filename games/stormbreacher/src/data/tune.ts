@@ -56,12 +56,13 @@ export const RETURN = {
 export const SALVO = { rest: 2.3, aim: 0.95, fire: 1.35, range: 32, shots: 5 };
 export const SAPPERS = { men: 4, sec: 10, thickSec: 15, near: 27, fuseSec: 3 };
 export const MORTAR = { r: 4.2, sec: 2.2 };
-export type EnemyKind = 'grunt' | 'hound' | 'nest' | 'tank' | 'ram';
+export type EnemyKind = 'grunt' | 'hound' | 'nest' | 'tank' | 'ram' | 'target';
 export const ENEMIES: Record<EnemyKind, { hp: number; r: number; h: number }> = {
   grunt: { hp: 19, r: 0.8, h: 2.5 },
   hound: { hp: 18, r: 0.8, h: 1.5 },
   nest: { hp: 190, r: 3.4, h: 5.6 },
   tank: { hp: 520, r: 2.6, h: 2.8 },
+  target: { hp: 14, r: 1, h: 2.6 }, // a board in the drill yard
   ram: { hp: 150, r: 1.9, h: 3.5 }, // their own moving wall: only a charge breaks it
 };
 export const MAX_ENEMIES = 30;
@@ -78,4 +79,6 @@ export const CHURCH = {
   sightPerPressure: 0.34, // ...and what the glowing shield adds
 };
 export const WALKER = { hits: 3, start: -62, stop: -21, speed: 0.95, aimSec: 3.6, firstWait: 6, wait: 5.2, line: 2.9 };
+// The drill: pressure for the first lesson, and the old gun's seconds
+export const DRILL_TUNE = { take: 20, reload: 2.2, aim: 4, hold: 12 };
 export const GATE_GUN = { aimSec: 5.6, holdSec: 7 };

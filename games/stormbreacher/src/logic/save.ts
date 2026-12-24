@@ -24,7 +24,7 @@ const newRecord = (): MissionRecord => ({ clears: 0, bestSec: null, mostMen: 0 }
 export const defaultSave = (): SaveData => ({
   v: SAVE_VERSION,
   roster: [],
-  records: { beach: newRecord(), church: newRecord() },
+  records: { drill: newRecord(), beach: newRecord(), church: newRecord() },
 });
 export const defaultSettings = (): Settings => ({ lang: null, sens: 1, mute: false });
 

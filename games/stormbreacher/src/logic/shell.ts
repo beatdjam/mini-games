@@ -1,6 +1,6 @@
 // A great gun's shell, stopped on the shield. It follows the two rules of every other shot: letting the shield go throws
 // it back, and the pressure it gave stays for a charge.
-import { GATE_Z } from '../data/field.ts';
+import { DRILL, GATE_Z } from '../data/field.ts';
 import { SHELL } from '../data/tune.ts';
 import { angDiff, forward, yawTo } from './math.ts';
 import type { Game } from './types.ts';
@@ -10,9 +10,11 @@ export function catchShell(g: Game): void {
   m.shell = true;
   m.press = Math.min(99, m.press + SHELL.pressure);
 }
-// what the shell can break: the battery that walks, or the fortress gate
-const goalOf = (g: Game): { x: number; z: number } | null =>
-  g.mission === 'church' ? g.night.walker : { x: 0, z: GATE_Z };
+// what the shell can break: the battery that walks, the fortress gate, or the old gun of the drill
+function goalOf(g: Game): { x: number; z: number } | null {
+  if (g.mission === 'church') return g.night.walker;
+  return { x: 0, z: g.mission === 'drill' ? DRILL.cannonZ : GATE_Z };
+}
 // Sends it the way the mech faces. `g.thrown` runs down until it lands (null: it missed).
 export function throwShell(g: Game): void {
   const m = g.mech;

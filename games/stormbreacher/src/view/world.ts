@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { createRng } from '@engine/core/index.ts';
 import { makeChurch } from './world/church.ts';
+import { makeDrillYard } from './world/drillYard.ts';
 import { makeFarTown, makeFortress, makeGateGun } from './world/fortress.ts';
 import { makeGround } from './world/ground.ts';
 import { makeProps } from './world/props.ts';
 import { makeSea, makeShips } from './world/sea.ts';
 import { makeSky } from './world/sky.ts';
 import type { World, WorldMaterials, WorldUniforms } from './world/types.ts';
-import { makeGate, makeWalls } from './world/walls.ts';
+import { makeDrillWall, makeGate, makeWalls } from './world/walls.ts';
 
 export type {
   Door,
@@ -44,6 +45,8 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
   makeFortress(scene, mats);
   const { doors, gateLine, gateCrack } = makeGate(scene, mats);
   walls.push(gateLine);
+  walls.push(makeDrillWall(scene, mats));
+  const drill = makeDrillYard(scene, mats);
   const gun = makeGateGun(scene, mats);
   const far = makeFarTown(scene, mats);
   makeChurch(scene, mats, random);
@@ -66,6 +69,7 @@ export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
     });
   };
   return {
+    drill,
     walls,
     solids,
     animated: [],

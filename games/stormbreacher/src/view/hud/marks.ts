@@ -14,6 +14,7 @@ const OUTSIDE = 4;
 function goalHeight(g: Game, o: Objective): number {
   if (o.key === 'walker' || o.key === 'walkerAim' || o.key === 'walkerBack') return 13;
   if (g.mission === 'church') return 3;
+  if (g.mission === 'drill') return o.key === 'drillThrow' ? 3.4 : 6;
   if (o.key === 'tank') return 5;
   if (o.key === 'gate' || o.key === 'gateAim' || o.key === 'gateBack') return 11;
   if (o.key === 'gateCrack') return 7;
@@ -61,7 +62,9 @@ function drawLock(c: Ctx, on: boolean): void {
   const { g } = c;
   const frame = el('#tgt');
   const mark = g.mark;
-  if (!on || !mark || mark.e.hp <= 0) {
+  const full = g.mech.guard > 0.5 && g.mech.took > RETURN.least;
+  // (in the drill the squad does not shoot, so the frame says only what the shield will do)
+  if (!on || !mark || mark.e.hp <= 0 || (g.mission === 'drill' && !(full && g.lesson.n === 2))) {
     show(frame, false);
     return;
   }
@@ -79,8 +82,7 @@ function drawLock(c: Ctx, on: boolean): void {
   setStyle(frame, 'top', `${at.y.toFixed(2)}%`);
   setStyle(frame, 'width', `${size.toFixed(1)}px`);
   setStyle(frame, 'height', `${size.toFixed(1)}px`);
-  const loaded = g.mech.guard > 0.5 && g.mech.took > RETURN.least;
-  const state = loaded ? 'wait' : mark.ready ? 'fire' : 'none';
+  const state = full ? 'wait' : mark.ready ? 'fire' : 'none';
   setClass(frame, state);
   setStyle(el('#tgt u i'), 'width', `${Math.max(0, (e.hp / e.maxHp) * 100).toFixed(1)}%`);
   setText(el('#tgt span'), lockWords(g, mark.ready));

@@ -859,7 +859,8 @@ button.alt:hover {
   padding: 4px 8px;
   font-size: 12px;
 }
-#title .alt {
+#title button + button.alt,
+#title button + button {
   margin-left: 10px;
 }
 #prompt kbd[hidden] {

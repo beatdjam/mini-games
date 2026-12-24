@@ -6,7 +6,7 @@ import { between } from './dice.ts';
 import { clamp, lerp } from './math.ts';
 import type { Game, Wall, WallPart } from './types.ts';
 
-const NO_WALL_Z = -1e4; // the church has no line in front
+const NO_WALL_Z = -1e4; // only the beach has a line in front
 
 export const inPart = (p: WallPart, x: number, pad = 0): boolean => x > p.x0 + pad && x < p.x1 - pad;
 export const holeAt = (w: Wall, x: number, pad = 0): WallPart | undefined =>
@@ -14,7 +14,7 @@ export const holeAt = (w: Wall, x: number, pad = 0): WallPart | undefined =>
 // the line that is still shut
 export const nextWall = (g: Game): Wall | undefined => g.walls.find(w => !w.gap);
 export function frontZ(g: Game): number {
-  if (g.mission === 'church') return NO_WALL_Z;
+  if (g.mission !== 'beach') return NO_WALL_Z;
   return nextWall(g)?.z ?? GATE_Z;
 }
 // Does a wall stop someone at x going from z0 to z1? `pad`: how near he may come.
@@ -77,7 +77,7 @@ export function breakWall(g: Game, w: Wall, p: WallPart): void {
   p.alive = false;
   if (!w.gap) {
     w.gap = p;
-    secure(g, w, p);
+    if (g.mission === 'beach') secure(g, w, p);
   }
   g.emit('wall', { wall: w, part: p });
   slowDown(g, 0.22, 0.32);

@@ -23,6 +23,7 @@ function throwBack(g: Game): void {
   const targets = g.enemies
     .filter(e => e.hp > 0 && aside(e) < RETURN.cone && Math.hypot(e.x - m.x, e.z - m.z) < RETURN.range)
     .filter(e => clearShot(g, m.z, e.z, m.x, e.x))
+    .filter(e => g.mission !== 'drill' || e.kind === 'target') // the drill's gun is one of ours
     .sort((a, b) => aside(a) - aside(b));
   const rounds = Math.round(RETURN.rounds + RETURN.roundsPerK * k);
   for (let i = 0; i < rounds; i++) {
