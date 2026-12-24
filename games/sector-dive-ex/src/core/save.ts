@@ -9,6 +9,8 @@ import {
   milestoneBelow,
   type ModeTune,
 } from '../data/progress.ts';
+import { BIOMES } from '../data/biomes.ts';
+import { RARITY, WEAPONS } from '../data/weapons.ts';
 import { isTouch } from '@engine/core/index.ts';
 import { decodeStore, encodeStore, loadStore, mergeDefaults, prefGet, prefSet, saveStore } from '@engine/core/index.ts';
 import { setVolumes } from '@engine/audio/index.ts';
@@ -182,7 +184,8 @@ function migrateTo2(out: SaveData) {
   if (area) area.tier = milestoneAtOrAbove(depth(area.tier));
   const run = out.suspend?.run;
   if (run) {
-    run.stage = stage(run.stage);
+    // (in the boss area it keeps its place there: the area's depth was rounded up to a milestone above)
+    run.stage = run.area && area ? area.tier * PER + (run.stage % PER) : stage(run.stage);
     run.startTier = depth(run.startTier);
     delete run.bld;
   }
@@ -199,11 +202,47 @@ function loadSharedSettings(): SaveData['settings'] | null {
   const endless = loadStore(SAVE_KEY, defaultSave);
   return endless.raw ? endless.data.settings : null;
 }
+// ---- a save that cannot be read as it is (cut off, written by another version, edited) ----
+// Whatever the game would stop on at start-up is put right here, so that the base always opens and what can be read is
+// kept: a part that is not of its shape takes its default, and a weapon, a record row, a challenge or a suspended dive
+// that cannot be read is dropped
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isWeapon = (w: unknown): w is WeaponItem =>
+  isRecord(w) && !!WEAPONS[String(w.id)] && !!RARITY[Number(w.r)] && (!w.opts || Array.isArray(w.opts));
+const COUNTS = ['bits', 'shortcut', 'startTier', 'peak', 'best', 'runs', 'bossKills'] as const;
+function canResume(sn: unknown): boolean {
+  if (!isRecord(sn) || !isRecord(sn.run) || !isRecord(sn.P)) return false;
+  const { stage, route } = sn.run,
+    held = sn.P.weapons;
+  return (
+    Number.isFinite(stage) &&
+    Array.isArray(route) &&
+    route.length > 0 &&
+    route.every(n => !!BIOMES[n]) &&
+    (!Array.isArray(held) || held.every(w => w === null || isWeapon(w)))
+  );
+}
+function dropBroken(out: SaveData) {
+  const base = defaultSave();
+  for (const k of ['up', 'unlocked', 'bossSeen', 'settings'] as const)
+    if (!isRecord(out[k])) Object.assign(out, { [k]: base[k] });
+  for (const k of COUNTS) if (!Number.isFinite(out[k])) out[k] = 0;
+  if (Array.isArray(out.loadout)) out.loadout = out.loadout.map(w => (isWeapon(w) ? w : null));
+  if (Array.isArray(out.stash)) out.stash = out.stash.filter(isWeapon);
+  const rec: unknown = out.records;
+  if (isRecord(rec)) {
+    if (Array.isArray(rec.endless)) rec.endless = rec.endless.filter(isRecord);
+    if (!isRecord(rec.bossArea) || !Array.isArray(rec.bossArea.beaten)) rec.bossArea = null;
+  }
+  if (!isRecord(out.challenge) || !isRecord(out.challenge.main)) out.challenge = null;
+  if (!canResume(out.suspend)) out.suspend = null;
+}
 // reads one save (the game reads ACTIVE_SAVE_KEY; the key is for the mode select and the tests)
 export function loadSaveFrom(key: string): SaveData {
   const { data: out, raw: s } = loadStore(key, defaultSave);
   const shared = loadSharedSettings();
   if (shared) out.settings = shared;
+  if (s) dropBroken(out);
   // broken data fixed whatever the version (not part of the conversions below)
   const assist: unknown = out.settings.assist; // saves from before the setting had levels hold a boolean
   if (typeof assist === 'boolean') out.settings.assist = assist ? 'weak' : 'off';
@@ -290,7 +329,6 @@ export function hasSuspendIn(mode: GameMode): boolean {
   const { data, raw } = loadStore(mode === 'arcade' ? ARCADE_SAVE_KEY : SAVE_KEY, defaultSave);
   return !!raw && isRecord(data.suspend);
 }
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 // save codes for moving a save between devices (settings tab > data; the format is engine/src/core/store.ts encodeStore)
 const SAVE_CODE_TAG = 'SDX1';
 export const exportSave = (): string => encodeStore(SAVE_CODE_TAG, save);

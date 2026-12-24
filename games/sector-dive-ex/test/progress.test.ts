@@ -46,7 +46,7 @@ import { difficultyAt, stageLabel } from '../src/core/stages.ts';
 import { endRun, goBase, nextStage, startRun, startStage, useLink } from '../src/flow/run.ts';
 import { BUILDING_V, building, setBuilding } from '../src/world/building.ts';
 import { setState, show, state } from '../src/flow/state.ts';
-import { discardSuspended, resumeRun, suspendRun } from '../src/flow/suspend.ts';
+import { checkpoint, discardSuspended, resumeRun, suspendRun } from '../src/flow/suspend.ts';
 import { renderBase, showTab } from '../src/screens/base.ts';
 import { update } from '../src/flow/update.ts';
 import { stateIs, tick, bootGame, goToFloor } from './helpers.ts';
@@ -579,4 +579,112 @@ test('sell value: the flat price up shallow, a share of a depth bits where the +
   expect(sellValue(w(5)), 'shallow: the flat price is more').toBe(flat(5));
   expect(sellValue(w(150)), 'deep: far over the flat price').toBeGreaterThan(flat(150) * 100);
   expect(sellValue(w(150)), 'deeper sells for more').toBeGreaterThan(sellValue(w(100)));
+});
+
+test('level: one bought at a terminal is paid for in the checkpoint too: a resume does not give the bits back', () => {
+  goBase();
+  startRun();
+  tick(2);
+  run.bits = 1000;
+  checkpoint();
+  const cost = nextLevelCost(),
+    level0 = levelOf();
+  openLevelUp();
+  document.querySelector<HTMLButtonElement>('#perkList [data-level="dmg"]')!.click();
+  el('#perkDone').click();
+  const power = player.lvlDmg;
+  suspendRun();
+  resumeRun();
+  expect(levelOf(), 'the level is kept').toBe(level0 + 1);
+  expect(run.bits, 'and its bits are spent').toBe(1000 - cost);
+  expect(player.lvlDmg, 'the player keeps what it gave').toBeCloseTo(power, 9);
+  // a starting chip: the chip picked is in the checkpoint as well
+  run.bits = 1000;
+  const chips = run.perks.length;
+  openLevelUp();
+  document.querySelector<HTMLButtonElement>('#perkList [data-level="chip"]')!.click();
+  document.querySelector<HTMLButtonElement>('#perkList [data-perk]')!.click();
+  el('#perkDone').click();
+  expect(run.perks.length).toBeGreaterThan(chips);
+  const picked = run.perks.length;
+  suspendRun();
+  resumeRun();
+  expect(run.perks.length, 'the chip bought is kept').toBe(picked);
+  endRun('abandon');
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('level: a basic weapon is not sold at a terminal (every dive is handed a new one for nothing)', () => {
+  goBase();
+  startRun();
+  tick(2);
+  const basic = newWeapon('launcher', 2, true, 141),
+    found = newWeapon('smg', 0);
+  player.bag = [basic, null, null, null];
+  openLevelUp();
+  expect([el('#sellList').hidden, el('#sellAll').hidden], 'nothing to sell').toEqual([true, true]);
+  el('#perkDone').click();
+  player.bag = [basic, found, null, null];
+  const bits0 = run.bits;
+  openLevelUp();
+  expect(document.querySelectorAll('#sellList [data-sell]').length, 'only the found one').toBe(1);
+  el('#sellAll').click();
+  el('#sellAll').click();
+  expect(run.bits - bits0, 'sell all').toBe(sellValue(found));
+  expect(player.bag, 'the basic one stays').toEqual([basic, null, null, null]);
+  el('#perkDone').click();
+  endRun('abandon');
+});
+test('broken save: what cannot be read is dropped, the rest is kept, and the base opens', () => {
+  const run0 = { kind: 'dive', stage: 4, kills: 0, bits: 0, startTier: 0, route: [0, 1], perks: [] },
+    good = { id: 'smg', r: 1, plus: 3, opts: [] };
+  const load = (part: Record<string, unknown>) => {
+    if (!importSave(encodeStore('SDX1', { v: 2, bits: 5, ...part }))) throw new Error('save code');
+    renderBase();
+    return save;
+  };
+  for (const k of ['up', 'unlocked', 'bossSeen', 'settings', 'records', 'loadout', 'stash', 'suspend', 'challenge'])
+    expect(load({ [k]: null }).bits, `${k}: nothing`).toBe(5);
+  expect(load({ bits: 'many' }).bits, 'bits that are no number').toBe(0);
+  expect(load({ stash: [null, { id: 'gone', r: 0 }, { id: 'smg', r: 9 }, good] }).stash).toEqual([good]);
+  expect(load({ loadout: [{ id: 'gone', r: 0 }, good] }).loadout).toEqual([basicW('pistol'), good]);
+  expect(load({ records: { endless: [null] } }).records.endless).toEqual([]);
+  for (const suspend of [
+    {},
+    { run: run0 },
+    { run: { ...run0, route: [] }, P: {} },
+    { run: { ...run0, route: [99] }, P: {} },
+    { run: { ...run0, stage: null }, P: {} },
+    { run: run0, P: { weapons: [{ id: 'gone', r: 0 }, null] } },
+  ])
+    expect(load({ suspend }).suspend, JSON.stringify(suspend)).toBeNull();
+  expect(load({ suspend: { run: run0, P: { hp: 50, maxHp: 100 } } }).suspend, 'one that can be read').not.toBeNull();
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('save version 2: a dive suspended in the boss area stays in it when the depth is rounded up', () => {
+  const old = {
+    ...defaultSave(),
+    v: 1,
+    shortcut: 27,
+    records: { cleared: false, bossArea: { tier: 27, beaten: ['watcher'] } },
+    suspend: {
+      run: {
+        kind: 'dive',
+        stage: 27 * PER,
+        kills: 0,
+        bits: 0,
+        startTier: 27,
+        route: [0, 1],
+        perks: [],
+        area: { at: 'hall' },
+      },
+      P: { hp: 50 },
+    },
+  } as Record<string, unknown>;
+  if (!importSave(encodeStore('SDX1', old))) throw new Error('old save code');
+  expect(save.records.bossArea?.tier).toBe(15);
+  expect(save.suspend!.run.stage).toBe(15 * PER);
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
 });

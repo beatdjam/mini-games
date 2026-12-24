@@ -422,6 +422,7 @@
 - **書き足す所**
   - `endRun`（ENDLESS で、ボス練習でないとき）: `recordEndlessRun` が `sec`・`kills`・`dives`・`deaths`・`best` を更新する
   - ENDLESS で TITAN を倒したとき（`bossDown` in src/actors/bosses/common.ts の ARCADE でない分岐）: `recordEndlessTitan` が `titan` を `true` にし、`titanSec` を入れる（`null` で `partial` でないときだけ）
+- **読めないセーブ**: 形の合わない所があっても拠点が開くように、`dropBroken` in src/core/save.ts が読み込みで直す。形の違う項目は既定に戻し、今は無い武器・壊れた記録の行・読めない挑戦・再開できない中断は捨てる。ほかは残す
 - **古いセーブ**: セーブの版は上げない。`loadSaveFrom` in src/core/save.ts で入れ物が無ければ、周 1・`'none'` の行を1つ作る。保存されていたセーブ（`raw` がある）で `runs > 0` なら、その行は `partial: true`、`best` は今の `save.best`、ほかは 0（`titanSec` は `null`）。まっさらなセーブは `partial: false` の行を1つ持つ。`partial` の行は TITAN までの時間を入れない。`loop` の無い古いセーブは `loop: 1` にし、`titan` の無い行は周 1 なら `records.cleared`、それ以外は `false` で埋める
 - **見せ方**: ENDLESS の拠点だけ。`#sideCards` の「記録」のカード（`data-go="records"`）と `.tabs` の「記録」から、ペイン `data-pane="records"` を開く（ARCADE ではカードもタブも隠す。新しい見た目の拠点は、レベルと同じくタブを出さず、ホームのカードから開く）。行は周の番号の小さい順に並べる。行ごとに「周と縛り」「最深」「TITAN まで」「撃破数」「潜った回数」「倒れた回数」を並べる。周と縛りの表示は「1周目・縛りなし」（英語は `Loop 1 · No restriction`）。最深は `stageLabel(best - 1)`（0 なら「—」）、TITAN までは `clockText`（`null` なら「—」）。`partial` の行には、行の下に「時間・撃破数・回数は、記録を始めてから数えています」と出す
 - ARCADE の記録（`records.bestTime` と `save.best`）は今までどおりで、ARCADE の潜行では行を書き足さない。`resetArcadeProgress` も行を消さない
