@@ -7,7 +7,7 @@ import { setKeyBindings } from '../core/progress.ts';
 import { player } from '../actors/player.ts';
 import { state } from '../flow/state.ts';
 import { weaponHud } from '../ui/hud.ts';
-import { renderGuide } from '../ui/settings.ts';
+import { renderGuide } from '../ui/guide.ts';
 import { renderBase } from './base.ts';
 
 // ---- the key settings dialog (PC): the keys of every action; click one, then press the key to assign ----

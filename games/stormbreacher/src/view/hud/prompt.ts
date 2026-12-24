@@ -5,7 +5,7 @@ import type { Game } from '../../logic/types.ts';
 import { toLine } from '../../logic/walker.ts';
 
 export interface Prompt {
-  keys?: 'holdShift' | 'letShift' | 'click' | 'shiftClick' | 'dash'; // do.<keys>
+  keys?: 'holdShift' | 'letShift' | 'click' | 'shiftClick' | 'dash'; // do.<keys>, or touch.<keys> on a touch screen
   ask: string; // ask.<ask>
   now: boolean; // act at once: large and beating
 }

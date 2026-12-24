@@ -63,6 +63,10 @@ export function boot(): App {
       if (inSortie() && !document.pointerLockElement && ctx.g.phase === 'play') input.grab();
     },
     pause: () => (ctx.mode === 'pause' ? resume() : pause()),
+    // a phone may have stopped the sound while the page was away; only a touch may bring it back
+    tapped() {
+      if (ctx.mode !== 'pause') ctx.sound.hold(false);
+    },
     lost: failed => pause(failed),
   });
   const inSortie = (): boolean => ctx.mode === 'play' || ctx.mode === 'intro';

@@ -1,78 +1,23 @@
-import type { RunState, Snapshot } from '../data/types.ts';
 import { el } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { toast } from '@engine/ui/index.ts';
-import { exitLock, releaseInputs, requestLock } from '@engine/ui/index.ts';
+import { requestLock } from '@engine/ui/index.ts';
 import { track } from '@engine/core/index.ts';
 import { BIOMES } from '../data/biomes.ts';
 import { PER } from '../data/progress.ts';
-import { basicW, persist, save } from '../core/save.ts';
+import { persist, save } from '../core/save.ts';
 import { setSuspend } from '../core/progress.ts';
-import { perkIdOf } from '../core/rules.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
+import { run } from '../actors/player.ts';
 import { stageInfo, stageLabel } from '../core/stages.ts';
 import { onDataClick } from '@engine/ui/index.ts';
-import { beginDive, endRun, enterDive, goBase } from './run.ts';
+import { restoreSnapshot } from './checkpoint.ts';
+import { beginDive, endRun, enterDive } from './run.ts';
 
-// ---- suspend / resume ----
-// the snapshot keeps the run and the player's build; resuming regenerates the current stage from its start
-const SNAP_SKIP = [
-  'x',
-  'z',
-  'yaw',
-  'pitch',
-  'tile',
-  'bob',
-  'fy',
-  'vy',
-  'inv',
-  'dashT',
-  'ddx',
-  'ddz',
-  'reloadT',
-  'reloadMax',
-  'fireCd',
-  'stDelay',
-];
-let discardArm = false; // the discard button shows its confirmation
-// Checkpoint: the run is saved every time a stage (floor or boss room) starts, and deleted when the run ends.
-// If the page is killed (e.g. a phone closing a backgrounded browser) or the player suspends by hand,
-// the next launch offers RESUME from the start of that stage, with the state it had when the stage began.
-function makeSnapshot() {
-  const p: Record<string, unknown> = {};
-  Object.entries(player).forEach(([k, v]) => {
-    if (!SNAP_SKIP.includes(k)) p[k] = v;
-  });
-  const r: RunState = {
-    stage: run.stage,
-    kills: run.kills,
-    bits: run.bits,
-    perks: run.perks,
-    bosses: run.bosses || [],
-    startTier: run.startTier,
-    route: run.route,
-  };
-  // a deep copy: the arrays (perks, bosses, route) would otherwise be the live run's, and chips and bosses
-  // taken mid-stage got into the checkpoint
-  return { run: JSON.parse(JSON.stringify(r)), P: JSON.parse(JSON.stringify(p)) };
-}
-export function checkpoint() {
-  if (!run || run.practice || !player) return;
-  setSuspend(makeSnapshot());
-  persist();
-}
-export function suspendRun() {
-  // the checkpoint from the start of this stage is already saved; progress since then is dropped
-  releaseInputs();
-  exitLock();
-  discardArm = false;
-  goBase();
-}
-function restoreSnapshot(sn: Snapshot) {
-  setPlayer(Object.assign(newPlayer([basicW('pistol'), null]), sn.P));
-  setRun(Object.assign({}, sn.run));
-  run.perks = (run.perks || []).map(perkIdOf);
-}
+// ---- a suspended run on the base screen: resume or discard (the snapshot itself is checkpoint.ts) ----
+// transient state of the suspended-run box on the base screen
+export const suspendUI = {
+  discardArm: false, // the discard button shows its confirmation
+};
 export function resumeRun() {
   const sn = save.suspend;
   if (!sn) return;
@@ -90,12 +35,12 @@ export function discardSuspended() {
   if (!sn) return;
   restoreSnapshot(sn);
   setSuspend(null);
-  discardArm = false;
+  suspendUI.discardArm = false;
   endRun('abandon');
 }
 // the discard button asks once: arm, then go / cancel
 function discardButtons(): string {
-  if (!discardArm) return `<button class="mini-btn" data-susp="arm">${t('susp.discard')}</button>`;
+  if (!suspendUI.discardArm) return `<button class="mini-btn" data-susp="arm">${t('susp.discard')}</button>`;
   return (
     `<button class="buy" data-susp="discard">${t('susp.discardGo')}</button>` +
     `<button class="mini-btn" data-susp="cancel">${t('common.cancel')}</button>`
@@ -128,7 +73,7 @@ onDataClick(el('#suspendBox'), [
     if (a === 'resume') resumeRun();
     else if (a === 'discard') discardSuspended();
     else {
-      discardArm = a === 'arm';
+      suspendUI.discardArm = a === 'arm';
       renderSuspend();
     }
   },
