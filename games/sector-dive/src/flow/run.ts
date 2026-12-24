@@ -30,7 +30,7 @@ import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
 import { difficultyAt, isBossStage, stageInfo, stageLabel, tierLabel } from '../core/stages.ts';
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
 import { spawnBoss } from '../actors/bosses/common.ts';
-import { keyText, moveKeysText, normalizeWeapons } from '../ui/input.ts';
+import { controlState, keyText, moveKeysText, normalizeWeapons } from '../ui/input.ts';
 import { updateHint, weaponHud } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
 import { refreshRunText } from '../screens/pause.ts';
@@ -91,6 +91,9 @@ function pickStartChips(tier: number) {
 // (endRun, endPractice, goBase turn it off)
 export function enterDive() {
   audioInit();
+  // buttons pressed between the last run's end and its result screen are hidden before they are let go
+  releaseInputs();
+  controlState.dashReq = false;
   if (isTouch && !isFullscreen()) enterFs();
   keepAwake(true);
 }

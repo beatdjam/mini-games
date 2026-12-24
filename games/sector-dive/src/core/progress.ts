@@ -80,8 +80,11 @@ export const recordBest = (stage: number) => {
   save.best = Math.max(save.best, stage + 1);
 };
 // extraction: the equipped weapons are the next loadout, the bag goes to the stash (the cheapest is sold when it is
-// full). Returns the bits from the weapons sold
+// full), and so do found weapons put in the loadout while the run was suspended. Returns the bits from the weapons sold
 export function storeWeapons(equipped: (WeaponItem | null)[], bag: WeaponItem[]): number {
+  save.loadout.forEach(w => {
+    if (w && !w.basic) save.stash.push(w);
+  });
   save.loadout = equipped;
   if (!save.loadout[0]) save.loadout[0] = basicW('pistol');
   let sold = 0;

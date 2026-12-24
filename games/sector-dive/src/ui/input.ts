@@ -45,6 +45,8 @@ Object.assign(INPUT, {
   key: (e: KeyboardEvent) => {
     const action = actionOf(e.code);
     if (e.code === 'Tab') e.preventDefault();
+    // a held key acts once (it used up every med kit, or flicked the bag open and shut); only the dash repeats
+    if (e.repeat && action !== 'dash') return;
     if (state === 'bag' && (action === 'bag' || e.code === 'Escape')) {
       closeBag();
       return;

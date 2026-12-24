@@ -385,6 +385,8 @@ function collectKit(p: Pickup) {
   }
 }
 function collectChip(p: Pickup) {
+  // the player died earlier in this frame (or another chip is being picked): the choice would put the ended run back in play
+  if (state !== 'play') return;
   p.dead = true;
   sfx('chip');
   openPerk(t('perk.title'));

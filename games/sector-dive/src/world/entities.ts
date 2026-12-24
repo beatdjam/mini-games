@@ -335,8 +335,20 @@ function clearOfPortals(x: number, z: number): [number, number] {
   }
   return [x, z];
 }
+// A drop scatters a little, so by a wall it can land inside it. The floor in there is at height 0, out of reach from a
+// raised walkway: put it on the floor next to it instead
+const OUT_OF_WALL = 0.7; // how far it moves (m): a little more than a dropped weapon scatters
+function outOfWall(x: number, z: number): [number, number] {
+  if (!blocked(x, z, 0)) return [x, z];
+  for (let k = 0; k < 8; k++) {
+    const nx = x + Math.cos((k * Math.PI) / 4) * OUT_OF_WALL,
+      nz = z + Math.sin((k * Math.PI) / 4) * OUT_OF_WALL;
+    if (!blocked(nx, nz, 0)) return [nx, nz];
+  }
+  return [x, z];
+}
 export function addPickup(kind: PickupKind, x: number, z: number, extra?: { value?: number; w?: Weapon }): Pickup {
-  const [px, pz] = clearOfPortals(x, z);
+  const [px, pz] = outOfWall(...clearOfPortals(x, z));
   const mesh = buildPickupMesh(kind, extra?.w);
   const baseY = (kind === 'bit' ? 0.5 : 1.0) + floorY(px, pz);
   mesh.position.set(px, baseY, pz);
