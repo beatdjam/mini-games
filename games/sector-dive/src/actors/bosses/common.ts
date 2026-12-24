@@ -30,6 +30,7 @@ import {
 import { damageScaleAt, difficultyAt, stageInfo, tierLabel } from '../../core/stages.ts';
 import { rollWeapon } from '../weapons.ts';
 import { run } from '../player.ts';
+import { state } from '../../flow/state.ts';
 import { screenFx } from '../../ui/hud.ts';
 import { track } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
@@ -249,6 +250,11 @@ function recordBossProgress(tier: number) {
 }
 export function bossDown(e: Boss) {
   clearBattle(e);
+  // the player died earlier in this frame: the run has ended as a loss, and the kill gives nothing
+  if (state === 'result') {
+    hideBossBar();
+    return;
+  }
   if (run.practice) {
     // practice: no rewards, no progress; just a way home
     makePortal(e.cx, e.cz - 2, COLOR.cyan, 'extract', t('boss.toBase'));

@@ -5,7 +5,7 @@ import { clickData, element, pointer, pressKey } from './page.ts';
 vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 await import('../../src/main.ts');
 const { update } = await import('../../src/flow/update.ts');
-const { endRun, startRun } = await import('../../src/flow/run.ts');
+const { endRun, startRun, startStage } = await import('../../src/flow/run.ts');
 const { goBase } = await import('../../src/flow/goBase.ts');
 const flow = await import('../../src/flow/state.ts');
 const actor = await import('../../src/actors/player.ts');
@@ -127,4 +127,20 @@ test('a weapon swapped out on a raised walkway by the wall can be picked up agai
   random.mockRestore();
   update(FRAME);
   expect(world.nearPickup?.w?.id).toBe('smg');
+});
+
+test('a boss that goes down after the player died gives nothing', () => {
+  startRun();
+  data.save.shortcut = 1;
+  actor.run.stage = 7; // the boss of DEPTH 2
+  startStage();
+  vi.runAllTimers();
+  const boss = world.boss!;
+  Object.assign(boss, { spawnT: 0, invuln: false });
+  actor.player.inv = 0;
+  damagePlayer(1e9);
+  hurtEnemy(boss, 1e12, false);
+  expect(boss.dead).toBe(true);
+  expect(data.save.shortcut).toBe(0);
+  expect(data.save.bossKills).toBe(0);
 });
