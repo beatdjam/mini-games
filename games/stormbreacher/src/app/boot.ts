@@ -79,7 +79,7 @@ export function boot(): App {
     settled = false;
     left = 0;
     endT = 0;
-    view.begin(newSortie(mission, view.emit, rosterFor(save, mission)), allFallen(save, mission));
+    view.begin(newSortie(mission, view.emit, rosterFor(save, mission), allFallen(save, mission)));
     if (!app.pilot) input.grab();
   }
   function retry(): void {

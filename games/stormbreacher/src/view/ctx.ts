@@ -18,7 +18,6 @@ export interface Ctx {
   yaw: number; // where the player looks
   pitch: number;
   dawn: number; // 0 night .. 1 morning
-  fallen: readonly string[]; // name ids of those who fell before this mission
   dark: number; // the church without lamps
   stage: Stage;
   mats: Materials;

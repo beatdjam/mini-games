@@ -123,7 +123,7 @@ export function createMechView(c: Ctx): MechView {
       const { g } = ctx;
       // at the very end it stands the shield up, with the name of everyone who came along
       const home = g.march?.id === 'capital' && g.phase === 'won' ? smooth(7.6, 9.4, g.gun.t) : 0;
-      const names = home ? [...alive(g).map(m => m.name), ...ctx.fallen, ...g.fallen] : [];
+      const names = home ? [...alive(g).map(m => m.name), ...g.gone, ...g.fallen] : [];
       plate.write(
         [...new Set(names)].map(id => t(`name.${id}`)),
         home,

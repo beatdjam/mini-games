@@ -2,7 +2,7 @@
 import { createRng } from '@engine/core/index.ts';
 import { CHURCH_Z, DRILL, FIELD_HALF } from '../data/field.ts';
 import { BRIDGE } from '../data/routes.ts';
-import { fbm, lerp, noise, smooth } from './math.ts';
+import { clamp, fbm, lerp, noise, smooth } from './math.ts';
 
 interface Crater {
   x: number;
@@ -54,6 +54,8 @@ function drillY(x: number, z: number): number {
 const paved = (x: number, z: number): number => (fbm(x * 0.3, z * 0.3) - 0.5) * 0.16;
 export const onDeck = (x: number, z: number): boolean =>
   Math.abs(x) < BRIDGE.deckHalf + 0.6 && z < BRIDGE.nearZ && z > BRIDGE.farZ;
+const BANK = 14; // a boat keeps this far from both banks (m)
+export const onRiver = (z: number): number => clamp(z, BRIDGE.farZ + BANK, BRIDGE.nearZ - BANK);
 function marchY(x: number, z: number): number {
   if (z < -1750) return paved(x, z);
   const { nearZ, farZ, waterY } = BRIDGE;

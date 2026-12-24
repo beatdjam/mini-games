@@ -21,12 +21,13 @@ import {
   trickle,
   wallGoal,
 } from './marchTools.ts';
+import { onRiver } from './terrain.ts';
 import type { Game } from './types.ts';
 import { blowIn } from './walls.ts';
 
 const side = (): number => (roll() < 0.5 ? -1 : 1);
 const barge = (g: Game, x: number, offset = 0): void =>
-  void spawnEnemy(g, 'barge', x * BRIDGE.bargeX, g.mech.z - 40, { offset, lift: BRIDGE.bargeLift });
+  void spawnEnemy(g, 'barge', x * BRIDGE.bargeX, onRiver(g.mech.z - 40), { offset, lift: BRIDGE.bargeLift });
 
 // 3. The bridge: three lorries behind the mech, and fire from the river on both sides.
 const bridge: Leg[] = [

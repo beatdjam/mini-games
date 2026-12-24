@@ -7,9 +7,9 @@ import { clamp } from './math.ts';
 import type { Game, March, Objective, Wall } from './types.ts';
 import { nextWall } from './walls.ts';
 
-// One part of a march. `enter` runs once; `step` says what to do; it is over when `done` says so.
+// One part of a march. `enter` runs once, in its first step; `step` says what to do; it is over when `done` says so.
 export interface Leg {
-  enter?: (g: Game, march: March) => void;
+  enter: (g: Game, march: March) => void;
   step: (g: Game, march: March, dt: number) => Objective;
   done: (g: Game, march: March) => boolean;
 }
@@ -20,6 +20,7 @@ export function once(march: March, key: string, when: boolean, run: () => void):
   march.flags[key] = true;
   run();
 }
+const LEAP = 22; // they come down from the line when it is this near to their places; else they walk in (m)
 // grunts out of the dark ahead, but on this side of the next line
 export function fromAhead(g: Game, n: number): void {
   const wall = nextWall(g);
@@ -28,9 +29,16 @@ export function fromAhead(g: Game, n: number): void {
   for (let i = 0; i < n && g.enemies.length < MAX_ENEMIES; i++) {
     const x = between(-side, side);
     const z = Math.max(m.z - between(30, 40), wall ? wall.z + 5 : -Infinity);
-    const drop = wall ? { t: 0.8 + i * 0.13, sec: 0.8, fromX: x, fromZ: wall.z, height: wall.height } : undefined;
     const gz = Math.max(m.z - between(15, 24), wall ? wall.z + 5 : -Infinity);
-    spawnEnemy(g, 'grunt', x, z, { gx: x + between(-3, 3), gz, drop, cd: between(1, 2), hp: MARCH.gruntHp });
+    const leaps = wall && gz - wall.z < LEAP;
+    const drop = leaps ? { t: 0.8 + i * 0.13, sec: 0.8, fromX: x, fromZ: wall.z, height: wall.height } : undefined;
+    spawnEnemy(g, 'grunt', x, z, {
+      gx: clamp(x + between(-3, 3), -side, side),
+      gz,
+      drop,
+      cd: between(1, 2),
+      hp: MARCH.gruntHp,
+    });
   }
 }
 // grunts from a side street

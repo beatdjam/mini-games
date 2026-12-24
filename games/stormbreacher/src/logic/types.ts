@@ -312,6 +312,7 @@ export interface MarchCheckpoint {
   z: number;
   men: { name: string; vet: boolean }[];
   trucks: Truck[];
+  cannons: Cannon[]; // the wrecks of the parts before
   walls: { open: boolean; alive: boolean[] }[];
   fallen: string[];
   lost: number;
@@ -473,7 +474,7 @@ export interface Game {
   lostMen: number;
   deaths: number;
   fallen: string[];
-  named: number; // names given out so far
+  gone: readonly string[]; // fell in the missions before this one
   mech: Mech;
   men: Man[];
   wounded: Wounded[];

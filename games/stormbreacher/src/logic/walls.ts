@@ -26,6 +26,25 @@ export function wallStops(g: Game, x: number, z0: number, z1: number, pad: numbe
   }
   return false;
 }
+interface Place {
+  x: number;
+  z: number;
+}
+// A wall between someone and where he wants to go (`to`): `to` becomes the hole, or the foot of the wall to wait at.
+export function byTheHole(g: Game, from: Place, to: Place): void {
+  for (const w of g.walls) {
+    const goingIn = from.z > w.z + 1.2 && to.z < w.z + 1.2;
+    const goingOut = from.z < w.z - 1.2 && to.z > w.z - 1.2;
+    if (!goingIn && !goingOut) continue;
+    const p = w.gap;
+    if (!p) to.z = from.z > w.z ? w.z + 2.4 : w.z - 2.4;
+    else if (Math.abs(from.x - clamp(from.x, p.x0 + 1.4, p.x1 - 1.4)) > 0.05 && Math.abs(from.z - w.z) < 14) {
+      to.x = clamp(from.x, p.x0 + 1.8, p.x1 - 1.8);
+      to.z = from.z > w.z ? Math.min(from.z, w.z + 4) : Math.max(from.z, w.z - 4);
+    } else to.x = clamp(to.x, p.x0 + 1.6, p.x1 - 1.6);
+    return;
+  }
+}
 const isLow = (w: Wall): boolean => w.height < 2.5;
 // Shots pass over the wire and the barricades, and through holes.
 export function clearShot(g: Game, z0: number, z1: number, x0: number, x1: number): boolean {
@@ -81,6 +100,7 @@ export function secure(g: Game, w: Wall, p: WallPart): void {
 }
 export function breakWall(g: Game, w: Wall, p: WallPart): void {
   p.alive = false;
+  if (g.blowing?.wall === w) g.blowing = null; // the charges burning on it are gone with it
   if (!w.gap) {
     w.gap = p;
     if (g.mission === 'beach' || g.march) secure(g, w, p);

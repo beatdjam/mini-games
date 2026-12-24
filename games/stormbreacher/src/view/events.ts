@@ -12,6 +12,7 @@ import { atLeast, type Ctx, panAt, volumeAt } from './ctx.ts';
 import type { FoeView } from './foeView.ts';
 import type { Hud } from './hud/hud.ts';
 import type { Scenery } from './scenery.ts';
+import { modelOf, standWalls } from './standWalls.ts';
 
 export interface Parts {
   hud: Hud;
@@ -291,8 +292,8 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       }
       c.sound.boom(2.6, 1);
       c.feel.flash = 0.2;
-      const model = c.world.walls[wall.id].parts.find(p => p.need && Math.abs((p.cx ?? 0) - part.cx) < 0.5);
-      if (model?.mesh) model.mesh.visible = false;
+      const mesh = modelOf(c.world.walls, wall, part)?.mesh;
+      if (mesh) mesh.visible = false;
     },
     secure({ wall }, c) {
       const words = c.g.march ? t('big.through') : [t('big.wire'), t('big.seaWall'), t('big.innerWall')][wall.id];
@@ -512,6 +513,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.ring(c.g.mech.x, c.g.mech.z, 2.2);
       if (!d.ok) say.big(t('big.missed'), t('big.missedSub'));
     },
+    retry: (_d, c) => standWalls(c.world.walls, c.g.walls),
     lost(_d, c) {
       c.sound.boom(3, 1);
       c.fx.boom(c.g.mech.x, 1, c.g.mech.z, 3, { shake: 1.2, metal: true, chunks: 26 });

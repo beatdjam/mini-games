@@ -9,6 +9,7 @@ import type { Game } from '../logic/types.ts';
 import { holeAt } from '../logic/walls.ts';
 import type { Ctx } from './ctx.ts';
 import type { FoeView } from './foeView.ts';
+import { modelOf } from './standWalls.ts';
 
 // how far to the side the eye may go in the marches: no house fronts and no tower may swallow it
 const EYE_HALF: Record<MarchId, number> = { bridge: 16, town: 12.4, station: 16, capital: 19 };
@@ -142,7 +143,7 @@ export function createCameraView(foes: FoeView): CameraView {
       if (w?.opens !== 'sappers') continue;
       const hide = fighting && eyeZ < wall.z + 2.5 && g.mech.z > wall.z + 1;
       for (const p of wall.parts) {
-        const broken = !!p.need && w.parts.some(q => !q.alive && Math.abs(q.cx - (p.cx ?? 0)) < 0.5);
+        const broken = w.parts.some(q => !q.alive && modelOf(c.world.walls, w, q) === p);
         if (p.mesh) p.mesh.visible = !broken && !hide;
       }
     }

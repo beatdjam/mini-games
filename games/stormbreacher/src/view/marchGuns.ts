@@ -31,6 +31,7 @@ export function createMarchGuns(c: Ctx): MarchGuns {
   for (const m of lorries) scene.add(m);
   const modelOf = (g: Ctx['g'], gun: Cannon): GunModel | undefined =>
     pool[gun.kind][g.march?.cannons.filter(o => o.kind === gun.kind).indexOf(gun) ?? 0];
+  const plays = new Map<GunModel, Cannon>(); // the gun each model showed last
   let game = c.g;
 
   function drawGun(ctx: Ctx, gun: Cannon, dt: number): void {
@@ -39,6 +40,14 @@ export function createMarchGuns(c: Ctx): MarchGuns {
     const dead = gun.st === 'dead';
     const { root, turret, barrel, maw } = model;
     root.visible = true;
+    if (plays.get(model) !== gun) {
+      // another gun: nothing is left of the one before
+      plays.set(model, gun);
+      root.position.y = GROUND[gun.kind];
+      root.rotation.z = 0;
+      turret.rotation.y = 0;
+      barrel.rotation.x = 0;
+    }
     const bob = gun.kind === 'boat' ? Math.sin(ctx.t * 0.9) * 0.18 - (dead ? 1.6 : 0) : 0;
     root.position.set(gun.x, damp(root.position.y, GROUND[gun.kind] + bob, 2, dt), gun.z);
     root.rotation.z = damp(root.rotation.z, dead && gun.kind === 'boat' ? 0.22 : 0, 1, dt);

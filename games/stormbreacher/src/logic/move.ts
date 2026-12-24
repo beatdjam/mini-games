@@ -23,7 +23,8 @@ export function moveMech(g: Game, dx: number, dz: number): void {
   const m = g.mech;
   const { half, north, south } = AREAS[g.mission];
   m.x = clamp(m.x + dx, -half + EDGE, half - EDGE);
-  const nz = m.z + (clamp(m.z + dz, north, south) - m.z);
+  // (a charge may have ended past the edge: from there it only walks back)
+  const nz = clamp(m.z + dz, Math.min(north, m.z), Math.max(south, m.z));
   if (wallStops(g, m.x, m.z, nz, 2.6)) m.vz = 0;
   else m.z = Math.min(nz, 10);
   for (const w of g.walls) {
