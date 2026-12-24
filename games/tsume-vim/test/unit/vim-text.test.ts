@@ -13,7 +13,7 @@ import {
   wordEnd,
   wordEndBackward,
   wordForward,
-} from '../src/core/vim/text.ts';
+} from '../../src/core/vim/text.ts';
 
 describe('vim-text', () => {
   test('word motions', () => {

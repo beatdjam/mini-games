@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { Editor } from '../src/core/vim/editor.ts';
-import { type } from './helpers.ts';
+import { Editor } from '../../src/core/vim/editor.ts';
+import { type } from '../helpers.ts';
 
 describe('editor', () => {
   test('cw changes the word but leaves the space', () => {

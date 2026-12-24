@@ -1,7 +1,7 @@
 // Compares the engine with the real Vim 9.1 results in vim-golden/cases.json (made by vim-golden/generate.mjs).
 import { describe, expect, test } from 'vitest';
 import raw from './vim-golden/cases.json?raw';
-import { Editor } from '../src/core/vim/editor.ts';
+import { Editor } from '../../src/core/vim/editor.ts';
 
 type GoldenCase = {
   group: string;

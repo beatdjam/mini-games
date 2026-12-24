@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Registers } from '../src/core/vim/registers.ts';
+import { Registers } from '../../src/core/vim/registers.ts';
 
 describe('registers', () => {
   test('named registers store and read back', () => {

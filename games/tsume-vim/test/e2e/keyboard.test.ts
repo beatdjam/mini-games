@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { keyLabel, keyOf } from '../src/ui/keyboard.ts';
+import { keyLabel, keyOf } from '../../src/ui/keyboard.ts';
 
 const event = (key: string, options: KeyboardEventInit = {}) => new KeyboardEvent('keydown', { key, ...options });
 

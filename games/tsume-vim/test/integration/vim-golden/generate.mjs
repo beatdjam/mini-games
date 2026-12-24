@@ -1,5 +1,5 @@
 // Writes the results of real Vim 9.1 for the cases in vim-golden.test.ts to cases.json.
-// Usage: node games/tsume-vim/test/vim-golden/generate.mjs   (needs `vim` on PATH; CI has none)
+// Usage: node games/tsume-vim/test/integration/vim-golden/generate.mjs   (needs `vim` on PATH; CI has none)
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
