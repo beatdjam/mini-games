@@ -44,31 +44,41 @@
   <div id="pops"></div>
 </div>
 <div id="bars"><i></i><i></i></div>
+<div id="touch">
+  <div id="stick"><i></i></div>
+  <div class="tb" data-tap="shield" data-i18n="touch.btnShield"></div>
+  <div class="tb" data-tap="charge" data-i18n="keys.charge"></div>
+  <div class="tb" data-tap="dash" data-i18n="keys.dash"></div>
+  <div class="tb" data-tap="pause" data-i18n-aria="pause.title"><u></u><u></u></div>
+</div>
 <div id="title">
   <div class="in">
     <p class="en" data-i18n="title.code"></p>
     <h1>STORM<br>BREACHER</h1>
     <p class="lead"><span data-i18n="title.lead1"></span><br><span data-i18n="title.lead2"></span><br><b data-i18n="title.lead3"></b></p>
     <ul>
-      <li><kbd data-i18n="key.move"></kbd><span data-i18n="how.move"></span></li>
-      <li><kbd data-i18n="key.look"></kbd><span data-i18n="how.look"></span></li>
-      <li><kbd data-i18n="key.shield"></kbd><span data-i18n="how.shield"></span></li>
-      <li><kbd data-i18n="key.open"></kbd><span data-i18n="how.open"></span></li>
-      <li><kbd data-i18n="key.charge"></kbd><span data-i18n="how.charge"></span></li>
-      <li><kbd data-i18n="key.dash"></kbd><span data-i18n="how.dash"></span></li>
+      <li><kbd class="desk" data-i18n="key.move"></kbd><kbd class="tap" data-i18n="touch.move"></kbd><span data-i18n="how.move"></span></li>
+      <li><kbd class="desk" data-i18n="key.look"></kbd><kbd class="tap" data-i18n="touch.look"></kbd><span data-i18n="how.look"></span></li>
+      <li><kbd class="desk" data-i18n="key.shield"></kbd><kbd class="tap" data-i18n="touch.shield"></kbd><span data-i18n="how.shield"></span></li>
+      <li><kbd class="desk" data-i18n="key.open"></kbd><kbd class="tap" data-i18n="touch.open"></kbd><span data-i18n="how.open"></span></li>
+      <li><kbd class="desk" data-i18n="key.charge"></kbd><kbd class="tap" data-i18n="touch.charge"></kbd><span data-i18n="how.charge"></span></li>
+      <li><kbd class="desk" data-i18n="key.dash"></kbd><kbd class="tap" data-i18n="touch.dash"></kbd><span data-i18n="how.dash"></span></li>
     </ul>
-    <div id="missions">
-      <button id="goDrill" type="button" class="alt" data-i18n="title.drill" disabled></button>
-      <button id="goBeach" type="button" class="alt" data-i18n="title.beach" disabled></button>
-      <button id="goChurch" type="button" class="alt" data-i18n="title.church" disabled></button>
-      <button id="goBridge" type="button" class="alt" data-i18n="title.bridge" disabled></button>
-      <button id="goTown" type="button" class="alt" data-i18n="title.town" disabled></button>
-      <button id="goStation" type="button" class="alt" data-i18n="title.station" disabled></button>
-      <button id="goCapital" type="button" class="alt" data-i18n="title.capital" disabled></button>
+    <div class="go">
+      <div id="missions">
+        <button id="goDrill" type="button" class="alt" data-i18n="title.drill" disabled></button>
+        <button id="goBeach" type="button" class="alt" data-i18n="title.beach" disabled></button>
+        <button id="goChurch" type="button" class="alt" data-i18n="title.church" disabled></button>
+        <button id="goBridge" type="button" class="alt" data-i18n="title.bridge" disabled></button>
+        <button id="goTown" type="button" class="alt" data-i18n="title.town" disabled></button>
+        <button id="goStation" type="button" class="alt" data-i18n="title.station" disabled></button>
+        <button id="goCapital" type="button" class="alt" data-i18n="title.capital" disabled></button>
+      </div>
+      <p class="sm" id="loading" data-i18n="app.loading"></p>
+      <p class="sm desk" data-i18n="title.note"></p>
+      <p class="sm tap" data-i18n="touch.note"></p>
+      <p class="sm"><a href="../../" data-i18n="app.back"></a> <button id="lang" type="button" class="sub"></button> <button type="button" class="sub full" data-i18n="touch.full" hidden></button></p>
     </div>
-    <p class="sm" id="loading" data-i18n="app.loading"></p>
-    <p class="sm" data-i18n="title.note"></p>
-    <p class="sm"><a href="../../" data-i18n="app.back"></a> <button id="lang" type="button" class="sub"></button></p>
   </div>
 </div>
 <div id="pause" class="ov">
@@ -77,6 +87,7 @@
     <button id="resume" type="button"></button>
     <label><span data-i18n="pause.sens"></span> <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
     <label><input id="mute" type="checkbox"> <span data-i18n="pause.mute"></span></label>
+    <button type="button" class="sub full" data-i18n="touch.full" hidden></button>
     <button id="again" type="button" class="sub" data-i18n="pause.again"></button>
     <button id="quit" type="button" class="sub" data-i18n="pause.quit"></button>
   </div>
@@ -101,6 +112,7 @@
     <button id="endQuit" type="button" class="sub" data-i18n="end.quit"></button>
   </div>
 </div>
+<div id="turn"><b></b><p data-i18n="touch.turn"></p></div>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

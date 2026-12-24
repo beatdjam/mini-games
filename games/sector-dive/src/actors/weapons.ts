@@ -81,7 +81,7 @@ const magFor = (w: WeaponItem, magMul: number): number => {
 };
 export const magSize = (w: WeaponItem): number => magFor(w, player.magMul);
 // A weapon that is new to the player comes fully loaded: the magazine its options and the chips give, not the bare
-// WEAPONS[id].mag that newWeapon starts with. Drops take the chips the player has now; newPlayer passes 1 (no chips yet)
+// WEAPONS[id].mag that newWeapon starts with. Drops take the chips the player has now; newPlayer (newPlayer.ts) passes 1 (no chips yet)
 export function fillMag<T extends WeaponItem>(w: T, magMul = player ? player.magMul : 1): T {
   w.mag = magFor(w, magMul);
   return w;

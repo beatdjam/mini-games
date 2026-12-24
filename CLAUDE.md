@@ -3,7 +3,7 @@
 詳しいルールは README.md。**コードや文書を書く前に STYLE.md（書き方の決まり）を読む。** コミットの前に必ず次を守る。
 
 - **更新履歴**: ゲームのフォルダ（`games/<game-id>/`）を触るコミットには、末尾に `Changelog: 追加|調整|修正 | 本文`（遊ぶ人に関係しない変更は `Changelog: なし`）を書く。書き方は README「更新履歴のルール」。`python3 tools/check_changelog.py origin/master HEAD` で確かめられる
-- **仕様書**: 数値・ルール・操作・表示を変えたら、同じコミットで `games/<game-id>/SPEC.md` も直す。章を `spec/` に分けたゲーム（今は stormbreacher と guild-of-lanterns）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次
+- **仕様書**: 数値・ルール・操作・表示を変えたら、同じコミットで `games/<game-id>/SPEC.md` も直す。章を `spec/` に分けたゲーム（今は stormbreacher・guild-of-lanterns・sector-dive-ex）は、`spec/` の該当の章のファイルを直す。SPEC.md は目次
 - **確認**: `npm run typecheck`、`npm run lint`（スタイルと文言）、変更が届く範囲のテスト（Chrome は `CHROME=` で指定）を通してから push する
   - 範囲の目安: 足したテスト・変えたファイルを import しているテスト・広く効く変更ならそのゲームの project（`npx vitest run --project '<id>-*'`）。engine・tools・設定を触るときは、触った所のテストと、影響が届きそうなゲームの project
   - リポジトリ全体の `npm test` は手元で毎回流さない。PR の CI が、変えたファイルに合わせた範囲を流す（README の「CI と公開」）
