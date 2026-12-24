@@ -1,4 +1,5 @@
 // The enemy's machines and structures, built from parts.
+import { createRng, type Rng } from '@engine/core/index.ts';
 import * as THREE from 'three';
 import { COLOR } from '../data/colors.ts';
 import { Build, type BuildGeometries } from './geo.ts';
@@ -6,6 +7,9 @@ import { Build, type BuildGeometries } from './geo.ts';
 const IRON_LIGHT = '#565d66'; // lighter iron on shoulder pads and helmet crowns
 const RUST = '#6e4a33'; // rust on tanks, exhausts and patch plates
 const FURNACE = '#ff5a30'; // glowing furnace slits
+const CONCRETE = '#5f605a';
+const CONCRETE_DARK = '#474843';
+const CONCRETE_LIGHT = '#6c6d66';
 
 export const parts = {
   // The empire's walking infantry: a hunched iron body, one red eye, armoured legs.
@@ -288,23 +292,107 @@ export const parts = {
   },
 };
 
+function addPillboxShell(b: Build): void {
+  b.box(9.6, 0.45, 6.6, CONCRETE_DARK, 0, 0.225, 0, { c: 0.12 });
+  b.box(9.4, 2.5, 0.8, CONCRETE, 0, 1.7, 2.5, { c: 0.1 });
+  b.box(9.4, 1.3, 0.8, CONCRETE, 0, 4.3, 2.5, { c: 0.1 });
+  for (const side of [1, -1]) {
+    b.box(1.9, 0.7, 0.8, CONCRETE, side * 3.75, 3.3, 2.5, { c: 0.08 });
+    b.box(0.7, 4.5, 5.4, CONCRETE, side * 4.35, 2.7, -0.1, { c: 0.1 });
+    b.box(0.12, 0.5, 1.4, COLOR.soot, side * 4.71, 3.35, 0.2, { c: 0.02 });
+    b.box(0.7, 4.2, 0.6, CONCRETE_DARK, side * 4.25, 2.1, 2.72, { rx: 0.1, c: 0.08 });
+    b.box(0.45, 0.28, 5.6, CONCRETE, side * 4.575, 5.84, 0, { c: 0.06 });
+  }
+  b.box(5.8, 0.18, 0.75, CONCRETE_DARK, 0, 2.88, 2.82, { c: 0.04 });
+  b.box(5.8, 0.22, 0.75, CONCRETE_DARK, 0, 3.72, 2.84, { rx: -0.06, c: 0.04 });
+  b.box(5.9, 0.9, 0.12, COLOR.soot, 0, 3.3, 2.1, { c: 0.02 });
+  b.box(9.4, 4.5, 0.6, CONCRETE, 0, 2.7, -2.6, { c: 0.1 });
+  b.box(1.3, 2.2, 0.08, COLOR.soot, -3.0, 1.55, -2.92, { c: 0.02 });
+  b.box(1.7, 0.26, 0.5, CONCRETE_DARK, -3.0, 2.8, -3.0, { c: 0.04 });
+  b.box(9.6, 0.75, 6.2, CONCRETE_LIGHT, 0, 5.325, 0, { c: 0.14 });
+  b.box(9.6, 0.28, 0.35, CONCRETE, 0, 5.84, 2.98, { c: 0.05 });
+  b.box(9.6, 0.28, 0.35, CONCRETE, 0, 5.84, -2.98, { c: 0.05 });
+  b.box(1.3, 0.14, 1.3, CONCRETE_DARK, -3.1, 5.77, -1.5, { c: 0.05 });
+  b.cyl(0.26, 0.3, 0.22, COLOR.ironDark, 3.3, 5.81, -1.7, { seg: 8 });
+  b.cyl(0.36, 0.36, 0.08, COLOR.iron, 3.3, 5.95, -1.7, { seg: 8 });
+}
+
+function addPillboxDamage(b: Build, rng: Rng): void {
+  for (let i = 0; i < 8; i++) {
+    const x = -4.3 + rng.next() * 8.6;
+    const y = 0.7 + rng.next() * 3.8;
+    if (y > 2.65 && y < 3.95 && Math.abs(x) < 3.1) continue;
+    const r = 0.09 + rng.next() * 0.12;
+    b.box(r * 2, r * 1.6, 0.05, COLOR.soot, x, y, 2.93, { c: 0.01, rz: rng.next() * 2 });
+  }
+  b.box(0.9, 0.8, 0.4, COLOR.soot, 4.2, 4.5, 2.72, { ry: 0.25, rz: 0.12, c: 0.05 });
+  for (let i = 0; i < 3; i++) {
+    b.pipe(
+      [4.05 + i * 0.12, 4.6, 2.88],
+      [4.2 + i * 0.15, 4.12 + rng.next() * 0.15, 3.05 + rng.next() * 0.12],
+      0.025,
+      COLOR.rust,
+      4,
+    );
+  }
+  b.box(1.2, 0.5, 0.5, CONCRETE_DARK, 3.7, 0.25, 2.8, { ry: 0.35, rz: 0.08, c: 0.05 });
+  b.box(0.7, 0.4, 0.45, CONCRETE, 2.8, 0.2, 2.9, { ry: -0.5, c: 0.04 });
+}
+
+function addPillboxSandbags(b: Build, rng: Rng): void {
+  const colors = [COLOR.sandbag, COLOR.sandbagLight, COLOR.sandbagDark];
+  for (const side of [1, -1]) {
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 2; i++) {
+        const x = side * (3.05 + i * 0.75) + (rng.next() - 0.5) * 0.06;
+        const y = 0.35 + row * 0.3;
+        const z = 3.0 + (rng.next() - 0.5) * 0.04 - row * 0.03;
+        b.box(0.72, 0.3, 0.44, colors[(row + i) % 3], x, y, z, {
+          rx: (rng.next() - 0.5) * 0.12,
+          ry: (rng.next() - 0.5) * 0.14,
+          rz: (rng.next() - 0.5) * 0.12,
+          c: 0.06,
+        });
+      }
+    }
+  }
+}
+
+function addPillboxGun(b: Build): void {
+  for (const side of [1, -1]) {
+    b.pipe([0, -0.25, 0], [side * 0.65, -1.3, -0.05], 0.05, COLOR.ironDark, 5);
+    b.pipe([side * 0.14, -0.04, -0.28], [side * 0.26, -0.2, -0.42], 0.035, COLOR.wood, 5);
+  }
+  b.pipe([0, -0.25, 0], [0, -1.3, -0.5], 0.05, COLOR.ironDark, 5);
+  b.cyl(0.16, 0.22, 0.32, COLOR.ironDark, 0, -0.22, 0, { seg: 6 });
+  b.box(0.34, 0.42, 0.55, COLOR.iron, 0, 0.02, -0.02, { c: 0.05 });
+  b.box(0.86, 0.8, 0.08, COLOR.ironDark, 0, 0.06, 0.28, { c: 0.04 });
+  b.cyl(0.115, 0.115, 0.28, COLOR.gunmetal, 0, 0.06, 0.05, { rx: Math.PI / 2, seg: 6 });
+  b.cyl(0.06, 0.06, 0.5, COLOR.iron, 0, 0.06, 0.14, { rx: Math.PI / 2, seg: 6 });
+  b.cyl(0.075, 0.09, 0.08, COLOR.ironDark, 0, 0.06, 0.33, { rx: Math.PI / 2, seg: 6 });
+  b.box(0.5, 0.36, 0.55, COLOR.wood, 0.52, -0.25, 0, { c: 0.04 });
+  for (let i = 0; i < 4; i++) {
+    b.box(0.14, 0.06, 0.1, COLOR.rust, 0.24 + i * 0.075, -0.02 - i * 0.08, -0.05 + i * 0.02, {
+      rz: -0.5,
+      c: 0.01,
+    });
+  }
+  b.cyl(0.045, 0.05, 0.3, COLOR.ironDark, 0, 0.38, -0.08, { seg: 6 });
+}
+
 export function pillbox(mat: THREE.Material, glow: THREE.Material): THREE.Group {
-  const group = new Build()
-    .box(9, 5.2, 6, '#75756e', 0, 2.6, 0, { taper: [0.9, 0.86], c: 0.35 })
-    .box(9.6, 0.9, 6.6, '#5e5e58', 0, 5.4, 0, { c: 0.2 })
-    .box(5.4, 0.8, 0.8, '#0c0d0e', 0, 3.3, 2.65, { c: 0.02 })
-    .box(5.8, 0.24, 1.1, '#5e5e58', 0, 3.86, 2.9, { c: 0.05 })
-    .mirror(() => {})
-    .mesh(mat, glow);
+  const rng = createRng(7);
+  const bunker = new Build();
+  addPillboxShell(bunker);
+  addPillboxDamage(bunker, rng);
+  addPillboxSandbags(bunker, rng);
+  const group = new THREE.Group();
+  group.add(bunker.mesh(mat, glow));
+  const gunBuild = new Build();
+  addPillboxGun(gunBuild);
   const gun = new THREE.Group();
   gun.position.set(0, 3.3, 2.9);
-  gun.add(
-    new Build()
-      .cyl(0.12, 0.14, 2.4, COLOR.dark, 0, 0, 1.2, { rx: Math.PI / 2, seg: 8 })
-      .box(0.6, 0.6, 0.9, COLOR.greyDark, 0, 0, 0, { c: 0.06 })
-      .box(0.5, 0.12, 0.1, '#ff4422', 0, 0.36, 0.45, { glow: 5 })
-      .mesh(mat, glow),
-  );
+  gun.add(gunBuild.mesh(mat, glow));
   group.add(gun);
   group.userData.gun = gun;
   return group;

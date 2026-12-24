@@ -27,7 +27,7 @@ export interface View {
   ctx: Ctx;
   emit: Emit;
   load: () => Promise<void>; // the men's figures
-  begin: (g: Game) => void;
+  begin: (g: Game, fallen?: readonly string[]) => void; // `fallen`: those lost before this mission
   draw: (dt: number) => void;
   render: (dt: number) => void;
   skipIntro: () => void;
@@ -45,6 +45,7 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
     yaw: 0,
     pitch: 0,
     dawn: 0,
+    fallen: [],
     dark: 0,
     stage,
     mats,
@@ -105,8 +106,9 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
     async load() {
       squad = await createSquadView(ctx);
     },
-    begin(g) {
+    begin(g, fallen = []) {
       ctx.g = g;
+      ctx.fallen = fallen;
       Object.assign(ctx, { mode: g.mission === 'beach' ? 'intro' : 'play', introT: 0, yaw: 0, pitch: -0.04, dawn: 0 });
       Object.assign(ctx.feel, newFeel());
       events.newSortie();

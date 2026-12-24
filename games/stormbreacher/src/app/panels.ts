@@ -31,6 +31,8 @@ export const hideEnd = (): void => open('#end', false);
 function lastWord(g: Game): string {
   if (g.mission === 'drill') return t('end.drillWord');
   if (g.mission === 'church') return g.lostMen ? t('end.churchFew') : t('end.churchAll');
+  // everyone is across, but not every lorry
+  if (!g.lostMen && g.march?.trucks.some(o => o.dead)) return t('end.bridgeLorries');
   if (g.march) return g.lostMen ? t(`end.${g.march.id}Few`) : t(`end.${g.march.id}All`);
   if (!g.lostMen) return t('end.beachAll');
   return g.lostMen <= MANY_LOST ? t('end.beachMost') : t('end.beachFew');
