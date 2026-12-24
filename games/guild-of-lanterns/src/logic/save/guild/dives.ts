@@ -12,13 +12,14 @@ import type {
   GuildDive,
   GuildDiveMember,
   LeagueRescue,
+  RescueOutcome,
   SettledDive,
   WearCut,
 } from '../../dive.ts';
 import { clampDungeonRecord, zeroDungeonRecords, type DungeonRecord } from '../../guild/depthRecord.ts';
 import { clampDungeonWear, zeroDungeonWear } from '../../guild/diveWear.ts';
 import { parseGambitRule } from '../page.ts';
-import { readRetreatRules } from './rules.ts';
+import { readFallbacks, readRetreatRules } from './rules.ts';
 import { clampCount, isString, readCount, readNumber, readSeed, unique } from './values.ts';
 
 // The dives in progress. A dive names the dungeon, the next floor, the seed, the members in their seats, the rules they
@@ -63,6 +64,11 @@ function readDive(
     seed: readSeed(value.seed),
     members: diveMembers,
     rules: readDiveRules(value.rules, diveMembers, guildRules, members),
+    fallbacks: readFallbacks(
+      value.fallbacks,
+      diveMembers.map(member => member.id),
+      members,
+    ),
     retreat: readRetreatRules(value.retreat, floors),
     records: [],
     depth: clampCount(value.depth, 0, floors),
@@ -73,6 +79,8 @@ function readDive(
   };
   if (depthRecordBefore !== null) dive.depthRecordBefore = clampCount(depthRecordBefore, 0, floors);
   if (carryOverflow) dive.carryOverflow = carryOverflow;
+  const rescued = readRescueOutcome(value.rescued);
+  if (rescued) dive.rescued = rescued;
   if (isString(value.partyId) && value.partyId !== '') dive.partyId = value.partyId;
   return dive;
 }
@@ -172,10 +180,14 @@ function readLeagueRescue(raw: unknown): LeagueRescue | null {
     members: readCount(value.members),
     cost: readCount(value.cost),
     debt: readCount(value.debt),
-    rescued: readIdList(value.rescued),
-    safe: readIdList(value.safe),
-    downed: readIdList(value.downed),
+    ...(readRescueOutcome(raw) ?? { rescued: [], safe: [], downed: [] }),
   };
+}
+
+function readRescueOutcome(raw: unknown): RescueOutcome | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  return { rescued: readIdList(value.rescued), safe: readIdList(value.safe), downed: readIdList(value.downed) };
 }
 
 function readIdList(raw: unknown): string[] {

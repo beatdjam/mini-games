@@ -82,6 +82,9 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
     seenShop: shopStockAtCap(guildLevelCap(conqueredLeagues(clampCleared(raw.cleared)).length)).map(item => item.id),
     seenScouts: savedScoutIds(raw.scouts),
   }),
+  // Version 33 read a dive's last-row actions from the guild and kept no rescued members: a saved dive takes its
+  // members' actions at the guild now, and whom it had brought home stays unknown.
+  33: raw => ({ ...raw, dives: withDiveFallbacks(raw.dives, raw.fallbacks) }),
 };
 
 function savedScoutIds(raw: unknown): string[] {
@@ -146,6 +149,22 @@ function withDiveCarry(raw: unknown): unknown {
       materials: carry.materials,
       ...(carry.carryOverflow ? { carryOverflow: carry.carryOverflow } : {}),
     };
+  });
+}
+
+// A dive saved before it kept its own last-row actions carries the ones its members have at the guild.
+function withDiveFallbacks(raw: unknown, guild: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  const actions = new Map(Object.entries(guild && typeof guild === 'object' ? guild : {}));
+  return raw.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const dive = item as Record<string, unknown>;
+    const fallbacks: Record<string, unknown> = {};
+    for (const member of Array.isArray(dive.members) ? dive.members : []) {
+      const id: unknown = member && typeof member === 'object' ? (member as Record<string, unknown>).id : null;
+      if (typeof id === 'string' && actions.has(id)) fallbacks[id] = actions.get(id);
+    }
+    return { ...dive, fallbacks };
   });
 }
 

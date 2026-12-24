@@ -8,7 +8,7 @@
 - ギルドの潜行は、ギルドの仲間で組む。組は `GuildDive` in `src/logic/dive.ts`、始め方と終わり方は `createGuildDive`・`startGuildDiveBattle`・`finishGuildDiveFloor` in `src/logic/guildDive.ts`。
   - ギルドは `GuildProgress.dives` に複数の潜行を持てる。
   - 席と作戦は闘技場の組み方と同じ。仲間ごとのルールを読み、闘技場の組にいる仲間もそれ以外の仲間も選べる。潜る組は出発の画面で別に選び、闘技場の組は変えない。
-  - 潜行は始めたときの席と作戦を `GuildDive` に持つ。潜っている間はその席と作戦で戦い、離れてから仲間のルールを変えても、その潜行の階は変わらない（票2567）。
+  - 潜行は始めたときの席と作戦を `GuildDive` に持つ。潜っている間はその席と作戦で戦い、離れてから仲間のルールや最後の行の行動を変えても、その潜行の階は変わらない（票2567）。
   - 潜っている仲間は、帰るまで闘技場の試合に出さない。`deployedMembers` in `src/logic/arena.ts`。
     - 闘技場の組（`GuildProgress.arenaParty`）と席は潜っても変えない。潜行中の仲間は席に残り、試合では除く。
 - ギルドは組の一覧から、複数の組をまとめてダンジョンへ出せる。まとめて出撃は組の数だけ `createGuildDive` を呼び、各組は独立して階を進む。定義は `launchGuildDives` in `src/logic/guildDive.ts`。

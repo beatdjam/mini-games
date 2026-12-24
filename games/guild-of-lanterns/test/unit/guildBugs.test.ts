@@ -205,17 +205,18 @@ test.fails('the dive result names a rescued member by its own name', () => {
   expect(`${model.rescuedSafe}${model.rescuedDowned}`).toContain(memberNameById(progress, rescued));
 });
 
-// The dive keeps each member's rules but not its fixed last row, so a change at the guild reaches a dive already out.
-test.fails('a dive already out keeps the last-row action it set out with', () => {
+test('a dive already out keeps the last-row action it set out with', () => {
   const progress = allLeaguesConqueredGuild();
   const dive = createGuildDive(progress, { dungeon: 'forest', seed: 1, members: ['swordsman-1'], retreat: [NEVER] })!;
   progress.fallbacks['swordsman-1'] = 'guard';
   expect(startGuildDiveBattle(progress, dive).allies[0]!.fallbackAction).toBe('attack');
+  const loaded = reload(progress);
+  expect(startGuildDiveBattle(loaded, loaded.dives[0]!).allies[0]!.fallbackAction).toBe('attack');
 });
 
-// The save drops the members a dive brought home, so their rest already runs down when that same dive ends.
-test.fails('a member rescued before a reload rests as long as one rescued without it', () => {
+test('a member rescued before a reload rests as long as one rescued without it', () => {
   const progress = allLeaguesConqueredGuild();
+  progress.rescueSeed = 3;
   progress.stranded['mage-1'] = { dungeon: 'forest', floor: 1, left: 1 };
   createGuildDive(progress, { dungeon: 'forest', seed: 1, members: ['swordsman-1'], retreat: [NEVER] });
   endFloor(progress, progress.dives[0]!, 'enemies');
