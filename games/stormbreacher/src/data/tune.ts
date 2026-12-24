@@ -91,7 +91,7 @@ export const MARCH = {
   vetHp: 80,
   recruitHp: 60,
   gruntHp: 24,
-  truckHp: 260,
+  truckHp: 340,
   truckSpeed: 4.4,
   truckGap: 9, // m between the lorries, and behind the mech
   truckShare: 0.4, // of the shots go to the lorries
