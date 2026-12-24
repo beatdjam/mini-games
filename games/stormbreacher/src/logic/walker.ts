@@ -5,6 +5,7 @@ import { hurtMan, hurtMech, say } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { angDiff, clamp, forward, yawTo } from './math.ts';
 import type { Game, Walker } from './types.ts';
+import { slowDown } from './walls.ts';
 
 const SHELL_SPEED = 95; // m/s, on its way back
 
@@ -57,6 +58,7 @@ function fire(g: Game, w: Walker): void {
     m.loaded = true;
     m.push = 20;
     g.emit('walkCaught', null);
+    slowDown(g, 0.25, 0.45);
     return;
   }
   g.emit('boom', { x: w.tx, z: w.tz, s: 3, mortar: false });
@@ -94,6 +96,7 @@ export function stepWalker(g: Game, w: Walker, dt: number): void {
   w.t = 0;
   w.st = 'walk';
   g.emit('walkHit', { n: w.hits });
+  slowDown(g, 0.25, 0.5);
   if (w.hits < WALKER.hits) return;
   w.st = 'fall';
   w.fall = 0;

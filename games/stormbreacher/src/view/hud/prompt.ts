@@ -1,0 +1,59 @@
+// The one line at the bottom that says what to do right now, and with which key.
+import { PRESSURE, WALKER } from '../../data/tune.ts';
+import { chargeReach } from '../../logic/charge.ts';
+import type { Game } from '../../logic/types.ts';
+import { toLine } from '../../logic/walker.ts';
+
+export interface Prompt {
+  keys?: 'holdShift' | 'letShift' | 'click' | 'shiftClick' | 'dash'; // do.<keys>
+  ask: string; // ask.<ask>
+  now: boolean; // act at once: large and beating
+}
+const OPEN_HINTS = 5; // the hint to open the shield goes away after this many volleys
+
+function forSappers(g: Game, up: boolean): Prompt | null {
+  if (!g.blowing) return null;
+  if (!g.blowing.lit) return { keys: 'click', ask: 'sweep', now: true };
+  return up ? { ask: 'keepWall', now: false } : { keys: 'holdShift', ask: 'toWall', now: true };
+}
+function forBigGuns(g: Game, up: boolean): Prompt | null {
+  const { walker } = g.night;
+  if (g.mech.loaded) return { keys: 'click', ask: 'sendBack', now: true };
+  if (walker?.st === 'aim') {
+    if (toLine(g, walker).off >= WALKER.line) return { ask: 'toLine', now: true };
+    return up ? { ask: 'keepCatch', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
+  }
+  if (g.gun.st === 'hold') return { keys: 'click', ask: 'gate', now: true };
+  if (g.gun.st === 'catch') return { ask: 'endure', now: false };
+  if (g.gun.st !== 'aim') return null;
+  return up ? { ask: 'keepGate', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
+}
+function forRam(g: Game, up: boolean): Prompt | null {
+  const m = g.mech;
+  const ram = g.objective?.alt;
+  if (!ram || (ram.key !== 'ramReady' && ram.key !== 'ramWait')) return null;
+  const d = Math.hypot(ram.x - m.x, ram.z - m.z);
+  if (m.press >= PRESSURE.minCharge && d < chargeReach(m.press) + 2)
+    return { keys: up ? 'click' : 'shiftClick', ask: 'ram', now: true };
+  return up && d < 4 ? { ask: 'ramHold', now: false } : null;
+}
+function forSalvo(g: Game, up: boolean, volleys: number): Prompt | null {
+  const { salvo, mech: m } = g;
+  if (salvo.st !== 'rest') return up || m.broken > 0 ? null : { keys: 'holdShift', ask: 'shut', now: true };
+  const nestFires = g.enemies.some(e => e.kind === 'nest' && e.firing);
+  if (salvo.t <= 0.15 || !up || m.took <= 6 || volleys >= OPEN_HINTS || nestFires) return null;
+  return { keys: 'letShift', ask: 'open', now: true };
+}
+// `volleys`: how many the player has given so far
+export function promptFor(g: Game, volleys: number): Prompt | null {
+  const m = g.mech;
+  const up = m.guard > 0.5;
+  const urgent = forSappers(g, up) ?? forBigGuns(g, up) ?? forRam(g, up) ?? forSalvo(g, up, volleys);
+  if (urgent) return urgent;
+  if (g.mission === 'beach' && g.zone === 0 && !g.flags.raised) return { keys: 'holdShift', ask: 'first', now: false };
+  const o = g.objective;
+  const inReach = !!o && Math.hypot(o.x - m.x, o.z - m.z) < chargeReach(m.press) + 1;
+  if (o?.need && o.need < 100 && m.press >= o.need && inReach) return { keys: 'click', ask: 'break', now: true };
+  const inCircle = g.zones.some(z => z.t > 0 && Math.hypot(z.x - m.x, z.z - m.z) < z.r + 1);
+  return m.press < 100 && inCircle ? { keys: 'dash', ask: 'circle', now: false } : null;
+}

@@ -42,6 +42,7 @@ function fire(g: Game): void {
     for (const e of g.enemies) if (e.kind !== 'nest') hurtEnemy(g, e, 999, 'charge');
     g.bullets = g.bullets.filter(b => b.ours);
     g.emit('caught', null);
+    slowDown(g, 0.25, 0.7);
     return;
   }
   gun.st = 'idle';
