@@ -1,4 +1,4 @@
-import { actx, bgmVolume, mixOut, musicRoomSend, roomSend } from './audioCore.ts';
+import { actx, bgmVolume, mixOut, musicRoomSend, roomSend, setOnRoomChange } from './audioCore.ts';
 import { musicState, playStep } from './musicInstruments.ts';
 import type { MusicStyle } from './musicInstruments.ts';
 import {
@@ -72,21 +72,32 @@ export function bossArrangement(st: MusicStyle): MusicStyle {
   });
 }
 
+// joins the music bus to the way out there is now: with a room, the room's compressor (and a little of the music goes
+// to the reverb), else the destination. Again each time the room changes
+function routeMusic() {
+  const ac = actx,
+    { bus } = musicState;
+  if (!ac || !bus) return;
+  bus.disconnect();
+  musicState.room?.disconnect();
+  musicState.room = null;
+  bus.connect(mixOut ?? ac.destination);
+  if (!roomSend || musicRoomSend <= 0) return;
+  const send = ac.createGain();
+  // a song may name a send of its own (setMusic)
+  send.gain.value = musicState.st?.send ?? musicRoomSend;
+  bus.connect(send);
+  send.connect(roomSend);
+  musicState.room = send;
+}
 export function musicInit() {
   const ac = actx;
   if (!ac || musicState.bus) return;
   const bus = ac.createGain();
   musicState.bus = bus;
   bus.gain.value = 0;
-  // with a room the music joins the same compressor (and sends a little of itself to the reverb)
-  bus.connect(mixOut ?? ac.destination);
-  if (roomSend && musicRoomSend > 0) {
-    const send = ac.createGain();
-    send.gain.value = musicRoomSend;
-    bus.connect(send);
-    send.connect(roomSend);
-    musicState.room = send;
-  }
+  routeMusic();
+  setOnRoomChange(routeMusic);
   ['pad', 'arp', 'bass', 'drums', 'tension', 'mel', 'amb'].forEach(k => {
     const g = ac.createGain();
     g.gain.value = 0;
