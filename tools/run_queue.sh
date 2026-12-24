@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# .tasks/queue.txt の票を、種類（レーン）ごとに回す。使う手順と、止まったときの対処は .opencode/queue-guide.md。
+# .tasks/queue.txt の票を、種類（レーン）ごとに回す。使う手順と、止まったときの対処は .opencode/run-guide.md。
 #
 #   tools/run_queue.sh            回す（Mac がスリープしないよう caffeinate の下で動く）
 #   tools/run_queue.sh --dry-run  何をどのレーンでどの順に回すかだけ出す（DRY=1 でも同じ）。ロック・ログ・状態のページに触れない
