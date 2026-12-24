@@ -29,6 +29,256 @@ const FREIGHT: [number, number][] = [
 const SIGNAL_Z = -2428;
 const TOWER_Z = -2470;
 const COAL_Z = -2548;
+const YARD_SHEDS: ShedSpec[] = [
+  { x: 44, z: -2396, w: 12, d: 22, h: 7.8, saw: false },
+  { x: 58, z: -2436, w: 14, d: 22, h: 8.5, saw: true },
+  { x: 50, z: -2476, w: 12, d: 22, h: 7.8, saw: false },
+  { x: 60, z: -2516, w: 12, d: 22, h: 8.5, saw: true },
+  { x: 46, z: -2556, w: 14, d: 22, h: 9, saw: false },
+  { x: 58, z: -2596, w: 12, d: 22, h: 7.8, saw: true },
+];
+const YARD_WAGON_GAPS = [-2416, -2456, -2496, -2536, -2576];
+const YARD_WAGON_X = [40, 42, 41, 42, 40];
+const YARD_COAL: [number, number][] = [
+  [36.5, -2415],
+  [36.2, -2458],
+  [36.5, -2590],
+];
+const TOWN_HOUSES: HouseSpec[] = [
+  { x: -34, z: -2402, w: 12, d: 10, h: 9 },
+  { x: -57, z: -2410, w: 11, d: 11, h: 10.5 },
+  { x: -33, z: -2448, w: 11, d: 9, h: 7.5 },
+  { x: -56, z: -2454, w: 13, d: 12, h: 12 },
+  { x: -35, z: -2492, w: 13, d: 10, h: 10 },
+  { x: -58, z: -2498, w: 11, d: 10, h: 8 },
+  { x: -34, z: -2536, w: 12, d: 11, h: 9.5 },
+  { x: -57, z: -2542, w: 12, d: 9, h: 7.5 },
+  { x: -35, z: -2580, w: 11, d: 10, h: 8.5 },
+  { x: -58, z: -2586, w: 12, d: 11, h: 10 },
+];
+const TOWN_CHIMNEYS: [number, number, number][] = [
+  [-40, -2424, 22],
+  [-50, -2506, 25],
+  [-63, -2558, 21],
+];
+const FAR_FACTORIES: ShedSpec[] = [
+  { x: -32, z: -2618, w: 14, d: 20, h: 11, saw: false },
+  { x: -48, z: -2638, w: 12, d: 18, h: 14, saw: false },
+  { x: -64, z: -2618, w: 12, d: 20, h: 10, saw: false },
+  { x: 44, z: -2620, w: 14, d: 20, h: 12, saw: false },
+  { x: 58, z: -2640, w: 12, d: 18, h: 14, saw: false },
+  { x: 70, z: -2624, w: 10, d: 20, h: 10, saw: false },
+];
+const POLE_X = 29;
+const POLE_Z = Array.from({ length: 10 }, (_, i) => -2384 - i * 24);
+const SLEEPER_BUNDLES: [number, number][] = [
+  [23.3, -2404],
+  [35, -2462],
+  [23.3, -2570],
+];
+const SWITCH_Z = [-2442, -2528];
+const NEAR_SIGNS: [number, number, number][] = [
+  [24.1, -2396, 0.15],
+  [34.9, -2444, -0.2],
+  [24.1, -2496, 0.1],
+  [34.9, -2562, 0.2],
+];
+const NEAR_DRUMS: [number, number][] = [
+  [34.7, -2402],
+  [35.4, -2402.5],
+  [35, -2403.3],
+  [24, -2477.5],
+  [24.7, -2478.3],
+  [24.2, -2479.2],
+  [34.8, -2512],
+  [35.2, -2512.8],
+];
+
+interface ShedSpec {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  saw: boolean;
+}
+
+interface HouseSpec {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+}
+
+function addRoofPrism(
+  b: Build,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  length: number,
+  seg: number,
+  color: number,
+): void {
+  b.cyl(r, r, length, color, x, y, z, { rx: -Math.PI / 2, seg });
+}
+
+function addYardSheds(stone: Build, zHi: number, zLo: number): void {
+  for (const shed of YARD_SHEDS) {
+    if (shed.z < zLo || shed.z >= zHi) continue;
+    const gy = groundY(shed.x, shed.z);
+    const bodyH = shed.h - 3.2;
+    stone.box(shed.w, bodyH, shed.d, COLOR.gunmetal, shed.x, gy + bodyH / 2, shed.z, { c: 0.25 });
+    if (shed.saw) {
+      for (const j of [-1, 0, 1]) {
+        addRoofPrism(stone, shed.x + j * (shed.w / 3), gy + bodyH + 0.65, shed.z, 2.3, shed.d, 3, COLOR.ironDark);
+      }
+    } else {
+      addRoofPrism(stone, shed.x, gy + bodyH, shed.z, 3.2, shed.d + 0.4, 4, COLOR.soot);
+    }
+  }
+}
+
+function addYardWagons(metal: Build, zHi: number, zLo: number): void {
+  for (let i = 0; i < YARD_WAGON_GAPS.length; i++) {
+    const zMid = YARD_WAGON_GAPS[i];
+    const x = YARD_WAGON_X[i];
+    for (const dz of [-3.9, 3.9]) {
+      const z = zMid + dz;
+      if (z < zLo || z >= zHi) continue;
+      const gy = groundY(x, z);
+      metal.box(3, 2.2, 6.6, i % 2 ? COLOR.soot : COLOR.ironDark, x, gy + 1.85, z, { taper: [0.9, 1], c: 0.1 });
+    }
+  }
+}
+
+function addYardCoal(stone: Build, zHi: number, zLo: number): void {
+  for (const [x, z] of YARD_COAL) {
+    if (z < zLo || z >= zHi) continue;
+    stone.cyl(0.25, 2.1, 1.3, COLOR.soot, x, groundY(x, z) + 0.62, z, { seg: 6, c: 0.04 });
+  }
+}
+
+function addCrane(metal: Build, zHi: number, zLo: number): void {
+  const x = 37.5;
+  const z = -2500;
+  if (z < zLo || z >= zHi) return;
+  const gy = groundY(x, z);
+  metal
+    .box(3.2, 1, 3.2, COLOR.ironDark, x, gy + 0.5, z, { c: 0.06 })
+    .cyl(0.75, 1.15, 15.8, COLOR.gunmetal, x, gy + 8.7, z, { seg: 6 })
+    .box(2.4, 1.8, 2.4, COLOR.dark, x, gy + 17.3, z, { c: 0.08 })
+    .box(17, 0.55, 0.7, COLOR.ironDark, x - 4.5, gy + 17.8, z, { c: 0.04 })
+    .box(2.6, 1.2, 1.5, COLOR.soot, x + 4.6, gy + 17.2, z, { c: 0.05 })
+    .pipe([x - 13, gy + 17.6, z], [x - 13, gy + 9, z], 0.06, COLOR.soot, 4)
+    .ball(0.35, COLOR.dark, x - 13, gy + 8.8, z, { det: 0, c: 0.04 });
+}
+
+function addTownHouses(stone: Build, random: () => number, zHi: number, zLo: number): void {
+  for (let i = 0; i < TOWN_HOUSES.length; i++) {
+    const house = TOWN_HOUSES[i];
+    if (house.z < zLo || house.z >= zHi) continue;
+    const gy = groundY(house.x, house.z);
+    const bodyH = house.h - 3.5;
+    const wall = i % 2 ? COLOR.soot : COLOR.ironDark;
+    stone.box(house.w, bodyH, house.d, wall, house.x, gy + bodyH / 2, house.z, { c: 0.18 });
+    addRoofPrism(stone, house.x, gy + bodyH, house.z, 3.5, house.d + 0.5, 4, COLOR.dark);
+    if (i % 10 === 0) {
+      const lit = random() < 0.6 ? COLOR.candle : COLOR.warmLight;
+      stone.box(0.9, 1.2, 0.12, lit, house.x, gy + bodyH * 0.55, house.z + house.d / 2 + 0.05, {
+        glow: 1.1,
+        c: 0.01,
+      });
+    }
+  }
+}
+
+function addTownChimneys(stone: Build, zHi: number, zLo: number): void {
+  for (const [x, z, h] of TOWN_CHIMNEYS) {
+    if (z < zLo || z >= zHi) continue;
+    stone.cyl(0.85, 1.35, h, COLOR.ironDark, x, groundY(x, z) + h / 2, z, { seg: 6 });
+  }
+}
+
+function addFarFactories(stone: Build, zHi: number, zLo: number): void {
+  for (const factory of FAR_FACTORIES) {
+    if (factory.z < zLo || factory.z >= zHi) continue;
+    const gy = groundY(factory.x, factory.z);
+    const bodyH = factory.h - 3.2;
+    stone.box(factory.w, bodyH, factory.d, COLOR.soot, factory.x, gy + bodyH / 2, factory.z, { c: 0.2 });
+    addRoofPrism(stone, factory.x, gy + bodyH, factory.z, 3.2, factory.d + 0.4, 4, COLOR.ironDark);
+  }
+}
+
+function addPolesAndWires(metal: Build, zHi: number, zLo: number): void {
+  for (const z of POLE_Z) {
+    if (z < zLo || z >= zHi) continue;
+    const gy = groundY(POLE_X, z);
+    metal
+      .cyl(0.11, 0.17, 7, COLOR.wood, POLE_X, gy + 3.5, z, { seg: 6 })
+      .box(2.6, 0.14, 0.14, COLOR.dark, POLE_X, gy + 6.55, z, { c: 0.02 });
+  }
+  for (let i = 0; i < POLE_Z.length - 1; i++) {
+    const z0 = POLE_Z[i];
+    const z1 = POLE_Z[i + 1];
+    const mid = (z0 + z1) / 2;
+    if (mid < zLo || mid >= zHi) continue;
+    for (const off of [-1, 0, 1]) {
+      const x = POLE_X + off;
+      const y0 = groundY(x, z0) + 6.55;
+      const y1 = groundY(x, z1) + 6.55;
+      const yMid = (y0 + y1) / 2 - 0.45;
+      metal
+        .pipe([x, y0, z0], [x, yMid, mid], 0.035, COLOR.soot, 4)
+        .pipe([x, yMid, mid], [x, y1, z1], 0.035, COLOR.soot, 4);
+    }
+  }
+}
+
+function addSleeperBundles(stone: Build, zHi: number, zLo: number): void {
+  for (const [x, z] of SLEEPER_BUNDLES) {
+    if (z < zLo || z >= zHi) continue;
+    const gy = groundY(x, z);
+    for (let j = 0; j < 3; j++) {
+      stone.box(2.6, 0.14, 0.32, COLOR.wood, x, gy + 0.09 + j * 0.15, z + (j - 1) * 0.04, {
+        ry: (j - 1) * 0.03,
+        c: 0.02,
+      });
+    }
+  }
+}
+
+function addSwitches(metal: Build, zHi: number, zLo: number): void {
+  for (const z of SWITCH_Z) {
+    if (z < zLo || z >= zHi) continue;
+    const x = 28.2;
+    const gy = groundY(x, z);
+    metal
+      .box(0.65, 0.42, 0.9, COLOR.ironDark, x, gy + 0.21, z, { c: 0.03 })
+      .cyl(0.05, 0.07, 1.1, COLOR.dark, x, gy + 0.75, z, { rz: 0.45, seg: 4 })
+      .pipe([x - 0.3, gy + 0.12, z], [x - 1.4, gy + 0.1, z + 0.25], 0.035, COLOR.soot, 4);
+  }
+}
+
+function addNearSigns(metal: Build, zHi: number, zLo: number): void {
+  for (const [x, z, ry] of NEAR_SIGNS) {
+    if (z < zLo || z >= zHi) continue;
+    const gy = groundY(x, z);
+    metal
+      .cyl(0.06, 0.08, 2.6, COLOR.ironDark, x, gy + 1.3, z, { seg: 4 })
+      .box(0.85, 0.7, 0.1, COLOR.grey, x, gy + 2.55, z, { ry, c: 0.03 });
+  }
+}
+
+function addDrums(metal: Build, zHi: number, zLo: number): void {
+  const colors = [COLOR.rust, COLOR.gunmetal, COLOR.dark, COLOR.oliveDark];
+  for (let i = 0; i < NEAR_DRUMS.length; i++) {
+    const [x, z] = NEAR_DRUMS[i];
+    if (z < zLo || z >= zHi) continue;
+    metal.cyl(0.27, 0.3, 0.88, colors[i % colors.length], x, groundY(x, z) + 0.44, z, { seg: 6, c: 0.03 });
+  }
+}
 
 function addTrack(b: Build, x: number, zHi: number, zLo: number): void {
   const depth = zHi - zLo;
@@ -252,6 +502,8 @@ function addGarage(stone: Build, metal: Build): void {
 export function makeStation(scene: THREE.Scene, mats: WorldMaterials): void {
   const rng = createRng(73);
   const random = (): number => rng.next();
+  const extraRng = createRng(137);
+  const extraRandom = (): number => extraRng.next();
   const count = Math.round((Z_START - Z_END) / SECTION);
   for (let i = 0; i < count; i++) {
     const zHi = Z_START - i * SECTION;
@@ -272,7 +524,37 @@ export function makeStation(scene: THREE.Scene, mats: WorldMaterials): void {
     if (COAL_Z >= zLo && COAL_Z < zHi) addCoalHeap(stone, random, 23, COAL_Z);
     addCrates(stone, random, zHi, zLo, groundY(PLATFORM_X, zMid) + 1);
     addLampPosts(metal, zHi, zLo);
+    addYardSheds(stone, zHi, zLo);
+    addYardWagons(metal, zHi, zLo);
+    addYardCoal(stone, zHi, zLo);
+    addCrane(metal, zHi, zLo);
+    addTownHouses(stone, extraRandom, zHi, zLo);
+    addTownChimneys(stone, zHi, zLo);
+    addPolesAndWires(metal, zHi, zLo);
+    addSleeperBundles(stone, zHi, zLo);
+    addSwitches(metal, zHi, zLo);
+    addNearSigns(metal, zHi, zLo);
+    addDrums(metal, zHi, zLo);
     if (i === count - 1) addGarage(stone, metal);
+    put(scene, metal.mesh(mats.steelMat, mats.glow), 0, 0, 0);
+    put(scene, stone.mesh(mats.conc, mats.glow), 0, 0, 0);
+  }
+  for (const zHi of [Z_END, Z_END - SECTION]) {
+    const zLo = zHi - SECTION;
+    const metal = new Build();
+    const stone = new Build();
+    addYardSheds(stone, zHi, zLo);
+    addYardWagons(metal, zHi, zLo);
+    addYardCoal(stone, zHi, zLo);
+    addCrane(metal, zHi, zLo);
+    addTownHouses(stone, extraRandom, zHi, zLo);
+    addTownChimneys(stone, zHi, zLo);
+    addFarFactories(stone, zHi, zLo);
+    addPolesAndWires(metal, zHi, zLo);
+    addSleeperBundles(stone, zHi, zLo);
+    addSwitches(metal, zHi, zLo);
+    addNearSigns(metal, zHi, zLo);
+    addDrums(metal, zHi, zLo);
     put(scene, metal.mesh(mats.steelMat, mats.glow), 0, 0, 0);
     put(scene, stone.mesh(mats.conc, mats.glow), 0, 0, 0);
   }
