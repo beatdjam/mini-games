@@ -2,12 +2,9 @@
 // button that opens the frame again. The words and rows come from pure models; the draws below make the DOM from them.
 // The frame also owns the fight's four way-on buttons while it shows: it moves them under itself and puts them back.
 import { el, t } from '@engine/core/index.ts';
-import { musicVolume, sfx } from '@engine/audio/index.ts';
+import { musicVolume } from '@engine/audio/index.ts';
 import type { ArenaExample } from '../../data/arena.ts';
 import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
-import { SFX_GAP, SFX_TUNE } from '../../data/sfx.ts';
-import type { BattleOutcome } from '../../logic/battle.ts';
-import type { DiveEnd } from '../../logic/dive.ts';
 import { heading } from '../parts/headings.ts';
 import { reasonNode } from '../reasons.ts';
 import { faceImage } from '../parts/faces.ts';
@@ -22,7 +19,7 @@ import type {
   ArenaExpRowModel,
   ArenaGainModel,
 } from '../result/rewardModel.ts';
-import type { BattleResultModel, ArenaResultSound, ArenaResultModel } from '../result/battleModel.ts';
+import type { BattleResultModel, ArenaResultModel } from '../result/battleModel.ts';
 import type {
   DiveFloorRowModel,
   DiveResultModel,
@@ -32,6 +29,7 @@ import type {
   BatchDiveRowModel,
   BatchDiveResultModel,
 } from '../result/diveModel.ts';
+import { duckResultMusic, playOutcomeSound, playResultSfx, playDiveEndSfx, playRewardSfx } from '../result/sound.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -48,19 +46,6 @@ export function clearResultLossReason(): void {
 
 function setFirstLossReason(title: string | null): void {
   firstLossReasonTitle = title;
-}
-
-// The result frame's music: a jingle plays over the screen's song, and the frame ducks the song while it covers the
-// stage. The page keeps the jingle's timer, so it says here whether a jingle already holds the music down.
-export interface ResultAudio {
-  jinglePlaying(): boolean;
-  playJingle(kind: JingleKind): void;
-}
-
-let resultAudio: ResultAudio = { jinglePlaying: () => false, playJingle: () => {} };
-
-export function setResultAudio(audio: ResultAudio): void {
-  resultAudio = audio;
 }
 
 // The examples of the parts the last first win showed, in the order the reveal panel draws them.
@@ -877,45 +862,4 @@ function textLine(text: string): HTMLElement {
   line.className = 'result-line';
   line.textContent = text;
   return line;
-}
-
-// The frame ducks the screen's song while it covers the stage, unless a jingle is already playing (its timer restores
-// the volume when it ends).
-function duckResultMusic(open: boolean): void {
-  if (resultAudio.jinglePlaying()) return;
-  musicVolume(open ? MUSIC_TUNE.resultDuck : 1);
-}
-
-function playOutcomeSound(jingle: JingleKind | null): void {
-  if (jingle) resultAudio.playJingle(jingle);
-  else duckResultMusic(true);
-}
-
-// The result's own sound: a win and a loss are the jingle's effect, and a time-up draw is the lower pair.
-function playResultSfx(outcome: BattleOutcome): void {
-  if (outcome !== 'draw') return;
-  sfx('gl.timeout', SFX_GAP['gl.timeout']);
-}
-
-function playDiveEndSfx(end: DiveEnd): void {
-  if (end === 'clear') return; // the victory jingle already plays
-  const name = end === 'wipe' ? 'gl.wipe' : 'gl.diveReturn';
-  sfx(name, SFX_GAP[name]);
-}
-
-// The conquest, the companion who joins, and the skill or slot the new rank opens, each a beat after the last.
-function playRewardSfx(sound: ArenaResultSound): void {
-  let delay = SFX_TUNE.rewardDelayMs;
-  if (sound.conquered) {
-    // the conquest jingle already plays the fanfare; only the companions and the skills follow it
-    if (!resultAudio.jinglePlaying()) window.setTimeout(() => sfx('gl.conquest', SFX_GAP['gl.conquest']), delay);
-    delay += SFX_GAP['gl.conquest'];
-  }
-  if (sound.recruited > 0) {
-    window.setTimeout(() => sfx('gl.recruit', SFX_GAP['gl.recruit']), delay);
-    delay += SFX_GAP['gl.recruit'];
-  }
-  if (sound.unlocks > 0 || sound.rewards > 0) {
-    window.setTimeout(() => sfx('gl.skillOpen', SFX_GAP['gl.skillOpen']), delay);
-  }
 }

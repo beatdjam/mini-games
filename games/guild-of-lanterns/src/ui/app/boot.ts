@@ -13,7 +13,7 @@ import { renderElementChart } from '../parts/elementChart.ts';
 import { applySoundSettings, renderSoundSettings } from '../parts/soundSettings.ts';
 import { renderRetreat } from '../screens/departure.ts';
 import { showClearIfWon } from '../screens/guild.ts';
-import { setResultAudio } from '../screens/result.ts';
+import { setResultAudio } from '../result/sound.ts';
 import { eventLine } from '../fight/events.ts';
 import { FightSession } from '../fight/session.ts';
 import { paintWatchRun } from '../screens/watch.ts';
