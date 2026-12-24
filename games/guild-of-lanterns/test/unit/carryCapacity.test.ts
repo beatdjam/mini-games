@@ -7,7 +7,7 @@ import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../
 import { addDiveCarry, diveCarryAmount, diveCarryWeight } from '../../src/logic/guild/carry.ts';
 import { retreatHolds, type RetreatView } from '../../src/logic/retreat.ts';
 import { ARENA_SAVE_VERSION, guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
-import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
+import { guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
 import { allLeaguesConqueredGuild } from '../fixtures.ts';
 
 const NEVER = { when: { kind: 'never' } } as const;

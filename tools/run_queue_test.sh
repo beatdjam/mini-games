@@ -13,7 +13,7 @@ ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 git -C "$D" init -q
 git -C "$D" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 mkdir -p "$D/tools" "$D/.tasks"
-cp "$SRC/run_queue.sh" "$SRC/queue_status.py" "$D/tools/"
+cp "$SRC/run_queue.sh" "$SRC/oc_common.sh" "$SRC/queue_status.py" "$D/tools/"
 T=$D/.tasks
 out=$D/out.txt
 
@@ -219,7 +219,7 @@ EOS
 mkrepo() { # フォルダ
   local r=$1
   mkdir -p "$r/tools" "$r/.tasks"
-  cp "$SRC/run_queue.sh" "$SRC/queue_status.py" "$r/tools/"
+  cp "$SRC/run_queue.sh" "$SRC/oc_common.sh" "$SRC/queue_status.py" "$r/tools/"
   git -C "$r" init -q
   git -C "$r" config user.email t@t
   git -C "$r" config user.name t

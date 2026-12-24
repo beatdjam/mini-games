@@ -6,7 +6,7 @@ import { pick, rand, wrapAngle } from '@engine/core/index.ts';
 import { ringAngles } from '@engine/world/index.ts';
 import { sfx } from '@engine/audio/index.ts';
 import { BOSS_META } from '../../data/bosses.ts';
-import { level } from '../../world/level.ts';
+import { level } from '../../world/levelState.ts';
 import { fanAt, ring, shootHoming } from '../../world/entities.ts';
 import { player } from '../player.ts';
 import { damagePlayer } from '../combat.ts';

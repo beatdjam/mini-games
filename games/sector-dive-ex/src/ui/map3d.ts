@@ -12,7 +12,7 @@ import { createFloorMap3D } from '@engine/ui/index.ts';
 import type { FloorMap3D, FloorMapMarker, FloorMapVolume } from '@engine/ui/index.ts';
 import { building } from '../world/building.ts';
 import type { Building } from '../world/building.ts';
-import { level } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { player, run } from '../actors/player.ts';
 import { bossAreaOn } from '../core/bossArea.ts';
 import { stageInfo } from '../core/stages.ts';

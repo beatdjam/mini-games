@@ -7,7 +7,7 @@ import { angDiff, clamp, damp, forward, yawTo } from './math.ts';
 import { postAt, sight } from './night.ts';
 import { footY } from './terrain.ts';
 import type { Enemy, Game, Man, MortarZone } from './types.ts';
-import { clearShot, wallStops } from './walls.ts';
+import { byTheHole, clearShot, wallStops } from './walls.ts';
 
 interface Order {
   x: number;
@@ -46,6 +46,14 @@ function behindMech(g: Game, m: Man, s: Scene): Order {
   const z = g.mech.z - s.fz * back + s.fx * side;
   return { x, z, run: Math.hypot(x - m.x, z - m.z) > 22 && s.underFire ? 6.4 : 7.4 };
 }
+// The last few walk beside the convoy, one to a lorry, on the side the mech is not on.
+function besideLorry(g: Game, m: Man, s: Scene): Order | null {
+  const lorries = g.march?.trucks.filter(t => !t.dead) ?? [];
+  const lorry = lorries[s.live.length - 1 - m.slot];
+  if (!lorry || s.live.length <= lorries.length) return null;
+  const side = m.slot % 2 ? 1 : -1;
+  return { x: lorry.x + side * 2.3, z: lorry.z - 1, run: 7.4 };
+}
 function orderFor(g: Game, m: Man, s: Scene): Order {
   if (m.task === 'cheer' || m.task === 'watch') return { x: m.gx, z: m.gz, run: 7.8 };
   const zone = g.zones.find(z => z.t > 0.3 && Math.hypot(m.x - z.x, m.z - z.z) < z.r + 0.5);
@@ -65,22 +73,7 @@ function orderFor(g: Game, m: Man, s: Scene): Order {
     if (g.t > m.until && (g.mech.z < m.z + 6 || g.t > m.until + 4)) m.task = 'follow';
     return { x: m.gx, z: m.gz, run: g.t < m.rushUntil ? 13 : 8.2 };
   }
-  return behindMech(g, m, s);
-}
-// a wall between him and his place: go by the hole, or wait at the foot of it
-function byTheHole(g: Game, m: Man, o: Order): void {
-  for (const w of g.walls) {
-    const goingIn = m.z > w.z + 1.2 && o.z < w.z + 1.2;
-    const goingOut = m.z < w.z - 1.2 && o.z > w.z - 1.2;
-    if (!goingIn && !goingOut) continue;
-    const p = w.gap;
-    if (!p) o.z = m.z > w.z ? w.z + 2.4 : w.z - 2.4;
-    else if (Math.abs(m.x - clamp(m.x, p.x0 + 1.4, p.x1 - 1.4)) > 0.05 && Math.abs(m.z - w.z) < 14) {
-      o.x = clamp(m.x, p.x0 + 1.8, p.x1 - 1.8);
-      o.z = m.z > w.z ? Math.min(m.z, w.z + 4) : Math.max(m.z, w.z - 4);
-    } else o.x = clamp(o.x, p.x0 + 1.6, p.x1 - 1.6);
-    return;
-  }
+  return besideLorry(g, m, s) ?? behindMech(g, m, s);
 }
 interface Moved {
   toGo: number; // distance to his place before the step
@@ -123,6 +116,7 @@ function moveMan(g: Game, m: Man, o: Order, s: Scene, dt: number): Moved {
 }
 // lost for this long, he turns up behind the mech
 function catchUp(g: Game, m: Man, dt: number): void {
+  if (g.mission === 'church') return; // they hold the sandbags wherever it goes
   m.farT = Math.hypot(m.x - g.mech.x, m.z - g.mech.z) > 45 ? m.farT + dt : 0;
   if (m.farT <= 9) return;
   m.farT = 0;

@@ -15,36 +15,55 @@ export function mergeDefaults<T extends Obj>(d: T, s: Obj): T {
   return d;
 }
 // returns { data, raw }: data = defaults with the save merged in, raw = the save as stored (null if none / unreadable),
-// so the game can convert data from older versions by looking at raw
+// so the game can convert data from older versions by looking at raw. The two share nothing: a conversion that changes
+// data still finds the stored values in raw
 export function loadStore<T extends Obj>(key: string, defaults: () => T): { data: T; raw: Obj | null } {
   const d = defaults();
   try {
-    const s = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (s && typeof s === 'object') return { data: mergeDefaults(d, s), raw: s };
+    const text = localStorage.getItem(key) ?? 'null',
+      s = JSON.parse(text);
+    if (s && typeof s === 'object' && !Array.isArray(s)) return { data: mergeDefaults(d, s), raw: JSON.parse(text) };
   } catch (e) {}
   return { data: d, raw: null };
 }
 // One step of a versioned save's conversion: `to` is the version whose shape the function makes, and `migrate` changes
-// the save (the defaults with the stored values merged in) to that shape. `raw` is the save as stored.
-export type StoreMigration<T> = [to: number, migrate: (data: T, raw: Obj) => void];
+// the save (the defaults with the stored values merged in) to that shape, in place. `raw` is the save as stored.
+// It returns undefined, not void: a function that builds a new save and returns it would pass as void, and its result
+// would be dropped without a word.
+export type StoreMigration<T> = [to: number, migrate: (data: T, raw: Obj) => undefined];
 // Converts a versioned save to `version`. A stored save without `v` counts as version 0, and every step above the
 // stored version runs in order. `data` is the defaults with the save merged in; `raw` is the save as stored (null when
-// there is none).
+// there is none). Throws when the steps are not in rising order or one goes past `version` (it would run on every load);
+// on the dev server and in tests also when a step returns something (a value typed any gets past StoreMigration).
 export function migrateStore<T extends { v: number }>(
   data: T,
   raw: Obj | null,
   version: number,
   migrations: readonly StoreMigration<T>[],
 ): T {
+  migrations.forEach(([to], n) => {
+    if (n > 0 && to <= migrations[n - 1]![0]) throw new Error(`migrateStore: the step to ${to} is out of order`);
+    if (to > version) throw new Error(`migrateStore: the step to ${to} is past the version ${version}`);
+  });
   const v = typeof raw?.v === 'number' ? raw.v : 0;
-  if (raw) for (const [to, migrate] of migrations) if (to > v) migrate(data, raw);
+  if (raw)
+    for (const [to, migrate] of migrations) {
+      if (to <= v) continue;
+      const returned: unknown = migrate(data, raw);
+      if (import.meta.env.DEV && returned !== undefined)
+        throw new Error(`migrateStore: the step to ${to} returned a value; it has to change data in place`);
+    }
   data.v = version;
   return data;
 }
-export function saveStore(key: string, obj: unknown) {
+// never throws; false when the save was not stored (storage full or blocked)
+export function saveStore(key: string, obj: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(obj));
-  } catch (e) {}
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 export function clearStore(key: string) {
   try {

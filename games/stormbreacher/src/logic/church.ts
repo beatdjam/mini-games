@@ -1,17 +1,17 @@
 // Mission 2, until dawn: nothing to take, eight wounded men to keep. Each part asks for a different way to stand.
 import { CHURCH_Z, HOME } from '../data/field.ts';
-import { FIRST_ROSTER, RECRUIT_NAMES, WOUNDED_NAMES } from '../data/names.ts';
+import { FIRST_ROSTER, WOUNDED_NAMES } from '../data/names.ts';
 import { CHURCH, type EnemyKind, MAX_ENEMIES } from '../data/tune.ts';
-import { addMan, count, lose, newId, say, spawnEnemy } from './combat.ts';
+import { addMan, count, lose, markRam, newId, say, spawnEnemy, chat } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { clamp, damp, yawTo } from './math.ts';
 import { postAt } from './night.ts';
+import { freeNames, recruits } from './roster.ts';
 import { groundY } from './terrain.ts';
 import type { Game, Night, Objective, Wounded } from './types.ts';
 import { newWalker, stepWalker } from './walker.ts';
 
-export const CHURCH_ZONE = 10;
-const RESCUE = 2; // the part in which the four outside are brought in
+const CHURCH_ZONE = 10;
 const DARK = 3;
 const MECH_Z = CHURCH_Z - 4.5;
 
@@ -27,10 +27,10 @@ export const emptyNight = (): Night => ({
   ramSeen: false,
   checkpoint: { part: 0, men: [], wounded: [], fallen: [], lost: 0 },
 });
-function layDown(g: Game, i: number, x: number, z: number, outside: boolean): void {
+function layDown(g: Game, i: number, name: string, x: number, z: number, outside: boolean): void {
   g.wounded.push({
     id: newId(),
-    name: WOUNDED_NAMES[i % WOUNDED_NAMES.length],
+    name,
     x,
     z,
     y: groundY(x, z),
@@ -46,8 +46,7 @@ function layDown(g: Game, i: number, x: number, z: number, outside: boolean): vo
 function postMen(g: Game, men: { name: string; vet: boolean }[]): void {
   men.forEach((who, i) => {
     const p = postAt(i, men.length);
-    const m = addMan(g, p.x, p.z);
-    m.name = who.name;
+    const m = addMan(g, p.x, p.z, who.name);
     m.vet = who.vet;
     m.maxHp = who.vet ? CHURCH.vetHp : CHURCH.recruitHp;
     m.hp = m.maxHp;
@@ -71,33 +70,33 @@ export function setUpChurch(g: Game, roster: readonly string[]): void {
   g.held = 9999;
   g.focus = { x: 0, z: CHURCH_Z - 2 };
   const vets = (roster.length ? roster : FIRST_ROSTER).slice(0, 12);
-  const recruits = RECRUIT_NAMES.slice(0, Math.max(0, CHURCH.men - vets.length));
-  postMen(g, [...vets.map(name => ({ name, vet: true })), ...recruits.map(name => ({ name, vet: false }))]);
-  for (let i = 0; i < 4; i++) layDown(g, i, -3.6 + i * 2.4, HOME.z + (i % 2) * 1.6, false);
+  const fresh = recruits(g, CHURCH.men - vets.length, vets);
+  postMen(g, [...vets.map(name => ({ name, vet: true })), ...fresh.map(name => ({ name, vet: false }))]);
+  for (let i = 0; i < 4; i++) layDown(g, i, WOUNDED_NAMES[i], -3.6 + i * 2.4, HOME.z + (i % 2) * 1.6, false);
   const outside: [number, number][] = [
     [-13, 23],
     [-4.5, 28],
     [6, 27],
     [14.5, 22],
   ];
-  outside.forEach(([x, far], i) => layDown(g, 4 + i, x, CHURCH_Z - far, true));
+  outside.forEach(([x, far], i) => layDown(g, 4 + i, WOUNDED_NAMES[4 + i], x, CHURCH_Z - far, true));
   save(g);
 }
 export function retryChurch(g: Game): void {
   const c = g.night.checkpoint;
   Object.assign(g.mech, { x: 0, z: MECH_Z, yaw: 0, press: Math.min(45, g.deaths * 15) });
-  const men = c.men.slice();
-  while (men.length < CHURCH.minMen) {
-    men.push({ name: RECRUIT_NAMES[(g.deaths * 3 + men.length) % RECRUIT_NAMES.length], vet: false });
-  }
-  g.men = [];
-  postMen(g, men);
-  g.wounded = c.wounded.map(w => ({ ...w, hp: CHURCH.woundedHp, by: 0 }));
-  // others are carried in, so a thin night can still be held
-  for (let i = 0; g.wounded.length < CHURCH.minWounded; i++)
-    layDown(g, 8 + ((g.deaths + i) % 4), -3.6 + i * 2.4, HOME.z + 1.6 + (i % 2) * 1.6, false);
   g.fallen = [...c.fallen];
   g.lostMen = c.lost;
+  const names = c.men.map(m => m.name);
+  const fresh = recruits(g, CHURCH.minMen - names.length, names);
+  g.men = [];
+  postMen(g, [...c.men, ...fresh.map(name => ({ name, vet: false }))]);
+  g.wounded = c.wounded.map(w => ({ ...w, hp: CHURCH.woundedHp, by: 0 }));
+  // others are carried in, so a thin night can still be held
+  const there = g.wounded.map(w => w.name);
+  freeNames(g, WOUNDED_NAMES, CHURCH.minWounded - there.length, there).forEach((name, i) =>
+    layDown(g, i, name, -3.6 + i * 2.4, HOME.z + 1.6 + (i % 2) * 1.6, false),
+  );
   g.zone = CHURCH_ZONE;
   const { ramSeen } = g.night;
   g.night = { ...emptyNight(), part: c.part, dark: c.part === DARK ? 1 : 0, ramSeen, checkpoint: c };
@@ -169,6 +168,7 @@ function front(g: Game): Objective {
     say(g, 'sergeant', 'houndsRight', 2);
   });
   once(g, 'right', t > 20, () => comeIn(g, 'grunt', 6, 0.55));
+  once(g, 'chat', t > 23, () => chat(g, 'churchChat1', 1));
   once(g, 'last', t > 27, () => {
     comeIn(g, 'hound', 4, -0.7);
     comeIn(g, 'grunt', 5, 0);
@@ -255,6 +255,7 @@ function dark(g: Game): Objective {
     say(g, 'sergeant', 'dark', 2.6, true);
   });
   once(g, 'light', t > 3.4, () => say(g, 'sergeant', 'light', 4));
+  once(g, 'chat', t > 15, () => chat(g, 'churchChat2', 3));
   const beat = Math.floor((t - 3) / 5.4);
   if (t > 3 && t < 34 && n.beat !== beat) {
     n.beat = beat;
@@ -297,9 +298,6 @@ export function stepChurch(g: Game, dt: number): void {
     lose(g, 'wounded');
     return;
   }
-  const objective = PARTS[n.part](g, dt);
-  g.objective = objective;
-  const ram = g.enemies.filter(e => e.kind === 'ram' && e.hp > 0).sort((a, b) => b.z - a.z)[0];
-  if (ram) objective.alt = { key: g.mech.press >= 20 ? 'ramReady' : 'ramWait', x: ram.x, z: ram.z };
+  g.objective = PARTS[n.part](g, dt);
+  markRam(g, g.objective);
 }
-export const isRescuing = (g: Game): boolean => g.mission === 'church' && g.night.part === RESCUE;

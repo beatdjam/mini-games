@@ -1,7 +1,19 @@
-import { expect, test } from 'vitest';
-import { actx, audioInit, noiseBurst, sweepTone } from '../src/audio/audio.ts';
-import { clearKsCache, pluck, pluckCached } from '../src/audio/pluck.ts';
-import { grainPoints, playLayers, type Layer } from '../src/audio/recipe.ts';
+import { expect, test, vi } from 'vitest';
+import {
+  SFX,
+  actx,
+  audioInit,
+  audioNow,
+  noiseBurst,
+  setVolumes,
+  sfx,
+  sfxLayers,
+  sweepTone,
+  unlockAudio,
+} from '../src/audio/audio.ts';
+import { bgmVolume, mixOut, setActx, sfxMaster } from '../src/audio/audioCore.ts';
+import { clearKsCache, ksBuffer, pluck, pluckCached } from '../src/audio/pluck.ts';
+import { grainPoints, playHeldLayers, playLayers, type Layer } from '../src/audio/recipe.ts';
 import { setRoom } from '../src/audio/room.ts';
 import { playVoices } from '../src/audio/voice.ts';
 import {
@@ -11,10 +23,13 @@ import {
   type MusicStyle,
   bossArrangement,
   chordOf,
+  musicInit,
   musicState,
+  musicVolume,
   playStep,
   setMusic,
   setMusicMix,
+  stopMusic,
 } from '../src/audio/music.ts';
 import { eq, near, ok } from './helpers.ts';
 
@@ -374,4 +389,201 @@ test('an FM layer puts a modulator beside its carrier, and a scatter keeps its s
   const grain = { count: 26, from: 0.08, to: 0.85, lenMin: 0.004, lenMax: 0.015, seed: 26 };
   eq(JSON.stringify(grainPoints(grain)), JSON.stringify(grainPoints(grain)), 'the same seed places the same grains');
   ok(JSON.stringify(grainPoints(grain)) !== JSON.stringify(grainPoints({ ...grain, seed: 27 })), 'a new seed moves');
+});
+
+test('sfx: a gap (ms) holds back the same sound, not another one; sfxLayers shares it', () => {
+  audioInit();
+  let now = 1e6;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now),
+    made = vi.spyOn(AudioContext.prototype, 'createOscillator');
+  const played: string[] = [];
+  SFX['t.a'] = () => played.push('a');
+  SFX['t.b'] = () => played.push('b');
+  try {
+    sfx('t.a', 100);
+    now += 99;
+    sfx('t.a', 100);
+    sfx('t.b', 100);
+    expect(played).toEqual(['a', 'b']);
+    sfxLayers('t.a', 100, [{ type: 'sine', gain: { peak: 0.01 }, dur: 0.01 }]);
+    expect(made, 'held back by the same gap').not.toHaveBeenCalled();
+    now += 1;
+    sfxLayers('t.a', 100, [{ type: 'sine', gain: { peak: 0.01 }, dur: 0.01 }]);
+    expect(made).toHaveBeenCalledTimes(1);
+    sfx('t.a', 100);
+    expect(played, 'the layers count for the gap').toEqual(['a', 'b']);
+    sfx('t.a');
+    expect(played, 'no gap').toEqual(['a', 'b', 'a']);
+  } finally {
+    clock.mockRestore();
+    made.mockRestore();
+    delete SFX['t.a'];
+    delete SFX['t.b'];
+  }
+});
+test('sfx: before the first tap nothing plays and nothing throws', () => {
+  audioInit();
+  const ac = actx;
+  const run = vi.fn();
+  SFX['t.early'] = run;
+  setActx(null);
+  try {
+    sfx('t.early');
+    playLayers(0, [{ type: 'sine', gain: { peak: 0.01 }, dur: 0.01 }]);
+    playHeldLayers(0, [{ type: 'sine', gain: { peak: 0.01 }, dur: 0.01 }])();
+    eq(audioNow(), 0);
+    expect(run).not.toHaveBeenCalled();
+  } finally {
+    setActx(ac);
+    delete SFX['t.early'];
+  }
+});
+test('volumes: setVolumes reaches both buses at once; the pause duck stays on top of it', () => {
+  audioInit();
+  const target = vi.spyOn(musicState.bus!.gain, 'setTargetAtTime'),
+    full = 0.32,
+    keep = bgmVolume;
+  try {
+    setVolumes(1, 0.6);
+    near(sfxMaster!.gain.value, full, 1e-6);
+    setVolumes(0.5, 0.25);
+    near(sfxMaster!.gain.value, full / 2, 1e-6);
+    near(target.mock.lastCall![0], 0.2 * 0.25, 1e-9);
+    musicVolume(0.5);
+    near(target.mock.lastCall![0], 0.2 * 0.25 * 0.5, 1e-9, 'quieter while paused');
+    setVolumes(0, 0.5);
+    eq(sfxMaster!.gain.value, 0);
+    near(target.mock.lastCall![0], 0.2 * 0.5 * 0.5, 1e-9, 'the duck stays until it is changed');
+  } finally {
+    musicVolume(1);
+    setVolumes(1, keep);
+    target.mockRestore();
+  }
+});
+test('music: a song asked for before the audio starts plays once it does; stopMusic drops it', () => {
+  audioInit();
+  const { bus, layers, timer, room } = musicState;
+  MUSIC_STYLES.early = { bpm: 80, root: 40, scale: 'minor', prog: [0], padWave: 'sine', padCut: 800 };
+  const start = () => {
+    musicInit();
+    clearInterval(musicState.timer!);
+  };
+  try {
+    stopMusic();
+    musicState.bus = null;
+    setMusic('early');
+    eq(musicState.name, null, 'nothing to play it on yet');
+    start();
+    eq(musicState.name, 'early');
+    stopMusic();
+    eq(musicState.name, null);
+    musicState.bus = null;
+    setMusic('early');
+    stopMusic();
+    start();
+    eq(musicState.name, null, 'asked for, then stopped');
+  } finally {
+    Object.assign(musicState, { bus, layers, timer, room, want: null, name: null, st: null });
+    delete MUSIC_STYLES.early;
+  }
+});
+test('unlockAudio: every kind of input tries again until the audio runs, then no more', () => {
+  audioInit();
+  let state = 'suspended';
+  const spy = vi.spyOn(BaseAudioContext.prototype, 'state', 'get').mockImplementation(() => state as AudioContextState),
+    resume = vi.spyOn(AudioContext.prototype, 'resume').mockResolvedValue(undefined),
+    tap = (type: string) => document.dispatchEvent(new Event(type));
+  try {
+    unlockAudio();
+    tap('pointerdown');
+    tap('touchend');
+    expect(resume).toHaveBeenCalledTimes(2);
+    state = 'running';
+    tap('click');
+    state = 'suspended';
+    tap('pointerdown');
+    expect(resume, 'it stopped listening').toHaveBeenCalledTimes(2);
+  } finally {
+    spy.mockRestore();
+    resume.mockRestore();
+  }
+});
+test('a held sound goes on until its stop runs, every layer of it', () => {
+  audioInit();
+  const stops = [
+    vi.spyOn(OscillatorNode.prototype, 'stop'),
+    vi.spyOn(AudioBufferSourceNode.prototype, 'stop'),
+    vi.spyOn(AudioScheduledSourceNode.prototype, 'stop'),
+  ];
+  const count = () => stops.reduce((n, s) => n + s.mock.calls.length, 0);
+  try {
+    const stop = playHeldLayers(0, [
+      { type: 'triangle', pitch: { from: 110, to: 220 }, gain: { peak: 0.01 }, dur: 0.1 },
+      { type: 'noise', filter: { kind: 'bandpass', from: 900 }, gain: { peak: 0.01 }, dur: 0.1 },
+    ]);
+    eq(count(), 0, 'no end is set');
+    stop();
+    eq(count(), 2);
+  } finally {
+    stops.forEach(s => s.mockRestore());
+  }
+});
+
+test('a cached string keeps a buffer for each cutoff, so a dull note does not come back bright', () => {
+  audioInit();
+  clearKsCache();
+  // how much the wave jumps from one sample to the next: the brighter, the more
+  const edge = (buf: AudioBuffer): number => {
+    const d = buf.getChannelData(0).subarray(5000, 10000);
+    let jumps = 0,
+      level = 0;
+    for (let i = 1; i < d.length; i++) {
+      jumps += Math.abs(d[i]! - d[i - 1]!);
+      level += Math.abs(d[i]!);
+    }
+    return jumps / level;
+  };
+  try {
+    const dull = ksBuffer(actx!, 220, 400),
+      bright = ksBuffer(actx!, 220, 8000);
+    ok(edge(bright) > edge(dull) * 1.5, `bright ${edge(bright)}, dull ${edge(dull)}`);
+    eq(ksBuffer(actx!, 220, 400), dull, 'each is made once');
+    eq(ksBuffer(actx!, 220), ksBuffer(actx!, 220, 4000), 'no cutoff is the default one');
+  } finally {
+    clearKsCache();
+  }
+});
+test('a room asked for, changed or removed while the music plays takes the music with it', () => {
+  audioInit();
+  const bus = musicState.bus!,
+    room = { seconds: 0.1, decay: 2, damping: 3000, wet: 0.3, musicSend: 0.2 },
+    links = new Set<AudioNode>(),
+    connect = bus.connect.bind(bus) as (to: AudioNode) => AudioNode,
+    disconnect = bus.disconnect.bind(bus) as () => void;
+  // follow what the bus is joined to
+  bus.connect = ((to: AudioNode) => (links.add(to), connect(to))) as typeof bus.connect;
+  bus.disconnect = (() => (links.clear(), disconnect())) as typeof bus.disconnect;
+  try {
+    setRoom(room);
+    ok(mixOut, 'the room is there');
+    expect([...links]).toEqual([mixOut, musicState.room]);
+    near(musicState.room!.gain.value, 0.2, 1e-6);
+    const before = musicState.room;
+    setRoom({ ...room, musicSend: 0.5 });
+    expect([...links], 'the old send is gone').toEqual([mixOut, musicState.room]);
+    ok(musicState.room !== before);
+    near(musicState.room!.gain.value, 0.5, 1e-6);
+    // a song that names its own send keeps it in the new room
+    musicState.st = { bpm: 80, root: 40, scale: 'minor', prog: [0], padWave: 'sine', padCut: 800, send: 0.9 };
+    setRoom(room);
+    near(musicState.room!.gain.value, 0.9, 1e-6);
+    setRoom(null);
+    expect([...links]).toEqual([actx!.destination]);
+    eq(musicState.room, null);
+  } finally {
+    musicState.st = null;
+    setRoom(null);
+    Reflect.deleteProperty(bus, 'connect');
+    Reflect.deleteProperty(bus, 'disconnect');
+  }
 });

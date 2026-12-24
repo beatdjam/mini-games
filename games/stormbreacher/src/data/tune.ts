@@ -54,6 +54,7 @@ export const RETURN = {
 };
 // The enemy line keeps time: reload, level the rifles, fire together.
 export const SALVO = { rest: 2.3, aim: 0.95, fire: 1.35, range: 32, shots: 5 };
+export const CUT_SEC = 5.2; // the cutscene of the second wave going down
 export const SAPPERS = { men: 4, sec: 10, thickSec: 15, near: 27, fuseSec: 3 };
 export const MORTAR = { r: 4.2, sec: 2.2 };
 export type EnemyKind = 'grunt' | 'hound' | 'nest' | 'tank' | 'ram' | 'target' | 'sniper' | 'barge';
@@ -83,6 +84,7 @@ export const CHURCH = {
 export const WALKER = { hits: 3, start: -62, stop: -21, speed: 0.95, aimSec: 3.6, firstWait: 6, wait: 5.2, line: 2.9 };
 // The drill: pressure for the first lesson, and the old gun's seconds
 export const DRILL_TUNE = { take: 20, reload: 2.2, aim: 4, hold: 12 };
+export const TANK = { range: 62, lockSec: 1.25, reload: 3.4, keep: 27, half: 3 };
 export const NEST = { cycle: 4.1, warm: 0.75, fire: 2.35, everySec: 0.105, menShare: 0.62 };
 // The marches
 export const MARCH = {
@@ -91,7 +93,7 @@ export const MARCH = {
   vetHp: 80,
   recruitHp: 60,
   gruntHp: 24,
-  truckHp: 260,
+  truckHp: 340,
   truckSpeed: 4.4,
   truckGap: 9, // m between the lorries, and behind the mech
   truckShare: 0.4, // of the shots go to the lorries

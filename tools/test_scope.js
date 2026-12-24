@@ -36,9 +36,13 @@ const noTestFiles = new Set([
   '.gitignore',
   'tools/run_queue.sh',
   'tools/run_queue_test.sh',
+  'tools/oc_common.sh',
+  'tools/oc_start.sh',
+  'tools/oc_start_test.sh',
   'tools/queue_mark.sh',
   'tools/queue_mark_test.sh',
   'tools/queue_status.py',
+  'tools/queue_status_test.sh',
   'tools/build_updates.py',
   'tools/check_changelog.py',
   'tools/check_doc_facts.py',
@@ -52,7 +56,6 @@ const noTestFiles = new Set([
   '.prettierrc.json',
   '.prettierignore',
   '.dependency-cruiser.cjs',
-  '.dependency-cruiser-known-violations.json',
 ]);
 const noTestFolders = ['.claude/', '.opencode/', 'tools/trailer/'];
 const buildTestFiles = new Set(['index.html', 'privacy.html', 'tools/build.test.ts', 'vitest.build.config.ts']);

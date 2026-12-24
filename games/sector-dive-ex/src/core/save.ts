@@ -9,7 +9,7 @@ import {
   milestoneBelow,
   type ModeTune,
 } from '../data/progress.ts';
-import { isTouch } from '@engine/core/index.ts';
+import { isTouch, type StoreMigration } from '@engine/core/index.ts';
 import { decodeStore, encodeStore, loadStore, mergeDefaults, prefGet, prefSet, saveStore } from '@engine/core/index.ts';
 import { setVolumes } from '@engine/audio/index.ts';
 // Save data: defaults and conversions from older versions (reading / writing is engine/src/core/store.ts)
@@ -116,7 +116,7 @@ export const defaultSave = (): SaveData => ({
 // the old fields (from before the level, 2026-10-17) are read once and then left out of the save
 type LegacySave = SaveData & { canReboot?: boolean; pres?: { count: number; pts: number; up: Record<string, number> } };
 // each mark is read from the save as stored, so a save that has it missing is converted the same way as one with the old value
-function migrateTo1(out: SaveData, raw: Record<string, any>) {
+function migrateTo1(out: SaveData, raw: Record<string, any>): undefined {
   // stageV 2: convert stage numbers saved under the old layout
   if (raw.stageV !== 2) {
     const conv = (st: number) => Math.floor(st / 5) * 4 + [0, 1, 2, 2, 3][st % 5];
@@ -171,7 +171,7 @@ export const milestoneAtOrAbove = (tier: number): number =>
 // a depth stay where they were. The boss area sits on a milestone, so its halved depth rounds up to the next one. A
 // suspended dive's building is dropped: at a new depth the same seed may lay it out another way, so the dive goes on
 // from the start of that depth (a checkpoint in the boss area keeps its place)
-function migrateTo2(out: SaveData) {
+function migrateTo2(out: SaveData): undefined {
   const depth = (tier: number) => Math.floor(tier / DEPTH_SCALE);
   const stage = (s: number) => depth(Math.floor(s / PER)) * PER + (s % PER);
   out.shortcut = depth(out.shortcut);
@@ -188,7 +188,7 @@ function migrateTo2(out: SaveData) {
   }
 }
 // the conversions from older versions, in order (to = the version whose shape the function makes)
-const MIGRATIONS: [to: number, migrate: (out: SaveData, raw: Record<string, any>) => void][] = [
+const MIGRATIONS: StoreMigration<SaveData>[] = [
   [1, migrateTo1],
   [2, migrateTo2],
 ];

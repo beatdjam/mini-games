@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CHURCH_Z, GATE_Z } from '../data/field.ts';
 import type { MarchId } from '../data/routes.ts';
+import { CUT_SEC } from '../data/tune.ts';
 import { clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -9,10 +10,10 @@ import type { Game } from '../logic/types.ts';
 import { holeAt } from '../logic/walls.ts';
 import type { Ctx } from './ctx.ts';
 import type { FoeView } from './foeView.ts';
+import { modelOf } from './standWalls.ts';
 
 // how far to the side the eye may go in the marches: no house fronts and no tower may swallow it
 const EYE_HALF: Record<MarchId, number> = { bridge: 16, town: 12.4, station: 16, capital: 19 };
-const CUT_SEC = 5.2; // the cutscene of the second wave (logic/beach.ts)
 export interface CameraView {
   draw: (c: Ctx, dt: number) => void;
   start: (c: Ctx) => void;
@@ -142,13 +143,14 @@ export function createCameraView(foes: FoeView): CameraView {
       if (w?.opens !== 'sappers') continue;
       const hide = fighting && eyeZ < wall.z + 2.5 && g.mech.z > wall.z + 1;
       for (const p of wall.parts) {
-        const broken = !!p.need && w.parts.some(q => !q.alive && Math.abs(q.cx - (p.cx ?? 0)) < 0.5);
+        const broken = w.parts.some(q => !q.alive && modelOf(c.world.walls, w, q) === p);
         if (p.mesh) p.mesh.visible = !broken && !hide;
       }
     }
     for (const n of foes.nests) {
       const { z } = n.model.position;
-      if (eyeZ < z + 4 && eyeZ > z - 14 && g.mech.z > z + 1) n.model.visible = false;
+      const near = Math.hypot(n.model.position.x - c.stage.camera.position.x, z - eyeZ) < 10;
+      if (near || (eyeZ < z + 4 && eyeZ > z - 14 && g.mech.z > z + 1)) n.model.visible = false;
     }
   }
   return {

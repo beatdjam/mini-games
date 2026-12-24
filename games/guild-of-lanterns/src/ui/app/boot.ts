@@ -1,5 +1,6 @@
 // The page's startup: load the saves, build the stage and the board, fill the choices, wire the buttons and keep the
-// screens running. The screens are in navigation.ts, the fight's start and settle in run.ts and the music in music.ts.
+// screens running. The walk between the screens is in navigation.ts, the build and fight screens in buildScreen.ts and
+// fightScreen.ts, the fight's start and settle in run.ts and the music in music.ts.
 import { setRoom, unlockAudio } from '@engine/audio/index.ts';
 import { el, t } from '@engine/core/index.ts';
 import { DUNGEON_IDS } from '../../data/dungeons.ts';
@@ -13,7 +14,7 @@ import { renderElementChart } from '../parts/elementChart.ts';
 import { applySoundSettings, renderSoundSettings } from '../parts/soundSettings.ts';
 import { renderRetreat } from '../screens/departure.ts';
 import { showClearIfWon } from '../screens/guild.ts';
-import { setResultAudio } from '../screens/result.ts';
+import { setResultAudio } from '../result/sound.ts';
 import { eventLine } from '../fight/events.ts';
 import { FightSession } from '../fight/session.ts';
 import { paintWatchRun } from '../screens/watch.ts';
@@ -22,23 +23,11 @@ import { LEVELS } from '../save.ts';
 import { type BatchInput } from './batch.ts';
 import { devToolsEnabled } from './dev.ts';
 import {
-  activeMember,
-  activeRules,
   addDiveParty,
-  battleBackdrop,
-  battleInProgress,
-  changed,
-  clampSelection,
-  dungeonId,
   enterFight,
   focusWatchParty,
   guildPanes,
-  initNavigation,
-  isArenaMode,
-  isDiveMode,
-  isDungeonMode,
   leaveFight,
-  moveFormationTo,
   openBuild,
   openDiveParty,
   openDungeonDeparture,
@@ -48,27 +37,28 @@ import {
   openLeagueMatch,
   openNextArenaMatch,
   rememberDivePartyAndReturn,
-  renderBoard,
-  renderBuildScreen,
-  renderBuildTitle,
-  renderFightSeats,
-  renderHits,
   renderLocation,
-  renderParty,
-  renderReach,
   replayRun,
-  resetBattle,
   resumeGuildDive,
   returnGuildDive,
-  sceneNow,
-  selectMember,
-  setSpeed,
-  showEnemyHelp,
   showLeagueMatches,
-  skipToResult,
   startTrial,
-  unitLabel,
 } from './navigation.ts';
+import { renderFightSeats } from './fightScreen.ts';
+import { renderBuildScreen, renderBuildTitle } from './buildScreen.ts';
+import {
+  changed,
+  moveFormationTo,
+  renderBoard,
+  renderHits,
+  renderParty,
+  renderReach,
+  selectMember,
+  showEnemyHelp,
+} from './buildEdit.ts';
+import { battleInProgress, initPlayback, resetBattle, setSpeed, skipToResult } from './playback.ts';
+import { activeMember, activeRules, clampSelection, unitLabel } from './party.ts';
+import { battleBackdrop, dungeonId, isArenaMode, isDiveMode, isDungeonMode, sceneNow } from './mode.ts';
 import { playJingle, jinglePlaying } from './music.ts';
 import {
   currentGuildDive,
@@ -190,7 +180,7 @@ export function startPage(): void {
   preloadBackdrops();
   // The result frame ducks the scene's song, and its jingle is the page's own timer.
   setResultAudio({ jinglePlaying, playJingle: kind => playJingle(kind, sceneNow()) });
-  initNavigation({
+  initPlayback({
     startRun,
     startGuildDiveFloor,
     resumeGuildBatch,

@@ -18,6 +18,7 @@ import { createSkyView } from './sky.ts';
 import { makeAudio } from './sound.ts';
 import { createSquadView, type SquadView } from './squadView.ts';
 import { createStage } from './stage.ts';
+import { standWalls } from './standWalls.ts';
 import { makeWorld, U } from './world.ts';
 
 const INTRO = { sec: 5.8, skipTo: 5.7, radio: 0.5, hit: 1.7 }; // the landing craft's approach (s)
@@ -113,7 +114,7 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
       hud.reset();
       guns.reset(ctx);
       scenery.reset(ctx);
-      for (const w of world.walls) for (const p of w.parts) if (p.mesh) p.mesh.visible = true;
+      standWalls(world.walls, g.walls);
       camera.start(ctx);
       if (g.march) {
         hud.messages.big(t(`big.${g.march.id}`), t(`big.${g.march.id}Sub`));

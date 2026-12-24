@@ -4,7 +4,7 @@ import { COLOR } from '../../data/colors.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
 import { put, solidGeometry } from './put.ts';
-import type { SearchLight, WorldMaterials, WorldSolid } from './types.ts';
+import type { SearchLight, WorldMaterials } from './types.ts';
 
 const SAND_BAG_COLORS = [COLOR.sandbag, COLOR.sandbagLight, COLOR.sandbagDark];
 
@@ -61,7 +61,7 @@ void main() {
   gl_FragColor=vec4(c*a*.34*k,1.);
 }`;
 
-function addHedgehogs(scene: THREE.Scene, mats: WorldMaterials, random: () => number, solids: WorldSolid[]): void {
+function addHedgehogs(scene: THREE.Scene, mats: WorldMaterials, random: () => number): void {
   const build = new Build();
   for (const [rx, ry] of HEDGE_ANGLES) {
     build.box(0.34, 4.4, 0.34, '#4b3a30', 0, 1.1, 0, { rx, ry, c: 0.03 });
@@ -83,7 +83,6 @@ function addHedgehogs(scene: THREE.Scene, mats: WorldMaterials, random: () => nu
       new THREE.Vector3(1, 1, 1),
     );
     hedge.setMatrixAt(count++, matrix);
-    solids.push({ x, z, r: 1.1, h: 2 });
   }
   hedge.count = count;
   scene.add(hedge);
@@ -114,7 +113,6 @@ function addRuin(
   scene: THREE.Scene,
   mats: WorldMaterials,
   random: () => number,
-  solids: WorldSolid[],
   x: number,
   z: number,
   ry: number,
@@ -139,7 +137,6 @@ function addRuin(
     build.box(width, height, depth, colorDark, boxX, 0.2, boxZ, { ry: boxRy, rz: boxRz });
   }
   put(scene, build.mesh(mats.conc, mats.glow), x, z, groundY(x, z) - 0.2, ry);
-  solids.push({ x, z, r: 2.6, h: 4 });
 }
 
 function addBag(
@@ -201,18 +198,16 @@ function addSearchLights(
   return { coneMat, search };
 }
 
-export interface PropsResult {
-  solids: WorldSolid[];
+interface PropsResult {
   coneMat: THREE.ShaderMaterial;
   search: SearchLight[];
 }
 
 export function makeProps(scene: THREE.Scene, mats: WorldMaterials, random: () => number): PropsResult {
-  const solids: WorldSolid[] = [];
-  addHedgehogs(scene, mats, random, solids);
+  addHedgehogs(scene, mats, random);
   addPosts(scene, mats, random);
-  for (const [x, z, ry, k] of RUINS) addRuin(scene, mats, random, solids, x, z, ry, k);
+  for (const [x, z, ry, k] of RUINS) addRuin(scene, mats, random, x, z, ry, k);
   for (const [x, z, ry, len] of BAGS) addBag(scene, mats, random, x, z, ry, len);
   const { coneMat, search } = addSearchLights(scene, random);
-  return { solids, coneMat, search };
+  return { coneMat, search };
 }

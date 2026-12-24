@@ -48,3 +48,17 @@ test('streams: not seeded, a stream draws from Math.random', () => {
     random.mockRestore();
   }
 });
+
+test('streams: one salt used twice is refused, since the two streams would draw the same numbers', () => {
+  expect(() => createStreams({ a: 1, b: 1 })).toThrow('b');
+  // the same 32 bits
+  expect(() => createStreams({ a: 1, b: 2 ** 32 + 1 })).toThrow('b');
+});
+
+test('streams: not seeded, the draws stay in range', () => {
+  const r = createStreams(SALT).stream('field');
+  const seen = new Set(Array.from({ length: 200 }, () => r.randi(1, 3)));
+  expect([...seen].sort()).toEqual([1, 2, 3]);
+  expect(r.shuffle([1, 2, 3]).sort()).toEqual([1, 2, 3]);
+  expect(['x', 'y']).toContain(r.pick(['x', 'y']));
+});

@@ -1,7 +1,7 @@
 // Mission 1, the landing: what comes in each zone, what is said, and where the objective points.
 import { GATE_Z } from '../data/field.ts';
-import { SQUAD } from '../data/tune.ts';
-import { alive, count, say, spawnEnemy } from './combat.ts';
+import { CUT_SEC, SQUAD } from '../data/tune.ts';
+import { alive, count, say, spawnEnemy, chat } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { clamp, damp } from './math.ts';
 import type { Game, Objective, WallPart } from './types.ts';
@@ -9,7 +9,6 @@ import { nextWall } from './walls.ts';
 import { gruntWave, houndWave } from './waves.ts';
 
 const HELD_TO = [30, -44, -98, -178, -260]; // the ground behind this z is ours, by zone
-const CUT_SEC = 5.2;
 const NEST_X = [-21, 0.5]; // the two machine guns on the sea wall
 const NEST_Z = -77.5;
 const GATE_NEST_X = 15.5; // and one on each side of the gate
@@ -57,6 +56,7 @@ function wire(g: Game): Objective {
     startMortars(g, 8.5);
     say(g, 'sergeant', 'mortar', 3.2);
   });
+  once(g, 'chat', g.zoneT > 11, () => chat(g, 'beachChat1', 2));
   once(g, 'enough', m.press > 40 && m.z < -14, () => say(g, 'hq', 'enough', 3));
   return { key: 'wire', x: clamp(m.x, -20, 20), z: -38, need: 25 };
 }
@@ -97,6 +97,10 @@ function seaWall(g: Game, dt: number): Objective {
     if (g.sappers) return;
     houndWave(g, 3, 1);
     say(g, 'sergeant', 'hounds', 3);
+  });
+  once(g, 'seaChat', g.zoneT > 13, () => {
+    chat(g, 'beachChat2', 4);
+    say(g, 'sergeant', 'beachAnswer', 3.4);
   });
   if (trickling(g, dt, 6)) {
     g.trickle = 9;

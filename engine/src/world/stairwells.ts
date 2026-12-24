@@ -325,9 +325,6 @@ export function placeLink(
   }
 }
 
-// The places for a courtyard that needs a square of `side` tiles (see addCourt): where that square is
-// wall on the most floors next to each other (two at least), and how many floors that is
-
 // is every floor tile of the building walked to from the start room, taking the stairs and lifts (cover tiles aside)
 export function allReached(
   maps: TileMapData[],

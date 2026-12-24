@@ -1,19 +1,18 @@
 // The enemies, one kind at a time.
 import { AREAS } from '../data/areas.ts';
 import { CHURCH_Z, HOME } from '../data/field.ts';
-import { MARCH, NEST, PRESSURE, SALVO, SNIPER } from '../data/tune.ts';
+import { MARCH, NEST, PRESSURE, SALVO, SNIPER, TANK } from '../data/tune.ts';
 import { alive, blast, everyone, hurtEnemy, hurtMech, say, shoot } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { angDiff, clamp, damp, forward, lerp, yawTo } from './math.ts';
-import { groundY } from './terrain.ts';
+import { groundY, onRiver } from './terrain.ts';
 import type { Drop, Enemy, Game } from './types.ts';
-import { clearShot, frontZ, wallStops } from './walls.ts';
+import { byTheHole, clearShot, frontZ, wallStops } from './walls.ts';
 
-const BARGE = { cycle: 5.4, fire: 2.6 };
+const BARGE = { cycle: 5.4, fire: 2.6, menShare: 0.85, damage: 6 };
 const GRUNT = { speed: 5.4, tooNear: 7, menShare: 0.62, salvoMenShare: 0.4 };
 const HOUND_SPEED = 11.5;
 const RAM = { speed: 1.9, heldSpeed: 0.2, blast: 9, men: 120 };
-const TANK = { range: 62, lockSec: 1.25, reload: 3.4, keep: 27 };
 
 // Whom a shooter goes for. The sappers and the wounded draw fire first; then `menShare` of the shots go to the squad.
 function pickTarget(g: Game, e: Enemy, menShare: number): Enemy['target'] {
@@ -241,9 +240,12 @@ function stepRam(g: Game, e: Enemy, dist: number, dt: number): void {
     say(g, 'sergeant', 'ramOver', 2.6, true);
   }
   e.yaw = yawTo(e.x, e.z, c.x, c.z);
-  if (d > 0.8) {
-    e.x += ((tx - e.x) / d) * speed * dt;
-    e.z += ((tz - e.z) / d) * speed * dt;
+  const way = { x: tx, z: tz };
+  byTheHole(g, e, way);
+  const toGo = Math.hypot(way.x - e.x, way.z - e.z);
+  if (d > 0.8 && toGo > 0.05) {
+    e.x += ((way.x - e.x) / toGo) * speed * dt;
+    e.z += ((way.z - e.z) / toGo) * speed * dt;
   }
   e.vx = speed;
   if (d >= 1.2) return;
@@ -257,7 +259,8 @@ function stepTank(g: Game, e: Enemy, dist: number, dt: number): void {
   const m = g.mech;
   const want = Math.max(m.z - TANK.keep, e.stop);
   e.vz = damp(e.vz, (e.z < want - 1 ? 1 : 0) * 3.4, 2, dt);
-  e.z += e.vz * dt;
+  const nz = e.z + e.vz * dt;
+  if (!wallStops(g, e.x, e.z, nz, TANK.half)) e.z = nz;
   e.turret += clamp(angDiff(e.turret, yawTo(e.x, e.z, m.x, m.z)), -1.1 * dt, 1.1 * dt);
   e.yaw = Math.PI;
   if (dist >= TANK.range) return;
@@ -318,13 +321,13 @@ function stepSniper(g: Game, e: Enemy, dist: number, dt: number): void {
 function stepBarge(g: Game, e: Enemy, dist: number, dt: number): void {
   const m = g.mech;
   e.vz = damp(e.vz, clamp(m.z - 6 - e.z, -1, 1) * 5, 1, dt);
-  e.z += e.vz * dt;
+  e.z = onRiver(e.z + e.vz * dt);
   const u = (e.t + e.offset) % BARGE.cycle;
   e.warm = u > BARGE.cycle - NEST.warm ? (u - BARGE.cycle + NEST.warm) / NEST.warm : 0;
   e.firing = u < BARGE.fire && dist < 60;
-  if (u < e.cycleWas) e.target = pickTarget(g, e, 0.5);
+  if (u < e.cycleWas) e.target = pickTarget(g, e, BARGE.menShare);
   e.cycleWas = u;
-  const target = targetOf(g, e, 0.5);
+  const target = targetOf(g, e, BARGE.menShare);
   e.yaw = yawTo(e.x, e.z, target.x, target.z);
   if (!e.firing || e.cd > 0) return;
   e.cd = NEST.everySec;
@@ -336,7 +339,7 @@ function stepBarge(g: Game, e: Enemy, dist: number, dt: number): void {
     to: [target.x, target.y + (target === m ? 2.4 : 1), target.z + sweep],
     speed: 54,
     spread: 1,
-    damage: 3.4,
+    damage: BARGE.damage,
     pressure: 0.7,
   });
   g.emit('bargeGun', e);

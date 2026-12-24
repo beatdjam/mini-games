@@ -23,6 +23,7 @@ export {
 export type { StoreMigration } from './store.ts';
 export {
   clamp,
+  clockText,
   createRng,
   distXZ,
   el,
