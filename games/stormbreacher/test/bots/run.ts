@@ -4,6 +4,7 @@ import { newSortie, retrySortie, stepSortie } from '../../src/logic/sortie.ts';
 import type { Controls, Game, GameEvents, Mission } from '../../src/logic/types.ts';
 import { beachBot, newMind } from './beachBot.ts';
 import { churchBot } from './churchBot.ts';
+import { drillBot } from './drillBot.ts';
 
 export interface RunOptions {
   mission: Mission;
@@ -37,7 +38,7 @@ export function runSortie(o: RunOptions): RunResult {
     events[type] = (events[type] ?? 0) + 1;
   });
   const mind = newMind(o.care ?? true, o.seed % 2 === 1);
-  const bot = o.mission === 'church' ? churchBot : beachBot;
+  const bot = { drill: drillBot, beach: beachBot, church: churchBot }[o.mission];
   let frames = 0;
   for (; frames < FPS * (o.maxSec ?? 300) && g.gun.st !== 'done'; frames++) {
     const c = bot(g, mind, o.skill ?? 0.8);

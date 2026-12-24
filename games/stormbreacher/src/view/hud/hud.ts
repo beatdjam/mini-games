@@ -26,6 +26,8 @@ export interface Hud {
 function goalNote(g: Game, o: Objective): string {
   if (o.hits !== undefined) return t('goal.hits', { n: o.hits });
   if (o.home) return t('goal.outside', { n: o.home.left });
+  if (o.targets !== undefined) return t('goal.targets', { n: o.targets });
+  if (o.key === 'drillWait') return '';
   if (o.dawn !== undefined) return '';
   if (o.fuse !== undefined) {
     const cx = g.sappers?.part.cx ?? 0;

@@ -2,8 +2,8 @@
 // glow, draw their line on the ground, and send one heavy shell.
 import * as THREE from 'three';
 import { COLOR } from '../data/colors.ts';
-import { GATE_Z } from '../data/field.ts';
-import { GATE_GUN, SHELL, WALKER } from '../data/tune.ts';
+import { DRILL, GATE_Z } from '../data/field.ts';
+import { DRILL_TUNE, GATE_GUN, SHELL, WALKER } from '../data/tune.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -182,6 +182,26 @@ export function createBigGuns(c: Ctx): BigGuns {
       drift,
     );
   }
+  // the old gun of the drill: the same glow and the same line on the ground
+  function drawDrillGun(ctx: Ctx, dt: number): void {
+    const { g, world } = ctx;
+    const { barrel, maw } = world.drill;
+    const { x, z } = g.mech;
+    const broken = g.lesson.n > 4;
+    const k = g.gun.st === 'aim' ? clamp(g.gun.t / DRILL_TUNE.aim, 0, 1) : 0;
+    barrel.rotation.y = damp(barrel.rotation.y, Math.atan2(x, z - DRILL.cannonZ), 4, dt);
+    barrel.rotation.x = damp(barrel.rotation.x, broken ? 0.3 : -0.06, 4, dt);
+    maw.getWorldPosition(muzzle);
+    heatMuzzle(maw.material, k);
+    glowAt(muzzle, 5 + k * 16, k * k * 1.3);
+    U.beamP.value.x = 0;
+    if (broken && lookRoll() < 0.25) ctx.fx.smoke(muzzle.x, muzzle.y, muzzle.z - 3, 1.4, { l: 3, a: 0.5, vy: 3 });
+    if (k <= 0) return;
+    const l = Math.hypot(x, z - DRILL.cannonZ);
+    laser(ctx, muzzle, p.set(x, 2.4, z - 2.5), 0.04 + k * k * 0.25, 0.5 + k * 2);
+    U.beam.value.set(0, DRILL.cannonZ, x / l, (z - DRILL.cannonZ) / l);
+    U.beamP.value.set(1, 2.9, k, 0);
+  }
   // the shell stopped on the shield, before it is let go
   function drawCaught(ctx: Ctx): void {
     const { gun, mech: m } = ctx.g;
@@ -316,16 +336,18 @@ export function createBigGuns(c: Ctx): BigGuns {
   return {
     draw(ctx, dt) {
       drawFlight(ctx, dt);
+      if (ctx.g.mission !== 'church') walker.root.visible = false;
       if (ctx.g.mission === 'church') drawWalker(ctx, dt);
+      else if (ctx.g.mission === 'drill') drawDrillGun(ctx, dt);
       else {
-        walker.root.visible = false;
         drawGateGun(ctx, dt);
         drawGateFall(ctx, dt);
       }
       drawCaught(ctx);
     },
     shootGate(ctx, x, z) {
-      ctx.world.gun.maw.getWorldPosition(muzzle);
+      const { maw } = ctx.g.mission === 'drill' ? ctx.world.drill : ctx.world.gun;
+      maw.getWorldPosition(muzzle);
       shoot(ctx, muzzle, new THREE.Vector3(x, 2.8, z - 2.6), 4);
     },
     shootWalker(ctx, x, z) {
@@ -335,7 +357,7 @@ export function createBigGuns(c: Ctx): BigGuns {
     sendBack(ctx, d) {
       const m = ctx.g.mech;
       const sec = Math.max(0.2, d.d / SHELL.speed);
-      const rise = ctx.g.mission === 'church' ? 5.5 : 3.5;
+      const rise = { church: 5.5, beach: 3.5, drill: 0 }[ctx.g.mission];
       wayBack = { t: 0, sec, hits: d.ok, rise, x: m.x + d.fx * 3, z: m.z + d.fz * 3, fx: d.fx, fz: d.fz };
     },
     burstWalker(ctx) {

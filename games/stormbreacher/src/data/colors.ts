@@ -17,4 +17,7 @@ export const COLOR = {
   sandbag: 0x6f6248,
   sandbagLight: 0x7b6d50,
   sandbagDark: 0x665a43,
+  ironDark: 0x2b2622,
+  wood: 0x5a4631,
+  candle: 0xffb45c,
 };

@@ -9,6 +9,7 @@ import { seedDice } from '../../src/logic/dice.ts';
 import type { Mission } from '../../src/logic/types.ts';
 import { beachBot, newMind } from '../bots/beachBot.ts';
 import { churchBot } from '../bots/churchBot.ts';
+import { drillBot } from '../bots/drillBot.ts';
 
 const FRAME = 1 / 30;
 let app: App;
@@ -22,7 +23,8 @@ beforeAll(async () => {
 
 function play(mission: Mission, until: () => boolean, maxSec: number): void {
   const mind = newMind();
-  app.pilot = g => (mission === 'church' ? churchBot : beachBot)(g, mind, 0.8);
+  const bot = { drill: drillBot, beach: beachBot, church: churchBot }[mission];
+  app.pilot = g => bot(g, mind, 0.8);
   app.start(mission);
   for (let i = 0; i < maxSec / FRAME && !until(); i++) {
     runSystems(FRAME);
@@ -31,11 +33,22 @@ function play(mission: Mission, until: () => boolean, maxSec: number): void {
 }
 const visible = (id: string): boolean => getComputedStyle(el(id)).display !== 'none';
 
-test('the title offers both missions once the men are loaded', () => {
+test('the title offers the missions once the men are loaded, and the drill first', () => {
   expect(el('#title').classList.contains('gone')).toBe(false);
+  expect(el<HTMLButtonElement>('#goDrill').disabled).toBe(false);
+  expect(el('#goDrill').classList.contains('alt')).toBe(false);
   expect(el<HTMLButtonElement>('#goBeach').disabled).toBe(false);
   expect(el<HTMLButtonElement>('#goChurch').disabled).toBe(false);
   expect(el('#title .lead b').textContent).toBe(t('title.lead3'));
+});
+test('the drill ends with the names of the squad, and goes on to the beach', () => {
+  seedDice(3);
+  play('drill', () => visible('#end'), 120);
+  expect(visible('#end')).toBe(true);
+  expect(el('#end .names').querySelectorAll('b')).toHaveLength(12);
+  el('#next').click();
+  expect(app.view.ctx.g.mission).toBe('beach');
+  expect(visible('#end')).toBe(false);
 });
 test('the beach is played to its result, and the survivors are kept', () => {
   seedDice(4);

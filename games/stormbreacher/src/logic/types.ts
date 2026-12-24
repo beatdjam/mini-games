@@ -1,7 +1,7 @@
 // The state of a sortie. The rules change it, the view reads it.
 import type { EnemyKind } from '../data/tune.ts';
 
-export type Mission = 'beach' | 'church';
+export type Mission = 'drill' | 'beach' | 'church';
 export type Phase = 'play' | 'lost' | 'won';
 export type LostWhy = 'mech' | 'squad' | 'wounded';
 
@@ -57,7 +57,8 @@ export type ManTask =
   | 'plant' // setting charges
   | 'post' // at the sandbags
   | 'fetch' // out to bring a wounded man home
-  | 'cheer';
+  | 'cheer'
+  | 'watch'; // the drill: looks on
 interface Person {
   id: number;
   name: string; // a name id (data/names.ts)
@@ -205,7 +206,14 @@ export type ObjectiveKey =
   | 'rumble'
   | 'walker'
   | 'walkerAim'
-  | 'walkerBack';
+  | 'walkerBack'
+  | 'drillWait'
+  | 'drillTake'
+  | 'drillThrow'
+  | 'drillCharge'
+  | 'drillThrough'
+  | 'drillShell'
+  | 'drillBack';
 export type AltKey = 'crack' | 'thin' | 'thick' | 'ramReady' | 'ramWait';
 export interface Objective {
   key: ObjectiveKey;
@@ -216,6 +224,7 @@ export interface Objective {
   dawn?: number; // 0..1 of the night
   home?: { done: number; all: number; left: number }; // rescue
   hits?: number; // walker
+  targets?: number; // drill: boards still standing
   alt?: { key: AltKey; x: number; z: number }; // a second mark
 }
 
@@ -365,6 +374,8 @@ export interface GameEvents {
   walkFall: null;
   shellBack: { ok: boolean; fx: number; fz: number; d: number };
   dawn: null;
+  lesson: { n: number };
+  drillHit: null;
 }
 export type DamageSource = 'men' | 'charge' | 'blast';
 export type Emit = <K extends keyof GameEvents>(type: K, data: GameEvents[K]) => void;
@@ -409,6 +420,7 @@ export interface Game {
   dry: number; // seconds with nothing to fill the shield
   checkpoint: Checkpoint;
   night: Night;
+  lesson: { n: number; t: number }; // the drill: which one, and seconds into it
   focus: { x: number; z: number } | null; // the enemies gather around this (null: the mech)
   objective: Objective | null;
 }

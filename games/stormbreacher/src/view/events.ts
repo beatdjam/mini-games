@@ -1,6 +1,6 @@
 // What the rules say happened, as light, smoke, sound and words.
 import { t } from '@engine/core/index.ts';
-import { CHURCH_Z, GATE_Z } from '../data/field.ts';
+import { CHURCH_Z, DRILL, GATE_Z } from '../data/field.ts';
 import type { EnemyKind } from '../data/tune.ts';
 import { clamp } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
@@ -22,8 +22,8 @@ export interface Parts {
 }
 type Handlers = { [K in keyof GameEvents]?: (data: GameEvents[K], c: Ctx) => void };
 
-const KILL_SIZE: Record<EnemyKind, number> = { grunt: 0.85, hound: 1.3, nest: 3, tank: 2.6, ram: 2.4 };
-const KILL_CHUNKS: Record<EnemyKind, number> = { grunt: 5, hound: 5, nest: 26, tank: 18, ram: 5 };
+const KILL_SIZE: Record<EnemyKind, number> = { grunt: 0.85, hound: 1.3, nest: 3, tank: 2.6, ram: 2.4, target: 0.7 };
+const KILL_CHUNKS: Record<EnemyKind, number> = { grunt: 5, hound: 5, nest: 26, tank: 18, ram: 5, target: 6 };
 const line = (who: RadioLine['who'], key: string, sec: number): RadioLine => ({ who, key, sec, now: false });
 const around = (r: number): number => lookBetween(-r, r);
 
@@ -302,7 +302,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     cut: () => scenery.sinkShip(),
     gunAim(_d, c) {
       c.sound.charge(5.4);
-      say.big(t('big.gunAim'), t('big.gunAimSub'));
+      if (c.g.mission === 'beach') say.big(t('big.gunAim'), t('big.gunAimSub'));
     },
     gunFire(d, c) {
       guns.shootGate(c, d.x, d.z);
@@ -412,6 +412,24 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     },
   };
 
+  const drill: Handlers = {
+    lesson({ n }, c) {
+      if (n > 1) c.sound.good();
+      const words = ['', t('big.lesson1'), t('big.lesson2'), t('big.lesson3'), t('big.lesson4')][n];
+      if (words) later(n > 1 ? 500 : 0, () => say.big(words));
+    },
+    drillHit(_d, c) {
+      for (let i = 0; i < 4; i++)
+        c.fx.boom(around(2), lookBetween(0.5, 3), DRILL.cannonZ + around(2), lookBetween(1.4, 2.4), {
+          metal: true,
+          chunks: 14,
+          shake: 0.7,
+        });
+      c.sound.boom(2.6, 1);
+      c.feel.flash = 0.4;
+    },
+  };
+
   const common: Handlers = {
     shellBack(d, c) {
       c.sound.breach(1);
@@ -426,7 +444,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.fx.boom(c.g.mech.x, 1, c.g.mech.z, 3, { shake: 1.2, metal: true, chunks: 26 });
     },
   };
-  const handlers: Handlers = { ...shots, ...shield, ...men, ...beach, ...church, ...common };
+  const handlers: Handlers = { ...shots, ...shield, ...men, ...beach, ...church, ...drill, ...common };
   return {
     handle<K extends keyof GameEvents>(type: K, data: GameEvents[K], c: Ctx): void {
       handlers[type]?.(data, c);

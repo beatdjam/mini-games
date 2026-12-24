@@ -82,6 +82,7 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
   function musicLevel(): number {
     const { g, mode } = ctx;
     if (mode === 'title') return 0;
+    if (g.mission === 'drill') return 1;
     if (g.phase === 'won' && g.gun.st === 'done') return 4;
     if (mode === 'intro') return 1;
     if (g.mission === 'church') return NIGHT_MUSIC[g.night.part] ?? 2;

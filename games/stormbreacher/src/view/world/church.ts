@@ -92,9 +92,9 @@ function addChurchSlabsAndCandles(build: Build): void {
     build.box(0.75, 0.1, 2.0, '#8a8468', x - 0.8, groundAt(x, z) + 0.1, CHURCH_Z + z, { c: 0.03 });
   }
   for (const [x, z] of CANDLES) {
-    build.cyl(0.05, 0.05, 2.1, '#2b2622', x, groundAt(x, z) + 1, CHURCH_Z + z, { seg: 5 });
-    build.box(0.3, 0.4, 0.3, '#ffb45c', x, groundAt(x, z) + 2.2, CHURCH_Z + z, { glow: 3.2, c: 0.04 });
-    build.box(0.42, 0.08, 0.42, '#2b2622', x, groundAt(x, z) + 2.46, CHURCH_Z + z, { c: 0.01 });
+    build.cyl(0.05, 0.05, 2.1, COLOR.ironDark, x, groundAt(x, z) + 1, CHURCH_Z + z, { seg: 5 });
+    build.box(0.3, 0.4, 0.3, COLOR.candle, x, groundAt(x, z) + 2.2, CHURCH_Z + z, { glow: 3.2, c: 0.04 });
+    build.box(0.42, 0.08, 0.42, COLOR.ironDark, x, groundAt(x, z) + 2.46, CHURCH_Z + z, { c: 0.01 });
   }
 }
 

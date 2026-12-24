@@ -49,7 +49,7 @@ export function createSkyView(): SkyView {
   return {
     draw(c, dt) {
       const { g } = c;
-      const morning = g.phase === 'won' && g.gun.st === 'done' ? smooth(0.5, 9, g.gun.t) : 0;
+      const morning = g.mission !== 'drill' && g.phase === 'won' && g.gun.st === 'done' ? smooth(0.5, 9, g.gun.t) : 0;
       c.dawn = damp(c.dawn, morning, 2, dt);
       c.dark = g.mission === 'church' ? damp(c.dark, g.night.dark, 2, dt) : 0;
       const flash = lightning(c, dt);

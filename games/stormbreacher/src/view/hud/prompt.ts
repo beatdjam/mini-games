@@ -1,5 +1,5 @@
 // The one line at the bottom that says what to do right now, and with which key.
-import { PRESSURE, WALKER } from '../../data/tune.ts';
+import { PRESSURE, RETURN, WALKER } from '../../data/tune.ts';
 import { chargeReach } from '../../logic/charge.ts';
 import type { Game } from '../../logic/types.ts';
 import { toLine } from '../../logic/walker.ts';
@@ -19,18 +19,26 @@ function forSappers(g: Game, up: boolean): Prompt | null {
 function forBigGuns(g: Game, up: boolean): Prompt | null {
   const { walker } = g.night;
   if (g.gun.st === 'catch') return { ask: 'endure', now: false };
-  if (g.mech.shell) return { keys: 'letShift', ask: g.mission === 'church' ? 'sendBack' : 'sendBackGate', now: true };
+  if (g.mech.shell)
+    return {
+      keys: 'letShift',
+      ask: { church: 'sendBack', beach: 'sendBackGate', drill: 'sendBackGun' }[g.mission],
+      now: true,
+    };
   if (walker?.st === 'aim') {
     if (toLine(g, walker).off >= WALKER.line) return { ask: 'toLine', now: true };
     return up ? { ask: 'keepCatch', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
   }
+  if (g.mission === 'drill' && g.gun.st === 'cracked') return null;
   if (g.gun.st === 'cracked') {
     const { need = 0, x, z } = g.objective ?? { x: 0, z: 0 };
     const near = Math.hypot(x - g.mech.x, z - g.mech.z) < chargeReach(g.mech.press) + 2;
     return near && g.mech.press >= need ? { keys: up ? 'click' : 'shiftClick', ask: 'crack', now: true } : null;
   }
   if (g.gun.st !== 'aim') return null;
-  return up ? { ask: 'keepGate', now: false } : { keys: 'holdShift', ask: 'raise', now: true };
+  return up
+    ? { ask: g.mission === 'drill' ? 'keepCatch' : 'keepGate', now: false }
+    : { keys: 'holdShift', ask: 'raise', now: true };
 }
 function forRam(g: Game, up: boolean): Prompt | null {
   const m = g.mech;
@@ -48,10 +56,26 @@ function forSalvo(g: Game, up: boolean, returns: number): Prompt | null {
   if (salvo.t <= 0.15 || !up || m.took <= 6 || returns >= LET_GO_HINTS || nestFires) return null;
   return { keys: 'letShift', ask: 'letGo', now: true };
 }
+// The drill asks only for what the lesson is about.
+function forLesson(g: Game, up: boolean): Prompt | null {
+  const m = g.mech;
+  const shieldFirst: Prompt = { keys: 'holdShift', ask: 'first', now: false };
+  if (g.lesson.n === 1) return up ? { ask: 'fill', now: false } : { ...shieldFirst, now: true };
+  if (g.lesson.n === 2) {
+    if (!up) return shieldFirst;
+    return m.took > RETURN.fullAt / 2 ? { keys: 'letShift', ask: 'letGo', now: true } : { ask: 'fill', now: false };
+  }
+  if (g.lesson.n !== 3 || m.charge) return null;
+  const { need = 0, z } = g.objective ?? { z: m.z };
+  if (m.press < need) return up ? { ask: 'fill', now: false } : shieldFirst;
+  if (Math.hypot(m.x, z - m.z) > chargeReach(m.press) + 1) return { ask: 'toCrack', now: false };
+  return { keys: up ? 'click' : 'shiftClick', ask: 'crack', now: true };
+}
 // `returns`: how many times the player has thrown fire back so far
 export function promptFor(g: Game, returns: number): Prompt | null {
   const m = g.mech;
   const up = m.guard > 0.5;
+  if (g.mission === 'drill') return forBigGuns(g, up) ?? forLesson(g, up);
   const urgent = forSappers(g, up) ?? forBigGuns(g, up) ?? forRam(g, up) ?? forSalvo(g, up, returns);
   if (urgent) return urgent;
   if (g.mission === 'beach' && g.zone === 0 && !g.flags.raised) return { keys: 'holdShift', ask: 'first', now: false };

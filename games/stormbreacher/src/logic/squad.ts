@@ -21,7 +21,8 @@ interface Scene {
   fx: number;
   fz: number;
 }
-const hasGun = (m: Man): boolean => m.task !== 'cheer' && m.task !== 'plant' && m.task !== 'fetch';
+const hasGun = (m: Man): boolean =>
+  m.task !== 'cheer' && m.task !== 'plant' && m.task !== 'fetch' && m.task !== 'watch';
 
 // out of a mortar circle by the shortest way
 function clearOf(z: MortarZone, m: Man): Order {
@@ -45,7 +46,7 @@ function behindMech(g: Game, m: Man, s: Scene): Order {
   return { x, z, run: Math.hypot(x - m.x, z - m.z) > 22 && s.underFire ? 6.4 : 7.4 };
 }
 function orderFor(g: Game, m: Man, s: Scene): Order {
-  if (m.task === 'cheer') return { x: m.gx, z: m.gz, run: 7.8 };
+  if (m.task === 'cheer' || m.task === 'watch') return { x: m.gx, z: m.gz, run: 7.8 };
   const zone = g.zones.find(z => z.t > 0.3 && Math.hypot(m.x - z.x, m.z - z.z) < z.r + 0.5);
   if (zone) return clearOf(zone, m);
   if (m.task === 'post') return { ...postAt(m.slot, s.live.length), run: 6.5 };
@@ -128,7 +129,7 @@ function catchUp(g: Game, m: Man, dt: number): void {
   m.task = 'follow';
 }
 function crouchOf(g: Game, m: Man, s: Scene, toGo: number): number {
-  if (m.task === 'cheer') return 0;
+  if (m.task === 'cheer' || m.task === 'watch') return 0;
   if (m.task === 'assault') return 0.12;
   const inCover =
     (m.task === 'plant' && toGo < 1) ||

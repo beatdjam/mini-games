@@ -34,6 +34,15 @@ export const parts = {
       .geos(),
   houndLeg: (): BuildGeometries => new Build().box(0.17, 0.85, 0.22, COLOR.dark, 0, -0.38, 0, { c: 0.04 }).geos(),
   // The empire's own shield: a riveted plate on wheels with a charge lashed behind it.
+  // a painted board on a post
+  target: () =>
+    new Build()
+      .box(0.2, 1.6, 0.2, COLOR.wood, 0, 0.8, 0.12)
+      .box(1.7, 1.7, 0.12, '#cbbf9c', 0, 1.75, 0, { c: 0.02 })
+      .cyl(0.68, 0.68, 0.06, '#b0402c', 0, 1.75, 0.07, { rx: Math.PI / 2, seg: 18 })
+      .cyl(0.44, 0.44, 0.07, '#cbbf9c', 0, 1.75, 0.08, { rx: Math.PI / 2, seg: 16 })
+      .cyl(0.2, 0.2, 0.08, '#ff5a30', 0, 1.75, 0.09, { rx: Math.PI / 2, seg: 12, glow: 1.6 })
+      .geos(),
   ramBody: (): BuildGeometries => {
     const body = new Build()
       .box(4.3, 3.1, 0.34, COLOR.grey, 0, 1.95, -0.7, { c: 0.1 })
