@@ -335,6 +335,8 @@ export function spawnEnemy(type: string, x: number, z: number, room: number, dif
 // joins the enemy group; each frame the engine calls updateEnemy (src/actors/enemies.ts)
 // type guards: the fields of a shield / sniper / trooper / repair drone are set by spawnEnemy for exactly those types
 export const isShielded = (e: Enemy): e is Shielded => !e.boss && !!e.def.shield;
+// a shield's full plate: its type's shieldHp at the same depth as its hit points
+export const shieldMax = (e: RegularEnemy): number => e.def.shieldHp! * (e.maxHp / e.def.hp); // called only for a shield
 export const isSniper = (e: Enemy): e is Sniper => !e.boss && !!e.def.sniper;
 export const isTrooper = (e: Enemy): e is Trooper => !e.boss && !!e.def.humanoid;
 export const isMedic = (e: Enemy): e is Medic => !e.boss && !!e.def.medic;

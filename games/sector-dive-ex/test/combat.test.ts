@@ -49,6 +49,30 @@ test('shield: front wears the shield, back hurts, then it breaks', () => {
   removeEnemyMesh(e);
   clearWorld('enemy');
 });
+test('shield: it looks cracked under half of its plate, however deep the enemy is', () => {
+  const crackedAt = (diff: number) => {
+    const e = spawnEnemy('shield', player.x, player.z, -1, diff);
+    if (!isShielded(e)) throw new Error('shield fields');
+    const full = e.shieldHp,
+      whole = e.shieldParts[0]!.material;
+    e.mesh.rotation.y = 0; // facing +z
+    for (let n = 0; n < 100 && e.shieldParts[0]!.material === whole && e.shieldHp > 0; n++) {
+      spawnPBullet(new V3(e.x, e.fy! + 1.6, e.z + 1), new V3(0, 0, -1), 60, full / 50, 0, 0, 0xffffff, 0, {});
+      updatePBullets(0.1);
+    }
+    const share = e.shieldHp / full;
+    removeEnemyMesh(e);
+    clearWorld('enemy');
+    return share;
+  };
+  enemies.slice().forEach(e => {
+    e.dead = true;
+    removeEnemyMesh(e);
+  });
+  clearWorld('enemy');
+  expect(crackedAt(1), 'DEPTH 1').toBeCloseTo(0.48);
+  expect(crackedAt(50), 'deep down').toBeCloseTo(0.48);
+});
 test('rocket: the enemy it strikes takes its direct share on top of the blast', () => {
   enemies.slice().forEach(e => {
     e.dead = true;
