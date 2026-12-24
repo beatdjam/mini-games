@@ -14,7 +14,6 @@ import { level, roomSpot } from '../world/level.ts';
 import { addPickup, dropBits, enemies, removeEnemyMesh, spawnEnemy } from '../world/entities.ts';
 import { bossDown } from './bosses/common.ts';
 import { screenFx, hitDirection, hitMark } from '../ui/hud.ts';
-import { endRun } from '../flow/run.ts';
 import { state } from '../flow/state.ts';
 import { COLOR } from '../data/colors.ts';
 import { player, run } from './player.ts';
@@ -58,6 +57,12 @@ const ROOM_KIT_OFFSET = 0.8; // a cleared room puts the kit / bits this far to e
 const ROOM_BITS_BASE = 6; // bits from a cleared room (+ progress)
 export const kitHealAmount = (): number => Math.round(Math.max(TUNE.kitHeal, player.maxHp * TUNE.kitHealPct));
 
+// what happens when the player's health runs out: ending the run is the flow's job, above this layer, so boot
+// (src/flow/update.ts) hands it in
+let playerDown: () => void;
+export function onPlayerDown(fn: () => void) {
+  playerDown = fn;
+}
 // from: where the hit came from (the attacker or the blast), for the direction arc; none for floors and your own blasts
 export function damagePlayer(d: number, from?: { x: number; z: number }) {
   if (player.inv > 0 || state !== 'play') return;
@@ -69,7 +74,7 @@ export function damagePlayer(d: number, from?: { x: number; z: number }) {
   if (from) hitDirection(from.x, from.z);
   if (player.hp <= 0) {
     player.hp = 0;
-    endRun('dead');
+    playerDown();
   }
 }
 

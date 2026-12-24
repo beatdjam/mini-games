@@ -22,8 +22,6 @@ import { stageInfo, stageLabel } from '../core/stages.ts';
 import { bigmap } from '../ui/hud.ts';
 import { renderSettings } from '@engine/ui/index.ts';
 import { setState, show, state } from '../flow/state.ts';
-import { endRun } from '../flow/run.ts';
-import { suspendRun } from '../flow/suspend.ts';
 import { rowsHTML } from '@engine/ui/index.ts';
 
 // the run's own text that was written out in the old language (the language can be switched from the pause screen)
@@ -52,8 +50,7 @@ el('#btnResume').addEventListener('click', () => {
   musicVolume(1);
   requestLock();
 });
-el('#btnAbandon').addEventListener('click', () => endRun('abandon'));
-el('#btnSuspend').addEventListener('click', suspendRun);
+// #btnAbandon and #btnSuspend are set up in src/flow/run.ts and src/flow/goBase.ts: they leave the run
 
 // ---- stats panel ----
 const pct = (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`;

@@ -163,7 +163,7 @@
   - 中断のスナップショットは深いコピーにし、「保存しない項目」を並べる形にする（保存する項目を並べる形だと、項目を足したときの保存漏れに気づけないため）
   - 保存の粒度は、報酬を判定する粒度にそろえる（粒度が粗いと、再開したときに報酬を二重に取れるため）
 - **起動**: 読み込み時は宣言だけにする（`engine/ARCHITECTURE.md` の約束3と6章）。DOM を触らず、`t()` も呼ばない。初期化は関数にし、起動の順番は表で持つ
-- **依存**: dependency-cruiser（`.dependency-cruiser.cjs`、`npm run deps`）で、層の向きと循環を最初から止める（`npm run lint` の中で流れる `npm run deps` は `games/*/src` を見るので、新しいゲームも最初から入る。新しいゲームの違反は、例外のファイル `.dependency-cruiser-known-violations.json` に足さずに直す）
+- **依存**: dependency-cruiser（`.dependency-cruiser.cjs`、`npm run deps`）で、層の向きと循環を最初から止める（`npm run lint` の中で流れる `npm run deps` は `games/*/src` を見るので、新しいゲームも最初から入る。違反を見逃す例外のファイルは置かない。違反が出たら直す）
 - **調整の係数**: 1つの表（Extended の `MODE_TUNE`）と1つの換算関数（Extended の `progressOf`）に集める。表には数値だけを入れ、画面の出し分けや流れの分岐は入れない。置き場所の順は3章
 - **安全網**: リファクタより先に作る
   - pins（決まったシードの生成結果のハッシュ。Extended の `test/pins.test.ts`）
