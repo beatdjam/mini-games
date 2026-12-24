@@ -30,7 +30,7 @@ import { BOT_STYLES, createBot, hallGate, setBot } from '../src/dev/bot.ts';
 import { INPUT } from '@engine/ui/index.ts';
 import { bigmap, cycleMap, map3dWanted, toggleMap, toggleMap3D } from '../src/ui/hud.ts';
 import { map3d, map3dOpen } from '../src/ui/map3d.ts';
-import { keyText } from '../src/ui/input.ts';
+import { keyText } from '../src/ui/keyText.ts';
 import { query } from '@engine/core/index.ts';
 import { TRACK_LOG } from '@engine/core/index.ts';
 import { T, W, activeTileGrid, blocked, tileCenter, tileIndex } from '@engine/world/index.ts';

@@ -85,14 +85,15 @@ import {
 } from '../core/stages.ts';
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
 import { spawnBoss } from '../actors/bosses/common.ts';
-import { keyText, moveKeysText, normalizeWeapons } from '../ui/input.ts';
-import { updateHint, weaponHud } from '../ui/hud.ts';
+import { normalizeWeapons } from '../ui/input.ts';
+import { keyText, moveKeysText } from '../ui/keyText.ts';
+import { updateHint, weaponHud, setPlayUI } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
 import { refreshRunText } from '../screens/pause.ts';
 import { renderBase } from '../screens/base.ts';
 import { showPracticeResult, showRunResult } from '../screens/result.ts';
 import type { RunResultFacts } from '../screens/result.ts';
-import { setPlayUI, setState, show, state } from './state.ts';
+import { setState, show, state } from './state.ts';
 import { checkpoint, resumeRun, saveContinueFrom } from './suspend.ts';
 import { buildAttract } from './attract.ts';
 import { resetFloorEvents, trackLockdownEnd } from './events.ts';

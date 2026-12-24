@@ -7,7 +7,7 @@ import { RARITY, WEAPONS, WEAPON_ORDER } from '../data/weapons.ts';
 import { BOSS_META, BOSS_ORDER } from '../data/bosses.ts';
 import { LOOP_TUNE, RESTRICTIONS, STASH_MAX, TUNE, UPGRADES, isMilestone } from '../data/progress.ts';
 import { BASE_TAB_KEY, basicW, isArcade, persist, save } from '../core/save.ts';
-import { keyText } from '../ui/input.ts';
+import { keyText } from '../ui/keyText.ts';
 import {
   buyUpgrade,
   canStartChallenge,

@@ -53,6 +53,7 @@ import { openPerk } from '../screens/perk.ts';
 import { openLevelUp } from '../screens/levelup.ts';
 import { renderBase } from '../screens/base.ts';
 import { updateEBullets, updatePBullets } from '../actors/bullets.ts';
+import { time, tickClock } from './clock.ts';
 // Per-frame systems of Sector Dive Extended, run by the engine loop (engine/src/core/loop.ts) in this order
 // while the 3D map is up the game stands still: no system of the dive runs, only the map's own (mode 'map')
 LOOP.mode = () => (state === 'play' && map3dWanted() ? 'map' : state);
@@ -85,11 +86,6 @@ const PICKUP_HOVER_Y = 1; // height a kit, chip or weapon rests at above the flo
 const KIT_PICK_R = 1.1; // med kit pick-up radius (m)
 const CHIP_PICK_R = 1.3; // chip pick-up radius (m)
 const WAVE_HIT_WIDTH = 0.6; // shockwave ring thickness that hurts (m)
-// seconds of play time (drives blinking and animations)
-export let time = 0;
-export function tickClock(dt: number) {
-  time += dt;
-}
 // one play step by hand (tests)
 export function update(dt: number) {
   runSystems(dt, 'play');
@@ -342,7 +338,7 @@ function updateFiring(dt: number) {
 }
 
 function updatePlayer(dt: number) {
-  time += dt;
+  tickClock(dt);
   // the dive's own clock (ARCADE's clear time): it runs only while the game is played, so a pause or a suspend leaves it
   run.time = (run.time ?? 0) + dt;
   // the 3D map is up on a PC: the move keys turn the map, the player stands still

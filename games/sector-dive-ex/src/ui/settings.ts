@@ -21,7 +21,7 @@ import { renderBase } from '../screens/base.ts';
 import { openKeyDialog } from '../screens/keys.ts';
 import { refreshRunText } from '../screens/pause.ts';
 import { updateHint, weaponHud } from './hud.ts';
-import { keyText } from './input.ts';
+import { keyText } from './keyText.ts';
 // languageSetting() lists the languages that are registered when it runs, so they must be loaded before this file
 import '../i18n/ja.ts';
 import '../i18n/en.ts';

@@ -3,7 +3,7 @@ import { t } from '@engine/core/index.ts';
 import { sfx } from '@engine/audio/index.ts';
 import { toast } from '@engine/ui/index.ts';
 import { INPUT, locked, tapBtn } from '@engine/ui/index.ts';
-import { actionOf, defineActions, importBindings, keyLabel, keysOf } from '@engine/ui/index.ts';
+import { actionOf, defineActions, importBindings } from '@engine/ui/index.ts';
 import { KEY_ACTIONS } from '../data/controls.ts';
 import { BAG_MAX } from '../data/progress.ts';
 import { WEAPONS } from '../data/weapons.ts';
@@ -24,14 +24,6 @@ import { pause } from '../screens/pause.ts';
 defineActions(KEY_ACTIONS);
 // reads the saved bindings into the engine (start-up, and after the save is replaced)
 export const applyKeyBindings = () => importBindings(save.settings.keys);
-// an action's keys as text for screens: "W / ↑" (all of them) or only the one at `index`; "-" when there is none
-export function keyText(action: string, index?: number): string {
-  const list = keysOf(action).map(keyLabel);
-  const shown = index === undefined ? list : list.slice(index, index + 1);
-  return shown.length ? shown.join(' / ') : '-';
-}
-// the four move keys written in a row: "WASD" (the first key of forward, left, back, right)
-export const moveKeysText = (): string => ['forward', 'left', 'back', 'right'].map(a => keyText(a, 0)).join('');
 // dash request, the dash button held (touch) and for how long, the run kept on after letting it go (touch), and the
 // full-stick dash timer
 export const controlState = { dashReq: false, dashHeld: false, heldT: 0, runLatch: false, stickT: 0, stickArmed: true };
