@@ -462,3 +462,22 @@ test('fail: its clears give the thickest bonus (damage and max HP, 0.05 a loop)'
   save.records.endless = [cleared(1), cleared(2), cleared(2, 'fail')];
   expect(restrictionBonus('fail')).toMatchObject({ dmg: 0.1, hp: 0.1 });
 });
+
+test('a weapon challenge goes on with its own kind after its picked weapon is lost', () => {
+  save.records.endless = [cleared(1)];
+  save.unlocked.smg = true;
+  expect(startChallenge('weapon', 1, 'smg')).toBe(true);
+  // home with a found weapon in the first slot, then a dive that dies with it
+  startRun();
+  player.weapons[0] = newWeapon('smg', 1);
+  endRun('extract');
+  goBase();
+  expect(save.loadout[0], 'the found one is carried').toMatchObject({ id: 'smg', basic: false });
+  startRun();
+  endRun('dead');
+  goBase();
+  expect(save.loadout[0], 'the basic one of the same kind').toMatchObject({ id: 'smg', basic: true });
+  startRun();
+  expect(player.weapons[0]!.id, 'not a handgun').toBe('smg');
+  endRun('dead');
+});

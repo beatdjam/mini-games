@@ -82,9 +82,12 @@ export const clampStartTier = () => {
 };
 
 // ---- runs ----
+// the basic weapon that fills an empty first slot: the handgun, or the one kind a weapon challenge takes
+const fallbackWeapon = (): WeaponItem =>
+  basicW((save.challenge?.restriction === 'weapon' && save.challenge.weapon) || 'pistol');
 // non-basic weapons leave the base when a run starts: they come back only on extraction
 export function riskLoadout() {
-  save.loadout = save.loadout.map((w, i) => (w && w.basic ? w : i === 0 ? basicW('pistol') : null));
+  save.loadout = save.loadout.map((w, i) => (w && w.basic ? w : i === 0 ? fallbackWeapon() : null));
 }
 export const recordRunStart = () => {
   save.runs++;
@@ -211,7 +214,7 @@ export function endChallenge(): boolean {
 // full). Returns the bits from the weapons sold
 export function storeWeapons(equipped: (WeaponItem | null)[], bag: WeaponItem[]): number {
   save.loadout = equipped;
-  if (!save.loadout[0]) save.loadout[0] = basicW('pistol');
+  if (!save.loadout[0]) save.loadout[0] = fallbackWeapon();
   let sold = 0;
   bag.forEach(w => save.stash.push(w));
   while (save.stash.length > STASH_MAX) {
