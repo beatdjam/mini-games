@@ -111,13 +111,8 @@ import { leagueNextMatch, renderArenaReward, renderLeagueMatches, renderLeagues 
 import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
 import { emptyDivePartyReason } from '../reasons.ts';
-import {
-  clearResultLossReason,
-  hideResultFrame,
-  resultFrameOpen,
-  resultLossReasonTitle,
-  resultRebuildMemberIndex,
-} from '../screens/result.ts';
+import { clearResultLossReason, resultLossReasonTitle, resultRebuildMemberIndex } from '../screens/result.ts';
+import { hideResultFrame, resultFrameOpen } from '../result/frame.ts';
 import { prepareFightActions } from '../result/actions.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
 import { clearWatch, renderWatch } from '../screens/watch.ts';

@@ -43,10 +43,7 @@ import { leagueMatchIndexes } from '../../data/leagues.ts';
 import { showClearIfWon } from '../screens/guild.ts';
 import {
   clearResultLossReason,
-  closeResultFrame,
   closeRewardReveal,
-  hideResultFrame,
-  reopenResultFrame,
   revealExampleAt,
   showArenaResult as paintArenaResult,
   showBattleResult,
@@ -54,6 +51,7 @@ import {
   showGuildBatchResult,
   showGuildDiveResult as paintGuildDiveResult,
 } from '../screens/result.ts';
+import { closeResultFrame, hideResultFrame, reopenResultFrame } from '../result/frame.ts';
 import { prepareFightActions } from '../result/actions.ts';
 import { batchDiveResultModel, diveResultModel, guildDiveResultModel } from '../result/diveModel.ts';
 import { arenaResultModel, battleResultModel } from '../result/battleModel.ts';

@@ -4,7 +4,7 @@ import { musicVolume, setMusic, sfx } from '@engine/audio/index.ts';
 import { JINGLES, type JingleKind } from '../../data/music.ts';
 import { SFX_GAP, SFX_TUNE, playSfx } from '../../data/sfx.ts';
 import type { DiveFloor } from '../../logic/dive.ts';
-import { restoreResultMusic } from '../screens/result.ts';
+import { restoreResultMusic } from '../result/frame.ts';
 import { fightSession } from './runtime.ts';
 
 // The song the screen asks for: the recipe's name and whether it takes the boss arrangement.

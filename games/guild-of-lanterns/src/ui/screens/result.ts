@@ -2,9 +2,8 @@
 // button that opens the frame again. The words and rows come from pure models; the draws below make the DOM from them.
 // The frame also owns the fight's four way-on buttons while it shows: it moves them under itself and puts them back.
 import { el, t } from '@engine/core/index.ts';
-import { musicVolume } from '@engine/audio/index.ts';
 import type { ArenaExample } from '../../data/arena.ts';
-import { MUSIC_TUNE, type JingleKind } from '../../data/music.ts';
+import type { JingleKind } from '../../data/music.ts';
 import { heading } from '../parts/headings.ts';
 import { faceImage } from '../parts/faces.ts';
 import type { ResultHeadlineModel, ResultProgressModel, ResultReportModel } from '../result/reportModel.ts';
@@ -27,7 +26,7 @@ import type {
   BatchDiveRowModel,
   BatchDiveResultModel,
 } from '../result/diveModel.ts';
-import { duckResultMusic, playOutcomeSound, playResultSfx, playDiveEndSfx, playRewardSfx } from '../result/sound.ts';
+import { playOutcomeSound, playResultSfx, playDiveEndSfx, playRewardSfx } from '../result/sound.ts';
 import {
   prepareFightActions,
   restoreFightActions,
@@ -35,6 +34,7 @@ import {
   resultActions,
   batchGoButton,
 } from '../result/actions.ts';
+import { openResultFrame } from '../result/frame.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
@@ -59,63 +59,8 @@ let revealExamples: ArenaExample[] = [];
 // The member whose rules the result's Rebuild button opens, by party order; null when no row went unused.
 let rebuildMemberIndex: number | null = null;
 
-// The result frame the last battle or dive left, so the small button can open it again after a close.
-let lastResultBox: HTMLElement | null = null;
-
 export function resultRebuildMemberIndex(): number | null {
   return rebuildMemberIndex;
-}
-
-export function resultFrameOpen(): boolean {
-  return !$('glResult').hidden || !$('glDiveResult').hidden;
-}
-
-// A jingle ended: bring the song back, still down while the result frame covers the stage.
-export function restoreResultMusic(): void {
-  musicVolume(resultFrameOpen() ? MUSIC_TUNE.resultDuck : 1);
-}
-
-// The result frame is up: the way-on buttons move under it and the frame sits over the stage.
-function openResultFrame(box: HTMLElement): void {
-  box.hidden = false;
-  lastResultBox = box;
-  $('glResultReopen').hidden = true;
-  updateStageFilm();
-}
-
-// The frame's close leaves the stage and the log visible; the small button can open the same frame again.
-export function closeResultFrame(box: HTMLElement): void {
-  if (box.hidden) return;
-  box.hidden = true;
-  lastResultBox = box;
-  $('glResultReopen').hidden = false;
-  duckResultMusic(false);
-  updateStageFilm();
-}
-
-export function reopenResultFrame(): void {
-  const box = lastResultBox;
-  if (!box || box.childElementCount === 0) return;
-  box.hidden = false;
-  $('glResultReopen').hidden = true;
-  duckResultMusic(true);
-  updateStageFilm();
-}
-
-// Clear a result frame and forget it: the next battle hides the last frame and opens onto the stage.
-export function hideResultFrame(box: HTMLElement): void {
-  restoreFightActions();
-  lastResultBox = null;
-  $('glResultReopen').hidden = true;
-  duckResultMusic(false);
-  box.classList.remove('batch-result');
-  box.hidden = true;
-  box.replaceChildren();
-  updateStageFilm();
-}
-
-export function updateStageFilm(): void {
-  $('glStageFilm').hidden = $('glResult').hidden && $('glDiveResult').hidden;
 }
 
 // The result frame keeps the headline above and the buttons below, and scrolls only this middle part when the words
