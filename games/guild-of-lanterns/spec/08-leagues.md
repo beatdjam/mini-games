@@ -16,7 +16,7 @@
 | --- | --- | --- | --- |
 | 見習いリーグ `novice` | `yard`・`sky`・`healers` | 兵とゴーレム、最初の癒し手 | 僧侶 `cleric-1` |
 | 群れと強風のリーグ `horde` | `swarm`・`horde`・`gale`・`wall` | 狼の群れ、嵐、岩の壁 | 弓使い `archer-2` |
-| 墓所と嵐のリーグ `crypt` | `crypt`・`cryptDeep`・`stormDeep` | 亡霊とアンデッド、嵐の深部 | 魔法使い `mage-2` |
+| 墓所と嵐のリーグ `crypt` | `crypt`・`cryptDeep`・`stormDeep` | 亡霊と祈祷師、嵐の深部 | 魔法使い `mage-2` |
 | 深部のリーグ `deep` | `mixedDeep`・`last`・`wornDown`・`wingWall`・`flood` | 最深部の試合、最後は群れの氾濫 | 剣士 `swordsman-3` |
 
 | 制覇するリーグ | 必ずもらう物 |
