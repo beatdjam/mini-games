@@ -30,7 +30,7 @@ import type { BattleRun } from '../../logic/battle.ts';
 import { memberNameText } from '../members.ts';
 import { divePickSlots } from '../screens/departure.ts';
 import { memberElementChoices } from '../screens/roster.ts';
-import type { RuleTextInput } from '../screens/rules.ts';
+import type { RuleTextInput } from '../build/ruleModel.ts';
 import { ACTION_KINDS, CONDITION_KINDS, actionAllowed, makeCondition } from '../save.ts';
 import { currentGuildDive } from './runtime.ts';
 import {

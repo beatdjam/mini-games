@@ -11,7 +11,7 @@ import {
 import { lossReasons } from '../../logic/battle.ts';
 import type { BattleResult, LossReason, LossReasonMember } from '../../logic/battle.ts';
 import { memberNameText, memberPortraitUrl } from '../members.ts';
-import { conditionName } from '../screens/rules.ts';
+import { conditionName } from '../build/ruleModel.ts';
 
 // One loss reason as the result frame shows it: heading, one-sentence body, the optional fix and the moment in the
 // battle the scene button opens.
