@@ -1,6 +1,6 @@
 // The fight's start and settle: a battle, a trial dive or the guild's dive begins from the build screen, and every floor
-// or match ends here with its reward and its result frame. The screen's reading and drawing stay in navigation.ts, so
-// this file calls that one way; the playback and the dive in progress come from runtime.ts.
+// or match ends here with its reward and its result frame. The screens are drawn in navigation.ts and the files it
+// calls, so this file calls those one way; the playback and the dive in progress come from runtime.ts.
 import { sfx } from '@engine/audio/index.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { dungeonFloorText } from '../floorName.ts';

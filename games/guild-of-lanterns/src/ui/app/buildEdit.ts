@@ -1,5 +1,5 @@
-// The build screen's editing: the rule column, the board and the enemy help that takes the column's place. A pick, a move or
-// a changed rule redraws the two together and keeps the save.
+// The build screen's editing: the rule column, the board and the enemy help that takes the column's place. A pick, a
+// move or a changed rule redraws the two together and keeps the save.
 import { el, t } from '@engine/core/index.ts';
 import { ENEMIES } from '../../data/enemies.ts';
 import type { ActionKind } from '../../data/gambits.ts';
@@ -12,7 +12,7 @@ import { describeEnemy } from '../describe.ts';
 import { elementChip } from '../elementHints.ts';
 import { moveDiveMemberTo } from '../screens/departure.ts';
 import {
-  hideRuleHelp as clearRuleHelp,
+  hideRuleHelp,
   refreshRuleMarks as paintRuleMarks,
   renderHits as paintHits,
   renderParty as paintParty,
@@ -234,8 +234,4 @@ export function renderHits(): void {
 
 function refreshRuleMarks(): void {
   paintRuleMarks(rulesInput());
-}
-
-export function hideRuleHelp(): void {
-  clearRuleHelp();
 }

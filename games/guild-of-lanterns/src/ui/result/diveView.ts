@@ -1,8 +1,46 @@
-// The dive's part of the result: the boss it beat, each floor's remaining HP, each member's experience and the batch's row
-// for one party.
-import type { DiveFloorRowModel, DiveExpShareModel, BossVictoryModel, BatchDiveRowModel } from './diveModel.ts';
+// The dive's part of the result: the boss it beat, each floor's remaining HP, each member's experience, and the batch's
+// table and totals.
+import type {
+  BatchDiveResultModel,
+  BatchDiveRowModel,
+  BossVictoryModel,
+  DiveExpShareModel,
+  DiveFloorRowModel,
+  DiveResultModel,
+} from './diveModel.ts';
+import { resultNote } from './parts.ts';
 
-export function batchResultRow(row: BatchDiveRowModel): HTMLElement {
+export function batchResultTable(model: BatchDiveResultModel): HTMLElement {
+  const table = document.createElement('div');
+  table.className = 'batch-result-table';
+  const head = document.createElement('div');
+  head.className = 'batch-result-row batch-result-head';
+  for (const text of model.head) {
+    const cell = document.createElement('span');
+    cell.textContent = text;
+    head.append(cell);
+  }
+  table.append(head);
+  for (const row of model.rows) table.append(batchResultRow(row));
+  return table;
+}
+
+export function batchResultTotal(model: BatchDiveResultModel): HTMLElement {
+  const total = document.createElement('div');
+  total.className = 'batch-result-total';
+  const label = document.createElement('span');
+  label.className = 'batch-total-label';
+  label.textContent = model.totalLabel;
+  total.append(label);
+  for (const text of model.totals) {
+    const item = document.createElement('span');
+    item.textContent = text;
+    total.append(item);
+  }
+  return total;
+}
+
+function batchResultRow(row: BatchDiveRowModel): HTMLElement {
   const line = document.createElement('div');
   line.className = 'batch-result-row';
   const party = document.createElement('span');
@@ -24,7 +62,14 @@ export function batchResultRow(row: BatchDiveRowModel): HTMLElement {
   return line;
 }
 
-export function diveExpRow(share: DiveExpShareModel): HTMLElement {
+export function diveExpList(shares: readonly DiveExpShareModel[]): HTMLElement {
+  const list = document.createElement('div');
+  list.className = 'dive-exp';
+  for (const share of shares) list.append(diveExpRow(share));
+  return list;
+}
+
+function diveExpRow(share: DiveExpShareModel): HTMLElement {
   const row = document.createElement('div');
   row.className = 'dive-exp-row';
   const name = document.createElement('span');
@@ -43,7 +88,14 @@ export function diveExpRow(share: DiveExpShareModel): HTMLElement {
   return row;
 }
 
-export function diveTraceRow(floor: DiveFloorRowModel): HTMLElement {
+// The floors' title and one row for each floor, or nothing for a dive that fought none.
+export function appendDiveFloors(body: HTMLElement, model: DiveResultModel): void {
+  if (!model.floorsTitle) return;
+  body.append(resultNote(model.floorsTitle));
+  for (const floor of model.floors) body.append(diveTraceRow(floor));
+}
+
+function diveTraceRow(floor: DiveFloorRowModel): HTMLElement {
   const row = document.createElement('div');
   row.className = 'dive-trace';
   const label = document.createElement('span');

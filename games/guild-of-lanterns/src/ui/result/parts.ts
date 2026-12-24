@@ -29,13 +29,13 @@ export function resultReport(model: ResultReportModel): HTMLElement {
   const box = document.createElement('div');
   box.className = 'result-report';
   box.dataset.resultReport = '';
-  if (model.firstFallen) box.append(reportLine(model.firstFallen));
-  if (model.remainingEnemies) box.append(reportLine(model.remainingEnemies));
-  for (const text of model.unusedRules) box.append(reportLine(text));
+  if (model.firstFallen) box.append(resultLine(model.firstFallen));
+  if (model.remainingEnemies) box.append(resultLine(model.remainingEnemies));
+  for (const text of model.unusedRules) box.append(resultLine(text));
   return box;
 }
 
-function reportLine(text: string): HTMLElement {
+export function resultLine(text: string): HTMLElement {
   const line = document.createElement('div');
   line.className = 'result-line';
   line.textContent = text;
@@ -45,14 +45,10 @@ function reportLine(text: string): HTMLElement {
 export function resultProgress(model: ResultProgressModel): HTMLElement {
   const box = document.createElement('div');
   box.className = 'result-progress';
-  const money = document.createElement('div');
-  money.className = 'result-line';
+  const money = resultLine(model.money);
   money.dataset.resultProgress = 'money';
-  money.textContent = model.money;
-  const goal = document.createElement('div');
-  goal.className = 'result-line';
+  const goal = resultLine(model.goal);
   goal.dataset.resultProgress = 'goal';
-  goal.textContent = model.goal;
   box.append(money, goal);
   return box;
 }
@@ -60,12 +56,7 @@ export function resultProgress(model: ResultProgressModel): HTMLElement {
 export function resultFacts(lines: readonly string[]): HTMLElement {
   const box = document.createElement('div');
   box.className = 'result-facts';
-  for (const text of lines) {
-    const line = document.createElement('div');
-    line.className = 'result-line';
-    line.textContent = text;
-    box.append(line);
-  }
+  for (const text of lines) box.append(resultLine(text));
   return box;
 }
 

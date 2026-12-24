@@ -1,5 +1,5 @@
-// The buttons under a result. The fight's own four way-on buttons live in the top band: a result moves the ones it offers
-// under itself, and they go back when it is cleared. Beside them stand the ways to the next place.
+// The buttons under a result. The fight's own four way-on buttons live in the top band: a result moves the ones it
+// offers under itself, and they go back when it is cleared. Beside them stand the ways to the next place.
 import { reasonNode } from '../reasons.ts';
 import { el } from '@engine/core/index.ts';
 import { FIGHT_ACTION_IDS, type FightActionsModel, type ResultNextModel } from './nextModel.ts';

@@ -1,5 +1,6 @@
 // The page's startup: load the saves, build the stage and the board, fill the choices, wire the buttons and keep the
-// screens running. The screens are in navigation.ts, the fight's start and settle in run.ts and the music in music.ts.
+// screens running. The walk between the screens is in navigation.ts, the build and fight screens in buildScreen.ts and
+// fightScreen.ts, the fight's start and settle in run.ts and the music in music.ts.
 import { setRoom, unlockAudio } from '@engine/audio/index.ts';
 import { el, t } from '@engine/core/index.ts';
 import { DUNGEON_IDS } from '../../data/dungeons.ts';
@@ -55,7 +56,7 @@ import {
   selectMember,
   showEnemyHelp,
 } from './buildEdit.ts';
-import { battleInProgress, initNavigation, resetBattle, setSpeed, skipToResult } from './playback.ts';
+import { battleInProgress, initPlayback, resetBattle, setSpeed, skipToResult } from './playback.ts';
 import { activeMember, activeRules, clampSelection, unitLabel } from './party.ts';
 import { battleBackdrop, dungeonId, isArenaMode, isDiveMode, isDungeonMode, sceneNow } from './mode.ts';
 import { playJingle, jinglePlaying } from './music.ts';
@@ -179,7 +180,7 @@ export function startPage(): void {
   preloadBackdrops();
   // The result frame ducks the scene's song, and its jingle is the page's own timer.
   setResultAudio({ jinglePlaying, playJingle: kind => playJingle(kind, sceneNow()) });
-  initNavigation({
+  initPlayback({
     startRun,
     startGuildDiveFloor,
     resumeGuildBatch,

@@ -205,7 +205,7 @@ function fillConditionOptions(
 }
 
 // The words of a condition, with the value it carries folded in: "an ally at or below 25% HP", not a bare "n".
-function conditionName(condition: GambitCondition): string {
+export function conditionName(condition: GambitCondition): string {
   switch (condition.kind) {
     case 'enemyCountAtLeast':
       return t('condition.enemyCountValue', { n: condition.count });

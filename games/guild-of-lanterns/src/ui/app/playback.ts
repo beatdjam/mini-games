@@ -23,9 +23,9 @@ import { isArenaMode, isDiveMode, isDungeonMode } from './mode.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 
-// The playback the build screen asks for: the fight button starts a run, the instant speed ends it, and a saved dive
+// The playback the screens ask for: the fight button starts a run, the instant speed ends it, and a saved dive
 // resumes at its floor. boot.ts gives these once, so this file does not import run.ts.
-interface NavigationRun {
+interface PlaybackActions {
   startRun(newSeed: boolean): void;
   startGuildDiveFloor(): void;
   resumeGuildBatch(): void;
@@ -35,13 +35,13 @@ interface NavigationRun {
   renderGuildDiveStatus(): void;
 }
 
-let runActions: NavigationRun | null = null;
+let runActions: PlaybackActions | null = null;
 
-export function initNavigation(actions: NavigationRun): void {
+export function initPlayback(actions: PlaybackActions): void {
   runActions = actions;
 }
 
-export function runPage(): NavigationRun {
+export function runPage(): PlaybackActions {
   if (!runActions) throw new Error('the page has not started');
   return runActions;
 }

@@ -58,8 +58,9 @@ function fightHeadingParts(): { line: string; title: string } {
       title: match ? t(`arena.match.${match.id}`) : '',
     };
   }
-  if (isDungeonMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
-  if (isDiveMode()) return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
+  if (isDungeonMode() || isDiveMode()) {
+    return { line: t('battle.diveTitle'), title: t(`dungeon.${dungeonId()}`) };
+  }
   return { line: t('battle.trialTitle'), title: t(`encounter.${pageData().encounter}`) };
 }
 

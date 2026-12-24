@@ -1,6 +1,5 @@
 // Why a battle was lost: the reasons with their fixes, and what each member and each of its rule rows did. Pure models.
 import { t } from '@engine/core/index.ts';
-import type { GambitCondition } from '../../data/gambits.ts';
 import {
   deployedMembers,
   guildParts,
@@ -12,6 +11,7 @@ import {
 import { lossReasons } from '../../logic/battle.ts';
 import type { BattleResult, LossReason, LossReasonMember } from '../../logic/battle.ts';
 import { memberNameText, memberPortraitUrl } from '../members.ts';
+import { conditionName } from '../screens/rules.ts';
 
 // One loss reason as the result frame shows it: heading, one-sentence body, the optional fix and the moment in the
 // battle the scene button opens.
@@ -40,20 +40,14 @@ export interface ResultWorkMemberModel {
 }
 
 export function lossReasonModels(result: BattleResult, members: readonly LossReasonMember[]): ResultLossReasonModel[] {
-  return lossReasons(result, members).map(reason => ({
-    title: lossReasonText(reason.title),
-    body: lossReasonText(reason.body),
-    fix: reason.fix ? lossReasonText(reason.fix) : null,
-    atSec: reason.atSec,
-  }));
+  return lossReasonModelsFromSaved(lossReasons(result, members));
 }
 
 function lossReasonText(text: LossReason['title']): string {
   return t(text.key, text.params);
 }
 
-export function lossReasonModelsFromSaved(reasons: readonly LossReason[] | undefined): ResultLossReasonModel[] {
-  if (!reasons) return [];
+export function lossReasonModelsFromSaved(reasons: readonly LossReason[] = []): ResultLossReasonModel[] {
   return reasons.map(reason => ({
     title: lossReasonText(reason.title),
     body: lossReasonText(reason.body),
@@ -74,22 +68,6 @@ export function arenaLossReasonMembers(arena: GuildProgress): LossReasonMember[]
       actions: memberActions(parts, member, rank),
     };
   });
-}
-
-// The row's condition as the builder names it, including the value a valued condition carries.
-function conditionText(when: GambitCondition): string {
-  switch (when.kind) {
-    case 'enemyCountAtLeast':
-      return t('condition.enemyCountValue', { n: when.count });
-    case 'enemyWeakTo':
-      return t('condition.enemyWeakToValue', { element: t(`element.${when.element}`) });
-    case 'allyHpBelow':
-      return t('condition.allyHpBelowValue', { pct: when.pct });
-    case 'selfHpBelow':
-      return t('condition.selfHpBelowValue', { pct: when.pct });
-    default:
-      return t(`condition.${when.kind}`);
-  }
 }
 
 export function arenaWorkModel(arena: GuildProgress, result: BattleResult): ResultWorkMemberModel[] {
@@ -127,7 +105,7 @@ export function arenaWorkModel(arena: GuildProgress, result: BattleResult): Resu
       rows: rules.map((rule, index) => ({
         label: t('result.workRow', {
           n: index + 1,
-          condition: conditionText(rule.when),
+          condition: conditionName(rule.when),
           action: t(`action.${rule.then}`),
         }),
         hits: hits[index] ?? 0,

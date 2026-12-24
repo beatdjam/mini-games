@@ -1,6 +1,6 @@
-// The page's screens: which root is on, the guild's lists behind its tabs, the build screen's party and rules, and the
-// walk from a card to the screen it opens. The state is in state.ts and the running handles are in runtime.ts; this file
-// reads them and draws, and asks run.ts for a playback through initNavigation so the imports run one way.
+// The page's screens: which root is on, the guild's lists behind its tabs, and the walk from a card to the screen it
+// opens. The build screen is drawn in buildScreen.ts and the fight and watch screens in fightScreen.ts; a walk that
+// starts a battle asks for it through playback.ts.
 import { el, t } from '@engine/core/index.ts';
 import { LEAGUES } from '../../data/leagues.ts';
 import type { DungeonId } from '../../data/types.ts';
@@ -30,6 +30,7 @@ import { renderShop } from '../screens/shop.ts';
 import { clearResultLossReason, resultRebuildMemberIndex } from '../screens/result.ts';
 import { resultFrameOpen } from '../result/frame.ts';
 import { renderRoster } from '../screens/roster.ts';
+import { hideRuleHelp } from '../screens/rules.ts';
 import { writePageSave, type PageLocation } from '../save.ts';
 import { syncMusic } from './music.ts';
 import {
@@ -73,7 +74,7 @@ import {
 import { isGuildMode, isArenaMode, isDungeonMode, nextLeagueMatch, sceneNow, currentOpponents } from './mode.ts';
 import { activeParty, activeRules } from './party.ts';
 import { runPage, resetBattle, updateSkipToResult } from './playback.ts';
-import { changed, hideRuleHelp } from './buildEdit.ts';
+import { changed } from './buildEdit.ts';
 import { buildInput, renderBuildScreen } from './buildScreen.ts';
 import { renderWatchScreen, renderFightScreen, renderFightSeats } from './fightScreen.ts';
 

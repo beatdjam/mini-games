@@ -2,6 +2,7 @@
 import { t } from '@engine/core/index.ts';
 import { heading } from '../parts/headings.ts';
 import { faceImage } from '../parts/faces.ts';
+import { resultLine } from './parts.ts';
 import type {
   ConquestMemberModel,
   ConquestModel,
@@ -21,8 +22,8 @@ export function conquestReveal(model: ConquestModel): HTMLElement {
   head.append(heading(model.title, 'arena-reveal-title', 'span'));
   box.append(head);
   for (const member of model.members) box.append(memberRevealItem(member));
-  if (model.seats) box.append(textLine(model.seats));
-  if (model.capLine) box.append(textLine(model.capLine));
+  if (model.seats) box.append(resultLine(model.seats));
+  if (model.capLine) box.append(resultLine(model.capLine));
   if (model.unlockLines.length) box.append(unlockLinesBox(model.unlockLines));
   return box;
 }
@@ -188,11 +189,4 @@ export function growResultBands(box: HTMLElement): void {
       }
     });
   });
-}
-
-function textLine(text: string): HTMLElement {
-  const line = document.createElement('div');
-  line.className = 'result-line';
-  line.textContent = text;
-  return line;
 }

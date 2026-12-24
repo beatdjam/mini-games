@@ -123,11 +123,6 @@ export function setWatchVisible(next: boolean): void {
   watching = next;
 }
 
-export function removeGuildPlayback(partyId: string): void {
-  guildPlaybacks.delete(partyId);
-  if (focusedParty === partyId) focusedParty = null;
-}
-
 // The speed is one for the whole batch: every party's session takes the same step.
 export function setGuildPlaybackSpeed(speed: Speed): void {
   for (const entry of guildPlaybacks.values()) entry.session.setSpeed(speed);
