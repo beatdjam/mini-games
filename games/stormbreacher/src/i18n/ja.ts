@@ -89,6 +89,7 @@ LANG.ja = {
     'end.bridgeCode': '0815 / 対岸を確保',
     'end.bridgeTitle': '渡りきった',
     'end.bridgeAll': 'ガレット軍曹「橋も、車も、全員も渡った。今日は飯がうまいぞ」',
+    'end.bridgeLorries': 'ガレット軍曹「車は川の底だ。だが、あいつらは全員ここにいる。それでいい」',
     'end.bridgeFew': 'ガレット軍曹「渡った分だけ、前に進む。あいつらの分もだ」',
     'end.townCode': '1740 / 市街を解放',
     'end.townTitle': '灯りの戻った街',

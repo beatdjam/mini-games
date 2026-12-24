@@ -94,6 +94,8 @@ LANG.en = {
     'end.bridgeCode': '0815 / FAR BANK SECURED',
     'end.bridgeTitle': 'Across the River',
     'end.bridgeAll': 'Sgt. Garrett: "The bridge, the lorries, every one of us. Dinner will taste good tonight."',
+    'end.bridgeLorries':
+      'Sgt. Garrett: "We left a lorry in the river. But every one of us is standing here. That\'ll do."',
     'end.bridgeFew': 'Sgt. Garrett: "We crossed. Now we go on, for the ones who didn\'t."',
     'end.townCode': '1740 / TOWN LIBERATED',
     'end.townTitle': 'Lights in the Windows',
