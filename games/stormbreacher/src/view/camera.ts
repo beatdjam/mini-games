@@ -148,7 +148,8 @@ export function createCameraView(foes: FoeView): CameraView {
     }
     for (const n of foes.nests) {
       const { z } = n.model.position;
-      if (eyeZ < z + 4 && eyeZ > z - 14 && g.mech.z > z + 1) n.model.visible = false;
+      const near = Math.hypot(n.model.position.x - c.stage.camera.position.x, z - eyeZ) < 10;
+      if (near || (eyeZ < z + 4 && eyeZ > z - 14 && g.mech.z > z + 1)) n.model.visible = false;
     }
   }
   return {
