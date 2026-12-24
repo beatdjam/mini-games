@@ -13,7 +13,7 @@ import { rushDamage, setRushBuild } from '../src/dev/views/bossRush.ts';
 import { hurtEnemy } from '../src/actors/combat.ts';
 import { spawnBoss } from '../src/actors/bosses/common.ts';
 import { boss } from '../src/world/entities.ts';
-import { level } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { endRun, goBase, startPractice } from '../src/flow/run.ts';
 import { renderBase } from '../src/screens/base.ts';
 import { update } from '../src/flow/update.ts';

@@ -38,7 +38,7 @@ import {
   sellValue,
   startDmgMul,
 } from '../src/core/rules.ts';
-import { level } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { makeTerminal } from '../src/world/portals.ts';
 import { currentWeapon, player, run } from '../src/actors/player.ts';
 import { applyLevelPoint } from '../src/actors/playerBuild.ts';

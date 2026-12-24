@@ -10,7 +10,7 @@ import { boss, nearPickup, target } from '../world/entities.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
 import { magSize, weaponName, weaponText, weaponStats } from '../actors/weapons.ts';
 import { state } from '../flow/state.ts';
-import { level } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { bossAreaOn } from '../core/bossArea.ts';
 import { map3d, map3dAllowed } from './map3d.ts';
 import { time } from '../flow/clock.ts';

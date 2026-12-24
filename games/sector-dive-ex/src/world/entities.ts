@@ -22,7 +22,7 @@ import { blocked, floorY, tileIndex, walkable } from '@engine/world/index.ts';
 import { aimFan, ringAngles, takeFromPool } from '@engine/world/index.ts';
 import { ENEMY, ENEMY_TUNE } from '../data/enemies.ts';
 import { geoCache } from './render.ts';
-import { level } from './level.ts';
+import { level } from './levelState.ts';
 import { plainLooks } from './looks.ts';
 import { dressEBullet } from './models/ebulletLooks.ts';
 const WAVE_FRONT_OPACITY = 1; // a shockwave with the looks on (its picture already fades it out upward)

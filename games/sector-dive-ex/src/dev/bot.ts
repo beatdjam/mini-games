@@ -20,7 +20,7 @@ import { weaponStats } from '../actors/weapons.ts';
 import { kitHealAmount } from '../actors/combat.ts';
 import { building } from '../world/building.ts';
 import type { Portal } from '../world/portals.ts';
-import { level } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { state } from '../flow/state.ts';
 import { controlState, equipNearby, normalizeWeapons, setAutoPause, stowNearby, useKit } from '../ui/input.ts';
 import { distXZ, el, yawToward, wrapAngle, turnToward } from '@engine/core/index.ts';

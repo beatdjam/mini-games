@@ -21,7 +21,7 @@ import { addPickup, boss, setNear } from '../src/world/entities.ts';
 import { equipNearby } from '../src/ui/input.ts';
 import { baseUI, renderBase } from '../src/screens/base.ts';
 import { openLevelUp } from '../src/screens/levelup.ts';
-import { level } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { setState, state } from '../src/flow/state.ts';
 import { endRun, goBase, startPractice, startRun, startStage } from '../src/flow/run.ts';
 import { checkpoint, resumeRun, suspendRun } from '../src/flow/suspend.ts';

@@ -44,7 +44,6 @@ import {
   buildLevel,
   buildingShown,
   enterFloor,
-  level,
   newSeed,
   randomTileIn,
   recallFollowers,
@@ -56,6 +55,7 @@ import {
   stashFloor,
   takeFollowers,
 } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import {
   BUILDING_V,
   building,
@@ -98,7 +98,7 @@ import { setState, show, state } from './state.ts';
 import { checkpoint, resumeRun, saveContinueFrom } from './suspend.ts';
 import { buildAttract } from './attract.ts';
 import { resetFloorEvents, trackLockdownEnd } from './events.ts';
-import { placeView } from './update.ts';
+import { placeView } from '../actors/view.ts';
 import { hud2 } from '../ui/hud2.ts';
 
 // toast and timer lengths (ms)

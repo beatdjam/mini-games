@@ -26,7 +26,8 @@ import {
 } from '../../core/progress.ts';
 import { progressOf } from '../../core/rules.ts';
 import { bossAreaOn } from '../../core/bossArea.ts';
-import { arenaCenter, level } from '../../world/level.ts';
+import { arenaCenter } from '../../world/level.ts';
+import { level } from '../../world/levelState.ts';
 import { BOSS_POOL_SIDE } from '../../world/models/bosses/shared.ts';
 import { bossHullMat, groundPool } from '../../world/models/machine.ts';
 import { plainLooks } from '../../world/looks.ts';

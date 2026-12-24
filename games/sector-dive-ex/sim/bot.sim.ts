@@ -15,7 +15,8 @@ import { devBossAreaGear, devBossAreaStart, setStartTier } from '../src/core/pro
 import { devBossArea } from '../src/core/bossArea.ts';
 import { activeTileGrid, tileIndex } from '@engine/world/index.ts';
 import { boss, enemies } from '../src/world/entities.ts';
-import { devSeed, level } from '../src/world/level.ts';
+import { devSeed } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { player, run } from '../src/actors/player.ts';
 import { goBase, startRun } from '../src/flow/run.ts';
 import { buyAtBase, equipBestWeapons } from '../src/dev/climb.ts';

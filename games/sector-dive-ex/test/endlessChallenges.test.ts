@@ -31,7 +31,8 @@ import { openPerk } from '../src/screens/perk.ts';
 import { openLevelUp } from '../src/screens/levelup.ts';
 import { endRun, goBase, startRun } from '../src/flow/run.ts';
 import { building } from '../src/world/building.ts';
-import { level, roomSpot } from '../src/world/level.ts';
+import { roomSpot } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { bootGame, enterBuilding, goToFloor, killRoom, tick } from './helpers.ts';
 
 beforeAll(async () => {

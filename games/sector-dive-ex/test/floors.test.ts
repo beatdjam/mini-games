@@ -14,11 +14,11 @@ import {
   floorChunkRoots,
   floorDrawn,
   followersOnTheWay,
-  level,
   roomSpot,
   showNeighbourFloors,
   stashedRoomCount,
 } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { boss, enemies, pBullets, spawnEnemy } from '../src/world/entities.ts';
 import { player, run } from '../src/actors/player.ts';
 import { newWeapon } from '../src/actors/weapons.ts';

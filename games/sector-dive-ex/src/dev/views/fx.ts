@@ -12,7 +12,7 @@ import { damagePlayer } from '../../actors/combat.ts';
 import { setFireHeld } from '@engine/ui/index.ts';
 import { normalizeWeapons } from '../../ui/input.ts';
 import { updateHitDirs, weaponHud } from '../../ui/hud.ts';
-import { level } from '../../world/level.ts';
+import { level } from '../../world/levelState.ts';
 import { setHazardClock } from '../../world/hazards.ts';
 import { makePortal } from '../../world/portals.ts';
 import { enemies, fanAt, removeEnemyMesh, ring, shootAtPoint } from '../../world/entities.ts';

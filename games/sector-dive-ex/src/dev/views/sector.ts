@@ -4,7 +4,7 @@ import { BIOMES } from '../../data/biomes.ts';
 import { PER } from '../../data/progress.ts';
 import { player, run } from '../../actors/player.ts';
 import { enemies, removeEnemyMesh } from '../../world/entities.ts';
-import { level } from '../../world/level.ts';
+import { level } from '../../world/levelState.ts';
 import { startRun, startStage } from '../../flow/run.ts';
 import { setState, show } from '../../flow/state.ts';
 import { update } from '../../flow/update.ts';

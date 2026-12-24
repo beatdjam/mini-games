@@ -17,7 +17,8 @@ import { bossStageOf, firstStageOf, placeName, planOf, stageInfo, stageLabel } f
 import { run, player } from '../src/actors/player.ts';
 import { boss, enemies } from '../src/world/entities.ts';
 import { building } from '../src/world/building.ts';
-import { buildHall, devSeed, level } from '../src/world/level.ts';
+import { buildHall, devSeed } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { lookOf } from '../src/world/looks.ts';
 import { makePortal, makeTerminal } from '../src/world/portals.ts';
 import { setState, state } from '../src/flow/state.ts';

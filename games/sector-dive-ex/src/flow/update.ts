@@ -1,30 +1,30 @@
 import type { Pickup, Wave } from '../data/types.ts';
-import { distXZ, isTouch, rand } from '@engine/core/index.ts';
+import { distXZ, isTouch } from '@engine/core/index.ts';
 import { LOOP, addSystem, runSystems, startLoop, stopFrame } from '@engine/core/index.ts';
 import { WORLD, query, sweepWorld } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { sfx, unlockAudio } from '@engine/audio/index.ts';
 import { setMusic } from '@engine/audio/index.ts';
-import { camera, gun, scene } from '@engine/render/index.ts';
+import { camera, scene } from '@engine/render/index.ts';
 import { hideInFog } from '@engine/render/index.ts';
 import { FX } from '@engine/render/index.ts';
 import { STEP, T, computeFlow, floorY, moveCircle, tileIndex } from '@engine/world/index.ts';
 import { toast } from '@engine/ui/index.ts';
 import { fire2Held, fireHeld, joy, mouseFire } from '@engine/ui/index.ts';
 import { actionDown } from '@engine/ui/index.ts';
-import { EYE, PORTAL } from '../data/level.ts';
+import { PORTAL } from '../data/level.ts';
 import { KIT_MAX, TUNE } from '../data/progress.ts';
 import { GAIN_OPT_PER_LEVEL, SPEED_OPT_PER_LEVEL } from '../data/weapons.ts';
 import { modeTune, save } from '../core/save.ts';
 import { restrictionBonus } from '../core/rules.ts';
 import { updateMusic } from './music.ts';
-import { level, reveal, showNeighbourFloorsIfChanged, sightHallDoor, updateFollowers } from '../world/level.ts';
+import { reveal, showNeighbourFloorsIfChanged, sightHallDoor, updateFollowers } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { building } from '../world/building.ts';
 import { updateHazards } from '../world/hazards.ts';
 import { ENEMY_GROUP, enemies, nearPickupDist, setNear, setTarget, target } from '../world/entities.ts';
 import { doorOpenChanges, doorPassChanges, updateDoorMeshes } from '../world/doors.ts';
 import type { DoorMover } from '@engine/world/index.ts';
-import { GUNFX, curVM } from '../actors/viewmodel.ts';
 import { player, currentWeapon, run } from '../actors/player.ts';
 import { damagePlayer, kitHealAmount } from '../actors/combat.ts';
 import { findTarget, shotId, tryFire, visibleRange } from '../actors/firing.ts';
@@ -54,6 +54,7 @@ import { openLevelUp } from '../screens/levelup.ts';
 import { renderBase } from '../screens/base.ts';
 import { updateEBullets, updatePBullets } from '../actors/bullets.ts';
 import { time, tickClock } from './clock.ts';
+import { updateCamera, updateGunView } from '../actors/view.ts';
 // Per-frame systems of Sector Dive Extended, run by the engine loop (engine/src/core/loop.ts) in this order
 // while the 3D map is up the game stands still: no system of the dive runs, only the map's own (mode 'map')
 LOOP.mode = () => (state === 'play' && map3dWanted() ? 'map' : state);
@@ -71,8 +72,6 @@ const RUN_LATCH_STICK = 0.5; // ... while the stick stays pushed further than th
 const GRAVITY = 26; // m/s^2, falling after a ledge or a drop
 const GROUND_EPS = 0.01; // within this of the floor counts as standing on it (m)
 const BOB_RATE = 9; // head-bob phase speed while moving (rad/s)
-const SHAKE_DECAY = 1.2; // screen shake fades by this per second
-const GUN_KICK_DECAY = 0.7; // gun recoil fades by this per second
 const VIGNETTE_DECAY = 2; // damage vignette fades by this per second
 const MINIMAP_INTERVAL = 0.15; // seconds between map redraws
 const MAX_SHOTS_PER_FRAME = 8; // cap on rounds fired in one frame (fire rate faster than the frame rate)
@@ -269,47 +268,6 @@ function updatePlayerTile() {
     reveal(tileX, tileZ);
     onPlayerTile(tile);
   }
-}
-
-// the camera at the player's eye with head bob, moved by (sx, sy, sz) of shake
-function aimCamera(sx = 0, sy = 0, sz = 0) {
-  camera.position.set(player.x + sx, player.fy + EYE + Math.sin(player.bob) * 0.05 + sy, player.z + sz);
-  camera.rotation.set(player.pitch, player.yaw, 0);
-}
-// camera: head bob and screen shake (shake draws 3 random numbers per frame, in x, y, z order)
-function updateCamera(dt: number) {
-  screenFx.shake = Math.max(0, screenFx.shake - dt * SHAKE_DECAY);
-  const shakeRange = screenFx.shake * screenFx.shake;
-  aimCamera(rand(-shakeRange, shakeRange), rand(-shakeRange, shakeRange), rand(-shakeRange, shakeRange));
-}
-// the camera and the gun in hand put on the player at once, for a stage just set up: the play systems that move them
-// do not run while the start chips are picked (state 'perk'), and the camera was still where the base's backdrop left it
-export function placeView() {
-  aimCamera();
-  updateGunView(0);
-}
-
-// 0 -> 1 -> 0 over a reload (how far the gun is lowered and tilted); 0 when not reloading
-function reloadPhase(): number {
-  if (player.reloadT <= 0) return 0;
-  const progress = 1 - player.reloadT / player.reloadMax;
-  return Math.sin(Math.PI * progress);
-}
-
-// the gun in hand: bob, recoil, reload dip and muzzle flash
-function updateGunView(dt: number) {
-  GUNFX.gunKick = Math.max(0, GUNFX.gunKick - dt * GUN_KICK_DECAY);
-  const viewModel = curVM!,
-    restPos = viewModel.userData.pos;
-  const reload = reloadPhase();
-  gun.position.set(
-    restPos[0] + Math.cos(player.bob * 0.5) * 0.012,
-    restPos[1] + Math.abs(Math.sin(player.bob * 0.5)) * 0.012 - GUNFX.gunKick * 0.3 - reload * 0.18,
-    restPos[2] + GUNFX.gunKick,
-  );
-  gun.rotation.set(GUNFX.gunKick * 1.6 - reload * 0.7, 0, reload * 0.5);
-  GUNFX.flashT -= dt;
-  viewModel.userData.flash.visible = GUNFX.flashT > 0;
 }
 
 function updateReload(dt: number) {
@@ -546,7 +504,7 @@ export function boot() {
   // engine effects (engine/src/render/fx.ts): frozen while paused; particles also drift on the base screen
   FX.fireballs.modes = PLAY;
   FX.particles.modes = ['play', 'base'];
-  addSystem({ name: 'hazards', order: 50, modes: PLAY, update: updateHazards });
+  addSystem({ name: 'hazards', order: 50, modes: PLAY, update: dt => updateHazards(dt, damagePlayer) });
   addSystem({ name: 'building', order: 55, modes: PLAY, update: updateBuildingFloor });
   addSystem({ name: 'music', order: 60, modes: PLAY, update: updateMusic });
   // a run that just ended (death / extraction above) stops here for this frame

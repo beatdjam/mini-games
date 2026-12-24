@@ -15,7 +15,7 @@ import { BOSS_META, BOSS_ORDER, BOSS_TUNE } from '../src/data/bosses.ts';
 import { DEPTH_HP_GROWTH, DEPTH_HP_LATE, DEPTH_SCALE, PER, TUNE, hpGrowth } from '../src/data/progress.ts';
 import { PERKS } from '../src/data/perks.ts';
 import { save } from '../src/core/save.ts';
-import { level } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { boss, eBullets, enemies, spawnWave } from '../src/world/entities.ts';
 import { player, run, setPlayer, setRun } from '../src/actors/player.ts';
 import { newPlayer } from '../src/actors/playerBuild.ts';

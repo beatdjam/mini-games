@@ -11,7 +11,8 @@ import { building } from '../src/world/building.ts';
 import type { Building } from '../src/world/building.ts';
 import { BIOMES } from '../src/data/biomes.ts';
 import { PER } from '../src/data/progress.ts';
-import { devSeed, level } from '../src/world/level.ts';
+import { devSeed } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { setState, show, state } from '../src/flow/state.ts';
 import { update } from '../src/flow/update.ts';
 
