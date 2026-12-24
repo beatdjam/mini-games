@@ -1,31 +1,75 @@
 # 8. ARCADE の潜行
 
-- **流れ**: 1回の潜行で、D1〜D8 の8セクターを1深度ずつ回り、次の D9 のボスエリア（8つのボス部屋）と TITAN を倒すとクリア。1回 45分前後を目安にする（強さは sim で別に合わせる）。セクターの数は `MODE_TUNE.arcade.sectorsBeforeBossArea`（8）in src/data/progress.ts、ボスエリアは 0始まりの tier 8（D9）
-- **強さ**: 深度の倍率は ENDLESS の `MODE_TUNE.endless.depthScale`（2）ではなく `MODE_TUNE.arcade.depthScale`（2.5）で、D8 は ENDLESS の前の深度で D18 くらいの強さ、ボスエリアは D20 くらい（`depthScale`・`progressOf`・`supplyRarity` in src/core/rules.ts）。チップの2回ぶんと拾ったビットの倍率は ENDLESS と同じ。各セクターのボス（D1〜8）は体力が `MODE_TUNE.arcade.bossHp.sector`（1.5）倍（`bossHpMul` in src/actors/bosses/common.ts。体力だけで、落とすビットは変えない）。ボスのたびにターミナルでレベルを買うので、ENDLESS と同じ体力では次のボスがすぐ倒れたため。ボスエリアの部屋は `MODE_TUNE.arcade.bossHp.room`（0.6、`bossHp.room` の 0.2 に3を掛けた合計）倍、TITAN は `MODE_TUNE.arcade.bossHp.titan`（2）倍（`bossHpMul` in src/actors/bosses/common.ts。ENDLESS は変えない）。ENDLESS の `bossHp.room` 0.2 は D25 の火力を見込んだ値で、ARCADE では同じボスのセクターでの体力（`bossHp.sector` 1.5倍）の約23%しかなく、TITAN（1230）も D8 の NOISE CORE より柔らかかったため。sim の climber（シード1〜8）で、部屋は1室 7〜52秒（前は 6〜29秒）、TITAN はクリアした回で 54〜78秒（前は 27〜52秒）、クリアは8本中3本。`bossHp.sector` の sim の climber（シード1〜8、ビット 1.7倍の上）では、倍率2は8本中8本クリア、3は0本、2.5は6本（1回 約46分）。ボットは人より狙いと回避が正確なので、人では少し下がる見込み
-- **出発**: 出撃の深度はいつも D1（tier 0）。`save.startTier` は見ない（`startRun` in src/flow/run.ts）。潜行を始める前に、その挑戦のぶんの進み具合をまっさらにする
-- **ボスエリア**: 8セクターの次の深度に置き、ボス部屋は初めは全部未撃破にする（`settleArcadeBossArea` in src/core/progress.ts）
-- **ルートとボス**: 順路は ENDLESS と同じく、潜るたびに8セクターの順番が混ざる（`newRoute`）。各深度の建物のボスは、そのセクターのボス部屋の割り当てのボスに固定する（`BOSS_ROOMS` の逆引き、`arcadeBossOf` in src/core/bossArea.ts。建物を作るのは `ensureBuilding` in src/flow/run.ts）。8セクターと8体のボスは1対1
-- **ボスのあとのゲート**: どの深度のボスを倒しても、前進のゲートと強化ターミナルを出す。帰還のゲートは出さない（`putBossGates` in src/actors/bosses/common.ts）。ボスエリアの広間にも帰還のゲートは出さない（`startStage` in src/flow/run.ts）。途中でやめるのは一時停止の「中断」と「放棄」だけ。倒したときの案内は「撃破。強化してから、前進のゲートで次へ」（`boss.arcadeNext`。`recordBossProgress` in src/actors/bosses/common.ts）。帰還やショートカットの案内は出さない
-- **ターミナルの振り先**: ARCADE では回復キットの振り先を出さない（潜行が終わるとレベルが消えるので、キット1個をレベル1枠で買うだけになるため。`MODE_TUNE.arcade.hiddenUpgrades` in src/data/progress.ts）
-- **クリア**: ボスエリアの TITAN を倒すと、その場で潜行を終えて結果の画面を出す（`endRun('clear')` in src/flow/run.ts）。`RunEnd` に `'clear'` があり、結果の札は `CLEARED`（`RUN_END` in src/core/rules.ts）。TITAN のあとの部屋のゲートは出さない。ENDLESS の TITAN は今までどおり部屋へ戻る
-- **終わったとき**: 死亡・放棄・クリアのどれでも、潜行の進み具合をまっさらに戻す（`resetArcadeProgress` in src/core/progress.ts）
+係数はどれも `MODE_TUNE.arcade` in src/data/progress.ts にある。
+
+## 流れ
+
+- **目標**: 1回の潜行で、D1〜D8 の8セクターを1深度ずつ回り、次の D9 のボスエリア（8つのボス部屋）と TITAN を倒すとクリア。1回 45分前後を目安にする
+  - セクターの数は `sectorsBeforeBossArea`（8）。ボスエリアは 0始まりの tier 8
+- **出発**: いつも D1（tier 0）。`save.startTier` は見ない（`startRun` in src/flow/run.ts）
+  - 出発の前に、前の潜行の進み具合をまっさらにする（下の「終わったとき」と同じ）
+- **ルート**: 潜るたびに8セクターの順番が混ざる（`newRoute`）
+- **各深度のボス**: そのセクターのボス部屋の割り当てのボスに固定する（`arcadeBossOf` in src/core/bossArea.ts、`ensureBuilding` in src/flow/run.ts）。8セクターと8体のボスは1対1
+- **ボスのあと**: どの深度でも、前進のゲートと強化ターミナルを出す。帰還のゲートは、ボスエリアの広間も含めて出さない（`putBossGates` in src/actors/bosses/common.ts、`startStage` in src/flow/run.ts）
+  - 途中でやめるのは、一時停止の「中断」と「放棄」だけ
+  - 倒したときの案内は「撃破」だけ（`boss.arcadeNext`）
+- **ターミナルの振り先**: 回復キットは出さない（`hiddenUpgrades`）
+  - 潜行が終わるとレベルが消えるので、キット1個をレベル1枠で買うだけになるため
+- **ボスエリア**: 出発のときに D9 に置き、ボス部屋は全部未撃破にする（`settleArcadeBossArea` in src/core/progress.ts）
+- **クリア**: TITAN を倒すと、その場で潜行を終えて結果の画面を出す（`endRun('clear')`）。結果の札は `CLEARED`（`RUN_END` in src/core/rules.ts）
+
+## 強さ
+
+| 名前 | 値 | 意味 |
+|---|---|---|
+| `depthScale` | 2.5 | 1深度が、敵・ドロップの式で何深度ぶんに当たるか（ENDLESS は 2） |
+| `bitScale` | 1.7 | 拾ったビットの倍率（ENDLESS と同じ） |
+| `bossHp.sector` | 1.5 | 各セクターのボス（D1〜8）の体力の倍率 |
+| `bossHp.room` | 0.6 | ボスエリアの部屋のボスの体力の倍率（ENDLESS は 0.2） |
+| `bossHp.titan` | 2 | TITAN の体力の倍率 |
+
+- 体力の倍率は `bossHpMul` in src/actors/bosses/common.ts が掛ける。体力だけで、落とすビットは変えない
+- `bossHp.sector` を上げてあるのは、ボスのたびにターミナルでレベルを買うので、ENDLESS と同じ体力では次のボスがすぐ倒れるため
+- `bossHp.room` と `bossHp.titan` を ENDLESS より上げてあるのは、ENDLESS の値が D25 の火力を見込んだもので、ARCADE では D8 のボスより柔らかくなるため
+- sim の climber（シード1〜8）で決めた。今の値で、部屋は1室 7〜52秒、TITAN はクリアした回で 54〜78秒、クリアは8本中3本
+- チップが1枚で2回ぶん効くのは ENDLESS と同じ（`DEPTH_SCALE`）
+
+## 終わったとき
+
+- 死亡・放棄・クリアのどれでも、潜行の進み具合をまっさらに戻す（`resetArcadeProgress` in src/core/progress.ts）
   - 戻す: `bits`・`up`（レベル）・`loadout`（基本武器）・`stash`・`shortcut`・`startTier`・`peak`・`records.bossArea`・`suspend`
-  - 残す: `unlocked`（武器の解放）・`bossSeen`・`bossKills`・`runs`・`best`・`records.cleared`・`records.bestTime`・`records.endless`（ENDLESS の記録の行）・`settings`
-  - ENDLESS の `fallBackToMilestone` と `storeWeapons` は通らない（帰還が無いため）
-  - 結果の画面の、ビット・持ち帰った武器・ショートカットの行は出さない（`RUN_RESULT_ROWS` in src/screens/result.ts）
-- **コンティニュー**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue` in index.html、`endRun`・`continueRun` in src/flow/run.ts）。押すと、死んだ階の頭（その階に入ったときのチェックポイント）から続けられる。ENDLESS・放棄・クリア・ボス練習では出さない
-  - 戻る所: 今のチェックポイント（`save.suspend`）の中身を `save.continueFrom` に取っておいたもの（`checkpoint`・`saveContinueFrom` in src/flow/suspend.ts）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭（ボス戦の始め）から。倒した部屋は倒したまま
-  - 戻す値: `bits`・`up`・`loadout`・`stash`・`shortcut`・`startTier`・`peak`・`records.bossArea`（`resetArcadeProgress` が消す値。`restoreContinue` in src/core/progress.ts）。`continueFrom` は `resetArcadeProgress` では消さず、`startRun`・`goBase`・クリア・放棄で消す
-  - 時間: 死ぬまでにかかった時間も足す（再開した `run.time` は、死んだときの値から続く）
-  - 回数: 制限しない。`RunState.continues` がその潜行のコンティニュー回数で、結果の画面に行を出す（0回なら出さない）。押すたびに1増える
-  - 押したとき: 死んだ建物が残っていると作り直されないので、`setBuilding(null)` してから `resumeRun()` で再開する（`continueRun` in src/flow/run.ts）
-- **時間と記録**: `RunState.time` が、遊んでいる間だけ毎フレーム増える（`updatePlayer` in src/flow/update.ts）。一時停止の間と中断していた間は数えない。中断と再開では、チェックポイントに入っている値から続く（`checkpoint`・`resumeRun` in src/flow/suspend.ts）
-  - クリアすると `records.cleared = true` にし、`records.bestTime`（ノーコンティニューのいちばん速いタイム、秒、既定 `null`）を短いほうに更新する（`recordBestTime` in src/core/progress.ts）。コンティニューありのクリアは `records.bestTimeContinued` と、そのときの回数 `records.bestTimeContinuedCount` を更新する。古いセーブは読み込みで `null` に揃える（`loadSaveFrom` in src/core/save.ts。セーブの版は上げない）
-  - 結果の画面に、かかった時間と、その潜行のコンティニュー回数（0回なら出さない）を出し、記録を更新したら「新記録」（コンティニューありなら「新記録（コンティニューあり）」）を出す
-- **ENDLESS との分かれ道**: モードで分けるのは `isArcade()` in src/core/save.ts を見る所だけ。テストと開発用に `devSetArcade` で切り替えられる（開発サーバーの `#modes` から ARCADE を選ぶのと同じ）
-- **ARCADE の拠点**: 意味の無い欄を隠し、記録を出す（`renderBase` in src/screens/base.ts。ENDLESS の拠点は今までどおり）
-  - 出撃: 出撃地点の選び方（見出しと説明の `#tiersHead`、`#tiers`・`#depthPath`）を隠し、出撃の下の一行は D1 から出ることを出す
-  - ストック: 倉庫の欄（`#stash` と、見出しと数の `#stashHead`）を隠す
-  - レベル: 強化のタブ（`data-tab="up"` と `data-pane="up"`）を隠す。最後に開いたタブが `up` なら出撃を開く（`showTab`）
-  - 記録: `#levelCard` を RECORD のカードにし、ノーコンティニューのいちばん速いタイム（`records.bestTime`、`m:ss`。まだなら未クリア。何の時間かが先に読めるように、ラベル「ノーコンティニュー」を時間の上に置く）と、コンティニューありのいちばん速いタイムとその回数（`records.bestTimeContinued`・`records.bestTimeContinuedCount`）、最高到達（`save.best` を `stageLabel` で）を出す。押しても開かない
-  - 武器の解放: まだ解放していない武器のカードは値段を出さず、押しても買えない（「潜行で拾うと解放」）。潜行で武器を拾うと、その種類を `unlockFoundWeapon` in src/core/progress.ts で解放する（初めての解放のときだけトースト）。ENDLESS はビットで買う
+  - 残す: `unlocked`（武器の解放）・`bossSeen`・`bossKills`・`runs`・`best`・`settings` と、`records` のほかの記録
+- 帰還が無いので、ENDLESS の `fallBackToMilestone` と `storeWeapons` は通らない
+- 結果の画面に、ビット・持ち帰った武器の行は出さない（`RUN_RESULT_ROWS` in src/screens/result.ts）
+
+## コンティニュー
+
+- **出る所**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue`、`endRun`・`continueRun` in src/flow/run.ts）。放棄・クリア・ボス練習では出さない
+- **戻る所**: 死んだ階の頭（その階に入ったときのチェックポイント）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭から。倒した部屋は倒したまま
+- **戻す値**: 死んだときに、チェックポイントの中身と、`resetArcadeProgress` が消す値を `save.continueFrom` に取っておき、押したときに戻す（`saveContinueFrom` in src/flow/suspend.ts、`restoreContinue` in src/core/progress.ts）
+  - 戻すのは `bits`・`up`・`loadout`・`stash`・`shortcut`・`startTier`・`peak`・`records.bossArea`
+  - `continueFrom` を消すのは、次の潜行の出発・拠点へ戻る・クリア・放棄
+- **時間**: 死ぬまでにかかった時間から続ける
+- **回数**: 制限しない。`RunState.continues` が、押すたびに1増える
+- **建物**: `setBuilding(null)` してから `resumeRun()` で再開する。死んだ建物が残っていると作り直されないため
+
+## 時間と記録
+
+- **時間**: `RunState.time` が、遊んでいる間だけ毎フレーム増える（`updatePlayer` in src/flow/update.ts）。一時停止の間と中断していた間は数えず、再開するとチェックポイントの値から続く
+- **記録**: クリアすると `records.cleared` を真にし、速ければ記録を更新する（`recordBestTime` in src/core/progress.ts）
+  - コンティニューなし: `records.bestTime`（秒）
+  - コンティニューあり: `records.bestTimeContinued` と、そのときの回数 `records.bestTimeContinuedCount`
+- **結果の画面**: かかった時間と、コンティニュー回数（0回なら出さない）を出す。記録を更新したら「新記録」（コンティニューありなら「新記録（コンティニューあり）」）を出す
+
+## 拠点
+
+`renderBase` in src/screens/base.ts が、ENDLESS だけの欄を隠し、記録を出す。
+
+- **出撃**: 出撃地点の選び方（`#tiersHead`・`#tiers`・`#depthPath`）を隠す。出撃の下の一行は D1 から出ることを出す
+- **倉庫**: `#stash` と `#stashHead` を隠す
+- **レベル**: 強化のタブを隠す。最後に開いたタブが `up` か `records` なら出撃を開く
+- **記録**: `#levelCard` を RECORD のカードにする。押しても開かない
+  - ノーコンティニューのいちばん速い時間（まだなら「未クリア」）、コンティニューありのいちばん速い時間とその回数、最高到達を出す
+  - 何の時間かが先に読めるように、ラベル「ノーコンティニュー」を時間の上に置く
+- **武器の解放**: 解放していない武器のカードは値段を出さず、押しても買えない（「潜行で拾うと解放」）
+  - 潜行で武器を拾うと、その種類を解放する（`unlockFoundWeapon` in src/core/progress.ts。初めてのときだけトースト）。ENDLESS はビットで買う
