@@ -12,7 +12,6 @@ import { BATTLE_TUNE } from '../../data/tune.ts';
 import type { DungeonId, EnemyKind, EnemySpawn, Seat } from '../../data/types.ts';
 import {
   arenaMatchOpen,
-  arenaMatchWon,
   deployedMembers,
   detachDivePartyMember,
   diveDeparture,
@@ -55,7 +54,6 @@ import { elementChip, elementNames } from '../elementHints.ts';
 import { foeSourceUrl } from '../monsters.ts';
 import { elementMatchups } from '../../logic/elements.ts';
 import { renderFightSeats as paintFightSeats } from '../fight/seats.ts';
-import type { Speed } from '../fight/session.ts';
 import { memberNameText } from '../members.ts';
 import { setSoundMenuOpen } from '../parts/soundSettings.ts';
 import { renderArchive } from '../screens/archive.ts';
@@ -83,10 +81,10 @@ import { renderReception } from '../screens/reception.ts';
 import { renderShop } from '../screens/shop.ts';
 import { emptyDivePartyReason } from '../reasons.ts';
 import { clearResultLossReason, resultLossReasonTitle, resultRebuildMemberIndex } from '../screens/result.ts';
-import { hideResultFrame, resultFrameOpen } from '../result/frame.ts';
+import { resultFrameOpen } from '../result/frame.ts';
 import { prepareFightActions } from '../result/actions.ts';
 import { memberElementChoices, renderRoster } from '../screens/roster.ts';
-import { clearWatch, renderWatch } from '../screens/watch.ts';
+import { renderWatch } from '../screens/watch.ts';
 import {
   hideRuleHelp as clearRuleHelp,
   refreshRuleMarks as paintRuleMarks,
@@ -96,20 +94,15 @@ import {
 } from '../screens/rules.ts';
 import { writePageSave, type PageLocation } from '../save.ts';
 import { syncMusic } from './music.ts';
-import { devToolsEnabled } from './dev.ts';
 import {
   buildBoard,
-  currentDive,
   currentGuildDive,
   fightSession,
   focusedGuildParty,
   guildPlayback,
-  guildPlaybackInProgress,
   guildPlaybacksList,
-  setCurrentDive,
   setCurrentGuildDive,
   setFocusedGuildParty,
-  setGuildPlaybackSpeed,
   setWatchVisible,
   stageField,
   watchVisible,
@@ -127,7 +120,6 @@ import {
   reachAction,
   reachMemberIndex,
   reachWhen,
-  replaying,
   screen,
   selectedMemberIndex,
   setArenaMatch,
@@ -144,7 +136,6 @@ import {
   setReachAction,
   setReachMemberIndex,
   setReachWhen,
-  setReplaying,
   setResetConfirming,
   setScreen,
   setSelectedLeague,
@@ -177,42 +168,9 @@ import {
   activeMemberRow,
   ruleTextInput,
 } from './party.ts';
+import { runPage, resetBattle, updateSkipToResult } from './playback.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
-
-// The playback the build screen asks for: the fight button starts a run, the instant speed ends it, and a saved dive
-// resumes at its floor. boot.ts gives these once, so this file does not import run.ts.
-export interface NavigationRun {
-  startRun(newSeed: boolean): void;
-  startGuildDiveFloor(): void;
-  resumeGuildBatch(): void;
-  finishDive(): void;
-  finishGuildDive(): void;
-  finishGuildBatch(): void;
-  renderGuildDiveStatus(): void;
-}
-
-let runActions: NavigationRun | null = null;
-
-export function initNavigation(actions: NavigationRun): void {
-  runActions = actions;
-}
-
-function runPage(): NavigationRun {
-  if (!runActions) throw new Error('the page has not started');
-  return runActions;
-}
-
-// The battle is still playing on the fight screen: a run is going, or a dive is between its floors, and no result
-// frame has shown yet. Leaving then asks once before the page goes back to the games list.
-export function battleInProgress(): boolean {
-  if (screen() !== 'fight') return false;
-  const parties = guildPlaybacksList();
-  if (parties.length > 0) return parties.some(party => !party.dive.end) || guildPlaybackInProgress();
-  const dive = currentDive();
-  if (dive) return !dive.end;
-  return fightSession().inProgress();
-}
 
 export function changed(): void {
   if (isArenaMode() || isDungeonMode()) writeGuildProgress(guildArena());
@@ -220,35 +178,6 @@ export function changed(): void {
   resetBattle();
   refreshRuleMarks();
   renderReach();
-}
-
-export function resetBattle(): void {
-  fightSession().clear(true);
-  setCurrentDive(null);
-  setCurrentGuildDive(null);
-  setReplaying(false);
-  const stage = stageField();
-  if (stage) stage.clear();
-  else $('glStage').replaceChildren();
-  $('glLog').replaceChildren();
-  $('glDiveStatus').replaceChildren();
-  $('glDiveStatus').hidden = true;
-  $('glRetreat')
-    .querySelectorAll('.hit, .flash')
-    .forEach(element => element.classList.remove('hit', 'flash'));
-  hideResultFrame($('glResult'));
-  hideResultFrame($('glDiveResult'));
-  hideBox($('glBatchResult'));
-  hideBox($('glBuildBatchResult'));
-  clearWatch();
-  $('glBattle').classList.remove('watching');
-  $('glWatch').hidden = true;
-}
-
-// A box the page keeps beside the result frame: the batch results have no music or buttons to put back.
-export function hideBox(box: HTMLElement): void {
-  box.hidden = true;
-  box.replaceChildren();
 }
 
 export function openGuild(): void {
@@ -1066,62 +995,6 @@ function refreshRuleMarks(): void {
 
 function hideRuleHelp(): void {
   clearRuleHelp();
-}
-
-function speedKey(value: Speed): string {
-  return value === 'instant' ? 'instant' : String(value);
-}
-
-export function setSpeed(next: Speed): void {
-  // A saved instant never survives outside the development entries: the speeds a player picks are the multipliers.
-  const speed: Speed = next === 'instant' && !devToolsEnabled() ? 4 : next;
-  fightSession().setSpeed(speed);
-  setGuildPlaybackSpeed(speed);
-  if (typeof speed === 'number' && pageData().speed !== speed) {
-    pageData().speed = speed;
-    writePageSave(pageData());
-  }
-  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button => {
-    const active = button.dataset.speed === speedKey(speed);
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
-  if (speed === 'instant') endPlaybackNow();
-}
-
-// End the playback without motion: the same end the instant speed makes, while the speed itself stays what it was.
-// Several groups out at once finish together.
-function endPlaybackNow(): void {
-  if (guildPlaybacksList().length > 1) {
-    runPage().finishGuildBatch();
-    return;
-  }
-  const guildDive = currentGuildDive();
-  if (guildDive && !guildDive.end) {
-    runPage().finishGuildDive();
-    return;
-  }
-  const dive = currentDive();
-  if (dive && !dive.end) runPage().finishDive();
-  else if (fightSession().inProgress()) fightSession().finish();
-}
-
-// "結果へ" is for a match already won and for an "Again" replay. A first match and a dive have nothing to skip to.
-function canSkipToResult(): boolean {
-  if (screen() !== 'fight' || isDungeonMode() || isDiveMode()) return false;
-  if (!fightSession().inProgress()) return false;
-  if (replaying()) return true;
-  return isArenaMode() && arenaMatchWon(guildArena().cleared, arenaMatch());
-}
-
-export function updateSkipToResult(): void {
-  $('glSkipToResult').hidden = !canSkipToResult();
-}
-
-export function skipToResult(): void {
-  if (!canSkipToResult()) return;
-  endPlaybackNow();
-  updateSkipToResult();
 }
 
 // The fight screen's member cards: the page hands the seats, faces, rules and counts to ui/fight/seats.ts.

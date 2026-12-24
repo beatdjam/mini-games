@@ -23,12 +23,10 @@ import { type BatchInput } from './batch.ts';
 import { devToolsEnabled } from './dev.ts';
 import {
   addDiveParty,
-  battleInProgress,
   changed,
   enterFight,
   focusWatchParty,
   guildPanes,
-  initNavigation,
   leaveFight,
   moveFormationTo,
   openBuild,
@@ -49,16 +47,14 @@ import {
   renderParty,
   renderReach,
   replayRun,
-  resetBattle,
   resumeGuildDive,
   returnGuildDive,
   selectMember,
-  setSpeed,
   showEnemyHelp,
   showLeagueMatches,
-  skipToResult,
   startTrial,
 } from './navigation.ts';
+import { battleInProgress, initNavigation, resetBattle, setSpeed, skipToResult } from './playback.ts';
 import { activeMember, activeRules, clampSelection, unitLabel } from './party.ts';
 import { battleBackdrop, dungeonId, isArenaMode, isDiveMode, isDungeonMode, sceneNow } from './mode.ts';
 import { playJingle, jinglePlaying } from './music.ts';
