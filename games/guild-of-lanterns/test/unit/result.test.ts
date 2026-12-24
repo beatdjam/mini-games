@@ -21,7 +21,6 @@ import {
   noviceConqueredGuild,
 } from '../fixtures.ts';
 import {
-  arenaActionsModel,
   arenaResultModel,
   battleResultModel,
   diveFloorRows,
@@ -31,6 +30,7 @@ import {
   rewardModel,
   type ArenaResultInput,
 } from '../../src/ui/screens/result.ts';
+import { arenaActionsModel } from '../../src/ui/result/nextModel.ts';
 
 const winResult: BattleResult = {
   outcome: 'win',
