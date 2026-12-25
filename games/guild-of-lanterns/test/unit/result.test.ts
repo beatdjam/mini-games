@@ -20,17 +20,11 @@ import {
   noviceConqueredBeforeBossGuild,
   noviceConqueredGuild,
 } from '../fixtures.ts';
-import {
-  arenaActionsModel,
-  arenaResultModel,
-  battleResultModel,
-  diveFloorRows,
-  diveResultModel,
-  guildDiveResultModel,
-  resultReportModel,
-  rewardModel,
-  type ArenaResultInput,
-} from '../../src/ui/screens/result.ts';
+import { diveFloorRows, diveResultModel, guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
+import { arenaResultModel, battleResultModel, type ArenaResultInput } from '../../src/ui/result/battleModel.ts';
+import { rewardModel } from '../../src/ui/result/rewardModel.ts';
+import { resultReportModel } from '../../src/ui/result/reportModel.ts';
+import { arenaActionsModel } from '../../src/ui/result/nextModel.ts';
 
 const winResult: BattleResult = {
   outcome: 'win',

@@ -1,16 +1,14 @@
 import { BOSS_ROOMS } from '../data/bossRooms.ts';
 import type { Biome, BossKind, BuildingState, RunEnd, Weapon, WeaponItem } from '../data/types.ts';
-import { clamp, el, isTouch, pick, randi, shuffle, yawToward } from '@engine/core/index.ts';
+import { clamp, el, isTouch, pick, shuffle, yawToward } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { audioInit, sfx } from '@engine/audio/index.ts';
 import { musicVolume, setMusic } from '@engine/audio/index.ts';
 import { T, W, computeFlow, floorY, flowAt, isFloor, tileCenter, tileCoord, tileIndex } from '@engine/world/index.ts';
-import type { Room } from '@engine/world/index.ts';
 import { banner, enterFs, isFullscreen, keepAwake, toast } from '@engine/ui/index.ts';
 import { exitLock, releaseInputs, requestLock } from '@engine/ui/index.ts';
 import { track } from '@engine/core/index.ts';
 import { LOOP } from '@engine/core/index.ts';
-import { ELITE_TYPES, ENEMY_TUNE } from '../data/enemies.ts';
 import { BIOMES } from '../data/biomes.ts';
 import { BOSS_META } from '../data/bosses.ts';
 import { BOSS_ROOM_ORDER } from '../data/bossRooms.ts';
@@ -29,7 +27,6 @@ import {
   recordEndlessRun,
   recordRunStart,
   resetArcadeProgress,
-  restoreContinue,
   riskLoadout,
   setContinueFrom,
   setSuspend,
@@ -44,7 +41,6 @@ import {
   buildLevel,
   buildingShown,
   enterFloor,
-  level,
   newSeed,
   randomTileIn,
   recallFollowers,
@@ -56,6 +52,7 @@ import {
   stashFloor,
   takeFollowers,
 } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import {
   BUILDING_V,
   building,
@@ -69,7 +66,8 @@ import type { FloorPlan } from '../world/building.ts';
 import { makePortal, makeTerminal } from '../world/portals.ts';
 import { arcadeBossOf, bossAreaOn, bossRoomBiome } from '../core/bossArea.ts';
 import { addPickup, boss, enemies, spawnEnemy } from '../world/entities.ts';
-import { player, newPlayer, run, setPlayer, setRun } from '../actors/player.ts';
+import { player, run, setPlayer, setRun } from '../actors/player.ts';
+import { newPlayer } from '../actors/playerBuild.ts';
 import {
   bossStageOf,
   buildingStage,
@@ -84,20 +82,19 @@ import {
   tierLabel,
 } from '../core/stages.ts';
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
-import { spawnBoss } from '../actors/bosses/common.ts';
-import { keyText, moveKeysText, normalizeWeapons } from '../ui/input.ts';
-import { updateHint, weaponHud } from '../ui/hud.ts';
+import { spawnBoss } from '../actors/bosses/spawn.ts';
+import { normalizeWeapons } from '../actors/carried.ts';
+import { keyText, moveKeysText } from '../ui/keyText.ts';
+import { updateHint, weaponHud, setPlayUI } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
-import { refreshRunText } from '../screens/pause.ts';
-import { renderBase } from '../screens/base.ts';
+import { refreshRunText } from '../ui/runText.ts';
 import { showPracticeResult, showRunResult } from '../screens/result.ts';
 import type { RunResultFacts } from '../screens/result.ts';
-import { setPlayUI, setState, show, state } from './state.ts';
-import { checkpoint, resumeRun, saveContinueFrom } from './suspend.ts';
-import { buildAttract } from './attract.ts';
+import { setState, show, state } from './state.ts';
+import { checkpoint, saveContinueFrom } from './checkpoint.ts';
 import { resetFloorEvents, trackLockdownEnd } from './events.ts';
-import { placeView } from './update.ts';
-import { hud2 } from '../ui/hud2.ts';
+import { placeView } from '../actors/view.ts';
+import { roomEnemyCount, pickEnemyType } from './roster.ts';
 
 // toast and timer lengths (ms)
 const FIRST_TOAST_MS = 4200; // the how-to-play toast shown when a run opens with no chips to pick
@@ -111,13 +108,6 @@ const BOSS_SPAWN_DELAY_MS = 1200; // the boss arrives this long after the player
 const ARENA_START_Z = 14.5; // tile rows (multiplied by T), the south end of the arena
 const ARENA_START_PITCH = 0.08; // radians
 const STAGE_START_INVULN = 1.0; // seconds of invulnerability when a stage starts
-
-// enemies per room: the smallest of three limits (ENEMY_TUNE.maxPerRoom, room size, pace by progress)
-const ROOM_MIN_ENEMIES = 2; // floor of the room-size limit
-const DEFAULT_TILES_PER_ENEMY = 3; // room tiles per enemy when the biome has no gen.density
-const ROOM_PACE_MIN = 2; // the pace limit is a random number from ROOM_PACE_MIN to ROOM_PACE_MAX ...
-const ROOM_PACE_MAX = 4;
-const ROOM_PACE_PER_PROGRESS = 0.3; // ... plus this many per progress (progressOf) step, rounded down
 const WEAPON_CACHE_TWO_CHANCE = 0.4; // chance a floor has 2 weapon caches instead of 1
 
 // one pick of the chips that open every run; times is how many times the chosen chip counts
@@ -228,14 +218,6 @@ function setupArena(bossKind: BossKind | null) {
     if (run && run.stage === stageAt && !boss && !level.portals.length && state !== 'base' && state !== 'result')
       spawnBoss(bossKind!);
   }, BOSS_SPAWN_DELAY_MS);
-}
-// enemies in one room. Calls randi once, so keep its place in the order of random calls
-export function roomEnemyCount(r: Room, b: Biome): number {
-  return Math.min(
-    ENEMY_TUNE.maxPerRoom,
-    Math.max(ROOM_MIN_ENEMIES, Math.floor((r.w * r.h) / (b.gen.density || DEFAULT_TILES_PER_ENEMY))),
-    randi(ROOM_PACE_MIN, ROOM_PACE_MAX) + Math.floor(progressOf(run.stage) * ROOM_PACE_PER_PROGRESS),
-  );
 }
 // a floor: the player in the start room facing the exit, enemies in every other room, weapon caches
 function setupFloor(b: Biome, si: ReturnType<typeof stageInfo>) {
@@ -544,13 +526,6 @@ export function returnToHall(): boolean {
   startStage({ backToHall: true });
   return true;
 }
-// deeper sectors lean toward the biome's tougher enemy types
-export function pickEnemyType(b: Biome, tier: number): string {
-  if (Math.random() < ENEMY_TUNE.trooperChance) return 'trooper'; // the humanoid soldier turns up in every sector
-  const elites = b.enemies.filter(type => ELITE_TYPES.includes(type));
-  const chance = Math.min(ENEMY_TUNE.eliteMax, ENEMY_TUNE.elitePerDepth * tier);
-  return elites.length && Math.random() < chance ? pick(elites) : pick(b.enemies);
-}
 export function nextStage() {
   sfx('portal');
   // the way on from the hall leaves the boss area: the next depth's first stage, not the same depth's next one
@@ -706,36 +681,4 @@ export function endRun(kind: RunEnd) {
     resetArcadeProgress();
     persist();
   }
-}
-el('#btnBack').addEventListener('click', goBase);
-// ARCADE: the result screen's CONTINUE goes back to the stage the dive died in: the checkpoint's head, the save as it
-// was there, the dive's clock from the death, and one more CONTINUE on the count
-export function continueRun() {
-  const from = save.continueFrom;
-  if (!from || !isArcade()) return;
-  setBuilding(null); // the building left from the death must be made again from the checkpoint's seed
-  restoreContinue(from);
-  const sn = from.suspend;
-  sn.run.time = from.time;
-  sn.run.continues = from.continues + 1;
-  setSuspend(sn);
-  setContinueFrom(null);
-  resumeRun();
-}
-el('#btnContinue').addEventListener('click', continueRun);
-export function goBase() {
-  trackLockdownEnd('suspended');
-  // leaving the result screen ends the offer to continue the dive that died
-  setContinueFrom(null);
-  setState('base');
-  keepAwake(false);
-  setRun(null);
-  setPlayer(null);
-  setPlayUI(false);
-  show('#scrBase');
-  renderBase();
-  if (hud2) LOOP.draw = false; // the new base screen covers the screen: no 3D backdrop behind it (attract.ts)
-  setMusic('BASE');
-  musicVolume(1);
-  buildAttract();
 }

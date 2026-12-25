@@ -27,3 +27,8 @@ export function isString(value: unknown): value is string {
 export function unique(value: string, at: number, list: readonly string[]): boolean {
   return list.indexOf(value) === at;
 }
+
+// Whether the value names a row of the table. A name every object answers to, such as "constructor", is not a row.
+export function isKeyOf<T extends object>(table: T, value: unknown): value is Extract<keyof T, string> {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(table, value);
+}

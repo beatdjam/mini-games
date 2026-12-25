@@ -7,7 +7,7 @@ import { lookOf, wallPic, wallPicsOf } from '../../world/looks.ts';
 import { foodCourtRoom, mallRoomKinds } from '../../world/looks/mall/rooms.ts';
 import { enemies, removeEnemyMesh } from '../../world/entities.ts';
 import { player, run } from '../../actors/player.ts';
-import { spawnBoss } from '../../actors/bosses/common.ts';
+import { spawnBoss } from '../../actors/bosses/spawn.ts';
 import { startRun, startStage } from '../../flow/run.ts';
 import { setState, show } from '../../flow/state.ts';
 import { update } from '../../flow/update.ts';

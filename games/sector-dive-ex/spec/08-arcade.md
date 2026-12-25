@@ -10,7 +10,7 @@
   - 出発の前に、前の潜行の進み具合をまっさらにする（下の「終わったとき」と同じ）
 - **ルート**: 潜るたびに8セクターの順番が混ざる（`newRoute`）
 - **各深度のボス**: そのセクターのボス部屋の割り当てのボスに固定する（`arcadeBossOf` in src/core/bossArea.ts、`ensureBuilding` in src/flow/run.ts）。8セクターと8体のボスは1対1
-- **ボスのあと**: どの深度でも、前進のゲートと強化ターミナルを出す。帰還のゲートは、ボスエリアの広間も含めて出さない（`putBossGates` in src/actors/bosses/common.ts、`startStage` in src/flow/run.ts）
+- **ボスのあと**: どの深度でも、前進のゲートと強化ターミナルを出す。帰還のゲートは、ボスエリアの広間も含めて出さない（`putBossGates` in src/flow/bossGates.ts、`startStage` in src/flow/run.ts）
   - 途中でやめるのは、一時停止の「中断」と「放棄」だけ
   - 倒したときの案内は「撃破」だけ（`boss.arcadeNext`）
 - **ターミナルの振り先**: 回復キットは出さない（`hiddenUpgrades`）
@@ -44,9 +44,9 @@
 
 ## コンティニュー
 
-- **出る所**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue`、`endRun`・`continueRun` in src/flow/run.ts）。放棄・クリア・ボス練習では出さない
+- **出る所**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue`、`endRun` in src/flow/run.ts、`continueRun` in src/flow/suspend.ts）。放棄・クリア・ボス練習では出さない
 - **戻る所**: 死んだ階の頭（その階に入ったときのチェックポイント）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭から。倒した部屋は倒したまま
-- **戻す値**: 死んだときに、チェックポイントの中身と、`resetArcadeProgress` が消す値を `save.continueFrom` に取っておき、押したときに戻す（`saveContinueFrom` in src/flow/suspend.ts、`restoreContinue` in src/core/progress.ts）
+- **戻す値**: 死んだときに、チェックポイントの中身と、`resetArcadeProgress` が消す値を `save.continueFrom` に取っておき、押したときに戻す（`saveContinueFrom` in src/flow/checkpoint.ts、`restoreContinue` in src/core/progress.ts）
   - 戻すのは `bits`・`up`・`loadout`・`stash`・`shortcut`・`startTier`・`peak`・`records.bossArea`
   - `continueFrom` を消すのは、次の潜行の出発・拠点へ戻る・クリア・放棄
 - **時間**: 死ぬまでにかかった時間から続ける

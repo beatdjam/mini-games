@@ -1,10 +1,11 @@
 import { actx, noiseBuf } from './audioCore.ts';
 import { connectRoom, DEFAULT_SFX_SEND } from './room.ts';
-// a Karplus-Strong string computed once into an AudioBuffer, kept for that pitch: the same note is never remade
+// a Karplus-Strong string computed once into an AudioBuffer, kept for that pitch and cutoff: the same note is never
+// remade
 const KS_SECONDS = 1.2; // length of a string's buffer (s)
 const ksCache = new Map<string, AudioBuffer>();
 export function ksBuffer(ac: AudioContext, frequency: number, cutoff = 4000): AudioBuffer {
-  const key = frequency.toFixed(2);
+  const key = `${frequency.toFixed(2)}:${cutoff}`;
   const found = ksCache.get(key);
   if (found) return found;
   const period = Math.max(2, Math.round(ac.sampleRate / Math.max(20, frequency)));

@@ -1,33 +1,38 @@
 import { describe, expect, test } from 'vitest';
+import { adjustNumber, findCharOnLine, joinLinesAt, replaceAll, replaceFirst } from '../../src/core/vim/text.ts';
+import { textObject as textObjectIn } from '../../src/core/vim/objects.ts';
 import {
-  adjustNumber,
-  findCharOnLine,
-  joinLinesText,
   matchBracket,
-  paragraphBackward,
-  paragraphForward,
-  replaceAll,
-  replaceFirst,
-  textObject,
+  paragraph,
+  Walker,
   wordBackward,
   wordEnd,
   wordEndBackward,
   wordForward,
-} from '../src/core/vim/text.ts';
+} from '../../src/core/vim/walker.ts';
+import type { Pos } from '../../src/data/types.ts';
+
+const walk = (motion: (at: Walker, count: number) => boolean, lines: string[], from: Pos, count: number): Pos => {
+  const at = new Walker(lines, from);
+  motion(at, count);
+  return at.pos;
+};
+const textObject = (lines: string[], cursor: Pos, key: string, around: boolean) =>
+  textObjectIn({ lines, cursor, anchor: null }, key, around, 1);
 
 describe('vim-text', () => {
   test('word motions', () => {
     const lines = ['one two three'];
-    expect(wordForward(lines, { line: 0, col: 0 }, 2, false)).toEqual({ line: 0, col: 8 });
-    expect(wordBackward(lines, { line: 0, col: 8 }, 2, false)).toEqual({ line: 0, col: 0 });
-    expect(wordEnd(lines, { line: 0, col: 0 }, 1, false)).toEqual({ line: 0, col: 2 });
-    expect(wordEndBackward(lines, { line: 0, col: 8 }, 1, false)).toEqual({ line: 0, col: 6 });
+    expect(walk(wordForward, lines, { line: 0, col: 0 }, 2)).toEqual({ line: 0, col: 8 });
+    expect(walk(wordBackward, lines, { line: 0, col: 8 }, 2)).toEqual({ line: 0, col: 0 });
+    expect(walk(wordEnd, lines, { line: 0, col: 0 }, 1)).toEqual({ line: 0, col: 2 });
+    expect(walk(wordEndBackward, lines, { line: 0, col: 8 }, 1)).toEqual({ line: 0, col: 6 });
   });
 
   test('paragraph motions', () => {
     const lines = ['a', 'b', '', 'c', 'd'];
-    expect(paragraphForward(lines, { line: 0, col: 0 }, 1)).toEqual({ line: 2, col: 0 });
-    expect(paragraphBackward(lines, { line: 4, col: 0 }, 1)).toEqual({ line: 2, col: 0 });
+    expect(paragraph(lines, { line: 0, col: 0 }, 1, 1)?.to).toEqual({ line: 2, col: 0 });
+    expect(paragraph(lines, { line: 4, col: 0 }, -1, 1)?.to).toEqual({ line: 2, col: 0 });
   });
 
   test('find a character with a count and till', () => {
@@ -44,20 +49,20 @@ describe('vim-text', () => {
     expect(matchBracket(lines, { line: 0, col: 7 })).toEqual({ line: 1, col: 0 });
   });
 
-  test('text objects find words, quotes and brackets from before them', () => {
-    expect(textObject(['name = "vim"'], { line: 0, col: 0 }, '"', false)).toEqual({
+  test('text objects find quotes and brackets from before them, and take blanks as a word', () => {
+    expect(textObject(['name = "vim"'], { line: 0, col: 0 }, '"', false)).toMatchObject({
       from: { line: 0, col: 8 },
       to: { line: 0, col: 10 },
       inclusive: true,
     });
-    expect(textObject(['if (ready) {'], { line: 0, col: 0 }, '(', false)).toEqual({
+    expect(textObject(['if (ready) {'], { line: 0, col: 0 }, '(', false)).toMatchObject({
       from: { line: 0, col: 4 },
       to: { line: 0, col: 8 },
       inclusive: true,
     });
-    expect(textObject(['hello world'], { line: 0, col: 5 }, 'w', false)).toEqual({
-      from: { line: 0, col: 6 },
-      to: { line: 0, col: 10 },
+    expect(textObject(['hello world'], { line: 0, col: 5 }, 'w', false)).toMatchObject({
+      from: { line: 0, col: 5 },
+      to: { line: 0, col: 5 },
       inclusive: true,
     });
   });
@@ -68,12 +73,12 @@ describe('vim-text', () => {
   });
 
   test('a quote object takes the trailing space, or the leading one when none follows', () => {
-    expect(textObject(['  qux "x y" end'], { line: 0, col: 4 }, '"', true)).toEqual({
+    expect(textObject(['  qux "x y" end'], { line: 0, col: 4 }, '"', true)).toMatchObject({
       from: { line: 0, col: 6 },
       to: { line: 0, col: 11 },
       inclusive: true,
     });
-    expect(textObject(['x "a"'], { line: 0, col: 2 }, '"', true)).toEqual({
+    expect(textObject(['x "a"'], { line: 0, col: 2 }, '"', true)).toMatchObject({
       from: { line: 0, col: 1 },
       to: { line: 0, col: 4 },
       inclusive: true,
@@ -86,8 +91,8 @@ describe('vim-text', () => {
     expect(adjustNumber('const x = 10;', 10, 1, 5)).toEqual({ line: 'const x = 15;', col: 11 });
     expect(adjustNumber('x 0x1f -5', 2, 1, 1)).toEqual({ line: 'x 0x20 -5', col: 5 });
     expect(adjustNumber('x 0x0A y', 0, 1, 1)).toEqual({ line: 'x 0x0B y', col: 5 });
-    expect(joinLinesText(['if (', ')'], 0, 1)).toBe('if ()');
-    expect(joinLinesText(['one', 'two', 'three'], 0, 2)).toBe('one two three');
+    expect(joinLinesAt(['if (', ')'], 0, 1).text).toBe('if ()');
+    expect(joinLinesAt(['one', 'two', 'three'], 0, 2).text).toBe('one two three');
   });
 
   test('literal replace helpers', () => {

@@ -21,6 +21,7 @@ export interface Rng {
   pick: <T>(a: readonly T[]) => T;
   shuffle: <T>(a: T[]) => T[];
 }
+// seed: a whole number (the lowest 32 bits count). A fraction is cut off, so createRng(Math.random()) is always seed 0
 export function createRng(seed: number): Rng {
   let s = seed >>> 0;
   const next = (): number => {
@@ -54,6 +55,8 @@ export const isTouch =
     /-touch$/.test(location.hash));
 
 export const pct = (v: number): string => `${Math.round(v * 100)}%`;
+// whole seconds (0 or more) as minutes and seconds: 75 -> '1:15'
+export const clockText = (sec: number): string => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 // Angles in radians. The yaw of a look on the ground plane: 0 looks toward -z, and it grows turning left (toward -x)
 // the yaw that looks along (dx, dz)
 export const yawToward = (dx: number, dz: number): number => Math.atan2(-dx, -dz);

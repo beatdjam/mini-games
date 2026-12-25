@@ -18,6 +18,7 @@ function activeDive() {
     seed: 0,
     members: [],
     rules: {},
+    fallbacks: {},
     retreat: [{ when: { kind: 'never' as const } }],
     records: [],
     depth: 2,

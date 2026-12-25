@@ -2,10 +2,10 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { equipmentItem } from '../../src/data/equipment.ts';
-import { equipItem } from '../../src/logic/arena.ts';
-import { createGuildDive } from '../../src/logic/guildDive.ts';
+import { HOME_GUIDE_RULES, equipItem, unequipItem } from '../../src/logic/arena.ts';
+import { createGuildDive, withdrawGuildDive } from '../../src/logic/guildDive.ts';
 import { departureModel } from '../../src/ui/screens/departure.ts';
-import { rosterDetailModel } from '../../src/ui/screens/roster.ts';
+import { rosterCardFlags, rosterDetailModel } from '../../src/ui/screens/roster.ts';
 import { shopModel } from '../../src/ui/screens/shop.ts';
 import { freshGuild, hordeConqueredGuild } from '../fixtures.ts';
 
@@ -120,4 +120,33 @@ test('the shop lists the members who can take each item and the money reason for
       .stock.find(item => item.id === 'huntingBow')!
       .equipMembers.map(member => member.id),
   ).toEqual(['archer-2']);
+});
+
+test('a member out on a dive keeps its equipment until it comes home, and the detail says why', () => {
+  const arena = hordeConqueredGuild();
+  const id = 'swordsman-1';
+  arena.warehouse = ['ironSword', 'leatherArmor'];
+  expect(equipItem(arena, id, 'ironSword')).toBe(true);
+  expect(rosterDetailModel(arena, id, null, 0)!.equipmentReason).toBeNull();
+  const dive = createGuildDive(arena, { dungeon: 'forest', seed: 0, members: [id], retreat: [] })!;
+
+  expect(equipItem(arena, id, 'leatherArmor')).toBe(false);
+  expect(unequipItem(arena, id, 'weapon')).toBe(false);
+  expect(arena.warehouse).toEqual(['leatherArmor']);
+  expect(rosterDetailModel(arena, id, null, 0)!.equipmentReason).toBe(t('reason.equipDiving'));
+  expect(rosterCardFlags(arena, id).canEquip).toBe(false);
+  expect(rosterCardFlags(arena, 'swordsman-2').canEquip).toBe(true);
+
+  withdrawGuildDive(arena, dive);
+  expect(equipItem(arena, id, 'leatherArmor')).toBe(true);
+});
+
+test('the next step does not send the player to equip a member out on a dive', () => {
+  const arena = hordeConqueredGuild();
+  arena.roster = ['swordsman-1', 'archer-1'];
+  arena.warehouse = ['ironSword'];
+  const equips = () => HOME_GUIDE_RULES.find(rule => rule.kind === 'equip')!.build(arena);
+  expect(equips()).not.toBeNull();
+  createGuildDive(arena, { dungeon: 'forest', seed: 0, members: ['swordsman-1'], retreat: [] });
+  expect(equips()).toBeNull();
 });

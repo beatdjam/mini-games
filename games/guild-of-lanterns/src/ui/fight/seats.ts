@@ -14,7 +14,7 @@ import { seatBar } from '../parts/bars.ts';
 import { fightChip } from '../parts/chips.ts';
 import { emblemImage } from '../parts/emblems.ts';
 import { faceImage } from '../parts/faces.ts';
-import { actionLabel, fallbackSentence, ruleSentence, type RuleTextInput } from '../screens/rules.ts';
+import { actionLabel, fallbackSentence, ruleSentence, type RuleTextInput } from '../build/ruleModel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => el<T>(`#${id}`);
 

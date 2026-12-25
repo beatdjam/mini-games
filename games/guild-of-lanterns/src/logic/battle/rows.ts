@@ -1,6 +1,6 @@
 // Where the characters stand and whom an action can pick: the rows, the front-row push, the living counts, and the two
 // one-target event shapes that name the actor itself or another character.
-import { SEAT_TUNE } from '../../data/roster.ts';
+import { FRONT_SEATS, SEAT_TUNE, seatRow } from '../../data/roster.ts';
 import type { EnemyTrait, Row, Seat } from '../../data/types.ts';
 import type { BattleEvent, BattleEventAction, BattleRun, Combatant } from './types.ts';
 
@@ -15,15 +15,25 @@ function pushFront(actors: Combatant[], events: BattleEvent[]): void {
   for (const actor of actors) {
     if (!actor.alive || actor.row !== 'back') continue;
     actor.row = 'front';
-    // A back seat moves to the front seat in its own column. An enemy has no seat and only changes rows.
-    if (actor.seat === null) {
+    // An enemy has no seat, and an ally that stepped back by its own move still holds its front seat: both only change
+    // rows.
+    if (actor.seat === null || seatRow(actor.seat) === 'front') {
       events.push(selfEvent(actor.id, 'pushFront', null));
       continue;
     }
     const fromSeat = actor.seat;
-    actor.seat = (fromSeat - SEAT_TUNE.frontSeats) as Seat;
+    actor.seat = pushedSeat(fromSeat, actors);
     events.push({ ...selfEvent(actor.id, 'pushFront', null), fromSeat, toSeat: actor.seat });
   }
+}
+
+// The front seat a back seat is pushed into: the one in its own column, or the first open one when a living ally
+// already holds that seat.
+function pushedSeat(from: Seat, actors: readonly Combatant[]): Seat {
+  const column = (from - SEAT_TUNE.frontSeats) as Seat;
+  const held = new Set(actors.filter(actor => actor.alive).map(actor => actor.seat));
+  if (!held.has(column)) return column;
+  return FRONT_SEATS.find(seat => !held.has(seat)) ?? column;
 }
 
 // The nearest target is in the front row when one lives, else in the back row. An ally's current seat orders the

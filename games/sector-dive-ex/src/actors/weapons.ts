@@ -149,3 +149,11 @@ export function weaponStats(w: WeaponItem) {
 }
 export const weaponOptsHTML = (w: WeaponItem): string =>
   w.opts && w.opts.length ? `<span class="wopt">${w.opts.map(o => AFFIX[o].text).join(' / ')}</span>` : '';
+
+// what the one-target DPS leaves out: the rail's damage past `far` metres, the rocket's blast radius
+export const weaponReachText = (s: ReturnType<typeof weaponStats>): string =>
+  s.farDps
+    ? t('weapon.far', { m: s.far, dps: Math.round(s.farDps) })
+    : s.blast
+      ? t('weapon.blast', { m: s.blast.toFixed(1) })
+      : '';

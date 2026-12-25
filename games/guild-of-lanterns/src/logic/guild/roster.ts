@@ -48,17 +48,30 @@ export function hireScout(progress: GuildProgress, id: string): boolean {
   progress.members[member.id] = member;
   progress.roster.push(member.id);
   progress.memberExp[member.id] = experienceForLevel(candidate.level);
+  progress.fallbacks[member.id] = 'attack';
   progress.rules[member.id] = normalizeMemberRules([], guildParts(progress), member, memberRank(progress, member.id));
   return true;
 }
 
+// Whether the guild would have nobody to send without this member: no dive is out to come home, and everyone else is
+// stranded, downed or retired. Waits only pass when a dive or a match ends, so such a guild could never move again. A
+// teacher or an apprentice may leave the training hall, so it counts as someone to send.
+export function lastToSend(progress: GuildProgress, id: string): boolean {
+  if (progress.dives.length > 0) return false;
+  const sendable = progress.roster.filter(
+    other => !progress.stranded[other] && !progress.downed.includes(other) && !progress.retired.includes(other),
+  );
+  return sendable.length === 1 && sendable[0] === id;
+}
+
 // Dismiss a member. A dismissed member never comes back. The last member, a member out on a dive, a stranded member,
-// and a dismissal that would leave no one deployed are refused.
+// the last one the guild can send, and a dismissal that would leave no one deployed are refused.
 export function dismissMember(progress: GuildProgress, id: string): boolean {
   if (!progress.roster.includes(id)) return false;
   if (progress.roster.length <= 1) return false;
   if (divingMemberIds(progress).includes(id)) return false;
   if (progress.stranded[id]) return false;
+  if (lastToSend(progress, id)) return false;
   if (progress.arenaParty.members.includes(id) && progress.arenaParty.members.length <= 1) return false;
   removeMember(progress, id);
   normalizeFormation(progress);
@@ -74,12 +87,14 @@ export function memberAtPersonalCap(progress: GuildProgress, id: string): boolea
 }
 
 // Retire a member at its own growth cap. A retired member keeps its place in the roster but leaves the party, and it
-// neither goes out nor dives again. A member out on a dive is refused. A member that was apprenticed is let go first.
+// neither goes out nor dives again. A member out on a dive and the last one the guild can send are refused. A member
+// that was apprenticed is let go first.
 export function retireMember(progress: GuildProgress, id: string): boolean {
   if (!progress.roster.includes(id)) return false;
   if (progress.retired.includes(id)) return false;
   if (divingMemberIds(progress).includes(id)) return false;
   if (!memberAtPersonalCap(progress, id)) return false;
+  if (lastToSend(progress, id)) return false;
   progress.retired.push(id);
   normalizeFormation(progress);
   for (const teacher of Object.keys(progress.apprentices)) {
@@ -97,7 +112,12 @@ export function removeMember(progress: GuildProgress, id: string): void {
   if (at >= 0) progress.roster.splice(at, 1);
   progress.arenaParty.members = progress.arenaParty.members.filter(other => other !== id);
   delete progress.arenaParty.seats[id];
+  for (const party of progress.diveParties) {
+    party.members = party.members.filter(other => other !== id);
+    delete party.seats[id];
+  }
   delete progress.rules[id];
+  delete progress.fallbacks[id];
   delete progress.memberExp[id];
   delete progress.members[id];
   const loadout = progress.equipment[id];

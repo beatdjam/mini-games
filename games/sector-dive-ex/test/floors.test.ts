@@ -14,11 +14,11 @@ import {
   floorChunkRoots,
   floorDrawn,
   followersOnTheWay,
-  level,
   roomSpot,
   showNeighbourFloors,
   stashedRoomCount,
 } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { boss, enemies, pBullets, spawnEnemy } from '../src/world/entities.ts';
 import { player, run } from '../src/actors/player.ts';
 import { newWeapon } from '../src/actors/weapons.ts';
@@ -26,9 +26,11 @@ import { SPLIT_MAX } from '../src/data/weapons.ts';
 import { hurtEnemy } from '../src/actors/combat.ts';
 import { bossStageOf, planOf, stageInfo } from '../src/core/stages.ts';
 import { RUNNING_SPREAD, fire } from '../src/actors/firing.ts';
-import { arenaRoom, minionCount, spawnBoss, spawnMinion } from '../src/actors/bosses/common.ts';
+import { arenaRoom, minionCount, spawnMinion } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { controlState } from '../src/ui/input.ts';
-import { goBase, nextStage, startRun, crossToFloor } from '../src/flow/run.ts';
+import { nextStage, startRun, crossToFloor } from '../src/flow/run.ts';
+import { goBase } from '../src/flow/home.ts';
 import { FLOOR_H, building } from '../src/world/building.ts';
 import { ridingY, supplyChips } from '../src/flow/events.ts';
 import { isDoorLocked } from '@engine/world/index.ts';

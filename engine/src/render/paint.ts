@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRng } from '../core/util.ts';
 // The painters' tools: pictures painted on canvases from a seed (so a picture is the same every time) and made into
 // textures, and the strokes pictures are made of (dirt, grain, a soft patch that runs on into the next tile, warning
 // stripes, words, a lit block, soil). No game's pictures here: a game paints its own with these.
@@ -10,15 +11,7 @@ export const PAINT_SIZE = 256; // side of a painted picture unless told (px)
 const TEX_ANISOTROPY = 4;
 
 // a small seeded generator for the painters (0..1, the same row every time)
-export function paintRand(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export const paintRand = (seed: number): (() => number) => createRng(seed).next;
 // a square picture `size` px a side painted by `fn` with random numbers from `seed`; `repeat`: it tiles
 export function paintTex(seed: number, fn: Paint, size = PAINT_SIZE, repeat = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');

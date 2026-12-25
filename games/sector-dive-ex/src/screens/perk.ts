@@ -11,7 +11,7 @@ import { PERKS } from '../data/perks.ts';
 import { player, run } from '../actors/player.ts';
 import { bigmap, weaponHud } from '../ui/hud.ts';
 import { setState, show } from '../flow/state.ts';
-import { statsHTML } from './pause.ts';
+import { statsHTML } from '../ui/runText.ts';
 
 // one chip card: name (★ and + when rare), what it does, what you have now. A shortcut supply card shows how many times
 // the chip is applied (×N); an ordinary pick shows its effect doubled instead, since one pick counts DEPTH_SCALE times

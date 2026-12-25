@@ -111,6 +111,8 @@ export interface GuildDive {
   members: GuildDiveMember[];
   // The rules each member took into the dive, by id. A later change in the guild does not reach a dive already out.
   rules: Record<string, GambitRule[]>;
+  // Each member's fixed last-row action as it set out, by id; kept apart from the guild's for the same reason.
+  fallbacks: Record<string, ActionKind>;
   retreat: RetreatRule[];
   records: DiveFloor[];
   depth: number;
@@ -125,8 +127,8 @@ export interface GuildDive {
   // The rescue the league sent when the settle left the guild nobody to send. The result reads it; the save does not
   // keep it, since a settled dive leaves the guild's list.
   leagueRescue?: LeagueRescue;
-  // The members this dive brought home from a wipe while it ran. The result reads it; the save does not keep it, since
-  // a settled dive leaves the guild's list.
+  // The members this dive brought home from a wipe while it ran. The settle leaves their rest alone and the result
+  // names them.
   rescued?: RescueOutcome;
   // The experience each member carried home, by id. The settle fills it; a dive the save read back has none yet.
   expShares?: Record<string, number>;
@@ -401,7 +403,8 @@ function retreatView(dive: DiveState): RetreatView {
     allyMaxHp += member.maxHp;
     if (!member.alive) allyFell = true;
     if (member.classKind === 'mage') {
-      mageMp += member.mp;
+      // A fallen mage keeps its leftover MP on the dive, but it counts as none here.
+      if (member.alive) mageMp += member.mp;
       mageMaxMp += member.maxMp;
     }
     return { hp: member.hp, maxHp: member.maxHp, alive: member.alive };

@@ -1,6 +1,6 @@
 // The fight's start and settle: a battle, a trial dive or the guild's dive begins from the build screen, and every floor
-// or match ends here with its reward and its result frame. The screen's reading and drawing stay in navigation.ts, so
-// this file calls that one way; the playback and the dive in progress come from runtime.ts.
+// or match ends here with its reward and its result frame. The screens are drawn in navigation.ts and the files it
+// calls, so this file calls those one way; the playback and the dive in progress come from runtime.ts.
 import { sfx } from '@engine/audio/index.ts';
 import { el, pct, t } from '@engine/core/index.ts';
 import { dungeonFloorText } from '../floorName.ts';
@@ -42,17 +42,8 @@ import { showFightTab } from '../screens/fight.ts';
 import { leagueMatchIndexes } from '../../data/leagues.ts';
 import { showClearIfWon } from '../screens/guild.ts';
 import {
-  arenaResultModel,
-  batchDiveResultModel,
-  battleResultModel,
   clearResultLossReason,
-  closeResultFrame,
   closeRewardReveal,
-  diveResultModel,
-  guildDiveResultModel,
-  hideResultFrame,
-  prepareFightActions,
-  reopenResultFrame,
   revealExampleAt,
   showArenaResult as paintArenaResult,
   showBattleResult,
@@ -60,30 +51,28 @@ import {
   showGuildBatchResult,
   showGuildDiveResult as paintGuildDiveResult,
 } from '../screens/result.ts';
+import { closeResultFrame, hideResultFrame, reopenResultFrame } from '../result/frame.ts';
+import { prepareFightActions } from '../result/actions.ts';
+import { batchDiveResultModel, diveResultModel, guildDiveResultModel } from '../result/diveModel.ts';
+import { arenaResultModel, battleResultModel } from '../result/battleModel.ts';
 import { markPartUsed } from '../screens/rules.ts';
 import { paintWatchMark, paintWatchRun } from '../screens/watch.ts';
+import { openGuild, renderLocation } from './navigation.ts';
+import { renderFightSeats } from './fightScreen.ts';
+import { renderArena } from './buildScreen.ts';
+import { renderHits, renderParty } from './buildEdit.ts';
+import { hideBox, resetBattle, updateSkipToResult } from './playback.ts';
+import { activeParts, activeRules, memberConditionFor } from './party.ts';
 import {
-  activeParts,
-  activeRules,
   currentOpponents,
   dungeonId,
-  hideBox,
   isArenaMode,
   isDiveMode,
   isDungeonMode,
-  memberConditionFor,
   nextLeagueMatch,
-  openGuild,
-  renderArena,
-  renderFightSeats,
-  renderHits,
-  renderLocation,
-  renderParty,
-  resetBattle,
   sceneNow,
   selectedLeagueData,
-  updateSkipToResult,
-} from './navigation.ts';
+} from './mode.ts';
 import { playFloorSfx, playJingle, syncMusic } from './music.ts';
 import {
   currentDive,

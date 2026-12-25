@@ -18,14 +18,18 @@ import { bossStageOf, firstStageOf, stageLabel, tierLabel } from '../src/core/st
 import { player, run } from '../src/actors/player.ts';
 import { newWeapon } from '../src/actors/weapons.ts';
 import { addPickup, boss, setNear } from '../src/world/entities.ts';
-import { equipNearby } from '../src/ui/input.ts';
+import { equipNearby } from '../src/actors/carried.ts';
 import { baseUI, renderBase } from '../src/screens/base.ts';
 import { openLevelUp } from '../src/screens/levelup.ts';
-import { level } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { setState, state } from '../src/flow/state.ts';
-import { endRun, goBase, startPractice, startRun, startStage } from '../src/flow/run.ts';
-import { checkpoint, resumeRun, suspendRun } from '../src/flow/suspend.ts';
-import { bossDown, bossHpMul, spawnBoss } from '../src/actors/bosses/common.ts';
+import { endRun, startPractice, startRun, startStage } from '../src/flow/run.ts';
+import { goBase, suspendRun } from '../src/flow/home.ts';
+import { resumeRun } from '../src/flow/suspend.ts';
+import { checkpoint } from '../src/flow/checkpoint.ts';
+import { bossHpMul } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
+import { bossDown } from '../src/flow/bossDown.ts';
 import { bootGame, goToFloor, tick } from './helpers.ts';
 
 beforeAll(async () => {

@@ -77,6 +77,7 @@ export {
 export {
   dismissMember,
   hireScout,
+  lastToSend,
   memberAtPersonalCap,
   refreshScoutCandidates,
   retireMember,

@@ -4,6 +4,7 @@
 import { INITIAL_RETREAT, type RetreatRule } from '../../data/gambits.ts';
 import { PARTY_GROUP_TUNE } from '../../data/guild.ts';
 import { DUNGEONS } from '../../data/dungeons.ts';
+import { SEATS } from '../../data/roster.ts';
 import type { DungeonId, Seat } from '../../data/types.ts';
 import type { DiveParty, GuildDiveMember } from '../dive.ts';
 import { cloneRetreat } from '../retreat.ts';
@@ -107,24 +108,42 @@ export function syncDivePartyDraft(progress: GuildProgress, partyId: string, dra
   const kept = party.members.filter(
     id => !draft.picks.includes(id) && !ready.has(id) && memberDef(progress, id) !== undefined,
   );
-  const nextSeats: Record<string, Seat> = {};
-  for (const id of draft.picks) {
-    const seat = draft.seats[id];
-    if (seat !== undefined) nextSeats[id] = seat;
-  }
-  for (const id of kept) {
-    const seat = party.seats[id];
-    if (seat !== undefined) nextSeats[id] = seat;
-  }
-  const members = [...draft.picks, ...kept].sort((a, b) => (nextSeats[a] ?? 100) - (nextSeats[b] ?? 100));
+  const line = lineUp(progress, draft.picks, draft.seats, kept, party.seats);
   party.destination = draft.destination;
-  party.members = members;
-  party.seats = {};
-  for (const id of members) {
-    const seat = nextSeats[id];
-    if (seat !== undefined) party.seats[id] = seat;
-  }
+  party.members = line.members;
+  party.seats = line.seats;
   if (draft.retreat.length > 0) party.retreat = draft.retreat.map(cloneRetreat);
+}
+
+// The party's members and seats: the chosen ones first, then the members kept while they cannot go out, for as long as
+// the party has places. A kept member whose seat a chosen one took gets the lowest open seat, so the party never grows
+// past what the guild may send and no two members share a seat once everyone is back.
+function lineUp(
+  progress: GuildProgress,
+  chosen: readonly string[],
+  chosenSeats: Readonly<Record<string, Seat>>,
+  kept: readonly string[],
+  keptSeats: Readonly<Record<string, Seat>>,
+): { members: string[]; seats: Record<string, Seat> } {
+  const members = [...chosen, ...kept.slice(0, Math.max(0, partySeats(progress.cleared) - chosen.length))];
+  const seats: Record<string, Seat> = {};
+  const used = new Set<Seat>();
+  for (const id of members) {
+    const seat = chosen.includes(id) ? chosenSeats[id] : keptSeats[id];
+    if (seat === undefined || used.has(seat)) continue;
+    seats[id] = seat;
+    used.add(seat);
+  }
+  for (const id of members) {
+    if (seats[id] !== undefined) continue;
+    const seat = SEATS.find(item => !used.has(item));
+    if (seat === undefined) break;
+    seats[id] = seat;
+    used.add(seat);
+  }
+  const order = new Map(members.map((id, index) => [id, index]));
+  members.sort((a, b) => (seats[a] ?? 100 + order.get(a)!) - (seats[b] ?? 100 + order.get(b)!));
+  return { members, seats };
 }
 
 // Keep the list inside the war room's places and give each member to one party only. A party id the list holds
@@ -169,29 +188,16 @@ export function rememberDiveParty(
   const existing = at >= 0 ? progress.diveParties[at] : undefined;
   const sent = ordered.map(member => member.id);
   const ready = new Set(readyMemberIds(progress));
-  const kept = [...sent];
-  if (existing) {
-    for (const id of existing.members) {
-      if (kept.includes(id) || !progress.roster.includes(id) || ready.has(id)) continue;
-      kept.push(id);
-    }
-  }
-  const seats: Record<string, Seat> = {};
-  for (const member of ordered) seats[member.id] = member.seat;
-  if (existing) {
-    for (const id of kept) {
-      if (seats[id] !== undefined) continue;
-      const seat = existing.seats[id];
-      if (seat !== undefined) seats[id] = seat;
-    }
-  }
-  const order = new Map(kept.map((id, index) => [id, index]));
-  kept.sort((a, b) => (seats[a] ?? 100 + order.get(a)!) - (seats[b] ?? 100 + order.get(b)!));
+  const kept = (existing?.members ?? []).filter(
+    id => !sent.includes(id) && progress.roster.includes(id) && !ready.has(id),
+  );
+  const sentSeats = Object.fromEntries(ordered.map(member => [member.id, member.seat]));
+  const line = lineUp(progress, sent, sentSeats, kept, existing?.seats ?? {});
   const party: DiveParty = {
     id: partyId ?? progress.diveParties[at]?.id ?? nextDivePartyId(progress),
     destination: dungeon,
-    members: kept,
-    seats,
+    members: line.members,
+    seats: line.seats,
     retreat: retreat.map(cloneRetreat),
   };
   if (at >= 0) progress.diveParties[at] = party;
@@ -250,6 +256,8 @@ export function divePartyDeparture(progress: GuildProgress, party: DiveParty): D
   const picks = party.members.filter(
     (id, at) => memberDef(progress, id) !== undefined && ready.has(id) && party.members.indexOf(id) === at,
   );
+  // A saved party may still name more members than the guild can send at once.
+  picks.splice(partySeats(progress.cleared));
   const seats: Record<string, Seat> = {};
   for (const id of picks) {
     const seat = party.seats[id];

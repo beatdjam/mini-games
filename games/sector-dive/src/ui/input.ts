@@ -6,6 +6,7 @@ import { save } from '../core/save.ts';
 import { player } from '../actors/player.ts';
 import { startReload } from '../actors/firing.ts';
 import { equipNearby, selectSlot, stowNearby, swapWeapon, useKit } from '../actors/gear.ts';
+import { controlState } from './controlState.ts';
 import { toggleMap, updateHint } from './hud.ts';
 import { state } from '../flow/state.ts';
 import { closeBag, openBag } from '../screens/bag.ts';
@@ -15,8 +16,6 @@ import { pause } from '../screens/pause.ts';
 defineActions(KEY_ACTIONS);
 // reads the saved bindings into the engine (start-up, and after the save is replaced)
 export const applyKeyBindings = () => importBindings(save.settings.keys);
-// dash request and the full-stick dash timer
-export const controlState = { dashReq: false, stickT: 0, stickArmed: true };
 Object.assign(INPUT, {
   active: () => state === 'play',
   look: (dx: number, dy: number) => {
@@ -30,6 +29,8 @@ Object.assign(INPUT, {
   key: (e: KeyboardEvent) => {
     const action = actionOf(e.code);
     if (e.code === 'Tab') e.preventDefault();
+    // a held key acts once (it used up every med kit, or flicked the bag open and shut); only the dash repeats
+    if (e.repeat && action !== 'dash') return;
     if (state === 'bag' && (action === 'bag' || e.code === 'Escape')) {
       closeBag();
       return;

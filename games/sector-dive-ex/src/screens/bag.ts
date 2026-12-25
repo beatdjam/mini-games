@@ -6,14 +6,12 @@ import { exitLock, releaseInputs, requestLock } from '@engine/ui/index.ts';
 import { RARITY } from '../data/weapons.ts';
 import { addPickup } from '../world/entities.ts';
 import { player, run } from '../actors/player.ts';
-import { kitHealAmount } from '../actors/combat.ts';
-import { weaponName, weaponOptsHTML, weaponStats } from '../actors/weapons.ts';
-import { normalizeWeapons, useKit } from '../ui/input.ts';
+import { kitHealAmount, normalizeWeapons, useKit } from '../actors/carried.ts';
+import { weaponName, weaponOptsHTML, weaponStats, weaponReachText } from '../actors/weapons.ts';
 import { bigmap, weaponHud } from '../ui/hud.ts';
 import { weaponIcon } from '../ui/hud2.ts';
 import { setState, show, state } from '../flow/state.ts';
-import { statsHTML } from './pause.ts';
-import { weaponReachText } from './base.ts';
+import { statsHTML } from '../ui/runText.ts';
 import { onDataClick } from '@engine/ui/index.ts';
 
 // transient state of the bag screen

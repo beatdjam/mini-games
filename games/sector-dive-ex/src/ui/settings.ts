@@ -1,7 +1,7 @@
 // The settings the game offers (the panel itself is engine/src/ui/settings.ts): shown in the base's settings tab and
 // on the pause screen. A change is saved at once; volumes and the touch layout are applied right away too. Also here:
-// the other things that follow from settings — the language switch, the fullscreen button, the touch button layout
-// and the how-to-play list.
+// the other things that follow from settings — the language switch, the fullscreen button and the touch
+// button layout.
 import { ICON, hud2 } from './hud2.ts';
 import { el, isTouch } from '@engine/core/index.ts';
 import { setLang, t } from '@engine/core/index.ts';
@@ -12,19 +12,19 @@ import { fsSupported, isFullscreen, isStandalone, toggleFs } from '@engine/ui/in
 import { TOUCH_LAYOUT, applyLayout, openLayoutEditor } from '@engine/ui/index.ts';
 import { SETTINGS, fullscreenSetting, languageSetting, renderSettings } from '@engine/ui/index.ts';
 import type { SettingItem } from '@engine/ui/index.ts';
-import { GUIDE_DESK, GUIDE_TOUCH, LAYOUT_DEF } from '../data/controls.ts';
+import { LAYOUT_DEF } from '../data/controls.ts';
 import { persist, save, syncVolumes } from '../core/save.ts';
 import { layoutEdits, resetLayout, setLanguage, setSetting, toggleSetting } from '../core/progress.ts';
 import { player } from '../actors/player.ts';
 import { setState, show, state } from '../flow/state.ts';
 import { renderBase } from '../screens/base.ts';
 import { openKeyDialog } from '../screens/keys.ts';
-import { refreshRunText } from '../screens/pause.ts';
+import { refreshRunText } from './runText.ts';
 import { updateHint, weaponHud } from './hud.ts';
-import { keyText } from './input.ts';
 // languageSetting() lists the languages that are registered when it runs, so they must be loaded before this file
 import '../i18n/ja.ts';
 import '../i18n/en.ts';
+import { renderGuide } from './guide.ts';
 
 export function fsLabel() {
   const b = el('#btnFs'),
@@ -72,16 +72,6 @@ Object.assign(TOUCH_LAYOUT, {
     }
   },
 });
-
-// a PC guide text with {action} / {action.0} replaced by the keys assigned now (all of them / the first one)
-const withKeys = (text: string) =>
-  text.replace(/\{(\w+)(?:\.(\d))?\}/g, (_, action: string, index?: string) =>
-    keyText(action, index === undefined ? undefined : Number(index)),
-  );
-export function renderGuide() {
-  const rows = isTouch ? GUIDE_TOUCH : GUIDE_DESK.map(([a, b]): [string, string] => [a, withKeys(b)]);
-  el('#guide').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
-}
 // switching language redraws whatever is on screen (static text is handled by setLang)
 export function changeLang(code: string) {
   setLanguage(code);
