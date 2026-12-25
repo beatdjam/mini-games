@@ -5,6 +5,8 @@ import { COLOR } from '../../data/colors.ts';
 import { CAPITAL } from '../../data/routes.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build, type ColorValue } from '../geo.ts';
+import { addPane } from './house.ts';
+import { addSandbag } from './litter.ts';
 import { put } from './put.ts';
 import type { WorldMaterials } from './types.ts';
 
@@ -30,7 +32,6 @@ const SNIPERS: [number, number][] = [
   [1, -3044],
   [-1, -3048],
 ];
-const SAND_BAG_COLORS = [COLOR.sandbag, COLOR.sandbagLight, COLOR.sandbagDark];
 
 interface CapitalCtx {
   stone: Build[];
@@ -83,7 +84,6 @@ function addWindows(
   seed: number,
 ): void {
   const span = bodyZ - 1.2;
-  const wx = side * (front - 0.07);
   const rows = [y0 + 5.2, y0 + height - 4.6];
   const sniper = front === FRONT_X ? SNIPERS.find(([s, z]) => s === side && Math.abs(z - zc) <= bodyZ / 2) : undefined;
   for (let row = 0; row < 2; row++) {
@@ -91,16 +91,7 @@ function addWindows(
       const bz = zc - span / 2 + ((bay + 0.5) * span) / 5;
       if (sniper && Math.abs(bz - sniper[1]) < 1.8) continue;
       const lit = (seed * 11 + bay * 7 + row * 5 + (side > 0 ? 3 : 0)) % 19 === 0;
-      b.box(
-        0.2,
-        2.0,
-        1.3,
-        lit ? COLOR.warmLight : COLOR.dark,
-        wx,
-        rows[row],
-        bz,
-        lit ? { glow: 0.85, c: 0.02 } : { c: 0.02 },
-      );
+      addPane(b, { x: side * front, y: rows[row], z: bz, w: 1.3, h: 2, ry: (-side * Math.PI) / 2, lit });
       b.box(0.28, 0.22, 1.65, COLOR.stoneLight, side * (front - 0.14), rows[row] + 1.12, bz, { c: 0.05 });
     }
   }
@@ -265,12 +256,9 @@ function addSandbagPosts(ctx: CapitalCtx): void {
     const y = groundY(side * 17.15, z);
     for (let row = 0; row < 2; row++) {
       for (let i = 0; i < 5; i++) {
-        const zz = z - 2.0 + i * 1.0 + (row ? 0.12 : 0);
-        const xx = side * (17.15 - (row ? 0.1 : -0.1));
-        b.box(0.55, 0.36, 0.95, SAND_BAG_COLORS[(i + row) % 3], xx, y + 0.18 + row * 0.33, zz, {
-          ry: i % 2 ? 0.07 : -0.07,
-          c: 0.13,
-        });
+        const zz = z - 2.0 + i * 1.0 + row * 0.5;
+        if (row && i === 4) continue;
+        addSandbag(b, side * 17.15, y + 0.18 + row * 0.33, zz, Math.PI / 2, i + row * 9);
       }
     }
     b.box(1.1, 0.75, 0.9, COLOR.wood, side * 17.25, y + 0.375, crateZ, { ry: 0.15, c: 0.08 });
@@ -306,14 +294,14 @@ function addWrecks(ctx: CapitalCtx): void {
 // ---- the palace behind the gate ----
 
 function addPalaceWindowZ(b: Build, x: number, y: number, z: number, w: number, h: number, lit: boolean): void {
-  b.box(w, h, 0.2, lit ? COLOR.warmLight : COLOR.dark, x, y, z, lit ? { glow: 0.75, c: 0.02 } : { c: 0.02 });
+  addPane(b, { x, y, z, w, h, ry: 0, lit });
   b.box(w + 0.5, 0.28, 0.34, COLOR.stoneLight, x, y + h / 2 + 0.2, z + 0.04, { c: 0.05 });
 }
 
 function addPalaceWindowX(b: Build, side: number, y: number, z: number, w: number, h: number, lit: boolean): void {
-  const glassX = side * (WING_INNER_X - 0.09);
+  const wallX = side * WING_INNER_X;
   const frameX = side * (WING_INNER_X - 0.2);
-  b.box(0.2, h, w, lit ? COLOR.warmLight : COLOR.dark, glassX, y, z, lit ? { glow: 0.75, c: 0.02 } : { c: 0.02 });
+  addPane(b, { x: wallX, y, z, w, h, ry: (-side * Math.PI) / 2, lit });
   b.box(0.34, 0.28, w + 0.5, COLOR.stoneLight, frameX, y + h / 2 + 0.2, z, { c: 0.05 });
 }
 

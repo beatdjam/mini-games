@@ -4,6 +4,12 @@ export const GATE_Z = -236;
 export const CHURCH_Z = -620; // the church is laid out around this z
 export const CHURCH_HALF = 34; // the mech stays within this of the middle there (m)
 export const HOME = { x: 0, z: CHURCH_Z + 9 }; // where the wounded lie
+export const STRETCHER = { halfX: 0.42, halfZ: 1.05 };
+// the first four are taken from the start, the others stand ready
+export const STRETCHERS = Array.from({ length: 8 }, (_, i) => ({
+  x: -3.6 + (i % 4) * 2.4,
+  z: HOME.z + (i % 2) * 1.6 + (i > 3 ? 3 : 0),
+}));
 
 // The drill yard, far behind the lines
 export const DRILL = {

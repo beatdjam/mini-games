@@ -4,6 +4,7 @@ import { createRng } from '@engine/core/index.ts';
 import { COLOR } from '../../data/colors.ts';
 import { GATE_Z } from '../../data/field.ts';
 import { Build, type ColorValue } from '../geo.ts';
+import { addHouse } from './house.ts';
 import { put } from './put.ts';
 import type { WorldGun, WorldMaterials } from './types.ts';
 
@@ -176,10 +177,21 @@ export function makeFarTown(scene: THREE.Scene, mats: WorldMaterials): THREE.Gro
     const x = (next() - 0.5) * 260;
     const height = 4 + next() * 9;
     const z = -next() * 40;
-    const width = 5 + next() * 8;
-    build.box(width, height, 6, '#2b2a2c', x, height / 2, z, { c: 0.05 });
-    const topWidth = 4 + next() * 6;
-    build.box(topWidth, 2.6, 5, '#262527', x, height + 1, z, { taper: [0.15, 1], c: 0.02 });
+    const width = 5 + next() * 5;
+    next();
+    addHouse(build, {
+      x,
+      y: 0,
+      z,
+      w: width,
+      d: 7,
+      h: height,
+      ry: (i % 7) * 0.12 - 0.36,
+      wall: '#2b2a2c',
+      roof: '#201f21',
+      seed: i,
+      faces: z > -14 ? 'front' : 'none',
+    });
   }
   build.box(5, 26, 5, '#29282a', -26, 13, 4, { c: 0.05 });
   build.box(5.4, 14, 5.4, '#242325', -26, 32, 4, { taper: [0.03, 0.03], c: 0.02 });

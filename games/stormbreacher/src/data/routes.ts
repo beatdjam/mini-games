@@ -15,6 +15,7 @@ export const BRIDGE = {
   farZ: -1562,
   deckHalf: 10,
   waterY: -5,
+  abutment: 3.4, // the stone at both ends of the deck reaches this far inland (m)
   boatX: 30,
   boatZ: -1552,
   bargeX: 22,

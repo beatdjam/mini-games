@@ -2,15 +2,17 @@
 import { createRng } from '@engine/core/index.ts';
 import * as THREE from 'three';
 import { COLOR } from '../../data/colors.ts';
-import { CHURCH_Z } from '../../data/field.ts';
+import { CHURCH_Z, STRETCHER, STRETCHERS } from '../../data/field.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
+import { addHouse } from './house.ts';
+import { addDeadTree, addSandbag } from './litter.ts';
 import { put } from './put.ts';
 import type { WorldMaterials } from './types.ts';
 
 const STONE_BURNT = '#3b3631';
 const GLASS_COLORS = ['#33262a', '#232c36', '#363226', '#25322c'];
-const SAND_BAG_COLORS = [COLOR.sandbag, COLOR.sandbagLight, COLOR.sandbagDark];
+const VILLAGE_WALLS = ['#2b2826', '#332e2a', '#262423'];
 const CANDLES: [number, number][] = [
   [-6.2, 7.5],
   [6.2, 7.5],
@@ -322,10 +324,11 @@ function addChurchCrossAndRubble(b: Build, random: () => number): void {
 }
 
 function addChurchSlabsAndCandles(build: Build): void {
-  for (let i = 0; i < 8; i++) {
-    const x = -4.4 + (i % 4) * 2.4 + 0.8;
-    const z = 9 + (i % 2) * 1.6 + (i > 3 ? 3 : 0);
-    build.box(0.75, 0.1, 2.0, '#8a8468', x - 0.8, groundAt(x, z) + 0.1, CHURCH_Z + z, { c: 0.03 });
+  for (const { x, z } of STRETCHERS) {
+    const y = groundY(x, z);
+    build.box(STRETCHER.halfX * 2, 0.06, STRETCHER.halfZ * 2, COLOR.canvas, x, y + 0.07, z, { c: 0.02 });
+    for (const side of [-1, 1])
+      build.add(new THREE.BoxGeometry(0.07, 0.07, 2.7), COLOR.wood, x + side * STRETCHER.halfX, y + 0.08, z);
   }
   for (const [x, z] of CANDLES) {
     build.cyl(0.05, 0.05, 2.1, COLOR.ironDark, x, groundAt(x, z) + 1, CHURCH_Z + z, { seg: 5 });
@@ -334,26 +337,16 @@ function addChurchSlabsAndCandles(build: Build): void {
   }
 }
 
+// Two rows around the north side, laid like bricks.
+const BAG_ARC = { from: -1.38, step: 0.0935, bags: 30 };
 function addChurchSandBags(build: Build): void {
-  for (let i = 0; i < 15; i++) {
-    const angle = -1.3 + i * 0.186;
-    const x = Math.sin(angle) * 10.6;
-    const z = 4.6 - Math.cos(angle) * 8.8;
-    for (let k = 0; k < 2; k++) {
-      for (const side of [-0.48, 0.48]) {
-        build.box(
-          0.95,
-          0.36,
-          0.55,
-          SAND_BAG_COLORS[(i + k) % 3],
-          x + Math.cos(angle) * side,
-          groundAt(x, z) + 0.16 + k * 0.32,
-          CHURCH_Z + z + Math.sin(angle) * side,
-          { ry: -angle, c: 0.13 },
-        );
-      }
+  for (let row = 0; row < 2; row++)
+    for (let i = 0; i < BAG_ARC.bags - row; i++) {
+      const angle = BAG_ARC.from + (i + row / 2) * BAG_ARC.step;
+      const x = Math.sin(angle) * 10.6;
+      const z = 4.6 - Math.cos(angle) * 8.8;
+      addSandbag(build, x, groundAt(x, z) + 0.16 + row * 0.32, CHURCH_Z + z, -angle, i + row * 40);
     }
-  }
 }
 
 function addDeadTrees(build: Build, random: () => number): void {
@@ -362,18 +355,7 @@ function addDeadTrees(build: Build, random: () => number): void {
     const dist = 21 + random() * 34;
     const x = Math.sin(angle) * dist;
     const z = -Math.cos(angle) * dist;
-    const height = 2.5 + random() * 4;
-    const leanX = (random() - 0.5) * 0.3;
-    const leanZ = (random() - 0.5) * 0.4;
-    build.cyl(0.1, 0.26, height, '#2c241d', x, groundAt(x, z) + height / 2 - 0.2, CHURCH_Z + z, {
-      rx: leanX,
-      rz: leanZ,
-      seg: 6,
-    });
-    build.cyl(0.04, 0.1, 1.5, '#2c241d', x + 0.5, groundAt(x, z) + height * 0.7, CHURCH_Z + z, {
-      rz: -0.9,
-      seg: 5,
-    });
+    addDeadTree(build, x, groundAt(x, z), CHURCH_Z + z, 3 + random() * 4);
   }
 }
 
@@ -381,23 +363,22 @@ function addBurningVillage(scene: THREE.Scene, mats: WorldMaterials, random: () 
   const build = new Build();
   for (let i = 0; i < 26; i++) {
     const x = -95 + i * 7.6 + random() * 3;
-    const height = 4 + random() * 7;
-    const z = -78 - random() * 24;
-    const width = 5 + random() * 4;
-    build.box(width, height, 6, '#1d1b1c', x, height / 2, CHURCH_Z + z, { c: 0.05 });
-    if (random() < 0.6) {
-      const roofWidth = 4 + random() * 3;
-      build.box(roofWidth, 2.4, 5, '#191718', x, height + 0.9, CHURCH_Z + z, {
-        taper: [0.1, 1],
-        c: 0.02,
-      });
-    }
-    if (random() < 0.4) {
-      build.box(1, 1.3, 0.2, '#ff7a30', x, height * 0.55, CHURCH_Z + z + 3.05, {
-        glow: 2.2,
-        c: 0.01,
-      });
-    }
+    const z = CHURCH_Z - 78 - random() * 24;
+    addHouse(build, {
+      x,
+      y: -0.4,
+      z,
+      w: 5 + random() * 2.6,
+      d: 6 + random() * 2,
+      h: 4 + random() * 4.4,
+      ry: (random() - 0.5) * 0.5,
+      wall: VILLAGE_WALLS[i % VILLAGE_WALLS.length],
+      roof: '#191718',
+      seed: i,
+      faces: 'front',
+    });
+    // a room on fire
+    if (random() < 0.4) build.add(new THREE.BoxGeometry(0.9, 1.2, 0.2), '#ff7a30', x, 3.4, z + 4.1, { glow: 2.2 });
   }
   put(scene, build.mesh(mats.conc, mats.glow, false), 0, 0, 0);
   const plane = new THREE.Mesh(

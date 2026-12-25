@@ -5,6 +5,8 @@ import { COLOR } from '../../data/colors.ts';
 import { BRIDGE } from '../../data/routes.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build, type ColorValue } from '../geo.ts';
+import { addHouse } from './house.ts';
+import { addDeadTree, addSandbag } from './litter.ts';
 import { put } from './put.ts';
 import type { WorldMaterials } from './types.ts';
 
@@ -12,10 +14,9 @@ const STONE = '#67635a';
 const STONE_DARK = '#504d46';
 const STONE_LIGHT = '#787369';
 const JOINT = '#2d2b27';
-const DEAD_TREE = '#28211b';
-const NIGHT_HOUSE = '#18191b';
+const HOUSE_WALLS = [COLOR.townStone, COLOR.plaster, COLOR.plasterDark, 0x574a3f];
+const HOUSE_ROOF = '#2a2624';
 const CRATE_DARK = '#453620';
-const SAND_BAG_COLORS = [COLOR.sandbag, COLOR.sandbagLight, COLOR.sandbagDark];
 
 const DECK_THICK = 1.2;
 const DECK_SLAB_TOP = -0.01;
@@ -48,6 +49,21 @@ function addDeck(stone: Build, nearZ: number, farZ: number): void {
   }
   for (let dz = 1.5; dz < len; dz += 3) {
     stone.box(BRIDGE.deckHalf * 2 - 0.2, 0.01, 0.08, JOINT, 0, -0.005, nearZ - dz, { c: 0.001 });
+  }
+}
+
+// Where the deck meets the bank: a block of stone the road runs over, with a wall to each side holding the earth.
+export const ABUTMENT_Y = 0.03; // so much over the earth it lies in, so the two do not flicker
+function addAbutment(stone: Build, z: number, inland: number): void {
+  const mid = z + (inland * BRIDGE.abutment) / 2;
+  const half = BRIDGE.deckHalf;
+  stone.box(half * 2 + 1.8, 5, BRIDGE.abutment, STONE_DARK, 0, ABUTMENT_Y - 2.5, mid, { c: 0.04 });
+  for (const side of [-1, 1]) {
+    stone.box(0.9, 6, 4.6, STONE, side * (half + 1.1), -2.4, z + inland * 1.7, { ry: side * inland * 0.32, c: 0.08 });
+    stone.box(1.15, 0.22, 4.8, STONE_LIGHT, side * (half + 1.1), 0.66, z + inland * 1.7, {
+      ry: side * inland * 0.32,
+      c: 0.05,
+    });
   }
 }
 
@@ -194,7 +210,7 @@ function addLamps(metal: Build, nearZ: number): void {
   });
 }
 
-function addSandbagLine(stone: Build, cx: number, cz: number, ry: number, len: number, random: () => number): void {
+function addSandbagLine(stone: Build, cx: number, cz: number, ry: number, len: number): void {
   const cos = Math.cos(ry);
   const sin = Math.sin(ry);
   for (let row = 0; row < 2; row++) {
@@ -204,10 +220,7 @@ function addSandbagLine(stone: Build, cx: number, cz: number, ry: number, len: n
       const lz = row * 0.1;
       const x = cx + lx * cos + lz * sin;
       const z = cz - lx * sin + lz * cos;
-      stone.box(0.95, 0.36, 0.55, SAND_BAG_COLORS[(i + row) % 3], x, groundY(x, z) + 0.16 + row * 0.32, z, {
-        ry: ry + (random() - 0.5) * 0.12,
-        c: 0.13,
-      });
+      addSandbag(stone, x, groundY(x, z) + 0.16 + row * 0.32, z, ry, i + row * 9);
     }
   }
 }
@@ -236,26 +249,6 @@ function addBrokenCart(stone: Build, metal: Build, x: number, z: number, ry: num
   stone.box(0.16, 0.16, 1.5, COLOR.wood, sx, gy + 0.22, sz, { rx: 0.15, ry: ry + 0.2, rz: 0.1 });
 }
 
-function addDeadTree(stone: Build, x: number, z: number, random: () => number): void {
-  const gy = groundY(x, z);
-  const h = 2.6 + random() * 3.4;
-  stone.cyl(0.1, 0.26, h, DEAD_TREE, x, gy + h / 2 - 0.15, z, {
-    rx: (random() - 0.5) * 0.26,
-    rz: (random() - 0.5) * 0.34,
-    seg: 6,
-  });
-  stone.cyl(0.04, 0.09, 1.4 + random() * 0.8, DEAD_TREE, x + 0.4, gy + h * 0.68, z + 0.1, {
-    rz: -(0.7 + random() * 0.4),
-    rx: 0.2,
-    seg: 5,
-  });
-  stone.cyl(0.035, 0.08, 1.1 + random() * 0.7, DEAD_TREE, x - 0.35, gy + h * 0.78, z - 0.15, {
-    rz: 0.8 + random() * 0.4,
-    rx: -0.15,
-    seg: 5,
-  });
-}
-
 function addBankProps(
   stone: Build,
   metal: Build,
@@ -275,38 +268,40 @@ function addBankProps(
   for (const [x, z, ry, flip] of carts) addBrokenCart(stone, metal, x, z, ry, flip);
   for (let i = 0; i < 6; i++) {
     const x = (i % 2 ? 1 : -1) * (15 + random() * 22);
-    addDeadTree(stone, x, zFrom - 4 - random() * (zSpan - 8), random);
+    const z = zFrom - 4 - random() * (zSpan - 8);
+    addDeadTree(stone, x, groundY(x, z), z, 2.6 + random() * 3.4);
   }
 }
 
+// the first houses of the far bank, which the road runs between
 function addNorthHouses(stone: Build, random: () => number): void {
   for (let i = 0; i < 24; i++) {
     const x = -86 + i * 7.4 + (random() - 0.5) * 2.4;
     if (Math.abs(x) < 9) continue;
     const z = BRIDGE.farZ - 38 - random() * 6;
-    const gy = groundY(x, z) - 0.3;
-    const w = 4.4 + random() * 2.4;
-    const d = 4.6 + random() * 2;
-    const h = 4 + random() * 5.5;
-    const ry = (random() - 0.5) * 0.25;
-    stone.box(w, h, d, i % 3 ? NIGHT_HOUSE : COLOR.soot, x, gy + h / 2, z, { ry, c: 0.08 });
-    if (i % 4 !== 3) {
-      stone.box(w + 0.4, 1.8 + random() * 1.4, d + 0.2, NIGHT_HOUSE, x, gy + h + 0.7, z, {
-        ry,
-        taper: [0.12, 1],
-        c: 0.03,
-      });
-    }
+    addHouse(stone, {
+      x,
+      y: groundY(x, z) - 0.3,
+      z,
+      w: 4.4 + random() * 1.8,
+      d: 5 + random() * 2.4,
+      h: 3.4 + random() * 3.4,
+      ry: (random() - 0.5) * 0.3,
+      wall: HOUSE_WALLS[i % HOUSE_WALLS.length],
+      roof: HOUSE_ROOF,
+      seed: i,
+      faces: Math.abs(x) < 50 ? 'all' : 'front',
+    });
   }
 }
 
 function addBanks(scene: THREE.Scene, mats: WorldMaterials, random: () => number): void {
   const southStone = new Build();
   const southMetal = new Build();
-  addSandbagLine(southStone, -15.5, -1401, 0.12, 5, random);
-  addSandbagLine(southStone, 15, -1399, -0.18, 4, random);
-  addSandbagLine(southStone, -22, -1385, 0.35, 4, random);
-  addSandbagLine(southStone, 20, -1384, -0.25, 5, random);
+  addSandbagLine(southStone, -15.5, -1401, 0.12, 5);
+  addSandbagLine(southStone, 15, -1399, -0.18, 4);
+  addSandbagLine(southStone, -22, -1385, 0.35, 4);
+  addSandbagLine(southStone, 20, -1384, -0.25, 5);
   addBankProps(southStone, southMetal, random, -1382, 20, [
     [-18.5, -1388, 0.5, 1],
     [21, -1391, -0.4, -1],
@@ -316,10 +311,10 @@ function addBanks(scene: THREE.Scene, mats: WorldMaterials, random: () => number
 
   const northStone = new Build();
   const northMetal = new Build();
-  addSandbagLine(northStone, -16, -1572, 0.1, 5, random);
-  addSandbagLine(northStone, 15.5, -1576, -0.2, 4, random);
-  addSandbagLine(northStone, -24, -1590, -0.3, 4, random);
-  addSandbagLine(northStone, 23, -1592, 0.25, 5, random);
+  addSandbagLine(northStone, -16, -1572, 0.1, 5);
+  addSandbagLine(northStone, 15.5, -1576, -0.2, 4);
+  addSandbagLine(northStone, -24, -1590, -0.3, 4);
+  addSandbagLine(northStone, 23, -1592, 0.25, 5);
   addBankProps(northStone, northMetal, random, -1572, 26, [
     [-19, -1594, 0.6, 1],
     [20, -1582, -0.5, -1],
@@ -343,7 +338,9 @@ export function makeBridge(scene: THREE.Scene, mats: WorldMaterials): void {
       if (Math.floor(d / CHUNK_LEN) === i) addPier(stone, metal, BRIDGE.nearZ - d);
     }
     addLamps(metal, nearZ);
+    if (i === 0) addAbutment(stone, BRIDGE.nearZ, 1);
     if (i === CHUNK_COUNT - 1) {
+      addAbutment(stone, BRIDGE.farZ, -1);
       addRailingPost(stone, -1, BRIDGE.farZ, 0);
       addRailingPost(stone, 1, BRIDGE.farZ, 0);
     }
