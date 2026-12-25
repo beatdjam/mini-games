@@ -77,7 +77,7 @@ function drawLock(c: Ctx, on: boolean): void {
   const far = Math.hypot(e.x - eye.x, y - eye.y, e.z - eye.z);
   const half = Math.tan((camera.fov * Math.PI) / 360);
   const closing = 1 + 0.5 * Math.max(0, 1 - (g.t - mark.at) / LOCK_POP);
-  const size = clamp(((e.h + 0.9) / far / half) * innerHeight * 0.5, 30, 230) * closing;
+  const size = clamp(((e.h + 0.9) / far / half) * innerHeight * 0.5, 30, Math.max(230, innerHeight * 0.32)) * closing;
   show(frame, at.ahead);
   setStyle(frame, 'left', `${at.x.toFixed(2)}%`);
   setStyle(frame, 'top', `${at.y.toFixed(2)}%`);

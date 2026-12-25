@@ -5,7 +5,7 @@ import type { RadioLine } from '../../logic/types.ts';
 const QUEUE_MAX = 2; // lines waiting; older ones are dropped, they are about a moment that passed
 const POP_MS = 1500;
 const POP_GAP_MS = 500; // pops nearer to each other than this stand in rows
-const POP_ROW_PX = 24;
+const POP_ROW_REM = 2.4;
 
 export type PopTone = 'bad' | 'good' | 'press';
 export interface Messages {
@@ -46,7 +46,7 @@ export function createMessages(): Messages {
       const e = document.createElement('i');
       e.textContent = text;
       e.className = tone;
-      e.style.top = `${row * POP_ROW_PX}px`;
+      e.style.top = `${row * POP_ROW_REM}rem`;
       pops.append(e);
       setTimeout(() => e.remove(), POP_MS);
     },
