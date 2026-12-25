@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>封印手順 音の確認</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #0c1118;
+        color: #e8e4da;
+        font:
+          14px/1.6 system-ui,
+          sans-serif;
+      }
+      h2 {
+        margin: 20px 0 6px;
+        font-size: 14px;
+        color: #d8584a;
+      }
+      button,
+      select {
+        margin: 2px;
+        padding: 6px 10px;
+        border: 1px solid #3a4656;
+        border-radius: 4px;
+        background: #182130;
+        color: inherit;
+        font: inherit;
+      }
+      button.on {
+        background: #7a2a22;
+      }
+      label {
+        margin-right: 14px;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+      #map {
+        width: 260px;
+        height: 260px;
+        border: 1px solid #3a4656;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <label>部屋 <select id="room"></select></label>
+      <label>怪異 <select id="kind"></select></label>
+      <label>音量 <input id="volume" type="range" min="0" max="1" step="0.01" value="1" /></label>
+      <label>穢れ <input id="taint" type="range" min="0" max="100" value="0" /></label>
+      <span id="meter"></span>
+    </div>
+    <h2>場所（図の中を押すと、怪異と、下の「場所のある音」がそこから鳴る。中央が主人公、上が前）</h2>
+    <canvas id="map" width="260" height="260"></canvas>
+    <div id="lists"></div>
+    <h2>数値</h2>
+    <button id="measure">測る（1分ほど）</button>
+    <pre id="report"></pre>
+    <script type="module" src="./sound.ts"></script>
+  </body>
+</html>
