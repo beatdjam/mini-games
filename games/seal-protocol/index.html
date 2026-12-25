@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="夜の廃校で怪異の正体を調べ、手順を組んで封じる三人称シューター（開発中）" data-i18n-content="meta.description">
+<meta name="build" content="dev">
+<!-- unlisted until the top page links it: the page stays out of search results -->
+<meta name="robots" content="noindex">
+<title>封印手順 / SEAL PROTOCOL</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body class="title">
+<canvas id="gl"></canvas>
+<div id="hud">
+  <div id="goal"><span></span><b></b></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <div id="hit"><svg viewBox="-20 -20 40 40"><path class="hit" d="M-11 -11L-6 -6M11 -11L6 -6M-11 11L-6 6M11 11L6 6"/><circle class="bind" r="12"/><path class="bind" d="M-12 0H-6M6 0H12M0 -12V-6M0 6V12"/><path class="shallow" d="M-11 -5V-11H-5M11 5V11H5"/><circle class="none" r="11"/><path class="none" d="M-7.8 7.8L7.8 -7.8"/><path class="cloth" d="M-12 -7Q0 -13 12 -7M-12 7Q0 13 12 7"/></svg><span></span></div>
+  <div id="arcs"></div>
+  <div id="ask"><kbd>E</kbd><span></span><u><i></i></u></div>
+  <div id="learn"><kbd></kbd><span></span></div>
+  <div id="seal">
+    <p><kbd></kbd><b></b><small></small></p>
+    <div class="row bind"><span data-i18n="seal.bind"></span><u><i></i><s data-i18n="seal.open"></s></u><em></em></div>
+    <div class="row chant"><span data-i18n="seal.chant"></span><u><i></i></u><em></em></div>
+  </div>
+  <div id="note"><b></b><p></p><small></small></div>
+  <div id="big"><b></b><span></span></div>
+  <div id="radio"><b></b><p></p></div>
+  <div id="body">
+    <div class="taint"><span data-i18n="hud.taint"></span><b></b><u><i></i><i></i><i></i></u></div>
+    <div class="hp"><span data-i18n="hud.hp"></span><u><i></i></u><b></b><em></em></div>
+  </div>
+  <div id="gun">
+    <div class="kinds"></div>
+    <div class="now"><span></span><b></b><i></i></div>
+    <u><i></i></u>
+  </div>
+</div>
+<div id="book" hidden></div>
+<div id="dark"></div>
+<div id="title" class="ov">
+  <div class="in">
+    <h1 data-i18n="title.name"></h1>
+    <p class="lead" data-i18n="title.lead"></p>
+    <button id="go" type="button" data-i18n="title.go" disabled></button>
+    <p class="sm" id="loading" data-i18n="app.loading"></p>
+    <p class="sm count"></p>
+  </div>
+  <p class="foot"><span data-i18n="title.note"></span><a href="../../" data-i18n="app.back"></a><a href="../../privacy.html" data-i18n="app.privacy"></a><button id="lang" type="button" class="sub"></button></p>
+</div>
+<div id="brief" class="ov">
+  <div class="sheet">
+    <p class="from" data-i18n="brief.from"></p>
+    <h2 data-i18n="brief.title"></h2>
+    <p data-i18n="brief.l1"></p>
+    <p data-i18n="brief.l2"></p>
+    <p data-i18n="brief.l3"></p>
+    <button id="enter" type="button" data-i18n="brief.go"></button>
+  </div>
+</div>
+<div id="pause" class="ov">
+  <div class="in">
+    <h2 data-i18n="pause.title"></h2>
+    <button id="resume" type="button"></button>
+    <label><span data-i18n="pause.sens"></span><input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label><span data-i18n="pause.volume"></span><input id="volume" type="range" min="0" max="1" step="0.05"></label>
+    <div class="keys"></div>
+    <p><button id="over" type="button" class="sub" data-i18n="pause.again"></button><button id="quit" type="button" class="sub"></button></p>
+  </div>
+</div>
+<div id="end" class="ov">
+  <div class="in">
+    <h2></h2>
+    <p class="say"></p>
+    <div class="story"></div>
+    <dl></dl>
+    <p><button id="again" type="button" data-i18n="end.again"></button><button id="home" type="button" class="sub" data-i18n="end.title"></button></p>
+  </div>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
