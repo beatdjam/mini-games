@@ -100,6 +100,35 @@ export const RITE_SOUNDS = recipes({
       bowl(k, 587.33, 0.5, 2.6, 0.62);
     },
   },
+  // a match, and the wick takes it
+  candleLit: {
+    bus: 'rite',
+    len: 1.5,
+    level: 0.24,
+    takes: 2,
+    reach: 7,
+    wet: 0.4,
+    draw: k => {
+      k.noise('highpass', 2300, 0.13, 0.8, { a: 0.02, to: 4200 });
+      k.noise('bandpass', 620, 0.55, 0.9, { at: 0.1, a: 0.07, to: 380, q: 0.8, am: [17, 0.5] });
+      k.scatter(6, 0.25, 0.7, at => k.noise('highpass', 3600, 0.006, 0.4, { at }));
+      bowl(k, 1174.66, 0.3, 1.2, 0.16, 0.01);
+    },
+  },
+  // a breath, and the smoke
+  candleOut: {
+    bus: 'rite',
+    len: 0.9,
+    level: 0.26,
+    takes: 2,
+    reach: 9,
+    wet: 0.4,
+    draw: k => {
+      k.noise('bandpass', 900, 0.22, 1, { a: 0.06, to: 330, q: 0.8 });
+      k.noise('highpass', 4200, 0.5, 0.16, { at: 0.16, a: 0.03 });
+      k.tone(587.33, 0.5, 0.3, { at: 0.08, a: 0.01, to: 494 });
+    },
+  },
   // the words of the rite, on one low note, with a fall at the end of each line
   chant: {
     bus: 'rite',

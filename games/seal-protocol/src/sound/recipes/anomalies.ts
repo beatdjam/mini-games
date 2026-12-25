@@ -42,6 +42,20 @@ const wings = (k: Kit, at: number, dur: number, vol: number, hz: number, f = 150
   k.noise('bandpass', f * 2.3, dur, vol * 0.45, { at, a: dur * 0.4, q: 1.6, am: [hz * 1.31, 1], hold: dur * 0.3 });
 };
 
+// the high note every opening ends on (D6 and the A over it)
+const now = (k: Kit, at: number): void => {
+  k.struck(
+    1174.66,
+    [
+      [1, 0.8, 0.6],
+      [1.498, 0.5, 0.5],
+      [2.996, 0.2, 0.25],
+    ],
+    0.62,
+    at,
+  );
+};
+
 export const ANOMALY_SOUNDS = recipes({
   // ---- mikaeri ----
   mikaeriMove: {
@@ -124,6 +138,7 @@ export const ANOMALY_SOUNDS = recipes({
         1,
       );
       k.noise('bandpass', 2400, 0.3, 0.8, { to: 500, a: 0.004 });
+      k.noise('bandpass', 1150, 0.16, 0.9, { a: 0.002, q: 1 });
       k.tone(120, 0.4, 0.45, { to: 40 });
     },
   },
@@ -675,6 +690,97 @@ export const ANOMALY_SOUNDS = recipes({
     draw: k => {
       k.tone(84, 0.14, 1, { to: 46, a: 0.012 });
       k.tone(72, 0.12, 0.6, { to: 44, a: 0.012, at: 0.15 });
+    },
+  },
+  // ---- the opening ----
+  // Lured by its own rule, it stands open for a moment. Each theme breaks off, and the same high note comes out of it:
+  // the note says "now", the theme says why.
+  mikaeriOpen: {
+    bus: 'alarm',
+    len: 0.95,
+    level: 0.62,
+    reach: 16,
+    wet: 0.35,
+    draw: k => {
+      // the neck turns too far, and stops with a crack
+      creak(k, 0, 0.16, 50, 110, 0.7, 560);
+      k.struck(
+        760,
+        [
+          [1, 1, 0.12],
+          [2.3, 0.7, 0.08],
+          [4.2, 0.4, 0.05],
+        ],
+        1,
+        0.17,
+      );
+      k.noise('highpass', 2400, 0.012, 0.8, { at: 0.17 });
+      now(k, 0.18);
+    },
+  },
+  yobigoeOpen: {
+    bus: 'alarm',
+    len: 0.95,
+    level: 0.6,
+    reach: 16,
+    wet: 0.35,
+    draw: k => {
+      // the call catches in the throat
+      for (const n of [1, 1.06])
+        k.sing({
+          dur: 0.2,
+          vol: 0.9,
+          a: 0.02,
+          hold: 0.15,
+          size: WOMAN,
+          breath: 0.4,
+          shake: 40,
+          pitch: [
+            [0, 330 * n],
+            [0.18, 620 * n],
+          ],
+          vowels: [
+            [0, 'o'],
+            [0.18, 'a'],
+          ],
+        });
+      k.noise('bandpass', 2300, 0.12, 0.7, { at: 0.18, a: 0.07, to: 3600, q: 1.6 });
+      now(k, 0.18);
+    },
+  },
+  hikuiOpen: {
+    bus: 'alarm',
+    len: 0.95,
+    level: 0.6,
+    reach: 16,
+    wet: 0.35,
+    draw: k => {
+      // the hum runs up until the tube gives
+      k.tone(200, 0.18, 0.5, { a: 0.12, to: 800, wave: 'sawtooth', lp: 3600 });
+      wings(k, 0, 0.18, 0.8, 48, 1900);
+      k.struck(
+        3100,
+        [
+          [1, 0.6, 0.12],
+          [1.47, 0.4, 0.08],
+        ],
+        0.6,
+        0.18,
+      );
+      now(k, 0.18);
+    },
+  },
+  // it closes again: short, dull, and falling
+  anomalyShut: {
+    bus: 'alarm',
+    len: 0.35,
+    level: 0.34,
+    reach: 16,
+    wet: 0.3,
+    draw: k => {
+      k.noise('bandpass', 1500, 0.14, 0.7, { a: 0.06, to: 420, q: 1.4 });
+      k.tone(330, 0.16, 0.8, { at: 0.1, to: 150 });
+      k.noise('lowpass', 800, 0.05, 0.8, { at: 0.12 });
     },
   },
 });

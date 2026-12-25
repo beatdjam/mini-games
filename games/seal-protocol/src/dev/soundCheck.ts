@@ -1,6 +1,6 @@
 // The sound in numbers: single sounds and whole scenes are played offline through the game's own mixer, and measured.
 import type { KindId } from '../data/ids.ts';
-import type { Game, GameEvent } from '../logic/types.ts';
+import type { Game } from '../logic/types.ts';
 import { createBank } from '../sound/bank.ts';
 import type { Bank } from '../sound/bank.ts';
 import { createRig } from '../sound/index.ts';
@@ -8,6 +8,7 @@ import { createMixer, KNEE, MAX_VOICES } from '../sound/mixer.ts';
 import type { Mixer } from '../sound/mixer.ts';
 import { SOUND_NAMES, SOUNDS } from '../sound/names.ts';
 import type { SoundName } from '../sound/names.ts';
+import type { SoundEvent } from '../sound/soon.ts';
 import { heard } from '../sound/space.ts';
 import { createFoe, createStage, standIn } from './soundStage.ts';
 
@@ -73,9 +74,10 @@ function spectrum(d: Float32Array, from: number): { middle: number; bands: numbe
     bands: bands.map(b => db(Math.sqrt(b) / (n / 4))),
   };
 }
-export function measure(buffer: AudioBuffer, from = 0): Measure {
-  const l = buffer.getChannelData(0);
-  const r = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : l;
+export function measure(whole: AudioBuffer, from = 0, to = whole.duration): Measure {
+  const last = Math.floor(to * RATE);
+  const l = whole.getChannelData(0).subarray(0, last);
+  const r = whole.numberOfChannels > 1 ? whole.getChannelData(1).subarray(0, last) : l;
   const start = Math.floor(from * RATE);
   const step = Math.floor(RATE * 0.05);
   const windows: number[] = [];
@@ -153,7 +155,7 @@ export interface SceneResult extends Measure {
   cpu: number; // ms for a frame, on average
   worst: number; // ms: the 99th of a hundred frames
 }
-export type Script = (g: Game, t: number, dt: number, emit: (e: GameEvent) => void) => void;
+export type Script = (g: Game, t: number, dt: number, emit: (e: SoundEvent) => void) => void;
 export async function scene(
   name: string,
   kind: KindId,
@@ -187,20 +189,27 @@ export async function scene(
 }
 export let last: AudioBuffer | null = null; // the scene rendered last, for playing it back
 
-// every sound alone, in the middle, through the whole desk
+// Every sound alone, in the middle, through the whole desk. Many share one rendering, one after the other: a page that
+// makes a context with its echoes for each of them stops after some dozens.
+const TOGETHER = 16;
+const APART = 0.5; // s between two of them
 export async function eachSound(): Promise<(Measure & { name: string })[]> {
   const out: (Measure & { name: string })[] = [];
-  for (const name of SOUND_NAMES) {
-    const { len, loop } = SOUNDS[name];
-    const buffer = await render(SETTLE + len + 0.4, mix => {
-      if (loop) {
-        const l = mix.loop(name);
-        return () => l.set(1);
-      }
-      mix.play(name, { when: SETTLE });
-      return () => {};
+  for (let first = 0; first < SOUND_NAMES.length; first += TOGETHER) {
+    let end = SETTLE;
+    const slots = SOUND_NAMES.slice(first, first + TOGETHER).map(name => {
+      const from = end;
+      end += SOUNDS[name].len + APART;
+      return { name, from, to: end - 0.1 };
     });
-    out.push({ name, ...measure(buffer, loop ? 1 : SETTLE) });
+    const buffer = await render(end, mix => {
+      const loops = slots.filter(s => SOUNDS[s.name].loop).map(s => ({ ...s, loop: mix.loop(s.name) }));
+      return (t, dt) => {
+        for (const s of loops) s.loop.set(t >= s.from && t < s.to - APART ? 1 : 0, { tau: 0.02 });
+        for (const s of slots) if (!SOUNDS[s.name].loop && t >= s.from && t - dt < s.from) mix.play(s.name);
+      };
+    });
+    for (const s of slots) out.push({ name: s.name, ...measure(buffer, s.from, s.to) });
   }
   return out;
 }

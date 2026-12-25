@@ -4,6 +4,7 @@ import type { Doing, Game, GameEvent } from '../logic/types.ts';
 import type { Desk, SoundPart } from './part.ts';
 import { flat } from './part.ts';
 import type { SoundName } from './names.ts';
+import { openOf } from './soon.ts';
 import { floorOf, roomAt } from './space.ts';
 import type { Floor } from './space.ts';
 
@@ -22,7 +23,7 @@ const HIT: Record<ShotHit, SoundName | null> = {
   foe: 'hitFoe',
   head: 'hitHead',
   shroud: 'hitShroud',
-  anomaly: 'hitAnomaly',
+  anomaly: 'hitTurned', // 'hitCore' while it is open
   pool: 'hitPool',
 };
 // when each part of the reload is heard, as a share of the whole
@@ -63,10 +64,13 @@ export function createBody(desk: Desk): SoundPart {
       pan: rng.rand(0.25, 0.6),
       rate: rng.rand(0.93, 1.08),
     });
-    const hit = HIT[e.hit];
+    const a = g.anomaly;
+    // bound, it is held open: a round that tops up the binding goes in too
+    const core = e.hit === 'anomaly' && (openOf(a) > 0 || a.state === 'bound');
+    const hit = core ? 'hitCore' : HIT[e.hit];
     if (!hit) return;
     // the binding is heard filling: the ring climbs an octave
-    const rate = e.hit === 'anomaly' ? 2 ** (Math.min(100, g.anomaly.bind) / 100) : rng.rand(0.95, 1.05);
+    const rate = e.hit === 'anomaly' ? 2 ** (Math.min(100, a.bind) / 100) : rng.rand(0.95, 1.05);
     desk.at(g, e.to, hit, { rate, when: 0.012 });
   };
 

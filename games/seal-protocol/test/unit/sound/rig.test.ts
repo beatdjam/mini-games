@@ -82,6 +82,38 @@ describe('the anomalies', () => {
   });
 });
 
+describe('the opening', () => {
+  it('is told in the voice of each kind, and the theme is silent while it lasts', () => {
+    for (const [kind, name, theme] of [
+      ['mikaeri', 'mikaeriOpen', 'mikaeriMove'],
+      ['yobigoe', 'yobigoeOpen', 'yobigoeBreath'],
+      ['hikui', 'hikuiOpen', 'hikuiHum'],
+    ] as const) {
+      const { g, rig, run, names, loops } = setUp(kind);
+      g.anomaly.state = 'hunt';
+      Object.assign(g.anomaly, { open: 1 });
+      rig.on({ type: 'anomaly', what: 'open' }, g);
+      run(0.5, () => (g.anomaly.z += 0.05));
+      expect(names()).toContain(name);
+      expect(loops.get(theme)).toBe(0);
+    }
+  });
+  it('a round goes in to the core only while it is open or bound', () => {
+    const { g, rig, played, names } = setUp('hikui');
+    const shoot = () => rig.on({ type: 'shot', ammo: 'salt', from: g.p, to: g.anomaly, hit: 'anomaly' }, g);
+    const hits = () => names().filter(n => n === 'hitTurned' || n === 'hitCore');
+    g.anomaly.state = 'hunt';
+    shoot();
+    Object.assign(g.anomaly, { open: 0.4 });
+    shoot();
+    Object.assign(g.anomaly, { open: 0, state: 'bound', bind: 100 });
+    shoot();
+    expect(hits()).toEqual(['hitTurned', 'hitCore', 'hitCore']);
+    const cores = played.filter(p => p.name === 'hitCore');
+    expect(cores[1].s.rate).toBeGreaterThan(cores[0].s.rate ?? 9);
+  });
+});
+
 describe('the player', () => {
   it('reloads in three sounds, in order, and a broken reload leaves the rest out', () => {
     const { g, rig, run, names } = setUp('mikaeri');
@@ -128,6 +160,17 @@ describe('the rites', () => {
     g.altar.chant = 12;
     rig.on({ type: 'chant', on: false }, g);
     expect(names().filter(n => n === 'chantBreak')).toHaveLength(1);
+  });
+});
+
+describe('the candles', () => {
+  it('are heard at the altar', () => {
+    const { g, rig, played } = setUp('mikaeri');
+    g.altar = { x: 4, y: 0, z: 0, place: 'stage', chant: 0 };
+    rig.on({ type: 'candle', on: true }, g);
+    rig.on({ type: 'candle', on: false }, g);
+    expect(played.map(p => p.name)).toEqual(['candleLit', 'candleOut']);
+    expect(played[0].s.heard?.x).toBeCloseTo(4);
   });
 });
 

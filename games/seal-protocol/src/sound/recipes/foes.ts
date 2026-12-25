@@ -228,13 +228,13 @@ export const FOE_SOUNDS = recipes({
   },
   veilWind: {
     bus: 'alarm',
-    len: 0.66,
+    len: 0.72,
     level: 0.5,
     reach: 8,
     wet: 0.4,
     draw: k => {
-      k.tone(82, 0.62, 0.9, { a: 0.5, to: 205, wave: 'sawtooth', lp: 1300 });
-      k.noise('bandpass', 420, 0.62, 0.8, { a: 0.54, to: 1700, q: 1, am: [21, 0.7] });
+      k.tone(82, 0.69, 0.9, { a: 0.58, to: 205, wave: 'sawtooth', lp: 1300 });
+      k.noise('bandpass', 420, 0.69, 0.8, { a: 0.61, to: 1700, q: 1, am: [21, 0.7] });
     },
   },
   veilStrike: {
@@ -352,25 +352,41 @@ export const FOE_SOUNDS = recipes({
       k.noise('bandpass', 1700, 0.12, 0.2, { at: 0.03, am: [40, 1] });
     },
   },
-  // a round into the anomaly: played higher as the binding fills
-  hitAnomaly: {
+  // a round into an anomaly that is not open: it is turned aside, with nothing ringing after it
+  hitTurned: {
     bus: 'hit',
-    len: 0.7,
-    level: 0.4,
+    len: 0.2,
+    level: 0.3,
+    takes: 3,
+    reach: 14,
+    wet: 0.2,
+    draw: (k, take) => {
+      k.noise('lowpass', 750, 0.07, 1, { a: 0.003 });
+      k.tone(172 + take * 9, 0.08, 0.8, { to: 118 });
+      k.noise('bandpass', 1500, 0.07, 0.16, { at: 0.02, to: 700, q: 1.6 });
+    },
+  },
+  // into an open one: it goes in to the core, and the core rings. Played higher as the binding fills
+  hitCore: {
+    bus: 'hit',
+    len: 0.8,
+    level: 0.56,
     takes: 2,
     reach: 14,
     wet: 0.5,
     draw: k => {
-      k.tone(150, 0.12, 0.8, { to: 62 });
-      k.noise('bandpass', 1000, 0.07, 0.6);
+      k.noise('highpass', 2600, 0.02, 0.6);
+      k.tone(160, 0.14, 0.9, { to: 56 });
+      k.noise('bandpass', 1000, 0.06, 0.6);
       k.struck(
         587,
         [
-          [1, 0.6, 0.5],
-          [2.02, 0.35, 0.34],
-          [3.01, 0.2, 0.2],
+          [1, 0.7, 0.6],
+          [2.02, 0.5, 0.42],
+          [3.01, 0.3, 0.26],
+          [5.4, 0.15, 0.1],
         ],
-        0.7,
+        0.9,
         0.002,
       );
     },

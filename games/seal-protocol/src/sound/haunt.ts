@@ -5,6 +5,7 @@ import type { KindId } from '../data/ids.ts';
 import type { Anomaly, AnomalyState, Game, GameEvent } from '../logic/types.ts';
 import type { Desk, SoundPart } from './part.ts';
 import type { SoundName } from './names.ts';
+import { openOf } from './soon.ts';
 
 type AnomalyWhat = Extract<GameEvent, { type: 'anomaly' }>['what'];
 type Own = Exclude<AnomalyWhat, 'bound' | 'loose' | 'sealed'>; // what each kind does in its own voice
@@ -49,6 +50,7 @@ const PRESENCE: Record<AnomalyState, number> = {
   gone: 0,
   sealed: 0,
 };
+const OPEN: Record<KindId, SoundName> = { mikaeri: 'mikaeriOpen', yobigoe: 'yobigoeOpen', hikui: 'hikuiOpen' };
 // s between two calls of yobigoe
 const CALLS: Partial<Record<AnomalyState, readonly [number, number, SoundName]>> = {
   sign: [6, 11, 'yobigoeFar'],
@@ -90,7 +92,7 @@ export function createHauntSound(desk: Desk): SoundPart {
       callT = Math.max(callT, 0.9);
     }
     const calls = CALLS[a.state];
-    if (!calls) return;
+    if (!calls || presence === 0) return;
     callT = Math.min(callT, calls[1]) - dt;
     if (callT > 0) return;
     callT = rng.rand(calls[0], calls[1]);
@@ -135,7 +137,8 @@ export function createHauntSound(desk: Desk): SoundPart {
       }
       x = a.x;
       z = a.z;
-      const presence = PRESENCE[a.state];
+      // open, its theme breaks off: the silence lasts as long as the chance does
+      const presence = openOf(a) > 0 ? 0 : PRESENCE[a.state];
       if (a.kind === 'mikaeri') mikaeri(g, a, presence);
       else if (a.kind === 'yobigoe') yobigoe(g, a, presence, dt);
       else hikui(g, a, presence);
@@ -148,7 +151,9 @@ export function createHauntSound(desk: Desk): SoundPart {
       else if (e.type === 'blink') mix.play('blink');
       else if (e.type === 'anomaly') {
         const { what } = e;
-        if (what === 'bound') mix.play('bindClose');
+        if (what === 'open') desk.at(g, a, OPEN[a.kind]);
+        else if (what === 'shut') desk.at(g, a, 'anomalyShut');
+        else if (what === 'bound') mix.play('bindClose');
         else if (what === 'loose') desk.at(g, a, 'bindSnap');
         else if (what === 'sealed') mix.play('sealed');
         else desk.at(g, a, VOICE[a.kind][what], { rate: 1 - 0.1 * a.wrath });

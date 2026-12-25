@@ -1,7 +1,7 @@
 // The sound's own page (games/seal-protocol/src/dev/sound.html): every sound on a button, the game's situations, and
 // the measurements (`soundCheck` on window).
 import { KINDS } from '../data/ids.ts';
-import type { AnomalyState, GameEvent } from '../logic/types.ts';
+import type { AnomalyState } from '../logic/types.ts';
 import { BUSES, createBank } from '../sound/bank.ts';
 import { createRig } from '../sound/index.ts';
 import type { SoundRig } from '../sound/index.ts';
@@ -9,6 +9,8 @@ import { createMixer } from '../sound/mixer.ts';
 import type { Loop, Mixer } from '../sound/mixer.ts';
 import { SOUND_NAMES, SOUNDS } from '../sound/names.ts';
 import type { SoundName } from '../sound/names.ts';
+import { openOf } from '../sound/soon.ts';
+import type { SoundEvent } from '../sound/soon.ts';
 import { heard } from '../sound/space.ts';
 import * as check from './soundCheck.ts';
 import { createFoe, createStage, ROOMS, standIn } from './soundStage.ts';
@@ -40,7 +42,7 @@ function wake(): Mixer {
   return mix;
 }
 const place = () => ({ x: g.p.x + at.x, y: 0, z: g.p.z + at.z });
-const send = (e: GameEvent): void => {
+const send = (e: SoundEvent): void => {
   wake();
   rig?.on(e, g);
 };
@@ -80,6 +82,14 @@ button(scenes, '怪異が動く / 止まる', b => {
   moving = !moving;
   b.classList.toggle('on', !moving);
 });
+button(scenes, '隙を開く / 閉じる', b => {
+  const open = openOf(g.anomaly) > 0 ? 0 : 1;
+  Object.assign(g.anomaly, { open });
+  b.classList.toggle('on', open > 0);
+  send({ type: 'anomaly', what: open ? 'open' : 'shut' });
+});
+button(scenes, '燭台を灯す', () => send({ type: 'candle', on: true }));
+button(scenes, '燭台が消える', () => send({ type: 'candle', on: false }));
 button(scenes, '残滓3体を置く / 消す', () => {
   g.foes = g.foes.length
     ? []
@@ -139,6 +149,14 @@ button(acts, '込め直す', () => {
   live = true;
   Object.assign(g.p, { doing: 'reload', doT: 0, doFor: 1.9 });
   send({ type: 'reload', phase: 'start', ammo: 'ball' });
+});
+button(acts, '怪異を撃つ（隙と普段で変わる）', () => {
+  wake();
+  for (let i = 0; i < 8; i++)
+    setTimeout(() => {
+      g.anomaly.bind = i * 12;
+      send({ type: 'shot', ammo: 'salt', from: g.p, to: place(), hit: 'anomaly' });
+    }, i * 140);
 });
 for (const [text, sprinting, crouch, gap] of [
   ['歩く', false, 0, 520],
