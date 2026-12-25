@@ -84,7 +84,6 @@ import {
 import { rollWeapon, weaponText } from '../actors/weapons.ts';
 import { spawnBoss } from '../actors/bosses/spawn.ts';
 import { normalizeWeapons } from '../actors/carried.ts';
-import { dropHeldInput } from '../ui/controlState.ts';
 import { keyText, moveKeysText } from '../ui/keyText.ts';
 import { updateHint, weaponHud, setPlayUI } from '../ui/hud.ts';
 import { openPerk } from '../screens/perk.ts';
@@ -139,7 +138,6 @@ function pickStartChips(tier: number) {
 // (endRun, endPractice, goBase turn it off)
 export function enterDive() {
   audioInit();
-  dropHeldInput();
   if (isTouch && !isFullscreen()) enterFs();
   keepAwake(true);
 }

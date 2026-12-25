@@ -486,6 +486,15 @@ describe('key bindings', () => {
     expect(controlState).toMatchObject({ dashReq: false, dashHeld: false, runLatch: false });
   });
 
+  test('what is held as a dive starts goes on: the trigger is not let go', () => {
+    freshPlay();
+    goBase();
+    setFireHeld(true);
+    startRun();
+    expect(fireHeld).toBe(true);
+    setFireHeld(false);
+  });
+
   test('default keys: move, fire, dash, weapons, reload and kit work as before', () => {
     freshPlay();
     for (const code of ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight'])
