@@ -1,6 +1,7 @@
 // Flying debris chunks and the scrapped pieces on the ground.
 import * as THREE from 'three';
 import { lookBetween, lookRoll } from '../../logic/dice.ts';
+import { upload } from './quads.ts';
 import { groundY } from '../../logic/terrain.ts';
 
 export interface DebrisParticle {
@@ -122,5 +123,6 @@ export function updateDebris(system: DebrisSystem, dt: number): void {
   }
   system.pieces.length = count;
   system.mesh.count = count;
-  system.mesh.instanceMatrix.needsUpdate = true;
+  system.mesh.visible = count > 0;
+  upload(count, system.mesh.instanceMatrix);
 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BRIDGE } from '../../data/routes.ts';
 import { Build, NOISE_GLSL } from '../geo.ts';
+import { LAST } from './ground.ts';
 import { put } from './put.ts';
 import type { WorldMaterials, WorldUniforms } from './types.ts';
 
@@ -64,6 +65,7 @@ export function makeSea(
     fragmentShader: SEA_FRAGMENT_SHADER,
   });
   const sea = new THREE.Mesh(geometry, material);
+  sea.renderOrder = LAST;
   scene.add(sea);
   return sea;
 }
@@ -79,7 +81,9 @@ export function makeRiver(scene: THREE.Scene, sea: THREE.ShaderMaterial): void {
     vertexShader: SEA_VERTEX_SHADER.replace('p.y=-1.25', `p.y=${waterY.toFixed(2)}`),
     fragmentShader: SEA_FRAGMENT_SHADER.replace(SURF, '0.'),
   });
-  scene.add(new THREE.Mesh(geometry, material));
+  const river = new THREE.Mesh(geometry, material);
+  river.renderOrder = LAST;
+  scene.add(river);
 }
 
 function makeShip(steelMat: THREE.Material, glow: THREE.Material): THREE.Group {

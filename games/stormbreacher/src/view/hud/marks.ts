@@ -59,7 +59,7 @@ function lockWords(g: Game, ready: number): string {
   if (g.mech.guard > 0.5 && g.mech.took > RETURN.least) return t('lock.ready');
   return ready ? t('lock.fire', { n: ready }) : t('lock.none');
 }
-function drawLock(c: Ctx, on: boolean): void {
+function drawLock(c: Ctx, on: boolean, screenHeight: number): void {
   const { g } = c;
   const frame = el('#tgt');
   const mark = g.mark;
@@ -77,7 +77,8 @@ function drawLock(c: Ctx, on: boolean): void {
   const far = Math.hypot(e.x - eye.x, y - eye.y, e.z - eye.z);
   const half = Math.tan((camera.fov * Math.PI) / 360);
   const closing = 1 + 0.5 * Math.max(0, 1 - (g.t - mark.at) / LOCK_POP);
-  const size = clamp(((e.h + 0.9) / far / half) * innerHeight * 0.5, 30, Math.max(230, innerHeight * 0.32)) * closing;
+  const most = Math.max(230, screenHeight * 0.32);
+  const size = clamp(((e.h + 0.9) / far / half) * screenHeight * 0.5, 30, most) * closing;
   show(frame, at.ahead);
   setStyle(frame, 'left', `${at.x.toFixed(2)}%`);
   setStyle(frame, 'top', `${at.y.toFixed(2)}%`);
@@ -147,6 +148,9 @@ export function createMarks(): Marks {
     el('#hud').append(root);
     return { root, name, note };
   });
+  // (asked for once: with styles just changed, asking makes the browser lay the page out on the spot)
+  let screenHeight = innerHeight;
+  addEventListener('resize', () => (screenHeight = innerHeight));
   let warnLeft = 0;
   let warnAt = { x: 0, z: 0 };
   return {
@@ -156,7 +160,7 @@ export function createMarks(): Marks {
     },
     draw(c, on, dt) {
       drawGoal(c, on);
-      drawLock(c, on);
+      drawLock(c, on, screenHeight);
       drawOutside(c, on, outside);
       warnLeft -= dt;
       const side = el('#side');

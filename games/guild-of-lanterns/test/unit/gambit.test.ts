@@ -179,6 +179,11 @@ test('the enemy aim selectors read which ally an enemy is aiming at', () => {
   const late = { ...marksSelf, aimTarget: acted, aimStep: 5 };
   const later = { self: acted, allies: [acted, ally], enemies: [early, late] };
   expect(conditionTarget({ kind: 'enemyTargetingSelf' }, later)).toBe(late);
+  const earlyAlly = { ...marksAlly, aimStep: 4 };
+  const lateAlly = { ...marksAlly, aimStep: 5 };
+  const laterAlly = { self: acted, allies: [acted, ally], enemies: [earlyAlly, lateAlly] };
+  expect(conditionTarget({ kind: 'enemyTargetingAlly' }, laterAlly)).toBe(lateAlly);
+  expect(conditionTarget({ kind: 'enemyTargetingAlly' }, { ...laterAlly, enemies: [earlyAlly] })).toBe(null);
 });
 
 test('the self and ally selectors pick one character or none', () => {

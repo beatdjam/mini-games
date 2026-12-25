@@ -7,6 +7,7 @@ LANG.en = {
     'meta.description':
       'A third-person mech action game: shield the squad behind you and turn the fire you take into the push that breaks the line (in development)',
     'app.back': 'All games',
+    'app.privacy': 'Privacy policy (Japanese)',
     'app.loading': 'Mustering the squad…',
     'app.failed': 'Could not load. Reload the page',
     'title.code': 'OPERATION LANTERN TIDE / 0447',

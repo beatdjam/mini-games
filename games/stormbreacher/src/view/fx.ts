@@ -4,7 +4,16 @@ import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
 import { createDebrisSystem, spawnDebris, updateDebris } from './fx/debris.ts';
 import type { DebrisSystem } from './fx/debris.ts';
-import { createQuadSystem, createStreakSystem, flowParticles, puffTexture, pushParticle } from './fx/quads.ts';
+import {
+  createQuadSystem,
+  createStreakSystem,
+  flowParticles,
+  puffTexture,
+  pushParticle,
+  put3,
+  put4,
+  upload,
+} from './fx/quads.ts';
 import type { Puff, QuadSystem, Rgb, StreakSystem } from './fx/quads.ts';
 import { createRain } from './fx/rain.ts';
 import type { RainSystem } from './fx/rain.ts';
@@ -280,16 +289,15 @@ function addTracer(
   if (str.n >= str.cap) return;
   const i = str.n;
   str.n++;
-  str.A.set([x, y, z, w], i * 4);
-  str.B.set([dx, dy, dz], i * 3);
-  str.C.set(c, i * 3);
+  put4(str.A, i, x, y, z, w);
+  put3(str.B, i, dx, dy, dz);
+  put3(str.C, i, c[0], c[1], c[2]);
 }
 
 function flushStreaks(str: StreakSystem): void {
   str.mesh.geometry.instanceCount = str.n;
-  str.a.needsUpdate = true;
-  str.b.needsUpdate = true;
-  str.c.needsUpdate = true;
+  str.mesh.visible = str.n > 0;
+  upload(str.n, str.a, str.b, str.c);
   str.n = 0;
 }
 
@@ -386,6 +394,7 @@ function ringFx(F: Fx, x: number, z: number, s: number, color: Rgb): void {
   }
 }
 
+const sparkColour: Rgb = [0, 0, 0]; // (one for all of them: hundreds fly at a time)
 function updateSparks(sparks: Spark[], tracer: Fx['tracer'], dt: number): void {
   let count = 0;
   for (const p of sparks) {
@@ -403,7 +412,8 @@ function updateSparks(sparks: Spark[], tracer: Fx['tracer'], dt: number): void {
       p.vz *= 0.6;
     }
     const k = 1 - p.t / p.l;
-    tracer(p.x, p.y, p.z, p.vx * 0.035, p.vy * 0.035, p.vz * 0.035, p.w, [p.c[0] * k, p.c[1] * k, p.c[2] * k]);
+    for (let i = 0; i < 3; i++) sparkColour[i] = p.c[i] * k;
+    tracer(p.x, p.y, p.z, p.vx * 0.035, p.vy * 0.035, p.vz * 0.035, p.w, sparkColour);
     sparks[count] = p;
     count++;
   }

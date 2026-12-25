@@ -9,7 +9,7 @@ import { makeGround } from '../../src/view/world/ground.ts';
 const NEAR = 0.002; // m
 test('a foot anywhere on the field is at the height of the drawn ground', () => {
   const scene = new THREE.Scene();
-  makeGround(scene, U);
+  makeGround(scene, U, false);
   expect(scene.children).toHaveLength(7);
   for (const mesh of scene.children as THREE.Mesh[]) {
     const at = mesh.geometry.attributes.position;

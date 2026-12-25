@@ -372,6 +372,10 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
   s.pack.position.copy(firstPoint).add(secondPoint.copy(CARRIER_AT).applyQuaternion(workQuaternion));
   s.root.worldToLocal(s.pack.position);
   s.pack.quaternion.copy(s.root.quaternion).invert().multiply(workQuaternion);
+  // (squadView.ts draws the gear from where it is now)
+  s.helm.updateMatrixWorld(true);
+  s.pack.updateMatrixWorld(true);
+  if (!up) s.rifle.updateMatrixWorld(true);
 }
 
 export async function loadSoldiers(scene: THREE.Scene, mats: { kit: THREE.Material }, count: number): Promise<Squad> {

@@ -147,6 +147,14 @@
   min-width: 0;
 }
 
+.scout-free-note {
+  display: block;
+  font-size: var(--gl-font-tiny);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--gl-lamp-soft);
+}
+
 .reason-link {
   flex: none;
   font-size: var(--gl-font-tiny);
@@ -2582,6 +2590,21 @@ button.roster-mark-equipReady:active {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gl-home-card-gap);
+}
+
+.home-privacy {
+  grid-column: 2;
+  grid-row: 4;
+  align-self: end;
+  justify-self: end;
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+  text-decoration: none;
+}
+
+.home-privacy:hover {
+  color: var(--gl-lamp-soft);
+  text-decoration: underline;
 }
 
 .home-entry {

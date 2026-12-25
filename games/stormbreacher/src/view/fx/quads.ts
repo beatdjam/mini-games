@@ -209,9 +209,30 @@ export function createStreakSystem(cap: number, rush: { value: number }): Streak
   return { mesh, A, B, C, a, b, c, n: 0, cap };
 }
 
+export function put3(to: Float32Array, i: number, x: number, y: number, z: number): void {
+  to[i * 3] = x;
+  to[i * 3 + 1] = y;
+  to[i * 3 + 2] = z;
+}
+export function put4(to: Float32Array, i: number, x: number, y: number, z: number, w: number): void {
+  to[i * 4] = x;
+  to[i * 4 + 1] = y;
+  to[i * 4 + 2] = z;
+  to[i * 4 + 3] = w;
+}
+
 export function pushParticle(system: QuadSystem, particle: Puff): void {
   if (system.list.length >= system.cap) system.list.shift();
   system.list.push(particle);
+}
+
+// Sends the first `count` instances to the GPU, not the whole buffer.
+export function upload(count: number, ...attributes: THREE.BufferAttribute[]): void {
+  if (!count) return; // (an empty range would send everything)
+  for (const attribute of attributes) {
+    attribute.updateRange.count = count * attribute.itemSize;
+    attribute.needsUpdate = true;
+  }
 }
 
 export function flowParticles(system: QuadSystem, dt: number, additive: boolean, wind: number): void {
@@ -233,16 +254,15 @@ export function flowParticles(system: QuadSystem, dt: number, additive: boolean,
     const u = p.t / p.l;
     const s = p.s0 + (p.s1 - p.s0) * (1 - (1 - u) * (1 - u));
     const alpha = p.a * (additive ? (1 - u) * (1 - u) : Math.min(1, u * 7) * (1 - u));
-    system.A.set([p.x, p.y, p.z, s], count * 4);
+    put4(system.A, count, p.x, p.y, p.z, s);
     const fade = additive ? 1 - u * 0.75 : 1;
-    system.C.set([p.c[0], p.c[1] * fade, p.c[2] * fade, alpha], count * 4);
+    put4(system.C, count, p.c[0], p.c[1] * fade, p.c[2] * fade, alpha);
     system.D[count] = p.r;
     list[count] = p;
     count++;
   }
   list.length = count;
   system.mesh.geometry.instanceCount = count;
-  system.a.needsUpdate = true;
-  system.c.needsUpdate = true;
-  system.d.needsUpdate = true;
+  system.mesh.visible = count > 0;
+  upload(count, system.a, system.c, system.d);
 }

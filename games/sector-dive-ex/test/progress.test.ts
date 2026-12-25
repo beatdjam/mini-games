@@ -25,8 +25,8 @@ import {
   defaultSave,
   devSetArcade,
   exportSave,
+  importProblem,
   importSave,
-  importSaveCheck,
   milestoneAtOrAbove,
   persist,
   save,
@@ -192,7 +192,7 @@ test('save codes: round trip, a bad code is refused', () => {
   save.bits = 1;
   save.up.dmg = 0;
   persist();
-  if (importSaveCheck(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0')) || importSave('SDX1:abc.00000000'))
+  if (!importProblem(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0')) || importSave('SDX1:abc.00000000'))
     throw new Error('bad save code accepted');
   if (!importSave(code) || save.bits !== 777 || save.up.dmg !== 2) throw new Error('save code round trip');
   el('#btnExport').click();
@@ -200,6 +200,23 @@ test('save codes: round trip, a bad code is refused', () => {
     throw new Error('export panel');
   el('#btnExport').click();
   if (!el('#savePanel').hidden) throw new Error('export panel toggle');
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('save codes: the panel does not offer to overwrite with a code of the other mode', () => {
+  const shown = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('#saveBtns [data-save]')].map(b => b.dataset.save!);
+  save.bits = 12;
+  persist();
+  el('#btnImport').click();
+  el<HTMLTextAreaElement>('#saveCode').value = encodeStore('SDX1', { ...defaultSave(), bits: 777, mode: 'arcade' });
+  document.querySelector<HTMLElement>('#saveBtns [data-save="check"]')!.click();
+  expect(shown(), 'no confirmation').not.toContain('go');
+  expect(save.bits).toBe(12);
+  el<HTMLTextAreaElement>('#saveCode').value = exportSave();
+  document.querySelector<HTMLElement>('#saveBtns [data-save="check"]')!.click();
+  expect(shown(), "this mode's own code is asked about").toContain('go');
+  el('#btnImport').click();
   el('#btnWipe').click();
   el('#btnWipeGo').click();
 });
