@@ -119,7 +119,7 @@
   - 代金は、遭難していた仲間1人につき、その仲間が待っていたダンジョンのレベル×`LEAGUE_RESCUE_TUNE.moneyPerMemberLevel`。ダンジョンごとに足し合わせる。
   - お金が足りなければ、支払ったあとの `GuildProgress.money` はマイナスになる。マイナスの分を借りと呼ぶ。
   - 決着をした潜行は救援の内容を `GuildDive.leagueRescue` に持ち、結果の枠が読む。
-- お金がマイナスの間は、スカウトを雇えない。宿舎と訓練所も建てられず、増やせない。値段を払えないときと同じく、ボタンを押せない見た目にする。
+- お金がマイナスの間は、スカウトを雇えない（無料のスカウトは10章）。宿舎と訓練所も建てられず、増やせない。値段を払えないときと同じく、ボタンを押せない見た目にする。
 - 倒れた仲間は、ほかの潜行か試合が終わるたびに休養の残りが1つ減り、`WIPE_TUNE.restAfter` 回で自然に戻る。残りは `GuildProgress.downedRest` に持つ。定義は `endDownedWait` in `src/logic/arena.ts`。
 - 倒れた仲間は、ギルドで `WIPE_TUNE.reviveMaterials` の素材を払うとすぐ蘇生する。定義は `reviveMember` in `src/logic/arena.ts`。
 - 遭難した仲間と倒れた仲間は、闘技場の組（`GuildProgress.arenaParty`）の席に残し、試合には出さない。`readyMemberIds`・`deployedMembers`・`normalizeFormation` in `src/logic/arena.ts`。

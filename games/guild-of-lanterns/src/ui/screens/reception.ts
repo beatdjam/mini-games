@@ -7,6 +7,7 @@ import type { ActionKind } from '../../data/gambits.ts';
 import type { GrowthKind, MemberAptitude } from '../../data/growth.ts';
 import type { ClassKind, DungeonId } from '../../data/types.ts';
 import {
+  canHireScout,
   guildParts,
   hireScout,
   memberActions,
@@ -17,8 +18,8 @@ import {
   readyMemberIds,
   requestRescue,
   rescueRequests,
-  rosterCap,
   rosterFull,
+  scoutCost,
   type GuildProgress,
 } from '../../logic/arena.ts';
 import { scoutMember, type ScoutCandidate } from '../../logic/guild/scout.ts';
@@ -33,7 +34,15 @@ import { faceImage } from '../parts/faces.ts';
 import { memberNameById, portraitUrl } from '../members.ts';
 import { skillActions } from '../parts/chips.ts';
 import { paintReceptionist } from '../parts/receptionist.ts';
-import { reasonNode, shortageDungeonLink, shortageReason, type ReasonLink } from '../reasons.ts';
+import {
+  freeScoutNote,
+  freeScoutNoteNode,
+  reasonNode,
+  scoutLack,
+  shortageDungeonLink,
+  shortageReason,
+  type ReasonLink,
+} from '../reasons.ts';
 import {
   aptitudeMarkModels,
   openRosterDetail,
@@ -72,7 +81,8 @@ export interface ReceptionScoutModel {
   growthKind: GrowthKind;
   aptitude: AptitudeMarkModel[];
   growthCapBelowGuild: boolean;
-  price: number;
+  price: number; // 0 for the scout who joins for free
+  freeNote: string | null; // why the scout is free
   stats: ReceptionScoutStatModel[];
   skills: ReceptionScoutSkillModel[];
   hireable: boolean;
@@ -102,8 +112,6 @@ let lastRescue: RescueOutcome | null = null;
 
 // The desk's choices: the scouts' price and whether the guild can take one, and each stranded group's price.
 export function receptionModel(arena: GuildProgress): ReceptionModel {
-  const full = rosterFull(arena);
-  const cap = rosterCap(arena);
   const guildCap = guildLevelCap(arena.conquered.length);
   const maxStats = classMaxStats(arena);
   const seen = new Set(arena.seenScouts);
@@ -119,14 +127,12 @@ export function receptionModel(arena: GuildProgress): ReceptionModel {
       growthKind: candidate.growthKind,
       aptitude: aptitudeMarkModels(candidate.aptitude),
       growthCapBelowGuild: candidate.growthCap < guildCap,
-      price: candidate.price,
+      price: scoutCost(arena, candidate),
+      freeNote: freeScoutNote(arena, candidate),
       stats: scoutStats(arena, candidate, maxStats),
       skills: scoutSkills(arena, candidate),
-      hireable: !full && arena.money >= candidate.price,
-      hireReason: shortageReason({
-        money: { have: arena.money, need: candidate.price },
-        roster: { count: arena.roster.length, cap },
-      }),
+      hireable: canHireScout(arena, candidate),
+      hireReason: shortageReason(scoutLack(arena, candidate)),
       isNew: !seen.has(candidate.id),
     })),
     requests: rescueRequests(arena).map(request => ({
@@ -223,10 +229,9 @@ export function renderReception(options: RosterRenderOptions = { opponentCount: 
   const scouts = $('glReceptionScouts');
   scouts.replaceChildren();
   const full = rosterFull(arena);
-  for (const scout of model.scouts) {
-    const link = shortageDungeonLink(arena, { money: { have: arena.money, need: scout.price } });
-    scouts.append(scoutCard(scout, full, link));
-  }
+  model.scouts.forEach((scout, at) => {
+    scouts.append(scoutCard(scout, full, shortageDungeonLink(arena, scoutLack(arena, arena.scouts[at]!))));
+  });
   $('glReceptionScoutSection').hidden = model.scouts.length === 0;
   const rescues = $('glReceptionRescues');
   rescues.replaceChildren();
@@ -360,7 +365,7 @@ function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean, dungeonLin
   }
   const price = document.createElement('span');
   price.className = 'reception-scout-price';
-  price.textContent = t('dive.money', { n: scout.price });
+  price.textContent = scout.price === 0 ? t('guild.scoutFree') : t('dive.money', { n: scout.price });
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'reception-scout-hire gl-btn';
@@ -368,6 +373,7 @@ function scoutCard(scout: ReceptionScoutModel, rosterIsFull: boolean, dungeonLin
   button.textContent = t('guild.scoutHire');
   button.disabled = !scout.hireable;
   body.append(head, meta, tags, aptitude, stats, skills, price, button);
+  if (scout.freeNote) body.append(freeScoutNoteNode(scout.freeNote));
   const links: ReasonLink[] = [];
   if (dungeonLink) links.push(dungeonLink);
   if (rosterIsFull) links.push({ kind: 'barracks' });

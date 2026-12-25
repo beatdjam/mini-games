@@ -1,7 +1,16 @@
 // The one-line reasons a button cannot be pressed: a shortage of money, materials or roster places, and the fixed
 // reasons of the guild's other disabled controls.
 import { t } from '@engine/core/index.ts';
-import { openDungeons, readyMemberIds, type GuildProgress } from '../logic/arena.ts';
+import { SCOUT_TUNE } from '../data/guild.ts';
+import {
+  freeScout,
+  openDungeons,
+  readyMemberIds,
+  rosterCap,
+  rosterFull,
+  type GuildProgress,
+  type ScoutCandidate,
+} from '../logic/arena.ts';
 
 // How many of a resource are missing, or null when what the guild holds covers the price.
 export function shortfallReason(kind: 'money' | 'materials', have: number, need: number): string | null {
@@ -31,6 +40,29 @@ export function shortageReason(lack: LackInput): string | null {
   ];
   const lines = parts.filter((part): part is string => part !== null);
   return lines.length > 0 ? lines.join(t('list.sep')) : null;
+}
+
+// What a hire lacks: the money for the candidate, unless it joins for free, and a place in the roster.
+export function scoutLack(progress: GuildProgress, candidate: ScoutCandidate): LackInput {
+  const free = freeScout(progress)?.id === candidate.id;
+  return {
+    ...(free ? {} : { money: { have: progress.money, need: candidate.price } }),
+    roster: { count: progress.roster.length, cap: rosterCap(progress) },
+  };
+}
+
+// Why a candidate costs nothing now, or null when it has its price or the roster has no place for it.
+export function freeScoutNote(progress: GuildProgress, candidate: ScoutCandidate): string | null {
+  if (freeScout(progress)?.id !== candidate.id || rosterFull(progress)) return null;
+  return t('guild.scoutFreeNote', { n: SCOUT_TUNE.freeBelow });
+}
+
+// The line under a hire button that says why the scout is free.
+export function freeScoutNoteNode(note: string): HTMLElement {
+  const line = document.createElement('span');
+  line.className = 'scout-free-note';
+  line.textContent = note;
+  return line;
 }
 
 // The reason a dive party with no members cannot go out: its ready members are in another remembered party, and a

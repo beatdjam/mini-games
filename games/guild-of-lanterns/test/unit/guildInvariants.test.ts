@@ -8,13 +8,14 @@ import { WIPE_TUNE } from '../../src/data/dive.ts';
 import { DUNGEONS } from '../../src/data/dungeons.ts';
 import { EQUIPMENT_ITEMS, EQUIPMENT_SLOTS } from '../../src/data/equipment.ts';
 import { COMMON_ACTIONS, RETREAT_KINDS } from '../../src/data/gambits.ts';
-import { INHERITANCE_TUNE } from '../../src/data/guild.ts';
+import { INHERITANCE_TUNE, SCOUT_TUNE } from '../../src/data/guild.ts';
 import { leagueOfMatch } from '../../src/data/leagues.ts';
 import { SEATS, seatRow } from '../../src/data/roster.ts';
 import {
   appointTeacher,
   buildFacility,
   buyItem,
+  canHireScout,
   createGuildProgress,
   deployedMembers,
   detachDivePartyMember,
@@ -24,13 +25,16 @@ import {
   divingMemberIds,
   equipItem,
   finishArenaMatch,
+  freeScout,
   guildParts,
   hireScout,
   inheritanceBlock,
   leagueOpen,
+  leagueRescue,
   memberActions,
   memberConditions,
   memberRank,
+  normalizeFormation,
   normalizeMemberRules,
   openDungeons,
   partyGroupCap,
@@ -41,17 +45,18 @@ import {
   rescueRequests,
   retireMember,
   reviveMember,
-  rosterFull,
   sellItem,
   setArenaParty,
   setDiveParty,
   setMemberSeat,
   startArenaBattle,
   startInheritance,
+  strandParty,
   unequipItem,
   type GuildProgress,
 } from '../../src/logic/arena.ts';
 import { stepBattle, type BattleRun } from '../../src/logic/battle.ts';
+import { removeMember } from '../../src/logic/guild/roster.ts';
 import { experienceForLevel, memberLevelCap } from '../../src/logic/growth.ts';
 import {
   createGuildDive,
@@ -81,6 +86,9 @@ function seeded(seed: number): () => number {
 class Player {
   progress: GuildProgress;
   readonly owned: string[] = [];
+  readonly dismissed: string[] = [];
+  freeHires = 0;
+  fallShare = 0.15; // share of battles the party loses at once
   private readonly random: () => number;
 
   constructor(seed: number) {
@@ -103,7 +111,7 @@ class Player {
   // Most battles are decided at once, so a guild reaches the later leagues; the rest are fought step by step.
   fight(run: BattleRun): void {
     const roll = this.random();
-    const fallen = roll < 0.5 ? run.enemies : roll < 0.65 ? run.allies : null;
+    const fallen = roll < 0.5 ? run.enemies : roll < 0.5 + this.fallShare ? run.allies : null;
     if (fallen) {
       for (const actor of fallen) {
         actor.hp = 0;
@@ -184,12 +192,54 @@ function diveFloor(player: Player): void {
   finishGuildDiveFloor(progress, dive, run);
 }
 
+// Take the free scout when there is one. It brings a member and nothing else.
+function hire(player: Player): void {
+  const { progress } = player;
+  const free = freeScout(progress);
+  if (!free) {
+    hireScout(progress, player.pick(progress.scouts).id);
+    return;
+  }
+  const before = { money: progress.money, warehouse: [...progress.warehouse], equipment: { ...progress.equipment } };
+  if (!hireScout(progress, free.id)) return;
+  player.freeHires += 1;
+  expect(progress).toMatchObject(before);
+  expect(progress.roster.filter(id => !progress.retired.includes(id)).length).toBeLessThanOrEqual(SCOUT_TUNE.freeBelow);
+}
+
+// Leave some of the members in the forest on purpose.
+function abandon(player: Player): void {
+  const { progress } = player;
+  strandParty(
+    progress,
+    'forest',
+    1,
+    readyMemberIds(progress).filter(() => player.chance(0.6)),
+  );
+  leagueRescue(progress);
+}
+
+// Conquer the first league, then lose all but one to three members for good.
+function loseMost(player: Player): void {
+  const { progress } = player;
+  while (progress.cleared < 3) match(player);
+  for (const id of progress.roster.slice(1 + (player.seed() % SCOUT_TUNE.freeBelow))) removeMember(progress, id);
+  normalizeFormation(progress);
+}
+
+// Every free scout stands in for a member the guild lost in a dungeon. A dismissal, a retirement or a rescue never
+// earns one.
+function checkFreeHires(player: Player): void {
+  const lost = player.progress.departed.filter(id => !player.dismissed.includes(id));
+  expect(player.freeHires).toBeLessThanOrEqual(lost.length);
+}
+
 function people(player: Player): void {
   const { progress } = player;
   const id = player.pick(progress.roster);
   const roll = player.pick(['hire', 'hire', 'dismiss', 'retire', 'revive', 'rescue', 'teacher', 'leave', 'inherit']);
-  if (roll === 'hire' && progress.scouts.length > 0) hireScout(progress, player.pick(progress.scouts).id);
-  if (roll === 'dismiss') dismissMember(progress, id);
+  if (roll === 'hire' && progress.scouts.length > 0) hire(player);
+  if (roll === 'dismiss' && dismissMember(progress, id)) player.dismissed.push(id);
   if (roll === 'retire') retireMember(progress, id);
   if (roll === 'revive') reviveMember(progress, id);
   if (roll === 'teacher') appointTeacher(progress, id);
@@ -311,7 +361,7 @@ function canMoveOn(progress: GuildProgress): boolean {
   }
   if (progress.downed.length > 0 && progress.materials >= WIPE_TUNE.reviveMaterials) return true;
   if (rescueRequests(progress).some(request => request.cost <= progress.money)) return true;
-  return !rosterFull(progress) && progress.scouts.some(scout => scout.price <= progress.money);
+  return progress.scouts.some(scout => canHireScout(progress, scout));
 }
 
 // The saved shape without the two fields the reader tidies: a slot whose member left is drawn again, and a hired
@@ -329,23 +379,47 @@ function reload(progress: GuildProgress): GuildProgress {
   return readGuildSave(saved, saved);
 }
 
+// Play one guild, checking it after every action. `before` runs ahead of each action.
+function play(guild: number, player: Player, turnShare: number, before: (at: number) => void): void {
+  for (let at = 0; at < ACTIONS; at++) {
+    before(at);
+    const action = player.pick(player.chance(turnShare) ? TURNS : CHORES);
+    try {
+      action(player);
+      checkGuild(player.progress, player.owned);
+      checkFreeHires(player);
+      const loaded = reload(player.progress);
+      expect(comparableShape(loaded)).toEqual(comparableShape(player.progress));
+      if (player.chance(0.1)) player.progress = loaded;
+    } catch (error) {
+      if (error instanceof Error) error.message = `guild ${guild}, action ${at} (${action.name}): ${error.message}`;
+      throw error;
+    }
+  }
+}
+
 test('a guild played at random holds together after every action and reads back from its save', () => {
   for (let guild = 0; guild < GUILDS; guild++) {
     const player = new Player(guild * 7919 + 13);
     const helped = guild % 2 === 0;
-    for (let at = 0; at < ACTIONS; at++) {
+    play(guild, player, 0.6, at => {
       if (helped && at % 10 === 0) player.gift();
-      const action = player.pick(player.chance(0.6) ? TURNS : CHORES);
-      try {
-        action(player);
-        checkGuild(player.progress, player.owned);
-        const loaded = reload(player.progress);
-        expect(comparableShape(loaded)).toEqual(comparableShape(player.progress));
-        if (player.chance(0.1)) player.progress = loaded;
-      } catch (error) {
-        if (error instanceof Error) error.message = `guild ${guild}, action ${at} (${action.name}): ${error.message}`;
-        throw error;
-      }
-    }
+    });
   }
+}, 60_000);
+
+test('a guild that throws its money and members away gets no more free scouts than the members it lost', () => {
+  let freeHires = 0;
+  for (let guild = 0; guild < GUILDS; guild++) {
+    const player = new Player(guild * 104729 + 7);
+    player.fallShare = 0.4;
+    play(guild, player, 0.5, at => {
+      if (at === 0) loseMost(player);
+      if (at === 45 && guild % 3 === 0) player.gift();
+      if (player.chance(0.5)) player.progress.money = Math.min(player.progress.money, player.seed() % 20);
+      if (player.chance(0.2)) abandon(player);
+    });
+    freeHires += player.freeHires;
+  }
+  expect(freeHires).toBeGreaterThan(0);
 }, 60_000);

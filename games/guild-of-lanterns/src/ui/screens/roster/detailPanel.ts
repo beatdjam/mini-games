@@ -6,7 +6,7 @@ import { emblemImage } from '../../parts/emblems.ts';
 import { equipmentMark } from '../../parts/equipment.ts';
 import { faceImage } from '../../parts/faces.ts';
 import { heading } from '../../parts/headings.ts';
-import { reasonNode, type ReasonLink } from '../../reasons.ts';
+import { freeScoutNoteNode, reasonNode, type ReasonLink } from '../../reasons.ts';
 import { actionWithReason } from './actionReason.ts';
 import type { RosterDetailModel } from './detailModel.ts';
 import type { RosterStatModel } from './stats.ts';
@@ -76,7 +76,9 @@ function detailHire(model: RosterDetailModel, hireLink: ReasonLink | readonly Re
   button.dataset.scoutDetailHire = model.id;
   button.textContent = model.hire.label;
   button.disabled = model.hire.disabled;
-  actions.append(actionWithReason(button, model.hire.reason, hireLink));
+  const action = actionWithReason(button, model.hire.reason, hireLink);
+  if (model.hire.freeNote) action.append(freeScoutNoteNode(model.hire.freeNote));
+  actions.append(action);
   return actions;
 }
 
