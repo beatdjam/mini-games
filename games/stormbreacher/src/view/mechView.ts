@@ -4,11 +4,13 @@ import { t } from '@engine/core/index.ts';
 import { alive } from '../logic/combat.ts';
 import { angDiff, clamp, damp, lerp, smooth } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
+import type { Game } from '../logic/types.ts';
 import { atLeast, type Ctx } from './ctx.ts';
 import { assaultShield } from './assaultShield.ts';
 import { poseMech } from './models.ts';
 import { playerMech } from './playerMech.ts';
 
+const WRITE_FROM = 9.2; // s after the gate falls: the truce is on the radio and the shield stands
 export interface MechView {
   draw: (c: Ctx, dt: number) => void;
 }
@@ -117,16 +119,20 @@ export function createMechView(c: Ctx): MechView {
     if (m.broken > 0 && lookRoll() < 0.3) fx.smoke(m.x - cos * 2.2, m.y + 3.5, m.z + sin * 2.2, 0.5, { a: 0.35 });
     if (m.hp < 35 && lookRoll() < 0.2) fx.smoke(m.x + lookBetween(-0.6, 0.6), m.y + 4.4, m.z + 0.9, 0.5, { a: 0.5 });
   }
+  // the men who are there write their own, then the sergeant writes the others
+  function writeNames(g: Game): void {
+    const men = alive(g).map(m => m.name);
+    const fallen = [...new Set([...g.gone, ...g.fallen])].filter(id => !men.includes(id));
+    const words = (ids: readonly string[]): string[] => ids.map(id => t(`name.${id}`));
+    plate.write(words(men), words(fallen), g.gun.t - WRITE_FROM);
+  }
   return {
     draw(ctx, dt) {
       const { g } = ctx;
-      // at the very end it stands the shield up, with the name of everyone who came along
+      // at the very end it stands the shield up, for the names of everyone who came along
       const home = g.march?.id === 'capital' && g.phase === 'won' ? smooth(7.6, 9.4, g.gun.t) : 0;
-      const names = home ? [...alive(g).map(m => m.name), ...g.gone, ...g.fallen] : [];
-      plate.write(
-        [...new Set(names)].map(id => t(`name.${id}`)),
-        home,
-      );
+      if (home) writeNames(g);
+      else plate.write([], [], -1);
       const up = Math.max(home, smooth(0, 1, g.mech.guard));
       const critical = ctx.g.mech.press >= 100;
       ctx.feel.block = damp(ctx.feel.block, 0, 9, dt);
