@@ -14,6 +14,7 @@ import { createFoe, createStage, standIn } from './soundStage.ts';
 const RATE = 44100;
 // a rendering stops only on the borders of its blocks of 128 samples; 768 is about 1/57 s
 const FRAME = 768;
+const PATIENCE = 40000; // ms: a rendering that takes longer has stopped
 const BANDS = [60, 125, 250, 500, 1000, 2000, 4000, 8000];
 const SETTLE = 0.3; // s: the compressors open slowly at the start of a rendering, which the game never hears
 const db = (v: number): number => Math.round(200 * Math.log10(Math.max(1e-6, v))) / 10;
@@ -131,13 +132,19 @@ export async function render(seconds: number, begin: (mix: Mixer) => (t: number,
   const mix = createMixer(ac, ready);
   const frame = begin(mix);
   frame(0, 0);
-  for (let at = FRAME; at < seconds * RATE; at += FRAME) {
-    void ac.suspend(at / RATE).then(() => {
-      frame(at / RATE, FRAME / RATE);
-      void ac.resume();
-    });
-  }
-  return ac.startRendering();
+  // an error in a frame ends the rendering with it: a context left suspended would never answer
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    for (let at = FRAME; at < seconds * RATE; at += FRAME) {
+      ac.suspend(at / RATE)
+        .then(() => {
+          frame(at / RATE, FRAME / RATE);
+          return ac.resume();
+        })
+        .catch(reject);
+    }
+    setTimeout(() => reject(new Error(`a rendering of ${seconds} s did not end`)), PATIENCE);
+    ac.startRendering().then(resolve, reject);
+  });
 }
 
 export interface SceneResult extends Measure {
