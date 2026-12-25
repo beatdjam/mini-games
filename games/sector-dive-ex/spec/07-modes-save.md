@@ -21,7 +21,12 @@
   - `SETTINGS_KEY` に設定が無いときは、ENDLESS のセーブに入っている設定を使う。それも無ければ既定値
 - **完全消去**: 今のモードのセーブだけを消す。設定は既定値に戻し、`SETTINGS_KEY` にも書く。もう片方のモードのセーブは消さない（`#btnWipeGo` in src/screens/data.ts）
 - **セーブのコード**: 書き出し・読み込みの仕組みは Sector Dive と同じで、コードの先頭の文字が別（Sector Dive のコードは読み込めない）
+  - 書き出すコードには、書き出したモード（`mode`）を入れる（`exportSave`）
   - 読み込むと今のモードのセーブに入り、コードの設定も `SETTINGS_KEY` に入る（`importSave`）
+  - 違うモードのコードは読み込まない。セーブも設定も変えず、どちらのモードのコードかをトーストで知らせる（`importProblem`）
+  - `mode` の無い古いコードは、片方のモードだけが書く値で見分ける（`modeOfCode`）。見分けられないコードと、両方の値があるコードは、今のモードに読み込む
+    - ARCADE: `continueFrom`・`records.bestTime`・`records.bestTimeContinued` のどれかがある
+    - ENDLESS: `challenge` がある、`loop` が 2 以上、`records.endless` に潜行の回数（`dives`）が 1 以上の行がある
 
 ## セーブの版
 

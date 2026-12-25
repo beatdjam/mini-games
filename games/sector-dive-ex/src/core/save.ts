@@ -340,20 +340,42 @@ export function hasSuspendIn(mode: GameMode): boolean {
 }
 // save codes for moving a save between devices (settings tab > data; the format is engine/src/core/store.ts encodeStore)
 const SAVE_CODE_TAG = 'SDX1';
-export const exportSave = (): string => encodeStore(SAVE_CODE_TAG, save);
-// false when the code isn't a Sector Dive Extended save. On success the save is stored and read back like one at start-up
-// (defaults filled in, old formats converted); the caller reloads the page so every screen picks it up
+// the code carries the mode it was written in, beside the save's own fields
+export const exportSave = (): string => encodeStore(SAVE_CODE_TAG, { ...save, mode: ACTIVE_MODE });
 const readCode = (code: string): Record<string, unknown> | null => {
   const obj = decodeStore(SAVE_CODE_TAG, code);
   return isRecord(obj) && 'bits' in obj ? obj : null;
 };
-export const importSaveCheck = (code: string): boolean => !!readCode(code);
+// The mode a code was written in. A code from before codes carried it is told by what only one mode writes; null when it
+// has no such mark, or marks of both (a code of the other mode was read into that save once)
+function modeOfCode(obj: Record<string, unknown>): GameMode | null {
+  if (obj.mode === 'arcade' || obj.mode === 'endless') return obj.mode;
+  const rec = isRecord(obj.records) ? obj.records : {},
+    rows: unknown[] = Array.isArray(rec.endless) ? rec.endless : [];
+  const fromArcade =
+    isRecord(obj.continueFrom) || typeof rec.bestTime === 'number' || typeof rec.bestTimeContinued === 'number';
+  // (a row's `titan` and `best` are no mark: loadSaveFrom fills them in for either mode)
+  const fromEndless =
+    isRecord(obj.challenge) || Number(obj.loop) > 1 || rows.some(row => isRecord(row) && Number(row.dives) > 0);
+  if (fromArcade === fromEndless) return null;
+  return fromArcade ? 'arcade' : 'endless';
+}
+// why a code cannot be read in the mode being played: it isn't a Sector Dive Extended save, or it is the other mode's.
+// null when it can
+export function importProblem(code: string): 'invalid' | 'otherMode' | null {
+  const obj = readCode(code);
+  if (!obj) return 'invalid';
+  return (modeOfCode(obj) ?? ACTIVE_MODE) === ACTIVE_MODE ? null : 'otherMode';
+}
+// false, with nothing written, when the code has a problem (importProblem). On success the save is stored and read back
+// like one at start-up (defaults filled in, old formats converted); the caller reloads the page so every screen picks it up
 export function importSave(code: string): boolean {
   const obj = readCode(code);
-  if (!obj) return false;
-  saveStore(ACTIVE_SAVE_KEY, obj);
+  if (!obj || importProblem(code)) return false;
+  const { mode: _mode, ...data } = obj;
+  saveStore(ACTIVE_SAVE_KEY, data);
   // the code carries settings too: both modes take them from now on (a code without them gives the defaults)
-  saveStore(SETTINGS_KEY, mergeDefaults(defaultSave().settings, isRecord(obj.settings) ? obj.settings : {}));
+  saveStore(SETTINGS_KEY, mergeDefaults(defaultSave().settings, isRecord(data.settings) ? data.settings : {}));
   setSave(loadSave());
   return true;
 }
