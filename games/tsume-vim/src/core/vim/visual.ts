@@ -1,33 +1,54 @@
 // VISUAL and VISUAL LINE: extending the selection, text objects, and the keys that act on the selection.
 import type { Pos } from '../../data/types.ts';
-import { before, textObject as resolveTextObject } from './text.ts';
+import { before, charAt } from './text.ts';
 import type { EditorHost } from './context.ts';
-import type { Operator } from './types.ts';
+import type { SelectionSize } from './types.ts';
+import { joinLines, mapRange, putRegister, rangeText, removeRange, spliceLines, swapCase } from './editing.ts';
+import { motionKey } from './normal.ts';
+import { textObject } from './objects.ts';
+import { charwiseOp, linewiseOp } from './operator.ts';
+import { pendingKey } from './pending.ts';
+import { pushUndo } from './undo.ts';
 
-type VisualOp = 'd' | 'x' | 'y' | 'c' | 's' | '>' | '<' | 'J' | 'p' | 'P' | '~' | 'D' | 'X' | 'Y' | 'C' | 'S';
-const VISUAL_OPS = new Set<string>(['d', 'x', 'y', 'c', 's', '>', '<', 'J', 'p', 'P', '~', 'D', 'X', 'Y', 'C', 'S']);
-const isVisualOp = (key: string): key is VisualOp => VISUAL_OPS.has(key);
+const SELECTION_KEYS = new Set([...'dxycs><JpP~DXYCS']);
+// The operator each key runs; the capitals take whole lines.
+const OPERATORS: Record<string, string> = { x: 'd', X: 'd', D: 'd', s: 'c', S: 'c', C: 'c', Y: 'y' };
+
+function leaveVisual(host: EditorHost): void {
+  host.mode = 'normal';
+  host.anchor = null;
+  host.cursor = host.normalizeNormal(host.cursor);
+}
 
 export function visualKey(host: EditorHost, key: string): boolean {
-  if (host.pending?.kind === 'visualText') {
-    const around = host.pending.around;
+  const { pending } = host;
+  if (pending?.kind === 'visualText') {
     host.pending = null;
-    if (key === 'Escape') {
-      host.mode = 'normal';
-      host.anchor = null;
-      return true;
-    }
-    const range = resolveTextObject(host.lines, host.cursor, key, around);
-    if (range) {
-      host.anchor = range.from;
-      host.cursor = range.to;
-      host.mode = 'visual';
-    }
+    if (key === 'Escape') leaveVisual(host);
+    else selectObject(host, key, pending.around, pending.count);
     return true;
   }
-  if (host.pending) return host.pendingKey(key);
+  if (pending?.kind === 'visualReplace') {
+    host.pending = null;
+    if (key === 'Escape') return true;
+    if (key.length !== 1) return false;
+    applyVisual(host, 'r', key);
+    return true;
+  }
+  if (pending) return pendingKey(host, key);
+  const [own, other] = host.mode === 'visual' ? ['v', 'V'] : ['V', 'v'];
+  if (key === 'Escape' || key === own) {
+    host.count = 0;
+    leaveVisual(host);
+    return true;
+  }
+  if (key === other) {
+    host.count = 0;
+    host.mode = key === 'v' ? 'visual' : 'visual-line';
+    return true;
+  }
   if (key === 'i' || key === 'a') {
-    host.pending = { kind: 'visualText', around: key === 'a' };
+    host.pending = { kind: 'visualText', around: key === 'a', count: host.takeCount() || 1 };
     return true;
   }
   if (key === '"') {
@@ -35,98 +56,114 @@ export function visualKey(host: EditorHost, key: string): boolean {
     return true;
   }
   if (key === 'r') {
+    host.count = 0;
     host.pending = { kind: 'visualReplace' };
     return true;
   }
-  if (key === 'Escape' || (key === 'v' && host.mode === 'visual') || (key === 'V' && host.mode === 'visual-line')) {
-    host.mode = 'normal';
-    host.anchor = null;
-    return true;
-  }
-  if (key === 'v') {
-    host.mode = 'visual';
-    return true;
-  }
-  if (key === 'V') {
-    host.mode = 'visual-line';
-    return true;
-  }
   if (key === 'o') {
-    if (host.anchor) {
-      const anchor = host.anchor;
-      host.anchor = { ...host.cursor };
-      host.cursor = anchor;
-    }
+    host.count = 0;
+    if (host.anchor) [host.anchor, host.cursor] = [host.cursor, host.anchor];
     return true;
   }
-  if (isVisualOp(key)) {
+  if (SELECTION_KEYS.has(key)) {
     applyVisual(host, key);
     return true;
   }
-  return host.motionKey(key);
+  return motionKey(host, key);
 }
 
-// The selected characters. A linewise selection covers each line to its end.
-function selectionRange(host: EditorHost): { from: Pos; to: Pos; first: number; last: number; linewise: boolean } {
+function selectObject(host: EditorHost, key: string, around: boolean, count: number): void {
+  const found = textObject({ lines: host.lines, cursor: host.cursor, anchor: host.anchor }, key, around, count);
+  if (!found) return;
+  host.anchor = found.from;
+  if (!found.failed) host.mode = 'visual';
+  host.moveTo(found.to);
+}
+
+interface Selection {
+  from: Pos;
+  to: Pos;
+  inclusive: boolean;
+}
+
+// The selected characters. On the end of a line the selection takes the line break too, when there is one.
+function selected(host: EditorHost): Selection {
   const anchor = host.anchor ?? host.cursor;
-  const linewise = host.mode === 'visual-line';
-  const first = Math.min(anchor.line, host.cursor.line);
-  const last = Math.max(anchor.line, host.cursor.line);
-  if (linewise) {
-    return { from: { line: first, col: 0 }, to: { line: last, col: host.lines[last].length }, first, last, linewise };
-  }
-  const forward = before(anchor, host.cursor);
-  return {
-    from: forward ? anchor : host.cursor,
-    to: forward ? host.cursor : anchor,
-    first,
-    last,
-    linewise,
-  };
+  const forward = !before(host.cursor, anchor);
+  const from = forward ? anchor : host.cursor;
+  const to = forward ? host.cursor : anchor;
+  if (charAt(host.lines, to) !== '') return { from, to, inclusive: true };
+  if (to.line === host.lines.length - 1) return { from, to, inclusive: false };
+  return { from, to: { line: to.line + 1, col: 0 }, inclusive: false };
 }
 
-function applyVisual(host: EditorHost, op: VisualOp): void {
-  const { from, to, first, last, linewise } = selectionRange(host);
+function sizeOf(host: EditorHost, { from, to }: { from: Pos; to: Pos }): SelectionSize {
+  const lines = to.line - from.line + 1;
+  const cols = host.wantedCol === Infinity ? Infinity : lines > 1 ? to.col : to.col - from.col + 1;
+  return { mode: host.mode === 'visual-line' ? 'visual-line' : 'visual', lines, cols };
+}
+
+function applyVisual(host: EditorHost, key: string, char = ''): void {
+  const count = host.takeCount() || 1;
+  const anchor = host.anchor ?? host.cursor;
+  const { cursor } = host;
+  const [low, high] = before(cursor, anchor) ? [cursor, anchor] : [anchor, cursor];
+  host.lastSelection = sizeOf(host, { from: low, to: high });
+  const { from, to, inclusive } = selected(host);
+  const op = OPERATORS[key] ?? key;
+  const lines = host.mode === 'visual-line' || (key !== key.toLowerCase() && key !== 'J' && key !== 'P');
+  if (op !== 'y') host.repeatable = true;
   host.mode = 'normal';
   host.anchor = null;
+  const start = lines ? { line: low.line, col: 0 } : low;
+  // a selection of lines made upwards keeps the cursor's column for y and ~
+  const keepsCol = cursor.line < anchor.line && (op === 'y' || op === '~');
+  const after = keepsCol ? low : start;
   if (op === '>' || op === '<') {
-    host.indentLines(first, last, op === '>' ? 1 : -1);
-    return;
+    linewiseOp(host, op, start, high.line, count);
+  } else if (op === 'J') {
+    host.cursor = start;
+    joinLines(host, high.line - low.line + 1);
+  } else if (op === 'p' || op === 'P') {
+    putOver(host, op === 'P', count, lines ? null : { from, to, inclusive }, low.line, high.line);
+  } else if (op === '~' || op === 'r') {
+    pushUndo(host, after);
+    const end = lines ? { line: high.line, col: Infinity } : high;
+    mapRange(host, start, end, op === 'r' ? text => char.repeat(text.length) : swapCase);
+    host.cursor = host.normalizeNormal(after);
+  } else if (op === 'd' || op === 'c' || op === 'y') {
+    if (lines) linewiseOp(host, op, after, high.line);
+    else charwiseOp(host, op, from, to, inclusive);
   }
-  if (op === 'J') {
-    host.joinSelected(first, last);
-    return;
-  }
-  if (op === 'p' || op === 'P') {
-    host.putVisual(from, to, linewise, op === 'P');
-    return;
-  }
-  if (op === 'D' || op === 'X') {
-    host.linewiseOp('d', first, last);
-    return;
-  }
-  if (op === 'Y') {
-    host.linewiseOp('y', first, last);
-    return;
-  }
-  if (op === 'C' || op === 'S') {
-    host.linewiseOp('c', first, last);
-    return;
-  }
-  if (op === '~') {
-    host.toggleRange(from, to);
-    host.cursor = host.normalizeNormal(from);
-    return;
-  }
-  const action: Operator = op === 'x' ? 'd' : op === 's' ? 'c' : op;
-  if (linewise) host.linewiseOp(action, first, last);
-  else host.charwiseOp(action, from, to, true);
 }
 
-export function replaceVisual(host: EditorHost, char: string): void {
-  const { from, to } = selectionRange(host);
-  host.mode = 'normal';
-  host.anchor = null;
-  host.replaceRange(from, to, char);
-  host.cursor = host.normalizeNormal(from);
+// p and P over a selection (null: whole lines). P leaves the unnamed register as it was.
+function putOver(
+  host: EditorHost,
+  keepRegister: boolean,
+  count: number,
+  selection: Selection | null,
+  first: number,
+  last: number,
+): void {
+  const register = host.registers.read();
+  const { unnamed } = host.registers;
+  const at = selection?.from ?? { line: first, col: 0 };
+  const everyLine = !selection && last - first + 1 === host.lines.length;
+  pushUndo(host, at);
+  if (selection) {
+    host.registers.store(rangeText(host.lines, at, selection.to, selection.inclusive), false);
+    removeRange(host, at, selection.to, selection.inclusive);
+  } else {
+    host.registers.store(host.lines.slice(first, last + 1).join('\n'), true);
+    spliceLines(host, first, last - first + 1);
+    if (everyLine) host.lines = [''];
+  }
+  host.cursor = host.normalizeNormal(at);
+  if (keepRegister) host.registers.unnamed = unnamed;
+  if (!register) return;
+  // when the delete reached the end of the line or of the buffer, put after what is left
+  const before = selection ? host.cursor.col >= at.col : host.cursor.line >= first;
+  putRegister(host, { ...register, linewise: register.linewise || !selection }, before, count, selection !== null);
+  if (everyLine) host.lines.pop();
 }

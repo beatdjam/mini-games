@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { loadEndlessBest, loadProgress, recordSolve, saveEndlessBest } from '../src/core/progress.ts';
+import { loadEndlessBest, loadProgress, recordSolve, saveEndlessBest } from '../../src/core/progress.ts';
 
 const PROGRESS_KEY = 'tsume-vim/progress';
 

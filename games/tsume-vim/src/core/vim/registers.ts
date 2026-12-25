@@ -1,18 +1,20 @@
-// The unnamed register plus named a-z / A-Z registers. The active name is chosen with `"` and applies to the next
+// The unnamed register plus named a-z / A-Z registers. The name chosen with `"` applies to the next
 // yank/delete/put; an unused name is dropped after that command.
 import type { Register } from './types.ts';
 
-const empty = (): Register => ({ text: '', linewise: false });
-
 export class Registers {
-  private unnamed: Register = empty();
+  unnamed: Register | null = null;
   private named: Record<string, Register> = {};
   private active: string | null = null;
   private fresh = false;
 
-  select(name: string): void {
+  get selected(): string | null {
+    return this.active;
+  }
+
+  select(name: string | null): void {
     this.active = name;
-    this.fresh = true;
+    this.fresh = name !== null;
   }
 
   // Called after every key: the key that selected a name is kept; an unused name is dropped after the command.
@@ -24,30 +26,26 @@ export class Registers {
     }
   }
 
-  store(text: string, linewise: boolean): void {
-    const value = { text, linewise };
-    this.unnamed = value;
+  // `deleted` text keeps the unnamed register to itself when it has whole lines, even when it is appended to a name.
+  store(text: string, linewise: boolean, deleted = false): void {
     const name = this.active;
-    if (!name) return;
     this.active = null;
-    if (name === '"') return;
-    const upper = name === name.toUpperCase() && name !== name.toLowerCase();
-    const key = upper ? name.toLowerCase() : name;
-    if (upper) {
-      const previous = this.named[key];
-      const joined = previous ? (previous.linewise ? `${previous.text}\n${text}` : previous.text + text) : text;
-      this.named[key] = { text: joined, linewise };
-    } else {
-      this.named[key] = value;
-    }
+    this.unnamed = { text, linewise };
+    if (!name || name === '"') return;
+    const key = name.toLowerCase();
+    const previous = name === key ? undefined : this.named[key];
+    // appending lines to characters, or the other way round, makes the whole register linewise
+    if (previous) {
+      const lines = linewise || previous.linewise;
+      this.named[key] = { text: previous.text + (lines ? '\n' : '') + text, linewise: lines };
+      if (!deleted || !(linewise || text.includes('\n'))) this.unnamed = this.named[key];
+    } else this.named[key] = this.unnamed;
   }
 
-  // The named register (or the unnamed one); null when a name was selected but has no content.
+  // The selected register (or the unnamed one); null when nothing was put in it.
   read(): Register | null {
     const name = this.active;
     this.active = null;
-    if (!name || name === '"') return this.unnamed;
-    const key = name === name.toUpperCase() && name !== name.toLowerCase() ? name.toLowerCase() : name;
-    return this.named[key] ?? null;
+    return !name || name === '"' ? this.unnamed : (this.named[name.toLowerCase()] ?? null);
   }
 }

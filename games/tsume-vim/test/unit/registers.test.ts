@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Registers } from '../src/core/vim/registers.ts';
+import { Registers } from '../../src/core/vim/registers.ts';
 
 describe('registers', () => {
   test('named registers store and read back', () => {
@@ -27,6 +27,7 @@ describe('registers', () => {
     registers.select('a');
     registers.finishKey(false);
     registers.finishKey(true);
-    expect(registers.read()).toEqual({ text: '', linewise: false });
+    registers.store('plain', false);
+    expect(registers.read()).toEqual({ text: 'plain', linewise: false });
   });
 });

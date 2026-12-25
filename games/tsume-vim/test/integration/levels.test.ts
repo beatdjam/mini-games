@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { LEVELS } from '../src/core/content/catalog.ts';
-import { Editor } from '../src/core/vim/editor.ts';
-import { generateLevel } from '../src/core/content/generate/index.ts';
-import '../src/i18n/ja.ts';
-import { endlessText, levelText } from '../src/i18n/text.ts';
-import { type } from './helpers.ts';
+import { LEVELS } from '../../src/core/content/catalog.ts';
+import { Editor } from '../../src/core/vim/editor.ts';
+import { generateLevel } from '../../src/core/content/generate/index.ts';
+import '../../src/i18n/ja.ts';
+import { endlessText, levelText } from '../../src/i18n/text.ts';
+import { type } from '../helpers.ts';
 
 describe('levels', () => {
   test('ids are unique', () => {
