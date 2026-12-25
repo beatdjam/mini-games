@@ -2,7 +2,7 @@
 import { createGuildProgress, type GuildProgress } from '../../arena.ts';
 
 export const ARENA_SAVE_KEY = 'guild-of-lanterns/arena';
-export const ARENA_SAVE_VERSION = 33;
+export const ARENA_SAVE_VERSION = 34;
 // The earliest version whose saved shape a step can carry forward. A save from before it starts from the beginning.
 export const ARENA_SAVE_BASE_VERSION = 19;
 
@@ -81,12 +81,14 @@ export function guildSaveShape(progress: GuildProgress): Record<string, unknown>
       partyId: dive.partyId,
       members: dive.members,
       rules: dive.rules,
+      fallbacks: dive.fallbacks,
       retreat: dive.retreat,
       depth: dive.depth,
       ...(dive.depthRecordBefore !== undefined ? { depthRecordBefore: dive.depthRecordBefore } : {}),
       money: dive.money,
       materials: dive.materials,
       ...(dive.carryOverflow ? { carryOverflow: dive.carryOverflow } : {}),
+      ...(dive.rescued ? { rescued: dive.rescued } : {}),
     })),
     settledDives: progress.settledDives.map(party => ({
       dungeon: party.dungeon,

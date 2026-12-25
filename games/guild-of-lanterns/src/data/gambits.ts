@@ -362,7 +362,7 @@ export type RetreatCondition =
   | { kind: 'allyHpBelow'; pct: number } // the party's total HP is at or below this share of its max
   | { kind: 'anyAllyHpBelow'; pct: number } // one living ally's HP is at or below this share of its max
   | { kind: 'mageMpBelow'; pct: number } // the mage's MP is at or below this share of its max
-  | { kind: 'carryAtLeast'; pct: number } // the dive's carried load is at or above this share of its capacity
+  | { kind: 'carryAtLeast'; pct: number } // the dive's load is at or above this share of its capacity; full once a gain stayed behind
   | { kind: 'nextFloorOmen'; omen: OmenKind }; // the floor about to be entered reads as this omen
 
 export interface RetreatRule {

@@ -7,6 +7,7 @@ import { renderBase } from '../screens/base.ts';
 import { buildAttract } from './attract.ts';
 import { setPlayUI, setState, show } from './state.ts';
 import { suspendUI } from './suspend.ts';
+import { controlState } from '../ui/controlState.ts';
 
 el('#btnBack').addEventListener('click', goBase);
 export function goBase() {
@@ -15,6 +16,9 @@ export function goBase() {
   setRun(null);
   setPlayer(null);
   setPlayUI(false);
+  // a button pressed between the run's end and its result screen was hidden before it was let go: it must not stay held
+  releaseInputs();
+  controlState.dashReq = false;
   show('#scrBase');
   renderBase();
   setMusic('BASE');

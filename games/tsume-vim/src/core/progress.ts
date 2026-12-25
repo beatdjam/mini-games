@@ -22,7 +22,7 @@ export function loadProgress(): Progress {
   return { done: out };
 }
 
-export function saveProgress(progress: Progress): void {
+function saveProgress(progress: Progress): void {
   saveStore(KEY, progress);
 }
 

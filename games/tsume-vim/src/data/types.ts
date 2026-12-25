@@ -38,6 +38,3 @@ export interface HelpRow {
   keys: string;
   text: string;
 }
-
-// Text for a generated puzzle kind (drills and endless mode).
-export type EndlessText = LevelText;

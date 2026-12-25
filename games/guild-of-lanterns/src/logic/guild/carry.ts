@@ -8,8 +8,10 @@ export function diveCarryWeight(money: number, materials: number): number {
   return money + materials * DIVE_TUNE.carryMaterialWeight;
 }
 
-// The load a dive shows now, held to the capacity.
-export function diveCarryAmount(dive: { money: number; materials: number }): number {
+// The load a dive shows now, held to the capacity. A floor's gain goes in whole, so the weight alone may never reach the
+// capacity: a dive that left a gain behind counts as full.
+export function diveCarryAmount(dive: { money: number; materials: number; carryOverflow?: CarryOverflow }): number {
+  if (dive.carryOverflow) return DIVE_TUNE.carryCapacity;
   return Math.min(diveCarryWeight(dive.money, dive.materials), DIVE_TUNE.carryCapacity);
 }
 
