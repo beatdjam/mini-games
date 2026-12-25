@@ -6,7 +6,7 @@ import { DIVE_EXP_TUNE, DIVE_TUNE } from '../data/dive.ts';
 import { DUNGEONS } from '../data/dungeons.ts';
 import { BATTLE_RULES } from '../data/rules.ts';
 import { SEATS, BACK_SEATS, FRONT_SEATS, isSeat, seatRow } from '../data/roster.ts';
-import type { GambitRule, RetreatRule } from '../data/gambits.ts';
+import type { ActionKind, GambitRule, RetreatRule } from '../data/gambits.ts';
 import type { DungeonId, EncounterId, PartySlot, Seat } from '../data/types.ts';
 import {
   endDownedWait,
@@ -21,6 +21,7 @@ import {
   memberRank,
   normalizeMemberRules,
   openDungeons,
+  partySeats,
   readyMemberIds,
   refreshScoutCandidates,
   rescueStranded,
@@ -94,11 +95,12 @@ interface DiveBase {
 export function createGuildDive(progress: GuildProgress, options: GuildDiveOptions): GuildDive | null {
   if (!openDungeons(progress).includes(options.dungeon)) return null;
   const ready = new Set(readyMemberIds(progress));
+  const capacity = partySeats(progress.cleared);
   const ids: string[] = [];
   const preferred: (Seat | undefined)[] = [];
   options.members.forEach((id, at) => {
     if (!memberDef(progress, id) || !progress.roster.includes(id) || !ready.has(id) || ids.includes(id)) return;
-    if (ids.length >= SEATS.length) return;
+    if (ids.length >= capacity) return;
     ids.push(id);
     preferred.push(options.seats?.[at]);
   });
@@ -116,9 +118,11 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
   }));
   const parts = guildParts(progress);
   const rules: Record<string, GambitRule[]> = {};
+  const fallbacks: Record<string, ActionKind> = {};
   for (const id of ids) {
     const def = memberDef(progress, id)!;
     rules[id] = normalizeMemberRules(progress.rules[id] ?? [], parts, def, memberRank(progress, id));
+    fallbacks[id] = progress.fallbacks[id] ?? 'attack';
   }
   const retreat = options.retreat.length > 0 ? options.retreat.map(rule => cloneRetreat(rule)) : [neverRetreat()];
   const dive: GuildDive = {
@@ -127,6 +131,7 @@ export function createGuildDive(progress: GuildProgress, options: GuildDiveOptio
     seed: options.seed >>> 0,
     members,
     rules,
+    fallbacks,
     retreat,
     records: [],
     depth: 0,
@@ -174,7 +179,7 @@ export function launchGuildDives(progress: GuildProgress, options: GuildBatchOpt
 export function startGuildDiveBattle(progress: GuildProgress, dive: GuildDive): BattleRun {
   const { party, ranks } = diveBase(progress, dive);
   const gambits = dive.members.map(member => dive.rules[member.id] ?? []);
-  const fallbacks = dive.members.map(member => progress.fallbacks[member.id] ?? 'attack');
+  const fallbacks = dive.members.map(member => dive.fallbacks[member.id] ?? 'attack');
   const slotLimit = dive.members.reduce((most, member) => Math.max(most, dive.rules[member.id]?.length ?? 0), 0);
   return createBattle({
     encounter: DUNGEONS[dive.dungeon].floors[dive.floorIndex]!,
@@ -623,7 +628,8 @@ function retreatView(progress: GuildProgress, dive: GuildDive, maxes: readonly D
     allyMaxHp += max.hp;
     if (!member.alive) allyFell = true;
     if (memberDef(progress, member.id)?.classKind === 'mage') {
-      mageMp += member.mp;
+      // A fallen mage keeps its leftover MP on the dive, but it counts as none here.
+      if (member.alive) mageMp += member.mp;
       mageMaxMp += max.mp;
     }
     return { hp: member.hp, maxHp: max.hp, alive: member.alive };

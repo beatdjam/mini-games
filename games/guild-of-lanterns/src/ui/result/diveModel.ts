@@ -165,8 +165,8 @@ export function guildDiveResultModel(arena: GuildProgress, dive: GuildDive): Gui
         ? t('dive.strandedNote', { floorText: dungeonFloorText(dive.dungeon, dive.floorIndex + 1) })
         : null,
     rescue: rescue ? rescueLine(rescue) : null,
-    rescuedSafe: rescued.safe.length > 0 ? rescuedLine('dive.rescuedSafe', rescued.safe) : null,
-    rescuedDowned: rescued.downed.length > 0 ? rescuedLine('dive.rescuedDowned', rescued.downed) : null,
+    rescuedSafe: rescued.safe.length > 0 ? rescuedLine(arena, 'dive.rescuedSafe', rescued.safe) : null,
+    rescuedDowned: rescued.downed.length > 0 ? rescuedLine(arena, 'dive.rescuedDowned', rescued.downed) : null,
   };
 }
 
@@ -212,8 +212,8 @@ function rescuedMembers(dive: GuildDive, rescue: LeagueRescue | null): RescueOut
 }
 
 // One line naming the members a rescue brought home in one state.
-function rescuedLine(key: string, ids: readonly string[]): string {
-  return t(key, { names: ids.map(id => t(`member.${id}`)).join(t('list.sep')) });
+function rescuedLine(arena: GuildProgress, key: string, ids: readonly string[]): string {
+  return t(key, { names: ids.map(id => memberNameById(arena, id)).join(t('list.sep')) });
 }
 
 // The league's line: what the rescue charged, or the debt it left when the guild could not pay.

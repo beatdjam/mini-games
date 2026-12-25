@@ -44,6 +44,7 @@ export function stepBattle(run: BattleRun): void {
       const firstEvent = run.events.length;
       const skips: RuleSkip[] = [];
       allyAct(ally, run.allies, run.enemies, tune, run.crit, run.rng, run.events, run.slotLimit, skips);
+      ally.actedStep = run.steps;
       if (!(ally.id in run.history.firstActionAt)) run.history.firstActionAt[ally.id] = stepAt;
       for (const skip of skips) {
         run.history.skips.push({ at: stepAt, allyId: ally.id, allyIndex: at, ...skip });
@@ -64,6 +65,7 @@ export function stepBattle(run: BattleRun): void {
       enemy.castRemain -= tune.dt;
       if (enemy.castRemain <= 0) {
         resolveCast(enemy, run.enemies, run.allies, tune, run.crit, run.rng, run.events);
+        enemy.aimStep = run.steps;
         settleRows(run);
       }
       continue;
@@ -73,6 +75,7 @@ export function stepBattle(run: BattleRun): void {
       enemy.guarding = false;
       enemy.covering = false;
       enemyAct(enemy, run.enemies, run.allies, tune, run.crit, run.rng, run.events);
+      enemy.aimStep = run.steps;
       settleRows(run);
     }
   }

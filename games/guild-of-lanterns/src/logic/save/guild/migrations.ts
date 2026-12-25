@@ -19,7 +19,7 @@ import { shopStockAtCap } from '../../guild/equipment.ts';
 import type { SaveMigration } from '../migrate.ts';
 import { clampCleared } from './arena.ts';
 import type { RawGuildSave } from './shape.ts';
-import { clampCount, readCount, readNumber } from './values.ts';
+import { clampCount, isKeyOf, readCount, readNumber } from './values.ts';
 
 // One step for each version: the function under key n turns the stored shape at version n into the shape at n+1. A
 // ticket that changes the saved shape raises ARENA_SAVE_VERSION and adds its step here at the same time.
@@ -82,6 +82,9 @@ export const SAVE_MIGRATIONS: Record<number, GuildSaveMigration> = {
     seenShop: shopStockAtCap(guildLevelCap(conqueredLeagues(clampCleared(raw.cleared)).length)).map(item => item.id),
     seenScouts: savedScoutIds(raw.scouts),
   }),
+  // Version 33 read a dive's last-row actions from the guild and kept no rescued members: a saved dive takes its
+  // members' actions at the guild now, and whom it had brought home stays unknown.
+  33: raw => ({ ...raw, dives: withDiveFallbacks(raw.dives, raw.fallbacks) }),
 };
 
 function savedScoutIds(raw: unknown): string[] {
@@ -149,6 +152,22 @@ function withDiveCarry(raw: unknown): unknown {
   });
 }
 
+// A dive saved before it kept its own last-row actions carries the ones its members have at the guild.
+function withDiveFallbacks(raw: unknown, guild: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  const actions = new Map(Object.entries(guild && typeof guild === 'object' ? guild : {}));
+  return raw.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const dive = item as Record<string, unknown>;
+    const fallbacks: Record<string, unknown> = {};
+    for (const member of Array.isArray(dive.members) ? dive.members : []) {
+      const id: unknown = member && typeof member === 'object' ? (member as Record<string, unknown>).id : null;
+      if (typeof id === 'string' && actions.has(id)) fallbacks[id] = actions.get(id);
+    }
+    return { ...dive, fallbacks };
+  });
+}
+
 function migrateDungeonCleared(raw: RawGuildSave): Record<DungeonId, number> {
   const cleared = Object.fromEntries(DUNGEON_IDS.map(id => [id, 0])) as Record<DungeonId, number>;
   for (const source of [raw.dives, raw.settledDives]) {
@@ -156,7 +175,7 @@ function migrateDungeonCleared(raw: RawGuildSave): Record<DungeonId, number> {
     for (const item of source) {
       if (!item || typeof item !== 'object') continue;
       const value = item as { dungeon?: unknown; depth?: unknown };
-      if (typeof value.dungeon !== 'string' || !(value.dungeon in DUNGEONS)) continue;
+      if (!isKeyOf(DUNGEONS, value.dungeon)) continue;
       const depth = readNumber(value.depth);
       if (depth === null) continue;
       const dungeon = value.dungeon as DungeonId;

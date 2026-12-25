@@ -2,12 +2,13 @@ import { expect, test } from 'vitest';
 import { t } from '@engine/core/index.ts';
 import '../../src/i18n/ja.ts';
 import { DIVE_TUNE } from '../../src/data/dive.ts';
-import { DUNGEONS } from '../../src/data/dungeons.ts';
+import { DUNGEON_IDS, DUNGEONS } from '../../src/data/dungeons.ts';
 import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../../src/logic/guildDive.ts';
 import { addDiveCarry, diveCarryAmount, diveCarryWeight } from '../../src/logic/guild/carry.ts';
 import { retreatHolds, type RetreatView } from '../../src/logic/retreat.ts';
 import { ARENA_SAVE_VERSION, guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
 import { guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
+import { formatRetreat } from '../../src/ui/screens/departure.ts';
 import { allLeaguesConqueredGuild } from '../fixtures.ts';
 
 const NEVER = { when: { kind: 'never' } } as const;
@@ -113,6 +114,20 @@ test('a full load turns the dive back when the carry retreat holds', () => {
   expect(guildDiveResultModel(progress, dive!).leftBehind).toBeNull();
 });
 
+test.each(DUNGEON_IDS)('the full-load retreat turns the dive back in %s once a floor’s gain stays behind', dungeon => {
+  const progress = allLeaguesConqueredGuild();
+  const rule = { when: { kind: 'carryAtLeast', pct: 100 } } as const;
+  const dive = createGuildDive(progress, { dungeon, seed: 0, members: MEMBERS, retreat: [rule] })!;
+  let record = clearFloor(progress, dive);
+  for (let floor = 2; floor <= FULL_FLOORS; floor++) record = clearFloor(progress, dive);
+  // The load is as heavy as it can get, but nothing has stayed behind yet.
+  expect(record.end).toBeNull();
+  expect(clearFloor(progress, dive).end).toBe('return');
+  expect(dive.depth).toBe(FULL_FLOORS + 1);
+  expect(diveCarryAmount(dive)).toBe(DIVE_TUNE.carryCapacity);
+  expect(formatRetreat(rule.when)).toBe(t('dive.retreatCarryFull'));
+});
+
 test('the carry retreat reads its shares against the capacity and the material weight', () => {
   const view: RetreatView = {
     nextFloor: 2,
@@ -140,7 +155,7 @@ test('the carry retreat reads its shares against the capacity and the material w
     money: DIVE_TUNE.moneyPerFloor,
     materials: DIVE_TUNE.materialsPerFloor,
   });
-  expect(diveCarryAmount(carried)).toBe(54);
+  expect(diveCarryAmount(carried)).toBe(DIVE_TUNE.carryCapacity);
 });
 
 test('a version 24 save’s dive in progress is read with the load of its cleared floors', () => {
@@ -163,8 +178,8 @@ test('a version 24 save’s dive in progress is read with the load of its cleare
   const current = JSON.parse(JSON.stringify(guildSaveShape(progress))) as RawGuildSave & {
     dives: Record<string, unknown>[];
   };
-  expect(ARENA_SAVE_VERSION).toBe(33);
-  expect(current.v).toBe(33);
+  expect(ARENA_SAVE_VERSION).toBe(34);
+  expect(current.v).toBe(34);
   const { money, materials, carryOverflow, ...oldDive } = current.dives[0]!;
   void money;
   void materials;

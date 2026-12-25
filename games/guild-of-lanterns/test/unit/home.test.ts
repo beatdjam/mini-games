@@ -131,6 +131,7 @@ test('a dive still out gets a card that opens the dungeons tab', () => {
       seed: 0,
       members: [],
       rules: {},
+      fallbacks: {},
       retreat: [{ when: { kind: 'never' } }],
       records: [],
       depth: 2,

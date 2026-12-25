@@ -129,7 +129,8 @@ export function finishArenaMatch(progress: GuildProgress, index: number, run: Ba
         conquered.push(league);
         alwaysRewards.push(...leagueAlwaysParts(league));
       }
-      if (league.recruit && !progress.roster.includes(league.recruit)) {
+      // A recruit who left the guild for good stays gone, however often a later match is won.
+      if (league.recruit && !progress.roster.includes(league.recruit) && !progress.departed.includes(league.recruit)) {
         progress.roster.push(league.recruit);
         // The fixed members keep the roster table's order; a scouted member stays behind them.
         progress.roster = [

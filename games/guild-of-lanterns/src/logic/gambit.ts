@@ -36,6 +36,8 @@ export interface GambitActor {
   airborne: boolean; // a flying enemy is out of a melee's reach while it is up
   casting: boolean; // an enemy is casting or charging an action
   aimTarget: GambitActor | null; // an enemy's current aim; null for allies
+  aimStep: number; // the battle step an enemy last took its aim on; 0 before its first action
+  actedStep: number; // the battle step an ally last acted on; 0 before its first action
 }
 
 export interface GambitView {
@@ -82,7 +84,8 @@ export function conditionTarget(
     case 'enemyWeakTo':
       return lowestHpWeakTo(enemies, condition.element);
     case 'enemyTargetingSelf':
-      return firstMatching(enemies, actor => actor.aimTarget === view.self);
+      // The allies act before the enemies in a step, so an aim taken on the step of the last action came after it.
+      return firstMatching(enemies, actor => actor.aimTarget === view.self && actor.aimStep >= view.self.actedStep);
     case 'enemyTargetingAlly':
       return firstMatching(
         enemies,

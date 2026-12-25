@@ -6,7 +6,7 @@ import { emblemImage } from '../../parts/emblems.ts';
 import { equipmentMark } from '../../parts/equipment.ts';
 import { faceImage } from '../../parts/faces.ts';
 import { heading } from '../../parts/headings.ts';
-import type { ReasonLink } from '../../reasons.ts';
+import { reasonNode, type ReasonLink } from '../../reasons.ts';
 import { actionWithReason } from './actionReason.ts';
 import type { RosterDetailModel } from './detailModel.ts';
 import type { RosterStatModel } from './stats.ts';
@@ -88,7 +88,8 @@ function detailStats(model: RosterDetailModel): HTMLElement {
 }
 
 // The member's three equipment slots. A press on a slot opens the warehouse items that fit it under the slots, with
-// the way to take the item off when the slot holds one.
+// the way to take the item off when the slot holds one. While the equipment cannot be changed, the slots only show what
+// they hold, with the reason under them.
 function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | null): HTMLElement | null {
   if (!model.equipment) return null;
   const section = document.createElement('section');
@@ -104,7 +105,8 @@ function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | nul
     button.type = 'button';
     button.className = 'roster-equip-slot';
     button.dataset.rosterEquipSlot = entry.slot;
-    button.setAttribute('aria-expanded', String(openSlot === entry.slot));
+    button.disabled = model.equipmentReason !== null;
+    button.setAttribute('aria-expanded', String(!button.disabled && openSlot === entry.slot));
     if (entry.itemId) button.classList.add('filled');
     const mark = equipmentMark(entry.slot, entry.itemId);
     const label = document.createElement('span');
@@ -124,6 +126,11 @@ function detailEquipment(model: RosterDetailModel, openSlot: EquipmentSlot | nul
     slots.append(cell);
   }
   section.append(slots);
+  const reason = reasonNode(model.equipmentReason);
+  if (reason) {
+    section.append(reason);
+    return section;
+  }
   const open = model.equipment.find(entry => entry.slot === openSlot);
   if (open) {
     const picker = document.createElement('div');

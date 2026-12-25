@@ -169,15 +169,34 @@ const STEPS: readonly StepCase[] = [
       seenScouts: ['scout-1-0', 'scout-1-1'],
     },
   },
+  {
+    from: 33,
+    name: 'a dive takes the last-row actions its members have at the guild',
+    before: {
+      fallbacks: { 'archer-1': 'guard', 'mage-1': 'moveBack' },
+      dives: [{ dungeon: 'cave', members: [{ id: 'archer-1' }, { id: 'swordsman-1' }, null] }, 'x'],
+    },
+    after: {
+      fallbacks: { 'archer-1': 'guard', 'mage-1': 'moveBack' },
+      dives: [
+        {
+          dungeon: 'cave',
+          members: [{ id: 'archer-1' }, { id: 'swordsman-1' }, null],
+          fallbacks: { 'archer-1': 'guard' },
+        },
+        'x',
+      ],
+    },
+  },
 ];
 
 test('the guild save keeps its key, its versions and one step for each version', () => {
   expect(ARENA_SAVE_KEY).toBe('guild-of-lanterns/arena');
-  expect(ARENA_SAVE_VERSION).toBe(33);
+  expect(ARENA_SAVE_VERSION).toBe(34);
   expect(ARENA_SAVE_BASE_VERSION).toBe(19);
   const steps = Object.keys(SAVE_MIGRATIONS).map(Number);
   expect(steps).toEqual(STEPS.map(step => step.from));
-  expect(steps).toEqual([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]);
+  expect(steps).toEqual([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]);
 });
 
 test.each(STEPS)('version $from: $name', ({ from, before, after }) => {
@@ -202,6 +221,7 @@ function filledSave(): Record<string, unknown> {
       partyId: 'dive-party-2',
       members: [{ id: 'swordsman-3', seat: 1, hp: 40, mp: 0, spirit: 5, alive: true }],
       rules,
+      fallbacks: { 'swordsman-3': 'moveFront' },
       retreat: [{ when: { kind: 'nextFloorOmen', omen: 'flying' } }, { when: { kind: 'carryAtLeast', pct: 80 } }],
       records: [],
       depth: 3,
@@ -211,6 +231,7 @@ function filledSave(): Record<string, unknown> {
       money: 30,
       materials: 6,
       carryOverflow: { money: 10, materials: 2 },
+      rescued: { rescued: ['archer-2'], safe: [], downed: ['archer-2'] },
     },
   ];
   progress.settledDives = [
@@ -227,7 +248,7 @@ function filledSave(): Record<string, unknown> {
       carryOverflow: { money: 3, materials: 4 },
     },
   ];
-  progress.stranded = { 'mage-2': { dungeon: 'forest', floor: 3, left: 4 } };
+  progress.stranded = { 'archer-1': { dungeon: 'forest', floor: 3, left: 4 } };
   progress.downed = ['archer-2'];
   progress.downedRest = { 'archer-2': 2 };
   progress.rescueSeed = 9;

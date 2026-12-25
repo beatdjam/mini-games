@@ -11,6 +11,7 @@ import {
 } from '../../../data/growth.ts';
 import { memberConditionKinds, type GuildMember } from '../../../data/roster.ts';
 import {
+  divingMemberIds,
   guildParts,
   memberActions,
   memberAtPersonalCap,
@@ -120,6 +121,7 @@ export interface RosterDetailModel {
   expRatio: number;
   stats: RosterStatModel[];
   equipment: RosterEquipmentSlotModel[] | null;
+  equipmentReason: string | null; // why the equipment cannot be changed now
   skills: RosterSkillModel[];
   selected: ActionKind | null;
   effect: string | null;
@@ -159,6 +161,7 @@ export function rosterDetailModel(
       expAtCap: path.atCap,
       expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
       equipment: memberEquipmentSlots(arena, member),
+      equipmentReason: divingMemberIds(arena).includes(id) ? t('reason.equipDiving') : null,
       equipmentBonus: memberEquipmentBonus(arena, id),
       selectedSkill,
       opponentCount,
@@ -197,6 +200,7 @@ export function rosterDetailModel(
     expAtCap: path.atCap,
     expRatio: path.need > 0 ? Math.max(0, Math.min(1, path.into / path.need)) : 1,
     equipment: null,
+    equipmentReason: null,
     equipmentBonus: null,
     selectedSkill,
     opponentCount,
@@ -219,6 +223,7 @@ interface RosterDetailInput {
   expAtCap: boolean;
   expRatio: number;
   equipment: RosterEquipmentSlotModel[] | null;
+  equipmentReason: string | null; // why the equipment cannot be changed now
   equipmentBonus: EquipmentBonus | null;
   selectedSkill: ActionKind | null;
   opponentCount: number;
@@ -272,6 +277,7 @@ function detailModelFrom(arena: GuildProgress, input: RosterDetailInput): Roster
       member.inheritance?.ability,
     ),
     equipment: input.equipment,
+    equipmentReason: input.equipmentReason,
     skills,
     selected: chosen?.action ?? null,
     effect: chosen?.effect ?? null,

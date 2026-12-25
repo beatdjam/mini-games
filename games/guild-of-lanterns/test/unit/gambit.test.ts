@@ -39,6 +39,8 @@ function actor(
     airborne: false,
     casting: false,
     aimTarget: null,
+    aimStep: 0,
+    actedStep: 0,
   };
 }
 
@@ -172,6 +174,11 @@ test('the enemy aim selectors read which ally an enemy is aiming at', () => {
   expect(conditionTarget({ kind: 'enemyTargetingSelf' }, view([marksAlly, marksSelf]))).toBe(marksSelf);
   expect(conditionTarget({ kind: 'enemyTargetingAlly' }, view([marksSelf, marksAlly]))).toBe(marksAlly);
   expect(conditionTarget({ kind: 'enemyTargetingSelf' }, view([marksAlly]))).toBe(null);
+  const acted = { ...self, actedStep: 5 };
+  const early = { ...marksSelf, aimTarget: acted, aimStep: 4 };
+  const late = { ...marksSelf, aimTarget: acted, aimStep: 5 };
+  const later = { self: acted, allies: [acted, ally], enemies: [early, late] };
+  expect(conditionTarget({ kind: 'enemyTargetingSelf' }, later)).toBe(late);
 });
 
 test('the self and ally selectors pick one character or none', () => {

@@ -11,6 +11,7 @@ import {
   rosterCap,
   setDiveParty,
 } from '../../src/logic/arena.ts';
+import { GROWTH_TUNE } from '../../src/data/growth.ts';
 import { experienceForLevel } from '../../src/logic/growth.ts';
 import { conquestsUntilRank } from '../../src/logic/mastery.ts';
 import { createGuildDive } from '../../src/logic/guildDive.ts';
@@ -89,6 +90,23 @@ test('the last member and a stranded member cannot be dismissed', () => {
   const stranded = freshGuild();
   stranded.stranded['swordsman-2'] = { dungeon: 'forest', floor: 2, left: 3 };
   expect(rosterCardModel(stranded, 'swordsman-2').dismiss.disabled).toBe(true);
+});
+
+test('the last member the guild can send has both buttons closed, with the reason beside them', () => {
+  const progress = allLeaguesConqueredGuild();
+  const last = 'swordsman-1';
+  progress.memberExp[last] = experienceForLevel(GROWTH_TUNE.maxLevel);
+  for (const id of progress.roster) {
+    if (id !== last) progress.stranded[id] = { dungeon: 'forest', floor: 1, left: 3 };
+  }
+  const card = rosterCardModel(progress, last);
+  expect(card.dismiss).toMatchObject({ disabled: true, reason: t('reason.dismissLastToSend') });
+  expect(card.retire).toMatchObject({ disabled: true, reason: t('reason.retireLastToSend') });
+  expect(rosterCardFlags(progress, last).canRetire).toBe(false);
+
+  delete progress.stranded['swordsman-2'];
+  expect(rosterCardModel(progress, last).dismiss.disabled).toBe(false);
+  expect(rosterCardModel(progress, last).retire?.disabled).toBe(false);
 });
 
 test('a member at its own cap offers retirement, and a retired member only stays on the roster', () => {
