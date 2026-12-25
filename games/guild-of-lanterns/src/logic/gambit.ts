@@ -83,8 +83,8 @@ export function conditionTarget(
       return firstMatching(enemies, actor => actor.casting);
     case 'enemyWeakTo':
       return lowestHpWeakTo(enemies, condition.element);
+    // The allies act before the enemies in a step, so an aim taken on the step of the last action came after it.
     case 'enemyTargetingSelf':
-      // The allies act before the enemies in a step, so an aim taken on the step of the last action came after it.
       return firstMatching(enemies, actor => actor.aimTarget === view.self && actor.aimStep >= view.self.actedStep);
     case 'enemyTargetingAlly':
       return firstMatching(
@@ -92,6 +92,7 @@ export function conditionTarget(
         actor =>
           actor.aimTarget !== null &&
           actor.aimTarget !== view.self &&
+          actor.aimStep >= view.self.actedStep &&
           actor.aimTarget.alive &&
           view.allies.includes(actor.aimTarget),
       );

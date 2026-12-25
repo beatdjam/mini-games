@@ -104,6 +104,7 @@ export const SCOUT_TUNE = {
   minLevel: 1, // the lowest level a candidate may have
   levelBelowGuildCap: 1, // a candidate's level stays this far below the guild's cap
   mageElements: 2, // attributes a scouted mage may cast
+  freeBelow: 3, // members; with fewer than this and no money for anyone, the cheapest candidate comes for free
   price: {
     base: 20, // the price before the level, the growth and the aptitude
     perLevel: 4, // price for each level the candidate has

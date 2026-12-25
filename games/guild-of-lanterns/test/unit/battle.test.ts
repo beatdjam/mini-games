@@ -469,6 +469,33 @@ test('an enemy that aimed at the character before its last action no longer coun
   expect(act(swordsman)).toBe('attack');
 });
 
+test('an enemy that aimed at an ally before the last action no longer counts as aiming at that ally', () => {
+  const run = createBattle({
+    enemies: [{ kind: 'golem', row: 'front' }],
+    seed: 1,
+    level: 1,
+    party: [
+      { classKind: 'swordsman', row: 'front', seat: 1 },
+      { classKind: 'swordsman', row: 'front', seat: 2 },
+    ],
+    partyGambits: [[NEAREST], [{ when: { kind: 'enemyTargetingAlly' }, then: 'attack' }]],
+    fallbacks: ['guard', 'guard'],
+  });
+  const [front, watcher] = run.allies;
+  const [golem] = run.enemies;
+  const act = (actor: typeof front): string | undefined => {
+    for (const other of [front, watcher, golem]) other!.gauge = 0;
+    actor!.gauge = run.tune.gaugeMax;
+    stepBattle(run);
+    return run.events.find(event => event.actorId === actor!.id)?.action;
+  };
+  act(golem);
+  expect(golem!.aimTarget).toBe(front);
+  expect(act(watcher)).toBe('attack');
+  // The golem has not acted since, so its aim is older than the watcher's last action.
+  expect(act(watcher)).toBe('guard');
+});
+
 test('a taunt of an enemy aiming at an ally pulls only that enemy', () => {
   const TAUNT_ALLY: GambitRule = { when: { kind: 'enemyTargetingAlly' }, then: 'taunt' };
   const run = createBattle({

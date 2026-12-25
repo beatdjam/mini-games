@@ -17,7 +17,7 @@ import {
 import { guildArena } from '../app/state.ts';
 import { writeGuildProgress } from '../arenaSave.ts';
 import { memberNameText } from '../members.ts';
-import { shortageDungeonLink, type ReasonLink } from '../reasons.ts';
+import { scoutLack, shortageDungeonLink, type ReasonLink } from '../reasons.ts';
 import { rosterCard } from './roster/card.ts';
 import { rosterModel } from './roster/cardModel.ts';
 import { rosterDetailModel } from './roster/detailModel.ts';
@@ -99,7 +99,7 @@ export function rosterDetailElement(opponentCount: number): HTMLElement | null {
   if (model.preHire) {
     const candidate = arena.scouts.find(scout => scout.id === detailMemberId);
     if (candidate) {
-      const dungeonLink = shortageDungeonLink(arena, { money: { have: arena.money, need: candidate.price } });
+      const dungeonLink = shortageDungeonLink(arena, scoutLack(arena, candidate));
       if (dungeonLink) hireLinks.push(dungeonLink);
     }
     if (rosterFull(arena)) hireLinks.push({ kind: 'barracks' });

@@ -252,7 +252,7 @@ test('a scout waiting at the desk has the same detail before hiring, with a hire
     [3, 2],
     [4, 3],
   ]);
-  expect(detail.hire).toEqual({ label: t('guild.scoutHire'), disabled: false, reason: null });
+  expect(detail.hire).toEqual({ label: t('guild.scoutHire'), disabled: false, reason: null, freeNote: null });
   const chosen = rosterDetailModel(arena, 'scout-test', 'heavyBlow', 0)!;
   expect(chosen.effect).toBe(describeAction('heavyBlow'));
   // A hired member carries the ordinary detail instead, and the desk no longer opens the candidate.
@@ -270,6 +270,7 @@ test('a scout detail names why it cannot hire when the guild is short of money o
     label: t('guild.scoutHire'),
     disabled: true,
     reason: t('reason.moneyShort', { n: candidate.price }),
+    freeNote: null,
   });
   const full = freshGuild();
   full.money = 500;
@@ -278,6 +279,7 @@ test('a scout detail names why it cannot hire when the guild is short of money o
     label: t('guild.scoutHire'),
     disabled: true,
     reason: t('reason.rosterFull', { have: 8, cap: rosterCap(full) }),
+    freeNote: null,
   });
 });
 
