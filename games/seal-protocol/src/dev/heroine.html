@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>主人公の確認</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #111;
+        color: #ddd;
+        font: 13px/1.6 sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #panel {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        max-width: 420px;
+      }
+      #info {
+        position: fixed;
+        bottom: 8px;
+        left: 8px;
+        white-space: pre;
+      }
+      button {
+        background: #222a;
+        color: inherit;
+        border: 1px solid #555;
+        padding: 2px 8px;
+      }
+      button.on {
+        background: #833;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="panel"></div>
+    <div id="info"></div>
+    <script type="module" src="./heroine.ts"></script>
+  </body>
+</html>
