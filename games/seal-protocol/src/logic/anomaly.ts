@@ -1,31 +1,50 @@
 // The anomaly's comings and goings, its blow, and the binding running out. How it moves is in rules.ts.
-import { ANOMALY, FOE, SEAL, TAINT, BODY } from '../data/tune.ts';
-import { above, eyeOf, flat, sameFloor, vec } from './geom.ts';
+import { ANOMALY, BODY, FOE, MIKAERI, SEAL, SHOW, TAINT } from '../data/tune.ts';
+import { above, eyeOf, flat, lookDir, offAngle, sameFloor, vec } from './geom.ts';
 import { mindOf, newWalker } from './mind.ts';
-import { walkLengths } from './path.ts';
+import { canStand, walkLengths } from './path.ts';
 import { RULES } from './rules.ts';
-import { isSealing } from './seal.ts';
-import { sees, spotVec } from './space.ts';
+import { isSealing, snuff } from './seal.ts';
+import { floorAt, ray, sees, spotVec } from './space.ts';
 import { addTaint, hurtPlayer, levelOf } from './state.ts';
 import type { Anomaly, AnomalyState, Game, GameEvent, Vec } from './types.ts';
 import { walkTo } from './walker.ts';
-import { watched } from './watch.ts';
+import { isOut, watched } from './watch.ts';
 
 type Word = Extract<GameEvent, { type: 'anomaly' }>['what'];
 
 export function newAnomaly(kind: Anomaly['kind']): Anomaly {
-  return { kind, x: 0, y: 0, z: 0, yaw: 0, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, goal: null };
+  return {
+    kind,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    state: 'hidden',
+    stateT: 0,
+    bind: 0,
+    wrath: 0,
+    charge: 0,
+    open: 0,
+    goal: null,
+  };
 }
 function setState(g: Game, state: AnomalyState, word?: Word): void {
   g.anomaly.state = state;
   g.anomaly.stateT = 0;
   if (word) g.emit({ type: 'anomaly', what: word });
 }
+function setOpen(g: Game, open: boolean): void {
+  const a = g.anomaly;
+  if (open === a.open > 0) return;
+  a.open = open ? 1 : 0;
+  g.emit({ type: 'anomaly', what: open ? 'open' : 'shut' });
+}
 function leave(g: Game, waitT: number): void {
   const m = mindOf(g).anomaly;
   m.waitT = waitT;
   g.anomaly.goal = null;
-  g.anomaly.bind = 0;
+  // what was bound goes on slipping away while it is gone
   setState(g, 'gone', 'gone');
 }
 // a spot out of the player's sight, near enough to be met: null when there is none
@@ -39,23 +58,74 @@ function hiddenSpot(g: Game, near: number, far: number): Vec | null {
   return best < Infinity ? spots[misses.indexOf(best)] : null;
 }
 function appear(g: Game): void {
-  const a = g.anomaly;
   const m = mindOf(g).anomaly;
   const at = hiddenSpot(g, ANOMALY.appear[0], ANOMALY.appear[1]);
   if (!at) {
     m.waitT = 1;
     return;
   }
+  // a visit of its own takes the place of the first sight
+  m.show = 'done';
+  comeIn(g, at, ANOMALY.staySec);
+}
+function comeIn(g: Game, at: Vec, stayT: number): void {
+  const a = g.anomaly;
+  const m = mindOf(g).anomaly;
   Object.assign(a, at);
   a.goal = null;
   if (a.kind !== 'hikui') a.charge = 0;
   m.walker = newWalker();
-  Object.assign(m, { stayT: ANOMALY.staySec, stareT: 0, slowT: 0, hurt: 0, eatT: 0, seenT: 99, stroll: null });
+  Object.assign(m, { stayT, stareT: 0, slowT: 0, hurt: 0, eatT: 0, seenT: 99, stroll: null, openT: 0, creepT: 0 });
   setState(g, 'roam', 'appear');
+}
+// A place in the player's view for the first sight. One of the spots at first; later whatever lies ahead.
+function openSpot(g: Game): Vec | null {
+  const eye = eyeOf(g.p);
+  const inView = (s: Vec): boolean =>
+    flat(s, g.p) >= SHOW.far[0] && flat(s, g.p) <= SHOW.far[1] && sees(g.school, eye, above(s, 1.5));
+  const spots = g.school.spots.anomaly
+    .map(s => spotVec(g.school, s))
+    .filter(s => sameFloor(s, g.p) && offAngle(g.p, s) < SHOW.cone && inView(s));
+  if (spots.length) return g.rng.pick(spots);
+  if (g.t < SHOW.late) return null;
+  let best: Vec | null = null;
+  for (let off = -MIKAERI.cone; off <= MIKAERI.cone; off += MIKAERI.cone / 6) {
+    const dir = lookDir(g.p.yaw + off, 0);
+    const d = Math.min(SHOW.far[1], ray(g.school, eye, dir, SHOW.far[1], true).d - 0.7);
+    if (d <= SHOW.least + 1 || (best && d <= flat(best, g.p))) continue;
+    const at = { x: g.p.x + dir.x * d, y: g.p.y, z: g.p.z + dir.z * d };
+    at.y = floorAt(g.school, at.x, at.z, g.p.y);
+    if (sameFloor(at, g.p) && canStand(g.school, at)) best = at;
+  }
+  return best;
+}
+// whether its first sight begins now
+function shows(g: Game, dt: number): boolean {
+  const m = mindOf(g).anomaly;
+  if (m.show !== 'wait' || g.t < SHOW.after || g.altar) return false;
+  m.showT -= dt;
+  if (m.showT > 0) return false;
+  m.showT = SHOW.every;
+  const at = openSpot(g);
+  if (!at) return false;
+  m.show = 'on';
+  m.showT = 0;
+  comeIn(g, at, SHOW.sec);
+  return true;
+}
+// It goes again before it can touch the player. Not seen, it will come once more.
+function endShow(g: Game): boolean {
+  const m = mindOf(g).anomaly;
+  if (m.stayT > 0 && flat(g.anomaly, g.p) > SHOW.least) return false;
+  m.show = m.showT >= SHOW.seen ? 'done' : 'wait';
+  m.showT = SHOW.every;
+  leave(g, g.altar ? ANOMALY.altarRest : g.rng.rand(ANOMALY.signEvery[0], ANOMALY.signEvery[1]));
+  return true;
 }
 function away(g: Game, dt: number): void {
   const a = g.anomaly;
   const m = mindOf(g).anomaly;
+  if (shows(g, dt)) return;
   m.waitT -= dt;
   if (a.state === 'sign' && a.stateT > ANOMALY.signSec) setState(g, 'hidden');
   if (m.waitT > 0) return;
@@ -103,6 +173,10 @@ function come(g: Game, dt: number): void {
   m.stayT -= dt;
   m.slowT -= dt;
   m.hurtT -= dt;
+  if (m.show === 'on') {
+    if (watched(g)) m.showT += dt;
+    if (endShow(g)) return;
+  }
   if (m.stayT <= 0 && levelOf(g.taint) < 2 && !isSealing(g)) {
     leave(g, g.rng.rand(ANOMALY.restSec[0], ANOMALY.restSec[1]));
     return;
@@ -114,23 +188,27 @@ function come(g: Game, dt: number): void {
   }
   if (a.state === 'reel' && a.stateT > ANOMALY.reelSec) setState(g, m.before);
   const plan = RULES[a.kind](g, dt);
+  setOpen(g, plan.open);
   if (a.state !== 'reel' && plan.hunts !== (a.state === 'hunt'))
     setState(g, plan.hunts ? 'hunt' : 'roam', plan.hunts ? 'hunt' : undefined);
   const slow = a.state === 'reel' ? ANOMALY.reelSpeed : m.slowT > 0 ? ANOMALY.hitSpeed : 1;
   const speed = plan.speed * slow * (1 + ANOMALY.wrathSpeed * a.wrath);
   if (plan.goal && speed > 0) walkTo(g, a, m.walker, plan.goal, speed, BODY.r, dt);
-  if (!plan.touches || a.state === 'reel' || !sameFloor(a, g.p) || flat(a, g.p) > ANOMALY.reach) return;
+  if (m.show === 'on' || !plan.touches || a.state === 'reel' || !sameFloor(a, g.p) || flat(a, g.p) > ANOMALY.reach)
+    return;
   setState(g, 'strike', 'strike');
 }
 export function updateAnomaly(g: Game, dt: number): void {
   const a = g.anomaly;
   a.stateT += dt;
+  if (!isOut(g) || a.state === 'bound' || a.state === 'strike') setOpen(g, false);
   if (a.state === 'sealed') return;
   if (a.state === 'bound') {
     a.bind -= SEAL.hold * dt;
     if (a.bind > 0) return;
     a.bind = 0;
     setState(g, 'hunt', 'loose');
+    snuff(g);
     return;
   }
   a.bind = Math.max(0, a.bind - SEAL.slip * dt);

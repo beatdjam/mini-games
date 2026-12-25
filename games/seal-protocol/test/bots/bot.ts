@@ -4,14 +4,14 @@ import { createRng, turnToward, wrapAngle, yawToward } from '@engine/core/index.
 import type { Rng } from '@engine/core/index.ts';
 import { KINDS, SEALS } from '../../src/data/ids.ts';
 import type { AmmoId, PlaceId, SealId } from '../../src/data/ids.ts';
-import { FOE_TUNE, GUN, SEAL } from '../../src/data/tune.ts';
-import { altarPlace, canChant, choose, missing } from '../../src/logic/dive.ts';
+import { FOE_TUNE, GUN, SEAL, STEP } from '../../src/data/tune.ts';
+import { altarPlace, altarUse, canChant, choose, missing } from '../../src/logic/dive.ts';
 import { above, earshot, eyeOf, flat, offAngle, sameFloor, vec } from '../../src/logic/geom.ts';
 import { newWalker } from '../../src/logic/mind.ts';
 import type { Walker } from '../../src/logic/mind.ts';
 import { placeVec } from '../../src/logic/notebook.ts';
-import { walkLengths } from '../../src/logic/path.ts';
-import { roomAt, sees } from '../../src/logic/space.ts';
+import { canStand, clearWalk, walkLengths } from '../../src/logic/path.ts';
+import { ray, roomAt, sees } from '../../src/logic/space.ts';
 import type { Controls, Foe, Game, Prop, Slot, Vec } from '../../src/logic/types.ts';
 import { headFor } from '../../src/logic/walker.ts';
 import { isOut } from '../../src/logic/watch.ts';
@@ -42,6 +42,11 @@ export interface Bot {
   waitT: number; // s until it handles the torch again
   pauseT: number; // s it still stands: looking round a new room, reading, opening the notebook
   clues: number; // that it has read
+  wasted: number; // s it has shot at the anomaly before the altar stood
+  openT: number; // s the anomaly has been open: the hand needs a moment
+  trial: number; // which thing it tries now (tryOut)
+  turnT: number; // s it still keeps its back to mikaeri
+  hide: Vec | null; // where it waits, off the sound or the light
   tops: boolean; // shoots the binding up again before it chants on
   slip: Slot | null; // gets this slot wrong the first time
 }
@@ -57,6 +62,11 @@ export const newBot = (g: Game, style: Style, seed: number, wise = true): Bot =>
     waitT: 0,
     pauseT: 0,
     clues: 0,
+    wasted: 0,
+    openT: 0,
+    trial: -1,
+    turnT: 0,
+    hide: null,
     tops: false,
     slip: null,
   },
@@ -66,6 +76,8 @@ const TURN = 7; // rad/s
 const HAND = 0.022; // rad: how far the aim is off
 const LOOK = 3; // s to look round a new room
 const READ = 5; // s to read a clue and think about it
+const REACT = 0.3; // s until it sees that the anomaly is open
+const GIVE_UP = 3; // s of fire until it sees that rounds do not end the anomaly
 const FIGHT = 14; // m: shades nearer than this are shot at
 
 const known = (g: Game, b: Bot): Prop[] =>
@@ -101,7 +113,8 @@ function guess(g: Game, b: Bot): void {
 }
 // enough rounds of the chosen kind to try
 const sealable = (g: Game): boolean =>
-  g.chosen.bind !== null && rounds(g, g.chosen.bind) >= (g.altar?.place === g.chosen.place ? 1 : 20);
+  g.chosen.bind !== null &&
+  (!g.altar?.caseUsed || rounds(g, g.chosen.bind) >= (g.altar.place === g.chosen.place ? 1 : 20));
 function pickJob(g: Game, b: Bot): Job {
   if (g.stage === 'leave') {
     const exit = nearestBy(
@@ -146,6 +159,13 @@ interface Will {
   look: Vec | null; // what to look at (a point); the way ahead if null
   c: Controls;
 }
+// no wall and no window between
+function clearShot(g: Game, at: Vec): boolean {
+  const eye = eyeOf(g.p);
+  const d = Math.max(0.01, Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+  const dir = { x: (at.x - eye.x) / d, y: (at.y - eye.y) / d, z: (at.z - eye.z) / d };
+  return ray(g.school, eye, dir, d - 0.05).what === 'none';
+}
 function aimAt(g: Game, b: Bot, w: Will, at: Vec, r: number, tight = false): boolean {
   w.look = at;
   const eye = eyeOf(g.p);
@@ -153,7 +173,7 @@ function aimAt(g: Game, b: Bot, w: Will, at: Vec, r: number, tight = false): boo
   const yaw = Math.abs(wrapAngle(yawToward(at.x - eye.x, at.z - eye.z) - b.yaw));
   const pitch = Math.abs(Math.atan2(at.y - eye.y, flat(at, eye)) - b.pitch);
   w.c.aim = d > 3;
-  return Math.max(yaw, pitch) < Math.atan2(r, d) + (tight ? 0 : HAND) && sees(g.school, eye, at);
+  return Math.max(yaw, pitch) < Math.atan2(r, d) + (tight ? 0 : HAND) && clearShot(g, at);
 }
 const chest = (f: Foe): Vec => above(f, FOE_TUNE[f.kind].tall * 0.6);
 function threat(g: Game): Foe | null {
@@ -161,7 +181,7 @@ function threat(g: Game): Foe | null {
   for (const f of g.foes) {
     if (f.state === 'dead' || f.state === 'rise' || flat(f, g.p) > FIGHT) continue;
     if (best && flat(f, g.p) >= flat(best, g.p)) continue;
-    if (sees(g.school, eyeOf(g.p), chest(f))) best = f;
+    if (clearShot(g, chest(f))) best = f;
   }
   return best;
 }
@@ -221,17 +241,75 @@ function respect(g: Game, w: Will, foe: Foe | null): void {
     if (near < 1.8) w.away = a;
   }
 }
-function lure(g: Game, b: Bot, w: Will): void {
+// Someone who does not know the rule tries one thing after another
+function tryOut(g: Game, b: Bot, w: Will): void {
+  if (b.waitT <= 0) {
+    b.waitT = 5;
+    b.trial = b.rng.randi(0, 3);
+    if (b.trial === 1) w.c.bell = true;
+    if (b.trial === 2) w.c.light = true;
+  }
   const a = g.anomaly;
   const p = g.p;
-  if (!g.altar) return;
+  if (b.trial === 0 && isOut(g) && b.waitT > 3.5) w.look = { x: p.x * 2 - a.x, y: p.y + 1.5, z: p.z * 2 - a.z };
+  if (b.trial === 3 && altarUse(g) === 'candles' && b.waitT > 3) w.c.use = true;
+}
+// a place by the altar that is off the sound, still in reach of the binding
+function aside(g: Game, from: Vec, far: number, altar: Vec = from): Vec | null {
+  let best: Vec | null = null;
+  for (let k = 0; k < 12; k++) {
+    const at = {
+      x: from.x + Math.sin((k * Math.PI) / 6) * far,
+      y: from.y,
+      z: from.z + Math.cos((k * Math.PI) / 6) * far,
+    };
+    if (!canStand(g.school, at) || !clearWalk(g.school, from, at)) continue;
+    // away from where it comes from, but not far from the altar
+    const worth = (o: Vec): number => flat(o, g.anomaly) - Math.max(0, flat(o, altar) - 4.5) * 5;
+    if (!best || worth(at) > worth(best)) best = at;
+  }
+  return best;
+}
+const behind = (g: Game): Vec => ({ x: g.p.x * 2 - g.anomaly.x, y: g.p.y + 1.5, z: g.p.z * 2 - g.anomaly.z });
+// Brings it to the altar by its rule, and to the moment when it is open
+function lure(g: Game, b: Bot, w: Will, altar: Vec): void {
+  const a = g.anomaly;
+  const p = g.p;
+  const near = isOut(g) ? flat(a, p) : Infinity;
   if (a.kind === 'mikaeri') {
-    // the back to it, until it stands in the field
-    if (isOut(g) && flat(a, g.altar) > SEAL.field - 1) w.look = { x: p.x * 2 - a.x, y: p.y + 1.5, z: p.z * 2 - a.z };
-  } else if (a.kind === 'yobigoe') w.c.bell = isOut(g) && a.state === 'roam' && p.bellT > 5;
-  else if (!p.torch && b.waitT <= 0) {
-    w.c.light = true;
-    b.waitT = 1;
+    if (near === Infinity) return;
+    // the back to it until it has come close, and then round
+    if (b.turnT > 0) b.turnT -= STEP;
+    // behind a window or a wall it has to be let come round
+    const blocked = !clearShot(g, above(a, 1.4));
+    if (blocked) b.turnT = 0.4;
+    else if (near < 3.4) b.turnT = 0;
+    else if (b.turnT <= 0 && offAngle(p, a) < 0.3) b.turnT = near > SEAL.field ? near / 3.4 - 1 : 0.95;
+    w.look = b.turnT > 0 ? behind(g) : above(a, 1.4);
+    // the eyes on it, to where there is room to turn round again
+    if (near < 3.4 && !blocked) {
+      if (!b.hide || flat(b.hide, p) < 0.6 || flat(b.hide, a) < 3) b.hide = aside(g, vec(p), 4, altar);
+      w.go = b.hide;
+    } else b.hide = null;
+  } else if (a.kind === 'yobigoe') {
+    const heardAt = a.goal && isOut(g) && a.charge > 0 ? a.goal : null;
+    if (!heardAt) {
+      // back to the altar, and ring there
+      b.hide = null;
+      if (isOut(g) && flat(p, altar) < 1.9 && p.bellT > 4 && near > 4) w.c.bell = true;
+      else if (near < 3) w.go = null;
+      return;
+    }
+    // off the sound, without another one; the altar stays in reach
+    if (!b.hide || flat(b.hide, heardAt) < 2.8) b.hide = aside(g, vec(p), 3.4, altar);
+    w.go = b.hide;
+    w.c.crouch = near < 7;
+  } else {
+    if (p.torch) w.c.light = b.waitT <= 0;
+    if (w.c.light) b.waitT = 0.5;
+    if (altarUse(g) === 'candles' && (near > 3 || !isOut(g))) w.c.use = true;
+    else b.hide ??= aside(g, altar, 2.6);
+    if (!w.c.use && b.hide) w.go = b.hide;
   }
 }
 function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
@@ -252,11 +330,17 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
     return;
   }
   if (!g.altar || g.altar.place !== g.chosen.place) return;
+  if (altarUse(g) === 'spare' && !(foe && flat(foe, p) < 5)) {
+    w.c.use = true;
+    w.go = null;
+    return;
+  }
   if (flat(p, g.altar) < 1.8) w.go = null;
   const close = foe && flat(foe, p) < 5 ? foe : null;
   if (a.bind < 20 && p.mag > 0) b.tops = true;
   if (a.bind > 85) b.tops = false;
   if (canChant(g) && !close && !b.tops) {
+    w.go = null;
     // the pause to put a magazine in is while the binding is still strong
     if (p.mag < 8 && a.bind > 40 && p.reserve[bind] > 0) w.c.ammo = bind;
     w.look = above(a, 1.4);
@@ -269,19 +353,26 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
     if (a.state === 'bound') w.away = null;
     return;
   }
+  // the knowing keep their rounds until it is open, or bound and running out
+  b.openT = a.open > 0 ? b.openT + STEP : 0;
+  if (b.wise && a.state !== 'bound' && b.openT < REACT && a.bind < 70) {
+    if (foe && flat(foe, p) < 6) fight(g, b, w, foe);
+    else if (load(g, w, bind, 16)) lure(g, b, w, g.altar);
+    else if (isOut(g) && a.kind === 'mikaeri') w.look = above(a, 1.4);
+    return;
+  }
   const inReach = isOut(g) && flat(a, g.altar) < SEAL.field - 0.3 && sameFloor(a, g.altar);
   if (inReach) {
     if (load(g, w, bind)) {
-      const on = aimAt(g, b, w, above(a, 1.1), 0.25);
-      w.c.fire = on;
+      const high = [1.1, 1.5, 1.8].find(h => clearShot(g, above(a, h))) ?? 1.1;
+      w.c.fire = aimAt(g, b, w, above(a, high), 0.22);
     } else w.look = above(a, 1.4);
-    if (a.state === 'bound') w.look = above(a, 1.4);
-    else if (flat(a, p) < 2.5 && a.kind !== 'mikaeri') w.away = a;
+    if (a.state !== 'bound' && flat(a, p) < 2.5 && a.kind !== 'mikaeri') w.away = a;
     return;
   }
   if (foe && flat(foe, p) < 8) fight(g, b, w, foe);
   else load(g, w, bind, 24);
-  lure(g, b, w);
+  if (!b.wise) tryOut(g, b, w);
 }
 function testPool(g: Game, b: Bot, w: Will, pool: Prop): void {
   const kind = g.left.bind[0];
@@ -397,13 +488,18 @@ export function think(g: Game, b: Bot, dt: number): Controls {
   const sealing = b.job?.do === 'seal' && !!g.altar && flat(p, g.altar) < 12 && sameFloor(p, g.altar);
   if (foe && !sealing && b.job?.do !== 'leave') fight(g, b, w, foe);
   if (b.job) work(g, b, w, b.job, foe);
+  // a blow breaks off the use: the key has to be pressed anew
+  if (p.hurtT < 0.1) c.use = false;
   const calm = !foe && p.doing === 'none' && !(sealing && isOut(g));
   if (calm && p.hp <= 55 && p.bandages > 0) c.heal = true;
   else if (calm && !sealing && b.job?.do !== 'pool' && (p.ammo !== common(g) || p.mag < 12)) c.ammo = common(g);
   ringOnWay(g, b, w, foe);
   const a = g.anomaly;
   if (b.wise && !sealing) respect(g, w, foe);
-  else if (!b.wise && !foe && isOut(g) && flat(a, p) < 10) c.fire = aimAt(g, b, w, above(a, 1.1), 0.25);
+  else if (!b.wise && !sealing && !foe && isOut(g) && flat(a, p) < 10 && b.wasted < GIVE_UP) {
+    c.fire = aimAt(g, b, w, above(a, 1.1), 0.25);
+    if (c.fire) b.wasted += dt;
+  }
   // runs only when it is after nothing and nothing listens
   c.sprint = !w.look && !c.crouch && b.job?.do === 'leave';
   steer(g, b, w, dt);

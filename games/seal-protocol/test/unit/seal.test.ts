@@ -1,12 +1,12 @@
 // The sealing: altar, binding, chant, a wrong protocol, and the way out
 import { expect, test } from 'vitest';
 import { SEAL, TAINT } from '../../src/data/tune.ts';
-import { altarPlace, canChant, collapse, missing } from '../../src/logic/dive.ts';
+import { altarPlace, altarUse, canChant, collapse, missing } from '../../src/logic/dive.ts';
 import { mindOf } from '../../src/logic/mind.ts';
 import { placeVec } from '../../src/logic/notebook.ts';
 import { bindHit } from '../../src/logic/seal.ts';
 import type { Game } from '../../src/logic/types.ts';
-import { heard, letIn, quiet, run } from '../bots/kit.ts';
+import { heard, letIn, put, quiet, run } from '../bots/kit.ts';
 import type { Scene } from '../bots/kit.ts';
 
 // at the true place with the true relic and protocol, the anomaly 3 m off
@@ -24,7 +24,9 @@ function atAltar(change?: (g: Game) => void): Scene {
   return s;
 }
 const hits = Math.ceil(100 / SEAL.perHit);
+// rounds that all hit while it is open
 const bind = (g: Game, n = hits): void => {
+  g.anomaly.open = 1;
   for (let i = 0; i < n; i++) bindHit(g, g.chosen.bind ?? 'ball');
 };
 
@@ -52,6 +54,36 @@ test('only rounds of the chosen kind bind, and only near the altar', () => {
   g.anomaly.z += SEAL.field;
   bind(g);
   expect(g.anomaly.state).toBe('bound');
+});
+test('a round binds in full only while it is open, and in good part once it is bound', () => {
+  const { g } = atAltar();
+  const kind = g.chosen.bind ?? 'ball';
+  g.anomaly.open = 0;
+  bindHit(g, kind);
+  expect(g.anomaly.bind).toBeCloseTo(SEAL.perHit * SEAL.shut.mikaeri);
+  for (const share of Object.values(SEAL.shut)) {
+    expect(share).toBeGreaterThanOrEqual(0.3);
+    expect(share).toBeLessThanOrEqual(0.4);
+  }
+  bind(g);
+  g.anomaly.bind = 50;
+  bindHit(g, kind);
+  expect(g.anomaly.bind).toBeCloseTo(50 + SEAL.perHit * SEAL.held);
+});
+test('the case gives its rounds once, when the chosen ones run low', () => {
+  const s = atAltar();
+  const { g } = s;
+  const kind = g.chosen.bind ?? 'salt';
+  put(g.anomaly, 1, 0, -5);
+  expect(altarUse(g)).toBe('candles');
+  g.p.reserve[kind] = 3;
+  expect(altarUse(g)).toBe('spare');
+  run(g, 0.05);
+  run(g, SEAL.spareSec + 0.1, { use: true });
+  expect(g.p.reserve[kind]).toBe(3 + SEAL.spare);
+  expect(heard(s, 'spare')).toHaveLength(1);
+  g.p.reserve[kind] = 0;
+  expect(altarUse(g)).toBe('candles');
 });
 test('the binding runs out in about eight seconds', () => {
   const s = atAltar();

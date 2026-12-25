@@ -1,5 +1,5 @@
 // The numbers that decide how a dive feels. Lengths in metres, times in seconds, angles in radians.
-import type { AmmoId, FoeKind } from './ids.ts';
+import type { AmmoId, FoeKind, KindId } from './ids.ts';
 
 export const STEP = 1 / 60; // the fixed step of the rules
 
@@ -160,12 +160,12 @@ export const TAINT = {
 // How many shades there may be and how soon the next one rises, by the level of the taint
 export const DIRECTOR = {
   want: [1, 3, 5],
-  every: [32, 20, 11],
+  every: [32, 17, 10],
   breath: 0.5, // of `every`: the least time between a shade falling and the next one
   first: 12, // the first one rises this long after the start
-  onAltar: 1, // more of them once the altar stands
-  onChant: 2, // and more while the chant has begun
-  chantEvery: 7,
+  onAltar: 2, // more of them once the altar stands
+  onChant: 3, // and more while the chant has begun
+  chantEvery: 5.5,
   leaveWant: 5,
   leaveEvery: 5,
   lost: 38, // m: one that lost the player and is this far off is taken back
@@ -204,22 +204,39 @@ export const ANOMALY = {
   hitSpeed: 0.55, // ...to this share
   wrathSpeed: 0.22, // more speed at a wrath of 1
 };
+// The first sight of it: from afar, and it cannot touch the player yet
+export const SHOW = {
+  after: 35, // s into the dive
+  every: 0.5, // s between two looks for a place
+  far: [10, 32], // m: a spot this far off...
+  cone: 0.9, // ...and this near to where the player looks (rad)
+  late: 65, // s: from then on any place will do that can be seen
+  least: 7, // m: and it is gone when the player is this near
+  sec: 11,
+  seen: 1.2, // s in the player's view that count as seen
+};
 export const MIKAERI = {
+  openSec: 2, // caught by the eyes, it is open for this long
+  creep: 0.4, // s it must have come nearer behind the player's back before
+  openNear: 5, // m: and this near by then
   speed: 3.4,
   farSpeed: 2.4,
   far: 16,
   cone: (40 * Math.PI) / 180, // to each side of the way the player faces
   sight: 30,
-  stareSec: 4,
-  blinkSec: 0.35,
-  blinkSpeed: 6,
+  stareSec: 2.7,
+  blinkSec: 0.4,
+  blinkSpeed: 7,
 };
 export const YOBIGOE = {
-  speed: 3.7,
+  speed: 3.3,
   wander: 1.2,
-  sureSec: 7, // a sound is remembered this long
+  sureSec: 14, // a sound is remembered this long
+  touch: 1.8, // m: it takes only who is this near to where the sound was
   arrive: 0.8,
   arrived: 0.35, // how sure it stays when it finds nothing there
+  listenSec: 2.6, // it stands and listens there, open...
+  alone: 1.8, // m: ...when the player is no nearer than this
   chant: 9, // m: how far the chant carries
 };
 export const HIKUI = {
@@ -231,7 +248,7 @@ export const HIKUI = {
   nearDark: 1, // it feels the player this near, even in the dark
   lampPull: 0.6, // a lamp draws it as if it were this share of the distance
   memory: 8, // s it keeps going to where a light was
-  eatSec: 2.5,
+  eatSec: 2.8,
   eatReach: 1.6,
   bite: 0.25, // of `charge`, a lamp
 };
@@ -242,8 +259,16 @@ export const SEAL = {
   field: 7, // m from the altar where the binding holds
   near: 20, // m: the player is at the sealing as long as the altar is this near
   perHit: 9, // of the binding, a round of the chosen kind
-  slip: 5, // 1/s: below 100 the binding slips away
+  // the share that a round binds while the anomaly is not open. Mikaeri stands still for whoever shoots at it, and
+  // yobigoe runs at them
+  shut: { mikaeri: 0.3, yobigoe: 0.39, hikui: 0.34 } satisfies Record<KindId, number>,
+  held: 0.75, // the same once it is bound: shooting the binding up again
+  slip: 3, // 1/s: below 100 the binding slips away
   hold: 12.5, // 1/s: how fast it runs out once it holds
+  candleSec: 0.8, // to light them
+  spareSec: 1,
+  spare: 45, // rounds in the case, of the chosen kind
+  spareAt: 15, // it opens when no more than this are left
   chantSec: 12,
   chantReach: 3,
   chantCone: 1, // rad: the player must face it

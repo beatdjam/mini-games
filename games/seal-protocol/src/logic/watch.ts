@@ -13,3 +13,5 @@ export function watched(g: Game): boolean {
   const eye = eyeOf(g.p);
   return sees(g.school, eye, above(a, ANOMALY.tall * 0.85)) || sees(g.school, eye, above(a, ANOMALY.tall * 0.5));
 }
+// 0..1: how near the player's eyes are to closing, from looking at mikaeri: for the picture to tell it beforehand
+export const stare = (g: Game): number => Math.min(1, mindOf(g).anomaly.stareT / MIKAERI.stareSec);
