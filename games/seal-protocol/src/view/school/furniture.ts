@@ -830,7 +830,7 @@ const SHAPES: Record<string, Shape> = {
         b.pipe([(s * w) / 2, 0.2, -d / 2 + (d * i) / 5], [(s * w) / 2, top, -d / 2 + (d * i) / 5], 0.005, 4);
     legs(b, w / 2, d / 2, 0.2, 0.014);
     for (let i = 0; i < 15; i++) {
-      b.paint(i % 3 ? 0x8a5230 : PAINT.wallCream, { rough: 0.75 }, roll(0.7, 1));
+      b.paint(i % 3 ? PAINT.ball : PAINT.wallCream, { rough: 0.75 }, roll(0.7, 1));
       b.ball(0.12, ((i % 5) - 2) * (w / 5.4), 0.34 + Math.floor(i / 10) * 0.2, i % 2 ? d * 0.22 : -d * 0.2, {
         seg: 12,
       });

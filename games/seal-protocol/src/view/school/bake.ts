@@ -81,7 +81,13 @@ export function createBake(school: School): Bake {
     const { openings, doors } = openingsOf(school, i);
     const size = 2 * (room.x1 - room.x0) * (room.z1 - room.z0);
     const sky = (openings.reduce((sum, o) => sum + o.area * o.strength, 0) / size) * 0.5;
-    return { room, openings, doors, lamps: room.lamps ? fixtures(room) : [], sky: Math.min(0.2, sky) };
+    return {
+      room,
+      openings,
+      doors,
+      lamps: room.lamps ? fixtures(room).filter(f => !f.dead) : [],
+      sky: Math.min(0.2, sky),
+    };
   });
   const through = (o: Opening, x: number, y: number, z: number, nx: number, ny: number, nz: number): number => {
     const [dx, dy, dz] = [o.x - x, o.y - y, o.z - z];
@@ -101,7 +107,7 @@ export function createBake(school: School): Bake {
   };
   const lamp = (light: Light, p: number[], n: number[]): number => {
     if (!light.lamps.length) return 0;
-    let sum = 0.16;
+    let sum = 0.09;
     for (const f of light.lamps) {
       const [dx, dy, dz] = [f.x - p[0], f.y - p[1], f.z - p[2]];
       const r2 = dx * dx + dy * dy + dz * dz;
@@ -109,7 +115,7 @@ export function createBake(school: School): Bake {
       const r = Math.sqrt(r2) + 0.001;
       const facing = Math.max(0, ((dx * n[0] + dy * n[1] + dz * n[2]) / r) * 0.8 + 0.2);
       const under = dy < 0 ? 0.35 : 1; // the shade over the tube
-      sum += (facing * under * (light.room.kind === 'gym' ? 5.4 : 1.25)) / (1 + r2 * 0.55);
+      sum += (facing * under * (light.room.kind === 'gym' ? 4.6 : 1.15)) / (1 + r2 * 0.55);
     }
     return sum;
   };

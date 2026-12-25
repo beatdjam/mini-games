@@ -290,7 +290,7 @@ export const KUZE: School = {
     stage: spot('gym', 0, -1, -29, EAST),
     music: spot('music', 1, -21.4, 7.6, SOUTH),
     science: spot('science', 0, -23.6, 8, EAST),
-    shrine: spot('garden', 0, -2, -12.4, SOUTH),
+    shrine: spot('garden', 0, -2, -11.7, SOUTH),
   },
   spots: KUZE_SPOTS,
   start: spot('front', 0, 4, 27.4, NORTH),

@@ -71,6 +71,7 @@ export interface Fixture {
   x: number;
   y: number;
   z: number;
+  dead: boolean; // its tube has gone long ago
 }
 // the ceiling lamps of a room: tubes along x, in even rows
 export function lampGrid(room: Room): { across: number; deep: number } {
@@ -84,12 +85,15 @@ export function fixtures(room: Room): Fixture[] {
   const { across, deep } = lampGrid(room);
   const y = floorOf(room.level) + room.high - (room.kind === 'gym' ? 1.2 : room.kind === 'corridor' ? 0.07 : 0.42);
   const out: Fixture[] = [];
+  // (about one in three is dead, never all of them)
+  const dead = (i: number): boolean => (i * 7 + Math.round(room.x0 + room.z0)) % 3 === 0 && across * deep > 1;
   for (let k = 0; k < deep; k++)
     for (let i = 0; i < across; i++)
       out.push({
         x: room.x0 + ((i + 0.5) / across) * (room.x1 - room.x0),
         y,
         z: room.z0 + ((k + 0.5) / deep) * (room.z1 - room.z0),
+        dead: dead(k * across + i),
       });
   return out;
 }

@@ -7,6 +7,7 @@ import { floorOf, holds, roomAt, roomOf } from './plan.ts';
 interface Portal {
   to: number;
   corners: THREE.Vector3[];
+  window: boolean;
   far: number; // seen from no further than this (m)
 }
 const DEPTH = 7; // rooms one behind the other
@@ -22,8 +23,8 @@ export function createSight(school: School): Sight {
   const isYard = (i: number): boolean => school.rooms[i].kind === 'yard';
   const join = (a: number, b: number, corners: THREE.Vector3[], window: boolean): void => {
     if (a === b || a < 0 || b < 0) return;
-    portals[a].push({ to: b, corners, far: window && isYard(a) && !isYard(b) ? INTO_WINDOW : 999 });
-    portals[b].push({ to: a, corners, far: window && isYard(b) && !isYard(a) ? INTO_WINDOW : 999 });
+    portals[a].push({ to: b, corners, window, far: window && isYard(a) && !isYard(b) ? INTO_WINDOW : 999 });
+    portals[b].push({ to: a, corners, window, far: window && isYard(b) && !isYard(a) ? INTO_WINDOW : 999 });
   };
   const opening = (
     level: 0 | 1,
@@ -127,14 +128,16 @@ export function createSight(school: School): Sight {
     const d = (v: number, k: number, e: number): number => Math.max(Math.min(k, e) - v, 0, v - Math.max(k, e));
     return Math.hypot(d(eye.x, a.x, c.x), d(eye.y, a.y, c.y), d(eye.z, a.z, c.z));
   }
-  function flood(room: number, clip: Clip, depth: number, from: number): void {
+  function flood(room: number, clip: Clip, depth: number, from: number, inside = !isYard(room)): void {
     seen.add(room);
     if (isYard(room)) seen.add(school.rooms.length);
     if (depth >= DEPTH) return;
     for (const portal of portals[room]) {
       if (portal.to === from || distance(portal) > portal.far) continue;
+      // from a room, across a yard and through one more window there is only darkness
+      if (inside && portal.window && isYard(room) && !isYard(portal.to)) continue;
       const left = project(portal, clip);
-      if (left) flood(portal.to, left, depth + 1, room);
+      if (left) flood(portal.to, left, depth + 1, room, inside);
     }
   }
   return {

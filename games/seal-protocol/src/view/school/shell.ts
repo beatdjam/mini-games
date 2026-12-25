@@ -251,10 +251,13 @@ export function buildShell(school: School): Map<number, Map<SkinId, Faces>> {
       if (w.low) put(index, skin, trim, [near, floor + w.low, a], [far - near, 0, 0], [0, 0, b - a], [a, 0]);
     }
   };
+  // (the edge of the stage and the sides of its steps)
+  const inGym = (w: Wall): boolean =>
+    w.high <= 1 && w.low === 0 && school.rooms.some(r => r.kind === 'gym' && holds(r, w.x0, w.z0));
   // drawn with the stairs, or as a gate
-  const railing = (w: Wall): boolean => (w.x0 === w.x1 && Math.abs(w.x0) === 25) || w.high === GATE_HIGH;
+  const railing = (w: Wall): boolean => (w.x0 === w.x1 && Math.abs(w.x0) === 25) || w.high === GATE_HIGH || inGym(w);
   for (const w of school.walls) {
-    if (w.window || railing(w) || w.high <= 1.05) continue;
+    if (w.window || railing(w)) continue;
     const alongX = w.z0 === w.z1;
     const [from, to] = alongX ? [w.x0, w.x1] : [w.z0, w.z1];
     const cuts = new Set([from, to]);

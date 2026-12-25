@@ -99,17 +99,17 @@ export function createLamps(school: School, stage: NightStage, setLamp: (room: n
         setLamp(i, school.rooms[i].lamps ? levels[i] : 1); // (elsewhere it is the light that falls in from next door)
       });
       const dead = 0.055;
-      all.forEach(({ room }, i) => {
+      all.forEach(({ at, room }, i) => {
         const k = levels[room];
         color
           .copy(shine)
           .lerp(bulb, warmth(school.rooms[room]))
-          .multiplyScalar(state[room].gone ? 0.004 : dead + k * (i % 5 === 3 ? 1.9 : 2.6));
+          .multiplyScalar(state[room].gone ? 0.004 : at.dead ? dead : dead + k * 2.6);
         tubes.setColorAt(i, color);
       });
       if (tubes.instanceColor) tubes.instanceColor.needsUpdate = true;
       const close = all
-        .filter(l => levels[l.room] > 0.02 && Math.abs(l.at.y - camera.y) < 8)
+        .filter(l => !l.at.dead && levels[l.room] > 0.02 && Math.abs(l.at.y - camera.y) < 8)
         .map(l => ({ ...l, d: Math.hypot(l.at.x - camera.x, (l.at.y - camera.y) * 0.5, l.at.z - camera.z) }))
         .filter(l => l.d < NEAR)
         .sort((a, b) => a.d - b.d);

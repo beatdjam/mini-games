@@ -171,6 +171,19 @@ describe('the old building of Kuze', () => {
       expect(y).toBeCloseTo(LEVEL_HEIGHT);
     }
   });
+  it('a trace has a whole wall behind it, as wide as a cupboard door', () => {
+    for (const s of KUZE.spots.trace) {
+      const [bx, bz] = [Math.sin(s.yaw), Math.cos(s.yaw)];
+      for (const aside of [-0.6, 0, 0.6])
+        for (const high of [0.5, 1.2, 1.9]) {
+          const [x, z] = [s.x + bx * 0.5 + bz * aside, s.z + bz * 0.5 + bx * aside];
+          const wall = KUZE.walls.some(
+            w => !w.window && w.level === s.level && w.low <= high && w.high >= high && distance(w, x, z) < 0.12,
+          );
+          expect(wall, `${s.room} ${s.x},${s.z}`).toBe(true);
+        }
+    }
+  });
   it('there are as many spots as the rules draw from, and a switch for every room with lamps', () => {
     const least = { trace: 10, pool: 6, paper: 12, relic: 10, supply: 10, loot: 12, foe: 30, anomaly: 12 };
     for (const [kind, count] of Object.entries(least))

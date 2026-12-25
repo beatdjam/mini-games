@@ -103,7 +103,25 @@ function drawInto(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget
   gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
 }
 
+// three looks at 17 places of a shadow map for each pixel; nine, in a softer pattern, look the same here
+function lightenShadows(): void {
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const [from, to] = ['#if defined( SHADOWMAP_TYPE_PCF )', '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'].map(s =>
+    chunk.indexOf(s),
+  );
+  if (from < 0 || to < from || chunk.includes('NINE')) return;
+  const nine = `#if defined( SHADOWMAP_TYPE_PCF ) // NINE
+      vec2 texelSize = vec2( shadowRadius ) / shadowMapSize;
+      shadow = 0.;
+      for ( int j = - 1; j <= 1; j ++ ) for ( int i = - 1; i <= 1; i ++ )
+        shadow += texture2DCompare( shadowMap, shadowCoord.xy + vec2( float( i ), float( j ) ) * texelSize, shadowCoord.z );
+      shadow /= 9.;
+    `;
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, from) + nine + chunk.slice(to);
+}
+
 export function createStage(canvas: HTMLCanvasElement, quality: Quality = pickQuality()): NightStage {
+  lightenShadows();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -139,7 +157,7 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality = pickQu
     renderer.setPixelRatio(ratio);
     renderer.setSize(innerWidth, innerHeight, false);
     target.setSize(canvas.width, canvas.height);
-    bloom.setSize(canvas.width, canvas.height);
+    bloom.setSize(canvas.width / 2, canvas.height / 2);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   }
@@ -176,7 +194,7 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality = pickQu
     power += ((torchOn ? 1 : 0) - power) * Math.min(1, dt * 26);
     // (the light stays in the scene when it is off: taking it out would build every shader again)
     // the eye gets used to a bright wall close by
-    torch.intensity = TORCH.power * power * (0.34 + 0.66 * Math.min(1, torchHit.distance / 7));
+    torch.intensity = TORCH.power * power * (0.1 + 0.9 * Math.min(1, torchHit.distance / 8));
     torch.shadow.autoUpdate = power > 0.01;
     ahead.copy(torch.target.position).sub(torch.position).normalize();
     const hit = Math.min(torchHit.distance, 12);

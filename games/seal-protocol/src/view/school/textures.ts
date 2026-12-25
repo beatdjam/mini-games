@@ -124,7 +124,7 @@ const board: Draw = (u, v, out) => {
   const [x, y] = [u * 2, v * 2];
   const edge = Math.min(x % 1, 1 - (x % 1), ((y * 2) % 1) / 2, (1 - ((y * 2) % 1)) / 2);
   const joint = smooth(0.001, 0.006, edge);
-  const [d, , id] = cells(u, v, 84, 100);
+  const [d, , id] = cells(u, v, 110, 100);
   const hole = (1 - smooth(0.13 + id * 0.16, 0.2 + id * 0.2, d)) * (id > 0.45 ? 1 : 0);
   const ring = clouds(u, v, 2, 110, 4);
   const stain = smooth(0.66, 0.74, ring) * 0.55;

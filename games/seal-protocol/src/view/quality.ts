@@ -19,7 +19,7 @@ const COMPUTER: Quality = {
   mirror: true,
   dust: 700,
   pixelRatio: 1.5,
-  slowFrame: 0.0215,
+  slowFrame: 0.0185,
 };
 const PHONE: Quality = {
   samples: 2,

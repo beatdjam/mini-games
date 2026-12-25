@@ -118,7 +118,7 @@ export function createSchoolView(stage: NightStage, school: School): FullSchoolV
   // what keeps the light out, drawn for the shadows only
   const caster = new THREE.Mesh(
     buildCaster(school, [frameGeometry]),
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide }),
   );
   caster.castShadow = true;
   caster.frustumCulled = false;
@@ -131,7 +131,10 @@ export function createSchoolView(stage: NightStage, school: School): FullSchoolV
 
   const sky = createSky();
   const shafts = createShafts(school);
-  scene.add(sky, shafts, lampGlow(lamp));
+  const last = new THREE.Group();
+  last.renderOrder = 99; // (behind everything)
+  last.add(sky);
+  scene.add(last, shafts, lampGlow(lamp));
   const lamps = createLamps(school, stage, setLamp);
   scene.add(lamps.tubes);
   const props = createProps(stage, school, shared, prints);
@@ -149,8 +152,10 @@ export function createSchoolView(stage: NightStage, school: School): FullSchoolV
     camera.updateMatrixWorld();
     eye.setFromMatrixPosition(camera.matrixWorld);
     const rooms = sight.look(camera);
+    const order = new Map([...rooms].map((room, i) => [room, i]));
     groups.forEach((group, i) => {
       group.visible = rooms.has(i);
+      group.renderOrder = order.get(i) ?? 0; // the nearest first: what they hide is not worked out
     });
     count = rooms.size;
     if (lamps.update(lit, eye, t) || first) {

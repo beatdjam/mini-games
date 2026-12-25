@@ -1,9 +1,12 @@
 // Walks through the school alone, without the rules. WASD and the mouse (click first), shift runs, F the torch,
-// L the lamps of the room, 1 and 2 the floors, P props, O the altar.
-//   ?at=x,z,level,yaw,pitch &torch=0|1 &lit=room,room|all &body=0 &phone=1 &hud=0 &hurt= &dread= &blink=
+// L the lamps of the room, 1 and 2 the floors, O the altar.
+//   ?at=x,z,level,yaw,pitch &torch=0|1 &lit=room,room|all &body=0 &phone=1 &hud=0 &props=0 &altar=stage|music|science|shrine &samples=2 &hurt= &dread= &blink=
 import * as THREE from 'three';
+import { createRng } from '@engine/core/index.ts';
 import { KUZE } from '../data/school/kuze.ts';
-import { LEVEL_HEIGHT } from '../data/school/types.ts';
+import { CALMS, KINDS, PLACES, SEALS, type PlaceId } from '../data/ids.ts';
+import { LEVEL_HEIGHT, type Spot } from '../data/school/types.ts';
+import type { Game, Prop, PropKind } from '../logic/types.ts';
 import { Build } from '../view/geo.ts';
 import { phoneQuality, pickQuality } from '../view/quality.ts';
 import { createCameraBlock } from '../view/school/cameraBlock.ts';
@@ -16,7 +19,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view');
 const info = document.querySelector<HTMLElement>('#info');
 if (!canvas || !info) throw new Error('no canvas');
 const began = performance.now();
-const stage = createStage(canvas, query.has('phone') ? phoneQuality() : pickQuality());
+const quality = query.has('phone') ? phoneQuality() : { ...pickQuality() };
+quality.samples = number('samples', quality.samples);
+const stage = createStage(canvas, quality);
 const view = createSchoolView(stage, KUZE);
 const block = createCameraBlock(KUZE);
 const built = performance.now() - began;
@@ -66,12 +71,96 @@ const lit = new Set<string>((query.get('lit') ?? 'office').split(','));
 let torch = query.get('torch') !== '0';
 Object.assign(stage.feel, { hurt: number('hurt', 0), dread: number('dread', 0), blink: number('blink', 0) });
 
+// ---- a dive that stands still, with something on every spot, to look at what the rules put down
+const WHATS: Partial<Record<PropKind, readonly string[]>> = {
+  trace: KINDS,
+  relic: CALMS,
+  supply: ['ball', 'salt', 'iron', 'paper', 'bandage'],
+  loot: ['doll', 'letters', 'mirror', 'bell'],
+};
+const props: Prop[] = (['trace', 'pool', 'paper', 'relic', 'supply', 'loot', 'switch'] as const).flatMap(kind =>
+  KUZE.spots[kind].map((s: Spot, i): Prop => {
+    const names = WHATS[kind] ?? [kind];
+    const { x, z, room } = s;
+    return {
+      id: `${kind}${i}`,
+      kind,
+      x,
+      z,
+      y: s.level * LEVEL_HEIGHT,
+      room,
+      what: names[i % names.length],
+      done: false,
+      need: 1,
+    };
+  }),
+);
+const nobody = { x: 0, y: -50, z: 0 };
+const candidates = { kind: [...KINDS], bind: [...SEALS], calm: [...CALMS], place: [...PLACES] };
+const none = { kind: null, bind: null, calm: null, place: null };
+const game: Game = {
+  seed: 1,
+  rng: createRng(1),
+  t: 0,
+  stage: query.get('stage') === 'leave' ? 'leave' : 'search',
+  school: KUZE,
+  p: {
+    ...nobody,
+    ...{
+      yaw: 0,
+      pitch: 0,
+      vx: 0,
+      vz: 0,
+      hp: 100,
+      crouch: 0,
+      aim: 0,
+      sprinting: false,
+      torch: true,
+      doing: 'none',
+      doT: 0,
+      doFor: 0,
+    },
+    ...{
+      ammo: 'ball',
+      mag: 30,
+      reserve: { ball: 0, salt: 0, iron: 0, paper: 0 },
+      nextAmmo: 'ball',
+      spread: 0,
+      bandages: 0,
+      bellT: 9,
+      hurtT: 9,
+    },
+  },
+  foes: [],
+  anomaly: { ...nobody, kind: 'mikaeri', yaw: 0, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, goal: null },
+  taint: 0,
+  truth: { kind: 'mikaeri', bind: 'salt', calm: 'comb', place: 'stage' },
+  left: candidates,
+  chosen: none,
+  clues: [],
+  props: query.get('props') === '0' ? [] : props,
+  lit: {},
+  relics: [],
+  loot: [],
+  altar: null,
+  near: null,
+  kills: 0,
+  emit: () => undefined,
+};
+function setAltar(place: PlaceId | null): void {
+  const s = place && KUZE.places[place];
+  const y = place === 'stage' ? 0.9 : (s?.level ?? 0) * LEVEL_HEIGHT;
+  game.altar = s ? { place, x: s.x, y, z: s.z, chant: 0 } : null;
+}
+setAltar(PLACES.find(id => id === query.get('altar')) ?? null);
+
 const keys = new Set<string>();
 addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'KeyF') torch = !torch;
   if (e.code === 'Digit1') me.y = 0;
   if (e.code === 'Digit2') me.y = LEVEL_HEIGHT;
+  if (e.code === 'KeyO') setAltar(game.altar ? null : (PLACES.find(id => KUZE.places[id].room === here()) ?? 'shrine'));
   if (e.code === 'KeyL') {
     const id = here();
     if (lit.has(id)) lit.delete(id);
@@ -155,7 +244,8 @@ function frame(now: number): void {
   stage.camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
   stage.lightTorch(torch);
   const all = lit.has('all');
-  view.show({ lit: room => KUZE.rooms[room].lamps && (all || lit.has(KUZE.rooms[room].id)), dt });
+  for (const room of KUZE.rooms) game.lit[room.id] = room.lamps && (all || lit.has(room.id));
+  view.update(game, dt);
   stage.render(dt);
   if (info && query.get('hud') !== '0') {
     const mean = times.reduce((a, k) => a + k, 0) / times.length;
@@ -165,4 +255,6 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 // for the pictures taken from outside
-Object.assign(window, { school: { me, lit, stage, view, setTorch: (on: boolean) => void (torch = on) } });
+Object.assign(window, {
+  school: { me, lit, stage, view, game, setAltar, setTorch: (on: boolean) => void (torch = on) },
+});

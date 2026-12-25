@@ -47,6 +47,11 @@ export const PAINT = {
   tape: 0xd2c37c,
   cone: 0xb8b4a6,
   brass: 0xb59a56,
+  bookRed: 0x5d2f2a,
+  bookBlue: 0x31425a,
+  bookGreen: 0x3f5141,
+  bookBrown: 0x6b5a3c,
+  ball: 0x8a5230,
   crimson: 0xb3261e,
   flame: 0xffc37a,
   tube: 0xe8fbf4,
@@ -55,3 +60,5 @@ export const PAINT = {
   salt: 0xeef2f4,
   ooze: 0x08080c, // what the haunting leaves
 } as const;
+// the same colour for a canvas
+export const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;

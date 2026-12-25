@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SIGNS } from '../../i18n/signs.ts';
 import { dice } from '../geo.ts';
+import { PAINT, css } from './paints.ts';
 
 export type Roll = (from?: number, to?: number) => number;
 type Ink = CanvasRenderingContext2D;
@@ -449,7 +450,17 @@ function entries(): Entry[] {
     add(`books${row}`, 640, 110, (c, w, h, roll) => {
       c.fillStyle = '#0c0b0a';
       c.fillRect(0, 0, w, h);
-      const tones = ['#5d2f2a', '#31425a', '#3f5141', '#6b5a3c', '#7c786a', '#2c2a2e', '#8a7f66', '#4c3a52', '#a59c82'];
+      const tones = [
+        css(PAINT.bookRed),
+        css(PAINT.bookBlue),
+        css(PAINT.bookGreen),
+        css(PAINT.bookBrown),
+        '#7c786a',
+        '#2c2a2e',
+        '#8a7f66',
+        '#4c3a52',
+        '#a59c82',
+      ];
       for (let x = 0; x < w;) {
         const [bw, bh] = [roll(8, 24), h * roll(0.7, 0.97)];
         if (roll() > 0.93) {

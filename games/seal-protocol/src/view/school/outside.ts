@@ -43,7 +43,7 @@ void main(){
   float far=.055+.05*n2(vec2(a*3.,1.))+.02*n2(vec2(a*9.,2.));
   float near=.03+.055*n2(vec2(a*4.+9.,5.))+.014*n2(vec2(a*40.,3.))+.012*n2(vec2(a*130.,4.));
   c=mix(c,vec3(.012,.020,.036),smoothstep(.004,-.004,y-far));
-  float light=step(.985,h1(floor(vec2(a*160.,y*260.))))*step(y,near+.03)*step(.0,y-near);
+  float light=step(.985,h1(floor(vec2(a*160.,y*260.))))*step(near-.035,y)*step(y,near-.006);
   c=mix(c,vec3(.005,.009,.016),smoothstep(.002,-.002,y-near));
   c+=vec3(.5,.42,.26)*light*.4;
   gl_FragColor=vec4(c,1.);

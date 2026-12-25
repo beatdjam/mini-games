@@ -7,14 +7,14 @@ export const KUZE_SPOTS: School['spots'] = {
   // beside a wall that people pass
   trace: [
     spot('entrance', 0, 0.55, 5.2, EAST),
-    spot('hall1', 0, -7.0, 3.5, NORTH),
-    spot('hall1', 0, 20.6, 3.5, NORTH),
+    spot('hall1', 0, 17.3, 0.5, SOUTH),
+    spot('hall1', 0, -21.15, 0.5, SOUTH),
     spot('hall1', 0, -27.5, 0.6, SOUTH),
     spot('gym', 0, 23.5, -27, WEST),
-    spot('hall2', 1, -16.2, 3.5, NORTH),
-    spot('hall2', 1, 0, 3.5, NORTH),
-    spot('hall2', 1, 16.5, 0.5, SOUTH),
-    spot('library', 1, 9.2, 11.5, NORTH),
+    spot('hall2', 1, -21.15, 0.5, SOUTH),
+    spot('hall2', 1, -17.8, 0.5, SOUTH),
+    spot('hall2', 1, 17.3, 0.5, SOUTH),
+    spot('library', 1, 8.5, 10.7, EAST),
     spot('walk', 0, 21.5, -12.5, WEST),
   ],
   pool: [

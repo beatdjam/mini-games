@@ -52,7 +52,7 @@ void main(){ l=look; p=position; gl_Position=projectionMatrix*viewMatrix*vec4(po
 void main(){
   float edge=smoothstep(0.,.16,l.y)*smoothstep(1.,.84,l.y);
   float near=smoothstep(.3,2.2,length(p-cameraPosition));
-  float a=pow(1.-l.x,1.3)*edge*near*l.z*.036*(1.-.75*smoothstep(5.,20.,length(p-cameraPosition)));
+  float a=pow(max(1.-l.x,0.),1.3)*edge*near*l.z*.036*(1.-.75*smoothstep(5.,20.,length(p-cameraPosition)));
   gl_FragColor=vec4(vec3(.48,.66,1.)*a,1.);
 }`,
   });

@@ -269,7 +269,7 @@ function library(h: Hand): void {
   // books that fell, and nobody put back
   for (let i = 0; i < 26; i++) {
     const near = [14.4, 16.8][i % 2] + (roll() > 0.5 ? 1 : -1) * roll(0.4, 0.9);
-    b.paint([0x5d2f2a, 0x31425a, 0x3f5141, 0x6b5a3c][i % 4], { rough: 0.8 }, roll(0.6, 1.1));
+    b.paint([PAINT.bookRed, PAINT.bookBlue, PAINT.bookGreen, PAINT.bookBrown][i % 4], { rough: 0.8 }, roll(0.6, 1.1));
     const [px, pz, turn] = [near, roll(6.8, 10.6), roll(0, 6)];
     b.box(0.15, 0.03, 0.21, px, y + 0.016, pz, { ry: turn });
     b.paint(PAINT.paper, { rough: 0.95 }, 0.7).box(0.14, 0.02, 0.2, px + 0.006, y + 0.018, pz, { ry: turn });
@@ -627,6 +627,6 @@ function gym(h: Hand): void {
     24,
     6,
   );
-  b.paint(0x8a5230, { rough: 0.7 }).ball(0.122, 9.9, 0.122, -30.6, { seg: 16 });
+  b.paint(PAINT.ball, { rough: 0.7 }).ball(0.122, 9.9, 0.122, -30.6, { seg: 16 });
   scatter({ b, s, roll, y: 0, room }, 5, 6);
 }

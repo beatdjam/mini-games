@@ -275,6 +275,18 @@ export const switchShape: PropShape = ({ b, glow, rest }) => {
   glow.paint(PAINT.tube, {}, 0.5).box(0.006, 0.004, 0.003, 0, 1.22, z - 0.009);
 };
 
+// one leaf of the back gate, from its hinge at x = 0 towards +x
+export const BACK_LEAF = 1.24; // m
+export const backLeafShape: PropShape = ({ b, print }) => {
+  b.paint(PAINT.rust, { rough: 0.7, metal: 0.4 }, 0.5).box(BACK_LEAF - 0.02, 2, 0.03, BACK_LEAF / 2, 1.08, 0, {
+    c: 0.006,
+  });
+  b.paint(PAINT.steelDark, { rough: 0.5, metal: 0.6 });
+  for (const y of [0.25, 1.08, 1.9]) b.box(BACK_LEAF - 0.06, 0.07, 0.055, BACK_LEAF / 2, y, 0);
+  b.box(0.04, 0.2, 0.1, BACK_LEAF - 0.1, 1.15, 0);
+  for (const s of [-1, 1]) print('talisman', [BACK_LEAF * 0.6, 1.5, s * 0.032], s < 0 ? 0 : Math.PI, 0.12);
+};
+
 // The altar: everything comes out of one folding field case. Its front (-z) looks at the one who chants.
 export const altarShape: PropShape = ({ b, glow, print }) => {
   const steel = { rough: 0.45, metal: 0.6 };

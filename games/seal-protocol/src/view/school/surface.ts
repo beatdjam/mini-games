@@ -69,7 +69,7 @@ export function createShared(school: School, grunge: Skin): RoomFacts {
       uStreetView: { value: new THREE.Matrix4() },
       uStreetWay: { value: STREET_WAY },
       uStreetColor: { value: new THREE.Color(0.25, 0.33, 0.42) },
-      uSkyColor: { value: new THREE.Color(0.105, 0.165, 0.3) },
+      uSkyColor: { value: new THREE.Color(0.13, 0.2, 0.355) },
       uLampColor: { value: new THREE.Color(0.83, 0.95, 0.9) },
       uGrunge: { value: grunge.map },
     },
@@ -112,12 +112,19 @@ float streetSeen(vec3 p,vec3 n){
   vec3 c=(uStreetView*vec4(p+n*.05,1.)).xyz*.5+.5;
   if(c.x<0.||c.x>1.||c.y<0.||c.y>1.) return 0.;
   vec2 px=1./vec2(textureSize(uStreet,0));
-  float s=0.;
-  for(int j=0;j<3;j++) for(int i=0;i<3;i++){
-    vec2 at=c.xy+(vec2(float(i),float(j))-1.+vec2(.25,-.2))*px*1.15;
-    s+=step(c.z-.0012,unpackRGBAToDepth(texture2D(uStreet,at)));
-  }
-  return s/9.;
+  // four samples around a corner of the texels, weighed by how near they are
+  vec2 g=c.xy/px-.5, f=fract(g), o=(floor(g)+.5)*px;
+  vec4 lit=step(vec4(c.z-.0012),vec4(
+    unpackRGBAToDepth(texture2D(uStreet,o)), unpackRGBAToDepth(texture2D(uStreet,o+vec2(px.x,0.))),
+    unpackRGBAToDepth(texture2D(uStreet,o+vec2(0.,px.y))), unpackRGBAToDepth(texture2D(uStreet,o+px))));
+  return mix(mix(lit.x,lit.y,f.x),mix(lit.z,lit.w,f.x),f.y);
+}
+// what polished things reflect: a dark room with a pale window on its north side
+vec3 around(vec3 r,float rough){
+  vec2 w=abs(r.xy/max(-r.z,.01)-vec2(0.,.35))-vec2(1.1,.32);
+  float soft=.06+rough*1.6;
+  float pane=(1.-smoothstep(-soft,soft,max(w.x,w.y)))*step(r.z,0.)*mix(1.,.35,rough);
+  return mix(vec3(.012,.016,.024),vec3(.03,.045,.075),smoothstep(-.3,.8,r.y))+uSkyColor*2.2*pane;
 }
 // a row of windows, one in every four metres, seen in a floor that is not quite smooth
 float panes(vec2 at,vec2 range,float y0,float soft){
@@ -142,27 +149,34 @@ vec3 mirrored(vec3 p,vec3 r,float rough){
   return sum;
 }
 `;
-const beginLights = THREE.ShaderChunk.lights_fragment_begin.replace(
-  // (the point lights come first in the chunk: the lamps are baked into these surfaces, the rest of them shine)
-  'RE_Direct( directLight, geometry, material, reflectedLight );',
-  `#if UNROLLED_LOOP_INDEX >= ${LAMP_LIGHTS}
+const beginLights = THREE.ShaderChunk.lights_fragment_begin
+  // (a face that looks away from the moon needs no look at its shadows)
+  .replace(
+    'getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );',
+    'getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight ); directLight.visible = dot( geometry.normal, directLight.direction ) > 0.;',
+  )
+  .replace(
+    // (the point lights come first in the chunk: the lamps are baked into these surfaces, the rest of them shine)
+    'RE_Direct( directLight, geometry, material, reflectedLight );',
+    `#if UNROLLED_LOOP_INDEX >= ${LAMP_LIGHTS}
   RE_Direct( directLight, geometry, material, reflectedLight );
   #endif`,
-);
-const lighting = (floor: boolean, mirror: boolean): string => `
+  );
+const lighting = (floor: boolean, mirror: boolean, paint: boolean): string => `
 ${beginLights}
 vec3 wn=normalize(vWN);
 float dark=corners(vW,wn)*contact;
 irradiance*=dark;
 irradiance+=PI*dark*(uSkyColor*vBake.x+lampTint()*vBake.y*vBand.z);
 float street=dot(wn,-uStreetWay);
-if(street>0.&&vW.z>-1.){
+if(street>0.&&vW.z>3.8){
   directLight.color=uStreetColor*streetSeen(vW,wn);
   directLight.direction=(viewMatrix*vec4(-uStreetWay,0.)).xyz;
   directLight.visible=true;
   RE_Direct(directLight,geometry,material,reflectedLight);
 }
 reflectedLight.directDiffuse*=mix(1.,dark,.55);
+${paint ? 'radiance+=around(inverseTransformDirection(reflect(-geometry.viewDir,normal),viewMatrix),roughnessFactor)*dark*(.35+vBake.x*2.);' : ''}
 ${
   floor && mirror
     ? `if(wn.y>.9){
@@ -198,7 +212,7 @@ export function createSurface(shared: Shared, o: SurfaceOptions): THREE.MeshStan
   if (o.skin?.normal) material.normalScale.setScalar(o.bump ?? 1);
   const floor = !!o.floor;
   const paint = o.use === 'paint';
-  const lights = lighting(floor, !!o.mirror);
+  const lights = lighting(floor, !!o.mirror, paint);
   material.customProgramCacheKey = () => `school ${o.use} ${floor} ${!!o.mirror}`;
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, shared);
@@ -247,6 +261,7 @@ ${
         '#include <normal_fragment_maps>\nif(!(dot(normal,normal)>.5)) normal=normalize(vNormal);',
       )
       .replace('#include <lights_fragment_begin>', lights)
+      .replace('#include <lights_fragment_maps>', '')
       .replace(
         '#include <fog_fragment>',
         '#include <fog_fragment>\nif(isnan(gl_FragColor.r+gl_FragColor.g+gl_FragColor.b)) gl_FragColor.rgb=vec3(0.);',

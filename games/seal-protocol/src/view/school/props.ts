@@ -10,6 +10,8 @@ import { PAINT } from './paints.ts';
 import { backing, floorOf, roomAt, roomOf } from './plan.ts';
 import { Sheets, type Prints } from './prints.ts';
 import {
+  BACK_LEAF,
+  backLeafShape,
   RELICS,
   SUPPLIES,
   TRACES,
@@ -110,9 +112,23 @@ transformed.y+=up*(.02+.016*sin(t*1.7+position.x*9.)*sin(t*1.3+position.z*11.));
   const candle = new THREE.PointLight(PAINT.flame, 0, 7, 1.6);
   scene.add(candle);
 
+  // the back gate: two leaves that swing out once the sealing is over
+  const back = school.exits.back;
+  const garden = school.rooms.findIndex(r => r.id === back.room);
+  const leaves = [-1, 1].map(side => {
+    const at: Spot = { x: 0, z: 0, level: 0, yaw: 0, room: back.room };
+    const root = build(backLeafShape, at, { y: 0, back: 0, wall: false, ceiling: 3 }, 3);
+    // (its face, with the paper seal, looks into the garden)
+    root.position.set(back.x - side * BACK_LEAF, 0, -20);
+    root.rotation.y = side > 0 ? 0 : Math.PI;
+    scene.add(root);
+    return { root, side };
+  });
+  let open = 0;
+
   const placed: Placed[] = [];
   let owner: Prop[] | null = null; // the dive these things belong to
-  let altar: Placed | null = null;
+  let altar: (Placed & { x: number; z: number }) | null = null;
   let t = 0;
 
   function build(shape: PropShape, spot: Spot, rest: Rest, seed: number): THREE.Group {
@@ -192,15 +208,22 @@ transformed.y+=up*(.02+.016*sin(t*1.7+position.x*9.)*sin(t*1.3+position.z*11.));
         p.root.visible = !taken && rooms.has(p.room) && Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z) < FAR;
       }
       if (altar) altar.root.visible = rooms.has(altar.room);
+      for (const { root } of leaves) root.visible = rooms.has(garden);
     },
     update(g, dt) {
       t += dt;
       poolTime.value = t;
       if (g.props !== owner) put(g);
+      open += ((g.stage === 'leave' || g.stage === 'out' ? 1 : 0) - open) * Math.min(1, dt * 1.4);
+      for (const { root, side } of leaves) root.rotation.y = (side > 0 ? 0 : Math.PI) + side * open * 1.35;
       for (const p of placed) {
         if (!p.prop?.done) continue;
         p.gone += dt;
         if (p.prop.kind === 'pool') p.root.scale.setScalar(Math.max(0.001, 1 - p.gone / WASH));
+      }
+      if (altar && (altar.x !== g.altar?.x || altar.z !== g.altar.z)) {
+        drop(altar);
+        altar = null;
       }
       if (g.altar && !altar) {
         const { x, y, z } = g.altar;
@@ -208,13 +231,10 @@ transformed.y+=up*(.02+.016*sin(t*1.7+position.x*9.)*sin(t*1.3+position.z*11.));
         const root = build(altarShape, { ...spot, level: 0 }, { y: 0, back: 0, wall: false, ceiling: 3 }, 5);
         root.position.y = y;
         scene.add(root);
-        altar = { root, room: roomOf(school, x, y, z), prop: null, gone: 0 };
+        altar = { root, room: roomOf(school, x, y, z), prop: null, gone: 0, x, z };
         candle.position.set(x, y + 1.25, z);
-      } else if (!g.altar && altar) {
-        drop(altar);
-        altar = null;
       }
-      candle.intensity = altar ? 1.15 + 0.12 * Math.sin(t * 11) * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 23) : 0;
+      candle.intensity = altar ? 1.9 + 0.12 * Math.sin(t * 11) * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 23) : 0;
     },
     on(_e: GameEvent) {
       // (what is searched and set is read from the state)
