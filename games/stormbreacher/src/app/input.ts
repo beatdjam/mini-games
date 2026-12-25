@@ -1,5 +1,6 @@
 // Mouse, keys and touch. The mouse is held by the canvas in a sortie; everything can also be done from a trackpad and
 // keys, or with the fingers (touchLayer.ts). body.touch says which of the two the player uses now.
+import { createMouseFilter } from '@engine/core/index.ts';
 import { clamp } from '../logic/math.ts';
 import type { Controls } from '../logic/types.ts';
 import { createTouch } from './touchLayer.ts';
@@ -33,6 +34,7 @@ export interface Input {
 export function createInput(canvas: HTMLCanvasElement, hooks: InputHooks): Input {
   const keys = new Set<string>();
   const mouse = { fire: false, guard: false };
+  const realMove = createMouseFilter();
   let dash = false;
   let wanted = false; // the game holds the mouse on purpose
   let fingers = false; // the player plays by touch
@@ -76,9 +78,11 @@ export function createInput(canvas: HTMLCanvasElement, hooks: InputHooks): Input
     look.pitch = clamp(look.pitch + pitch, PITCH_MIN, PITCH_MAX);
   }
   addEventListener('mousemove', e => {
-    if (!document.pointerLockElement || !hooks.turning()) return;
+    if (!document.pointerLockElement) return;
+    const move = realMove(e.movementX, e.movementY, e.timeStamp);
+    if (!hooks.turning()) return;
     const k = LOOK * pace();
-    turn(-e.movementX * k, -e.movementY * k);
+    turn(-move.x * k, -move.y * k);
   });
   addEventListener('mousedown', e => {
     if (fingers) return;

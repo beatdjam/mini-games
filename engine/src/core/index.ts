@@ -38,6 +38,8 @@ export {
   yawToward,
 } from './util.ts';
 export type { Rng } from './util.ts';
+export { createMouseFilter } from './mousejump.ts';
+export type { MouseFilter, MouseMove } from './mousejump.ts';
 export { createStreams } from './streams.ts';
 export type { Streams } from './streams.ts';
 export { WORLD, clearWorld, groupOf, query, spawn, sweepWorld, worldGroup } from './world.ts';
