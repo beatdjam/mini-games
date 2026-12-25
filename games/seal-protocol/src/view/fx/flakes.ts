@@ -84,7 +84,7 @@ export function createFlakes(fog: THREE.FogExp2 | null): Flakes {
         // a wet glint when a splinter of glass turns past the light
         float glint=iAxis.w>2.5&&iAxis.w<3.5?pow(abs(dot(n,normalize(away+normalize(p-cameraPosition)))),40.)*9.:0.;
         vC=(iTint.rgb*(airLight(p)*(face+glint)+iTint.w))*exp(-uFog*uFog*m.z*m.z);
-        vMore=vec4(iAxis.w,iSize.z,iSize.w,iPlace.x*7.3+iAxis.x*31.);
+        vMore=vec4(iAxis.w,iSize.z*smoothstep(.35,1.3,-m.z),iSize.w,iPlace.x*7.3+iAxis.x*31.);
         gl_Position=projectionMatrix*m;
       }`,
     fragmentShader: `

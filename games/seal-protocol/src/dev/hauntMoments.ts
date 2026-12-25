@@ -195,7 +195,7 @@ const range = (name: string, ammo: AmmoId): Moment => ({
     const z = -3.2 - (n % 5) * 0.45;
     const y = 1.1 + ((n * 7) % 5) * 0.16;
     const to = [
-      { x: 1.7, y, z },
+      { x: 1.62, y, z },
       { x: -1.7, y: y + 0.3, z: z - 0.4 },
       { x: ((n % 7) - 3) * 0.15, y: 0, z: z + 0.6 },
     ][n % 3];
@@ -236,3 +236,51 @@ MOMENTS.push(
     },
   },
 );
+
+// shot while on its guard, then lured and shot while it is open. `open` stands in for the value the rules will set.
+const lure = (name: string, kind: KindId, state: 'hunt' | 'roam', z = -4.5): Moment => ({
+  name,
+  kind,
+  start({ g }) {
+    Object.assign(g.anomaly, { x: 0.1, z, state, yaw: Math.PI, charge: 0.4, open: 0 });
+  },
+  tick({ g, say, shoot }, t, dt) {
+    const a = g.anomaly as World['g']['anomaly'] & { open?: number };
+    const crossed = (at: number): boolean => t - dt < at && t >= at;
+    if (kind === 'mikaeri') a.charge = t > 1.5 ? 1 : 0;
+    if (crossed(1.5) || crossed(3.8)) {
+      a.open = t < 2 ? 1 : 0;
+      // the rules' own type gains these two words later
+      say({ type: 'anomaly', what: (t < 2 ? 'open' : 'shut') as 'hunt' });
+    }
+    if (t > 0.5 && t < 3.6 && (t < 1.2 || t > 2.3) && Math.floor(t * 7) !== Math.floor((t - dt) * 7)) {
+      if (a.open) a.bind = Math.min(95, a.bind + 10);
+      shoot('paper', { x: a.x + Math.sin(t * 40) * 0.08, y: 1.25, z: a.z + 0.2 }, 'anomaly');
+    }
+  },
+});
+MOMENTS.push(
+  lure('mikaeri open', 'mikaeri', 'hunt'),
+  lure('yobi open', 'yobigoe', 'roam'),
+  lure('hikui open', 'hikui', 'hunt'),
+  lure('mikaeri open far', 'mikaeri', 'hunt', -14),
+  lure('yobi open far', 'yobigoe', 'roam', -14),
+  lure('hikui open far', 'hikui', 'hunt', -14),
+);
+
+// the heaviest frame there can be: eight residues, a bound anomaly, the altar at work and a gun that does not stop
+MOMENTS.push({
+  name: 'crowd',
+  kind: 'yobigoe',
+  start({ g, foe }) {
+    Object.assign(g.anomaly, { x: 0, z: -5, state: 'bound', yaw: Math.PI, bind: 90 });
+    g.altar = { x: 0, y: 0, z: -2.6, place: 'music', chant: 8 };
+    g.p.doing = 'chant';
+    const kinds: FoeKind[] = ['shade', 'crawler', 'veil'];
+    for (let i = 0; i < 8; i++) foe(kinds[i % 3], -1.2 + (i % 3) * 1.2, -7 - i * 0.8);
+  },
+  tick({ g, shoot }, t, dt) {
+    for (const f of g.foes) f.z += dt * 0.6;
+    if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) shoot('iron', { x: 0, y: 1.2, z: -4.8 }, 'anomaly');
+  },
+});

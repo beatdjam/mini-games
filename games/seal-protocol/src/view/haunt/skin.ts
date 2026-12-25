@@ -19,6 +19,7 @@ export interface SkinLook {
   tall: number; // m, for what goes from the head or the feet
   sheet?: boolean; // both sides are seen
   body?: string; // more GLSL: may change `diffuseColor`, `lit` (inner light) and may discard
+  seam?: string; // GLSL: above 0 where the figure splits open, as `vOpen` grows; `lens` draws a slit
   sway?: string; // GLSL that may move `transformed` in the model before the bones
 }
 interface Clock {
@@ -38,6 +39,7 @@ mat4 bones(){return boneAt(aBone.x)*aBy.x+boneAt(aBone.y)*aBy.y+boneAt(aBone.z)*
 const SHARED_VERTEX = `
 varying vec3 vRest;
 varying vec4 vGuise,vMore;
+varying float vOpen;
 uniform float uTime;`;
 const FADE = `
 uniform float uTall,uTime;
@@ -67,12 +69,13 @@ export function skin(look: SkinLook) {
     };
     const side = look.sheet ? THREE.DoubleSide : THREE.FrontSide;
     const main = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, side });
-    const key = `${look.body ?? ''}|${look.sway ?? ''}|${look.sheet ? 2 : 1}`;
+    const key = `${look.body ?? ''}|${look.sway ?? ''}|${look.seam ?? ''}|${look.sheet ? 2 : 1}`;
     main.customProgramCacheKey = () => `skin ${key}`;
     const place = `
       vRest=position;
       vGuise=cell(uSize.z*3.);
       vMore=cell(uSize.z*3.+1.);
+      vOpen=cell(uSize.z*3.+2.).x;
       vec3 transformed=vec3(position);
       ${look.sway ?? ''}
       transformed=(bones()*vec4(transformed,1.)).xyz;`;
@@ -92,7 +95,14 @@ export function skin(look: SkinLook) {
           varying vec4 vLook;
           uniform vec3 uRim,uEdge,uInner,uBack;
           uniform vec2 uRelief;
-          ${FADE}`,
+          varying float vOpen;
+          ${FADE}
+          // a slit about c, r wide and tall when it is fully open, with a torn edge
+          float lens(vec2 p,vec2 c,vec2 r){
+            float k=1.-pow((p.y-c.y)/r.y,2.);
+            float torn=(n3(vec3(p*vec2(12.,34.),2.))-.5)*.3;
+            return k<=0.||vOpen<.01?-1.:1.+torn-abs(p.x-c.x)/(r.x*vOpen*k+.0001);
+          }`,
         )
         .replace(
           '#include <lights_physical_pars_fragment>',
@@ -116,6 +126,10 @@ export function skin(look: SkinLook) {
           float fine=n3(vRest*uRelief.y);
           diffuseColor.rgb*=mix(.62,1.28,dirt)*mix(.86,1.1,fine);
           ${look.body ?? ''}
+          float split=${look.seam ?? '-1.'};
+          float inside=smoothstep(0.,.12,split);
+          float torn=smoothstep(-.4,0.,split)*(1.-inside);
+          diffuseColor.rgb*=1.-max(torn,inside)*.9;
           // paper: pasted sheets that spread over the figure until nothing else is left
           vec3 pp=vRest*vec3(9.,6.,9.); pp.xz=mat2(.8,.6,-.6,.8)*pp.xz;
           float sheet=h31(floor(pp)+3.);
@@ -151,7 +165,10 @@ export function skin(look: SkinLook) {
           `{
             float facing=abs(dot(normalize(vViewPosition),normal));
             totalEmissiveRadiance+=uRim*pow(1.-facing,3.)*(1.-white*.5)*(.6+.4*dirt);
-            totalEmissiveRadiance+=uInner*lit;
+            totalEmissiveRadiance+=uInner*lit*(1.-inside);
+            // leaves of white paper, one behind the other, lit from deep inside
+            float leaf=.5+.5*sin(vRest.y*130.+n3(vRest*14.)*9.);
+            totalEmissiveRadiance+=vec3(1.75,1.62,1.36)*inside*(.4+.6*leaf)*(.5+.5*clamp(split,0.,1.))*(1.-white);
             totalEmissiveRadiance+=vec3(1.,.93,.82)*vGuise.y*(.06+.94*pow(1.-facing,1.6));
             float edge=smoothstep(.09,0.,left)*step(.001,vGuise.x);
             diffuseColor.rgb*=1.-edge*.9*(1.-white);

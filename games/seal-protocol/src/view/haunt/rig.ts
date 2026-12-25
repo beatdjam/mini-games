@@ -161,6 +161,7 @@ export interface Guise {
   seed: number;
   tear: number; // 0..1: holes in the cloth
   rise: number; // which end goes first: 1 from the head, -1 from the feet
+  open: number; // 0..1: how far the figure has split, so that the paper-white inside shows
 }
 export const newGuise = (seed = 0): Guise => ({
   fade: 0,
@@ -171,6 +172,7 @@ export const newGuise = (seed = 0): Guise => ({
   seed,
   tear: 0,
   rise: 1,
+  open: 0,
 });
 
 export class Crowd {
@@ -187,7 +189,7 @@ export class Crowd {
     make: (texture: THREE.DataTexture, width: number, height: number, bones: number) => CrowdMaterials,
     shadow = true,
   ) {
-    this.width = bones * 3 + 2;
+    this.width = bones * 3 + 3;
     this.data = new Float32Array(this.width * cap * 4);
     this.texture = new THREE.DataTexture(this.data, this.width, cap, THREE.RGBAFormat, THREE.FloatType);
     const g = new THREE.InstancedBufferGeometry();
@@ -220,6 +222,7 @@ export class Crowd {
     this.data[o + 5] = guise.seed;
     this.data[o + 6] = guise.tear;
     this.data[o + 7] = guise.rise;
+    this.data[o + 8] = guise.open;
     this.n++;
   }
   end(): void {

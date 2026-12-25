@@ -2,7 +2,7 @@
 // Events start things; what goes on for a while (an altar at work, a haunt that scatters) is read from the state.
 import * as THREE from 'three';
 import type { AmmoId } from '../data/ids.ts';
-import type { Game, GameEvent, Prop, Vec } from '../logic/types.ts';
+import type { Anomaly, Game, GameEvent, Prop, Vec } from '../logic/types.ts';
 import type { FxView, Stage } from './contract.ts';
 import { AIR, torchFrom } from './fx/air.ts';
 import { createDust } from './fx/dust.ts';
@@ -30,6 +30,7 @@ const CHIP: Record<Stuff, Rgb> = {
   glass: [0.32, 0.4, 0.46],
   metal: [0.2, 0.2, 0.21],
 };
+const WOOD_DUST: Rgb = [0.17, 0.15, 0.13];
 const TRACER: Record<AmmoId, Rgb> = {
   ball: [3.2, 2.0, 0.85],
   salt: [2.3, 2.7, 3.1],
@@ -37,7 +38,9 @@ const TRACER: Record<AmmoId, Rgb> = {
   paper: [2.8, 2.3, 1.5],
 };
 const CHANT_FOR = 12; // s of chanting that fill the light
-const FLASH = 5.5; // the light of a shot, at its brightest
+const FLASH = 2.6;
+// the rules tell how far the anomaly is off its guard, 0..1
+const openOf = (g: Game): boolean => ((g.anomaly as Anomaly & { open?: number }).open ?? 0) > 0.1; // the light of a shot, at its brightest
 
 export function createFx(stage: Stage): FxView {
   const { scene } = stage;
@@ -169,6 +172,61 @@ export function createFx(stage: Stage): FxView {
       Object.assign(f, { vx: nx * 0.8, vy: 0.6, vz: nz * 0.8, color: PAPER, burn: 0.9, floor: floorBelow(at.y) });
     } else shine(STAR, at, 0.2, [2.6, 1.7, 0.8], 0.05);
   };
+  // On its guard: the round breaks on a hard black skin and flies off.
+  const glance = (at: Vec, back: [number, number, number]): void => {
+    spray('chip', 7, at, back[0], back[1] + 0.35, back[2], 3.4, 0.03, SOOT, 1.1);
+    smoke(at, back[0], back[1], back[2], 0.7, 0.07, 0.34, SOOT, 0.8, 0.4);
+    const w = look.rand(-1, 1);
+    sparks(
+      2,
+      at,
+      back[0] * 0.3 + back[2] * w,
+      look.rand(0.2, 1),
+      back[2] * 0.3 - back[0] * w,
+      8,
+      [0.9, 0.42, 0.2],
+      0.16,
+    );
+  };
+  // Off its guard: papers and straw rush in from all sides and sink into the opening.
+  const bite = (e: Shot, back: [number, number, number]): void => {
+    const { to } = e;
+    shine(STAR, to, 0.6, [1.9, 1.75, 1.45], 0.07);
+    shine(HALO, to, 0.85, [0.42, 0.37, 0.28], 0.13, 0.08);
+    for (let i = 0; i < 13; i++) {
+      const w = look.rand(0, 6.28);
+      const u = look.rand(-0.6, 1);
+      const s = Math.sqrt(1 - Math.min(1, u * u));
+      const far = look.rand(0.55, 1.15);
+      const life = look.rand(0.13, 0.24);
+      const [x, y, z] = [Math.cos(w) * s + back[0] * 0.6, u, Math.sin(w) * s + back[2] * 0.6];
+      if (i < 7) {
+        const f = flakes.add('paper', to.x + x * far, to.y + y * far, to.z + z * far, life, 0.085);
+        // the air slows a paper, so it starts faster than the way asks for
+        Object.assign(f, {
+          vx: (-x * far * 1.25) / life,
+          vy: (-y * far * 1.25) / life,
+          vz: (-z * far * 1.25) / life,
+          color: PAPER,
+          glow: 0.8,
+          wide: 0.045,
+          long: 0.14,
+        });
+      } else {
+        const r = streaks.add(to.x + x * far, to.y + y * far, to.z + z * far, life * 1.4);
+        Object.assign(r, {
+          vx: (-x * far) / life,
+          vy: (-y * far) / life,
+          vz: (-z * far) / life,
+          far,
+          wide: 0.016,
+          tail: 0.07,
+          color: [1.5, 1.05, 0.5],
+        });
+      }
+    }
+    spray('paper', 5, to, back[0], 0.4, back[2], 1.8, 0.05, PAPER, 1.8);
+  };
   const strike = (e: Shot, g: Game): void => {
     const { to, from } = e;
     const dx = to.x - from.x;
@@ -179,7 +237,7 @@ export function createFx(stage: Stage): FxView {
     if (e.hit === 'wall') {
       const s = surfaceAt(g.school, from, to);
       load(e.ammo, to, s.nx, s.ny, s.nz);
-      marks.add(s.stuff, to, s.nx, s.ny, s.nz, s.stuff === 'glass' ? 0.42 : s.stuff === 'wood' ? 0.24 : 0.17);
+      marks.add(s.stuff, to, s.nx, s.ny, s.nz, s.stuff === 'glass' ? 0.42 : s.stuff === 'wood' ? 0.26 : 0.24);
       if (e.ammo === 'salt') marks.add('salt', to, s.nx, s.ny, s.nz, 0.4);
       if (e.ammo === 'paper') marks.add('charm', to, s.nx, s.ny, s.nz, 0.26);
       const chip = s.stuff === 'glass' ? 'glass' : 'chip';
@@ -197,11 +255,22 @@ export function createFx(stage: Stage): FxView {
       if (s.stuff === 'metal') sparks(7, to, s.nx, s.ny, s.nz, 4.5, EMBER, 0.4);
       if (s.stuff !== 'glass')
         for (let i = 0; i < 3; i++)
-          smoke(to, s.nx, s.ny, s.nz, 0.7 + i * 0.5, 0.08, 0.5 + i * 0.14, CHIP[s.stuff], 0.5, 0.9);
+          smoke(
+            to,
+            s.nx,
+            s.ny,
+            s.nz,
+            0.7 + i * 0.5,
+            0.08,
+            0.5 + i * 0.14,
+            s.stuff === 'wood' ? WOOD_DUST : CHIP[s.stuff],
+            0.5,
+            0.9,
+          );
       return;
     }
     if (e.hit === 'none') return;
-    load(e.ammo, to, ...back);
+    if (e.hit !== 'anomaly' || openOf(g) || g.anomaly.state === 'bound') load(e.ammo, to, ...back);
     if (e.hit === 'pool') {
       spray('ash', 9, to, 0, 1, 0, 1.9, 0.035, SOOT, 0.7);
       smoke(to, 0, 1, 0, 0.5, 0.15, 0.7, SOOT, 0.7, 0.8);
@@ -211,14 +280,18 @@ export function createFx(stage: Stage): FxView {
       spray('cloth', 5, to, ...back, 1.4, 0.075, CLOTH, 2.2);
       return;
     }
+    if (e.hit === 'anomaly') {
+      if (openOf(g) || g.anomaly.state === 'bound') bite(e, back);
+      else glance(to, back);
+      return;
+    }
     // a body: ash is knocked out of the far side, and a little comes back
     const strong = e.hit === 'head' ? 2 : 1;
-    const dark = e.hit === 'anomaly' ? SOOT : ASH;
-    spray('ash', 9 * strong, to, -back[0], -back[1] + 0.3, -back[2], 2.6, 0.04, dark, 1.4);
-    spray('ash', 4 * strong, to, ...back, 1.3, 0.03, dark, 1.2);
-    for (let i = 0; i < 2 * strong; i++) smoke(to, -back[0], -back[1], -back[2], 1.4, 0.16, 0.75, dark, 0.75, 0.6);
+    spray('ash', 9 * strong, to, -back[0], -back[1] + 0.3, -back[2], 2.6, 0.04, ASH, 1.4);
+    spray('ash', 4 * strong, to, ...back, 1.3, 0.03, ASH, 1.2);
+    for (let i = 0; i < 2 * strong; i++) smoke(to, -back[0], -back[1], -back[2], 1.4, 0.16, 0.75, ASH, 0.75, 0.6);
     if (e.hit === 'head') {
-      shine(HALO, to, 0.2, [1.5, 1.35, 1.1], 0.16, 4.4);
+      shine(HALO, to, 0.22, [0.5, 0.45, 0.38], 0.1, 2.6);
       shine(STAR, to, 0.6, [2.3, 1.9, 1.3], 0.08);
       sparks(6, to, -back[0], 0.4, -back[2], 4, [2, 1.6, 1.1], 0.35);
     }
@@ -292,8 +365,8 @@ export function createFx(stage: Stage): FxView {
   // black water that has been answered with the right round: it boils up white and is gone
   const wash = (p: Prop): void => {
     marks.add('wet', { x: p.x, y: p.y + 0.004, z: p.z }, 0, 1, 0, 1.35);
-    rings.add(p.x, p.y + 0.03, p.z, 2.2, 0.8, [1.2, 1.3, 1.4], 0, 0.8);
-    shine(SOFT, { x: p.x, y: p.y + 0.25, z: p.z }, 1.8, [0.8, 0.9, 1], 0.5, 1.3);
+    rings.add(p.x, p.y + 0.03, p.z, 2.2, 0.8, [0.5, 0.55, 0.62], 0, 0.8);
+    shine(SOFT, { x: p.x, y: p.y + 0.25, z: p.z }, 0.9, [0.45, 0.5, 0.58], 0.4, 1.5);
     for (let i = 0; i < 26; i++) {
       const w = look.rand(0, 6.28);
       const r = look.rand(0, 0.6);
@@ -314,9 +387,12 @@ export function createFx(stage: Stage): FxView {
     }
     const done = clamp01(a.chant / CHANT_FOR);
     const flick = 0.9 + 0.1 * Math.sin(t * 11 + Math.sin(t * 5) * 2);
-    const power = (0.18 + chant * (0.5 + done * 1.3)) * flick * (ended >= 0 ? 1 - step01(ended, 0, 1.2) : 1);
+    const power =
+      (0.18 + chant * (0.5 + done * 1.3)) *
+      flick *
+      (ended >= 0 ? 1 - step01(ended, END.scatter[0] - 0.4, END.scatter[0] + 1) : 1);
     flame.position.set(a.x, a.y + 1.05, a.z);
-    flame.intensity = power * 1.7;
+    flame.intensity = power;
     AIR.uFlame.value.set(a.x, a.y + 1.05, a.z, power * 1.5);
     if (chant < 0.05) return;
     pulse -= dt;
@@ -364,8 +440,8 @@ export function createFx(stage: Stage): FxView {
     ended = Math.max(0, ended) + dt;
     const crossed = (at: number): boolean => was < at && ended >= at;
     if (crossed(END.scatter[0])) {
-      rings.add(a.x, a.y + 0.05, a.z, 7, 2.6, [0.42, 0.4, 0.36], 0, 0.6);
-      shine(SOFT, { x: a.x, y: a.y + 1.3, z: a.z }, 2.6, [0.5, 0.48, 0.42], 1.4, 1.5);
+      rings.add(a.x, a.y + 0.05, a.z, 7, 2.6, [0.16, 0.15, 0.13], 0, 0.6);
+      shine(SOFT, { x: a.x, y: a.y + 1.3, z: a.z }, 1.5, [0.22, 0.21, 0.18], 1.2, 1.6);
     }
     if (ended > END.scatter[0] && ended < END.scatter[1]) {
       // from the head down, as the figure goes
@@ -390,7 +466,7 @@ export function createFx(stage: Stage): FxView {
           vy: look.rand(0.6, 2.2),
           lift: 1.1,
           color: PAPER,
-          glow: 0.07,
+          glow: 0.34,
           floor: a.y,
         });
       }
@@ -497,7 +573,16 @@ export function createFx(stage: Stage): FxView {
             rings.add(e.at.x, y + 0.03, e.at.z, 1.1, 1.1, [0.16, 0.05, 0.03]);
           }
           break;
-        case 'anomaly':
+        case 'anomaly': {
+          const what: string = e.what;
+          if (what === 'open') {
+            const m = { x: a.x - Math.sin(a.yaw) * 0.3, y: a.y + 1.2, z: a.z - Math.cos(a.yaw) * 0.3 };
+            shine(SOFT, m, 1.1, [0.9, 0.82, 0.66], 0.3, 1.6);
+            spray('paper', 14, m, -Math.sin(a.yaw), 0.4, -Math.cos(a.yaw), 1.7, 0.05, PAPER, 2.4);
+          } else if (what === 'shut') {
+            for (let i = 0; i < 6; i++)
+              smoke({ x: a.x, y: a.y + 0.7 + i * 0.15, z: a.z }, 0, 0.1, 0, 0.8, 0.2, 0.8, SOOT, 0.7, 0.6);
+          }
           if (e.what === 'loose' || e.what === 'rage') burst(a, e.what === 'rage');
           else if (e.what === 'appear' || e.what === 'gone') {
             for (let i = 0; i < 12; i++)
@@ -518,10 +603,11 @@ export function createFx(stage: Stage): FxView {
             spray('paper', 18, { x: a.x, y: a.y + 1.3, z: a.z }, 0, 0.3, 0, 3.2, 0.06, PAPER, 2.6);
           }
           break;
+        }
         case 'bell': {
           // the nearer the true place, the more rings, the farther and the brighter
           const n = 1 + Math.round(e.answer * 4);
-          const k = 0.16 + e.answer * 0.85;
+          const k = 0.1 + e.answer * 0.42;
           for (let i = 0; i < n; i++)
             rings.add(
               g.p.x,

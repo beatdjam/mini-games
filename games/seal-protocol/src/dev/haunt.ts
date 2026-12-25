@@ -26,7 +26,10 @@ const player = (): Player => ({
   nextAmmo: 'ball', spread: 0, bandages: 2, bellT: 99, hurtT: 99,
 }); // prettier-ignore
 
+const before = new Set(stage.scene.children);
+const born = performance.now();
 const parts: Part[] = [createHaunt(stage.scene), createFx(stage)];
+const made = performance.now() - born; // ms to build what does not depend on the anomaly
 let world: World;
 let moment: Moment = MOMENTS[0];
 let t = 0;
@@ -65,7 +68,7 @@ function newWorld(kind: KindId): World {
     },
   };
 }
-export type View = 'shoulder' | 'mid' | 'near' | 'side' | 'low' | 'front';
+export type View = 'shoulder' | 'mid' | 'gun' | 'near' | 'side' | 'low' | 'front';
 let view: View = 'shoulder';
 
 function camera(): void {
@@ -77,6 +80,12 @@ function camera(): void {
     const k = Math.cos(p.yaw);
     c.position.set(p.x + s * 1.5 + k * 0.42, p.y + 1.62, p.z + k * 1.5 - s * 0.42);
     c.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+    return;
+  }
+  if (view === 'gun') {
+    // beside the right wall, close to what is shot at
+    c.position.set(0.5, 1.45, -1.6);
+    c.lookAt(1.1, 0.95, -4.4);
     return;
   }
   const away = {
@@ -93,9 +102,11 @@ function camera(): void {
 function start(m: Moment): void {
   moment = m;
   t = 0;
+  slowest = 0;
   world = newWorld(m.kind);
   moment.start(world);
 }
+let slowest = 0; // ms, the longest update of the moment: its first, which builds the anomaly
 let cost = 0; // ms a frame, smoothed
 function step(dt: number): void {
   const { g } = world;
@@ -108,6 +119,7 @@ function step(dt: number): void {
   camera();
   const from = performance.now();
   for (const p of parts) p.update(g, dt);
+  slowest = Math.max(slowest, performance.now() - from);
   cost += (performance.now() - from - cost) * 0.05;
 }
 const bar = document.getElementById('bar') as HTMLDivElement;
@@ -152,6 +164,7 @@ declare global {
     dev: {
       shoot: (name: string, times: number[], from?: View) => string[];
       report: typeof report;
+      own: () => { calls: number; triangles: number; made: number; slowest: number }; // what the haunts and the effects add
       bench: () => { mean: number; worst: number };
     };
   }
@@ -170,12 +183,22 @@ window.dev = {
     });
   },
   report,
+  own() {
+    const all = report();
+    const mine = stage.scene.children.filter(c => !before.has(c) && c.visible);
+    for (const c of mine) c.visible = false;
+    stage.render(0);
+    const bare = report();
+    for (const c of mine) c.visible = true;
+    return { calls: all.calls - bare.calls, triangles: all.triangles - bare.triangles, made, slowest };
+  },
   bench() {
+    // the moment goes on as it does on the page, so shots and falls are part of the time
     let sum = 0;
     let worst = 0;
     for (let i = 0; i < 600; i++) {
       const from = performance.now();
-      for (const p of parts) p.update(world.g, 1 / 60);
+      step(1 / 60);
       const ms = performance.now() - from;
       sum += ms;
       worst = Math.max(worst, ms);

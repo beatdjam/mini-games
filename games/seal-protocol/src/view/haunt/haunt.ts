@@ -23,6 +23,8 @@ const AWAY: AnomalyState[] = ['hidden', 'sign', 'gone'];
 const HOLD = 0.05; // s a hit holds it still
 const HOLD_GAP = 0.13; // s before the next hit may, so that a burst does not freeze it
 const LAMP = 1.5;
+// how far it has opened, 0..1; the rules set it while the anomaly is lured by its own rule
+const openOf = (a: Anomaly & { open?: number }): number => clamp01(a.open ?? 0);
 const WARM = 3; // frames drawn unseen at first, so that nothing has to be compiled when it appears
 
 export function createHaunt(scene: THREE.Scene): HauntView {
@@ -86,7 +88,7 @@ export function createHaunt(scene: THREE.Scene): HauntView {
       shake *= Math.exp(-14 * dt);
       const step = held > 0 ? 0 : dt;
       own += step;
-      mood ??= { g, a: now, dt, t, tight: 0, reel: 0, strike: 0, calm: 0, away: { x: 0, z: 0 }, floor: 0 };
+      mood ??= { g, a: now, dt, t, tight: 0, reel: 0, strike: 0, open: 0, calm: 0, away: { x: 0, z: 0 }, floor: 0 };
       const m = mood;
       m.g = g;
       m.dt = step;
@@ -99,6 +101,9 @@ export function createHaunt(scene: THREE.Scene): HauntView {
       bound = a.state === 'bound' || over ? Math.max(bound, 0) + dt : -1;
       m.tight = lerp(m.tight, bound >= 0 ? 0.6 + 0.4 * clamp01(a.bind / 100) : 0, ease(bound >= 0 ? 14 : 8, dt));
       m.calm = over ? step01(ended, 0.15, END.still) : 0;
+      const open = away || over || bound >= 0 ? 0 : openOf(a);
+      // it tears open at once and closes slower, so that the eye catches it
+      m.open = lerp(m.open, open, ease(open > m.open ? 16 : 9, dt));
       const jitter = shake * (Math.sin(t * 260) > 0 ? 1 : -1);
       now.x += Math.cos(now.yaw) * jitter;
       now.z -= Math.sin(now.yaw) * jitter;
@@ -108,12 +113,13 @@ export function createHaunt(scene: THREE.Scene): HauntView {
       guise.paper = over ? step01(ended, END.white[0], END.white[1]) : 0;
       guise.fade = over ? step01(ended, END.scatter[0], END.scatter[1]) : fade;
       guise.rise = over || !away ? 1 : -1;
+      guise.open = m.open;
       guise.burn = over ? 1 : a.kind === 'hikui' ? 0.9 : 0.25;
       const seen = guise.fade < 1 || frames <= WARM;
       body.root.visible = seen;
       if (seen) body.move(m);
 
-      hold.bind = over ? 1 : clamp01(now.bind / 100);
+      hold.bind = over ? (ended < END.scatter[0] ? 1 : 0) : clamp01(now.bind / 100);
       hold.bound = over && ended > END.scatter[0] ? -1 : bound;
       hold.calm = m.calm;
       hold.t = t;
@@ -125,12 +131,18 @@ export function createHaunt(scene: THREE.Scene): HauntView {
       const shine = farewell.update(a.kind, now, over ? ended : -1, t);
       if (shine > 0) {
         lamp.color.setHex(0xbfd0ff);
-        lamp.intensity = shine * 0.5;
+        lamp.intensity = shine * 0.28;
         lamp.position.set(now.x - Math.sin(now.yaw) * 0.7, now.y + 1.5, now.z - Math.cos(now.yaw) * 0.7);
       } else {
         lamp.color.setHex(body.light.color);
         lamp.intensity = seen ? body.light.power * LAMP * (1 - guise.fade) * (1 - guise.paper) : 0;
         lamp.position.copy(body.light.at);
+        if (m.open > 0.02) {
+          // the light that falls out of it reaches the walls: seen from the far end of a corridor
+          lamp.color.setHex(0xfff0d2);
+          lamp.intensity = m.open * 0.75;
+          body.rig.place(body.girths[1].bone, lamp.position, 0, 0, -0.55);
+        }
       }
     },
     on(e) {
@@ -142,13 +154,20 @@ export function createHaunt(scene: THREE.Scene): HauntView {
         const l = Math.hypot(dx, dz) || 1;
         mood.away.x = (dx * Math.cos(now.yaw) - dz * Math.sin(now.yaw)) / l;
         mood.away.z = (dx * Math.sin(now.yaw) + dz * Math.cos(now.yaw)) / l;
+        // on its guard a round only glances off; off its guard it bites, and the whole body answers
+        const bites = mood.open > 0.1 || now.state === 'bound';
+        if (!bites) {
+          shake = Math.max(shake, 0.014);
+          mood.reel = Math.min(1, mood.reel + 0.1);
+          return;
+        }
         if (sinceHeld > HOLD_GAP) {
           held = HOLD;
           sinceHeld = 0;
         }
-        shake = 0.05;
-        body.guise.flash = 0.3;
-        mood.reel = Math.min(1, mood.reel + 0.4);
+        shake = 0.06;
+        body.guise.flash = 0.28;
+        mood.reel = Math.min(1.1, mood.reel + 0.5);
       }
       if (e.type !== 'anomaly') return;
       if (e.what === 'reel') mood.reel = 1.25;

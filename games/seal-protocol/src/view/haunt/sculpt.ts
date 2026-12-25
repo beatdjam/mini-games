@@ -176,10 +176,23 @@ export class Sculpt {
     return d;
   }
 
+  // The distances of the shapes at one point are asked for three times over, so they are kept.
+  private readonly kept: number[] = [];
+  private least(x: number, y: number, z: number): number {
+    let least = 10;
+    this.ops.forEach((op, i) => {
+      const near = length3(x - op.c[0], y - op.c[1], z - op.c[2]) - op.r;
+      // too far off to give the point its colour or its bones
+      const d = near > 0.15 ? near : op.f(x, y, z);
+      this.kept[i] = d;
+      if (!op.carve) least = Math.min(least, d);
+    });
+    return least;
+  }
+
   // colour and surface at a point of the skin
   look(x: number, y: number, z: number, out: Paint): void {
-    let least = 10;
-    for (const op of this.ops) if (!op.carve) least = Math.min(least, op.f(x, y, z));
+    const least = this.least(x, y, z);
     let sum = 0;
     out.color = [0, 0, 0];
     out.rough = 0;
@@ -194,9 +207,10 @@ export class Sculpt {
       out.thin += p.thin * w;
       out.glow += p.glow * w;
     };
-    for (const op of this.ops) {
+    for (let i = 0; i < this.ops.length; i++) {
+      const op = this.ops[i];
       if (!op.paint) continue;
-      const e = op.f(x, y, z);
+      const e = this.kept[i];
       if (op.carve) {
         const w = Math.exp(-Math.max(e - 0.002, 0) / 0.0025) * 40;
         if (w > 0.05) blend(op.paint, w);
@@ -214,11 +228,11 @@ export class Sculpt {
 
   bones(x: number, y: number, z: number, soft: number): Map<number, number> {
     const found = new Map<number, number>();
-    let least = 10;
-    for (const op of this.ops) if (!op.carve) least = Math.min(least, op.f(x, y, z));
-    for (const op of this.ops) {
+    const least = this.least(x, y, z);
+    for (let i = 0; i < this.ops.length; i++) {
+      const op = this.ops[i];
       if (op.carve || op.skin === null) continue;
-      const w = Math.exp(-(op.f(x, y, z) - least) / soft);
+      const w = Math.exp(-(this.kept[i] - least) / soft);
       if (w < 0.01) continue;
       const add = (bone: number, weight: number): void => {
         if (weight > 0) found.set(bone, (found.get(bone) ?? 0) + weight * w);

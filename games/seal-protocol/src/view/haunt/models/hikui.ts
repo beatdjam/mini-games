@@ -217,6 +217,7 @@ export const HIKUI: Model = {
     back: [0.5, 0.2, 0.07],
     tall: TALL,
     sheet: true,
+    seam: '(vRest.z<.05&&abs(vRest.x)<.24&&vLook.y>-.5)?lens(vRest.xy,vec2(0.,1.04),vec2(.15,.34)):-1.',
     body: `
         if(vLook.y<-1.5){
           // feathered horns

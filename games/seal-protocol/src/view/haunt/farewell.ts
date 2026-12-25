@@ -46,8 +46,8 @@ export function createFarewell(): Farewell {
       rig.turn('spine', -bow * 0.35, 0, 0);
       rig.turn('chest', -bow * 0.2, 0, 0);
       rig.turn('head', -0.1 - bow * 0.3, 0, 0);
-      hands[0] = [-0.045, leg + 0.03 - bow * 0.03, -0.17];
-      hands[1] = [0.045, leg + 0.05 - bow * 0.03, -0.18];
+      hands[0] = [-0.085, leg + 0.03 - bow * 0.03, -0.17];
+      hands[1] = [0.085, leg + 0.05 - bow * 0.03, -0.18];
     } else if (kind === 'yobigoe') {
       // a pupil who has been calling into a telephone lowers the hand: somebody has answered
       hands[1] = [lerp(0.13, 0.22, act), lerp(leg + 0.6, leg - 0.08, act), lerp(-0.1, -0.02, act)];

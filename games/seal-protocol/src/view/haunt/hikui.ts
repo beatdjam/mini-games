@@ -45,7 +45,11 @@ export function createHikui(model: Model = HIKUI): Body {
     fed = lerp(fed, clamp01(a.charge), ease(2.5, dt));
     drift = lerp(drift, clamp01(pace.speed / 3), ease(4, dt));
     const wide = a.state === 'hunt' ? 0.82 : 0.4;
-    spread = lerp(spread, (m.strike > 0 ? 1.15 : wide) * free + held * 0.1, ease(m.strike > 0 ? 14 : 4, dt));
+    spread = lerp(
+      spread,
+      (m.strike > 0 ? 1.15 : lerp(wide, 1.05, m.open)) * free + held * 0.1,
+      ease(m.strike > 0 ? 14 : 4, dt),
+    );
     const size = 0.9 + fed * 0.32 + a.wrath * 0.12;
     const high = (Math.sin(t * 1.5) * 0.05 + 0.02) * free - held * 0.16 - m.calm * 0.3;
     placeRoot(rig, a.x, a.y + high, a.z, a.yaw, size);
@@ -68,7 +72,12 @@ export function createHikui(model: Model = HIKUI): Body {
       wander(t * 0.9, 9) * 0.4 * free,
       held * wander(t * 9, 2) * 0.4,
     );
-    const full = 0.86 + fed * 0.42 + gulp * 0.16 * Math.sin(gulp * 12) + Math.sin(t * 2.3) * 0.015;
+    const full =
+      0.86 +
+      fed * 0.42 +
+      m.open * (0.14 + 0.05 * Math.sin(t * 9)) +
+      gulp * 0.16 * Math.sin(gulp * 12) +
+      Math.sin(t * 2.3) * 0.015;
     rig.size('belly1', full, 1 + fed * 0.12, full);
     rig.turn('belly1', 0.12 + drift * 0.45 + wander(t, 6) * 0.05, 0, wander(t * 1.2, 7) * 0.07 + fightOf(held, t));
     rig.turn('belly2', drift * 0.25 + wander(t, 8) * 0.06, 0, wander(t * 1.2, 3) * 0.08);
@@ -104,7 +113,7 @@ export function createHikui(model: Model = HIKUI): Body {
   };
   const curl = (m: Mood): void => {
     // the tongue: coiled at rest, thrown out at the light it is after
-    const out = clamp01(m.strike * 1.2 + (m.a.state === 'hunt' ? 0.22 : 0) + gulp * 0.8);
+    const out = clamp01(m.strike * 1.2 + m.open * 0.9 + (m.a.state === 'hunt' ? 0.22 : 0) + gulp * 0.8);
     let x = 0;
     let y = 0;
     let w = -0.35;

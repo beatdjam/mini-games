@@ -97,7 +97,7 @@ function body(clay: Clay): void {
     s.add(limb(knee, ankle, 0.043, 0.024), HIDE, b(`shin${side}`), 0.03);
     s.add(limb(ankle, [0.21 * k, 0.025, 0.22], 0.03, 0.022), HIDE, b(`foot${side}`), 0.03);
   }
-  clay.press(s, { min: [-0.56, -0.01, -0.55], max: [0.56, 1.45, 0.58], cell: 0.0135 });
+  clay.press(s, { min: [-0.56, -0.01, -0.55], max: [0.56, 1.45, 0.58], cell: 0.017 });
   for (const [side, k] of SIDES) {
     const h = new Sculpt();
     h.add(limb([0.405 * k, 0.16, -0.36], [0.4 * k, 0.06, -0.43], 0.0225, 0.026), HIDE, b(`hand${side}`), 0.02);
@@ -158,7 +158,7 @@ function headAndThroat(clay: Clay): void {
       );
     }
   }
-  clay.press(s, { min: [-0.14, 1.04, -0.78], max: [0.14, 1.8, -0.22], cell: 0.0062 }, 0.01);
+  clay.press(s, { min: [-0.14, 1.04, -0.78], max: [0.14, 1.8, -0.22], cell: 0.0074 }, 0.01);
 
   for (const [side, k] of SIDES) {
     const e = new Sculpt();
@@ -201,7 +201,7 @@ function headAndThroat(clay: Clay): void {
       {
         min: [Math.min(0.03 * k, 0.56 * k), 1.28, -0.76],
         max: [Math.max(0.03 * k, 0.56 * k), 2.06, -0.46],
-        cell: 0.0088,
+        cell: 0.0112,
       },
       0.02,
     );
@@ -256,6 +256,7 @@ export const YOBIGOE: Model = {
     inner: [0.42, 0.02, 0.01],
     back: [0.5, 0.12, 0.07],
     tall: TALL,
+    seam: '(vLook.w>.3&&vRest.z<.5)?vOpen*1.4-.35:-1.',
     body: `
         // veins in the ears, wet patches on the hide
         float vein=smoothstep(.06,.0,abs(n3(vRest*vec3(17.,13.,17.)+f3(vRest*9.)*2.)-.5));

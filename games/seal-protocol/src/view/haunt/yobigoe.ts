@@ -75,17 +75,23 @@ export function createYobigoe(model: Model = YOBIGOE): Body {
     // the head goes to the sound first; the body comes after
     const heard = a.goal && Math.hypot(a.goal.x - a.x, a.goal.z - a.z) > 0.4 ? a.goal : null;
     const want = heard ? turnTo(a.yaw, Math.atan2(-(heard.x - a.x), -(heard.z - a.z))) : wander(t * 0.5, 3) * 0.7;
-    const listen = clamp01(still - 1.2) * free * (heard ? 0.25 : 1);
+    const listen = clamp01(still - 1.2) * free * (heard ? 0.25 : 1) * (1 - m.open);
     faceYaw = lerp(faceYaw, Math.max(-1.75, Math.min(1.75, want)) * free, ease(heard ? 16 : 3, dt));
-    faceUp = lerp(faceUp, a.state === 'hunt' ? 0.12 : -0.05, ease(4, dt));
+    faceUp = lerp(faceUp, a.state === 'hunt' ? 0.12 : m.open > 0.1 ? 0.5 : -0.05, ease(4, dt));
     const calling = bump(t % 5.2, 0.3, 0.8, 2.1) * (a.state === 'hunt' || a.state === 'roam' ? free : 0);
-    const gape = Math.max(m.strike * 1.25, calling * 0.55, m.reel * 0.8, held * (0.45 + 0.3 * wander(t * 5, 2)));
+    const gape = Math.max(
+      m.strike * 1.25,
+      m.open * 1.2,
+      calling * 0.55,
+      m.reel * 0.8,
+      held * (0.45 + 0.3 * wander(t * 5, 2)),
+    );
     open = lerp(open, clamp01(gape), ease(18, dt));
     guise.light = open * (0.55 + 0.25 * Math.sin(t * 34)) * (1 - m.calm);
     const breath = Math.sin(t * 1.7) * 0.02;
     const run = clamp01(pace.speed / 3);
     const bob = Math.sin((pace.far / 0.9) * Math.PI) * 0.025 * run;
-    const rear = m.strike;
+    const rear = Math.max(m.strike, m.open * 0.22);
     const fight = held * Math.sin(t * 27) * 0.06 + m.reel * Math.sin(t * 80) * 0.05;
     const jolt = m.reel * 0.35;
     rig.move('hips', 0, -0.1 * listen + bob - rear * 0.05 - m.calm * 0.2, 0.05 * listen);
@@ -115,7 +121,9 @@ export function createYobigoe(model: Model = YOBIGOE): Body {
     const seek = 1 - clamp01(a.charge * 1.4);
     earL = lerp(earL, wander(t * 1.3, 11) * 0.7 * seek + (heard ? 0.25 : 0), ease(14, dt));
     earR = lerp(earR, wander(t * 1.1, 17) * 0.7 * seek - (heard ? 0.25 : 0), ease(14, dt));
-    const flat = held * 0.5 + m.reel * 0.8 + m.calm * 0.6;
+    // pricked up: both dishes turned square to the front
+    const cup = m.open * 0.45;
+    const flat = -cup + held * 0.5 + m.reel * 0.8 + m.calm * 0.6;
     rig.turn('earL', 0, earL - flat, flat * 0.5);
     rig.turn('earR', 0, earR + flat, -flat * 0.5);
     const shut = 0.034 * (1 - open) - open * 0.012;

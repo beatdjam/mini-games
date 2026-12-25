@@ -215,7 +215,7 @@ function geometry(): THREE.BufferGeometry {
     body.add(limb([0.065 * k, 0.05, -0.05], [0.07 * k, 0.03, 0.13], 0.036, 0.026), LINING, b('hips'), 0.01);
     body.add(limb([0.065 * k, 0.05, -0.04], [0.065 * k, 0.3, 0], 0.034, 0.045), SKIN, b('hips'), 0.02);
   }
-  clay.press(body, { min: [-0.5, -0.02, -0.34], max: [0.5, 1.72, 0.34], cell: 0.0115 });
+  clay.press(body, { min: [-0.5, -0.02, -0.34], max: [0.5, 1.72, 0.34], cell: 0.0145 });
 
   const fine = new Sculpt();
   // a neck wrung like a wet cloth
@@ -240,12 +240,12 @@ function geometry(): THREE.BufferGeometry {
   fine.add(egg([0, 1.9035, -0.0985], [0.021, 0.0055, 0.008]), LIPS, b('head'), 0.006);
   fine.add(egg([0, 1.8925, -0.0965], [0.017, 0.0055, 0.008]), LIPS, b('head'), 0.006);
   fine.add(egg([0, 1.898, -0.098], [0.02, 0.0022, 0.009]), VOID, b('mouth'), 0.0005);
-  clay.press(fine, { min: [-0.13, 1.6, -0.15], max: [0.13, 2.13, 0.14], cell: 0.0044 }, 0.012);
+  clay.press(fine, { min: [-0.13, 1.6, -0.15], max: [0.13, 2.13, 0.14], cell: 0.0051 }, 0.012);
 
   for (const [side, k] of SIDES) {
     const s = new Sculpt();
     hand(s, side, k, SKIN);
-    clay.press(s, { min: [0.33 * k - 0.08, 0.7, -0.07], max: [0.33 * k + 0.08, 1.12, 0.12], cell: 0.0042 }, 0.008);
+    clay.press(s, { min: [0.33 * k - 0.08, 0.7, -0.07], max: [0.33 * k + 0.08, 1.12, 0.12], cell: 0.0052 }, 0.008);
   }
   const hair = new Sculpt();
   const combed = (x: number, y: number, z: number): number => Math.sin(Math.atan2(x, z + 0.2) * 40 + y * 2) * 0.002;
@@ -274,7 +274,7 @@ function geometry(): THREE.BufferGeometry {
       );
     }
   }
-  clay.press(hair, { min: [-0.26, 0.94, -0.21], max: [0.26, 2.15, 0.16], cell: 0.0085 }, 0.02);
+  clay.press(hair, { min: [-0.26, 0.94, -0.21], max: [0.26, 2.15, 0.16], cell: 0.0108 }, 0.02);
   return clay.geometry();
 }
 
@@ -290,6 +290,7 @@ export const MIKAERI: Model = {
     inner: [0, 0, 0],
     back: [0.2, 0.18, 0.16],
     tall: TALL,
+    seam: 'vRest.z<.02?lens(vRest.xy,vec2(0.,.98),vec2(.1,.7)):-1.',
     body: `
         // damp climbs from the hem; the face is painted, and the paint has fine cracks
         float wet=smoothstep(.75,.05,vRest.y+f3(vRest*vec3(7.,2.,7.))*.35-.17)*vLook.y;

@@ -12,6 +12,7 @@ export interface Mood {
   tight: number; // 0..1: how firmly it is held
   reel: number; // 1 at the hit .. 0
   strike: number; // 0..1..0 through the blow
+  open: number; // 0..1: it has been lured by its own rule and is off its guard
   calm: number; // 0..1: the struggle goes out of it as the sealing ends
   away: { x: number; z: number }; // the way the last round went, in the axes of the figure
   floor: number;

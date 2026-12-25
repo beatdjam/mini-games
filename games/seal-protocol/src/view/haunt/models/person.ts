@@ -32,6 +32,7 @@ interface Build {
   hand: Paint;
   face: 'hollow' | 'plain';
   dress: 'none' | 'kimono' | 'student' | 'watchman';
+  hem: number; // m a coat hangs below the hips, 0 without one
   rough: number; // m the outline crumbles
   cell: number;
   veil: boolean;
@@ -136,6 +137,30 @@ function shapeOf(p: Build, bones: BoneDef[]): THREE.BufferGeometry {
       );
     }
   }
+  if (p.hem > 0 && !robed) {
+    const h = hips[1];
+    const end = h - p.hem;
+    const coat: Shape = {
+      f: (x, y, z) => {
+        const r = mix(0.13, 0.13 + p.hem * 0.24, smooth(h + 0.15, end, y));
+        const w = Math.atan2(z, x);
+        const torn = p.rough > 0 ? Math.sin(w * 7) * 0.05 + Math.sin(w * 17) * 0.03 : 0;
+        const fold = Math.sin(w * 6 + y * 3) * 0.007;
+        return Math.max((Math.hypot(x, z * 1.2) - r + fold) * 0.85, end + torn - y, y - h - 0.16);
+      },
+      c: [0, h - p.hem / 2 + 0.05, 0],
+      r: p.hem / 2 + 0.4,
+    };
+    // each leg pushes its own side of the hem
+    const flow: Skin = (x, y, _z, add) => {
+      const t = smooth(h, end, y) * 0.55;
+      const side = smooth(-0.1, 0.1, x);
+      add(b('hips'), 1 - t);
+      add(b('legL'), t * (1 - side));
+      add(b('legR'), t * side);
+    };
+    s.add(crumble(coat), p.body, flow, 0.03);
+  }
   if (robed) {
     const h = hips[1];
     const skirt: Shape = {
@@ -189,7 +214,7 @@ function shapeOf(p: Build, bones: BoneDef[]): THREE.BufferGeometry {
   if (p.veil) {
     const rod = at('rod');
     const r = new Sculpt();
-    r.add(limb([-0.82, rod[1], rod[2]], [0.82, rod[1], rod[2]], 0.014), p.hand, b('rod'), 0.01);
+    r.add(limb([-0.82, rod[1], rod[2]], [0.82, rod[1], rod[2]], 0.014), CHAR, b('rod'), 0.01);
     clay.press(r, {
       min: [-0.86, rod[1] - 0.04, rod[2] - 0.04],
       max: [0.86, rod[1] + 0.04, rod[2] + 0.04],
@@ -202,7 +227,7 @@ function shapeOf(p: Build, bones: BoneDef[]): THREE.BufferGeometry {
         const fold = Math.sin(u * 47) * 0.02 * (0.35 + v) + Math.sin(u * 19 + 1) * 0.025 * v;
         return [(u - 0.5) * 1.56 * (1 - v * 0.04), rod[1] - v * (rod[1] - 0.05), rod[2] - 0.012 + fold];
       },
-      (u, v) => paint([0.05, 0.049, 0.054], 0.92, -1, 0.7, Math.min(1, Math.min((1 - v) * 3.4, u * 7, (1 - u) * 7))),
+      (u, v) => paint([0.026, 0.025, 0.028], 0.92, -1, 0.7, Math.min(1, Math.min((1 - v) * 3.4, u * 7, (1 - u) * 7))),
       (_u, v) => {
         const t = smooth(0.12, 0.8, v);
         return [
@@ -221,15 +246,15 @@ const TIPS = paint([0.012, 0.011, 0.012], 0.8, 0, 0, 0.55);
 const RESIDUE: SkinLook = {
   relief: 0.0022,
   grain: 70,
-  rim: [0.03, 0.036, 0.05],
+  rim: [0.02, 0.025, 0.036],
   edge: [1.6, 0.4, 0.09],
   inner: [1.5, 0.16, 0.05],
   back: [0.3, 0.28, 0.27],
   tall: 1.75,
   body: `
     // burnt through: grey ash lies on it, and the feet thin out into smoke
-    float ash=smoothstep(.46,.7,f3(vRest*vec3(11.,15.,11.)+vMore.y*9.));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.034,.033,.034),ash*.8*step(vLook.w,.7));
+    float ash=smoothstep(.46,.7,f3(vRest*vec3(23.,31.,23.)+vMore.y*9.));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.021,.022),ash*.7*step(vLook.w,.7));
     float smoke=smoothstep(.62,.05,vRest.y)*.9;
     if(n3(vRest*vec3(34.,20.,34.)+vec3(0.,uTime*-1.6,0.))<smoke*.72)discard;
     float crack=smoothstep(.05,.0,abs(n3(vRest*21.+vMore.y)-.5));
@@ -261,7 +286,7 @@ const VEIL: SkinLook = {
     }`,
 };
 const base: Build = {
-  tall: 1, arm: 1.22, leg: 1, thin: 0.9, body: CHAR, skin: DUST, hand: TIPS, face: 'hollow', dress: 'none', rough: 0.016,
+  tall: 1, arm: 1.22, leg: 1, thin: 0.9, body: CHAR, skin: DUST, hand: TIPS, face: 'hollow', dress: 'none', hem: 0.36, rough: 0.024,
   cell: 0.0165, veil: false,
 }; // prettier-ignore
 function person(p: Build, look: SkinLook): Model {
@@ -269,7 +294,10 @@ function person(p: Build, look: SkinLook): Model {
   return { tall: look.tall, bones, shape: () => shapeOf(p, bones), look, girths: [] };
 }
 export const SHADE = person(base, RESIDUE);
-export const CRAWLER = person({ ...base, arm: 1.55, leg: 0.94, thin: 0.78, tall: 0.92 }, { ...RESIDUE, tall: 1.5 });
+export const CRAWLER = person(
+  { ...base, arm: 1.55, leg: 0.94, thin: 0.78, tall: 0.92, hem: 0 },
+  { ...RESIDUE, tall: 1.5 },
+);
 export const VEILED = person(
   { ...base, tall: 1.16, arm: 1.3, leg: 1.12, thin: 0.85, veil: true },
   { ...VEIL, tall: 2.05 },
@@ -286,6 +314,7 @@ const ghost = {
   hand: PALE,
   face: 'plain' as const,
   rough: 0,
+  hem: 0.2,
   cell: 0.013,
 };
 export const WAITING = person({ ...ghost, dress: 'kimono', tall: 0.94, leg: 0.95 }, RESIDUE);

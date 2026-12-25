@@ -38,7 +38,7 @@ function paperTexture(): THREE.Texture {
   c.fillStyle = '#e9e4d6';
   // four folded leaves, each hanging from the corner of the one above
   for (let i = 0; i < 4; i++) {
-    const x = i % 2 ? 52 : 14;
+    const x = i % 2 ? 44 : 22;
     const y = 2 + i * 56;
     c.fillStyle = i % 2 ? '#cfc8b8' : '#ece7da';
     c.beginPath();
@@ -305,8 +305,8 @@ export function createBinding(): Binding {
         ropes.mesh.visible = h.bound >= 0;
         if (h.bound >= 0) layRopes(body, h, dt);
       }
-      straw.emissiveIntensity = h.calm * 0.5;
-      paper.emissiveIntensity = h.calm * 0.35;
+      straw.emissiveIntensity = h.calm * 0.06;
+      paper.emissiveIntensity = h.calm * 0.09;
       let any = h.bind > 0.01 || h.bound >= 0 || (loose >= 0 && loose < 3);
       for (let i = 0; i < PAPERS; i++) {
         const p = list[i];
