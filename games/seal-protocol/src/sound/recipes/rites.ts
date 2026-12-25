@@ -104,7 +104,7 @@ export const RITE_SOUNDS = recipes({
   candleLit: {
     bus: 'rite',
     len: 1.5,
-    level: 0.24,
+    level: 0.38,
     takes: 2,
     reach: 7,
     wet: 0.4,
@@ -119,7 +119,7 @@ export const RITE_SOUNDS = recipes({
   candleOut: {
     bus: 'rite',
     len: 0.9,
-    level: 0.26,
+    level: 0.38,
     takes: 2,
     reach: 9,
     wet: 0.4,
@@ -212,7 +212,7 @@ export const RITE_SOUNDS = recipes({
   bindWarn: {
     bus: 'alarm',
     len: 0.3,
-    level: 0.56,
+    level: 0.62,
     reach: 20,
     wet: 0.3,
     draw: k => {

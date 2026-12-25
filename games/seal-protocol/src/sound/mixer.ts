@@ -38,7 +38,7 @@ const BUS_LEVEL: Record<Bus, number> = {
 // what a sound on this bus does to the others: the level they fall to, and how long (s)
 const DUCK: Partial<Record<Bus, { to: Partial<Record<Bus, number>>; hold: number }>> = {
   alarm: {
-    to: { gun: 0.72, hit: 0.7, haunt: 0.7, foe: 0.55, step: 0.4, room: 0.3, music: 0.5, rite: 0.75 },
+    to: { gun: 0.72, hit: 0.7, haunt: 0.55, foe: 0.45, step: 0.35, room: 0.3, music: 0.4, rite: 0.75 },
     hold: 0.45,
   },
   gun: { to: { haunt: 0.75, foe: 0.8, step: 0.6, room: 0.35, music: 0.72, rite: 0.8 }, hold: 0.12 },

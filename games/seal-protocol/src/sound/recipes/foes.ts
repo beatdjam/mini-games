@@ -43,7 +43,7 @@ export const FOE_SOUNDS = recipes({
   shadeWind: {
     bus: 'alarm',
     len: 0.52,
-    level: 0.46,
+    level: 0.62,
     reach: 8,
     wet: 0.3,
     draw: k => {
@@ -61,7 +61,7 @@ export const FOE_SOUNDS = recipes({
         ],
         breath: 0.6,
       });
-      k.noise('bandpass', 700, 0.5, 0.5, { a: 0.42, to: 2600, q: 1.6 });
+      k.noise('bandpass', 700, 0.5, 0.9, { a: 0.42, to: 2900, q: 1.6 });
     },
   },
   shadeStrike: {
@@ -156,7 +156,7 @@ export const FOE_SOUNDS = recipes({
   crawlerWind: {
     bus: 'alarm',
     len: 0.42,
-    level: 0.44,
+    level: 0.52,
     reach: 8,
     wet: 0.3,
     draw: k => {
@@ -229,7 +229,7 @@ export const FOE_SOUNDS = recipes({
   veilWind: {
     bus: 'alarm',
     len: 0.72,
-    level: 0.5,
+    level: 0.6,
     reach: 8,
     wet: 0.4,
     draw: k => {

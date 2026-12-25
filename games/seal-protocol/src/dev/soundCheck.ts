@@ -189,8 +189,8 @@ export async function scene(
 }
 export let last: AudioBuffer | null = null; // the scene rendered last, for playing it back
 
-// Every sound alone, in the middle, through the whole desk. Many share one rendering, one after the other: a page that
-// makes a context with its echoes for each of them stops after some dozens.
+// Every sound alone, in the middle, through the whole desk. Many share one rendering, one after the other: drawing
+// the echoes anew for each of them would take five times as long.
 const TOGETHER = 16;
 const APART = 0.5; // s between two of them
 export async function eachSound(): Promise<(Measure & { name: string })[]> {

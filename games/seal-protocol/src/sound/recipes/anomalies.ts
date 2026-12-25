@@ -139,7 +139,7 @@ export const ANOMALY_SOUNDS = recipes({
       );
       k.noise('bandpass', 2400, 0.3, 0.8, { to: 500, a: 0.004 });
       k.noise('bandpass', 1150, 0.16, 0.9, { a: 0.002, q: 1 });
-      k.tone(120, 0.4, 0.45, { to: 40 });
+      k.tone(120, 0.3, 0.2, { to: 40 });
     },
   },
   mikaeriReel: {
