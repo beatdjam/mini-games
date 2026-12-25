@@ -60,7 +60,10 @@ export function createNotebook(pick: Pick, close: () => void): Notebook {
       }
     }
     line.append(head, list);
-    if (slot === 'kind' && sure) line.append(make('p', 'rule', words().kind[g.left.kind[0]].rule));
+    if (slot === 'kind' && sure) {
+      const { rule, lure } = words().kind[g.left.kind[0]];
+      line.append(make('p', 'rule', rule), make('p', 'rule', lure));
+    }
     line.append(reasons);
     return line;
   }

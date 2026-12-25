@@ -44,6 +44,7 @@ LANG.en = {
     'hud.empty': 'Empty',
     'hud.low': 'Low',
     'hud.noEffect': 'No effect',
+    'hud.shallow': 'Barely binds',
     'hud.shroud': 'Stopped by the veil',
     'hud.head': 'Head',
     'hud.ruled': 'Ruled out: {name}',
@@ -67,6 +68,7 @@ LANG.en = {
     'do.chant': 'Chant',
     // the sealing
     'seal.bind': 'Binding',
+    'seal.open': 'Open',
     'seal.chant': 'Chant',
     'seal.left': '{n} s left',
     'seal.shoot': 'Shoot',
@@ -168,18 +170,21 @@ LANG.en = {
       mikaeri: {
         name: 'Mikaeri',
         rule: 'Still while you watch it. Comes when you turn away.',
+        lure: 'To lure it, walk with your back to it.',
         after:
           'A student saw the bus off at the gate. They had been quarrelling, so when someone called from the window, the student did not turn round. It had been waiting for somebody to look its way ever since.',
       },
       yobigoe: {
         name: 'Yobigoe',
         rule: 'Blind. Comes to where a sound was made.',
+        lure: 'To lure it, ring the bell. Gunfire draws it too.',
         after:
           'Someone sat in the broadcasting room and called names until morning, shoes still on, to be ready to run out and meet them. Every noise was an answer, so it came to look.',
       },
       hikui: {
         name: 'Hikui',
         rule: 'Comes to light. Cannot see you in the dark.',
+        lure: 'To lure it, shine the torch at it.',
         after:
           'Some of them got off the stopped bus and walked the mountain road. They could see the school windows, lit, high above. It will be warm up there, they told each other. They were still on their way.',
       },

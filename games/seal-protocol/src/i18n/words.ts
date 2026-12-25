@@ -10,7 +10,7 @@ interface Named {
 export type Speaker = 'seo' | 'suzu';
 export type TalkLine = [Speaker, string];
 export interface Words {
-  kind: Record<KindId, Named & { rule: string; after: string }>;
+  kind: Record<KindId, Named & { rule: string; lure: string; after: string }>;
   seal: Record<AmmoId, Named>; // rounds of it
   sealWord: Record<SealId, Named>; // the stuff itself
   place: Record<PlaceId, Named>;

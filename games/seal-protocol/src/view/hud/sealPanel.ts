@@ -6,6 +6,7 @@ import { SEAL } from '../../data/tune.ts';
 import { words } from '../../i18n/words.ts';
 import { canChant, inField, missing } from '../../logic/seal.ts';
 import type { Game } from '../../logic/types.ts';
+import { isOpen } from './opening.ts';
 import { setClass, setStyle, setText, setWidth } from './text.ts';
 
 const SPAN = SEAL.chantSec; // s: the length of both bars
@@ -44,7 +45,10 @@ export function createSealPanel(): { draw: (g: Game, on: boolean) => void } {
       const verb = verbNow(g);
       const bound = a.state === 'bound';
       const left = a.bind / SEAL.hold;
-      setClass(box, `on ${verb}${bound && left < SHORT ? ' short' : ''}${bound ? ' held' : ''}`);
+      setClass(
+        box,
+        `on ${verb}${bound && left < SHORT ? ' short' : ''}${bound ? ' held' : ''}${isOpen(g) && !bound ? ' open' : ''}`,
+      );
       const digit = verb === 'swap' && chosen.bind ? String(AMMO.indexOf(chosen.bind) + 1) : '';
       const cap = digit || (KEYS[verb] ? t(KEYS[verb]) : '');
       setText(key, cap);

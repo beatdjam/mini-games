@@ -141,6 +141,18 @@ kbd {
     0 0 0 1px rgba(0, 0, 0, 0.5),
     0 0 4px #000;
 }
+#cross.open i {
+  width: 0.95rem;
+  height: 4px;
+  margin-top: -2px;
+  background: #ff6a4f;
+}
+#cross.open u {
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  background: #ff6a4f;
+}
 #hit {
   left: 50%;
   top: 50%;
@@ -173,6 +185,18 @@ kbd {
   height: 4.4rem;
   margin: -2.2rem;
 }
+#hit[data-kind='shallow'] .shallow,
+#hit[data-kind='bind'] .bind {
+  display: block;
+}
+#hit[data-kind='bind'] svg {
+  stroke: #ff7a61;
+  stroke-width: 2.6;
+  width: 4.6rem;
+  height: 4.6rem;
+  margin: -2.3rem;
+}
+#hit[data-kind='shallow'] svg,
 #hit[data-kind='none'] svg,
 #hit[data-kind='cloth'] svg {
   stroke: #9aa7b4;
@@ -188,6 +212,7 @@ kbd {
 #hit.on {
   animation: hit 0.32s ease-out;
 }
+#hit[data-kind='shallow'].on,
 #hit[data-kind='none'].on,
 #hit[data-kind='cloth'].on {
   animation-duration: 0.9s;
@@ -351,6 +376,26 @@ kbd {
 #seal .bind i {
   background: #7c3a31;
 }
+#seal .bind u {
+  position: relative;
+}
+#seal s {
+  position: absolute;
+  left: calc(100% + 0.6rem);
+  top: 50%;
+  transform: translateY(-50%);
+  text-decoration: none;
+  white-space: nowrap;
+  color: #ff8c76;
+  opacity: 0;
+}
+#seal.open s {
+  opacity: 1;
+}
+#seal.open .bind u {
+  box-shadow: 0 0 0 3px #ff6a4f;
+}
+#seal.open .bind i,
 #seal.held .bind i {
   background: var(--scarlet);
 }
