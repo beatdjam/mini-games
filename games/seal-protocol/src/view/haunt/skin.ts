@@ -33,8 +33,8 @@ attribute float aRow;
 uniform sampler2D uBones;
 uniform vec3 uSize; // width, height, bones
 vec4 cell(float x){return texture2D(uBones,vec2((x+.5)/uSize.x,(aRow+.5)/uSize.y));}
-mat4 boneAt(float b){vec4 r0=cell(b*3.),r1=cell(b*3.+1.),r2=cell(b*3.+2.);
-return mat4(r0.x,r1.x,r2.x,0.,r0.y,r1.y,r2.y,0.,r0.z,r1.z,r2.z,0.,r0.w,r1.w,r2.w,1.);}
+mat4 boneAt(float b){vec4 row0=cell(b*3.),row1=cell(b*3.+1.),row2=cell(b*3.+2.);
+return mat4(row0.x,row1.x,row2.x,0.,row0.y,row1.y,row2.y,0.,row0.z,row1.z,row2.z,0.,row0.w,row1.w,row2.w,1.);}
 mat4 bones(){return boneAt(aBone.x)*aBy.x+boneAt(aBone.y)*aBy.y+boneAt(aBone.z)*aBy.z+boneAt(aBone.w)*aBy.w;}`;
 const SHARED_VERTEX = `
 varying vec3 vRest;
@@ -154,9 +154,9 @@ export function skin(look: SkinLook) {
             h+=comb*(n3(vRest*vec3(260.,5.,260.))+n3(vRest*vec3(90.,3.,90.)))*.0016;
             h=mix(h,crease*.0012,white);
             vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
-            vec3 r1=cross(dy,normal),r2=cross(normal,dx);
-            float det=dot(dx,r1);
-            vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+            vec3 row1=cross(dy,normal),row2=cross(normal,dx);
+            float det=dot(dx,row1);
+            vec3 g=sign(det)*(dFdx(h)*row1+dFdy(h)*row2);
             normal=normalize(abs(det)*normal-g);
           }`,
         )

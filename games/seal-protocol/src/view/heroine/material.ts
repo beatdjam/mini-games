@@ -35,9 +35,9 @@ if(isKind(1.)){
   vec3 q=vRest*vec3(26.,11.,26.);
   float h=(hn(q+hn(q*.5)*2.)*.7+hn(q*2.3)*.3)*.0065;
   vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
-  vec3 r1=cross(py,normal),r2=cross(normal,px);
-  float det=dot(px,r1);
-  vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+  vec3 row1=cross(py,normal),row2=cross(normal,px);
+  float det=dot(px,row1);
+  vec3 g=sign(det)*(dFdx(h)*row1+dFdy(h)*row2);
   normal=normalize(abs(det)*normal-g);
 }
 if(isKind(5.)||isKind(7.)) normal=normalize(normal+(viewMatrix*vec4(0.,1.,0.,0.)).xyz*(strandAt()-.5)*.7);`;
