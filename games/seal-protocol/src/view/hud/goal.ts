@@ -21,12 +21,11 @@ export function goalText(g: Game, aim: Aim | null): string {
     if (aim.job === 'altar') return t('goal.altar', { place: nameOf('place', g.chosen.place ?? '') });
     return t(`goal.${aim.job}`, { room });
   }
-  const { bind } = g.chosen;
-  if (missing(g) || !bind) return t(g.altar ? 'goal.fix' : 'goal.search');
+  if (missing(g)) return t(g.altar ? 'goal.fix' : 'goal.search');
   const verb = verbNow(g);
-  if (verb === 'lure') return t('goal.lure');
-  if (verb === 'shoot' || verb === 'swap') return t('goal.bind', { seal: words().seal[bind].name });
-  return t('goal.chant');
+  if (!verb) return '';
+  const { bind } = g.chosen;
+  return t(`goal.${verb}`, { seal: bind ? words().seal[bind].name : '' });
 }
 // `since`: the dive's time when the leaving began
 export const goalNote = (g: Game, since: number): string =>

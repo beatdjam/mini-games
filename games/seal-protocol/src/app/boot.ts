@@ -13,6 +13,7 @@ import {
   turnToward,
 } from '@engine/core/index.ts';
 import { KUZE } from '../data/school/kuze.ts';
+import type { Lesson } from '../data/ids.ts';
 import { STEP } from '../data/tune.ts';
 import { choose, newDive, step } from '../logic/dive.ts';
 import type { Controls, Game } from '../logic/types.ts';
@@ -20,10 +21,11 @@ import type { Pick } from '../view/hud/notebook.ts';
 import { createView, type View } from '../view/view.ts';
 import { underCrosshair } from './aim.ts';
 import { createInput, type Input } from './input.ts';
-import { fillEnd, fillPause, type Panel, showPanel, surely } from './panels.ts';
+import { fillBrief, fillEnd, fillLessons, fillPause, type Panel, showPanel, surely } from './panels.ts';
 import {
   changeSettings,
   countDive,
+  chooseLesson,
   countSealed,
   initStorage,
   keepTaught,
@@ -42,7 +44,7 @@ export interface App {
   start: () => void; // a new dive, straight away
   // the dev hooks and the tests play through this: it stands in for the player's hands
   pilot: ((g: Game) => Controls) | null;
-  next: { seed: number | null; make: ((seed: number) => Game) | null }; // the dev hooks fix the next dive
+  next: { seed: number | null; make: ((seed: number, lesson: Lesson) => Game) | null }; // the dev hooks fix the next dive
 }
 const newSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 
@@ -58,11 +60,13 @@ export async function boot(): Promise<App> {
     closeBook: () => openBook(false),
     taught: () => record.taught,
     learned: ids => keepTaught(ids),
-    firstSealing: () => sealedCount() === 1,
+    sealedBefore: () => sealedCount() > 0,
   });
   const { ctx, sound } = view;
   const app: App = { view, start, pilot: null, next: { seed: null, make: null } };
   let left = 0; // time the rules have not run yet
+  let lesson: Lesson = 1; // of the dive that runs
+  let waiting: Game | null = null; // made for the request, which tells what is known
   let over = 0; // s since the dive ended
   const input: Input = createInput(canvas, {
     look: () => ctx.look,
@@ -92,12 +96,17 @@ export async function boot(): Promise<App> {
   }
   const dark = (on: boolean): boolean => el('#dark').classList.toggle('on', on);
 
+  function prepare(): Game {
+    const seed = app.next.seed ?? newSeed();
+    ({ lesson } = record);
+    return app.next.make?.(seed, lesson) ?? newDive(seed, KUZE, view.emit, lesson);
+  }
   function start(): void {
     sound.start();
     sound.setVolume(settings.volume);
     sound.hold(false);
-    const seed = app.next.seed ?? newSeed();
-    const g = app.next.make?.(seed) ?? newDive(seed, KUZE, view.emit);
+    const g = waiting ?? prepare();
+    waiting = null;
     left = 0;
     over = 0;
     input.fresh();
@@ -105,13 +114,15 @@ export async function boot(): Promise<App> {
     panel(null);
     dark(false);
     countDive();
-    track('dive_start', { dives: record.dives });
+    track('dive_start', { dives: record.dives, lesson });
     if (!app.pilot) input.grab();
   }
   function brief(): void {
     sound.start();
     sound.setVolume(settings.volume);
     ctx.mode = 'brief';
+    waiting = prepare();
+    fillBrief(waiting, lesson);
     panel('brief');
   }
   function toTitle(): void {
@@ -120,7 +131,8 @@ export async function boot(): Promise<App> {
     view.begin(titleDive(), 'title');
     panel('title');
     dark(false);
-    drawCount();
+    waiting = null;
+    drawTitle();
   }
   function openBook(on: boolean): void {
     if (ctx.mode !== 'play' || (on && ended(ctx.g))) return;
@@ -148,10 +160,10 @@ export async function boot(): Promise<App> {
   const ended = (g: Game): boolean => g.stage === 'dead' || g.stage === 'out';
   function finish(g: Game): void {
     const how = g.stage === 'dead' ? 'dead' : g.anomaly.state === 'sealed' ? 'sealed' : 'home';
-    if (how === 'sealed') countSealed(g.truth.kind);
+    if (how === 'sealed') countSealed(g.truth.kind, lesson);
     track('dive_end', { how, sec: Math.round(g.t), kind: g.truth.kind });
     ctx.mode = 'end';
-    fillEnd(g);
+    fillEnd(g, lesson);
     panel('end');
   }
 
@@ -228,6 +240,15 @@ export async function boot(): Promise<App> {
   el<HTMLButtonElement>('#go').disabled = false;
   return app;
 
+  function drawTitle(): void {
+    fillLessons(record.lesson, pickLesson);
+    drawCount();
+  }
+  function pickLesson(n: Lesson): void {
+    chooseLesson(n);
+    sound.screen('pick');
+    drawTitle();
+  }
   function drawCount(): void {
     const n = sealedCount();
     el('#title .count').textContent = n ? t('end.count', { n }) : '';
@@ -275,6 +296,7 @@ export async function boot(): Promise<App> {
       changeSettings({ lang });
       language.textContent = LANG[next()].name;
       drawCount();
+      fillLessons(record.lesson, pickLesson);
     });
   }
 }

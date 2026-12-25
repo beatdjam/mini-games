@@ -5,6 +5,7 @@ import { nameOf } from './clueText.ts';
 import { createDirections } from './directions.ts';
 import type { Aim } from './guide.ts';
 import { createMeetings } from './meetings.ts';
+import { createSealCalls } from './sealCalls.ts';
 import type { Radio } from './radio.ts';
 
 const CHATS = ['chat1', 'chat2', 'chat3', 'chat4', 'chat5', 'chat6'];
@@ -20,10 +21,11 @@ export interface Calls {
   tick: (g: Game, aim: Aim | null, dt: number) => void;
   reset: () => void;
 }
-export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
+export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
   const said = new Set<string>();
   let leaveT = 0;
   const directions = createDirections(radio);
+  const steps = createSealCalls((key, values) => once(key, values, true));
   const meetings = createMeetings((key, now) => once(key, {}, now));
   function once(key: string, values?: Record<string, string>, now = false): void {
     if (said.has(key)) return;
@@ -32,8 +34,8 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
   }
   function solved(slot: Slot, g: Game): void {
     const { kind, bind, calm, place } = g.chosen;
-    if (kind && bind && calm && place && g.stage === 'search' && !said.has('ready'))
-      once('ready', { place: nameOf('place', place) });
+    if (kind && bind && calm && place && g.stage === 'search' && !said.has('ready') && !said.has('readyKind'))
+      once(slot === 'kind' ? 'readyKind' : 'ready', { place: nameOf('place', place), kind: nameOf('kind', kind) });
     else if (slot === 'kind' && kind) once('kindSolved', { kind: nameOf('kind', kind) });
     else if (slot === 'bind' && bind) once('poolSolved', { seal: nameOf('bind', bind) });
   }
@@ -75,18 +77,18 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
           if (e.level > 0 && g.stage === 'search') once(`taint${e.level}`);
           break;
         case 'anomaly':
-          if (e.what === 'bound') radio.say('bound', {}, true);
+          if (e.what === 'bound' && sealedBefore()) radio.say('bound', {}, true);
           if (e.what === 'loose') radio.say('loose', {}, true);
           if (e.what === 'sealed') radio.say('sealed', {}, true);
           break;
         case 'shot':
-          if (e.hit === 'anomaly' && e.ammo === 'ball') once('noEffect', {}, true);
+          if (e.hit === 'anomaly' && e.ammo === 'ball' && !g.altar) once('noEffect', {}, true);
           break;
         case 'wrong':
           radio.say(WRONG[e.slot], {}, true);
           break;
         case 'altar':
-          once('altar', {}, true);
+          once(sealedBefore() ? 'altar' : 'altarFirst', {}, true);
           break;
         case 'dry':
           if (Object.values(g.p.reserve).every(n => n === 0)) once('noRounds', {}, true);
@@ -103,14 +105,16 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
       if (pool && Math.hypot(pool.x - g.p.x, pool.z - g.p.z) < POOL_NEAR) once('pool');
       if (g.stage === 'leave') {
         leaveT += dt;
-        if (leaveT > 9 && firstSealing()) once('watchman');
+        if (leaveT > 9 && !sealedBefore()) once('watchman');
       }
+      if (!sealedBefore()) steps.tick(g, dt);
       chat(g);
     },
     reset() {
       said.clear();
       leaveT = 0;
       directions.reset();
+      steps.reset();
       meetings.reset();
     },
   };

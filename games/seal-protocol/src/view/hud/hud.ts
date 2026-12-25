@@ -4,15 +4,16 @@ import { el, t } from '@engine/core/index.ts';
 import type * as THREE from 'three';
 import { AMMO } from '../../data/ids.ts';
 import { words } from '../../i18n/words.ts';
-import { altarPlace } from '../../logic/seal.ts';
+import { altarPlace, altarUse } from '../../logic/dive.ts';
 import type { Game, GameEvent, Prop } from '../../logic/types.ts';
 import type { Ctx } from '../ctx.ts';
 import { createCalls } from './calls.ts';
 import { nameOf, propWords } from './clueText.ts';
 import { goalNote, goalText } from './goal.ts';
-import { altarWork } from './opening.ts';
+import { createGuide, isThere } from './guide.ts';
 import { createNotebook, type Pick } from './notebook.ts';
 import { createRadio } from './radio.ts';
+import { roomAhead, roomName } from './rooms.ts';
 import { createSealPanel } from './sealPanel.ts';
 import { createSight } from './sight.ts';
 import { createTeach } from './teach.ts';
@@ -32,7 +33,8 @@ export interface HudHooks {
   closeBook: () => void;
   taught: () => readonly string[];
   learned: (ids: string[]) => void;
-  firstSealing: () => boolean;
+  sealedBefore: () => boolean;
+  denied: () => void; // a round did nothing to the anomaly
   spoke: () => void; // a line of the radio begins
 }
 export interface Hud {
@@ -59,15 +61,17 @@ function verbOf(g: Game, q: Prop): string {
 export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudHooks): Hud {
   const root = el('#hud');
   const radio = createRadio(hooks.spoke);
-  const calls = createCalls(radio, hooks.firstSealing);
+  const calls = createCalls(radio, hooks.sealedBefore);
   const teach = createTeach(hooks.taught, hooks.learned);
-  const sight = createSight(camera);
+  const sight = createSight(camera, hooks.denied);
   const seal = createSealPanel();
-  const book = createNotebook(hooks.pick, hooks.closeBook);
+  const guide = createGuide();
+  const book = createNotebook(guide, hooks.pick, hooks.closeBook);
   let noteT = 0;
   let kindsT = 0;
   let leaveAt = 0;
   let wasKind = '';
+  let room = ''; // the name that was shown last
 
   const bars = [...document.querySelectorAll<HTMLElement>('#body .taint u i')];
   const kinds = AMMO.map((id, n) => {
@@ -78,6 +82,26 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
     return { id, e };
   });
 
+  function drawGoal(g: Game): void {
+    const aim = guide.aim();
+    setText(el('#goal span'), goalText(g, aim));
+    setText(el('#goal b'), goalNote(g, leaveAt));
+    const { done, of } = guide.progress(g);
+    setText(el('#goal em'), g.stage === 'search' && done < of ? t('goal.progress', { done, of }) : '');
+    const way = aim && !isThere(g, aim) ? guide.way() : null;
+    setStyle(el('#goal u'), 'display', way ? '' : 'none');
+    if (!way) return;
+    setStyle(el('#goal svg'), 'transform', `rotate(${((-way.turn * 180) / Math.PI).toFixed(0)}deg)`);
+    setText(el('#goal small'), `${Math.round(way.far)}m`);
+  }
+  function drawRoom(g: Game): void {
+    const ahead = roomAhead(g.school, g.p);
+    const name = ahead ? roomName(ahead) : room;
+    if (name === room) return;
+    room = name;
+    el('#room').textContent = name;
+    replay(el('#room'));
+  }
   function drawBody(g: Game): void {
     const { p } = g;
     const step = g.taint >= TAINT_STEPS[2] ? 2 : g.taint >= TAINT_STEPS[1] ? 1 : 0;
@@ -120,7 +144,7 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
     const box = el('#ask');
     const { near, p } = g;
     const place = altarPlace(g); // the altar comes before whatever else is in reach
-    const work = place || (near && near.kind !== 'switch') ? null : altarWork(g);
+    const work = place || (near && near.kind !== 'switch') ? null : workAt(g);
     const word = place ? t('do.altar') : work ? t(`do.${work}`) : near ? verbOf(g, near) : '';
     if (!on || !word || p.doing === 'chant') return setClass(box, '');
     const spot = place ? g.school.places[place] : ((work && g.altar) ?? near ?? p);
@@ -186,6 +210,8 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
         big(t('hud.solved', { slot: t(`book.${e.slot}`), name: nameOf(e.slot, g.chosen[e.slot] ?? '') }), '');
       if (e.type === 'wrong')
         big(t('hud.wrong', { slot: t(`book.${e.slot}`) }), t('hud.wrongWas', { name: nameOf(e.slot, e.was) }), true);
+      if (e.type === 'anomaly' && e.what === 'bound') big(t('hud.bound'), '');
+      if (e.type === 'anomaly' && e.what === 'loose') big(t('hud.loose'), '', true);
       if (e.type === 'taint' && e.level > 0) replay(el('#body .taint'), 'up');
       if (e.type === 'anomaly' && e.what === 'sealed') big(t('hud.sealed'), t('hud.backOpen'));
       if (e.type === 'stage' && e.stage === 'leave') leaveAt = g.t;
@@ -197,20 +223,23 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       setClass(root, on ? (ctx.book ? 'on reading' : 'on') : '');
       book.draw(g, on && ctx.book, dt);
       if (!on) return;
-      setText(el('#goal span'), goalText(g));
-      setText(el('#goal b'), goalNote(g, leaveAt));
+      guide.tick(g, ctx.look.yaw, dt);
+      drawGoal(g);
+      drawRoom(g);
       drawBody(g);
       drawGun(g, dt);
       drawAsk(g, !ctx.book);
       seal.draw(g, !ctx.book);
       sight.draw(g, !ctx.book);
       teach.tick(g, ctx.book, dt);
-      calls.tick(g, dt);
+      calls.tick(g, guide.aim(), dt);
       radio.tick(dt);
       noteT -= dt;
       if (noteT <= 0) el('#note').classList.remove('on');
     },
     reset() {
+      guide.reset(ctx.g);
+      room = '';
       radio.clear();
       calls.reset();
       teach.reset();
@@ -222,4 +251,9 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       wasKind = '';
     },
   };
+}
+// (only hikui is drawn by the candles)
+function workAt(g: Game): 'spare' | 'candles' | null {
+  const work = altarUse(g);
+  return work === 'candles' && g.chosen.kind !== 'hikui' ? null : work;
 }

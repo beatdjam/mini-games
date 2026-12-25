@@ -7,8 +7,8 @@ import { flat } from '../../logic/geom.ts';
 import { findPath } from '../../logic/path.ts';
 import { missing } from '../../logic/seal.ts';
 import { levelBase, roomAt, spotVec } from '../../logic/space.ts';
-import type { Game, Slot, Vec } from '../../logic/types.ts';
-import { type Lead, leadsOf } from './leads.ts';
+import { leads } from '../../logic/dive.ts';
+import type { Game, Lead, Slot, Vec } from '../../logic/types.ts';
 import { roomById } from './rooms.ts';
 
 export type Job = 'trace' | 'pool' | 'paper' | 'bell' | 'relic' | 'altar' | 'leave';
@@ -22,6 +22,8 @@ export interface Way {
   far: number; // m to walk
 }
 const JOBS: Record<Slot, Job> = { kind: 'trace', bind: 'pool', calm: 'paper', place: 'bell' };
+// (once the relic is known, its room is what a lead for the calming tells)
+const jobOf = (g: Game, slot: Slot): Job => (slot === 'calm' && g.left.calm.length === 1 ? 'relic' : JOBS[slot]);
 const WAY_EVERY = 0.3; // s
 const AHEAD = 3.5; // m along the way: where the arrow points
 const HERE = 5; // m: near enough to look for it with one's own eyes
@@ -35,20 +37,22 @@ export function roundToTry(g: Game): SealId | null {
 const middle = (r: Room): Vec => ({ x: (r.x0 + r.x1) / 2, y: levelBase(r.level), z: (r.z0 + r.z1) / 2 });
 // where to walk for a lead: to the thing itself in a corridor or a yard, and only into the room elsewhere
 function placeOf(g: Game, lead: Lead, room: Room): Vec {
-  const job = JOBS[lead.slot];
+  const job = jobOf(g, lead.slot);
   if (job === 'bell') {
     const s = Object.values(g.school.places).find(p => p.room === room.id);
     return s ? spotVec(g.school, s) : middle(room);
   }
-  const things = g.props.filter(q => q.kind === job && q.room === lead.room && !q.done);
+  const things = g.props.filter(
+    q => q.kind === job && (job !== 'relic' || q.what === g.left.calm[0]) && q.room === lead.room && !q.done,
+  );
   return things.sort((a, b) => flat(a, g.p) - flat(b, g.p))[0] ?? middle(room);
 }
 function fromLeads(g: Game, now: Aim | null): Aim | null {
-  const leads = leadsOf(g);
-  const kept = now && leads.find(l => JOBS[l.slot] === now.job && l.room === now.room.id);
-  const lead = kept || leads[0];
+  const list = leads(g);
+  const kept = now && list.find(l => jobOf(g, l.slot) === now.job && l.room === now.room.id);
+  const lead = kept || list[0];
   const room = lead && roomById(g.school, lead.room);
-  return room ? { job: JOBS[lead.slot], room, at: placeOf(g, lead, room) } : null;
+  return room ? { job: jobOf(g, lead.slot), room, at: placeOf(g, lead, room) } : null;
 }
 function nextAim(g: Game, now: Aim | null): Aim | null {
   const { calm, place } = g.chosen;
@@ -67,7 +71,8 @@ function nextAim(g: Game, now: Aim | null): Aim | null {
     const q = g.props.find(o => o.kind === 'relic' && o.what === calm && !o.done);
     return q ? to('relic', q, q.room) : null;
   }
-  if (lack === 'altar' && place) return to('altar', spotVec(g.school, g.school.places[place]), g.school.places[place].room);
+  if (lack === 'altar' && place)
+    return to('altar', spotVec(g.school, g.school.places[place]), g.school.places[place].room);
   return lack ? fromLeads(g, now) : null;
 }
 

@@ -95,6 +95,47 @@ kbd {
   font-size: 1.12rem;
   font-weight: 600;
 }
+#goal p {
+  display: flex;
+  align-items: center;
+}
+#goal em {
+  display: block;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: #cdd0d0;
+}
+#goal em:empty {
+  display: none;
+}
+#goal u {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.9rem;
+}
+#goal svg {
+  width: 1.7rem;
+  height: 1.7rem;
+  fill: var(--paper);
+  filter: drop-shadow(0 0 2px #000);
+}
+#goal small {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+#room {
+  left: 0;
+  right: 0;
+  top: 11%;
+  text-align: center;
+  font: 600 1.5rem/1.4 var(--serif);
+  letter-spacing: 0.08em;
+  opacity: 0;
+}
+#room.on {
+  animation: big 2.2s ease-out;
+}
 #goal b {
   margin-left: 1rem;
   font-weight: 600;
@@ -321,7 +362,7 @@ kbd {
 /* the sealing: one word, and two bars on the same scale */
 #seal {
   left: 50%;
-  bottom: 14%;
+  bottom: 12.5%;
   width: 40rem;
   margin-left: -20rem;
   padding: 0.3rem 1rem 1rem;
@@ -337,8 +378,7 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: 0.8rem;
-  height: 3.4rem;
-  margin-bottom: 0.4rem;
+  height: 3.2rem;
 }
 #seal p b {
   font: 600 2.3rem/1 var(--serif);
@@ -348,9 +388,39 @@ kbd {
   font-size: 1.05rem;
   background: rgba(7, 11, 18, 0.72);
 }
-#seal p small {
-  font-size: 1.05rem;
-  color: var(--dim);
+#seal small {
+  display: block;
+  min-height: 1.7em;
+  margin-bottom: 0.3rem;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+#seal ol {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 1rem;
+  color: #b9bdbd;
+}
+#seal li {
+  counter-increment: step;
+  padding: 0 0.7rem;
+}
+#seal li::before {
+  content: counter(step) ' ';
+}
+#seal li.past::before {
+  content: '✓ ';
+}
+#seal li.now {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  text-shadow: none;
 }
 #seal .row {
   display: grid;
@@ -383,16 +453,30 @@ kbd {
 }
 #seal s {
   position: absolute;
-  left: calc(100% + 0.6rem);
+  right: 0.6rem;
   top: 50%;
   transform: translateY(-50%);
   text-decoration: none;
   white-space: nowrap;
-  color: #ff8c76;
-  opacity: 0;
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: #d5d6d2;
+}
+#seal s::before {
+  content: '';
+  position: absolute;
+  right: -0.75rem;
+  top: -0.1rem;
+  width: 4px;
+  height: 1.75rem;
+  background: var(--paper);
+}
+#seal.held s {
+  display: none;
 }
 #seal.open s {
-  opacity: 1;
+  color: #ff8c76;
+  font-weight: 600;
 }
 #seal.open .bind u {
   box-shadow: 0 0 0 3px #ff6a4f;
@@ -412,11 +496,13 @@ kbd {
   font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
 }
+#seal.rebind p b,
 #seal.short .bind em,
 #seal.short .bind i {
   animation: blink 0.36s steps(2, jump-none) infinite;
 }
 #seal.shoot p b,
+#seal.rebind p b,
 #seal.swap p b {
   color: #ff8c76;
 }
@@ -847,6 +933,28 @@ html[lang='en'] #book .list button {
   font-weight: 600;
   margin-right: 0.7em;
 }
+#book .few .list button {
+  font-size: 1.75rem;
+}
+#book .few ul,
+#book .few .rule {
+  font-size: 1.08rem;
+}
+#book .given {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 1.6rem;
+  padding: 0.7rem 0 0.2rem;
+  font-size: 1rem;
+}
+#book .given h3 {
+  width: 100%;
+}
+#book .given small {
+  margin-right: 0.6em;
+  color: var(--pencil);
+}
 #book .foot {
   padding-top: 0.7rem;
   font-weight: 600;
@@ -935,6 +1043,11 @@ html[lang='en'] #book .list button {
   fill: rgba(92, 78, 48, 0.2);
   stroke: rgba(41, 37, 31, 0.85);
 }
+#book .room.lead {
+  stroke: var(--seal);
+  stroke-width: 0.45;
+  fill: rgba(173, 50, 34, 0.14);
+}
 #book .door {
   stroke: #e8e0cc;
   stroke-width: 0.42;
@@ -998,6 +1111,11 @@ html[lang='en'] #book .list button {
   background: var(--ink);
   clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%);
   border-radius: 0;
+}
+#book .legend .lead::before {
+  border-radius: 0;
+  background: rgba(173, 50, 34, 0.18);
+  box-shadow: inset 0 0 0 2px var(--seal);
 }
 #book .legend .trace::before {
   background: #31577a;
@@ -1092,6 +1210,20 @@ html[lang='en'] #title h1 {
 #title .in .sm {
   margin-top: 1rem;
 }
+#lessons {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+}
+#lessons button {
+  border-color: transparent;
+  color: #b9bdbd;
+}
+#lessons .on {
+  border-color: var(--paper);
+  color: var(--paper);
+  font-weight: 600;
+}
 #title .foot {
   position: absolute;
   left: 8vw;
@@ -1131,6 +1263,31 @@ html[lang='en'] #title h1 {
 #brief p:not(.from) {
   margin-bottom: 0.7rem;
   font: 1.25rem/1.8 var(--serif);
+}
+#brief h3 {
+  margin-top: 1rem;
+  font: 600 1rem/1.6 var(--sans);
+  color: var(--pencil);
+}
+#brief ol {
+  padding: 0;
+  list-style: none;
+  font: 1.25rem/1.75 var(--serif);
+}
+#brief li b {
+  display: inline-block;
+  min-width: 3.4em;
+  margin-right: 0.6em;
+  color: var(--seal);
+}
+#brief .known {
+  display: flex;
+  gap: 1.8rem;
+}
+#brief .known small {
+  margin-right: 0.6em;
+  font: 0.95rem var(--sans);
+  color: var(--pencil);
 }
 #brief button {
   margin-top: 1.3rem;

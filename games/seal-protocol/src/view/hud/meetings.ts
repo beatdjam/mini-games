@@ -40,7 +40,8 @@ export function createMeetings(once: (key: string, now: boolean) => void): Meeti
       const a = g.anomaly;
       if (a.state === 'hunt' && sameFloor(a, g.p)) nearest = Math.min(nearest, flat(a, g.p));
       seenT = watched(g) && flat(a, g.p) < SEEN_FAR ? seenT + dt : 0;
-      if (seenT > SEEN_SEC) once(`see-${a.kind}`, true);
+      // (at the altar there is no time for it)
+      if (seenT > SEEN_SEC && !g.altar) once(`see-${a.kind}`, true);
     },
     reset() {
       seenT = 0;

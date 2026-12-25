@@ -1,10 +1,11 @@
 // The floor plan in the notebook: drawn in pencil, room by room as they are walked through
 import { t } from '@engine/core/index.ts';
 import { PLACES } from '../../data/ids.ts';
-import type { Level, Room, School } from '../../data/school/types.ts';
-import { words } from '../../i18n/words.ts';
+import type { Level, School } from '../../data/school/types.ts';
+import { leads } from '../../logic/dive.ts';
 import { roomOf } from '../../logic/space.ts';
 import type { Game, Prop } from '../../logic/types.ts';
+import { roomName } from './rooms.ts';
 import { make } from './text.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -17,11 +18,6 @@ function svg(tag: string, attrs: Attrs, text = ''): SVGElement {
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   if (text) e.textContent = text;
   return e;
-}
-// a room's name; the ids of the classrooms end in their number ("class-2a")
-function nameOfRoom(r: Room): string {
-  const number = r.kind === 'class' ? (/(\d\w*)$/.exec(r.id)?.[1] ?? '') : '';
-  return `${words().room[r.kind].name}${number && ` ${number.toUpperCase()}`}`;
 }
 const NAMELESS = ['corridor', 'stairs', 'toilet'];
 
@@ -43,6 +39,7 @@ export function createMap(): MapView {
     const fig = make('figure');
     fig.append(make('figcaption', '', t(`book.floor${level}`)));
     const map = svg('svg', { viewBox: `${box.x} ${box.z} ${box.w} ${box.h}` });
+    const hot = new Set(leads(g).map(l => l.room));
     for (const r of rooms) {
       const seen = been.has(r.id);
       map.append(
@@ -51,7 +48,7 @@ export function createMap(): MapView {
           y: r.z0,
           width: r.x1 - r.x0,
           height: r.z1 - r.z0,
-          class: `room ${r.kind}${seen ? ' seen' : ''}`,
+          class: `room ${r.kind}${seen ? ' seen' : ''}${hot.has(r.id) ? ' lead' : ''}`,
         }),
       );
     }
@@ -68,7 +65,7 @@ export function createMap(): MapView {
       const ringed = PLACES.some(id => school.places[id].room === r.id && g.left.place.includes(id));
       const y = ringed ? r.z0 + LETTER * 1.4 : (r.z0 + r.z1) / 2 + LETTER / 3;
       const at = { x: (r.x0 + r.x1) / 2, y, class: been.has(r.id) ? 'seen' : '' };
-      if (r.kind !== 'yard' || r.id === school.places.shrine.room) map.append(svg('text', at, nameOfRoom(r)));
+      if (r.kind !== 'yard' || r.id === school.places.shrine.room) map.append(svg('text', at, roomName(r)));
     }
     if (level === (p.y > 1.8 ? 1 : 0))
       map.append(
@@ -109,6 +106,8 @@ export function createMap(): MapView {
       const key = make('p', 'legend');
       for (const [name, label] of [
         ['you', 'book.you'],
+        ['lead', 'book.markLead'],
+        ['lead', 'book.markLead'],
         ['trace', 'book.markTrace'],
         ['paper', 'book.markPaper'],
         ['relic', 'book.markRelic'],

@@ -2,6 +2,7 @@
 import { clockText, el, t } from '@engine/core/index.ts';
 
 import { words } from '../i18n/words.ts';
+import type { Lesson } from '../data/ids.ts';
 import type { Game, Slot } from '../logic/types.ts';
 import { nameOf } from '../view/hud/clueText.ts';
 import { make } from '../view/hud/text.ts';
@@ -51,13 +52,52 @@ function row(name: string, ...values: HTMLElement[]): HTMLElement[] {
   dd.append(...values);
   return [make('dt', '', name), dd];
 }
-export function fillEnd(g: Game): void {
+// how many slots are left to be found out, by lesson
+export const ASKED: Record<Lesson, readonly Slot[]> = {
+  1: ['kind', 'bind'],
+  2: ['kind', 'bind', 'calm'],
+  3: ['kind', 'bind', 'calm', 'place'],
+};
+export function fillLessons(now: Lesson, pick: (lesson: Lesson) => void): void {
+  el('#lessons').replaceChildren(
+    make('span', '', t('title.lessons')),
+    ...([1, 2, 3] as const).map(n => {
+      const b = make('button', n === now ? 'sub on' : 'sub', t(`title.lesson${n}`));
+      b.addEventListener('click', () => pick(n));
+      return b;
+    }),
+  );
+}
+// what to find out, one line for each slot, and what the request tells already
+export function fillBrief(g: Game, lesson: Lesson): void {
+  const known = (['calm', 'place'] as const).filter(slot => !ASKED[lesson].includes(slot));
+  el('#brief ol').replaceChildren(
+    ...ASKED[lesson].map(slot => {
+      const li = make('li');
+      li.append(make('b', '', t(`book.${slot}`)), make('span', '', t(`brief.${slot}`)));
+      return li;
+    }),
+  );
+  el('#brief .known').replaceChildren(
+    ...known.map(slot => {
+      const e = make('span');
+      e.append(
+        make('small', '', t(slot === 'calm' ? 'brief.relic' : 'brief.spot')),
+        document.createTextNode(nameOf(slot, g.truth[slot])),
+      );
+      return e;
+    }),
+  );
+  el('#brief .has').hidden = !known.length;
+}
+export function fillEnd(g: Game, lesson: Lesson): void {
   const dead = g.stage === 'dead';
   const sealed = g.anomaly.state === 'sealed' && !dead;
   const w = words();
   el('#end').dataset.how = dead ? 'dead' : sealed ? 'sealed' : 'home';
   el('#end h2').textContent = t(dead ? 'end.dead' : sealed ? 'end.sealed' : 'end.home');
-  el('#end .say').textContent = dead ? t('end.deadNote') : sealed ? '' : t('end.homeNote');
+  const next = lesson < 3 ? t(`end.next${lesson}`) : '';
+  el('#end .say').textContent = dead ? t('end.deadNote') : sealed ? next : t('end.homeNote');
   const { kind, calm } = g.truth;
   el('#end .story').replaceChildren(
     ...(sealed ? [make('p', '', w.kind[kind].after), make('p', '', w.relic[calm].after)] : []),

@@ -1,69 +1,107 @@
-// The sealing, large and only while an altar stands: one word for what to do, and two bars on the same scale of seconds.
-// If the binding's bar is longer than what is left of the chant, the chant can be finished.
+// The sealing, large and only while an altar stands: the four steps in their order, the one thing to do now, and two
+// bars on the same scale of seconds. If the binding's bar is longer than what is left of the chant, it can be finished.
 import { el, t } from '@engine/core/index.ts';
 import { AMMO } from '../../data/ids.ts';
 import { SEAL } from '../../data/tune.ts';
 import { words } from '../../i18n/words.ts';
-import { canChant, inField, missing } from '../../logic/seal.ts';
+import { altarUse, sealStep, sealTune } from '../../logic/dive.ts';
+import { isOut } from '../../logic/watch.ts';
 import type { Game } from '../../logic/types.ts';
-import { isOpen } from './opening.ts';
 import { setClass, setStyle, setText, setWidth } from './text.ts';
 
-const SPAN = SEAL.chantSec; // s: the length of both bars
-const HOLD_SPAN = 100 / SEAL.hold; // s: what a full binding lasts
 const SHORT = 2.2; // s: the binding is about to slip
-const SEEN = ['roam', 'hunt', 'strike', 'reel', 'bound'];
 
-type Verb = 'shoot' | 'swap' | 'chantNow' | 'hold' | 'closer' | 'face' | 'lure';
-const KEYS: Partial<Record<Verb, string>> = { shoot: 'key.fire', chantNow: 'key.useHold', hold: 'key.useHold' };
+export type Verb = 'swap' | 'spare' | 'wait' | 'lure' | 'shoot' | 'rebind' | 'closer' | 'face' | 'chantNow' | 'hold';
+// which of the four steps a verb belongs to: the rounds, the luring, the binding, the chant
+const STEP_OF: Record<Verb, number> = {
+  swap: 0,
+  spare: 0,
+  wait: 1,
+  lure: 1,
+  shoot: 2,
+  rebind: 2,
+  closer: 3,
+  face: 3,
+  chantNow: 3,
+  hold: 3,
+};
+const KEYS: Partial<Record<Verb, string>> = {
+  shoot: 'key.fire',
+  rebind: 'key.fire',
+  chantNow: 'key.useHold',
+  hold: 'key.useHold',
+  spare: 'key.use',
+};
+const LURE_KEYS = { mikaeri: '', yobigoe: 'key.bell', hikui: 'key.use' };
 
-export function verbNow(g: Game): Verb {
-  const { altar, anomaly: a, p, chosen } = g;
-  if (!altar) return 'lure';
-  const bound = a.state === 'bound';
-  if (bound && p.doing === 'chant') return 'hold';
-  if (bound && canChant(g)) return 'chantNow';
-  if (bound) return Math.hypot(altar.x - p.x, altar.z - p.z) <= SEAL.chantReach ? 'face' : 'closer';
-  if (!SEEN.includes(a.state) || !inField(g)) return 'lure';
-  return chosen.bind && p.ammo !== chosen.bind ? 'swap' : 'shoot';
+// null when nothing is to be done at an altar
+export function verbNow(g: Game): Verb | null {
+  const { anomaly: a, p, altar, chosen } = g;
+  const step = sealStep(g);
+  if (!step || !altar || !chosen.bind) return null;
+  if (a.state === 'bound') {
+    const left = a.bind / sealTune(g).hold;
+    const rest = sealTune(g).chantSec - altar.chant;
+    if (left < SHORT && rest > left && p.ammo === chosen.bind) return 'rebind';
+    if (p.doing === 'chant') return 'hold';
+    return step === 'near' ? 'closer' : step === 'face' ? 'face' : 'chantNow';
+  }
+  if (p.reserve[chosen.bind] + (p.ammo === chosen.bind ? p.mag : 0) === 0 && altarUse(g) === 'spare') return 'spare';
+  if (step === 'ammo') return 'swap';
+  if (step === 'bind') return 'shoot';
+  return isOut(g) ? 'lure' : 'wait';
+}
+export function verbText(g: Game, verb: Verb): string {
+  const { bind } = g.chosen;
+  return t(`seal.${verb}`, { name: bind ? words().seal[bind].name : '' });
+}
+function noteOf(g: Game, verb: Verb): string {
+  const { kind } = g.chosen;
+  if (!kind) return '';
+  if (verb === 'wait') return t('seal.waitNote');
+  if (verb === 'lure') return t(`seal.lure-${kind}`);
+  if (verb === 'shoot' && g.anomaly.open === 0) return t(`seal.gap-${kind}`);
+  return '';
 }
 export function createSealPanel(): { draw: (g: Game, on: boolean) => void } {
   const box = el('#seal');
+  const steps = [...document.querySelectorAll<HTMLElement>('#seal ol li')];
   const key = el('#seal kbd');
   const word = el('#seal b');
   const note = el('#seal small');
   const bind = el('#seal .bind u i');
+  const mark = el('#seal .bind s');
   const chant = el('#seal .chant u i');
   const bindSec = el('#seal .bind em');
   const chantSec = el('#seal .chant em');
-  setStyle(el('#seal .bind u'), 'width', `${(HOLD_SPAN / SPAN) * 100}%`);
   return {
     draw(g, on) {
       const { altar, anomaly: a, chosen } = g;
-      const show = on && !!altar && !missing(g) && a.state !== 'sealed' && g.stage === 'seal';
-      if (!show) return setClass(box, '');
-      const verb = verbNow(g);
+      const verb = on ? verbNow(g) : null;
+      if (!altar || !verb) return setClass(box, '');
+      const { hold, chantSec: whole } = sealTune(g);
+      const span = Math.max(100 / hold, whole); // s: what the full width of both bars stands for
       const bound = a.state === 'bound';
-      const left = a.bind / SEAL.hold;
-      setClass(
-        box,
-        `on ${verb}${bound && left < SHORT ? ' short' : ''}${bound ? ' held' : ''}${isOpen(g) && !bound ? ' open' : ''}`,
-      );
+      const left = a.bind / hold;
+      const open = a.open > 0 && !bound;
+      setClass(box, `on ${verb}${verb === 'rebind' ? ' short' : ''}${bound ? ' held' : ''}${open ? ' open' : ''}`);
+      steps.forEach((e, n) => setClass(e, n === STEP_OF[verb] ? 'now' : n < STEP_OF[verb] ? 'past' : ''));
       const digit = verb === 'swap' && chosen.bind ? String(AMMO.indexOf(chosen.bind) + 1) : '';
-      const cap = digit || (KEYS[verb] ? t(KEYS[verb]) : '');
-      setText(key, cap);
+      const lure = verb === 'lure' && chosen.kind ? LURE_KEYS[chosen.kind] : '';
+      const cap = digit || lure || KEYS[verb] || '';
+      setText(key, digit || (cap && t(cap)));
       setStyle(key, 'display', cap ? '' : 'none');
-      setText(
-        word,
-        verb === 'swap' && chosen.bind ? t('seal.swap', { name: words().seal[chosen.bind].name }) : t(`seal.${verb}`),
-      );
-      const away = Math.ceil(Math.hypot(altar.x - a.x, altar.z - a.z));
-      const near = verb === 'lure' && SEEN.includes(a.state);
-      setText(note, near ? t('seal.lureNote', { n: away }) : '');
+      setText(word, verbText(g, verb));
+      const away = Math.ceil(Math.hypot(altar.x - a.x, altar.z - a.z) - SEAL.field);
+      const far = verb === 'lure' && isOut(g) && away > 0 ? t('seal.away', { n: away }) : '';
+      setText(note, [noteOf(g, verb), far].filter(Boolean).join('　'));
+      setStyle(el('#seal .bind u'), 'width', `${((100 / hold / span) * 100).toFixed(1)}%`);
+      setStyle(el('#seal .chant u'), 'width', `${((whole / span) * 100).toFixed(1)}%`);
       setWidth(bind, a.bind / 100);
+      setText(mark, t(open ? 'seal.open' : 'seal.stop'));
       setText(bindSec, bound ? t('seal.left', { n: left.toFixed(1) }) : `${Math.round(a.bind)}%`);
-      const rest = Math.max(0, SEAL.chantSec - altar.chant);
-      setWidth(chant, rest / SPAN);
+      const rest = Math.max(0, whole - altar.chant);
+      setWidth(chant, rest / whole);
       setText(chantSec, t('seal.left', { n: rest.toFixed(1) }));
     },
   };

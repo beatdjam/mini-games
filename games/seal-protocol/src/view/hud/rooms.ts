@@ -14,8 +14,10 @@ export const levelOf = (y: number): Level => (y > UPPER ? 1 : 0);
 export function roomName(r: Room): string {
   const w = words();
   if (r.id === 'walk') return t('room.walk');
-  const number = r.kind === 'class' ? (/(\d\w*)$/.exec(r.id)?.[1] ?? '') : '';
-  return `${w.room[r.kind].name}${number && ` ${number.toUpperCase()}`}`;
+  // (class2c: the third class of the second year, as its plate says)
+  const plate = /^class(\d)([a-z])$/.exec(r.id);
+  if (plate) return t('room.class', { year: plate[1], nth: plate[2].charCodeAt(0) - 96 });
+  return w.room[r.kind].name;
 }
 // with its floor, where the name alone would not do
 export function roomNameFrom(r: Room, y: number): string {

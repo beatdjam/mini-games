@@ -13,6 +13,7 @@ import { createHeroine } from './heroine/index.ts';
 import { createHud, type Hud, type HudHooks } from './hud/hud.ts';
 import { createSchoolView } from './school/schoolView.ts';
 import { createStage } from './stage.ts';
+import { createWard } from './ward.ts';
 
 const DREAD_NEAR = 3; // m: the picture is torn the most
 const DREAD_FAR = 15; // m: and not at all
@@ -40,7 +41,7 @@ export async function createView(
   canvas: HTMLCanvasElement,
   school: School,
   first: Game,
-  hooks: Omit<HudHooks, 'spoke'>,
+  hooks: Omit<HudHooks, 'spoke' | 'denied'>,
 ): Promise<View> {
   const stage = createStage(canvas);
   const { camera, feel, scene } = stage;
@@ -48,10 +49,21 @@ export async function createView(
   scene.add(heroine.root);
   stage.holdTorch(heroine.torch);
   const sound = createSound();
-  const parts: Part[] = [createSchoolView(stage, school), heroine, createHaunt(scene), createFx(stage), sound];
+  const parts: Part[] = [
+    createSchoolView(stage, school),
+    heroine,
+    createHaunt(scene),
+    createFx(stage),
+    createWard(scene),
+    sound,
+  ];
   const rig = createRig(camera);
   const ctx: Ctx = { g: first, mode: 'title', look: { yaw: 0, pitch: 0 }, book: false };
-  const hud = createHud(ctx, camera, { ...hooks, spoke: () => sound.screen('radio') });
+  const hud = createHud(ctx, camera, {
+    ...hooks,
+    spoke: () => sound.screen('radio'),
+    denied: () => sound.screen('deny'),
+  });
   const lamp = titleLamp();
   stage.prepare();
   let hurt = 0;

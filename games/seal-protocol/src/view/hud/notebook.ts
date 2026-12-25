@@ -5,11 +5,11 @@ import { CALMS, KINDS, PLACES, SEALS } from '../../data/ids.ts';
 import { words } from '../../i18n/words.ts';
 import type { Clue, Game, Slot } from '../../logic/types.ts';
 import { clueWords, nameOf, propWords, whyOut } from './clueText.ts';
+import { type Guide, SLOTS } from './guide.ts';
 import { createMap } from './map.ts';
 import { make } from './text.ts';
 
 const CANDIDATES: Record<Slot, readonly string[]> = { kind: KINDS, bind: SEALS, calm: CALMS, place: PLACES };
-const SLOTS: readonly Slot[] = ['kind', 'bind', 'calm', 'place'];
 const HOW: Record<Slot, string> = { kind: 'howKind', bind: 'howBind', calm: 'howCalm', place: 'howPlace' };
 const MAP_EVERY = 0.2; // s
 type Tab = 'clues' | 'map';
@@ -23,7 +23,7 @@ export interface Notebook {
   draw: (g: Game, open: boolean, dt: number) => void;
   reset: () => void;
 }
-export function createNotebook(pick: Pick, close: () => void): Notebook {
+export function createNotebook(guide: Guide, pick: Pick, close: () => void): Notebook {
   const box = el('#book');
   const map = createMap();
   let tab: Tab = 'clues';
@@ -71,6 +71,16 @@ export function createNotebook(pick: Pick, close: () => void): Notebook {
     }
     line.append(told);
     return line;
+  }
+  function known(g: Game, given: readonly Slot[]): HTMLElement {
+    const e = make('div', 'given');
+    e.append(make('h3', '', t('book.given')));
+    for (const slot of given) {
+      const line = make('p');
+      line.append(make('small', '', t(`book.${slot}`)), make('b', '', nameOf(slot, g.chosen[slot] ?? '')));
+      e.append(line);
+    }
+    return e;
   }
   function foot(g: Game): HTMLElement {
     const open = SLOTS.filter(s => !g.chosen[s]).length;
@@ -127,8 +137,12 @@ export function createNotebook(pick: Pick, close: () => void): Notebook {
   }
   function build(g: Game): void {
     const scrolled = box.querySelector('.found')?.scrollTop ?? 0;
-    const left = make('div', 'page left');
-    left.append(make('h2', '', t('book.title')), ...SLOTS.map(s => row(g, s)), foot(g));
+    const given = guide.given();
+    const asked = SLOTS.filter(s => !given.includes(s));
+    const left = make('div', `page left ${asked.length < SLOTS.length ? 'few' : ''}`);
+    left.append(make('h2', '', t('book.title')), ...asked.map(s => row(g, s)));
+    if (given.length) left.append(known(g, given));
+    left.append(foot(g));
     const right = make('div', 'page right');
     right.append(tabs(), tab === 'map' ? map.draw(g) : clues(g));
     const shut = make('button', 'shut');
