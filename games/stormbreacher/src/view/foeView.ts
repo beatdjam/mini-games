@@ -7,6 +7,7 @@ import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
 import type { Enemy } from '../logic/types.ts';
 import { type Ctx, laser } from './ctx.ts';
+import { upload } from './fx/quads.ts';
 import { parts, pillbox } from './foeModels.ts';
 import { barge } from './march/boats.ts';
 import { sniper } from './march/sniper.ts';
@@ -54,9 +55,10 @@ function instanced(scene: THREE.Scene, geo: PartGeometry, max: number, solid: TH
     end(): void {
       for (const mesh of meshes) {
         mesh.count = n;
-        mesh.instanceMatrix.needsUpdate = true;
+        mesh.visible = n > 0;
+        upload(n, mesh.instanceMatrix);
       }
-      tint.needsUpdate = true;
+      upload(n, tint);
       n = 0;
     },
   };

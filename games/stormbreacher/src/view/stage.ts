@@ -1,12 +1,11 @@
 // The renderer, the lights, and the last pass over the picture. The engine's shared renderer (render/render.ts) has no
 // post-processing and no shadow maps, so this game has its own.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { lerp } from '../logic/math.ts';
+import { createBloom } from './bloom.ts';
 import type { Feel } from './feel.ts';
+import type { Quality } from './quality.ts';
+import { createResolution } from './resolution.ts';
+import { createScreenPass } from './screenPass.ts';
 
 export interface Lights {
   sky: THREE.HemisphereLight;
@@ -19,15 +18,13 @@ export interface Stage {
   fog: THREE.FogExp2;
   lights: Lights;
   setExposure: (exposure: number, dawn: number) => void;
-  render: (feel: Feel, t: number, dt: number) => void;
+  prepare: () => void; // builds every shader now, so that no new thing on screen holds up a frame
+  render: (feel: Feel, t: number) => void;
   watchLoad: (frameSec: number) => void; // drops the resolution when the frames come too slowly
 }
 
 const PIXEL_RATIO_MAX = 1.5;
 const WIDTH_MAX = 2400; // never draws more pixels across than this
-const SLOW_FRAME = 0.0215; // s
-const RES_STEP = 0.85;
-const RES_MIN = 0.5;
 
 function createLights(scene: THREE.Scene): Lights {
   const sky = new THREE.HemisphereLight(0x5d7488, 0x2a2219, 0.75);
@@ -63,10 +60,11 @@ void main(){
   return new THREE.PMREMGenerator(renderer).fromScene(scene).texture;
 }
 // The last pass: colours split and blur with speed, film tone, dark corners, and the red and orange edges.
-const finalPass = (): ShaderPass =>
-  new ShaderPass({
+const finalMaterial = (picture: THREE.Texture, glow: THREE.Texture): THREE.ShaderMaterial =>
+  new THREE.ShaderMaterial({
     uniforms: {
-      tDiffuse: { value: null },
+      tDiffuse: { value: picture },
+      tGlow: { value: glow },
       t: { value: 0 },
       hurt: { value: 0 },
       rush: { value: 0 },
@@ -76,20 +74,21 @@ const finalPass = (): ShaderPass =>
       exposure: { value: 1.35 },
     },
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse;
+    fragmentShader: `uniform sampler2D tDiffuse,tGlow;
 uniform float t,hurt,rush,dawn,crit,aspect,exposure;
 varying vec2 v;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+vec3 seen(vec2 p){ return texture2D(tDiffuse,p).rgb+texture2D(tGlow,p).rgb; }
 vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){
   vec2 c=v-.5;
   float r=length(c*vec2(1.,.82));
   vec2 split=c*r*(.004+rush*.014);
-  vec3 k=vec3(texture2D(tDiffuse,v+split).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v-split).b);
+  vec3 k=vec3(seen(v+split).r,seen(v).g,seen(v-split).b);
   if(rush>.02){
     vec3 sum=vec3(0.);
     float jitter=hash(v*900.+t);
-    for(int i=0;i<12;i++) sum+=min(texture2D(tDiffuse,v-c*(float(i)+jitter)*.0062*rush).rgb,vec3(3.));
+    for(int i=0;i<12;i++) sum+=min(seen(v-c*(float(i)+jitter)*.0062*rush),vec3(3.));
     k=mix(k,sum/12.,smoothstep(.1,.34,r));
   }
   k*=exposure;
@@ -106,7 +105,40 @@ void main(){
 }`,
   });
 
-export function createStage(canvas: HTMLCanvasElement): Stage {
+// The lights of explosions are always there, most of them dark or out of reach. three works each one out at every pixel
+// all the same; this leaves out those that would add nothing.
+function skipDarkLights(): void {
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  const shine = 'RE_Direct( directLight, geometry, material, reflectedLight );';
+  if (!chunk.includes(`if ( directLight.visible ) ${shine}`))
+    THREE.ShaderChunk.lights_fragment_begin = chunk.replace(shine, `if ( directLight.visible ) ${shine}`); // (points come first)
+}
+// The picture before the last pass, antialiased.
+function createTarget(renderer: THREE.WebGLRenderer, samples: number): THREE.WebGLRenderTarget {
+  const Target = renderer.capabilities.isWebGL2 ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
+  const target = new Target(4, 4, {
+    type: THREE.HalfFloatType,
+    format: THREE.RGBAFormat,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  if (target instanceof THREE.WebGLMultisampleRenderTarget) target.samples = samples;
+  return target;
+}
+function drawInto(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, draw: () => void): void {
+  renderer.setRenderTarget(target);
+  // Only the colours are needed afterwards. three would copy the depth out of the antialiased buffer as well, and a
+  // phone's GPU would write that buffer, several samples a pixel, out to memory.
+  target.depthBuffer = false;
+  draw();
+  target.depthBuffer = true;
+  if (!renderer.capabilities.isWebGL2) return;
+  const gl = renderer.getContext() as WebGL2RenderingContext; // (just asked)
+  gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+}
+
+export function createStage(canvas: HTMLCanvasElement, quality: Quality): Stage {
+  skipDarkLights();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -118,27 +150,18 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   scene.environment = environment(renderer);
   const lights = createLights(scene);
 
-  const Target = renderer.capabilities.isWebGL2 ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
-  const target = new Target(4, 4, {
-    type: THREE.HalfFloatType,
-    format: THREE.RGBAFormat,
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-  });
-  const composer = new EffectComposer(renderer, target);
-  const last = finalPass();
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.62, 0.55, 0.95));
-  composer.addPass(last);
+  const target = createTarget(renderer, quality.samples);
+  const bloom = createBloom();
+  const last = finalMaterial(target.texture, bloom.glow);
+  const drawScreen = createScreenPass(renderer);
+  const resolution = createResolution(quality.slowFrame);
 
-  let resolution = 1;
-  let load = 0; // 0..1, how often the frames come late
   function resize(): void {
-    const ratio = Math.min(devicePixelRatio || 1, PIXEL_RATIO_MAX, WIDTH_MAX / innerWidth) * resolution;
+    const ratio = Math.min(devicePixelRatio || 1, PIXEL_RATIO_MAX, WIDTH_MAX / innerWidth) * resolution.scale();
     renderer.setPixelRatio(ratio);
     renderer.setSize(innerWidth, innerHeight, false);
-    composer.setPixelRatio(ratio);
-    composer.setSize(innerWidth, innerHeight);
+    target.setSize(canvas.width, canvas.height);
+    bloom.setSize(canvas.width, canvas.height);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     last.uniforms.aspect.value = camera.aspect;
@@ -155,19 +178,18 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       last.uniforms.exposure.value = exposure;
       last.uniforms.dawn.value = dawn;
     },
-    render(feel, t, dt) {
+    prepare: () => renderer.compile(scene, camera),
+    render(feel, t) {
       last.uniforms.t.value = t % 10;
       last.uniforms.hurt.value = feel.hurt;
       last.uniforms.rush.value = feel.rush;
       last.uniforms.crit.value = feel.crit;
-      composer.render(dt);
+      drawInto(renderer, target, () => renderer.render(scene, camera));
+      bloom.render(drawScreen, target.texture);
+      drawScreen(last, null);
     },
     watchLoad(frameSec) {
-      load = lerp(load, frameSec > SLOW_FRAME ? 1 : 0, 0.02);
-      if (load <= 0.6 || resolution <= RES_MIN) return;
-      resolution *= RES_STEP;
-      load = 0;
-      resize();
+      if (resolution.watch(frameSec)) resize();
     },
   };
 }

@@ -8,6 +8,7 @@ import { alive } from '../logic/combat.ts';
 import { newSortie, retrySortie, stepSortie } from '../logic/sortie.ts';
 import type { Controls, Game, Mission } from '../logic/types.ts';
 import type { Mode } from '../view/ctx.ts';
+import { pickQuality } from '../view/quality.ts';
 import { createView, type View } from '../view/view.ts';
 import { createInput, type Input } from './input.ts';
 import { hideEnd, hideLost, isOpen, showEnd, showLost, showPause } from './panels.ts';
@@ -40,10 +41,12 @@ export function boot(): App {
   initStorage();
   setLang(settings.lang ?? defaultLang());
   const canvas = el<HTMLCanvasElement>('#gl');
+  const quality = pickQuality();
   // the title shows the beach
   const view = createView(
     canvas,
     newSortie('beach', () => {}),
+    quality,
   );
   const { ctx } = view;
   let left = 0; // time the rules have not run yet
@@ -169,7 +172,8 @@ export function boot(): App {
       view.draw(dt);
     },
   });
-  LOOP.render = () => view.render(1 / 60);
+  LOOP.maxFps = quality.maxFps;
+  LOOP.render = () => view.render();
   startLoop();
   wirePage();
   loaded.then(ready, () => {
