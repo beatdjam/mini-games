@@ -1,0 +1,145 @@
+// What to do next, down to the room and the way there. It keeps to one aim until that is done, so that the line at the
+// top left does not jump about with every step.
+import { clamp, wrapAngle, yawToward } from '@engine/core/index.ts';
+import { AMMO, type SealId } from '../../data/ids.ts';
+import type { Room } from '../../data/school/types.ts';
+import { flat } from '../../logic/geom.ts';
+import { findPath } from '../../logic/path.ts';
+import { missing } from '../../logic/seal.ts';
+import { levelBase, roomAt, spotVec } from '../../logic/space.ts';
+import type { Game, Slot, Vec } from '../../logic/types.ts';
+import { type Lead, leadsOf } from './leads.ts';
+import { roomById } from './rooms.ts';
+
+export type Job = 'trace' | 'pool' | 'paper' | 'bell' | 'relic' | 'altar' | 'leave';
+export interface Aim {
+  job: Job;
+  room: Room;
+  at: Vec;
+}
+export interface Way {
+  turn: number; // rad from where the player looks, + to the left
+  far: number; // m to walk
+}
+const JOBS: Record<Slot, Job> = { kind: 'trace', bind: 'pool', calm: 'paper', place: 'bell' };
+const WAY_EVERY = 0.3; // s
+const AHEAD = 3.5; // m along the way: where the arrow points
+const HERE = 5; // m: near enough to look for it with one's own eyes
+export const SLOTS: readonly Slot[] = ['kind', 'bind', 'calm', 'place'];
+
+// the round to try on a pool: the one in the gun if it is still in question, else the first that is
+export function roundToTry(g: Game): SealId | null {
+  const open = g.left.bind.filter(id => g.p.reserve[id] > 0 || g.p.ammo === id);
+  return open.find(id => id === g.p.ammo) ?? AMMO.flatMap(id => open.filter(o => o === id))[0] ?? null;
+}
+const middle = (r: Room): Vec => ({ x: (r.x0 + r.x1) / 2, y: levelBase(r.level), z: (r.z0 + r.z1) / 2 });
+// where to walk for a lead: to the thing itself in a corridor or a yard, and only into the room elsewhere
+function placeOf(g: Game, lead: Lead, room: Room): Vec {
+  const job = JOBS[lead.slot];
+  if (job === 'bell') {
+    const s = Object.values(g.school.places).find(p => p.room === room.id);
+    return s ? spotVec(g.school, s) : middle(room);
+  }
+  const things = g.props.filter(q => q.kind === job && q.room === lead.room && !q.done);
+  return things.sort((a, b) => flat(a, g.p) - flat(b, g.p))[0] ?? middle(room);
+}
+function fromLeads(g: Game, now: Aim | null): Aim | null {
+  const leads = leadsOf(g);
+  const kept = now && leads.find(l => JOBS[l.slot] === now.job && l.room === now.room.id);
+  const lead = kept || leads[0];
+  const room = lead && roomById(g.school, lead.room);
+  return room ? { job: JOBS[lead.slot], room, at: placeOf(g, lead, room) } : null;
+}
+function nextAim(g: Game, now: Aim | null): Aim | null {
+  const { calm, place } = g.chosen;
+  const to = (job: Job, at: Vec, id: string): Aim | null => {
+    const room = roomById(g.school, id);
+    return room && { job, at, room };
+  };
+  if (g.stage === 'leave') {
+    const exits = [g.school.exits.gate, g.school.exits.back].map(s => ({ s, at: spotVec(g.school, s) }));
+    const [{ s, at }] = exits.sort((a, b) => flat(a.at, g.p) - flat(b.at, g.p));
+    return to('leave', at, s.room);
+  }
+  if (g.stage !== 'enter' && g.stage !== 'search' && g.stage !== 'seal') return null;
+  const lack = missing(g);
+  if (lack === 'relic' && calm) {
+    const q = g.props.find(o => o.kind === 'relic' && o.what === calm && !o.done);
+    return q ? to('relic', q, q.room) : null;
+  }
+  if (lack === 'altar' && place) return to('altar', spotVec(g.school, g.school.places[place]), g.school.places[place].room);
+  return lack ? fromLeads(g, now) : null;
+}
+
+export interface Guide {
+  tick: (g: Game, yaw: number, dt: number) => void;
+  aim: () => Aim | null;
+  way: () => Way | null;
+  // the slots this dive asks for, and how many of them are settled
+  progress: (g: Game) => { done: number; of: number };
+  given: () => readonly Slot[]; // known from the request
+  reset: (g: Game) => void;
+}
+export function createGuide(): Guide {
+  let aim: Aim | null = null;
+  let way: Vec[] = [];
+  let far = 0;
+  let wayT = 0;
+  let turn = 0;
+  let given: Slot[] = [];
+  function look(g: Game): void {
+    way = aim ? (findPath(g.school, g.p, aim.at) ?? []) : [];
+    far = 0;
+    let from: Vec = g.p;
+    for (const p of way) {
+      far += flat(from, p);
+      from = p;
+    }
+  }
+  // the point of the way a few steps ahead
+  function ahead(g: Game): Vec | null {
+    let left = AHEAD;
+    let from: Vec = g.p;
+    for (const p of way) {
+      const d = flat(from, p);
+      if (d >= left) {
+        const k = clamp(left / d, 0, 1);
+        return { x: from.x + (p.x - from.x) * k, y: p.y, z: from.z + (p.z - from.z) * k };
+      }
+      left -= d;
+      from = p;
+    }
+    return way[way.length - 1] ?? null;
+  }
+  return {
+    tick(g, yaw, dt) {
+      wayT -= dt;
+      if (wayT <= 0) {
+        wayT = WAY_EVERY;
+        aim = nextAim(g, aim);
+        look(g);
+      }
+      const p = ahead(g);
+      if (p) turn = wrapAngle(yawToward(p.x - g.p.x, p.z - g.p.z) - yaw);
+    },
+    aim: () => aim,
+    way() {
+      if (!aim || !way.length || far < HERE) return null;
+      return { turn, far };
+    },
+    progress(g) {
+      const asked = SLOTS.filter(s => !given.includes(s));
+      return { done: asked.filter(s => g.left[s].length === 1).length, of: asked.length };
+    },
+    given: () => given,
+    reset(g) {
+      given = SLOTS.filter(s => g.left[s].length === 1);
+      aim = null;
+      way = [];
+      wayT = 0;
+    },
+  };
+}
+// in the room of the aim already (the arrow is of no more use there)
+export const isThere = (g: Game, aim: Aim): boolean =>
+  aim.room.kind !== 'corridor' && roomAt(g.school, g.p.x, g.p.z, g.p.y) === aim.room.id;

@@ -2,6 +2,9 @@
 import { ANOMALY, SEAL } from '../../data/tune.ts';
 import type { Game, GameEvent, Slot } from '../../logic/types.ts';
 import { nameOf } from './clueText.ts';
+import { createDirections } from './directions.ts';
+import type { Aim } from './guide.ts';
+import { createMeetings } from './meetings.ts';
 import type { Radio } from './radio.ts';
 
 const CHATS = ['chat1', 'chat2', 'chat3', 'chat4', 'chat5', 'chat6'];
@@ -14,12 +17,14 @@ const WRONG: Record<Slot, string> = { kind: 'wrongKind', bind: 'wrongBind', calm
 
 export interface Calls {
   on: (e: GameEvent, g: Game) => void;
-  tick: (g: Game, dt: number) => void;
+  tick: (g: Game, aim: Aim | null, dt: number) => void;
   reset: () => void;
 }
 export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
   const said = new Set<string>();
   let leaveT = 0;
+  const directions = createDirections(radio);
+  const meetings = createMeetings((key, now) => once(key, {}, now));
   function once(key: string, values?: Record<string, string>, now = false): void {
     if (said.has(key)) return;
     said.add(key);
@@ -32,38 +37,44 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
     else if (slot === 'kind' && kind) once('kindSolved', { kind: nameOf('kind', kind) });
     else if (slot === 'bind' && bind) once('poolSolved', { seal: nameOf('bind', bind) });
   }
+  const isCalm = (g: Game): boolean =>
+    (g.anomaly.state === 'hidden' || g.anomaly.state === 'gone') &&
+    !g.foes.some(f => f.state !== 'dead' && Math.hypot(f.x - g.p.x, f.z - g.p.z) < CHAT_CALM);
   function chat(g: Game): void {
-    if (g.stage !== 'search' || radio.quietFor() < CHAT_QUIET) return;
-    if (g.anomaly.state !== 'hidden' && g.anomaly.state !== 'gone') return;
-    if (g.foes.some(f => f.state !== 'dead' && Math.hypot(f.x - g.p.x, f.z - g.p.z) < CHAT_CALM)) return;
+    if (g.stage !== 'search' || radio.quietFor() < CHAT_QUIET || !isCalm(g)) return;
     const open = CHATS.filter(key => !said.has(key));
     // (which one comes is the dive's own, but not from its random source: the view never draws from that)
     if (open.length) once(open[(g.seed + said.size) % open.length]);
   }
   return {
     on(e, g) {
+      meetings.on(e, g);
       switch (e.type) {
         case 'stage':
-          if (e.stage === 'search') once('inside');
+          if (e.stage === 'search') {
+            once('inside');
+            directions.found();
+          }
           break;
         case 'foe':
           if (e.what === 'rise') once('shade');
           break;
         case 'found':
           if (e.clue?.ruledOut) once('firstClue');
+          if (e.clue || e.prop.kind === 'relic') directions.found();
           if (e.prop.kind === 'relic') once('relic');
           break;
         case 'solved':
           solved(e.slot, g);
           break;
         case 'bell':
+          directions.found();
           once(e.answer > BELL_NEAR ? 'bellNear' : 'bellFar');
           break;
         case 'taint':
           if (e.level > 0 && g.stage === 'search') once(`taint${e.level}`);
           break;
         case 'anomaly':
-          if (e.what === 'appear' || e.what === 'hunt') once(g.anomaly.kind);
           if (e.what === 'bound') radio.say('bound', {}, true);
           if (e.what === 'loose') radio.say('loose', {}, true);
           if (e.what === 'sealed') radio.say('sealed', {}, true);
@@ -82,7 +93,9 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
           break;
       }
     },
-    tick(g, dt) {
+    tick(g, aim, dt) {
+      meetings.tick(g, dt);
+      directions.tick(g, aim, isCalm(g), dt);
       if (g.stage === 'enter' && g.t > 1) once('enter');
       if (g.p.hp < HURT_AT && g.p.hp > 0 && g.p.bandages > 0) once('hurt');
       if (g.altar && g.altar.chant > SEAL.chantSec / 2) once('half');
@@ -97,6 +110,8 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
     reset() {
       said.clear();
       leaveT = 0;
+      directions.reset();
+      meetings.reset();
     },
   };
 }
