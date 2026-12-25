@@ -1,3 +1,4 @@
+import { createMouseFilter } from '../core/mousejump.ts';
 import { el, isTouch } from '../core/util.ts';
 import { audioInit } from '../audio/audio.ts';
 import { canvas } from '../render/render.ts';
@@ -63,6 +64,7 @@ export let fire2Held = false; // #btnFire2 held
 let fire2Id: number | null = null; // the pointer holding #btnFire2
 export let mouseFire = false; // left mouse button held while the pointer is locked
 export let locked = false; // the pointer is locked to the canvas
+const realMove = createMouseFilter();
 let lockWorked = false; // pointer lock has worked at least once (else lockFailed adds body.nolock)
 export let touchEl: HTMLElement;
 export let btnFire: HTMLElement;
@@ -251,7 +253,9 @@ export function initInput(refs: { touch: HTMLElement; fire: HTMLElement; fire2: 
     mouseFire = false;
   });
   document.addEventListener('mousemove', e => {
-    if (locked && INPUT.active()) lookDelta(e.movementX, e.movementY, MOUSE_LOOK * INPUT.sens());
+    if (!locked) return;
+    const move = realMove(e.movementX, e.movementY, e.timeStamp);
+    if (INPUT.active()) lookDelta(move.x, move.y, MOUSE_LOOK * INPUT.sens());
   });
   window.addEventListener('keydown', e => {
     keys[normalizeCode(e.code)] = true;

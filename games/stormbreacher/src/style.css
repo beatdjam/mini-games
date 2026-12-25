@@ -444,15 +444,17 @@ kbd {
 .lead b {
   color: var(--amb);
 }
-#title ul {
+ul.how {
   list-style: none;
   padding: 0;
-  margin: 2rem 0 2.4rem;
+  margin: 0 auto 2.4rem;
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 0.9rem 2.6rem;
+  grid-template-columns: auto;
+  gap: 1rem;
   width: max-content;
+  max-width: 100%;
   font-size: 1.4rem;
+  text-align: left;
 }
 .sm {
   font-size: 1.2rem;
@@ -544,8 +546,8 @@ button.sub {
     line-height: 1.7;
     font-size: 1.5rem;
   }
-  #title ul {
-    margin: 1.2rem 0 1.4rem;
+  ul.how {
+    margin-bottom: 1.6rem;
   }
 }
 #prompt {
@@ -874,7 +876,12 @@ button.alt:hover {
   padding: 0.4rem 0.8rem;
   font-size: 1.2rem;
 }
+/* (a mission that is not open yet does not show) */
+#missions button:disabled {
+  display: none;
+}
 #missions {
+  margin-top: 2.6rem;
   display: grid;
   grid-template-columns: repeat(4, max-content);
   gap: 0.8rem;
@@ -1206,18 +1213,19 @@ body.touch #mute {
     font-size: 12px;
     line-height: 1.6;
   }
-  body.touch #title ul {
+  body.touch ul.how {
     grid-template-columns: auto;
-    gap: 5px;
+    gap: 3px;
     width: auto;
-    margin: 10px 0 0;
+    margin: 0 auto 4px;
     font-size: 12px;
   }
-  body.touch #title kbd {
+  body.touch .how kbd {
     font-size: 11px;
     padding: 1px 6px;
   }
   body.touch #missions {
+    margin-top: 0;
     grid-template-columns: repeat(2, auto);
   }
   body.touch #missions button {
@@ -1292,7 +1300,7 @@ body.touch #mute {
     font-size: 30px;
     margin: 4px 0;
   }
-  body.touch #title ul {
+  body.touch ul.how {
     margin: 5px 0 0;
     gap: 2px 10px;
     font-size: 11px;

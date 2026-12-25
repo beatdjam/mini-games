@@ -34,6 +34,7 @@
   - `wrapAngle`: 角度を -π〜π に収める
   - `turnToward`: 近いほうへ最大 max だけ向きを変える
   - `isTouch`: タッチの端末かどうか。`initInput` が body に `touch` / `desk` クラスを付ける
+- `src/core/mousejump.ts`: ポインタロック中に、ブラウザがたまに送る異常に大きいマウスの移動を捨てる
 - `src/core/streams.ts`: 名前ごとに分けた乱数の列
   - `createStreams(salt)`: 列の名前と、列ごとに種へ混ぜる値（salt。列ごとに違う値）の表から、`seed(n)`・`rng()`・`stream(name)` を持つもの（型 `Streams`）を返す
   - `seed(n)`: 種を入れ直し、作った列を忘れる。`rng()` は列を持たない所の乱数、`stream(name)` は種と salt を混ぜた所から始まる列
