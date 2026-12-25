@@ -20,7 +20,7 @@ import { floorY, moveCircle, T } from '@engine/world/index.ts';
 import { BOSS_META } from '../../data/bosses.ts';
 import { HALL_H } from '../../data/level.ts';
 import { COLOR, PAINT } from '../../data/colors.ts';
-import { level } from '../../world/level.ts';
+import { level } from '../../world/levelState.ts';
 import { fanAt } from '../../world/entities.ts';
 import { player } from '../player.ts';
 import { damagePlayer } from '../combat.ts';

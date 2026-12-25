@@ -1,4 +1,4 @@
-import type { Enemy, RegularEnemy } from '../data/types.ts';
+import type { Boss, Enemy, RegularEnemy } from '../data/types.ts';
 import { clamp, distXZ, rand } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
 import { sfx } from '@engine/audio/index.ts';
@@ -11,19 +11,30 @@ import { RESTRICTION_TUNE, TUNE } from '../data/progress.ts';
 import { progressOf } from '../core/rules.ts';
 import { usingRestriction } from '../core/progress.ts';
 import { damageScaleAt, difficultyAt } from '../core/stages.ts';
-import { level, roomSpot, stashedRoomCount } from '../world/level.ts';
-import { lockdownAhead, markClearedOn, onRoomCleared } from '../flow/events.ts';
+import { roomSpot, stashedRoomCount } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
+import { lockdownAhead, markClearedOn } from '../world/buildingRooms.ts';
 import { addPickup, dropBits, enemies, removeEnemyMesh, spawnEnemy } from '../world/entities.ts';
 import { BOSS_TUNE } from '../data/bosses.ts';
-import { bossDifficulty, bossDown, checkPhase } from './bosses/common.ts';
+import { bossDifficulty, checkPhase } from './bosses/common.ts';
 import { screenFx, hitDirection, hitMark } from '../ui/hud.ts';
-import { endRun } from '../flow/run.ts';
 import { state } from '../flow/state.ts';
 import { COLOR } from '../data/colors.ts';
 import { player, run } from './player.ts';
 import { CRIT_MUL, critChance, weaponOptCount } from './weapons.ts';
 import { spheres } from './firing.ts';
 
+// What a fight leads to in the run: how a run ends, a lockdown's next wave, a boss's rewards. That code reads this file,
+// so it is handed over at the start-up (flow/update.ts boot)
+interface CombatEvents {
+  playerDead: () => void;
+  roomCleared: (room: number) => boolean; // true: the lockdown took it, so there is no ordinary reward
+  bossDown: (e: Boss) => void;
+}
+let events!: CombatEvents;
+export function setCombatEvents(ev: CombatEvents) {
+  events = ev;
+}
 // ---- tuning numbers used only here ----
 // being hit and hitting
 const HIT_SHAKE = 0.22; // screen shake when the player is hurt
@@ -68,7 +79,6 @@ const SPLIT_KIDS = 2; // enemies a splitter breaks into
 const SPLIT_OFFSET = 0.6; // the halves appear this far to each side (m)
 const ROOM_KIT_OFFSET = 0.8; // a cleared room puts the kit / bits this far to each side of its centre (m)
 const ROOM_BITS_BASE = 6; // bits from a cleared room (+ progress)
-export const kitHealAmount = (): number => Math.round(Math.max(TUNE.kitHeal, player.maxHp * TUNE.kitHealPct));
 
 // from: where the hit came from (the attacker or the blast), for the direction arc; none for floors and your own blasts
 export function damagePlayer(d: number, from?: { x: number; z: number }) {
@@ -81,7 +91,7 @@ export function damagePlayer(d: number, from?: { x: number; z: number }) {
   if (from) hitDirection(from.x, from.z);
   if (player.hp <= 0) {
     player.hp = 0;
-    endRun('dead');
+    events.playerDead();
   }
 }
 
@@ -242,7 +252,7 @@ function killEnemy(e: Enemy, noReward?: boolean) {
   removeEnemyMesh(e);
   sfx('kill', 30);
   if (e.boss) {
-    bossDown(e);
+    events.bossDown(e);
     return;
   }
   if (e.def.bomber && !e.detonated) {
@@ -270,7 +280,7 @@ const isAway = (e: Enemy): boolean => level.floor >= 0 && e.floor !== undefined 
 // the enemies-left-per-room counts of the floor an enemy belongs to
 const roomCountOf = (e: Enemy): number[] => (isAway(e) ? (stashedRoomCount(e.floor!) ?? []) : level.roomCount);
 function roomCleared(idx: number) {
-  if (onRoomCleared(idx)) return; // a lockdown wave, or the lockdown's own reward
+  if (events.roomCleared(idx)) return; // a lockdown wave, or the lockdown's own reward
   const [x, z] = roomSpot(level.rooms[idx]);
   roomReward(x, z);
 }

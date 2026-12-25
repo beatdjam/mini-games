@@ -7,7 +7,8 @@ import { run } from '../actors/player.ts';
 import { stageInfo } from '../core/stages.ts';
 import { hideShare, prepShare } from '../ui/share.ts';
 import { prepFeedback } from '../ui/feedback.ts';
-import { setPlayUI, show } from '../flow/state.ts';
+import { show } from '../flow/state.ts';
+import { setPlayUI } from '../ui/hud.ts';
 import { rowsHTML } from '@engine/ui/index.ts';
 
 // the result screen comes up at once, or after the death moment

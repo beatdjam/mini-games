@@ -1,7 +1,6 @@
 // Entry point. The imports below load every module (the order matters little: each one only declares things and
 // registers listeners); the start-up that needs everything loaded — language, volumes, the base screen, the
 // systems and the loop — runs at the bottom, after all of them.
-import { spawnTitan } from './actors/bosses/titan.ts';
 import { setLang, defaultLang } from '@engine/core/index.ts';
 import { ANALYTICS } from '@engine/core/index.ts';
 import { FEEDBACK } from '@engine/core/index.ts';
@@ -38,7 +37,7 @@ import './actors/weapons.ts';
 import './actors/viewmodel.ts';
 import './actors/firing.ts';
 import './actors/combat.ts';
-import { setArcadeClear, setSaveBeatenRoom, setTitanSpawner } from './actors/bosses/common.ts';
+import './actors/bosses/common.ts';
 import './actors/bosses/watcher.ts';
 import './actors/bosses/crusher.ts';
 import './actors/bosses/core.ts';
@@ -47,17 +46,18 @@ import './actors/bosses/trinity.ts';
 import './actors/bosses/bastion.ts';
 import './actors/bosses/hoist.ts';
 import './actors/bosses/surgeon.ts';
+import './actors/bosses/titan.ts';
 import './ui/input.ts';
 import './ui/hud.ts';
-import { fsLabel, renderGuide } from './ui/settings.ts';
+import { fsLabel } from './ui/settings.ts';
+import { renderGuide } from './ui/guide.ts';
 import './flow/state.ts';
 import './flow/attract.ts';
-import { endRun } from './flow/run.ts';
-import { checkpoint } from './flow/suspend.ts';
+import './flow/run.ts';
+import './flow/suspend.ts';
 import './screens/perk.ts';
 import './screens/pause.ts';
 import './screens/bag.ts';
-import { setSaveBought } from './screens/levelup.ts';
 import './screens/result.ts';
 import './screens/base.ts';
 import './screens/challenge.ts';
@@ -73,10 +73,6 @@ import { boot } from './flow/update.ts';
 
 ANALYTICS.game = 'sector-dive-ex'; // sent with every analytics event
 FEEDBACK.game = 'sector-dive-ex'; // filled into the feedback form
-setSaveBeatenRoom(checkpoint);
-setSaveBought(checkpoint);
-setTitanSpawner(spawnTitan);
-setArcadeClear(() => endRun('clear'));
 setLang(save.settings.lang || defaultLang());
 syncVolumes();
 fsLabel();

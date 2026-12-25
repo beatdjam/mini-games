@@ -10,8 +10,10 @@ import { levelOf, nextLevelCost, sellValue } from '../core/rules.ts';
 import { weaponText } from '../actors/weapons.ts';
 import { RARITY } from '../data/weapons.ts';
 import { weaponIcon } from '../ui/hud2.ts';
-import { applyLevelPoint, player, run } from '../actors/player.ts';
+import { player, run } from '../actors/player.ts';
+import { applyLevelPoint } from '../actors/playerBuild.ts';
 import { bigmap, weaponHud } from '../ui/hud.ts';
+import { checkpoint } from '../flow/checkpoint.ts';
 import { setState, show } from '../flow/state.ts';
 import { hideTerminalParts, openPerk } from './perk.ts';
 // A milestone's terminal (2026-10-18): the boss of a milestone depth (data/progress.ts isMilestone) leaves one in its
@@ -21,14 +23,6 @@ import { hideTerminalParts, openPerk } from './perk.ts';
 // chip screen's card is used, with its own words and a "done" button (#scrPerk[data-mode="level"]; the bot reads
 // that: dev/bot.ts)
 let afterDone: (() => void) | null = null;
-// what saves the dive once a level is bought: flow/suspend.ts checkpoint, handed over by main.ts (flow/suspend.ts
-// reaches this file through flow/run.ts and flow/update.ts, so importing it from here would close a cycle). The level is
-// the save's at once, so the checkpoint has to have paid for it: resumed from the one before, the dive had the bits back
-// to spend again
-let saveBought = () => {};
-export function setSaveBought(fn: () => void) {
-  saveBought = fn;
-}
 function render() {
   const cost = nextLevelCost(),
     bits = Math.floor(run.bits);
@@ -108,14 +102,16 @@ function buy(id: string) {
   run.bits -= cost;
   addLevelPoint(id);
   applyLevelPoint(player, id);
+  // the level is the save's at once, so the checkpoint has to have paid for it: resumed from the one before, the dive
+  // had the bits back to spend again
   persist();
-  saveBought();
+  checkpoint();
   sfx('chip');
   weaponHud();
   // (a starting chip's point: a chip to pick now, then back here)
   if (id === 'chip') {
     openPerk(t('perk.title'), 'level', () => {
-      saveBought(); // with the chip picked
+      checkpoint(); // with the chip picked
       openLevelUp(afterDone ?? undefined);
     });
     return;

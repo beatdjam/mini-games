@@ -21,7 +21,6 @@ import {
 } from '@engine/world/index.ts';
 import { tileMapFromRows } from '@engine/world/index.ts';
 import { clearPool } from '@engine/world/index.ts';
-import { BIOMES } from '../data/biomes.ts';
 import { COLOR } from '../data/colors.ts';
 import type { Biome, BossKind, Enemy, Pickup, RegularEnemy } from '../data/types.ts';
 import { eBullets, enemies, pBullets, removeEnemyMesh, setBoss, setNear, setTarget } from './entities.ts';
@@ -50,7 +49,7 @@ import { mergeFlat } from '@engine/render/index.ts';
 import { chunkInstances, cullChunks } from '@engine/render/index.ts';
 import type { Chunk } from '@engine/render/index.ts';
 import type { Backdrop, OutsideLook } from '@engine/render/index.ts';
-import type { Portal } from './portals.ts';
+import { level, setLevel } from './levelState.ts';
 // ---- tuning numbers used only here (the per-sector numbers are in data/biomes.ts gen) ----
 const ARENA_FOG_NEAR = 6; // fog start in boss arenas (m)
 const ARENA_FOG_FAR_MIN = 50; // fog end in boss arenas is at least this (m)
@@ -78,43 +77,6 @@ const HALL_MID_GAP = T; // (m)
 // a stand-in until the hall's shape is decided: sim decides
 const HALL_ROOM_GATE_X = [-4.5, -1.5, 1.5, 4.5].map(n => n * T);
 const HALL_ROOM_GATE_Z = 5 * T;
-// the level being played: built as a whole by buildLevel, replaced (never patched field by field) on the next one
-interface Level {
-  biome: Biome; // sector of this level
-  arena: boolean; // a boss arena
-  rooms: Room[];
-  roomOf: Int8Array; // per tile: index of the room it is in (-1 = none)
-  seen: Uint8Array; // per tile: shown on the map (filled in as the player explores)
-  hazardTiles: Uint8Array; // per tile: hazard floor
-  roomCount: number[]; // enemies left per room (a room is cleared at 0)
-  portals: Portal[];
-  startIdx: number; // room index of the start
-  exitIdx: number; // room index of the exit
-  group: THREE.Group | null; // the three.js group holding the level's meshes
-  seed: number; // what generateLevel was given; the same seed rebuilds the same level
-  floor: number; // a floor of the building (0 = top), or -1 for a level on its own (boss practice, tests)
-  hall: { room: number; door: number } | null; // the boss room of a building floor and its door's tile
-}
-function emptyLevel(): Level {
-  return {
-    biome: BIOMES[0],
-    arena: false,
-    rooms: [],
-    roomOf: new Int8Array(0),
-    seen: new Uint8Array(0),
-    hazardTiles: new Uint8Array(0),
-    roomCount: [],
-    portals: [],
-    startIdx: 0,
-    exitIdx: 0,
-    group: null,
-    seed: 0,
-    floor: -1,
-    hall: null,
-  };
-}
-// replaced only by buildLevel and buildFixedLevel (and emptied piecewise by clearLevel)
-export let level: Level = emptyLevel();
 
 // the building on screen: every floor's meshes, stacked (see showBuilding). The level's group is one of floorGroups then
 let buildingGroup: THREE.Group | null = null;
@@ -961,7 +923,7 @@ export function enterFloor(b: Building, n: number) {
   const plan = b.plans[n]!;
   plan.gen.maps.doorOpen?.fill(0);
   setFloorWorld(plan);
-  level = {
+  setLevel({
     biome: b.biome,
     arena: false,
     rooms: plan.gen.rooms,
@@ -976,7 +938,7 @@ export function enterFloor(b: Building, n: number) {
     seed: b.seed,
     floor: n,
     hall: plan.hall,
-  };
+  });
   floorGroups.forEach((g, m) => {
     g.position.y = b.grounds[m]! - b.grounds[n]!;
     courtGroups[m]?.position.setY(g.position.y);
@@ -1028,7 +990,7 @@ export function buildFixedLevel(biome: Biome, map: FixedMap) {
   level.exitIdx = map.exit;
 }
 // The hall of the boss area: a fixed, plain map with no enemy and no pickup, where the run enters the depth. The gates
-// are made by the caller (portals.ts imports this file): their places are returned, in world coordinates. The hall's
+// are made by the caller: their places are returned, in world coordinates. The hall's
 // look is the sectors run together (world/looks.ts MIX), its music BIOMES[0] (DATA) for now.
 export function buildHall(biome: Biome): {
   start: [number, number];
@@ -1069,7 +1031,7 @@ function useLevel(biome: Biome, isArena: boolean, gen: GeneratedLevel, seed: num
   });
   const lg = new THREE.Group();
   // a new object per build; exitIdx and portals are filled in below, before anything else reads it
-  level = {
+  setLevel({
     biome,
     arena: isArena,
     rooms: gen.rooms,
@@ -1084,7 +1046,7 @@ function useLevel(biome: Biome, isArena: boolean, gen: GeneratedLevel, seed: num
     seed,
     floor: -1,
     hall: null,
-  };
+  });
   scene.add(lg);
   buildLevelMeshes(biome, isArena, gen, lg, createRng(seed ^ 0x9e3779b9));
   (scene.fog as THREE.Fog).color.setHex(biome.fog);

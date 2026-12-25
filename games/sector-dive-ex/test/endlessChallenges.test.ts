@@ -26,12 +26,14 @@ import { damagePlayer, hurtEnemy } from '../src/actors/combat.ts';
 import { player, run } from '../src/actors/player.ts';
 import { newWeapon, shotDamage } from '../src/actors/weapons.ts';
 import { addPickup, boss, spawnEnemy } from '../src/world/entities.ts';
-import { spawnBoss } from '../src/actors/bosses/common.ts';
+import { spawnBoss } from '../src/actors/bosses/spawn.ts';
 import { openPerk } from '../src/screens/perk.ts';
 import { openLevelUp } from '../src/screens/levelup.ts';
-import { endRun, goBase, startRun } from '../src/flow/run.ts';
+import { endRun, startRun } from '../src/flow/run.ts';
+import { goBase } from '../src/flow/home.ts';
 import { building } from '../src/world/building.ts';
-import { level, roomSpot } from '../src/world/level.ts';
+import { roomSpot } from '../src/world/level.ts';
+import { level } from '../src/world/levelState.ts';
 import { bootGame, enterBuilding, goToFloor, killRoom, tick } from './helpers.ts';
 
 beforeAll(async () => {
