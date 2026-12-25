@@ -95,7 +95,7 @@ function expected(when: GambitCondition, { self, allies, enemies }: GambitView):
     case 'enemyTargetingSelf':
       return near(foes.filter(foe => foe.aimTarget === self && foe.aimStep >= self.actedStep));
     case 'enemyTargetingAlly':
-      return near(foes.filter(foe => foe.aimTarget?.alive && foe.aimTarget !== self));
+      return near(foes.filter(foe => foe.aimTarget?.alive && foe.aimTarget !== self && foe.aimStep >= self.actedStep));
     case 'allyHpBelow':
       return (
         friends.filter(ally => ally.hp * 100 <= ally.maxHp * when.pct).sort((a, b) => share(a) - share(b))[0] ?? null
