@@ -323,7 +323,9 @@ kbd {
   left: 50%;
   bottom: 14%;
   width: 40rem;
-  margin-left: -19.5rem;
+  margin-left: -20rem;
+  padding: 0.3rem 1rem 1rem;
+  background: radial-gradient(closest-side, rgba(5, 8, 14, 0.72), rgba(5, 8, 14, 0.5) 60%, transparent);
   opacity: 0;
   transition: opacity 0.25s;
 }
@@ -661,7 +663,7 @@ html[lang='en'] #body .hp {
   position: absolute;
   right: 0;
   bottom: -0.7rem;
-  width: 100%;
+  width: 13rem;
   height: 4px;
   background: rgba(7, 11, 18, 0.7);
 }

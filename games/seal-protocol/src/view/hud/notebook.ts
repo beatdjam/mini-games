@@ -39,7 +39,7 @@ export function createNotebook(pick: Pick, close: () => void): Notebook {
     const sure = left.length === 1;
     if (!sure) head.append(make('small', '', t(`book.${HOW[slot]}`)));
     const list = make('div', 'list');
-    const reasons = make('ul');
+    const reasons = new Map<string, string[]>(); // the names that are out, by the reason
     for (const id of CANDIDATES[slot]) {
       const out = !left.includes(id);
       const b = make(
@@ -54,17 +54,22 @@ export function createNotebook(pick: Pick, close: () => void): Notebook {
       b.addEventListener('click', () => pick(slot, chosen === id ? null : id));
       list.append(b);
       if (out) {
-        const li = make('li');
-        li.append(make('b', '', nameOf(slot, id)), make('span', '', whyOut(g, slot, id)));
-        reasons.append(li);
+        const why = whyOut(g, slot, id);
+        reasons.set(why, [...(reasons.get(why) ?? []), nameOf(slot, id)]);
       }
+    }
+    const told = make('ul');
+    for (const [why, names] of reasons) {
+      const li = make('li');
+      li.append(make('b', '', names.join(' / ')), make('span', '', why));
+      told.append(li);
     }
     line.append(head, list);
     if (slot === 'kind' && sure) {
       const { rule, lure } = words().kind[g.left.kind[0]];
       line.append(make('p', 'rule', rule), make('p', 'rule', lure));
     }
-    line.append(reasons);
+    line.append(told);
     return line;
   }
   function foot(g: Game): HTMLElement {

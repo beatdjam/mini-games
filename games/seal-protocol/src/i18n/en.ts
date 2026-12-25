@@ -24,7 +24,7 @@ LANG.en = {
     // the one line at the top left
     'goal.enter': 'Enter the school and look for clues',
     'goal.search': 'Narrow down the notebook',
-    'goal.relic': 'Find the {relic}',
+    'goal.relic': 'Find: {relic}',
     'goal.altar': 'Set the altar: {place}',
     'goal.lure': 'Lure it to the altar',
     'goal.bind': 'Bind it with {seal}',
@@ -64,6 +64,8 @@ LANG.en = {
     'do.lampOn': 'Lights on',
     'do.lampOff': 'Lights off',
     'do.exit': 'Leave',
+    'do.candles': 'Light the candles',
+    'do.spare': 'Take the spare rounds',
     'do.altar': 'Set the altar',
     'do.chant': 'Chant',
     // the sealing
@@ -98,7 +100,7 @@ LANG.en = {
     'book.poolWhy': 'Another round cleared the pool.',
     'book.open': 'Still open: {n}',
     'book.ready': 'The protocol is complete',
-    'book.needRelic': 'You do not have the {relic} yet',
+    'book.needRelic': 'Not carried yet: {relic}',
     'book.close': 'Close',
     'book.floor0': 'Ground floor',
     'book.floor1': 'Upper floor',
@@ -170,21 +172,21 @@ LANG.en = {
       mikaeri: {
         name: 'Mikaeri',
         rule: 'Still while you watch it. Comes when you turn away.',
-        lure: 'To lure it, walk with your back to it.',
+        lure: 'To lure it, keep your back to it. Turn round once it is close.',
         after:
           'A student saw the bus off at the gate. They had been quarrelling, so when someone called from the window, the student did not turn round. It had been waiting for somebody to look its way ever since.',
       },
       yobigoe: {
         name: 'Yobigoe',
         rule: 'Blind. Comes to where a sound was made.',
-        lure: 'To lure it, ring the bell. Gunfire draws it too.',
+        lure: 'To lure it, make a noise and leave the spot.',
         after:
           'Someone sat in the broadcasting room and called names until morning, shoes still on, to be ready to run out and meet them. Every noise was an answer, so it came to look.',
       },
       hikui: {
         name: 'Hikui',
         rule: 'Comes to light. Cannot see you in the dark.',
-        lure: 'To lure it, shine the torch at it.',
+        lure: 'To lure it, put out the torch and light something else.',
         after:
           'Some of them got off the stopped bus and walked the mountain road. They could see the school windows, lit, high above. It will be warm up there, they told each other. They were still on their way.',
       },
@@ -208,25 +210,25 @@ LANG.en = {
     },
     relic: {
       comb: {
-        name: 'comb',
+        name: 'Comb',
         body: 'A boxwood comb with a little stage powder between the teeth. "Shiina" is carved small on the back.',
         after:
           "Fumi Shiina had borrowed the comb from her mother without asking. In Saturday's audience, one seat near the front had been kept.",
       },
       watch: {
-        name: 'pocket watch',
+        name: 'Pocket watch',
         body: 'A silver pocket watch. It runs when wound, five minutes slow. Inside the lid, a photo signed by a class.',
         after:
           'It was Mr. Soma who held the bus for five minutes. He never set the watch right after that night. If he did, the five minutes he was still waiting through would be over.',
       },
       charm: {
-        name: 'braided charm',
+        name: 'Braided charm',
         body: 'Red and undyed cord. One knot faces the wrong way. The paper around it says "Failed one".',
         after:
           'Mitsu Sawatari gave her brother the only one that came out well. She put the failed one away. She meant to show it to him when he got back, for a laugh.',
       },
       badge: {
-        name: 'school badge',
+        name: 'School badge',
         body: 'A Kuze High badge with a bent pin. By the number on the back, it belongs to a student named Kurata.',
         after:
           "Takase still had Kurata's badge. He went to graduation wearing neither of the two. In the photo, he has a hand on his chest.",
