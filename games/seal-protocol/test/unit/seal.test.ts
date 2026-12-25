@@ -1,6 +1,6 @@
 // The sealing: altar, binding, chant, a wrong protocol, and the way out
 import { expect, test } from 'vitest';
-import { SEAL, TAINT } from '../../src/data/tune.ts';
+import { SEAL, SEAL_LESSON, TAINT } from '../../src/data/tune.ts';
 import { altarPlace, altarUse, canChant, collapse, missing } from '../../src/logic/dive.ts';
 import { mindOf } from '../../src/logic/mind.ts';
 import { placeVec } from '../../src/logic/notebook.ts';
@@ -9,6 +9,7 @@ import type { Game } from '../../src/logic/types.ts';
 import { heard, letIn, put, quiet, run } from '../bots/kit.ts';
 import type { Scene } from '../bots/kit.ts';
 
+const TUNE = SEAL_LESSON[3];
 // at the true place with the true relic and protocol, the anomaly 3 m off
 function atAltar(change?: (g: Game) => void): Scene {
   const s = quiet(6, 'mikaeri');
@@ -23,7 +24,7 @@ function atAltar(change?: (g: Game) => void): Scene {
   run(g, 0.05);
   return s;
 }
-const hits = Math.ceil(100 / SEAL.perHit);
+const hits = Math.ceil(100 / TUNE.perHit);
 // rounds that all hit while it is open
 const bind = (g: Game, n = hits): void => {
   g.anomaly.open = 1;
@@ -60,7 +61,7 @@ test('a round binds in full only while it is open, and in good part once it is b
   const kind = g.chosen.bind ?? 'ball';
   g.anomaly.open = 0;
   bindHit(g, kind);
-  expect(g.anomaly.bind).toBeCloseTo(SEAL.perHit * SEAL.shut.mikaeri);
+  expect(g.anomaly.bind).toBeCloseTo(TUNE.perHit * SEAL.shut.mikaeri);
   for (const share of Object.values(SEAL.shut)) {
     expect(share).toBeGreaterThanOrEqual(0.3);
     expect(share).toBeLessThanOrEqual(0.4);
@@ -68,7 +69,7 @@ test('a round binds in full only while it is open, and in good part once it is b
   bind(g);
   g.anomaly.bind = 50;
   bindHit(g, kind);
-  expect(g.anomaly.bind).toBeCloseTo(50 + SEAL.perHit * SEAL.held);
+  expect(g.anomaly.bind).toBeCloseTo(50 + TUNE.perHit * SEAL.held);
 });
 test('the case gives its rounds once, when the chosen ones run low', () => {
   const s = atAltar();
@@ -106,7 +107,7 @@ test('one binding is not enough for the chant; what was chanted stays', () => {
   letIn(s.g, s.g.p.x, 0, s.g.p.z - 3);
   bind(s.g);
   expect(canChant(s.g)).toBe(true);
-  run(s.g, SEAL.chantSec - so + 0.2, { use: true });
+  run(s.g, TUNE.chantSec - so + 0.2, { use: true });
   expect(s.g).toMatchObject({ stage: 'leave', anomaly: { state: 'sealed' } });
 });
 test('a wrong protocol breaks at 100, names one wrong slot and crosses it off', () => {
@@ -130,7 +131,7 @@ test('a wrong protocol breaks at 100, names one wrong slot and crosses it off', 
 test('after the sealing the back way opens, and the school does not wait for ever', () => {
   const s = atAltar();
   bind(s.g);
-  if (s.g.altar) s.g.altar.chant = SEAL.chantSec - 0.1;
+  if (s.g.altar) s.g.altar.chant = TUNE.chantSec - 0.1;
   run(s.g, 0.5, { use: true });
   expect(s.g.stage).toBe('leave');
   mindOf(s.g).leaveT = 200;

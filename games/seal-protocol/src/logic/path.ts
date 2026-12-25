@@ -9,6 +9,12 @@ import type { Vec } from './types.ts';
 const CELL = 0.4; // m: narrower than what a 1.6 m door leaves free
 const ROOMY = BODY.r + 0.04; // the squares keep this far from walls
 const TIGHT = BODY.r - 0.03; // what a body really needs
+const BRINK = [
+  [0.1, 0],
+  [-0.1, 0],
+  [0, 0.1],
+  [0, -0.1],
+] as const;
 const RINGS = 8; // squares: how far off a place to stand is looked for
 const POCKET = 60; // squares: a patch smaller than this is not a place
 const STEP_MAX = 0.45; // m: how much two linked squares may differ in height
@@ -48,13 +54,16 @@ function build(school: School): Nav {
   const nz = Math.ceil(deep / CELL);
   const size = nx * nz;
   const height = new Float32Array(size * 2).fill(NaN);
+  // no square with its middle on the brink: a body a hair beside it would find another floor there
+  const steady = (x: number, z: number, f: number): boolean =>
+    BRINK.every(([dx, dz]) => floorsAt(school, x + dx, z + dz).some(o => Math.abs(o - f) <= BODY.stepUp));
   for (let c = 0; c < size; c++) {
     const x = x0 + ((c % nx) + 0.5) * CELL;
     const z = z0 + (Math.floor(c / nx) + 0.5) * CELL;
     for (const f of floorsAt(school, x, z)) {
       // the upper floor has a layer of its own; the ground and every ramp share the other
       const layer = Math.abs(f - LEVEL_HEIGHT) < 1e-6 ? 1 : 0;
-      if (isClear(school, x, z, f, ROOMY)) height[layer * size + c] = f;
+      if (isClear(school, x, z, f, ROOMY) && steady(x, z, f)) height[layer * size + c] = f;
     }
   }
   // which stair a square is on: a stair is entered along its axis only, never over its side

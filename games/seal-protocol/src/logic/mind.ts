@@ -1,7 +1,7 @@
 // What the rules remember between two steps and nobody else reads: timers, the ways being walked, the sounds of this
 // step. Kept beside the Game (by the Game itself), so that a Game made by hand for a picture or a test works too.
-import type { RoomId, SealId } from '../data/ids.ts';
-import type { Game, GameEvent, Vec } from './types.ts';
+import type { Lesson, RoomId, SealId } from '../data/ids.ts';
+import type { Game, GameEvent, Lead, Vec } from './types.ts';
 
 export interface Walker {
   way: Vec[];
@@ -47,6 +47,8 @@ export interface AnomalyMind {
   openT: number; // s it stays open (mikaeri, yobigoe)
   creepT: number; // s it has come nearer behind the player's back
   show: 'wait' | 'on' | 'done'; // its first sight
+  dueT: number; // s since the first sight could have come
+  tries: number; // first sights that the player did not look at
   showT: number; // s until the next look for a place, or in the player's view
   before: 'roam' | 'hunt'; // the state that a reel ends in
 }
@@ -67,12 +69,15 @@ export interface Mind {
   pushZ: number;
   blinkT: number; // s the player's eyes stay closed
   chantT: number; // s until the chant is heard again
+  lesson: Lesson;
   spawnT: number;
+  risen: number; // shades since the player last got on
   leaveT: number; // s since the sealing
   level: 0 | 1 | 2;
   foes: Map<number, FoeMind>;
   anomaly: AnomalyMind;
   sounds: Sound[]; // of this step
+  leads: { key: string; list: Lead[] } | null; // as last worked out
   rings: Vec[]; // where the bell told something
   poolHits: Map<string, Partial<Record<SealId, number>>>;
   burnt: Set<RoomId>; // rooms whose lamp was eaten
@@ -84,12 +89,12 @@ export function mindOf(g: Game): Mind {
     m = {
       nextFoe: 1 + Math.max(0, ...g.foes.map(f => f.id)),
       ...{ fireT: 0, flashT: 0, useHeld: false, using: null, stride: 0, pushX: 0, pushZ: 0, blinkT: 0, chantT: 0 },
-      ...{ spawnT: 0, leaveT: 0, level: 0, sounds: [], rings: [] },
+      ...{ lesson: 3, spawnT: 0, risen: 0, leads: null, leaveT: 0, level: 0, sounds: [], rings: [] },
       foes: new Map(),
       anomaly: {
         walker: newWalker(),
         ...{ waitT: 0, stayT: 0, stareT: 0, slowT: 0, hurt: 0, hurtT: 0, eatT: 0, seenT: 99, stroll: null },
-        ...{ openT: 0, creepT: 0, show: 'wait', showT: 0 },
+        ...{ openT: 0, creepT: 0, show: 'wait', dueT: 0, tries: 0, showT: 0 },
         before: 'roam',
       },
       poolHits: new Map(),
