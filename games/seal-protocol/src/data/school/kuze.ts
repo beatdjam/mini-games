@@ -13,6 +13,7 @@ const DOOR = 1.8; // wide
 const DOOR_HEAD = 2.1;
 const GYM_HIGH = 8;
 const BLOCK_WALL = 2.3; // around the grounds
+const GATE = 1.9; // the two gates in it, both shut: `exits` lead through them
 const STAGE = 0.9; // the stage of the gym above its floor
 
 const room = (
@@ -226,11 +227,15 @@ const LINES: Line[] = [
   { level: 0, along: 'z', at: 2, from: -38, to: -36.4, high: 1 },
   { level: 0, along: 'z', at: 2, from: -21.6, to: -20, high: 1 },
   // around the grounds
-  { level: 0, along: 'x', at: 30, from: -28, to: 28, high: BLOCK_WALL },
+  { level: 0, along: 'x', at: 30, from: -28, to: 1.2, high: BLOCK_WALL },
+  { level: 0, along: 'x', at: 30, from: 1.2, to: 6.8, high: GATE },
+  { level: 0, along: 'x', at: 30, from: 6.8, to: 28, high: BLOCK_WALL },
   { level: 0, along: 'z', at: -28, from: 12, to: 30, high: BLOCK_WALL },
   { level: 0, along: 'z', at: 28, from: 12, to: 30, high: BLOCK_WALL },
   { level: 0, along: 'z', at: -28, from: -20, to: -6, high: BLOCK_WALL },
-  { level: 0, along: 'x', at: -20, from: -28, to: -4, high: BLOCK_WALL },
+  { level: 0, along: 'x', at: -20, from: -28, to: -25.2, high: BLOCK_WALL },
+  { level: 0, along: 'x', at: -20, from: -25.2, to: -22.8, high: GATE },
+  { level: 0, along: 'x', at: -20, from: -22.8, to: -4, high: BLOCK_WALL },
 ];
 
 const RUN = 3.6; // m along the floor for each flight; it climbs half a level
