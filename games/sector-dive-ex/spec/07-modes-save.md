@@ -34,6 +34,7 @@
   - `shortcut`・`startTier`・`peak`・`records.bossArea.tier`・中断中の `run.stage`・`run.startTier` を、`floor(旧 / DEPTH_SCALE)` にする
   - `best` と `run.stage` は、深度の中の段（`% PER`）をそのままにする。ボスエリアの深度は節目に切り上げる
   - 中断中の建物（`run.bld`）は捨て、その深度の建物の最初から再開する。ビット・レベル・武器・チップはそのまま
+- **読めないセーブ**: 形の合わない所があっても拠点が開くように、`dropBroken` in src/core/save.ts が読み込みで直す。形の違う項目や数でない値は既定に戻し、今は無い武器・壊れた記録の行・読めない挑戦・再開できない中断は捨てる。ほかは残す
 - **版を上げずに足した項目**: 古いセーブに無ければ、読み込みで埋める（`loadSaveFrom`）
   - `records.bestTime`・`records.bestTimeContinued`・`records.bestTimeContinuedCount`・`continueFrom`・`challenge` は `null`、`loop` は 1
   - `records.endless` の埋め方は 9章の「古いセーブ」

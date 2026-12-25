@@ -45,7 +45,7 @@
 ## コンティニュー
 
 - **出る所**: 死んだときだけ、結果の画面に「コンティニュー」を出す（`#btnContinue`、`endRun` in src/flow/run.ts、`continueRun` in src/flow/suspend.ts）。放棄・クリア・ボス練習では出さない
-- **戻る所**: 死んだ階の頭（その階に入ったときのチェックポイント）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭から。倒した部屋は倒したまま
+- **戻る所**: 死んだ階の頭（その階に入ったときのチェックポイント。そのあと強化ターミナルでレベルを買っていれば、最後に買ったとき）。ボスエリアの部屋も1つの階なので、死んだ部屋の頭から。倒した部屋は倒したまま
 - **戻す値**: 死んだときに、チェックポイントの中身と、`resetArcadeProgress` が消す値を `save.continueFrom` に取っておき、押したときに戻す（`saveContinueFrom` in src/flow/checkpoint.ts、`restoreContinue` in src/core/progress.ts）
   - 戻すのは `bits`・`up`・`loadout`・`stash`・`shortcut`・`startTier`・`peak`・`records.bossArea`
   - `continueFrom` を消すのは、次の潜行の出発・拠点へ戻る・クリア・放棄

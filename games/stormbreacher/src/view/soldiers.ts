@@ -5,7 +5,9 @@ import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import humanUrl from '../../assets/human.glb?url';
 import type { Man, Wounded } from '../logic/types.ts';
 import { createSoldierKit, type SoldierKit } from './soldierKit.ts';
+import { createLegs, hipDrop, poseLegs, readLegs, worldTurn, type Legs, type Stance } from './soldierLegs.ts';
 import { createSoldierLimbs, type SoldierLimbs } from './soldierLimbs.ts';
+import { bendTwoBones } from './twoBones.ts';
 
 type Soldier = Man | Wounded;
 type AnimationName = 'Run' | 'Walk' | 'Idle' | 'Death';
@@ -21,8 +23,8 @@ const parentQuaternion = new THREE.Quaternion();
 const upperPosition = new THREE.Vector3();
 const lowerPosition = new THREE.Vector3();
 const endPosition = new THREE.Vector3();
-const targetDirection = new THREE.Vector3();
-const poleDirection = new THREE.Vector3();
+const upperDirection = new THREE.Vector3();
+const lowerDirection = new THREE.Vector3();
 const headPoint = new THREE.Vector3();
 const firstPoint = new THREE.Vector3();
 const secondPoint = new THREE.Vector3();
@@ -31,11 +33,13 @@ const rightDirection = new THREE.Vector3();
 const polePoint = new THREE.Vector3();
 const rifleEuler = new THREE.Euler();
 const workQuaternion = new THREE.Quaternion();
+const stance: Stance = { ground: 0, yaw: 0, size: 1, crouch: 0, still: 1 };
 
 export interface SoldierView {
   root: THREE.Group;
   o: THREE.Object3D;
   bones: Record<string, THREE.Bone>;
+  legs: Legs;
   helm: THREE.Mesh;
   pack: THREE.Mesh;
   rifle: THREE.Mesh;
@@ -122,6 +126,8 @@ function makeSoldier(
   const scale = 1.86 / Math.max(0.01, headPoint.y);
   o.scale.multiplyScalar(scale);
   o.rotation.y = Math.PI;
+  root.updateMatrixWorld(true);
+  const legs = createLegs(bones);
   const helm = new THREE.Mesh(parts.helmet, kit);
   const pack = new THREE.Mesh(parts.carrier, kit);
   const rifle = new THREE.Mesh(parts.rifle, kit);
@@ -146,6 +152,7 @@ function makeSoldier(
     root,
     o,
     bones,
+    legs,
     helm,
     pack,
     rifle,
@@ -159,7 +166,7 @@ function makeSoldier(
 }
 
 function aimBone(bone: THREE.Bone, direction: THREE.Vector3): void {
-  bone.parent?.getWorldQuaternion(parentQuaternion);
+  if (bone.parent) worldTurn(bone.parent, parentQuaternion);
   aimQuaternion.setFromUnitVectors(UP, direction);
   bone.quaternion.copy(parentQuaternion.invert().multiply(aimQuaternion));
   bone.updateMatrixWorld(true);
@@ -172,46 +179,38 @@ function solveArm(
   target: THREE.Vector3,
   pole: THREE.Vector3,
 ): void {
-  upper.getWorldPosition(upperPosition);
-  lower.getWorldPosition(lowerPosition);
-  end.getWorldPosition(endPosition);
+  upperPosition.setFromMatrixPosition(upper.matrixWorld);
+  lowerPosition.setFromMatrixPosition(lower.matrixWorld);
+  endPosition.setFromMatrixPosition(end.matrixWorld);
   const upperLength = upperPosition.distanceTo(lowerPosition);
   const lowerLength = lowerPosition.distanceTo(endPosition);
-  targetDirection.copy(target).sub(upperPosition);
-  const reach = Math.min(targetDirection.length(), (upperLength + lowerLength) * 0.985);
-  targetDirection.normalize();
-  const along = (upperLength * upperLength + reach * reach - lowerLength * lowerLength) / (2 * reach);
-  const bend = Math.sqrt(Math.max(0, upperLength * upperLength - along * along));
-  poleDirection.copy(pole).addScaledVector(targetDirection, -pole.dot(targetDirection)).normalize();
-  lowerPosition.copy(targetDirection).multiplyScalar(along).addScaledVector(poleDirection, bend);
-  endPosition.copy(targetDirection).multiplyScalar(reach).sub(lowerPosition).normalize();
-  lowerPosition.normalize();
-  aimBone(upper, lowerPosition.clone());
-  aimBone(lower, endPosition.clone());
+  bendTwoBones(upperPosition, target, upperLength, lowerLength, pole, upperDirection, lowerDirection);
+  aimBone(upper, upperDirection);
+  aimBone(lower, lowerDirection);
 }
 
-const shoulder = new THREE.Vector3();
+const from = new THREE.Vector3();
 const middle = new THREE.Vector3();
-const end = new THREE.Vector3();
+const to = new THREE.Vector3();
 const front = new THREE.Vector3();
-const SIDES = ['Left', 'Right'];
-// trousers and sleeves along the bones, where the pose has put them
+const kneeFront = new THREE.Vector3();
+const SIDES = ['Left', 'Right'] as const;
+// trousers, boots and sleeves along the bones, where the pose has put them
 function dressLimbs(s: SoldierView, limbs: SoldierLimbs): void {
   const { bones } = s;
-  s.root.updateMatrixWorld(true);
-  bones.Hips.getWorldQuaternion(workQuaternion);
-  front.set(0, 0, 1).applyQuaternion(workQuaternion);
+  front.set(0, 0, 1).applyQuaternion(worldTurn(bones.Hips, workQuaternion));
   for (const side of SIDES) {
-    bones[`${side}UpLeg`].getWorldPosition(shoulder);
-    bones[`${side}Leg`].getWorldPosition(middle);
-    bones[`${side}Foot`].getWorldPosition(end);
-    limbs.lay('thigh', shoulder, middle, front);
-    limbs.lay('shin', middle, end, front);
-    bones[`${side}Arm`].getWorldPosition(shoulder);
-    bones[`${side}ForeArm`].getWorldPosition(middle);
-    bones[`${side}Hand`].getWorldPosition(end);
-    limbs.lay('sleeve', shoulder, middle, front);
-    limbs.lay('forearm', middle, end, front);
+    const { hipAt, kneeAt, ankleAt, boot } = s.legs[side];
+    // the front of a leg is the way its knee sticks out
+    kneeFront.copy(kneeAt).addScaledVector(hipAt, -0.5).addScaledVector(ankleAt, -0.5).addScaledVector(front, 0.05);
+    limbs.lay('thigh', hipAt, kneeAt, kneeFront);
+    limbs.lay('shin', kneeAt, ankleAt, kneeFront);
+    limbs.shoe(ankleAt, boot);
+    from.setFromMatrixPosition(bones[`${side}Arm`].matrixWorld);
+    middle.setFromMatrixPosition(bones[`${side}ForeArm`].matrixWorld);
+    to.setFromMatrixPosition(bones[`${side}Hand`].matrixWorld);
+    limbs.lay('sleeve', from, middle, front);
+    limbs.lay('forearm', middle, to, front);
   }
 }
 
@@ -256,22 +255,26 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
   const bones = s.bones;
   const crouch = s.cr;
   if (up) {
-    // the crouch folds hips, knees and back
-    s.o.position.y = -0.4 * crouch * (speed > 0.35 ? 0.62 : 1);
-    bones.Spine.rotation.x += 0.42 * crouch;
-    bones.Spine1.rotation.x += 0.2 * crouch;
-    bones.Neck.rotation.x -= 0.42 * crouch;
-    const fold = speed > 0.35 ? 0.55 : 1;
-    bones.LeftUpLeg.rotation.x -= 1.05 * crouch * fold;
-    bones.RightUpLeg.rotation.x -= 0.75 * crouch * fold;
-    bones.LeftLeg.rotation.x += 1.55 * crouch * fold;
-    bones.RightLeg.rotation.x += 1.6 * crouch * fold;
-    bones.LeftFoot.rotation.x -= 0.4 * crouch * fold;
+    // the crouch lowers the hips and leans the back; the legs follow below
+    const { Idle, Walk, Run } = s.w;
+    const still = Idle / Math.max(0.01, Idle + Walk + Run);
+    const lean = crouch * (1 - 0.45 * still); // a kneeling man sits up
+    s.o.position.y = -hipDrop(crouch, still);
+    bones.Spine.rotation.x += 0.36 * lean;
+    bones.Spine1.rotation.x += 0.16 * lean;
+    bones.Neck.rotation.x -= 0.36 * lean;
+    stance.ground = man.y;
+    stance.yaw = man.yaw;
+    stance.size = s.size;
+    stance.crouch = crouch;
+    stance.still = still;
   } else s.o.position.y = 0;
   s.root.updateMatrixWorld(true);
+  if (up) poseLegs(s.legs, stance);
+  else readLegs(s.legs);
   forwardDirection.set(-Math.sin(man.yaw), 0, -Math.cos(man.yaw));
   rightDirection.set(-forwardDirection.z, 0, forwardDirection.x);
-  bones.Spine2.getWorldPosition(firstPoint);
+  firstPoint.setFromMatrixPosition(bones.Spine2.matrixWorld);
   const task = isWounded(man) ? null : man.task;
   s.rifle.visible = task !== null && task !== 'fetch';
   if (up) {
@@ -298,13 +301,13 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
     s.rifle.position.set(0.5, 0.05, -0.3);
     s.rifle.rotation.set(0, 0.7, 1.4);
   }
-  bones.Head.getWorldPosition(firstPoint);
-  bones.Head.getWorldQuaternion(workQuaternion);
+  firstPoint.setFromMatrixPosition(bones.Head.matrixWorld);
+  worldTurn(bones.Head, workQuaternion);
   s.helm.position.copy(firstPoint).add(secondPoint.copy(HELMET_AT).applyQuaternion(workQuaternion));
   s.root.worldToLocal(s.helm.position);
   s.helm.quaternion.copy(s.root.quaternion).invert().multiply(workQuaternion);
-  bones.Spine2.getWorldPosition(firstPoint);
-  bones.Spine2.getWorldQuaternion(workQuaternion);
+  firstPoint.setFromMatrixPosition(bones.Spine2.matrixWorld);
+  worldTurn(bones.Spine2, workQuaternion);
   s.pack.position.copy(firstPoint).add(secondPoint.copy(CARRIER_AT).applyQuaternion(workQuaternion));
   s.root.worldToLocal(s.pack.position);
   s.pack.quaternion.copy(s.root.quaternion).invert().multiply(workQuaternion);

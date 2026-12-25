@@ -6,7 +6,7 @@ import { burst } from '@engine/render/index.ts';
 import { floorY } from '@engine/world/index.ts';
 import { projHitsTerrain, steerToward, stepProjectile } from '@engine/world/index.ts';
 import { WALL_H } from '../data/level.ts';
-import { eBullets, enemies, isShielded, pBullets } from '../world/entities.ts';
+import { eBullets, enemies, isShielded, pBullets, shieldMax } from '../world/entities.ts';
 import { poseEBullet } from '../world/models/ebulletLooks.ts';
 import { CRIT_MUL, critChance } from './weapons.ts';
 import { player } from './player.ts';
@@ -26,7 +26,7 @@ const BLAST_TOUCH_PAD = 0.2,
 const SHIELD_FRONT_DOT = 0.3; // a round counts as from the front above this (cosine of the angle off the facing)
 const SHIELD_BREAK_STUN = 1.0; // seconds an enemy staggers when its shield breaks
 const SHIELD_BREAK_FLASH = 0.25; // seconds it flashes
-const SHIELD_CRACK_AT = 0.5; // the shield looks cracked below this share of its health
+const SHIELD_CRACK_AT = 0.5; // the shield looks cracked below this share of its full plate
 const EBULLET_HIT_R = 0.42,
   EBULLET_HIT_R_PER_SIZE = 0.2; // enemy round hit radius: base + per size (m)
 const PLAYER_HEIGHT = 2.1; // enemy rounds hit the player between the feet and this height (m)
@@ -116,7 +116,7 @@ function shieldBlocks(b: PBullet, e: Enemy) {
     sfx('boom', 60);
   } else {
     sfx('empty', 60);
-    if (e.shieldHp < e.def.shieldHp * SHIELD_CRACK_AT) e.shieldParts[0].material = basicMat(0x5b3a3a); // cracked
+    if (e.shieldHp < shieldMax(e) * SHIELD_CRACK_AT) e.shieldParts[0].material = basicMat(0x5b3a3a); // cracked
   }
   return true;
 }

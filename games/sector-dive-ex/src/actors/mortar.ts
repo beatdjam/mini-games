@@ -22,7 +22,7 @@ import { damagePlayer } from './combat.ts';
 export const MORTAR_BLAST_R = 2.6; // the blast and the ring on the floor (m)
 const MORTAR_FLIGHT = 1.4; // seconds from the muzzle to the floor
 const MORTAR_ARC = 4; // the arc's top is this far above the higher of the muzzle and the landing spot (m)
-const MORTAR_CEIL_GAP = 0.3; // ... and stays this far under the ceiling (m)
+const MORTAR_CEIL_GAP = 0.3; // ... and stays this far under the ceiling (m); at least this far over both ends of the arc
 const MORTAR_BLAST_DY = 1.5; // the blast reaches a player whose feet are this close to the floor it lands on (m)
 const ROUND_SCALE = 1.6; // the plain round's size as a multiple of an enemy bullet (?plain)
 const RING_LIFT = 0.06; // the ring floats this far above the floor (m)
@@ -44,7 +44,10 @@ export function fireMortar(e: RegularEnemy, x: number, y: number, z: number) {
   const tx = player.x,
     tz = player.z,
     ty = floorY(tx, tz),
-    top = Math.min(Math.max(y, ty) + MORTAR_ARC, WALL_H - MORTAR_CEIL_GAP),
+    // (up a stairwell, which has no ceiling, the muzzle or the landing spot can be higher than WALL_H: the arc still has
+    // to top both, or there is no such arc)
+    ends = Math.max(y, ty),
+    top = Math.max(Math.min(ends + MORTAR_ARC, WALL_H - MORTAR_CEIL_GAP), ends + MORTAR_CEIL_GAP),
     h = top - y, // how far the arc climbs above the muzzle
     d = ty - y,
     // y(t) = y + vy t - g t^2 / 2 with its top at `top` and the floor reached at t = MORTAR_FLIGHT
