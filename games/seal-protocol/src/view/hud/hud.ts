@@ -70,6 +70,7 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
   let noteT = 0;
   let kindsT = 0;
   let leaveAt = 0;
+  let wasCalm = false;
   let wasKind = '';
   let room = ''; // the name that was shown last
 
@@ -221,7 +222,7 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       const { g, mode } = ctx;
       const on = mode === 'play' && g.stage !== 'dead' && g.stage !== 'out';
       setClass(root, on ? (ctx.book ? 'on reading' : 'on') : '');
-      book.draw(g, on && ctx.book, dt);
+      book.draw(g, on && ctx.book, ctx.calm, dt);
       if (!on) return;
       guide.tick(g, ctx.look.yaw, dt);
       drawGoal(g);
@@ -232,6 +233,8 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       seal.draw(g, !ctx.book);
       sight.draw(g, !ctx.book);
       teach.tick(g, ctx.book, dt);
+      if (ctx.calm && !wasCalm) calls.reading(g, guide.aim());
+      wasCalm = ctx.calm;
       calls.tick(g, guide.aim(), dt);
       radio.tick(dt);
       noteT -= dt;

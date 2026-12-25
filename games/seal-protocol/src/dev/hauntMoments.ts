@@ -86,7 +86,7 @@ const bind = (name: string, kind: KindId, end: 'loose' | 'rage' | 'sealed', z = 
       a.stateT = 0;
       say({ type: 'anomaly', what: 'bound' });
       if (end === 'sealed') {
-        g.altar = { x: 0, y: 0, z: a.z + 2.6, place: 'music', chant: 0 };
+        g.altar = { x: 0, y: 0, z: a.z + 2.6, place: 'music', chant: 0, candles: false };
         say({ type: 'altar', place: 'music' });
         say({ type: 'chant', on: true });
         g.p.doing = 'chant';
@@ -274,7 +274,7 @@ MOMENTS.push({
   kind: 'yobigoe',
   start({ g, foe }) {
     Object.assign(g.anomaly, { x: 0, z: -5, state: 'bound', yaw: Math.PI, bind: 90 });
-    g.altar = { x: 0, y: 0, z: -2.6, place: 'music', chant: 8 };
+    g.altar = { x: 0, y: 0, z: -2.6, place: 'music', chant: 8, candles: false };
     g.p.doing = 'chant';
     const kinds: FoeKind[] = ['shade', 'crawler', 'veil'];
     for (let i = 0; i < 8; i++) foe(kinds[i % 3], -1.2 + (i % 3) * 1.2, -7 - i * 0.8);

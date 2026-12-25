@@ -132,7 +132,18 @@ const game: Game = {
     },
   },
   foes: [],
-  anomaly: { ...nobody, kind: 'mikaeri', yaw: 0, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, goal: null },
+  anomaly: {
+    ...nobody,
+    kind: 'mikaeri',
+    yaw: 0,
+    state: 'hidden',
+    stateT: 0,
+    bind: 0,
+    wrath: 0,
+    charge: 0,
+    open: 0,
+    goal: null,
+  },
   taint: 0,
   truth: { kind: 'mikaeri', bind: 'salt', calm: 'comb', place: 'stage' },
   left: candidates,
@@ -150,7 +161,7 @@ const game: Game = {
 function setAltar(place: PlaceId | null): void {
   const s = place && KUZE.places[place];
   const y = place === 'stage' ? 0.9 : (s?.level ?? 0) * LEVEL_HEIGHT;
-  game.altar = s ? { place, x: s.x, y, z: s.z, chant: 0 } : null;
+  game.altar = s ? { place, x: s.x, y, z: s.z, chant: 0, candles: false } : null;
 }
 setAltar(PLACES.find(id => id === query.get('altar')) ?? null);
 

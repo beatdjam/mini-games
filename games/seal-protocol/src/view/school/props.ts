@@ -28,6 +28,8 @@ const FAR = 20; // m: small things are not drawn further away
 const POOL_R = 0.6; // m
 const WASH = 1.6; // s for a pool to dry up
 
+const FLAMES = 'flames'; // the part of the altar that shines: its candles
+
 export interface PropsView extends SchoolView {
   look: (rooms: Set<number>, eye: THREE.Vector3) => void; // before every frame: what is in sight
 }
@@ -152,6 +154,7 @@ transformed.y+=up*(.02+.016*sin(t*1.7+position.x*9.)*sin(t*1.3+position.z*11.));
       mesh.castShadow = solid;
       mesh.receiveShadow = material !== shine;
       if (material === marks) mesh.renderOrder = 6;
+      if (material === shine) mesh.name = FLAMES;
       root.add(mesh);
     };
     if (!b.empty) add(b.geometry(), paint, true);
@@ -234,7 +237,10 @@ transformed.y+=up*(.02+.016*sin(t*1.7+position.x*9.)*sin(t*1.3+position.z*11.));
         altar = { root, room: roomOf(school, x, y, z), prop: null, gone: 0, x, z };
         candle.position.set(x, y + 1.25, z);
       }
-      candle.intensity = altar ? 1.9 + 0.12 * Math.sin(t * 11) * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 23) : 0;
+      const flames = altar?.root.getObjectByName(FLAMES);
+      if (flames) flames.visible = !!g.altar?.candles;
+      candle.intensity =
+        altar && g.altar?.candles ? 1.9 + 0.12 * Math.sin(t * 11) * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 23) : 0;
     },
     on(_e: GameEvent) {
       // (what is searched and set is read from the state)

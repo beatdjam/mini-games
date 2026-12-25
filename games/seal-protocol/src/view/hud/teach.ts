@@ -7,13 +7,14 @@ import { setText } from './text.ts';
 interface Lesson {
   id: string; // learn.<id>
   keys: string[]; // key.<…>
-  when: (g: Game) => boolean;
+  when: (g: Game, seen: Seen) => boolean;
   done: (g: Game, seen: Seen) => boolean;
 }
 interface Seen {
   walked: number; // m
   ran: number;
   book: boolean;
+  shroud: boolean; // a round was stopped by a veil's cloth
   events: Set<string>;
 }
 const foeNear = (g: Game): boolean =>
@@ -21,6 +22,12 @@ const foeNear = (g: Game): boolean =>
 // the first one that fits is shown, so what cannot wait comes first
 const LESSONS: Lesson[] = [
   { id: 'move', keys: ['move'], when: () => true, done: (_, s) => s.walked > 3 },
+  {
+    id: 'veil',
+    keys: ['iron'],
+    when: (g, s) => s.shroud && g.foes.some(f => f.kind === 'veil' && f.state !== 'dead' && f.shroud > 0.3),
+    done: (g, s) => s.shroud && (g.p.ammo === 'iron' || g.p.nextAmmo === 'iron'),
+  },
   { id: 'aim', keys: ['aim'], when: foeNear, done: g => g.p.aim > 0.8 },
   { id: 'fire', keys: ['fire'], when: g => foeNear(g) && g.p.aim > 0.4, done: (_, s) => s.events.has('shot') },
   {
@@ -67,11 +74,14 @@ export interface Teach {
 }
 export function createTeach(known: () => readonly string[], learned: (ids: string[]) => void): Teach {
   const box = el('#learn');
-  const seen: Seen = { walked: 0, ran: 0, book: false, events: new Set() };
+  const seen: Seen = { walked: 0, ran: 0, book: false, shroud: false, events: new Set() };
   let now: Lesson | null = null;
   let hold = 0;
   return {
-    on: e => seen.events.add(e.type),
+    on(e) {
+      seen.events.add(e.type);
+      if (e.type === 'shot' && e.hit === 'shroud') seen.shroud = true;
+    },
     tick(g, book, dt) {
       const speed = Math.hypot(g.p.vx, g.p.vz) * dt;
       seen.walked += speed;
@@ -92,7 +102,7 @@ export function createTeach(known: () => readonly string[], learned: (ids: strin
         return;
       }
       const busy = book || g.stage === 'dead' || g.stage === 'out' || g.stage === 'seal';
-      now = busy ? null : (LESSONS.find(l => !have.includes(l.id) && !fresh.includes(l.id) && l.when(g)) ?? null);
+      now = busy ? null : (LESSONS.find(l => !have.includes(l.id) && !fresh.includes(l.id) && l.when(g, seen)) ?? null);
       box.className = now ? 'on' : '';
       if (!now) return;
       setText(el('#learn kbd'), now.keys.map(k => t(`key.${k}`)).join(' '));
@@ -102,6 +112,7 @@ export function createTeach(known: () => readonly string[], learned: (ids: strin
       seen.walked = 0;
       seen.ran = 0;
       seen.book = false;
+      seen.shroud = false;
       seen.events.clear();
       now = null;
       hold = 0;

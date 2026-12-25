@@ -5,10 +5,9 @@ import type { KindId } from '../data/ids.ts';
 import type { Anomaly, AnomalyState, Game, GameEvent } from '../logic/types.ts';
 import type { Desk, SoundPart } from './part.ts';
 import type { SoundName } from './names.ts';
-import { openOf } from './soon.ts';
 
 type AnomalyWhat = Extract<GameEvent, { type: 'anomaly' }>['what'];
-type Own = Exclude<AnomalyWhat, 'bound' | 'loose' | 'sealed'>; // what each kind does in its own voice
+type Own = Exclude<AnomalyWhat, 'bound' | 'loose' | 'sealed' | 'open' | 'shut'>; // what each kind does in its own voice
 const VOICE: Record<KindId, Record<Own, SoundName>> = {
   mikaeri: {
     sign: 'mikaeriSign',
@@ -138,7 +137,7 @@ export function createHauntSound(desk: Desk): SoundPart {
       x = a.x;
       z = a.z;
       // open, its theme breaks off: the silence lasts as long as the chance does
-      const presence = openOf(a) > 0 ? 0 : PRESENCE[a.state];
+      const presence = a.open > 0 ? 0 : PRESENCE[a.state];
       if (a.kind === 'mikaeri') mikaeri(g, a, presence);
       else if (a.kind === 'yobigoe') yobigoe(g, a, presence, dt);
       else hikui(g, a, presence);

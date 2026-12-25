@@ -242,6 +242,19 @@ kbd {
 #hit[data-kind='cloth'] svg {
   stroke: #9aa7b4;
 }
+#hit[data-kind='cloth'] svg {
+  stroke: #8fc0ff;
+  stroke-width: 2.4;
+  width: 5rem;
+  height: 5rem;
+  margin: -2.5rem;
+}
+#hit[data-kind='cloth'] span {
+  left: 3.2rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #b9d8ff;
+}
 #hit span {
   position: absolute;
   left: 2.6rem;
@@ -1006,9 +1019,13 @@ html[lang='en'] #book .list button {
   padding: 1rem 0;
   color: var(--pencil);
 }
-#book .shut {
-  justify-self: end;
+#book .under {
+  display: flex;
+  justify-content: space-between;
   margin-top: 1rem;
+  color: var(--paper);
+}
+#book .shut {
   color: var(--paper);
   display: flex;
   gap: 0.6rem;
@@ -1045,8 +1062,14 @@ html[lang='en'] #book .list button {
 }
 #book .room.lead {
   stroke: var(--seal);
-  stroke-width: 0.45;
-  fill: rgba(173, 50, 34, 0.14);
+  stroke-width: 0.3;
+  fill: rgba(173, 50, 34, 0.08);
+}
+#book .room.aim {
+  stroke: var(--seal);
+  stroke-width: 0.9;
+  fill: rgba(173, 50, 34, 0.3);
+  animation: blink 1.4s ease-in-out infinite alternate;
 }
 #book .door {
   stroke: #e8e0cc;
@@ -1111,6 +1134,10 @@ html[lang='en'] #book .list button {
   background: var(--ink);
   clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%);
   border-radius: 0;
+}
+#book .legend .aim::before {
+  border-radius: 0;
+  background: var(--seal);
 }
 #book .legend .lead::before {
   border-radius: 0;

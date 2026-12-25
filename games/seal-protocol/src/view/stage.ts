@@ -1,5 +1,6 @@
 // The renderer, the lights of the night, and the last pass over the picture.
 import * as THREE from 'three';
+import { COLOR } from '../data/colors.ts';
 import { createAir } from './air.ts';
 import { createBloom } from './bloom.ts';
 import type { Stage } from './contract.ts';
@@ -47,7 +48,7 @@ function createMoon(scene: THREE.Scene, quality: Quality): THREE.DirectionalLigh
   return moon;
 }
 function createTorch(scene: THREE.Scene, quality: Quality) {
-  const torch = new THREE.SpotLight(0xfff0d8, TORCH.power, TORCH.reach, TORCH.angle, 0.75, 1.7);
+  const torch = new THREE.SpotLight(COLOR.lamplight, TORCH.power, TORCH.reach, TORCH.angle, 0.75, 1.7);
   torch.castShadow = true;
   torch.shadow.mapSize.set(quality.torchMap, quality.torchMap);
   torch.shadow.camera.near = 0.25;

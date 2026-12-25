@@ -70,7 +70,7 @@ export function createRites(desk: Desk): SoundPart {
       if (e.type === 'bell') {
         mix.play('bell');
         answer(Math.max(0, Math.min(1, e.answer)));
-      } else if (e.type === 'candle') desk.at(g, g.altar ?? g.p, e.on ? 'candleLit' : 'candleOut');
+      } else if (e.type === 'candles') desk.at(g, g.altar ?? g.p, e.on ? 'candleLit' : 'candleOut');
       else if (e.type === 'altar') mix.play('altar');
       else if (e.type === 'chant') {
         chanting = e.on;

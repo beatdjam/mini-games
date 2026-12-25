@@ -1,6 +1,7 @@
 // What holds an anomaly: straw ropes round its body and out to the floor, zigzag papers on the ropes, and charms stuck
 // all over it. The number of papers tells how far the binding has come; the ropes tell how long it will still hold.
 import * as THREE from 'three';
+import { COLOR, CSS_COLOR } from '../../data/colors.ts';
 import type { Body } from './body.ts';
 import { clamp01, ease, lerp, look, step01 } from './look.ts';
 import { Tubes, twisted } from './tubes.ts';
@@ -40,7 +41,7 @@ function paperTexture(): THREE.Texture {
   for (let i = 0; i < 4; i++) {
     const x = i % 2 ? 44 : 22;
     const y = 2 + i * 56;
-    c.fillStyle = i % 2 ? '#cfc8b8' : '#ece7da';
+    c.fillStyle = i % 2 ? CSS_COLOR.oldPaper : '#ece7da';
     c.beginPath();
     c.moveTo(x, y + (i % 2 ? 14 : 0));
     c.lineTo(x + 60, y + (i % 2 ? 0 : 14));
@@ -126,7 +127,7 @@ export function createBinding(): Binding {
   plane.setAttribute('aBurn', burnt);
   uv.needsUpdate = true;
   const paper = new THREE.MeshStandardMaterial({
-    map: paperTexture(), roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5, color: 0x8f8b80, emissive: 0xfff0d8, emissiveIntensity: 0,
+    map: paperTexture(), roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5, color: 0x8f8b80, emissive: COLOR.lamplight, emissiveIntensity: 0,
   }); // prettier-ignore
   paper.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader

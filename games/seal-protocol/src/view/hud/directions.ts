@@ -15,6 +15,7 @@ const PAUSE = 0.8; // s of silence before he goes on
 export interface Directions {
   tick: (g: Game, aim: Aim | null, calm: boolean, dt: number) => void;
   found: () => void; // a clue: the next room is due
+  told: (aim: Aim) => void; // the room was named in another way
   reset: () => void;
 }
 export function createDirections(radio: Radio): Directions {
@@ -33,6 +34,10 @@ export function createDirections(radio: Radio): Directions {
   return {
     found() {
       due = true;
+    },
+    told(aim) {
+      due = false;
+      named = `${aim.job} ${aim.room.id}`;
     },
     tick(g, aim, calm, dt) {
       if (g.stage !== 'search') return;

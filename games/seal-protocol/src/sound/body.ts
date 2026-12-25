@@ -4,7 +4,6 @@ import type { Doing, Game, GameEvent } from '../logic/types.ts';
 import type { Desk, SoundPart } from './part.ts';
 import { flat } from './part.ts';
 import type { SoundName } from './names.ts';
-import { openOf } from './soon.ts';
 import { floorOf, roomAt } from './space.ts';
 import type { Floor } from './space.ts';
 
@@ -66,7 +65,7 @@ export function createBody(desk: Desk): SoundPart {
     });
     const a = g.anomaly;
     // bound, it is held open: a round that tops up the binding goes in too
-    const core = e.hit === 'anomaly' && (openOf(a) > 0 || a.state === 'bound');
+    const core = e.hit === 'anomaly' && (a.open > 0 || a.state === 'bound');
     const hit = core ? 'hitCore' : HIT[e.hit];
     if (!hit) return;
     // the binding is heard filling: the ring climbs an octave

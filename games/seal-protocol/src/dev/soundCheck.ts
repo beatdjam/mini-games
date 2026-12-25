@@ -1,6 +1,6 @@
 // The sound in numbers: single sounds and whole scenes are played offline through the game's own mixer, and measured.
 import type { KindId } from '../data/ids.ts';
-import type { Game } from '../logic/types.ts';
+import type { Game, GameEvent } from '../logic/types.ts';
 import { createBank } from '../sound/bank.ts';
 import type { Bank } from '../sound/bank.ts';
 import { createRig } from '../sound/index.ts';
@@ -8,7 +8,6 @@ import { createMixer, KNEE, MAX_VOICES } from '../sound/mixer.ts';
 import type { Mixer } from '../sound/mixer.ts';
 import { SOUND_NAMES, SOUNDS } from '../sound/names.ts';
 import type { SoundName } from '../sound/names.ts';
-import type { SoundEvent } from '../sound/soon.ts';
 import { heard } from '../sound/space.ts';
 import { createFoe, createStage, standIn } from './soundStage.ts';
 
@@ -155,7 +154,7 @@ export interface SceneResult extends Measure {
   cpu: number; // ms for a frame, on average
   worst: number; // ms: the 99th of a hundred frames
 }
-export type Script = (g: Game, t: number, dt: number, emit: (e: SoundEvent) => void) => void;
+export type Script = (g: Game, t: number, dt: number, emit: (e: GameEvent) => void) => void;
 export async function scene(
   name: string,
   kind: KindId,
@@ -264,7 +263,7 @@ export const SCENES: Record<string, { kind: KindId; seconds: number; from?: numb
     seconds: 14,
     script: (g, t, _dt, emit) => {
       if (!g.altar) {
-        g.altar = { x: 0, y: 0, z: -1, place: 'stage', chant: 0 };
+        g.altar = { x: 0, y: 0, z: -1, place: 'stage', chant: 0, candles: false };
         g.stage = 'seal';
         emit({ type: 'chant', on: true });
       }
@@ -318,7 +317,7 @@ export const SCENES: Record<string, { kind: KindId; seconds: number; from?: numb
         }
       const a = g.anomaly;
       Object.assign(a, { state: 'hunt', x: 1, z: -1.5, charge: 1, wrath: 1 });
-      g.altar = { x: 0, y: 0, z: -1, place: 'stage', chant: 11 };
+      g.altar = { x: 0, y: 0, z: -1, place: 'stage', chant: 11, candles: false };
       Object.assign(g.p, { doing: 'chant', sprinting: true, hp: 8 });
       g.stage = t > 6 ? 'leave' : 'seal';
       g.lit.corridor = true;

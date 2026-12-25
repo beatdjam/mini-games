@@ -8,4 +8,5 @@ export interface Ctx {
   mode: Mode;
   look: Look; // where the player looks; the mouse changes it
   book: boolean; // the notebook is open
+  calm: boolean; // it is open for the first time ever: the dive stands still until it is closed
 }

@@ -36,7 +36,7 @@ let t = 0;
 
 function newWorld(kind: KindId): World {
   const anomaly: Anomaly = {
-    kind, x: 0, y: 0, z: -8, yaw: Math.PI, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, goal: null,
+    kind, x: 0, y: 0, z: -8, yaw: Math.PI, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, open: 0, goal: null,
   }; // prettier-ignore
   const g: Game = {
     seed: 1, rng: createRng(1), t: 0, stage: 'search', school: room.school, p: player(), foes: [], anomaly, taint: 0,

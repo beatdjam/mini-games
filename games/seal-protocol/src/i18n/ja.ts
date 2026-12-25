@@ -103,7 +103,7 @@ LANG.ja = {
     'hud.low': '残りわずか',
     'hud.noEffect': '通らない',
     'hud.shallow': '縛りが浅い',
-    'hud.shroud': '幕に弾かれた',
+    'hud.shroud': '前からは通らない',
     'hud.head': '頭',
     'hud.ruled': '候補から外れた　{name}',
     'hud.solved': '{slot}は{name}',
@@ -142,6 +142,10 @@ LANG.ja = {
     'book.howPlace': '鈴を振る',
     'book.clues': '手がかり',
     'book.map': '見取り図',
+    'book.still': '読む間、時間は止まる（最初の一度だけ）',
+    'book.markAim': '次に行く部屋',
+    'learn.veil': '鉄弾で幕を破る',
+    'key.iron': '3',
     'book.none': 'まだ何もない。',
     'book.have': '所持',
     'book.wrongWhy': '祭壇で試した。違った。',
@@ -429,6 +433,13 @@ LANG.ja = {
     },
     // the radio: [who, words], one after another
     talk: {
+      firstClueBook: [
+        ['suzu', 'ひとつ、消せます。'],
+        ['seo', 'よし。落ち着いて手帳を見ろ。周りは俺が見ててやる。'],
+      ],
+      reading: [['seo', '赤く塗った所が次の部屋だ。{room}。左の頁は、消えた候補が線で消してある。']],
+      veil: [['seo', '布をかぶったのがいるな。帳だ。前は硬いぞ。']],
+      veilHit: [['seo', '前からは通らん。鉄の弾で破れ。横に回ってもいい。']],
       altarFirst: [['seo', '祭壇、確認した。ここからは順番にいくぞ。俺の言うとおりにやれば帰れる。']],
       'seal-swap': [['seo', 'まず弾だ。{seal}を込めろ。ほかの弾じゃ縛れん。']],
       'seal-wait': [['seo', '祭壇の匂いで、じきに向こうから来る。それまでは影だけ見てろ。']],

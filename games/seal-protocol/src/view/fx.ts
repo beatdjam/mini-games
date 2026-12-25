@@ -2,7 +2,7 @@
 // Events start things; what goes on for a while (an altar at work, a haunt that scatters) is read from the state.
 import * as THREE from 'three';
 import type { AmmoId } from '../data/ids.ts';
-import type { Anomaly, Game, GameEvent, Prop, Vec } from '../logic/types.ts';
+import type { Game, GameEvent, Prop, Vec } from '../logic/types.ts';
 import type { FxView, Stage } from './contract.ts';
 import { AIR, torchFrom } from './fx/air.ts';
 import { createDust } from './fx/dust.ts';
@@ -40,7 +40,7 @@ const TRACER: Record<AmmoId, Rgb> = {
 const CHANT_FOR = 12; // s of chanting that fill the light
 const FLASH = 2.6;
 // the rules tell how far the anomaly is off its guard, 0..1
-const openOf = (g: Game): boolean => ((g.anomaly as Anomaly & { open?: number }).open ?? 0) > 0.1; // the light of a shot, at its brightest
+const openOf = (g: Game): boolean => g.anomaly.open > 0.1; // the light of a shot, at its brightest
 
 export function createFx(stage: Stage): FxView {
   const { scene } = stage;

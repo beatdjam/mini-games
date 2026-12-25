@@ -64,7 +64,7 @@ export function createSight(camera: THREE.PerspectiveCamera, denied: () => void)
                   : 'bind';
       hit.dataset.kind = kind;
       word.textContent = wordFor(kind, e, g);
-      if (useless && g.altar) deny();
+      if ((useless && g.altar) || kind === 'cloth') deny();
       replay(hit);
     },
     hurtFrom(yaw) {

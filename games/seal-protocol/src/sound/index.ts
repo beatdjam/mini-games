@@ -1,6 +1,6 @@
 // The sound of the game: `createSound()`. Silent until `start`, which a press must call. Every sound is made here, in
 // code (recipes/); no audio files.
-import type { Game } from '../logic/types.ts';
+import type { Game, GameEvent } from '../logic/types.ts';
 import type { SoundView } from '../view/contract.ts';
 import { createAmbience } from './ambience.ts';
 import { createBank } from './bank.ts';
@@ -14,17 +14,16 @@ import type { SoundName } from './names.ts';
 import { createDesk } from './part.ts';
 import { createRites } from './rites.ts';
 import { createScore } from './score.ts';
-import type { SoundEvent } from './soon.ts';
 
 // what the screens ask for: the rules do not know when a page is turned
 export type ScreenSound = 'bookOpen' | 'bookClose' | 'pageTurn' | 'pick' | 'press' | 'back' | 'deny' | 'radio';
 export interface GameSound extends SoundView {
-  on: (e: SoundEvent, g: Game) => void;
+  on: (e: GameEvent, g: Game) => void;
   screen: (name: ScreenSound) => void;
 }
 export interface SoundRig {
   update: (g: Game, dt: number) => void;
-  on: (e: SoundEvent, g: Game) => void;
+  on: (e: GameEvent, g: Game) => void;
 }
 
 // the parts on one mixer; the offline checks (src/dev/sound.ts) run the same ones

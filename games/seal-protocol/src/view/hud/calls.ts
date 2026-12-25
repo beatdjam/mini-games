@@ -1,11 +1,15 @@
 // Which talk the radio brings up when. Every one is said once in a dive, except the calls of the sealing.
-import { ANOMALY, SEAL } from '../../data/tune.ts';
+import { ANOMALY } from '../../data/tune.ts';
+import { sealTune } from '../../logic/dive.ts';
+import { above, eyeOf } from '../../logic/geom.ts';
+import { sees } from '../../logic/space.ts';
 import type { Game, GameEvent, Slot } from '../../logic/types.ts';
 import { nameOf } from './clueText.ts';
 import { createDirections } from './directions.ts';
 import type { Aim } from './guide.ts';
 import { createMeetings } from './meetings.ts';
 import { createSealCalls } from './sealCalls.ts';
+import { roomNameFrom } from './rooms.ts';
 import type { Radio } from './radio.ts';
 
 const CHATS = ['chat1', 'chat2', 'chat3', 'chat4', 'chat5', 'chat6'];
@@ -18,6 +22,7 @@ const WRONG: Record<Slot, string> = { kind: 'wrongKind', bind: 'wrongBind', calm
 
 export interface Calls {
   on: (e: GameEvent, g: Game) => void;
+  reading: (g: Game, aim: Aim | null) => void; // the notebook was opened for the first time
   tick: (g: Game, aim: Aim | null, dt: number) => void;
   reset: () => void;
 }
@@ -62,7 +67,7 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
           if (e.what === 'rise') once('shade');
           break;
         case 'found':
-          if (e.clue?.ruledOut) once('firstClue');
+          if (e.clue?.ruledOut) once(sealedBefore() ? 'firstClue' : 'firstClueBook');
           if (e.clue || e.prop.kind === 'relic') directions.found();
           if (e.prop.kind === 'relic') once('relic');
           break;
@@ -82,6 +87,7 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
           if (e.what === 'sealed') radio.say('sealed', {}, true);
           break;
         case 'shot':
+          if (e.hit === 'shroud') once('veilHit', {}, true);
           if (e.hit === 'anomaly' && e.ammo === 'ball' && !g.altar) once('noEffect', {}, true);
           break;
         case 'wrong':
@@ -95,12 +101,17 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
           break;
       }
     },
+    reading(g, aim) {
+      if (!aim) return;
+      once('reading', { room: roomNameFrom(aim.room, g.p.y) }, true);
+      directions.told(aim);
+    },
     tick(g, aim, dt) {
       meetings.tick(g, dt);
       directions.tick(g, aim, isCalm(g), dt);
       if (g.stage === 'enter' && g.t > 1) once('enter');
       if (g.p.hp < HURT_AT && g.p.hp > 0 && g.p.bandages > 0) once('hurt');
-      if (g.altar && g.altar.chant > SEAL.chantSec / 2) once('half');
+      if (g.altar && g.altar.chant > sealTune(g).chantSec / 2) once('half');
       const pool = g.props.find(q => q.kind === 'pool' && !q.done && Math.abs(q.y - g.p.y) < ANOMALY.tall);
       if (pool && Math.hypot(pool.x - g.p.x, pool.z - g.p.z) < POOL_NEAR) once('pool');
       if (g.stage === 'leave') {
@@ -108,6 +119,8 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
         if (leaveT > 9 && !sealedBefore()) once('watchman');
       }
       if (!sealedBefore()) steps.tick(g, dt);
+      if (g.foes.some(f => f.kind === 'veil' && f.state === 'walk' && sees(g.school, eyeOf(g.p), above(f, 1))))
+        once('veil');
       chat(g);
     },
     reset() {

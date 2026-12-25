@@ -1,17 +1,16 @@
 // What each part of the sound is given and gives back.
 import { createRng } from '@engine/core/index.ts';
 import type { Rng } from '@engine/core/index.ts';
-import type { Game, Vec } from '../logic/types.ts';
+import type { Game, GameEvent, Vec } from '../logic/types.ts';
 import type { Mixer, Spot } from './mixer.ts';
 import { SOUNDS } from './names.ts';
 import type { SoundName } from './names.ts';
-import type { SoundEvent } from './soon.ts';
 import { heard } from './space.ts';
 import type { Heard } from './space.ts';
 
 export interface SoundPart {
   update: (g: Game, dt: number) => void;
-  on: (e: SoundEvent, g: Game) => void;
+  on: (e: GameEvent, g: Game) => void;
   reset: () => void; // a new dive
 }
 export interface Desk {

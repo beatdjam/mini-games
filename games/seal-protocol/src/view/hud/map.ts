@@ -23,12 +23,13 @@ const NAMELESS = ['corridor', 'stairs', 'toilet'];
 
 export interface MapView {
   visit: (g: Game) => void; // every frame
-  draw: (g: Game) => HTMLElement;
+  // `aim`: the room to go to now; `only`: leave the other rooms with clues unmarked
+  draw: (g: Game, aim: string | null, only: boolean) => HTMLElement;
   clear: () => void;
 }
 export function createMap(): MapView {
   const been = new Set<string>();
-  function floor(g: Game, level: Level): HTMLElement {
+  function floor(g: Game, level: Level, aim: string | null, only: boolean): HTMLElement {
     const { school, p } = g;
     // (the front yard is only the way in: left out, or it would make everything small)
     const inside = school.rooms.filter(r => r.id !== school.start.room);
@@ -39,7 +40,7 @@ export function createMap(): MapView {
     const fig = make('figure');
     fig.append(make('figcaption', '', t(`book.floor${level}`)));
     const map = svg('svg', { viewBox: `${box.x} ${box.z} ${box.w} ${box.h}` });
-    const hot = new Set(leads(g).map(l => l.room));
+    const hot = new Set(only ? [] : leads(g).map(l => l.room));
     for (const r of rooms) {
       const seen = been.has(r.id);
       map.append(
@@ -48,7 +49,7 @@ export function createMap(): MapView {
           y: r.z0,
           width: r.x1 - r.x0,
           height: r.z1 - r.z0,
-          class: `room ${r.kind}${seen ? ' seen' : ''}${hot.has(r.id) ? ' lead' : ''}`,
+          class: `room ${r.kind}${seen ? ' seen' : ''}${hot.has(r.id) ? ' lead' : ''}${r.id === aim ? ' aim' : ''}`,
         }),
       );
     }
@@ -100,13 +101,13 @@ export function createMap(): MapView {
       const r = roomOf(g.school, g.p.x, g.p.z, g.p.y);
       if (r) been.add(r.id);
     },
-    draw(g) {
+    draw(g, aim, only) {
       const page = make('div', 'plan');
-      page.append(floor(g, 1), floor(g, 0));
+      page.append(floor(g, 1, aim, only), floor(g, 0, aim, only));
       const key = make('p', 'legend');
       for (const [name, label] of [
         ['you', 'book.you'],
-        ['lead', 'book.markLead'],
+        ['aim', 'book.markAim'],
         ['lead', 'book.markLead'],
         ['trace', 'book.markTrace'],
         ['paper', 'book.markPaper'],

@@ -65,6 +65,7 @@ export async function boot(): Promise<App> {
   const { ctx, sound } = view;
   const app: App = { view, start, pilot: null, next: { seed: null, make: null } };
   let left = 0; // time the rules have not run yet
+  let unread = false; // the first dive of all, and its notebook was not opened yet
   let lesson: Lesson = 1; // of the dive that runs
   let waiting: Game | null = null; // made for the request, which tells what is known
   let over = 0; // s since the dive ended
@@ -113,6 +114,7 @@ export async function boot(): Promise<App> {
     view.begin(g, 'play');
     panel(null);
     dark(false);
+    unread = record.dives === 0;
     countDive();
     track('dive_start', { dives: record.dives, lesson });
     if (!app.pilot) input.grab();
@@ -137,6 +139,8 @@ export async function boot(): Promise<App> {
   function openBook(on: boolean): void {
     if (ctx.mode !== 'play' || (on && ended(ctx.g))) return;
     ctx.book = on;
+    ctx.calm = on && unread && !app.pilot;
+    if (ctx.calm) unread = false;
     sound.screen(on ? 'bookOpen' : 'bookClose');
     if (on) input.letGo();
     else if (!app.pilot) input.grab();
@@ -144,6 +148,7 @@ export async function boot(): Promise<App> {
   function pause(): void {
     if (ctx.mode !== 'play' || ended(ctx.g) || app.pilot) return;
     ctx.book = false;
+    ctx.calm = false;
     ctx.mode = 'pause';
     input.letGo();
     sound.hold(true);
@@ -226,7 +231,7 @@ export async function boot(): Promise<App> {
     update(dt) {
       if (ctx.mode === 'play') {
         input.tick(ctx.book ? 0 : dt);
-        runRules(dt);
+        if (!ctx.calm) runRules(dt);
         runEnd(dt);
       }
       view.draw(dt);

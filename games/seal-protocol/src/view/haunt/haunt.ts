@@ -24,7 +24,6 @@ const HOLD = 0.05; // s a hit holds it still
 const HOLD_GAP = 0.13; // s before the next hit may, so that a burst does not freeze it
 const LAMP = 1.5;
 // how far it has opened, 0..1; the rules set it while the anomaly is lured by its own rule
-const openOf = (a: Anomaly & { open?: number }): number => clamp01(a.open ?? 0);
 const WARM = 3; // frames drawn unseen at first, so that nothing has to be compiled when it appears
 
 export function createHaunt(scene: THREE.Scene): HauntView {
@@ -48,7 +47,7 @@ export function createHaunt(scene: THREE.Scene): HauntView {
   let before: AnomalyState = 'hidden';
   // where it was last seen: it goes from there, although the rules may have put it elsewhere
   const now: Anomaly = {
-    kind: 'mikaeri', x: 0, y: 0, z: 0, yaw: 0, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, goal: null,
+    kind: 'mikaeri', x: 0, y: 0, z: 0, yaw: 0, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, open: 0, goal: null,
   }; // prettier-ignore
   const hold: Hold = { bind: 0, bound: -1, calm: 0, t: 0, floor: 0 };
   let mood: Mood | null = null;
@@ -101,7 +100,7 @@ export function createHaunt(scene: THREE.Scene): HauntView {
       bound = a.state === 'bound' || over ? Math.max(bound, 0) + dt : -1;
       m.tight = lerp(m.tight, bound >= 0 ? 0.6 + 0.4 * clamp01(a.bind / 100) : 0, ease(bound >= 0 ? 14 : 8, dt));
       m.calm = over ? step01(ended, 0.15, END.still) : 0;
-      const open = away || over || bound >= 0 ? 0 : openOf(a);
+      const open = away || over || bound >= 0 ? 0 : clamp01(a.open);
       // it tears open at once and closes slower, so that the eye catches it
       m.open = lerp(m.open, open, ease(open > m.open ? 16 : 9, dt));
       const jitter = shake * (Math.sin(t * 260) > 0 ? 1 : -1);

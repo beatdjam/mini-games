@@ -153,7 +153,7 @@ describe('the rites', () => {
   });
   it('a chant that is broken off falls apart; a whole one does not', () => {
     const { g, rig, names } = setUp('mikaeri');
-    g.altar = { x: 0, y: 0, z: 0, place: 'stage', chant: 5 };
+    g.altar = { x: 0, y: 0, z: 0, place: 'stage', chant: 5, candles: false };
     rig.on({ type: 'chant', on: true }, g);
     rig.on({ type: 'chant', on: false }, g);
     expect(names().filter(n => n === 'chantBreak')).toHaveLength(1);
@@ -166,9 +166,9 @@ describe('the rites', () => {
 describe('the candles', () => {
   it('are heard at the altar', () => {
     const { g, rig, played } = setUp('mikaeri');
-    g.altar = { x: 4, y: 0, z: 0, place: 'stage', chant: 0 };
-    rig.on({ type: 'candle', on: true }, g);
-    rig.on({ type: 'candle', on: false }, g);
+    g.altar = { x: 4, y: 0, z: 0, place: 'stage', chant: 0, candles: false };
+    rig.on({ type: 'candles', on: true }, g);
+    rig.on({ type: 'candles', on: false }, g);
     expect(played.map(p => p.name)).toEqual(['candleLit', 'candleOut']);
     expect(played[0].s.heard?.x).toBeCloseTo(4);
   });

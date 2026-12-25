@@ -1,6 +1,7 @@
 // Everything with writing or a picture on it, drawn on one sheet: posters, calligraphy, timetables, blackboards, plates,
 // the backs of books, footprints. `Prints` hands out a place on the sheet by its name.
 import * as THREE from 'three';
+import { CSS_COLOR } from '../../data/colors.ts';
 import { SIGNS } from '../../i18n/signs.ts';
 import { dice } from '../geo.ts';
 import { PAINT, css } from './paints.ts';
@@ -120,7 +121,7 @@ function portrait(c: Ink, w: number, h: number, roll: Roll): void {
   c.beginPath();
   c.ellipse(w / 2, h * 1.03, w * 0.46, h * 0.36, 0, 0, 7);
   c.fill();
-  c.fillStyle = '#cfc8b8';
+  c.fillStyle = CSS_COLOR.oldPaper;
   c.beginPath();
   c.moveTo(w * 0.4, h * 0.66);
   c.lineTo(w * 0.6, h * 0.66);

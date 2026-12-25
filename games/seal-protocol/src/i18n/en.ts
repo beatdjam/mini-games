@@ -104,7 +104,7 @@ LANG.en = {
     'hud.low': 'Low',
     'hud.noEffect': 'No effect',
     'hud.shallow': 'Barely binds',
-    'hud.shroud': 'Stopped by the veil',
+    'hud.shroud': 'Stopped from the front',
     'hud.head': 'Head',
     'hud.ruled': 'Ruled out: {name}',
     'hud.solved': '{slot}: {name}',
@@ -143,6 +143,10 @@ LANG.en = {
     'book.howPlace': 'ring the bell',
     'book.clues': 'Clues',
     'book.map': 'Floor plan',
+    'book.still': 'Time stands still while you read (this once)',
+    'book.markAim': 'go here next',
+    'learn.veil': 'Tear the cloth with iron',
+    'key.iron': '3',
     'book.none': 'Nothing yet.',
     'book.have': 'carried',
     'book.wrongWhy': 'Tried it at the altar. Wrong.',
@@ -442,6 +446,15 @@ LANG.en = {
     },
     // the radio: [who, words], one after another
     talk: {
+      firstClueBook: [
+        ['suzu', 'That rules one out.'],
+        ['seo', 'Good. Take your time and open the notebook. I will keep watch.'],
+      ],
+      reading: [
+        ['seo', 'The room in red is the next one: {room}. On the left page, what is ruled out is struck through.'],
+      ],
+      veil: [['seo', 'One of them has a cloth over it. A veil. It is hard from the front.']],
+      veilHit: [['seo', 'Nothing gets through from the front. Tear it with iron, or go round it.']],
       altarFirst: [['seo', 'Altar is up. We take this one step at a time. Do as I say and you will be home soon.']],
       'seal-swap': [['seo', 'Rounds first. Load {seal}. Nothing else will bind it.']],
       'seal-wait': [['seo', 'It can smell the altar. It will come by itself. Until then, mind the shades.']],

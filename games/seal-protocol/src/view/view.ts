@@ -58,7 +58,7 @@ export async function createView(
     sound,
   ];
   const rig = createRig(camera);
-  const ctx: Ctx = { g: first, mode: 'title', look: { yaw: 0, pitch: 0 }, book: false };
+  const ctx: Ctx = { g: first, mode: 'title', look: { yaw: 0, pitch: 0 }, book: false, calm: false };
   const hud = createHud(ctx, camera, {
     ...hooks,
     spoke: () => sound.screen('radio'),
@@ -141,6 +141,7 @@ export async function createView(
       ctx.g = g;
       ctx.mode = mode;
       ctx.book = false;
+      ctx.calm = false;
       ctx.look.yaw = g.school.start.yaw;
       ctx.look.pitch = 0;
       hurt = 0;
@@ -151,7 +152,7 @@ export async function createView(
     },
     draw(dt) {
       const { g, mode } = ctx;
-      const still = mode === 'pause' ? 0 : dt;
+      const still = mode === 'pause' || ctx.calm ? 0 : dt;
       t += still;
       const atTitle = mode === 'title' || mode === 'brief';
       if (atTitle) pose(g);
@@ -163,7 +164,7 @@ export async function createView(
       heroine.root.visible = atTitle || !rig.tooNear();
       if (atTitle) Object.assign(feel, { hurt: 0, dread: 0, blink: 0 });
       else fade(g, still);
-      hud.draw(still);
+      hud.draw(mode === 'pause' ? 0 : dt);
       stage.render(still);
     },
   };
