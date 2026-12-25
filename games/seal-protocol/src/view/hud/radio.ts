@@ -13,7 +13,7 @@ export interface Radio {
   quietFor: () => number; // s since the last word
   clear: () => void;
 }
-export function createRadio(): Radio {
+export function createRadio(spoke: () => void): Radio {
   const box = el('#radio');
   let lines: TalkLine[] = [];
   let left = 0;
@@ -24,6 +24,7 @@ export function createRadio(): Radio {
     const line = lines.shift();
     box.classList.toggle('on', !!line);
     if (!line) return;
+    spoke();
     const [who, text] = line;
     el('#radio b').textContent = t(`who.${who}`);
     el('#radio p').textContent = text;

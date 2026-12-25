@@ -8,10 +8,10 @@ import { createRig } from './camera.ts';
 import type { Part } from './contract.ts';
 import type { Ctx, Mode } from './ctx.ts';
 import { createFx } from './fx.ts';
-import { createHaunt } from './haunt/index.ts';
+import { createHaunt } from './haunt/haunt.ts';
 import { createHeroine } from './heroine/index.ts';
 import { createHud, type Hud, type HudHooks } from './hud/hud.ts';
-import { createSchoolView } from './school/index.ts';
+import { createSchoolView } from './school/schoolView.ts';
 import { createStage } from './stage.ts';
 
 const DREAD_NEAR = 3; // m: the picture is torn the most
@@ -24,7 +24,7 @@ const HURT_LOW = 35; // hp: below this the edges stay red
 const BLINK_SEC = 0.35;
 
 // The title: she stands inside the gate with the school behind her, to the right of the words
-const TITLE = { side: -0.95, up: 1.24, ahead: 2.5, turn: 0.42, fov: 40, sway: 0.03 };
+const TITLE = { side: -0.88, up: 1.24, ahead: 2.5, turn: 0.42, fov: 40, sway: 0.03 };
 const TITLE_LIGHT = 0xcfdcf2;
 
 export interface View {
@@ -40,7 +40,7 @@ export async function createView(
   canvas: HTMLCanvasElement,
   school: School,
   first: Game,
-  hooks: HudHooks,
+  hooks: Omit<HudHooks, 'spoke'>,
 ): Promise<View> {
   const stage = createStage(canvas);
   const { camera, feel, scene } = stage;
@@ -48,10 +48,10 @@ export async function createView(
   scene.add(heroine.root);
   stage.holdTorch(heroine.torch);
   const sound = createSound();
-  const parts: Part[] = [createSchoolView(stage, school), heroine, await createHaunt(scene), createFx(stage), sound];
+  const parts: Part[] = [createSchoolView(stage, school), heroine, createHaunt(scene), createFx(stage), sound];
   const rig = createRig(camera);
   const ctx: Ctx = { g: first, mode: 'title', look: { yaw: 0, pitch: 0 }, book: false };
-  const hud = createHud(ctx, camera, hooks);
+  const hud = createHud(ctx, camera, { ...hooks, spoke: () => sound.screen('radio') });
   const lamp = titleLamp();
   stage.prepare();
   let hurt = 0;
@@ -60,7 +60,7 @@ export async function createView(
   let t = 0;
 
   function titleLamp(): THREE.SpotLight {
-    const light = new THREE.SpotLight(TITLE_LIGHT, 2.6, 9, 0.5, 0.9);
+    const light = new THREE.SpotLight(TITLE_LIGHT, 0.8, 9, 0.5, 0.9);
     scene.add(light, light.target);
     return light;
   }

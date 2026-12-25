@@ -31,6 +31,7 @@ export interface HudHooks {
   taught: () => readonly string[];
   learned: (ids: string[]) => void;
   firstSealing: () => boolean;
+  spoke: () => void; // a line of the radio begins
 }
 export interface Hud {
   on: (e: GameEvent, g: Game) => void;
@@ -55,7 +56,7 @@ function verbOf(g: Game, q: Prop): string {
 
 export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudHooks): Hud {
   const root = el('#hud');
-  const radio = createRadio();
+  const radio = createRadio(hooks.spoke);
   const calls = createCalls(radio, hooks.firstSealing);
   const teach = createTeach(hooks.taught, hooks.learned);
   const sight = createSight(camera);

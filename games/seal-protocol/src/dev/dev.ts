@@ -9,7 +9,7 @@ import type { App } from '../app/boot.ts';
 import { KINDS, type KindId } from '../data/ids.ts';
 import { KUZE } from '../data/school/kuze.ts';
 import { STEP } from '../data/tune.ts';
-import { levelBase } from '../logic/space.ts';
+import { spotVec } from '../logic/space.ts';
 import { choose, newDive } from '../logic/dive.ts';
 import type { Game } from '../logic/types.ts';
 
@@ -30,7 +30,7 @@ export function readyToSeal(g: Game): Game {
   g.relics.push(truth.calm);
   for (const q of g.props) if (q.kind === 'relic' && q.what === truth.calm) q.done = true;
   const s = school.places[truth.place];
-  Object.assign(p, { x: s.x, y: levelBase(s.level), z: s.z, yaw: s.yaw, ammo: truth.bind, nextAmmo: truth.bind });
+  Object.assign(p, { ...spotVec(school, s), yaw: s.yaw, ammo: truth.bind, nextAmmo: truth.bind });
   g.stage = 'search';
   return g;
 }

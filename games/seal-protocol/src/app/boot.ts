@@ -233,7 +233,11 @@ export async function boot(): Promise<App> {
     el('#title .count').textContent = n ? t('end.count', { n }) : '';
   }
   function wirePage(): void {
-    const on = (id: string, run: () => void): void => el(id).addEventListener('click', run);
+    const on = (id: string, run: () => void): void =>
+      el(id).addEventListener('click', () => {
+        sound.screen('press');
+        run();
+      });
     on('#go', brief);
     on('#enter', start);
     on('#again', start);

@@ -60,7 +60,7 @@ export function createCalls(radio: Radio, firstSealing: () => boolean): Calls {
           once(e.answer > BELL_NEAR ? 'bellNear' : 'bellFar');
           break;
         case 'taint':
-          if (e.level > 0) once(`taint${e.level}`);
+          if (e.level > 0 && g.stage === 'search') once(`taint${e.level}`);
           break;
         case 'anomaly':
           if (e.what === 'appear' || e.what === 'hunt') once(g.anomaly.kind);
