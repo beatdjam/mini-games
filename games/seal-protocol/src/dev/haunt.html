@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>haunt</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      canvas {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+      }
+      #bar {
+        position: fixed;
+        left: 8px;
+        top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        font: 12px sans-serif;
+        color: #ccc;
+      }
+      #bar button {
+        background: #181c22;
+        color: #ccc;
+        border: 1px solid #444;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="bar"></div>
+    <script type="module" src="./haunt.ts"></script>
+  </body>
+</html>
