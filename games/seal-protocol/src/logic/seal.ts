@@ -1,0 +1,103 @@
+// The sealing: the altar, the binding that rounds build up, the chant, and what a wrong protocol does
+import type { AmmoId, PlaceId } from '../data/ids.ts';
+import { BODY, SEAL, TAINT, YOBIGOE, ANOMALY } from '../data/tune.ts';
+import { flat, offAngle, sameFloor } from './geom.ts';
+import { makeNoise, mindOf } from './mind.ts';
+import { pickLast, placeVec, ruleOut, SLOTS } from './notebook.ts';
+import { addTaint, setStage } from './state.ts';
+import type { Controls, Game, Slot } from './types.ts';
+
+// The chosen place, when the player stands there with the chosen relic and no altar is there yet
+export function altarPlace(g: Game): PlaceId | null {
+  const { place, calm } = g.chosen;
+  if (!place || !calm || !g.relics.includes(calm) || g.altar?.place === place || g.stage === 'leave') return null;
+  const at = placeVec(g, place);
+  return flat(g.p, at) <= SEAL.altarReach && sameFloor(g.p, at) ? place : null;
+}
+export function setAltar(g: Game, place: PlaceId): void {
+  g.altar = { place, ...placeVec(g, place), chant: g.altar?.chant ?? 0 };
+  addTaint(g, Math.max(0, TAINT.altar - g.taint));
+  const m = mindOf(g).anomaly;
+  if (['hidden', 'sign', 'gone'].includes(g.anomaly.state)) m.waitT = Math.min(m.waitT, ANOMALY.altarRest);
+  g.emit({ type: 'altar', place });
+  setStage(g, 'seal');
+}
+// What is still missing before rounds can bind: a slot to pick, the relic to carry, or the altar at the chosen place
+export function missing(g: Game): Slot | 'relic' | 'altar' | null {
+  const slot = SLOTS.find(s => g.chosen[s] === null);
+  if (slot) return slot;
+  if (g.chosen.calm && !g.relics.includes(g.chosen.calm)) return 'relic';
+  return g.altar && g.altar.place === g.chosen.place ? null : 'altar';
+}
+export const inField = (g: Game): boolean =>
+  !!g.altar && flat(g.anomaly, g.altar) <= SEAL.field && sameFloor(g.anomaly, g.altar);
+
+function breakLoose(g: Game): void {
+  const wrong = SLOTS.filter(s => g.chosen[s] !== g.truth[s]);
+  const slot = g.rng.pick(wrong);
+  const was = g.chosen[slot] ?? '';
+  const a = g.anomaly;
+  g.emit({ type: 'wrong', slot, was });
+  g.chosen[slot] = null;
+  ruleOut(g, slot, was);
+  pickLast(g, slot);
+  a.bind = 0;
+  a.wrath = Math.min(1, a.wrath + SEAL.wrath);
+  addTaint(g, TAINT.wrong);
+  a.state = 'gone';
+  a.stateT = 0;
+  mindOf(g).anomaly.waitT = ANOMALY.altarRest;
+  g.emit({ type: 'anomaly', what: 'rage' });
+}
+// A round of `ammo` hit the anomaly
+export function bindHit(g: Game, ammo: AmmoId): void {
+  const a = g.anomaly;
+  if (ammo === 'ball' || ammo !== g.chosen.bind || missing(g) || !inField(g)) return;
+  a.bind = Math.min(100, a.bind + SEAL.perHit);
+  if (a.bind < 100 || a.state === 'bound') return;
+  if (SLOTS.some(s => g.chosen[s] !== g.truth[s])) {
+    breakLoose(g);
+    return;
+  }
+  a.state = 'bound';
+  a.stateT = 0;
+  a.goal = null;
+  g.emit({ type: 'anomaly', what: 'bound' });
+}
+export function canChant(g: Game): boolean {
+  const { altar, p, anomaly: a } = g;
+  if (!altar || a.state !== 'bound') return false;
+  return flat(p, altar) <= SEAL.chantReach && sameFloor(p, altar) && offAngle(p, a) <= SEAL.chantCone;
+}
+// Holds the chant while `use` is held; true while the player chants
+export function updateChant(g: Game, c: Controls, dt: number): boolean {
+  const p = g.p;
+  const m = mindOf(g);
+  const on = c.use && canChant(g) && (p.doing === 'none' || p.doing === 'chant');
+  if (!on || !g.altar) {
+    if (p.doing === 'chant') p.doing = 'none';
+    return false;
+  }
+  if (p.doing !== 'chant') {
+    p.doing = 'chant';
+    p.doFor = SEAL.chantSec;
+    m.chantT = 0;
+  }
+  g.altar.chant += dt;
+  p.doT = g.altar.chant;
+  m.chantT -= dt;
+  if (m.chantT <= 0) {
+    m.chantT = SEAL.chantCalls;
+    m.sounds.push({ at: { x: p.x, y: p.y + BODY.eye, z: p.z }, loud: YOBIGOE.chant, byPlayer: true, what: 'chant' });
+  }
+  if (g.altar.chant < SEAL.chantSec) return true;
+  g.altar.chant = SEAL.chantSec;
+  p.doing = 'none';
+  m.useHeld = true;
+  g.anomaly.state = 'sealed';
+  g.anomaly.stateT = 0;
+  g.emit({ type: 'anomaly', what: 'sealed' });
+  makeNoise(g, g.altar, 40, 'break', false);
+  setStage(g, 'leave');
+  return false;
+}

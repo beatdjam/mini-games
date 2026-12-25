@@ -1,0 +1,67 @@
+// How crowded the school is: the taint creeping up, and the shades that rise with it
+import type { FoeKind } from '../data/ids.ts';
+import { FOES } from '../data/ids.ts';
+import { DIRECTOR, FOE, LEAVE, TAINT } from '../data/tune.ts';
+import { addFoe, foeMind } from './foes.ts';
+import { above, eyeOf, flat, vec } from './geom.ts';
+import { mindOf } from './mind.ts';
+import { walkLength } from './path.ts';
+import { sees, spotVec } from './space.ts';
+import { addTaint, levelOf, setStage } from './state.ts';
+import type { Game } from './types.ts';
+
+const TRIES = 6; // spots whose way is measured at one time
+
+function drawKind(g: Game): FoeKind {
+  const mix = DIRECTOR.mix[levelOf(g.taint)];
+  let roll = g.rng.next() * FOES.reduce((sum, k) => sum + mix[k], 0);
+  for (const k of FOES) {
+    roll -= mix[k];
+    if (roll < 0) return k;
+  }
+  return 'shade';
+}
+function rise(g: Game): boolean {
+  const eye = eyeOf(g.p);
+  const spots = g.school.spots.foe
+    .map(s => ({ yaw: s.yaw, at: spotVec(s) }))
+    .filter(s => flat(s.at, g.p) >= DIRECTOR.near || Math.abs(s.at.y - g.p.y) > 1)
+    .filter(s => !sees(g.school, eye, above(s.at, 1.5)));
+  for (const s of g.rng.shuffle(spots).slice(0, TRIES)) {
+    const d = walkLength(g.school, s.at, g.p);
+    if (d < DIRECTOR.near || d > DIRECTOR.far) continue;
+    const f = addFoe(g, drawKind(g), s.at, s.yaw);
+    // it comes toward where the player is now, and loses the way if the player goes quietly
+    foeMind(g, f).goal = vec(g.p);
+    return true;
+  }
+  return false;
+}
+const chanting = (g: Game): boolean => !!g.altar && g.altar.chant > 0;
+export function foesWanted(g: Game): number {
+  if (g.stage === 'leave') return DIRECTOR.leaveWant;
+  const more = (g.altar ? DIRECTOR.onAltar : 0) + (chanting(g) ? DIRECTOR.onChant : 0);
+  return Math.min(FOE.max, DIRECTOR.want[levelOf(g.taint)] + more);
+}
+export function updateDirector(g: Game, dt: number): void {
+  const m = mindOf(g);
+  if (g.stage === 'leave') {
+    m.leaveT += dt;
+    // the school comes down on whoever is still inside; not a blow, so nothing is broken off
+    if (m.leaveT > LEAVE.sec) {
+      g.p.hp = Math.max(0, g.p.hp - LEAVE.drain * dt);
+      if (g.p.hp <= 0) setStage(g, 'dead');
+    }
+  } else addTaint(g, TAINT.perSec * dt);
+  const every =
+    g.stage === 'leave' ? DIRECTOR.leaveEvery : chanting(g) ? DIRECTOR.chantEvery : DIRECTOR.every[levelOf(g.taint)];
+  m.spawnT -= dt;
+  if (g.foes.filter(f => f.state !== 'dead').length >= foesWanted(g)) {
+    // a pause after the next one falls
+    m.spawnT = Math.max(m.spawnT, every * DIRECTOR.breath);
+    return;
+  }
+  if (m.spawnT <= 0) m.spawnT = rise(g) ? every * g.rng.rand(0.8, 1.2) : 1;
+}
+// 0..1: how near the school is to coming down, after the sealing
+export const collapse = (g: Game): number => (g.stage === 'leave' ? Math.min(1, mindOf(g).leaveT / LEAVE.sec) : 0);
