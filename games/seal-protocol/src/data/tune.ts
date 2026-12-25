@@ -1,0 +1,273 @@
+// The numbers that decide how a dive feels. Lengths in metres, times in seconds, angles in radians.
+import type { AmmoId, FoeKind } from './ids.ts';
+
+export const STEP = 1 / 60; // the fixed step of the rules
+
+export const BODY = {
+  r: 0.3, // the player's and the shades' half width
+  tall: 1.65,
+  eye: 1.5,
+  eyeDown: 0.95, // crouched
+  stepUp: 0.5, // a floor this much higher or lower can be stepped onto
+};
+
+export const MOVE = {
+  walk: 2.6,
+  sprint: 4.8,
+  crouch: 1.4,
+  back: 0.82, // walking backwards or sideways, of the speed forward
+  aimed: 0.7, // with the sights up
+  busy: 0.55, // while reloading or bandaging
+  accel: 14, // 1/s: how fast the speed follows the stick
+  downSec: 0.25, // to crouch
+  aimSec: 0.2,
+  pitchMax: 1.4,
+  hp: 100,
+  bandages: 2,
+  heal: 45,
+  healSec: 2.5,
+  staggerSec: 0.5, // after the anomaly's blow
+  pushDecay: 5, // 1/s
+};
+// how far a step carries, and how many metres one step is
+export const STEPS = { walk: 5, sprint: 13, crouch: 1.5, strideWalk: 0.75, strideSprint: 1.15, strideCrouch: 0.6 };
+
+export const GUN = {
+  mag: 30,
+  damage: 18,
+  every: 0.1, // between two rounds
+  reloadSec: 1.9,
+  range: 70,
+  loud: 28,
+  head: 2, // times the damage
+  hip: 0.04, // rad: the stray from the hip
+  sights: 0.005,
+  moving: 0.03, // added at a full walk (a third of it with the sights up)
+  bloom: 0.006, // added by each round...
+  bloomMax: 0.03,
+  bloomDecay: 0.03, // rad/s
+  kickUp: 0.012,
+  kickUpAimed: 0.008,
+  kickSide: 0.005,
+  flashSec: 0.25, // a shot lights the player up for this long
+};
+export const START_ROUNDS: Record<AmmoId, number> = { ball: 120, salt: 60, iron: 60, paper: 60 };
+
+export const BELL = {
+  loud: 18,
+  wait: 2.5, // before it can be rung again
+  reach: 50, // the answer fades to 0 this far from the true place
+  floor: 8, // m: what a floor between counts for
+  apart: 14, // a ring nearer than this to an earlier one tells nothing new
+  slack: 12, // a place is ruled out when its distance differs from the answer's by more than this
+  at: 6, // this near to a place the answer is always sure
+};
+
+export interface FoeTune {
+  hp: number;
+  speed: number;
+  r: number;
+  tall: number;
+  head: number; // the head's radius
+  reach: number; // begins its blow this near
+  touch: number; // the blow lands within this
+  wind: number; // s before the blow
+  strike: number; // s of the blow
+  rest: number; // s before the next one
+  damage: number;
+  lunge: number; // m/s while it strikes
+  reelAt: number; // damage in REEL.within that makes it reel
+  weak: AmmoId | null; // takes FOE.weak times the damage from this
+}
+export const FOE_TUNE: Record<FoeKind, FoeTune> = {
+  shade: {
+    hp: 60,
+    speed: 2,
+    r: 0.34,
+    tall: 1.7,
+    head: 0.17,
+    reach: 2,
+    touch: 2.4,
+    wind: 0.5,
+    strike: 0.25,
+    rest: 1.2,
+    damage: 15,
+    lunge: 1.5,
+    reelAt: 40,
+    weak: 'paper',
+  },
+  crawler: {
+    hp: 35,
+    speed: 3.7,
+    r: 0.4,
+    tall: 0.65,
+    head: 0.17,
+    reach: 3,
+    touch: 1,
+    wind: 0.4,
+    strike: 0.4,
+    rest: 1.5,
+    damage: 12,
+    lunge: 7.5,
+    reelAt: 20,
+    weak: 'salt',
+  },
+  veil: {
+    hp: 120,
+    speed: 1.2,
+    r: 0.45,
+    tall: 1.85,
+    head: 0.18,
+    reach: 2,
+    touch: 2.4,
+    wind: 0.7,
+    strike: 0.3,
+    rest: 1.6,
+    damage: 20,
+    lunge: 1,
+    reelAt: 90,
+    weak: null,
+  },
+};
+export const FOE = {
+  max: 8,
+  weak: 1.5,
+  riseSec: 1.1,
+  reelSec: 0.7,
+  reelWithin: 0.7,
+  deadSec: 1.6, // the ash is still there
+  sight: 16, // sees the player this far off, in the light or with the torch on
+  sightDark: 7,
+  sightDown: 0.7, // times that when the player crouches
+  memory: 7, // s it goes on after losing the player
+  lookEvery: 0.15,
+  clothFront: 0.2, // the veil's cloth lets through this share of a round from the front
+  clothCone: 1.1, // rad to each side of its front that the cloth covers
+  tearIron: 0.2, // of the cloth, a round
+  tearOther: 0.02,
+};
+
+export const TAINT = {
+  perSec: 0.13,
+  levels: [30, 65],
+  bell: 0.8,
+  relic: 2,
+  wrong: 15,
+  blow: 4, // the anomaly touched the player
+  altar: 35, // setting the altar raises it at least to this
+};
+
+// How many shades there may be and how soon the next one rises, by the level of the taint
+export const DIRECTOR = {
+  want: [1, 3, 5],
+  every: [32, 20, 11],
+  breath: 0.5, // of `every`: the least time between a shade falling and the next one
+  first: 12, // the first one rises this long after the start
+  onAltar: 1, // more of them once the altar stands
+  onChant: 2, // and more while the chant has begun
+  chantEvery: 7,
+  leaveWant: 5,
+  leaveEvery: 5,
+  lost: 38, // m: one that lost the player and is this far off is taken back
+  near: 8, // never nearer than this
+  far: 32,
+  mix: [
+    { shade: 1, crawler: 0, veil: 0 },
+    { shade: 5, crawler: 3, veil: 1 },
+    { shade: 4, crawler: 4, veil: 2 },
+  ],
+};
+
+export const ANOMALY = {
+  r: 0.32,
+  tall: 1.9,
+  damage: 40,
+  push: 7, // m/s
+  reach: 1.1, // begins its blow
+  blowReach: 1.7, // the blow lands within this
+  windSec: 0.35,
+  goneSec: [12, 18], // after a blow
+  goneAltar: [5, 8], // the same during the sealing
+  restSec: [22, 38], // between two visits while the taint is at its middle level
+  altarRest: 5, // the same once the altar stands
+  staySec: 40, // a visit
+  signEvery: [14, 24],
+  signSec: 3,
+  signNear: [6, 16],
+  appear: [9, 28], // how far to walk from where it appears
+  about: 18, // m: how far from the altar it wanders during the sealing
+  notice: 34, // m: it does not feel the player beyond this
+  reelAt: 100, // damage in FOE.reelWithin that makes it reel
+  reelSec: 1,
+  reelSpeed: 0.25,
+  hitSec: 0.35, // each round slows it for this long...
+  hitSpeed: 0.55, // ...to this share
+  wrathSpeed: 0.22, // more speed at a wrath of 1
+};
+export const MIKAERI = {
+  speed: 3.4,
+  farSpeed: 2.4,
+  far: 16,
+  cone: (40 * Math.PI) / 180, // to each side of the way the player faces
+  sight: 30,
+  stareSec: 4,
+  blinkSec: 0.35,
+  blinkSpeed: 6,
+};
+export const YOBIGOE = {
+  speed: 3.7,
+  wander: 1.2,
+  sureSec: 7, // a sound is remembered this long
+  arrive: 0.8,
+  arrived: 0.35, // how sure it stays when it finds nothing there
+  chant: 9, // m: how far the chant carries
+};
+export const HIKUI = {
+  speed: 2.9,
+  speedEaten: 0.9, // more with all it can eat
+  wander: 1.3,
+  sight: 24,
+  flashSight: 14,
+  nearDark: 1, // it feels the player this near, even in the dark
+  lampPull: 0.6, // a lamp draws it as if it were this share of the distance
+  memory: 8, // s it keeps going to where a light was
+  eatSec: 2.5,
+  eatReach: 1.6,
+  bite: 0.25, // of `charge`, a lamp
+};
+
+export const SEAL = {
+  altarSec: 3,
+  altarReach: 2.2, // of the place
+  field: 7, // m from the altar where the binding holds
+  near: 20, // m: the player is at the sealing as long as the altar is this near
+  perHit: 9, // of the binding, a round of the chosen kind
+  slip: 5, // 1/s: below 100 the binding slips away
+  hold: 12.5, // 1/s: how fast it runs out once it holds
+  chantSec: 12,
+  chantReach: 3,
+  chantCone: 1, // rad: the player must face it
+  chantCalls: 2, // s: how often the chant is heard
+  wrath: 0.34, // a wrong protocol
+};
+
+export const LEAVE = { sec: 90, drain: 5 }; // after `sec` the falling school hurts, hp/s
+
+export const USE = {
+  reach: 1.7,
+  exitReach: 2.6,
+  trace: 1,
+  paper: 1.2,
+  relic: 1.5,
+  supply: 0.8,
+  loot: 0.8,
+  switch: 0.25,
+  exit: 2,
+};
+export const POOL = { r: 0.75, rounds: 3 }; // rounds of one kind that tell
+export const COUNT = { trace: 3, pool: 3, paper: 5, supply: 10, loot: 8 };
+// what the supplies are, in the order they are laid out
+export const SUPPLIES = ['bandage', 'ball', 'salt', 'iron', 'paper', 'bandage', 'ball', 'bandage', 'ball'] as const;
+export type SupplyId = (typeof SUPPLIES)[number];
+export const SUPPLY: Record<SupplyId, number> = { bandage: 1, ball: 30, salt: 30, iron: 30, paper: 30 };
+export const LOOT = ['ledger', 'photo', 'mirror', 'tape', 'mask', 'talisman', 'key', 'diary'] as const;

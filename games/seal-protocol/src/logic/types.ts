@@ -48,6 +48,8 @@ export interface Player extends Vec {
   bandages: number;
   bellT: number; // s since the bell was rung
   hurtT: number; // s since the last hit
+  // rad: how far this step's round threw the view (0 without one). The app adds it to its own yaw and pitch after a step
+  kick?: { up: number; side: number };
 }
 
 export type FoeState = 'rise' | 'walk' | 'wind' | 'strike' | 'reel' | 'dead';
