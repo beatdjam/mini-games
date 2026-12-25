@@ -18,7 +18,6 @@ export interface Ctx {
   yaw: number; // where the player looks
   pitch: number;
   dawn: number; // 0 night .. 1 morning
-  fallen: readonly string[]; // name ids of those who fell before this mission
   dark: number; // the church without lamps
   stage: Stage;
   mats: Materials;
@@ -37,4 +36,8 @@ export const atLeast = (c: Ctx, shake: number): void => {
 // a red aiming line from a to b
 export function laser(c: Ctx, a: THREE.Vector3, b: THREE.Vector3, width: number, k: number): void {
   c.fx.tracer(b.x, b.y, b.z, b.x - a.x, b.y - a.y, b.z - a.z, width * 2, [k * 3, k * 0.35, k * 0.12]);
+}
+// a great gun's muzzle glows as it is about to fire (k: 0..1)
+export function heatMuzzle(mat: THREE.MeshBasicMaterial, k: number): void {
+  mat.color.setRGB(k * k * 12, k * k * 4, k * 2);
 }

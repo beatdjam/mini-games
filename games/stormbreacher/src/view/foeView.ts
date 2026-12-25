@@ -1,7 +1,7 @@
 // The enemies, drawn part by part as instances, their shots, and what is left of the big ones.
 import * as THREE from 'three';
 import { BRIDGE } from '../data/routes.ts';
-import { RETURN, SNIPER } from '../data/tune.ts';
+import { RETURN, SNIPER, TANK } from '../data/tune.ts';
 import { clamp, damp } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import { groundY } from '../logic/terrain.ts';
@@ -24,7 +24,6 @@ export interface FoeView {
   // the nests in use, so the camera can take away one that stands in its way
   nests: { model: THREE.Object3D; enemy: number }[];
 }
-const TANK_LOCK = 1.25; // s, the length of the aiming line (logic/foes.ts)
 const FEW = { grunts: 36, hounds: 20, tanks: 3, rams: 4, nests: 4, targets: 3, snipers: 4, barges: 4 }; // as many as can be drawn at once
 
 // one part of a kind of enemy: call `add` for each one alive, then `end`
@@ -140,7 +139,7 @@ export function createFoeView(c: Ctx): FoeView {
     pieces.tankTurret.add(place(e.x, e.y + 1.85, e.z, e.turret), e.flash);
     if (lookRoll() < 0.3) ctx.fx.smoke(e.x, e.y + 1.6, e.z - 2.8, 0.5, { a: 0.3, l: 1 });
     if (e.lock <= 0) return;
-    const near = 1 - e.lock / TANK_LOCK;
+    const near = 1 - e.lock / TANK.lockSec;
     a.set(e.x - Math.sin(e.turret) * 5, e.y + 2.35, e.z - Math.cos(e.turret) * 5);
     laser(ctx, a, b.set(m.x, m.y + 2.2, m.z), 0.05 + near * 0.16, 0.6 + near * 2);
   }

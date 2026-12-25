@@ -1,10 +1,11 @@
 // What stands and rolls in the marches: the great guns, the lorries, and the armoured train they belong to.
 import * as THREE from 'three';
 import { BRIDGE } from '../data/routes.ts';
+import { CANNON } from '../data/tune.ts';
 import { angDiff, damp } from '../logic/math.ts';
 import { lookBetween, lookRoll } from '../logic/dice.ts';
 import type { Cannon } from '../logic/types.ts';
-import type { Ctx } from './ctx.ts';
+import { type Ctx, heatMuzzle } from './ctx.ts';
 import { gunboat } from './march/boats.ts';
 import type { GunModel } from './march/gun.ts';
 import { lorry } from './march/lorry.ts';
@@ -31,6 +32,7 @@ export function createMarchGuns(c: Ctx): MarchGuns {
   for (const m of lorries) scene.add(m);
   const modelOf = (g: Ctx['g'], gun: Cannon): GunModel | undefined =>
     pool[gun.kind][g.march?.cannons.filter(o => o.kind === gun.kind).indexOf(gun) ?? 0];
+  const plays = new Map<GunModel, Cannon>(); // the gun each model showed last
   let game = c.g;
 
   function drawGun(ctx: Ctx, gun: Cannon, dt: number): void {
@@ -39,6 +41,14 @@ export function createMarchGuns(c: Ctx): MarchGuns {
     const dead = gun.st === 'dead';
     const { root, turret, barrel, maw } = model;
     root.visible = true;
+    if (plays.get(model) !== gun) {
+      // another gun: nothing is left of the one before
+      plays.set(model, gun);
+      root.position.y = GROUND[gun.kind];
+      root.rotation.z = 0;
+      turret.rotation.y = 0;
+      barrel.rotation.x = 0;
+    }
     const bob = gun.kind === 'boat' ? Math.sin(ctx.t * 0.9) * 0.18 - (dead ? 1.6 : 0) : 0;
     root.position.set(gun.x, damp(root.position.y, GROUND[gun.kind] + bob, 2, dt), gun.z);
     root.rotation.z = damp(root.rotation.z, dead && gun.kind === 'boat' ? 0.22 : 0, 1, dt);
@@ -48,8 +58,7 @@ export function createMarchGuns(c: Ctx): MarchGuns {
       turret.rotation.y += angDiff(turret.rotation.y, want) * Math.min(1, dt * 4);
     }
     barrel.rotation.x = damp(barrel.rotation.x, dead ? 0.35 : gun.st === 'aim' ? 0.1 : -0.05, 3, dt);
-    const k = gun.st === 'aim' ? Math.min(1, gun.t / 3.4) : 0;
-    maw.material.color.setRGB(k * k * 12, k * k * 4, k * 2);
+    heatMuzzle(maw.material, gun.st === 'aim' ? Math.min(1, gun.t / CANNON.aimSec) : 0);
     if (!dead || lookRoll() >= 0.35) return;
     const [x, z] = [gun.x + lookBetween(-1.5, 1.5), gun.z + lookBetween(-1.5, 1.5)];
     ctx.fx.smoke(x, gun.y, z, 2, { l: 3.4, a: 0.5, vy: 4 });

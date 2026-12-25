@@ -15,9 +15,9 @@
   - 層の混ぜ方は `MUSIC.mixOf(name, boss)` が返す `LAYER_MIX` のキーで決まる。`null`（既定）を返すか `LAYER_MIX` に無いキーなら、混ぜ方は変えない
   - 混ぜ方が切り替わる速さ（各層の音量を寄せる時定数、秒）は `MUSIC.fadeOf(mix)` で決まる（既定は 1.2 秒）
 - **部屋の響き**: `setRoom(spec)` で、音全体に残響を付ける（`RoomSpec`: 長さ `seconds`・減り方 `decay`・`damping`（Hz）・戻す量 `wet`・BGM を送る量 `musicSend`）。呼ばないゲームの音は変わらない
-  - 最初の操作で音が動き出す前に呼ぶ。あとから呼ぶと効果音の残響は作り直されるが、BGM のつなぎ先は動き出したときのままで、新しい残響には入らない
+  - ふつうは最初の操作で音が動き出す前に呼ぶ。あとから呼ぶと、その場で残響を作り直し、BGM もつなぎ直す
 - **層の表**: `playLayers(t, layers)` は、層（`Layer`: 種類 `noise`・`sine`・`triangle`・`fm`・`ks`・`grain` と、フィルター・音の高さ・音量の形・始まり・長さ・響きへ送る量）を重ねて1つの音にする。`t` は音の時計（`audioNow()`）
   - `playHeldLayers` は止めるまで鳴り続け、止める関数を返す。`playVoices(t, voices)` は、もう1つの書き方（`VoiceSpec`: `tone` か `noise`）の層を重ねる
-  - `pluck` は弦の音。`pluckCached` は高さごとに1回だけ計算した弦の音を使い回す。覚えておくのは高さだけなので、同じ高さを違う `cutoff` で鳴らしても、最初の `cutoff` の音色になる（`clearKsCache()` で忘れる）
-- 音量はゲームが `setVolumes(sfx, bgm)`（0〜1）で入れる。`setVolumes` は値を覚えるだけなので、音が動き出したあとに変えたら、続けて `applySfxVolume()`（効果音）と `musicVolume()`（BGM）を呼ぶ
+  - `pluck` は弦の音。`pluckCached` は、高さと `cutoff` の組ごとに1回だけ計算した弦の音を使い回す（`clearKsCache()` で忘れる）
+- 音量はゲームが `setVolumes(sfx, bgm)`（0〜1）で入れる。効果音と BGM の両方にすぐ効き、音が動き出す前に入れた値は、動き出したときに使う。続けて `applySfxVolume()` や `musicVolume()` を呼ばなくてよい
 - 最初のタップ・クリック・キー入力まで音は出ない（`audioInit`）。ゲームは起動時に `unlockAudio()` を1回呼ぶ。スマホではタッチの pointerdown では音を出せない（指を離したときなら出せる）ので、音が実際に動き出すまで、どの入力でも試し直す

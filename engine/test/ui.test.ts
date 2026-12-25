@@ -12,7 +12,18 @@ import { canCopyImage, drawGrid, fitText, openXPost, saveFile } from '../src/ui/
 import { SETTINGS, renderSettings } from '../src/ui/settings.ts';
 import { drawTileMap } from '../src/ui/minimap.ts';
 import { createFloorMap3D } from '../src/ui/floormap3d.ts';
-import { INPUT, fire2Held, fireHeld, keys, lookDelta, mouseFire, releaseInputs } from '../src/ui/input.ts';
+import {
+  INPUT,
+  fire2Held,
+  fireHeld,
+  joy,
+  keys,
+  locked,
+  lookDelta,
+  mouseFire,
+  releaseInputs,
+  tapBtn,
+} from '../src/ui/input.ts';
 import {
   KEYS_PER_ACTION,
   actionDown,
@@ -774,4 +785,195 @@ test('dom: rowsHTML makes the rows of a <dl>, onDataClick hands the nearest data
   root.querySelector<HTMLElement>('#none')!.click();
   expect(got, 'the first entry that matches only; nothing for a plain element').toEqual(['buy 7', 'tab b']);
   root.remove();
+});
+
+// ---------- the input of the page ----------
+const pointer = (at: EventTarget, type: string, id: number, x = 0, y = 0) =>
+  at.dispatchEvent(
+    new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }),
+  );
+// the INPUT hooks for one test, put back after it
+function withInput(hooks: Partial<typeof INPUT>, run: () => void) {
+  const keep = { ...INPUT };
+  Object.assign(INPUT, hooks);
+  try {
+    run();
+  } finally {
+    releaseInputs();
+    Object.assign(INPUT, keep);
+  }
+}
+test('input: a finger on the left is the stick (full tilt is 1), one on the right turns the view', () => {
+  const turns: [number, number][] = [],
+    touch = el('#touch'),
+    right = window.innerWidth * 0.8;
+  withInput({ look: (dx, dy) => turns.push([dx, dy]), sens: () => 2 }, () => {
+    pointer(touch, 'pointerdown', 1, 50, 100);
+    eq(el('#joyBase').style.display, 'block', 'the stick shows');
+    pointer(touch, 'pointermove', 1, 50 + 5.5, 100);
+    near(joy.x, 0.1, 1e-6, 'a tenth of the way');
+    pointer(touch, 'pointermove', 1, 50, 100 + 500);
+    near(joy.x, 0, 1e-6);
+    near(joy.y, 1, 1e-6, 'no further than full tilt');
+    eq(turns.length, 0, 'the stick does not turn the view');
+    // a second finger, on the right
+    pointer(touch, 'pointerdown', 2, right, 100);
+    pointer(touch, 'pointermove', 2, right + 10, 80);
+    near(turns[0]![0], 10 * 0.0055 * 2, 1e-9, 'radians per px, times the sensitivity');
+    near(turns[0]![1], -20 * 0.0055 * 2, 1e-9);
+    // each finger lets go of its own
+    pointer(touch, 'pointerup', 2);
+    pointer(touch, 'pointermove', 2, right + 50, 80);
+    eq(turns.length, 1, 'a lifted finger turns nothing');
+    near(joy.y, 1, 1e-6, 'the stick is still held');
+    pointer(touch, 'pointercancel', 1);
+    eq(joy.id, null);
+    eq(joy.y, 0);
+    eq(el('#joyBase').style.display, 'none');
+  });
+});
+test('input: the fire button held also turns the view, by its own finger only', () => {
+  const turns: number[] = [],
+    btn = el('#btnFire');
+  withInput({ look: dx => turns.push(dx), sens: () => 1 }, () => {
+    pointer(btn, 'pointerdown', 4, 200, 100);
+    ok(fireHeld && btn.classList.contains('down'), 'held');
+    pointer(btn, 'pointermove', 5, 260, 100);
+    eq(turns.length, 0, 'another finger over it');
+    pointer(btn, 'pointermove', 4, 210, 100);
+    near(turns[0]!, 0.055, 1e-9);
+    pointer(btn, 'pointerup', 4);
+    ok(!fireHeld && !btn.classList.contains('down'), 'let go');
+  });
+});
+test('input: tapBtn acts on the press', () => {
+  const btn = document.createElement('button');
+  let taps = 0;
+  tapBtn(btn, () => taps++);
+  pointer(btn, 'pointerdown', 1);
+  eq(taps, 1);
+  pointer(btn, 'pointerup', 1);
+  eq(taps, 1);
+});
+test('input: either Shift is the left one, and releaseInputs lets go of every key', () => {
+  withInput({}, () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftRight' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    ok(keys.ShiftLeft && keys.KeyW);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftRight' }));
+    ok(!keys.ShiftLeft && keys.KeyW);
+    releaseInputs();
+    ok(!keys.KeyW);
+  });
+});
+test('input: with the mouse locked it turns and fires; losing the lock in play pauses', () => {
+  let holder: Element | null = null,
+    active = true,
+    pauses = 0,
+    changes = 0;
+  const turns: number[] = [],
+    lockTo = (e: Element | null) => {
+      holder = e;
+      document.dispatchEvent(new Event('pointerlockchange'));
+    },
+    lock = vi.spyOn(document, 'pointerLockElement', 'get').mockImplementation(() => holder),
+    exit = vi.spyOn(document, 'exitPointerLock').mockImplementation(() => {}),
+    canvas = el('#gl'),
+    move = () => document.dispatchEvent(new MouseEvent('mousemove', { movementX: 10 })),
+    press = (button: number) => document.dispatchEvent(new MouseEvent('mousedown', { button }));
+  try {
+    withInput(
+      {
+        active: () => active,
+        look: dx => turns.push(dx),
+        sens: () => 1,
+        pause: () => pauses++,
+        lockChanged: () => changes++,
+      },
+      () => {
+        move();
+        press(0);
+        ok(!turns.length && !mouseFire, "not locked: the mouse is the page's");
+        lockTo(canvas);
+        ok(locked);
+        move();
+        near(turns[0]!, 0.022, 1e-9);
+        press(2);
+        ok(!mouseFire, 'the right button does not fire');
+        press(0);
+        ok(mouseFire);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        ok(!mouseFire);
+        lockTo(null);
+        ok(!locked);
+        eq(pauses, 1, 'lost in play');
+        eq(changes, 2, 'told of both changes');
+        // out of play: a lock that comes late is given back, and losing it pauses nothing
+        active = false;
+        lockTo(canvas);
+        eq(exit.mock.calls.length, 1, 'given back');
+        lockTo(null);
+        eq(pauses, 1);
+      },
+    );
+  } finally {
+    lock.mockRestore();
+    exit.mockRestore();
+  }
+});
+test('input: the page hidden pauses, only in play', () => {
+  let active = false,
+    pauses = 0;
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true),
+    change = () => document.dispatchEvent(new Event('visibilitychange'));
+  try {
+    withInput({ active: () => active, pause: () => pauses++ }, () => {
+      change();
+      eq(pauses, 0);
+      active = true;
+      change();
+      eq(pauses, 1);
+      hidden.mockReturnValue(false);
+      change();
+      eq(pauses, 1, 'coming back does not');
+    });
+  } finally {
+    hidden.mockRestore();
+  }
+});
+test('input: a window that loses the focus, or a page hidden, lets go of every key and button', () => {
+  const touch = el('#touch'),
+    hold = () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+      pointer(touch, 'pointerdown', 1, 50, 100);
+      pointer(touch, 'pointermove', 1, 50, 60);
+      pointer(el('#btnFire'), 'pointerdown', 2);
+      pointer(el('#btnFire2'), 'pointerdown', 3);
+      ok(keys.KeyW && joy.y < 0 && fireHeld && fire2Held, 'held');
+    },
+    expectFree = (what: string) => {
+      ok(!keys.KeyW && joy.id === null && joy.y === 0, what + ': key and stick');
+      ok(!fireHeld && !fire2Held && !el('#btnFire').classList.contains('down'), what + ': buttons');
+    };
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  let pauses = 0;
+  try {
+    withInput({ active: () => false, pause: () => pauses++ }, () => {
+      hold();
+      window.dispatchEvent(new Event('blur'));
+      expectFree('blur');
+      hold();
+      document.dispatchEvent(new Event('visibilitychange'));
+      ok(keys.KeyW && fireHeld, 'coming back to the page lets go of nothing');
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expectFree('hidden, out of play too');
+      eq(pauses, 0);
+      // a key still down when the focus is back counts again with its next repeat
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', repeat: true }));
+      ok(keys.KeyW);
+    });
+  } finally {
+    hidden.mockRestore();
+  }
 });

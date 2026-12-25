@@ -49,7 +49,8 @@ import {
 } from '../screens/roster.ts';
 import { buyShopItem, equipShopItem, sellShopItem, toggleShopEquip } from '../screens/shop.ts';
 import { closeFightInfo, showFightTab, toggleFightInfo } from '../screens/fight.ts';
-import { closeResultFrame, closeRewardReveal, reopenResultFrame } from '../screens/result.ts';
+import { closeRewardReveal } from '../screens/result.ts';
+import { closeResultFrame, reopenResultFrame } from '../result/frame.ts';
 import { renderRetreat, toggleDivePick } from '../screens/departure.ts';
 import { presetRules, type PageLocation } from '../save.ts';
 import { runArenaTestRun, runBatch, type BatchInput } from './batch.ts';

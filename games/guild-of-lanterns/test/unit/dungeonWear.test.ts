@@ -13,7 +13,7 @@ import {
 import { createGuildDive, finishGuildDiveFloor, startGuildDiveBattle } from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_VERSION, guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
 import { dungeonCardsModel } from '../../src/ui/screens/dungeons.ts';
-import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
+import { guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
 import { allLeaguesConqueredGuild, noviceConqueredGuild } from '../fixtures.ts';
 import saveV19Raw from '../fixtures/save-v19.json?raw';
 

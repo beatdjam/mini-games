@@ -1,6 +1,6 @@
 // Mission 1, the landing: what comes in each zone, what is said, and where the objective points.
 import { GATE_Z } from '../data/field.ts';
-import { SQUAD } from '../data/tune.ts';
+import { CUT_SEC, SQUAD } from '../data/tune.ts';
 import { alive, count, say, spawnEnemy, chat } from './combat.ts';
 import { between, roll } from './dice.ts';
 import { clamp, damp } from './math.ts';
@@ -9,7 +9,6 @@ import { nextWall } from './walls.ts';
 import { gruntWave, houndWave } from './waves.ts';
 
 const HELD_TO = [30, -44, -98, -178, -260]; // the ground behind this z is ours, by zone
-const CUT_SEC = 5.2;
 const NEST_X = [-21, 0.5]; // the two machine guns on the sea wall
 const NEST_Z = -77.5;
 const GATE_NEST_X = 15.5; // and one on each side of the gate

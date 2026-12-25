@@ -1,6 +1,6 @@
-import { actx, roomSend, setMixOut, setMusicRoomSend, setRoomSend, sfxMaster } from './audioCore.ts';
+import { actx, onRoomChange, roomSend, setMixOut, setMusicRoomSend, setRoomSend, sfxMaster } from './audioCore.ts';
 // engine: a small room for a game's whole sound: a reverb made from a synthesized impulse and a compressor.
-// A game asks for it once before its first gesture; games that do not are left exactly as they were.
+// A game asks for it once, before its first gesture as a rule; games that do not are left exactly as they were.
 export interface RoomSpec {
   seconds: number; // length of the impulse (s)
   decay: number; // how fast the impulse dies away (higher is shorter)
@@ -12,10 +12,12 @@ export const DEFAULT_SFX_SEND = 0.06; // a sound that names no send still gets a
 let spec: RoomSpec | null = null;
 let out: AudioNode | null = null;
 let roomNodes: AudioNode[] = [];
-// ask for a room (or null to remove it). Called before audioInit; a later call rebuilds it at once.
+// ask for a room (or null to remove it). Called before audioInit it is made when the audio starts; a later call rebuilds
+// it at once, and the music moves into it.
 export function setRoom(next: RoomSpec | null) {
   spec = next;
   applyRoom();
+  onRoomChange?.();
 }
 // the master chain's outlet (the compressor) that the wet return joins
 export function attachRoomOut(node: AudioNode) {
