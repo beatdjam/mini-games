@@ -8,6 +8,7 @@ LANG.ja = {
     'app.tagline': 'practice terminal',
     'nav.levels': '問題一覧',
     'nav.help': 'キー一覧',
+    'app.privacy': 'プライバシーポリシー',
     'pane.current': 'いま',
     'pane.goal': 'お題',
     'pane.goalText': 'この内容にすれば正解',

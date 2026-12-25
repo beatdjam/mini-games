@@ -6,6 +6,7 @@ LANG.ja = {
     // page
     'meta.description': '歩兵を背にかばい、受けた弾を力に変えて戦線を破る、三人称のロボットアクション（開発中）',
     'app.back': 'ゲーム一覧',
+    'app.privacy': 'プライバシーポリシー',
     'app.loading': '兵を集めている…',
     'app.failed': '読み込めなかった。ページを開き直して',
     'title.code': 'OPERATION LANTERN TIDE / 0447',
