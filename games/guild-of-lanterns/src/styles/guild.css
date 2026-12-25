@@ -2592,6 +2592,21 @@ button.roster-mark-equipReady:active {
   gap: var(--gl-home-card-gap);
 }
 
+.home-privacy {
+  grid-column: 2;
+  grid-row: 4;
+  align-self: end;
+  justify-self: end;
+  font-size: var(--gl-font-tiny);
+  color: var(--gl-muted);
+  text-decoration: none;
+}
+
+.home-privacy:hover {
+  color: var(--gl-lamp-soft);
+  text-decoration: underline;
+}
+
 .home-entry {
   display: flex;
   flex-direction: column;

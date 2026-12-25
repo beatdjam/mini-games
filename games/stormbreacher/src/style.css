@@ -860,6 +860,9 @@ button.alt:hover {
 #title a {
   color: var(--dim);
 }
+#title .sm a {
+  margin-right: 12px;
+}
 #title .sm .sub {
   padding: 4px 8px;
   font-size: 12px;

@@ -7,6 +7,7 @@ LANG.ja = {
     'app.titleMain': 'GUILD OF',
     'app.titleAccent': 'LANTERNS',
     'app.back': '一覧へ',
+    'app.privacy': 'プライバシーポリシー',
     'app.backConfirm': 'ゲームの一覧に戻る？',
     'topbar.menu': 'この画面の操作',
     'builder.title': '作戦を組む',
