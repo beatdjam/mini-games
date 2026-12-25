@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { BOOT, createLegs, hipDrop, poseLegs, type Leg } from '../../src/view/soldierLegs.ts';
+import { BOOT, createLegs, hipDrop, layLegs, poseLegs, type Leg } from '../../src/view/soldierLegs.ts';
 
 const THIGH = 0.45;
 const SHIN = 0.45;
@@ -39,7 +39,8 @@ function rig() {
   return { root, bones, hips, legs };
 }
 // `phase` 0..1 through a stride; `swing` 0 stands still
-function pose(crouch: number, still: number, phase: number, swing: number) {
+function pose(crouch: number, still: number, phase: number, swing: number, slope = 0) {
+  const groundAt = (x: number, z: number) => GROUND + slope * (x * FORWARD.x + z * FORWARD.z);
   const { root, bones, hips, legs } = rig();
   for (const [side, offset] of [
     ['Left', 0],
@@ -50,14 +51,20 @@ function pose(crouch: number, still: number, phase: number, swing: number) {
     bones[`${side}Leg`].rotation.x = -2 * EASE - Math.max(0, Math.cos(at)) * 1.1 * swing;
     bones[`${side}Foot`].rotation.x = EASE;
   }
-  hips.position.y = ANKLE + (THIGH + SHIN) * Math.cos(EASE) - hipDrop(crouch, still);
+  hips.position.y = ANKLE + (THIGH + SHIN) * Math.cos(EASE) - hipDrop(crouch, still) - SINK * Math.abs(slope);
   root.updateMatrixWorld(true);
-  poseLegs(legs, { ground: GROUND, yaw: YAW, size: 1, crouch, still });
+  poseLegs(legs, { ground: GROUND, groundAt, sink: SINK * Math.abs(slope), yaw: YAW, size: 1, crouch, still });
   return legs;
 }
-function lowestOf(leg: Leg): number {
-  const corner = (z: number) => new THREE.Vector3(0, -BOOT.sole, z).applyQuaternion(leg.boot).add(leg.ankleAt).y;
-  return Math.min(corner(-BOOT.heel), corner(BOOT.toe)) - GROUND;
+const HALF_A_SOLE = 0.03; // m
+const SINK = 0.4; // of the slope
+// under the ground when it is less than 0; the slope rises the way he looks
+function lowestOf(leg: Leg, slope = 0): number {
+  const corner = (z: number) => {
+    const at = new THREE.Vector3(0, -BOOT.sole, z).applyQuaternion(leg.boot).add(leg.ankleAt);
+    return at.y - GROUND - slope * (at.x * FORWARD.x + at.z * FORWARD.z);
+  };
+  return Math.min(corner(-BOOT.heel), corner(BOOT.toe));
 }
 const kneeAhead = (leg: Leg) =>
   leg.kneeAt.clone().addScaledVector(leg.hipAt, -0.5).addScaledVector(leg.ankleAt, -0.5).dot(FORWARD);
@@ -95,5 +102,26 @@ test('going down on the knee is smooth', () => {
       expect(next[side].ankleAt.distanceTo(last[side].ankleAt), `${side} ankle at ${c / 50}`).toBeLessThan(0.05);
     }
     last = next;
+  }
+});
+test.each([-0.25, -0.1, 0.1, 0.25])('on a slope of %s both soles lie on the ground', slope => {
+  for (const crouch of [0, 0.5, 1]) {
+    const legs = pose(crouch, 1, 0, 0, slope);
+    expect(Math.abs(lowestOf(legs.Left, slope)), `left, crouch ${crouch}`).toBeLessThan(HALF_A_SOLE);
+    expect(Math.abs(lowestOf(legs.Right, slope)), `right, crouch ${crouch}`).toBeLessThan(HALF_A_SOLE);
+  }
+});
+test('a man who has fallen has no foot in the air', () => {
+  const { root, bones, hips, legs } = rig();
+  hips.position.y = 0.15;
+  hips.rotation.x = -Math.PI / 2; // face down
+  bones.LeftLeg.rotation.x = -0.7; // one shin up
+  root.updateMatrixWorld(true);
+  layLegs(legs, 1, 0, () => GROUND);
+  expect(lowestOf(legs.Left)).toBeGreaterThan(0.15);
+  layLegs(legs, 1, 1, () => GROUND);
+  for (const [side, leg] of Object.entries(legs)) {
+    expect(Math.abs(leg.ankleAt.y - GROUND), side).toBeLessThan(BOOT.toe + 0.02);
+    expect(leg.hipAt.distanceTo(leg.kneeAt), side).toBeCloseTo(THIGH, 5);
   }
 });

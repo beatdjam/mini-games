@@ -59,6 +59,7 @@ export interface Fx {
   wind: number;
   fog: THREE.Color;
   rain: { value: number };
+  rush: { value: number }; // 0..1, how far a charge blurs the picture
   fire(x: number, y: number, z: number, s: number, options?: FireOptions): void;
   smoke(x: number, y: number, z: number, s: number, options?: SmokeOptions): void;
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, options?: SparkOptions): void;
@@ -435,7 +436,8 @@ function updateFx(F: Fx, state: FxState, dt: number, t: number, cam: THREE.Camer
 export function makeFx(scene: THREE.Scene, chunkMaterial: THREE.Material, quality = 1): Fx {
   const add = createQuadSystem(700, true);
   const smo = createQuadSystem(900, false);
-  const str = createStreakSystem(1100);
+  const rush = { value: 0 };
+  const str = createStreakSystem(1100, rush);
   scene.add(add.mesh, smo.mesh, str.mesh);
   const state: FxState = {
     add,
@@ -453,6 +455,7 @@ export function makeFx(scene: THREE.Scene, chunkMaterial: THREE.Material, qualit
     wind: 2.2,
     fog: new THREE.Color(),
     rain: state.rain.strength,
+    rush,
     fire: (x, y, z, s, options = {}) => {
       pushParticle(state.add, createFireParticle(x, y, z, s, options));
     },

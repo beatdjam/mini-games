@@ -34,7 +34,7 @@ function layDown(g: Game, i: number, name: string, x: number, z: number, outside
     x,
     z,
     y: groundY(x, z),
-    yaw: between(-0.4, 0.4) + (i % 2 ? 0 : 3.1),
+    yaw: between(-0.4, 0.4) * (outside ? 1 : 0.25) + (i % 2 ? 0 : 3.1), // (those inside lie along their stretchers)
     hp: CHURCH.woundedHp,
     dead: false,
     deadT: 0,

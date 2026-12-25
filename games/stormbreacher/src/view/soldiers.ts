@@ -5,7 +5,8 @@ import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import humanUrl from '../../assets/human.glb?url';
 import type { Man, Wounded } from '../logic/types.ts';
 import { createSoldierKit, type SoldierKit } from './soldierKit.ts';
-import { createLegs, hipDrop, poseLegs, readLegs, worldTurn, type Legs, type Stance } from './soldierLegs.ts';
+import { restY } from './footing.ts';
+import { createLegs, hipDrop, layLegs, poseLegs, worldTurn, type Legs, type Stance } from './soldierLegs.ts';
 import { createSoldierLimbs, type SoldierLimbs } from './soldierLimbs.ts';
 import { bendTwoBones } from './twoBones.ts';
 
@@ -33,7 +34,12 @@ const rightDirection = new THREE.Vector3();
 const polePoint = new THREE.Vector3();
 const rifleEuler = new THREE.Euler();
 const workQuaternion = new THREE.Quaternion();
-const stance: Stance = { ground: 0, yaw: 0, size: 1, crouch: 0, still: 1 };
+const stance: Stance = { ground: 0, groundAt: restY, sink: 0, yaw: 0, size: 1, crouch: 0, still: 1 };
+const SINK_MOST = 0.3; // the hips follow the lower foot down a slope at most this far (m)
+const BODY_HALF = 0.7; // a man on the ground touches it this far from his middle: along him, and across (m)
+const SHOULDER_HALF = 0.25;
+const FALLS_AHEAD = 0.85; // the middle of a fallen man from where he stood (m)
+const SETTLE = 5; // and how fast he comes to lie there (1/s)
 
 export interface SoldierView {
   root: THREE.Group;
@@ -47,6 +53,8 @@ export interface SoldierView {
   act: Record<AnimationName, THREE.AnimationAction>;
   w: Record<AnimationName, number>;
   cr: number;
+  back: number; // how far he is moved to the middle of his stretcher (m)
+  sink: number; // how far the hips are down for the lower foot (m)
   dead: boolean;
   size: number;
 }
@@ -79,6 +87,21 @@ function scanClone(object: THREE.Object3D): { bones: Record<string, THREE.Bone>;
   return { bones, mesh };
 }
 
+const TROUSERS_FROM = 0.42; // of his height: below this the trousers and boots stand in for the figure's own legs
+// Takes the figure's legs away where the clothes cover them, so nothing shows behind a bent knee.
+function dropShins(geometry: THREE.BufferGeometry): void {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox ?? new THREE.Box3();
+  const from = min.y + (max.y - min.y) * TROUSERS_FROM;
+  const at = geometry.attributes.position;
+  const kept: number[] = [];
+  const corners = geometry.index?.array ?? Array.from({ length: at.count }, (_, i) => i);
+  for (let i = 0; i < corners.length; i += 3) {
+    const face = [corners[i], corners[i + 1], corners[i + 2]];
+    if (face.some(corner => at.getY(corner) > from)) kept.push(...face);
+  }
+  geometry.setIndex(kept);
+}
 function clipOf(animations: THREE.AnimationClip[], name: AnimationName): THREE.AnimationClip {
   const found = animations.find(clip => clip.name === name);
   if (!found) throw new Error(`missing animation: ${name}`);
@@ -97,7 +120,7 @@ function makeCloth(minY: number, height: number): THREE.MeshStandardMaterial {
         '#include <color_fragment>',
         `
       float hy=(vB.y-(${minY.toFixed(3)}))/${height.toFixed(3)},ax=abs(vB.x)/${height.toFixed(3)};
-      vec3 k=vec3(.07,.066,.038); if(hy<.5)k=vec3(.05,.045,.03); if(hy<.1||(hy<.2&&hy>.17))k=vec3(.022,.018,.014); if(hy>.5&&hy<.535)k=vec3(.03,.022,.014);
+      vec3 k=vec3(.07,.066,.038); if(hy<.5)k=vec3(.044,.051,.026); if(hy<.1||(hy<.2&&hy>.17))k=vec3(.022,.018,.014); if(hy>.5&&hy<.535)k=vec3(.03,.022,.014);
       if(hy>.862||ax>.385)k=vec3(.36,.2,.125); if(ax>.17&&ax<.2&&hy>.7)k=vec3(.62,.2,.035);
       diffuseColor.rgb=k*(.8+.4*fract(sin(dot(floor(vB.xy*60./${height.toFixed(3)}),vec2(12.9,78.2)))*43758.5));`,
       );
@@ -160,6 +183,8 @@ function makeSoldier(
     act,
     w: { Run: 0, Walk: 0, Idle: 1, Death: 0 },
     cr: 0,
+    back: 0,
+    sink: 0,
     dead: false,
     size: 0.96 + ((index * 37) % 9) / 100,
   };
@@ -214,6 +239,15 @@ function dressLimbs(s: SoldierView, limbs: SoldierLimbs): void {
   }
 }
 
+// those who have been brought in are out of their gear, and under a blanket; it stays over one who dies there
+const tucked = (person: Soldier): boolean => isWounded(person) && !person.outside;
+function tuckIn(s: SoldierView, limbs: SoldierLimbs): void {
+  from.setFromMatrixPosition(s.bones.Spine2.matrixWorld);
+  to.copy(s.legs.Left.ankleAt).add(s.legs.Right.ankleAt).multiplyScalar(0.5);
+  to.lerp(s.legs.Left.kneeAt, 0.3).y = from.y;
+  limbs.lay('blanket', from, to, UP);
+}
+
 function isWounded(person: Soldier): person is Wounded {
   return 'outside' in person;
 }
@@ -221,6 +255,27 @@ function isWounded(person: Soldier): person is Wounded {
 function standingMan(person: Soldier): Man | null {
   if (isWounded(person)) return null;
   return person.dead ? null : person;
+}
+
+// how far below the man the lower one of his boots stands
+function lowerFoot(s: SoldierView, man: Soldier): number {
+  const { Left, Right } = s.legs;
+  if (Left.ankleAt.distanceToSquared(s.root.position) > 4) return 0; // he was somewhere else a frame ago
+  const low = Math.min(restY(Left.ankleAt.x, Left.ankleAt.z), restY(Right.ankleAt.x, Right.ankleAt.z));
+  return Math.max(0, Math.min(SINK_MOST, man.y - low));
+}
+// a man who lies down lies along the slope
+function layDown(s: SoldierView, man: Soldier, down: number, dt: number): void {
+  const [sin, cos] = [Math.sin(man.yaw), Math.cos(man.yaw)];
+  // the fall leaves him in front of where he stood; one on a stretcher lies in the middle of it
+  const back = isWounded(man) && !man.outside ? FALLS_AHEAD : 0;
+  s.back += (back - s.back) * Math.min(1, dt * SETTLE);
+  const x0 = man.x + sin * s.back;
+  const z0 = man.z + cos * s.back;
+  const rise = (x: number, z: number): number => restY(x0 + x, z0 + z) - restY(x0 - x, z0 - z);
+  s.root.position.set(x0, man.y + (restY(x0, z0) - man.y) * down, z0);
+  s.root.rotation.x = -Math.atan2(rise(sin * BODY_HALF, cos * BODY_HALF), 2 * BODY_HALF) * down;
+  s.root.rotation.z = Math.atan2(rise(cos * SHOULDER_HALF, -sin * SHOULDER_HALF), 2 * SHOULDER_HALF) * down;
 }
 
 function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
@@ -250,7 +305,7 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
   s.mixer.update(dt);
   s.cr += ((up ? up.crouch : 0) - s.cr) * Math.min(1, dt * 9);
   s.root.position.set(man.x, man.y, man.z);
-  s.root.rotation.y = man.yaw;
+  s.root.rotation.set(0, man.yaw, 0, 'YXZ');
   s.root.scale.setScalar(s.size);
   const bones = s.bones;
   const crouch = s.cr;
@@ -259,23 +314,29 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
     const { Idle, Walk, Run } = s.w;
     const still = Idle / Math.max(0.01, Idle + Walk + Run);
     const lean = crouch * (1 - 0.45 * still); // a kneeling man sits up
-    s.o.position.y = -hipDrop(crouch, still);
+    s.sink += (lowerFoot(s, man) - s.sink) * Math.min(1, dt * 12);
+    s.o.position.y = -hipDrop(crouch, still) - s.sink;
     bones.Spine.rotation.x += 0.36 * lean;
     bones.Spine1.rotation.x += 0.16 * lean;
     bones.Neck.rotation.x -= 0.36 * lean;
     stance.ground = man.y;
+    stance.sink = s.sink;
     stance.yaw = man.yaw;
     stance.size = s.size;
     stance.crouch = crouch;
     stance.still = still;
-  } else s.o.position.y = 0;
+  } else {
+    s.o.position.y = 0;
+    layDown(s, man, s.w.Death, dt);
+  }
   s.root.updateMatrixWorld(true);
   if (up) poseLegs(s.legs, stance);
-  else readLegs(s.legs);
+  else layLegs(s.legs, s.size, s.w.Death, restY);
   forwardDirection.set(-Math.sin(man.yaw), 0, -Math.cos(man.yaw));
   rightDirection.set(-forwardDirection.z, 0, forwardDirection.x);
   firstPoint.setFromMatrixPosition(bones.Spine2.matrixWorld);
   const task = isWounded(man) ? null : man.task;
+  s.pack.visible = !tucked(man);
   s.rifle.visible = task !== null && task !== 'fetch';
   if (up) {
     const aiming = up.aiming;
@@ -311,11 +372,16 @@ function poseSoldier(s: SoldierView, man: Soldier, dt: number): void {
   s.pack.position.copy(firstPoint).add(secondPoint.copy(CARRIER_AT).applyQuaternion(workQuaternion));
   s.root.worldToLocal(s.pack.position);
   s.pack.quaternion.copy(s.root.quaternion).invert().multiply(workQuaternion);
+  // (squadView.ts draws the gear from where it is now)
+  s.helm.updateMatrixWorld(true);
+  s.pack.updateMatrixWorld(true);
+  if (!up) s.rifle.updateMatrixWorld(true);
 }
 
 export async function loadSoldiers(scene: THREE.Scene, mats: { kit: THREE.Material }, count: number): Promise<Squad> {
   const gltf = await new GLTFLoader().loadAsync(humanUrl);
   const source = findSourceMesh(gltf.scene);
+  dropShins(source.geometry);
   source.geometry.computeBoundingBox();
   const bounds = source.geometry.boundingBox;
   if (!bounds) throw new Error('human.glb has no bounding box');
@@ -335,6 +401,7 @@ export async function loadSoldiers(scene: THREE.Scene, mats: { kit: THREE.Materi
     pose(s, man, dt) {
       poseSoldier(s, man, dt);
       dressLimbs(s, limbs);
+      if (tucked(man)) tuckIn(s, limbs);
     },
     finish: limbs.finish,
   };

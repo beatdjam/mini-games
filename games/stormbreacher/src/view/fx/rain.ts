@@ -44,7 +44,8 @@ export function createRain(scene: THREE.Scene, quality: number): RainSystem {
         vec4 h=modelViewMatrix*vec4(p,1.),t=modelViewMatrix*vec4(p+vec3(-.16,.95,0.),1.);
         vec4 m=mix(h,t,uv.y);
         m.x+=position.x*.018;
-        vA=smoothstep(1.5,6.,-m.z);
+        // how near a drop looks depends on the lens too: a long one must not make a bar of it
+        vA=smoothstep(1.5,6.,-m.z*1.88/projectionMatrix[1][1]);
         gl_Position=projectionMatrix*m;
       }
     `,

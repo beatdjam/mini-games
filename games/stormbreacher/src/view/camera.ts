@@ -12,8 +12,8 @@ import type { Ctx } from './ctx.ts';
 import type { FoeView } from './foeView.ts';
 import { modelOf } from './standWalls.ts';
 
-// how far to the side the eye may go in the marches: no house fronts and no tower may swallow it
-const EYE_HALF: Record<MarchId, number> = { bridge: 16, town: 12.4, station: 16, capital: 19 };
+// how far to the side the eye may go in the marches: no house front, tower or pillar may swallow it
+const EYE_HALF: Record<MarchId, number> = { bridge: 16, town: 12.4, station: 16, capital: 15.6 };
 export interface CameraView {
   draw: (c: Ctx, dt: number) => void;
   start: (c: Ctx) => void;

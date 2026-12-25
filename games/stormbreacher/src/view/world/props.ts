@@ -1,12 +1,10 @@
 // Beach obstacles, ruins, crates, sandbags and the lamps on the shore.
 import * as THREE from 'three';
-import { COLOR } from '../../data/colors.ts';
 import { groundY } from '../../logic/terrain.ts';
 import { Build } from '../geo.ts';
+import { addSandbag } from './litter.ts';
 import { put, solidGeometry } from './put.ts';
 import type { SearchLight, WorldMaterials } from './types.ts';
-
-const SAND_BAG_COLORS = [COLOR.sandbag, COLOR.sandbagLight, COLOR.sandbagDark];
 
 const HEDGE_ANGLES: [number, number][] = [
   [0.6, 0.8],
@@ -151,17 +149,8 @@ function addBag(
   const build = new Build();
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < len - (row % 2); i++) {
-      const bagRy = (random() - 0.5) * 0.12;
-      build.box(
-        0.95,
-        0.36,
-        0.55,
-        SAND_BAG_COLORS[(i + row) % 3],
-        (i - (len - (row % 2) - 1) / 2) * 0.93,
-        0.18 + row * 0.32,
-        0,
-        { c: 0.13, ry: bagRy },
-      );
+      random(); // (the places drawn after these come from the same row of numbers)
+      addSandbag(build, (i - (len - (row % 2) - 1) / 2) * 0.96, 0.18 + row * 0.32, 0, 0, i + row * 9 + x);
     }
   }
   put(scene, build.mesh(mats.conc, mats.glow), x, z, groundY(x, z) - 0.05, ry);

@@ -4,20 +4,21 @@ import type * as THREE from 'three';
 import { COLOR } from '../../data/colors.ts';
 import { TOWN } from '../../data/routes.ts';
 import { groundY } from '../../logic/terrain.ts';
-import { Build } from '../geo.ts';
+import { Build, type ColorValue } from '../geo.ts';
+import { addDoor, addPane } from './house.ts';
+import { addSandbag } from './litter.ts';
 import { put } from './put.ts';
 import type { WorldMaterials } from './types.ts';
 
-const STONE = '#4f4a42';
+const STONE = COLOR.townStone;
 const STONE_DARK = '#3c3832';
 const STONE_LIGHT = '#6b655a';
-const PLASTER = '#5d5950';
-const PLASTER_DARK = '#47443d';
+const PLASTER = COLOR.plaster;
+const PLASTER_DARK = COLOR.plasterDark;
 const ROOF = '#242220';
-const GLASS = '#121417';
+const LIT = 0.55; // of the window's own glow: a lamp behind a pane
 const RUST = '#5c3a2a';
 const WOOD_DARK = '#3f3022';
-const SHADOW = '#14151a';
 const SHADOW_DARK = '#0e0f13';
 const BARK = '#302820';
 
@@ -66,8 +67,8 @@ interface HouseSpec {
   zNorth: number;
   depth: number;
   height: number;
-  color: string;
-  trim: string;
+  color: ColorValue;
+  trim: ColorValue;
   ruined: boolean;
   chimney: boolean;
   holes: number[];
@@ -211,7 +212,7 @@ function addWallBox(
   zNorth: number,
   y0: number,
   y1: number,
-  color: string,
+  color: ColorValue,
 ): void {
   const len = zSouth - zNorth;
   const h = y1 - y0;
@@ -263,10 +264,8 @@ function addWindow(
   lit: boolean,
   glow: number,
 ): void {
-  stone.box(0.08, height, width, lit ? COLOR.warmLight : GLASS, side * (front - 0.04), bottomY + height / 2, z, {
-    glow: lit ? glow : 0,
-    c: 0.02,
-  });
+  const ry = (-side * Math.PI) / 2;
+  addPane(stone, { x: side * front, y: bottomY + height / 2, z, w: width, h: height, ry, lit, glow: glow * LIT });
 }
 
 function addShutters(
@@ -314,7 +313,7 @@ function addFacadeDetails(stone: Build, spec: HouseSpec, ground: number, random:
     const z = bays[i];
     const nearHole = holes.some(hz => Math.abs(hz - z) < 2.3);
     if (i === doorBay) {
-      stone.box(0.1, 2.35, 1.15, COLOR.wood, side * (front - 0.04), ground + 1.2, z, { c: 0.05 });
+      addDoor(stone, side * front, ground, z, (-side * Math.PI) / 2);
     } else {
       const lit = random() < 0.2;
       addWindow(stone, side, front, z, ground + 1.55, 1.05, 1.85, lit, 1 + random() * 0.5);
@@ -638,19 +637,15 @@ function addBarricadeParts(metal: Build, x: number, z: number, side: number, ry:
   const s = Math.sin(ry);
   const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
   const rows = [
-    { y: 0.25, n: 7, z: 0 },
-    { y: 0.6, n: 7, z: 0.06 },
-    { y: 0.96, n: 6, z: -0.02 },
+    { y: 0.19, n: 5, z: 0 },
+    { y: 0.52, n: 4, z: 0.06 },
+    { y: 0.85, n: 5, z: -0.02 },
   ];
   rows.forEach((row, ri) => {
     for (let i = 0; i < row.n; i++) {
-      const lx = -1.95 + i * 0.65 + (ri % 2) * 0.3;
+      const lx = (i - (row.n - 1) / 2) * 0.96;
       const [wx, wz] = at(lx, row.z);
-      metal.box(0.62, 0.32, 0.5, (i + ri) % 3 ? COLOR.sandbag : COLOR.sandbagDark, wx, y + row.y, wz, {
-        ry,
-        rx: i % 2 ? 0.06 : -0.05,
-        c: 0.13,
-      });
+      addSandbag(metal, wx, y + row.y, wz, ry, i + ri * 9);
     }
   });
   for (const sign of [-1, 1]) {
@@ -692,18 +687,55 @@ function addBarricades(sections: Section[]): void {
   }
 }
 
-function addChurchShadow(stone: Build): void {
+// The church the street runs up to. It closes the last picture of the march, so it is a building and not a shadow.
+const CHURCH_WALL = '#38352f';
+const CHURCH_TRIM = '#4a463e';
+const CHURCH_ROOF = '#1d1c1e';
+function addEndChurch(stone: Build): void {
   const zc = -2132;
   const base = groundY(0, zc) - 0.2;
-  stone.box(15, 12, 20, SHADOW, 0, base + 6, zc, { c: 0.08 });
-  stone.box(13.5, 3.4, 20.2, SHADOW_DARK, 0, base + 13.7, zc, { taper: [0.12, 0.9], c: 0.05 });
-  const towerZ = -2121.5;
-  stone.box(5.4, 22, 5.4, SHADOW, 0, base + 11, towerZ, { c: 0.1 });
-  stone.box(6.1, 4.6, 6.1, SHADOW_DARK, 0, base + 24.3, towerZ, { c: 0.07 });
-  stone.box(4.8, 3.4, 4.8, SHADOW, 0, base + 28.3, towerZ, { taper: [0.05, 0.05], c: 0.04 });
-  for (const dx of [-1.6, 0, 1.6]) {
-    stone.box(0.8, 2.4, 0.12, SHADOW_DARK, dx, base + 24.2, towerZ + 3.08, { c: 0.02 });
+  const nave = { w: 15, h: 11, d: 20, front: zc + 10 };
+  stone.box(nave.w, nave.h, nave.d, CHURCH_WALL, 0, base + nave.h / 2, zc, { c: 0.08 });
+  stone.box(nave.w, 6, nave.d - 0.2, CHURCH_WALL, 0, base + nave.h + 3, zc, { taper: [0.02, 1], c: 0.02 });
+  stone.mirror(s => {
+    stone.box(10, 0.3, nave.d + 0.8, CHURCH_ROOF, s * 3.95, base + nave.h + 3.05, zc, { rz: -s * 0.675, c: 0.03 });
+    // buttresses, and tall windows between them
+    for (const x of [4.6, 7.4]) {
+      stone.box(0.9, 7.6, 1.1, CHURCH_TRIM, s * x, base + 3.8, nave.front + 0.5, { c: 0.08 });
+      stone.box(0.9, 1.4, 1, CHURCH_TRIM, s * x, base + 8, nave.front + 0.35, { taper: [1, 0.15], c: 0.04 });
+    }
+    addPane(stone, { x: s * 6, y: base + 5.6, z: nave.front, w: 1.3, h: 5, ry: 0, lit: false, frame: CHURCH_TRIM });
+    for (let i = 0; i < 4; i++)
+      stone.box(1.2, 8, 0.9, CHURCH_TRIM, s * (nave.w / 2 + 0.4), base + 4, nave.front - 2 - i * 5, { c: 0.08 });
+  });
+  addEndTower(stone, base, -2121.5);
+}
+function addEndTower(stone: Build, base: number, z: number): void {
+  const front = z + 2.7;
+  stone.box(5.4, 22, 5.4, CHURCH_WALL, 0, base + 11, z, { c: 0.1 });
+  for (const y of [9.4, 16, 21.8]) stone.box(5.9, 0.4, 5.9, CHURCH_TRIM, 0, base + y, z, { c: 0.08 });
+  for (const x of [-2.6, 2.6])
+    for (const dz of [-2.6, 2.6]) stone.box(0.8, 21.6, 0.8, CHURCH_TRIM, x, base + 10.8, z + dz, { c: 0.1 });
+  // the door under its arch, the round window, the belfry's openings with their slats
+  stone.box(2.3, 3.6, 0.3, SHADOW_DARK, 0, base + 2, front, { c: 0.03 });
+  stone.cyl(1.15, 1.15, 0.3, SHADOW_DARK, 0, base + 3.8, front, { rx: Math.PI / 2, seg: 14 });
+  stone.box(0.1, 4.6, 0.12, COLOR.wood, 0, base + 2.4, front + 0.18, { c: 0.01 });
+  stone.mirror(s => {
+    stone.box(0.45, 3.8, 0.6, CHURCH_TRIM, s * 1.45, base + 2.1, front + 0.15, { c: 0.06 });
+    stone.box(0.45, 1.8, 0.6, CHURCH_TRIM, s * 0.98, base + 4.7, front + 0.15, { rz: s * 0.75, c: 0.06 });
+  });
+  stone.cyl(1.5, 1.5, 0.3, CHURCH_TRIM, 0, base + 12.7, front, { rx: Math.PI / 2, seg: 16 });
+  stone.cyl(1.2, 1.2, 0.3, COLOR.warmLight, 0, base + 12.7, front + 0.06, { rx: Math.PI / 2, seg: 16, glow: 0.3 });
+  for (let i = 0; i < 4; i++)
+    stone.box(0.12, 2.5, 0.12, SHADOW_DARK, 0, base + 12.7, front + 0.24, { rz: (i * Math.PI) / 4, c: 0.01 });
+  for (const x of [-1.05, 1.05]) {
+    stone.box(1.2, 3.2, 0.2, SHADOW_DARK, x, base + 19, front, { c: 0.02 });
+    for (let i = 0; i < 4; i++)
+      stone.box(1.2, 0.12, 0.3, CHURCH_TRIM, x, base + 17.9 + i * 0.75, front + 0.1, { rx: 0.6, c: 0.01 });
   }
+  stone.box(4.9, 9.5, 4.9, CHURCH_ROOF, 0, base + 26.6, z, { taper: [0.02, 0.02], c: 0.03 });
+  stone.box(0.14, 2, 0.14, COLOR.ironDark, 0, base + 32, z, { c: 0.02 });
+  stone.box(1, 0.14, 0.14, COLOR.ironDark, 0, base + 32.3, z, { c: 0.02 });
 }
 
 function addTownHouses(sections: Section[], random: () => number): void {
@@ -729,6 +761,6 @@ export function makeTown(scene: THREE.Scene, mats: WorldMaterials): void {
   addSquare(sections, random);
   addLamps(sections);
   addBarricades(sections);
-  addChurchShadow(sectionAt(sections, ROW_END).stone);
+  addEndChurch(sectionAt(sections, ROW_END).stone);
   for (const section of sections) flush(scene, section, mats);
 }

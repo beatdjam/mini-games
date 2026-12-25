@@ -143,7 +143,7 @@ export function createQuadSystem(cap: number, additive: boolean): QuadSystem {
         float a=k.a*vC.a*smoothstep(.6,4.,vD);
         if(a<.004)discard;
         vec3 c=vC.rgb*k.rgb;
-        ${additive ? 'gl_FragColor=vec4(c*a,1.);' : 'c=mix(c,fog,1.-exp(-vD*vD*.00009));gl_FragColor=vec4(c,a);'}
+        ${additive ? '// a dying flame breaks up: only its brightest parts are left at the end\n a*=mix(smoothstep(.25,1.05,k.r*k.a),1.,min(1.,vC.a*2.2));gl_FragColor=vec4(c*a,1.);' : 'c=mix(c,fog,1.-exp(-vD*vD*.00009));gl_FragColor=vec4(c,a);'}
       }
     `,
   });
@@ -153,7 +153,8 @@ export function createQuadSystem(cap: number, additive: boolean): QuadSystem {
   return { mesh, A, C, D, a, c, d, cap, list: [], fog };
 }
 
-export function createStreakSystem(cap: number): StreakSystem {
+// `rush`: 0..1, the blur of a charge. It turns the thin tracers far away into tiles, so they fade out meanwhile.
+export function createStreakSystem(cap: number, rush: { value: number }): StreakSystem {
   const geometry = new THREE.InstancedBufferGeometry();
   const plane = new THREE.PlaneGeometry(1, 1);
   geometry.index = plane.index;
@@ -174,7 +175,9 @@ export function createStreakSystem(cap: number): StreakSystem {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    uniforms: { uRush: rush },
     vertexShader: `
+      uniform float uRush;
       attribute vec4 iA;
       attribute vec3 iB,iC;
       varying vec2 vU;
@@ -184,6 +187,7 @@ export function createStreakSystem(cap: number): StreakSystem {
         vC=iC;
         vec4 h=modelViewMatrix*vec4(iA.xyz,1.),t=modelViewMatrix*vec4(iA.xyz-iB,1.);
         vec4 p=mix(t,h,uv.y);
+        vC*=1.-min(1.,uRush*12.)*smoothstep(15.,35.,-h.z);
         vec3 ax=normalize(h.xyz-t.xyz+vec3(0,0,1e-4));
         vec3 sd=normalize(cross(ax,normalize(p.xyz)));
         p.xyz+=sd*position.x*iA.w;

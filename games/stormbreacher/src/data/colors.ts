@@ -30,4 +30,7 @@ export const COLOR = {
   stoneDark: 0x4a463f,
   stoneLight: 0x746d61,
   candle: 0xffb45c,
+  townStone: 0x4f4a42, // the walls of the houses
+  plaster: 0x5d5950,
+  plasterDark: 0x47443d,
 };

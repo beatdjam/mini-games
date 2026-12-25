@@ -62,7 +62,11 @@ function marchY(x: number, z: number): number {
   if (onDeck(x, z)) return 0;
   // the banks rise out of the water at both ends
   const bank = Math.max(smooth(nearZ - 8, nearZ + 4, z), smooth(farZ + 8, farZ - 4, z));
-  return lerp(waterY - 1.5, (fbm(x * 0.12, z * 0.12) - 0.5) * 1.2, bank);
+  const ground = lerp(waterY - 1.5, (fbm(x * 0.12, z * 0.12) - 0.5) * 1.2, bank);
+  // the road comes up to the deck on both sides, level with it
+  const inland = Math.max(z - nearZ, farZ - z);
+  const road = (1 - smooth(5, 18, inland)) * (1 - smooth(BRIDGE.deckHalf + 1, BRIDGE.deckHalf + 6, Math.abs(x)));
+  return inland > 0 ? lerp(ground, 0, road) : ground;
 }
 export function groundY(x: number, z: number): number {
   if (z < MARCHES_FROM_Z) return marchY(x, z);
