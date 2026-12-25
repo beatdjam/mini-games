@@ -1,10 +1,15 @@
 // The shades: what rounds do to them, and their blows
 import { expect, test } from 'vitest';
 import type { AmmoId, FoeKind } from '../../src/data/ids.ts';
-import { FOE_TUNE, GUN } from '../../src/data/tune.ts';
+import { FOE_TUNE, GUN, VEIL } from '../../src/data/tune.ts';
+import { newDive } from '../../src/logic/dive.ts';
 import { addFoe, shootFoe } from '../../src/logic/foes.ts';
 import { sendRound } from '../../src/logic/gun.ts';
+import { flat, offAngle } from '../../src/logic/geom.ts';
+import { mindOf } from '../../src/logic/mind.ts';
+import { addClue } from '../../src/logic/notebook.ts';
 import type { Foe, Game } from '../../src/logic/types.ts';
+import { SMALL } from '../bots/smallSchool.ts';
 import { heard, put, quiet, run } from '../bots/kit.ts';
 
 // a shade in the south yard that faces the player, who stands to its south
@@ -31,10 +36,45 @@ test('the head counts double, and each kind has the rounds it fears', () => {
   expect(roundsFor('shade', 'paper')).toBeLessThan(roundsFor('shade', 'ball'));
   expect(roundsFor('crawler', 'salt')).toBeLessThanOrEqual(roundsFor('crawler', 'ball'));
 });
-test("the veil's cloth holds rounds from the front; iron tears it, and its back is bare", () => {
+test("the veil's cloth holds rounds from the front; iron tears it soon, and its back is bare", () => {
   const front = roundsFor('veil', 'ball');
   expect(front).toBeGreaterThan(roundsFor('veil', 'iron') * 1.8);
   expect(front).toBeGreaterThan(roundsFor('veil', 'ball', false, true) * 3);
+});
+test('a magazine of common rounds from the front tears the cloth', () => {
+  const { g } = quiet();
+  const f = face(g, 'veil', 5);
+  f.hp = 1e6;
+  for (let i = 0; i < GUN.mag; i++) shootFoe(g, f, 'ball', false, g.p);
+  expect(f.shroud).toBe(0);
+});
+test('the first lesson has no veil, and the second shows its first one alone, in view and from afar', () => {
+  let met = 0;
+  for (let seed = 0; seed < 12; seed++)
+    for (const lesson of [1, 2] as const) {
+      const g = newDive(seed, SMALL, () => {}, lesson);
+      put(g.p, 3, 0, 10.7);
+      addClue(g, 'bind', 'salt', null);
+      g.taint = 80;
+      mindOf(g).anomaly.waitT = 1e9;
+      mindOf(g).anomaly.show = 'done';
+      let first = true;
+      run(g, 60, { yaw: -Math.PI / 2 }, () => {
+        g.p.hp = 100;
+        const veil = g.foes.find(f => f.kind === 'veil');
+        if (veil && lesson === 1) throw new Error('a veil in the first lesson');
+        if (veil && first) {
+          first = false;
+          met++;
+          expect(g.foes).toHaveLength(1);
+          expect(flat(veil, g.p)).toBeGreaterThan(VEIL.near - 0.5);
+          expect(offAngle(g.p, veil)).toBeLessThan(0.75);
+        }
+        // nobody stays, so that there is room for it
+        g.foes = g.foes.filter(f => f.stateT < 0.5);
+      });
+    }
+  expect(met).toBeGreaterThan(0);
 });
 test('a round along the line of sight finds the head and the body', () => {
   const s = quiet();

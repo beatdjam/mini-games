@@ -50,6 +50,8 @@ export interface AnomalyMind {
   dueT: number; // s since the first sight could have come
   tries: number; // first sights that the player did not look at
   showT: number; // s until the next look for a place, or in the player's view
+  dazeT: number; // s it still reels from its own blow
+  restT: number; // s until it may strike again
   before: 'roam' | 'hunt'; // the state that a reel ends in
 }
 export interface Sound {
@@ -71,6 +73,7 @@ export interface Mind {
   chantT: number; // s until the chant is heard again
   lesson: Lesson;
   spawnT: number;
+  veilMet: boolean;
   risen: number; // shades since the player last got on
   leaveT: number; // s since the sealing
   level: 0 | 1 | 2;
@@ -89,12 +92,12 @@ export function mindOf(g: Game): Mind {
     m = {
       nextFoe: 1 + Math.max(0, ...g.foes.map(f => f.id)),
       ...{ fireT: 0, flashT: 0, useHeld: false, using: null, stride: 0, pushX: 0, pushZ: 0, blinkT: 0, chantT: 0 },
-      ...{ lesson: 3, spawnT: 0, risen: 0, leads: null, leaveT: 0, level: 0, sounds: [], rings: [] },
+      ...{ lesson: 3, spawnT: 0, risen: 0, veilMet: false, leads: null, leaveT: 0, level: 0, sounds: [], rings: [] },
       foes: new Map(),
       anomaly: {
         walker: newWalker(),
         ...{ waitT: 0, stayT: 0, stareT: 0, slowT: 0, hurt: 0, hurtT: 0, eatT: 0, seenT: 99, stroll: null },
-        ...{ openT: 0, creepT: 0, show: 'wait', dueT: 0, tries: 0, showT: 0 },
+        ...{ dazeT: 0, restT: 0, openT: 0, creepT: 0, show: 'wait', dueT: 0, tries: 0, showT: 0 },
         before: 'roam',
       },
       poolHits: new Map(),

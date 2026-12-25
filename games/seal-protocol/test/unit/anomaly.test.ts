@@ -1,7 +1,7 @@
 // The one rule that each anomaly goes by, and that keeping to it is safe
 import { expect, test } from 'vitest';
 import { KINDS } from '../../src/data/ids.ts';
-import { ANOMALY, GRACE, MIKAERI, SHOW } from '../../src/data/tune.ts';
+import { ANOMALY, GRACE, MIKAERI, SEAL, SHOW } from '../../src/data/tune.ts';
 import { flat, vec } from '../../src/logic/geom.ts';
 import { mindOf } from '../../src/logic/mind.ts';
 import { watched } from '../../src/logic/watch.ts';
@@ -241,4 +241,41 @@ test('its first sight comes soon after the first clue, from afar, and it goes be
     expect(nearest).toBeGreaterThan(SHOW.least - 0.2);
     expect(g.p.hp).toBe(100);
   }
+});
+
+test('a blow at the altar does not send it away: it backs off, keeps half the binding, and waits before the next', () => {
+  for (const kind of KINDS) {
+    const s = withAltar(kind);
+    const { g } = s;
+    const altar = placeVec(g, 'shrine');
+    mindOf(g).anomaly.show = 'done';
+    letIn(g, g.p.x, 0, g.p.z + 1);
+    g.p.yaw = 0; // the back to it
+    g.anomaly.state = 'strike';
+    g.anomaly.stateT = 0;
+    g.anomaly.bind = 60;
+    run(g, ANOMALY.windSec + 0.05);
+    expect(g.p.hp).toBe(100 - ANOMALY.damage);
+    expect(g.anomaly.state).toBe('reel');
+    // (a little of it slipped away during the wind-up)
+    expect(g.anomaly.bind).toBeGreaterThan(60 * ANOMALY.blowKeeps - 1);
+    const hit = g.t;
+    let farthest = 0;
+    // stands there with the torch on and makes noise: the most that draws it
+    run(g, ANOMALY.blowRest - 0.3, { yaw: 0, fire: true, pitch: 1.2 }, () => {
+      farthest = Math.max(farthest, flat(g.anomaly, altar));
+    });
+    expect(g.t - hit).toBeGreaterThan(7);
+    expect(g.p.hp).toBe(100 - ANOMALY.damage);
+    expect(farthest).toBeLessThan(SEAL.field + ANOMALY.dazeBack + 0.5);
+    expect(words(s)).not.toContain('gone');
+  }
+});
+test('without an altar a blow still sends it away', () => {
+  const s = quiet(1, 'yobigoe');
+  put(s.g.p, 9.5, 0, 7);
+  letIn(s.g, 10.3, 0, 7);
+  s.g.anomaly.state = 'strike';
+  run(s.g, 1);
+  expect(s.g.anomaly.state).toBe('gone');
 });

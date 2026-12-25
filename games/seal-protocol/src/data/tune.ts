@@ -144,13 +144,13 @@ export const FOE = {
   clothFront: 0.2, // the veil's cloth lets through this share of a round from the front
   clothCone: 1.1, // rad to each side of its front that the cloth covers
   tearIron: 0.2, // of the cloth, a round
-  tearOther: 0.02,
+  tearOther: 0.04, // a magazine tears it all
 };
 
 export const TAINT = {
   perSec: 0.01, // time alone does next to nothing: whoever is lost loses nothing by it
   // shared out over the clues that the lesson asks for
-  clues: { 1: 30, 2: 40, 3: 52 } satisfies Record<Lesson, number>,
+  clues: { 1: 30, 2: 40, 3: 48 } satisfies Record<Lesson, number>,
   shot: 0.07,
   levels: [30, 65],
   bell: 1,
@@ -161,6 +161,8 @@ export const TAINT = {
 };
 
 // How many shades there may be and how soon the next one rises, by the level of the taint
+// The second lesson shows the first veil alone and from afar; the first one has none
+export const VEIL = { chance: 0.4, near: 12, far: 28, alone: 25 }; // chance: of a rising; alone: s nothing else rises
 export const DIRECTOR = {
   want: [1, 3, 5],
   every: [32, 17, 10],
@@ -194,7 +196,12 @@ export const ANOMALY = {
   blowReach: 1.7, // the blow lands within this
   windSec: 0.35,
   goneSec: [12, 18], // after a blow
-  goneAltar: [5, 8], // the same during the sealing
+  // a blow during the sealing: it does not go, but reels away from the player and stays about the altar
+  dazeSec: 2.8,
+  dazeSpeed: 1.3,
+  dazeBack: 1, // m beyond the field that it may back off to
+  blowRest: 8, // s from one blow to the next, at least
+  blowKeeps: 0.5, // of the binding
   restSec: [22, 38], // between two visits while the taint is at its middle level
   altarRest: 5, // the same once the altar stands
   staySec: 40, // a visit
@@ -228,15 +235,15 @@ export const SHOW = {
   seen: 1.2, // s in the player's view that count as seen
 };
 export const MIKAERI = {
-  openSec: 2, // caught by the eyes, it is open for this long
-  creep: 0.4, // s it must have come nearer behind the player's back before
-  openNear: 5, // m: and this near by then
-  speed: 3.4,
+  openSec: 2.8, // caught by the eyes, it is open for this long
+  creep: 0.3, // s it must have come nearer behind the player's back before
+  openNear: 6, // m: and this near by then
+  speed: 3.2,
   farSpeed: 2.4,
   far: 16,
   cone: (40 * Math.PI) / 180, // to each side of the way the player faces
   sight: 30,
-  stareSec: 2.7,
+  stareSec: 3.2,
   blinkSec: 0.4,
   blinkSpeed: 7,
 };
