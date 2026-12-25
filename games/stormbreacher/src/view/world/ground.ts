@@ -2,13 +2,39 @@
 import * as THREE from 'three';
 import { FIELD_HALF } from '../../data/field.ts';
 import { BRIDGE, type MarchId, ROUTES } from '../../data/routes.ts';
+import { lookRoll } from '../../logic/dice.ts';
 import { groundY, onDeck } from '../../logic/terrain.ts';
 import { NOISE_GLSL } from '../geo.ts';
 import type { WorldUniforms } from './types.ts';
 
+// The ground and the water are drawn after what stands on them, so the pixels hidden behind that cost nothing.
+export const LAST = 1;
+
+// The fine grain of the ground. Worked out at every pixel it is most of what the ground costs, and the ground is most of
+// the picture; read from a texture, it looks the same but the specks lie elsewhere.
+const GRAIN_WORKED_OUT = 'float grain(vec3 p){ return f3(p); } float ripple(vec3 p){ return n3(p); }';
+const GRAIN_CELLS = 32; // the baked grain repeats after this many cells
+const GRAIN_BAKED = `
+uniform mediump sampler3D uGrain;
+float g3(vec3 p){ vec3 i=floor(p),f=p-i; return texture(uGrain,(i+f*f*(3.-2.*f)+.5)/${GRAIN_CELLS}.).r; }
+float grain(vec3 p){ return g3(p)*.55+g3(p*2.1+5.)*.3+g3(p*4.4+9.)*.15; }
+float ripple(vec3 p){ return g3(p); }`;
+
+function bakeGrain(): THREE.DataTexture3D {
+  const values = new Uint8Array(GRAIN_CELLS ** 3).map(() => lookRoll() * 256);
+  const texture = new THREE.DataTexture3D(values, GRAIN_CELLS, GRAIN_CELLS, GRAIN_CELLS);
+  texture.format = THREE.RedFormat;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  Object.assign(texture, { wrapR: THREE.RepeatWrapping }); // (three's types take it for a boolean)
+  return texture;
+}
+
 const GROUND_COLOR_REPLACEMENT = `
   float a1=f3(vW*vec3(.16,.1,.16));
-  float a2=f3(vW*vec3(1.1,.4,1.1)+4.);
+  float a2=grain(vW*vec3(1.1,.4,1.1)+4.);
   float inland=smoothstep(-50.,-100.,vW.z);
   vec3 sand=mix(vec3(.052,.043,.031),vec3(.115,.095,.066),a2);
   vec3 mud=mix(vec3(.026,.021,.016),vec3(.07,.057,.043),a2);
@@ -29,10 +55,10 @@ const GROUND_ROUGHNESS_REPLACEMENT = 'float roughnessFactor=mix(.82+a2*.15,.13,w
 
 const GROUND_NORMAL_REPLACEMENT = `
   vec3 q=vW*vec3(1.7,1.7,1.7);
-  float n0=f3(q);
-  float nx=f3(q+vec3(.12,0,0));
-  float nz=f3(q+vec3(0,0,.12));
-  float rip=(n3(vec3(vW.xz*5.,uT*5.))-.5)*.12*wet;
+  float n0=grain(q);
+  float nx=grain(q+vec3(.12,0,0));
+  float nz=grain(q+vec3(0,0,.12));
+  float rip=(ripple(vec3(vW.xz*5.,uT*5.))-.5)*.12*wet;
   vec3 bn=vec3((n0-nx)*3.2*(1.-wet)+rip,1.,(n0-nz)*3.2*(1.-wet)+rip);
   normal=normalize(normal+(viewMatrix*vec4(bn.x,0.,bn.z,0.)).xyz);`;
 
@@ -83,16 +109,18 @@ function addGroundPlane(
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
+  mesh.renderOrder = LAST;
   scene.add(mesh);
 }
 
-function makeGroundMaterial(uniforms: WorldUniforms): THREE.MeshStandardMaterial {
+function makeGroundMaterial(uniforms: WorldUniforms, baked: boolean): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.85,
     metalness: 0,
     envMapIntensity: 0.55,
   });
+  const grain = baked ? { uGrain: { value: bakeGrain() } } : {};
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       uT: uniforms.time,
@@ -100,6 +128,7 @@ function makeGroundMaterial(uniforms: WorldUniforms): THREE.MeshStandardMaterial
       uB: uniforms.beam,
       uBP: uniforms.beamP,
       uHeld: uniforms.held,
+      ...grain,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
@@ -108,7 +137,8 @@ function makeGroundMaterial(uniforms: WorldUniforms): THREE.MeshStandardMaterial
       .replace(
         '#include <common>',
         '#include <common>\nvarying vec3 vW;uniform float uT,uHeld;uniform vec4 uZ[10];uniform vec4 uB,uBP;' +
-          NOISE_GLSL,
+          NOISE_GLSL +
+          (baked ? GRAIN_BAKED : GRAIN_WORKED_OUT),
       )
       .replace('#include <color_fragment>', GROUND_COLOR_REPLACEMENT)
       .replace('#include <roughnessmap_fragment>', GROUND_ROUGHNESS_REPLACEMENT)
@@ -118,8 +148,8 @@ function makeGroundMaterial(uniforms: WorldUniforms): THREE.MeshStandardMaterial
   return material;
 }
 
-export function makeGround(scene: THREE.Scene, uniforms: WorldUniforms): void {
-  const material = makeGroundMaterial(uniforms);
+export function makeGround(scene: THREE.Scene, uniforms: WorldUniforms, bakedNoise: boolean): void {
+  const material = makeGroundMaterial(uniforms, bakedNoise);
   addGroundPlane(scene, material, 150, 310, 150, 310, -120);
   addGroundPlane(scene, material, 190, 170, 160, 144, -640);
   addGroundPlane(scene, material, 130, 190, 65, 95, -1040);

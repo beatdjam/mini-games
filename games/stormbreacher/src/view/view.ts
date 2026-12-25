@@ -17,6 +17,7 @@ import { createScenery } from './scenery.ts';
 import { createSkyView } from './sky.ts';
 import { makeAudio } from './sound.ts';
 import { createSquadView, type SquadView } from './squadView.ts';
+import type { Quality } from './quality.ts';
 import { createStage } from './stage.ts';
 import { standWalls } from './standWalls.ts';
 import { makeWorld, U } from './world.ts';
@@ -30,14 +31,14 @@ export interface View {
   load: () => Promise<void>; // the men's figures
   begin: (g: Game) => void;
   draw: (dt: number) => void;
-  render: (dt: number) => void;
+  render: () => void;
   skipIntro: () => void;
 }
-export function createView(canvas: HTMLCanvasElement, first: Game): View {
-  const stage = createStage(canvas);
+export function createView(canvas: HTMLCanvasElement, first: Game, quality: Quality): View {
+  const stage = createStage(canvas, quality);
   const mats = createMaterials();
   const { steel, concrete, glow, rubble } = mats;
-  const world = makeWorld(stage.scene, { steelMat: steel, conc: concrete, glow });
+  const world = makeWorld(stage.scene, { steelMat: steel, conc: concrete, glow }, quality);
   const ctx: Ctx = {
     g: first,
     mode: 'title',
@@ -105,6 +106,7 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
     emit: (type, data) => events.handle(type, data, ctx),
     async load() {
       squad = await createSquadView(ctx);
+      stage.prepare();
     },
     begin(g) {
       ctx.g = g;
@@ -139,11 +141,11 @@ export function createView(canvas: HTMLCanvasElement, first: Game): View {
       hud.draw(ctx, dt);
       fx.flush();
     },
-    render(dt) {
+    render() {
       const { g, feel } = ctx;
       const dying = g.mech.hp < 30 && ctx.mode === 'play' && g.phase === 'play';
       const hurt = feel.hurt * 0.5 + (dying ? 0.14 + 0.1 * Math.sin(ctx.t * 6) : 0);
-      stage.render({ ...feel, hurt: clamp(hurt, 0, 1) }, ctx.t, dt);
+      stage.render({ ...feel, hurt: clamp(hurt, 0, 1) }, ctx.t);
     },
     skipIntro() {
       if (ctx.mode === 'intro' && ctx.introT > 1) ctx.introT = Math.max(ctx.introT, INTRO.skipTo);

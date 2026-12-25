@@ -1,6 +1,7 @@
 // The battlefield: wet ground, the sea, the sky, the walls and the fortress.
 import * as THREE from 'three';
 import { createRng } from '@engine/core/index.ts';
+import type { Quality } from './quality.ts';
 import { makeChurch } from './world/church.ts';
 import { makeDrillYard } from './world/drillYard.ts';
 import { makeFarTown, makeFortress, makeGateGun } from './world/fortress.ts';
@@ -37,10 +38,10 @@ export const U: WorldUniforms = {
   flash: { value: 0 },
 };
 
-export function makeWorld(scene: THREE.Scene, mats: WorldMaterials): World {
+export function makeWorld(scene: THREE.Scene, mats: WorldMaterials, quality: Quality): World {
   const rng = createRng(5);
   const random = (): number => rng.next();
-  makeGround(scene, U);
+  makeGround(scene, U, quality.bakedNoise);
   const sea = makeSea(scene, U);
   const sky = makeSky(scene, U);
   const { coneMat, search } = makeProps(scene, mats, random);
