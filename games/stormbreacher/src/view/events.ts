@@ -115,7 +115,9 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       if (e.kind === 'barge') say.pop(t('pop.barge'), 'good');
       if (e.kind !== 'tank' && e.kind !== 'nest') return;
       foes.wrecks.push({ x: e.x, y: e.y, z: e.z, t: 0 });
-      if (src !== 'men') say.pop(e.kind === 'tank' ? t('pop.tank') : t('pop.nest'), 'good');
+      // (a tank the mech runs through has a banner of its own: `pierced`)
+      const runThrough = e.kind === 'tank' && src === 'charge' && !!c.g.mech.charge;
+      if (src !== 'men' && !runThrough) say.pop(e.kind === 'tank' ? t('pop.tank') : t('pop.nest'), 'good');
     },
     doomed() {
       say.pop(t('pop.doomed'), 'good');
@@ -296,11 +298,12 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       if (mesh) mesh.visible = false;
     },
     secure({ wall }, c) {
-      const words = c.g.march ? t('big.through') : [t('big.wire'), t('big.seaWall'), t('big.innerWall')][wall.id];
+      const onMarch = wall.opens === 'charge' ? t('big.fence') : t('big.opened');
+      const words = c.g.march ? onMarch : [t('big.wire'), t('big.seaWall'), t('big.innerWall')][wall.id];
       c.sound.good();
       c.sound.shout();
       if (wall.id) camera.widen(2.4);
-      if (words) later(wall.id ? 650 : 0, () => say.big(words, wall.id ? t('big.follow') : ''));
+      if (words) later(wall.id ? 650 : 0, () => say.big(words));
       scenery.signal(wall.z);
     },
     sapStart(_d, c) {
@@ -309,7 +312,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     },
     sapDone(_d, c) {
       c.sound.good();
-      say.big(t('big.fuse'), t('big.fuseSub'));
+      say.big(t('big.fuse'));
     },
     siege(d, c) {
       marks.warnSide(d);
@@ -326,7 +329,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
     cut: () => scenery.sinkShip(),
     gunAim(_d, c) {
       c.sound.charge(5.4);
-      if (c.g.mission === 'beach') say.big(t('big.gunAim'), t('big.gunAimSub'));
+      if (c.g.mission === 'beach') say.big(t('big.gunAim'));
     },
     gunFire(d, c) {
       guns.shootGate(c, d.x, d.z);
@@ -418,7 +421,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       c.sound.boom(3, 1);
       c.sound.bigClang();
       c.feel.flash = 0.7;
-      say.big([t('big.walkHit1'), t('big.walkHit2'), t('big.walkHit3')][d.n - 1] ?? '');
+      say.big(d.n < 3 ? t('big.hit') : t('big.walkerDown'));
       if (d.n < 3) later(500, () => say.radio(line('sergeant', d.n === 1 ? 'walkerHit1' : 'walkerHit2', 2.6)));
     },
     walkFall: (_d, c) => c.sound.boom(3.4, 1),
@@ -487,7 +490,7 @@ export function createEvents({ hud, foes, guns, scenery, camera }: Parts) {
       guns.burstCannon(c, d, 3);
       c.sound.boom(2.6, 1);
       c.sound.bigClang();
-      say.big(t('big.cannonHit'));
+      say.big(t('big.hit'));
     },
     cannonDead(d, c) {
       guns.burstCannon(c, d, 7);

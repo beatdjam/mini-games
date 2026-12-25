@@ -5,6 +5,7 @@
   --amb: #ffb54a;
   --red: #ff5436;
   --grn: #7fe0c0;
+  --bars: 10.5vh; /* each black bar of a cutscene */
   --f: 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif;
 }
 * {
@@ -384,7 +385,11 @@ kbd {
   bottom: 0;
 }
 #bars.on i {
-  height: 10.5vh;
+  height: var(--bars);
+}
+/* the bars lie over the HUD, and grow with the window: the radio keeps inside them */
+#hud.film #radio {
+  bottom: calc(var(--bars) + 22px);
 }
 #fade {
   position: fixed;
@@ -1045,6 +1050,10 @@ body.touch #radio {
   top: calc(var(--st) + 80px);
   bottom: auto;
   max-width: 30vw;
+}
+body.touch #hud.film #radio {
+  top: max(calc(var(--st) + 80px), calc(var(--bars) + 14px));
+  bottom: auto;
 }
 body.touch #bot {
   left: 50%;

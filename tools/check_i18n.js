@@ -1,5 +1,6 @@
 // Checks the language files: every key used in the code / HTML exists in each language,
-// and every language has the same ui keys and data entries as ja. Run: node tools/check_i18n.js games/<game-id>
+// every language has the same ui keys and data entries as ja, and the Japanese text keeps to the wordings of STYLE.md.
+// Run: node tools/check_i18n.js games/<game-id>
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -75,6 +76,33 @@ for (const code of Object.keys(LANG)) {
       for (const f of Object.keys(a[k])) if (!(f in b[k])) say(`${code}: missing data.${sec}.${k}.${f}`);
     }
   }
+}
+// Wordings of the Japanese text that STYLE.md (chapter 6) rules out and that a pattern finds without mistakes.
+// `keys`: the keys it looks at. `not`: games whose older text still has it.
+const WORDINGS = [
+  {
+    keys: /^(goal|ask|big)\./,
+    find: /[えけせてねべめれろげ][！。]?$/,
+    say: 'a goal or a prompt ends in a command (write 「〜する」)',
+    allow: ['ask.endure'], // the one moment that shouts
+    not: [],
+  },
+  { keys: /^(?!radio\.|end\.)/, find: /…{2}/, say: '「……」 outside spoken lines', allow: [], not: [] },
+  {
+    keys: /^/,
+    find: /みては|ましょう|ませんか/,
+    say: 'the text urges the player (write 「〜する」「〜できる」)',
+    allow: [],
+    not: ['guild-of-lanterns'],
+  },
+  { keys: /^/, find: /効[かきくけい]/, say: '「効く」', allow: [], not: ['guild-of-lanterns', 'sector-dive'] },
+];
+const game = path.basename(root);
+for (const w of WORDINGS) {
+  if (w.not.includes(game)) continue;
+  for (const [k, text] of Object.entries(LANG.ja.ui))
+    if (typeof text === 'string' && w.keys.test(k) && !w.allow.includes(k) && w.find.test(text))
+      say(`ja: ${k}: ${w.say}: ${text}`);
 }
 const unused = Object.keys(LANG.ja.ui).filter(k => !used.has(k));
 if (unused.length) console.log('not found in code (may be built dynamically):', unused.join(' '));

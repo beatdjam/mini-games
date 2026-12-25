@@ -16,7 +16,7 @@
 - **圧**: 0〜100。盾で受けた弾・受け止めた自爆型・誘爆した銃座・工兵の爆風で溜まる（`PRESSURE`）。時間では減らない
 - **突撃**: 盾を構えて放つと、圧を全部使って前へ突っ込む（`src/logic/charge.ts`）。`PRESSURE.minCharge` から出せる。距離と威力は圧で伸びる（`chargeReach`・`CHARGE`）
   - 道の北の端では、少し先（`OVERRUN` in `src/logic/charge.ts`）まで突っ込める。端の向こうに立つ戦車に届かせるため。そこからは歩いて戻る
-  - 100 で放つと「臨界突破」になり、装甲が `CHARGE.critHeal` 戻る
+  - 100 で放つと「全力突撃」になり、装甲が `CHARGE.critHeal` 戻る
 - **破断**: 100 のまま `PRESSURE.critSec` 過ぎると盾が割れ、`PRESSURE.brokenSec` のあいだ構えられない
 
 ## 大きな砲弾
