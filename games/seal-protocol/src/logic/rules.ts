@@ -1,0 +1,124 @@
+// The one rule that each anomaly goes by. A rule looks at the dive as it is and says where the anomaly heads, how fast,
+// and whether it is after the player now.
+import type { KindId } from '../data/ids.ts';
+import { ANOMALY, HIKUI, MIKAERI, SEAL, YOBIGOE } from '../data/tune.ts';
+import { above, earshot, eyeOf, flat, sameFloor, spotFar, vec } from './geom.ts';
+import { mindOf } from './mind.ts';
+import { roomAt, sees, spotVec } from './space.ts';
+import { isSealing } from './seal.ts';
+import type { Game, Vec } from './types.ts';
+import { watched } from './watch.ts';
+
+export interface Plan {
+  goal: Vec | null;
+  speed: number;
+  hunts: boolean;
+  touches: boolean; // it may begin its blow
+}
+// A place to wander to while nothing draws it. An altar keeps it about: near, but not in the field unless it is lured.
+function stroll(g: Game): Vec | null {
+  const m = mindOf(g).anomaly;
+  if (m.stroll && flat(m.stroll, g.anomaly) > 1 && m.walker.stuckT < 0.5) return m.stroll;
+  if (g.altar && isSealing(g)) {
+    const altar = g.altar;
+    const about = g.school.spots.anomaly
+      .map(s => spotVec(g.school, s))
+      .filter(s => sameFloor(s, altar) && spotFar(s, altar, SEAL.field, ANOMALY.about) && flat(s, g.anomaly) > 1);
+    m.stroll = about.length ? g.rng.pick(about) : vec(altar);
+    return m.stroll;
+  }
+  const near = g.school.spots.anomaly
+    .map(s => spotVec(g.school, s))
+    .filter(s => sameFloor(s, g.anomaly) && spotFar(s, g.anomaly, 2, 18));
+  m.stroll = near.length ? g.rng.pick(near) : null;
+  return m.stroll;
+}
+
+// Cannot move while it is looked at; else it comes, without a sound. Looking too long makes the player blink.
+function mikaeri(g: Game, dt: number): Plan {
+  const a = g.anomaly;
+  const mind = mindOf(g);
+  const m = mind.anomaly;
+  const seen = watched(g);
+  a.charge = seen ? 1 : 0;
+  if (seen) {
+    m.stareT += dt;
+    if (m.stareT >= MIKAERI.stareSec) {
+      m.stareT = 0;
+      mind.blinkT = MIKAERI.blinkSec;
+      g.emit({ type: 'blink' });
+    }
+    return { goal: null, speed: 0, hunts: a.state === 'hunt', touches: false };
+  }
+  if (mind.blinkT <= 0) m.stareT = Math.max(0, m.stareT - dt * 2);
+  const d = flat(a, g.p);
+  if (d > ANOMALY.notice) return { goal: stroll(g), speed: MIKAERI.farSpeed, hunts: false, touches: false };
+  const speed = mind.blinkT > 0 ? MIKAERI.blinkSpeed : d > MIKAERI.far ? MIKAERI.farSpeed : MIKAERI.speed;
+  return { goal: vec(g.p), speed, hunts: d <= MIKAERI.far, touches: true };
+}
+
+// Blind. Goes to the last sound it heard, and listens there. Whoever makes none it passes by, however near.
+function yobigoe(g: Game, dt: number): Plan {
+  const a = g.anomaly;
+  for (const s of mindOf(g).sounds)
+    if (s.byPlayer && earshot(s.at, a) <= s.loud) {
+      a.goal = vec(s.at);
+      a.charge = 1;
+    }
+  a.charge = Math.max(0, a.charge - dt / YOBIGOE.sureSec);
+  if (a.charge <= 0 || !a.goal) return { goal: stroll(g), speed: YOBIGOE.wander, hunts: false, touches: false };
+  const there = flat(a, a.goal) < YOBIGOE.arrive && sameFloor(a, a.goal);
+  if (there) a.charge = Math.min(a.charge, YOBIGOE.arrived);
+  return { goal: a.goal, speed: there ? 0 : YOBIGOE.speed, hunts: true, touches: true };
+}
+
+// what the lights look like from where it stands: the torch, a shot's flash, a lit room
+function brightest(g: Game): { at: Vec; room: string | null } | null {
+  const a = g.anomaly;
+  const p = g.p;
+  const eye = above(a, ANOMALY.tall * 0.9);
+  const inRoom = roomAt(g.school, p.x, p.z, p.y);
+  const lit = p.torch || (inRoom !== null && !!g.lit[inRoom]);
+  const far = lit ? HIKUI.sight : mindOf(g).flashT > 0 ? HIKUI.flashSight : HIKUI.nearDark;
+  const d = flat(a, p);
+  let best = d <= far && sameFloor(a, p) && sees(g.school, eye, eyeOf(p)) ? d : Infinity;
+  let light: { at: Vec; room: string | null } | null = best < Infinity ? { at: vec(p), room: null } : null;
+  for (const r of g.school.rooms) {
+    if (!g.lit[r.id]) continue;
+    const at = { x: (r.x0 + r.x1) / 2, y: r.level * 3.6, z: (r.z0 + r.z1) / 2 };
+    const pull = earshot(at, a) * HIKUI.lampPull;
+    if (pull >= best || pull > HIKUI.sight * HIKUI.lampPull) continue;
+    best = pull;
+    light = { at, room: r.id };
+  }
+  return light;
+}
+// Drawn to light. Eats the lamps, and grows on them. Whoever stands in the dark is not there for it.
+function hikui(g: Game, dt: number): Plan {
+  const a = g.anomaly;
+  const mind = mindOf(g);
+  const m = mind.anomaly;
+  const speed = HIKUI.speed + HIKUI.speedEaten * a.charge;
+  const light = brightest(g);
+  if (light) {
+    a.goal = light.at;
+    m.seenT = 0;
+  } else m.seenT += dt;
+  const room = light?.room ?? null;
+  const atLamp = room !== null && roomAt(g.school, a.x, a.z, a.y) === room && flat(a, a.goal ?? a) < HIKUI.eatReach;
+  m.eatT = atLamp ? m.eatT + dt : 0;
+  if (room !== null && m.eatT >= HIKUI.eatSec) {
+    m.eatT = 0;
+    g.lit[room] = false;
+    mind.burnt.add(room);
+    for (const s of g.props) if (s.kind === 'switch' && s.room === room) s.done = true;
+    a.charge = Math.min(1, a.charge + HIKUI.bite);
+    g.emit({ type: 'eaten', at: vec(a), room });
+    g.emit({ type: 'lamp', room, on: false });
+  }
+  const near = light !== null && room === null;
+  if (m.seenT > HIKUI.memory || !a.goal) return { goal: stroll(g), speed: HIKUI.wander, hunts: false, touches: near };
+  return { goal: a.goal, speed: atLamp ? 0 : speed, hunts: room === null, touches: near };
+}
+
+export const RULES: Record<KindId, (g: Game, dt: number) => Plan> = { mikaeri, yobigoe, hikui };

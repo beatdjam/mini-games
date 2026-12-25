@@ -1,0 +1,111 @@
+// The sealing: altar, binding, chant, a wrong protocol, and the way out
+import { expect, test } from 'vitest';
+import { SEAL, TAINT } from '../../src/data/tune.ts';
+import { altarPlace, canChant, collapse, missing } from '../../src/logic/dive.ts';
+import { mindOf } from '../../src/logic/mind.ts';
+import { placeVec } from '../../src/logic/notebook.ts';
+import { bindHit } from '../../src/logic/seal.ts';
+import type { Game } from '../../src/logic/types.ts';
+import { heard, letIn, quiet, run } from '../bots/kit.ts';
+import type { Scene } from '../bots/kit.ts';
+
+// at the true place with the true relic and protocol, the anomaly 3 m off
+function atAltar(change?: (g: Game) => void): Scene {
+  const s = quiet(6, 'mikaeri');
+  const { g } = s;
+  g.truth.place = 'shrine';
+  g.chosen = { ...g.truth };
+  g.relics = [g.truth.calm];
+  change?.(g);
+  Object.assign(g.p, placeVec(g, 'shrine'), { yaw: 0 });
+  run(g, SEAL.altarSec + 0.1, { use: true });
+  letIn(g, g.p.x, 0, g.p.z - 3);
+  run(g, 0.05);
+  return s;
+}
+const hits = Math.ceil(100 / SEAL.perHit);
+const bind = (g: Game, n = hits): void => {
+  for (let i = 0; i < n; i++) bindHit(g, g.chosen.bind ?? 'ball');
+};
+
+test('the altar needs the chosen place and the chosen relic', () => {
+  const { g } = quiet(6);
+  g.chosen = { ...g.truth, place: 'shrine' };
+  Object.assign(g.p, placeVec(g, 'shrine'));
+  expect(altarPlace(g)).toBeNull();
+  expect(missing(g)).toBe('relic');
+  g.relics = [g.truth.calm];
+  expect(altarPlace(g)).toBe('shrine');
+  expect(missing(g)).toBe('altar');
+  run(g, SEAL.altarSec + 0.1, { use: true });
+  expect(g).toMatchObject({ stage: 'seal', altar: { place: 'shrine', chant: 0 } });
+  expect(g.taint).toBeGreaterThanOrEqual(TAINT.altar);
+  expect(missing(g)).toBeNull();
+});
+test('only rounds of the chosen kind bind, and only near the altar', () => {
+  const { g } = atAltar();
+  bindHit(g, 'ball');
+  expect(g.anomaly.bind).toBe(0);
+  g.anomaly.z -= SEAL.field;
+  bind(g, 1);
+  expect(g.anomaly.bind).toBe(0);
+  g.anomaly.z += SEAL.field;
+  bind(g);
+  expect(g.anomaly.state).toBe('bound');
+});
+test('the binding runs out in about eight seconds', () => {
+  const s = atAltar();
+  bind(s.g);
+  run(s.g, 7.5);
+  expect(s.g.anomaly.state).toBe('bound');
+  run(s.g, 1);
+  expect(heard(s, 'anomaly').pop()?.what).toBe('loose');
+});
+test('one binding is not enough for the chant; what was chanted stays', () => {
+  const s = atAltar();
+  bind(s.g);
+  run(s.g, 5, { use: true, mz: 1, fire: true });
+  expect(s.g.p.doing).toBe('chant');
+  expect(heard(s, 'shot')).toHaveLength(0);
+  run(s.g, 5, { use: true });
+  expect(s.g.anomaly.state).not.toBe('sealed');
+  const so = s.g.altar?.chant ?? 0;
+  expect(so).toBeGreaterThan(7);
+  letIn(s.g, s.g.p.x, 0, s.g.p.z - 3);
+  bind(s.g);
+  expect(canChant(s.g)).toBe(true);
+  run(s.g, SEAL.chantSec - so + 0.2, { use: true });
+  expect(s.g).toMatchObject({ stage: 'leave', anomaly: { state: 'sealed' } });
+});
+test('a wrong protocol breaks at 100, names one wrong slot and crosses it off', () => {
+  const s = atAltar(g => {
+    g.chosen.kind = 'hikui';
+    g.chosen.bind = g.truth.bind === 'salt' ? 'iron' : 'salt';
+  });
+  const { g } = s;
+  const before = g.taint;
+  bind(g, hits - 1);
+  expect(heard(s, 'wrong')).toHaveLength(0);
+  bind(g, 1);
+  const [wrong] = heard(s, 'wrong');
+  expect(['kind', 'bind']).toContain(wrong.slot);
+  expect(g.left[wrong.slot]).not.toContain(wrong.was);
+  expect(g.chosen[wrong.slot]).toBeNull();
+  expect(g.taint - before).toBeCloseTo(TAINT.wrong);
+  expect(g.altar).not.toBeNull();
+  expect(g.anomaly).toMatchObject({ state: 'gone', wrath: SEAL.wrath });
+});
+test('after the sealing the back way opens, and the school does not wait for ever', () => {
+  const s = atAltar();
+  bind(s.g);
+  if (s.g.altar) s.g.altar.chant = SEAL.chantSec - 0.1;
+  run(s.g, 0.5, { use: true });
+  expect(s.g.stage).toBe('leave');
+  mindOf(s.g).leaveT = 200;
+  expect(collapse(s.g)).toBe(1);
+  run(s.g, 1);
+  expect(s.g.p.hp).toBeLessThan(100);
+  Object.assign(s.g.p, { x: 18, y: 0, z: -5 });
+  run(s.g, 3, { use: true });
+  expect(s.g.stage).toBe('out');
+});

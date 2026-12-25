@@ -85,6 +85,43 @@ module.exports = {
       from: { path: '^games/guild-of-lanterns/src/', pathNot: '^games/guild-of-lanterns/src/dev/' },
       to: { path: '^games/guild-of-lanterns/src/dev/' },
     },
+    // SEAL PROTOCOL's layers (only that game: the other games have a data/ folder too)
+    {
+      name: 'sp-logic-data-no-render',
+      severity: 'error',
+      comment: 'seal-protocol: logic and data run without a page, so they must not read three or the engine renderers',
+      from: { path: '^games/seal-protocol/src/(logic|data)/' },
+      to: { path: ['(^|/)node_modules/three/', '^engine/src/(render|ui|audio|trailer)/'] },
+    },
+    {
+      name: 'sp-logic-data-inward',
+      severity: 'error',
+      comment:
+        'seal-protocol: logic and data are the inner layers; the view, the sound, the app, the dev hooks and i18n use them',
+      from: { path: '^games/seal-protocol/src/(logic|data)/' },
+      to: { path: '^games/seal-protocol/src/(view|sound|app|dev|i18n)/' },
+    },
+    {
+      name: 'sp-data-is-data',
+      severity: 'error',
+      comment: 'seal-protocol: data holds definitions only, so it must not read logic',
+      from: { path: '^games/seal-protocol/src/data/' },
+      to: { path: '^games/seal-protocol/src/logic/' },
+    },
+    {
+      name: 'sp-view-reads-only',
+      severity: 'error',
+      comment: 'seal-protocol: the view and the sound read state; the app and the dev hooks drive it',
+      from: { path: '^games/seal-protocol/src/(view|sound)/' },
+      to: { path: '^games/seal-protocol/src/(app|dev)/' },
+    },
+    {
+      name: 'sp-app-no-dev',
+      severity: 'error',
+      comment: 'seal-protocol: the game itself does not read the dev hooks, so the public page keeps them out',
+      from: { path: '^games/seal-protocol/src/app/' },
+      to: { path: '^games/seal-protocol/src/dev/' },
+    },
     {
       name: 'no-circular',
       severity: 'error',

@@ -1,0 +1,413 @@
+// Plays a dive by itself: it knows the plan of the school, but the things in a room only once it has been inside.
+// 'careful' settles all four slots with clues before it seals; 'guess' takes a relic and tries its luck.
+import { createRng, turnToward, wrapAngle, yawToward } from '@engine/core/index.ts';
+import type { Rng } from '@engine/core/index.ts';
+import { KINDS, SEALS } from '../../src/data/ids.ts';
+import type { AmmoId, PlaceId, SealId } from '../../src/data/ids.ts';
+import { FOE_TUNE, GUN, SEAL } from '../../src/data/tune.ts';
+import { altarPlace, canChant, choose, missing } from '../../src/logic/dive.ts';
+import { above, earshot, eyeOf, flat, offAngle, sameFloor, vec } from '../../src/logic/geom.ts';
+import { newWalker } from '../../src/logic/mind.ts';
+import type { Walker } from '../../src/logic/mind.ts';
+import { placeVec } from '../../src/logic/notebook.ts';
+import { walkLengths } from '../../src/logic/path.ts';
+import { roomAt, sees } from '../../src/logic/space.ts';
+import type { Controls, Foe, Game, Prop, Slot, Vec } from '../../src/logic/types.ts';
+import { headFor } from '../../src/logic/walker.ts';
+import { isOut } from '../../src/logic/watch.ts';
+
+export type Style = 'careful' | 'guess';
+type Job =
+  | { do: 'room'; at: Vec; room: string }
+  | { do: 'prop'; at: Vec; prop: Prop }
+  | { do: 'pool'; at: Vec; prop: Prop }
+  | { do: 'ring'; at: Vec }
+  | { do: 'seal'; at: Vec }
+  | { do: 'leave'; at: Vec; prop: Prop };
+export interface Bot {
+  style: Style;
+  wise: boolean; // keeps to what the anomaly's rule asks for
+  rng: Rng;
+  walker: Walker;
+  yaw: number;
+  pitch: number;
+  job: Job | null;
+  jobT: number;
+  seen: Set<string>; // rooms it has been in
+  skip: Set<string>; // props it gave up on
+  rungAt: Vec[];
+  errT: number; // the hand's error is drawn anew when this runs out
+  errX: number;
+  errY: number;
+  waitT: number; // s until it handles the torch again
+  pauseT: number; // s it still stands: looking round a new room, reading, opening the notebook
+  clues: number; // that it has read
+  tops: boolean; // shoots the binding up again before it chants on
+  slip: Slot | null; // gets this slot wrong the first time
+}
+export const newBot = (g: Game, style: Style, seed: number, wise = true): Bot => ({
+  ...{ style, wise, rng: createRng(seed ^ 0x5eed), walker: newWalker(), yaw: g.p.yaw, pitch: 0, job: null, jobT: 0 },
+  ...{
+    seen: new Set(),
+    skip: new Set(),
+    rungAt: [],
+    errT: 0,
+    errX: 0,
+    errY: 0,
+    waitT: 0,
+    pauseT: 0,
+    clues: 0,
+    tops: false,
+    slip: null,
+  },
+});
+
+const TURN = 7; // rad/s
+const HAND = 0.022; // rad: how far the aim is off
+const LOOK = 3; // s to look round a new room
+const READ = 5; // s to read a clue and think about it
+const FIGHT = 14; // m: shades nearer than this are shot at
+
+const known = (g: Game, b: Bot): Prop[] =>
+  g.props.filter(p => !p.done && b.seen.has(p.room) && !b.skip.has(p.id) && p.kind !== 'switch' && p.kind !== 'exit');
+function wanted(g: Game, b: Bot, p: Prop): boolean {
+  const careful = b.style === 'careful';
+  const here = flat(p, g.p) < 9 && sameFloor(p, g.p);
+  if (p.kind === 'trace') return careful && g.left.kind.length > 1;
+  if (p.kind === 'pool') return careful && g.left.bind.length > 1;
+  if (p.kind === 'paper') return careful && g.left.calm.length > 1;
+  if (p.kind === 'relic') {
+    const open = g.left.calm.some(c => c === p.what) && !g.relics.some(r => r === p.what);
+    return open && (careful || !g.relics.some(r => g.left.calm.includes(r)));
+  }
+  return here;
+}
+const nearestBy = <T>(g: Game, list: T[], at: (t: T) => Vec): T | null => {
+  if (!list.length) return null;
+  const ways = walkLengths(g.school, g.p, list.map(at));
+  const best = Math.min(...ways);
+  return best < Infinity ? list[ways.indexOf(best)] : null;
+};
+const middle = (r: { x0: number; x1: number; z0: number; z1: number; level: number }): Vec => ({
+  ...{ x: (r.x0 + r.x1) / 2, y: r.level * 3.6, z: (r.z0 + r.z1) / 2 },
+});
+// what is not settled is picked at random from what is left
+function guess(g: Game, b: Bot): void {
+  if (!g.chosen.kind) choose(g, 'kind', b.rng.pick(g.left.kind));
+  if (!g.chosen.bind) choose(g, 'bind', b.rng.pick(g.left.bind));
+  if (!g.chosen.place) choose(g, 'place', b.rng.pick(g.left.place));
+  const calms = g.left.calm.filter(c => g.relics.includes(c));
+  if (!g.chosen.calm && calms.length) choose(g, 'calm', b.rng.pick(calms));
+}
+// enough rounds of the chosen kind to try
+const sealable = (g: Game): boolean =>
+  g.chosen.bind !== null && rounds(g, g.chosen.bind) >= (g.altar?.place === g.chosen.place ? 1 : 20);
+function pickJob(g: Game, b: Bot): Job {
+  if (g.stage === 'leave') {
+    const exit = nearestBy(
+      g,
+      g.props.filter(p => p.kind === 'exit'),
+      vec,
+    );
+    if (exit) return { do: 'leave', at: vec(exit), prop: exit };
+  }
+  const ready = (): boolean => {
+    const m = missing(g);
+    return m === null || m === 'altar';
+  };
+  if (b.style === 'guess' && g.relics.some(r => g.left.calm.includes(r))) guess(g, b);
+  if (ready() && g.chosen.place && sealable(g)) return { do: 'seal', at: placeVec(g, g.chosen.place) };
+  const prop = nearestBy(
+    g,
+    known(g, b).filter(p => wanted(g, b, p)),
+    vec,
+  );
+  if (prop) return { do: prop.kind === 'pool' ? 'pool' : 'prop', at: vec(prop), prop };
+  const room = nearestBy(
+    g,
+    g.school.rooms.filter(r => r.kind !== 'stairs' && !b.seen.has(r.id)),
+    middle,
+  );
+  if (room) return { do: 'room', at: middle(room), room: room.id };
+  // everything was seen: the bell at the places that are left, then luck
+  const place = b.style === 'careful' && g.left.place.length > 1 ? g.left.place : [];
+  const rest = place.map(p => placeVec(g, p)).filter(p => !b.rungAt.some(r => flat(r, p) < 4 && sameFloor(r, p)));
+  const ring = nearestBy(g, rest, p => p);
+  if (ring) return { do: 'ring', at: ring };
+  guess(g, b);
+  if (ready() && g.chosen.place && sealable(g)) return { do: 'seal', at: placeVec(g, g.chosen.place) };
+  const gate = g.props.filter(p => p.kind === 'exit')[0];
+  return { do: 'leave', at: vec(gate), prop: gate };
+}
+
+interface Will {
+  go: Vec | null; // where to walk
+  away: Vec | null; // what to back off from, before anything else
+  look: Vec | null; // what to look at (a point); the way ahead if null
+  c: Controls;
+}
+function aimAt(g: Game, b: Bot, w: Will, at: Vec, r: number, tight = false): boolean {
+  w.look = at;
+  const eye = eyeOf(g.p);
+  const d = Math.max(0.5, Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+  const yaw = Math.abs(wrapAngle(yawToward(at.x - eye.x, at.z - eye.z) - b.yaw));
+  const pitch = Math.abs(Math.atan2(at.y - eye.y, flat(at, eye)) - b.pitch);
+  w.c.aim = d > 3;
+  return Math.max(yaw, pitch) < Math.atan2(r, d) + (tight ? 0 : HAND) && sees(g.school, eye, at);
+}
+const chest = (f: Foe): Vec => above(f, FOE_TUNE[f.kind].tall * 0.6);
+function threat(g: Game): Foe | null {
+  let best: Foe | null = null;
+  for (const f of g.foes) {
+    if (f.state === 'dead' || f.state === 'rise' || flat(f, g.p) > FIGHT) continue;
+    if (best && flat(f, g.p) >= flat(best, g.p)) continue;
+    if (sees(g.school, eyeOf(g.p), chest(f))) best = f;
+  }
+  return best;
+}
+const rounds = (g: Game, k: AmmoId): number => g.p.reserve[k] + (g.p.ammo === k ? g.p.mag : 0);
+// what to have in the gun when nothing else is asked for
+function common(g: Game): AmmoId {
+  if (rounds(g, 'ball') > 0) return 'ball';
+  const others: SealId[] = ['salt', 'iron', 'paper'];
+  others.sort((x, y) => rounds(g, y) - rounds(g, x));
+  return others.find(k => k !== g.chosen.bind && rounds(g, k) > 0) ?? others[0];
+}
+function load(g: Game, w: Will, kind: AmmoId, least = 1): boolean {
+  if (g.p.ammo === kind && g.p.mag >= Math.min(least, rounds(g, kind))) return g.p.mag > 0;
+  if (g.p.doing === 'none') w.c.ammo = kind;
+  return false;
+}
+function fight(g: Game, b: Bot, w: Will, foe: Foe): void {
+  const d = flat(foe, g.p);
+  if (g.p.mag <= 0) w.c.ammo = common(g);
+  w.c.fire = aimAt(g, b, w, chest(foe), 0.28) && g.p.mag > 0;
+  if (d < 5 || foe.state === 'wind') w.away = foe;
+  else w.go = null;
+}
+
+// What the rule of the anomaly asks of someone who knows it
+function respect(g: Game, w: Will, foe: Foe | null): void {
+  const a = g.anomaly;
+  const p = g.p;
+  const near = isOut(g) && a.state !== 'bound' && sameFloor(a, p) ? flat(a, p) : Infinity;
+  if (a.kind === 'mikaeri') {
+    if (near > 16 || !sees(g.school, eyeOf(p), above(a, 1.4)) || (foe && flat(foe, p) < 5)) return;
+    w.look = above(a, 1.4);
+    w.c.fire = false;
+    w.c.aim = false;
+    // it cannot touch whoever looks at it: past it, as long as the eyes hold
+    if (near < 1.6) w.away = a;
+  } else if (a.kind === 'yobigoe') {
+    if (near > 15) return;
+    w.c.crouch = true;
+    if (!foe || flat(foe, p) > 4) w.c.fire = false;
+    // so near that even a soft step is heard: stand, and let it pass
+    if (near < 2.8 && a.state === 'roam') {
+      w.go = null;
+      w.away = null;
+      return;
+    }
+    // off the line between it and what it heard
+    if (near < 1.9 || (a.state === 'hunt' && a.goal && flat(a.goal, p) < 2.5)) {
+      w.away = a.goal && flat(a.goal, p) < 2.5 && near > 3 ? a.goal : a;
+      w.c.crouch = near > 2.2;
+    }
+  } else {
+    const dark = near < 27;
+    if (dark === p.torch) w.c.light = true;
+    if (!dark) return;
+    if (!foe || flat(foe, p) > 5) w.c.fire = false;
+    if (near < 1.8) w.away = a;
+  }
+}
+function lure(g: Game, b: Bot, w: Will): void {
+  const a = g.anomaly;
+  const p = g.p;
+  if (!g.altar) return;
+  if (a.kind === 'mikaeri') {
+    // the back to it, until it stands in the field
+    if (isOut(g) && flat(a, g.altar) > SEAL.field - 1) w.look = { x: p.x * 2 - a.x, y: p.y + 1.5, z: p.z * 2 - a.z };
+  } else if (a.kind === 'yobigoe') w.c.bell = isOut(g) && a.state === 'roam' && p.bellT > 5;
+  else if (!p.torch && b.waitT <= 0) {
+    w.c.light = true;
+    b.waitT = 1;
+  }
+}
+function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
+  const a = g.anomaly;
+  const p = g.p;
+  const bind = g.chosen.bind;
+  if (!bind || !g.chosen.place) return;
+  if (b.slip) {
+    const wrong = { kind: KINDS, bind: SEALS, calm: g.relics, place: [] }[b.slip].find(
+      v => v !== g.truth[b.slip ?? 'kind'],
+    );
+    if (wrong) Object.assign(g.chosen, { [b.slip]: wrong });
+    b.slip = null;
+  }
+  if (altarPlace(g)) {
+    w.go = null;
+    w.c.use = !foe;
+    return;
+  }
+  if (!g.altar || g.altar.place !== g.chosen.place) return;
+  if (flat(p, g.altar) < 1.8) w.go = null;
+  const close = foe && flat(foe, p) < 5 ? foe : null;
+  if (a.bind < 20 && p.mag > 0) b.tops = true;
+  if (a.bind > 85) b.tops = false;
+  if (canChant(g) && !close && !b.tops) {
+    // the pause to put a magazine in is while the binding is still strong
+    if (p.mag < 8 && a.bind > 40 && p.reserve[bind] > 0) w.c.ammo = bind;
+    w.look = above(a, 1.4);
+    w.c.use = true;
+    return;
+  }
+  if (close && (a.state === 'bound' || !isOut(g) || flat(a, p) > 5)) {
+    fight(g, b, w, close);
+    if (p.mag <= 0) w.c.ammo = bind;
+    if (a.state === 'bound') w.away = null;
+    return;
+  }
+  const inReach = isOut(g) && flat(a, g.altar) < SEAL.field - 0.3 && sameFloor(a, g.altar);
+  if (inReach) {
+    if (load(g, w, bind)) {
+      const on = aimAt(g, b, w, above(a, 1.1), 0.25);
+      w.c.fire = on;
+    } else w.look = above(a, 1.4);
+    if (a.state === 'bound') w.look = above(a, 1.4);
+    else if (flat(a, p) < 2.5 && a.kind !== 'mikaeri') w.away = a;
+    return;
+  }
+  if (foe && flat(foe, p) < 8) fight(g, b, w, foe);
+  else load(g, w, bind, 24);
+  lure(g, b, w);
+}
+function testPool(g: Game, b: Bot, w: Will, pool: Prop): void {
+  const kind = g.left.bind[0];
+  if (flat(pool, g.p) > 3.5 || !sees(g.school, eyeOf(g.p), above(pool, 0.1))) return;
+  w.go = null;
+  if (load(g, w, kind)) w.c.fire = aimAt(g, b, w, above(pool, 0.02), 0.3, true);
+  else w.look = above(pool, 0.1);
+}
+function work(g: Game, b: Bot, w: Will, job: Job, foe: Foe | null): void {
+  const p = g.p;
+  if (job.do === 'seal') seal(g, b, w, foe);
+  else if (job.do === 'pool' && !foe) testPool(g, b, w, job.prop);
+  else if (job.do === 'ring' && flat(job.at, p) < 3 && sameFloor(job.at, p)) {
+    w.c.bell = true;
+    if (p.bellT > 2.5) b.rungAt.push(vec(p));
+  } else if ((job.do === 'prop' || job.do === 'leave') && g.near && g.near.kind !== 'switch') {
+    if (g.near.id !== job.prop.id && flat(job.prop, p) > 1.6) return;
+    w.go = null;
+    w.look = above(job.prop, 0.9);
+    w.c.use = !foe || job.do === 'leave';
+  }
+}
+function jobDone(g: Game, b: Bot, job: Job): boolean {
+  if (g.stage === 'leave') return job.do !== 'leave';
+  if (job.do === 'room') return b.seen.has(job.room);
+  if (job.do === 'ring') return b.rungAt.some(r => flat(r, job.at) < 4 && sameFloor(r, job.at));
+  if (job.do === 'seal') {
+    if (!sealable(g)) return true;
+    const m = missing(g);
+    return (m !== null && m !== 'altar') || flat(job.at, placeVec(g, g.chosen.place as PlaceId)) > 0.1; // place is set when nothing but the altar is missing
+  }
+  return job.prop.done || (job.do !== 'leave' && !wanted(g, b, job.prop));
+}
+// a ring on the way, where it may tell something new
+function ringOnWay(g: Game, b: Bot, w: Will, foe: Foe | null): void {
+  if (b.style !== 'careful' || g.left.place.length < 2 || foe || isOut(g) || g.p.bellT < 3 || g.t < 20) return;
+  if (b.rungAt.some(r => earshot(r, g.p) < 11)) return;
+  w.c.bell = true;
+  b.rungAt.push(vec(g.p));
+}
+function steer(g: Game, b: Bot, w: Will, dt: number): void {
+  const p = g.p;
+  let dx = 0;
+  let dz = 0;
+  if (w.away) {
+    const d = Math.max(0.01, flat(w.away, p));
+    dx = (p.x - w.away.x) / d;
+    dz = (p.z - w.away.z) / d;
+    // along the wall rather than into it
+    if (!sees(g.school, above(p, 1), { x: p.x + dx, y: p.y + 1, z: p.z + dz })) [dx, dz] = [-dz, dx];
+  } else if (w.go) {
+    const to = headFor(g, b.walker, p, w.go, dt);
+    const d = to ? flat(to, p) : 0;
+    if (to && d > 0.05) {
+      dx = (to.x - p.x) / d;
+      dz = (to.z - p.z) / d;
+    }
+  }
+  const moving = dx !== 0 || dz !== 0;
+  if (b.errT <= 0) {
+    b.errT = 0.25;
+    b.errX = b.rng.rand(-HAND, HAND);
+    b.errY = b.rng.rand(-HAND, HAND);
+  }
+  const eye = eyeOf(p);
+  if (w.look) {
+    const yaw = yawToward(w.look.x - eye.x, w.look.z - eye.z) + b.errX;
+    const pitch = Math.atan2(w.look.y - eye.y, Math.max(0.3, flat(w.look, eye))) + b.errY;
+    b.yaw = turnToward(b.yaw, yaw, TURN * dt);
+    b.pitch += Math.max(-TURN * dt, Math.min(TURN * dt, pitch - b.pitch));
+  } else {
+    if (moving) b.yaw = turnToward(b.yaw, yawToward(dx, dz), TURN * dt);
+    b.pitch *= 0.9;
+  }
+  w.c.yaw = b.yaw;
+  w.c.pitch = b.pitch;
+  w.c.mx = dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw);
+  w.c.mz = -dx * Math.sin(b.yaw) - dz * Math.cos(b.yaw);
+}
+export function think(g: Game, b: Bot, dt: number): Controls {
+  const p = g.p;
+  b.yaw += p.kick?.side ?? 0;
+  b.pitch += p.kick?.up ?? 0;
+  b.errT -= dt;
+  b.waitT -= dt;
+  b.jobT += dt;
+  const room = roomAt(g.school, p.x, p.z, p.y);
+  if (room && !b.seen.has(room)) {
+    b.seen.add(room);
+    b.pauseT = LOOK;
+  }
+  if (g.clues.length > b.clues) {
+    b.clues = g.clues.length;
+    b.pauseT = READ;
+  }
+  if (!b.job || jobDone(g, b, b.job)) {
+    b.job = pickJob(g, b);
+    b.jobT = 0;
+    b.walker = newWalker();
+  } else if (b.jobT > 45 && (b.job.do === 'prop' || b.job.do === 'pool')) {
+    b.skip.add(b.job.prop.id);
+    b.job = null;
+  }
+  const c: Controls = {
+    ...{ mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, fire: false, aim: false, sprint: false, crouch: false },
+    ...{ use: false, reload: false, ammo: null, light: false, bell: false, heal: false },
+  };
+  const w: Will = { go: b.job?.at ?? null, away: null, look: null, c };
+  const foe = threat(g);
+  if (foe || isOut(g) || g.stage === 'leave') b.pauseT = 0;
+  b.pauseT -= dt;
+  if (b.pauseT > 0) w.go = null;
+  const sealing = b.job?.do === 'seal' && !!g.altar && flat(p, g.altar) < 12 && sameFloor(p, g.altar);
+  if (foe && !sealing && b.job?.do !== 'leave') fight(g, b, w, foe);
+  if (b.job) work(g, b, w, b.job, foe);
+  const calm = !foe && p.doing === 'none' && !(sealing && isOut(g));
+  if (calm && p.hp <= 55 && p.bandages > 0) c.heal = true;
+  else if (calm && !sealing && b.job?.do !== 'pool' && (p.ammo !== common(g) || p.mag < 12)) c.ammo = common(g);
+  ringOnWay(g, b, w, foe);
+  const a = g.anomaly;
+  if (b.wise && !sealing) respect(g, w, foe);
+  else if (!b.wise && !foe && isOut(g) && flat(a, p) < 10) c.fire = aimAt(g, b, w, above(a, 1.1), 0.25);
+  // runs only when it is after nothing and nothing listens
+  c.sprint = !w.look && !c.crouch && b.job?.do === 'leave';
+  steer(g, b, w, dt);
+  if (offAngle(p, { x: p.x + p.vx, y: 0, z: p.z + p.vz }) > 1) c.sprint = false;
+  if (g.p.mag > GUN.mag) throw new Error('the magazine holds too much');
+  return c;
+}
