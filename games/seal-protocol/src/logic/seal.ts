@@ -65,6 +65,7 @@ function breakLoose(g: Game): void {
   m.spawnT = 0;
   a.state = 'gone';
   a.stateT = 0;
+  m.anomaly.dazeT = 0;
   m.anomaly.waitT = ANOMALY.altarRest;
   g.emit({ type: 'anomaly', what: 'rage' });
 }
@@ -115,6 +116,7 @@ export function bindHit(g: Game, ammo: AmmoId): void {
     return;
   }
   a.state = 'bound';
+  mindOf(g).anomaly.dazeT = 0;
   a.stateT = 0;
   a.goal = null;
   mindOf(g).risen = 0;

@@ -5,8 +5,9 @@ import { mindOf, newWalker } from './mind.ts';
 import { canStand, walkLengths } from './path.ts';
 import { RULES } from './rules.ts';
 import { isSealing, sealTune, snuff } from './seal.ts';
-import { floorAt, ray, sees, spotVec } from './space.ts';
+import { floorAt, moveBody, ray, sees, spotVec } from './space.ts';
 import { addTaint, hurtPlayer, levelOf } from './state.ts';
+import { turnToward, yawToward } from '@engine/core/index.ts';
 import type { Anomaly, AnomalyState, Game, GameEvent, Vec } from './types.ts';
 import { walkTo } from './walker.ts';
 import { isOut, watched } from './watch.ts';
@@ -73,7 +74,18 @@ function comeIn(g: Game, at: Vec, stayT: number): void {
   a.goal = null;
   if (a.kind !== 'hikui') a.charge = 0;
   m.walker = newWalker();
-  Object.assign(m, { stayT, stareT: 0, slowT: 0, hurt: 0, eatT: 0, seenT: 99, stroll: null, openT: 0, creepT: 0 });
+  Object.assign(m, {
+    stayT,
+    stareT: 0,
+    slowT: 0,
+    hurt: 0,
+    eatT: 0,
+    seenT: 99,
+    stroll: null,
+    openT: 0,
+    creepT: 0,
+    dazeT: 0,
+  });
   setState(g, 'roam', 'appear');
 }
 // A place in the player's view for the first sight. One of the spots at first; later whatever lies ahead.
@@ -171,8 +183,32 @@ function blow(g: Game): void {
     g.emit({ type: 'eaten', at: vec(p), room: null });
     g.emit({ type: 'torch', on: false });
   }
-  const [least, most] = isSealing(g) ? ANOMALY.goneAltar : ANOMALY.goneSec;
-  leave(g, g.rng.rand(least, most));
+  if (!isSealing(g)) {
+    leave(g, g.rng.rand(ANOMALY.goneSec[0], ANOMALY.goneSec[1]));
+    return;
+  }
+  const m = mind.anomaly;
+  m.dazeT = ANOMALY.dazeSec;
+  m.restT = ANOMALY.blowRest;
+  m.before = 'roam';
+  a.bind *= ANOMALY.blowKeeps;
+  a.goal = null;
+  if (a.kind === 'yobigoe') a.charge = 0;
+  setState(g, 'reel', 'reel');
+}
+// Turned away and backing off after its own blow, no farther than just outside the field
+function daze(g: Game, dt: number): void {
+  const a = g.anomaly;
+  setOpen(g, false);
+  if (a.kind === 'mikaeri' && watched(g)) return;
+  const d = Math.max(0.01, flat(a, g.p));
+  const x = (a.x - g.p.x) / d;
+  const z = (a.z - g.p.z) / d;
+  a.yaw = turnToward(a.yaw, yawToward(x, z), 5 * dt);
+  const step = ANOMALY.dazeSpeed * dt;
+  const next = { x: a.x + x * step, y: a.y, z: a.z + z * step };
+  if (g.altar && flat(next, g.altar) > SEAL.field + ANOMALY.dazeBack) return;
+  moveBody(g.school, a, x * step, z * step, BODY.r);
 }
 function come(g: Game, dt: number): void {
   const a = g.anomaly;
@@ -180,6 +216,13 @@ function come(g: Game, dt: number): void {
   m.stayT -= dt;
   m.slowT -= dt;
   m.hurtT -= dt;
+  m.restT -= dt;
+  if (m.dazeT > 0) {
+    m.dazeT -= dt;
+    daze(g, dt);
+    if (m.dazeT <= 0) setState(g, m.before);
+    return;
+  }
   if (m.show === 'on') {
     if (watched(g)) m.showT += dt;
     if (endShow(g)) return;
@@ -201,7 +244,14 @@ function come(g: Game, dt: number): void {
   const slow = a.state === 'reel' ? ANOMALY.reelSpeed : m.slowT > 0 ? ANOMALY.hitSpeed : 1;
   const speed = plan.speed * slow * (1 + ANOMALY.wrathSpeed * a.wrath);
   if (plan.goal && speed > 0) walkTo(g, a, m.walker, plan.goal, speed, BODY.r, dt);
-  if (m.show === 'on' || !plan.touches || a.state === 'reel' || !sameFloor(a, g.p) || flat(a, g.p) > ANOMALY.reach)
+  if (
+    m.show === 'on' ||
+    !plan.touches ||
+    m.restT > 0 ||
+    a.state === 'reel' ||
+    !sameFloor(a, g.p) ||
+    flat(a, g.p) > ANOMALY.reach
+  )
     return;
   setState(g, 'strike', 'strike');
 }
@@ -218,7 +268,7 @@ export function updateAnomaly(g: Game, dt: number): void {
     snuff(g);
     return;
   }
-  a.bind = Math.max(0, a.bind - SEAL.slip * dt);
+  if (mindOf(g).anomaly.dazeT <= 0) a.bind = Math.max(0, a.bind - SEAL.slip * dt);
   if (a.state === 'hidden' || a.state === 'sign' || a.state === 'gone') away(g, dt);
   else if (a.state === 'strike') blow(g);
   else come(g, dt);
