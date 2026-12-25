@@ -40,7 +40,7 @@ test('the title offers the missions once the men are loaded, and the drill first
   expect(el<HTMLButtonElement>('#goBeach').disabled).toBe(false);
   // the rest open one after the other
   expect(el<HTMLButtonElement>('#goChurch').disabled).toBe(true);
-  expect(el('#title .lead b').textContent).toBe(t('title.lead3'));
+  expect(el('#title .lead b').textContent).toBe(t('title.how'));
 });
 test('the drill ends with the names of the squad, and goes on to the beach', () => {
   seedDice(3);
