@@ -61,6 +61,7 @@ export function finishProp(g: Game, prop: Prop): void {
     if (ruleOut(g, 'calm', prop.what)) clue = addClue(g, 'calm', prop.what, prop.what);
   } else if (prop.kind === 'relic' && isCalm(prop.what)) {
     g.relics.push(prop.what);
+    mindOf(g).risen = 0;
     addTaint(g, TAINT.relic);
   } else if (prop.kind === 'supply') takeSupply(g, prop.what);
   else if (prop.kind === 'loot') g.loot.push(prop.what);

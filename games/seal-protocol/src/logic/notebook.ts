@@ -1,10 +1,11 @@
 // The notebook: what the clues have crossed off, and the protocol being put together
 import { CALMS, KINDS, PLACES, SEALS } from '../data/ids.ts';
 import type { PlaceId } from '../data/ids.ts';
-import { BELL } from '../data/tune.ts';
+import { BELL, NEEDED, TAINT } from '../data/tune.ts';
 import { earshot, flat, sameFloor, vec } from './geom.ts';
 import { mindOf } from './mind.ts';
 import { spotVec } from './space.ts';
+import { addTaint } from './state.ts';
 import type { Candidates, Clue, Game, Protocol, Slot, Vec } from './types.ts';
 
 export const SLOTS: readonly Slot[] = ['kind', 'bind', 'calm', 'place'];
@@ -46,6 +47,9 @@ export function ruleOut(g: Game, slot: Slot, id: string): boolean {
 export function addClue(g: Game, slot: Slot, what: string, ruledOut: string | null): Clue {
   const clue: Clue = { slot, what, ruledOut, t: g.t };
   g.clues.push(clue);
+  const m = mindOf(g);
+  m.risen = 0;
+  addTaint(g, TAINT.clues[m.lesson] / NEEDED[m.lesson]);
   return clue;
 }
 // a clue that names the truth itself

@@ -1,5 +1,5 @@
 // The numbers that decide how a dive feels. Lengths in metres, times in seconds, angles in radians.
-import type { AmmoId, FoeKind, KindId } from './ids.ts';
+import type { AmmoId, FoeKind, KindId, Lesson } from './ids.ts';
 
 export const STEP = 1 / 60; // the fixed step of the rules
 
@@ -148,11 +148,14 @@ export const FOE = {
 };
 
 export const TAINT = {
-  perSec: 0.13,
+  perSec: 0.01, // time alone does next to nothing: whoever is lost loses nothing by it
+  // shared out over the clues that the lesson asks for
+  clues: { 1: 30, 2: 40, 3: 52 } satisfies Record<Lesson, number>,
+  shot: 0.07,
   levels: [30, 65],
-  bell: 0.8,
+  bell: 1,
   relic: 2,
-  wrong: 15,
+  wrong: 20,
   blow: 4, // the anomaly touched the player
   altar: 35, // setting the altar raises it at least to this
 };
@@ -162,10 +165,14 @@ export const DIRECTOR = {
   want: [1, 3, 5],
   every: [32, 17, 10],
   breath: 0.5, // of `every`: the least time between a shade falling and the next one
-  first: 12, // the first one rises this long after the start
-  onAltar: 2, // more of them once the altar stands
-  onChant: 3, // and more while the chant has begun
-  chantEvery: 5.5,
+  // how many may rise, by the level, before the player gets on (a clue, a relic, the altar); after that they are rare
+  budget: [2, 3, 5],
+  rare: 4, // times `every`
+  first: 15, // the first one rises this long after the start
+  // more of them once the altar stands, and more once the chant has begun; by the lesson
+  onAltar: { 1: 0, 2: 1, 3: 2 } satisfies Record<Lesson, number>,
+  onChant: { 1: 1, 2: 2, 3: 3 } satisfies Record<Lesson, number>,
+  chantEvery: { 1: 12, 2: 7, 3: 5.5 } satisfies Record<Lesson, number>,
   leaveWant: 5,
   leaveEvery: 5,
   lost: 38, // m: one that lost the player and is this far off is taken back
@@ -204,15 +211,20 @@ export const ANOMALY = {
   hitSpeed: 0.55, // ...to this share
   wrathSpeed: 0.22, // more speed at a wrath of 1
 };
+// Before its first visit the anomaly gives signs only, until both are over. The altar ends it as well.
+export const GRACE = { sec: 180, clues: 2 };
+// how many clues settle everything, by the lesson
+export const NEEDED = { 1: 4, 2: 7, 3: 10 };
 // The first sight of it: from afar, and it cannot touch the player yet
 export const SHOW = {
-  after: 35, // s into the dive
+  after: 6, // s after the first clue, or the altar
   every: 0.5, // s between two looks for a place
   far: [10, 32], // m: a spot this far off...
   cone: 0.9, // ...and this near to where the player looks (rad)
-  late: 65, // s: from then on any place will do that can be seen
+  late: 20, // s after that: from then on any place will do that can be seen
   least: 7, // m: and it is gone when the player is this near
   sec: 11,
+  tries: 4, // it comes no more often for a player who will not look
   seen: 1.2, // s in the player's view that count as seen
 };
 export const MIKAERI = {
@@ -258,24 +270,31 @@ export const SEAL = {
   altarReach: 2.2, // of the place
   field: 7, // m from the altar where the binding holds
   near: 20, // m: the player is at the sealing as long as the altar is this near
-  perHit: 9, // of the binding, a round of the chosen kind
   // the share that a round binds while the anomaly is not open. Mikaeri stands still for whoever shoots at it, and
   // yobigoe runs at them
   shut: { mikaeri: 0.3, yobigoe: 0.39, hikui: 0.34 } satisfies Record<KindId, number>,
+  perHit: 9, // of the binding, a round of the chosen kind
+  hold: 12.5, // 1/s: how fast the binding runs out once it holds
+  chantSec: 12,
   held: 0.75, // the same once it is bound: shooting the binding up again
   slip: 3, // 1/s: below 100 the binding slips away
-  hold: 12.5, // 1/s: how fast it runs out once it holds
   candleSec: 0.8, // to light them
   spareSec: 1,
   spare: 45, // rounds in the case, of the chosen kind
   spareAt: 15, // it opens when no more than this are left
-  chantSec: 12,
   chantReach: 3,
   chantCone: 1, // rad: the player must face it
   chantCalls: 2, // s: how often the chant is heard
   wrath: 0.34, // a wrong protocol
 };
 
+// what the lesson changes of it: the first one gives more time (`sealTune` in logic/seal.ts tells which holds)
+export type SealTune = Pick<typeof SEAL, 'perHit' | 'hold' | 'chantSec'>;
+export const SEAL_LESSON: Record<Lesson, SealTune> = {
+  1: { perHit: 12, hold: 8.3, chantSec: 8 },
+  2: SEAL,
+  3: SEAL,
+};
 export const LEAVE = { sec: 90, drain: 5 }; // after `sec` the falling school hurts, hp/s
 
 export const USE = {

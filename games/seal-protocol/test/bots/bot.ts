@@ -5,7 +5,7 @@ import type { Rng } from '@engine/core/index.ts';
 import { KINDS, SEALS } from '../../src/data/ids.ts';
 import type { AmmoId, PlaceId, SealId } from '../../src/data/ids.ts';
 import { FOE_TUNE, GUN, SEAL, STEP } from '../../src/data/tune.ts';
-import { altarPlace, altarUse, canChant, choose, missing } from '../../src/logic/dive.ts';
+import { altarPlace, altarUse, canChant, choose, leads, missing } from '../../src/logic/dive.ts';
 import { above, earshot, eyeOf, flat, offAngle, sameFloor, vec } from '../../src/logic/geom.ts';
 import { newWalker } from '../../src/logic/mind.ts';
 import type { Walker } from '../../src/logic/mind.ts';
@@ -16,7 +16,8 @@ import type { Controls, Foe, Game, Prop, Slot, Vec } from '../../src/logic/types
 import { headFor } from '../../src/logic/walker.ts';
 import { isOut } from '../../src/logic/watch.ts';
 
-export type Style = 'careful' | 'guess';
+// 'novice' goes by the rooms that `leads` names, reads slowly, strays, and learns the rule with the kind.
+export type Style = 'careful' | 'guess' | 'novice';
 type Job =
   | { do: 'room'; at: Vec; room: string }
   | { do: 'prop'; at: Vec; prop: Prop }
@@ -40,6 +41,7 @@ export interface Bot {
   errX: number;
   errY: number;
   waitT: number; // s until it handles the torch again
+  strayed: number; // the number of clues at which it last thought of straying
   pauseT: number; // s it still stands: looking round a new room, reading, opening the notebook
   clues: number; // that it has read
   wasted: number; // s it has shot at the anomaly before the altar stood
@@ -60,6 +62,7 @@ export const newBot = (g: Game, style: Style, seed: number, wise = true): Bot =>
     errX: 0,
     errY: 0,
     waitT: 0,
+    strayed: -1,
     pauseT: 0,
     clues: 0,
     wasted: 0,
@@ -78,12 +81,14 @@ const LOOK = 3; // s to look round a new room
 const READ = 5; // s to read a clue and think about it
 const REACT = 0.3; // s until it sees that the anomaly is open
 const GIVE_UP = 3; // s of fire until it sees that rounds do not end the anomaly
+const STRAY = 0.3; // of the times it goes to a new room
+const NOVICE = { look: 8, read: 8, hand: 0.03, react: 0.6 };
 const FIGHT = 14; // m: shades nearer than this are shot at
 
 const known = (g: Game, b: Bot): Prop[] =>
   g.props.filter(p => !p.done && b.seen.has(p.room) && !b.skip.has(p.id) && p.kind !== 'switch' && p.kind !== 'exit');
 function wanted(g: Game, b: Bot, p: Prop): boolean {
-  const careful = b.style === 'careful';
+  const careful = b.style !== 'guess';
   const here = flat(p, g.p) < 9 && sameFloor(p, g.p);
   if (p.kind === 'trace') return careful && g.left.kind.length > 1;
   if (p.kind === 'pool') return careful && g.left.bind.length > 1;
@@ -115,6 +120,27 @@ function guess(g: Game, b: Bot): void {
 const sealable = (g: Game): boolean =>
   g.chosen.bind !== null &&
   (!g.altar?.caseUsed || rounds(g, g.chosen.bind) >= (g.altar.place === g.chosen.place ? 1 : 20));
+// To the first room that `leads` names; now and then into another one before it
+function follow(g: Game, b: Bot): Job | null {
+  const list = leads(g).filter(l => !b.seen.has(l.room) || l.slot === 'place');
+  if (!list.length) return null;
+  const rooms = g.school.rooms.filter(r => r.kind !== 'stairs' && !b.seen.has(r.id));
+  const [lead] = list;
+  if (b.strayed !== g.clues.length && rooms.length) {
+    b.strayed = g.clues.length;
+    const others = rooms.filter(r => r.id !== lead.room);
+    if (others.length && b.rng.next() < STRAY) {
+      const r = nearestBy(g, b.rng.shuffle(others).slice(0, 4), middle) ?? others[0];
+      return { do: 'room', at: middle(r), room: r.id };
+    }
+  }
+  const room = g.school.rooms.find(r => r.id === lead.room);
+  if (lead.slot === 'place') {
+    const place = g.left.place.find(p => g.school.places[p].room === lead.room);
+    return place ? { do: 'ring', at: placeVec(g, place) } : null;
+  }
+  return room ? { do: 'room', at: middle(room), room: room.id } : null;
+}
 function pickJob(g: Game, b: Bot): Job {
   if (g.stage === 'leave') {
     const exit = nearestBy(
@@ -136,6 +162,10 @@ function pickJob(g: Game, b: Bot): Job {
     vec,
   );
   if (prop) return { do: prop.kind === 'pool' ? 'pool' : 'prop', at: vec(prop), prop };
+  if (b.style === 'novice') {
+    const job = follow(g, b);
+    if (job) return job;
+  }
   const room = nearestBy(
     g,
     g.school.rooms.filter(r => r.kind !== 'stairs' && !b.seen.has(r.id)),
@@ -143,7 +173,7 @@ function pickJob(g: Game, b: Bot): Job {
   );
   if (room) return { do: 'room', at: middle(room), room: room.id };
   // everything was seen: the bell at the places that are left, then luck
-  const place = b.style === 'careful' && g.left.place.length > 1 ? g.left.place : [];
+  const place = b.style !== 'guess' && g.left.place.length > 1 ? g.left.place : [];
   const rest = place.map(p => placeVec(g, p)).filter(p => !b.rungAt.some(r => flat(r, p) < 4 && sameFloor(r, p)));
   const ring = nearestBy(g, rest, p => p);
   if (ring) return { do: 'ring', at: ring };
@@ -335,7 +365,8 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
     w.go = null;
     return;
   }
-  if (flat(p, g.altar) < 1.8) w.go = null;
+  if (flat(p, g.altar) < 1.8 && sameFloor(p, g.altar)) w.go = null;
+  else if (!sameFloor(p, g.altar) && !foe) return;
   const close = foe && flat(foe, p) < 5 ? foe : null;
   if (a.bind < 20 && p.mag > 0) b.tops = true;
   if (a.bind > 85) b.tops = false;
@@ -355,7 +386,7 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
   }
   // the knowing keep their rounds until it is open, or bound and running out
   b.openT = a.open > 0 ? b.openT + STEP : 0;
-  if (b.wise && a.state !== 'bound' && b.openT < REACT && a.bind < 70) {
+  if (b.wise && a.state !== 'bound' && b.openT < (b.style === 'novice' ? NOVICE.react : REACT) && a.bind < 70) {
     if (foe && flat(foe, p) < 6) fight(g, b, w, foe);
     else if (load(g, w, bind, 16)) lure(g, b, w, g.altar);
     else if (isOut(g) && a.kind === 'mikaeri') w.look = above(a, 1.4);
@@ -434,8 +465,9 @@ function steer(g: Game, b: Bot, w: Will, dt: number): void {
   const moving = dx !== 0 || dz !== 0;
   if (b.errT <= 0) {
     b.errT = 0.25;
-    b.errX = b.rng.rand(-HAND, HAND);
-    b.errY = b.rng.rand(-HAND, HAND);
+    const hand = b.style === 'novice' ? NOVICE.hand : HAND;
+    b.errX = b.rng.rand(-hand, hand);
+    b.errY = b.rng.rand(-hand, hand);
   }
   const eye = eyeOf(p);
   if (w.look) {
@@ -456,20 +488,24 @@ export function think(g: Game, b: Bot, dt: number): Controls {
   const p = g.p;
   b.yaw += p.kick?.side ?? 0;
   b.pitch += p.kick?.up ?? 0;
+  const novice = b.style === 'novice';
+  // the notebook tells the rule with the name
+  if (novice) b.wise = g.left.kind.length === 1;
   b.errT -= dt;
   b.waitT -= dt;
   b.jobT += dt;
   const room = roomAt(g.school, p.x, p.z, p.y);
   if (room && !b.seen.has(room)) {
     b.seen.add(room);
-    b.pauseT = LOOK;
+    b.pauseT = novice ? NOVICE.look : LOOK;
   }
   if (g.clues.length > b.clues) {
     b.clues = g.clues.length;
-    b.pauseT = READ;
+    b.pauseT = novice ? NOVICE.read : READ;
   }
   if (!b.job || jobDone(g, b, b.job)) {
     b.job = pickJob(g, b);
+    b.hide = null;
     b.jobT = 0;
     b.walker = newWalker();
   } else if (b.jobT > 45 && (b.job.do === 'prop' || b.job.do === 'pool')) {

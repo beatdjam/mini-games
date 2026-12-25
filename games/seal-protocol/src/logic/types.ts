@@ -88,6 +88,11 @@ export interface Protocol {
   place: PlaceId | null;
 }
 export type Slot = keyof Protocol;
+// where a clue for a slot that is still open can be found
+export interface Lead {
+  slot: Slot;
+  room: RoomId;
+}
 export interface Candidates {
   kind: KindId[];
   bind: SealId[];
@@ -143,6 +148,9 @@ export interface Clue {
   t: number;
 }
 
+export type BindFault = 'ammo' | 'far' | 'closed';
+// the one thing to do next at the altar: change the rounds, bring it near, shoot it, step to the altar, turn to it, chant
+export type SealStep = 'ammo' | 'lure' | 'bind' | 'near' | 'face' | 'chant';
 export type GameEvent =
   | {
       type: 'shot';
@@ -150,6 +158,9 @@ export type GameEvent =
       from: Vec;
       to: Vec;
       hit: 'none' | 'wall' | 'foe' | 'head' | 'shroud' | 'anomaly' | 'pool';
+      // a hit on the anomaly while the altar stands that did not bind in full: another kind of round than the chosen one,
+      // the anomaly too far from the altar, or not open (it binds a little)
+      why?: BindFault;
     }
   | { type: 'dry' } // the trigger, and no round
   | { type: 'reload'; phase: 'start' | 'end'; ammo: AmmoId }

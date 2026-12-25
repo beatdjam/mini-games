@@ -1,12 +1,12 @@
 // The one rule that each anomaly goes by, and that keeping to it is safe
 import { expect, test } from 'vitest';
 import { KINDS } from '../../src/data/ids.ts';
-import { ANOMALY, MIKAERI, SHOW } from '../../src/data/tune.ts';
+import { ANOMALY, GRACE, MIKAERI, SHOW } from '../../src/data/tune.ts';
 import { flat, vec } from '../../src/logic/geom.ts';
 import { mindOf } from '../../src/logic/mind.ts';
 import { watched } from '../../src/logic/watch.ts';
 import { altarUse } from '../../src/logic/dive.ts';
-import { placeVec } from '../../src/logic/notebook.ts';
+import { addClue, placeVec } from '../../src/logic/notebook.ts';
 import { moveBody } from '../../src/logic/space.ts';
 import { heard, letIn, put, quiet, run } from '../bots/kit.ts';
 import type { Scene } from '../bots/kit.ts';
@@ -117,21 +117,43 @@ test('rounds do not end it: they slow it and make it reel', () => {
   expect(heard(s, 'anomaly').some(e => e.what === 'reel')).toBe(true);
   expect(s.g.anomaly.state).not.toBe('gone');
 });
-test('it gives signs at first, visits when the taint grows, and stays when it is high', () => {
+test('nothing is heard of it before the first clue; then signs, then visits once the player has got on', () => {
   const s = quiet(2, 'yobigoe');
-  mindOf(s.g).anomaly.waitT = 1;
-  put(s.g.p, 9.5, 0, 7);
-  run(s.g, 6, { crouch: true });
-  expect(heard(s, 'anomaly').map(e => e.what)).toEqual(['sign']);
-  s.g.taint = 40;
-  mindOf(s.g).anomaly.waitT = 0;
-  run(s.g, ANOMALY.staySec + 2, { crouch: true });
-  expect(heard(s, 'anomaly').map(e => e.what)).toContain('gone');
-  s.g.taint = 80;
-  mindOf(s.g).anomaly.waitT = 0;
+  const { g } = s;
+  const m = mindOf(g).anomaly;
+  m.waitT = 1;
+  put(g.p, 9.5, 0, 7);
+  run(g, 60, { crouch: true });
+  expect(heard(s, 'anomaly')).toHaveLength(0);
+  addClue(g, 'kind', 'yobigoe', null);
+  m.show = 'done';
+  m.waitT = 0;
+  g.taint = 40;
+  run(g, 1, { crouch: true });
+  expect(words(s)).toEqual(['sign']);
+  // time alone does not bring it, nor do clues alone
+  g.t = GRACE.sec + 1;
+  run(g, 40, { crouch: true });
+  expect(words(s)).not.toContain('appear');
+  addClue(g, 'kind', 'yobigoe', null);
+  g.t = 60;
+  run(g, 40, { crouch: true });
+  expect(words(s)).not.toContain('appear');
+  g.t = GRACE.sec + 1;
+  run(g, 25 + ANOMALY.staySec, { crouch: true });
+  expect(words(s)).toEqual(expect.arrayContaining(['appear', 'gone']));
+  g.taint = 80;
+  m.waitT = 0;
   s.events.length = 0;
-  run(s.g, ANOMALY.staySec + 10, { crouch: true });
-  expect(heard(s, 'anomaly').map(e => e.what)).not.toContain('gone');
+  run(g, ANOMALY.staySec + 10, { crouch: true });
+  expect(words(s)).not.toContain('gone');
+});
+test('it never comes near before it was seen from afar, not even at the altar', () => {
+  const s = withAltar('mikaeri');
+  mindOf(s.g).anomaly.waitT = 0;
+  run(s.g, 12);
+  expect(mindOf(s.g).anomaly.show).not.toBe('done');
+  expect(s.g.p.hp).toBe(100);
 });
 
 // an altar at the shrine, with the player a step from it
@@ -198,11 +220,12 @@ test("hikui is open while it eats the altar's candles, which can be lit again", 
   expect(g).toMatchObject({ anomaly: { open: 0, charge: 0.25 }, altar: { candles: false }, p: { hp: 100 } });
   expect(altarUse(g)).toBe('candles');
 });
-test('its first sight comes early, from afar, and it goes before it can touch', () => {
+test('its first sight comes soon after the first clue, from afar, and it goes before it can touch', () => {
   for (const kind of KINDS) {
     const s = quiet(4, kind);
     const { g } = s;
     put(g.p, 3, 0, 10.7);
+    addClue(g, 'kind', kind, null);
     let first = 0;
     let nearest = Infinity;
     // walks up and down the corridor, right into it
@@ -214,7 +237,7 @@ test('its first sight comes early, from afar, and it goes before it can touch', 
       nearest = Math.min(nearest, flat(g.p, g.anomaly));
     });
     expect(first).toBeGreaterThan(SHOW.after - 1);
-    expect(first).toBeLessThan(90);
+    expect(first).toBeLessThan(60);
     expect(nearest).toBeGreaterThan(SHOW.least - 0.2);
     expect(g.p.hp).toBe(100);
   }

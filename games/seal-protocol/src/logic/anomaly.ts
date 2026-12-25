@@ -1,10 +1,10 @@
 // The anomaly's comings and goings, its blow, and the binding running out. How it moves is in rules.ts.
-import { ANOMALY, BODY, FOE, MIKAERI, SEAL, SHOW, TAINT } from '../data/tune.ts';
+import { ANOMALY, BODY, FOE, GRACE, MIKAERI, SEAL, SHOW, TAINT } from '../data/tune.ts';
 import { above, eyeOf, flat, lookDir, offAngle, sameFloor, vec } from './geom.ts';
 import { mindOf, newWalker } from './mind.ts';
 import { canStand, walkLengths } from './path.ts';
 import { RULES } from './rules.ts';
-import { isSealing, snuff } from './seal.ts';
+import { isSealing, sealTune, snuff } from './seal.ts';
 import { floorAt, ray, sees, spotVec } from './space.ts';
 import { addTaint, hurtPlayer, levelOf } from './state.ts';
 import type { Anomaly, AnomalyState, Game, GameEvent, Vec } from './types.ts';
@@ -64,8 +64,6 @@ function appear(g: Game): void {
     m.waitT = 1;
     return;
   }
-  // a visit of its own takes the place of the first sight
-  m.show = 'done';
   comeIn(g, at, ANOMALY.staySec);
 }
 function comeIn(g: Game, at: Vec, stayT: number): void {
@@ -87,7 +85,7 @@ function openSpot(g: Game): Vec | null {
     .map(s => spotVec(g.school, s))
     .filter(s => sameFloor(s, g.p) && offAngle(g.p, s) < SHOW.cone && inView(s));
   if (spots.length) return g.rng.pick(spots);
-  if (g.t < SHOW.late) return null;
+  if (mindOf(g).anomaly.dueT < SHOW.after + SHOW.late) return null;
   let best: Vec | null = null;
   for (let off = -MIKAERI.cone; off <= MIKAERI.cone; off += MIKAERI.cone / 6) {
     const dir = lookDir(g.p.yaw + off, 0);
@@ -102,7 +100,9 @@ function openSpot(g: Game): Vec | null {
 // whether its first sight begins now
 function shows(g: Game, dt: number): boolean {
   const m = mindOf(g).anomaly;
-  if (m.show !== 'wait' || g.t < SHOW.after || g.altar) return false;
+  if (m.show !== 'wait' || !(g.clues.length || g.altar)) return false;
+  m.dueT += dt;
+  if (m.dueT < SHOW.after) return false;
   m.showT -= dt;
   if (m.showT > 0) return false;
   m.showT = SHOW.every;
@@ -117,10 +117,17 @@ function shows(g: Game, dt: number): boolean {
 function endShow(g: Game): boolean {
   const m = mindOf(g).anomaly;
   if (m.stayT > 0 && flat(g.anomaly, g.p) > SHOW.least) return false;
-  m.show = m.showT >= SHOW.seen ? 'done' : 'wait';
+  if (m.showT < SHOW.seen) m.tries++;
+  m.show = m.showT >= SHOW.seen || m.tries >= SHOW.tries ? 'done' : 'wait';
   m.showT = SHOW.every;
   leave(g, g.altar ? ANOMALY.altarRest : g.rng.rand(ANOMALY.signEvery[0], ANOMALY.signEvery[1]));
   return true;
+}
+// Whether it may come near by now. Not before the player has seen it from afar, and had the time to find something.
+function mayVisit(g: Game): boolean {
+  if (mindOf(g).anomaly.show !== 'done') return false;
+  if (g.altar) return true;
+  return levelOf(g.taint) > 0 && g.t >= GRACE.sec && g.clues.length >= GRACE.clues;
 }
 function away(g: Game, dt: number): void {
   const a = g.anomaly;
@@ -129,13 +136,13 @@ function away(g: Game, dt: number): void {
   m.waitT -= dt;
   if (a.state === 'sign' && a.stateT > ANOMALY.signSec) setState(g, 'hidden');
   if (m.waitT > 0) return;
-  if (levelOf(g.taint) > 0 || g.altar) {
+  if (mayVisit(g)) {
     appear(g);
     return;
   }
   m.waitT = g.rng.rand(ANOMALY.signEvery[0], ANOMALY.signEvery[1]);
   const at = hiddenSpot(g, ANOMALY.signNear[0], ANOMALY.signNear[1]);
-  if (!at) return;
+  if (!at || !g.clues.length) return;
   Object.assign(a, at);
   setState(g, 'sign', 'sign');
 }
@@ -204,7 +211,7 @@ export function updateAnomaly(g: Game, dt: number): void {
   if (!isOut(g) || a.state === 'bound' || a.state === 'strike') setOpen(g, false);
   if (a.state === 'sealed') return;
   if (a.state === 'bound') {
-    a.bind -= SEAL.hold * dt;
+    a.bind -= sealTune(g).hold * dt;
     if (a.bind > 0) return;
     a.bind = 0;
     setState(g, 'hunt', 'loose');

@@ -13,3 +13,5 @@ export type PlaceId = (typeof PLACES)[number];
 export const FOES = ['shade', 'crawler', 'veil'] as const;
 export type FoeKind = (typeof FOES)[number];
 export type RoomId = string;
+// How much of the protocol is left to find out: 1 the kind and the binding, 2 the relic too, 3 all four
+export type Lesson = 1 | 2 | 3;

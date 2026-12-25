@@ -6,6 +6,7 @@ import type { School } from './types.ts';
 export const KUZE_SPOTS: School['spots'] = {
   // beside a wall that people pass
   trace: [
+    spot('office', 0, 8.6, 7.5, EAST),
     spot('entrance', 0, 0.55, 5.2, EAST),
     spot('hall1', 0, 17.3, 0.5, SOUTH),
     spot('hall1', 0, -21.15, 0.5, SOUTH),

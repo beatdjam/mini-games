@@ -1,11 +1,12 @@
 // The rifle: its aim, its rounds and what they meet
 import type { AmmoId } from '../data/ids.ts';
-import { ANOMALY, FOE, FOE_TUNE, GUN, MOVE, POOL } from '../data/tune.ts';
+import { ANOMALY, FOE, FOE_TUNE, GUN, MOVE, POOL, TAINT } from '../data/tune.ts';
 import { eyeOf, flat, lookDir, vec } from './geom.ts';
 import { makeNoise, mindOf } from './mind.ts';
 import { addClue, prove, ruleOut } from './notebook.ts';
 import { ray } from './space.ts';
-import { bindHit } from './seal.ts';
+import { addTaint } from './state.ts';
+import { bindFault, bindHit } from './seal.ts';
 import { shootFoe } from './foes.ts';
 import type { Controls, Foe, Game, GameEvent, Prop, Vec } from './types.ts';
 import { isOut } from './watch.ts';
@@ -124,7 +125,8 @@ export function sendRound(g: Game, from: Vec, dir: Vec, ammo: AmmoId): void {
         : wall.what === 'none'
           ? 'none'
           : 'wall';
-  g.emit({ type: 'shot', ammo, from: vec(from), to, hit });
+  const why = anomaly ? bindFault(g, ammo) : null;
+  g.emit({ type: 'shot', ammo, from: vec(from), to, hit, ...(why && { why }) });
   if (pool) washPool(g, pool, ammo);
   if (!anomaly) return;
   const m = mindOf(g).anomaly;
@@ -168,4 +170,5 @@ export function updateTrigger(g: Game, c: Controls): void {
   };
   sendRound(g, eyeOf(p), dir, p.ammo);
   makeNoise(g, p, GUN.loud, 'shot');
+  addTaint(g, TAINT.shot);
 }
