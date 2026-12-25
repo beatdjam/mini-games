@@ -35,6 +35,8 @@ export interface Leg {
 export type Legs = Record<Side, Leg>;
 export interface Stance {
   ground: number; // the height under the man (m)
+  groundAt: (x: number, z: number) => number; // and anywhere near him
+  sink: number; // the hips are this much lower still, so the foot further down a slope reaches (m)
   yaw: number; // 0 looks to -z
   size: number;
   crouch: number; // 0 standing .. 1 down
@@ -87,8 +89,8 @@ export function hipDrop(crouch: number, still: number): number {
   return KNEEL_DROP * kneelOf(crouch, still) + STRIDE_DROP * crouch * (1 - still);
 }
 
-// Reads where the bones are, for a man the legs are not solved for (he lies on the ground).
-export function readLegs(legs: Legs): void {
+// Reads where the bones are.
+function readLegs(legs: Legs): void {
   for (const side of SIDES) {
     const leg = legs[side];
     leg.hipAt.setFromMatrixPosition(leg.upper.matrixWorld);
@@ -117,6 +119,16 @@ function ankleHeight(boot: THREE.Quaternion): number {
   const rise = bootAxis.set(0, 0, 1).applyQuaternion(boot).y;
   return Math.abs(BOOT.sole * upright) + Math.max(BOOT.heel * rise, -BOOT.toe * rise);
 }
+const SLOPE_OVER = 0.15; // the slope under a boot is taken from points this far around it (m)
+const slopeUp = new THREE.Vector3();
+const slopeTurn = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
+// how the ground at a point leans
+function slopeAt(groundAt: Stance['groundAt'], x: number, z: number): THREE.Quaternion {
+  const d = SLOPE_OVER;
+  slopeUp.set(groundAt(x - d, z) - groundAt(x + d, z), 2 * d, groundAt(x, z - d) - groundAt(x, z + d));
+  return slopeTurn.setFromUnitVectors(UP, slopeUp.normalize());
+}
 // Sets a bone's turn in the world; its parent's matrix is up to date, and its own is afterwards.
 function setWorldTurn(bone: THREE.Bone, to: THREE.Quaternion): void {
   if (bone.parent) bone.quaternion.copy(worldTurn(bone.parent, parentTurn).invert().multiply(to));
@@ -140,30 +152,34 @@ function placeKneelingFoot(leg: Leg, side: Side, s: Stance): void {
     // the knee rests a little ahead of the hip, and the shin lies back from it
     const thigh = leg.upperLength * s.size;
     const shin = leg.lowerLength * s.size;
-    const hipOverKnee = Math.min(thigh, leg.hipAt.y - s.ground - KNEE_HEIGHT);
+    const { x, z } = leg.hipAt;
+    const underKnee = s.groundAt(x, z);
+    const underFoot = s.groundAt(x - forward.x * shin, z - forward.z * shin);
+    const hipOverKnee = Math.min(thigh, leg.hipAt.y - underKnee - KNEE_HEIGHT);
     const kneeAhead = Math.sqrt(thigh * thigh - hipOverKnee * hipOverKnee);
-    const ankleOverKnee = ankleHeight(kneelBoot) - KNEE_HEIGHT;
+    const ankleOverKnee = Math.min(shin, underFoot + ankleHeight(kneelBoot) - underKnee - KNEE_HEIGHT);
     kneelAnkle.addScaledVector(forward, kneeAhead - Math.sqrt(shin * shin - ankleOverKnee * ankleOverKnee));
   }
 }
 
-// Call with the hips lowered by `hipDrop` and every matrix up to date. The matrices of the toes are left to the renderer.
+// the way the animation bends the knee, before anything moves
+function readBend({ hipAt, kneeAt, ankleAt }: Leg): void {
+  bend.copy(kneeAt).addScaledVector(hipAt, -0.5).addScaledVector(ankleAt, -0.5);
+  upperWay.copy(kneeAt).sub(hipAt).normalize();
+}
+// Call with the hips lowered by `hipDrop` and `sink`, and every matrix up to date. The matrices of the toes are left to
+// the renderer.
 export function poseLegs(legs: Legs, s: Stance): void {
   const kneel = kneelOf(s.crouch, s.still);
-  const drop = hipDrop(s.crouch, s.still) * s.size;
+  const drop = (hipDrop(s.crouch, s.still) + s.sink) * s.size;
   forward.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
   readLegs(legs);
   for (const side of SIDES) {
     const leg = legs[side];
-    const { hipAt, kneeAt, ankleAt, boot } = leg;
+    const { ankleAt, boot } = leg;
     outward.set(-forward.z, 0, forward.x).multiplyScalar(side === 'Left' ? -1 : 1);
-    // the way the animation bends the knee, before anything moves
-    bend
-      .copy(kneeAt)
-      .addScaledVector(hipAt, -0.5)
-      .addScaledVector(ankleAt, -0.5)
-      .addScaledVector(forward, NEAR_STRAIGHT);
-    upperWay.copy(kneeAt).sub(hipAt).normalize();
+    readBend(leg);
+    bend.addScaledVector(forward, NEAR_STRAIGHT);
     if (kneel > 0) {
       placeKneelingFoot(leg, side, s);
       boot.slerp(kneelBoot, kneel);
@@ -171,13 +187,15 @@ export function poseLegs(legs: Legs, s: Stance): void {
     }
     // the foot stays where the animation had it before the hips went down
     ankleAt.y += drop;
-    const rest = s.ground + ankleHeight(boot);
-    ankleAt.y = rest + Math.max(0, ankleAt.y - rest) * (1 - STEP_LOWER * s.crouch * (1 - s.still));
+    const flat = ankleHeight(boot);
+    const lifted = Math.max(0, ankleAt.y - s.ground - flat) * (1 - STEP_LOWER * s.crouch * (1 - s.still));
     if (kneel > 0) {
       ankleAt.x += (kneelAnkle.x - ankleAt.x) * kneel;
       ankleAt.z += (kneelAnkle.z - ankleAt.z) * kneel;
-      ankleAt.y += (rest - ankleAt.y) * kneel;
     }
+    // each boot has its own piece of ground: it stands as high as that is, and leans with it
+    ankleAt.y = s.groundAt(ankleAt.x, ankleAt.z) + flat + lifted * (1 - kneel);
+    boot.premultiply(slopeAt(s.groundAt, ankleAt.x, ankleAt.z));
     solve(leg, s.size);
   }
 }
@@ -200,4 +218,16 @@ function solve(leg: Leg, size: number): void {
   swing(leg.lower, lowerWay, lowerTo);
   setWorldTurn(leg.foot, turn.copy(leg.boot).multiply(leg.fromBoot));
   leg.ankleAt.setFromMatrixPosition(leg.foot.matrixWorld);
+}
+
+// The legs of a man on the ground: the fall ends with a foot in the air, so both are let down. `down` 0..1: how far he fell.
+export function layLegs(legs: Legs, size: number, down: number, groundAt: Stance['groundAt']): void {
+  readLegs(legs);
+  for (const side of SIDES) {
+    const leg = legs[side];
+    const { ankleAt, boot } = leg;
+    readBend(leg);
+    ankleAt.y += (groundAt(ankleAt.x, ankleAt.z) + ankleHeight(boot) - ankleAt.y) * down;
+    solve(leg, size);
+  }
 }
