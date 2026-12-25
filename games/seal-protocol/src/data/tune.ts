@@ -230,7 +230,7 @@ export const HIKUI = {
   flashSight: 14,
   nearDark: 1, // it feels the player this near, even in the dark
   lampPull: 0.6, // a lamp draws it as if it were this share of the distance
-  memory: 2.5, // s it keeps going to where a light was
+  memory: 8, // s it keeps going to where a light was
   eatSec: 2.5,
   eatReach: 1.6,
   bite: 0.25, // of `charge`, a lamp
