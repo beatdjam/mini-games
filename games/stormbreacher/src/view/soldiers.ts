@@ -239,8 +239,8 @@ function dressLimbs(s: SoldierView, limbs: SoldierLimbs): void {
   }
 }
 
-// those who have been brought in are out of their gear, and under a blanket
-const tucked = (person: Soldier): boolean => isWounded(person) && !person.outside && !person.dead;
+// those who have been brought in are out of their gear, and under a blanket; it stays over one who dies there
+const tucked = (person: Soldier): boolean => isWounded(person) && !person.outside;
 function tuckIn(s: SoldierView, limbs: SoldierLimbs): void {
   from.setFromMatrixPosition(s.bones.Spine2.matrixWorld);
   to.copy(s.legs.Left.ankleAt).add(s.legs.Right.ankleAt).multiplyScalar(0.5);
