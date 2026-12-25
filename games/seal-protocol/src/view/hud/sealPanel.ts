@@ -5,15 +5,21 @@ import { AMMO } from '../../data/ids.ts';
 import { SEAL } from '../../data/tune.ts';
 import { words } from '../../i18n/words.ts';
 import { altarUse, sealStep, sealTune } from '../../logic/dive.ts';
+import { flat, sameFloor } from '../../logic/geom.ts';
 import { isOut } from '../../logic/watch.ts';
 import type { Game } from '../../logic/types.ts';
 import { setClass, setStyle, setText, setWidth } from './text.ts';
 
+const SHADE_NEAR = 4.5; // m: a shade this close comes before the chant
+const HP_LOW = 40;
 const SHORT = 2.2; // s: the binding is about to slip
 
-export type Verb = 'swap' | 'spare' | 'wait' | 'lure' | 'shoot' | 'rebind' | 'closer' | 'face' | 'chantNow' | 'hold';
+export type Verb =
+  'clear' | 'heal' | 'swap' | 'spare' | 'wait' | 'lure' | 'shoot' | 'rebind' | 'closer' | 'face' | 'chantNow' | 'hold';
 // which of the four steps a verb belongs to: the rounds, the luring, the binding, the chant
 const STEP_OF: Record<Verb, number> = {
+  clear: 3, // (only while the anomaly is held: the shades are what breaks off a chant)
+  heal: 1,
   swap: 0,
   spare: 0,
   wait: 1,
@@ -26,12 +32,15 @@ const STEP_OF: Record<Verb, number> = {
   hold: 3,
 };
 const KEYS: Partial<Record<Verb, string>> = {
+  clear: 'key.fire',
+  heal: 'key.heal',
   shoot: 'key.fire',
   rebind: 'key.fire',
   chantNow: 'key.useHold',
   hold: 'key.useHold',
   spare: 'key.use',
 };
+const FIGHTS = ['walk', 'wind', 'strike'];
 const LURE_KEYS = { mikaeri: '', yobigoe: 'key.bell', hikui: 'key.use' };
 
 // null when nothing is to be done at an altar
@@ -43,9 +52,11 @@ export function verbNow(g: Game): Verb | null {
     const left = a.bind / sealTune(g).hold;
     const rest = sealTune(g).chantSec - altar.chant;
     if (left < SHORT && rest > left && p.ammo === chosen.bind) return 'rebind';
+    if (g.foes.some(f => FIGHTS.includes(f.state) && sameFloor(f, p) && flat(f, p) < SHADE_NEAR)) return 'clear';
     if (p.doing === 'chant') return 'hold';
     return step === 'near' ? 'closer' : step === 'face' ? 'face' : 'chantNow';
   }
+  if (p.hp <= HP_LOW && p.bandages > 0) return 'heal';
   if (p.reserve[chosen.bind] + (p.ammo === chosen.bind ? p.mag : 0) === 0 && altarUse(g) === 'spare') return 'spare';
   if (step === 'ammo') return 'swap';
   if (step === 'bind') return 'shoot';

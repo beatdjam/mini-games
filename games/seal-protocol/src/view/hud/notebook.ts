@@ -154,9 +154,7 @@ export function createNotebook(guide: Guide, pick: Pick, close: () => void): Not
     const still = make('p', 'still', first ? t('book.still') : '');
     const spread = make('div', 'spread');
     spread.append(left, right);
-    const under = make('div', 'under');
-    under.append(still, shut);
-    box.replaceChildren(spread, under);
+    box.replaceChildren(still, spread, shut);
     const list = box.querySelector('.found');
     if (list) list.scrollTop = scrolled;
   }

@@ -19,6 +19,7 @@ export function createMeetings(once: (key: string, now: boolean) => void): Meeti
   let touches = 0;
   let nearest = Infinity;
   let touched = false; // in this visit
+  let seen = false; // she has told of the first sight
   return {
     on(e, g) {
       const { kind } = g.anomaly;
@@ -33,7 +34,7 @@ export function createMeetings(once: (key: string, now: boolean) => void): Meeti
         nearest = Infinity;
         touched = false;
       }
-      if (e.what === 'gone' && !touched && nearest < CLOSE && !g.altar) once(`dodge-${kind}`, false);
+      if (e.what === 'gone' && seen && !touched && nearest < CLOSE && !g.altar) once(`dodge-${kind}`, false);
     },
     tick(g, dt) {
       if (!isOut(g)) return;
@@ -41,13 +42,16 @@ export function createMeetings(once: (key: string, now: boolean) => void): Meeti
       if (a.state === 'hunt' && sameFloor(a, g.p)) nearest = Math.min(nearest, flat(a, g.p));
       seenT = watched(g) && flat(a, g.p) < SEEN_FAR ? seenT + dt : 0;
       // (at the altar there is no time for it)
-      if (seenT > SEEN_SEC && !g.altar) once(`see-${a.kind}`, true);
+      if (seenT <= SEEN_SEC || g.altar) return;
+      seen = true;
+      once(`see-${a.kind}`, true);
     },
     reset() {
       seenT = 0;
       touches = 0;
       nearest = Infinity;
       touched = false;
+      seen = false;
     },
   };
 }

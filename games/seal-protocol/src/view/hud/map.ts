@@ -59,7 +59,7 @@ export function createMap(): MapView {
       const [dx, dz] = d.along === 'x' ? [half, 0] : [0, half];
       map.append(svg('line', { x1: d.x - dx, y1: d.z - dz, x2: d.x + dx, y2: d.z + dz, class: 'door' }));
     }
-    marks(g, level, map);
+    marks(g, level, map, only);
     for (const r of rooms) {
       if (NAMELESS.includes(r.kind)) continue;
       // (the name makes room for the ring of a place)
@@ -80,9 +80,9 @@ export function createMap(): MapView {
     fig.append(map);
     return fig;
   }
-  function marks(g: Game, level: Level, map: SVGElement): void {
+  function marks(g: Game, level: Level, map: SVGElement, only: boolean): void {
     const { places } = g.school;
-    for (const id of PLACES) {
+    for (const id of only ? [] : PLACES) {
       const s = places[id];
       if (s.level !== level) continue;
       const left = g.left.place.includes(id);
@@ -105,7 +105,7 @@ export function createMap(): MapView {
       const page = make('div', 'plan');
       page.append(floor(g, 1, aim, only), floor(g, 0, aim, only));
       const key = make('p', 'legend');
-      for (const [name, label] of [
+      const legend = [
         ['you', 'book.you'],
         ['aim', 'book.markAim'],
         ['lead', 'book.markLead'],
@@ -113,8 +113,8 @@ export function createMap(): MapView {
         ['paper', 'book.markPaper'],
         ['relic', 'book.markRelic'],
         ['place', 'book.markPlace'],
-      ])
-        key.append(make('span', name, t(label)));
+      ];
+      for (const [name, label] of legend.slice(0, only ? 2 : legend.length)) key.append(make('span', name, t(label)));
       page.append(key);
       return page;
     },

@@ -514,6 +514,7 @@ kbd {
 #seal.short .bind i {
   animation: blink 0.36s steps(2, jump-none) infinite;
 }
+#seal.clear p b,
 #seal.shoot p b,
 #seal.rebind p b,
 #seal.swap p b {
@@ -1019,13 +1020,19 @@ html[lang='en'] #book .list button {
   padding: 1rem 0;
   color: var(--pencil);
 }
-#book .under {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 1rem;
+#book .still {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0.9rem;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 600;
   color: var(--paper);
 }
 #book .shut {
+  justify-self: end;
+  margin-top: 1rem;
   color: var(--paper);
   display: flex;
   gap: 0.6rem;

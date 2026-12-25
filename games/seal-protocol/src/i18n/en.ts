@@ -48,6 +48,8 @@ LANG.en = {
     'goal.relic': 'Find: {relic} ({room})',
     'goal.supply': 'Look for rounds on shelves and desks',
     'goal.wait': 'Wait for it beside the altar',
+    'goal.clear': 'Break the shade next to you',
+    'goal.heal': 'Bandage up',
     'goal.swap': 'Load {seal}',
     'goal.spare': 'Take {seal} from the altar case',
     'goal.shoot': 'Hit it with {seal} until it stops',
@@ -70,6 +72,8 @@ LANG.en = {
     'seal.step4': 'Chant',
     'seal.swap': 'Load {name}',
     'seal.spare': 'Take the spare {name} rounds',
+    'seal.clear': 'Break the shade next to you',
+    'seal.heal': 'Bandage up',
     'seal.wait': 'Wait for it',
     'seal.waitNote': 'Until then, shoot only shades',
     'seal.lure': 'Lure it to the altar',
@@ -88,7 +92,7 @@ LANG.en = {
     'seal.gap-yobigoe': 'It is open while it listens where the sound was',
     'seal.gap-hikui': 'It is open while it eats a light',
     'book.given': 'Known from the request',
-    'book.markLead': 'room with a clue',
+    'book.markLead': 'has a clue',
     'end.next1': 'Next time, find out the relic as well.',
     'end.next2': 'Next time, find out the place as well.',
     // the hud
@@ -144,7 +148,7 @@ LANG.en = {
     'book.clues': 'Clues',
     'book.map': 'Floor plan',
     'book.still': 'Time stands still while you read (this once)',
-    'book.markAim': 'go here next',
+    'book.markAim': 'next room',
     'learn.veil': 'Tear the cloth with iron',
     'key.iron': '3',
     'book.none': 'Nothing yet.',
@@ -162,7 +166,7 @@ LANG.en = {
     'book.markTrace': 'trace',
     'book.markPaper': 'paper',
     'book.markRelic': 'relic',
-    'book.markPlace': 'possible place',
+    'book.markPlace': 'place',
     'book.you': 'you',
     // the first dive
     'learn.move': 'Walk',
@@ -457,6 +461,7 @@ LANG.en = {
       veilHit: [['seo', 'Nothing gets through from the front. Tear it with iron, or go round it.']],
       altarFirst: [['seo', 'Altar is up. We take this one step at a time. Do as I say and you will be home soon.']],
       'seal-swap': [['seo', 'Rounds first. Load {seal}. Nothing else will bind it.']],
+      'seal-clear': [['seo', 'Shade. The chant can wait. Break it first.']],
       'seal-wait': [['seo', 'It can smell the altar. It will come by itself. Until then, mind the shades.']],
       'seal-lure-mikaeri': [
         [
@@ -517,7 +522,7 @@ LANG.en = {
         ['suzu', 'It left. It did not notice me in the dark.'],
         ['seo', 'I will call you at the next power cut.'],
       ],
-      'go-trace1': [['seo', "Start here: {room}. By the watchman's log, that was his last stop."]],
+      'go-trace1': [['seo', "Look here: {room}. By the watchman's log, that was his last stop."]],
       'go-trace2': [['seo', 'Next: {room}. A workman saw odd marks there and went straight home.']],
       'go-trace3': [['seo', 'Try this one too: {room}. Three reports about the walls in there.']],
       'go-pool1': [

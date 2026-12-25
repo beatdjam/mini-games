@@ -5,6 +5,7 @@ import { type Verb, verbNow } from './sealPanel.ts';
 
 const SETTLE = 0.6; // s a step must stand before he speaks
 const SAID_AS: Partial<Record<Verb, string>> = {
+  clear: 'seal-clear',
   swap: 'seal-swap',
   wait: 'seal-wait',
   shoot: 'seal-shoot',

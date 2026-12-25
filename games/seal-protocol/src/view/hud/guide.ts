@@ -1,10 +1,10 @@
 // What to do next, down to the room and the way there. It keeps to one aim until that is done, so that the line at the
 // top left does not jump about with every step.
-import { clamp, wrapAngle, yawToward } from '@engine/core/index.ts';
+import { wrapAngle, yawToward } from '@engine/core/index.ts';
 import { AMMO, type SealId } from '../../data/ids.ts';
 import type { Room } from '../../data/school/types.ts';
 import { flat } from '../../logic/geom.ts';
-import { findPath } from '../../logic/path.ts';
+import { clearWalk, findPath } from '../../logic/path.ts';
 import { missing } from '../../logic/seal.ts';
 import { levelBase, roomAt, spotVec } from '../../logic/space.ts';
 import { leads } from '../../logic/dive.ts';
@@ -26,6 +26,7 @@ const JOBS: Record<Slot, Job> = { kind: 'trace', bind: 'pool', calm: 'paper', pl
 const jobOf = (g: Game, slot: Slot): Job => (slot === 'calm' && g.left.calm.length === 1 ? 'relic' : JOBS[slot]);
 const WAY_EVERY = 0.3; // s
 const AHEAD = 3.5; // m along the way: where the arrow points
+const PROBE = 0.6; // m between two points that are tried
 const HERE = 5; // m: near enough to look for it with one's own eyes
 export const SLOTS: readonly Slot[] = ['kind', 'bind', 'calm', 'place'];
 
@@ -91,6 +92,7 @@ export function createGuide(): Guide {
   let far = 0;
   let wayT = 0;
   let turn = 0;
+  let next: Vec | null = null;
   let given: Slot[] = [];
   function look(g: Game): void {
     way = aim ? (findPath(g.school, g.p, aim.at) ?? []) : [];
@@ -101,20 +103,25 @@ export function createGuide(): Guide {
       from = p;
     }
   }
-  // the point of the way a few steps ahead
+  // the farthest point of the way, a few steps ahead at most, that can be walked to in a straight line: so the arrow
+  // leads through a door and not at the wall beside it
   function ahead(g: Game): Vec | null {
-    let left = AHEAD;
+    let best = way[0] ?? null;
     let from: Vec = g.p;
+    let gone = 0;
     for (const p of way) {
       const d = flat(from, p);
-      if (d >= left) {
-        const k = clamp(left / d, 0, 1);
-        return { x: from.x + (p.x - from.x) * k, y: p.y, z: from.z + (p.z - from.z) * k };
+      const n = Math.max(1, Math.ceil(d / PROBE));
+      for (let i = 1; i <= n; i++) {
+        const k = i / n;
+        const at = { x: from.x + (p.x - from.x) * k, y: from.y + (p.y - from.y) * k, z: from.z + (p.z - from.z) * k };
+        if (gone + d * k > AHEAD || !clearWalk(g.school, g.p, at)) return best;
+        best = at;
       }
-      left -= d;
+      gone += d;
       from = p;
     }
-    return way[way.length - 1] ?? null;
+    return best;
   }
   return {
     tick(g, yaw, dt) {
@@ -123,8 +130,9 @@ export function createGuide(): Guide {
         wayT = WAY_EVERY;
         aim = nextAim(g, aim);
         look(g);
+        next = ahead(g);
       }
-      const p = ahead(g);
+      const p = next;
       if (p) turn = wrapAngle(yawToward(p.x - g.p.x, p.z - g.p.z) - yaw);
     },
     aim: () => aim,
