@@ -9,6 +9,7 @@ import { hideShare, prepShare } from '../ui/share.ts';
 import { prepFeedback } from '../ui/feedback.ts';
 import { show } from '../flow/state.ts';
 import { setPlayUI } from '../ui/hud.ts';
+import { dropHeldInput } from '../ui/controlState.ts';
 import { rowsHTML } from '@engine/ui/index.ts';
 
 // the result screen comes up at once, or after the death moment
@@ -18,6 +19,7 @@ function open(kind: RunEnd) {
     () => {
       setPlayUI(false);
       show('#scrResult');
+      dropHeldInput();
     },
     kind === 'dead' ? DEAD_DELAY : 0,
   );

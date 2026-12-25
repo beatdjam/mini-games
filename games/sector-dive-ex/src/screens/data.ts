@@ -1,17 +1,20 @@
 import { el } from '@engine/core/index.ts';
 import { clearStore } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
+import { applySfxVolume, musicVolume } from '@engine/audio/index.ts';
 import { toast } from '@engine/ui/index.ts';
 import { applyLayout } from '@engine/ui/index.ts';
 import { saveFile } from '@engine/ui/index.ts';
 import {
+  ACTIVE_MODE,
   ACTIVE_SAVE_KEY,
   defaultSave,
   exportSave,
+  importProblem,
   importSave,
-  importSaveCheck,
   persist,
   setSave,
+  syncVolumes,
 } from '../core/save.ts';
 import { baseUI, renderBase } from './base.ts';
 import { onDataClick } from '@engine/ui/index.ts';
@@ -60,6 +63,14 @@ function renderSavePanel() {
   );
   el('#saveBtns').innerHTML = saveButtons(savePanel.mode);
 }
+// says why the code in the box cannot be read here; false when it can
+function refuseCode(code: string): boolean {
+  const problem = importProblem(code);
+  if (!problem) return false;
+  const mode = ACTIVE_MODE === 'arcade' ? 'ENDLESS' : 'ARCADE';
+  toast(problem === 'otherMode' ? t('save.otherMode', { mode }) : t('save.invalid'), 3000);
+  return true;
+}
 function openSavePanel(mode: 'export' | 'import') {
   savePanel.mode = savePanel.mode === mode ? null : mode;
   savePanel.importArm = false;
@@ -94,22 +105,19 @@ onDataClick(el('#saveBtns'), [
     } else if (a === 'file') el<HTMLInputElement>('#saveFile').click();
     else if (a === 'check') {
       if (!box.value.trim()) return;
-      if (!importSaveCheck(box.value)) {
-        toast(t('save.invalid'), 3000);
-        return;
-      }
+      if (refuseCode(box.value)) return;
       savePanel.importArm = true;
       renderSavePanel();
     } else if (a === 'cancel') {
       savePanel.importArm = false;
       renderSavePanel();
     } else if (a === 'go') {
-      if (!importSave(box.value)) {
+      if (refuseCode(box.value)) {
         savePanel.importArm = false;
         renderSavePanel();
-        toast(t('save.invalid'), 3000);
         return;
       }
+      importSave(box.value);
       location.reload();
     }
   },
@@ -129,6 +137,9 @@ el('#btnWipeGo').addEventListener('click', () => {
   clearStore(ACTIVE_SAVE_KEY);
   setSave(defaultSave());
   persist();
+  syncVolumes();
+  musicVolume();
+  applySfxVolume();
   el('#dlgWipe').hidden = true;
   baseUI.selSlot = 0;
   renderBase();

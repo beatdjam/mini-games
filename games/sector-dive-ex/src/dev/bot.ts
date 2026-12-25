@@ -22,7 +22,8 @@ import { building } from '../world/building.ts';
 import type { Portal } from '../world/portals.ts';
 import { level } from '../world/levelState.ts';
 import { state } from '../flow/state.ts';
-import { controlState, setAutoPause } from '../ui/input.ts';
+import { controlState } from '../ui/controlState.ts';
+import { setAutoPause } from '../ui/input.ts';
 import { distXZ, el, yawToward, wrapAngle, turnToward } from '@engine/core/index.ts';
 // ================= a player that plays by itself (dev) =================
 // For looking at the balance without playing by hand: a bot that walks the building's route, fights what it sees and

@@ -388,16 +388,14 @@ test('the chosen member shows its skills, and the action picker groups skills an
   ]);
 });
 
-test('the rules heading shows only the member name, and the order hint waits in its title', () => {
+test('the rules heading shows only the member name', () => {
   openLeagueMatch('novice', 0);
   selectMember(0);
 
-  // The heading is the member's name alone; the order hint no longer takes a line on every member.
   const heading = el<HTMLElement>('#glMemberHead .build-member-heading');
   const name = el('#glMemberHead .build-member-name').textContent ?? '';
   expect(heading.textContent).toBe(t('builder.memberRules', { name }));
-  expect(heading.textContent).not.toContain(t('builder.ruleOrder'));
-  expect(heading.title).toBe(t('builder.ruleOrder'));
+  expect(heading.title).toBe('');
   expect(el('#glMemberHead').querySelector('.build-member-hint')).toBeNull();
 });
 

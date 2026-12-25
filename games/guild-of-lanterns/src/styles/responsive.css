@@ -46,6 +46,9 @@
   .home-receptionist {
     max-height: 280px;
   }
+  .home-privacy {
+    align-self: flex-end;
+  }
   #glLeagues {
     flex: none;
     grid-template-rows: none;

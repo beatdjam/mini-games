@@ -4,7 +4,7 @@ import { burst } from '@engine/render/index.ts';
 import { hasLOS } from '@engine/world/index.ts';
 import { steerChase } from '@engine/world/index.ts';
 import { COLOR } from '../data/colors.ts';
-import { enemies, isShielded } from '../world/entities.ts';
+import { enemies, isShielded, shieldMax } from '../world/entities.ts';
 import { setLaser } from '../world/models.ts';
 import { MEDIC_NOZZLE } from '../world/models/enemyLooks.ts';
 // ================= the repair drone =================
@@ -25,8 +25,6 @@ function wear(o: RegularEnemy) {
   const hp = 1 - o.hp / o.maxHp;
   return isShielded(o) && o.shieldHp > 0 ? hp + 1 - o.shieldHp / shieldMax(o) : hp;
 }
-// a shield's full plate: its type's shieldHp at the same depth as its hit points
-const shieldMax = (o: RegularEnemy) => o.def.shieldHp! * (o.maxHp / o.def.hp); // called only for a shield
 
 // the most worn enemy awake on its floor within reach, or null
 function pickPatient(e: Medic): RegularEnemy | null {

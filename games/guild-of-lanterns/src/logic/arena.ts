@@ -75,14 +75,18 @@ export {
   strandParty,
 } from './guild/stranded.ts';
 export {
+  canHireScout,
   dismissMember,
+  freeScout,
   hireScout,
   lastToSend,
+  leavesTooFew,
   memberAtPersonalCap,
   refreshScoutCandidates,
   retireMember,
   rosterCap,
   rosterFull,
+  scoutCost,
 } from './guild/roster.ts';
 export { scoutCandidates, scoutLevelRange, scoutPrice, type ScoutCandidate } from './guild/scout.ts';
 export {

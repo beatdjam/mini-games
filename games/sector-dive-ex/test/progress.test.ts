@@ -5,6 +5,8 @@ import type { Snapshot } from '../src/data/types.ts';
 import { el } from '@engine/core/index.ts';
 import { tileIndex } from '@engine/world/index.ts';
 import { encodeStore } from '@engine/core/index.ts';
+import { setVolumes } from '@engine/audio/index.ts';
+import { bgmVolume } from '@engine/audio/audioCore.ts';
 import { ENEMY_TUNE } from '../src/data/enemies.ts';
 import { WEAPONS } from '../src/data/weapons.ts';
 import {
@@ -23,8 +25,8 @@ import {
   defaultSave,
   devSetArcade,
   exportSave,
+  importProblem,
   importSave,
-  importSaveCheck,
   milestoneAtOrAbove,
   persist,
   save,
@@ -38,6 +40,7 @@ import {
   sellValue,
   startDmgMul,
 } from '../src/core/rules.ts';
+import { equipWeapon } from '../src/core/progress.ts';
 import { level } from '../src/world/levelState.ts';
 import { makeTerminal } from '../src/world/portals.ts';
 import { currentWeapon, player, run } from '../src/actors/player.ts';
@@ -48,6 +51,7 @@ import { endRun, nextStage, startRun, startStage, useLink } from '../src/flow/ru
 import { goBase, suspendRun } from '../src/flow/home.ts';
 import { BUILDING_V, building, setBuilding } from '../src/world/building.ts';
 import { setState, show, state } from '../src/flow/state.ts';
+import { checkpoint } from '../src/flow/checkpoint.ts';
 import { discardSuspended, resumeRun } from '../src/flow/suspend.ts';
 import { renderBase, showTab } from '../src/screens/base.ts';
 import { update } from '../src/flow/update.ts';
@@ -188,7 +192,7 @@ test('save codes: round trip, a bad code is refused', () => {
   save.bits = 1;
   save.up.dmg = 0;
   persist();
-  if (importSaveCheck(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0')) || importSave('SDX1:abc.00000000'))
+  if (!importProblem(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0')) || importSave('SDX1:abc.00000000'))
     throw new Error('bad save code accepted');
   if (!importSave(code) || save.bits !== 777 || save.up.dmg !== 2) throw new Error('save code round trip');
   el('#btnExport').click();
@@ -196,6 +200,23 @@ test('save codes: round trip, a bad code is refused', () => {
     throw new Error('export panel');
   el('#btnExport').click();
   if (!el('#savePanel').hidden) throw new Error('export panel toggle');
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('save codes: the panel does not offer to overwrite with a code of the other mode', () => {
+  const shown = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('#saveBtns [data-save]')].map(b => b.dataset.save!);
+  save.bits = 12;
+  persist();
+  el('#btnImport').click();
+  el<HTMLTextAreaElement>('#saveCode').value = encodeStore('SDX1', { ...defaultSave(), bits: 777, mode: 'arcade' });
+  document.querySelector<HTMLElement>('#saveBtns [data-save="check"]')!.click();
+  expect(shown(), 'no confirmation').not.toContain('go');
+  expect(save.bits).toBe(12);
+  el<HTMLTextAreaElement>('#saveCode').value = exportSave();
+  document.querySelector<HTMLElement>('#saveBtns [data-save="check"]')!.click();
+  expect(shown(), "this mode's own code is asked about").toContain('go');
+  el('#btnImport').click();
   el('#btnWipe').click();
   el('#btnWipeGo').click();
 });
@@ -581,4 +602,136 @@ test('sell value: the flat price up shallow, a share of a depth bits where the +
   expect(sellValue(w(5)), 'shallow: the flat price is more').toBe(flat(5));
   expect(sellValue(w(150)), 'deep: far over the flat price').toBeGreaterThan(flat(150) * 100);
   expect(sellValue(w(150)), 'deeper sells for more').toBeGreaterThan(sellValue(w(100)));
+});
+
+test('level: one bought at a terminal is paid for in the checkpoint too: a resume does not give the bits back', () => {
+  goBase();
+  startRun();
+  tick(2);
+  run.bits = 1000;
+  checkpoint();
+  const cost = nextLevelCost(),
+    level0 = levelOf();
+  openLevelUp();
+  document.querySelector<HTMLButtonElement>('#perkList [data-level="dmg"]')!.click();
+  el('#perkDone').click();
+  const power = player.lvlDmg;
+  suspendRun();
+  resumeRun();
+  expect(levelOf(), 'the level is kept').toBe(level0 + 1);
+  expect(run.bits, 'and its bits are spent').toBe(1000 - cost);
+  expect(player.lvlDmg, 'the player keeps what it gave').toBeCloseTo(power, 9);
+  // a starting chip: the chip picked is in the checkpoint as well
+  run.bits = 1000;
+  const chips = run.perks.length;
+  openLevelUp();
+  document.querySelector<HTMLButtonElement>('#perkList [data-level="chip"]')!.click();
+  document.querySelector<HTMLButtonElement>('#perkList [data-perk]')!.click();
+  el('#perkDone').click();
+  expect(run.perks.length).toBeGreaterThan(chips);
+  const picked = run.perks.length;
+  suspendRun();
+  resumeRun();
+  expect(run.perks.length, 'the chip bought is kept').toBe(picked);
+  endRun('abandon');
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('level: a basic weapon is not sold at a terminal (every dive is handed a new one for nothing)', () => {
+  goBase();
+  startRun();
+  tick(2);
+  const basic = newWeapon('launcher', 2, true, 141),
+    found = newWeapon('smg', 0);
+  player.bag = [basic, null, null, null];
+  openLevelUp();
+  expect([el('#sellList').hidden, el('#sellAll').hidden], 'nothing to sell').toEqual([true, true]);
+  el('#perkDone').click();
+  player.bag = [basic, found, null, null];
+  const bits0 = run.bits;
+  openLevelUp();
+  expect(document.querySelectorAll('#sellList [data-sell]').length, 'only the found one').toBe(1);
+  el('#sellAll').click();
+  el('#sellAll').click();
+  expect(run.bits - bits0, 'sell all').toBe(sellValue(found));
+  expect(player.bag, 'the basic one stays').toEqual([basic, null, null, null]);
+  el('#perkDone').click();
+  endRun('abandon');
+});
+test('broken save: what cannot be read is dropped, the rest is kept, and the base opens', () => {
+  const run0 = { kind: 'dive', stage: 4, kills: 0, bits: 0, startTier: 0, route: [0, 1], perks: [] },
+    good = { id: 'smg', r: 1, plus: 3, opts: [] };
+  const load = (part: Record<string, unknown>) => {
+    if (!importSave(encodeStore('SDX1', { v: 2, bits: 5, ...part }))) throw new Error('save code');
+    renderBase();
+    return save;
+  };
+  for (const k of ['up', 'unlocked', 'bossSeen', 'settings', 'records', 'loadout', 'stash', 'suspend', 'challenge'])
+    expect(load({ [k]: null }).bits, `${k}: nothing`).toBe(5);
+  expect(load({ bits: 'many' }).bits, 'bits that are no number').toBe(0);
+  expect(load({ up: { hp: 'x', dmg: 3 } }).up, 'a level that is no number').toMatchObject({ hp: 0, dmg: 3 });
+  expect(load({ stash: [null, { id: 'gone', r: 0 }, { id: 'smg', r: 9 }, good] }).stash).toEqual([good]);
+  expect(load({ loadout: [{ id: 'gone', r: 0 }, good] }).loadout).toEqual([basicW('pistol'), good]);
+  expect(load({ records: { endless: [null] } }).records.endless).toEqual([]);
+  for (const suspend of [
+    {},
+    { run: run0 },
+    { run: { ...run0, route: [] }, P: {} },
+    { run: { ...run0, route: [99] }, P: {} },
+    { run: { ...run0, stage: null }, P: {} },
+    { run: run0, P: { weapons: [{ id: 'gone', r: 0 }, null] } },
+    { run: run0, P: { bag: 4 } },
+  ])
+    expect(load({ suspend }).suspend, JSON.stringify(suspend)).toBeNull();
+  expect(load({ suspend: { run: run0, P: { hp: 50, maxHp: 100 } } }).suspend, 'one that can be read').not.toBeNull();
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('save version 2: a dive suspended in the boss area stays in it when the depth is rounded up', () => {
+  const old = {
+    ...defaultSave(),
+    v: 1,
+    shortcut: 27,
+    records: { cleared: false, bossArea: { tier: 27, beaten: ['watcher'] } },
+    suspend: {
+      run: {
+        kind: 'dive',
+        stage: 27 * PER,
+        kills: 0,
+        bits: 0,
+        startTier: 27,
+        route: [0, 1],
+        perks: [],
+        area: { at: 'hall' },
+      },
+      P: { hp: 50 },
+    },
+  } as Record<string, unknown>;
+  if (!importSave(encodeStore('SDX1', old))) throw new Error('old save code');
+  expect(save.records.bossArea?.tier).toBe(15);
+  expect(save.suspend!.run.stage).toBe(15 * PER);
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('suspend: a stash weapon equipped at the base meanwhile is back in the stash after coming home', () => {
+  goBase();
+  startRun();
+  tick(2);
+  suspendRun();
+  const mine = newWeapon('rail', 2, false, 9);
+  save.stash = [];
+  equipWeapon(0, mine);
+  resumeRun();
+  endRun('extract');
+  expect(save.loadout[0]!.id, 'what the dive came home with').toBe('pistol');
+  expect(save.stash, 'not lost').toContain(mine);
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+});
+test('full wipe: the volumes go back at once', () => {
+  goBase();
+  setVolumes(0, 0);
+  el('#btnWipe').click();
+  el('#btnWipeGo').click();
+  expect(bgmVolume).toBe(defaultSave().settings.bgm);
 });

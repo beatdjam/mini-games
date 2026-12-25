@@ -18,7 +18,7 @@ import { clamp, rand } from '@engine/core/index.ts';
 import { spawn, worldGroup } from '@engine/core/index.ts';
 import { sfx } from '@engine/audio/index.ts';
 import { basicMat, disposeTree, dynGroup } from '@engine/render/index.ts';
-import { blocked, floorY, tileIndex, walkable } from '@engine/world/index.ts';
+import { T, blocked, floorY, isFloor, tileCoord, tileIndex, walkable } from '@engine/world/index.ts';
 import { aimFan, ringAngles, takeFromPool } from '@engine/world/index.ts';
 import { ENEMY, ENEMY_TUNE } from '../data/enemies.ts';
 import { geoCache } from './render.ts';
@@ -343,6 +343,8 @@ export function spawnEnemy(type: string, x: number, z: number, room: number, dif
 }
 // type guards: the fields of a shield / sniper / trooper / repair drone are set by spawnEnemy for exactly those types
 export const isShielded = (e: Enemy): e is Shielded => !e.boss && !!e.def.shield;
+// a shield's full plate: its type's shieldHp at the same depth as its hit points
+export const shieldMax = (e: RegularEnemy): number => e.def.shieldHp! * (e.maxHp / e.def.hp); // called only for a shield
 export const isSniper = (e: Enemy): e is Sniper => !e.boss && !!e.def.sniper;
 export const isTrooper = (e: Enemy): e is Trooper => !e.boss && !!e.def.humanoid;
 export const isMedic = (e: Enemy): e is Medic => !e.boss && !!e.def.medic;
@@ -386,13 +388,35 @@ function clearOfPortals(x: number, z: number): [number, number] {
   }
   return [x, z];
 }
+// A drop lands a little to the side of whoever drops it, and by a wall that is inside the wall: its ground is the
+// floor's, not the deck's, so by a wall on a deck a weapon would lie 2 m down, out of reach for good. It goes back to
+// the nearest floor tile round it
+const WALL_GAP = 0.3; // from the wall (m)
+function outOfWalls(x: number, z: number): [number, number] {
+  const i = tileCoord(x),
+    j = tileCoord(z);
+  if (isFloor(i, j)) return [x, z];
+  let best: [number, number] = [x, z],
+    bestD = Infinity;
+  for (let b = j - 1; b <= j + 1; b++)
+    for (let a = i - 1; a <= i + 1; a++) {
+      if (!isFloor(a, b)) continue;
+      const nx = clamp(x, a * T + WALL_GAP, (a + 1) * T - WALL_GAP),
+        nz = clamp(z, b * T + WALL_GAP, (b + 1) * T - WALL_GAP),
+        d = Math.hypot(nx - x, nz - z);
+      if (d >= bestD) continue;
+      best = [nx, nz];
+      bestD = d;
+    }
+  return best;
+}
 export function addPickup(
   kind: PickupKind,
   x: number,
   z: number,
   extra?: { value?: number; w?: Weapon; rare?: boolean },
 ): Pickup {
-  const [px, pz] = clearOfPortals(x, z);
+  const [px, pz] = outOfWalls(...clearOfPortals(x, z));
   const mesh = buildPickupMesh(kind, extra?.w);
   const baseY = (kind === 'bit' ? 0.5 : 1.0) + floorY(px, pz);
   mesh.position.set(px, baseY, pz);

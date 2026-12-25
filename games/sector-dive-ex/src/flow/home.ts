@@ -4,6 +4,7 @@ import { setState, show } from './state.ts';
 import { keepAwake, releaseInputs, exitLock } from '@engine/ui/index.ts';
 import { setRun, setPlayer } from '../actors/player.ts';
 import { setPlayUI } from '../ui/hud.ts';
+import { dropHeldInput } from '../ui/controlState.ts';
 import { renderBase } from '../screens/base.ts';
 import { hud2 } from '../ui/hud2.ts';
 import { LOOP, el } from '@engine/core/index.ts';
@@ -23,6 +24,7 @@ export function goBase() {
   setPlayer(null);
   setPlayUI(false);
   show('#scrBase');
+  dropHeldInput();
   renderBase();
   if (hud2) LOOP.draw = false; // the new base screen covers the screen: no 3D backdrop behind it (attract.ts)
   setMusic('BASE');

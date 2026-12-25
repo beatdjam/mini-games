@@ -77,6 +77,7 @@
 | `SCOUT_TUNE.minLevel` | 1 | レベル; 候補の今のレベルの下限 |
 | `SCOUT_TUNE.levelBelowGuildCap` | 1 | レベル; 候補の今のレベルをギルドの上限より下に置く幅 |
 | `SCOUT_TUNE.mageElements` | 2 | 属性; スカウトの魔法使いが使える属性の数 |
+| `SCOUT_TUNE.freeBelow` | 3 | 人; 引退していない仲間がこれより少なく、誰も雇えないときに一番安い候補が無料になる。解雇と引退はこの人数を残す |
 | `SCOUT_TUNE.price.base` | 20 | お金; スカウトの値段の基準 |
 | `SCOUT_TUNE.price.perLevel` | 4 | お金; 候補の今のレベル1あたりに足す値段 |
 | `SCOUT_TUNE.price.perGrowth` | 1 | お金; 伸びしろ1レベルあたりに足す値段 |

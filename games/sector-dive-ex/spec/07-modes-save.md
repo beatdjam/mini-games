@@ -21,7 +21,12 @@
   - `SETTINGS_KEY` に設定が無いときは、ENDLESS のセーブに入っている設定を使う。それも無ければ既定値
 - **完全消去**: 今のモードのセーブだけを消す。設定は既定値に戻し、`SETTINGS_KEY` にも書く。もう片方のモードのセーブは消さない（`#btnWipeGo` in src/screens/data.ts）
 - **セーブのコード**: 書き出し・読み込みの仕組みは Sector Dive と同じで、コードの先頭の文字が別（Sector Dive のコードは読み込めない）
+  - 書き出すコードには、書き出したモード（`mode`）を入れる（`exportSave`）
   - 読み込むと今のモードのセーブに入り、コードの設定も `SETTINGS_KEY` に入る（`importSave`）
+  - 違うモードのコードは読み込まない。セーブも設定も変えず、どちらのモードのコードかをトーストで知らせる（`importProblem`）
+  - `mode` の無い古いコードは、片方のモードだけが書く値で見分ける（`modeOfCode`）。見分けられないコードと、両方の値があるコードは、今のモードに読み込む
+    - ARCADE: `continueFrom`・`records.bestTime`・`records.bestTimeContinued` のどれかがある
+    - ENDLESS: `challenge` がある、`loop` が 2 以上、`records.endless` に潜行の回数（`dives`）が 1 以上の行がある
 
 ## セーブの版
 
@@ -34,6 +39,7 @@
   - `shortcut`・`startTier`・`peak`・`records.bossArea.tier`・中断中の `run.stage`・`run.startTier` を、`floor(旧 / DEPTH_SCALE)` にする
   - `best` と `run.stage` は、深度の中の段（`% PER`）をそのままにする。ボスエリアの深度は節目に切り上げる
   - 中断中の建物（`run.bld`）は捨て、その深度の建物の最初から再開する。ビット・レベル・武器・チップはそのまま
+- **読めないセーブ**: 形の合わない所があっても拠点が開くように、`dropBroken` in src/core/save.ts が読み込みで直す。形の違う項目や数でない値は既定に戻し、今は無い武器・壊れた記録の行・読めない挑戦・再開できない中断は捨てる。ほかは残す
 - **版を上げずに足した項目**: 古いセーブに無ければ、読み込みで埋める（`loadSaveFrom`）
   - `records.bestTime`・`records.bestTimeContinued`・`records.bestTimeContinuedCount`・`continueFrom`・`challenge` は `null`、`loop` は 1
   - `records.endless` の埋め方は 9章の「古いセーブ」

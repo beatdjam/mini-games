@@ -219,6 +219,7 @@ LANG.en = {
     'save.fromFile': 'From file',
     'save.importConfirm': 'This overwrites your current save and cannot be undone. Import it?',
     'save.importGo': 'Overwrite and import',
+    'save.otherMode': 'This is an {mode} save. Switch modes, then import it.',
     'save.invalid': "That isn't a valid save code (it may be from another game, or cut off)",
     'common.cancel': 'Cancel',
 

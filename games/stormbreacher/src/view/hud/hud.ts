@@ -149,6 +149,7 @@ export function createHud(): Hud {
       const film = mode === 'intro' || !!g.cut || (mode === 'play' && g.phase === 'won');
       el('#hud').classList.toggle('off', mode === 'title');
       el('#bars').classList.toggle('on', film);
+      el('#hud').classList.toggle('film', film);
       for (const id of PANELS) show(el(id), on);
       if (mode !== 'title') messages.tick(dt, () => c.sound.radio());
       drawGoal(g, on);

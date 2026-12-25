@@ -11,6 +11,7 @@ import {
 } from '../../../data/growth.ts';
 import { memberConditionKinds, type GuildMember } from '../../../data/roster.ts';
 import {
+  canHireScout,
   divingMemberIds,
   guildParts,
   memberActions,
@@ -21,8 +22,6 @@ import {
   memberLevelProgress,
   memberPersonalCapOf,
   memberRank,
-  rosterCap,
-  rosterFull,
   type GuildProgress,
 } from '../../../logic/arena.ts';
 import { experienceForLevel, guildLevelCap, levelProgress } from '../../../logic/growth.ts';
@@ -38,7 +37,7 @@ import {
 } from '../../inheritance.ts';
 import { memberNameText } from '../../members.ts';
 import { skillActions } from '../../parts/chips.ts';
-import { shortageReason } from '../../reasons.ts';
+import { freeScoutNote, scoutLack, shortageReason } from '../../reasons.ts';
 import { makeCondition } from '../../save.ts';
 import { memberEquipmentSlots, type RosterEquipmentSlotModel } from './equipmentModel.ts';
 import { memberStatRowsFor, type RosterStatModel } from './stats.ts';
@@ -90,6 +89,7 @@ export interface RosterHireModel {
   label: string;
   disabled: boolean;
   reason: string | null;
+  freeNote: string | null; // why the scout joins for free
 }
 
 export interface RosterInheritanceModel {
@@ -177,14 +177,11 @@ export function rosterDetailModel(
   const personalCap = candidate.growthCap;
   const cap = Math.min(guildCap, personalCap);
   const path = levelProgress(experienceForLevel(candidate.level), cap);
-  const full = rosterFull(arena);
   const hire: RosterHireModel = {
     label: t('guild.scoutHire'),
-    disabled: full || arena.money < candidate.price,
-    reason: shortageReason({
-      money: { have: arena.money, need: candidate.price },
-      roster: { count: arena.roster.length, cap: rosterCap(arena) },
-    }),
+    disabled: !canHireScout(arena, candidate),
+    reason: shortageReason(scoutLack(arena, candidate)),
+    freeNote: freeScoutNote(arena, candidate),
   };
   return detailModelFrom(arena, {
     member: scout,

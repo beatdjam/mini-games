@@ -215,6 +215,7 @@ LANG.ja = {
     'save.fromFile': 'ファイルから',
     'save.importConfirm': '今のセーブデータは上書きされて、元に戻せない。本当に読み込む？',
     'save.importGo': '上書きして読み込む',
+    'save.otherMode': 'これは {mode} のセーブ。モードを切り替えると読み込める',
     'save.invalid': 'セーブのコードとして読み込めなかった（別のゲームのコードか、途中で切れているかも）',
 
     // ---- suspended run ----

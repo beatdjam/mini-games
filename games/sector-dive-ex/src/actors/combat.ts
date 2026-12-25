@@ -5,7 +5,7 @@ import { sfx } from '@engine/audio/index.ts';
 import { burst, fireball } from '@engine/render/index.ts';
 import { moveCircle } from '@engine/world/index.ts';
 import { toast } from '@engine/ui/index.ts';
-import { ENEMY_TUNE } from '../data/enemies.ts';
+import { ENEMY, ENEMY_TUNE } from '../data/enemies.ts';
 import { LEECH_OPT_HP } from '../data/weapons.ts';
 import { RESTRICTION_TUNE, TUNE } from '../data/progress.ts';
 import { progressOf } from '../core/rules.ts';
@@ -96,7 +96,8 @@ export function damagePlayer(d: number, from?: { x: number; z: number }) {
 }
 
 export function hurtEnemy(e: Enemy, dmg: number, isCrit: boolean) {
-  if (e.dead) return;
+  // (nor once the dive is over: a boss shot down in the frame the player died would still give its rewards)
+  if (e.dead || state === 'result') return;
   if (e.boss && e.spawnT > 0) {
     burst(e.mesh.position.x, e.mesh.position.y, e.mesh.position.z, 0xffffff, 2, 3, 0.2);
     return;
@@ -234,13 +235,10 @@ function chainBlast(e: RegularEnemy) {
 function splitIntoMinis(e: RegularEnemy) {
   if (!e.def.split) return;
   for (let k = 0; k < SPLIT_KIDS; k++) {
-    const m = spawnEnemy(
-      'mini',
-      e.x + (k ? SPLIT_OFFSET : -SPLIT_OFFSET),
-      e.z + rand(-0.4, 0.4),
-      e.room,
-      difficultyAt(run.stage),
-    );
+    // moved out from the splitter's place, not put there: one that starts inside a wall can never move
+    const at = { x: e.x, z: e.z, fy: e.fy };
+    moveCircle(at, k ? SPLIT_OFFSET : -SPLIT_OFFSET, rand(-0.4, 0.4), ENEMY.mini!.r);
+    const m = spawnEnemy('mini', at.x, at.z, e.room, difficultyAt(run.stage));
     m.active = true;
     m.floor = e.floor;
   }
