@@ -44,6 +44,10 @@ export interface AnomalyMind {
   eatT: number; // s into eating a lamp
   seenT: number; // s since it last saw a light
   stroll: Vec | null; // where it wanders to
+  openT: number; // s it stays open (mikaeri, yobigoe)
+  creepT: number; // s it has come nearer behind the player's back
+  show: 'wait' | 'on' | 'done'; // its first sight
+  showT: number; // s until the next look for a place, or in the player's view
   before: 'roam' | 'hunt'; // the state that a reel ends in
 }
 export interface Sound {
@@ -85,6 +89,7 @@ export function mindOf(g: Game): Mind {
       anomaly: {
         walker: newWalker(),
         ...{ waitT: 0, stayT: 0, stareT: 0, slowT: 0, hurt: 0, hurtT: 0, eatT: 0, seenT: 99, stroll: null },
+        ...{ openT: 0, creepT: 0, show: 'wait', showT: 0 },
         before: 'roam',
       },
       poolHits: new Map(),

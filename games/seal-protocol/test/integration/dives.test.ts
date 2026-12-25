@@ -8,7 +8,7 @@ import { runDive } from '../bots/run.ts';
 import type { RunResult } from '../bots/run.ts';
 import { SMALL } from '../bots/smallSchool.ts';
 
-const SEEDS = [1, 2, 3, 4];
+const SEEDS = [1, 2, 3, 4, 5, 6];
 const LONGEST = 900; // s
 function check(g: Game): void {
   const { p, anomaly: a } = g;
@@ -23,8 +23,10 @@ function check(g: Game): void {
   ];
   if (good.includes(false)) throw new Error(`out of bounds at ${g.t}`);
 }
-const play = (style: Style): RunResult[] =>
-  KINDS.flatMap(kind => SEEDS.map(seed => runDive({ school: SMALL, seed, style, kind, maxSec: LONGEST, each: check })));
+const play = (style: Style, wise = true): RunResult[] =>
+  KINDS.flatMap(kind =>
+    SEEDS.map(seed => runDive({ school: SMALL, seed, style, kind, wise, maxSec: LONGEST, each: check })),
+  );
 
 test('every dive ends, and the careful seal far more often than the lucky', { timeout: 60000 }, () => {
   const careful = play('careful');
@@ -33,6 +35,8 @@ test('every dive ends, and the careful seal far more often than the lucky', { ti
   const sealed = (rs: RunResult[]): number => rs.filter(r => r.end === 'sealed').length;
   expect(sealed(careful)).toBeGreaterThanOrEqual(careful.length * 0.6);
   expect(sealed(lucky)).toBeLessThanOrEqual(lucky.length * 0.35);
+  // knowing the anomaly's rule pays as well
+  expect(sealed(careful)).toBeGreaterThan(sealed(play('careful', false)));
   for (const kind of KINDS) expect(careful.some(r => r.end === 'sealed' && r.g.truth.kind === kind)).toBe(true);
   // the shooting and the chanting take turns
   const turns = careful.filter(r => r.end === 'sealed').map(r => r.turns);

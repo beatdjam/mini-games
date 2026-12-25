@@ -76,6 +76,8 @@ export interface Anomaly extends Vec {
   wrath: number; // 0..1, from wrong protocols: faster and bigger
   // mikaeri: 1 while it is watched. yobigoe: how sure it is of the last sound. hikui: how much light it has eaten
   charge: number;
+  // 0..1: how open it is to the binding: 1 while its own rule has caught it out, 0 else
+  open: number;
   goal: Vec | null; // where it goes now
 }
 
@@ -106,6 +108,8 @@ export interface Prop extends Vec {
 export interface Altar extends Vec {
   place: PlaceId;
   chant: number; // s chanted so far
+  candles: boolean; // lit: they draw hikui, which eats them; `use` lights them again
+  caseUsed?: boolean; // the spare rounds in its case were taken
 }
 
 export type Stage = 'enter' | 'search' | 'seal' | 'leave' | 'out' | 'dead';
@@ -158,7 +162,19 @@ export type GameEvent =
   | { type: 'foe'; what: 'rise' | 'wind' | 'strike' | 'reel' | 'dead'; id: number; at: Vec }
   | {
       type: 'anomaly';
-      what: 'sign' | 'appear' | 'hunt' | 'strike' | 'reel' | 'bound' | 'loose' | 'gone' | 'rage' | 'sealed';
+      what:
+        | 'sign'
+        | 'appear'
+        | 'hunt'
+        | 'strike'
+        | 'reel'
+        | 'bound'
+        | 'loose'
+        | 'gone'
+        | 'rage'
+        | 'sealed'
+        | 'open'
+        | 'shut';
     }
   | { type: 'blink' } // the player's eyes close for a moment (mikaeri)
   | { type: 'hurt'; by: FoeKind | 'anomaly'; damage: number; from: Vec }
@@ -166,6 +182,8 @@ export type GameEvent =
   | { type: 'found'; prop: Prop; clue: Clue | null }
   | { type: 'solved'; slot: Slot } // one candidate is left
   | { type: 'altar'; place: PlaceId }
+  | { type: 'candles'; on: boolean }
+  | { type: 'spare'; ammo: SealId; rounds: number } // taken from the altar's case
   | { type: 'chant'; on: boolean }
   | { type: 'wrong'; slot: Slot; was: string }
   | { type: 'taint'; level: 0 | 1 | 2 }

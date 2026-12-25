@@ -8,6 +8,9 @@ import type { Vec } from './types.ts';
 
 const CELL = 0.4; // m: narrower than what a 1.6 m door leaves free
 const ROOMY = BODY.r + 0.04; // the squares keep this far from walls
+const TIGHT = BODY.r - 0.03; // what a body really needs
+const RINGS = 8; // squares: how far off a place to stand is looked for
+const POCKET = 60; // squares: a patch smaller than this is not a place
 const STEP_MAX = 0.45; // m: how much two linked squares may differ in height
 const DIRS = [
   [1, 0],
@@ -21,6 +24,7 @@ const DIRS = [
 ] as const;
 
 interface Nav {
+  school: School;
   x0: number;
   z0: number;
   nx: number;
@@ -86,6 +90,7 @@ function build(school: School): Nav {
   for (let n = 0, id = 0; n < size * 2; n++) {
     if (Number.isNaN(height[n]) || part[n] >= 0) continue;
     const open = [n];
+    const all = [n];
     part[n] = id;
     for (let at = open.pop(); at !== undefined; at = open.pop())
       for (let k = 0; k < 8; k++) {
@@ -93,11 +98,15 @@ function build(school: School): Nav {
         if (to < 0 || part[to] >= 0) continue;
         part[to] = id;
         open.push(to);
+        all.push(to);
       }
+    // a gap between furniture that only a step off the squares leads into: no one is sent there, and whoever stands in it
+    // starts from the nearest square outside
+    if (all.length < POCKET) for (const at of all) height[at] = NaN;
     id++;
   }
   return {
-    ...{ x0, z0, nx, nz, size, height, links, part, round: 0 },
+    ...{ school, x0, z0, nx, nz, size, height, links, part, round: 0 },
     cost: new Float32Array(size * 2),
     from: new Int32Array(size * 2),
     seen: new Int32Array(size * 2),
@@ -115,13 +124,25 @@ function navOf(school: School): Nav {
 const xOf = (n: Nav, node: number): number => n.x0 + (((node % n.size) % n.nx) + 0.5) * CELL;
 const zOf = (n: Nav, node: number): number => n.z0 + (Math.floor((node % n.size) / n.nx) + 0.5) * CELL;
 
-// the square someone at p stands on, or the nearest one that can be stood on
+// whether a body can be pushed straight from p to the middle of a square
+function freeLine(n: Nav, p: Vec, node: number): boolean {
+  const dx = xOf(n, node) - p.x;
+  const dz = zOf(n, node) - p.z;
+  const steps = Math.ceil(Math.hypot(dx, dz) / 0.15);
+  for (let i = 1; i <= steps; i++)
+    if (!isClear(n.school, p.x + (dx * i) / steps, p.z + (dz * i) / steps, p.y, TIGHT)) return false;
+  return true;
+}
+// The square someone at p stands on, or the nearest one that can be stood on. Someone in a gap too narrow for the
+// squares gets the nearest one that is not behind furniture.
 function nodeAt(n: Nav, p: Vec): number {
   const cx = Math.floor((p.x - n.x0) / CELL);
   const cz = Math.floor((p.z - n.z0) / CELL);
-  let best = -1;
-  let bestD = Infinity;
-  for (let ring = 0; ring <= 8 && best < 0; ring++)
+  const stands = isClear(n.school, p.x, p.z, p.y, TIGHT);
+  let nearest = -1;
+  for (let ring = 0; ring <= RINGS; ring++) {
+    let best = -1;
+    let bestD = Infinity;
     for (let dz = -ring; dz <= ring; dz++)
       for (let dx = -ring; dx <= ring; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
@@ -132,13 +153,18 @@ function nodeAt(n: Nav, p: Vec): number {
           const dy = Math.abs(n.height[node] - p.y);
           if (!(dy < 1)) continue;
           const d = Math.hypot(xOf(n, node) - p.x, zOf(n, node) - p.z) + dy;
-          if (d < bestD) {
-            best = node;
-            bestD = d;
+          if (d >= bestD || (ring > 0 && stands && !freeLine(n, p, node))) {
+            if (nearest < 0) nearest = node;
+            continue;
           }
+          best = node;
+          bestD = d;
         }
       }
-  return best;
+    if (best >= 0) return best;
+    if (!stands && nearest >= 0) return nearest;
+  }
+  return nearest;
 }
 
 // A small heap of nodes by their cost so far plus the guess

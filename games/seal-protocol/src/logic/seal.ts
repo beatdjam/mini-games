@@ -15,7 +15,9 @@ export function altarPlace(g: Game): PlaceId | null {
   return flat(g.p, at) <= SEAL.altarReach && sameFloor(g.p, at) ? place : null;
 }
 export function setAltar(g: Game, place: PlaceId): void {
-  g.altar = { place, ...placeVec(g, place), chant: g.altar?.chant ?? 0 };
+  // the chant that was done and the case go along to another place
+  const { chant, caseUsed } = g.altar ?? { chant: 0, caseUsed: false };
+  g.altar = { place, ...placeVec(g, place), chant, caseUsed, candles: false };
   addTaint(g, Math.max(0, TAINT.altar - g.taint));
   const m = mindOf(g).anomaly;
   const a = g.anomaly;
@@ -58,11 +60,40 @@ function breakLoose(g: Game): void {
   mindOf(g).anomaly.waitT = ANOMALY.altarRest;
   g.emit({ type: 'anomaly', what: 'rage' });
 }
+// What `use` does at a standing altar: the case, when the chosen rounds run low, and else the candles
+export function altarUse(g: Game): 'spare' | 'candles' | null {
+  const { altar, p } = g;
+  if (!altar || g.stage !== 'seal' || g.anomaly.state === 'bound') return null;
+  if (flat(p, altar) > SEAL.chantReach || !sameFloor(p, altar)) return null;
+  const kind = g.chosen.bind;
+  if (!altar.caseUsed && kind && p.reserve[kind] + (p.ammo === kind ? p.mag : 0) <= SEAL.spareAt) return 'spare';
+  return altar.candles ? null : 'candles';
+}
+export function useAltar(g: Game, what: 'spare' | 'candles'): void {
+  if (!g.altar) return;
+  if (what === 'candles') {
+    g.altar.candles = true;
+    g.emit({ type: 'candles', on: true });
+  } else if (g.chosen.bind) {
+    g.altar.caseUsed = true;
+    g.p.reserve[g.chosen.bind] += SEAL.spare;
+    g.emit({ type: 'spare', ammo: g.chosen.bind, rounds: SEAL.spare });
+  }
+}
+// the candles go out: eaten, or torn away by the binding that broke
+export function snuff(g: Game): void {
+  if (!g.altar?.candles) return;
+  g.altar.candles = false;
+  g.emit({ type: 'eaten', at: { x: g.altar.x, y: g.altar.y, z: g.altar.z }, room: null });
+  g.emit({ type: 'candles', on: false });
+}
 // A round of `ammo` hit the anomaly
 export function bindHit(g: Game, ammo: AmmoId): void {
   const a = g.anomaly;
   if (ammo === 'ball' || ammo !== g.chosen.bind || missing(g) || !inField(g)) return;
-  a.bind = Math.min(100, a.bind + SEAL.perHit);
+  const shut = SEAL.shut[a.kind];
+  const share = a.state === 'bound' ? SEAL.held : shut + (1 - shut) * a.open;
+  a.bind = Math.min(100, a.bind + SEAL.perHit * share);
   if (a.bind < 100 || a.state === 'bound') return;
   if (SLOTS.some(s => g.chosen[s] !== g.truth[s])) {
     breakLoose(g);
@@ -84,7 +115,11 @@ export function updateChant(g: Game, c: Controls, dt: number): boolean {
   const m = mindOf(g);
   const on = c.use && canChant(g) && (p.doing === 'none' || p.doing === 'chant');
   if (!on || !g.altar) {
-    if (p.doing === 'chant') p.doing = 'none';
+    if (p.doing === 'chant') {
+      p.doing = 'none';
+      // a key still held does not go on to light the candles
+      m.useHeld = !canChant(g);
+    }
     return false;
   }
   if (p.doing !== 'chant') {

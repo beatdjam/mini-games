@@ -16,7 +16,8 @@ import type { Controls, Game, GameEvent } from './types.ts';
 
 export { choose } from './notebook.ts';
 export { collapse } from './director.ts';
-export { altarPlace, canChant, missing } from './seal.ts';
+export { stare, watched } from './watch.ts';
+export { altarPlace, altarUse, canChant, missing } from './seal.ts';
 
 export function newDive(seed: number, school: School, emit: (e: GameEvent) => void): Game {
   const rng = createRng(seed);

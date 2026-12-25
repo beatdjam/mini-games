@@ -1,10 +1,15 @@
 // The one rule that each anomaly goes by, and that keeping to it is safe
 import { expect, test } from 'vitest';
-import { ANOMALY, MIKAERI } from '../../src/data/tune.ts';
+import { KINDS } from '../../src/data/ids.ts';
+import { ANOMALY, MIKAERI, SHOW } from '../../src/data/tune.ts';
 import { flat, vec } from '../../src/logic/geom.ts';
 import { mindOf } from '../../src/logic/mind.ts';
 import { watched } from '../../src/logic/watch.ts';
+import { altarUse } from '../../src/logic/dive.ts';
+import { placeVec } from '../../src/logic/notebook.ts';
+import { moveBody } from '../../src/logic/space.ts';
 import { heard, letIn, put, quiet, run } from '../bots/kit.ts';
+import type { Scene } from '../bots/kit.ts';
 
 const EAST = -Math.PI / 2;
 const WEST = Math.PI / 2;
@@ -14,7 +19,7 @@ test('mikaeri stands still while it is looked at, and comes when it is not', () 
   put(g.p, 6, 0, 10.7);
   letIn(g, 18, 0, 10.7);
   g.p.yaw = EAST;
-  run(g, 3);
+  run(g, MIKAERI.stareSec - 0.2);
   expect(watched(g)).toBe(true);
   expect(g.anomaly).toMatchObject({ x: 18, charge: 1 });
   g.p.yaw = WEST;
@@ -127,4 +132,90 @@ test('it gives signs at first, visits when the taint grows, and stays when it is
   s.events.length = 0;
   run(s.g, ANOMALY.staySec + 10, { crouch: true });
   expect(heard(s, 'anomaly').map(e => e.what)).not.toContain('gone');
+});
+
+// an altar at the shrine, with the player a step from it
+function withAltar(kind: 'mikaeri' | 'yobigoe' | 'hikui'): Scene {
+  const s = quiet(1, kind);
+  const { g } = s;
+  g.lit = {};
+  g.altar = { ...placeVec(g, 'shrine'), place: 'shrine', chant: 0, candles: false };
+  g.stage = 'seal';
+  put(g.p, g.altar.x, 0, g.altar.z + 1.5);
+  return s;
+}
+const words = (s: Scene): string[] => heard(s, 'anomaly').map(e => e.what);
+
+test('mikaeri is open for a moment when it was let come and then caught', () => {
+  const s = quiet(1, 'mikaeri');
+  put(s.g.p, 6, 0, 10.7);
+  letIn(s.g, 12, 0, 10.7);
+  s.g.p.yaw = EAST;
+  run(s.g, 2);
+  expect(words(s)).not.toContain('open'); // looking alone does not do it
+  s.g.p.yaw = WEST;
+  run(s.g, 0.9);
+  s.g.p.yaw = EAST;
+  run(s.g, 0.1);
+  expect(s.g.anomaly.open).toBe(1);
+  run(s.g, MIKAERI.openSec);
+  expect(s.g.anomaly.open).toBe(0);
+  expect(words(s)).toEqual(expect.arrayContaining(['open', 'shut']));
+});
+test('yobigoe is open while it listens where nobody is, and stays to listen through other sounds', () => {
+  const s = withAltar('yobigoe');
+  const { g } = s;
+  letIn(g, g.p.x - 9, 0, g.p.z);
+  run(g, 1 / 60, { bell: true });
+  put(g.p, g.p.x, 0, g.p.z - 4);
+  run(g, 3);
+  expect(g.anomaly.open).toBe(1);
+  const at = vec(g.anomaly);
+  run(g, 0.8, { fire: true, pitch: 1.2 });
+  expect(flat(at, g.anomaly)).toBeLessThan(0.1);
+  expect(g.p.hp).toBe(100);
+  run(g, 1.5);
+  expect(words(s)).toContain('shut');
+});
+test('yobigoe is not open to who stands where the sound was', () => {
+  const s = withAltar('yobigoe');
+  letIn(s.g, s.g.p.x - 9, 0, s.g.p.z);
+  run(s.g, 4, { bell: true });
+  expect(s.g.p.hp).toBe(100 - ANOMALY.damage);
+  expect(words(s)).not.toContain('open');
+});
+test("hikui is open while it eats the altar's candles, which can be lit again", () => {
+  const s = withAltar('hikui');
+  const { g } = s;
+  g.p.torch = false;
+  run(g, 1, { use: true });
+  expect(g.altar?.candles).toBe(true);
+  put(g.p, g.p.x, 0, g.p.z + 1.5);
+  letIn(g, g.p.x - 9, 0, g.p.z - 3);
+  run(g, 3.2);
+  expect(g.anomaly.open).toBe(1);
+  run(g, 3);
+  expect(g).toMatchObject({ anomaly: { open: 0, charge: 0.25 }, altar: { candles: false }, p: { hp: 100 } });
+  expect(altarUse(g)).toBe('candles');
+});
+test('its first sight comes early, from afar, and it goes before it can touch', () => {
+  for (const kind of KINDS) {
+    const s = quiet(4, kind);
+    const { g } = s;
+    put(g.p, 3, 0, 10.7);
+    let first = 0;
+    let nearest = Infinity;
+    // walks up and down the corridor, right into it
+    run(g, 90, {}, () => {
+      g.p.yaw = Math.floor(g.t / 10) % 2 ? WEST : EAST;
+      moveBody(g.school, g.p, (g.p.yaw === EAST ? 2.6 : -2.6) / 60, 0, 0.3);
+      if (!watched(g)) return;
+      first ||= g.t;
+      nearest = Math.min(nearest, flat(g.p, g.anomaly));
+    });
+    expect(first).toBeGreaterThan(SHOW.after - 1);
+    expect(first).toBeLessThan(90);
+    expect(nearest).toBeGreaterThan(SHOW.least - 0.2);
+    expect(g.p.hp).toBe(100);
+  }
 });

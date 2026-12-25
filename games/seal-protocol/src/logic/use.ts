@@ -6,13 +6,15 @@ import type { SupplyId } from '../data/tune.ts';
 import { above, eyeOf, flat, offAngle, sameFloor } from './geom.ts';
 import { mindOf } from './mind.ts';
 import { addClue, ruleOut, traceClue } from './notebook.ts';
-import { altarPlace, setAltar } from './seal.ts';
+import { altarPlace, altarUse, setAltar, useAltar } from './seal.ts';
 import { roomAt, sees } from './space.ts';
 import { addTaint, setStage } from './state.ts';
 import type { Clue, Controls, Game, Prop } from './types.ts';
 
 const isCalm = (s: string): s is CalmId => (CALMS as readonly string[]).includes(s);
 const isSupply = (s: string): s is SupplyId => s in SUPPLY;
+
+const WORK_SEC = { spare: SEAL.spareSec, candles: SEAL.candleSec };
 
 function reachable(g: Game, prop: Prop): boolean {
   if (prop.done || prop.kind === 'pool' || !sameFloor(prop, g.p)) return false;
@@ -72,7 +74,9 @@ export function updateUse(g: Game, c: Controls, dt: number): void {
   g.near = findNear(g);
   if (!c.use) m.useHeld = false;
   const place = altarPlace(g);
-  const id = place ? 'altar' : (g.near?.id ?? null);
+  // a thing lying about comes before the altar, and the altar before a switch
+  const work = place || (g.near && g.near.kind !== 'switch') ? null : altarUse(g);
+  const id = place ? 'altar' : (work ?? g.near?.id ?? null);
   if (!c.use || m.useHeld || !id || (p.doing !== 'none' && p.doing !== 'use')) {
     if (p.doing === 'use') p.doing = 'none';
     m.using = null;
@@ -81,7 +85,7 @@ export function updateUse(g: Game, c: Controls, dt: number): void {
   if (p.doing !== 'use' || m.using !== id) {
     p.doing = 'use';
     p.doT = 0;
-    p.doFor = place ? SEAL.altarSec : (g.near?.need ?? 0);
+    p.doFor = place ? SEAL.altarSec : work ? WORK_SEC[work] : (g.near?.need ?? 0);
     m.using = id;
   }
   p.doT += dt;
@@ -90,5 +94,6 @@ export function updateUse(g: Game, c: Controls, dt: number): void {
   m.useHeld = true;
   m.using = null;
   if (place) setAltar(g, place);
+  else if (work) useAltar(g, work);
   else if (g.near) finishProp(g, g.near);
 }
