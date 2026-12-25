@@ -1,10 +1,20 @@
 import { el } from '@engine/core/index.ts';
 import { clearStore } from '@engine/core/index.ts';
 import { t } from '@engine/core/index.ts';
+import { applySfxVolume, musicVolume } from '@engine/audio/index.ts';
 import { toast } from '@engine/ui/index.ts';
 import { applyLayout } from '@engine/ui/index.ts';
 import { saveFile } from '@engine/ui/index.ts';
-import { SAVE_KEY, defaultSave, exportSave, importSave, importSaveCheck, persist, setSave } from '../core/save.ts';
+import {
+  SAVE_KEY,
+  defaultSave,
+  exportSave,
+  importSave,
+  importSaveCheck,
+  persist,
+  setSave,
+  syncVolumes,
+} from '../core/save.ts';
 import { baseUI, renderBase } from './base.ts';
 import { onDataClick } from '@engine/ui/index.ts';
 import { refreshKeyTexts } from './keys.ts';
@@ -119,6 +129,9 @@ el('#btnWipeGo').addEventListener('click', () => {
   clearStore(SAVE_KEY);
   setSave(defaultSave());
   persist();
+  syncVolumes();
+  musicVolume();
+  applySfxVolume();
   el('#dlgWipe').hidden = true;
   baseUI.selSlot = 0;
   renderBase();
