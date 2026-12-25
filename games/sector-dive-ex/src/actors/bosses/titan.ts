@@ -60,10 +60,8 @@ type TitanBoss = Boss & {
   beamA: number;
   sweepDir: number;
   beamHit: boolean;
-  fromX: number; // a leap: from here...
+  fromX: number; // a leap: from here to the ring (ringAt)
   fromZ: number;
-  toX: number; // ... to here
-  toZ: number;
   air: number; // how high it is in a leap (m)
   beamStarted?: boolean;
   kick: number; // the guns' recoil, 1..0
@@ -138,8 +136,8 @@ const BODY_GLOW = 0.04; // the body at rest
 const BEAM_LINE_W = 0.14; // the sweep's warning line on the floor (m)
 const BEAM_CORE_W = 0.22; // the beam's white core...
 const BEAM_GLOW_W = 0.9; // ... and the light round it (m)
-const BEAM_Y = 1.1; // the beam runs this high: a jump clears it (m)
-const BEAM_CLEAR = 1.0; // feet this far above its floor are over it (m)
+const BEAM_Y = 1.1; // the beam runs this high above the floor it stands on (m)
+const BEAM_CLEAR = 1.0; // feet this far above that floor are over the beam: nobody's, in a flat boss room (m)
 const BEAM_FROM = 2; // the beam starts this far from its body (m)
 const FIRE_Y = 9.2; // the guns on its shoulders are this high (m)
 const STEP_PER_M = 0.55; // the legs' clock for each metre walked (rad)
@@ -282,8 +280,6 @@ export function spawnTitan() {
         beamHit: false,
         fromX: 0,
         fromZ: 0,
-        toX: 0,
-        toZ: 0,
         air: 0,
         kick: 0,
         slam: 0,
@@ -571,14 +567,9 @@ function updTitan(e: TitanBoss, dt: number) {
     }
   } else if (e.st === 'leapWind') {
     turnToPlayer();
-    e.toX = player.x;
-    e.toZ = player.z;
-    e.ringAt.position.set(player.x, floorY(player.x, player.z) + 0.06, player.z);
+    // the ring follows the player, then stays: it is where the leap comes down
+    if (e.timer > K.leapLock) e.ringAt.position.set(player.x, floorY(player.x, player.z) + 0.06, player.z);
     e.slam = 1 - Math.max(0, e.timer) / K.leapWind; // it sinks down before it goes
-    if (e.timer <= K.leapLock) {
-      e.toX = e.ringAt.position.x;
-      e.toZ = e.ringAt.position.z;
-    }
     if (e.timer <= 0) {
       e.fromX = e.x;
       e.fromZ = e.z;

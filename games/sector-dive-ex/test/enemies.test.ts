@@ -4,11 +4,11 @@ import { beforeAll, expect, test } from 'vitest';
 import type { MortarShell } from '../src/data/types.ts';
 import { distXZ } from '@engine/core/index.ts';
 import { clearWorld, query } from '@engine/core/index.ts';
-import { H, T, W, activeTileGrid, cover, floorY, grid, hgt, ramp } from '@engine/world/index.ts';
+import { H, T, W, activeTileGrid, cover, floorY, grid, hgt, ramp, tileIndex } from '@engine/world/index.ts';
 import { PER } from '../src/data/progress.ts';
 import { enemies, removeEnemyMesh, spawnEnemy } from '../src/world/entities.ts';
 import { player, run } from '../src/actors/player.ts';
-import { MORTAR_BLAST_R } from '../src/actors/mortar.ts';
+import { MORTAR_BLAST_R, fireMortar } from '../src/actors/mortar.ts';
 import { endRun, startRun, startStage } from '../src/flow/run.ts';
 import { goBase } from '../src/flow/home.ts';
 import { setState, show } from '../src/flow/state.ts';
@@ -69,6 +69,33 @@ test('mortar: a round puts a ring where the player stood, then hurts only whoeve
   const hit = lands(0);
   expect(hit.lost, 'standing in the ring').toBe(hit.dmg);
   expect(lands(MORTAR_BLAST_R + 0.5).lost, 'outside the ring').toBe(0);
+});
+test('mortar: a round fired at a player high up a stairwell flies an arc and lands', () => {
+  // (a stairwell has no ceiling: its landing is 8 m up, or 14 m on the lowest floor, over the 6 m the arc is kept under)
+  startRun();
+  tick(3);
+  const m = spawnEnemy('mortar', player.x, player.z, -1, 1),
+    k = tileIndex(player.x, player.z);
+  for (const [ground, muzzle] of [
+    [0, 1.2],
+    [5, 1.2],
+    [8, 1.2],
+    [14, 1.2],
+    [0, 9],
+    [14, 15],
+  ] as const) {
+    hgt[k] = ground;
+    fireMortar(m, player.x, muzzle, player.z);
+    const shells = query<MortarShell>('shell'),
+      shell = shells[shells.length - 1]!;
+    for (let n = 0; n < 200 && !shell.dead; n++) {
+      shell.update!(1 / 60);
+      expect(shell.round.position.toArray().every(Number.isFinite), `ground ${ground}, muzzle ${muzzle}`).toBe(true);
+    }
+    expect(shell.round.position.y, 'down on the ground').toBeCloseTo(ground, 5);
+  }
+  clearWorld('shell');
+  endRun('abandon');
 });
 test('repair drone: mends the most worn enemy near it, then the next, and flies off from the player', () => {
   // on an open floor: a worn brute and a slightly worn shield, both held where they are, and a repair drone by them

@@ -15,7 +15,7 @@ import {
   setMusicMix,
 } from '@engine/audio/index.ts';
 import { H, T, W, grid, hasLOS, tileIndex } from '@engine/world/index.ts';
-import { joy, setFireHeld } from '@engine/ui/index.ts';
+import { joy, fireHeld, setFireHeld } from '@engine/ui/index.ts';
 import { SETTINGS } from '@engine/ui/index.ts';
 import { actionDown, bindKey, changedBindings, exportBindings, keysOf, resetBindings } from '@engine/ui/index.ts';
 import { encodeStore } from '@engine/core/index.ts';
@@ -23,7 +23,7 @@ import { isTouch } from '@engine/core/index.ts';
 import { applyLayout, buttonLayout, openLayoutEditor } from '@engine/ui/index.ts';
 import { BOSS_META, BOSS_ORDER } from '../src/data/bosses.ts';
 import { SAVE_KEY, basicW, defaultSave, exportSave, importSave, persist, save } from '../src/core/save.ts';
-import { STASH_MAX } from '../src/data/progress.ts';
+import { KIT_MAX, STASH_MAX } from '../src/data/progress.ts';
 import { perkName } from '../src/core/rules.ts';
 import { reveal, roomSpot } from '../src/world/level.ts';
 import { level } from '../src/world/levelState.ts';
@@ -34,7 +34,8 @@ import { stageInfo } from '../src/core/stages.ts';
 import { shotId } from '../src/actors/firing.ts';
 import { KEY_ACTIONS } from '../src/data/controls.ts';
 import { setKeyBindings } from '../src/core/progress.ts';
-import { applyKeyBindings, controlState } from '../src/ui/input.ts';
+import { controlState } from '../src/ui/controlState.ts';
+import { applyKeyBindings } from '../src/ui/input.ts';
 import { bigmap, cycleMap, map3dWanted, toggleMap, toggleMap3D } from '../src/ui/hud.ts';
 import { changeLang } from '../src/ui/settings.ts';
 import { renderGuide } from '../src/ui/guide.ts';
@@ -453,6 +454,45 @@ describe('key bindings', () => {
     expect(KEY_ACTIONS.map(a => a.id)).toEqual(Object.keys(want));
     for (const [action, keys] of Object.entries(want)) expect(keysOf(action), action).toEqual(keys);
     expect(save.settings.keys, 'a new save keeps no keys: every action is on its default').toEqual({});
+  });
+
+  test('a held key acts once: only the dash repeats', () => {
+    freshPlay();
+    player.maxHp = 1e6;
+    player.hp = 1;
+    player.kits = KIT_MAX;
+    keyEvent('keydown', 'KeyH');
+    for (let n = 0; n < 5; n++) keyEvent('keydown', 'KeyH', true);
+    keyEvent('keyup', 'KeyH');
+    expect(player.kits, 'one med kit').toBe(KIT_MAX - 1);
+    keyEvent('keydown', 'Tab');
+    keyEvent('keydown', 'Tab', true);
+    expect(state, 'the bag stays open').toBe('bag');
+    keyEvent('keyup', 'Tab');
+    toPlay();
+    keyEvent('keydown', 'Space', true);
+    expect(controlState.dashReq).toBe(true);
+    keyEvent('keyup', 'Space');
+  });
+
+  test('a new dive sets out with nothing held from the end of the last one', () => {
+    freshPlay();
+    endRun('dead');
+    setFireHeld(true);
+    Object.assign(controlState, { dashReq: true, dashHeld: true, runLatch: true });
+    goBase();
+    startRun();
+    expect(fireHeld).toBe(false);
+    expect(controlState).toMatchObject({ dashReq: false, dashHeld: false, runLatch: false });
+  });
+
+  test('what is held as a dive starts goes on: the trigger is not let go', () => {
+    freshPlay();
+    goBase();
+    setFireHeld(true);
+    startRun();
+    expect(fireHeld).toBe(true);
+    setFireHeld(false);
   });
 
   test('default keys: move, fire, dash, weapons, reload and kit work as before', () => {

@@ -31,7 +31,7 @@ import { devPlainLooks } from '../world/looks.ts';
 import { useSparkLooks } from '../world/models/sparkLooks.ts';
 import { devPlainGuns } from '../actors/viewmodel.ts';
 import { player, run } from '../actors/player.ts';
-import { controlState } from '../ui/input.ts';
+import { controlState } from '../ui/controlState.ts';
 import { cycleMap } from '../ui/hud.ts';
 import { turnMap3D } from '../ui/map3d.ts';
 import { changeLang } from '../ui/settings.ts';

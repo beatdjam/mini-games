@@ -28,7 +28,7 @@ import { bossStageOf, planOf, stageInfo } from '../src/core/stages.ts';
 import { RUNNING_SPREAD, fire } from '../src/actors/firing.ts';
 import { arenaRoom, minionCount, spawnMinion } from '../src/actors/bosses/common.ts';
 import { spawnBoss } from '../src/actors/bosses/spawn.ts';
-import { controlState } from '../src/ui/input.ts';
+import { controlState } from '../src/ui/controlState.ts';
 import { nextStage, startRun, crossToFloor } from '../src/flow/run.ts';
 import { goBase } from '../src/flow/home.ts';
 import { FLOOR_H, building } from '../src/world/building.ts';
