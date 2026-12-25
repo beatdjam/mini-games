@@ -349,10 +349,13 @@ function addChurchSandBags(build: Build): void {
     }
 }
 
+const TREES_CLEAR = { half: 17, to: 44 }; // none stands where the mech fights: its limbs would hide the men (m)
 function addDeadTrees(build: Build, random: () => number): void {
   for (let i = 0; i < 24; i++) {
     const angle = (random() - 0.5) * 3;
-    const dist = 21 + random() * 34;
+    const reach = 21 + random() * 34;
+    const inTheWay = Math.abs(Math.sin(angle) * reach) < TREES_CLEAR.half && reach < TREES_CLEAR.to;
+    const dist = inTheWay ? TREES_CLEAR.to + reach * 0.25 : reach;
     const x = Math.sin(angle) * dist;
     const z = -Math.cos(angle) * dist;
     addDeadTree(build, x, groundAt(x, z), CHURCH_Z + z, 3 + random() * 4);

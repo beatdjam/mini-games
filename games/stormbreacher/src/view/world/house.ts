@@ -78,9 +78,9 @@ export function addHouse(b: Build, s: HouseSpec): void {
   const sin = Math.sin(ry);
   const at = (dx: number, dz: number): [number, number] => [s.x + dx * cos + dz * sin, s.z - dx * sin + dz * cos];
   const gable = w * 0.46;
-  b.box(w, h, d, s.wall, s.x, s.y + h / 2, s.z, { ry, c: 0.05 });
+  b.add(new THREE.BoxGeometry(w, h, d), s.wall, s.x, s.y + h / 2, s.z, { ry });
   // the gable is the wall's, and the roof lies over it on both sides
-  b.box(w, gable, d - 0.1, s.wall, s.x, s.y + h + gable / 2 - 0.02, s.z, { ry, taper: [0.02, 1], c: 0.01 });
+  b.box(w, gable, d, s.wall, s.x, s.y + h + gable / 2, s.z, { ry, taper: [0.02, 1], c: 0.001 });
   const pitch = Math.atan2(gable, w / 2);
   const slope = Math.hypot(gable, w / 2) + 0.35;
   for (const side of [-1, 1]) {

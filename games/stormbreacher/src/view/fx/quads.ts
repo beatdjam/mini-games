@@ -187,7 +187,7 @@ export function createStreakSystem(cap: number, rush: { value: number }): Streak
         vC=iC;
         vec4 h=modelViewMatrix*vec4(iA.xyz,1.),t=modelViewMatrix*vec4(iA.xyz-iB,1.);
         vec4 p=mix(t,h,uv.y);
-        vC*=1.-min(1.,uRush*3.)*smoothstep(35.,70.,-h.z);
+        vC*=1.-min(1.,uRush*12.)*smoothstep(15.,35.,-h.z);
         vec3 ax=normalize(h.xyz-t.xyz+vec3(0,0,1e-4));
         vec3 sd=normalize(cross(ax,normalize(p.xyz)));
         p.xyz+=sd*position.x*iA.w;
