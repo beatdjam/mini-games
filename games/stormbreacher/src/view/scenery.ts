@@ -150,6 +150,7 @@ export function createScenery(c: Ctx): Scenery {
   return {
     draw(ctx, dt) {
       const beach = ctx.g.mission === 'beach';
+      ctx.fx.rush.value = ctx.feel.rush;
       for (const boat of [ours, left, right]) boat.root.visible = beach;
       if (ctx.mode === 'intro') {
         ours.ramp.rotation.x = -1.72 * smooth(2.6, 3.6, ctx.introT);
