@@ -78,10 +78,10 @@ function plates(sew: Sew, rig: Rig): void {
     [-0.055, 1.39, 0.02],
     [-0.05, 1.345, -0.108],
     [0.01, 1.22, -0.172],
-    [0.09, 1.1, -0.15],
-    [0.155, 1.045, -0.05],
-    [0.158, 1.045, 0.06],
-    [0.09, 1.12, 0.158],
+    [0.1, 1.15, -0.146],
+    [0.157, 1.115, -0.05],
+    [0.157, 1.115, 0.05],
+    [0.1, 1.16, 0.152],
     [0, 1.25, 0.168],
     [-0.05, 1.35, 0.152],
     [-0.055, 1.392, 0.06],
@@ -225,27 +225,18 @@ function bell(sew: Sew, rig: Rig): void {
   sew.cyl(j, 0.017, 0.012, 0.012, gold, { y: 0.068 });
   sew.cyl(j, 0.004, 0.004, 0.15, gold, { y: 0.14 });
   for (const [y, r, n] of [
-    [0.092, 0.046, 8],
-    [0.135, 0.034, 6],
+    [0.092, 0.05, 9],
+    [0.135, 0.036, 6],
     [0.174, 0.021, 4],
   ]) {
     sew.add(j, new THREE.TorusGeometry(r, 0.0025, 5, 20), gold, { y: y + 0.013, rx: Math.PI / 2 });
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + y * 20;
-      sew.add(j, new THREE.SphereGeometry(0.0125, 8, 6), gold, { x: Math.sin(a) * r, y, z: Math.cos(a) * r });
+      sew.add(j, new THREE.SphereGeometry(0.0155, 10, 7), gold, { x: Math.sin(a) * r, y, z: Math.cos(a) * r });
     }
     for (let k = 0; k < 2; k++) sew.cyl(j, 0.002, 0.002, r * 2, gold, { y: y + 0.013, rx: Math.PI / 2, ry: k * 1.57 });
   }
   sew.ball(j, 0.011, gold, { y: 0.212 });
-  const ribbon = (color: string, x: number, ry: number) =>
-    sew.add(
-      j,
-      new THREE.PlaneGeometry(0.016, 0.17, 1, 4),
-      { color, rough: 0.7 },
-      { x, y: -0.155, z: x, ry, rz: x * 9 },
-    );
-  ribbon(GEAR.paper, 0.006, 0.4);
-  ribbon(GEAR.cord, -0.006, -0.5);
 }
 
 export function sewGear(sew: Sew, rig: Rig, carrier: boolean): void {

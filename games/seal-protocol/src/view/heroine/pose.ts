@@ -24,7 +24,7 @@ import {
   type Rig,
   type Side,
 } from './rig.ts';
-import { Lower } from './legs.ts';
+import { FALL_DRIFT, Lower } from './legs.ts';
 import { BOLT_AT, FORE_AT, GRIP_AT, MAG_AT, SHIDE_AT, SIGHT_Y } from './rifle.ts';
 import { Carry, Chain, Skirt } from './springs.ts';
 
@@ -60,7 +60,7 @@ const LAMP_AT: P3 = [0.09, 1.305, -0.175]; // the small lamp on her strap
 const BELL_HIP: P3 = [-0.185, 0.93, -0.055];
 const BELL_RING = 1.05; // s she shakes it
 const CHARM_UP = 1.5; // s into the chant: the paper is up
-const FALL_TIME = 1.7; // s
+const FALL_TIME = 2; // s
 const BACK_Z = 0.186; // the hair lies on the carrier
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -123,7 +123,7 @@ export class Body {
   };
   private readonly carry = new Carry();
   private readonly skirt = new Skirt();
-  private readonly hair = new Chain(HAIR_JOINTS, HAIR_STEP, { stiff: k => 9 - k * 1.3, drag: 1.6, weight: 0.85 });
+  private readonly hair = new Chain(HAIR_JOINTS, HAIR_STEP, { stiff: k => 9 - k * 1.3, drag: 0.95, weight: 1 });
   private readonly locks = SIDES.map(() => new Chain(3, LOCK_STEP, { stiff: k => 16 - k * 3.5, drag: 3, weight: 0.8 }));
   private readonly wings = SIDES.map(() => new Chain(1, 0.1, { stiff: () => 24, drag: 5, weight: 0.05 }));
   private readonly tails = SIDES.map(() => new Chain(1, 0.2, { stiff: () => 5, drag: 2.5, weight: 0.8 }));
@@ -284,7 +284,10 @@ export class Body {
     const t = w.dead;
     const turn = turnOf(0, this.fallYaw, 0, q2);
     const { hips, spine, waist, chest, neck, head } = rig;
-    clips.fall.point('Hips', phase, a).applyQuaternion(turn);
+    clips.fall.point('Hips', phase, a);
+    a.x *= FALL_DRIFT;
+    a.z *= FALL_DRIFT;
+    a.applyQuaternion(turn);
     a.y = Math.max(a.y + hips.restP.y, 0.17);
     hips.bone.position.lerp(a, t);
     hips.bone.quaternion.slerp(clips.fall.turn('Hips', phase, q).premultiply(turn), t);
@@ -370,7 +373,7 @@ export class Body {
     if (w.dead > 0.001) {
       // it slips from her hands and lies beside her
       const t = smooth(0, 0.55, this.fallT);
-      a.set(0.42, 0.03, -0.32);
+      a.set(0.62, 0.03, -0.12);
       gunP.lerp(a, t);
       gunP.y = Math.max(0.03, gunP.y);
       gunQ.slerp(turnOf(0, 0.7, 1.52, q), t);
@@ -604,7 +607,7 @@ export class Body {
       a.addScaledVector(b, UPPER_ARM);
       along(names[1], b);
       a.addScaledVector(b, FOREARM);
-      a.y = Math.max(a.y, 0.05);
+      a.y = Math.max(0.06, mix(a.y, 0.07, smooth(0.55, 1, phase)));
       limbTurn(b, c.set(0, 1, 0), q);
       hands[side].p.lerp(a, w.dead);
       hands[side].q.slerp(q, w.dead);
@@ -735,7 +738,7 @@ export class Body {
     // the paper between two fingers
     const raised = w.chant * smooth(CHARM_UP - 0.22, CHARM_UP - 0.02, at.chant.t);
     charm.bone.scale.setScalar(Math.max(0.0001, smooth(0.3, 0.8, raised)));
-    inHand(1, [-0.012, -0.155, -0.012], charm.bone.position);
+    inHand(1, [-0.027, -0.178, -0.012], charm.bone.position);
     charm.bone.quaternion.copy(q.identity().slerp(right.quaternion, 0.06));
     charm.bone.quaternion.multiply(
       turnOf(-0.12 + Math.sin(this.t * 3.1) * 0.035, 0.1 + Math.sin(this.t * 2.3) * 0.05, -0.05, q),
@@ -784,8 +787,7 @@ export class Body {
           .applyQuaternion(k < 2 ? headQ : chestQ),
       push,
     );
-    c.set(0, 0, 1).applyQuaternion(headQ);
-    this.hang(rig.hair, this.hair, c);
+    this.hang(rig.hair, this.hair, headQ);
 
     for (const side of SIDES) {
       const s = SIGN[side];
@@ -801,8 +803,7 @@ export class Body {
         }
       };
       chain.move(a.clone(), carry, dt, (_, out) => out.set(s * 0.04, -1, -0.05).normalize(), shoulders);
-      c.set(0, 0, 1).applyQuaternion(headQ);
-      this.hang(rig.locks[side], chain, c);
+      this.hang(rig.locks[side], chain, headQ);
 
       const wing = rig.wings[side];
       const stiff = this.wings[side];
@@ -830,7 +831,7 @@ export class Body {
     const { lower: low, skirt } = this;
     turnOf(0, low.hipYaw, 0, q2);
     if (this.w.dead > 0.001) q2.slerp(hips.bone.quaternion, this.w.dead);
-    skirt.move(hips.bone.position, hips.restP, hips.bone.quaternion, q2, low.lines, 0.03, carry, dt);
+    skirt.move(hips.bone.position, hips.restP, hips.bone.quaternion, q2, low.lines, this.cling(), 0.03, carry, dt);
     for (let n = 0; n < SKIRT_COLUMNS; n++) {
       const angle = columnAngle(n);
       const line = skirt.p[n];
@@ -846,10 +847,18 @@ export class Body {
     }
   }
 
-  private hang(joints: Joint[], chain: Chain, back: THREE.Vector3): void {
+  // how much the hakama lies on the legs instead of hanging around them
+  private cling(): number {
+    const { lower: low, crouch, w } = this;
+    return Math.max(low.kneel, crouch * 0.65, w.use * 0.7, w.dead * 0.9, low.run * low.walk * 0.45, low.walk * 0.15);
+  }
+
+  // lays joints along a chain; each turns the shortest way from hanging straight down off the head
+  private hang(joints: Joint[], chain: Chain, base: THREE.Quaternion): void {
+    b.set(0, -1, 0).applyQuaternion(base);
     joints.forEach((joint, k) => {
       joint.bone.position.copy(chain.p[k]);
-      limbTurn(chain.way[k], back, joint.bone.quaternion);
+      joint.bone.quaternion.setFromUnitVectors(b, chain.way[k]).multiply(base);
     });
   }
 }

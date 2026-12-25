@@ -26,7 +26,7 @@ export const OUTFITS: Record<OutfitId, Outfit> = {
     robe: cloth('#d9d8d3'),
     robeEdge: { color: GEAR.cord, rough: 0.7 },
     collar: cloth('#e4e2dc'),
-    skirt: cloth('#9c1b1a', 0.82),
+    skirt: cloth('#8c1817', 0.82),
     sash: cloth('#7e1414', 0.8),
     under,
     glove,

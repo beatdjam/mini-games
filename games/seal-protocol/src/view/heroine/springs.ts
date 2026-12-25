@@ -1,8 +1,8 @@
 // Hair, sleeves, sash and skirt: small masses on springs, stepped once a frame in the heroine's own space. When she
 // moves or turns, the masses are first carried back to where they were in the world, so they trail behind.
 import * as THREE from 'three';
-import { clamp, ease, wrapAngle } from './maths.ts';
-import { ANKLE, SKIRT_COLUMNS, SKIRT_LEVELS, columnAngle, skirtPoint } from './rig.ts';
+import { clamp, ease, mix, wrapAngle } from './maths.ts';
+import { ANKLE, HIP_AT, SIDES, SIGN, THIGH, SKIRT_COLUMNS, SKIRT_LEVELS, columnAngle, skirtPoint } from './rig.ts';
 
 const GRAVITY = 9.8;
 const FASTEST = 7; // m/s: nothing on her flies faster than this against her
@@ -130,15 +130,23 @@ export class Chain {
 const HOLD = [0, 170, 80, 46];
 const DAMP = 9; // 1/s
 const LEG_ROOM = [0, 0.105, 0.092, 0.088];
-const REACH = [0, 0.13, 0.24, 0.3]; // m a leg may push the cloth out before it slips from under the hem
+const REACH = [0, 0.16, 0.3, 0.42]; // m a leg may push the cloth out before it slips from under the hem
 const STRETCH = 1.45; // the pleats open this far
+const STRETCH_ON_LEGS = 3.2; // and this far where the legs part it
 const GATHER = 0.35;
 
 export interface LegLine {
   hip: THREE.Vector3;
   knee: THREE.Vector3;
   ankle: THREE.Vector3;
+  toe: THREE.Vector3;
+  thighTurn: THREE.Quaternion; // from the rest pose
+  shinTurn: THREE.Quaternion;
 }
+const HIP_REST = HIP_AT[1];
+const KNEE_REST = HIP_AT[1] - THIGH;
+const cling3 = new THREE.Vector3();
+const legPoint = new THREE.Vector3();
 const column = new THREE.Vector3();
 const outward = new THREE.Vector3();
 const near = new THREE.Vector3();
@@ -169,6 +177,7 @@ export class Skirt {
     hipTurn: THREE.Quaternion,
     hang: THREE.Quaternion,
     legs: readonly LegLine[],
+    cling: number,
     floor: number,
     carry: Carry,
     dt: number,
@@ -179,6 +188,7 @@ export class Skirt {
       p[c][0].copy(rest[c][0]).sub(hipRest).applyQuaternion(hipTurn).add(hipAt);
       for (let l = 1; l < levels; l++) {
         target.copy(rest[c][l]).sub(hipRest).applyQuaternion(hang).add(hipAt);
+        if (cling > 0) target.lerp(this.onLegs(c, l, legs), cling);
         if (carry.jumped) {
           p[c][l].copy(target);
           v[c][l].set(0, 0, 0);
@@ -188,7 +198,7 @@ export class Skirt {
         carry.way(v[c][l]);
         const speed = v[c][l];
         // springs, solved for the end of the step so a long frame cannot blow them up
-        const k = HOLD[l];
+        const k = HOLD[l] * (1 + 3 * cling);
         speed.addScaledVector(target.sub(p[c][l]), k * dt).multiplyScalar(1 / (1 + DAMP * dt + k * dt * dt));
         speed.clampLength(0, FASTEST);
         old[c][l].copy(p[c][l]);
@@ -197,8 +207,9 @@ export class Skirt {
     }
     for (let turn = 0; turn < 2; turn++) {
       for (let l = 1; l < levels; l++) {
-        for (let c = 0; c < SKIRT_COLUMNS; c++) this.pushOut(c, l, legs, hipAt, hang, floor);
-        for (let c = 0; c < SKIRT_COLUMNS; c++) this.pair(p[c][l], p[(c + 1) % SKIRT_COLUMNS][l], this.gap[l]);
+        for (let c = 0; c < SKIRT_COLUMNS; c++) this.pushOut(c, l, legs, hipAt, hang, floor, 1 - cling);
+        for (let c = 0; c < SKIRT_COLUMNS; c++)
+          this.pair(p[c][l], p[(c + 1) % SKIRT_COLUMNS][l], this.gap[l], mix(STRETCH, STRETCH_ON_LEGS, cling));
         for (let c = 0; c < SKIRT_COLUMNS; c++) {
           near.copy(p[c][l]).sub(p[c][l - 1]);
           p[c][l].copy(p[c][l - 1]).addScaledVector(near.normalize(), this.long[l]);
@@ -211,11 +222,29 @@ export class Skirt {
       for (let l = 1; l < levels; l++) v[c][l].copy(p[c][l]).sub(old[c][l]).divideScalar(dt).clampLength(0, FASTEST);
   }
 
-  private pair(a: THREE.Vector3, b: THREE.Vector3, gap: number): void {
+  // where the cloth would be as the leg of a pair of trousers: with bent knees it lies over them
+  private onLegs(c: number, l: number, legs: readonly LegLine[]): THREE.Vector3 {
+    const at = this.rest[c][l];
+    const right = clamp(0.5 + (at.x / HIP_AT[0]) * 0.5);
+    cling3.set(0, 0, 0);
+    for (const side of SIDES) {
+      const share = side ? right : 1 - right;
+      const line = legs[side];
+      const shin = at.y < KNEE_REST;
+      legPoint
+        .set(at.x - SIGN[side] * HIP_AT[0], at.y - (shin ? KNEE_REST : HIP_REST), at.z - HIP_AT[2])
+        .applyQuaternion(shin ? line.shinTurn : line.thighTurn)
+        .add(shin ? line.knee : line.hip);
+      cling3.addScaledVector(legPoint, share);
+    }
+    return cling3;
+  }
+
+  private pair(a: THREE.Vector3, b: THREE.Vector3, gap: number, stretch: number): void {
     near.copy(b).sub(a);
     const long = near.length();
     if (long < 1e-5) return;
-    const want = clamp(long, gap * GATHER, gap * STRETCH);
+    const want = clamp(long, gap * GATHER, gap * stretch);
     if (want === long) return;
     near.multiplyScalar(((long - want) / long) * 0.5);
     a.add(near);
@@ -229,6 +258,7 @@ export class Skirt {
     hipAt: THREE.Vector3,
     hang: THREE.Quaternion,
     floor: number,
+    much: number,
   ): void {
     const p = this.p[c][l];
     const a = columnAngle(c);
@@ -236,16 +266,17 @@ export class Skirt {
     column.copy(p).sub(hipAt);
     const out = column.x * outward.x + column.z * outward.z;
     let need = -1;
-    for (const { hip, knee, ankle } of legs) {
+    for (const { hip, knee, ankle, toe } of legs) {
       need = Math.max(
         need,
         this.leg(hip, knee, p.y, hipAt, LEG_ROOM[l]),
         this.leg(knee, ankle, p.y, hipAt, LEG_ROOM[l]),
+        this.leg(ankle, toe, p.y, hipAt, 0.07),
       );
     }
     const resting = Math.hypot(this.rest[c][l].x, this.rest[c][l].z);
     need = Math.min(need, resting + REACH[l]);
-    if (need > out) p.addScaledVector(outward, need - out);
+    if (need > out) p.addScaledVector(outward, (need - out) * much);
     if (p.y < floor) p.y = floor;
   }
 
@@ -255,7 +286,7 @@ export class Skirt {
     const t = Math.abs(fall) < 0.02 ? 0.5 : clamp((from.y - y) / fall);
     near.copy(from).lerp(to, t);
     const off = Math.abs(near.y - y);
-    const share = 1 - clamp((off - 0.03) / (ANKLE + 0.06));
+    const share = 1 - clamp((off - 0.03) / (ANKLE + 0.09));
     if (share <= 0) return -1;
     return ((near.x - hipAt.x) * outward.x + (near.z - hipAt.z) * outward.z + room) * share;
   }

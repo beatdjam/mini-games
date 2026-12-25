@@ -90,8 +90,8 @@ function torso(sew: Sew, rig: Rig, wear: Outfit): void {
   // the high neck underneath
   sew.surface(18, 6, true, wear.under, (s, t, out) => {
     const a = s * Math.PI * 2;
-    const y = mix(1.36, 1.452, t);
-    const r = mix(0.052, 0.0435, smooth(0, 0.6, t));
+    const y = mix(1.36, 1.466, t);
+    const r = mix(0.052, 0.041, smooth(0, 0.6, t));
     out.p.set(Math.sin(a) * r, y, 0.014 - Math.cos(a) * r * 1.02 - t * 0.006);
     const head = smooth(0.45, 1, t) * 0.7;
     out.weights = [
@@ -165,7 +165,7 @@ interface SleeveCut {
 }
 const WIDE: SleeveCut = {
   drop: d => 0.076 - 0.012 * smooth(0, 0.14, d) + 0.128 * Math.pow(smooth(0.08, 0.5, d), 1.2),
-  top: d => 0.07 - 0.024 * smooth(0, 0.28, d),
+  top: d => 0.066 - 0.02 * smooth(0, 0.28, d),
   wide: d => 0.078 - 0.022 * smooth(0, 0.3, d),
 };
 const NARROW: SleeveCut = {
@@ -205,7 +205,7 @@ function sleeve(sew: Sew, rig: Rig, wear: Outfit, side: Side): void {
   sew.surface(22, 24, true, wear.robe, (s, t, out) => {
     const d = mix(-0.045, SLEEVE, t);
     const a = s * Math.PI * 2;
-    place(d, a, d < 0 ? d * 0.45 : 0, out.p);
+    place(d, a, d < 0 ? d * 1.2 : 0, out.p);
     out.weights = weigh(d, a);
     out.shade = 1 - 0.12 * smooth(0.3, 1, Math.cos(a));
   });
@@ -230,15 +230,13 @@ function forearm(sew: Sew, rig: Rig, wear: Outfit, side: Side): void {
   const { upper, fore, hand, fingers } = rig.arms[side];
   const s = SIGN[side];
   sew.surface(12, 12, true, wear.under, (u, t, out) => {
-    const d = mix(0.12, UPPER_ARM + FOREARM + 0.004, t);
-    const r = mix(0.043, 0.027, smooth(0.15, 0.47, d));
+    const d = mix(UPPER_ARM + 0.135, UPPER_ARM + FOREARM + 0.004, t);
+    const r = mix(0.034, 0.027, smooth(0.34, 0.47, d));
     out.p.set(Math.cos(u * Math.PI * 2) * r, -d, Math.sin(u * Math.PI * 2) * r);
     out.p.applyQuaternion(upper.restQ).add(upper.restP);
-    const bend = smooth(UPPER_ARM - 0.035, UPPER_ARM + 0.035, d);
     const wrist = smooth(0.44, 0.49, d) * 0.6;
     out.weights = [
-      [upper, 1 - bend],
-      [fore, bend * (1 - wrist)],
+      [fore, 1 - wrist],
       [hand, wrist],
     ];
   });
@@ -260,7 +258,7 @@ function forearm(sew: Sew, rig: Rig, wear: Outfit, side: Side): void {
   finger(fingers.thumb, 0, 0.0195, 0.036, 0.03);
 }
 
-const PLEATS = 30;
+const PLEATS = 20;
 // how deep the cloth is folded at an angle: 0 on a ridge .. 1 in a crease. The folds all lie to one side.
 const pleat = (a: number): number => {
   const f = ((((a / (Math.PI * 2)) * PLEATS) % 1) + 1) % 1;
@@ -312,7 +310,7 @@ function skirt(sew: Sew, rig: Rig, wear: Outfit): void {
   const place = (a: number, y: number, grow: number, out: THREE.Vector3): number => {
     const [rx, rz] = skirtRadii(y);
     const deep = pleat(a);
-    const depth = mix(0.004, 0.03, smooth(1.02, 0.35, y)) * deep;
+    const depth = mix(0.005, 0.036, smooth(1.02, 0.4, y)) * deep;
     const n = 0.92;
     out.set(
       power(Math.sin(a), n) * (rx - depth + 0.012 + grow),
@@ -321,7 +319,7 @@ function skirt(sew: Sew, rig: Rig, wear: Outfit): void {
     );
     return deep;
   };
-  const around = PLEATS * 5;
+  const around = PLEATS * 8;
   sew.surface(around, 22, true, wear.skirt, (s, t, out) => {
     const y = mix(top, hem - 0.012, t);
     const a = s * Math.PI * 2;
@@ -364,11 +362,13 @@ function legs(sew: Sew, rig: Rig, wear: Outfit): void {
   for (const side of SIDES) {
     const { thigh, shin, foot, toe } = rig.legs[side];
     const x = SIGN[side] * HIP_AT[0];
-    sew.surface(12, 14, true, wear.under, (s, t, out) => {
-      const d = t * (THIGH + SHIN - 0.12);
-      const r = mix(0.082, 0.05, smooth(0, 0.6, d));
+    // a hakama is divided: each leg has its own cloth under the pleats
+    sew.surface(14, 14, true, wear.skirt, (s, t, out) => {
+      const d = t * (THIGH + SHIN - 0.2);
+      const r = mix(0.088, 0.104, smooth(0.2, 0.6, d)) * (1 + 0.05 * Math.sin(s * Math.PI * 14));
       const a = s * Math.PI * 2;
       out.p.set(x + Math.sin(a) * r, HIP_AT[1] - d, HIP_AT[2] - Math.cos(a) * r);
+      out.shade = 0.62 + 0.14 * Math.sin(s * Math.PI * 14);
       const knee = smooth(THIGH - 0.05, THIGH + 0.05, d);
       out.weights = [
         [thigh, 1 - knee],

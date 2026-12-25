@@ -10,11 +10,11 @@ import { KIND, type Look, type Sew, type Weights } from './sew.ts';
 
 // height, half the width, depth to the front, depth to the back
 const HEAD = [
-  [1.433, 0.008, 0.07, -0.058],
-  [1.437, 0.021, 0.0765, -0.045],
-  [1.446, 0.033, 0.0815, -0.022],
-  [1.462, 0.0445, 0.083, 0.005],
-  [1.482, 0.0535, 0.0815, 0.038],
+  [1.4365, 0.008, 0.07, -0.058],
+  [1.4405, 0.02, 0.0765, -0.045],
+  [1.449, 0.0322, 0.0815, -0.022],
+  [1.462, 0.0425, 0.083, 0.005],
+  [1.482, 0.0522, 0.0815, 0.038],
   [1.505, 0.0605, 0.081, 0.068],
   [1.53, 0.0655, 0.0785, 0.086],
   [1.552, 0.069, 0.081, 0.092],
@@ -51,12 +51,12 @@ function face(sew: Sew, rig: Rig): void {
   sew.surface(64, 60, true, skin, (s, t, out) => {
     // finer towards the middle of the face
     const a = s * Math.PI * 2;
-    const y = mix(1.433, TOP, t);
+    const y = mix(1.4365, TOP, t);
     headPoint(a - 0.35 * Math.sin(a), y, 0, out.p);
     const { p } = out;
     if (p.z < -0.02) {
       const bridge = smooth(1.55, 1.503, y) * smooth(1.4905, 1.5005, y);
-      p.z -= 0.0135 * bridge * bump(p.x, 0, 0.0062 + 0.0025 * bridge);
+      p.z -= 0.0115 * bridge * bump(p.x, 0, 0.0052 + 0.0016 * bridge);
       p.z -= 0.003 * bump(p.x, 0, 0.008) * bump(y, 1.545, 0.02);
       p.z -= 0.0032 * bump(p.x, 0, 0.014) * bump(y, 1.4715, 0.0065); // lips
       p.z += 0.0022 * bump(p.x, 0, 0.016) * bump(y, 1.4605, 0.004);
@@ -112,7 +112,7 @@ function hairline(a: number): number {
   const side = Math.abs(a > Math.PI ? a - Math.PI * 2 : a); // 0 at the front .. pi at the back
   const temple = mix(1.622, 1.552, smooth(0.75, 1.25, side));
   const ear = mix(temple, 1.545, smooth(1.25, 1.6, side));
-  return mix(ear, 1.448, smooth(1.65, 2.3, side));
+  return mix(ear, 1.466, smooth(1.65, 2.3, side));
 }
 
 function hairOnHead(sew: Sew, rig: Rig): void {
@@ -126,7 +126,8 @@ function hairOnHead(sew: Sew, rig: Rig): void {
     headPoint(a, y < 1.55 ? y : inner, lift * smooth(0, 0.35, t) + 0.0005, out.p);
     out.p.y = y;
     // the nape: the neck is narrower than the jaw, and the hair is drawn up from it
-    if (y < 1.5 && out.p.z > -0.02) out.p.z = Math.max(out.p.z, mix(0.062, 0.078, smooth(1.448, 1.5, y)));
+    const behind = smooth(0.25, 0.8, -Math.cos(a));
+    if (y < 1.5) out.p.z = Math.max(out.p.z, mix(0.056, 0.078, smooth(1.462, 1.5, y)) * behind);
     out.shade = 0.7 + 0.3 * smooth(1, 0.7, t);
     out.weights = [[rig.head, 1]];
   });
@@ -138,27 +139,45 @@ function hairOnHead(sew: Sew, rig: Rig): void {
     out.weights = [[rig.head, 1]];
   });
   const onHead = (): Weights => [[rig.head, 1]];
-  // the fringe: straight, cut at the brows
-  const FRINGE = 9;
-  for (let k = 0; k < FRINGE; k++) {
-    const f = (k / (FRINGE - 1)) * 2 - 1;
-    const x = f * 0.058;
-    const tip = 1.5625 - 0.004 * ((k * 5) % 3) - 0.006 * Math.abs(f);
-    const over = (px: number, py: number, off: number): P3 => [px, py, frontZ(px, Math.min(py, 1.65)) - off];
+  // the fringe: two layers of broad locks, cut at the brows
+  const over = (px: number, py: number, off: number): P3 => [px, py, frontZ(px, Math.min(py, 1.65)) - off];
+  const fringe = (x: number, tip: number, wide: number, off: number) =>
     lock(
       sew,
       [
-        [x * 0.42, 1.672, -0.012 - 0.012 * (1 - Math.abs(f))],
-        over(x * 0.74, 1.648, 0.013),
-        over(x * 0.94, 1.612, 0.0135),
-        over(x, 1.585, 0.0105),
-        over(x * 1.01, tip, 0.0075),
+        [x * 0.5, 1.668, -0.004],
+        over(x * 0.72, 1.655, 0.011 + off),
+        over(x * 0.92, 1.618, 0.012 + off),
+        over(x, 1.588, 0.0095 + off),
+        over(x * 1.02, tip, 0.006 + off),
       ],
       [0, 1.57, 0.01],
-      t => [mix(0.0085, 0.0112, smooth(0, 0.5, t)) * (1 - 0.72 * smooth(0.82, 1, t)), 0.0042 * (1 - 0.7 * t * t)],
+      t => [
+        wide * mix(0.7, 1, smooth(0, 0.45, t)) * (1 - 0.8 * Math.pow(smooth(0.72, 1, t), 1.6)),
+        0.0046 * smooth(0, 0.3, t) * (1 - 0.7 * t * t) + 0.0004,
+      ],
       onHead,
+      14,
     );
-  }
+  for (const [x, tip, wide] of [
+    [-0.061, 1.546, 0.012],
+    [-0.043, 1.5525, 0.013],
+    [-0.022, 1.5505, 0.0135],
+    [0.001, 1.5535, 0.013],
+    [0.023, 1.549, 0.0135],
+    [0.044, 1.553, 0.013],
+    [0.0615, 1.545, 0.012],
+  ])
+    fringe(x, tip, wide, 0);
+  for (const [x, tip, wide] of [
+    [-0.052, 1.556, 0.009],
+    [-0.031, 1.546, 0.0075],
+    [-0.009, 1.557, 0.009],
+    [0.012, 1.5445, 0.007],
+    [0.035, 1.5575, 0.009],
+    [0.054, 1.549, 0.008],
+  ])
+    fringe(x, tip, wide, 0.003);
   for (const side of SIDES) {
     const s = SIGN[side];
     const chain = rig.locks[side];
@@ -172,7 +191,8 @@ function hairOnHead(sew: Sew, rig: Rig): void {
     for (const [dx, dz, cut] of [
       [0, 0, 0],
       [0.002, 0.017, 0.014],
-      [-0.004, -0.013, 0.03],
+      [-0.005, -0.014, 0.022],
+      [-0.0075, -0.024, 0.075],
     ]) {
       lock(
         sew,
@@ -185,7 +205,10 @@ function hairOnHead(sew: Sew, rig: Rig): void {
           [s * (0.071 + dx), bottom + cut, -0.035 + dz],
         ],
         [0, 1.5, -0.0],
-        t => [0.0122 * (1 - 0.35 * smooth(0.9, 1, t)), 0.0055 * (1 - 0.6 * smooth(0.85, 1, t))],
+        t => [
+          0.0125 * mix(0.5, 1, smooth(0, 0.2, t)) * (1 - 0.35 * smooth(0.9, 1, t)),
+          0.0056 * smooth(0, 0.18, t) * (1 - 0.6 * smooth(0.85, 1, t)) + 0.0004,
+        ],
         weigh,
         20,
       );

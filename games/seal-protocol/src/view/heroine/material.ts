@@ -12,7 +12,7 @@ export interface HeroineMaterial {
 }
 
 const linear = (hex: string): THREE.Color => new THREE.Color(hex).convertSRGBToLinear();
-const RIM = 0.16; // how bright the outline is
+const RIM = 0.42; // how bright the outline is
 
 const PARS = `
 varying vec3 vRest; varying vec3 vLook;
@@ -90,8 +90,8 @@ export function createMaterial(map: THREE.Texture): HeroineMaterial {
         if(isKind(6.)) totalEmissiveRadiance+=(diffuseColor.rgb*.5+uGlow*(1.-diffuseColor.g)*1.6)*uCharm;
         {
           vec3 upWay=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
-          float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.2);
-          totalEmissiveRadiance+=uRim*edge*(.45+.55*dot(normal,upWay))*(.12+diffuseColor.rgb)*(isKind(2.)?.4:1.);
+          float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.4);
+          totalEmissiveRadiance+=uRim*edge*(.62+.38*dot(normal,upWay))*(.22+diffuseColor.rgb*.8)*(isKind(2.)?.3:1.);
         }`,
       );
   };

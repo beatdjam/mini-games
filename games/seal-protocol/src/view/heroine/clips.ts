@@ -54,7 +54,7 @@ export class Clip {
       const low = Math.min(...track.map(p => p.y));
       for (let i = 0; i < FRAMES; i++) {
         const dz = track[i + 1].z - track[i].z;
-        if (track[i].y > low + 0.03 || dz <= 0) continue;
+        if (track[i].y > low + 0.012 || dz <= 0) continue;
         gone += dz;
         time++;
       }

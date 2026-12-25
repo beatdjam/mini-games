@@ -7,6 +7,7 @@ import { ANKLE, HIP_AT, SHIN, SIDES, SIGN, THIGH, type Rig, type Side } from './
 import type { Carry, LegLine } from './springs.ts';
 
 export const HIPS_Y = 0.93;
+export const FALL_DRIFT = 0.4; // of the way the rigged human throws himself
 const WALK_FROM = 0.12; // m/s: slower than this she stands
 const WALK_FULL = 0.9;
 const RUN_FROM = 3.0;
@@ -24,6 +25,7 @@ const STEP_TURN = 0.42; // rad
 const CROUCH_MOVE = 0.2; // m the hips go down on the move
 const KNEEL = 0.405; // and on one knee
 const LIMB = (THIGH + SHIN) * 0.985;
+const LOW_KICK = 0.62;
 const SOLE = { toe: 0.175, heel: 0.065 };
 
 interface Foot {
@@ -68,7 +70,14 @@ export class Lower {
     private readonly rig: Rig,
     private readonly clips: Clips,
   ) {
-    const line = (): LegLine => ({ hip: new THREE.Vector3(), knee: new THREE.Vector3(), ankle: new THREE.Vector3() });
+    const line = (): LegLine => ({
+      hip: new THREE.Vector3(),
+      knee: new THREE.Vector3(),
+      ankle: new THREE.Vector3(),
+      toe: new THREE.Vector3(),
+      thighTurn: new THREE.Quaternion(),
+      shinTurn: new THREE.Quaternion(),
+    });
     const foot = (): Foot => ({ at: new THREE.Vector3(), yaw: 0, from: new THREE.Vector3(), fromYaw: 0, t: 1 });
     this.lines = [line(), line()];
     this.feet = [foot(), foot()];
@@ -98,7 +107,7 @@ export class Lower {
     this.hipYaw = clamp(this.hipYaw - yawTurn * (1 - this.walk), goal - 0.9, goal + 0.9);
     this.hipYaw += (goal - this.hipYaw) * ease(mix(4.5, 11, this.walk), dt);
 
-    const reach = clamp(Math.sqrt(g.speed / Math.max(0.5, clips.walk.stride / clips.walk.seconds)), 0.62, 1.3);
+    const reach = clamp(Math.sqrt(g.speed / Math.max(0.5, clips.walk.stride / clips.walk.seconds)), 0.62, 1.12);
     const walkReach = reach * (1 - 0.1 * g.crouch);
     const runReach = clamp(Math.sqrt((g.speed * clips.run.seconds) / clips.run.stride), 0.7, 1.1);
     const stride = mix(clips.walk.stride * walkReach, clips.run.stride * runReach, this.run);
@@ -186,6 +195,7 @@ export class Lower {
     a.z *= walkReach;
     clips.run.point(name, phase, b);
     b.z *= runReach;
+    b.y = ANKLE + (b.y - ANKLE) * LOW_KICK; // the hakama keeps the heels down
     a.lerp(b, run);
     const wide = s * Math.max(0.045, Math.abs(a.x) * 0.62);
     const legs = this.legYaw;
@@ -242,11 +252,14 @@ export class Lower {
     limbTurn(upper, pole, thigh.bone.quaternion);
     shin.bone.position.copy(line.knee);
     limbTurn(lower, pole, shin.bone.quaternion);
+    line.thighTurn.copy(thigh.bone.quaternion);
+    line.shinTurn.copy(shin.bone.quaternion);
     foot.bone.position.copy(line.ankle);
     foot.bone.quaternion.copy(this.sole[side]);
     // the toes stay flat when the heel comes up
     a.copy(toe.restP).sub(foot.restP).applyQuaternion(foot.bone.quaternion).add(line.ankle);
     toe.bone.position.copy(a);
+    line.toe.copy(a);
     b.set(0, 0, -1).applyQuaternion(foot.bone.quaternion);
     const pitch = Math.asin(clamp(b.y, -1, 1));
     const flat = clamp(1 - (a.y - 0.035) / 0.06) * clamp(-pitch, 0, 0.9);
@@ -257,7 +270,11 @@ export class Lower {
   fall(phase: number, t: number, turn: number): void {
     for (const side of SIDES) {
       const name = side ? 'RightFoot' : 'LeftFoot';
-      this.clips.fall.point(name, phase, a).applyAxisAngle(UP, turn);
+      this.clips.fall.point('Hips', phase, b).multiplyScalar(FALL_DRIFT - 1);
+      this.clips.fall.point(name, phase, a);
+      a.x += b.x;
+      a.z += b.z;
+      a.applyAxisAngle(UP, turn);
       this.ankle[side].lerp(a, t);
       this.clips.fall.turn(name, phase, q).premultiply(turnOf(0, turn, 0, q2));
       this.sole[side].slerp(q, t);

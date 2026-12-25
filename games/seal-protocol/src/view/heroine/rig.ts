@@ -74,7 +74,8 @@ export const LOCK_STEP = 0.075;
 export function skirtRadii(y: number): [number, number] {
   const t = (1.03 - y) / 0.905;
   const bell = 1 - (1 - t) * (1 - t) * 0.35 - 0.65 * (1 - t);
-  return [0.138 + 0.125 * bell + 0.02 * Math.min(1, t * 6), 0.108 + 0.125 * bell + 0.02 * Math.min(1, t * 6)];
+  const waist = 0.022 * Math.min(1, t * 6);
+  return [0.138 + 0.1 * bell + waist, 0.108 + 0.112 * bell + waist];
 }
 export const columnAngle = (c: number): number => (c / SKIRT_COLUMNS) * Math.PI * 2;
 export function skirtPoint(c: number, y: number, out: THREE.Vector3): THREE.Vector3 {

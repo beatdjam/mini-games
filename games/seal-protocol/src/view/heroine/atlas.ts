@@ -13,6 +13,9 @@ const SIZE = 1024;
 const FACE = 512; // px, of each of the two faces
 export const FACE_SPAN = 0.16; // m that a face picture covers
 export const FACE_MIDDLE = 1.51; // m, its middle height
+const EYE_X = 0.0312; // m from the middle of the face
+export const EYE_Y = 1.529;
+const EYE_SIZE = 1.27;
 export const WHITE_UV = 0.45; // u and v of the white spot
 const pixels = (x: number, y: number, w: number, h: number): AtlasRect => ({
   u0: x / SIZE,
@@ -29,7 +32,7 @@ type Ctx = CanvasRenderingContext2D;
 // a brush stroke: thick in the middle, pointed at both ends
 function brush(c: Ctx, points: [number, number][], width: number, from = 0.25, to = 0.1): void {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-  const steps = 40;
+  const steps = Math.ceil(curve.getLength() / Math.max(1, width * 0.12));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const p = curve.getPoint(t);
@@ -167,12 +170,12 @@ function face(c: Ctx, open: boolean): void {
     c.globalAlpha = 1;
   };
   for (const s of [-1, 1]) {
-    glow(s * 0.04, 1.507, 62, INK.blush, 0.42);
-    glow(s * 0.03, 1.548, 58, INK.socket, 0.3);
-    const [x, y] = at(s * 0.0305, 1.5335);
+    glow(s * 0.042, 1.503, 60, INK.blush, 0.36);
+    glow(s * 0.03, 1.545, 58, INK.socket, 0.22);
+    const [x, y] = at(s * EYE_X, EYE_Y);
     c.save();
     c.translate(x, y);
-    c.scale(s, 1);
+    c.scale(s * EYE_SIZE, EYE_SIZE);
     eye(c, open);
     c.fillStyle = INK.brow;
     brush(
@@ -191,18 +194,18 @@ function face(c: Ctx, open: boolean): void {
   if (open)
     for (const s of [-1, 1]) {
       // both catch the light from the same side
-      const [x, y] = at(s * 0.0305, 1.5335);
+      const [x, y] = at(s * EYE_X, EYE_Y);
       c.fillStyle = INK.glint;
       c.beginPath();
-      c.ellipse(x - 7, y - 10, 5.5, 6.5, 0, 0, Math.PI * 2);
+      c.ellipse(x - 8, y - 12, 7, 8.5, 0, 0, Math.PI * 2);
       c.fill();
       c.globalAlpha = 0.5;
       c.beginPath();
-      c.ellipse(x + 8, y + 9, 3, 3.4, 0, 0, Math.PI * 2);
+      c.ellipse(x + 9, y + 11, 4, 4.4, 0, 0, Math.PI * 2);
       c.fill();
       c.globalAlpha = 1;
     }
-  glow(0, 1.4935, 24, INK.socket, 0.65);
+  glow(0, 1.494, 17, INK.socket, 0.5);
   for (const s of [-1, 1]) {
     const [x, y] = at(s * 0.0055, 1.4955);
     c.fillStyle = INK.line;
@@ -212,25 +215,25 @@ function face(c: Ctx, open: boolean): void {
     c.fill();
     c.globalAlpha = 1;
   }
-  const [mx, my] = at(0, 1.4705);
+  const [mx, my] = at(0, 1.4715);
   c.fillStyle = INK.lip;
   c.globalAlpha = 0.75;
   c.beginPath();
-  c.moveTo(mx - 33, my);
-  c.quadraticCurveTo(mx - 9, my - 11, mx, my - 6);
-  c.quadraticCurveTo(mx + 9, my - 11, mx + 33, my);
-  c.quadraticCurveTo(mx, my + 21, mx - 33, my);
+  c.moveTo(mx - 41, my);
+  c.quadraticCurveTo(mx - 10, my - 12, mx, my - 7);
+  c.quadraticCurveTo(mx + 10, my - 12, mx + 41, my);
+  c.quadraticCurveTo(mx, my + 24, mx - 41, my);
   c.fill();
   c.globalAlpha = 1;
   c.fillStyle = INK.line;
   brush(
     c,
     [
-      [mx - 36, my - 1],
+      [mx - 45, my - 2.5],
       [mx - 12, my + 1.5],
       [mx, my - 0.5],
       [mx + 12, my + 1.5],
-      [mx + 36, my - 1],
+      [mx + 45, my - 2.5],
     ],
     3.4,
   );
