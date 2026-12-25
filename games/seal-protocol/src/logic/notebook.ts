@@ -65,7 +65,7 @@ export function traceClue(g: Game, what: string): Clue | null {
   return addClue(g, 'kind', what, out);
 }
 
-export const placeVec = (g: Game, place: PlaceId): Vec => spotVec(g.school.places[place]);
+export const placeVec = (g: Game, place: PlaceId): Vec => spotVec(g.school, g.school.places[place]);
 export const bellAnswer = (g: Game, at: Vec): number =>
   Math.max(0, 1 - earshot(at, placeVec(g, g.truth.place)) / BELL.reach);
 // What a ring here tells: a place whose distance does not fit the answer is crossed off, the worst fit first. Standing

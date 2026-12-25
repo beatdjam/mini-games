@@ -2,8 +2,9 @@
 import { ANOMALY, FOE, SEAL, TAINT, BODY } from '../data/tune.ts';
 import { above, eyeOf, flat, sameFloor, vec } from './geom.ts';
 import { mindOf, newWalker } from './mind.ts';
-import { walkLength } from './path.ts';
+import { walkLengths } from './path.ts';
 import { RULES } from './rules.ts';
+import { isSealing } from './seal.ts';
 import { sees, spotVec } from './space.ts';
 import { addTaint, hurtPlayer, levelOf } from './state.ts';
 import type { Anomaly, AnomalyState, Game, GameEvent, Vec } from './types.ts';
@@ -11,7 +12,6 @@ import { walkTo } from './walker.ts';
 import { watched } from './watch.ts';
 
 type Word = Extract<GameEvent, { type: 'anomaly' }>['what'];
-const ALTAR_NEAR = 20; // m: while the player keeps this near to the altar, the anomaly does not leave
 
 export function newAnomaly(kind: Anomaly['kind']): Anomaly {
   return { kind, x: 0, y: 0, z: 0, yaw: 0, state: 'hidden', stateT: 0, bind: 0, wrath: 0, charge: 0, goal: null };
@@ -21,8 +21,6 @@ function setState(g: Game, state: AnomalyState, word?: Word): void {
   g.anomaly.stateT = 0;
   if (word) g.emit({ type: 'anomaly', what: word });
 }
-const sealing = (g: Game): boolean => !!g.altar && flat(g.p, g.altar) < ALTAR_NEAR && sameFloor(g.p, g.altar);
-
 function leave(g: Game, waitT: number): void {
   const m = mindOf(g).anomaly;
   m.waitT = waitT;
@@ -33,20 +31,12 @@ function leave(g: Game, waitT: number): void {
 // a spot out of the player's sight, near enough to be met: null when there is none
 function hiddenSpot(g: Game, near: number, far: number): Vec | null {
   const eye = eyeOf(g.p);
-  const spots = g.rng.shuffle(g.school.spots.anomaly.map(spotVec)).filter(s => !sees(g.school, eye, above(s, 1.5)));
-  let best: Vec | null = null;
-  let bestMiss = Infinity;
-  for (const s of spots) {
-    const d = walkLength(g.school, s, g.p);
-    if (d === Infinity) continue;
-    const miss = Math.max(near - d, d - far, 0);
-    if (miss < bestMiss) {
-      best = s;
-      bestMiss = miss;
-    }
-    if (miss === 0) break;
-  }
-  return best;
+  const spots = g.rng
+    .shuffle(g.school.spots.anomaly.map(s => spotVec(g.school, s)))
+    .filter(s => !sees(g.school, eye, above(s, 1.5)));
+  const misses = walkLengths(g.school, g.p, spots).map(d => Math.max(near - d, d - far, 0));
+  const best = Math.min(...misses);
+  return best < Infinity ? spots[misses.indexOf(best)] : null;
 }
 function appear(g: Game): void {
   const a = g.anomaly;
@@ -104,7 +94,8 @@ function blow(g: Game): void {
     g.emit({ type: 'eaten', at: vec(p), room: null });
     g.emit({ type: 'torch', on: false });
   }
-  leave(g, g.rng.rand(ANOMALY.goneSec[0], ANOMALY.goneSec[1]));
+  const [least, most] = isSealing(g) ? ANOMALY.goneAltar : ANOMALY.goneSec;
+  leave(g, g.rng.rand(least, most));
 }
 function come(g: Game, dt: number): void {
   const a = g.anomaly;
@@ -112,7 +103,7 @@ function come(g: Game, dt: number): void {
   m.stayT -= dt;
   m.slowT -= dt;
   m.hurtT -= dt;
-  if (m.stayT <= 0 && levelOf(g.taint) < 2 && !sealing(g)) {
+  if (m.stayT <= 0 && levelOf(g.taint) < 2 && !isSealing(g)) {
     leave(g, g.rng.rand(ANOMALY.restSec[0], ANOMALY.restSec[1]));
     return;
   }

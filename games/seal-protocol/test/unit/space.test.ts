@@ -11,7 +11,9 @@ import { SMALL } from '../bots/smallSchool.ts';
 
 const at = (x: number, y: number, z: number): Vec => ({ x, y, z });
 const spotsOf = (s: School): Vec[] =>
-  [...Object.values(s.spots).flat(), ...Object.values(s.places), s.start, s.exits.gate, s.exits.back].map(spotVec);
+  [...Object.values(s.spots).flat(), ...Object.values(s.places), s.start, s.exits.gate, s.exits.back].map(o =>
+    spotVec(s, o),
+  );
 
 test('the floor under the feet: ground, stair and upper floor', () => {
   expect(floorAt(SMALL, 9, 5, 0)).toBe(0);
@@ -49,7 +51,7 @@ test('low furniture stops sight only below its top', () => {
   expect(sees(SMALL, at(18.5, 0.4, 1.5), at(18.5, 0.4, 4))).toBe(false);
 });
 test('every spot can be walked to from the start, over the stairs too', () => {
-  const start = spotVec(SMALL.start);
+  const start = spotVec(SMALL, SMALL.start);
   for (const s of spotsOf(SMALL)) {
     expect(canStand(SMALL, s)).toBe(true);
     expect(walkLength(SMALL, start, s)).toBeLessThan(90);
@@ -72,6 +74,16 @@ test('a walker gets from any spot to any other without being caught on a corner'
         throw new Error(`${JSON.stringify([body, w])} stuck from ${JSON.stringify(from)} to ${JSON.stringify(to)}`);
     }
   }
+});
+test('a walker pushed behind a corner looks for another way', () => {
+  const g = newDive(1, SMALL, () => {});
+  const body = { x: 9.5, y: 0, z: 10.7, yaw: 0 };
+  const w = newWalker();
+  const goal = at(9.5, 0, 6);
+  for (let i = 0; i < 30; i++) walkTo(g, body, w, goal, 2, 0.3, 1 / 60);
+  Object.assign(body, { x: 17, z: 6 }); // into the next room
+  for (let i = 0; i < 60 * 14; i++) walkTo(g, body, w, goal, 2, 0.3, 1 / 60);
+  expect(Math.hypot(body.x - goal.x, body.z - goal.z)).toBeLessThan(0.5);
 });
 test('a straight walk is only clear without a wall between', () => {
   expect(clearWalk(SMALL, at(2, 0, 10.5), at(35, 0, 10.5))).toBe(true);

@@ -17,7 +17,7 @@ export function newPlayer(school: School): Player {
   const reserve = { ...START_ROUNDS };
   reserve.ball -= GUN.mag;
   return {
-    ...spotVec(school.start),
+    ...spotVec(school, school.start),
     yaw: school.start.yaw,
     ...{ pitch: 0, vx: 0, vz: 0, hp: MOVE.hp, crouch: 0, aim: 0, sprinting: false, torch: true },
     ...{ doing: 'none', doT: 0, doFor: 0, ammo: 'ball', mag: GUN.mag, reserve, nextAmmo: 'ball', spread: GUN.hip },

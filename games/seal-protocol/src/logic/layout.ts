@@ -5,7 +5,7 @@ import type { School, Spot } from '../data/school/types.ts';
 import type { Rng } from '@engine/core/index.ts';
 import { COUNT, LOOT, SUPPLIES, USE } from '../data/tune.ts';
 import { flat } from './geom.ts';
-import { levelBase, spotVec } from './space.ts';
+import { spotVec } from './space.ts';
 import type { Game, Prop, PropKind } from './types.ts';
 
 // n spots in a random order, a new room each time as long as there are any
@@ -37,14 +37,13 @@ function draw(rng: Rng, spots: Spot[], n: number, first?: (s: Spot) => number): 
 export function layProps(school: School, rng: Rng, truth: Game['truth']): Prop[] {
   const props: Prop[] = [];
   const put = (kind: PropKind, s: Spot, what: string, need: number): void => {
-    const { x, z } = s;
     const id = `${kind}${props.length}`;
-    props.push({ id, kind, room: s.room, what, x, y: levelBase(s.level), z, done: false, need });
+    props.push({ id, kind, room: s.room, what, ...spotVec(school, s), done: false, need });
   };
   // Every trace is the mark of the one that is here. Which kind it crosses off is told when it is found
   // (`traceClue`), so any two of them settle the kind.
-  const start = spotVec(school.start);
-  for (const s of draw(rng, school.spots.trace, COUNT.trace, s => flat(spotVec(s), start) + s.level * 30))
+  const start = spotVec(school, school.start);
+  for (const s of draw(rng, school.spots.trace, COUNT.trace, s => flat(spotVec(school, s), start) + s.level * 30))
     put('trace', s, truth.kind, USE.trace);
   for (const s of draw(rng, school.spots.pool, COUNT.pool)) put('pool', s, 'pool', 0);
   // a paper speaks of the relic that it crosses off: each wrong one once, then again as spares

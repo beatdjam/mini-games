@@ -1,10 +1,11 @@
 // The one rule that each anomaly goes by. A rule looks at the dive as it is and says where the anomaly heads, how fast,
 // and whether it is after the player now.
 import type { KindId } from '../data/ids.ts';
-import { ANOMALY, HIKUI, MIKAERI, YOBIGOE } from '../data/tune.ts';
+import { ANOMALY, HIKUI, MIKAERI, SEAL, YOBIGOE } from '../data/tune.ts';
 import { above, earshot, eyeOf, flat, sameFloor, spotFar, vec } from './geom.ts';
 import { mindOf } from './mind.ts';
 import { roomAt, sees, spotVec } from './space.ts';
+import { isSealing } from './seal.ts';
 import type { Game, Vec } from './types.ts';
 import { watched } from './watch.ts';
 
@@ -14,11 +15,21 @@ export interface Plan {
   hunts: boolean;
   touches: boolean; // it may begin its blow
 }
-// a place to wander to while nothing draws it
+// A place to wander to while nothing draws it. An altar keeps it about: near, but not in the field unless it is lured.
 function stroll(g: Game): Vec | null {
   const m = mindOf(g).anomaly;
   if (m.stroll && flat(m.stroll, g.anomaly) > 1 && m.walker.stuckT < 0.5) return m.stroll;
-  const near = g.school.spots.anomaly.map(spotVec).filter(s => sameFloor(s, g.anomaly) && spotFar(s, g.anomaly, 2, 18));
+  if (g.altar && isSealing(g)) {
+    const altar = g.altar;
+    const about = g.school.spots.anomaly
+      .map(s => spotVec(g.school, s))
+      .filter(s => sameFloor(s, altar) && spotFar(s, altar, SEAL.field, ANOMALY.about) && flat(s, g.anomaly) > 1);
+    m.stroll = about.length ? g.rng.pick(about) : vec(altar);
+    return m.stroll;
+  }
+  const near = g.school.spots.anomaly
+    .map(s => spotVec(g.school, s))
+    .filter(s => sameFloor(s, g.anomaly) && spotFar(s, g.anomaly, 2, 18));
   m.stroll = near.length ? g.rng.pick(near) : null;
   return m.stroll;
 }
@@ -46,7 +57,7 @@ function mikaeri(g: Game, dt: number): Plan {
   return { goal: vec(g.p), speed, hunts: d <= MIKAERI.far, touches: true };
 }
 
-// Blind. Goes to the last sound it heard, and listens there.
+// Blind. Goes to the last sound it heard, and listens there. Whoever makes none it passes by, however near.
 function yobigoe(g: Game, dt: number): Plan {
   const a = g.anomaly;
   for (const s of mindOf(g).sounds)
@@ -55,7 +66,7 @@ function yobigoe(g: Game, dt: number): Plan {
       a.charge = 1;
     }
   a.charge = Math.max(0, a.charge - dt / YOBIGOE.sureSec);
-  if (a.charge <= 0 || !a.goal) return { goal: stroll(g), speed: YOBIGOE.wander, hunts: false, touches: true };
+  if (a.charge <= 0 || !a.goal) return { goal: stroll(g), speed: YOBIGOE.wander, hunts: false, touches: false };
   const there = flat(a, a.goal) < YOBIGOE.arrive && sameFloor(a, a.goal);
   if (there) a.charge = Math.min(a.charge, YOBIGOE.arrived);
   return { goal: a.goal, speed: there ? 0 : YOBIGOE.speed, hunts: true, touches: true };

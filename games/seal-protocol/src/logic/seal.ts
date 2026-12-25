@@ -1,7 +1,7 @@
 // The sealing: the altar, the binding that rounds build up, the chant, and what a wrong protocol does
 import type { AmmoId, PlaceId } from '../data/ids.ts';
 import { BODY, SEAL, TAINT, YOBIGOE, ANOMALY } from '../data/tune.ts';
-import { flat, offAngle, sameFloor } from './geom.ts';
+import { earshot, flat, offAngle, sameFloor } from './geom.ts';
 import { makeNoise, mindOf } from './mind.ts';
 import { pickLast, placeVec, ruleOut, SLOTS } from './notebook.ts';
 import { addTaint, setStage } from './state.ts';
@@ -18,7 +18,14 @@ export function setAltar(g: Game, place: PlaceId): void {
   g.altar = { place, ...placeVec(g, place), chant: g.altar?.chant ?? 0 };
   addTaint(g, Math.max(0, TAINT.altar - g.taint));
   const m = mindOf(g).anomaly;
-  if (['hidden', 'sign', 'gone'].includes(g.anomaly.state)) m.waitT = Math.min(m.waitT, ANOMALY.altarRest);
+  const a = g.anomaly;
+  // one that walks about far away goes, to come again near the altar
+  if (['roam', 'hunt', 'reel'].includes(a.state) && earshot(a, g.altar) > ANOMALY.appear[1]) {
+    a.state = 'gone';
+    a.stateT = 0;
+    m.waitT = ANOMALY.altarRest;
+    g.emit({ type: 'anomaly', what: 'gone' });
+  } else if (['hidden', 'sign', 'gone'].includes(a.state)) m.waitT = Math.min(m.waitT, ANOMALY.altarRest);
   g.emit({ type: 'altar', place });
   setStage(g, 'seal');
 }
@@ -29,6 +36,8 @@ export function missing(g: Game): Slot | 'relic' | 'altar' | null {
   if (g.chosen.calm && !g.relics.includes(g.chosen.calm)) return 'relic';
   return g.altar && g.altar.place === g.chosen.place ? null : 'altar';
 }
+// while the player keeps this near to the altar, the anomaly does not leave
+export const isSealing = (g: Game): boolean => !!g.altar && flat(g.p, g.altar) < SEAL.near && sameFloor(g.p, g.altar);
 export const inField = (g: Game): boolean =>
   !!g.altar && flat(g.anomaly, g.altar) <= SEAL.field && sameFloor(g.anomaly, g.altar);
 

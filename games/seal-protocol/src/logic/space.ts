@@ -32,7 +32,6 @@ const NO_ROOMS: Room[] = [];
 export const inRect = (r: Rect, x: number, z: number, grow = 0): boolean =>
   x >= r.x0 - grow && x <= r.x1 + grow && z >= r.z0 - grow && z <= r.z1 + grow;
 export const levelBase = (level: number): number => level * LEVEL_HEIGHT;
-export const spotVec = (s: Spot): Vec => ({ x: s.x, y: levelBase(s.level), z: s.z });
 export const ceilingOf = (r: Room): number => levelBase(r.level) + r.high;
 
 function buildIndex(school: School): Index {
@@ -115,6 +114,13 @@ export function floorAt(school: School, x: number, z: number, y: number): number
   if (best > -Infinity) return best;
   return low < Infinity ? low : 0;
 }
+
+// where a spot is, on the floor that is really there (a landing or a stage may be higher than its level)
+export const spotVec = (school: School, s: Spot): Vec => ({
+  x: s.x,
+  y: floorAt(school, s.x, s.z, levelBase(s.level)),
+  z: s.z,
+});
 
 export function roomOf(school: School, x: number, z: number, y: number): Room | null {
   const level = y > LEVEL_HEIGHT - 0.9 ? 1 : 0;

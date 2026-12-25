@@ -2,6 +2,7 @@
 // 'careful' settles all four slots with clues before it seals; 'guess' takes a relic and tries its luck.
 import { createRng, turnToward, wrapAngle, yawToward } from '@engine/core/index.ts';
 import type { Rng } from '@engine/core/index.ts';
+import { KINDS, SEALS } from '../../src/data/ids.ts';
 import type { AmmoId, PlaceId, SealId } from '../../src/data/ids.ts';
 import { FOE_TUNE, GUN, SEAL } from '../../src/data/tune.ts';
 import { altarPlace, canChant, choose, missing } from '../../src/logic/dive.ts';
@@ -9,9 +10,9 @@ import { above, earshot, eyeOf, flat, offAngle, sameFloor, vec } from '../../src
 import { newWalker } from '../../src/logic/mind.ts';
 import type { Walker } from '../../src/logic/mind.ts';
 import { placeVec } from '../../src/logic/notebook.ts';
-import { walkLength } from '../../src/logic/path.ts';
+import { walkLengths } from '../../src/logic/path.ts';
 import { roomAt, sees } from '../../src/logic/space.ts';
-import type { Controls, Foe, Game, Prop, Vec } from '../../src/logic/types.ts';
+import type { Controls, Foe, Game, Prop, Slot, Vec } from '../../src/logic/types.ts';
 import { headFor } from '../../src/logic/walker.ts';
 import { isOut } from '../../src/logic/watch.ts';
 
@@ -38,15 +39,33 @@ export interface Bot {
   errT: number; // the hand's error is drawn anew when this runs out
   errX: number;
   errY: number;
-  waitT: number; // s it still stands and waits
+  waitT: number; // s until it handles the torch again
+  pauseT: number; // s it still stands: looking round a new room, reading, opening the notebook
+  clues: number; // that it has read
+  tops: boolean; // shoots the binding up again before it chants on
+  slip: Slot | null; // gets this slot wrong the first time
 }
 export const newBot = (g: Game, style: Style, seed: number, wise = true): Bot => ({
   ...{ style, wise, rng: createRng(seed ^ 0x5eed), walker: newWalker(), yaw: g.p.yaw, pitch: 0, job: null, jobT: 0 },
-  ...{ seen: new Set(), skip: new Set(), rungAt: [], errT: 0, errX: 0, errY: 0, waitT: 0 },
+  ...{
+    seen: new Set(),
+    skip: new Set(),
+    rungAt: [],
+    errT: 0,
+    errX: 0,
+    errY: 0,
+    waitT: 0,
+    pauseT: 0,
+    clues: 0,
+    tops: false,
+    slip: null,
+  },
 });
 
 const TURN = 7; // rad/s
 const HAND = 0.022; // rad: how far the aim is off
+const LOOK = 3; // s to look round a new room
+const READ = 5; // s to read a clue and think about it
 const FIGHT = 14; // m: shades nearer than this are shot at
 
 const known = (g: Game, b: Bot): Prop[] =>
@@ -64,15 +83,10 @@ function wanted(g: Game, b: Bot, p: Prop): boolean {
   return here;
 }
 const nearestBy = <T>(g: Game, list: T[], at: (t: T) => Vec): T | null => {
-  let best: T | null = null;
-  let bestD = Infinity;
-  for (const t of list) {
-    const d = walkLength(g.school, g.p, at(t));
-    if (d >= bestD) continue;
-    best = t;
-    bestD = d;
-  }
-  return best;
+  if (!list.length) return null;
+  const ways = walkLengths(g.school, g.p, list.map(at));
+  const best = Math.min(...ways);
+  return best < Infinity ? list[ways.indexOf(best)] : null;
 };
 const middle = (r: { x0: number; x1: number; z0: number; z1: number; level: number }): Vec => ({
   ...{ x: (r.x0 + r.x1) / 2, y: r.level * 3.6, z: (r.z0 + r.z1) / 2 },
@@ -85,6 +99,9 @@ function guess(g: Game, b: Bot): void {
   const calms = g.left.calm.filter(c => g.relics.includes(c));
   if (!g.chosen.calm && calms.length) choose(g, 'calm', b.rng.pick(calms));
 }
+// enough rounds of the chosen kind to try
+const sealable = (g: Game): boolean =>
+  g.chosen.bind !== null && rounds(g, g.chosen.bind) >= (g.altar?.place === g.chosen.place ? 1 : 20);
 function pickJob(g: Game, b: Bot): Job {
   if (g.stage === 'leave') {
     const exit = nearestBy(
@@ -99,7 +116,7 @@ function pickJob(g: Game, b: Bot): Job {
     return m === null || m === 'altar';
   };
   if (b.style === 'guess' && g.relics.some(r => g.left.calm.includes(r))) guess(g, b);
-  if (ready() && g.chosen.place) return { do: 'seal', at: placeVec(g, g.chosen.place) };
+  if (ready() && g.chosen.place && sealable(g)) return { do: 'seal', at: placeVec(g, g.chosen.place) };
   const prop = nearestBy(
     g,
     known(g, b).filter(p => wanted(g, b, p)),
@@ -118,9 +135,7 @@ function pickJob(g: Game, b: Bot): Job {
   const ring = nearestBy(g, rest, p => p);
   if (ring) return { do: 'ring', at: ring };
   guess(g, b);
-  if (ready() && g.chosen.place) return { do: 'seal', at: placeVec(g, g.chosen.place) };
-  b.skip.clear();
-  b.seen.clear();
+  if (ready() && g.chosen.place && sealable(g)) return { do: 'seal', at: placeVec(g, g.chosen.place) };
   const gate = g.props.filter(p => p.kind === 'exit')[0];
   return { do: 'leave', at: vec(gate), prop: gate };
 }
@@ -177,18 +192,25 @@ function respect(g: Game, w: Will, foe: Foe | null): void {
   const p = g.p;
   const near = isOut(g) && a.state !== 'bound' && sameFloor(a, p) ? flat(a, p) : Infinity;
   if (a.kind === 'mikaeri') {
-    if (near > 16 || !sees(g.school, eyeOf(p), above(a, 1.4)) || (foe && flat(foe, p) < 3.5 && near > 6)) return;
+    if (near > 16 || !sees(g.school, eyeOf(p), above(a, 1.4)) || (foe && flat(foe, p) < 5)) return;
     w.look = above(a, 1.4);
     w.c.fire = false;
     w.c.aim = false;
-    if (near < 4.5) w.away = a;
+    // it cannot touch whoever looks at it: past it, as long as the eyes hold
+    if (near < 1.6) w.away = a;
   } else if (a.kind === 'yobigoe') {
     if (near > 15) return;
     w.c.crouch = true;
     if (!foe || flat(foe, p) > 4) w.c.fire = false;
+    // so near that even a soft step is heard: stand, and let it pass
+    if (near < 2.8 && a.state === 'roam') {
+      w.go = null;
+      w.away = null;
+      return;
+    }
     // off the line between it and what it heard
-    if (near < 4 || (a.state === 'hunt' && a.goal && flat(a.goal, p) < 2.5)) {
-      w.away = a.goal && flat(a.goal, p) < 2.5 && near > 4 ? a.goal : a;
+    if (near < 1.9 || (a.state === 'hunt' && a.goal && flat(a.goal, p) < 2.5)) {
+      w.away = a.goal && flat(a.goal, p) < 2.5 && near > 3 ? a.goal : a;
       w.c.crouch = near > 2.2;
     }
   } else {
@@ -196,7 +218,7 @@ function respect(g: Game, w: Will, foe: Foe | null): void {
     if (dark === p.torch) w.c.light = true;
     if (!dark) return;
     if (!foe || flat(foe, p) > 5) w.c.fire = false;
-    if (near < 4) w.away = a;
+    if (near < 1.8) w.away = a;
   }
 }
 function lure(g: Game, b: Bot, w: Will): void {
@@ -217,6 +239,13 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
   const p = g.p;
   const bind = g.chosen.bind;
   if (!bind || !g.chosen.place) return;
+  if (b.slip) {
+    const wrong = { kind: KINDS, bind: SEALS, calm: g.relics, place: [] }[b.slip].find(
+      v => v !== g.truth[b.slip ?? 'kind'],
+    );
+    if (wrong) Object.assign(g.chosen, { [b.slip]: wrong });
+    b.slip = null;
+  }
   if (altarPlace(g)) {
     w.go = null;
     w.c.use = !foe;
@@ -225,7 +254,11 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
   if (!g.altar || g.altar.place !== g.chosen.place) return;
   if (flat(p, g.altar) < 1.8) w.go = null;
   const close = foe && flat(foe, p) < 5 ? foe : null;
-  if (canChant(g) && !close && a.bind > 6) {
+  if (a.bind < 20 && p.mag > 0) b.tops = true;
+  if (a.bind > 85) b.tops = false;
+  if (canChant(g) && !close && !b.tops) {
+    // the pause to put a magazine in is while the binding is still strong
+    if (p.mag < 8 && a.bind > 40 && p.reserve[bind] > 0) w.c.ammo = bind;
     w.look = above(a, 1.4);
     w.c.use = true;
     return;
@@ -240,13 +273,13 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
   if (inReach) {
     if (load(g, w, bind)) {
       const on = aimAt(g, b, w, above(a, 1.1), 0.25);
-      w.c.fire = on && !(a.state === 'bound' && a.bind > 90);
+      w.c.fire = on;
     } else w.look = above(a, 1.4);
     if (a.state === 'bound') w.look = above(a, 1.4);
     else if (flat(a, p) < 2.5 && a.kind !== 'mikaeri') w.away = a;
     return;
   }
-  if (foe) fight(g, b, w, foe);
+  if (foe && flat(foe, p) < 8) fight(g, b, w, foe);
   else load(g, w, bind, 24);
   lure(g, b, w);
 }
@@ -276,6 +309,7 @@ function jobDone(g: Game, b: Bot, job: Job): boolean {
   if (job.do === 'room') return b.seen.has(job.room);
   if (job.do === 'ring') return b.rungAt.some(r => flat(r, job.at) < 4 && sameFloor(r, job.at));
   if (job.do === 'seal') {
+    if (!sealable(g)) return true;
     const m = missing(g);
     return (m !== null && m !== 'altar') || flat(job.at, placeVec(g, g.chosen.place as PlaceId)) > 0.1; // place is set when nothing but the altar is missing
   }
@@ -335,7 +369,14 @@ export function think(g: Game, b: Bot, dt: number): Controls {
   b.waitT -= dt;
   b.jobT += dt;
   const room = roomAt(g.school, p.x, p.z, p.y);
-  if (room) b.seen.add(room);
+  if (room && !b.seen.has(room)) {
+    b.seen.add(room);
+    b.pauseT = LOOK;
+  }
+  if (g.clues.length > b.clues) {
+    b.clues = g.clues.length;
+    b.pauseT = READ;
+  }
   if (!b.job || jobDone(g, b, b.job)) {
     b.job = pickJob(g, b);
     b.jobT = 0;
@@ -350,6 +391,9 @@ export function think(g: Game, b: Bot, dt: number): Controls {
   };
   const w: Will = { go: b.job?.at ?? null, away: null, look: null, c };
   const foe = threat(g);
+  if (foe || isOut(g) || g.stage === 'leave') b.pauseT = 0;
+  b.pauseT -= dt;
+  if (b.pauseT > 0) w.go = null;
   const sealing = b.job?.do === 'seal' && !!g.altar && flat(p, g.altar) < 12 && sameFloor(p, g.altar);
   if (foe && !sealing && b.job?.do !== 'leave') fight(g, b, w, foe);
   if (b.job) work(g, b, w, b.job, foe);
@@ -361,7 +405,7 @@ export function think(g: Game, b: Bot, dt: number): Controls {
   if (b.wise && !sealing) respect(g, w, foe);
   else if (!b.wise && !foe && isOut(g) && flat(a, p) < 10) c.fire = aimAt(g, b, w, above(a, 1.1), 0.25);
   // runs only when it is after nothing and nothing listens
-  c.sprint = !w.look && !c.crouch && (b.job?.do === 'leave' || (!isOut(g) && (w.go ? flat(w.go, p) > 8 : false)));
+  c.sprint = !w.look && !c.crouch && b.job?.do === 'leave';
   steer(g, b, w, dt);
   if (offAngle(p, { x: p.x + p.vx, y: 0, z: p.z + p.vz }) > 1) c.sprint = false;
   if (g.p.mag > GUN.mag) throw new Error('the magazine holds too much');

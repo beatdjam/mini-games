@@ -141,19 +141,20 @@ export function updateSpread(g: Game, dt: number): void {
   const still = GUN.hip + (GUN.sights - GUN.hip) * p.aim + GUN.moving * walk * (1 - p.aim * 0.67);
   // what the last rounds added runs out
   p.spread = Math.max(still, Math.min(p.spread, still + GUN.bloomMax) - GUN.bloomDecay * dt);
-  m.fireT = Math.max(0, m.fireT - dt);
+  // what is over from the last step counts for the next round, so that the pace does not hang on the step
+  m.fireT = Math.max(-dt, m.fireT - dt);
   m.flashT = Math.max(0, m.flashT - dt);
 }
 export function updateTrigger(g: Game, c: Controls): void {
   const p = g.p;
   const m = mindOf(g);
-  if (!c.fire || m.fireT > 0 || p.doing !== 'none') return;
+  if (!c.fire || m.fireT > 1e-6 || p.doing !== 'none') return;
   if (p.mag <= 0) {
     m.fireT = DRY_WAIT;
     if (!startReload(g, p.ammo)) g.emit({ type: 'dry' });
     return;
   }
-  m.fireT = GUN.every;
+  m.fireT += GUN.every;
   m.flashT = GUN.flashSec;
   p.mag--;
   // evenly over the disc of the spread

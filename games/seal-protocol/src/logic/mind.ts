@@ -9,8 +9,18 @@ export interface Walker {
   goal: Vec | null; // what `way` was made for
   waitT: number; // s before another way may be looked for
   stuckT: number; // s without getting on
+  nearest: number; // m: the least distance to that corner so far
+  cutT: number; // s before a short cut is looked for again
 }
-export const newWalker = (): Walker => ({ way: [], at: 0, goal: null, waitT: 0, stuckT: 0 });
+export const newWalker = (): Walker => ({
+  way: [],
+  at: 0,
+  goal: null,
+  waitT: 0,
+  stuckT: 0,
+  nearest: Infinity,
+  cutT: 0,
+});
 
 export interface FoeMind {
   walker: Walker;

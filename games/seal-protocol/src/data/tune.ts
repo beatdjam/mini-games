@@ -43,9 +43,9 @@ export const GUN = {
   hip: 0.04, // rad: the stray from the hip
   sights: 0.005,
   moving: 0.03, // added at a full walk (a third of it with the sights up)
-  bloom: 0.005, // added by each round...
+  bloom: 0.006, // added by each round...
   bloomMax: 0.03,
-  bloomDecay: 0.09, // rad/s
+  bloomDecay: 0.03, // rad/s
   kickUp: 0.012,
   kickUpAimed: 0.008,
   kickSide: 0.005,
@@ -58,8 +58,8 @@ export const BELL = {
   wait: 2.5, // before it can be rung again
   reach: 50, // the answer fades to 0 this far from the true place
   floor: 8, // m: what a floor between counts for
-  apart: 10, // a ring nearer than this to an earlier one tells nothing new
-  slack: 9, // a place is ruled out when its distance differs from the answer's by more than this
+  apart: 14, // a ring nearer than this to an earlier one tells nothing new
+  slack: 12, // a place is ruled out when its distance differs from the answer's by more than this
   at: 6, // this near to a place the answer is always sure
 };
 
@@ -148,7 +148,7 @@ export const FOE = {
 };
 
 export const TAINT = {
-  perSec: 0.075,
+  perSec: 0.13,
   levels: [30, 65],
   bell: 0.8,
   relic: 2,
@@ -168,6 +168,7 @@ export const DIRECTOR = {
   chantEvery: 7,
   leaveWant: 5,
   leaveEvery: 5,
+  lost: 38, // m: one that lost the player and is this far off is taken back
   near: 8, // never nearer than this
   far: 32,
   mix: [
@@ -185,7 +186,8 @@ export const ANOMALY = {
   reach: 1.1, // begins its blow
   blowReach: 1.7, // the blow lands within this
   windSec: 0.35,
-  goneSec: [6, 10], // after a blow
+  goneSec: [12, 18], // after a blow
+  goneAltar: [5, 8], // the same during the sealing
   restSec: [22, 38], // between two visits while the taint is at its middle level
   altarRest: 5, // the same once the altar stands
   staySec: 40, // a visit
@@ -193,6 +195,7 @@ export const ANOMALY = {
   signSec: 3,
   signNear: [6, 16],
   appear: [9, 28], // how far to walk from where it appears
+  about: 18, // m: how far from the altar it wanders during the sealing
   notice: 34, // m: it does not feel the player beyond this
   reelAt: 100, // damage in FOE.reelWithin that makes it reel
   reelSec: 1,
@@ -212,9 +215,9 @@ export const MIKAERI = {
   blinkSpeed: 6,
 };
 export const YOBIGOE = {
-  speed: 3.9,
+  speed: 3.7,
   wander: 1.2,
-  sureSec: 8, // a sound is remembered this long
+  sureSec: 7, // a sound is remembered this long
   arrive: 0.8,
   arrived: 0.35, // how sure it stays when it finds nothing there
   chant: 9, // m: how far the chant carries
@@ -237,7 +240,8 @@ export const SEAL = {
   altarSec: 3,
   altarReach: 2.2, // of the place
   field: 7, // m from the altar where the binding holds
-  perHit: 7, // of the binding, a round of the chosen kind
+  near: 20, // m: the player is at the sealing as long as the altar is this near
+  perHit: 9, // of the binding, a round of the chosen kind
   slip: 5, // 1/s: below 100 the binding slips away
   hold: 12.5, // 1/s: how fast it runs out once it holds
   chantSec: 12,
@@ -261,9 +265,9 @@ export const USE = {
   exit: 2,
 };
 export const POOL = { r: 0.75, rounds: 3 }; // rounds of one kind that tell
-export const COUNT = { trace: 4, pool: 3, paper: 6, supply: 10, loot: 8 };
+export const COUNT = { trace: 3, pool: 3, paper: 5, supply: 10, loot: 8 };
 // what the supplies are, in the order they are laid out
 export const SUPPLIES = ['bandage', 'ball', 'salt', 'iron', 'paper', 'bandage', 'ball', 'bandage', 'ball'] as const;
 export type SupplyId = (typeof SUPPLIES)[number];
-export const SUPPLY: Record<SupplyId, number> = { bandage: 1, ball: 30, salt: 20, iron: 20, paper: 20 };
+export const SUPPLY: Record<SupplyId, number> = { bandage: 1, ball: 30, salt: 30, iron: 30, paper: 30 };
 export const LOOT = ['ledger', 'photo', 'mirror', 'tape', 'mask', 'talisman', 'key', 'diary'] as const;

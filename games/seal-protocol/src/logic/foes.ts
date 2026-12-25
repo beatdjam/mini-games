@@ -81,7 +81,9 @@ export function shootFoe(g: Game, f: Foe, ammo: AmmoId, head: boolean, from: Vec
 }
 
 function strollGoal(g: Game, f: Foe): Vec | null {
-  const near = g.school.spots.foe.map(spotVec).filter(s => sameFloor(s, f) && flat(s, f) < STROLL && flat(s, f) > 2);
+  const near = g.school.spots.foe
+    .map(s => spotVec(g.school, s))
+    .filter(s => sameFloor(s, f) && flat(s, f) < STROLL && flat(s, f) > 2);
   return near.length ? g.rng.pick(near) : null;
 }
 function sense(g: Game, f: Foe, m: FoeMind, dt: number): void {

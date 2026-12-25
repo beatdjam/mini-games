@@ -184,16 +184,17 @@ class Heap {
   }
 }
 
-// fills `from` and `cost`; true when `goal` was reached
-function search(n: Nav, start: number, goal: number): boolean {
-  if (start < 0 || goal < 0 || n.part[start] !== n.part[goal]) return false;
+// Fills `from` and `cost`; true when `goal` was reached. A goal of -1 floods everything within `max`.
+function search(n: Nav, start: number, goal: number, max = Infinity): boolean {
+  if (start < 0 || (goal >= 0 && n.part[start] !== n.part[goal])) return false;
   n.round++;
-  const gx = xOf(n, goal);
-  const gz = zOf(n, goal);
-  const gy = n.height[goal];
+  const aimed = goal >= 0;
+  const gx = aimed ? xOf(n, goal) : 0;
+  const gz = aimed ? zOf(n, goal) : 0;
+  const gy = aimed ? n.height[goal] : 0;
   // a floor between costs more than the straight line says
   const guess = (node: number): number =>
-    Math.max(Math.hypot(xOf(n, node) - gx, zOf(n, node) - gz), Math.abs(n.height[node] - gy));
+    aimed ? Math.max(Math.hypot(xOf(n, node) - gx, zOf(n, node) - gz), Math.abs(n.height[node] - gy)) : 0;
   const heap = new Heap();
   n.cost[start] = 0;
   n.from[start] = -1;
@@ -208,7 +209,7 @@ function search(n: Nav, start: number, goal: number): boolean {
       const to = n.links[at * 8 + k];
       if (to < 0 || n.shut[to] === n.round) continue;
       const cost = n.cost[at] + (k < 4 ? CELL : CELL * Math.SQRT2);
-      if (n.seen[to] === n.round && n.cost[to] <= cost) continue;
+      if (cost > max || (n.seen[to] === n.round && n.cost[to] <= cost)) continue;
       n.seen[to] = n.round;
       n.cost[to] = cost;
       n.from[to] = at;
@@ -241,7 +242,7 @@ export function clearWalk(school: School, a: Vec, b: Vec): boolean {
 export function findPath(school: School, a: Vec, b: Vec): Vec[] | null {
   const n = navOf(school);
   const goal = nodeAt(n, b);
-  if (!search(n, nodeAt(n, a), goal)) return null;
+  if (goal < 0 || !search(n, nodeAt(n, a), goal)) return null;
   const nodes: number[] = [];
   for (let at = goal; at >= 0; at = n.from[at]) nodes.push(at);
   nodes.reverse();
@@ -260,7 +261,16 @@ export function findPath(school: School, a: Vec, b: Vec): Vec[] | null {
 export function walkLength(school: School, a: Vec, b: Vec): number {
   const n = navOf(school);
   const goal = nodeAt(n, b);
-  return search(n, nodeAt(n, a), goal) ? n.cost[goal] : Infinity;
+  return goal >= 0 && search(n, nodeAt(n, a), goal) ? n.cost[goal] : Infinity;
+}
+// How far each of many places is to walk from here, for one look at the whole school; Infinity beyond `max`
+export function walkLengths(school: School, from: Vec, to: readonly Vec[], max = Infinity): number[] {
+  const n = navOf(school);
+  search(n, nodeAt(n, from), -1, max);
+  return to.map(p => {
+    const node = nodeAt(n, p);
+    return node >= 0 && n.seen[node] === n.round ? n.cost[node] : Infinity;
+  });
 }
 export const canStand = (school: School, p: Vec): boolean => {
   const n = navOf(school);
