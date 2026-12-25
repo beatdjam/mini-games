@@ -1,5 +1,5 @@
 // Small DOM pieces shared by the two buffer panes.
-export interface LineRow {
+interface LineRow {
   row: HTMLElement;
   body: HTMLElement;
 }
@@ -30,6 +30,14 @@ export function charSpan(line: string, col: number): HTMLSpanElement {
   } else {
     span.textContent = line[col];
   }
+  return span;
+}
+
+// The cursor where there is no character to put it on.
+export function emptyCursor(className: string): HTMLElement {
+  const span = document.createElement('span');
+  span.className = className;
+  span.textContent = '\u00a0';
   return span;
 }
 

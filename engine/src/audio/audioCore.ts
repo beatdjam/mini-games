@@ -11,6 +11,9 @@ export let mixOut: AudioNode | null = null;
 export let roomSend: GainNode | null = null;
 // how much of the music bus goes to the room (0 when the game has no room)
 export let musicRoomSend = 0;
+// what the music player does when the room changes (it joins its bus to the new one); null until the music has started
+export let onRoomChange: (() => void) | null = null;
+export const setOnRoomChange = (fn: () => void) => (onRoomChange = fn);
 export const setActx = (ac: AudioContext | null) => (actx = ac);
 export const setNoiseBuf = (buf: AudioBuffer | null) => (noiseBuf = buf);
 export const setBgmVolume = (v: number) => (bgmVolume = v);

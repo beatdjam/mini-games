@@ -23,7 +23,7 @@ TITAN を倒したあとも遊び続けられるように、周を重ねる・�
 
 - **書き足す所**: どちらも ENDLESS だけ。ARCADE の潜行では書かず、`resetArcadeProgress` も行を消さない
   - 潜行が終わったとき（`endRun`。ボス練習は除く）: `recordEndlessRun` が `sec`・`kills`・`dives`・`deaths`・`best` を更新する
-  - TITAN を倒したとき（`bossDown` in src/actors/bosses/common.ts）: `recordEndlessTitan` が `titan` を真にし、`titanSec` を入れる（`null` で `partial` でないときだけ）
+  - TITAN を倒したとき（`bossDown` in src/flow/bossDown.ts）: `recordEndlessTitan` が `titan` を真にし、`titanSec` を入れる（`null` で `partial` でないときだけ）
 - **古いセーブ**（`loadSaveFrom` in src/core/save.ts）
   - 入れ物が無ければ、周 1・`'none'` の行を1つ作る。遊んだことのあるセーブ（`runs > 0`）なら `partial: true` で、`best` は今の `save.best`、ほかは 0
   - `titan` の無い行は、周 1 なら `records.cleared`、それ以外は `false` で埋める

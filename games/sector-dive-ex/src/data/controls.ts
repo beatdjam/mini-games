@@ -34,6 +34,6 @@ export const KEY_ACTIONS: KeyActionDef[] = withLang<KeyActionDef, 'name'>(
   { name: '' },
 );
 // the guide rows are [label, text]; a {action} in the text is replaced by that action's keys ("W / ↑"), {action.0} by
-// its first key only (see keyText in src/ui/input.ts)
+// its first key only (see keyText in src/ui/keyText.ts)
 export const GUIDE_DESK: [string, string][] = []; // filled from the language file
 export const GUIDE_TOUCH: [string, string][] = [];

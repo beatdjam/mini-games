@@ -1,6 +1,7 @@
 import { BOT_CLIMB_HASH, defaultSave, persist, save, setSave } from '../../core/save.ts';
 import { setStartTier } from '../../core/progress.ts';
-import { goBase, startRun } from '../../flow/run.ts';
+import { startRun } from '../../flow/run.ts';
+import { goBase } from '../../flow/home.ts';
 import { state } from '../../flow/state.ts';
 import { update } from '../../flow/update.ts';
 import { player } from '../../actors/player.ts';

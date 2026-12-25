@@ -57,7 +57,7 @@
     - 札のレベルは「Lv n / m」の形で出す。n は今のレベル、m は今育てられる上限で、ギルドの上限と個人の上限の小さい方。個人の上限で止まっている仲間は数字の色を変え、`title` に「伸びしろの上限」を出す。`rosterCardModel`。
     - 札の顔か名前を押すと、その仲間の詳細の画面を開く。横持ちでは中央のパネル、縦持ちでは下のタブより上に全画面で出す。閉じるボタンで閉じる。定義は `rosterDetailElement` in `src/ui/screens/roster.ts`・`rosterDetailModel` in `src/ui/screens/roster/detailModel.ts`・`rosterDetailPanel` in `src/ui/screens/roster/detailPanel.ts`。
       - 詳細には能力値（HP・攻撃・防御・速さ・気力か MP）を出し、数字の説明は `title` に置く。値はその仲間のレベルと伸び方（10章）の職業の伸びと熟練の伸び、素質、継承した能力で計算する。装備で値が変わるときは、その数字を「攻撃 33 → 37」の形にして装備の前の値と後の値を並べる。定義は `memberStats` in `src/logic/memberStats.ts`・`memberStatValues` in `src/ui/screens/roster/stats.ts`・`rosterStats` in `src/ui/screens/roster/detailPanel.ts`。
-      - 詳細には装備の欄を3枠（武器・防具・装身具）に並べ、枠ごとに付けている品の絵と名前を出す（絵の無い品は枠の記号）。枠を押すと、その枠に付けられる倉庫の品の一覧を開き、選ぶと付く。一覧の品にも絵を添え、付けている枠の一覧には「外す」も置く。効果のある品を付けている枠には、効果の説明を1行で出す。定義は `detailEquipment` in `src/ui/screens/roster/detailPanel.ts`・`memberEquipmentSlots` in `src/ui/screens/roster/equipmentModel.ts`。雇う前のスカウトの候補には装備の欄を出さない。
+      - 詳細には装備の欄を3枠（武器・防具・装身具）に並べ、枠ごとに付けている品の絵と名前を出す（絵の無い品は枠の記号）。枠を押すと、その枠に付けられる倉庫の品の一覧を開き、選ぶと付く。一覧の品にも絵を添え、付けている枠の一覧には「外す」も置く。効果のある品を付けている枠には、効果の説明を1行で出す。定義は `detailEquipment` in `src/ui/screens/roster/detailPanel.ts`・`memberEquipmentSlots` in `src/ui/screens/roster/equipmentModel.ts`。雇う前のスカウトの候補には装備の欄を出さない。潜行中の仲間は枠を押せない見た目にし、替えられない理由を1行で出す。
         - 付けられる品が無いときは「付けられる品が無い」の横に「店へ」を置き、押すと店のタブを開く。
       - 詳細には伸び方・素質・伸びしろの上限・経験の帯を出す。上限に届いた仲間は帯の代わりに「上限」と出す。伸びしろの上限がギルドの上限より低い仲間は、伸びしろの上限の数字の色を変える。
       - 素質の行には、素質の割合が0でない能力だけを「攻撃 ▲」「速さ ▼」のように能力名と向きの印で並べ、割合は印の `title` に置く。素質の無い仲間は「なし」と出す。`aptitudeMarkModels`。
@@ -72,6 +72,7 @@
     - 倒れた仲間の印には休養の残りを「倒れた（休養 あと n）」の形で添える（`GuildProgress.downedRest`）。
     - 倒れた仲間の札には、`WIPE_TUNE.reviveMaterials` の素材を払う蘇生のボタンを出す。定義は `reviveGuildMember`。
     - 札には「解雇」のボタンを出す。押すと確認を1回出し、確かめたら仲間の一覧から消える。定義は `dismissRosterMember`。
+    - 出せる最後の1人（10章）は「解雇」と「引退」を押せない見た目にし、理由を1行で出す。「引退できる」の印も出さない。
     - 個人の成長の上限に届いた仲間の札には「引退」のボタンを出す。引退した仲間は仲間の一覧に残り、闘技場の組にも潜行にも入らず、教師にだけなれる。定義は `retireRosterMember`。
     - 個人の成長の上限に届いた仲間と引退した仲間のうち、潜行中・遭難・倒れでなく、まだ教師でも見習いでもない札には「教師にする」を出す。定義は `makeTeacherFromRoster` in `src/ui/screens/facilities.ts`。
       - 訓練所が建っていて教師の枠が空いていれば、押すとその仲間を空いている教師の枠に置き、施設のタブで訓練所を開く。建っていないか枠が無いときは、施設のタブの訓練所の札を開く。
@@ -137,7 +138,7 @@
 - 組む欄のルールは仲間ごとに保存し、出す仲間を入れ替えても残る。
 - 「1戦だけ試す」は、確かめの道具としてギルドから開ける。ダンジョンへの潜行はギルドのダンジョンのタブから開く（12章）。
 - 保存は `ARENA_SAVE_KEY`。作戦の一覧・仲間ごとの最後の行の行動・制覇したリーグ・倒した主（`GuildProgress.bosses`）・ダンジョンごとの荒れ（`GuildProgress.dungeonWear`）・ダンジョンごとの到達の記録（`GuildProgress.dungeonRecords`）・ギルドの種・仲間（枠とスカウトで来た人）・闘技場の組とその席・仲間ごとのルール・開いているダンジョン・潜行の状態・精算した組の結果・組の一覧・遭難した仲間・倒れた仲間と休養の残り・救助の種・仲間ごとの経験・お金・素材・装備の倉庫（`GuildProgress.warehouse`）・仲間ごとの装備（`GuildProgress.equipment`）・見た店の品（`GuildProgress.seenShop`）・見た受付の候補（`GuildProgress.seenScouts`）・仲間とスカウトの候補の素質（`GuildMember.aptitude`）・仲間の継承（`GuildMember.inheritance` と種類ごとの教師の名前 `from`）・スカウトの候補・去った仲間・引退した仲間・施設（宿舎と作戦室と訓練所）の段階・教師・見習い・継承の進み具合（`GuildProgress.inheritances`）・教師が通算で教えた人数（`GuildProgress.inheritanceTaught`）・訓練所が開いたか・訓練所の知らせを消したか・クリアを出したか・負けた試合の理由の1行（`GuildProgress.homeLossFact`）・継承が完了したときの1行（`GuildProgress.homeInheritanceFact`）を持つ。「最初からやり直す」で新しい種のギルドを始める。
-  - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦・始めたときの最深の抜けた階・今の階・HP・MP・気力・生死・引き返す条件の行・出た組の id・貯めた持ち帰り（`money`・`materials` と容量が満杯で置いてきた分 `carryOverflow`）を持つ（12章）。
+  - 潜行の状態は `GuildProgress.dives` に複数持てる。組んだ仲間と席・始めたときの作戦と最後の行の行動・始めたときの最深の抜けた階・今の階・HP・MP・気力・生死・引き返す条件の行・出た組の id・貯めた持ち帰り（`money`・`materials` と容量が満杯で置いてきた分 `carryOverflow`）・途中で連れ帰った仲間 `rescued` を持つ（12章）。
   - ダンジョンごとの荒れは `GuildProgress.dungeonWear` に、3つのダンジョンそれぞれの0から上限までの値を持つ。版19の保存は荒れを0として読み替える。
   - ダンジョンごとの到達の記録は `GuildProgress.dungeonRecords` に、3つのダンジョンそれぞれの最深の抜けた階 `deepest` と踏破した回数 `clears` を持つ。更新の仕組みは12章。
   - 版20の保存は、群れと強風のリーグの試合に勝っていれば森の主を討伐済みとして読み替える。
@@ -151,6 +152,7 @@
   - 版30の保存は、仲間の継承を空、教師の進み具合と通算の人数を0として読み替える。置いてある教師と見習いはそのまま。
   - 版31の保存は、仲間の継承の種類ごとの教師の名前を空、ホームの継承の1行を無しとして読み替える。
   - 版32の保存は、今の品ぞろえと受付の候補をすべて見たとして読み替える。
+  - 版33の保存は、潜行の最後の行の行動を、その仲間のギルドでの行動として読み替える。途中で連れ帰った仲間は、いなかったものとして読む。
   - 精算した組の結果は `GuildProgress.settledDives` に、全部の組が帰るまで持つ（12章）。
   - 組の一覧は `GuildProgress.diveParties` に持つ。組ごとの id・行き先のダンジョン・潜る仲間・席・引き返す条件を持つ。組は作戦室の段階で決まる数まで持て、同じ仲間は1つの組にだけ入る（12章）。
   - 闘技場の組は `GuildProgress.arenaParty` に、組の一覧と同じ形で持つ。組ごとの id・行き先（闘技場）・仲間・席を持つ。
@@ -158,6 +160,7 @@
   - お金（`GuildProgress.money`）は借りでマイナスになる。保存もマイナスのまま読み戻す。
   - 保存の版は `ARENA_SAVE_VERSION`。保存の版から今の版まで、版 n の保存を n+1 の形にする段を `SAVE_MIGRATIONS` に置いて順に当ててから読む。版を上げる票は段を1つ足す。
     - 版と形は `src/logic/save/guild/shape.ts`、段は `src/logic/save/guild/migrations.ts`、項目ごとの読み方は同じフォルダの役割ごとのファイル、読む流れは `readGuildSave` in `src/logic/save/guild.ts`。
+  - 同じ仲間が潜行中・倒れ・遭難・訓練所のうち2つ以上にいる保存は、この順で最初の1つだけを残して読む。潜行の仲間は、名簿にいる人だけ、1人1組1席にする。
   - 起点の版 `ARENA_SAVE_BASE_VERSION` より前の版の保存と、段が足りない版の保存は読まずに、最初から始める。
   - 仲間とスカウトの候補は顔と色を持つ。色を持たない版19の保存は `SAVE_MIGRATIONS[19]` が全員の色を元の色にし、古い色の接尾辞が付いた顔は元の顔 id に戻す。
   - 闘技場の組が空の保存は、空のまま読み戻す。遭難・倒れた仲間が多く、まだ誰も闘技場の組を組み直していない状態を保つため。

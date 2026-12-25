@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { LEVELS } from '../src/core/content/catalog.ts';
-import { generateLevel } from '../src/core/content/generate/index.ts';
-import { levelText } from '../src/i18n/text.ts';
-import '../src/main.ts';
+import { LEVELS } from '../../src/core/content/catalog.ts';
+import { generateLevel } from '../../src/core/content/generate/index.ts';
+import { levelText } from '../../src/i18n/text.ts';
+import '../../src/main.ts';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 

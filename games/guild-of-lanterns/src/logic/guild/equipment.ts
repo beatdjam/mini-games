@@ -12,7 +12,7 @@ import {
   type EquipmentSlot,
 } from '../../data/equipment.ts';
 import { guildLevelCap } from '../growth.ts';
-import { memberDef, type GuildProgress } from './progress.ts';
+import { divingMemberIds, memberDef, type GuildProgress } from './progress.ts';
 
 // The items the shop offers at a guild level cap: an item joins when its `shopCap` is reached.
 export function shopStockAtCap(levelCap: number): EquipmentItem[] {
@@ -88,12 +88,13 @@ export function sellItem(progress: GuildProgress, itemId: string): boolean {
 }
 
 // Equip an item from the warehouse on a member. Only an item the warehouse holds, that the member's class may use,
-// and whose slot is the item's own is taken; an item already in that slot goes back to the warehouse.
+// and whose slot is the item's own is taken; an item already in that slot goes back to the warehouse. A member out on a
+// dive keeps what it set out with, as it keeps its rules.
 export function equipItem(progress: GuildProgress, memberId: string, itemId: string): boolean {
   const item = equipmentItem(itemId);
   const member = memberDef(progress, memberId);
   if (!item || !member || !progress.roster.includes(memberId)) return false;
-  if (!itemUsableBy(item, member.classKind)) return false;
+  if (!itemUsableBy(item, member.classKind) || divingMemberIds(progress).includes(memberId)) return false;
   const at = progress.warehouse.indexOf(itemId);
   if (at < 0) return false;
   const loadout = progress.equipment[memberId] ?? {};
@@ -106,10 +107,10 @@ export function equipItem(progress: GuildProgress, memberId: string, itemId: str
   return true;
 }
 
-// Take the item in a slot off a member and put it back in the warehouse.
+// Take the item in a slot off a member and put it back in the warehouse. A member out on a dive keeps it.
 export function unequipItem(progress: GuildProgress, memberId: string, slot: EquipmentSlot): boolean {
   const loadout = progress.equipment[memberId];
-  if (!loadout) return false;
+  if (!loadout || divingMemberIds(progress).includes(memberId)) return false;
   const itemId = loadout[slot];
   if (!itemId) return false;
   delete loadout[slot];

@@ -10,7 +10,7 @@ import {
 } from '../../src/logic/guildDive.ts';
 import { ARENA_SAVE_VERSION, guildSaveShape, readGuildSave, type RawGuildSave } from '../../src/logic/save/guild.ts';
 import { dungeonCardsModel } from '../../src/ui/screens/dungeons.ts';
-import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
+import { guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
 import { allLeaguesConqueredGuild, noviceConqueredBeforeBossGuild, noviceConqueredGuild } from '../fixtures.ts';
 
 const MEMBERS = ['swordsman-1', 'archer-1', 'mage-1', 'cleric-1'] as const;

@@ -20,7 +20,7 @@ import {
 } from '../../src/logic/guildDive.ts';
 import { loadGuildProgress, writeGuildProgress } from '../../src/ui/arenaSave.ts';
 import { homeCards } from '../../src/ui/screens/home.ts';
-import { guildDiveResultModel } from '../../src/ui/screens/result.ts';
+import { guildDiveResultModel } from '../../src/ui/result/diveModel.ts';
 import { allLeaguesConqueredGuild } from '../fixtures.ts';
 
 const store = new Map<string, string>();

@@ -24,7 +24,7 @@ import { updateCamera, updateGunView } from '../actors/playerView.ts';
 import { damagePlayer, kitHealAmount, onPlayerDown } from '../actors/combat.ts';
 import { findTarget, shotId, tryFire } from '../actors/firing.ts';
 import { magSize, weaponOptCount } from '../actors/weapons.ts';
-import { controlState } from '../ui/input.ts';
+import { controlState } from '../ui/controlState.ts';
 import { drawMap } from '../ui/minimap.ts';
 import { screenFx, bctx, bigmap, mctx, mini, updateHitDirs, updateHitMark, updateHud, weaponHud } from '../ui/hud.ts';
 import { attract, buildAttract } from './attract.ts';
@@ -338,6 +338,8 @@ function collectKit(p: Pickup) {
   }
 }
 function collectChip(p: Pickup) {
+  // the player died earlier in this frame (or another chip is being picked): the choice would put the ended run back in play
+  if (state !== 'play') return;
   p.dead = true;
   sfx('chip');
   openPerk(t('perk.title'));

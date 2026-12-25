@@ -8,7 +8,7 @@ import {
   conditionKey,
   ruleRowsModel,
   type RuleTextInput,
-} from '../../src/ui/screens/rules.ts';
+} from '../../src/ui/build/ruleModel.ts';
 
 const text: RuleTextInput = {
   opponents: [],

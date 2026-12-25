@@ -5,7 +5,7 @@ import { floorY } from '@engine/world/index.ts';
 import { PORTAL } from '../data/level.ts';
 import type { BossKind, PortalKind } from '../data/types.ts';
 import { player } from '../actors/player.ts';
-import { level } from './level.ts';
+import { level } from './levelState.ts';
 import { plainLooks } from './looks.ts';
 import { TEX, grain, paint } from './looks/paint.ts';
 import type { Paint } from './looks/paint.ts';

@@ -2,7 +2,7 @@ import { rand } from '../core/util.ts';
 import { actx, noiseBuf, sfxMaster, setActx, setBgmVolume, setNoiseBuf, setSfxMaster } from './audioCore.ts';
 import { playLayers, type Layer } from './recipe.ts';
 import { attachRoomOut, connectSfx, DEFAULT_SFX_SEND } from './room.ts';
-import { musicInit } from './music.ts';
+import { musicInit, musicVolume } from './music.ts';
 // engine: Sound effects synth (Web Audio): layered noise / oscillator helpers, a gunshot voice, sfx(name) plays SFX[name] from the game
 // effects bus compressor: light, so layered shots stay punchy without clipping
 const COMP_THRESHOLD = -14; // level where compression starts (dB)
@@ -61,11 +61,15 @@ export function unlockAudio() {
 // sound recipes by name, filled by the game: SFX.name = () => { ... }
 export const SFX: Record<string, () => void> = {};
 let sfxVolume = 1;
-// the game passes its volume settings here (0..1)
+// the game passes its volume settings here (0..1). They reach both buses at once; before the audio starts they are kept
+// for when it does
 export function setVolumes(sfx: number, bgm: number) {
   sfxVolume = sfx;
   setBgmVolume(bgm);
+  applySfxVolume();
+  musicVolume();
 }
+// (setVolumes and audioInit call it: a game has no need to)
 export function applySfxVolume() {
   if (sfxMaster) sfxMaster.gain.value = SFX_MASTER_GAIN * sfxVolume;
 }
@@ -186,6 +190,7 @@ export function gunshot(o: GunshotSpec) {
 }
 // the audio clock (s) for sound recipes; 0 before audio starts
 export const audioNow = (): number => (actx ? actx.currentTime : 0);
+// gap: the same name is not played again within this many ms (the other times here are seconds)
 export function sfx(name: string, gap?: number) {
   if (!actx) return; // no audio yet (before the first tap) or not supported
   const now = performance.now();

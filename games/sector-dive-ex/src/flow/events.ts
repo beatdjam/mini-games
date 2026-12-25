@@ -10,21 +10,23 @@ import { track } from '@engine/core/index.ts';
 import { COLOR } from '../data/colors.ts';
 import { building, roomDoors } from '../world/building.ts';
 import type { BuildingLink } from '../world/building.ts';
-import { arenaCenter, arenaFog, level, liftPads, randomTileIn, roomSpot, stashedEnemies } from '../world/level.ts';
+import { arenaCenter, arenaFog, liftPads, randomTileIn, roomSpot, stashedEnemies } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { addPickup, boss, enemies, spawnEnemy } from '../world/entities.ts';
 import type { Enemy, RunEnd } from '../data/types.ts';
 import { isArcade } from '../core/save.ts';
 import { player, run } from '../actors/player.ts';
 import { bossStageOf, difficultyAt, stageInfo, stageLabel } from '../core/stages.ts';
-import { bossAreaOn } from '../core/bossArea.ts';
-import { putBossGates, putRoomGates, spawnBoss } from '../actors/bosses/common.ts';
+import { spawnBoss } from '../actors/bosses/spawn.ts';
+import { putBossGates, putRoomGates } from './bossGates.ts';
 import { rollWeapon } from '../actors/weapons.ts';
 import { progressOf } from '../core/rules.ts';
 import { usingRestriction } from '../core/progress.ts';
-import { refreshRunText } from '../screens/pause.ts';
+import { refreshRunText } from '../ui/runText.ts';
 import { openPerk } from '../screens/perk.ts';
-import { crossToFloor, pickEnemyType, roomEnemyCount } from './run.ts';
+import { pickEnemyType, roomEnemyCount } from './roster.ts';
 import { state } from './state.ts';
+import { inBossRoom, isLockdownRoom, markCleared, roomsLeft } from '../world/buildingRooms.ts';
 // What happens on a building floor: walking over a stairwell's landing or riding a lift moves on to the next floor,
 // the lockdown (a room shuts and enemies come in waves) and the boss room (its door opens when the player waits in
 // front of it; walking in starts the fight).
@@ -75,14 +77,6 @@ const ev = {
 // the player has walked into the building's boss room (the boss comes after a moment): the sim waits on it
 export const bossStarted = (): boolean => ev.bossStarted;
 const world = () => activeTileGrid().world;
-// is this a boss room of the boss area (its lowest floor, with the boss hall on it)
-const inBossRoom = (): boolean => !!level.hall && bossAreaOn() && stageInfo(run.stage).area && run.area?.at === 'room';
-// is this room of the floor being played the building's lockdown room, with the lockdown still to come
-function isLockdownRoom(room: number): boolean {
-  if (inBossRoom()) return false; // no enemy is put on the floor, so no wave should come either
-  const ld = building?.lockdown;
-  return !!ld && !!run.bld && !run.bld.ld && level.floor === ld.floor && room === ld.room;
-}
 const lockdownDoors = (room: number): number[] => roomDoors(building!.plans[level.floor]!.gen, room).doors;
 
 // Sends the lockdown's end once, with the values it started with, and takes it out of the events (so it is not sent
@@ -230,21 +224,6 @@ function endLockdown(room: number) {
   sfx('chip');
   toast(t(run.bld!.supplied ? 'run.cleared' : 'run.lockdownClear'), LOCKDOWN_TOAST_MS);
 }
-function markCleared(room: number) {
-  markClearedOn(level.floor, room);
-}
-// a room of a floor of the building has no enemy left (the floor being played, or another one whose last enemy
-// followed the player here)
-export function markClearedOn(floor: number, room: number) {
-  const done = run.bld?.cleared[floor];
-  if (done && !done.includes(room)) done.push(room);
-}
-// is this the building's lockdown room, with its lockdown still to come
-export function lockdownAhead(floor: number, room: number): boolean {
-  if (inBossRoom()) return false;
-  const ld = building?.lockdown;
-  return !!ld && !!run.bld && !run.bld.ld && ld.floor === floor && ld.room === room;
-}
 
 // A room of a building floor has no enemy left. Returns true when the lockdown took the event (a wave came, or it
 // ended with its own reward), so the caller gives no ordinary reward
@@ -261,19 +240,6 @@ export function onRoomCleared(room: number): boolean {
   if (ev.wavesLeft > 0) spawnWave(room);
   else endLockdown(room);
   return true;
-}
-
-// the rooms of the building whose enemies have not all been killed (the start room and the boss room have none)
-function roomsLeft(): number {
-  const b = building!,
-    done = run.bld!.cleared;
-  return b.plans.reduce(
-    (sum, p, floor) =>
-      sum +
-      p.gen.rooms.filter((_, idx) => idx !== p.gen.startIdx && idx !== p.hall?.room && !done[floor]!.includes(idx))
-        .length,
-    0,
-  );
 }
 // how many chips the pre-boss supply would give right now (0 once it has been given)
 export const supplyChips = (): number => (run.bld?.supplied ? 0 : Math.round(roomsLeft() * SUPPLY_PER_ROOM));
@@ -322,6 +288,9 @@ export function onBossDown() {
 }
 
 // ---- between floors ----
+// what taking a link of the building to one of its floors does: flow/run.ts crossToFloor, handed in by flow/update.ts
+// (flow/run.ts reads this file)
+type CrossToFloor = (link: number, floor: number) => void;
 // how far a link goes down, from the upper floor's ground to the lower's (m)
 const liftDrop = (l: BuildingLink): number => building!.grounds[l.upper]! - building!.grounds[l.lower]!;
 // the lift being ridden (its link), null when no ride is on
@@ -339,7 +308,7 @@ export function ridingY(): number | null {
   return -r.dir * liftDrop(l) * ease;
 }
 // a lift: standing on its platform for a moment starts the ride; at its end the next floor is the one being played
-function updateLift(dt: number) {
+function updateLift(dt: number, cross: CrossToFloor) {
   const b = building!,
     W = world().W,
     r = ev.ride;
@@ -353,7 +322,7 @@ function updateLift(dt: number) {
     if (pad) pad.mesh.position.y = ridingY()! - 0.06;
     if (r.t < LIFT_TIME * (l.lower - l.upper)) return;
     player.fy = -r.dir * liftDrop(l);
-    crossToFloor(r.link, r.dir > 0 ? l.lower : l.upper); // resets these events: the ride is over
+    cross(r.link, r.dir > 0 ? l.lower : l.upper); // resets these events: the ride is over
     return;
   }
   const n = b.links.findIndex(
@@ -375,21 +344,21 @@ function updateLift(dt: number) {
 }
 // a stairwell: its landing is two tiles that are floor on both floors (world/building.ts). Stepping onto the one
 // nearer the stairs from the upper floor, or the far one from the lower floor, makes the other floor the one played
-function crossStairs(tile: number): boolean {
+function crossStairs(tile: number, cross: CrossToFloor): boolean {
   const n = building!.links.findIndex(
     l =>
       l.kind === 'stairs' && ((l.upper === level.floor && tile === l.b) || (l.lower === level.floor && tile === l.a)),
   );
   if (n < 0) return false;
   const l = building!.links[n]!;
-  crossToFloor(n, l.upper === level.floor ? l.lower : l.upper);
+  cross(n, l.upper === level.floor ? l.lower : l.upper);
   return true;
 }
 
 // the player stepped onto a new tile of a building floor
-export function onPlayerTile(tile: number) {
+export function onPlayerTile(tile: number, cross: CrossToFloor) {
   if (level.floor < 0) return;
-  crossStairs(tile);
+  crossStairs(tile, cross);
 }
 
 // A room that shuts behind the player (the lockdown room, the boss room) shuts once they are inside it and clear of
@@ -445,7 +414,7 @@ function shutOnlyWithPlayerIn(room: number) {
 }
 
 // every frame on a building floor: the lockdown, the lifts, and waiting in front of the locked boss door opens it
-export function updateFloorEvents(dt: number) {
+export function updateFloorEvents(dt: number, cross: CrossToFloor) {
   if (level.floor < 0) return;
   shutBehindPlayer();
   if (ev.ldActive) {
@@ -459,7 +428,7 @@ export function updateFloorEvents(dt: number) {
       sfx('alarm');
     }
   }
-  updateLift(dt);
+  updateLift(dt, cross);
   const hall = level.hall;
   if (!hall || ev.bossStarted || !world().doorLock?.[hall.door]) return;
   const W = world().W,

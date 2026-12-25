@@ -487,7 +487,7 @@ export interface SaveData {
   levelV?: number;
   supplyV?: number;
   mods: Record<string, { plus: number; r: number }>;
-  suspend: Snapshot | null; // the checkpoint of a run in progress (src/flow/suspend.ts makeSnapshot)
+  suspend: Snapshot | null; // the checkpoint of a run in progress (src/flow/checkpoint.ts makeSnapshot)
   continueFrom?: ContinueFrom | null; // ARCADE: where the result screen's CONTINUE goes back to (src/flow/suspend.ts)
   challenge: Challenge | null; // ENDLESS: the restriction challenge being played (null: none)
   settings: {

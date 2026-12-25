@@ -4,10 +4,11 @@ import { floorY } from '@engine/world/index.ts';
 import { EYE } from '../data/level.ts';
 import { BIOMES } from '../data/biomes.ts';
 import { COLOR } from '../data/colors.ts';
-import { buildLevel, level, randomTileIn, roomSpot } from '../world/level.ts';
+import { buildLevel, randomTileIn, roomSpot } from '../world/level.ts';
+import { level } from '../world/levelState.ts';
 import { makePortal } from '../world/portals.ts';
 import { enemies, spawnEnemy } from '../world/entities.ts';
-import { tickClock } from './update.ts';
+import { tickClock } from './clock.ts';
 import { hud2 } from '../ui/hud2.ts';
 // the base screen backdrop: the camera slowly turns in the start room (system 'attract', src/flow/update.ts). The new
 // layout (ui/hud2.ts) covers the screen with its own wall and draws nothing of the 3D scene, so no scene is built for
