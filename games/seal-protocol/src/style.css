@@ -255,6 +255,29 @@ kbd {
   font-weight: 600;
   color: #b9d8ff;
 }
+#hit u {
+  display: none;
+  position: absolute;
+  left: 3.2rem;
+  top: 1.3rem;
+  width: 8rem;
+  height: 0.55rem;
+  background: rgba(7, 11, 18, 0.75);
+  box-shadow: 0 0 0 1px rgba(143, 192, 255, 0.8);
+}
+#hit u i {
+  display: block;
+  height: 100%;
+  background: #8fc0ff;
+}
+#hit[data-kind='cloth'] u,
+#hit[data-kind='torn'] .hit {
+  display: block;
+}
+#hit[data-kind='torn'] span {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
 #hit span {
   position: absolute;
   left: 2.6rem;
@@ -266,6 +289,7 @@ kbd {
 #hit.on {
   animation: hit 0.32s ease-out;
 }
+#hit[data-kind='torn'].on,
 #hit[data-kind='shallow'].on,
 #hit[data-kind='none'].on,
 #hit[data-kind='cloth'].on {

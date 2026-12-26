@@ -7,6 +7,7 @@ import { words } from '../../i18n/words.ts';
 import { altarUse, sealStep, sealTune } from '../../logic/dive.ts';
 import { flat, sameFloor } from '../../logic/geom.ts';
 import { isOut } from '../../logic/watch.ts';
+import { mindOf } from '../../logic/mind.ts';
 import type { Game } from '../../logic/types.ts';
 import { setClass, setStyle, setText, setWidth } from './text.ts';
 
@@ -15,7 +16,19 @@ const HP_LOW = 40;
 const SHORT = 2.2; // s: the binding is about to slip
 
 export type Verb =
-  'clear' | 'heal' | 'swap' | 'spare' | 'wait' | 'lure' | 'shoot' | 'rebind' | 'closer' | 'face' | 'chantNow' | 'hold';
+  | 'clear'
+  | 'heal'
+  | 'swap'
+  | 'spare'
+  | 'wait'
+  | 'reels'
+  | 'lure'
+  | 'shoot'
+  | 'rebind'
+  | 'closer'
+  | 'face'
+  | 'chantNow'
+  | 'hold';
 // which of the four steps a verb belongs to: the rounds, the luring, the binding, the chant
 const STEP_OF: Record<Verb, number> = {
   clear: 3, // (only while the anomaly is held: the shades are what breaks off a chant)
@@ -23,6 +36,7 @@ const STEP_OF: Record<Verb, number> = {
   swap: 0,
   spare: 0,
   wait: 1,
+  reels: 1,
   lure: 1,
   shoot: 2,
   rebind: 2,
@@ -43,6 +57,8 @@ const KEYS: Partial<Record<Verb, string>> = {
 const FIGHTS = ['walk', 'wind', 'strike'];
 const LURE_KEYS = { mikaeri: '', yobigoe: 'key.bell', hikui: 'key.use' };
 
+// it struck beside the altar, and backs away from its own blow for a while
+const reelsFromBlow = (g: Game): boolean => mindOf(g).anomaly.dazeT > 0;
 // null when nothing is to be done at an altar
 export function verbNow(g: Game): Verb | null {
   const { anomaly: a, p, altar, chosen } = g;
@@ -59,6 +75,7 @@ export function verbNow(g: Game): Verb | null {
   if (p.hp <= HP_LOW && p.bandages > 0) return 'heal';
   if (p.reserve[chosen.bind] + (p.ammo === chosen.bind ? p.mag : 0) === 0 && altarUse(g) === 'spare') return 'spare';
   if (step === 'ammo') return 'swap';
+  if (reelsFromBlow(g)) return 'reels';
   if (step === 'bind') return 'shoot';
   return isOut(g) ? 'lure' : 'wait';
 }
@@ -69,6 +86,7 @@ export function verbText(g: Game, verb: Verb): string {
 function noteOf(g: Game, verb: Verb): string {
   const { kind } = g.chosen;
   if (!kind) return '';
+  if (verb === 'reels') return g.anomaly.bind >= 1 ? t('seal.kept', { n: Math.round(g.anomaly.bind) }) : '';
   if (verb === 'wait') return t('seal.waitNote');
   if (verb === 'lure') return t(`seal.lure-${kind}`);
   if (verb === 'shoot' && g.anomaly.open === 0) return t(`seal.gap-${kind}`);

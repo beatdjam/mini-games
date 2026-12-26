@@ -197,7 +197,7 @@ export const ANOMALY = {
   windSec: 0.35,
   goneSec: [12, 18], // after a blow
   // a blow during the sealing: it does not go, but reels away from the player and stays about the altar
-  dazeSec: 2.8,
+  dazeSec: 2.8, // (BLOW_LESSON has the second lesson's)
   dazeSpeed: 1.3,
   dazeBack: 1, // m beyond the field that it may back off to
   blowRest: 8, // s from one blow to the next, at least
@@ -296,6 +296,13 @@ export const SEAL = {
 };
 
 // what the lesson changes of it: the first one gives more time (`sealTune` in logic/seal.ts tells which holds)
+// What follows a blow at the altar: s it reels, and s before the next one may land. The second lesson is the first
+// meeting with an anomaly that comes at the player, so it leaves more time there
+export const BLOW_LESSON = {
+  1: { dazeSec: ANOMALY.dazeSec, rest: ANOMALY.blowRest },
+  2: { dazeSec: 4.5, rest: 14 },
+  3: { dazeSec: ANOMALY.dazeSec, rest: ANOMALY.blowRest },
+} satisfies Record<Lesson, { dazeSec: number; rest: number }>;
 export type SealTune = Pick<typeof SEAL, 'perHit' | 'hold' | 'chantSec'>;
 export const SEAL_LESSON: Record<Lesson, SealTune> = {
   1: { perHit: 12, hold: 8.3, chantSec: 8 },

@@ -1,5 +1,5 @@
 // The anomaly's comings and goings, its blow, and the binding running out. How it moves is in rules.ts.
-import { ANOMALY, BODY, FOE, GRACE, MIKAERI, SEAL, SHOW, TAINT } from '../data/tune.ts';
+import { ANOMALY, BLOW_LESSON, BODY, FOE, GRACE, MIKAERI, SEAL, SHOW, TAINT } from '../data/tune.ts';
 import { above, eyeOf, flat, lookDir, offAngle, sameFloor, vec } from './geom.ts';
 import { mindOf, newWalker } from './mind.ts';
 import { canStand, walkLengths } from './path.ts';
@@ -188,8 +188,9 @@ function blow(g: Game): void {
     return;
   }
   const m = mind.anomaly;
-  m.dazeT = ANOMALY.dazeSec;
-  m.restT = ANOMALY.blowRest;
+  const { dazeSec, rest } = BLOW_LESSON[mind.lesson];
+  m.dazeT = dazeSec;
+  m.restT = rest;
   m.before = 'roam';
   a.bind *= ANOMALY.blowKeeps;
   a.goal = null;

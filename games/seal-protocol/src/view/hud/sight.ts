@@ -18,6 +18,13 @@ function wordFor(kind: string, { ammo, why }: Shot, g: Game): string {
   return g.altar ? t('hud.cannotBind', { name: words().seal[ammo].name }) : t('hud.noEffect');
 }
 
+// how whole the cloth is that this round went into, 0..1
+function clothAt({ to }: Shot, g: Game): number {
+  const veils = g.foes.filter(f => f.kind === 'veil');
+  const far = (f: { x: number; z: number }): number => Math.hypot(f.x - to.x, f.z - to.z);
+  return veils.sort((a, b) => far(a) - far(b))[0]?.shroud ?? 0;
+}
+
 export interface Sight {
   draw: (g: Game, on: boolean) => void;
   shot: (e: Shot, g: Game) => void;
@@ -28,6 +35,7 @@ export function createSight(camera: THREE.PerspectiveCamera, denied: () => void)
   const cross = el('#cross');
   const hit = el('#hit');
   const word = el('#hit span');
+  const left = el('#hit u i');
   const arcs = el('#arcs');
   let deniedAt = 0;
   function deny(): void {
@@ -64,6 +72,12 @@ export function createSight(camera: THREE.PerspectiveCamera, denied: () => void)
                   : 'bind';
       hit.dataset.kind = kind;
       word.textContent = wordFor(kind, e, g);
+      const cloth = kind === 'cloth' ? clothAt(e, g) : 0;
+      if (kind === 'cloth' && cloth <= 0) {
+        hit.dataset.kind = 'torn';
+        word.textContent = t('hud.torn');
+      }
+      left.style.width = `${Math.round(cloth * 100)}%`;
       if ((useless && g.altar) || kind === 'cloth') deny();
       replay(hit);
     },

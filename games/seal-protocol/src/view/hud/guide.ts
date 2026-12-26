@@ -27,6 +27,7 @@ const jobOf = (g: Game, slot: Slot): Job => (slot === 'calm' && g.left.calm.leng
 const WAY_EVERY = 0.3; // s
 const AHEAD = 3.5; // m along the way: where the arrow points
 const PROBE = 0.6; // m between two points that are tried
+const HERE_SPOT = 1.5; // the same for the altar's place and the way out
 const HERE = 5; // m: near enough to look for it with one's own eyes
 export const SLOTS: readonly Slot[] = ['kind', 'bind', 'calm', 'place'];
 
@@ -137,7 +138,8 @@ export function createGuide(): Guide {
     },
     aim: () => aim,
     way() {
-      if (!aim || !way.length || far < HERE) return null;
+      if (!aim || !way.length) return null;
+      if (far < (aim.job === 'leave' || aim.job === 'altar' ? HERE_SPOT : HERE)) return null;
       return { turn, far };
     },
     progress(g) {
@@ -153,6 +155,10 @@ export function createGuide(): Guide {
     },
   };
 }
-// in the room of the aim already (the arrow is of no more use there)
+// in the room of the aim already: the arrow is of no more use there. In the wide places, and on the way to one spot, it is
+const WIDE = ['corridor', 'yard', 'gym'];
 export const isThere = (g: Game, aim: Aim): boolean =>
-  aim.room.kind !== 'corridor' && roomAt(g.school, g.p.x, g.p.z, g.p.y) === aim.room.id;
+  !WIDE.includes(aim.room.kind) &&
+  aim.job !== 'leave' &&
+  aim.job !== 'altar' &&
+  roomAt(g.school, g.p.x, g.p.z, g.p.y) === aim.room.id;

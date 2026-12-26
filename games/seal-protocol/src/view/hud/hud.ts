@@ -198,6 +198,9 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
   }
   return {
     on(e, g) {
+      if (e.type === 'hurt' && e.by === 'anomaly' && g.altar) {
+        big(t('hud.blow'), g.anomaly.bind >= 1 ? t('hud.kept') : t('hud.again'), true);
+      }
       calls.on(e, g);
       teach.on(e);
       if (e.type === 'shot') sight.shot(e, g);
