@@ -17,6 +17,8 @@ function drawKind(g: Game): FoeKind {
   const m = mindOf(g);
   const mix = { ...DIRECTOR.mix[levelOf(g.taint)] };
   if (m.lesson === 1 || (m.lesson === 2 && !m.veilMet)) mix.veil = 0;
+  // one at a time: two of them take more rounds than there are
+  if (g.foes.some(f => f.kind === 'veil' && f.state !== 'dead')) mix.veil = 0;
   let roll = g.rng.next() * FOES.reduce((sum, k) => sum + mix[k], 0);
   for (const k of FOES) {
     roll -= mix[k];

@@ -56,7 +56,7 @@ function canSee(g: Game, f: Foe): boolean {
 export function shootFoe(g: Game, f: Foe, ammo: AmmoId, head: boolean, from: Vec): 'foe' | 'head' | 'shroud' {
   const t = FOE_TUNE[f.kind];
   const m = foeMind(g, f);
-  let damage = GUN.damage * (head ? GUN.head : 1) * (t.weak === ammo ? FOE.weak : 1);
+  let damage = GUN.damage * (head ? GUN.head : 1);
   const cloth = f.shroud > 0 && offAngle(f, from) < FOE.clothCone;
   if (cloth) {
     f.shroud = Math.max(0, f.shroud - (ammo === 'iron' ? FOE.tearIron : FOE.tearOther));

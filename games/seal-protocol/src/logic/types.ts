@@ -114,7 +114,6 @@ export interface Altar extends Vec {
   place: PlaceId;
   chant: number; // s chanted so far
   candles: boolean; // lit: they draw hikui, which eats them; `use` lights them again
-  caseUsed?: boolean; // the spare rounds in its case were taken
 }
 
 export type Stage = 'enter' | 'search' | 'seal' | 'leave' | 'out' | 'dead';
@@ -195,6 +194,8 @@ export type GameEvent =
   | { type: 'altar'; place: PlaceId }
   | { type: 'fed'; by: number; gain: number } // a shade fell while the binding held: it holds longer
   | { type: 'candles'; on: boolean }
+  // a shade was put down at the sealing: what it gave to the binding (0..100)
+  | { type: 'fed'; by: number; gain: number }
   | { type: 'spare'; ammo: SealId; rounds: number } // taken from the altar's case
   | { type: 'chant'; on: boolean }
   | { type: 'wrong'; slot: Slot; was: string }

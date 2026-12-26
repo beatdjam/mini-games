@@ -18,9 +18,8 @@ export function altarPlace(g: Game): PlaceId | null {
   return flat(g.p, at) <= SEAL.altarReach && sameFloor(g.p, at) ? place : null;
 }
 export function setAltar(g: Game, place: PlaceId): void {
-  // the chant that was done and the case go along to another place
-  const { chant, caseUsed } = g.altar ?? { chant: 0, caseUsed: false };
-  g.altar = { place, ...placeVec(g, place), chant, caseUsed, candles: false };
+  // the chant that was done goes along to another place
+  g.altar = { place, ...placeVec(g, place), chant: g.altar?.chant ?? 0, candles: false };
   addTaint(g, Math.max(0, TAINT.altar - g.taint));
   mindOf(g).risen = 0;
   const m = mindOf(g).anomaly;
@@ -69,14 +68,20 @@ function breakLoose(g: Game): void {
   m.anomaly.waitT = ANOMALY.altarRest;
   g.emit({ type: 'anomaly', what: 'rage' });
 }
-// What `use` does at a standing altar: the case, when the chosen rounds run low, and else the candles
+const chosenRounds = (g: Game): number => {
+  const kind = g.chosen.bind;
+  return kind ? g.p.reserve[kind] + (g.p.ammo === kind ? g.p.mag : 0) : 0;
+};
+// What `use` does at a standing altar: the candles first for hikui, whom they draw, and else the case, until the chosen
+// rounds are full. While the anomaly is bound the chant comes before the case.
 export function altarUse(g: Game): 'spare' | 'candles' | null {
   const { altar, p } = g;
-  if (!altar || g.stage !== 'seal' || g.anomaly.state === 'bound') return null;
+  if (!altar || g.stage !== 'seal' || canChant(g)) return null;
   if (flat(p, altar) > SEAL.chantReach || !sameFloor(p, altar)) return null;
-  const kind = g.chosen.bind;
-  if (!altar.caseUsed && kind && p.reserve[kind] + (p.ammo === kind ? p.mag : 0) <= SEAL.spareAt) return 'spare';
-  return altar.candles ? null : 'candles';
+  const candles = !altar.candles && g.anomaly.state !== 'bound' ? 'candles' : null;
+  // (with too few rounds left to bind it, luring it is no use)
+  if (candles && g.chosen.kind === 'hikui' && chosenRounds(g) > SEAL.low) return candles;
+  return g.chosen.bind && chosenRounds(g) < SEAL.spare ? 'spare' : candles;
 }
 export function useAltar(g: Game, what: 'spare' | 'candles'): void {
   if (!g.altar) return;
@@ -84,10 +89,23 @@ export function useAltar(g: Game, what: 'spare' | 'candles'): void {
     g.altar.candles = true;
     g.emit({ type: 'candles', on: true });
   } else if (g.chosen.bind) {
-    g.altar.caseUsed = true;
-    g.p.reserve[g.chosen.bind] += SEAL.spare;
-    g.emit({ type: 'spare', ammo: g.chosen.bind, rounds: SEAL.spare });
+    const rounds = SEAL.spare - chosenRounds(g);
+    g.p.reserve[g.chosen.bind] += rounds;
+    g.emit({ type: 'spare', ammo: g.chosen.bind, rounds });
   }
+}
+// A shade put down at the sealing feeds the binding: more time while it holds, a little of it before
+export function feed(g: Game, by: number): void {
+  const a = g.anomaly;
+  if (g.stage !== 'seal' || !isSealing(g) || missing(g) || !isOut(g)) return;
+  const holds = a.state === 'bound';
+  const to = holds
+    ? Math.min(100, a.bind + SEAL.feedSec * sealTune(g).hold)
+    : Math.min(SEAL.feedMax, a.bind + SEAL.feed);
+  const gain = to - a.bind;
+  if (gain <= 0) return;
+  a.bind = to;
+  g.emit({ type: 'fed', by, gain });
 }
 // the candles go out: eaten, or torn away by the binding that broke
 export function snuff(g: Game): void {
