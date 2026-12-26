@@ -113,6 +113,7 @@ export interface Prop extends Vec {
 export interface Altar extends Vec {
   place: PlaceId;
   chant: number; // s chanted so far
+  caseShut?: number; // s until the case opens again, after a wrong protocol; 0 or none: it is open
   candles: boolean; // lit: they draw hikui, which eats them; `use` lights them again
 }
 

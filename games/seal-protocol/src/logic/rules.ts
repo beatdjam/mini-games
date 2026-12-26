@@ -73,11 +73,13 @@ function mikaeri(g: Game, dt: number): Plan {
 function yobigoe(g: Game, dt: number): Plan {
   const a = g.anomaly;
   const m = mindOf(g).anomaly;
-  for (const s of mindOf(g).sounds)
-    if (s.byPlayer && earshot(s.at, a) <= s.loud) {
-      a.goal = vec(s.at);
-      a.charge = 1;
-    }
+  const heard = mindOf(g).sounds.filter(s => (s.byPlayer || s.what === 'fall') && earshot(s.at, a) <= s.loud);
+  // the cry of a shade covers the shot that felled it
+  const sound = heard.find(s => s.what === 'fall') ?? heard[heard.length - 1];
+  if (sound) {
+    a.goal = vec(sound.at);
+    a.charge = 1;
+  }
   if (m.openT > 0) {
     m.openT -= dt;
     return { goal: null, speed: 0, hunts: true, touches: false, open: true };

@@ -70,6 +70,8 @@ export function shootFoe(g: Game, f: Foe, ammo: AmmoId, head: boolean, from: Vec
   if (f.hp <= 0) {
     f.hp = 0;
     setState(f, 'dead');
+    // it goes down with a cry, which draws yobigoe off the gun
+    mindOf(g).sounds.push({ at: vec(f), loud: FOE.cry, byPlayer: false, what: 'fall' });
     g.kills++;
     g.emit({ type: 'foe', what: 'dead', id: f.id, at: vec(f) });
   } else if (m.hurt >= t.reelAt && f.state !== 'reel' && f.state !== 'rise') {

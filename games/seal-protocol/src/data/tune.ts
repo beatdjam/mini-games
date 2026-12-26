@@ -131,6 +131,7 @@ export const FOE = {
   riseSec: 1.1,
   reelSec: 0.7,
   reelWithin: 0.7,
+  cry: 14, // m: how far a shade that falls is heard
   deadSec: 1.6, // the ash is still there
   sight: 16, // sees the player this far off, in the light or with the torch on
   sightDark: 7,
@@ -226,6 +227,7 @@ export const SHOW = {
   cone: 0.9, // ...and this near to where the player looks (rad)
   late: 20, // s after that: from then on any place will do that can be seen
   least: 7, // m: and it is gone when the player is this near
+  walled: 10, // s after that: it comes from out of sight
   sec: 11,
   tries: 4, // it comes no more often for a player who will not look
   seen: 1.2, // s in the player's view that count as seen
@@ -283,6 +285,7 @@ export const SEAL = {
   slip: 3, // 1/s: below 100 the binding slips away
   candleSec: 0.8, // to light them
   spareSec: 3, // to fill up from the altar's case, as often as the player likes
+  shutSec: 30, // a wrong protocol closes the case for this long
   spare: 60, // rounds of the chosen kind, with what is in the gun, that make it full
   low: 12, // fewer than this do not bind it once
   feedSec: 2, // a shade put down gives the binding this much time back...

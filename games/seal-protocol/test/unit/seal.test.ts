@@ -162,6 +162,16 @@ test('a wrong protocol breaks at 100, names one wrong slot and crosses it off', 
   expect(g.taint - before).toBeCloseTo(TAINT.wrong);
   expect(g.altar).not.toBeNull();
   expect(g.anomaly).toMatchObject({ state: 'gone', wrath: SEAL.wrath });
+  // and the case is closed for a while
+  expect(g.altar?.caseShut).toBe(SEAL.shutSec);
+  g.chosen = { ...g.truth };
+  g.p.reserve[g.truth.bind] = 0;
+  expect(altarUse(g)).toBe('candles');
+  run(g, SEAL.shutSec + 0.1, {}, () => {
+    g.p.hp = 100;
+  });
+  expect(g.altar?.caseShut).toBe(0);
+  expect(altarUse(g)).toBe('spare');
 });
 test('after the sealing the back way opens, and the school does not wait for ever', () => {
   const s = atAltar();
@@ -176,4 +186,18 @@ test('after the sealing the back way opens, and the school does not wait for eve
   Object.assign(s.g.p, { x: 18, y: 0, z: -5 });
   run(s.g, 3, { use: true });
   expect(s.g.stage).toBe('out');
+});
+
+test('a wrong protocol during the first sight does not keep the anomaly away for good', () => {
+  const s = atAltar(g => {
+    g.chosen.kind = 'hikui';
+  });
+  mindOf(s.g).anomaly.show = 'on';
+  bind(s.g);
+  expect(heard(s, 'wrong')).toHaveLength(1);
+  s.events.length = 0;
+  run(s.g, 12, {}, () => {
+    s.g.p.hp = 100;
+  });
+  expect(heard(s, 'anomaly').map(e => e.what)).toContain('appear');
 });

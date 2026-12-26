@@ -1,6 +1,7 @@
 // The one rule that each anomaly goes by, and that keeping to it is safe
 import { expect, test } from 'vitest';
 import { KINDS } from '../../src/data/ids.ts';
+import { KUZE } from '../../src/data/school/kuze.ts';
 import { ANOMALY, GRACE, MIKAERI, SEAL, SHOW } from '../../src/data/tune.ts';
 import { flat, vec } from '../../src/logic/geom.ts';
 import { mindOf } from '../../src/logic/mind.ts';
@@ -278,4 +279,16 @@ test('without an altar a blow still sends it away', () => {
   s.g.anomaly.state = 'strike';
   run(s.g, 1);
   expect(s.g.anomaly.state).toBe('gone');
+});
+
+test('whoever waits at an altar in a small room is not left alone for ever', () => {
+  const s = quiet(1, 'yobigoe', KUZE);
+  const { g } = s;
+  g.stage = 'seal';
+  g.altar = { ...placeVec(g, 'music'), place: 'music', chant: 0, candles: false };
+  Object.assign(g.p, { x: g.altar.x, y: g.altar.y, z: g.altar.z + 1.7, yaw: 0 });
+  mindOf(g).anomaly.waitT = 0;
+  run(g, 150);
+  expect(mindOf(g).anomaly.show).toBe('done');
+  expect(words(s)).toContain('appear');
 });
