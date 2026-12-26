@@ -6,7 +6,7 @@ import { makeNoise, mindOf } from './mind.ts';
 import { addClue, prove, ruleOut } from './notebook.ts';
 import { ray } from './space.ts';
 import { addTaint } from './state.ts';
-import { bindFault, bindHit } from './seal.ts';
+import { bindFault, bindHit, feed } from './seal.ts';
 import { shootFoe } from './foes.ts';
 import type { Controls, Foe, Game, GameEvent, Prop, Vec } from './types.ts';
 import { isOut } from './watch.ts';
@@ -26,7 +26,7 @@ export function startReload(g: Game, kind: AmmoId): boolean {
   }
   p.doing = 'reload';
   p.doT = 0;
-  p.doFor = GUN.reloadSec;
+  p.doFor = kind === p.ammo ? GUN.reloadSec : GUN.swapSec;
   p.nextAmmo = kind;
   g.emit({ type: 'reload', phase: 'start', ammo: kind });
   return true;
@@ -127,6 +127,7 @@ export function sendRound(g: Game, from: Vec, dir: Vec, ammo: AmmoId): void {
           : 'wall';
   const why = anomaly ? bindFault(g, ammo) : null;
   g.emit({ type: 'shot', ammo, from: vec(from), to, hit, ...(why && { why }) });
+  if (foe?.state === 'dead') feed(g, foe.id);
   if (pool) washPool(g, pool, ammo);
   if (!anomaly) return;
   const m = mindOf(g).anomaly;

@@ -4,7 +4,10 @@ import { SEAL, SEAL_LESSON, TAINT } from '../../src/data/tune.ts';
 import { altarPlace, altarUse, canChant, collapse, missing } from '../../src/logic/dive.ts';
 import { mindOf } from '../../src/logic/mind.ts';
 import { placeVec } from '../../src/logic/notebook.ts';
-import { bindHit } from '../../src/logic/seal.ts';
+import { bindHit, feed } from '../../src/logic/seal.ts';
+import { addFoe } from '../../src/logic/foes.ts';
+import { sendRound } from '../../src/logic/gun.ts';
+import { hurtPlayer } from '../../src/logic/state.ts';
 import type { Game } from '../../src/logic/types.ts';
 import { heard, letIn, put, quiet, run } from '../bots/kit.ts';
 import type { Scene } from '../bots/kit.ts';
@@ -71,20 +74,52 @@ test('a round binds in full only while it is open, and in good part once it is b
   bindHit(g, kind);
   expect(g.anomaly.bind).toBeCloseTo(50 + TUNE.perHit * SEAL.held);
 });
-test('the case gives its rounds once, when the chosen ones run low', () => {
+test('the case fills the chosen rounds up, as often as asked, and a blow breaks it off', () => {
   const s = atAltar();
   const { g } = s;
   const kind = g.chosen.bind ?? 'salt';
   put(g.anomaly, 1, 0, -5);
+  const all = (): number => g.p.reserve[kind] + (g.p.ammo === kind ? g.p.mag : 0);
+  for (const left of [3, SEAL.spare - 1, 0]) {
+    g.p.reserve[kind] = left;
+    expect(altarUse(g)).toBe('spare');
+    run(g, 0.05);
+    run(g, SEAL.spareSec - 0.1, { use: true });
+    expect(all()).toBe(left);
+    run(g, 0.2, { use: true });
+    expect(all()).toBe(SEAL.spare);
+  }
+  expect(heard(s, 'spare')).toHaveLength(3);
   expect(altarUse(g)).toBe('candles');
-  g.p.reserve[kind] = 3;
-  expect(altarUse(g)).toBe('spare');
-  run(g, 0.05);
-  run(g, SEAL.spareSec + 0.1, { use: true });
-  expect(g.p.reserve[kind]).toBe(3 + SEAL.spare);
-  expect(heard(s, 'spare')).toHaveLength(1);
   g.p.reserve[kind] = 0;
-  expect(altarUse(g)).toBe('candles');
+  run(g, 0.05);
+  run(g, SEAL.spareSec - 0.5, { use: true });
+  hurtPlayer(g, 'shade', 1, g.anomaly);
+  run(g, 1, { use: true });
+  expect(all()).toBe(0);
+});
+test('a shade put down feeds the binding, but shades alone never bring it to hold', () => {
+  const s = atAltar();
+  const { g } = s;
+  const fell = (): void => {
+    const f = addFoe(g, 'shade', { x: g.p.x, y: 0, z: g.p.z - 1 }, Math.PI);
+    f.hp = 1;
+    sendRound(g, { x: g.p.x, y: 1.2, z: g.p.z }, { x: 0, y: 0, z: -1 }, 'ball');
+    expect(f.state).toBe('dead');
+  };
+  fell();
+  expect(heard(s, 'fed')).toMatchObject([{ gain: SEAL.feed }]);
+  for (let i = 0; i < 40; i++) fell();
+  expect(g.anomaly).toMatchObject({ state: 'roam', bind: SEAL.feedMax });
+  bind(g);
+  g.anomaly.bind = 40;
+  fell();
+  expect(g.anomaly.bind).toBeCloseTo(40 + SEAL.feedSec * TUNE.hold);
+  // nothing before there is an altar
+  const far = quiet(6);
+  far.g.anomaly.state = 'bound';
+  feed(far.g, 1);
+  expect(heard(far, 'fed')).toHaveLength(0);
 });
 test('the binding runs out in about eight seconds', () => {
   const s = atAltar();

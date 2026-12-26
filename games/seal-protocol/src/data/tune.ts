@@ -36,7 +36,8 @@ export const GUN = {
   mag: 30,
   damage: 18,
   every: 0.1, // between two rounds
-  reloadSec: 1.9,
+  reloadSec: 1.6,
+  swapSec: 1.1, // to another kind of rounds: the magazine is ready in its pouch
   range: 70,
   loud: 28,
   head: 2, // times the damage
@@ -51,7 +52,7 @@ export const GUN = {
   kickSide: 0.005,
   flashSec: 0.25, // a shot lights the player up for this long
 };
-export const START_ROUNDS: Record<AmmoId, number> = { ball: 120, salt: 60, iron: 60, paper: 60 };
+export const START_ROUNDS: Record<AmmoId, number> = { ball: 120, salt: 40, iron: 40, paper: 40 };
 
 export const BELL = {
   loud: 18,
@@ -77,7 +78,6 @@ export interface FoeTune {
   damage: number;
   lunge: number; // m/s while it strikes
   reelAt: number; // damage in REEL.within that makes it reel
-  weak: AmmoId | null; // takes FOE.weak times the damage from this
 }
 export const FOE_TUNE: Record<FoeKind, FoeTune> = {
   shade: {
@@ -94,7 +94,6 @@ export const FOE_TUNE: Record<FoeKind, FoeTune> = {
     damage: 15,
     lunge: 1.5,
     reelAt: 40,
-    weak: 'paper',
   },
   crawler: {
     hp: 35,
@@ -110,7 +109,6 @@ export const FOE_TUNE: Record<FoeKind, FoeTune> = {
     damage: 12,
     lunge: 7.5,
     reelAt: 20,
-    weak: 'salt',
   },
   veil: {
     hp: 120,
@@ -126,12 +124,10 @@ export const FOE_TUNE: Record<FoeKind, FoeTune> = {
     damage: 20,
     lunge: 1,
     reelAt: 90,
-    weak: null,
   },
 };
 export const FOE = {
   max: 8,
-  weak: 1.5,
   riseSec: 1.1,
   reelSec: 0.7,
   reelWithin: 0.7,
@@ -172,9 +168,9 @@ export const DIRECTOR = {
   rare: 4, // times `every`
   first: 15, // the first one rises this long after the start
   // more of them once the altar stands, and more once the chant has begun; by the lesson
-  onAltar: { 1: 0, 2: 1, 3: 2 } satisfies Record<Lesson, number>,
-  onChant: { 1: 1, 2: 2, 3: 3 } satisfies Record<Lesson, number>,
-  chantEvery: { 1: 12, 2: 7, 3: 5.5 } satisfies Record<Lesson, number>,
+  onAltar: { 1: 0, 2: 1, 3: 1 } satisfies Record<Lesson, number>,
+  onChant: { 1: 1, 2: 2, 3: 2 } satisfies Record<Lesson, number>,
+  chantEvery: { 1: 12, 2: 7, 3: 6 } satisfies Record<Lesson, number>,
   leaveWant: 5,
   leaveEvery: 5,
   lost: 38, // m: one that lost the player and is this far off is taken back
@@ -286,9 +282,12 @@ export const SEAL = {
   held: 0.75, // the same once it is bound: shooting the binding up again
   slip: 3, // 1/s: below 100 the binding slips away
   candleSec: 0.8, // to light them
-  spareSec: 1,
-  spare: 45, // rounds in the case, of the chosen kind
-  spareAt: 15, // it opens when no more than this are left
+  spareSec: 3, // to fill up from the altar's case, as often as the player likes
+  spare: 60, // rounds of the chosen kind, with what is in the gun, that make it full
+  low: 12, // fewer than this do not bind it once
+  feedSec: 2, // a shade put down gives the binding this much time back...
+  feed: 6, // ...or this much of it before it holds
+  feedMax: 80, // but shades alone never bring it to hold
   chantReach: 3,
   chantCone: 1, // rad: the player must face it
   chantCalls: 2, // s: how often the chant is heard

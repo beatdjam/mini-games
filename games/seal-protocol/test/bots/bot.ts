@@ -49,6 +49,8 @@ export interface Bot {
   trial: number; // which thing it tries now (tryOut)
   turnT: number; // s it still keeps its back to mikaeri
   hide: Vec | null; // where it waits, off the sound or the light
+  presses: boolean; // held `use` in the last step
+  swaps: boolean; // changes to common rounds for every shade at the altar, and back
   tops: boolean; // shoots the binding up again before it chants on
   slip: Slot | null; // gets this slot wrong the first time
 }
@@ -70,6 +72,8 @@ export const newBot = (g: Game, style: Style, seed: number, wise = true): Bot =>
     trial: -1,
     turnT: 0,
     hide: null,
+    presses: false,
+    swaps: false,
     tops: false,
     slip: null,
   },
@@ -117,9 +121,7 @@ function guess(g: Game, b: Bot): void {
   if (!g.chosen.calm && calms.length) choose(g, 'calm', b.rng.pick(calms));
 }
 // enough rounds of the chosen kind to try
-const sealable = (g: Game): boolean =>
-  g.chosen.bind !== null &&
-  (!g.altar?.caseUsed || rounds(g, g.chosen.bind) >= (g.altar.place === g.chosen.place ? 1 : 20));
+const sealable = (g: Game): boolean => g.chosen.bind !== null;
 // To the first room that `leads` names; now and then into another one before it
 function follow(g: Game, b: Bot): Job | null {
   const list = leads(g).filter(l => !b.seen.has(l.room) || l.slot === 'place');
@@ -337,9 +339,19 @@ function lure(g: Game, b: Bot, w: Will, altar: Vec): void {
   } else {
     if (p.torch) w.c.light = b.waitT <= 0;
     if (w.c.light) b.waitT = 0.5;
-    if (altarUse(g) === 'candles' && (near > 3 || !isOut(g))) w.c.use = true;
+    // (the case comes first for whoever does not think of hikui)
+    if (altarUse(g) !== null && !g.altar?.candles && (near > 3 || !isOut(g))) w.c.use = true;
     else b.hide ??= aside(g, altar, 2.6);
     if (!w.c.use && b.hide) w.go = b.hide;
+  }
+}
+// a shade at the altar: with what is in the gun, or with common rounds for whoever will change every time
+function clear(g: Game, b: Bot, w: Will, foe: Foe, bind: SealId): void {
+  const kind = b.swaps && rounds(g, 'ball') > 0 ? 'ball' : bind;
+  fight(g, b, w, foe);
+  if (g.p.mag <= 0 || (b.swaps && g.p.ammo !== kind)) {
+    w.c.fire = false;
+    w.c.ammo = rounds(g, kind) > 0 ? kind : common(g);
   }
 }
 function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
@@ -360,16 +372,26 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
     return;
   }
   if (!g.altar || g.altar.place !== g.chosen.place) return;
-  if (altarUse(g) === 'spare' && !(foe && flat(foe, p) < 5)) {
-    w.c.use = true;
-    w.go = null;
-    return;
+  // fills up when it is low and nothing is near; with nothing left, as soon as no shade is upon it
+  const none = rounds(g, bind) === 0;
+  const hunted = isOut(g) && a.kind !== 'mikaeri' && a.state === 'hunt' && flat(a, p) < 6;
+  const calm = !(foe && flat(foe, p) < (none ? 4 : 6)) && (none || !hunted);
+  // (the wait for the anomaly is the time to fill up)
+  const low = a.state === 'bound' ? 1 : !isOut(g) || flat(a, p) > 10 ? 45 : 25;
+  if (calm && rounds(g, bind) < low && !canChant(g)) {
+    if (altarUse(g) === 'spare') {
+      w.c.use = true;
+      w.go = null;
+      if (a.kind === 'mikaeri' && isOut(g)) w.look = above(a, 1.4);
+      return;
+    }
+    if (none && flat(p, g.altar) > SEAL.chantReach) return;
   }
   if (flat(p, g.altar) < 1.8 && sameFloor(p, g.altar)) w.go = null;
   else if (!sameFloor(p, g.altar) && !foe) return;
   const close = foe && flat(foe, p) < 5 ? foe : null;
   if (a.bind < 20 && p.mag > 0) b.tops = true;
-  if (a.bind > 85) b.tops = false;
+  if (a.bind > 85 || rounds(g, bind) === 0) b.tops = false;
   if (canChant(g) && !close && !b.tops) {
     w.go = null;
     // the pause to put a magazine in is while the binding is still strong
@@ -379,15 +401,14 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
     return;
   }
   if (close && (a.state === 'bound' || !isOut(g) || flat(a, p) > 5)) {
-    fight(g, b, w, close);
-    if (p.mag <= 0) w.c.ammo = bind;
+    clear(g, b, w, close, bind);
     if (a.state === 'bound') w.away = null;
     return;
   }
   // the knowing keep their rounds until it is open, or bound and running out
   b.openT = a.open > 0 ? b.openT + STEP : 0;
   if (b.wise && a.state !== 'bound' && b.openT < (b.style === 'novice' ? NOVICE.react : REACT) && a.bind < 70) {
-    if (foe && flat(foe, p) < 6) fight(g, b, w, foe);
+    if (foe && flat(foe, p) < 6) clear(g, b, w, foe, bind);
     else if (load(g, w, bind, 16)) lure(g, b, w, g.altar);
     else if (isOut(g) && a.kind === 'mikaeri') w.look = above(a, 1.4);
     return;
@@ -401,7 +422,7 @@ function seal(g: Game, b: Bot, w: Will, foe: Foe | null): void {
     if (a.state !== 'bound' && flat(a, p) < 2.5 && a.kind !== 'mikaeri') w.away = a;
     return;
   }
-  if (foe && flat(foe, p) < 8) fight(g, b, w, foe);
+  if (foe && flat(foe, p) < 8) clear(g, b, w, foe, bind);
   else load(g, w, bind, 24);
   if (!b.wise) tryOut(g, b, w);
 }
@@ -540,6 +561,9 @@ export function think(g: Game, b: Bot, dt: number): Controls {
   c.sprint = !w.look && !c.crouch && b.job?.do === 'leave';
   steer(g, b, w, dt);
   if (offAngle(p, { x: p.x + p.vx, y: 0, z: p.z + p.vz }) > 1) c.sprint = false;
+  // held and nothing comes of it: press anew
+  if (c.use && b.presses && p.doing === 'none') c.use = false;
+  b.presses = c.use;
   if (g.p.mag > GUN.mag) throw new Error('the magazine holds too much');
   return c;
 }

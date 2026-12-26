@@ -1,5 +1,6 @@
 // The shades: what rounds do to them, and their blows
 import { expect, test } from 'vitest';
+import { AMMO } from '../../src/data/ids.ts';
 import type { AmmoId, FoeKind } from '../../src/data/ids.ts';
 import { FOE_TUNE, GUN, VEIL } from '../../src/data/tune.ts';
 import { newDive } from '../../src/logic/dive.ts';
@@ -30,11 +31,13 @@ const roundsFor = (kind: FoeKind, ammo: AmmoId, head = false, behind = false): n
   return n;
 };
 
-test('the head counts double, and each kind has the rounds it fears', () => {
+test('the head counts double, and every kind of round hurts the same', () => {
   expect(roundsFor('shade', 'ball')).toBe(Math.ceil(FOE_TUNE.shade.hp / GUN.damage));
   expect(roundsFor('shade', 'ball', true)).toBe(2);
-  expect(roundsFor('shade', 'paper')).toBeLessThan(roundsFor('shade', 'ball'));
-  expect(roundsFor('crawler', 'salt')).toBeLessThanOrEqual(roundsFor('crawler', 'ball'));
+  for (const ammo of AMMO) {
+    expect(roundsFor('shade', ammo)).toBe(roundsFor('shade', 'ball'));
+    expect(roundsFor('crawler', ammo)).toBe(roundsFor('crawler', 'ball'));
+  }
 });
 test("the veil's cloth holds rounds from the front; iron tears it soon, and its back is bare", () => {
   const front = roundsFor('veil', 'ball');
