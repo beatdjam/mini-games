@@ -6,14 +6,13 @@ import type { Room } from '../../data/school/types.ts';
 import { flat } from '../../logic/geom.ts';
 import { clearWalk, findPath } from '../../logic/path.ts';
 import { missing } from '../../logic/seal.ts';
-import { levelBase, roomAt, spotVec } from '../../logic/space.ts';
+import { levelBase } from '../../logic/space.ts';
 import { leads } from '../../logic/dive.ts';
-import type { Game, Lead, Slot, Vec } from '../../logic/types.ts';
+import type { Game, Slot, Vec } from '../../logic/types.ts';
 import { roomById } from './rooms.ts';
 
 export type Job = 'trace' | 'pool' | 'paper' | 'bell' | 'relic' | 'altar' | 'leave';
 export interface Aim {
-  job: Job;
   room: Room;
   at: Vec;
 }
@@ -22,12 +21,9 @@ export interface Way {
   far: number; // m to walk
 }
 const JOBS: Record<Slot, Job> = { kind: 'trace', bind: 'pool', calm: 'paper', place: 'bell' };
-// (once the relic is known, its room is what a lead for the calming tells)
-const jobOf = (g: Game, slot: Slot): Job => (slot === 'calm' && g.left.calm.length === 1 ? 'relic' : JOBS[slot]);
 const WAY_EVERY = 0.3; // s
 const AHEAD = 3.5; // m along the way: where the arrow points
 const PROBE = 0.6; // m between two points that are tried
-const HERE_SPOT = 1.5; // the same for the altar's place and the way out
 const HERE = 5; // m: near enough to look for it with one's own eyes
 export const SLOTS: readonly Slot[] = ['kind', 'bind', 'calm', 'place'];
 
@@ -37,49 +33,25 @@ export function roundToTry(g: Game): SealId | null {
   return open.find(id => id === g.p.ammo) ?? AMMO.flatMap(id => open.filter(o => o === id))[0] ?? null;
 }
 const middle = (r: Room): Vec => ({ x: (r.x0 + r.x1) / 2, y: levelBase(r.level), z: (r.z0 + r.z1) / 2 });
-// where to walk for a lead: to the thing itself in a corridor or a yard, and only into the room elsewhere
-function placeOf(g: Game, lead: Lead, room: Room): Vec {
-  const job = jobOf(g, lead.slot);
-  if (job === 'bell') {
-    const s = Object.values(g.school.places).find(p => p.room === room.id);
-    return s ? spotVec(g.school, s) : middle(room);
-  }
-  const things = g.props.filter(
-    q => q.kind === job && (job !== 'relic' || q.what === g.left.calm[0]) && q.room === lead.room && !q.done,
-  );
-  return things.sort((a, b) => flat(a, g.p) - flat(b, g.p))[0] ?? middle(room);
-}
-function fromLeads(g: Game, now: Aim | null): Aim | null {
-  const list = leads(g);
-  const kept = now && list.find(l => jobOf(g, l.slot) === now.job && l.room === now.room.id);
-  const lead = kept || list[0];
+// the first thing to find of all, in the room where the first dive begins
+function firstFind(g: Game): Aim | null {
+  const lead = g.clues.length ? undefined : leads(g)[0];
   const room = lead && roomById(g.school, lead.room);
-  return room ? { job: jobOf(g, lead.slot), room, at: placeOf(g, lead, room) } : null;
+  return room ? { room, at: middle(room) } : null;
 }
-function nextAim(g: Game, now: Aim | null): Aim | null {
-  const { calm, place } = g.chosen;
-  const to = (job: Job, at: Vec, id: string): Aim | null => {
-    const room = roomById(g.school, id);
-    return room && { job, at, room };
-  };
-  if (g.stage === 'leave') {
-    const exits = [g.school.exits.gate, g.school.exits.back].map(s => ({ s, at: spotVec(g.school, s) }));
-    const [{ s, at }] = exits.sort((a, b) => flat(a.at, g.p) - flat(b.at, g.p));
-    return to('leave', at, s.room);
-  }
+// what the line at the top left tells to do: the open slots in their order, then the relic and the altar
+export function jobNow(g: Game): Job | null {
+  if (g.stage === 'leave') return 'leave';
   if (g.stage !== 'enter' && g.stage !== 'search' && g.stage !== 'seal') return null;
   const lack = missing(g);
-  if (lack === 'relic' && calm) {
-    const q = g.props.find(o => o.kind === 'relic' && o.what === calm && !o.done);
-    return q ? to('relic', q, q.room) : null;
-  }
-  if (lack === 'altar' && place)
-    return to('altar', spotVec(g.school, g.school.places[place]), g.school.places[place].room);
-  return lack ? fromLeads(g, now) : null;
+  if (lack === 'relic' || lack === 'altar') return lack;
+  const open = lack && SLOTS.find(s => g.left[s].length > 1);
+  return open ? JOBS[open] : null;
 }
 
 export interface Guide {
-  tick: (g: Game, yaw: number, dt: number) => void;
+  // `guided`: nothing was ever found yet, so the room to begin in is shown
+  tick: (g: Game, yaw: number, guided: boolean, dt: number) => void;
   aim: () => Aim | null;
   way: () => Way | null;
   // the slots this dive asks for, and how many of them are settled
@@ -125,11 +97,12 @@ export function createGuide(): Guide {
     return best;
   }
   return {
-    tick(g, yaw, dt) {
+    tick(g, yaw, guided, dt) {
       wayT -= dt;
       if (wayT <= 0) {
         wayT = WAY_EVERY;
-        aim = nextAim(g, aim);
+        aim = guided ? firstFind(g) : null;
+        if (!aim) next = null;
         look(g);
         next = ahead(g);
       }
@@ -139,7 +112,7 @@ export function createGuide(): Guide {
     aim: () => aim,
     way() {
       if (!aim || !way.length) return null;
-      if (far < (aim.job === 'leave' || aim.job === 'altar' ? HERE_SPOT : HERE)) return null;
+      if (far < HERE) return null;
       return { turn, far };
     },
     progress(g) {
@@ -155,10 +128,3 @@ export function createGuide(): Guide {
     },
   };
 }
-// in the room of the aim already: the arrow is of no more use there. In the wide places, and on the way to one spot, it is
-const WIDE = ['corridor', 'yard', 'gym'];
-export const isThere = (g: Game, aim: Aim): boolean =>
-  !WIDE.includes(aim.room.kind) &&
-  aim.job !== 'leave' &&
-  aim.job !== 'altar' &&
-  roomAt(g.school, g.p.x, g.p.z, g.p.y) === aim.room.id;

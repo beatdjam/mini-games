@@ -7,6 +7,7 @@ import { createSound } from '../sound/index.ts';
 import { createRig } from './camera.ts';
 import type { Part } from './contract.ts';
 import type { Ctx, Mode } from './ctx.ts';
+import { createCues } from './cues.ts';
 import { createFed } from './fed.ts';
 import { createFx } from './fx.ts';
 import { createHaunt } from './haunt/haunt.ts';
@@ -56,6 +57,7 @@ export async function createView(
     createHaunt(scene),
     createFx(stage),
     createWard(scene),
+    createCues(scene),
     createFed(scene),
     sound,
   ];

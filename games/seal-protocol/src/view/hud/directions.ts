@@ -1,71 +1,67 @@
-// Seo names the next room: after each clue, and when nothing has come of the search for a while. Every wording is used
-// once in a dive, and when they are used up he is silent; the line at the top left still stands.
+// Seo speaks up only when nothing new has come of the search for two minutes, and then in the vaguest way: a floor or a
+// sort of room, never its name. The rules' `leads` are used here and nowhere else on the screen.
+import type { Room, RoomKind } from '../../data/school/types.ts';
+import { leads } from '../../logic/dive.ts';
 import type { Game } from '../../logic/types.ts';
-import { nameOf } from './clueText.ts';
-import type { Aim, Job } from './guide.ts';
 import type { Radio } from './radio.ts';
-import { roomNameFrom } from './rooms.ts';
+import { levelOf, roomById } from './rooms.ts';
 
-const WORDINGS: Record<Job, number> = { trace: 3, pool: 3, paper: 4, bell: 2, relic: 2, altar: 0, leave: 0 }; // go-<job><n>
-const STUCK_LINES = 4; // stuck<n>
-const STUCK_SEC = 60;
-const STUCK_MORE = 25; // s longer each time
+const STILL_SEC = 120; // s without a find before he speaks, and again before the next time
 const PAUSE = 0.8; // s of silence before he goes on
+// what he says of a room: `hint-<…>`
+const HINT_OF: Record<RoomKind, string> = {
+  corridor: 'corridor',
+  stairs: 'corridor',
+  class: 'class',
+  office: 'staff',
+  infirmary: 'water',
+  science: 'water',
+  toilet: 'water',
+  music: 'special',
+  library: 'special',
+  art: 'special',
+  broadcast: 'special',
+  entrance: 'entrance',
+  gym: 'outside',
+  yard: 'outside',
+};
 
 export interface Directions {
-  tick: (g: Game, aim: Aim | null, calm: boolean, dt: number) => void;
-  found: () => void; // a clue: the next room is due
-  told: (aim: Aim) => void; // the room was named in another way
+  tick: (g: Game, calm: boolean, dt: number) => void;
   reset: () => void;
 }
 export function createDirections(radio: Radio): Directions {
-  const used: Partial<Record<string, number>> = {};
-  let due = false;
-  let named = ''; // the job and the room he spoke of last
-  let still = 0; // s without progress
+  const floors = new Set<number>(); // that she has been on
+  const said = new Set<string>();
+  let still = 0; // s without a find
   let mark = '';
-  let times = 0; // he has spoken up without being due
-  function next(key: string, count: number): string | null {
-    const n = (used[key] ?? 0) + 1;
-    if (n > count) return null;
-    used[key] = n;
-    return `${key}${n}`;
+  function hintFor(room: Room): string {
+    if (!floors.has(room.level)) return `hint-floor${room.level}`;
+    return `hint-${room.id === 'walk' ? 'outside' : HINT_OF[room.kind]}`;
   }
   return {
-    found() {
-      due = true;
-    },
-    told(aim) {
-      due = false;
-      named = `${aim.job} ${aim.room.id}`;
-    },
-    tick(g, aim, calm, dt) {
+    tick(g, calm, dt) {
       if (g.stage !== 'search') return;
+      floors.add(levelOf(g.p.y));
       const now = `${g.clues.length}/${g.relics.length}/${g.props.filter(q => q.done).length}`;
       still = now === mark ? still + dt : 0;
       mark = now;
-      const stuck = still > STUCK_SEC + STUCK_MORE * times;
-      if (!aim || !calm || radio.quietFor() < PAUSE || !(due || stuck)) return;
-      const about = `${aim.job} ${aim.room.id}`;
-      const again = about === named;
-      const values = { room: roomNameFrom(aim.room, g.p.y), relic: nameOf('calm', g.chosen.calm ?? '') };
-      const key = again ? (stuck ? next('stuck', STUCK_LINES) : null) : next(`go-${aim.job}`, WORDINGS[aim.job]);
-      due = false;
-      if (stuck) {
-        still = 0;
-        times++;
-      }
+      if (still < STILL_SEC || !calm || radio.quietFor() < PAUSE) return;
+      // the nearest one he has not hinted at yet
+      const key = leads(g)
+        .flatMap(l => roomById(g.school, l.room) ?? [])
+        .map(hintFor)
+        .find(k => !said.has(k));
+      still = 0;
       if (!key) return;
-      named = about;
-      radio.say(key, values);
+      said.add(key);
+      radio.say(key);
     },
     reset() {
-      for (const key of Object.keys(used)) delete used[key];
-      due = false;
-      named = '';
+      floors.clear();
+      said.clear();
       still = 0;
       mark = '';
-      times = 0;
     },
   };
 }

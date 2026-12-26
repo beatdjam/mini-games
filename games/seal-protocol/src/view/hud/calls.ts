@@ -1,29 +1,28 @@
 // Which talk the radio brings up when. Every one is said once in a dive, except the calls of the sealing.
 import { ANOMALY } from '../../data/tune.ts';
 import { sealTune } from '../../logic/dive.ts';
-import { above, eyeOf } from '../../logic/geom.ts';
+import { above, eyeOf, flat, sameFloor } from '../../logic/geom.ts';
 import { sees } from '../../logic/space.ts';
 import type { Game, GameEvent, Slot } from '../../logic/types.ts';
 import { nameOf } from './clueText.ts';
 import { createDirections } from './directions.ts';
-import type { Aim } from './guide.ts';
 import { createMeetings } from './meetings.ts';
 import { createSealCalls } from './sealCalls.ts';
-import { roomNameFrom } from './rooms.ts';
 import type { Radio } from './radio.ts';
 
 const CHATS = ['chat1', 'chat2', 'chat3', 'chat4', 'chat5', 'chat6'];
 const CHAT_QUIET = 38; // s without a word before the two chat
 const CHAT_CALM = 14; // m: no shade nearer than this
 const POOL_NEAR = 6;
+const SIGN_NEAR = 6.5; // m
 const HURT_AT = 45; // hp
 const BELL_NEAR = 0.7;
 const WRONG: Record<Slot, string> = { kind: 'wrongKind', bind: 'wrongBind', calm: 'wrongCalm', place: 'wrongPlace' };
 
 export interface Calls {
   on: (e: GameEvent, g: Game) => void;
-  reading: (g: Game, aim: Aim | null) => void; // the notebook was opened for the first time
-  tick: (g: Game, aim: Aim | null, dt: number) => void;
+  reading: () => void; // the notebook was opened for the first time
+  tick: (g: Game, dt: number) => void;
   reset: () => void;
 }
 export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
@@ -47,6 +46,15 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
   const isCalm = (g: Game): boolean =>
     (g.anomaly.state === 'hidden' || g.anomaly.state === 'gone') &&
     !g.foes.some(f => f.state !== 'dead' && Math.hypot(f.x - g.p.x, f.z - g.p.z) < CHAT_CALM);
+  // until the first sealing, what she notices near a clue is said once, so that the signs can be read later
+  function noticing(g: Game): void {
+    if (sealedBefore() || g.stage !== 'search' || !isCalm(g) || radio.quietFor() < 1) return;
+    const near = (kind: string, far: number): boolean =>
+      g.props.some(q => q.kind === kind && !q.done && sameFloor(q, g.p) && flat(q, g.p) < far);
+    if (near('trace', SIGN_NEAR)) once('sign-trace');
+    else if (near('pool', SIGN_NEAR)) once('sign-pool');
+    else if (near('paper', SIGN_NEAR)) once('sign-paper');
+  }
   function chat(g: Game): void {
     if (g.stage !== 'search' || radio.quietFor() < CHAT_QUIET || !isCalm(g)) return;
     const open = CHATS.filter(key => !said.has(key));
@@ -58,24 +66,19 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
       meetings.on(e, g);
       switch (e.type) {
         case 'stage':
-          if (e.stage === 'search') {
-            once('inside');
-            directions.found();
-          }
+          if (e.stage === 'search') once('inside');
           break;
         case 'foe':
           if (e.what === 'rise') once('shade');
           break;
         case 'found':
           if (e.clue?.ruledOut) once(sealedBefore() ? 'firstClue' : 'firstClueBook');
-          if (e.clue || e.prop.kind === 'relic') directions.found();
           if (e.prop.kind === 'relic') once('relic');
           break;
         case 'solved':
           solved(e.slot, g);
           break;
         case 'bell':
-          directions.found();
           once(e.answer > BELL_NEAR ? 'bellNear' : 'bellFar');
           break;
         case 'taint':
@@ -104,14 +107,11 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
           break;
       }
     },
-    reading(g, aim) {
-      if (!aim) return;
-      once('reading', { room: roomNameFrom(aim.room, g.p.y) }, true);
-      directions.told(aim);
-    },
-    tick(g, aim, dt) {
+    reading: () => once('reading', {}, true),
+    tick(g, dt) {
       meetings.tick(g, dt);
-      directions.tick(g, aim, isCalm(g), dt);
+      directions.tick(g, isCalm(g), dt);
+      noticing(g);
       if (g.stage === 'enter' && g.t > 1) once('enter');
       if (g.p.hp < HURT_AT && g.p.hp > 0 && g.p.bandages > 0) once('hurt');
       if (g.altar && g.altar.chant > sealTune(g).chantSec / 2) once('half');

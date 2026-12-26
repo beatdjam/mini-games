@@ -2,7 +2,6 @@
 import { t } from '@engine/core/index.ts';
 import { PLACES } from '../../data/ids.ts';
 import type { Level, School } from '../../data/school/types.ts';
-import { leads } from '../../logic/dive.ts';
 import { roomOf } from '../../logic/space.ts';
 import type { Game, Prop } from '../../logic/types.ts';
 import { roomName } from './rooms.ts';
@@ -23,13 +22,12 @@ const NAMELESS = ['corridor', 'stairs', 'toilet'];
 
 export interface MapView {
   visit: (g: Game) => void; // every frame
-  // `aim`: the room to go to now; `only`: leave the other rooms with clues unmarked
-  draw: (g: Game, aim: string | null, only: boolean) => HTMLElement;
+  draw: (g: Game) => HTMLElement;
   clear: () => void;
 }
 export function createMap(): MapView {
   const been = new Set<string>();
-  function floor(g: Game, level: Level, aim: string | null, only: boolean): HTMLElement {
+  function floor(g: Game, level: Level): HTMLElement {
     const { school, p } = g;
     // (the front yard is only the way in: left out, or it would make everything small)
     const inside = school.rooms.filter(r => r.id !== school.start.room);
@@ -40,7 +38,6 @@ export function createMap(): MapView {
     const fig = make('figure');
     fig.append(make('figcaption', '', t(`book.floor${level}`)));
     const map = svg('svg', { viewBox: `${box.x} ${box.z} ${box.w} ${box.h}` });
-    const hot = new Set(only ? [] : leads(g).map(l => l.room));
     for (const r of rooms) {
       const seen = been.has(r.id);
       map.append(
@@ -49,7 +46,7 @@ export function createMap(): MapView {
           y: r.z0,
           width: r.x1 - r.x0,
           height: r.z1 - r.z0,
-          class: `room ${r.kind}${seen ? ' seen' : ''}${hot.has(r.id) ? ' lead' : ''}${r.id === aim ? ' aim' : ''}`,
+          class: `room ${r.kind}${seen ? ' seen' : ''}`,
         }),
       );
     }
@@ -59,11 +56,11 @@ export function createMap(): MapView {
       const [dx, dz] = d.along === 'x' ? [half, 0] : [0, half];
       map.append(svg('line', { x1: d.x - dx, y1: d.z - dz, x2: d.x + dx, y2: d.z + dz, class: 'door' }));
     }
-    marks(g, level, map, only);
+    marks(g, level, map);
     for (const r of rooms) {
       if (NAMELESS.includes(r.kind)) continue;
       // (the name makes room for the ring of a place)
-      const ringed = PLACES.some(id => school.places[id].room === r.id && g.left.place.includes(id));
+      const ringed = PLACES.some(id => school.places[id].room === r.id);
       const y = ringed ? r.z0 + LETTER * 1.4 : (r.z0 + r.z1) / 2 + LETTER / 3;
       const at = { x: (r.x0 + r.x1) / 2, y, class: been.has(r.id) ? 'seen' : '' };
       if (r.kind !== 'yard' || r.id === school.places.shrine.room) map.append(svg('text', at, roomName(r)));
@@ -80,17 +77,17 @@ export function createMap(): MapView {
     fig.append(map);
     return fig;
   }
-  function marks(g: Game, level: Level, map: SVGElement, only: boolean): void {
-    const { places } = g.school;
-    for (const id of only ? [] : PLACES) {
+  function marks(g: Game, level: Level, map: SVGElement): void {
+    const { places, exits } = g.school;
+    // the altar's place once it is known, and the ways out
+    const [only] = g.left.place;
+    const known = g.altar?.place ?? (g.left.place.length === 1 ? only : null);
+    for (const id of PLACES) {
       const s = places[id];
-      if (s.level !== level) continue;
-      const left = g.left.place.includes(id);
-      const chosen = g.chosen.place === id;
-      map.append(
-        svg('circle', { cx: s.x, cy: s.z, r: 1.5, class: `place${left ? '' : ' out'}${chosen ? ' on' : ''}` }),
-      );
+      if (id === known && s.level === level) map.append(svg('circle', { cx: s.x, cy: s.z, r: 1.5, class: 'place' }));
     }
+    for (const s of [exits.gate, exits.back])
+      if (s.level === level) map.append(svg('path', { d: `M${s.x - 1.1} ${s.z - 1.1}h2.2v2.2h-2.2z`, class: 'exit' }));
     const onLevel = (q: Prop): boolean => (q.y > 1.8 ? 1 : 0) === level;
     for (const q of g.props)
       if (q.done && MARKS.includes(q.kind) && onLevel(q))
@@ -101,20 +98,19 @@ export function createMap(): MapView {
       const r = roomOf(g.school, g.p.x, g.p.z, g.p.y);
       if (r) been.add(r.id);
     },
-    draw(g, aim, only) {
+    draw(g) {
       const page = make('div', 'plan');
-      page.append(floor(g, 1, aim, only), floor(g, 0, aim, only));
+      page.append(floor(g, 1), floor(g, 0));
       const key = make('p', 'legend');
       const legend = [
         ['you', 'book.you'],
-        ['aim', 'book.markAim'],
-        ['lead', 'book.markLead'],
         ['trace', 'book.markTrace'],
         ['paper', 'book.markPaper'],
         ['relic', 'book.markRelic'],
         ['place', 'book.markPlace'],
+        ['exit', 'book.markExit'],
       ];
-      for (const [name, label] of legend.slice(0, only ? 2 : legend.length)) key.append(make('span', name, t(label)));
+      for (const [name, label] of legend) key.append(make('span', name, t(label)));
       page.append(key);
       return page;
     },

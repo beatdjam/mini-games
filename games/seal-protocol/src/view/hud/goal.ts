@@ -5,22 +5,17 @@ import { words } from '../../i18n/words.ts';
 import { missing } from '../../logic/seal.ts';
 import type { Game } from '../../logic/types.ts';
 import { nameOf } from './clueText.ts';
-import { type Aim, roundToTry } from './guide.ts';
-import { roomNameFrom } from './rooms.ts';
+import { type Aim, jobNow, roundToTry } from './guide.ts';
+import { roomName } from './rooms.ts';
 import { verbNow } from './sealPanel.ts';
 
 export function goalText(g: Game, aim: Aim | null): string {
-  if (g.stage === 'leave') return t('goal.leave');
-  if (aim) {
-    const room = roomNameFrom(aim.room, g.p.y);
-    if (aim.job === 'pool') {
-      const round = roundToTry(g);
-      return round ? t('goal.pool', { room, seal: words().seal[round].name }) : t('goal.supply');
-    }
-    if (aim.job === 'relic') return t('goal.relic', { room, relic: nameOf('calm', g.chosen.calm ?? '') });
-    if (aim.job === 'altar') return t('goal.altar', { place: nameOf('place', g.chosen.place ?? '') });
-    return t(`goal.${aim.job}`, { room });
-  }
+  if (aim) return t('goal.first', { room: roomName(aim.room) });
+  const job = jobNow(g);
+  if (job === 'pool') return t(roundToTry(g) ? 'goal.pool' : 'goal.supply');
+  if (job === 'relic') return t('goal.relic', { relic: nameOf('calm', g.chosen.calm ?? '') });
+  if (job === 'altar') return t('goal.altar', { place: nameOf('place', g.chosen.place ?? '') });
+  if (job) return t(`goal.${job}`);
   if (missing(g)) return t(g.altar ? 'goal.fix' : 'goal.search');
   const verb = verbNow(g);
   if (!verb) return '';

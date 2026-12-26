@@ -12,6 +12,8 @@ import type { Game } from '../../logic/types.ts';
 import { replay, setClass, setStyle, setText, setWidth } from './text.ts';
 
 const SHADE_NEAR = 4.5; // m: a shade this close comes before the chant
+const LOST_SEC = 10; // s without a change: the words come back for someone who knows them
+const NO_HURRY: readonly Verb[] = ['wait', 'hold'];
 const HP_LOW = 40;
 const SHORT = 2.2; // s: the binding is about to slip
 
@@ -101,7 +103,9 @@ function noteOf(g: Game, verb: Verb): string {
   return '';
 }
 export interface SealPanel {
-  draw: (g: Game, on: boolean) => void;
+  // `known`: this player has sealed before, so the words come only after a while without a change. Returns whether
+  // they are left out now
+  draw: (g: Game, on: boolean, known: boolean, dt: number) => boolean;
   fed: (g: Game, gain: number) => void; // the binding grew by a shade that fell
 }
 export function createSealPanel(): SealPanel {
@@ -115,21 +119,33 @@ export function createSealPanel(): SealPanel {
   const chant = el('#seal .chant u i');
   const bindSec = el('#seal .bind em');
   const chantSec = el('#seal .chant em');
+  let stood = 0; // s without anything changing
+  let last = '';
   return {
     fed(g, gain) {
       el('#seal .bind strong').textContent = t('seal.more', { n: (gain / sealTune(g).hold).toFixed(1) });
       replay(el('#seal .bind'), 'fed');
     },
-    draw(g, on) {
+    draw(g, on, known, dt) {
       const { altar, anomaly: a, chosen } = g;
       const verb = on ? verbNow(g) : null;
-      if (!altar || !verb) return setClass(box, '');
+      if (!altar || !verb) {
+        setClass(box, '');
+        return false;
+      }
+      const now = `${verb} ${Math.round(a.bind / 4)} ${Math.round(altar.chant)}`;
+      stood = now === last || NO_HURRY.includes(verb) ? stood + (NO_HURRY.includes(verb) ? 0 : dt) : 0;
+      last = now;
+      const bare = known && stood < LOST_SEC;
       const { hold, chantSec: whole } = sealTune(g);
       const span = Math.max(100 / hold, whole); // s: what the full width of both bars stands for
       const bound = a.state === 'bound';
       const left = a.bind / hold;
       const open = a.open > 0 && !bound;
-      setClass(box, `on ${verb}${verb === 'rebind' ? ' short' : ''}${bound ? ' held' : ''}${open ? ' open' : ''}`);
+      setClass(
+        box,
+        `on ${verb}${verb === 'rebind' ? ' short' : ''}${bound ? ' held' : ''}${open ? ' open' : ''}${bare ? ' bare' : ''}`,
+      );
       steps.forEach((e, n) => setClass(e, n === STEP_OF[verb] ? 'now' : n < STEP_OF[verb] ? 'past' : ''));
       const digit = verb === 'swap' && chosen.bind ? String(AMMO.indexOf(chosen.bind) + 1) : '';
       const lure = verb === 'lure' && chosen.kind ? LURE_KEYS[chosen.kind] : '';
@@ -148,6 +164,7 @@ export function createSealPanel(): SealPanel {
       const rest = Math.max(0, whole - altar.chant);
       setWidth(chant, rest / whole);
       setText(chantSec, t('seal.left', { n: rest.toFixed(1) }));
+      return bare;
     },
   };
 }
