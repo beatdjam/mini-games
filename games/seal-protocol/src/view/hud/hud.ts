@@ -90,7 +90,7 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
     setText(el('#goal b'), goalNote(g, leaveAt));
     const { done, of } = guide.progress(g);
     setText(el('#goal em'), g.stage === 'search' && done < of ? t('goal.progress', { done, of }) : '');
-    const way = guide.way();
+    const way = guide.way(g);
     setStyle(el('#goal u'), 'display', way ? '' : 'none');
     if (!way) return;
     setStyle(el('#goal svg'), 'transform', `rotate(${((-way.turn * 180) / Math.PI).toFixed(0)}deg)`);

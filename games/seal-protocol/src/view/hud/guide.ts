@@ -6,7 +6,7 @@ import type { Room } from '../../data/school/types.ts';
 import { flat } from '../../logic/geom.ts';
 import { clearWalk, findPath } from '../../logic/path.ts';
 import { missing } from '../../logic/seal.ts';
-import { levelBase } from '../../logic/space.ts';
+import { levelBase, roomAt } from '../../logic/space.ts';
 import { leads } from '../../logic/dive.ts';
 import type { Game, Slot, Vec } from '../../logic/types.ts';
 import { roomById } from './rooms.ts';
@@ -53,7 +53,7 @@ export interface Guide {
   // `guided`: nothing was ever found yet, so the room to begin in is shown
   tick: (g: Game, yaw: number, guided: boolean, dt: number) => void;
   aim: () => Aim | null;
-  way: () => Way | null;
+  way: (g: Game) => Way | null; // null once there
   // the slots this dive asks for, and how many of them are settled
   progress: (g: Game) => { done: number; of: number };
   given: () => readonly Slot[]; // known from the request
@@ -110,8 +110,8 @@ export function createGuide(): Guide {
       if (p) turn = wrapAngle(yawToward(p.x - g.p.x, p.z - g.p.z) - yaw);
     },
     aim: () => aim,
-    way() {
-      if (!aim || !way.length) return null;
+    way(g) {
+      if (!aim || !way.length || roomAt(g.school, g.p.x, g.p.z, g.p.y) === aim.room.id) return null;
       if (far < HERE) return null;
       return { turn, far };
     },
