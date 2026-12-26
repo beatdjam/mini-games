@@ -9,7 +9,7 @@ import { levelOf, roomById } from './rooms.ts';
 const STILL_SEC = 120; // s without a find before he speaks, and again before the next time
 const PAUSE = 0.8; // s of silence before he goes on
 // what he says of a room: `hint-<…>`
-const HINT_OF: Record<RoomKind, string> = {
+export const HINT_OF: Record<RoomKind, string> = {
   corridor: 'corridor',
   stairs: 'corridor',
   class: 'class',
