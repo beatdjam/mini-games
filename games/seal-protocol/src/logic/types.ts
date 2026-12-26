@@ -193,6 +193,7 @@ export type GameEvent =
   | { type: 'found'; prop: Prop; clue: Clue | null }
   | { type: 'solved'; slot: Slot } // one candidate is left
   | { type: 'altar'; place: PlaceId }
+  | { type: 'fed'; by: number; gain: number } // a shade fell while the binding held: it holds longer
   | { type: 'candles'; on: boolean }
   | { type: 'spare'; ammo: SealId; rounds: number } // taken from the altar's case
   | { type: 'chant'; on: boolean }

@@ -9,7 +9,7 @@ import { flat, sameFloor } from '../../logic/geom.ts';
 import { isOut } from '../../logic/watch.ts';
 import { mindOf } from '../../logic/mind.ts';
 import type { Game } from '../../logic/types.ts';
-import { setClass, setStyle, setText, setWidth } from './text.ts';
+import { replay, setClass, setStyle, setText, setWidth } from './text.ts';
 
 const SHADE_NEAR = 4.5; // m: a shade this close comes before the chant
 const HP_LOW = 40;
@@ -20,6 +20,7 @@ export type Verb =
   | 'heal'
   | 'swap'
   | 'spare'
+  | 'restock'
   | 'wait'
   | 'reels'
   | 'lure'
@@ -35,6 +36,7 @@ const STEP_OF: Record<Verb, number> = {
   heal: 1,
   swap: 0,
   spare: 0,
+  restock: 0,
   wait: 1,
   reels: 1,
   lure: 1,
@@ -67,13 +69,18 @@ export function verbNow(g: Game): Verb | null {
   if (a.state === 'bound') {
     const left = a.bind / sealTune(g).hold;
     const rest = sealTune(g).chantSec - altar.chant;
-    if (left < SHORT && rest > left && p.ammo === chosen.bind) return 'rebind';
+    if (left < SHORT && rest > left && p.ammo === chosen.bind && p.mag > 0) return 'rebind';
     if (g.foes.some(f => FIGHTS.includes(f.state) && sameFloor(f, p) && flat(f, p) < SHADE_NEAR)) return 'clear';
     if (p.doing === 'chant') return 'hold';
     return step === 'near' ? 'closer' : step === 'face' ? 'face' : 'chantNow';
   }
   if (p.hp <= HP_LOW && p.bandages > 0) return 'heal';
-  if (p.reserve[chosen.bind] + (p.ammo === chosen.bind ? p.mag : 0) === 0 && altarUse(g) === 'spare') return 'spare';
+  // what is in the gun comes first while the anomaly is within reach of the binding
+  const rounds = p.reserve[chosen.bind] + (p.ammo === chosen.bind ? p.mag : 0);
+  if (step !== 'bind' || rounds === 0) {
+    if (altarUse(g) === 'spare') return 'spare';
+    if (altarUse({ ...g, p: { ...p, x: altar.x, y: altar.y, z: altar.z } }) === 'spare') return 'restock';
+  }
   if (step === 'ammo') return 'swap';
   if (reelsFromBlow(g)) return 'reels';
   if (step === 'bind') return 'shoot';
@@ -86,13 +93,18 @@ export function verbText(g: Game, verb: Verb): string {
 function noteOf(g: Game, verb: Verb): string {
   const { kind } = g.chosen;
   if (!kind) return '';
+  if (verb === 'clear') return t('seal.clearNote');
   if (verb === 'reels') return g.anomaly.bind >= 1 ? t('seal.kept', { n: Math.round(g.anomaly.bind) }) : '';
   if (verb === 'wait') return t('seal.waitNote');
   if (verb === 'lure') return t(`seal.lure-${kind}`);
   if (verb === 'shoot' && g.anomaly.open === 0) return t(`seal.gap-${kind}`);
   return '';
 }
-export function createSealPanel(): { draw: (g: Game, on: boolean) => void } {
+export interface SealPanel {
+  draw: (g: Game, on: boolean) => void;
+  fed: (g: Game, gain: number) => void; // the binding grew by a shade that fell
+}
+export function createSealPanel(): SealPanel {
   const box = el('#seal');
   const steps = [...document.querySelectorAll<HTMLElement>('#seal ol li')];
   const key = el('#seal kbd');
@@ -104,6 +116,10 @@ export function createSealPanel(): { draw: (g: Game, on: boolean) => void } {
   const bindSec = el('#seal .bind em');
   const chantSec = el('#seal .chant em');
   return {
+    fed(g, gain) {
+      el('#seal .bind strong').textContent = t('seal.more', { n: (gain / sealTune(g).hold).toFixed(1) });
+      replay(el('#seal .bind'), 'fed');
+    },
     draw(g, on) {
       const { altar, anomaly: a, chosen } = g;
       const verb = on ? verbNow(g) : null;

@@ -96,6 +96,9 @@ export function createCalls(radio: Radio, sealedBefore: () => boolean): Calls {
         case 'altar':
           once(sealedBefore() ? 'altar' : 'altarFirst', {}, true);
           break;
+        case 'fed':
+          once('fed');
+          break;
         case 'dry':
           if (Object.values(g.p.reserve).every(n => n === 0)) once('noRounds', {}, true);
           break;

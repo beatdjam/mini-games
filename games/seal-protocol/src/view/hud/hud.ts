@@ -14,7 +14,7 @@ import { createGuide, isThere } from './guide.ts';
 import { createNotebook, type Pick } from './notebook.ts';
 import { createRadio } from './radio.ts';
 import { roomAhead, roomName } from './rooms.ts';
-import { createSealPanel } from './sealPanel.ts';
+import { createSealPanel, verbNow } from './sealPanel.ts';
 import { createSight } from './sight.ts';
 import { createTeach } from './teach.ts';
 import { project, replay, setClass, setStyle, setText, setWidth } from './text.ts';
@@ -145,7 +145,8 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
     const box = el('#ask');
     const { near, p } = g;
     const place = altarPlace(g); // the altar comes before whatever else is in reach
-    const work = place || (near && near.kind !== 'switch') ? null : workAt(g);
+    // (the panel tells of the rounds itself)
+    const work = place || verbNow(g) === 'spare' || (near && near.kind !== 'switch') ? null : workAt(g);
     const word = place ? t('do.altar') : work ? t(`do.${work}`) : near ? verbOf(g, near) : '';
     if (!on || !word || p.doing === 'chant') return setClass(box, '');
     const spot = place ? g.school.places[place] : ((work && g.altar) ?? near ?? p);
@@ -204,6 +205,7 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       calls.on(e, g);
       teach.on(e);
       if (e.type === 'shot') sight.shot(e, g);
+      if (e.type === 'fed') seal.fed(g, e.gain);
       if (e.type === 'found') found(e, g);
       if (e.type === 'bell') {
         const clue = g.clues[g.clues.length - 1];
