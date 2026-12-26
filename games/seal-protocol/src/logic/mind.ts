@@ -58,7 +58,7 @@ export interface Sound {
   at: Vec;
   loud: number;
   byPlayer: boolean;
-  what: 'shot' | 'bell' | 'glass' | 'step' | 'break' | 'chant';
+  what: 'shot' | 'bell' | 'glass' | 'step' | 'break' | 'chant' | 'fall';
 }
 export interface Mind {
   nextFoe: number;

@@ -18,8 +18,14 @@ export function altarPlace(g: Game): PlaceId | null {
   return flat(g.p, at) <= SEAL.altarReach && sameFloor(g.p, at) ? place : null;
 }
 export function setAltar(g: Game, place: PlaceId): void {
-  // the chant that was done goes along to another place
-  g.altar = { place, ...placeVec(g, place), chant: g.altar?.chant ?? 0, candles: false };
+  // the chant that was done goes along to another place, and a closed case stays closed
+  g.altar = {
+    place,
+    ...placeVec(g, place),
+    chant: g.altar?.chant ?? 0,
+    candles: false,
+    caseShut: g.altar?.caseShut ?? 0,
+  };
   addTaint(g, Math.max(0, TAINT.altar - g.taint));
   mindOf(g).risen = 0;
   const m = mindOf(g).anomaly;
@@ -56,6 +62,8 @@ function breakLoose(g: Game): void {
   ruleOut(g, slot, was);
   pickLast(g, slot);
   a.bind = 0;
+  // (longer each time)
+  if (g.altar) g.altar.caseShut = SEAL.shutSec * (1 + a.wrath);
   a.wrath = Math.min(1, a.wrath + SEAL.wrath);
   addTaint(g, TAINT.wrong);
   // the shades come at once
@@ -81,7 +89,11 @@ export function altarUse(g: Game): 'spare' | 'candles' | null {
   const candles = !altar.candles && g.anomaly.state !== 'bound' ? 'candles' : null;
   // (with too few rounds left to bind it, luring it is no use)
   if (candles && g.chosen.kind === 'hikui' && chosenRounds(g) > SEAL.low) return candles;
-  return g.chosen.bind && chosenRounds(g) < SEAL.spare ? 'spare' : candles;
+  const open = !altar.caseShut;
+  return open && g.chosen.bind && chosenRounds(g) < SEAL.spare ? 'spare' : candles;
+}
+export function updateCase(g: Game, dt: number): void {
+  if (g.altar?.caseShut) g.altar.caseShut = Math.max(0, g.altar.caseShut - dt);
 }
 export function useAltar(g: Game, what: 'spare' | 'candles'): void {
   if (!g.altar) return;

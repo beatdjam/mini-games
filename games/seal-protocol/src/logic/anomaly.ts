@@ -118,7 +118,9 @@ function shows(g: Game, dt: number): boolean {
   m.showT -= dt;
   if (m.showT > 0) return false;
   m.showT = SHOW.every;
-  const at = openSpot(g);
+  // in a small room there is no far place in view: it comes from outside, and may go unseen a few times
+  const walled = m.dueT > SHOW.after + SHOW.late + SHOW.walled;
+  const at = openSpot(g) ?? (walled ? hiddenSpot(g, ANOMALY.appear[0], ANOMALY.appear[1]) : null);
   if (!at) return false;
   m.show = 'on';
   m.showT = 0;
@@ -144,6 +146,8 @@ function mayVisit(g: Game): boolean {
 function away(g: Game, dt: number): void {
   const a = g.anomaly;
   const m = mindOf(g).anomaly;
+  // a wrong protocol sent it away in the middle of its first sight: it has been met
+  if (m.show === 'on') m.show = 'done';
   if (shows(g, dt)) return;
   m.waitT -= dt;
   if (a.state === 'sign' && a.stateT > ANOMALY.signSec) setState(g, 'hidden');

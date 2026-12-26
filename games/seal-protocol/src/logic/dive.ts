@@ -13,6 +13,7 @@ import { mindOf } from './mind.ts';
 import { allCandidates } from './notebook.ts';
 import { newPlayer, updatePlayer } from './player.ts';
 import { walkLengths } from './path.ts';
+import { updateCase } from './seal.ts';
 import { roomOf, spotVec } from './space.ts';
 import { isOver, setStage } from './state.ts';
 import type { Controls, Game, GameEvent, Protocol } from './types.ts';
@@ -76,6 +77,7 @@ export function step(g: Game, c: Controls, dt: number): void {
   updateFoes(g, dt);
   updateAnomaly(g, dt);
   if (isOver(g)) return;
+  updateCase(g, dt);
   updateDirector(g, dt);
   if (g.stage === 'enter' && roomOf(g.school, g.p.x, g.p.z, g.p.y)?.kind !== 'yard') setStage(g, 'search');
   // what sounded in this step has been heard by all
