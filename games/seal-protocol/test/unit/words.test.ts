@@ -7,6 +7,7 @@ import { PAPERS, POOLS, TRACES } from '../../src/data/clues.ts';
 import { CALMS, KINDS, SEALS } from '../../src/data/ids.ts';
 import { LOOT } from '../../src/data/tune.ts';
 import type { Words } from '../../src/i18n/words.ts';
+import { HINT_OF } from '../../src/view/hud/directions.ts';
 import { propWords, whyOut } from '../../src/view/hud/clueText.ts';
 import { newDive } from '../../src/logic/dive.ts';
 import { finishProp } from '../../src/logic/use.ts';
@@ -20,6 +21,19 @@ describe.each(LANGS)('the words of %s', code => {
     const w = wordsOf(code);
     for (const c of [...TRACES, ...POOLS, ...PAPERS]) expect(w.clue[c.text]?.why, c.text).toBeTruthy();
     for (const id of LOOT) expect(w.loot[id]?.body, id).toBeTruthy();
+  });
+});
+describe('the hints for someone who is lost', () => {
+  it('exist for every sort of room, and never name the room', () => {
+    for (const code of LANGS) {
+      const w = wordsOf(code);
+      for (const key of [...Object.values(HINT_OF), 'floor0', 'floor1']) {
+        const text = (w.talk[`hint-${key}`] ?? []).map(([, line]) => line).join(' ');
+        expect(text, `${code} ${key}`).toBeTruthy();
+        for (const id of ['office', 'infirmary', 'science', 'music', 'library', 'art'] as const)
+          expect(text).not.toContain(w.room[id].name);
+      }
+    }
   });
 });
 describe('the list of clues', () => {

@@ -20,7 +20,7 @@ const RING =
 
 export type Pick = (slot: Slot, value: string | null) => void;
 export interface Notebook {
-  // `calm`: the first reading, with the dive standing still. It opens at the plan, with one room marked
+  // `calm`: the first reading, with the dive standing still. It opens at what was found
   draw: (g: Game, open: boolean, calm: boolean, dt: number) => void;
   reset: () => void;
 }
@@ -31,7 +31,7 @@ export function createNotebook(guide: Guide, pick: Pick, close: () => void): Not
   let drawn = '';
   let mapT = 0;
   let first = false;
-  const plan = (g: Game): HTMLElement => map.draw(g, guide.aim()?.room.id ?? null, first);
+  const plan = (g: Game): HTMLElement => map.draw(g);
 
   function row(g: Game, slot: Slot): HTMLElement {
     const line = make('section');
@@ -163,7 +163,7 @@ export function createNotebook(guide: Guide, pick: Pick, close: () => void): Not
       map.visit(g);
       if (box.hidden === open) {
         box.hidden = !open;
-        if (calm) tab = 'map';
+        if (calm) tab = 'clues';
         first = calm;
         drawn = '';
       }

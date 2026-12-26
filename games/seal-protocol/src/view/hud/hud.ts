@@ -10,11 +10,11 @@ import type { Ctx } from '../ctx.ts';
 import { createCalls } from './calls.ts';
 import { nameOf, propWords } from './clueText.ts';
 import { goalNote, goalText } from './goal.ts';
-import { createGuide, isThere } from './guide.ts';
+import { createGuide } from './guide.ts';
 import { createNotebook, type Pick } from './notebook.ts';
 import { createRadio } from './radio.ts';
 import { roomAhead, roomName } from './rooms.ts';
-import { createSealPanel } from './sealPanel.ts';
+import { createSealPanel, verbNow } from './sealPanel.ts';
 import { createSight } from './sight.ts';
 import { createTeach } from './teach.ts';
 import { project, replay, setClass, setStyle, setText, setWidth } from './text.ts';
@@ -22,6 +22,7 @@ import { project, replay, setClass, setStyle, setText, setWidth } from './text.t
 const TAINT_STEPS = [0, 30, 65, 100];
 const HP_LOW = 35;
 const MAG_LOW = 8;
+const FOUND = 'found'; // kept with the lessons: the first clue of all, up to which the way is shown
 const KINDS_SEC = 2.4; // the row of rounds stays this long after a change
 const NOTE_SEC = 4.5; // a note about a thing that was found
 const NOTE_LETTER: Record<'paper' | 'other', number> = { paper: 0.075, other: 0.05 }; // s more for each letter
@@ -89,7 +90,7 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
     setText(el('#goal b'), goalNote(g, leaveAt));
     const { done, of } = guide.progress(g);
     setText(el('#goal em'), g.stage === 'search' && done < of ? t('goal.progress', { done, of }) : '');
-    const way = aim && !isThere(g, aim) ? guide.way() : null;
+    const way = guide.way();
     setStyle(el('#goal u'), 'display', way ? '' : 'none');
     if (!way) return;
     setStyle(el('#goal svg'), 'transform', `rotate(${((-way.turn * 180) / Math.PI).toFixed(0)}deg)`);
@@ -145,10 +146,13 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
     const box = el('#ask');
     const { near, p } = g;
     const place = altarPlace(g); // the altar comes before whatever else is in reach
-    const work = place || (near && near.kind !== 'switch') ? null : workAt(g);
-    const word = place ? t('do.altar') : work ? t(`do.${work}`) : near ? verbOf(g, near) : '';
+    // (the panel tells of the rounds itself)
+    const work =
+      place || (verbNow(g) === 'spare' && !hooks.sealedBefore()) || (near && near.kind !== 'switch') ? null : workAt(g);
+    const chants = hooks.sealedBefore() && verbNow(g) === 'chantNow';
+    const word = chants ? t('do.chant') : place ? t('do.altar') : work ? t(`do.${work}`) : near ? verbOf(g, near) : '';
     if (!on || !word || p.doing === 'chant') return setClass(box, '');
-    const spot = place ? g.school.places[place] : ((work && g.altar) ?? near ?? p);
+    const spot = place ? g.school.places[place] : ((work || chants) && g.altar) || near || p;
     const at = project(camera, spot.x, p.y + (place ? 0.5 : 0.95), spot.z);
     const inside = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
     setStyle(box, 'left', `${(at.ahead ? inside(at.x, ASK_EDGE.x0, ASK_EDGE.x1) : 50).toFixed(2)}%`);
@@ -204,7 +208,11 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       calls.on(e, g);
       teach.on(e);
       if (e.type === 'shot') sight.shot(e, g);
-      if (e.type === 'found') found(e, g);
+      if (e.type === 'fed') seal.fed(g, e.gain);
+      if (e.type === 'found') {
+        found(e, g);
+        if (e.clue && !hooks.taught().includes(FOUND)) hooks.learned([...hooks.taught(), FOUND]);
+      }
       if (e.type === 'bell') {
         const clue = g.clues[g.clues.length - 1];
         if (clue?.slot === 'place' && clue.ruledOut && g.t - clue.t < 0.1)
@@ -227,18 +235,19 @@ export function createHud(ctx: Ctx, camera: THREE.PerspectiveCamera, hooks: HudH
       setClass(root, on ? (ctx.book ? 'on reading' : 'on') : '');
       book.draw(g, on && ctx.book, ctx.calm, dt);
       if (!on) return;
-      guide.tick(g, ctx.look.yaw, dt);
+      guide.tick(g, ctx.look.yaw, !hooks.taught().includes(FOUND), dt);
       drawGoal(g);
       drawRoom(g);
       drawBody(g);
       drawGun(g, dt);
       drawAsk(g, !ctx.book);
-      seal.draw(g, !ctx.book);
+      const bare = seal.draw(g, !ctx.book, hooks.sealedBefore(), dt);
+      setClass(el('#goal'), bare ? 'bare' : '');
       sight.draw(g, !ctx.book);
       teach.tick(g, ctx.book, dt);
-      if (ctx.calm && !wasCalm) calls.reading(g, guide.aim());
+      if (ctx.calm && !wasCalm) calls.reading();
       wasCalm = ctx.calm;
-      calls.tick(g, guide.aim(), dt);
+      calls.tick(g, dt);
       radio.tick(dt);
       noteT -= dt;
       if (noteT <= 0) el('#note').classList.remove('on');

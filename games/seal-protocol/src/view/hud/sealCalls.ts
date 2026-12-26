@@ -9,6 +9,8 @@ const SAID_AS: Partial<Record<Verb, string>> = {
   swap: 'seal-swap',
   wait: 'seal-wait',
   reels: 'seal-reels',
+  spare: 'seal-spare',
+  restock: 'seal-spare',
   shoot: 'seal-shoot',
   rebind: 'seal-rebind',
   closer: 'seal-closer',
