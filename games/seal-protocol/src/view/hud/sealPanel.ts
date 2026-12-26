@@ -14,7 +14,6 @@ import { replay, setClass, setStyle, setText, setWidth } from './text.ts';
 const SHADE_NEAR = 4.5; // m: a shade this close comes before the chant
 const LOST_SEC = 10; // s without a change: the words come back for someone who knows them
 const NO_HURRY: readonly Verb[] = ['wait', 'hold'];
-const ROUNDS_LOW = 15; // of the chosen kind: fetching more comes before the luring
 const HP_LOW = 40;
 const SHORT = 2.2; // s: the binding is about to slip
 
@@ -80,7 +79,7 @@ export function verbNow(g: Game): Verb | null {
   if (p.hp <= HP_LOW && p.bandages > 0) return 'heal';
   // what is in the gun comes first while the anomaly is within reach of the binding
   const rounds = p.reserve[chosen.bind] + (p.ammo === chosen.bind ? p.mag : 0);
-  if (rounds === 0 || (step !== 'bind' && rounds <= ROUNDS_LOW)) {
+  if (rounds === 0 || (step !== 'bind' && rounds < SEAL.low)) {
     if (altarUse(g) === 'spare') return 'spare';
     if (altarUse({ ...g, p: { ...p, x: altar.x, y: altar.y, z: altar.z } }) === 'spare') return 'restock';
   }
